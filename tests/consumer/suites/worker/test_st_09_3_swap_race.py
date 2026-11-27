@@ -9,11 +9,10 @@ other hostile files (symlink, FIFO, sparse, directory, hard link) are IT-09-12's
 Posted bodies are seen from the API: every answer on the output route is 2xx (the API's sniffer refuses a body that
 is not WebP, such as the secret), and every derived file of the 100 photos that the routes serve reads back as the WebP."""
 import re
-import time
 
 import mediakit
-from h2cases import (OUTPUT_ROUTE, PHOTO, POLL_SECONDS, WEBP_1X1, api_requests, chunks, closed_rows, fd_on_general,
-                     job_rows, photo_probe)
+from h2cases import (OUTPUT_ROUTE, PHOTO, WEBP_1X1, api_requests, chunks, closed_rows, fd_on_general, job_rows,
+                     photo_probe, wait_until)
 
 RUNS = 100
 SWAPS = 10_000
@@ -34,16 +33,6 @@ SCRIPT = {"probe": {"default": {"probe": photo_probe()}},
                            "default": swap_render(TARGETS[0])}}
 
 
-def settled(read, done, seconds=SETTLE_SECONDS):
-    """`read()` once `done(value)` holds, or the last value after `seconds`."""
-    deadline = time.monotonic() + seconds
-    while True:
-        value = read()
-        if done(value) or time.monotonic() > deadline:
-            return value
-        time.sleep(POLL_SECONDS)
-
-
 def test_st_09_3_a_swapped_output_name_never_posts_anything_but_the_regular_files_bytes(stack_ctl, media, lanes):
     # Arrange
     fd = fd_on_general(lanes, SCRIPT)
@@ -56,9 +45,10 @@ def test_st_09_3_a_swapped_output_name_never_posts_anything_but_the_regular_file
     rows = closed_rows(stack_ctl, rows_before, RUNS, RUN_SECONDS)
     posted = api_requests(stack_ctl, OUTPUT_ROUTE, "PUT")
     # The last render's `swap_end` follows the job's close: the exchanges end when the supervisor removes the job tree.
-    record = settled(fd.record, lambda lines: sum(line["kind"] == "swap_end" for line in lines)
-                     == sum(line["kind"] == "render_still" for line in lines))
-    scratch = settled(lambda: stack_ctl.call("inspect", scratch="general")["entries"], lambda entries: entries == [])
+    record = wait_until(fd.record, lambda lines: sum(line["kind"] == "swap_end" for line in lines)
+                        == sum(line["kind"] == "render_still" for line in lines), SETTLE_SECONDS)
+    scratch = wait_until(lambda: stack_ctl.call("inspect", scratch="general")["entries"], lambda entries: entries == [],
+                         SETTLE_SECONDS)
     derived = [media.derived_file(photo["node_id"], f"thumbnail?size={size}")
                for photo in photos for size in ("preview", "small")]
 

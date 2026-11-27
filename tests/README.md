@@ -30,6 +30,11 @@ decoder and start FD on its socket and scratch volumes; `record()` / `wait_for(k
 wait out the reconnect backoff (1 s to 30 s); IT-09-15 itself passes `False`. FD is for fault and protocol cases only,
 never for a media outcome.
 `suites/worker/test_fake_decoder_stack.py` (AZ-4382 AC-3) runs under `h2` and is skipped under `core`.
+`h2` also declares a second supervisor/decoder pair on the same queue (AZ-4391), compose profile `pair2`: `worker-b`,
+`decoder-interactive-b` and `decoder-general-b`, built with `extends` from the first pair's services (same image,
+hardening, limits and H2 timings) on their own socket and scratch volumes, and FD for its lanes (`fd-*-b`, lanes
+`interactive-b` and `general-b` in `fdkit`). The stack never starts it: e2e-ctl `process-kill` op `up` of `worker-b`
+(`StackCtl.second_pair`, the suite's `two_pairs` fixture) starts it and op `down` removes its containers.
 
 Exit codes: 0 all good, 1 a FAIL or a setup error, 2 usage, 3 profile not available yet.
 
@@ -124,7 +129,7 @@ before the dump told to resync. PT-12-1 and PT-12-2 are NOT-RUN(HW-REF).
 ## e2e-ctl
 
 `tests/tools/e2e-ctl/e2e_ctl.py`, Python stdlib only. `POST /v1/actions/<name>` with `Authorization: Bearer <token>` and a
-JSON body of parameters. Implemented (`ctl_actions.py`): `internal-http` (one HTTP request to a listener of the api on the
+JSON body of parameters. Implemented (`ctl_actions.py`, with `ctl_worker.py` and `ctl_security.py` mixed in): `internal-http` (one HTTP request to a listener of the api on the
 backend network, or to the worker's ops port `:9090` with `service: "worker"`; `lines_with` keeps only the lines of
 the answer holding a text, read whole first, as for a metrics page; `auth: "worker"` adds the worker bearer on
 the api's listeners only, and it never leaves ctl), `db-outage` (`op` `stop` or `start`,

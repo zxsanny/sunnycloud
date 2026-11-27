@@ -68,10 +68,11 @@ compose_files() { # the -f arguments of the harness profile
   if [[ "$HARNESS_PROFILE" == h2 ]]; then printf -- '-f\n%s\n' "$H2_COMPOSE_FILE"; fi
 }
 
-dc() { # h2 also enables compose profile `fd` (the fake decoder services), so build and down reach them
+dc() { # h2 also enables compose profiles `fd` (the fake decoder services) and `pair2` (the second supervisor pair), so
+  # build and down reach them; `up` names its services, so neither starts with the stack
   local files=() line profiles=(--profile core)
   while IFS= read -r line; do files+=("$line"); done < <(compose_files)
-  if [[ "$HARNESS_PROFILE" == h2 ]]; then profiles+=(--profile fd); fi
+  if [[ "$HARNESS_PROFILE" == h2 ]]; then profiles+=(--profile fd --profile pair2); fi
   docker compose -p "$PROJECT" "${files[@]}" "${profiles[@]}" "$@"
 }
 
@@ -235,7 +236,7 @@ run_core() {
     dc build fd-interactive
     rm -rf "$RESULTS/fd"
     local lane_dir
-    for lane_dir in "$RESULTS/fd/interactive" "$RESULTS/fd/general"; do
+    for lane_dir in "$RESULTS/fd/interactive" "$RESULTS/fd/general" "$RESULTS/fd/interactive-b" "$RESULTS/fd/general-b"; do
       mkdir -p "$lane_dir"
       chmod 0777 "$lane_dir"
       # A default ACL on the checkout (other::---) gives new files no access for other uids: FD (uid 10003) could not

@@ -19,20 +19,29 @@ x-fake-decoder: &fake-decoder
   init: true
   restart: "no"
 
+x-h2-worker-env: &h2-worker-env
+  SUNNYCLOUD_JOB_LEASE: 6s
+  SUNNYCLOUD_WORKER_CLAIM_POLL_INTERVAL: 100ms
+  SUNNYCLOUD_WORKER_STATUS_INTERVAL: 1s
+  SUNNYCLOUD_DECODER_SILENCE_TIMEOUT: 1s
+  SUNNYCLOUD_DECODER_CANCEL_GRACE: 500ms
+  SUNNYCLOUD_PHOTO_JOB_TIMEOUT: 5s
+  SUNNYCLOUD_WORKER_SHUTDOWN_GRACE: 3s
+
+volumes:
+  sock_interactive_b: {}
+  sock_general_b: {}
+  scratch_interactive_b:
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=1g" }
+  scratch_general_b: {}
+
 services:
   api:
     environment:
       SUNNYCLOUD_JOB_LEASE: 6s
       SUNNYCLOUD_WORKER_STATUS_INTERVAL: 1s
   worker:
-    environment:
-      SUNNYCLOUD_JOB_LEASE: 6s
-      SUNNYCLOUD_WORKER_CLAIM_POLL_INTERVAL: 100ms
-      SUNNYCLOUD_WORKER_STATUS_INTERVAL: 1s
-      SUNNYCLOUD_DECODER_SILENCE_TIMEOUT: 1s
-      SUNNYCLOUD_DECODER_CANCEL_GRACE: 500ms
-      SUNNYCLOUD_PHOTO_JOB_TIMEOUT: 5s
-      SUNNYCLOUD_WORKER_SHUTDOWN_GRACE: 3s
+    environment: *h2-worker-env
 
   # FD, the scripted fake decoder (AZ-4382), stands in for the real decoder of one lane in the fault and protocol cases
   # (never in a case that claims a media outcome). e2e-ctl `process-kill` op `fake` on a decoder stops it and starts its
@@ -53,3 +62,57 @@ services:
       - sock_general:/run/decoder
       - scratch_general:/scratch-general
       - ../e2e-results/fd/general:/fd
+
+  # The second supervisor/decoder pair (AZ-4391: AT-09-2, PT-09-2), profile `pair2`: the first pair's services from
+  # compose.test.yml (same image, hardening, limits and H2 timings) on their own socket and scratch volumes, on the same
+  # queue. `up` of the stack never starts it: e2e-ctl `process-kill` op `up` of `worker-b` starts it (volumes, then the
+  # decoders, then the supervisor, each waited for) and op `down` removes its containers.
+  volumes-init-b:
+    extends: { file: compose.test.yml, service: volumes-init }
+    profiles: [pair2]
+    entrypoint: ["sh", "-c", "chmod 1777 /v/sock-interactive /v/sock-general /v/scratch-general"]
+    volumes: !override
+      - sock_interactive_b:/v/sock-interactive
+      - sock_general_b:/v/sock-general
+      - scratch_general_b:/v/scratch-general
+
+  worker-b:
+    extends: { file: compose.test.yml, service: worker }
+    profiles: [pair2]
+    environment: *h2-worker-env
+    volumes: !override
+      - sock_interactive_b:/run/decoder-interactive
+      - sock_general_b:/run/decoder-general
+      - scratch_interactive_b:/scratch-interactive
+      - scratch_general_b:/scratch-general
+    depends_on: !reset {}
+
+  decoder-interactive-b:
+    extends: { file: compose.test.yml, service: decoder-interactive }
+    profiles: [pair2]
+    volumes: !override
+      - sock_interactive_b:/run/decoder
+      - scratch_interactive_b:/scratch-interactive
+
+  decoder-general-b:
+    extends: { file: compose.test.yml, service: decoder-general }
+    profiles: [pair2]
+    volumes: !override
+      - sock_general_b:/run/decoder
+      - scratch_general_b:/scratch-general
+
+  fd-interactive-b:
+    <<: *fake-decoder
+    command: ["--socket", "/run/decoder/decoder.sock", "--script", "/fd/script.json", "--record", "/fd/record.jsonl"]
+    volumes:
+      - sock_interactive_b:/run/decoder
+      - scratch_interactive_b:/scratch-interactive
+      - ../e2e-results/fd/interactive-b:/fd
+
+  fd-general-b:
+    <<: *fake-decoder
+    command: ["--socket", "/run/decoder/decoder.sock", "--script", "/fd/script.json", "--record", "/fd/record.jsonl"]
+    volumes:
+      - sock_general_b:/run/decoder
+      - scratch_general_b:/scratch-general
+      - ../e2e-results/fd/general-b:/fd

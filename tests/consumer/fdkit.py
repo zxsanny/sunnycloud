@@ -14,7 +14,10 @@ import os
 import time
 from pathlib import Path
 
-LANES = {"interactive": "decoder-interactive", "general": "decoder-general"}
+LANES = {"interactive": "decoder-interactive", "general": "decoder-general",
+         "interactive-b": "decoder-interactive-b", "general-b": "decoder-general-b"}
+# The supervisor of each lane: the `-b` lanes are the second pair's (`StackCtl.second_pair`).
+WORKER_OF = {lane: "worker-b" if lane.endswith("-b") else "worker" for lane in LANES}
 POLL_SECONDS = 0.2
 # A `self_check` with one failed item: the supervisor's gate refuses the slot, so it claims nothing on that lane.
 FAILED_SELF_CHECK = [{"name": "no_network", "ok": False}]
@@ -28,6 +31,7 @@ class FakeDecoderLane:
             raise ValueError(f"lane is one of {sorted(LANES)}, not {lane!r}")
         self.ctl = ctl
         self.decoder = LANES[lane]
+        self.worker = WORKER_OF[lane]
         self.service = f"fd-{lane}"
         self.dir = Path(os.environ.get("E2E_RESULTS_DIR", "/results")) / "fd" / lane
 
@@ -50,7 +54,7 @@ class FakeDecoderLane:
             self._restart_worker()
 
     def _restart_worker(self):
-        self.ctl.restart_worker()
+        self.ctl.restart_worker(self.worker)
 
     def record(self):
         """The record lines so far; a last line FD is still writing is left for the next read."""

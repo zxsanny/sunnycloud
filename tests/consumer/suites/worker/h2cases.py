@@ -137,6 +137,16 @@ def new_rows(ctl, before):
     return {job: row for job, row in job_rows(ctl).items() if job not in before}
 
 
+def wait_until(read, done, seconds):
+    """`read()` once `done(value)` holds, or the last value after `seconds`."""
+    deadline = time.monotonic() + seconds
+    while True:
+        value = read()
+        if done(value) or time.monotonic() > deadline:
+            return value
+        time.sleep(POLL_SECONDS)
+
+
 def closed_rows(ctl, before, jobs, seconds=JOBS_SECONDS):
     """The rows of the jobs not in `before` once `jobs` of them exist and none is queued or running (or what is there
     after `seconds`)."""

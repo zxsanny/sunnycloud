@@ -32,6 +32,9 @@ def ctl(monkeypatch, tmp_path):
     lambda c: c.timing_settings("db"),
     lambda c: c.scratch_fill("blobs"),
     lambda c: c.container_facts("api"),
+    lambda c: c.restart_worker("api"),
+    lambda c: c.second_pair("sideways"),
+    lambda c: c.worker_ops("/readyz", "api"),
 ])
 def test_a_helper_refuses_an_argument_outside_its_list_before_calling_ctl(ctl, call):
     # Act
@@ -40,6 +43,17 @@ def test_a_helper_refuses_an_argument_outside_its_list_before_calling_ctl(ctl, c
 
     # Assert
     assert ctl.posts == []
+
+
+def test_second_pair_and_a_restart_of_its_supervisor_name_worker_b(ctl):
+    # Act
+    ctl.second_pair("up")
+    ctl.restart_worker("worker-b")
+
+    # Assert
+    assert ctl.posts == [("process-kill", {"service": "worker-b", "op": "up"}),
+                         ("process-kill", {"service": "worker-b", "op": "kill"}),
+                         ("process-kill", {"service": "worker-b", "op": "start"})]
 
 
 def test_worker_ops_asks_the_workers_ops_port(ctl):

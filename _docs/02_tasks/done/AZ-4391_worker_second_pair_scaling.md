@@ -16,7 +16,7 @@ The test stack runs one supervisor (`worker`) with one decoder per lane (`tests/
 `decoder-interactive`, `decoder-general`). AT-09-2 and PT-09-2 (`_docs/02_document/components/09_worker_supervisor/tests.md`)
 need two supervisor/decoder pairs on the same queue. e2e-ctl knows only the first pair's services
 (`tests/tools/e2e-ctl/ctl_actions.py` `INSPECTABLE`, `SCRATCH_LANES`, `LOG_SERVICES`), and the fixtures have one
-transcode clip of each kind, not 20 distinct ones.
+transcode clip of each kind.
 
 ## Outcome
 
@@ -25,7 +25,9 @@ transcode clip of each kind, not 20 distinct ones.
   H2 settings as the first pair, and FD services for its lanes.
 - e2e-ctl: the second pair's services in the allow-lists of `process-kill`, `inspect` (state, scratch listing,
   processes, container facts) and logs; each new argument checked and refused like the existing ones, with host unit tests.
-- `gen_media.py` makes 20 distinct non-compliant clips that each fit one small upload (2 MiB) and each need a transcode.
+- 20 distinct non-compliant files that each fit one small upload (2 MiB) and each need a transcode: copies of the
+  fixture clip, each with its own marker (`mediakit.with_marker`; a new content hash, so a new job key). DS-08's mixed
+  corpus is E-31's.
 - AT-09-2 and PT-09-2 on harness H2.
 
 ## Acceptance Criteria

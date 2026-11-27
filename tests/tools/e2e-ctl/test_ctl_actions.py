@@ -246,6 +246,31 @@ class ActionsTest(unittest.TestCase):
         self.assertEqual(result["counts"]["audit"]["worker_token_retired_0"], 0)
         self.assertNotIn(retired, json.dumps(result))
 
+    def test_secret_scan_reads_the_second_pairs_logs_only_on_a_stack_that_defines_it(self):
+        # Arrange
+        (Path(self.tmp.name) / "master_key").write_bytes(bytes(32))
+        base = "api\nworker\ndecoder-interactive\ndecoder-general\ncaddy\ndb\nmock-idp\nmigrate\nkeycheck\n"
+        logs_calls = []
+
+        def scan(services):
+            def runner(args):
+                if "config" in args and "--services" in args:
+                    return 0, services, ""
+                if "logs" in args:
+                    logs_calls.append(args)
+                return 0, "", ""
+            ctl_actions.Actions("proj", "/x/compose.yml", self.tmp.name, run=runner).inspect({"secret_scan": {"tokens": []}})
+
+        # Act
+        scan(base)
+        scan(base + "worker-b\ndecoder-interactive-b\ndecoder-general-b\n")
+
+        # Assert
+        core, h2 = (set(call[call.index("--no-log-prefix") + 1:]) for call in logs_calls)
+        self.assertEqual(h2 - core, {"worker-b", "decoder-interactive-b", "decoder-general-b"})
+        self.assertNotIn("worker-b", core)
+        self.assertIn("worker", core)
+
     def test_db_role_check_feeds_the_url_on_stdin_and_reports_the_sqlstate(self):
         # Arrange
         url = "postgres://api:secret-pw@db:5432/sunnycloud"

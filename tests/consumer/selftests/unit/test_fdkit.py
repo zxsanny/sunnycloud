@@ -19,9 +19,9 @@ class RecordingCtl:
         self.calls.append((action, params))
         return 200, {"result": {"log_tail": "fake-decoder: cannot read the script: Permission denied"}}
 
-    def restart_worker(self):
-        self.call("process-kill", service="worker", op="kill")
-        self.call("process-kill", service="worker", op="start")
+    def restart_worker(self, service="worker"):
+        self.call("process-kill", service=service, op="kill")
+        self.call("process-kill", service=service, op="start")
 
 
 @pytest.fixture
@@ -50,6 +50,21 @@ def test_start_writes_the_script_removes_the_last_record_and_swaps_the_lanes_dec
     assert lane.ctl.calls == [("process-kill", {"service": "decoder-general", "op": "fake"}),
                               ("process-kill", {"service": "worker", "op": "kill"}),
                               ("process-kill", {"service": "worker", "op": "start"})]
+
+
+def test_a_second_pair_lane_swaps_its_own_decoder_and_restarts_its_own_supervisor(monkeypatch, tmp_path):
+    # Arrange
+    monkeypatch.setenv("E2E_RESULTS_DIR", str(tmp_path))
+    (tmp_path / "fd" / "general-b").mkdir(parents=True)
+    lane_b = fdkit.FakeDecoderLane(RecordingCtl(), "general-b")
+
+    # Act
+    lane_b.start({})
+
+    # Assert
+    assert lane_b.ctl.calls == [("process-kill", {"service": "decoder-general-b", "op": "fake"}),
+                                ("process-kill", {"service": "worker-b", "op": "kill"}),
+                                ("process-kill", {"service": "worker-b", "op": "start"})]
 
 
 def test_stop_without_a_worker_restart_only_swaps_the_decoder_back(lane):

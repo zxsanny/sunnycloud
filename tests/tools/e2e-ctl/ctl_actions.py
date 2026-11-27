@@ -18,7 +18,6 @@ answering `not_implemented` in `e2e_ctl.py`.
     scratch-fill         leftover job trees and a stray file in a decoder scratch volume, as a supervisor that died leaves them
     bit-flip, job-row-edit, worker-variant, cpu-limit   the input faults and the decoder CPU quota of the worker suite (`ctl_worker.py`)
 """
-import base64
 import http.client
 import ipaddress
 import json
@@ -29,37 +28,27 @@ from pathlib import Path
 
 from ctl_errors import ActionError
 from ctl_probes import LIST, PROBES
-from ctl_worker import DECODERS, TOKEN_STAGES, WORKER_TOKEN_SECRET, WorkerSuiteActions
+from ctl_security import SecurityActions
+from ctl_worker import DECODERS, PAIR_OPS, SCRATCH_VOLUMES, TOKEN_STAGES, WORKER_TOKEN_SECRET, WorkerSuiteActions
 
 # The listeners `internal-http` may reach, per service: the api's four, the worker's ops port (`/healthz`, `/readyz`,
 # `/metrics`).
-HTTP_PORTS = {"api": frozenset({8080, 8081, 9090, 9091}), "worker": frozenset({9090})}
+HTTP_PORTS = {"api": frozenset({8080, 8081, 9090, 9091}), "worker": frozenset({9090}), "worker-b": frozenset({9090})}
 HTTP_METHODS = frozenset({"GET", "POST", "PUT", "DELETE", "HEAD"})
 OPERATOR_COMMANDS = frozenset({"admin", "doctor", "key-check", "scrub"})
 MIGRATE_COMMANDS = frozenset({"migrate"})
 # A listening socket in /proc/net/tcp{,6}: state 0A.
 LISTEN_STATE = "0A"
 LISTEN_SAMPLE_SECONDS = 0.05
-MASTER_KEY_SECRET = "master_key"
-API_URL_SECRET = "db_api_url"
-MIGRATOR_URL_SECRET = "db_migrator_url"
-TOKEN_MIN_LENGTH = 16
-# The services whose logs `secret-scan` reads: the SUT and its dependencies, not the consumer (its pytest output is the
-# test's own, not the product's).
-LOG_SERVICES = ("api", "worker", "decoder-interactive", "decoder-general", "caddy", "db", "mock-idp", "migrate", "keycheck")
-# The DDL the api role must not run; inside a transaction that is rolled back, so an allowed statement changes nothing.
-ROLE_STATEMENTS = {
-    "drop_table": "BEGIN; DROP TABLE audit_log; ROLLBACK;",
-    "create_table": "BEGIN; CREATE TABLE e2e_role_probe (x int); ROLLBACK;",
-}
 GOLDEN = "golden"
 DUMP_NAME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
 # The dump's path inside the database container: one per call (a file another uid left there cannot be overwritten),
 # removed as root after use.
 DUMP_IN_DB = "/tmp/e2e-{name}-{serial}.dump"
-KILLABLE = frozenset({"api", "worker"})
-INSPECTABLE = frozenset({"api", "worker", "decoder-interactive", "decoder-general", "fd-interactive", "fd-general"})
-SCRATCH_LANES = frozenset({"interactive", "general"})
+KILLABLE = frozenset({"api", "worker", "worker-b"})
+INSPECTABLE = frozenset({"api", "worker", "decoder-interactive", "decoder-general", "fd-interactive", "fd-general",
+                         "worker-b", "decoder-interactive-b", "decoder-general-b", "fd-interactive-b", "fd-general-b"})
+SCRATCH_LANES = frozenset(SCRATCH_VOLUMES)
 HEADER_NAMES = frozenset({"authorization", "cookie", "content-type", "x-sunnycloud-client", "x-forwarded-for", "x-worker-id"})
 BODY_LIMIT = 4096
 # `internal-http` with `lines_with` (a metrics page, which outgrows BODY_LIMIT): how much of the answer is read before
@@ -143,7 +132,7 @@ def send_request(address, method, path, headers, body, limit=BODY_LIMIT):
         connection.close()
 
 
-class Actions(WorkerSuiteActions):
+class Actions(WorkerSuiteActions, SecurityActions):
     def __init__(self, project, compose_files, secrets_dir, reset_script="", run=run_command, request=send_request,
                  sleep=time.sleep):
         """`compose_files`: the stack's compose file, or the list of them (a harness profile merges an override)."""
@@ -174,10 +163,12 @@ class Actions(WorkerSuiteActions):
         }
 
     def _compose(self, *args, extra_files=()):
-        """Profile `fd` too: the fake decoder services of the h2 file are then known to `ps`, `logs` and `stop` (a stack
-        without them is unaffected; every command names its services). `extra_files` follow the stack's own."""
+        """Profiles `fd` and `pair2` too: the fake decoders and the second supervisor pair of the h2 file are then known
+        to `ps`, `logs` and `stop` (a stack without them is unaffected; every command names its services). `extra_files`
+        follow the stack's own."""
         files = [arg for name in (*self.compose_files, *extra_files) for arg in ("-f", name)]
-        return ["docker", "compose", "-p", self.project, *files, "--profile", "core", "--profile", "fd", *args]
+        return ["docker", "compose", "-p", self.project, *files, "--profile", "core", "--profile", "fd", "--profile", "pair2",
+                *args]
 
     def _checked(self, args):
         code, out, err = self._run(args)
@@ -269,11 +260,15 @@ class Actions(WorkerSuiteActions):
         allowed = ((service in KILLABLE | DECODERS and op in ("kill", "start") and stage is None)
                    or (service in DECODERS and op in ("pause", "unpause", "fake", "real") and stage is None)
                    or (service == "api" and op == "restart" and (stage is None or stage in TOKEN_STAGES))
-                   or (service == "worker" and op == "stop" and stage is None))
+                   or (service == "worker" and op == "stop" and stage is None)
+                   or (service == "worker-b" and op in PAIR_OPS and stage is None))
         if not allowed:
             raise ActionError(400, "bad_request", f"`kill` or `start` for {sorted(KILLABLE | DECODERS)}, `pause`, "
                                                   f"`unpause`, `fake` or `real` for {sorted(DECODERS)}, `restart` for api with an optional "
-                                                  f"worker_token of {sorted(TOKEN_STAGES)}, `stop` for worker")
+                                                  f"worker_token of {sorted(TOKEN_STAGES)}, `stop` for worker, "
+                                                  f"{sorted(PAIR_OPS)} for worker-b (the second pair)")
+        if op in PAIR_OPS:
+            return {"service": service, "op": op, **self.second_pair(op)}
         if op == "stop":
             return {"service": service, "op": op, **self.stop_timed(service)}
         if op == "kill":
@@ -329,7 +324,7 @@ class Actions(WorkerSuiteActions):
             if lane not in SCRATCH_LANES:
                 raise ActionError(400, "bad_request", f"scratch is one of {sorted(SCRATCH_LANES)}")
             image = self._checked(["docker", "inspect", "-f", "{{.Config.Image}}", self._container("db")]).strip()
-            listing = self._checked(["docker", "run", "--rm", "--network", "none", "-v", f"{self.project}_scratch_{lane}:/s:ro",
+            listing = self._checked(["docker", "run", "--rm", "--network", "none", "-v", f"{self.project}_{SCRATCH_VOLUMES[lane]}:/s:ro",
                                      "--entrypoint", "ls", image, "-A", "/s"])
             return {"entries": [name for name in listing.split("\n") if name]}
         service = params.get("service")
@@ -415,61 +410,6 @@ class Actions(WorkerSuiteActions):
         loop = f"while :; do cat /proc/net/tcp /proc/net/tcp6; echo ---; sleep {LISTEN_SAMPLE_SECONDS}; done"
         return ["docker", "run", "--rm", "-i", "--network", f"container:{self._container('api')}", "--entrypoint", "sh",
                 image, "-c", loop]
-
-    def _secret(self, name):
-        return (self.secrets_dir / name).read_text(encoding="utf-8").strip()
-
-    def secret_scan(self, params):
-        """How often each given token (and the master key, as hex, base64 and raw text, and the worker tokens of the run,
-        `worker_token_needles`) occurs in the logs of every container of the stack, in the text of every audit row, in
-        the host's `ps` output and in `outputs` (the text the consumer was shown, so a secret the consumer never holds
-        is looked for there too). Only counts come back: a needle is never echoed, and the ctl audit line holds no body."""
-        tokens = params.get("tokens") if isinstance(params, dict) else None
-        if not isinstance(tokens, list) or not all(isinstance(t, str) and len(t) >= TOKEN_MIN_LENGTH for t in tokens):
-            raise ActionError(400, "bad_request", f"tokens is a list of texts of at least {TOKEN_MIN_LENGTH} characters")
-        key = (self.secrets_dir / MASTER_KEY_SECRET).read_bytes()
-        needles = {f"token_{i}": t for i, t in enumerate(tokens)}
-        needles.update({"master_key_hex": key.hex(), "master_key_base64": base64.b64encode(key).decode(),
-                        "master_key_base64url": base64.urlsafe_b64encode(key).decode().rstrip("=")})
-        needles.update(self.worker_token_needles())
-        outputs = params.get("outputs", "")
-        if not isinstance(outputs, str):
-            raise ActionError(400, "bad_request", "outputs is the text of what the consumer was shown")
-        places = {
-            "outputs": outputs,
-            "logs": self._checked(self._compose("logs", "--no-color", "--no-log-prefix", *LOG_SERVICES)),
-            "audit": self._checked(self._compose("exec", "-T", "db", "psql", "-U", "postgres", "-d", "sunnycloud", "-At",
-                                                 "-c", "SELECT row_to_json(a)::text FROM audit_log a")),
-            "ps": self._checked(["ps", "-eo", "args"]),
-        }
-        raw_key = key.decode("latin-1")
-        counts = {place: {label: text.count(needle) for label, needle in needles.items()} for place, text in places.items()}
-        for place, text in places.items():
-            counts[place]["master_key_raw"] = text.count(raw_key)
-        return {"counts": counts}
-
-    def db_role_check(self):
-        """Runs each statement of `ROLE_STATEMENTS` with the api's own connection string (handed to psql on stdin, never
-        on a command line) and reports `denied` with the SQLSTATE, or `allowed`; then the names of the api container's
-        environment variables and mounted secrets that mention the migrator."""
-        url = self._secret(API_URL_SECRET)
-        results = {}
-        for label, statement in ROLE_STATEMENTS.items():
-            script = 'read -r url; exec psql "$url" -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -At -c "$1"'
-            code, _, err = self._run(self._compose("exec", "-T", "db", "sh", "-c", script, "sh", statement), input=url + "\n")
-            if code == 0:
-                results[label] = {"result": "allowed"}
-                continue
-            words = err.replace(":", " ").split()
-            sqlstate = next((w for w in words if len(w) == 5 and w.isalnum() and w[:2].isdigit()), "")
-            results[label] = {"result": "denied", "sqlstate": sqlstate}
-        container = self._container("api")
-        env_names = [entry.split("=", 1)[0] for entry in
-                     json.loads(self._checked(["docker", "inspect", "-f", "{{json .Config.Env}}", container]) or "[]")]
-        mounts = json.loads(self._checked(["docker", "inspect", "-f", "{{json .Mounts}}", container]) or "[]")
-        secret_names = sorted(m["Destination"].rsplit("/", 1)[1] for m in mounts if m.get("Destination", "").startswith("/run/secrets/"))
-        migrator = [n for n in env_names + secret_names if "MIGRATOR" in n.upper()]
-        return {"statements": results, "api_secrets": secret_names, "migrator_names": migrator}
 
     def interrupted_upgrade(self, params):
         op = params.get("op")

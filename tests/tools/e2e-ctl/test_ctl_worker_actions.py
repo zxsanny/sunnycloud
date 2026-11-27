@@ -9,6 +9,7 @@ from pathlib import Path
 import ctl_actions
 
 OLD_TOKEN = "old-worker-token-value-0123456789"
+PROFILES = ["--profile", "core", "--profile", "fd", "--profile", "pair2"]
 TOP_OUTPUT = (
     "PID                 COMMAND             COMMAND\n"
     "4101                docker-init         /sbin/docker-init -- decoder-runner\n"
@@ -247,8 +248,8 @@ class WorkerActionsTest(unittest.TestCase):
 
         # Assert
         commands = [c[c.index("--profile"):] for c in self.docker.calls]
-        self.assertEqual(commands[1:], [["--profile", "core", "--profile", "fd", "stop", "decoder-general"],
-                                        ["--profile", "core", "--profile", "fd", "up", "-d", "--no-deps", "--force-recreate",
+        self.assertEqual(commands[1:], [PROFILES + ["stop", "decoder-general"],
+                                        PROFILES + ["up", "-d", "--no-deps", "--force-recreate",
                                          "fd-general"]])
         self.assertEqual(result, {"service": "decoder-general", "op": "fake"})
 
@@ -258,9 +259,53 @@ class WorkerActionsTest(unittest.TestCase):
 
         # Assert
         commands = [c[c.index("--profile"):] for c in self.docker.calls if "compose" in c and "ps" not in c]
-        self.assertEqual(commands[1:3], [["--profile", "core", "--profile", "fd", "stop", "fd-interactive"],
-                                         ["--profile", "core", "--profile", "fd", "start", "decoder-interactive"]])
+        self.assertEqual(commands[1:3], [PROFILES + ["stop", "fd-interactive"],
+                                         PROFILES + ["start", "decoder-interactive"]])
         self.assertIn("{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}", self.docker.calls[-1])
+
+    def test_pair_up_prepares_the_volumes_then_starts_the_decoders_then_the_worker_each_until_healthy(self):
+        # Act
+        result = self.actions.process_kill({"service": "worker-b", "op": "up"})
+
+        # Assert
+        steps = [c[c.index("pair2") + 1:] for c in self.docker.calls if "compose" in c and "ps" not in c]
+        self.assertEqual(steps, [["run", "--rm", "--no-deps", "volumes-init-b"],
+                                 ["up", "-d", "--no-deps", "--no-build", "decoder-interactive-b", "decoder-general-b"],
+                                 ["up", "-d", "--no-deps", "--no-build", "worker-b"]])
+        healthy = [c for c in self.docker.calls if "{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}" in c]
+        self.assertEqual(len(healthy), 3)
+        self.assertEqual(result, {"service": "worker-b", "op": "up",
+                                  "services": ["worker-b", "decoder-interactive-b", "decoder-general-b"]})
+
+    def test_pair_down_removes_the_second_pairs_containers_only(self):
+        # Act
+        self.actions.process_kill({"service": "worker-b", "op": "down"})
+
+        # Assert
+        self.assertEqual([c[c.index("pair2") + 1:] for c in self.docker.calls],
+                         [["rm", "--stop", "--force", "worker-b", "decoder-interactive-b", "decoder-general-b",
+                           "fd-interactive-b", "fd-general-b"]])
+
+    def test_pair_ops_are_refused_for_any_service_but_worker_b_without_a_command(self):
+        # Act
+        statuses = []
+        for params in ({"service": "worker", "op": "up"}, {"service": "decoder-general-b", "op": "down"},
+                       {"service": "worker-b", "op": "up", "worker_token": "next"}):
+            with self.assertRaises(ctl_actions.ActionError) as raised:
+                self.actions.process_kill(params)
+            statuses.append(raised.exception.status)
+
+        # Assert
+        self.assertEqual(statuses, [400, 400, 400])
+        self.assertEqual(self.docker.calls, [])
+
+    def test_the_second_pairs_scratch_lanes_name_their_own_volumes(self):
+        # Act
+        self.actions.inspect({"scratch": "general-b"})
+
+        # Assert
+        run = next(c for c in self.docker.calls if c[:2] == ["docker", "run"])
+        self.assertIn("proj_scratch_general_b:/s:ro", run)
 
     def test_a_swap_on_a_stack_without_fd_is_refused_before_the_decoder_is_stopped(self):
         # Arrange

@@ -18,6 +18,7 @@ READY_POLL_SECONDS = 1.0
 DECODER_SERVICES = ("decoder-interactive", "decoder-general")
 WORKER_OPS_PORT = 9090
 WORKER_OPS_PATHS = ("/healthz", "/readyz", "/metrics")
+WORKERS = ("worker", "worker-b")
 WORKER_POLL_SECONDS = 0.5
 # The api restarts of a worker token rotation (e2e-ctl `process-kill`): `next` adds a second accepted token,
 # `drop-old` leaves only the new one, so a worker that still holds the old token gets 403 until it restarts.
@@ -51,10 +52,19 @@ class Ctl:
         """`(status, body)` of one action, without failing the test on a refusal (for a case that expects one)."""
         return self._post(action, params)
 
-    def restart_worker(self):
-        """SIGKILL of the supervisor, then its start (it reads its settings and token again)."""
-        self.call("process-kill", service="worker", op="kill")
-        self.call("process-kill", service="worker", op="start")
+    def restart_worker(self, service="worker"):
+        """SIGKILL of a supervisor (`worker`, or `worker-b` of the second pair), then its start (it reads its settings
+        and token again)."""
+        if service not in WORKERS:
+            raise ValueError(f"service is one of {WORKERS}, not {service!r}")
+        self.call("process-kill", service=service, op="kill")
+        self.call("process-kill", service=service, op="start")
+
+    def second_pair(self, op):
+        """`up` (the second supervisor pair started, each service waited for) or `down` (its containers removed)."""
+        if op not in ("up", "down"):
+            raise ValueError(f"op is up or down, not {op!r}")
+        return self.call("process-kill", service="worker-b", op=op)
 
     def call(self, action, **params):
         status, body = self._post(action, params)
@@ -85,12 +95,12 @@ class Ctl:
             return 0, {}
         return answer["status"], json.loads(answer["body"])
 
-    def worker_ops(self, path):
+    def worker_ops(self, path, service="worker"):
         """`(status, body text)` of one GET on the worker's ops port; `(0, "")` while the worker container has no
         address or refuses the connection (stopped, restarting)."""
-        if path not in WORKER_OPS_PATHS:
-            raise ValueError(f"path is one of {WORKER_OPS_PATHS}, not {path!r}")
-        status, body = self._post("internal-http", {"service": "worker", "port": WORKER_OPS_PORT, "path": path})
+        if path not in WORKER_OPS_PATHS or service not in WORKERS:
+            raise ValueError(f"path is one of {WORKER_OPS_PATHS}, service one of {WORKERS}: {path!r}, {service!r}")
+        status, body = self._post("internal-http", {"service": service, "port": WORKER_OPS_PORT, "path": path})
         if status == 409:
             return 0, ""
         assert status == 200, f"internal-http: {status} {body}"
@@ -99,12 +109,12 @@ class Ctl:
             return 0, ""
         return answer["status"], answer["body"]
 
-    def wait_worker_readyz(self, expected, seconds):
-        """Polls the worker's `/readyz` until it answers `expected` (0 while it has no listener); returns the last
+    def wait_worker_readyz(self, expected, seconds, service="worker"):
+        """Polls a supervisor's `/readyz` until it answers `expected` (0 while it has no listener); returns the last
         status, so the caller asserts on it."""
         deadline = time.monotonic() + seconds
         while True:
-            status, _ = self.worker_ops("/readyz")
+            status, _ = self.worker_ops("/readyz", service)
             if status == expected or time.monotonic() > deadline:
                 return status
             time.sleep(WORKER_POLL_SECONDS)

@@ -30,10 +30,19 @@ def media(stack_ctl):
     restore_and_wait(stack_ctl)
 
 
+@pytest.fixture(scope="module")
+def two_pairs(stack_ctl, media):
+    """The second supervisor/decoder pair (AZ-4391) on the same queue, started after the module's golden reset and
+    removed before the next module's."""
+    stack_ctl.second_pair("up")
+    yield
+    stack_ctl.second_pair("down")
+
+
 @pytest.fixture
 def lanes(stack_ctl):
     """`take(lane, script, restart_worker=True)` puts FD on a lane; afterwards every lane gets its real decoder back and
-    the supervisor restarts once, ready for the next case."""
+    each supervisor whose lane was taken restarts once, ready for the next case."""
     taken = []
 
     def take(lane, script, restart_worker=True):
@@ -43,17 +52,17 @@ def lanes(stack_ctl):
         return fd
 
     yield take
-    for fd in taken:
+    for fd in {fd.service: fd for fd in taken}.values():  # a lane taken more than once is swapped back once
         fd.stop(restart_worker=False)
-    if taken:
-        stack_ctl.restart_worker()
-        assert stack_ctl.wait_worker_readyz(200, READY_SECONDS) == 200, \
-            f"the worker is not ready on the real decoders: {worker_state(stack_ctl)}"
+    for worker in sorted({fd.worker for fd in taken}):
+        stack_ctl.restart_worker(worker)
+        assert stack_ctl.wait_worker_readyz(200, READY_SECONDS, worker) == 200, \
+            f"{worker} is not ready on the real decoders: {worker_state(stack_ctl, worker)}"
 
 
-def worker_state(ctl):
+def worker_state(ctl, worker="worker"):
     """The worker container's state and its log tail, for a failure message: a supervisor that exited or never
     started is replaced by the next case's restart, and its log with it."""
-    _, state = ctl.try_call("inspect", service="worker")
-    _, logs = ctl.try_call("inspect", logs="worker")
+    _, state = ctl.try_call("inspect", service=worker)
+    _, logs = ctl.try_call("inspect", logs=worker)
     return f"{state.get('result', state)}; log tail: {logs.get('result', {}).get('log_tail', '')[-1500:]}"

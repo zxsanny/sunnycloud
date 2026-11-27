@@ -11,7 +11,14 @@ from pathlib import Path
 
 from ctl_errors import ActionError
 
-DECODERS = frozenset({"decoder-interactive", "decoder-general"})
+DECODERS = frozenset({"decoder-interactive", "decoder-general", "decoder-interactive-b", "decoder-general-b"})
+# `process-kill` of `worker-b`: `up` starts the second supervisor pair of compose.h2.yml (profile `pair2`): its volumes'
+# modes, then its decoders, then its supervisor, each waited for; `down` stops and removes those containers (its
+# volumes stay, so its scratch can still be listed). `PAIR_UP` is in start order.
+PAIR_OPS = frozenset({"up", "down"})
+PAIR_DECODERS = ("decoder-interactive-b", "decoder-general-b")
+PAIR_SERVICES = ("worker-b", *PAIR_DECODERS, "fd-interactive-b", "fd-general-b")
+PAIR_HEALTHY_TIMEOUT_SECONDS = 90
 # `process-kill` restarts of the api: `next` puts a fresh token in `worker_api_token_next` (the api then accepts both);
 # `drop-old` makes the next token (or a fresh one) the only one, so a worker still holding the old token gets 403.
 TOKEN_STAGES = frozenset({"next", "drop-old"})
@@ -27,7 +34,8 @@ TIMING_SETTINGS = ("SUNNYCLOUD_JOB_LEASE", "SUNNYCLOUD_WORKER_CLAIM_POLL_INTERVA
 SETTINGS_SERVICES = frozenset({"api", "worker"})
 # `scratch-fill`: the volume of each lane, and the owner of what a supervisor that died leaves behind (its uid and the
 # decoder group): the sweep at its next start must be able to remove it.
-SCRATCH_VOLUMES = {"interactive": "scratch_interactive", "general": "scratch_general"}
+SCRATCH_VOLUMES = {"interactive": "scratch_interactive", "general": "scratch_general",
+                   "interactive-b": "scratch_interactive_b", "general-b": "scratch_general_b"}
 LEFTOVER_OWNER = "10002:10003"
 MAX_LEFTOVER_TREES = 10
 LEFTOVER_SCRIPT = ('set -eu; i=0; while [ "$i" -lt "$1" ]; do d="/s/leftover-$i"; mkdir -p "$d/in" "$d/out"; '
@@ -43,7 +51,8 @@ DB_LOGIN_TIMEOUT_SECONDS = 5
 # one), refused the one given, or has no entry for the client.
 DB_LOGIN_REFUSED = ("no password supplied", "password authentication failed", "no pg_hba.conf entry")
 # The fake decoder (FD) service of each decoder lane: compose.h2.yml, profile `fd`.
-FAKE_DECODERS = {"decoder-interactive": "fd-interactive", "decoder-general": "fd-general"}
+FAKE_DECODERS = {"decoder-interactive": "fd-interactive", "decoder-general": "fd-general",
+                 "decoder-interactive-b": "fd-interactive-b", "decoder-general-b": "fd-general-b"}
 DECODER_HEALTHY_TIMEOUT_SECONDS = 60
 # `bit-flip` (environment.md, Bit flip at rest): a blob's file in the blob volume is `blobs/<id[0:2]>/<id[2:4]>/<id>`
 # (04 `path.rs`; the api mounts the volume as its blob root), and chunk 0's first ciphertext byte follows the 64-byte
@@ -135,6 +144,19 @@ class WorkerSuiteActions:
         needles.update({f"worker_token_retired_{i}": token
                         for i, token in enumerate(read(WORKER_TOKEN_RETIRED_SECRET).split())})
         return needles
+
+    def second_pair(self, op):
+        """`up` or `down` of the second supervisor pair (`PAIR_OPS`); `{"services": [...]}` it started or removed."""
+        if op == "down":
+            self._checked(self._compose("rm", "--stop", "--force", *PAIR_SERVICES))
+            return {"services": list(PAIR_SERVICES)}
+        self._checked(self._compose("run", "--rm", "--no-deps", "volumes-init-b"))
+        self._checked(self._compose("up", "-d", "--no-deps", "--no-build", *PAIR_DECODERS))
+        for decoder in PAIR_DECODERS:
+            self._wait_healthy(decoder, PAIR_HEALTHY_TIMEOUT_SECONDS)
+        self._checked(self._compose("up", "-d", "--no-deps", "--no-build", "worker-b"))
+        self._wait_healthy("worker-b", PAIR_HEALTHY_TIMEOUT_SECONDS)
+        return {"services": ["worker-b", *PAIR_DECODERS]}
 
     def swap_decoder(self, service, op):
         """`fake`: stop the real decoder (SIGTERM) and start a new FD container on its socket and scratch volumes; FD
