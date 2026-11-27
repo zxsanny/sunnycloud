@@ -37,7 +37,7 @@ def test_an_unknown_lane_is_refused():
         fdkit.FakeDecoderLane(RecordingCtl(), "decoder-general")
 
 
-def test_start_writes_the_script_removes_the_last_record_and_swaps_the_lanes_decoder(lane):
+def test_start_writes_the_script_removes_the_last_record_and_swaps_the_decoder_while_the_supervisor_is_down(lane):
     # Arrange
     lane.record_path.write_text('{"kind":"hello"}\n', encoding="utf-8")
 
@@ -47,8 +47,8 @@ def test_start_writes_the_script_removes_the_last_record_and_swaps_the_lanes_dec
     # Assert
     assert json.loads((lane.dir / "script.json").read_text(encoding="utf-8")) == {"render_still": {"default": "silent"}}
     assert not lane.record_path.exists()
-    assert lane.ctl.calls == [("process-kill", {"service": "decoder-general", "op": "fake"}),
-                              ("process-kill", {"service": "worker", "op": "kill"}),
+    assert lane.ctl.calls == [("process-kill", {"service": "worker", "op": "kill"}),
+                              ("process-kill", {"service": "decoder-general", "op": "fake"}),
                               ("process-kill", {"service": "worker", "op": "start"})]
 
 
@@ -62,9 +62,19 @@ def test_a_second_pair_lane_swaps_its_own_decoder_and_restarts_its_own_superviso
     lane_b.start({})
 
     # Assert
-    assert lane_b.ctl.calls == [("process-kill", {"service": "decoder-general-b", "op": "fake"}),
-                                ("process-kill", {"service": "worker-b", "op": "kill"}),
+    assert lane_b.ctl.calls == [("process-kill", {"service": "worker-b", "op": "kill"}),
+                                ("process-kill", {"service": "decoder-general-b", "op": "fake"}),
                                 ("process-kill", {"service": "worker-b", "op": "start"})]
+
+
+def test_stop_puts_the_real_decoder_back_while_the_supervisor_is_down(lane):
+    # Act
+    lane.stop()
+
+    # Assert
+    assert lane.ctl.calls == [("process-kill", {"service": "worker", "op": "kill"}),
+                              ("process-kill", {"service": "decoder-general", "op": "real"}),
+                              ("process-kill", {"service": "worker", "op": "start"})]
 
 
 def test_stop_without_a_worker_restart_only_swaps_the_decoder_back(lane):

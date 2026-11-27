@@ -1,0 +1,9 @@
+# Worker variant `silence-default` of harness H2 (PT-09-3): e2e-ctl `worker-variant` recreates the worker with this file
+# merged over the stack's compose files, for one case; `default` recreates it without. The decoder silence timeout is
+# back at its product default (20 s): FD reads and hashes a job's whole input before its first answer (the `input` of
+# its record), about half a second for DS-25 (1 GiB) on a workstation, and H2's 1 s would turn that harness cost into
+# a `Stalled` job.
+services:
+  worker:
+    environment:
+      SUNNYCLOUD_DECODER_SILENCE_TIMEOUT: 20s

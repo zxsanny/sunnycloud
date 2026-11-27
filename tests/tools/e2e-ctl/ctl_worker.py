@@ -1,8 +1,10 @@
 """The e2e-ctl actions the worker suite needs (harness H2 of 09 tests.md), mixed into `ctl_actions.Actions`: a decoder's
 processes, the timing settings a service was started with, the worker token rotation of an api restart, the swap of a
-decoder for the scripted fake decoder FD, and the input faults of IT-09-7 and IT-09-6 (i): a flipped bit in a stored
-blob, a job row whose hash no longer matches its input, and the worker recreated with a variant of its settings."""
+decoder for the scripted fake decoder FD, a supervisor's memory and CPU use, and the input faults of IT-09-7 and
+IT-09-6 (i): a flipped bit in a stored blob, a job row whose hash no longer matches its input, and the worker recreated
+with a variant of its settings."""
 import json
+import os
 import secrets
 import sys
 import time
@@ -72,7 +74,7 @@ JOB_HASH_EDIT = ("UPDATE jobs SET content_hash = set_byte(content_hash, 0, get_b
 # `worker-variant` (environment.md, Worker variant): the override files the worker may be recreated with, each merged
 # over the stack's compose files for that one `up`; `default` recreates it as the stack defines it.
 WORKER_VARIANTS_DIR = Path(__file__).resolve().parents[2] / "h2-variants"
-WORKER_VARIANTS = frozenset({"default", "photo-limit-1mib", "small-scratch-general"})
+WORKER_VARIANTS = frozenset({"default", "photo-limit-1mib", "small-scratch-general", "silence-default"})
 WORKER_HEALTHY_TIMEOUT_SECONDS = 60
 # `cpu-limit` (environment.md, CPU limit): the decoders whose CPU quota a case may lower (IT-09-14: an ffmpeg that runs long
 # enough to kill the supervisor inside the transcode), and the quotas allowed.
@@ -82,6 +84,15 @@ NANO = 1_000_000_000
 # `stop_timed`: Docker's SIGKILL after SIGTERM comes this late, well past the worker's shutdown grace (H2: 3 s), so a
 # drain within the grace shows as exit code 0 and a hung one as 137.
 STOP_TIMEOUT_SECONDS = 10
+# `inspect {"usage"}` (PT-09-1, PT-09-3): a supervisor's process read on the host's /proc, where `docker inspect` gives
+# its container's first process (`docker-init` when the service runs with `init: true`; the supervisor is then its one
+# child). Healthcheck runs are `docker exec` processes, never children of that init.
+USAGE_SERVICES = frozenset({"worker", "worker-b"})
+PROC = Path("/proc")
+INIT_COMM = "docker-init"
+# /proc/<pid>/stat after the `)` that closes the command: index 0 is the state (field 3), so utime (field 14) and
+# stime (field 15) are 11 and 12.
+STAT_UTIME, STAT_STIME = 11, 12
 # `_start`: how long a started container gets to show a new start time, checked every `START_POLL_SECONDS`.
 START_POLL_SECONDS = 0.2
 START_CHECKS = 50
@@ -104,6 +115,32 @@ class WorkerSuiteActions:
                 raise ActionError(500, "top_failed", f"unexpected docker top row: {row[:200]}")
             processes.append({"pid": int(fields[0]), "comm": fields[1], "args": fields[2] if len(fields) > 2 else ""})
         return {"processes": processes}
+
+    def supervisor_usage(self, service):
+        """The supervisor process of `worker` or `worker-b`: `peak_rss_bytes` (`VmHWM`, the most it held resident since
+        it started), `rss_bytes` now and `cpu_seconds` (user + system) so far; a case reads it before and after a run."""
+        if service not in USAGE_SERVICES:
+            raise ActionError(400, "bad_request", f"usage is one of {sorted(USAGE_SERVICES)}")
+        pid = int(self._checked(["docker", "inspect", "-f", "{{.State.Pid}}", self._container(service)]).strip() or 0)
+        try:
+            if pid and (PROC / str(pid) / "comm").read_text(encoding="utf-8").strip() == INIT_COMM:
+                children = (PROC / str(pid) / "task" / str(pid) / "children").read_text(encoding="utf-8").split()
+                if not children:
+                    raise ActionError(409, "service_not_running", f"the supervisor of {service} has exited")
+                if len(children) != 1:
+                    raise ActionError(500, "usage_failed", f"{INIT_COMM} of {service} has {len(children)} children")
+                pid = int(children[0])
+            if not pid:
+                raise ActionError(409, "service_not_running", f"service {service} has no process")
+            status = dict(line.split(":", 1) for line in
+                          (PROC / str(pid) / "status").read_text(encoding="utf-8").splitlines() if ":" in line)
+            stat = (PROC / str(pid) / "stat").read_text(encoding="utf-8")
+        except FileNotFoundError as error:
+            raise ActionError(409, "service_not_running", f"the process of {service} ended while it was read") from error
+        fields = stat[stat.rindex(")") + 2:].split()
+        ticks = int(fields[STAT_UTIME]) + int(fields[STAT_STIME])
+        return {"pid": pid, "peak_rss_bytes": kib_bytes(status["VmHWM"]), "rss_bytes": kib_bytes(status["VmRSS"]),
+                "cpu_seconds": ticks / os.sysconf("SC_CLK_TCK")}
 
     def timing_settings(self, service):
         """The `TIMING_SETTINGS` in the environment the container was created with (`null` when unset). The binary
@@ -324,6 +361,14 @@ class WorkerSuiteActions:
     def _helper_image(self):
         """The database image, the one throwaway helper containers run (it has a shell; nothing is pulled)."""
         return self._checked(["docker", "inspect", "-f", "{{.Config.Image}}", self._container("db")]).strip()
+
+
+def kib_bytes(value):
+    """A `/proc/<pid>/status` size (`"  1234 kB"`) in bytes."""
+    number, unit = value.split()
+    if unit != "kB":
+        raise ActionError(500, "usage_failed", f"unexpected /proc size unit: {unit}")
+    return int(number) * 1024
 
 
 def _uuid(value, name):

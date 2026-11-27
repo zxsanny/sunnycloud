@@ -45,7 +45,7 @@ Sizes are for the default parameters. Columns: ID, set, generator, size, locatio
 |----|-----|-----------|---------|-------|
 | DS-23 S | small-fixtures | one 1 MiB, one 5 MB, one 1 MiB file for echo, 300 files for mass delete, 500 files for suspend, files of 2 MiB - 1, 2 MiB and 2 MiB + 1 bytes for the single-request threshold (`gen_tree.py`) | AC-5, 8, 18, 29, 35; Sync #1, #3, #4; Desktop #2, #12; Deletion #2 | seeded, per-file BLAKE3 in manifest |
 | DS-24 | bg-uploads | 100 files of 100 MiB, uploaded concurrently (100 at once) and restarted as each finishes, for the whole measurement window, from a second account | AC-5, 59 | matches the confirmed definition "100 concurrent 100 MiB uploads"; AC-5 clock: file closed on A to verified complete file on B |
-| DS-25 | big-file-1g | 1 GiB dense file | AC-43 range reads, AC-59 delayed upload; Encryption #3 | |
+| DS-25 | big-file-1g | 1 GiB dense file; `tests/consumer/blockkit.py` `ds25()`: seeded BLAKE3 output stream after an MP4 head (the API types a file from its head, so it is a video input), manifest with the file hash next to it, made once per `e2e-results/data/` | AC-43 range reads, AC-59 delayed upload, AC-72 (PT-09-3); Encryption #3 | the MP4 head makes it a video to the API and to the worker; FD probes it, no real decoder reads it |
 | DS-26 | declared-50g | 100 upload sessions each declaring 50 GiB, no bytes sent | AC-39; Transfer #6 | `perf-client session-open` only |
 | DS-27 | slow-writer | script writing a 2 GiB file in 16 MiB steps with 1 s pauses, then idle | AC-18; Desktop #3 | records the last-write timestamp on the VM |
 | DS-28 | locked-file | script holding an exclusive lock (`LockFileEx`, share mode none) for 60 s | AC-33; Desktop #10 | Windows only |

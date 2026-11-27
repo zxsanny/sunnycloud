@@ -6,9 +6,13 @@ FD's outputs are protocol traffic: a 1x1 WebP and a bare MP4 `ftyp` box pass the
 (`components/08_media_jobs/src/sniff.rs` reads the first 32 bytes) and claim no media outcome."""
 import base64
 import json
+import os
+import platform
 import time
 from datetime import datetime
+from pathlib import Path
 
+import blockkit
 import mediakit
 from fdkit import FAILED_SELF_CHECK
 from stackkit import parse_metrics
@@ -19,7 +23,7 @@ POLL_SECONDS = 0.25
 CLIP = "clip-compliant-front.mp4"
 PHOTO = "photo-orientation6.jpg"
 WEBP_1X1 = base64.b64decode("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")
-MP4_FTYP = b"\x00\x00\x00\x20ftypisom\x00\x00\x02\x00isomiso2avc1mp41" + b"\x00\x00\x00\x08free"
+MP4_FTYP = blockkit.MP4_HEAD
 
 
 def video_stream(width, height, bitrate):
@@ -40,6 +44,20 @@ def photo_probe(width=4000, height=3000):
             "audio": None, "duration_ms": None}
 
 
+def marked_photo(media, name, size=None):
+    """The fixture photo with a unique tail (its own content hash), padded to `size` bytes when given."""
+    data = media.fixture(PHOTO)
+    return mediakit.with_marker(data, name if size is None else name.ljust(size - len(data), "x"))
+
+
+def host_line():
+    """The host a measurement ran on, printed next to it: CPU model, logical CPUs and kernel, as the consumer container
+    sees them (it shares the host's kernel and CPUs)."""
+    cpuinfo = Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines()
+    model = next((line.split(":", 1)[1].strip() for line in cpuinfo if line.startswith("model name")), "CPU model unknown")
+    return f"host: {model}, {os.cpu_count()} logical CPUs, kernel {platform.release()}"
+
+
 def chunks(data):
     return {"chunks": [{"hex": data.hex()}]}
 
@@ -54,6 +72,25 @@ def postable_transcode():
 
 # A photo FD probes as one and renders twice into postable outputs: the job closes `derived`.
 CLEAN_PHOTO = {"probe": {"default": {"probe": photo_probe()}}, "render_still": {"default": postable_image()}}
+
+
+# A lane whose FD fails `self_check`: the supervisor's gate keeps that slot from claiming.
+GATED = {"self_check": FAILED_SELF_CHECK}
+
+
+def rendering(render_ms):
+    """FD's script for photo jobs on a timed lane: a photo probe, then each render answered after `render_ms`."""
+    return {"probe": {"default": {"probe": photo_probe()}},
+            "render_still": {"default": {"over_time": {"delay_ms": render_ms, "answer": postable_image()}}}}
+
+
+def record_measured(record_property, case, values):
+    """A perf case's measured values and the host line, kept in metrics.json `measurements` under the test's id (pytest
+    discards what a passing test prints) and printed for a failing one."""
+    values = {**values, "host": host_line()}
+    record_property("measured", values)
+    print(f"{case}: {values}")
+    return values
 
 
 def terminal(jobs):

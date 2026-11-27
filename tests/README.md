@@ -30,6 +30,13 @@ decoder and start FD on its socket and scratch volumes; `record()` / `wait_for(k
 wait out the reconnect backoff (1 s to 30 s); IT-09-15 itself passes `False`. FD is for fault and protocol cases only,
 never for a media outcome.
 `suites/worker/test_fake_decoder_stack.py` (AZ-4382 AC-3) runs under `h2` and is skipped under `core`.
+Files over one 2 MiB block go through an upload session: `blockkit.upload(drive, parent_id, name, source)` (or
+`jobkit.Media.commit_blocks`) streams a binary file object block by block, each with its BLAKE3, and commits the block
+list; `blockkit.file_hash` is the server's file hash. `blockkit.ds25(dir)` writes DS-25 (1 GiB, dense, seeded, with an
+MP4 head so the API types it a video) and its manifest once per results folder (`e2e-results/data/`; PT-09-3).
+A perf case records what it measured with pytest's `record_property` (`h2cases.record_measured` adds the host line);
+the report plugin keeps it in `metrics.json` under `measurements`, by test id (a passing test's printed output is
+discarded).
 `h2` also declares a second supervisor/decoder pair on the same queue (AZ-4391), compose profile `pair2`: `worker-b`,
 `decoder-interactive-b` and `decoder-general-b`, built with `extends` from the first pair's services (same image,
 hardening, limits and H2 timings) on their own socket and scratch volumes, and FD for its lanes (`fd-*-b`, lanes
@@ -142,11 +149,12 @@ secret scan); the secret files are rewritten in place and no token is returned),
 `inspect` (a container's state, start time and restart count, its log tail, a decoder's processes listed by `docker top`,
 the timing settings the api or the worker was started with, the top-level names in a decoder scratch volume, a secret
 scan that returns only counts (the given tokens, the master key and the run's worker tokens, retired ones included), a
-database login tried for each role from the worker's network namespace (`db_login`), or the api role's DDL rights and
-whether it holds a migrator secret), `db-probe` (fixed
+database login tried for each role from the worker's network namespace (`db_login`), the api role's DDL rights and
+whether it holds a migrator secret, or a supervisor's `usage`: the peak RSS (`VmHWM`), RSS and CPU seconds of the
+`worker` or `worker-b` process, read on the host's `/proc`), `db-probe` (fixed
 queries, among them the media jobs and derived rows), `db-restore` (the golden snapshot, or a named `pg_dump` and its
 load), `exec-operator` (an operator command in the api container, in a one-off api container while `serve` is down, or
-`migrate ...` in a one-off `migrate` container; optionally sampling the api's listening sockets while it runs), `scratch-fill` (leftover job trees in a decoder scratch volume), and the worker suite's input faults in `ctl_worker.py`: `bit-flip` (one bit of a blob's first chunk), `job-row-edit` (one bit of a queued job's `content_hash`) `worker-variant` (the worker recreated with a file of `tests/h2-variants/`, or as the stack defines it) and `cpu-limit` (a decoder's CPU quota, with the one it had in the answer). `inspect` also lists a container's environment names, secrets, mounts, volumes, networks, capabilities, Docker socket and media tools, and filters a log to the lines holding a text (`lines_with`). The audit line names the action and status, never the body.
+`migrate ...` in a one-off `migrate` container; optionally sampling the api's listening sockets while it runs), `scratch-fill` (leftover job trees in a decoder scratch volume), and the worker suite's input faults in `ctl_worker.py`: `bit-flip` (one bit of a blob's first chunk), `job-row-edit` (one bit of a queued job's `content_hash`) `worker-variant` (the worker recreated with a file of `tests/h2-variants/`, or as the stack defines it: `photo-limit-1mib`, `small-scratch-general`, `silence-default`) and `cpu-limit` (a decoder's CPU quota, with the one it had in the answer). `inspect` also lists a container's environment names, secrets, mounts, volumes, networks, capabilities, Docker socket and media tools, and filters a log to the lines holding a text (`lines_with`). The audit line names the action and status, never the body.
 Typed JSON errors `{"error": {"code", "message", "action"}}`: `not_implemented` (501) for every other action in `actions.json`,
 `unauthorized` (401) without or with a wrong token, `unknown_action` / `not_found` (404), `method_not_allowed` (405). The
 audit line is written before the response. A wildcard bind address is refused.

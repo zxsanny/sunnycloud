@@ -5,6 +5,7 @@ in `e2e-results/media`, which the consumer sees as /results/media)."""
 import time
 from pathlib import Path
 
+import blockkit
 from stackkit import Browser, Drive, operator_token
 
 MEDIA_DIR = Path("/results/media")
@@ -30,6 +31,14 @@ class Media:
     def commit(self, name, data=None):
         """Commits a fixture file (or `data` under `name`); `{"node_id", "content_hash"}`."""
         ref = self.drive.upload(self.root, name, self.fixture(name) if data is None else data)
+        status, node = self.browser.api(f"/api/v1/nodes/{ref['node_id']}")
+        assert status == 200, node
+        return {"node_id": ref["node_id"], "content_hash": node["content_hash"]}
+
+    def commit_blocks(self, name, source):
+        """Commits a binary file object of any size through an upload session (`blockkit.upload`, block by block);
+        `{"node_id", "content_hash"}`, the content hash as the API reports it."""
+        ref = blockkit.upload(self.drive, self.root, name, source)
         status, node = self.browser.api(f"/api/v1/nodes/{ref['node_id']}")
         assert status == 200, node
         return {"node_id": ref["node_id"], "content_hash": node["content_hash"]}

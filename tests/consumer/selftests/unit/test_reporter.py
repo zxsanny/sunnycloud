@@ -171,3 +171,20 @@ def test_not_run_marker_misuse_is_a_usage_error(run_inner, marker, complaint):
     # Assert
     assert result.ret == 4
     assert complaint in result.stderr.str()
+
+
+def test_reporter_keeps_what_a_test_measured_in_metrics_json_under_its_id(run_inner):
+    # Arrange
+    source = """
+def test_timed(record_property):
+    record_property("measured", {"jobs_per_second": 6.5, "host": "host: test"})
+def test_plain(): pass
+"""
+
+    # Act
+    result, results = run_inner(source)
+    metrics = json.loads((results / "metrics.json").read_text(encoding="utf-8"))
+
+    # Assert
+    assert result.ret == 0
+    assert metrics["measurements"] == {"test_inner.py::test_timed": {"measured": {"jobs_per_second": 6.5, "host": "host: test"}}}

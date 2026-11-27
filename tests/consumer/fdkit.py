@@ -44,17 +44,20 @@ class FakeDecoderLane:
             raise ValueError("the script is a JSON object")
         (self.dir / "script.json").write_text(json.dumps(script), encoding="utf-8")
         self.record_path.unlink(missing_ok=True)
-        self.ctl.call("process-kill", service=self.decoder, op="fake")
-        if restart_worker:
-            self._restart_worker()
+        self._swap("fake", restart_worker)
 
     def stop(self, restart_worker=True):
-        self.ctl.call("process-kill", service=self.decoder, op="real")
-        if restart_worker:
-            self._restart_worker()
+        self._swap("real", restart_worker)
 
-    def _restart_worker(self):
-        self.ctl.restart_worker(self.worker)
+    def _swap(self, op, restart_worker):
+        """The lane's decoder swapped (`fake` or `real`); with `restart_worker`, its supervisor is killed before the swap
+        and started after it. Killed after the swap instead, a supervisor that reconnected to the new decoder in between
+        could claim a queued job and die holding it: the job came back as a second attempt (PT-09-2, 2026-11-27)."""
+        if restart_worker:
+            self.ctl.call("process-kill", service=self.worker, op="kill")
+        self.ctl.call("process-kill", service=self.decoder, op=op)
+        if restart_worker:
+            self.ctl.call("process-kill", service=self.worker, op="start")
 
     def record(self):
         """The record lines so far; a last line FD is still writing is left for the next read."""

@@ -40,6 +40,22 @@ def two_pairs(stack_ctl, media):
 
 
 @pytest.fixture
+def worker_variant(stack_ctl):
+    """`use(variant)` recreates the worker with that variant; afterwards it is recreated as the stack defines it. A case
+    asks for it before `lanes`, so the real decoders are back first."""
+    used = []
+
+    def use(variant):
+        used.append(variant)  # before the call: a recreate whose health wait fails is still undone
+        stack_ctl.call("worker-variant", variant=variant)
+
+    yield use
+    if used:
+        stack_ctl.call("worker-variant", variant="default")
+        assert stack_ctl.wait_worker_readyz(200, READY_SECONDS) == 200, "the default worker is not ready"
+
+
+@pytest.fixture
 def lanes(stack_ctl):
     """`take(lane, script, restart_worker=True)` puts FD on a lane; afterwards every lane gets its real decoder back and
     each supervisor whose lane was taken restarts once, ready for the next case."""

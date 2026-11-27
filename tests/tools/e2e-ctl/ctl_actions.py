@@ -294,6 +294,7 @@ class Actions(WorkerSuiteActions, SecurityActions):
         start time). `{"scratch": "interactive"|"general"}`: the top-level names in that decoder scratch volume, listed
         by a throwaway container with the volume read-only (the isolation check of AC-71: nothing left after a job).
         `{"processes": <decoder>}`: the decoder container's processes; `{"settings": "api"|"worker"}`: its timing settings.
+        `{"usage": "worker"|"worker-b"}`: the supervisor's peak and current RSS and its CPU seconds (`supervisor_usage`).
         `{"container": "worker"}`: what the container holds (`container_facts`); `{"db_login": "worker"}`: a database
         login tried from its network position (`db_login`).
         `{"logs", "lines_with"}`: the log tail of the lines holding that text only (the whole log is filtered first)."""
@@ -303,6 +304,8 @@ class Actions(WorkerSuiteActions, SecurityActions):
             return self.decoder_processes(params["processes"])
         if params.get("settings") is not None:
             return self.timing_settings(params["settings"])
+        if params.get("usage") is not None:
+            return self.supervisor_usage(params["usage"])
         if params.get("container") is not None:
             return self.container_facts(params["container"])
         if params.get("db_login") is not None:

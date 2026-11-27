@@ -3,7 +3,7 @@
 **Batch**: 138
 **Tasks**: AZ-4391_worker_second_pair_scaling
 **Date**: 2026-11-27
-**Tracker**: AZ-4391 → In Testing (set after the commit; see the line at the end)
+**Tracker**: AZ-4391 → In Testing (read back 2026-11-27, after commit 80da6d2)
 **Last cumulative review**: batches 134-136 (the next is due with batch 139: 137-139)
 
 ## Task Results

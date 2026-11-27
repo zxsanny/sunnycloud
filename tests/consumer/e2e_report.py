@@ -4,7 +4,8 @@ Load with `pytest -v --tb=short -p e2e_report`. Output directory: E2E_RESULTS_DI
 
     report.csv   Test ID, Test Name, Execution Time (ms), Result (PASS/FAIL/SKIP), Error Message
     not-run.csv  Test ID, Code, Reason   (every SKIP whose message starts with `NOT-RUN(<code>): `)
-    metrics.json counts, duration, versions, reference-hardware ids
+    metrics.json counts, duration, versions, reference-hardware ids, and `measurements`: what each test recorded with
+                 `record_property(name, value)` (a perf case's numbers and its host line), by test id
 
 A test that cannot run is marked `@pytest.mark.not_run("<code>", "<reason>")` or calls
 `skip_not_run(code, reason)`; it is reported SKIP, never PASS, and counted per code in the summary.
@@ -66,6 +67,7 @@ class Reporter:
         self.counts = Counter()
         self.not_run = Counter()
         self.not_run_rows = []
+        self.measurements = {}
         self._pending = {}
         self._report_file = (self.results_dir / "report.csv").open("w", newline="", encoding="utf-8")
         self._writer = csv.writer(self._report_file)
@@ -88,6 +90,8 @@ class Reporter:
             entry["failure"] = f"{report.when}: {_failure_message(report)}" if report.when != "call" else _failure_message(report)
         elif report.skipped and entry["skip"] is None:
             entry["skip"] = _skip_message(report)
+        if report.when == "call" and report.user_properties:
+            self.measurements[report.nodeid] = dict(report.user_properties)
         if report.when == "teardown":
             self._finish(report.nodeid, self._pending.pop(report.nodeid))
 
@@ -139,6 +143,7 @@ class Reporter:
             "python": sys.version.split()[0],
             "pytest": pytest.__version__,
             "reference_hardware_ids": [],
+            "measurements": self.measurements,
         }
         (self.results_dir / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
 

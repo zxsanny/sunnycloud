@@ -196,7 +196,7 @@ Calibration step before every AC-2 run: `iperf3` at the same RTT and 4 streams g
 | Internal worker call | One HTTP request from `backend-net` to `api:8081`, or to the public URL, with a chosen `Authorization` header. With the real `worker_api_token` it can claim a job and stream its input into BLAKE3 and return status, headers, byte count and hash. The worker secret is held by ctl only and never reaches the consumer | AC-72, AC-79 |
 | Alternate-key start | Start the API image once with `master_key_2` mounted as the master key against the same database and volume; probe `:8080` and `:8081` every 100 ms until the process exits | AC-72 |
 | Operator command | Run `sunnycloud admin ...`, `admin restore`, `admin rewrap`, `admin keycheck-init`, `admin epoch-bump`, `admin media-requeue`, `scrub run --full`, `doctor`, `key-check` inside the api container | AC-23, AC-30, AC-43, AC-24 |
-| Memory / CPU sampling | `docker stats` and `/proc` for api RSS during 1,000 stalled connections; daemon CPU and RSS | AC-59, AC-15 |
+| Memory / CPU sampling | `docker stats` and `/proc` for api RSS during 1,000 stalled connections; daemon CPU and RSS; a worker supervisor's peak RSS (`VmHWM`), RSS and CPU seconds read on the host's `/proc` (e2e-ctl `inspect {"usage"}`, PT-09-1, PT-09-3) | AC-59, AC-15, AC-10, AC-72 |
 | Proxy byte counters | Caddy access log: request bytes per path (uploaded identical bytes) | AC-31, AC-3, AC-46 |
 | Provider faults | mock-idp control API: valid callback, each of the 12 negative callbacks, unverified victim email, slow provider (> 10 s) | AC-19, AC-55, AC-56, provider-timeout checks |
 | Database outage | `docker stop db`, wait, `docker start db`; recovery measured from the moment the database accepts connections (<= 60 s) | resilience (gap 7) |
@@ -206,7 +206,7 @@ Calibration step before every AC-2 run: `iperf3` at the same RTT and 4 streams g
 | Scratch leftovers | Before a supervisor start: job trees and a stray file written into a decoder scratch volume by a throwaway container as the supervisor's uid and the decoder group, as a supervisor that died leaves them (`scratch-fill`) | AC-25 |
 | Job row edit | One fixed update of a queued job: one bit of its `content_hash` flipped, so the input the API serves no longer has the job's hash (`job-row-edit`; the job id is parsed as a UUID, no free-form SQL) | AC-72 |
 | CPU limit | A decoder's CPU quota lowered with `docker update --cpus` for one case and set back after it (`cpu-limit`; decoders only, 0.05 to 4 CPUs), so an ffmpeg runs long enough to kill the supervisor inside the transcode | AC-71 |
-| Worker variant | The worker recreated from the stack's Compose files plus one fixed override of `tests/h2-variants/` (`photo-limit-1mib`: `worker_max_input_photo = 1MiB`; `small-scratch-general`: the general slot's scratch root on an 8 MiB tmpfs); `default` recreates it as the stack defines it (`worker-variant`) | AC-72, AC-25 |
+| Worker variant | The worker recreated from the stack's Compose files plus one fixed override of `tests/h2-variants/` (`photo-limit-1mib`: `worker_max_input_photo = 1MiB`; `small-scratch-general`: the general slot's scratch root on an 8 MiB tmpfs; `silence-default`: the decoder silence timeout at its product default, 20 s, for PT-09-3, where FD hashes a 1 GiB input before its first answer); `default` recreates it as the stack defines it (`worker-variant`) | AC-72, AC-25 |
 
 ## Hardware-dependency classification
 
