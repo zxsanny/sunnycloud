@@ -25,7 +25,7 @@ scripts/dev/mvp-down.sh     # stops the four systemd units (SIGTERM, 60 s grace 
 - A cold build takes minutes; the script prints progress every 30 s and the full output is in `run/build.log`.
 - `mvp-down.sh` keeps the Docker volumes (database `pgdata`, certificates `caddy_data`) and everything under `sunnycloud-data`. Never run `docker compose down -v`: it deletes the database and the certificates.
 - Start refuses when less than 50 GiB is free (`MVP_MIN_FREE_GIB`).
-- The three health URLs: `http://127.0.0.1:9090/readyz` (API ops), `http://127.0.0.1:9092/readyz` (worker ops), `https://drive.zxsanny.com/api/v1/server-info` (through Caddy).
+- The three health URLs: `http://127.0.0.1:9091/readyz` (API ops; the port is `SUNNYCLOUD_OPS_ADDR` in `secrets-dev/mvp.env`), `http://127.0.0.1:9092/readyz` (worker ops), `https://drive.zxsanny.com/api/v1/server-info` (through Caddy).
 
 ## Supervision
 

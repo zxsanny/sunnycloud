@@ -80,8 +80,8 @@ sunnycloud="$(binary_of api)"
 for name in "${PROCESSES[@]}"; do
   start_process "$name"
 done
-wait_http "api ops" "http://127.0.0.1:9090/readyz"
-wait_http "worker ops" "http://127.0.0.1:9092/readyz"
+wait_http "api ops" "http://$SUNNYCLOUD_OPS_ADDR/readyz"
+wait_http "worker ops" "http://$SUNNYCLOUD_WORKER_OPS_LISTEN/readyz"
 wait_http "public server-info" "https://$PUBLIC_HOST/api/v1/server-info" "--insecure"
 
 for name in oidc_client_id provider_oidc_client_secret; do
