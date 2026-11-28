@@ -20,7 +20,13 @@ impl PortError for TreeServiceError {
             Self::Cycle => business(ErrorCode::Cycle),
             Self::VaultBoundary => business(ErrorCode::VaultBoundary),
             Self::IsRoot => business(ErrorCode::InvalidRequest),
-            Self::EditedSince { .. } => business(ErrorCode::EditedSince),
+            Self::EditedSince { current_revision } => DomainError::Business(BusinessError::new(
+                ErrorCode::EditedSince,
+                BusinessParams {
+                    current_revision: Some(current_revision),
+                    ..BusinessParams::default()
+                },
+            )),
             Self::InvalidCursor => business(ErrorCode::InvalidCursor),
             Self::AccountNotActive => business(ErrorCode::AccountNotActive),
             Self::Unexpected(source) => fault(source, request_id),

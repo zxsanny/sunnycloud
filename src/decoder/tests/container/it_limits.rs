@@ -10,6 +10,7 @@ use crate::decoder::{Decoder, Flavor, stub_image};
 use crate::marker::Behaviour;
 use crate::peer::{greedy_limits, render, render_at};
 use crate::refs::{pattern_heic, pattern_jpeg, pattern_png, workdir};
+use crate::stub_log::env_of;
 
 const CEILINGS: [(&str, &str); 2] = [
     ("SUNNYCLOUD_PHOTO_JOB_TIMEOUT", "3s"),
@@ -195,68 +196,6 @@ fn it_10_12_a_tool_that_ignores_sigterm_is_killed_at_the_wall() {
         elapsed <= Duration::from_secs(4),
         "killed after {elapsed:?}"
     );
-}
-
-/// ST-10-4: a tool that writes 1 MiB of stderr (with a fake secret and escape sequences) and is then
-/// killed leaves at most a 2 KiB sanitised tail in the runner's log.
-#[test]
-#[ignore = "needs DECODER_IMAGE and docker"]
-fn st_10_4_one_mib_of_stderr_leaves_a_short_sanitised_tail_in_the_log() {
-    let mut decoder = Decoder::start(
-        &stub_image(),
-        Flavor::Interactive,
-        &[("SUNNYCLOUD_PHOTO_JOB_TIMEOUT", "2s")],
-    );
-    let before = decoder.state();
-    let job = decoder.job(&Behaviour::Stderr(1024).jpeg());
-    let mut peer = decoder.connect();
-
-    let answer = peer.call(render(&job, 320, greedy_limits()), WAIT);
-
-    assert_eq!(
-        answer,
-        Response::Error(DecodeError::LimitExceeded {
-            limit: LimitKind::Wall
-        })
-    );
-    let logs = decoder.logs();
-    let failed: Vec<&str> = logs
-        .lines()
-        .filter(|line| line.contains("media tool failed"))
-        .collect();
-    assert_eq!(failed.len(), 1, "{logs}");
-    assert!(
-        failed[0].len() <= 2048 + 512,
-        "the log line is {} bytes",
-        failed[0].len()
-    );
-    assert!(
-        !failed[0].contains('\u{1b}') && !failed[0].contains('\r'),
-        "control characters in the log"
-    );
-    assert!(
-        !logs.contains(&job.dir()),
-        "the job directory is in the log"
-    );
-    decoder.wait_restarted(&before, WAIT).hello();
-    decoder.finish();
-}
-
-/// The whole environment of one logged tool call, sorted.
-fn env_of(line: &serde_json::Value) -> Vec<(String, String)> {
-    let mut pairs: Vec<(String, String)> = line["env"]
-        .as_array()
-        .expect("env")
-        .iter()
-        .map(|pair| {
-            (
-                pair[0].as_str().unwrap_or_default().to_owned(),
-                pair[1].as_str().unwrap_or_default().to_owned(),
-            )
-        })
-        .collect();
-    pairs.sort();
-    pairs
 }
 
 /// ST-10-2's environment rule on the real image (one profile, operator decision 2026-11-28):

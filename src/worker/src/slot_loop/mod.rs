@@ -4,8 +4,8 @@
 //! What the step is, whether an output is compliant and every other media rule come from
 //! [`crate::policy_step`] and `media-shared`; this module only runs them and maps each outcome to a call of
 //! the API. Around the job the loop keeps the lease alive ([`lease`]) and bounds every decoder call
-//! ([`watchdog`]): a lost lease, a silent decoder or a call past its wall limit cancels the call, and the last
-//! two take the slot out of service until it has been through the gate again (E-20/c07).
+//! ([`watchdog`]): a lost lease, a silent decoder or a call with no answer by its wall limit plus a margin cancels
+//! the call, and the last two take the slot out of service until it has been through the gate again (E-20/c07).
 
 mod access;
 mod config;

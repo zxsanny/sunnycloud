@@ -34,6 +34,9 @@ pub enum Behaviour {
     Segv,
     /// Exit with this code.
     Exit(i32),
+    /// ST-10-1: try each comma-separated target, `host:port` by resolve and connect and an
+    /// absolute path by opening it; one line per target in `out/reach.txt`, then exit 1.
+    Reach(String),
 }
 
 impl Behaviour {
@@ -51,6 +54,7 @@ impl Behaviour {
             Behaviour::Spin => "spin".into(),
             Behaviour::Segv => "segv".into(),
             Behaviour::Exit(code) => format!("exit {code}"),
+            Behaviour::Reach(targets) => format!("reach {targets}"),
         }
     }
 
@@ -107,6 +111,7 @@ pub fn parse(head: &[u8]) -> Option<Behaviour> {
         "spin" => Some(Behaviour::Spin),
         "segv" => Some(Behaviour::Segv),
         "exit" => argument?.parse().ok().map(Behaviour::Exit),
+        "reach" => argument.map(|targets| Behaviour::Reach(targets.to_owned())),
         _ => None,
     }
 }
@@ -128,6 +133,7 @@ mod tests {
             Behaviour::Spin,
             Behaviour::Segv,
             Behaviour::Exit(7),
+            Behaviour::Reach("api:8081,1.1.1.1:443,/var/lib/sunnycloud/blobs".into()),
         ]
     }
 
@@ -151,6 +157,7 @@ mod tests {
         assert_eq!(parse(b"SCSTUB1 dance"), None);
         assert_eq!(parse(b"SCSTUB1 alloc many"), None);
         assert_eq!(parse(b"SCSTUB1 setsid-fork"), None);
+        assert_eq!(parse(b"SCSTUB1 reach"), None);
         assert_eq!(parse(b""), None);
     }
 

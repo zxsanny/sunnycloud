@@ -69,7 +69,9 @@ pub fn map_problem(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Mapped
             list: params.need_blocks,
         }),
         ErrorCode::NameConflict => error(SyncError::NameConflict),
-        ErrorCode::EditedSince => error(SyncError::EditedSince { current: None }),
+        ErrorCode::EditedSince => error(SyncError::EditedSince {
+            current: params.current_revision,
+        }),
         ErrorCode::Cycle => error(SyncError::Cycle),
         ErrorCode::InvalidName => error(SyncError::InvalidName),
         ErrorCode::SessionCapExceeded => error(SyncError::SessionCapReached),

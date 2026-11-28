@@ -201,7 +201,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-3864 | decoder_image_build_checks | 3 | AZ-3863, AZ-3761 | AZ-3634 |
 | AZ-3847 | media_integration_suite | 5 | AZ-3837, AZ-3838, AZ-3840, AZ-3841, AZ-3842, AZ-3843, AZ-3844, AZ-3845, AZ-3846, AZ-3801, AZ-3806, AZ-3831, AZ-3738, AZ-3730, AZ-3858, AZ-3863, AZ-3864 | AZ-3629 |
 | AZ-3865 | decoder_integration_suite | 5 | AZ-3852, AZ-3853, AZ-3854, AZ-3855, AZ-3856, AZ-3857, AZ-3858, AZ-3859, AZ-3860, AZ-3861, AZ-3863, AZ-3864, AZ-3850, AZ-3851, AZ-3742 | AZ-3634 |
-| AZ-3866 | decoder_perf_security_acceptance | 3 | AZ-3865 | AZ-3634 |
+| AZ-3866 | decoder_perf_security_acceptance | 3 | AZ-3865, AZ-4402 | AZ-3634 |
 | AZ-3867 | worker_spike_slots_clock_scratch | 2 | AZ-3652 | AZ-3639 |
 | AZ-3868 | worker_crate_skeleton | 2 | AZ-3763, AZ-3786, AZ-3741, AZ-3761, AZ-3652 | AZ-3639 |
 | AZ-3869 | worker_api_client | 3 | AZ-3868, AZ-3766, AZ-3771, AZ-3837 | AZ-3639 |
@@ -229,6 +229,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4392 | worker_bulk_large_input_load | 3 | AZ-3878, AZ-4382, AZ-4383 | AZ-3639 |
 | AZ-4400 | remediate_edited_since_current_revision | 3 | AZ-3828, AZ-3829 | AZ-3644 |
 | AZ-4401 | remediate_supervisor_wall_margin | 2 | AZ-3878 | AZ-3639 |
+| AZ-4402 | remediate_decoder_log_job_id | 2 | AZ-3852, AZ-3853 | AZ-3634 |
 | AZ-3881 | gate_s2_100k_files_spike | 3 | AZ-3652 | AZ-3625 |
 | AZ-3882 | settings_cold_start_spike | 2 | AZ-3652 | AZ-3628 |
 | AZ-3883 | windows_logon_task_spike | 2 | AZ-3652 | AZ-3625 |

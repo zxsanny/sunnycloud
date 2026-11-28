@@ -7,6 +7,7 @@ use sc_error::{BusinessError, BusinessParams, DomainError, ErrorCode};
 use serde_json::Value;
 use sunnycloud_http_api::ApiProblem;
 
+use super::cases::CURRENT_REVISION;
 use super::probe::{ErrorProbe, fresh_id};
 
 async fn answer(error: DomainError) -> (axum::http::HeaderMap, Value) {
@@ -79,6 +80,25 @@ async fn need_blocks_lists_the_missing_indexes_and_resync_required_carries_its_r
     assert_eq!(need_blocks.json()["need_blocks"], serde_json::json!([3, 7]));
     assert_eq!(resync.status.as_u16(), 410);
     assert_eq!(resync.json()["reason"], "epoch_changed");
+    probe.stop().await;
+}
+
+#[tokio::test]
+async fn edited_since_names_the_current_revision_and_other_bodies_do_not() {
+    // Arrange
+    let probe = ErrorProbe::start().await;
+
+    // Act
+    let edited_since = probe.get("/probe/errors/edited_since", fresh_id()).await;
+    let name_conflict = probe.get("/probe/errors/name_conflict", fresh_id()).await;
+
+    // Assert
+    assert_eq!(edited_since.status.as_u16(), 409);
+    assert_eq!(
+        edited_since.json()["current_revision"],
+        CURRENT_REVISION.to_string()
+    );
+    assert!(name_conflict.json().get("current_revision").is_none());
     probe.stop().await;
 }
 

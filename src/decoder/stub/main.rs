@@ -14,6 +14,7 @@ mod marker;
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -96,7 +97,8 @@ fn required_location() -> io::Result<(PathBuf, String)> {
 }
 
 /// Without a marker, one JSON line per call in `<scratch>/_stub/<job id>.jsonl` when that directory
-/// exists (the suite makes it); a call outside a job is not logged.
+/// exists (the suite makes it); a call outside a job is not logged. `parent` is the name of the
+/// process that started the tool: the runner itself when no shell stood between them (ST-10-2).
 fn log_call(tool: &str, args: &[OsString]) -> io::Result<()> {
     let Some((scratch, job)) = job_location() else {
         return Ok(());
@@ -110,12 +112,26 @@ fn log_call(tool: &str, args: &[OsString]) -> io::Result<()> {
         "argv": args.iter().map(|arg| arg.to_string_lossy()).collect::<Vec<_>>(),
         "env": std::env::vars().collect::<Vec<_>>(),
         "limits": fs::read_to_string("/proc/self/limits")?,
+        "parent": parent_name()?,
     });
     let mut log = OpenOptions::new()
         .append(true)
         .create(true)
         .open(dir.join(format!("{job}.jsonl")))?;
     writeln!(log, "{line}")
+}
+
+/// The `comm` of the parent process. A process `docker exec` started has its parent outside the
+/// container's pid namespace, where `getppid` answers 0: that is logged as `outside`.
+fn parent_name() -> io::Result<String> {
+    // SAFETY: `getppid` takes no arguments.
+    let parent = unsafe { libc::getppid() };
+    if parent == 0 {
+        return Ok("outside".to_owned());
+    }
+    Ok(fs::read_to_string(format!("/proc/{parent}/comm"))?
+        .trim_end()
+        .to_owned())
 }
 
 fn act(behaviour: &Behaviour) -> io::Result<ExitCode> {
@@ -171,6 +187,7 @@ fn act(behaviour: &Behaviour) -> io::Result<ExitCode> {
             sleep_forever()
         }
         Behaviour::Exit(code) => Ok(ExitCode::from(u8::try_from(*code).unwrap_or(FAILED))),
+        Behaviour::Reach(targets) => reach(targets),
     }
 }
 
@@ -302,4 +319,43 @@ fn outcome(name: &str, succeeded: bool) -> String {
         let errno = io::Error::last_os_error().raw_os_error().unwrap_or(0);
         format!("{name} errno {errno}\n")
     }
+}
+
+/// ST-10-1: what a compromised child can reach. One line per target in `out/reach.txt`:
+/// `<target> opened|connected` or `<target> <step> errno <n>|<error kind>`, where the step is
+/// `open`, `resolve` or `connect`. Exits 1, a clean failure, so the runner keeps serving.
+fn reach(targets: &str) -> io::Result<ExitCode> {
+    let mut report = String::new();
+    for target in targets.split(',') {
+        let outcome = if target.starts_with('/') {
+            File::open(target).map_or_else(|error| failed("open", &error), |_| "opened".into())
+        } else {
+            connect(target)
+        };
+        report.push_str(&format!("{target} {outcome}\n"));
+    }
+    fs::write("reach.txt", report)?;
+    Ok(ExitCode::from(1))
+}
+
+fn connect(target: &str) -> String {
+    let addresses: Vec<_> = match target.to_socket_addrs() {
+        Ok(addresses) => addresses.collect(),
+        Err(error) => return failed("resolve", &error),
+    };
+    let mut last = "resolve no address".to_owned();
+    for address in addresses {
+        match TcpStream::connect_timeout(&address, Duration::from_secs(1)) {
+            Ok(_) => return format!("connected {address}"),
+            Err(error) => last = failed("connect", &error),
+        }
+    }
+    last
+}
+
+fn failed(step: &str, error: &io::Error) -> String {
+    error.raw_os_error().map_or_else(
+        || format!("{step} {:?} ({error})", error.kind()),
+        |errno| format!("{step} errno {errno}"),
+    )
 }

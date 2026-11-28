@@ -1,25 +1,31 @@
 //! AZ-3873 AC-3 to AC-5: the silence and wall watchdogs, the unhealthy slot and its recovery through the gate.
+//! AZ-4401 AC-1, AC-2: the decoder's own wall answer wins; the wall watchdog trips only `decoder_cancel_grace` after
+//! the sent wall.
 
 mod api_support;
 mod slot_support;
 
 use std::time::{Duration, Instant};
 
-use media_shared::decoder_protocol::Request;
+use media_shared::decoder_protocol::{DecodeError, LimitKind, Request};
 use media_shared::types::{Disposition, FailureReport, JobKind};
 use sc_observability::{ReadinessCheck, ReadinessItem, ReadinessStatus};
 use slot_support::{
     Answer, Entry, Rig, ScriptedApi, calls, json, photo_probe, wait_until, watchdog_config,
 };
-use sunnycloud_worker::{JobEnd, SlotName, SlotStep};
+use sunnycloud_worker::{JobEnd, KillReason, SlotName, SlotStep};
 
 const WORKER: &str = "worker-watchdog";
 
-fn retry(code: &str) -> JobEnd {
+fn failed(code: &str, disposition: Disposition) -> JobEnd {
     JobEnd::Failed(FailureReport {
         code: code.to_owned(),
-        disposition: Disposition::Retry,
+        disposition,
     })
+}
+
+fn retry(code: &str) -> JobEnd {
+    failed(code, Disposition::Retry)
 }
 
 async fn photo_rig(silence: u64, grace: u64, wall: u64, stills: Answer) -> (ScriptedApi, Rig) {
@@ -89,8 +95,8 @@ async fn a_silent_decoder_is_cancelled_then_the_slot_stops_claiming_and_the_job_
 }
 
 #[tokio::test]
-async fn a_decoder_that_only_sends_alive_is_cancelled_at_the_wall_limit_with_the_same_outcome() {
-    // Arrange
+async fn a_decoder_that_only_sends_alive_is_cut_one_grace_after_the_wall_with_the_same_outcome() {
+    // Arrange: wall 600 ms, grace 100 ms, so the trip is due at 700 ms and the cancel grace ends at 800 ms.
     let answer = Answer::AliveOnly {
         every: Duration::from_millis(50),
     };
@@ -103,15 +109,60 @@ async fn a_decoder_that_only_sends_alive_is_cancelled_at_the_wall_limit_with_the
 
     // Assert
     let cancels = rig.decoder.cancels();
-    let cancel_after = cancels[0] - render_arrival(&rig);
+    let render = render_arrival(&rig);
+    let cancel_after = cancels[0] - render;
+    let failure_after = requests[2].at - render;
     assert_eq!(step, SlotStep::Ran(retry("WallLimit")));
+    assert_eq!(cancels.len(), 1);
     assert!(
-        cancel_after >= Duration::from_millis(600) && cancel_after < Duration::from_millis(750),
+        cancel_after >= Duration::from_millis(700) && cancel_after < Duration::from_millis(850),
         "cancel after {cancel_after:?}"
+    );
+    assert!(
+        failure_after >= Duration::from_millis(800),
+        "the cancel grace was cut short: failure after {failure_after:?}"
     );
     assert_eq!(ready.status, ReadinessStatus::Failing);
     assert_eq!(calls(&requests), ["claim image", "input", "failure"]);
     assert_eq!(json(&requests[2])["code"], "WallLimit");
+    assert_eq!(rig.jobs.kills(KillReason::Timeout), 1);
+}
+
+#[tokio::test]
+async fn the_decoders_own_wall_answer_just_after_the_wall_fails_the_job_permanent_in_service() {
+    // Arrange: wall 400 ms, grace 300 ms; the decoder sends `Alive` and answers `LimitExceeded{wall}` 50 ms after
+    // the wall, well before the trip at 700 ms.
+    let (api, mut rig) = photo_rig(10_000, 300, 400, Answer::image(1440, 1080)).await;
+    rig.decoder.stills([Answer::OverTime {
+        delay: Duration::from_millis(450),
+        alive_every: Some(Duration::from_millis(50)),
+        answer: Box::new(Answer::Error(DecodeError::LimitExceeded {
+            limit: LimitKind::Wall,
+        })),
+    }]);
+    api.enqueue(Entry::new(2, JobKind::Stills));
+
+    // Act
+    let first = rig.run_one().await;
+    let after_first = readiness(&rig).await;
+    let decoder_calls = rig.decoder.requests().len();
+    let second = rig.run_one().await;
+
+    // Assert
+    let requests = api.peer.requests();
+    assert_eq!(first, failed("LimitExceeded", Disposition::Permanent));
+    assert!(
+        rig.decoder.cancels().is_empty(),
+        "the watchdog cut the call"
+    );
+    assert_eq!(decoder_calls, 2, "one probe and one render: no rerun");
+    assert_eq!(calls(&requests)[..3], ["claim image", "input", "failure"]);
+    assert_eq!(json(&requests[2])["code"], "LimitExceeded");
+    assert_eq!(json(&requests[2])["disposition"], "permanent");
+    assert_eq!(after_first.status, ReadinessStatus::Ok);
+    assert_eq!(rig.jobs.kills(KillReason::Timeout), 1);
+    assert_eq!(second, JobEnd::Derived);
+    assert_eq!(rig.scratch_entries(), 0);
 }
 
 #[tokio::test]

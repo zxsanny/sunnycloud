@@ -11,6 +11,10 @@ fn request_id() -> CorrelationId {
     CorrelationId::new(Uuid::from_u128(0x0192_8f3a_7b00_7abc_8def_0123_4567_89ab))
 }
 
+fn revision() -> Uuid {
+    Uuid::from_u128(0x0192_8f3a_7b00_7abc_8def_0000_0000_0002)
+}
+
 fn round_trip(code: ErrorCode, params: BusinessParams) -> ApiError {
     let error = DomainError::Business(BusinessError::new(code, params));
     let body = serde_json::to_vec(&error.problem(request_id())).expect("serialises");
@@ -24,6 +28,7 @@ fn business_error_round_trips_with_all_parameters() {
         retry_after: None,
         reason: Some(ResyncReason::CursorAhead),
         min_version: Some("2.0.1".to_owned()),
+        current_revision: Some(revision()),
     };
 
     let parsed = round_trip(ErrorCode::NeedBlocks, params.clone());
@@ -137,7 +142,7 @@ fn transport_failure_is_typed() {
 
 #[test]
 fn unknown_reason_and_malformed_parameters_are_dropped_not_fatal() {
-    let body = br#"{"code":"resync_required","reason":"moon_phase","need_blocks":[1,"x"],"retry_after":-4,"min_version":7,"request_id":"not-a-uuid"}"#;
+    let body = br#"{"code":"resync_required","reason":"moon_phase","need_blocks":[1,"x"],"retry_after":-4,"min_version":7,"current_revision":"rev-2","request_id":"not-a-uuid"}"#;
 
     let parsed = ApiError::parse(410, &[], body);
 
@@ -149,6 +154,58 @@ fn unknown_reason_and_malformed_parameters_are_dropped_not_fatal() {
             correlation_id: None,
         }
     );
+}
+
+#[test]
+fn edited_since_round_trips_the_current_revision() {
+    // Arrange
+    let params = BusinessParams {
+        current_revision: Some(revision()),
+        ..BusinessParams::default()
+    };
+
+    // Act
+    let parsed = round_trip(ErrorCode::EditedSince, params.clone());
+
+    // Assert
+    assert_eq!(
+        parsed,
+        ApiError::Api {
+            code: ErrorCode::EditedSince,
+            params,
+            correlation_id: Some(request_id()),
+        }
+    );
+}
+
+#[test]
+fn edited_since_without_or_with_a_malformed_current_revision_reads_as_absent() {
+    // Arrange
+    let id = request_id().to_string();
+    let bodies = [
+        format!(r#"{{"code":"edited_since","status":409,"request_id":"{id}"}}"#),
+        format!(r#"{{"code":"edited_since","current_revision":"rev-2","request_id":"{id}"}}"#),
+        format!(r#"{{"code":"edited_since","current_revision":"","request_id":"{id}"}}"#),
+        format!(r#"{{"code":"edited_since","current_revision":7,"request_id":"{id}"}}"#),
+        format!(r#"{{"code":"edited_since","current_revision":null,"request_id":"{id}"}}"#),
+        format!(r#"{{"code":"edited_since","current_revision":["{id}"],"request_id":"{id}"}}"#),
+    ];
+
+    for body in bodies {
+        // Act
+        let parsed = ApiError::parse(409, &[], body.as_bytes());
+
+        // Assert
+        assert_eq!(
+            parsed,
+            ApiError::Api {
+                code: ErrorCode::EditedSince,
+                params: BusinessParams::default(),
+                correlation_id: Some(request_id()),
+            },
+            "body {body}"
+        );
+    }
 }
 
 struct XorShift(u64);

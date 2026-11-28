@@ -5,6 +5,7 @@ use crate::code::ErrorCode;
 use crate::correlation::CorrelationId;
 use serde_json::Value;
 use std::time::Duration;
+use uuid::Uuid;
 
 /// Why no HTTP response arrived.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +77,9 @@ impl ApiError {
                 min_version: field("min_version")
                     .and_then(Value::as_str)
                     .map(str::to_owned),
+                current_revision: field("current_revision")
+                    .and_then(Value::as_str)
+                    .and_then(|text| Uuid::parse_str(text).ok()),
             },
             correlation_id,
         }

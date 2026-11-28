@@ -69,6 +69,44 @@ fn plain_rows_map_to_their_typed_error() {
 }
 
 #[test]
+fn edited_since_carries_the_current_revision() {
+    // Arrange
+    let current = Uuid::from_u128(0x0192_8f3a_7b00_7abc_8def_0000_0000_0002);
+    let params = BusinessParams {
+        current_revision: Some(current),
+        ..BusinessParams::default()
+    };
+
+    // Act and Assert
+    assert_eq!(
+        map(ErrorCode::EditedSince, params),
+        Mapped::Error(SyncError::EditedSince {
+            current: Some(current)
+        })
+    );
+}
+
+#[test]
+fn edited_since_with_a_malformed_current_revision_is_still_edited_since() {
+    // Arrange: one malformed `current_revision` per round.
+    for value in [r#""rev-2""#, "7", "null", r#"{"id":"x"}"#] {
+        let raw = format!(
+            r#"{{"code":"edited_since","status":409,"current_revision":{value},"request_id":"r-4"}}"#
+        );
+
+        // Act
+        let mapped = map_problem(409, &[], raw.as_bytes());
+
+        // Assert
+        assert_eq!(
+            mapped,
+            Mapped::Error(SyncError::EditedSince { current: None }),
+            "current_revision {value}"
+        );
+    }
+}
+
+#[test]
 fn rate_limited_carries_retry_after() {
     let params = BusinessParams {
         retry_after: seconds(3),

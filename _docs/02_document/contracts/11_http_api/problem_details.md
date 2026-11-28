@@ -3,9 +3,9 @@
 **Component**: 11_http_api
 **Producer task**: E-21/c09 — `_docs/02_tasks/todo/B07-09_error_mapper.md` (statuses for `need_blocks`/`edited_since`/`batch_too_large` decided 2026-11-07, spike E-21/c02); keys assigned at Step 4
 **Consumer tasks**: E-23/c06 (typed error model and wire-code mapping), E-23/c07 (426 handling), E-26/c06 (SPA error mapping), E-20/c03 (`WorkerApi` status mapping), E-24 and E-27 through `sync-core`/`mobile_backup`, E-31 consumer framework; every E-21 handler task (c04..c17) produces errors through it; resolved at Step 4
-**Version**: 1.0.6
+**Version**: 1.0.7
 **Status**: draft (G-11-1 and batch-too-large decided 2026-11-07)
-**Last Updated**: 2026-11-11
+**Last Updated**: 2026-11-28
 
 ## Purpose
 
@@ -29,6 +29,7 @@ Sources: `components/11_http_api/description.md` §6; `common-helpers/02_helper_
 | `need_blocks` | array of integers | with `need_blocks` | missing block indexes | |
 | `reason` | string | with `resync_required` | `epoch_changed`, `below_purge_horizon`, `cursor_ahead` | |
 | `min_version`, `update_url` | string | with `upgrade_required` | see `server_info.md` | |
+| `current_revision` | string (UUID) | with `edited_since` when the refusing operation knows it (today: a delete of a file from a stale base) | the revision that is current on the server | a hint of what to fetch: a client never re-sends the refused operation with it as the base (AC-8: an edit beats a delete); a client reads a malformed value as absent |
 
 ### Headers on every error
 
@@ -55,7 +56,7 @@ Sources: `components/11_http_api/description.md` §6; `common-helpers/02_helper_
 | `resync_required` | 410 with `reason` | 05 |
 | block PUT without `Content-Length` | 411 | 11 |
 | declared body over the route class (including a `POST /commits:batch` body over the 4 MiB `Batch` class) | 413 `size_too_large` | 11 |
-| `need_blocks`, `edited_since` | 409 (412 is reserved for `If-Match` header preconditions) | 03, 02 (G-11-1) |
+| `need_blocks`, `edited_since` | 409 (412 is reserved for `If-Match` header preconditions); `edited_since` carries `current_revision` from the tree port's `EditedSince{current_revision}` (AZ-4400) | 03, 02 (G-11-1) |
 | v1.2: an upload start, commit or batch entry of a file in a vault above `max_vault_file_bytes` | 413 `vault_file_too_large` (owner decision 2026-11-14) | 03, 20 (E-30/c01) |
 | v1.2: a move into, out of or between vaults | 409 `vault_boundary` | 02, 20 (E-30/c01) |
 | v1.2: a share of a file in a vault or of a vault root | 422 `target_not_shareable` | 06, 20 (E-30/c01) |
@@ -108,6 +109,7 @@ Sources: `components/11_http_api/description.md` §6; `common-helpers/02_helper_
 | rate-limited | `RateLimited{retry_after: 17}` | 429, `Retry-After: 17`, `retry_after: 17` | IT-11-15, AC-20 |
 | opaque-500 | `Unexpected` with SQL, a path and a marker in the chain | 500 without them; one ERROR line with the chain and the same `request_id` | IT-11-2 |
 | quota | `quota_exceeded` | 507 | AC-39 |
+| edited-since | `EditedSince{current_revision: r2}` from a stale delete | 409 `edited_since` with `current_revision: r2`; every other body has no such member | IT-11-1, IT-13-6 |
 | uniform-404 | foreign id versus random id | identical bodies apart from `request_id` | NFT-SEC-13 |
 | stream-abort | stream error after 3 MiB of 10 MiB | h2 RST_STREAM; h1 close before `Content-Length` | IT-11-20 |
 
@@ -130,3 +132,4 @@ Sources: `components/11_http_api/description.md` §6; `common-helpers/02_helper_
 | 1.0.4 | 2026-11-11 | Tree, transfer and feed answers (400 for a request that does not bind, 422 `invalid_cursor` for a cursor that is not `E.S`, 411 for a staged PUT of unknown length, the hold cap) added to the fixed rules | AZ-3829 |
 | 1.0.5 | 2026-11-11 | Identity, account and admin answers added to the fixed rules: the four RFC 8628 poll codes (400, own `code` and `error`), an invalid mobile code (400), the callback redirects, 403 for a device token on session-only routes, `last_admin` 409, unknown admin targets 404; open point 3 narrowed | AZ-3828 |
 | 1.0.6 | 2026-11-14 | v1.2 vault answers: 413 `vault_file_too_large`, 409 `vault_boundary` (new `sc_error` codes), 422 `target_not_shareable` for vault files | AZ-3927 |
+| 1.0.7 | 2026-11-28 | Optional `current_revision` (UUID) on 409 `edited_since`: the server's current revision, a hint only (decision D12) | AZ-4400 |

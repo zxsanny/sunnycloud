@@ -112,3 +112,7 @@ Then 19 §5 records both sizes and whether the web page uses this check or `zxcv
 |---------|----------------|--------|----------|
 | The 7,776-word list is not named and its licence is not checked (the `cargo deny` allowlist covers crates, not data files) | Owner | open | Low |
 | Unicode normalisation of the passphrase is not stated (`vault_core_api.md` open point 3); length counting here uses the input as given | Owner / reviewer | open | Medium |
+
+## Status (batch 143, 2026-11-28)
+
+Partial: `check_passphrase` (AC-1, AC-2) and the unbiased word-index draw are built and tested (`_docs/03_implementation/batch_143_loop1_report.md`). Open: `generate_passphrase` (AC-3, AC-4 end to end, AC-5) waits for owner decision D13, the word list (`_docs/02_task_plans/az-4008-passphrase/decisions.md`).

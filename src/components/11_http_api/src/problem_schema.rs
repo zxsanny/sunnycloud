@@ -21,6 +21,7 @@ pub fn problem_schema() -> Value {
             },
             "min_version": {"type": "string"},
             "update_url": {"type": "string"},
+            "current_revision": {"type": "string", "format": "uuid"},
             "problems": {
                 "type": "array",
                 "items": {

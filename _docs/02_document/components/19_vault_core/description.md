@@ -24,7 +24,7 @@
 
 | Operation | Input | Output | Errors (`VaultError`) |
 |---|---|---|---|
-| `check_passphrase` | passphrase | `Ok` | `TooShort` (< 12 characters), `TooWeak` (zxcvbn score < 4) |
+| `check_passphrase` | passphrase | `Ok` | `TooShort` (< 12 characters: Unicode scalar values, input as given (no normalisation; `vault_core_api.md` open point 3)), `TooWeak` (zxcvbn score < 4) |
 | `generate_passphrase` | `RandomSource` | 6 words from the fixed 7,776-word list (about 77 bits), always accepted by `check_passphrase` | `Rng` |
 | `create_vault` | passphrase, `KdfParams` (default 64 MiB, t=3, p=1), `vault_id`, `RandomSource` | `NewVault{header_bytes, recovery_key (shown once), UnlockedVault}` | `Passphrase*`, `ParamsOutOfBounds`, `Rng` |
 | `unlock` | `header_bytes`, passphrase, `pinned_generation: Option<u64>` | `UnlockedVault` (carries `generation`) | `HeaderMalformed`, `UnknownVersion`, `ParamsOutOfBounds{field}`, `HeaderAuthFailed`, `WrongPassphraseOrTampered`, `KeyCommitmentMismatch`, `HeaderRolledBack{seen, pinned}` |
@@ -49,7 +49,7 @@
 - **Fallback**: libsodium `secretstream` (audited) if the reviewer rejects `aead-stream`; wire format would change, so `format_version` exists from day one.
 
 ## 4. Data, side effects, dependencies
-No data owned, no I/O, no logging of material. Side effects: allocation and zeroization only. **Implement after**: the external review plan is agreed and the format fixed; helper 02 is not needed. **Parallel with**: `20_vault_service`, 16 vault page. **Blocks**: 16/17/18 vault screens, FT-P-44 to FT-P-47.
+No data owned, no I/O, no logging of material. Side effects: allocation and zeroization only, with one exception: `check_passphrase` (feature `passphrase-policy`) hands the passphrase to zxcvbn, which copies it (first 100 characters, a lower-case copy, matched substrings) and frees the copies without zeroizing (`vault_core_api.md` open point 10, zeroization limits of the strength check). **Implement after**: the external review plan is agreed and the format fixed; helper 02 is not needed. **Parallel with**: `20_vault_service`, 16 vault page. **Blocks**: 16/17/18 vault screens, FT-P-44 to FT-P-47.
 
 ## 5. Build targets
 | Target | Tooling | Notes |
@@ -58,7 +58,18 @@ No data owned, no I/O, no logging of material. Side effects: allocation and zero
 | WebAssembly | `wasm-bindgen =0.2.130`, `wasm-pack` 0.15.x, `--target web`, module Worker, single-threaded | no threads, no COOP/COEP; RNG bytes from `crypto.getRandomValues`; core measured at about 60 KB with zero imports; Vite + SvelteKit glue needs a spike with a 100 MiB file |
 | Mobile | UniFFI bindings (Kotlin, Swift; version pinned at implementation, **[Verify at pin]**) compiled **into the same library as 13** (assembled by 17); no flutter_rust_bridge (S4-4) | block-sized calls; the native wrapper owns the `UnlockedVault` handle; NDK r28+, 16 KB alignment check in CI |
 Same code, same test vectors on all three (native, WASM, UniFFI); the vector file is a CI gate.
-CI (AZ-4007): `src/vault-core/ci/vault-core-ci.sh` runs the legs `native` (clippy, `cargo test -v` with the crate-graph, randomness, no-std and contract checks), `wasm` (`wasm32-unknown-unknown` builds, `wasm-pack test --node`), `uniffi` (Kotlin bindings run on a JVM), `licences` (`cargo deny` for `aarch64-apple-ios`) and `swift` (owner Mac only; elsewhere it prints only `NOT-RUN(H-MAC)`); the crate surface is listed in `vault_core_api.md` § Crate surface.
+CI (AZ-4007): `src/vault-core/ci/vault-core-ci.sh` runs the legs `native` (clippy, `cargo test -v` with the crate-graph, randomness, no-std and contract checks), `wasm` (`wasm32-unknown-unknown` builds, `wasm-pack test --node` without and with `passphrase-policy`, so the IT-19-9 verdicts also run in V8), `uniffi` (Kotlin bindings run on a JVM), `licences` (`cargo deny` for `aarch64-apple-ios`) and `swift` (owner Mac only; elsewhere it prints only `NOT-RUN(H-MAC)`); the crate surface is listed in `vault_core_api.md` § Crate surface.
+
+**WASM size with and without `passphrase-policy`** (AZ-4008 AC-6, measured 2026-11-28 on Linux x86-64; method of 16 §5: a probe `cdylib` outside the repo that depends on `vault-core` with `wasm` and exports one function per build, `opt-level = "s"`, `lto`, `wasm-bindgen 0.2.130 --target web`, sizes of `_bg.wasm`):
+
+| Build | Raw bytes | gzip -9 bytes | JS imports |
+|---|---|---|---|
+| without the feature (the skeleton as it stands: constants and error names; Argon2 and AEAD exports come with E-29/c10) | 21,146 | 8,241 | none |
+| with `passphrase-policy` (`check_passphrase`, zxcvbn 3.1.1) | 2,330,381 | 847,538 | `Date` (`new`, `getFullYear`), `performance.now` (zxcvbn's clock reads) |
+| added by a 7,776-word list (candidate EFF large wordlist, measured only; no list is adopted yet) | +62,549 | +26,617 | none |
+| for comparison: `zxcvbn-ts` (core 4.3.0, language-common 4.2.0, language-en 4.1.2; their `dist` `.mjs` files) | 1,788,475 | 880,354 | (JavaScript) |
+
+Outcome: `zxcvbn-ts` is not smaller than the Rust zxcvbn, so the fallback of risk 5 cannot cure a size problem and would put the rule in two places; the web page uses this check (the WASM build with `passphrase-policy`), and the AC-6 verdict comparison is not needed. No size budget for the vault Worker is stated; the module is about 850 KB gzip and is needed only where a vault is created or rewrapped. With the feature the module is no longer import-free (the "zero imports" above holds for the core only).
 
 ## 6. Configuration
 Compile-time/format constants, not operator config: `format_version`, KDF bounds, chunk-size bounds. Runtime parameters supplied by the caller: `max_file_bytes` (100 MiB default, from server limits), KDF params chosen at creation. Durations: none.
@@ -87,7 +98,7 @@ All of section 9's vectors pass on native, WASM and UniFFI with identical output
 2. Argon2 timing on low-end phones and Safari is unmeasured; parameters may drop to the 64 MiB floor or rise only where the 1 s/2 s budget holds.
 3. The parent is bound in neither the key-wrap nor the chunk AAD, so the requirement text ("AAD binds vault, file and parent") is met only for vault and file; the tree is server-controlled and unauthenticated. The reviewer must accept this, or the requirement is changed.
 4. The server side is `20_vault_service`; the two must agree on the opaque header and `FileEnvelope` byte layout (19 owns the layout, 20 stores it as bytes).
-5. zxcvbn dictionary and the 7,776-word list in WASM size; if too large, the web page uses `zxcvbn-ts` and only the length rule lives here (then the rule exists twice).
+5. zxcvbn dictionary and the 7,776-word list in WASM size: measured in §5 (AZ-4008): zxcvbn adds about 2.3 MB raw / 840 KB gzip, a 7,776-word list about 63 KB / 27 KB, and `zxcvbn-ts` is no smaller (1.8 MB / 880 KB), so the web page uses this check and the rule exists once. The 7,776-word list itself is not named yet (AZ-4008 flagged concern; owner): `generate_passphrase` waits for it, its unbiased word-index draw is implemented and tested (IT-19-9 chi-square).
 6. Decided 2026-11-11 (owner, AZ-3913): one vault per account and encrypted names; the vault's own name becomes an encrypted field of the opaque header (nonce, name of at most 255 bytes, tag), a new header field for E-29/c01 to freeze with the reviewer (see `vault_format.md` open point 7), and names under a vault are case-stable encoded ciphertext (`20_vault_service` section 10).
 7. Vault files cannot be link-shared in v1.2 (owner decision, canonical-names); a later release would need a link-key design and its own review.
 8. The wrapped file key travels in `revisions.client_meta` of the revision, so it commits atomically with the revision through the normal commit path; no separate key call exists (resolves the former atomic-commit open item).

@@ -141,7 +141,9 @@ STOPSIGNAL SIGTERM
 # Test variant for the container suite (10 description 13.4; never promoted, never released). Build it with
 #   docker build --target test-stubs --build-arg FEATURES=test-freeze [--build-arg TEST_STUBS_BASE=<release image>] .
 # The `builder` stage then also builds decoder-test-stub (feature test-freeze); this layer installs that runner and puts
-# the stub where ffmpeg, ffprobe, vips, vipsheader and vipsthumbnail are, keeping each real tool as <name>.real.
+# the stub where ffmpeg, ffprobe, vips, vipsheader and vipsthumbnail are, keeping each real tool as <name>.real. The
+# shells (`dash`, which `sh` links to, and `bash`) get the stub too, so a shell started inside a job directory would show
+# in the argv log (ST-10-2); outside a job directory (`docker exec ... sh -c`) the stub only runs the real shell.
 FROM ${TEST_STUBS_BASE} AS test-stubs
 USER root
 COPY --from=builder /build/src/target/release/decoder-runner /usr/local/bin/decoder-runner
@@ -150,6 +152,11 @@ RUN set -eu; for tool in ffmpeg ffprobe vips vipsheader vipsthumbnail; do \
       mv "/opt/media/bin/$tool" "/opt/media/bin/$tool.real"; \
       cp /usr/local/bin/decoder-test-stub "/opt/media/bin/$tool"; \
     done
+RUN set -eu; for shell in dash bash; do \
+      mv "/usr/bin/$shell" "/usr/bin/$shell.real"; \
+      cp /usr/local/bin/decoder-test-stub "/usr/bin/$shell"; \
+    done; \
+    ln -s dash.real /usr/bin/sh.real
 LABEL org.sunnycloud.variant="test-stubs"
 USER 10003:10003
 

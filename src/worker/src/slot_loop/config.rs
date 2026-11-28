@@ -15,7 +15,9 @@ pub struct KindConfig {
 }
 
 impl KindConfig {
-    /// `photo_job_timeout` or `video_job_timeout`: the longest one decoder call of this kind may take.
+    /// `photo_job_timeout` or `video_job_timeout`: the wall limit sent with every decoder call of this kind.
+    /// The decoder ends a call out of time itself; the supervisor's wall trip comes `decoder_cancel_grace`
+    /// later (09 section 3, step 4).
     pub fn wall(&self) -> Duration {
         Duration::from_millis(self.limits.wall)
     }
@@ -28,7 +30,8 @@ pub struct LoopConfig {
     pub claim_poll_interval: Duration,
     /// `decoder_silence_timeout`: tier 2, no frame of any kind from the decoder for this long.
     pub silence_timeout: Duration,
-    /// `decoder_cancel_grace`: how long a cancelled decoder gets to answer before the slot is unhealthy.
+    /// `decoder_cancel_grace`: how long a cancelled decoder gets to answer before the slot is unhealthy, and the
+    /// margin past the sent wall limit that a decoder gets to answer `LimitExceeded{wall}` before it is cancelled.
     pub cancel_grace: Duration,
     pub photo: KindConfig,
     pub video: KindConfig,

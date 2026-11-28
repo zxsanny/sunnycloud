@@ -1,0 +1,14 @@
+{
+  "photo": [
+    {"argv": ["-f", "width", "/proc/self/fd/9"], "env": [["VIPS_BLOCK_UNTRUSTED", "1"], ["VIPS_CONCURRENCY", "2"]], "tool": "vipsheader"},
+    {"argv": ["-f", "height", "/proc/self/fd/9"], "env": [["VIPS_BLOCK_UNTRUSTED", "1"], ["VIPS_CONCURRENCY", "2"]], "tool": "vipsheader"},
+    {"argv": ["thumbnail", "/proc/self/fd/9", "result.webp[Q=80,keep=none]", "320", "--height", "320", "--size", "down", "--export-profile", "srgb"], "env": [["VIPS_BLOCK_UNTRUSTED", "1"], ["VIPS_CONCURRENCY", "2"]], "tool": "vips"},
+    {"argv": ["-f", "width", "/proc/self/fd/9"], "env": [["VIPS_BLOCK_UNTRUSTED", "1"], ["VIPS_CONCURRENCY", "2"]], "tool": "vipsheader"},
+    {"argv": ["-f", "height", "/proc/self/fd/9"], "env": [["VIPS_BLOCK_UNTRUSTED", "1"], ["VIPS_CONCURRENCY", "2"]], "tool": "vipsheader"}
+  ],
+  "transcode": [
+    {"argv": ["-v", "error", "-show_streams", "-show_format", "-of", "json", "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,avi,mpegts", "-codec_whitelist", "h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt,srt,subrip,ssa,ass,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be", "-i", "/proc/self/fd/9"], "env": [], "tool": "ffprobe"},
+    {"argv": ["-nostdin", "-hide_banner", "-nostats", "-loglevel", "error", "-progress", "pipe:1", "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,avi,mpegts", "-codec_whitelist", "h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt,srt,subrip,ssa,ass,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be", "-threads", "4", "-filter_threads", "4", "-i", "/proc/self/fd/9", "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1", "-fps_mode", "vfr", "-vf", "scale=640:360:flags=bicubic,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-profile:v", "high", "-pix_fmt", "yuv420p", "-maxrate", "8M", "-bufsize", "2M", "-threads", "4", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-af", "aresample=async=1", "-movflags", "+faststart", "-f", "mp4", "-y", "result.mp4"], "env": [], "tool": "ffmpeg"},
+    {"argv": ["-v", "error", "-show_streams", "-show_format", "-of", "json", "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,avi,mpegts", "-codec_whitelist", "h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt,srt,subrip,ssa,ass,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be", "-i", "/proc/self/fd/9"], "env": [], "tool": "ffprobe"}
+  ]
+}

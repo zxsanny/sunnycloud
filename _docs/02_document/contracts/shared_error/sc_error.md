@@ -3,9 +3,9 @@
 **Component**: shared/error (crate `sc_error`, features `server` (default) and `client`)
 **Producer task**: E-02/c01 — `_docs/02_tasks/todo/B01-08_sc_error.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: E-00/c03, E-00/c04, E-00/c05 (`ErrorCode` in port errors), E-06/c01a, E-09/c01 (`CorrelationId`); other batches: every server component, 11 (the one mapper), 13 and every client, 09, 10
-**Version**: 1.1.0
+**Version**: 1.2.0
 **Status**: draft
-**Last Updated**: 2026-11-18
+**Last Updated**: 2026-11-28
 
 ## Purpose
 
@@ -27,10 +27,10 @@ Sources: `common-helpers/02_helper_error.md` (status table authoritative), `epic
 
 | Type | Shape |
 |---|---|
-| `BusinessParams` | optional `need_blocks: Vec<u32>`, `retry_after: Duration`, `reason: ResyncReason \| other reason code`, `min_version` |
+| `BusinessParams` | optional `need_blocks: Vec<u32>`, `retry_after: Duration`, `reason: ResyncReason \| other reason code`, `min_version`, `current_revision: Uuid` (with `edited_since`: the revision current on the server, a hint of what to fetch; a client never re-sends the refused operation with it as the base) |
 | `FieldProblem` | `field, problem` (no echo of secret input) |
-| `ApiError` | `Api{code: ErrorCode, retry_after?, correlation_id?}` or `Transport(kind)` |
-| Problem body (built by 11) | `type` (`urn:sunnycloud:error:<code>`), `title`, `status`, `code`, `request_id`, optional `retry_after`, `need_blocks`, `reason`, `min_version` |
+| `ApiError` | `Api{code: ErrorCode, params: BusinessParams, correlation_id?}` or `Transport(kind)`; `params` carries the optional body members (`retry_after`, `need_blocks`, `reason`, `min_version`, `current_revision`) |
+| Problem body (built by 11) | `type` (`urn:sunnycloud:error:<code>`), `title`, `status`, `code`, `request_id`, optional `retry_after`, `need_blocks`, `reason`, `min_version`, `current_revision` (hyphenated UUID) |
 
 ### Status table (helper 02, row for row)
 
@@ -80,6 +80,7 @@ Naming: the Rust type is `CorrelationId`; on the wire (body field, `X-Request-Id
 | quota-507 | `quota_exceeded`, `free_space_floor` | 507 | AC-39 |
 | not-found-bytes | body from `not_found()` for a missing, an expired and a revoked link | byte-identical | AC-12 |
 | roundtrip | `BusinessError` with `need_blocks` -> body -> `ApiError::parse` | same code and params | |
+| current-revision | `edited_since` with `current_revision`; without it; with `"rev-2"`, `7` or `null` | the id read back; `None` for the other three, same code, no other error | AZ-4400 |
 | unknown-code | body with code `brand_new` | `internal`, request id kept | |
 | tier3-opaque | `Unexpected` with a planted secret in `source` | body has no secret | NFT-SEC-38 step 3 |
 
@@ -94,3 +95,4 @@ Naming: the Rust type is `CorrelationId`; on the wire (body field, `X-Request-Id
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B01) |
 | 1.1.0 | 2026-11-18 | Rows of 20's vault routes: 409 `vault_exists`, 412 `precondition_failed`, 413 `vault_header_too_large`, 428 `precondition_required` (owner decision 2026-11-18); open point 1 narrowed | AZ-3926 |
+| 1.2.0 | 2026-11-28 | Optional `BusinessParams.current_revision` and body member `current_revision` for `edited_since`; `ApiError::parse` reads a malformed value as absent (decision D12) | AZ-4400 |

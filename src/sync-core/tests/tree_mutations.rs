@@ -24,15 +24,24 @@ fn folder(node: u128, parent: u128, name: &str) -> NodeView {
 #[tokio::test]
 async fn delete_of_a_file_sends_the_base_revision_and_reports_edited_since() {
     // Arrange
-    let (rev1, file) = (id(0xA1), id(0xF1));
-    let script = Script::new().on(Route::DeleteNode, Answer::problem(ErrorCode::EditedSince));
+    let (rev1, rev2, file) = (id(0xA1), id(0xA2), id(0xF1));
+    let script = Script::new().on(
+        Route::DeleteNode,
+        Answer::problem(ErrorCode::EditedSince)
+            .extra("current_revision", serde_json::json!(rev2.to_string())),
+    );
     let (api, fixture) = connected(script).await;
 
     // Act
     let result = api.delete_node(file, Some(rev1)).await;
 
     // Assert
-    assert_eq!(result, Err(SyncError::EditedSince { current: None }));
+    assert_eq!(
+        result,
+        Err(SyncError::EditedSince {
+            current: Some(rev2)
+        })
+    );
     let requests = seen(&fixture, Route::DeleteNode);
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].method, "DELETE");
@@ -40,6 +49,19 @@ async fn delete_of_a_file_sends_the_base_revision_and_reports_edited_since() {
         requests[0].target,
         format!("/api/v1/nodes/{file}?base_revision={rev1}")
     );
+}
+
+#[tokio::test]
+async fn an_edited_since_answer_without_the_current_revision_leaves_it_none() {
+    // Arrange
+    let script = Script::new().on(Route::DeleteNode, Answer::problem(ErrorCode::EditedSince));
+    let (api, _fixture) = connected(script).await;
+
+    // Act
+    let result = api.delete_node(id(0xF1), Some(id(0xA1))).await;
+
+    // Assert
+    assert_eq!(result, Err(SyncError::EditedSince { current: None }));
 }
 
 #[tokio::test]

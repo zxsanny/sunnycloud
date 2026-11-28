@@ -115,3 +115,7 @@ Then every DS-16 item fails typed with no exposure and the controls succeed with
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | None beyond those of the tasks under test | — | — | — |
+
+## Status (batch 143, 2026-11-28)
+
+Partial: PT-10-1..3, ST-10-1..4 and AT-10-1/2 are built (`_docs/03_implementation/batch_143_loop1_report.md`). Open: AC-7's `job_id` in the runner's log lines waits for AZ-4402 (the `known_failure_st_10_4_*` case); PT-10-2 NOT-RUN(HW-REF) off REF-CPU4; DS-05/06/08/35 NOT-RUN(DATA) (leftover `_docs/_process_leftovers/2026-11-28_az-3866-not-run-legs.md`).

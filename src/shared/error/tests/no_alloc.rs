@@ -4,6 +4,7 @@ use sc_error::{BusinessError, BusinessParams, ErrorCode};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::time::Duration;
+use uuid::Uuid;
 
 thread_local! {
     static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
@@ -45,6 +46,18 @@ fn tier_two_construction_does_not_allocate() {
     });
     assert_eq!(count, 0);
     assert_eq!(error.code, ErrorCode::RateLimited);
+
+    let (count, edited) = allocations_during(|| {
+        BusinessError::new(
+            ErrorCode::EditedSince,
+            BusinessParams {
+                current_revision: Some(Uuid::from_u128(2)),
+                ..BusinessParams::default()
+            },
+        )
+    });
+    assert_eq!(count, 0);
+    assert_eq!(edited.params.current_revision, Some(Uuid::from_u128(2)));
 
     let (count, not_found) = allocations_during(BusinessError::not_found);
     assert_eq!(count, 0);

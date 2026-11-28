@@ -104,7 +104,7 @@ Business errors implement `AppError { kind: ErrorKind, code: &'static str, detai
 
 Decided 2026-11-07 (G-11-1): `need_blocks` and `edited_since` are both 409, as in helper 02 and the `sc_error` table; 412 is reserved for `If-Match` header preconditions, which these are not. `batch_too_large` (more entries than `batch_max_entries`) is a business 422 from the commit service; a `POST /commits:batch` body over the 4 MiB `Batch` class is a separate 413 (`size_too_large` family) produced by this layer before the service runs.
 
-Body is `application/problem+json`: `type` (`urn:sunnycloud:error:<code>`), `title`, `status`, `code`, `detail`, `request_id`, plus typed extras (`need_blocks`, `retry_after`, `min_version`). Unexpected errors are logged once with the full chain and request ID; the client sees only the opaque body. A stream error after headers aborts the stream (RST_STREAM or close), never a truncated clean response. After the database returns the pool reconnects on its own and the server answers within 60 s.
+Body is `application/problem+json`: `type` (`urn:sunnycloud:error:<code>`), `title`, `status`, `code`, `detail`, `request_id`, plus typed extras (`need_blocks`, `retry_after`, `min_version`, and `current_revision` on `edited_since`: the revision current on the server, a hint only). Unexpected errors are logged once with the full chain and request ID; the client sees only the opaque body. A stream error after headers aborts the stream (RST_STREAM or close), never a truncated clean response. After the database returns the pool reconnects on its own and the server answers within 60 s.
 
 ## 7. Content-Serving Headers
 

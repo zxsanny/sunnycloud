@@ -1,9 +1,15 @@
 //! The watchdog around one decoder call (09 section 3, step 4, tier 2) and the lease abort.
 //!
-//! A call that runs past its wall limit, or goes silent for `decoder_silence_timeout`, or whose lease is lost,
-//! is cancelled; the decoder then gets `decoder_cancel_grace` to answer before the call is dropped, which
-//! closes the connection. Tier 1, the runner's own stall kill, answers `Stalled` inside the decoder and is not
-//! seen here.
+//! A call that goes silent for `decoder_silence_timeout`, or whose lease is lost, or that has not answered
+//! `decoder_cancel_grace` after its wall limit, is cancelled; the decoder then gets `decoder_cancel_grace`
+//! to answer before the call is dropped, which closes the connection. Tier 1, the runner's own stall kill,
+//! answers `Stalled` inside the decoder and is not seen here.
+//!
+//! The wall limit sent with the request bounds the whole request inside the decoder (10 section 2), which
+//! answers `LimitExceeded{wall}` once it is spent: that answer is the normal end of a call out of time, and
+//! it is permanent. The margin of `decoder_cancel_grace` over the sent wall lets that answer, which comes after
+//! the decoder's own kill and clean-up, arrive before the wall trip here; the trip is the backstop for a
+//! decoder that does not answer at all. Such a decoder holds the slot at most the wall plus twice the grace.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -24,7 +30,8 @@ use crate::decoder_client::{CallError, Unhealthy};
 pub(super) struct Watchdog {
     silence: Duration,
     grace: Duration,
-    wall: Duration,
+    /// The sent wall limit plus `decoder_cancel_grace`: when the wall trip cuts a call that has not answered.
+    wall_trip: Duration,
 }
 
 /// The two signals a decoder call shares with its watcher: every event the decoder sends, and the request to
@@ -66,7 +73,7 @@ impl Watchdog {
         Self {
             silence: config.silence_timeout,
             grace: config.cancel_grace,
-            wall: kind.wall(),
+            wall_trip: kind.wall().saturating_add(config.cancel_grace),
         }
     }
 
@@ -82,7 +89,7 @@ impl Watchdog {
     ) -> Result<Result<T, CallError>, Stop> {
         let mut call = std::pin::pin!(call);
         let started = Instant::now();
-        let wall_at = started + self.wall;
+        let wall_at = started + self.wall_trip;
         let mut silence_at = started + self.silence;
         let trip = loop {
             tokio::select! {

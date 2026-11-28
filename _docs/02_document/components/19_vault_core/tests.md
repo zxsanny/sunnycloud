@@ -235,6 +235,6 @@ The 250 MB totals on iOS Safari and Android are NFT-RES-LIM-08.
 | vector file | known answers from the independent oracle | committed fixture from `tools/vault-oracle` | < 1 MB |
 | vault-file (DS-18) | 100 MiB, 101 MiB, empty, 1, 2, 16 chunks at 64 KiB and 4 MiB | generated, seeded | about 210 MiB |
 | vault-fuzz (DS-19) | 10,000 mutated headers | generated from a header written by `vault-header-gen` | about 2 MB |
-| zxcvbn fixtures | the five passphrases of IT-19-9, scores checked against the reference implementation | fixture | < 1 KB |
+| zxcvbn fixtures | the five passphrases of IT-19-9 (11 characters, empty, 12 emoji of 48 bytes, score 3, score 4), scores checked against the reference implementation (Dropbox zxcvbn 4.4.2) and the linked zxcvbn-rs 3.1.1: same score and guesses in both; no fixture contains a year (zxcvbn rates years against the current one) | constants in `src/vault-core/src/passphrase/tests.rs` (AZ-4008) | < 1 KB |
 
 **Setup**: `make test-data SET=vault` writes DS-18 and DS-19 into `tests/data-cache/`; the oracle regenerates the vector file only when the format version changes (a reviewed commit). **Teardown**: none (temporary directories only). **Isolation**: pure functions with injected randomness; each test builds its own vault; no shared mutable state.

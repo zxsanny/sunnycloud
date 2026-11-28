@@ -326,7 +326,22 @@ fn unstated_constants(api: &str, format: &str) -> Vec<alloc::string::String> {
         (
             api,
             "`check_passphrase`",
-            alloc::format!("`TooShort` (< {PASSPHRASE_MIN_CHARS} characters)"),
+            alloc::format!(
+                "`TooShort` (< {PASSPHRASE_MIN_CHARS} characters: Unicode scalar values, input as given (no normalisation; open point 3))"
+            ),
+        ),
+        (
+            api,
+            "`check_passphrase`",
+            alloc::format!("`TooWeak` (zxcvbn score < {PASSPHRASE_MIN_ZXCVBN_SCORE})"),
+        ),
+        (
+            api,
+            "`generate_passphrase`",
+            alloc::format!(
+                "({GENERATED_PASSPHRASE_WORDS} words, fixed {}-word list)",
+                grouped(PASSPHRASE_WORD_LIST_LEN as u64)
+            ),
         ),
         (
             format,

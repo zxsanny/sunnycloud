@@ -103,10 +103,10 @@ Harness `H2`: Compose test stack (profile `core`, test clock on) with real Postg
 **Dependencies**: API, FD, test clock
 
 ### IT-09-11: Two-tier watchdog
-**Summary**: a silent runner is cancelled and the slot marked unhealthy; the wall limit is enforced here too.
+**Summary**: a silent runner is cancelled and the slot marked unhealthy; the wall limit is enforced here too, as the backstop behind the decoder's own wall answer.
 **Traces to**: AC-45
-**Input data**: FD stops sending any frame for 3 s (`decoder_silence_timeout=1s`); another FD keeps sending `Alive` but never answers a photo render (`photo_job_timeout=2s`); a third FD answers `Stalled` (tier 1 handled by the decoder, 10).
-**Expected result**: silent case: `cancel` at about 1 s, after `decoder_cancel_grace` (500 ms) the slot is unhealthy (no further claims for that slot, `/readyz` 503) and `fail` is transient (job `queued`); wall case: `cancel` at <= 2.5 s, same outcome; stalled case: handled as in IT-09-6.
+**Input data**: FD stops sending any frame for 3 s (`decoder_silence_timeout=1s`); another FD keeps sending `Alive` but never answers a photo render (`photo_job_timeout=2s`); a third FD answers `Stalled` (tier 1 handled by the decoder, 10); a fourth FD sends `Alive` and answers the render `LimitExceeded{wall}` 100 ms after `photo_job_timeout` (AZ-4401).
+**Expected result**: silent case: `cancel` at about 1 s, after `decoder_cancel_grace` (500 ms) the slot is unhealthy (no further claims for that slot, `/readyz` 503) and `fail` is transient (job `queued`); wall case: `cancel` at `photo_job_timeout` + `decoder_cancel_grace` (2.5 s; none before), same outcome; stalled case: handled as in IT-09-6; decoder-wall case: no `cancel`, `fail(Permanent)` with code `LimitExceeded`, job `dead` at the first attempt (one render, no rerun), the slot is not marked unhealthy (description section 3, step 4).
 **Max execution time**: 40 s
 **Dependencies**: API, FD
 

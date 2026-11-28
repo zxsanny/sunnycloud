@@ -13,6 +13,10 @@ fn request_id() -> CorrelationId {
     CorrelationId::new(Uuid::from_u128(0x0192_8f3a_7b00_7abc_8def_0123_4567_89ab))
 }
 
+fn revision() -> Uuid {
+    Uuid::from_u128(0x0192_8f3a_7b00_7abc_8def_0000_0000_0002)
+}
+
 fn body_bytes(body: &ProblemBody) -> Vec<u8> {
     serde_json::to_vec(body).expect("problem body serialises")
 }
@@ -99,6 +103,7 @@ fn parameters_appear_only_when_set() {
         need_blocks: vec![3, 9],
         reason: Some(ResyncReason::BelowPurgeHorizon),
         min_version: Some("1.4.0".to_owned()),
+        current_revision: Some(revision()),
         ..BusinessParams::default()
     };
     let with = json(
@@ -116,15 +121,38 @@ fn parameters_appear_only_when_set() {
     assert_eq!(with["need_blocks"], serde_json::json!([3, 9]));
     assert_eq!(with["reason"], "below_purge_horizon");
     assert_eq!(with["min_version"], "1.4.0");
+    assert_eq!(with["current_revision"], revision().to_string());
     for key in [
         "need_blocks",
         "reason",
         "min_version",
+        "current_revision",
         "retry_after",
         "problems",
     ] {
         assert!(without.get(key).is_none(), "{key} must be absent");
     }
+}
+
+#[test]
+fn edited_since_names_the_current_revision_as_a_hyphenated_uuid() {
+    // Arrange
+    let params = BusinessParams {
+        current_revision: Some(revision()),
+        ..BusinessParams::default()
+    };
+    let error = DomainError::Business(BusinessError::new(ErrorCode::EditedSince, params));
+
+    // Act
+    let value = json(&error.problem(request_id()));
+
+    // Assert
+    assert_eq!(value["status"], 409);
+    assert_eq!(value["code"], "edited_since");
+    assert_eq!(
+        value["current_revision"],
+        "01928f3a-7b00-7abc-8def-000000000002"
+    );
 }
 
 #[test]

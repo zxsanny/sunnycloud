@@ -12,11 +12,15 @@ pub mod constants;
 mod error;
 #[cfg(feature = "os-rng")]
 mod os_random;
+#[cfg(feature = "passphrase-policy")]
+mod passphrase;
 mod random;
 
 pub use error::{ParamField, VaultError};
 #[cfg(feature = "os-rng")]
 pub use os_random::OsRandom;
+#[cfg(feature = "passphrase-policy")]
+pub use passphrase::check_passphrase;
 pub use random::RandomSource;
 
 #[cfg(feature = "uniffi")]

@@ -4,7 +4,8 @@
 # usage: vault-core-ci.sh LEG     LEG: native | wasm | uniffi | swift | licences
 #   native    clippy and verbose tests (default features, then every native feature); crate-graph and
 #             randomness checks are tests of the crate (tests/crate_graph.rs, tests/randomness.rs)
-#   wasm      wasm32-unknown-unknown build (no getrandom: tests/crate_graph.rs) and wasm-pack test --node
+#   wasm      wasm32-unknown-unknown build (no getrandom: tests/crate_graph.rs) and wasm-pack test --node, without
+#             and with passphrase-policy
 #   uniffi    Kotlin bindings from the cdylib, compiled and run on a JVM against the native library
 #   swift     Swift bindings smoke on macOS; elsewhere prints only NOT-RUN(H-MAC) (exit 0, no OK line), never PASS
 #   licences  cargo deny licence allowlist for the iOS build graph (aarch64-apple-ios, mobile features)
@@ -123,8 +124,9 @@ leg_wasm() {
   export PATH="$tools_dir/$bindgen:$tools_dir/$pack:$PATH"
   wasm-pack --version
   wasm-bindgen --version
-  echo "$tag step 3/3: wasm-pack test --node (feature wasm)"
+  echo "$tag step 3/3: wasm-pack test --node (feature wasm, then wasm,passphrase-policy: IT-19-9 verdicts in V8)"
   (cd "$crate_dir" && wasm-pack test --node -- --locked --features wasm)
+  (cd "$crate_dir" && wasm-pack test --node -- --locked --features wasm,passphrase-policy)
 }
 
 leg_uniffi() {

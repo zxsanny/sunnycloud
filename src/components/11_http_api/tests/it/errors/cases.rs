@@ -31,6 +31,9 @@ struct FileFailure(#[source] KeyFailure);
 #[error("key material K3Y-MARK rejected")]
 struct KeyFailure;
 
+/// The revision the `edited_since` case names as current.
+pub const CURRENT_REVISION: Uuid = Uuid::from_u128(0x0192_8f3a_7b00_7abc_8def_0000_0000_0002);
+
 pub const PLANTED: [&str; 3] = [
     "SELECT * FROM nodes WHERE",
     "/var/lib/sunnycloud/blobs/ab/cd/x",
@@ -119,7 +122,7 @@ pub const CASES: &[Case] = &[
     case("edited_since", 409, "edited_since", |id| {
         ApiProblem::from_port(
             TreeServiceError::EditedSince {
-                current_revision: Uuid::nil(),
+                current_revision: CURRENT_REVISION,
             },
             id,
         )

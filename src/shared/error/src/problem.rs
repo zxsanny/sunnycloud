@@ -4,6 +4,7 @@ use crate::business::{BusinessParams, FieldProblem, ResyncReason};
 use crate::code::ErrorCode;
 use crate::correlation::CorrelationId;
 use serde::{Serialize, Serializer};
+use uuid::Uuid;
 
 /// Everything the wire body is built from. Serialising it is the only way a body is produced.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,6 +43,8 @@ struct Wire<'a> {
     reason: Option<ResyncReason>,
     #[serde(skip_serializing_if = "Option::is_none")]
     min_version: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    current_revision: Option<Uuid>,
     #[serde(skip_serializing_if = "slice_is_empty")]
     problems: &'a [FieldProblem],
 }
@@ -67,6 +70,7 @@ impl Serialize for ProblemBody {
             need_blocks: &self.params.need_blocks,
             reason: self.params.reason,
             min_version: self.params.min_version.as_deref(),
+            current_revision: self.params.current_revision,
             problems: &self.problems,
         }
         .serialize(serializer)

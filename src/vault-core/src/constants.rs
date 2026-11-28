@@ -19,6 +19,12 @@ pub const DEFAULT_KDF_P_COST: u32 = KDF_P_COST;
 
 /// Shortest passphrase `check_passphrase` accepts, in characters (19 §3).
 pub const PASSPHRASE_MIN_CHARS: usize = 12;
+/// Lowest zxcvbn score `check_passphrase` accepts (RESTRICT-33; score 4 = more than 10^10 guesses).
+pub const PASSPHRASE_MIN_ZXCVBN_SCORE: u8 = 4;
+/// Words in a passphrase from `generate_passphrase` (about 77.5 bits from the 7,776-word list).
+pub const GENERATED_PASSPHRASE_WORDS: usize = 6;
+/// Length of the fixed word list of `generate_passphrase` (6^5, five dice rolls per word).
+pub const PASSPHRASE_WORD_LIST_LEN: usize = 7_776;
 
 /// Plaintext chunk size bounds in bytes (64 KiB to 4 MiB).
 pub const CHUNK_SIZE_MIN: u32 = 64 * 1024;

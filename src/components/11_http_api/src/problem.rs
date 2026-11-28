@@ -18,7 +18,9 @@ const REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 /// port's return and the response.
 #[derive(Debug)]
 pub struct ApiProblem {
-    error: DomainError,
+    /// Boxed so every handler's `Result<_, ApiProblem>` stays small (`clippy::result_large_err`): a
+    /// `DomainError` alone is close to the lint's 128 bytes.
+    error: Box<DomainError>,
     request_id: CorrelationId,
     /// Members spliced into the serialised body: `sc_error` has no field for them, and one may replace a member
     /// of the table's body (the `code` of an RFC 8628 poll answer).
@@ -28,7 +30,7 @@ pub struct ApiProblem {
 impl ApiProblem {
     pub fn new(error: DomainError, request_id: CorrelationId) -> ApiProblem {
         ApiProblem {
-            error,
+            error: Box::new(error),
             request_id,
             extras: Vec::new(),
         }
@@ -94,6 +96,7 @@ impl IntoResponse for ApiProblem {
             request_id,
             extras,
         } = self;
+        let error = *error;
         if let DomainError::Unexpected { .. } = &error {
             log_error!(
                 "unexpected failure answered as internal",

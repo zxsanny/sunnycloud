@@ -1,5 +1,5 @@
 //! Host-side helpers of the harness: the seccomp profile, removing trees the runner wrote into, reading
-//! the peak memory of the runner from the host's `/proc`, and sampling a container's cgroup memory.
+//! the memory of the runner from the host's `/proc`, and reading a container's cgroup CPU and memory.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -52,10 +52,19 @@ pub fn remove_tree(path: &Path, image: &str) {
 /// The peak resident memory (`VmHWM`, bytes) of a process, read from the host's `/proc`; `None` once the
 /// process is gone.
 pub fn peak_rss(pid: u32) -> Option<u64> {
+    status_bytes(pid, "VmHWM:")
+}
+
+/// The resident memory (`VmRSS`, bytes) of a process now, from the host's `/proc`.
+pub fn rss(pid: u32) -> Option<u64> {
+    status_bytes(pid, "VmRSS:")
+}
+
+fn status_bytes(pid: u32, field: &str) -> Option<u64> {
     let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
     let kib: u64 = status
         .lines()
-        .find_map(|line| line.strip_prefix("VmHWM:"))?
+        .find_map(|line| line.strip_prefix(field))?
         .split_whitespace()
         .next()?
         .parse()
@@ -116,6 +125,11 @@ fn cpu_used(dirs: &[PathBuf]) -> Duration {
         .and_then(|value| value.trim().parse().ok())
         .expect("usage_usec in cpu.stat");
     Duration::from_micros(micros)
+}
+
+/// The CPU time the processes of a running container have used so far (cgroup `cpu.stat`).
+pub fn cpu_time(container: &str) -> Duration {
+    cpu_used(&cgroup_dirs(container))
 }
 
 /// How long after `since` the container's CPU was idle: the end of the first 200 ms window, counted

@@ -4,6 +4,7 @@ use crate::code::ErrorCode;
 use serde::Serialize;
 use std::time::Duration;
 use thiserror::Error;
+use uuid::Uuid;
 
 /// Why the changes feed asks the client to resync (`resync_required`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -34,6 +35,9 @@ pub struct BusinessParams {
     pub retry_after: Option<Duration>,
     pub reason: Option<ResyncReason>,
     pub min_version: Option<String>,
+    /// With `edited_since`: the revision that is current on the server. A hint of what to fetch; a client never
+    /// re-sends the refused operation with it as the base.
+    pub current_revision: Option<Uuid>,
 }
 
 /// One rejected input field. `problem` names the rule broken and never echoes the input value.

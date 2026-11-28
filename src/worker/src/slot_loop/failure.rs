@@ -25,8 +25,8 @@ pub(super) enum Stop {
     Refused,
     /// The shutdown grace passed: the lease is released so another claim can take the job.
     Released,
-    /// The decoder broke the protocol, went silent or ran past the wall limit: the slot leaves service and the
-    /// job is failed `Retry`.
+    /// The decoder broke the protocol, went silent or gave no answer by the wall limit plus its margin: the slot
+    /// leaves service and the job is failed `Retry`.
     Unhealthy(Unhealthy),
     Fail(FailureReport),
 }

@@ -3,9 +3,9 @@
 **Component**: 13_sync_core (crate `sync-core`)
 **Producer task**: E-23/c07 — `_docs/02_tasks/todo/B09-07_http_sync_client_connect.md` (trait, construction, negotiation, transport); contributors: E-23/c06 typed errors and wire table (`B09-06`), E-23/c08 tree operations (`B09-08`), E-23/c09a `hash_file` (`B09-09`), E-23/c09b `upload` (`B09-10`), E-23/c10 `stage_small`/`batch_commit` (`B09-11`), E-23/c11 `download` (`B09-12`), E-23/c12 feed (`B09-13`), E-23/c13 token lifecycle (`B09-14`), E-23/c14 `cancel`, rate limits, `SyncConfig` (`B09-15`); keys assigned at Step 4
 **Consumer tasks**: this batch: E-23/c15, c18a, c18b; other batches: E-24 (14 daemon: device login, uploads, downloads, feed loop, first-sync merge), E-27 (`mobile_backup`: sign-in, refresh, uploads, reinstall rebuild), E-28 through `mobile_backup`; pipelines AZ-3668, AZ-3669, AZ-3670, AZ-3672, AZ-3673, AZ-3674; resolved at Step 4
-**Version**: 1.3.0
+**Version**: 1.4.0
 **Status**: draft
-**Last Updated**: 2026-11-13
+**Last Updated**: 2026-11-28
 
 ## Purpose
 
@@ -91,7 +91,7 @@ A session left open when `NothingToSend` answers a commit that never applied is 
 | `block_hash_mismatch` (422) | planner `HashRejected` | resend the block |
 | `upload_session_gone` (410) | planner `SessionGone`; at commit, lost-commit recovery | restart with the same `client_key` |
 | `need_blocks` (409, `need_blocks`) | planner `NeedBlocks{list}` | send the listed blocks, commit again |
-| `name_conflict` (409), `edited_since` (409), `cycle` (409), `invalid_name` (422) | `NameConflict`, `EditedSince{current}`, `Cycle`, `InvalidName` | host decides |
+| `name_conflict` (409), `edited_since` (409, `current_revision`), `cycle` (409), `invalid_name` (422) | `NameConflict`, `EditedSince{current}` (`current` from `current_revision`; `None` when absent or malformed), `Cycle`, `InvalidName` | host decides; `current` is only a hint of what to fetch: a host never re-sends the refused operation with it as the base (AC-8: an edit beats a delete) |
 | `session_cap_exceeded` (409) | `SessionCapReached` | wait for an open session to finish |
 | `not_found` (404), `content_unavailable` (404) | `NotFound`, `BlobUnavailable` | |
 | `unauthenticated` (401) | refresh path (session) or `Unauthorized` (device token) | token lifecycle |
@@ -135,7 +135,7 @@ A session left open when `NothingToSend` answers a commit that never applied is 
 ## Open points
 
 1. `ApiError::parse` (`sc_error`) turns an unknown code into `internal`; IT-13-13 expects `Unexpected{code: "weird_code", ...}` with the raw code kept. E-23/c06 needs the raw code from the parser (E-02 owner).
-2. `EditedSince{current}`: the problem body (`problem_details.md`, `sc_error` `BusinessParams`) has no field carrying the current revision id.
+2. Resolved 2026-11-28 (AZ-4400, decision D12): the 409 `edited_since` body carries the optional `current_revision` (`problem_details.md` 1.0.7, `sc_error` `BusinessParams.current_revision`); the wire table maps it to `EditedSince{current}`. `current` tells the host what to fetch; a host never re-sends the refused operation with it as the base (AC-8: an edit beats a delete).
 3. `InvalidCode` (reused or expired mobile code) has no `sc_error` row; until E-15 adds one, the server answers 400 `invalid_request` naming the field `code` and sync-core reads that answer on the code exchange only (AZ-4238, 2026-11-12). The RFC 8628 device-poll answers (`authorization_pending`, `slow_down`, `access_denied`, `expired_token`) have no rows in the `sc_error` table yet (`sc_error.md` open point 1); E-15 adds them.
 4. `sign_out` uses `DELETE /api/v1/devices/me`, which `api_v1_surface.md` declares `DeviceOnly`: a mobile session would get 403. The mobile sign-out route (for example `DELETE /api/v1/sessions/current`) needs an owner answer (E-15, E-21, E-27).
 5. Handling of 500 and 503 outside block PUTs (retry with backoff, or surfaced) is not stated; IT-13-15 covers block PUTs only.
@@ -152,3 +152,4 @@ A session left open when `NothingToSend` answers a commit that never applied is 
 | 1.1.0 | 2026-11-13 | Lost-commit recovery rule per `start_upload` answer (owner: committed-key answer, option a); open point 7 resolved (G-03-3); open point 8; no lane key in `SyncConfig` (G-03-1) | AZ-3949, AZ-3953 |
 | 1.2.0 | 2026-11-13 | `upload`: `UploadRequest.local_key`, key reuse rule, error list without `NameConflict`/`EditedSince` (open point 8 closed); open point 9 | AZ-3962 |
 | 1.3.0 | 2026-11-13 | `ConnectError::TrustStoreUninitialized` (Android init not run) and the existing `InvalidConfig{field}` listed | AZ-3968 |
+| 1.4.0 | 2026-11-28 | `EditedSince{current}` filled from the body's `current_revision`; the hint-only rule; open point 2 closed | AZ-4400 |

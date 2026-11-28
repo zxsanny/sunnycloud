@@ -90,9 +90,9 @@ flowchart LR
 | `BusinessError::new` | `ErrorCode`, optional params | `BusinessError` | none |
 | `DomainError` | `Validation(..)`, `Business(..)`, `Unexpected{source, correlation_id}` | sum type | none |
 | `CorrelationId::from_request` | `Option<&str>` header, `fresh: impl FnOnce() -> Uuid` | `CorrelationId` | none |
-| `ApiError::parse` (client feature) | status, headers, body | `ApiError{code, retry_after, correlation_id}` or `Transport(kind)` | none |
+| `ApiError::parse` (client feature) | status, headers, body | `ApiError::Api{code, params: BusinessParams, correlation_id}` or `Transport(kind)` | none |
 
-Problem body fields: `type` (`urn:sunnycloud:error:<code>`), `title`, `status`, `code`, `request_id`, optional `retry_after`, `need_blocks`, `reason`, `min_version`.
+Problem body fields: `type` (`urn:sunnycloud:error:<code>`), `title`, `status`, `code`, `request_id`, optional `retry_after`, `need_blocks`, `reason`, `min_version`, `current_revision` (with `edited_since`; a hint only, AZ-4400).
 
 ### Data flow
 

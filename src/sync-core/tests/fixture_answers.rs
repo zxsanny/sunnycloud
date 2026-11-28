@@ -40,6 +40,9 @@ const WIRE_TABLE: [ErrorCode; 27] = [
     ErrorCode::UpgradeRequired,
 ];
 
+/// The revision the scripted `edited_since` answer names as current.
+const CURRENT_REVISION: &str = "0190c5f0-0000-7000-8000-0000000000a2";
+
 fn problem_for(code: ErrorCode) -> Answer {
     let answer = Answer::problem(code);
     match code {
@@ -48,6 +51,7 @@ fn problem_for(code: ErrorCode) -> Answer {
         }
         ErrorCode::NeedBlocks => answer.need_blocks(&[1, 4]),
         ErrorCode::ResyncRequired => answer.extra("reason", json!("below_purge_horizon")),
+        ErrorCode::EditedSince => answer.extra("current_revision", json!(CURRENT_REVISION)),
         ErrorCode::UpgradeRequired => answer
             .extra("detail", json!("Please upgrade the app"))
             .extra("min_version", json!("2.1.0"))
@@ -221,11 +225,12 @@ async fn problem_extras_travel_in_body_and_headers() {
         .on(Route::Commit, problem_for(ErrorCode::RateLimited))
         .on(Route::Commit, problem_for(ErrorCode::NeedBlocks))
         .on(Route::Commit, problem_for(ErrorCode::ResyncRequired))
-        .on(Route::Commit, problem_for(ErrorCode::UpgradeRequired));
+        .on(Route::Commit, problem_for(ErrorCode::UpgradeRequired))
+        .on(Route::Commit, problem_for(ErrorCode::EditedSince));
     let fixture = Fixture::start(script).await;
     let mut client = connect(&fixture).await;
     let mut replies = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..5 {
         replies.push(
             client
                 .send("POST", "/api/v1/commits", &[], bytes::Bytes::new())
@@ -241,6 +246,17 @@ async fn problem_extras_travel_in_body_and_headers() {
     let upgrade = json_of(&replies[3]);
     assert_eq!(upgrade["min_version"], "2.1.0");
     assert_eq!(upgrade["update_url"], "https://sunnycloud.test/download");
+    assert_eq!(json_of(&replies[4])["current_revision"], CURRENT_REVISION);
+    assert_eq!(
+        map_problem(
+            replies[4].status,
+            &replies[4].header_pairs(),
+            &replies[4].body
+        ),
+        Mapped::Error(SyncError::EditedSince {
+            current: Uuid::parse_str(CURRENT_REVISION).ok()
+        })
+    );
 }
 
 #[tokio::test]

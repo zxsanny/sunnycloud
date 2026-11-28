@@ -273,6 +273,11 @@ async fn the_refusals_of_02_keep_their_codes() {
         .map(|(s, c)| (*s, (*c).to_owned()))
         .collect();
     assert_eq!(seen, expected);
+    assert_eq!(
+        answers[8].json()["current_revision"],
+        REVISION.to_string(),
+        "the edited_since refusal names the current revision"
+    );
     stack.stop().await;
 }
 
