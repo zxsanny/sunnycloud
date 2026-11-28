@@ -607,7 +607,7 @@ Black-box specifications (no test code). Attacks are mounted through public inte
 | Step | Consumer Action | Expected Response |
 |------|----------------|------------------|
 | 1 | Verify the signature of each release image | Passes; an unsigned or rebuilt image fails |
-| 2 | Fetch the SBOM | Valid; lists ffmpeg, libheif, libvips, libwebp with versions; libheif ≥ 1.22.0 |
+| 2 | Fetch the SBOM | Valid; lists ffmpeg, libheif, libvips, libwebp with versions; libheif ≥ 1.23.2 |
 | 3 | Scan the worker image | HIGH/CRITICAL findings in ffmpeg, libheif, libvips, libwebp = 0 |
 | 4 | Image age and scheduled rebuild runs | Age ≤ 7 days at release; a successful scheduled rebuild in each 7-day window of the last 28 days |
 | 5 | `ffmpeg -version` configuration | No `--enable-nonfree`, no `libfdk_aac` |

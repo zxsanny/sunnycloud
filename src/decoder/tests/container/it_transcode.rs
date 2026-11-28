@@ -1,20 +1,26 @@
-//! IT-10-8 to IT-10-11, IT-10-13 (a) and IT-10-19 with a real transcode, on the release image (real
-//! ffmpeg 9.1 with libx264, native `aac` and libzimg). The inputs are clips the harness generates; the
-//! references are its own host ffmpeg and ffprobe, never the runner's report and never encoder bytes.
-//! What needs the DS corpus, real phone files or a 4K 30 s clip is listed as NOT RUN in the report.
+//! IT-10-8 to IT-10-11, IT-10-13 (a) and (b) and IT-10-19 with a real transcode, on the release image
+//! (real ffmpeg 9.1 with libx264, native `aac` and libzimg), and the argv part of IT-10-9 on the stub
+//! variant. The inputs are clips the harness generates; the references are its own host ffmpeg and
+//! ffprobe, never the runner's report and never encoder bytes. What needs the DS corpus, real phone
+//! files or a 4K 30 s clip is listed as NOT RUN in the report.
 
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use media_shared::decoder_protocol::{DecodeError, Request, Response, TranscodeResult};
+use media_shared::decoder_protocol::{
+    DecodeError, Event, Reply, Request, Response, TranscodeResult,
+};
 use media_shared::policy::{AudioPlan, Plan};
+
+use crate::common::Received;
 
 use crate::common::video_assert::{assert_compliant, assert_remux};
 use crate::common::video_measure::{beep_onsets, bitrate_windows, first_frame, mean_yavg};
 use crate::common::video_ref::{Clips, HDR_CHAIN, report_of, streams_of};
-use crate::decoder::{Decoder, Flavor, Job, release_image};
+use crate::decoder::{Decoder, Flavor, Job, release_image, stub_image};
 use crate::docker::{docker_ok, only_the_runner_runs, processes_of, wait_for};
+use crate::host::idle_after;
 use crate::peer::{Peer, video_limits};
 use crate::refs::{record, ssim};
 
@@ -154,6 +160,30 @@ fn it_10_9_rotated_clips_come_out_upright_and_a_variable_rate_clip_keeps_its_bee
     decoder.finish();
 }
 
+/// IT-10-9, the argv part, on the stub variant (it logs each child's argv, then runs the real tool):
+/// the transcode of a rotated clip leaves ffmpeg's autorotation on and comes out upright.
+#[test]
+#[ignore = "needs DECODER_TEST_IMAGE and docker"]
+fn it_10_9_the_transcode_argv_leaves_ffmpeg_autorotation_on() {
+    // Arrange
+    let clips = Clips::new();
+    let clip = clips.rotated("rot90.mp4", 640, 360, 90);
+    let mut decoder = Decoder::start(&stub_image(), Flavor::General, &[]);
+    let mut peer = decoder.connect();
+
+    // Act
+    let (job, result, _) = run(&mut decoder, &mut peer, &clip, plan(false, AudioPlan::Aac));
+
+    // Assert
+    assert_compliant(&job.out("result.mp4"), &result, &clip, (360, 640), true);
+    let log = decoder.stub_log(&job);
+    let encodes: Vec<_> = log.iter().filter(|line| line["tool"] == "ffmpeg").collect();
+    assert_eq!(encodes.len(), 1, "{log:?}");
+    let argv = encodes[0]["argv"].to_string();
+    assert!(!argv.contains("-noautorotate"), "{argv}");
+    decoder.finish();
+}
+
 #[test]
 #[ignore = "needs DECODER_IMAGE and docker"]
 fn it_10_10_hlg_becomes_bt709_sdr_within_the_luma_tolerance_of_the_harness_chain() {
@@ -240,6 +270,21 @@ fn silent_ms(logs: &str) -> u64 {
         .unwrap_or_else(|_| panic!("not a number: {after}"))
 }
 
+/// Reads what the runner sends after ffmpeg was stopped, up to its answer: the answer, and how long
+/// after the last `Progress` event the harness saw it came (the harness side of the stall bound).
+fn answer_after_stop(peer: &mut Peer) -> (Response, Duration) {
+    let mut last_progress = Instant::now();
+    let answer = loop {
+        match peer.next_reply(WAIT) {
+            Received::Reply(Reply::Event(Event::Progress { .. })) => last_progress = Instant::now(),
+            Received::Reply(Reply::Event(Event::Alive)) => {}
+            Received::Reply(Reply::Response(response)) => break response,
+            other => panic!("expected the stall kill, got {other:?}"),
+        }
+    };
+    (answer, last_progress.elapsed())
+}
+
 fn slow_job(decoder: &mut Decoder, clips: &Clips) -> Job {
     decoder.job(&fs::read(clips.noisy(1920, 1080, 8)).expect("clip"))
 }
@@ -257,6 +302,7 @@ fn one_cpu(job: &Job) -> Request {
 #[test]
 #[ignore = "needs DECODER_IMAGE and docker"]
 fn it_10_13_a_stopped_ffmpeg_is_killed_as_stalled_and_the_runner_restarts() {
+    // Arrange
     let clips = Clips::new();
     let mut decoder = Decoder::start(&release_image(), Flavor::General, &[]);
     let before = decoder.state();
@@ -265,18 +311,27 @@ fn it_10_13_a_stopped_ffmpeg_is_killed_as_stalled_and_the_runner_restarts() {
     peer.send(one_cpu(&job));
     peer.wait_for_progress(WAIT);
 
+    // Act
     stop_ffmpeg(&decoder);
-    let answer = peer.response(WAIT);
+    let (answer, quiet) = answer_after_stop(&mut peer);
 
+    // Assert
     assert_eq!(answer, Response::Error(DecodeError::Stalled));
     let silent = silent_ms(&decoder.logs());
     record(
         "IT-10-13a",
         &format!(
-            "SIGSTOP of ffmpeg mid-encode with decoder_stall_kill=3s: killed {silent} ms after its last progress block (3000 wanted)"
+            "SIGSTOP of ffmpeg mid-encode with decoder_stall_kill=3s: killed {silent} ms after its last progress block; Stalled {quiet:.2?} after the last Progress event the harness saw (3 s + 1 s wanted)"
         ),
     );
-    assert!((3000..13_000).contains(&silent), "{silent} ms");
+    assert!(
+        (3000..=4000).contains(&silent),
+        "{silent} ms: 3 s + 1 s wanted"
+    );
+    assert!(
+        quiet <= Duration::from_secs(4),
+        "{quiet:?}: 3 s + 1 s wanted"
+    );
     let mut again = decoder.wait_restarted(&before, Duration::from_secs(60));
     assert!(!job.work().exists(), "work/ is removed");
     assert!(
@@ -288,6 +343,51 @@ fn it_10_13_a_stopped_ffmpeg_is_killed_as_stalled_and_the_runner_restarts() {
         again.call(Request::Hello { protocol: 2 }, Duration::from_secs(5)),
         Response::Capabilities(_)
     ));
+    decoder.finish();
+}
+
+/// IT-10-13 (b): with the default `decoder_stall_kill` of 90 s the stall kill comes 90 s after the
+/// last progress block, not before 88 s and not after 92 s (about 100 s of wall time).
+#[test]
+#[ignore = "needs DECODER_IMAGE and docker"]
+fn it_10_13b_with_the_default_90_s_stall_kill_a_stopped_ffmpeg_is_stalled_90_s_after_its_last_progress()
+ {
+    // Arrange
+    let clips = Clips::new();
+    let default_stall = [("SUNNYCLOUD_DECODER_STALL_KILL", "90s")];
+    let mut decoder = Decoder::start(&release_image(), Flavor::General, &default_stall);
+    let before = decoder.state();
+    let job = slow_job(&mut decoder, &clips);
+    let mut peer = decoder.connect();
+    peer.send(one_cpu(&job));
+    peer.wait_for_progress(WAIT);
+
+    // Act
+    stop_ffmpeg(&decoder);
+    let (answer, quiet) = answer_after_stop(&mut peer);
+
+    // Assert
+    assert_eq!(answer, Response::Error(DecodeError::Stalled));
+    let silent = silent_ms(&decoder.logs());
+    record(
+        "IT-10-13b",
+        &format!(
+            "SIGSTOP of ffmpeg mid-encode with the default decoder_stall_kill=90s: killed {silent} ms after its last progress block; Stalled {quiet:.2?} after the last Progress event the harness saw (88 s to 92 s wanted)"
+        ),
+    );
+    assert!((90_000..=92_000).contains(&silent), "{silent} ms");
+    assert!(
+        (Duration::from_secs(88)..=Duration::from_secs(92)).contains(&quiet),
+        "{quiet:?}"
+    );
+    let mut again = decoder.wait_restarted(&before, Duration::from_secs(60));
+    assert!(!job.work().exists(), "work/ is removed");
+    assert!(
+        only_the_runner_runs(&decoder.name),
+        "{:?}",
+        processes_of(&decoder.name)
+    );
+    again.hello();
     decoder.finish();
 }
 
@@ -314,6 +414,7 @@ fn it_10_19_cancel_and_socket_loss_stop_a_real_transcode_and_the_runner_keeps_se
         "IT-10-19a",
         &format!("Cancelled {took:?} after the cancel (2 s wanted)"),
     );
+    assert!(took <= Duration::from_secs(2), "Cancelled after {took:?}");
     assert!(!cancelled.work().exists(), "work/ is removed by the cancel");
     assert!(
         only_the_runner_runs(&decoder.name),
@@ -321,18 +422,29 @@ fn it_10_19_cancel_and_socket_loss_stop_a_real_transcode_and_the_runner_keeps_se
         processes_of(&decoder.name)
     );
 
-    // (b) the connection closes while ffmpeg encodes
+    // (b) the connection closes while ffmpeg encodes: within 2 s ffmpeg is gone, work/ is removed
+    // and the container's CPU is idle again
     peer.send(one_cpu(&lost));
-    wait_for("the encode of the second job", WAIT, || {
-        lost.work().exists()
-    });
+    peer.wait_for_progress(WAIT);
     drop(peer);
-    wait_for("ffmpeg to be killed", Duration::from_secs(10), || {
+    let closed = Instant::now();
+    let bound = Duration::from_secs(2);
+    wait_for("ffmpeg to be killed", bound, || {
         only_the_runner_runs(&decoder.name)
     });
-    wait_for("work/ to be removed", Duration::from_secs(10), || {
-        !lost.work().exists()
-    });
+    wait_for(
+        "work/ to be removed",
+        bound.saturating_sub(closed.elapsed()),
+        || !lost.work().exists(),
+    );
+    let idle = idle_after(&decoder.name, closed);
+    record(
+        "IT-10-19b",
+        &format!(
+            "socket closed mid-encode: ffmpeg gone and work/ removed, CPU idle {idle:.2?} after the close (2 s wanted)"
+        ),
+    );
+    assert!(idle <= bound, "CPU idle only {idle:?} after the close");
 
     // (c) a new connection and a new job, with no restart
     let mut again = decoder.connect();

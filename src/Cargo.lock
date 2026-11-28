@@ -4577,6 +4577,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jni",
+ "log",
  "rcgen",
  "reqwest",
  "rustls",

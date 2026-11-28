@@ -458,4 +458,6 @@ pub fn rotated_heic() -> Vec<u8> {
 
 // Each test binary uses some of these.
 #[allow(unused_imports)]
-pub use super::generated::{Media, ffprobe_fields, mean_of, png_header_only, set_orientation_at};
+pub use super::generated::{
+    Media, chunk as png_chunk, crc32, ffprobe_fields, mean_of, png_header_only, set_orientation_at,
+};

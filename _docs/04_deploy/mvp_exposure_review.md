@@ -15,6 +15,8 @@ Date 2026-11-20, host zxstation, `https://drive.zxsanny.com`. Facts only, each w
 | unix sockets `sunnycloud-data/run/decoder-{interactive,general}.sock` | decoder-runner, mode 0660 (`src/decoder/src/socket.rs`) | the host user and its group |
 | no UDP 443 | HTTP/3 is off | |
 
+**Note 2026-11-28**: the api's ops listener moved to `127.0.0.1:9091` (commit `0ebc623`, `mvp.env`): `127.0.0.1:9090` belongs to another project on zxstation (gotcha `mvp-ops-port-9090-is-taken-on-zxstation`). Exposure unchanged: loopback only, no authentication.
+
 Not part of the stack but on the same host (seen in the same `ss` run): `0.0.0.0:22` (sshd), `*:3389` (krdpserver), and ports 35570 to 35600 on `0.0.0.0` and `[::]`, each a throw-away `postgres:18-alpine` container that a test run published (`docker ps` shows `0.0.0.0:355xx->5432/tcp`). They come and go with test runs. They are LAN-reachable and are not forwarded by the router (owner: only 80 and 443).
 
 ## 2. What the internet can reach

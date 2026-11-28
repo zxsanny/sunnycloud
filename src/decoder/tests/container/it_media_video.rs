@@ -108,7 +108,7 @@ fn harness_poster(
 
 #[test]
 #[ignore = "needs DECODER_IMAGE and docker"]
-fn it_10_7_an_hlg_poster_is_tone_mapped_and_its_ssim_is_recorded() {
+fn it_10_7_an_hlg_poster_is_tone_mapped_to_an_ssim_of_at_least_0_95_and_the_value_is_recorded() {
     let work = workdir();
     let media = Media::new();
     let clip = work.path().join("hlg.mp4");
@@ -127,7 +127,8 @@ fn it_10_7_an_hlg_poster_is_tone_mapped_and_its_ssim_is_recorded() {
     let tone_mapped = harness_poster(work.path(), &clip, HDR_CHAIN, "ref-hable");
     let untouched = harness_poster(work.path(), &clip, "format=rgb24", "ref-plain");
     let (score, control) = (ssim(&poster, &tone_mapped), ssim(&poster, &untouched));
-    // G-10-6: recorded, not asserted here. The control shows that the tone map is what the score measures.
+    // G-10-6 (owner, 2026-11-11): at least 0.95 against the harness chain; the value is recorded, and the
+    // control shows that the tone map is what the score measures.
     record(
         "IT-10-7 HLG",
         &format!(
@@ -137,7 +138,11 @@ fn it_10_7_an_hlg_poster_is_tone_mapped_and_its_ssim_is_recorded() {
             mean_of(&untouched)
         ),
     );
-    assert!(score.is_finite() && control.is_finite());
+    assert!(score >= 0.95, "SSIM {score} against the harness chain");
+    assert!(
+        control < score,
+        "no tone map {control} vs the chain {score}"
+    );
     decoder.finish();
 }
 

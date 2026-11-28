@@ -5,14 +5,40 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use sc_error::ErrorCode;
-use serde_json::json;
-use sync_core_proto::{BatchCommit, BatchResult, EntryResult, hash_block};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sync_core_proto::{BatchResult, EntryResult, hash_block};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
 use super::{Event, Timeline};
 use crate::connect_support::valid_info;
 use crate::support::{Answer, LoggedRequest, Route, Script};
+
+/// `POST /api/v1/commits:batch` as the server reads it (`api_v1_surface.md` § Commits): an unknown member,
+/// a missing one or a wrong type is refused, as the server answers 400 `invalid_request` for it.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct WireCommit {
+    pub commit_id: Uuid,
+    pub entries: Vec<WireEntry>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct WireEntry {
+    pub staged_key: Uuid,
+    pub parent_id: Uuid,
+    pub name: String,
+    #[serde(default)]
+    pub base_revision: Option<Uuid>,
+    #[serde(default)]
+    pub client_mtime: Option<String>,
+    #[serde(default)]
+    pub client_meta: Option<Value>,
+    #[serde(default)]
+    pub import_hint: Option<bool>,
+}
 
 #[derive(Clone, Copy)]
 pub struct FakeConfig {
@@ -39,7 +65,7 @@ struct State {
     /// Staged key to name, for every file a commit published.
     files: HashMap<Uuid, String>,
     publications: HashMap<Uuid, u32>,
-    receipts: HashMap<Uuid, (BatchCommit, BatchResult)>,
+    receipts: HashMap<Uuid, (WireCommit, BatchResult)>,
     applied: u32,
     replayed: u32,
     stage_requests: usize,
@@ -133,8 +159,10 @@ impl Fake {
     }
 
     fn commit(&self, request: &LoggedRequest) -> Answer {
-        let commit: BatchCommit =
-            serde_json::from_slice(&request.body).expect("the client sent a BatchCommit");
+        let commit: WireCommit = match serde_json::from_slice(&request.body) {
+            Ok(commit) => commit,
+            Err(_) => return Answer::problem(ErrorCode::InvalidRequest),
+        };
         self.timeline.push(Event::Commit(commit.commit_id));
         let mut state = self.state();
         if commit.entries.len() > self.config.batch_max_entries {

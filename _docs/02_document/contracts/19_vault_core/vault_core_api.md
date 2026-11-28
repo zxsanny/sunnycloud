@@ -1,11 +1,11 @@
 # Contract: vault_core_api — `vault-core` operations, types, errors and the WASM and UniFFI forms [v1.2]
 
 **Component**: 19_vault_core (crate `vault-core`; native, WebAssembly and UniFFI builds)
-**Producer task**: E-29/c04 — `_docs/02_tasks/todo/B13-23_vault_core_skeleton.md` (`RandomSource`, `VaultError`, constants, build targets); contributors: E-29/c05 (`B13-24`, passphrase policy), E-29/c07 (`B13-26`, create, unlock, rewrap), E-29/c08 (`B13-27`, file encryption), E-29/c09 (`B13-28`, lock and handle rules), E-29/c10 (`B13-29`, WASM exports), E-29/c11 (`B13-30`, UniFFI surface); keys assigned at Step 4
+**Producer task**: E-29/c04 — AZ-4007 (`_docs/02_tasks/todo/AZ-4007_vault_core_skeleton.md`; `RandomSource`, `VaultError`, constants, build targets); contributors: E-29/c05 (`B13-24`, passphrase policy), E-29/c07 (`B13-26`, create, unlock, rewrap), E-29/c08 (`B13-27`, file encryption), E-29/c09 (`B13-28`, lock and handle rules), E-29/c10 (`B13-29`, WASM exports), E-29/c11 (`B13-30`, UniFFI surface); keys assigned at Step 4
 **Consumer tasks**: E-26/n01 (web vault page, written by batch B12; WASM in a module Web Worker), E-29/c12, c13, c14, c15; pipeline AZ-3675; mobile vault callers in 17/18 are not planned (flagged on E-29/c11 and AZ-3675)
-**Version**: 1.0.0
+**Version**: 1.1.0
 **Status**: draft (the construction is a proposal for the external review; frozen by E-29/c01, changed only by a reviewed format bump)
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-11-28
 
 ## Purpose
 
@@ -44,6 +44,27 @@ Sources: `components/19_vault_core/description.md` §2, §3, §5, §6, §7; `com
 | `max_file_bytes` | caller-supplied limit | default 104,857,600 bytes (100 MiB) |
 
 `VaultError` (complete set for 1.0.0): `TooShort`, `TooWeak`, `Rng`, `ParamsOutOfBounds{field}`, `HeaderMalformed`, `UnknownVersion`, `HeaderAuthFailed`, `WrongPassphraseOrTampered`, `KeyCommitmentMismatch`, `HeaderRolledBack{seen, pinned}`, `RecoveryKeyInvalid`, `TooLarge{limit}`, `ChunkSize`, `LengthMismatch`, `WrappedKeyRejected`, `ChunkAuthFailed{index}`, `Truncated`, `Reordered`, `TrailingData`, plus the generation-overflow variant (Open points). No variant carries a secret, a passphrase or a header field value beyond the named bound field.
+
+### Crate surface (built by E-29/c04, AZ-4007)
+
+What exists in `src/vault-core` before the operations above. The values are stated once, in the rows named in the last column; `src/vault-core/src/tests.rs` fails when a constant and its row disagree.
+
+| Item | Rust form | Value stated in |
+|---|---|---|
+| Format version | `constants::FORMAT_VERSION: u8` | `vault_format.md`, row `format_version` |
+| Argon2id memory floor and default | `constants::KDF_M_COST_MIN_KIB`, `DEFAULT_KDF_M_COST_KIB: u32` (KiB) | `vault_format.md` row `m_cost`; row `KdfParams` above |
+| Argon2id memory cap, native | `constants::KDF_M_COST_NATIVE_CAP_KIB: u32` (KiB); the WASM and mobile caps are not defined yet (Open point 6) | `vault_format.md`, row `m_cost` |
+| Argon2id passes and lanes | `constants::KDF_T_COST_MIN`, `KDF_T_COST_MAX`, `KDF_P_COST`, `DEFAULT_KDF_T_COST`, `DEFAULT_KDF_P_COST: u32` | `vault_format.md` rows `t_cost`, `p_cost`; row `KdfParams` above |
+| Passphrase minimum | `constants::PASSPHRASE_MIN_CHARS: usize` (characters) | row `check_passphrase` above |
+| Chunk size bounds | `constants::CHUNK_SIZE_MIN`, `CHUNK_SIZE_MAX: u32` (bytes) | `vault_format.md`, row `file header` |
+| Default file limit | `constants::DEFAULT_MAX_FILE_BYTES: u64` (bytes) | row `max_file_bytes` above |
+| Randomness | `trait RandomSource { fn fill(&mut self, dest: &mut [u8]) -> Result<(), VaultError>; }`; `OsRandom` (feature `os-rng`, native only) is the only code that reads system randomness | — |
+| Bound field | `enum ParamField { MCost, TCost, PCost, ChunkSize }`; `ParamField::name()` gives `m_cost`, `t_cost`, `p_cost`, `chunk_size` | — |
+| Error names | `VaultError::name()` gives the variant name the WASM and UniFFI adapters expose; `Display` shows only the named non-secret fields | — |
+
+Features (none on by default): `passphrase-policy` (zxcvbn), `os-rng` (`OsRandom`, `getrandom`), `uniffi` (scaffolding, `VaultError` and `ParamField` as UniFFI types), `wasm` (`wasm-bindgen`; exports from E-29/c10), `uniffi-cli` (only the `uniffi-bindgen` binary that generates bindings in CI). The linked core tree (no features) enables no `std` feature; `passphrase-policy` and `uniffi` pull std, and so does `wasm`: the workspace declares `wasm-bindgen` with its default features, which include `std`.
+
+Build targets are checked by `src/vault-core/ci/vault-core-ci.sh` (legs `native`, `wasm`, `uniffi`, `swift`, `licences`; the `vault-core` job of `.github/workflows/ci.yml`). The Swift leg prints only `NOT-RUN(H-MAC)` without the owner Mac.
 
 ### WASM form (E-29/c10; `wasm-bindgen =0.2.130`, `--target web`)
 
@@ -117,3 +138,4 @@ Sources: `components/19_vault_core/description.md` §2, §3, §5, §6, §7; `com
 | Version | Date | Change | Author |
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B13) |
+| 1.1.0 | 2026-11-28 | Crate surface of the skeleton recorded (constant names, `RandomSource` signature, `ParamField`, features, CI legs); no operation, error or value changed | AZ-4007 (batch 142) |

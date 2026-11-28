@@ -4,7 +4,9 @@
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
-use media_shared::decoder_protocol::{Capabilities, Event, Limits, Reply, Request, Response};
+use media_shared::decoder_protocol::{
+    Capabilities, Event, Limits, Message, Reply, Request, Response, write_message,
+};
 
 use crate::common::{Client, Received};
 use crate::decoder::Job;
@@ -90,6 +92,16 @@ impl Peer {
     pub fn call(&mut self, request: Request, within: Duration) -> Response {
         self.send(request);
         self.response(within)
+    }
+
+    /// True when the runner answers `hello` on this connection within `within`; false when the
+    /// connection is gone (a hostile-class outcome ends the runner right after its reply).
+    pub fn answers_hello(&mut self, within: Duration) -> bool {
+        let hello = Message::Request(Request::Hello { protocol: 2 });
+        if write_message(&mut self.client.stream, &hello).is_err() {
+            return false;
+        }
+        matches!(self.try_response(within), Some(Response::Capabilities(_)))
     }
 
     pub fn hello(&mut self) -> Capabilities {

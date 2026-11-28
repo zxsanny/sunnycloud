@@ -114,6 +114,7 @@ fn run_ffmpeg(exec: &Exec<'_>, args: Vec<String>) -> Result<(), Failure> {
         }
         _ => {}
     }
+    let limits = exec.child_limits()?;
     let spec = Spec {
         program: &exec.tools.ffmpeg,
         args,
@@ -121,7 +122,7 @@ fn run_ffmpeg(exec: &Exec<'_>, args: Vec<String>) -> Result<(), Failure> {
         cwd: &out,
         work: exec.work.path(),
         input: exec.context.input(),
-        limits: exec.limits,
+        limits: &limits,
         memory_poll: exec.config.memory_poll,
         progress: true,
     };

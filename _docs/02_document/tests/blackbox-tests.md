@@ -489,7 +489,7 @@ Functional black-box scenarios for sunnycloud. Every scenario drives a public in
 **Category**: Photos
 
 **Preconditions**:
-- libheif >= 1.22.0 in the worker.
+- libheif >= 1.23.2 in the worker.
 - Reference thumbnails rendered offline with an independent tool (ImageMagick auto-orient, then resize to 320 px longest edge).
 
 **Input data**: photos: 20 HEIC and 10 JPEG with EXIF rotation, covering orientations 5, 6, 7 and 8 (RR "Thresholds added in the second gap round" #1).

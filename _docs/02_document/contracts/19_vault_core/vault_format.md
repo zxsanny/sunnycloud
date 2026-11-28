@@ -3,9 +3,9 @@
 **Component**: 19_vault_core (crate `vault-core` owns the layout; 20 and the tree store it as opaque bytes)
 **Producer task**: E-29/c06 — `_docs/02_tasks/todo/B13-25_vault_header_format.md` (vault header, bounds); contributor: E-29/c08 (`B13-27`, file header, wrapped file key, chunk stream, JSON form); frozen by E-29/c01 (`B13-20`); envelope size agreed by E-29/c03 (`B13-22`); keys assigned at Step 4
 **Consumer tasks**: E-30/c01 (header cap default, B11-16), E-30/c02..c06 (opaque header storage and routes), E-13 owner (bound of `revisions.client_meta`, through E-29/c03), E-26/n01 (web vault page), E-29/c12 (vector oracle), E-29/c13 (fuzz targets), the external reviewer (E-29/c15)
-**Version**: 1.0.0
+**Version**: 1.1.0
 **Status**: draft (proposal for the external review; frozen only by E-29/c01; any later change bumps `format_version`)
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-11-28
 
 ## Purpose
 
@@ -42,7 +42,7 @@ Proposal length with these widths: 229 bytes. Field order, byte order and the ex
 |---|---|---|
 | file header | `format_version`, `chunk_size`, `plaintext_len`, 19-byte random nonce prefix | `chunk_size` 64 KiB to 4 MiB; `plaintext_len` at most the caller's `max_file_bytes` |
 | wrapped file key | 24-byte nonce + 32-byte ciphertext + 16-byte tag | XChaCha20-Poly1305 under the vault key; AAD = `vault_id || file_id || format_version`; a fresh random file key per revision |
-| JSON form | an object carrying both parts with a fixed encoding | constant length; field names and encoding recorded by E-29/c03 together with the `client_meta` bound |
+| JSON form | an object carrying both parts with a fixed encoding; open, owner decision D9 (`_docs/OPERATOR_TODO.md`, AZ-4006): (1) `{"vault":{"header":"<43>","wrapped_key":"<96>"}}` or (2) `{"vault_envelope":"<139>"}` (header and wrapped key concatenated), base64url without padding (RFC 4648 §5) in both | constant length: with a 1-byte `format_version`, a `u32` `chunk_size` and a `u64` `plaintext_len` (32 + 72 bytes) (1) is 179 bytes as sent and 183 as stored, (2) 160 and 161; stored = the `jsonb` text that the `client_meta` CHECK of 4,096 bytes measures. The server returns that normalised text (spaces after `:` and `,`, keys reordered), so readers parse the JSON: the envelope bytes round-trip, the JSON text does not. A vault revision never carries a camera-backup key (`device`, `asset_id`, the link to the original). Record: `_docs/03_implementation/spikes/AZ-4006_envelope_client_meta.md` |
 
 ### Chunk stream (the uploaded ciphertext)
 
@@ -86,15 +86,17 @@ Proposal length with these widths: 229 bytes. Field order, byte order and the ex
 1. Field order, byte order and the exact header length are a proposal until E-29/c01 freezes them with the reviewer.
 2. Recovery-key display: group length, checksum algorithm and case rule.
 3. Whether the vault header also carries a chunk size (IT-19-5, FT-N-16 bound it as a header field; 19 §3 lists it only in the file header).
-4. The JSON field names and encoding of the envelope in `client_meta`, and the CHECK bound that must hold them (IT-19-7; E-29/c03 with the E-13 owner).
+4. The JSON field names and encoding of the envelope in `client_meta`, and the CHECK bound that must hold them (IT-19-7; E-29/c03 with the E-13 owner). AZ-4006 (2026-11-28): the existing bound of 4,096 bytes fits either candidate form (at most 183 bytes stored) with no migration; the form and the key rule are owner decision D9. Open until D9 is answered and E-29/c01 freezes the widths of `chunk_size` and `plaintext_len` and point 8.
 5. The WASM and mobile memory caps (E-29/c02).
 6. If the review rejects `aead-stream`, libsodium `secretstream` replaces the chunk stream and `format_version` changes (R23).
 7. The vault's own name is an encrypted field of the header (decided 2026-11-11 with the encrypted-names answer, AZ-3913): nonce 24 bytes, name up to 255 bytes, tag 16 bytes; whether it is an AAD-covered field or a separate AEAD value, and its position in the field order, are frozen by E-29/c01 with the reviewer. `max_vault_header_bytes` (default 1024, `20_vault_service`) leaves room for it.
+8. `file_id` is bound by the wrapped-key AAD and the chunk AAD but defined nowhere (found by AZ-4006, 2026-11-28). If it is the server's node id, a new file has none before its commit and a server-made conflict copy gets another one; if it is an id the client chooses, it has to be stored with the revision, most likely inside the envelope bytes (+16 bytes: 120 bytes, 182 bytes stored in form (2) or 204 in form (1), still far inside the bound). Frozen by E-29/c01 with the reviewer; it changes the envelope length of point 4.
 
-Owners and dates of the open points (AZ-4004, draft): points 1 to 3 and 7 are frozen by E-29/c01 together with the reviewer; point 4 by E-29/c03 with the E-13 owner; point 5 by E-29/c02 after the Argon2 measurements (AZ-4005); point 6 by the review outcome. The review runs after the freeze of points 1 to 3 and 7 and after E-29/c03, c04 and c06 are implemented (owner, 2026-11-12); calendar dates are set when a reviewer is booked. Until a point is frozen no implementation task treats it as decided.
+Owners and dates of the open points (AZ-4004, draft): points 1 to 3, 7 and 8 are frozen by E-29/c01 together with the reviewer; point 4 by E-29/c03 with the E-13 owner; point 5 by E-29/c02 after the Argon2 measurements (AZ-4005); point 6 by the review outcome. The review runs after the freeze of points 1 to 3 and 7 and after E-29/c03, c04 and c06 are implemented (owner, 2026-11-12); calendar dates are set when a reviewer is booked. Until a point is frozen no implementation task treats it as decided.
 
 ## Change Log
 
 | Version | Date | Change | Author |
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B13) |
+| 1.1.0 | 2026-11-28 | Two candidate JSON forms of the file envelope with their constant lengths, the bound check and the `client_meta` key rule (open point 4 narrowed, not closed: owner decision D9); open point 8 (`file_id` undefined); no byte of the layout frozen | AZ-4006 (batch 142) |

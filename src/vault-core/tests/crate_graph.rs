@@ -1,6 +1,7 @@
 //! AC-1, AC-3, AC-5: the shipped dependency trees of `vault-core` (normal and build edges, per feature set
 //! and target) hold no sunnycloud crate, no `contracts`, no I/O or network crate, no `getrandom` unless the
-//! native OS source is on, and the crypto crates at their exact pins.
+//! native OS source is on, and the crypto crates at their exact pins. The linked core tree also enables no
+//! `std` feature, so the `no_std + alloc` build does not depend on a dependency's std code.
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::process::Command;
@@ -32,6 +33,10 @@ const PINS: &[(&str, &str)] = &[
 const WASM: &str = "wasm32-unknown-unknown";
 
 fn cargo_tree(features: &str, target: Option<&str>) -> String {
+    cargo_tree_with_edges("normal,build", features, target)
+}
+
+fn cargo_tree_with_edges(edges: &str, features: &str, target: Option<&str>) -> String {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
     let mut args = vec![
         "tree",
@@ -39,7 +44,7 @@ fn cargo_tree(features: &str, target: Option<&str>) -> String {
         "--package",
         "vault-core",
         "--edges",
-        "normal,build",
+        edges,
         "--prefix",
         "none",
         "--no-default-features",
@@ -114,6 +119,18 @@ fn pin_mismatches(tree: &str) -> Vec<String> {
         })
         .map(|(pin, version)| format!("{pin} is not at {version}"))
         .collect()
+}
+
+/// Crates of a `--edges features` tree that have their `std` feature on, e.g. `blake3 feature "std"`.
+fn std_features(tree: &str) -> Vec<&str> {
+    let mut found: Vec<&str> = tree
+        .lines()
+        .filter_map(|line| line.split_once(" feature \"std\""))
+        .map(|(name, _)| name.trim())
+        .collect();
+    found.sort_unstable();
+    found.dedup();
+    found
 }
 
 fn has(tree: &str, crate_name: &str) -> bool {
@@ -231,4 +248,43 @@ fn seeded_pin_drift_fails_the_check() {
             "argon2 is not at v0.6.0"
         ]
     );
+}
+
+/// The `no_std + alloc` claim of 19 section 1 for the core build (no features, natively and for wasm32): no linked
+/// dependency compiles its std code. Normal edges only: build scripts (blake3's `cc`) run on the host and may use
+/// std. `passphrase-policy` (zxcvbn), `uniffi` and `wasm` (`wasm-bindgen` with its default `std` feature) pull std
+/// and are not checked here.
+#[test]
+fn core_tree_enables_no_std_feature() {
+    // Arrange
+    let native = cargo_tree_with_edges("normal,features", "", None);
+    let wasm = cargo_tree_with_edges("normal,features", "", Some(WASM));
+
+    // Act
+    let found = [std_features(&native), std_features(&wasm)];
+
+    // Assert
+    assert!(
+        has(&native, "blake3"),
+        "the features tree lists no crates: {native}"
+    );
+    assert!(
+        found.iter().all(Vec::is_empty),
+        "std features on: {found:?}"
+    );
+}
+
+#[test]
+fn seeded_std_feature_fails_the_no_std_check() {
+    // Arrange
+    let tree = "vault-core v0.1.0 (/w/src/vault-core)\n\
+                blake3 feature \"default\"\n\
+                blake3 feature \"std\"\n\
+                zeroize feature \"alloc\"\n";
+
+    // Act
+    let found = std_features(tree);
+
+    // Assert
+    assert_eq!(found, vec!["blake3"]);
 }

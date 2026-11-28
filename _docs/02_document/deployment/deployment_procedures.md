@@ -135,7 +135,7 @@ Rollback after a committed migration is a database restore, not `migrate revert`
 
 - [ ] Main is green; last nightly green or each failure waived in writing
 - [ ] `deny.toml` ignores have `added`/`expires`, none older than 90 days (AC-63)
-- [ ] Dependency floors hold (tokio >= 1.54.1, h2 >= 0.4.16, bytes >= 1.11.1, rustls >= 0.23.45, libheif >= 1.22.0)
+- [ ] Dependency floors hold (tokio >= 1.54.1, h2 >= 0.4.16, bytes >= 1.11.1, rustls >= 0.23.45, libheif >= 1.23.2)
 - [ ] Decoder rebuilt within 7 days; 0 HIGH/CRITICAL in ffmpeg, libheif, libvips, libwebp; ffmpeg has no nonfree build, no libfdk_aac
 - [ ] Images signed (digest), SBOM and provenance attached, `images.lock` written
 - [ ] The pushed `@digest` of the api image and of the worker image returns 404 for both `POST /test/clock` and `GET /internal/v1/test/clock-offset`, asserted in `release.yml` before signing (also in `images`)

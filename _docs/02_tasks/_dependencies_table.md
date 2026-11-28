@@ -227,6 +227,8 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-3879 | worker_perf_security_acceptance | 3 | AZ-3878, AZ-4384, AZ-4385, AZ-4386, AZ-4387 | AZ-3639 |
 | AZ-4391 | worker_second_pair_scaling | 5 | AZ-3878, AZ-4382, AZ-4383 | AZ-3639 |
 | AZ-4392 | worker_bulk_large_input_load | 3 | AZ-3878, AZ-4382, AZ-4383 | AZ-3639 |
+| AZ-4400 | remediate_edited_since_current_revision | 3 | AZ-3828, AZ-3829 | AZ-3644 |
+| AZ-4401 | remediate_supervisor_wall_margin | 2 | AZ-3878 | AZ-3639 |
 | AZ-3881 | gate_s2_100k_files_spike | 3 | AZ-3652 | AZ-3625 |
 | AZ-3882 | settings_cold_start_spike | 2 | AZ-3652 | AZ-3628 |
 | AZ-3883 | windows_logon_task_spike | 2 | AZ-3652 | AZ-3625 |
@@ -298,7 +300,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-3920 | macos_tray_packaging | 3 | AZ-3915, AZ-3914, AZ-3919 | AZ-3625 |
 | AZ-3968 | sync_uniffi_surface | 3 | AZ-3955, AZ-3958, AZ-3959, AZ-3960, AZ-3961, AZ-3962, AZ-3963, AZ-3964, AZ-3965, AZ-3966, AZ-3967 | AZ-3650 |
 | AZ-3969 | sync_core_wasm_vectors | 3 | AZ-3739, AZ-3766, AZ-3955, AZ-3957, AZ-3968 | AZ-3650 |
-| AZ-3971 | sync_real_server_suite | 3 | AZ-3949, AZ-3959, AZ-3960, AZ-3962, AZ-3963, AZ-3964, AZ-3965, AZ-3966, AZ-3967, AZ-3742, AZ-3804, AZ-3828, AZ-3829, AZ-3789 | AZ-3650 |
+| AZ-3971 | sync_real_server_suite | 3 | AZ-3949, AZ-3959, AZ-3960, AZ-3962, AZ-3963, AZ-3964, AZ-3965, AZ-3966, AZ-3967, AZ-3742, AZ-3804, AZ-3828, AZ-3829, AZ-3789, AZ-4400 | AZ-3650 |
 | AZ-3972 | sync_perf_acceptance | 3 | AZ-3951, AZ-3953, AZ-3959, AZ-3961, AZ-3962, AZ-3963, AZ-3964, AZ-3971 | AZ-3650 |
 | AZ-3973 | ios_ac78_sibling_spike | 1 | None | AZ-3641 |
 | AZ-3985 | android_uniffi_device_spike | 3 | AZ-3652 | AZ-3637 |

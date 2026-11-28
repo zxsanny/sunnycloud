@@ -1,0 +1,45 @@
+---
+kind: queue-item
+order: 500
+source: found in batch 142 (AZ-3865, gap G-10-9)
+origin: agent
+severity: medium
+depends_on: []
+status: ready
+blocked_on:
+created: 2026-11-28
+scanned:
+---
+# Restart the decoder containers after a hostile-class exit in the dev and test stacks
+
+## Problem
+After a hostile-class outcome the decoder runner sends its typed reply and exits, and Compose is meant to restart the
+container with clean memory (`_docs/02_document/components/10_decoder/description.md:43`, `:93`; the `x-hardened`
+anchor of the outline in `_docs/02_document/deployment/containerization.md` carries `restart: unless-stopped`). The dev
+file's `x-hardened` anchor (`deploy/compose/compose.dev.yml:19-22`) has no restart policy, and neither do the decoder
+services of `tests/compose.test.yml` (`decoder-interactive`, `decoder-general`). So in those stacks a hostile upload
+leaves the decoder stopped, and the e2e case `test_a_hostile_class_decoder_exit_is_restarted_by_compose` stays NOT-RUN.
+The H3 container suite (AZ-3865) starts its own containers and does test the restart. The MVP runs the decoder as a host
+process and is not affected.
+
+## Outcome
+Both decoder services of the dev and test stacks run with `restart: unless-stopped`; the e2e restart case runs and
+passes; `src/decoder/tests/container/variants.rs` (the compose-flags case) also asserts the restart policy.
+
+## Code sections
+`deploy/compose/compose.dev.yml` (decoder services, or the `x-hardened` anchor if every hardened service should get it,
+as the outline says), `tests/compose.test.yml`, the e2e-ctl `process-kill` actions in `tests/` (they use `compose kill`
+and `start`: check that a manual kill still leaves the container exited, as the worker suites expect),
+`src/decoder/tests/container/variants.rs`.
+
+## Acceptance checks
+- `docker compose config` of both files shows `restart: unless-stopped` on both decoder services.
+- The core stack suite and the H2 worker suite (`tests/run.sh --profile core`, `--profile h2`) stay green, including
+  the e2e-ctl kill and start cases.
+- The e2e case for the hostile-class restart runs (no longer NOT-RUN) and passes: `hello` answers again within 30 s.
+
+## Needs
+none
+
+## Constraints
+Do not change the MVP compose file (`deploy/compose/compose.mvp.yml`); it has no decoder container.

@@ -155,6 +155,21 @@ reported none before.
 `tests/run.sh rerun <pytest args>` runs the consumer against a kept stack without starting or stopping it; a change in
 `tests/tools/e2e-ctl/` needs a new stack (the ctl process is started once).
 
+## The sync core's real-server suite (`tests/tools/sync-core-suite.sh`, AZ-3971)
+
+The Rust client `HttpSyncClient` against this stack: the `#[ignore]` cases of `src/sync-core/tests/real_stack/`
+(IT-13-3, 5, 6, 7, 12, 14, 16, 18 and ST-13-2 of `_docs/02_document/components/13_sync_core/tests.md`). Start a stack
+with `tests/run.sh --profile core --keep`, then run `tests/tools/sync-core-suite.sh [case...]`; `tests/run.sh down` after.
+The driver builds the test binary (`SYNC_SUITE_TARGET_DIR`, default `src/target`) and runs each case in its own process
+in a throwaway container of the consumer image on `client-net` and `ctl-net` (label `sunnycloud-suite=sync-core`,
+removed at the end), with Caddy's root and the ctl token mounted. Each case restores the golden snapshot, makes its
+account by invite through mock-idp and its device tokens by the RFC 8628 grant, and writes its row to
+`e2e-results/sync-core/report.csv` (`not-run.csv`, `measurements.jsonl`, `<case>.log`, `<case>-proxy.jsonl` and
+`<case>.out` next to it). A run without case names starts a new report; named cases add their rows to it. DS-09
+(5 GiB) is written by the case `prepare_ds_09` to `e2e-results/data/sync-core/` (a named `large::` case without it gets
+it first) and deleted at the end unless `SYNC_SUITE_KEEP_DATA=1`. ST-13-2 runs last, because it checks every other
+case's token scan. The legs that need the WAN shaper or the `C-LARGE` runner are NOT-RUN rows.
+
 ## e2e-ctl
 
 `tests/tools/e2e-ctl/e2e_ctl.py`, Python stdlib only. `POST /v1/actions/<name>` with `Authorization: Bearer <token>` and a

@@ -2,6 +2,7 @@
 //! `work/`, removed on every way out of the job.
 
 use std::path::Path;
+use std::time::Instant;
 
 use media_shared::decoder_protocol::{Capabilities, DecodeError, Response, SelfCheckReport};
 
@@ -53,6 +54,7 @@ impl MediaHandler {
             tools: &self.tools,
             config: &self.config,
             limits: &job.limits,
+            started: Instant::now(),
             context,
             job_dir,
             work,

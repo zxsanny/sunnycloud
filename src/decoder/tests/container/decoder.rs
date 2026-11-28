@@ -371,6 +371,16 @@ impl Decoder {
         job
     }
 
+    /// A job whose `in/source` starts with `head` and is `length` bytes long: the rest is a hole, so a
+    /// file of many GiB takes only the space of its head (the DS-16 sparse video).
+    pub fn sparse_job(&mut self, head: &[u8], length: u64) -> Job {
+        let job = self.empty_job();
+        write_source(&job, head)
+            .set_len(length)
+            .expect("extend in/source by a hole");
+        job
+    }
+
     pub fn job_named(&mut self, id: &str, content: &[u8]) -> Job {
         let job = self.empty_job_named(id);
         write_source(&job, content);
@@ -468,7 +478,7 @@ impl Drop for Decoder {
     }
 }
 
-fn write_source(job: &Job, content: &[u8]) {
+fn write_source(job: &Job, content: &[u8]) -> fs::File {
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -476,4 +486,5 @@ fn write_source(job: &Job, content: &[u8]) {
         .open(job.source())
         .expect("create in/source");
     file.write_all(content).expect("write in/source");
+    file
 }

@@ -51,6 +51,9 @@ rustls = { workspace = true }
 serde = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "registry"] }
+# The real-server suite writes `log`-crate records (reqwest, rustls-platform-verifier) into its case logs too;
+# 0.4.35 is the version the lock already holds.
+log = "0.4.35"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 
 # The Android trust-store initialisation: rustls-platform-verifier 0.7.1 takes `jni` 0.22 types (owner decision

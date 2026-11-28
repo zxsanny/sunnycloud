@@ -111,7 +111,7 @@ Shared crates: `contracts` (server-only: the port traits that server components 
 | Hashing | BLAKE3 | 1.8.7 | Throughput; tree mode |
 | Blob encryption | chacha20poly1305 + aead-stream | =0.11.0, =0.6.0 | XChaCha20-Poly1305 STREAM, 64 KiB chunks |
 | Identity | openidconnect, oauth2, jsonwebtoken | 4.1.0, 5.0.0 | Built-in OAuth/OIDC client |
-| Media | libvips (`vipsthumbnail`), ffmpeg + libx264 | libvips 8.18.7, libheif ≥ 1.22.0 | Subprocesses in sandbox |
+| Media | libvips (`vipsthumbnail`), ffmpeg + libx264 | libvips 8.18.7, libheif ≥ 1.23.2 | Subprocesses in sandbox |
 | Web | Svelte 5 | current | Owner constraint |
 | Mobile | Flutter + Kotlin WorkManager (+ Swift in v1.1) | UniFFI 0.32.2 | Shared Rust uploader; Kotlin (Swift on iOS) owns the uploader handle and sends status to Flutter over a Method/EventChannel; no flutter_rust_bridge |
 | Desktop | notify 8.2.1, tray-icon 0.26.1, Slint 1.18.1 (software renderer) + rfd 0.17.2, rusqlite 0.41.1, reqwest 0.13.5 | | MVE verified |

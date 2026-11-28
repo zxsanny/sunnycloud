@@ -244,3 +244,52 @@ Component tests complement the system-level scenarios in `02_document/tests/` an
 **Setup**: unit and fake-server tests need no stack (in-process axum fixture with scripted drop, bit flip, delay, 401, 410, 422, 426, 429). IT tests: `tests/run.sh --profile core`, account via invite token, golden snapshot; fault tests start from a reset stack (group `X`).
 **Teardown**: purge the account through `e2e-ctl` (not the deletion API); delete temp files and checkpoint DBs; logs stay in `e2e-results/`, never committed.
 **Isolation**: one account and folder prefix per test; `MemoryCheckpointStore` per test; integration tests always use the real server container with real PostgreSQL.
+
+## Real-server suite (AZ-3971)
+
+**Where**: the IT legs of IT-13-3, IT-13-5, IT-13-6, IT-13-7, IT-13-12, IT-13-14, IT-13-16, IT-13-18 and ST-13-2 are the
+`#[ignore]` cases of the test binary `real_stack` (`src/sync-core/tests/real_stack/`, helpers in
+`src/sync-core/tests/stack_support/`); ST-13-3 runs on the scripted fake (`src/sync-core/tests/malicious_server.rs`,
+counting allocator, in every `cargo test`). Run: `tests/run.sh --profile core --keep`, then
+`tests/tools/sync-core-suite.sh [case...]`, then `tests/run.sh down`. Results in `e2e-results/sync-core/`
+(`report.csv`, `not-run.csv`, `measurements.jsonl`, per case `<case>.log` with every DEBUG event, `<case>-proxy.jsonl`,
+`<case>.out`).
+
+**How a case runs**: the driver builds the binary and runs each case in its own process inside a throwaway container
+(the consumer's image) on `client-net` and `ctl-net`, with Caddy's root and the ctl token mounted, so `HttpSyncClient`
+reaches `https://sunnycloud.test` over TLS 1.3 and HTTP/2 like a desktop daemon. Every case starts from the golden
+snapshot (group `X`); the first admin signs in with a setup token, the case user with the admin's invite (mock-idp),
+and each device takes a token through the RFC 8628 grant approved by the user's session. Teardown is the next case's
+golden restore: e2e-ctl has no account purge action. DS-09 is written once by the case `prepare_ds_09` (5 GiB, dense,
+the plaintext marker every 1 MiB; `gen_bigfile.py` does not exist) and deleted at the end unless `SYNC_SUITE_KEEP_DATA=1`.
+
+**The fault proxy** (`stack_support/proxy/`, test infrastructure): an HTTP/2 server on 127.0.0.1 in the case process,
+with a CA made per run, that forwards every request unchanged to Caddy and logs method, URL, the bearer's label (never
+a token), `Range`, sizes and JSON bodies with every known token replaced by its label. Its rules: an answer dropped after
+the server applied the request (IT-13-16, the batch commit of IT-13-7), requests refused after a count of answers
+(IT-13-7, 150 stagings), and a TCP reset (zero linger) of the client connection part way through a response at a byte
+offset (IT-13-5). A kill in IT-13-7 is the client dropped with all its memory; the `CheckpointStore` and the host's
+results survive, as a host's database does. Cases that need no observation (the 5 GiB upload and its RSS) connect to
+Caddy directly.
+
+**Not run on a host without them** (rows in `not-run.csv`, never a pass): the IT-13-3 finish bound under `shape-wan`
+(`NO-SERVICE`: the core stack declares no WAN shaper; measured unshaped, informational), IT-13-3 with DS-10 (`C-LARGE`),
+IT-13-5 under `shape-flaky` (`NO-SERVICE`). One rule for both cases: the functional part that runs here is a PASS row in
+`report.csv` whose message names it as such, and the leg whose condition is missing is its own `not-run.csv` row. The
+functional part of IT-13-5 runs with the suite proxy's reset of the client connection, which is not `shape-flaky`
+(owner decision 2026-11-28), so its numbers are informational. Leftover:
+`_docs/_process_leftovers/2026-11-28_az-3971-not-run-legs.md`.
+
+**Product and helper in IT-13-12**: the core has no resync of its own (13 never stores a cursor). What the case checks
+of the product is `poll_changes` across the restore and its `ResyncRequired{reason}` from the real server. The order
+"head cursor first, then the listing" is the host's (F14); the case runs the shared host helper `feed_support::resync`,
+the one the fake-based feed tests use, and checks that order in the proxy log against the real server.
+
+**Out of this task's scope**: IT-13-16 case C (a new file whose name another device takes at commit, healed by the
+committed key) has no real-server leg here; AZ-3971 AC-7 names cases A and B only. A leg needs the proxy to hold the
+commit request while another device uploads, which the proxy does not do yet.
+
+**Server facts the suite relies on** (seen 2026-11-28): a batch commit is one feed change for all its entries (one
+`seq`), so IT-13-12 makes its 500 changes as folders; the account's feed epoch is not `1` (the cursor of IT-13-12 is
+`<epoch>.500`); a stale edit by `upload` makes the uploader's content the node's new revision and moves the other
+device's revision to the conflict copy, whose name the server chooses (`f (conflict copy <date> <device>).txt`).

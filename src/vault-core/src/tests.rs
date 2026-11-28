@@ -277,3 +277,155 @@ fn contract_parser_reports_a_missing_variant() {
         ]
     );
 }
+
+/// The table row of a contract file whose first cell is `first_cell`, e.g. "`t_cost`"; empty when absent.
+#[cfg(not(target_arch = "wasm32"))]
+fn contract_row<'a>(contract: &'a str, first_cell: &str) -> &'a str {
+    let prefix = alloc::format!("| {first_cell} |");
+    contract
+        .lines()
+        .find(|line| line.starts_with(&prefix))
+        .unwrap_or("")
+}
+
+/// `65536` as the contract files write it: `65,536`.
+#[cfg(not(target_arch = "wasm32"))]
+fn grouped(value: u64) -> alloc::string::String {
+    let digits = value.to_string();
+    let mut text = alloc::string::String::new();
+    for (position, digit) in digits.chars().enumerate() {
+        if position > 0 && (digits.len() - position).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
+/// Every value of `constants` as the contract files state it, as `(file, row, text)`; returns the statements the
+/// named row does not contain, so a changed constant or a changed contract value fails the comparison.
+#[cfg(not(target_arch = "wasm32"))]
+fn unstated_constants(api: &str, format: &str) -> Vec<alloc::string::String> {
+    const KIB: u32 = 1024;
+    const MIB: u32 = 1024 * 1024;
+    let statements = [
+        (
+            api,
+            "`KdfParams`",
+            alloc::format!(
+                "default {} KiB ({} MiB), t = {DEFAULT_KDF_T_COST}, p = {DEFAULT_KDF_P_COST}",
+                grouped(u64::from(DEFAULT_KDF_M_COST_KIB)),
+                DEFAULT_KDF_M_COST_KIB / KIB
+            ),
+        ),
+        (
+            api,
+            "`max_file_bytes`",
+            alloc::format!("default {} bytes", grouped(DEFAULT_MAX_FILE_BYTES)),
+        ),
+        (
+            api,
+            "`check_passphrase`",
+            alloc::format!("`TooShort` (< {PASSPHRASE_MIN_CHARS} characters)"),
+        ),
+        (
+            format,
+            "`format_version`",
+            alloc::format!("({FORMAT_VERSION} for this contract)"),
+        ),
+        (
+            format,
+            "`m_cost`",
+            alloc::format!(
+                "{} ({} MiB) to the platform cap (native {} = {} MiB",
+                grouped(u64::from(KDF_M_COST_MIN_KIB)),
+                KDF_M_COST_MIN_KIB / KIB,
+                grouped(u64::from(KDF_M_COST_NATIVE_CAP_KIB)),
+                KDF_M_COST_NATIVE_CAP_KIB / KIB
+            ),
+        ),
+        (
+            format,
+            "`t_cost`",
+            alloc::format!("| {KDF_T_COST_MIN} to {KDF_T_COST_MAX} |"),
+        ),
+        (
+            format,
+            "`p_cost`",
+            alloc::format!("| exactly {KDF_P_COST} |"),
+        ),
+        (
+            format,
+            "file header",
+            alloc::format!(
+                "`chunk_size` {} KiB to {} MiB",
+                CHUNK_SIZE_MIN / KIB,
+                CHUNK_SIZE_MAX / MIB
+            ),
+        ),
+    ];
+    statements
+        .iter()
+        .filter(|(contract, row, text)| !contract_row(contract, row).contains(text.as_str()))
+        .map(|(_, row, text)| alloc::format!("{row}: {text}"))
+        .collect()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn contract_file(name: &str) -> alloc::string::String {
+    let path = alloc::format!(
+        "{}/../../_docs/02_document/contracts/19_vault_core/{name}",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path} is not readable: {error}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn constants_match_the_values_stated_in_the_contract_files() {
+    // Arrange
+    let api = contract_file("vault_core_api.md");
+    let format = contract_file("vault_format.md");
+
+    // Act
+    let unstated = unstated_constants(&api, &format);
+
+    // Assert
+    assert!(
+        unstated.is_empty(),
+        "not stated by the contract: {unstated:?}"
+    );
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn seeded_contract_value_drift_fails_the_constant_comparison() {
+    // Arrange
+    let api = contract_file("vault_core_api.md").replace("104,857,600", "104,857,601");
+    let format = contract_file("vault_format.md").replace("| 3 to 10 |", "| 3 to 12 |");
+
+    // Act
+    let unstated = unstated_constants(&api, &format);
+
+    // Assert
+    assert_eq!(
+        unstated,
+        alloc::vec![
+            "`max_file_bytes`: default 104,857,600 bytes".to_string(),
+            "`t_cost`: | 3 to 10 |".to_string(),
+        ]
+    );
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn grouping_matches_the_contract_number_style() {
+    // Arrange
+    let values = [0u64, 999, 1_000, 65_536, 104_857_600];
+
+    // Act
+    let texts: Vec<alloc::string::String> = values.iter().map(|value| grouped(*value)).collect();
+
+    // Assert
+    assert_eq!(texts, ["0", "999", "1,000", "65,536", "104,857,600"]);
+}

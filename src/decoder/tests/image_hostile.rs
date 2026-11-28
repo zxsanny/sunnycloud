@@ -7,7 +7,8 @@ mod common;
 use std::time::Instant;
 
 use common::media::{
-    Media, MediaRunner, RunnerEnd, WAIT, limits, path_with_stub, render, wait_until_gone,
+    Media, MediaRunner, RunnerEnd, WAIT, limits, path_with_scripts, path_with_stub, real_tool,
+    render, wait_until_gone,
 };
 use media_shared::decoder_protocol::{DecodeError, LimitKind, Response};
 
@@ -37,6 +38,34 @@ fn a_hung_tool_is_killed_at_the_wall_limit_and_nothing_of_it_stays_alive() {
     assert!(started.elapsed() < WAIT, "{:?}", started.elapsed());
     wait_until_gone(&["59.111", "59.222"]);
     assert!(!job.join("work").exists());
+    assert_eq!(runner.end_within(WAIT), RunnerEnd::Exited(3));
+}
+
+/// The wall bounds the job, not each child: a photo runs `vipsheader` twice and then
+/// `vips thumbnail`, and three children that each fit the wall must not add up past it
+/// (batch 142: a hostile PNG held a photo slot for 218 s against a 120 s wall).
+#[test]
+fn three_children_that_each_fit_the_wall_cannot_add_up_past_it() {
+    // Arrange: each tool waits 450 ms and then answers as the real one; the job's wall is 1 s.
+    let header = "sleep 0.45\ncase \"$2\" in width) echo 400;; height) echo 300;; *) exit 1;; esac";
+    let thumbnail = format!("sleep 0.45\nexec {} \"$@\"", real_tool("vips").display());
+    let (_bin, path) = path_with_scripts(&[("vipsheader", header), ("vips", &thumbnail)]);
+    let mut runner = MediaRunner::start_with(&[], &path);
+    let mut client = runner.connect();
+    let job = runner.job(&photo());
+    let mut short = limits();
+    short.wall = 1_000;
+
+    // Act
+    let response = render(&mut client, &job, 320, short);
+
+    // Assert
+    assert_eq!(
+        response,
+        Response::Error(DecodeError::LimitExceeded {
+            limit: LimitKind::Wall
+        })
+    );
     assert_eq!(runner.end_within(WAIT), RunnerEnd::Exited(3));
 }
 

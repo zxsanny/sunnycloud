@@ -3,9 +3,13 @@
 use std::path::Path;
 use std::process::Command;
 
+use serde_json::Value;
+
 use crate::decoder::{Decoder, Flavor, release_image, stub_image};
 use crate::docker::docker_ok;
-use crate::flags::assert_production_flags;
+use crate::flags::{PIDS_LIMIT, assert_production_flags};
+use crate::host::seccomp_profile;
+use crate::refs::record;
 
 #[test]
 #[ignore = "needs DECODER_IMAGE and docker"]
@@ -145,4 +149,99 @@ fn ac_1_a_container_without_the_production_flags_is_refused() {
         message.contains("AC-1") && message.contains("read-only") && message.contains("seccomp"),
         "{message}"
     );
+}
+
+/// The decoder services of a Compose file as `docker compose config` renders them (anchors merged,
+/// defaults filled in). `E2E_SECRETS_DIR` only satisfies the interpolation of the test stack's
+/// secret paths; nothing is started.
+fn compose_services(file: &Path, profile: Option<&str>) -> Value {
+    let mut command = Command::new("docker");
+    command.arg("compose").arg("--file").arg(file);
+    if let Some(profile) = profile {
+        command.args(["--profile", profile]);
+    }
+    let output = command
+        .args(["config", "--format", "json"])
+        .env("E2E_SECRETS_DIR", "/nonexistent")
+        .output()
+        .expect("run docker compose config");
+    assert!(
+        output.status.success(),
+        "docker compose config of {}: {}",
+        file.display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let rendered: Value = serde_json::from_slice(&output.stdout).expect("compose config json");
+    rendered["services"].clone()
+}
+
+fn number(value: &Value) -> Option<f64> {
+    value
+        .as_f64()
+        .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
+}
+
+/// The flagged concern of AZ-3865: the decoder services of the test stack (`tests/compose.test.yml`,
+/// E-31) and of the dev stack carry the decoder seccomp profile and the isolation flags that the
+/// harness starts its own containers with. Their restart policy and the general decoder's CPU count
+/// differ from the harness; they are recorded here, not asserted, and are open findings of AZ-3865.
+#[test]
+#[ignore = "needs docker compose"]
+fn ac_1_the_compose_decoder_services_carry_the_seccomp_profile_and_the_isolation_flags() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut recorded = Vec::new();
+    for (file, profile) in [
+        ("tests/compose.test.yml", Some("core")),
+        ("deploy/compose/compose.dev.yml", None),
+    ] {
+        let path = root.join(file);
+        let services = compose_services(&path, profile);
+        for (service, cpus, memory) in [
+            ("decoder-interactive", Some(2.0), 2_u64 << 30),
+            ("decoder-general", None, 4 << 30),
+        ] {
+            let flags = &services[service];
+            let label = format!("{file} {service}");
+            let options: Vec<&str> = flags["security_opt"]
+                .as_array()
+                .map(|all| all.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            let seccomp = options
+                .iter()
+                .find_map(|option| option.strip_prefix("seccomp="))
+                .and_then(|relative| path.parent()?.join(relative).canonicalize().ok());
+
+            assert_eq!(flags["network_mode"], "none", "{label}");
+            assert_eq!(flags["read_only"], true, "{label}");
+            assert_eq!(flags["cap_drop"], serde_json::json!(["ALL"]), "{label}");
+            assert!(
+                flags["cap_add"].is_null() && flags["privileged"].is_null(),
+                "{label}"
+            );
+            assert!(
+                options.contains(&"no-new-privileges:true"),
+                "{label}: {options:?}"
+            );
+            assert_eq!(seccomp, Some(seccomp_profile()), "{label}: {options:?}");
+            assert_eq!(flags["init"], true, "{label}");
+            assert_eq!(flags["pids_limit"].as_u64(), Some(PIDS_LIMIT), "{label}");
+            assert_eq!(flags["user"], "10003:10003", "{label}");
+            assert_eq!(number(&flags["mem_limit"]), Some(memory as f64), "{label}");
+            assert_eq!(
+                number(&flags["memswap_limit"]),
+                Some(memory as f64),
+                "{label}"
+            );
+            if let Some(cpus) = cpus {
+                assert_eq!(number(&flags["cpus"]), Some(cpus), "{label}");
+            }
+            recorded.push(format!(
+                "{label}: restart {} (the harness: unless-stopped), cpus {} (the spec: {})",
+                flags["restart"],
+                flags["cpus"],
+                if service == "decoder-general" { 4 } else { 2 }
+            ));
+        }
+    }
+    record("AC-1 compose", &recorded.join("; "));
 }

@@ -58,6 +58,7 @@ No data owned, no I/O, no logging of material. Side effects: allocation and zero
 | WebAssembly | `wasm-bindgen =0.2.130`, `wasm-pack` 0.15.x, `--target web`, module Worker, single-threaded | no threads, no COOP/COEP; RNG bytes from `crypto.getRandomValues`; core measured at about 60 KB with zero imports; Vite + SvelteKit glue needs a spike with a 100 MiB file |
 | Mobile | UniFFI bindings (Kotlin, Swift; version pinned at implementation, **[Verify at pin]**) compiled **into the same library as 13** (assembled by 17); no flutter_rust_bridge (S4-4) | block-sized calls; the native wrapper owns the `UnlockedVault` handle; NDK r28+, 16 KB alignment check in CI |
 Same code, same test vectors on all three (native, WASM, UniFFI); the vector file is a CI gate.
+CI (AZ-4007): `src/vault-core/ci/vault-core-ci.sh` runs the legs `native` (clippy, `cargo test -v` with the crate-graph, randomness, no-std and contract checks), `wasm` (`wasm32-unknown-unknown` builds, `wasm-pack test --node`), `uniffi` (Kotlin bindings run on a JVM), `licences` (`cargo deny` for `aarch64-apple-ios`) and `swift` (owner Mac only; elsewhere it prints only `NOT-RUN(H-MAC)`); the crate surface is listed in `vault_core_api.md` § Crate surface.
 
 ## 6. Configuration
 Compile-time/format constants, not operator config: `format_version`, KDF bounds, chunk-size bounds. Runtime parameters supplied by the caller: `max_file_bytes` (100 MiB default, from server limits), KDF params chosen at creation. Durations: none.

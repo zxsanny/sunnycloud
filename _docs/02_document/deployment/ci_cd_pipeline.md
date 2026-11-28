@@ -57,7 +57,7 @@ The GitHub-hosted disk (about 14 GiB free) rules out `blobs-large`; large-file w
 **Dependency floors and ignores (AC-63, restrictions)**
 - `deny.toml` bans `tokio < 1.54.1`, `h2 < 0.4.16`, `bytes < 1.11.1`, `rustls < 0.23.45`, sets `yanked = "deny"` (tokio 1.54.0 was yanked), allows only GPL-3.0-compatible licences, and restricts sources to crates.io.
 - `deny.toml` is the single place for advisory ignores. Each entry carries `reason` text with `added=YYYY-MM-DD; expires=YYYY-MM-DD; why=...`. `scripts/ci/audit.sh` (1) fails if any entry lacks the fields, is past `expires`, or has `added` older than 90 days, (2) derives the `--ignore` list for `cargo audit` from the same entries, (3) runs `cargo audit --deny warnings` and `cargo deny check`. Both tools are blocking steps; there is no second ignore list.
-- `libheif >= 1.22.0` is asserted in the decoder image check, not by cargo.
+- `libheif >= 1.23.2` is asserted in the decoder image check, not by cargo.
 
 ## Image build, signing, SBOM and scanning (AC-63)
 

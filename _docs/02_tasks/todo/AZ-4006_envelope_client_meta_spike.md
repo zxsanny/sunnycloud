@@ -84,3 +84,7 @@ Then no vault field name equals a camera-backup key, and the rule is written nex
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | `data_model.md` states no number for the `client_meta` CHECK bound | E-13 owner | open | Medium |
+
+## Status (batch 142, 2026-11-28)
+
+Partial: lengths measured and both candidate JSON forms recorded (`_docs/03_implementation/spikes/AZ-4006_envelope_client_meta.md`); the existing 4,096-byte bound fits either. Open: owner decision D9 (form and key rule) and `vault_format.md` open point 8 (`file_id`).

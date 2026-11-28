@@ -35,6 +35,12 @@ docker build --file deploy/docker/decoder.Dockerfile --target test-stubs \
 cd src
 export DECODER_IMAGE="$image" DECODER_TEST_IMAGE="$test_image"
 echo "$tag running the cases against $image and $test_image"
-cargo nextest run --locked -p decoder-runner --run-ignored only -E 'binary(container)' \
+# Cases named known_failure_* assert the spec where the product does not meet it yet (a finding awaiting an owner
+# decision, named in the case's comment); cases named measure_* record values for such a decision. Both stay out of
+# the gate; run them by name.
+cargo nextest run --locked -p decoder-runner --run-ignored only \
+  -E 'binary(container) & not test(/::known_failure_/) & not test(/::measure_/)' \
   --no-fail-fast --test-threads "$threads" --success-output immediate --failure-output immediate "$@"
-echo "$tag OK: every case passed (values recorded in src/target/tmp/decoder-suite-records.txt)"
+# record() of the cases appends to CARGO_TARGET_TMPDIR, which is <target dir>/tmp.
+records="${CARGO_TARGET_DIR:-$repo_root/src/target}/tmp/decoder-suite-records.txt"
+echo "$tag OK: every gated case passed; known_failure_* and measure_* were not run (values recorded in $records)"

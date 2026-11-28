@@ -175,7 +175,7 @@ fn widened(clips: &Clips) -> Vec<(&'static str, PathBuf)> {
 
 /// The DS-16 container tricks, as named files and behind an MP4 `ftyp` header that gets them
 /// past the runner's sniffer to ffprobe.
-fn tricks() -> Vec<(String, Vec<u8>)> {
+pub fn tricks() -> Vec<(String, Vec<u8>)> {
     let texts: [(&str, &str); 5] = [
         (
             "m3u8 naming /etc/passwd",

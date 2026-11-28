@@ -143,3 +143,7 @@ Then they contain 0 sentinel occurrences
 | AC-7 (B) is BLOCKED until E-14/c02 and E-23/c01 record the new-file rule | E-14 / E-23 | resolved 2026-11-13 (AZ-3949) | Low |
 | AC-3's exact fields depend on G-03-3 (E-14/c01) | Owner | resolved 2026-11-11 (AZ-3731: AC-3 is 16 MiB; commit answers in commit_service.md) | Medium |
 | Split of row E-23/c18 into c18a and c18b; pipelines do not reference c18 | E-23 owner | accepted-risk | Low |
+
+## Status (batch 142, 2026-11-28)
+
+Partial: the real-server suite is built and committed (`src/sync-core/tests/real_stack/`, driver `tests/tools/sync-core-suite.sh`, report `_docs/03_implementation/batch_142_loop1_report.md`). AC-4, AC-5, AC-7, AC-8, AC-9, AC-10 pass. Open: AC-3's `current` waits for AZ-4400 (decision D12, applied); AC-6 waits for owner decision D11 (lookup `size`); AC-1's finish bound and AC-2 are NOT-RUN(NO-SERVICE) without the WAN shaper, AC-1's 50 GiB leg NOT-RUN(C-LARGE) (leftover `_docs/_process_leftovers/2026-11-28_az-3971-not-run-legs.md`).

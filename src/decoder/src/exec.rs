@@ -5,9 +5,9 @@ use std::fs;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use media_shared::decoder_protocol::DecodeError;
+use media_shared::decoder_protocol::{DecodeError, LimitKind};
 use sc_observability::log_error;
 
 use crate::failure::{Failure, check};
@@ -69,6 +69,9 @@ pub(crate) struct Exec<'a> {
     pub tools: &'a Tools,
     pub config: &'a ExecutorConfig,
     pub limits: &'a JobLimits,
+    /// When the job started: `limits.wall` bounds the whole job, so each child gets only the
+    /// time that is left (a photo runs `vipsheader` twice and then `vips thumbnail`).
+    pub started: Instant,
     pub context: &'a JobContext,
     pub job_dir: &'a Path,
     pub work: &'a Work,
@@ -89,6 +92,12 @@ impl Exec<'_> {
         }
     }
 
+    /// The job's limits for the next child: the wall is what is left of the job's wall. A job
+    /// whose wall is spent starts no further child and ends as a wall kill would.
+    pub(crate) fn child_limits(&self) -> Result<JobLimits, Failure> {
+        remaining(self.limits, self.started.elapsed()).ok_or(Failure::limit(LimitKind::Wall))
+    }
+
     /// Runs one child with `input` as its `/proc/self/fd/9` and returns it when it ended with
     /// exit code 0; any other end is the typed failure.
     pub(crate) fn run(
@@ -100,6 +109,7 @@ impl Exec<'_> {
         cwd: &Path,
         input: &File,
     ) -> Result<Finished, Failure> {
+        let limits = self.child_limits()?;
         let spec = Spec {
             program,
             args,
@@ -107,7 +117,7 @@ impl Exec<'_> {
             cwd,
             work: self.work.path(),
             input,
-            limits: self.limits,
+            limits: &limits,
             memory_poll: self.config.memory_poll,
             progress: false,
         };
@@ -116,6 +126,15 @@ impl Exec<'_> {
         check(tool, &finished)?;
         Ok(finished)
     }
+}
+
+/// `limits` with the wall cut to what `elapsed` leaves of it, or `None` when nothing is left.
+fn remaining(limits: &JobLimits, elapsed: Duration) -> Option<JobLimits> {
+    let wall = limits
+        .wall
+        .checked_sub(elapsed)
+        .filter(|rest| !rest.is_zero())?;
+    Some(JobLimits { wall, ..*limits })
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -137,4 +156,53 @@ pub(crate) fn internal(what: &'static str, source: &io::Error) -> Failure {
         }
     );
     DecodeError::OutputInvalid.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::remaining;
+    use crate::limits::JobLimits;
+
+    fn limits(wall_ms: u64) -> JobLimits {
+        JobLimits {
+            cpu: 2,
+            memory_bytes: 1 << 30,
+            wall: Duration::from_millis(wall_ms),
+            stall_timeout: Duration::from_secs(60),
+            max_output_bytes: 1 << 20,
+        }
+    }
+
+    #[test]
+    fn the_next_child_gets_only_the_wall_the_job_has_left() {
+        // Arrange
+        let job = limits(120_000);
+
+        // Act
+        let child = remaining(&job, Duration::from_millis(45_500)).expect("time is left");
+
+        // Assert
+        assert_eq!(
+            child,
+            JobLimits {
+                wall: Duration::from_millis(74_500),
+                ..job
+            }
+        );
+    }
+
+    #[test]
+    fn a_job_whose_wall_is_spent_starts_no_further_child() {
+        // Arrange
+        let job = limits(120_000);
+
+        // Act
+        let at_the_limit = remaining(&job, Duration::from_millis(120_000));
+        let past_it = remaining(&job, Duration::from_millis(218_000));
+
+        // Assert
+        assert_eq!((at_the_limit, past_it), (None, None));
+    }
 }

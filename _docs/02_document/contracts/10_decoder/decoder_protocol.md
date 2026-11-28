@@ -102,6 +102,7 @@ Sources: `components/10_decoder/description.md` §3, §7, §12; `components/09_w
 | unknown-enum | reply with an unknown media kind | violation | IT-09-13 |
 | plan-free-text | `transcode` whose `Plan` carries a string field | violation | ST-10-2 |
 | limits-above-ceiling | `limits{cpu: 9999, memory_bytes: 1 TiB, wall: 1 day}` | accepted by the parser; clamped by the runner | IT-10-3, IT-10-12 |
+| wall-per-request | `render_still` with `wall` 1 s whose three children take 0.45 s each | `LimitExceeded{wall}`: `wall` bounds the whole request, each child gets the time left (10 §2) | `tests/image_hostile.rs` |
 | busy | second `render_still` during a running one | `Busy`; first job completes | IT-10-3 |
 | socket-loss | client closes during a transcode | job cancelled, no reply; new connection accepted | IT-10-19 |
 | stalled-frame | a frame announces a length then stops | no message returned; the supervisor's silence timeout ends the wait | IT-09-13 |

@@ -6,17 +6,20 @@
 #             randomness checks are tests of the crate (tests/crate_graph.rs, tests/randomness.rs)
 #   wasm      wasm32-unknown-unknown build (no getrandom: tests/crate_graph.rs) and wasm-pack test --node
 #   uniffi    Kotlin bindings from the cdylib, compiled and run on a JVM against the native library
-#   swift     Swift bindings smoke on macOS; elsewhere prints NOT-RUN(H-MAC), never PASS
+#   swift     Swift bindings smoke on macOS; elsewhere prints only NOT-RUN(H-MAC) (exit 0, no OK line), never PASS
 #   licences  cargo deny licence allowlist for the iOS build graph (aarch64-apple-ios, mobile features)
 # Downloads are verified against pinned SHA-256 values (published upstream for kotlin-compiler, JNA (SHA-1
 # cross-checked) and wasm-bindgen; wasm-pack publishes none, so its value was recorded at pin time).
 # VAULT_TOOLS_DIR   download and install directory (default: src/target/vault-ci-tools)
+# CARGO_TARGET_DIR  honoured as cargo honours it (relative to src/); the cdylib and the bindings are read from it
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 src_dir="$repo_root/src"
 crate_dir="$src_dir/vault-core"
 tools_dir="${VAULT_TOOLS_DIR:-$src_dir/target/vault-ci-tools}"
+target_dir="${CARGO_TARGET_DIR:-$src_dir/target}"
+case "$target_dir" in /*) ;; *) target_dir="$src_dir/$target_dir" ;; esac
 native_features="passphrase-policy,os-rng,uniffi"
 
 WASM_PACK_VERSION=0.15.1
@@ -127,7 +130,7 @@ leg_wasm() {
 leg_uniffi() {
   echo "$tag step 1/4: cdylib with the uniffi feature"
   build_cdylib
-  local lib="$src_dir/target/debug/libvault_core.$lib_ext" out="$src_dir/target/vault-uniffi/kotlin"
+  local lib="$target_dir/debug/libvault_core.$lib_ext" out="$target_dir/vault-uniffi/kotlin"
   echo "$tag step 2/4: Kotlin bindings"
   bindings kotlin "$lib" "$out"
   echo "$tag step 3/4: pinned Kotlin $KOTLIN_VERSION compiler and JNA $JNA_VERSION"
@@ -150,12 +153,13 @@ leg_uniffi() {
 
 leg_swift() {
   if [ "$(uname -s)" != "Darwin" ] || ! command -v swiftc >/dev/null; then
+    # Exit before the closing OK line: a leg that did not run must not print anything that reads as a pass.
     echo "$tag NOT-RUN(H-MAC): the Swift leg needs the owner Mac (macOS with swiftc); it blocks only the v1.2 release gate"
-    return 0
+    exit 0
   fi
   echo "$tag step 1/3: cdylib with the uniffi feature"
   build_cdylib
-  local lib="$src_dir/target/debug/libvault_core.dylib" out="$src_dir/target/vault-uniffi/swift"
+  local lib="$target_dir/debug/libvault_core.dylib" out="$target_dir/vault-uniffi/swift"
   echo "$tag step 2/3: Swift bindings"
   bindings swift "$lib" "$out"
   echo "$tag step 3/3: compile the bindings with the smoke test and run it"

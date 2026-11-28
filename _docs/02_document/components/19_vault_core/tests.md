@@ -77,7 +77,7 @@ RESTRICT-22 (recovery key) is covered by IT-19-10; RESTRICT-23 (construction) by
 
 **Expected result**: distinct file keys and distinct nonce prefixes 1,000 of 1,000; cross-revision opens 1,000 of 1,000 rejected (`ChunkAuthFailed{index: 0}`), same-revision opens succeed; JSON round trip byte-equal and of constant length.
 
-**Status**: READY. BLOCKED only for comparing the envelope length with the `client_meta` `CHECK`: the bound is not stated in `data_model.md`; the test records the length meanwhile. **Max time**: 60 s.
+**Status**: READY. The `client_meta` bound is the schema's `CHECK (octet_length(client_meta::text) <= 4096)` (`src/migrations/20261106130000_create_tree_tables.up.sql:59`), measured on the stored `jsonb` text; both candidate JSON forms fit (161 or 183 bytes stored, AZ-4006 spike record, 2026-11-28). The JSON form is owner decision D9 and `file_id` is open point 8 of `vault_format.md`; the test asserts the length of the form D9 picks. The round trip compares the envelope bytes parsed from the JSON, not the JSON text, which the server returns normalised. **Max time**: 60 s.
 
 ### IT-19-8: Header generation counter and rollback pin
 

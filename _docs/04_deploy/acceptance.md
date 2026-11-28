@@ -25,7 +25,7 @@ Playwright is pinned at 1.65.0, whose Chromium revision 1254 is the one in `~/.c
 | | Live MVP | Acceptance |
 |---|---|---|
 | Origin | `https://drive.zxsanny.com` (Caddy 80/443) | `http://localhost:18800` (Bun web server), or `https://<ACC_HOST>:18800` |
-| Loopback ports | 8080, 8081, 9090, 9092, 5532 | 18800 to 18806 (`ACC_PORT_BASE`; start refuses a taken port) |
+| Loopback ports | 8080, 8081, 9091, 9092, 5532 | 18800 to 18806 (`ACC_PORT_BASE`; start refuses a taken port) |
 | systemd --user units | `sunnycloud-mvp-*` | `sunnycloud-acc-{api,worker,decoder-interactive,decoder-general,idp,web}` |
 | Database | Postgres container, volume `pgdata`, database `sunnycloud` | container `sunnycloud-acc-db`, database `acceptance`, data on tmpfs |
 | Data, secrets, logs | `sunnycloud-data/`, `secrets-dev/` | `/develop/zxsanny/sunnycloud-acceptance/` (`ACC_DATA`, must end in `sunnycloud-acceptance`) |

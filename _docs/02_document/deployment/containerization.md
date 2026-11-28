@@ -69,7 +69,7 @@ One image, two containers per supervisor (decision 13). `decoder-interactive` se
 |----------|-------|
 | Base | `debian:trixie-slim@sha256:<pin>` (runtime and builder share the Debian release so Debian libraries link cleanly) |
 | Stages | `fetch` (tarballs from `versions.env`, SHA-256 verified) → `build-media` (libheif, libvips, ffmpeg into `/opt/media`) → `build-runner` (Rust `decoder-runner`) → runtime (copy `/opt/media`, install runtime libraries only) |
-| Source-built (Debian cannot give the needed version or flags) | **libheif >= 1.22.0**, **libvips 8.18.7**, **ffmpeg** (pinned tag) |
+| Source-built (Debian cannot give the needed version or flags) | **libheif >= 1.23.2**, **libvips 8.18.7**, **ffmpeg** (pinned tag) |
 | From Debian packages (patched by `apt-get dist-upgrade` on every rebuild) | libx264, libde265, dav1d, libwebp, libjpeg-turbo, libpng, libexif, libzimg, lcms2 |
 | User | `10003:10003`, `read_only: true`, scratch volume (below), `cap_drop: ALL`, `no-new-privileges` |
 | Environment | `VIPS_BLOCK_UNTRUSTED=1`, `VIPS_CONCURRENCY` set per job by the runner; no credentials of any kind |
@@ -84,7 +84,7 @@ One image, two containers per supervisor (decision 13). `decoder-interactive` se
 **Build checks that run in CI on every build (`scripts/ci/check-decoder-image.sh`)**:
 - `ffmpeg -version` contains `--enable-gpl`, does not contain `--enable-nonfree`; `ffmpeg -encoders` lists `aac` and `libx264` and lacks `libfdk_aac` and `libx265`.
 - `ffmpeg -protocols` lists only `file` and `pipe`; `ffmpeg -demuxers` lacks `hls`, `concat`.
-- `pkg-config --modversion libheif` >= 1.22.0; `vips --version` is 8.18.7; `vips -l` lacks svg, pdf, magick loaders.
+- `pkg-config --modversion libheif` >= 1.23.2; `vips --version` is 8.18.7; `vips -l` lacks svg, pdf, magick loaders.
 - The release decoder image has no test hooks (AZ-3850 and AZ-3851, 10 description sections 13.4 and 13.6), checked on the built image and again on the pushed `@digest` before signing: `docker export | tar -t` lists no `decoder-test-stub` and no `*.real`; `sha256sum` of `ffmpeg`, `ffprobe`, `vipsthumbnail` and `vipsheader` equals the build-stage manifest; `strings` of `decoder-runner` finds no `SCSTUB1` and no `test_freeze_main_loop`, and `nm` finds no `test_freeze` symbol; the image has no label `org.sunnycloud.variant=test-stubs` (that label is set only on the `<tag>-test` stub image, which the harness refuses for performance runs and which is never promoted). A failure stops the release.
 - `/usr/share/sunnycloud/components.cdx.json` exists and lists every source-built component with name, version and CPE (needed because scanners do not see source-built libraries in the package database, AC-63).
 - Source offer: `/usr/share/doc/sunnycloud-decoder/SOURCE-OFFER.txt` and the OCI label `org.sunnycloud.source-offer` point to the release asset `decoder-sources-<version>-<yyyymmdd>.tar.zst` of that exact build (tarballs, patches, recipe; every weekly rebuild publishes its own, see `ci_cd_pipeline.md`) and to `snapshot.debian.org` URLs of the exact Debian source packages (x264 and the others).
