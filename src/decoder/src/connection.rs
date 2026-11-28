@@ -1,8 +1,14 @@
 //! One connection: reads requests, applies the session rules, runs at most one job on a job
 //! thread and writes the replies and events. The loop is single threaded and wakes at least
 //! every [`TICK`], so waiting for a frame never blocks the alive timer or a heartbeat.
+//!
+//! Every line written from a job request until its reply (or, when no reply goes out, until
+//! the job thread is joined) carries the job's `job_id` (10 description section 8): the job
+//! thread runs inside the job's span, and this thread stays inside it while the job exists.
 
+use std::ffi::OsStr;
 use std::os::unix::net::UnixStream;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -13,7 +19,8 @@ use media_shared::decoder_protocol::{
     Admission, DecodeError, Event, FrameReader, Message, Polled, ProtocolViolation, ReadError,
     Request, Response, Session, WriteError, write_message,
 };
-use sc_observability::{log_error, log_info, log_warn};
+use sc_observability::logging::{EnteredSpan, Span, Uuid};
+use sc_observability::{job_span, log_error, log_info, log_warn};
 
 use crate::config::RunnerConfig;
 use crate::error::RunnerError;
@@ -50,6 +57,9 @@ struct RunningJob {
     thread: JoinHandle<()>,
     cancel_requested: bool,
     started: Instant,
+    /// The job's span, entered on the connection thread since the request; dropping it ends
+    /// the job's lines on this thread.
+    span: EnteredSpan,
 }
 
 enum Dispatch {
@@ -187,6 +197,9 @@ impl<H: JobHandler> Connection<'_, H> {
     }
 
     fn start(&mut self, job: Job) -> Result<(), ConnectionEnd> {
+        let span = job_id(job.spec.job_dir())
+            .map_or_else(Span::none, job_span)
+            .entered();
         let input = match open_input(&self.config.scratch_root, job.spec.job_dir()) {
             Ok(input) => input,
             Err(refused) => {
@@ -205,9 +218,11 @@ impl<H: JobHandler> Connection<'_, H> {
             Arc::clone(&hostile),
         );
         let handler = Arc::clone(self.handler);
+        let job_thread_span = Span::clone(&span);
         let spawned = thread::Builder::new()
             .name("decoder-job".into())
             .spawn(move || {
+                let _in_job = job_thread_span.entered();
                 let response = handler.run(&job, &context);
                 // The receiver is gone only when the connection already ended.
                 if sender.send(JobMessage::Done(Box::new(response))).is_err() {
@@ -223,6 +238,7 @@ impl<H: JobHandler> Connection<'_, H> {
                     thread,
                     cancel_requested: false,
                     started: Instant::now(),
+                    span,
                 });
                 self.next_alive = Instant::now() + self.config.alive_interval;
                 self.set_read_wait(JOB_TICK)
@@ -286,6 +302,8 @@ impl<H: JobHandler> Connection<'_, H> {
             }
             other => other.map_err(|error| self.write_failed(error)),
         };
+        // The reply is out: the lines that follow are not the job's.
+        drop(job.span);
         if job.hostile.load(Ordering::Acquire) {
             log_error!("hostile-class job outcome: the runner ends after its reply");
             return Err(ConnectionEnd::Hostile);
@@ -364,7 +382,10 @@ impl<H: JobHandler> Connection<'_, H> {
             log_error!("job did not stop after cancel", err = &error);
             return ConnectionEnd::Fatal(error);
         }
-        match job.thread.join() {
+        let joined = job.thread.join();
+        // No reply goes out: the job's lines end with its thread.
+        drop(job.span);
+        match joined {
             Ok(())
                 if job.hostile.load(Ordering::Acquire) && matches!(end, ConnectionEnd::Closed) =>
             {
@@ -375,6 +396,13 @@ impl<H: JobHandler> Connection<'_, H> {
             Err(_) => ConnectionEnd::Fatal(RunnerError::JobPanicked),
         }
     }
+}
+
+/// The job's id: 09 names a job's directory `<scratch root>/<job id>`. A name that is not a UUID
+/// (a test's directory) gives none, and the job's lines then carry no `job_id`.
+fn job_id(job_dir: &str) -> Option<Uuid> {
+    let name = Path::new(job_dir).file_name().and_then(OsStr::to_str)?;
+    Uuid::try_parse(name).ok()
 }
 
 fn wait_for_stop(

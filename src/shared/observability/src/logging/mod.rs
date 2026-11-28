@@ -3,8 +3,8 @@
 //! # Field schema
 //!
 //! `ts` (UTC RFC 3339), `level`, `target`, `msg`, `request_id` (`null` outside a request), `component`, and
-//! when set `account_id`, `node_id`, `route`, `status`, `duration_ms`, `err`. Events of target `audit` also
-//! carry `"stream":"audit"` and the audit fields `sc_audit` mirrors (`event`, `actor_account_id`,
+//! when set `account_id`, `node_id`, `job_id`, `route`, `status`, `duration_ms`, `err`. Events of target
+//! `audit` also carry `"stream":"audit"` and the audit fields `sc_audit` mirrors (`event`, `actor_account_id`,
 //! `actor_session_id`, `subject_type`, `subject_id`, `ip`, `detail`).
 //!
 //! # Redaction
@@ -18,7 +18,8 @@
 //! 2. The formatter renders only the schema. Any other field of a raw `tracing` event is dropped, an id that
 //!    is not a UUID or a status outside 100..=599 is dropped, and each drop is counted
 //!    ([`LogStats::rejected_fields`]). Spans carry the request context (`request_id`, `account_id`,
-//!    `node_id`, `route`) to the events inside them; use [`request_span`].
+//!    `node_id`, `job_id`, `route`) to the events inside them; use [`request_span`], [`account_span`] or
+//!    [`job_span`].
 //!
 //! ```compile_fail
 //! // a field outside the schema
@@ -57,7 +58,6 @@ use tracing::Subscriber;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::registry::Registry;
-use uuid::Uuid;
 
 use crate::error::ObsError;
 use event::Counters;
@@ -66,6 +66,10 @@ use layer::LogLayer;
 pub use event::AUDIT_TARGET;
 pub use layer::{LineSink, Stdout};
 pub use tracing::Level;
+/// The span types and the id type of the span functions, for a crate without its own `tracing` or `uuid`
+/// dependency (the decoder runner holds a job's span across its loop).
+pub use tracing::span::{EnteredSpan, Span};
+pub use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogFormat {
@@ -206,4 +210,10 @@ pub fn request_span(request_id: sc_error::CorrelationId) -> tracing::Span {
 /// Span for work done on behalf of one account (a janitor cycle, a deletion).
 pub fn account_span(account_id: Uuid) -> tracing::Span {
     tracing::error_span!("account", account_id = field::account_id(account_id))
+}
+
+/// Span for the work on one media job: every event inside it carries that `job_id`. The decoder runner
+/// enters it for the whole of a job.
+pub fn job_span(job_id: Uuid) -> tracing::Span {
+    tracing::error_span!("job", job_id = field::job_id(job_id))
 }

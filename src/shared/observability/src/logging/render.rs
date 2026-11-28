@@ -33,6 +33,8 @@ struct JsonLine<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     node_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    job_id: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     route: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     status: Option<u16>,
@@ -71,6 +73,7 @@ fn json(head: &Head<'_>, fields: &Fields) -> String {
         stream: (head.target == AUDIT_TARGET).then_some("audit"),
         account_id: fields.account_id.as_deref(),
         node_id: fields.node_id.as_deref(),
+        job_id: fields.job_id.as_deref(),
         route: fields.route.as_deref(),
         status: fields.status,
         duration_ms: fields.duration_ms,
@@ -98,6 +101,7 @@ fn text(head: &Head<'_>, fields: &Fields) -> String {
         ("request_id", fields.request_id.as_deref()),
         ("account_id", fields.account_id.as_deref()),
         ("node_id", fields.node_id.as_deref()),
+        ("job_id", fields.job_id.as_deref()),
         ("route", fields.route.as_deref()),
     ];
     for (name, value) in pairs {

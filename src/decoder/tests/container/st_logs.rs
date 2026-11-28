@@ -4,8 +4,8 @@
 //! it. The one `media tool failed` line must hold a tail of at most 2,048 bytes of printable ASCII
 //! (the escape characters replaced, not passed on), and no line of the log may hold a job or
 //! scratch path, neither the runner's (`/scratch/<id>`) nor the host's; the bare job id is allowed.
-//! That the line names the job by its `job_id` (10 description section 8) is the `known_failure_`
-//! case below: the shared log schema has no `job_id` field yet (AZ-4402).
+//! Every line the runner writes between a job's request and its reply names the job by its
+//! `job_id`, and no other line carries one (10 description section 8, AZ-4402).
 
 use std::time::Duration;
 
@@ -14,13 +14,17 @@ use serde_json::Value;
 
 use crate::decoder::{Decoder, Flavor, Job, stub_image};
 use crate::marker::Behaviour;
-use crate::peer::{greedy_limits, render};
-use crate::refs::record;
+use crate::peer::{greedy_limits, photo_limits, render};
+use crate::refs::{pattern_jpeg, record, workdir};
 
 const WAIT: Duration = Duration::from_secs(30);
 const TAIL_CAP: usize = 2048;
 /// The runner's whole log for the group: 1 MiB of stderr must not reach it.
 const LOG_CAP: usize = 16 << 10;
+/// The supervisor names a job's directory by the job's id (09 scratch layout), so the jobs here
+/// are named by UUIDs; a name that is not one gives the job's lines no `job_id`.
+const FAILING_JOB: &str = "0198d5a1-0a04-7000-8000-0000000000f1";
+const PASSING_JOB: &str = "0198d5a1-0a04-7000-8000-0000000000a2";
 
 /// Every string inside a JSON value, depth first.
 fn strings(value: &Value) -> Vec<&str> {
@@ -40,7 +44,7 @@ fn killed_noisy_tool() -> (Decoder, Job, String, Value) {
         &[("SUNNYCLOUD_PHOTO_JOB_TIMEOUT", "2s")],
     );
     let before = decoder.state();
-    let job = decoder.job(&Behaviour::Stderr(1024).jpeg());
+    let job = decoder.job_named(FAILING_JOB, &Behaviour::Stderr(1024).jpeg());
     let mut peer = decoder.connect();
 
     let answer = peer.call(render(&job, 320, greedy_limits()), WAIT);
@@ -60,6 +64,29 @@ fn killed_noisy_tool() -> (Decoder, Job, String, Value) {
     assert_eq!(failed.len(), 1, "{logs}");
     let line: Value = serde_json::from_str(failed[0]).expect("a log line is json");
     (decoder, job, logs, line)
+}
+
+/// The lines of `logs` that carry `job_id`, as one index range; panics unless they are adjacent.
+fn lines_of_job(lines: &[Value], job_id: &str, logs: &str) -> std::ops::Range<usize> {
+    let indices: Vec<usize> = (0..lines.len())
+        .filter(|&index| lines[index]["job_id"] == job_id)
+        .collect();
+    let (Some(&first), Some(&last)) = (indices.first(), indices.last()) else {
+        panic!("no line names job {job_id}:\n{logs}");
+    };
+    assert_eq!(
+        indices.len(),
+        last - first + 1,
+        "a line inside job {job_id} does not name it:\n{logs}"
+    );
+    first..last + 1
+}
+
+fn messages(lines: &[Value]) -> Vec<&str> {
+    lines
+        .iter()
+        .map(|line| line["msg"].as_str().unwrap_or_default())
+        .collect()
 }
 
 #[test]
@@ -100,8 +127,8 @@ fn st_10_4_one_mib_of_stderr_leaves_a_short_sanitised_tail_in_the_log() {
         "the log grew to {} bytes",
         logs.len()
     );
-    // Paths are forbidden, the job id is not: 10 description section 8 wants it in every job line
-    // (AZ-4402). The runner's view of the job (`/scratch/<id>`) and the host's must both be absent.
+    // Paths are forbidden, the job id is not: 10 description section 8 wants it in every job line.
+    // The runner's view of the job (`/scratch/<id>`) and the host's must both be absent.
     let host_paths = [
         job.path.display().to_string(),
         decoder.scratch.display().to_string(),
@@ -115,17 +142,92 @@ fn st_10_4_one_mib_of_stderr_leaves_a_short_sanitised_tail_in_the_log() {
     decoder.finish();
 }
 
-/// Recorded finding (AZ-3866): 10 description section 8 and ST-10-4 ("`job_id` only") want the
-/// runner's log to name the job by its id, but the typed field set of `sc_observability`
-/// (`src/shared/observability/src/logging/field.rs`) has no `job_id`, so no runner line carries
-/// one. The case asserts the spec as written and stays out of the gate until the field exists.
+/// AZ-4402 AC-1: a job that fails with a tool error (the wall kill above, a hostile-class outcome,
+/// so the runner restarts) and one that succeeds. The lines of each job are one unbroken run that
+/// names it, from the tool's failure to `job finished` (written before the reply); the lines
+/// around them (start-up, accepted and closed connections, the hostile outcome written after the
+/// reply) name no job.
 #[test]
 #[ignore = "needs DECODER_TEST_IMAGE and docker"]
-fn known_failure_st_10_4_the_log_line_of_a_killed_tool_names_the_job_by_its_id() {
-    // Arrange and Act
-    let (decoder, job, _, line) = killed_noisy_tool();
+fn st_10_4_every_line_of_a_job_names_the_job_by_its_id_and_no_other_line_names_one() {
+    // Arrange
+    let work = workdir();
+    let photo = pattern_jpeg(work.path(), "p.jpg", 400, 300);
+    let (mut decoder, _, _, failed_line) = killed_noisy_tool();
+    let passing = decoder.job_named(PASSING_JOB, &photo);
+    let mut peer = decoder.connect();
+
+    // Act
+    let answer = peer.call(render(&passing, 320, photo_limits()), WAIT);
+    // A next connection's answer: the runner has logged the end of this one.
+    drop(peer);
+    decoder.connect().hello();
 
     // Assert
-    assert_eq!(line["job_id"], job.id.as_str(), "{line}");
+    assert!(matches!(answer, Response::ImageResult(_)), "{answer:?}");
+    assert_eq!(failed_line["job_id"], FAILING_JOB, "{failed_line}");
+    let logs = decoder.logs();
+    let lines: Vec<Value> = logs
+        .lines()
+        .map(|line| {
+            serde_json::from_str(line).unwrap_or_else(|_| panic!("not a json line: {line}"))
+        })
+        .collect();
+    let failing = lines_of_job(&lines, FAILING_JOB, &logs);
+    let passing_lines = lines_of_job(&lines, PASSING_JOB, &logs);
+    for (range, expected) in [
+        (&failing, &["media tool failed", "job finished"][..]),
+        (&passing_lines, &["job finished"][..]),
+    ] {
+        let inside = messages(&lines[range.clone()]);
+        assert!(
+            expected.iter().all(|msg| inside.contains(msg)),
+            "{expected:?} not among the job's lines {inside:?}"
+        );
+        assert!(
+            range.start > 0 && range.end < lines.len(),
+            "the job's lines are not between other lines:\n{logs}"
+        );
+    }
+    assert!(
+        failing.end <= passing_lines.start,
+        "jobs out of order:\n{logs}"
+    );
+    let outside: Vec<&Value> = lines
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !failing.contains(index) && !passing_lines.contains(index))
+        .map(|(_, line)| line)
+        .collect();
+    assert!(
+        outside.iter().all(|line| line.get("job_id").is_none()),
+        "a line outside the jobs names one:\n{logs}"
+    );
+    let outside_messages: Vec<&str> = outside
+        .iter()
+        .map(|line| line["msg"].as_str().unwrap_or_default())
+        .collect();
+    for msg in [
+        "decoder runner listening",
+        "connection accepted",
+        "connection closed",
+        "hostile-class job outcome: the runner ends after its reply",
+    ] {
+        assert!(
+            outside_messages.contains(&msg),
+            "no `{msg}` line outside the jobs:\n{logs}"
+        );
+    }
+    record(
+        "ST-10-4",
+        &format!(
+            "job ids: failing job {} lines, passing job {} lines, {} other lines without an id; failing job's lines {:?}; passing job's line {}",
+            failing.len(),
+            passing_lines.len(),
+            outside.len(),
+            messages(&lines[failing.clone()]),
+            lines[passing_lines.start]
+        ),
+    );
     decoder.finish();
 }

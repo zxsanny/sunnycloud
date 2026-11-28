@@ -7,7 +7,9 @@ use std::io;
 
 use common::{START, capture, config};
 use sc_error::CorrelationId;
-use sc_observability::{LogFormat, log_debug, log_error, log_info, log_warn, request_span};
+use sc_observability::{
+    LogFormat, job_span, log_debug, log_error, log_info, log_warn, request_span,
+};
 use serde_json::Value;
 use tracing::Level;
 use uuid::Uuid;
@@ -15,6 +17,7 @@ use uuid::Uuid;
 const REQUEST: &str = "0198d5a1-1111-7222-8333-444455556666";
 const ACCOUNT: &str = "0198d5a1-aaaa-7bbb-8ccc-ddddeeeeffff";
 const NODE: &str = "0198d5a1-0000-7000-8000-000000000001";
+const JOB: &str = "0198d5a1-0b0b-7000-8000-00000000000b";
 
 fn id(text: &str) -> Uuid {
     Uuid::parse_str(text).expect("uuid")
@@ -38,6 +41,7 @@ fn ac2_a_full_event_is_one_json_line_with_exactly_the_schema_fields() {
             request_id = request_id(),
             account_id = id(ACCOUNT),
             node_id = id(NODE),
+            job_id = id(JOB),
             route = "/api/v1/nodes/{id}",
             status = 201,
             duration_ms = 42,
@@ -58,11 +62,12 @@ fn ac2_a_full_event_is_one_json_line_with_exactly_the_schema_fields() {
     assert_eq!(value["component"], "api");
     assert_eq!(value["account_id"], ACCOUNT);
     assert_eq!(value["node_id"], NODE);
+    assert_eq!(value["job_id"], JOB);
     assert_eq!(value["route"], "/api/v1/nodes/{id}");
     assert_eq!(value["status"], 201);
     assert_eq!(value["duration_ms"], 42);
     assert_eq!(value["err"], "disk gone");
-    assert_eq!(keys(line).len(), 12, "nothing but the schema: {line}");
+    assert_eq!(keys(line).len(), 13, "nothing but the schema: {line}");
     let order = [
         "\"ts\"",
         "\"level\"",
@@ -72,6 +77,7 @@ fn ac2_a_full_event_is_one_json_line_with_exactly_the_schema_fields() {
         "\"component\"",
         "\"account_id\"",
         "\"node_id\"",
+        "\"job_id\"",
         "\"route\"",
         "\"status\"",
         "\"duration_ms\"",
@@ -165,6 +171,34 @@ fn ac3_an_event_field_wins_over_the_span_and_outside_a_span_the_id_is_null() {
     });
     let value: Value = serde_json::from_str(&sink.lines()[0]).expect("json");
     assert_eq!(value["request_id"], other);
+}
+
+#[test]
+fn a_job_span_names_the_job_on_the_events_inside_it_and_on_no_other() {
+    // Arrange and Act
+    let (sink, stats, ()) = capture(config(LogFormat::Json, Level::INFO), || {
+        log_info!("before the job");
+        job_span(id(JOB)).in_scope(|| {
+            log_warn!("media tool failed");
+            log_info!("job finished", duration_ms = 7);
+        });
+        log_info!("after the job");
+    });
+
+    // Assert
+    let values: Vec<Value> = sink
+        .lines()
+        .iter()
+        .map(|line| serde_json::from_str(line).expect("json"))
+        .collect();
+    assert_eq!(values.len(), 4);
+    assert_eq!(values[1]["job_id"], JOB, "{}", values[1]);
+    assert_eq!(values[2]["job_id"], JOB, "{}", values[2]);
+    for outside in [&values[0], &values[3]] {
+        assert!(outside.get("job_id").is_none(), "{outside}");
+        assert_eq!(keys(&outside.to_string()).len(), 6, "{outside}");
+    }
+    assert_eq!(stats.rejected_fields, 0);
 }
 
 #[test]

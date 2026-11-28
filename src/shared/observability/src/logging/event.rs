@@ -40,6 +40,7 @@ pub(crate) struct Fields {
     pub(crate) request_id: Option<String>,
     pub(crate) account_id: Option<String>,
     pub(crate) node_id: Option<String>,
+    pub(crate) job_id: Option<String>,
     pub(crate) route: Option<String>,
     pub(crate) status: Option<u16>,
     pub(crate) duration_ms: Option<u64>,
@@ -53,6 +54,7 @@ impl Fields {
         fill(&mut self.request_id, &span.request_id);
         fill(&mut self.account_id, &span.account_id);
         fill(&mut self.node_id, &span.node_id);
+        fill(&mut self.job_id, &span.job_id);
         fill(&mut self.route, &span.route);
     }
 
@@ -61,6 +63,7 @@ impl Fields {
             (&mut self.request_id, later.request_id),
             (&mut self.account_id, later.account_id),
             (&mut self.node_id, later.node_id),
+            (&mut self.job_id, later.job_id),
             (&mut self.route, later.route),
         ] {
             if value.is_some() {
@@ -105,6 +108,7 @@ impl Visitor<'_> {
             "node_id" => uuid_text(text)
                 .map(|id| fields.node_id = Some(id))
                 .is_some(),
+            "job_id" => uuid_text(text).map(|id| fields.job_id = Some(id)).is_some(),
             "route" if is_route(text) => {
                 fields.route = Some(text.to_owned());
                 true

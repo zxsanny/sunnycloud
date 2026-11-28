@@ -69,6 +69,7 @@ fn ac1_planted_values_in_the_id_status_and_route_slots_are_rejected_by_shape() {
                 request_id = *value,
                 account_id = *value,
                 node_id = *value,
+                job_id = *value,
                 route = *value,
                 status = 70_000_u64,
                 "shape check"
@@ -83,7 +84,7 @@ fn ac1_planted_values_in_the_id_status_and_route_slots_are_rejected_by_shape() {
         .filter(|l| l.contains("\"route\""))
         .collect();
     assert!(leaked_route.is_empty(), "{leaked_route:?}");
-    assert!(stats.rejected_fields >= 4 * PLANTED.len() as u64);
+    assert!(stats.rejected_fields >= 5 * PLANTED.len() as u64);
 }
 
 #[test]

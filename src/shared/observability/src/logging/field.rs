@@ -21,6 +21,11 @@ pub fn node_id(id: Uuid) -> impl Value {
     display(id.hyphenated())
 }
 
+/// The id of a media job (the worker job a decoder serves).
+pub fn job_id(id: Uuid) -> impl Value {
+    display(id.hyphenated())
+}
+
 /// A route template (`/api/v1/nodes/{id}`), never the request path.
 pub fn route(template: &'static str) -> &'static str {
     template
