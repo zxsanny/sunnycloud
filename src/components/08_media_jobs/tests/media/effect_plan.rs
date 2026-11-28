@@ -3,6 +3,8 @@
 
 use contracts::{Begin, CommitEffect, EntryOutcome, EntryResult, PublishOutcome, PublishedEntry};
 use media_api::JobPlanner;
+use media_shared::policy::supported_kinds_for;
+use media_shared::types::JobKind;
 use sc_db::Scope;
 use sqlx::{AssertSqlSafe, Connection};
 
@@ -94,6 +96,18 @@ async fn each_type_gets_the_jobs_of_the_matrix_in_its_own_transaction() {
     // Assert
     for (name, published, expected) in &entries {
         assert_eq!(&jobs(&q, &published.content_hash).await, expected, "{name}");
+        // IT-08-1: the kinds the policy names for a media type are the kinds planned for a non-empty, non-vault
+        // file of that type.
+        if !published.vault && published.size > 0 {
+            let media_type = published.media_type.as_deref().expect("a media type");
+            let mut named: Vec<&str> = supported_kinds_for(media_type)
+                .into_iter()
+                .map(kind_name)
+                .collect();
+            named.sort_unstable();
+            let planned: Vec<&str> = expected.iter().map(|job| job.kind.as_str()).collect();
+            assert_eq!(named, planned, "{name}");
+        }
     }
     assert_eq!(q.count("SELECT count(*) FROM jobs").await, 11);
     drop(effect);
@@ -133,6 +147,15 @@ async fn on_begin_proceeds_and_on_batch_adds_no_job() {
     assert_eq!(q.count("SELECT count(*) FROM jobs").await, 0);
     drop(effect);
     q.finish().await;
+}
+
+/// The `jobs.kind` value of a job kind.
+fn kind_name(kind: JobKind) -> &'static str {
+    match kind {
+        JobKind::Stills => "stills",
+        JobKind::Poster => "poster",
+        JobKind::Transcode => "transcode",
+    }
 }
 
 /// The statements `on_entry` ran inside the transaction, captured from sqlx's statement events.

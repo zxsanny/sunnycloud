@@ -5,8 +5,11 @@
 //! lookups (AZ-3844), the acceptance of worker outputs and the worker input (AZ-3842), and the worker
 //! authentication and the `WorkerJobs` facade (AZ-3843), the erase hook, blob owner cleanup and janitors
 //! (AZ-3845), and the operator port, worker presence and media metrics (AZ-3846), and the jobs of a collected revision (AZ-4332).
+//! With the faults that land while an output or an input streams, these are the port form of the IT-08 cases of
+//! harness H1 (AZ-3847); their wire form runs on the real binary (`server/tests/pipeline_media_*.rs`).
 
 mod accept_doubles;
+mod accept_faults;
 mod accept_input;
 mod accept_once;
 mod accept_refuse;

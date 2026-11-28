@@ -1,0 +1,14 @@
+# Api variant `production-intervals` (PT-12-1, PT-12-2 of AZ-3815): e2e-ctl `api-variant` recreates the api with this
+# file merged over the stack's compose files, for one case; `default` recreates it without. The janitor intervals that
+# compose.test.yml shortens for the other suites are back at their product defaults: the key table
+# (src/shared/config/src/table.rs) for GC, scrub, the derived janitor and the job reaper, and 07's own default for the
+# account-delete purger, which the table leaves unset (src/components/07_admin/src/config.rs, 07 §7: 5 s). The api reads
+# each of them (src/server/src/root/lists.rs). Every other janitor interval the stack leaves at its default.
+services:
+  api:
+    environment:
+      SUNNYCLOUD_GC_INTERVAL: 5m
+      SUNNYCLOUD_SCRUB_INTERVAL: 7d
+      SUNNYCLOUD_DERIVED_JANITOR_INTERVAL: 1h
+      SUNNYCLOUD_JOB_REAP_INTERVAL: 1m
+      SUNNYCLOUD_ACCOUNT_DELETE_INTERVAL: 5s

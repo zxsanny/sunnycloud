@@ -1,5 +1,5 @@
 """The e2e-ctl actions the worker suite needs (harness H2 of 09 tests.md), mixed into `ctl_actions.Actions`: a decoder's
-processes, the timing settings a service was started with, the worker token rotation of an api restart, the swap of a
+processes, the timing and limit settings a service was started with, the worker token rotation of an api restart, the swap of a
 decoder for the scripted fake decoder FD, a supervisor's memory and CPU use, and the input faults of IT-09-7 and
 IT-09-6 (i): a flipped bit in a stored blob, a job row whose hash no longer matches its input, and the worker recreated
 with a variant of its settings."""
@@ -29,10 +29,12 @@ WORKER_TOKEN_SECRET = "worker_api_token"
 # The tokens a `drop-old` rotation retired, one per line: a worker started before the rotation still holds one, so the
 # secret scan (ST-09-1) looks for them too. ctl's own file; no container mounts it.
 WORKER_TOKEN_RETIRED_SECRET = "worker_api_token_retired"
-# The settings `inspect` may read from a container's environment: the timings a harness profile sets, never a secret.
+# The settings `inspect` may read from a container's environment, never a secret: the timings a harness profile sets,
+# and the limits a case derives its expectation from (AT-07a-1: the per-account session cap and blob preallocation).
 TIMING_SETTINGS = ("SUNNYCLOUD_JOB_LEASE", "SUNNYCLOUD_WORKER_CLAIM_POLL_INTERVAL", "SUNNYCLOUD_WORKER_STATUS_INTERVAL",
                    "SUNNYCLOUD_DECODER_SILENCE_TIMEOUT", "SUNNYCLOUD_DECODER_CANCEL_GRACE", "SUNNYCLOUD_PHOTO_JOB_TIMEOUT",
                    "SUNNYCLOUD_WORKER_SHUTDOWN_GRACE")
+LIMIT_SETTINGS = ("SUNNYCLOUD_MAX_OPEN_SESSIONS", "SUNNYCLOUD_BLOB_PREALLOCATE")
 SETTINGS_SERVICES = frozenset({"api", "worker"})
 # `scratch-fill`: the volume of each lane, and the owner of what a supervisor that died leaves behind (its uid and the
 # decoder group): the sweep at its next start must be able to remove it.
@@ -120,7 +122,7 @@ class WorkerSuiteActions:
         """The supervisor process of `worker` or `worker-b`: `peak_rss_bytes` (`VmHWM`, the most it held resident since
         it started), `rss_bytes` now and `cpu_seconds` (user + system) so far; a case reads it before and after a run."""
         if service not in USAGE_SERVICES:
-            raise ActionError(400, "bad_request", f"usage is one of {sorted(USAGE_SERVICES)}")
+            raise ActionError(400, "bad_request", f"usage is `api` (`api_usage`) or one of {sorted(USAGE_SERVICES)}")
         pid = int(self._checked(["docker", "inspect", "-f", "{{.State.Pid}}", self._container(service)]).strip() or 0)
         try:
             if pid and (PROC / str(pid) / "comm").read_text(encoding="utf-8").strip() == INIT_COMM:
@@ -142,15 +144,15 @@ class WorkerSuiteActions:
         return {"pid": pid, "peak_rss_bytes": kib_bytes(status["VmHWM"]), "rss_bytes": kib_bytes(status["VmRSS"]),
                 "cpu_seconds": ticks / os.sysconf("SC_CLK_TCK")}
 
-    def timing_settings(self, service):
-        """The `TIMING_SETTINGS` in the environment the container was created with (`null` when unset). The binary
-        refuses to start on an unknown `SUNNYCLOUD_*` name or a value it cannot bind, so a healthy container runs
-        with these values."""
+    def start_settings(self, service):
+        """The `TIMING_SETTINGS` and `LIMIT_SETTINGS` in the environment the container was created with (`null` when
+        unset: the product default applies). The binary refuses to start on an unknown `SUNNYCLOUD_*` name or a value
+        it cannot bind, so a healthy container runs with these values."""
         if service not in SETTINGS_SERVICES:
             raise ActionError(400, "bad_request", f"settings is one of {sorted(SETTINGS_SERVICES)}")
         env = json.loads(self._checked(["docker", "inspect", "-f", "{{json .Config.Env}}", self._container(service)]) or "[]")
         values = dict(entry.split("=", 1) for entry in env if "=" in entry)
-        return {"settings": {name: values.get(name) for name in TIMING_SETTINGS}}
+        return {"settings": {name: values.get(name) for name in (*TIMING_SETTINGS, *LIMIT_SETTINGS)}}
 
     def _rotate_worker_token(self, stage):
         """Rewrites the secret files in place: each is bind-mounted into the api as it is, so a new file (a rename)

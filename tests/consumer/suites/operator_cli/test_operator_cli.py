@@ -1,8 +1,8 @@
 """AZ-3815 (E-22/c17) on the stack: the operator CLI with real components. AT-12-1 (the install check, AC-1), ST-12-1
 (secrets never leave the secret channel, AC-5), ST-12-2 (destructive commands need confirmation, AC-6), ST-12-3 (no
 listener of its own, AC-7; the crate grep is the `cli-boundary` gate of scripts/ci/check-db-gates.sh) and ST-12-4 (the
-api role cannot change the schema, AC-8). PT-12-1 and PT-12-2 (AC-3, AC-4) are timing tests of the reference server:
-NOT-RUN(HW-REF) here. AT-12-2 (the restore drill, AC-2) is its own module.
+api role cannot change the schema, AC-8). AT-12-2 (the restore drill, AC-2), PT-12-1 and PT-12-2 (AC-3, AC-4) are
+modules of their own.
 
 The commands run in the api container through the ctl action `exec-operator` (stdin empty and not a TTY), `migrate`
 in a one-off container of the `migrate` service, the only one holding the migrator secret. The stack carries the api
@@ -11,8 +11,6 @@ test image (feature `test-clock`); the release-image leg of AT-12-1 waits for th
 Each test starts from the golden snapshot (no accounts, fixture `fresh_install`).
 """
 import json
-
-import pytest
 
 from stackkit import Browser, operator_token, wait_worker_ok
 
@@ -149,15 +147,3 @@ def test_st_12_4_the_api_role_cannot_change_the_schema_and_holds_no_migrator_sec
     assert role["statements"]["create_table"]["result"] == "denied", role
     assert "db_api_url" in role["api_secrets"], role
     assert role["migrator_names"] == [], role
-
-
-@pytest.mark.not_run("HW-REF", "PT-12-1 command latencies at 500 accounts and 100,000 files are timing results of the "
-                                "reference server (environment.md, Where each tier runs); leftover 2026-11-14_ref-srv-timing-not-run.md")
-def test_pt_12_1_command_latencies_at_scale():
-    pass
-
-
-@pytest.mark.not_run("HW-REF", "PT-12-2 scheduler overhead (10 idle minutes, CPU and query counts) is a reference-server "
-                                "measurement; leftover 2026-11-14_ref-srv-timing-not-run.md")
-def test_pt_12_2_scheduler_overhead_at_idle():
-    pass

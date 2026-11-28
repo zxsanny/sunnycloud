@@ -26,6 +26,8 @@
     "scratch-fill",
     "job-row-edit",
     "worker-variant",
-    "cpu-limit"
+    "cpu-limit",
+    "api-variant",
+    "quota-drift"
   ]
 }

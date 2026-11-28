@@ -148,7 +148,7 @@ class WorkerActionsTest(unittest.TestCase):
         # Assert
         self.assertEqual((raised.exception.status, raised.exception.code), (500, "top_failed"))
 
-    def test_inspect_settings_returns_only_the_timing_settings_of_the_container(self):
+    def test_inspect_settings_returns_only_the_timing_and_limit_settings_of_the_container(self):
         # Act
         result = self.actions.inspect({"settings": "worker"})
 
@@ -156,7 +156,8 @@ class WorkerActionsTest(unittest.TestCase):
         self.assertEqual(result["settings"]["SUNNYCLOUD_JOB_LEASE"], "6s")
         self.assertEqual(result["settings"]["SUNNYCLOUD_WORKER_STATUS_INTERVAL"], "1s")
         self.assertIsNone(result["settings"]["SUNNYCLOUD_DECODER_CANCEL_GRACE"])
-        self.assertEqual(len(result["settings"]), 7)
+        self.assertIsNone(result["settings"]["SUNNYCLOUD_MAX_OPEN_SESSIONS"])
+        self.assertEqual(len(result["settings"]), 9)
         self.assertNotIn("must-never-be-returned", json.dumps(result))
 
     def test_inspect_settings_refuses_a_service_other_than_the_api_and_the_worker(self):

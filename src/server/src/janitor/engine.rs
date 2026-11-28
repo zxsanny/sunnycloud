@@ -27,7 +27,15 @@ pub struct Scheduled {
 }
 
 /// One timer loop per janitor. A janitor's loop runs its cycles one after another, so a janitor never overlaps
-/// itself; different janitors run concurrently.
+/// itself; different janitors run concurrently and never wait for one another.
+///
+/// Each loop keeps a fixed grid: its due moments are the start, plus its offset, plus whole intervals, never
+/// "woken up plus interval", so they do not drift. The offset of the janitor at list position `p` of `n` is
+/// `p × shortest interval of the list / n` (position 0 has none): janitors that share an interval never fall due
+/// at the same moment, and with the production intervals (whole seconds, the shortest 1 s) no two janitors do, so
+/// an idle scheduler holds about one database connection at a time (AZ-3815 decision D3). A cycle that
+/// overruns its next due moment is followed at once by the next cycle, and the moments it overran are skipped
+/// (tokio's `MissedTickBehavior::Skip`): a backlogged janitor runs back to back and never queues a burst.
 ///
 /// Built before the listeners, so `/readyz` can hold its `scheduler_alive` item, and started after the late
 /// lists: until [`Scheduler::start`] the item is failing.
@@ -53,8 +61,8 @@ impl Scheduler {
         }
     }
 
-    /// Starts one loop per entry on the current runtime, once. The first cycle of a janitor runs one interval
-    /// after the start.
+    /// Starts one loop per entry on the current runtime, once. The first cycle of a janitor runs its offset
+    /// plus one interval after the start: exactly one interval for the first entry of the list.
     pub fn start(&self, jobs: Vec<Scheduled>) -> Result<(), SchedulerError> {
         if let Some(job) = jobs.iter().find(|job| job.interval.is_zero()) {
             return Err(SchedulerError::ZeroInterval(job.janitor.name()));
@@ -64,10 +72,16 @@ impl Scheduler {
             return Err(SchedulerError::AlreadyStarted);
         }
         let begun = self.clock.monotonic();
-        loops.extend(jobs.into_iter().map(|job| {
+        let shortest = jobs
+            .iter()
+            .map(|job| job.interval)
+            .min()
+            .unwrap_or_default();
+        let count = jobs.len();
+        loops.extend(jobs.into_iter().enumerate().map(|(position, job)| {
             tokio::spawn(run_loop(
                 job,
-                begun,
+                begun.checked_add(stagger(shortest, position, count)),
                 Arc::clone(&self.clock),
                 Arc::clone(&self.metrics),
                 self.stop.clone(),
@@ -99,30 +113,54 @@ impl Scheduler {
     }
 }
 
+/// How far a janitor's grid is shifted from the start: `position × shortest / count`. Distinct positions get
+/// distinct shifts below the shortest interval.
+fn stagger(shortest: Duration, position: usize, count: usize) -> Duration {
+    let (position, count) = (position as u128, count.max(1) as u128);
+    let nanos = shortest.as_nanos() * position / count;
+    Duration::from_nanos(u64::try_from(nanos).unwrap_or(u64::MAX))
+}
+
+/// The first moment of the grid through `due` (`due` plus whole intervals) after `now`: the next due moment, with
+/// every moment a long cycle overran skipped. `None` when it lies beyond the clock.
+fn next_due(
+    due: MonotonicInstant,
+    interval: Duration,
+    now: MonotonicInstant,
+) -> Option<MonotonicInstant> {
+    let steps = now.saturating_duration_since(due).as_nanos() / interval.as_nanos() + 1;
+    let ahead = u64::try_from(steps.checked_mul(interval.as_nanos())?).ok()?;
+    due.checked_add(Duration::from_nanos(ahead))
+}
+
+/// `origin` is the start plus the janitor's offset (`None` when it lies beyond the clock); the grid is `origin`
+/// plus whole intervals. The next due moment is taken when a cycle starts, so a cycle that ran past it is
+/// followed at once by the next one.
 async fn run_loop(
     job: Scheduled,
-    mut started: MonotonicInstant,
+    origin: Option<MonotonicInstant>,
     clock: Arc<dyn Clock>,
     metrics: Arc<JanitorMetrics>,
     stop: CancellationToken,
     _running: LoopGuard,
 ) {
     let name = job.janitor.name();
+    let mut due = origin.and_then(|origin| origin.checked_add(job.interval));
     loop {
-        let Some(next) = started.checked_add(job.interval) else {
+        let Some(at) = due else {
             tracing::error!("janitor {name} interval overflows the clock; its loop stops");
             return;
         };
         tokio::select! {
             biased;
             () = stop.cancelled() => return,
-            woke = clock.sleep_until_monotonic(next) => {
+            woke = clock.sleep_until_monotonic(at) => {
                 if woke.is_err() {
                     return;
                 }
             }
         }
-        started = clock.monotonic();
+        due = next_due(at, job.interval, clock.monotonic());
         run_cycle(&job.janitor, name, clock.as_ref(), &metrics).await;
     }
 }

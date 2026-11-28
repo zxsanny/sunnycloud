@@ -3,10 +3,12 @@
 use sc_db::{DbError, DbTx};
 use uuid::Uuid;
 
-/// The comparison is written as `bytes <= limit - used - reserved` so no input can overflow `bigint`.
+/// The fit is checked in `numeric`: `limit - used - reserved` leaves `bigint` once the limit has dropped under an
+/// extreme usage. A granted total is at most `limit - used`, so the new `reserved_bytes` always fits.
 const RESERVE: &str = "UPDATE quota SET reserved_bytes = reserved_bytes + $2::bigint \
      WHERE account_id = $1 \
-     AND $2::bigint <= COALESCE(limit_bytes, $3::bigint) - used_bytes - reserved_bytes \
+     AND $2::bigint::numeric + used_bytes::numeric + reserved_bytes::numeric \
+         <= COALESCE(limit_bytes, $3::bigint)::numeric \
      RETURNING reserved_bytes";
 
 const LIMITS: &str = "SELECT COALESCE(limit_bytes, $2::bigint), used_bytes, reserved_bytes \
@@ -14,6 +16,7 @@ const LIMITS: &str = "SELECT COALESCE(limit_bytes, $2::bigint), used_bytes, rese
 
 const LOCK_RESERVED: &str = "SELECT reserved_bytes FROM quota WHERE account_id = $1 FOR UPDATE";
 
+/// The ledger refuses a negative `bytes` before this runs, so the difference of two non-negative `bigint`s fits.
 const RELEASE: &str = "UPDATE quota SET reserved_bytes = GREATEST(reserved_bytes - $2::bigint, 0) \
      WHERE account_id = $1";
 

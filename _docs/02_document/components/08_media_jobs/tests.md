@@ -12,7 +12,7 @@ Scope: ports `CommitEffect` (`MediaEnqueueEffect`), `WorkerAuthenticator`, `Work
 | AC-28 | NVENC fallback uses the same output spec (v1.1) | IT-08-17 (spec unchanged by encoder); sys FT-N-08, FT-P-28 | Covered for the output spec; GPU behaviour is sys-only (H-GPU, v1.1) |
 | AC-43 | Derived blobs encrypted like all blobs | IT-08-9; sys FT-P-40 | Covered by this file and sys FT-P-40 |
 | AC-44 | Derived at most 20% of original (policy numbers) | IT-08-17; sys FT-P-26, NFT-PERF-20 | Covered by this file (constants snapshot) and system scenarios (ratio) |
-| AC-45 | Attempts, lease and retry rule (API side) | IT-08-5, IT-08-6, IT-08-7, IT-08-8, IT-08-19, IT-08-20; sys FT-N-06, NFT-RES-19 | Covered by this file and system scenarios; one case BLOCKED (IT-08-19) |
+| AC-45 | Attempts, lease and retry rule (API side) | IT-08-5, IT-08-6, IT-08-7, IT-08-8, IT-08-19, IT-08-20; sys FT-N-06, NFT-RES-19 | Covered by this file and system scenarios; IT-08-19 resolved (G-08-1, AZ-3840 AC-7) |
 | AC-71 | One derived file per (account, content hash, params) after any retry; owner | IT-08-2, IT-08-6, IT-08-10, IT-08-11, IT-08-14, AT-08-2; sys NFT-RES-36, NFT-RES-23 | Covered by this file and sys NFT-RES-36 |
 | AC-72 | Worker fetch equals plaintext; wrong key stops start (worker side) | IT-08-12, PT-08-3; sys FT-N-43 | Covered by this file (input bytes) and sys FT-N-43 (1 GiB, key mismatch start) |
 | AC-79 | Worker endpoints reject user and device tokens (403), absent on public route (owner of auth) | IT-08-16, ST-08-1; sys NFT-SEC-50 | Covered by this file (auth) and sys NFT-SEC-50; public route 404 is tested in 11 (IT-11-9) |
@@ -20,7 +20,7 @@ Scope: ports `CommitEffect` (`MediaEnqueueEffect`), `WorkerAuthenticator`, `Work
 | AC-47 | Thumbnails never SVG; no fallback to the original | IT-08-13; sys NFT-SEC-19 | Covered by this file and sys NFT-SEC-19 |
 | AC-59 | Media routes in the two-account matrix | ST-08-4; sys NFT-SEC-13 | Covered by this file (port level) and sys NFT-SEC-13 |
 
-AC-77 is not implemented here (derived shares follow the node through `open_derived_for`; 06/11 own it). AC-63 image CVEs are CI. No AC is without a test; one sub-case is BLOCKED (IT-08-19).
+AC-77 is not implemented here (derived shares follow the node through `open_derived_for`; 06/11 own it). AC-63 image CVEs are CI. No AC is without a test; none is BLOCKED.
 
 ## Blackbox Tests
 

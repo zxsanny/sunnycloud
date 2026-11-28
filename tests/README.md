@@ -129,14 +129,31 @@ exit 3 and change no row, migration or epoch), ST-12-3 (`doctor` and `scrub run 
 api's network namespace) and ST-12-4 (the api role is refused `DROP TABLE` and `CREATE TABLE`, the api holds no migrator
 secret). `test_restore_drill.py` is AT-12-2: a dump, an epoch bump, the dump loaded under a stopped api, `serve` refusing
 with the bump named, `doctor` failing on the epoch, the bump, `scrub run --full`, `doctor`, ready, and a device cursor of
-before the dump told to resync. PT-12-1 and PT-12-2 are NOT-RUN(HW-REF).
+before the dump told to resync. PT-12-1 and PT-12-2 run on a fresh install whose api has its janitors at their product
+default intervals (e2e-ctl `api-variant` `production-intervals`, set back to `default` afterwards; fixture
+`production_intervals`), with the accounts made by invite through the product's routes (`perfdata.py`). PT-12-1: DS-29
+(500 accounts) and DS-11 (100,000 files), then `serve` killed and started to its first `/readyz` 200, `admin user list`,
+`doctor`, `doctor --json`, `scrub status` and `admin media-stats`, each timed by e2e-ctl around `docker compose exec`,
+and the api container's cgroup memory peak through `doctor` (`inspect {"usage": "api"}`). PT-12-2: 20 accounts, then 10
+idle minutes: the api container's CPU share (cgroup `cpu.stat`) and every janitor's cycles on its production interval
+(`/metrics`). Both record each metric with its target, failure threshold and verdict in metrics.json `measurements`; the
+bounds count on REF-SRV only, so their cases are NOT-RUN(HW-REF) elsewhere.
+`suites/quota/` (AZ-3772): AT-07a-1 sets alice's limit to 200 GiB with the operator CLI, opens 100 upload sessions of
+50 GiB each, and checks that only as many as the quota allows (or the session cap the api runs with, `inspect
+{"settings": "api"}`) are accepted, the rest refused 507 `quota_exceeded`, the accepted ones reserved and nothing reserved
+after they are aborted. Each accepted session preallocates its blob file, so the case needs about 210 GiB free on the
+blob volume (above the free-space floor `doctor --pre-flight` reports) and is NOT-RUN(C-LARGE) on a smaller one.
+AT-07a-2 uploads 20 photos and two clips through the real worker and decoders and checks that alice's `used` is the sum
+of the originals after the uploads and again after every thumbnail, preview and transcode is made; then e2e-ctl
+`quota-drift` adds 777 bytes to her stored usage and `doctor --json` must report that drift for her account, where it
+reported none before.
 `tests/run.sh rerun <pytest args>` runs the consumer against a kept stack without starting or stopping it; a change in
 `tests/tools/e2e-ctl/` needs a new stack (the ctl process is started once).
 
 ## e2e-ctl
 
 `tests/tools/e2e-ctl/e2e_ctl.py`, Python stdlib only. `POST /v1/actions/<name>` with `Authorization: Bearer <token>` and a
-JSON body of parameters. Implemented (`ctl_actions.py`, with `ctl_worker.py` and `ctl_security.py` mixed in): `internal-http` (one HTTP request to a listener of the api on the
+JSON body of parameters. Implemented (`ctl_actions.py`, with `ctl_worker.py`, `ctl_security.py` and `ctl_operator.py` mixed in): `internal-http` (one HTTP request to a listener of the api on the
 backend network, or to the worker's ops port `:9090` with `service: "worker"`; `lines_with` keeps only the lines of
 the answer holding a text, read whole first, as for a metrics page; `auth: "worker"` adds the worker bearer on
 the api's listeners only, and it never leaves ctl), `db-outage` (`op` `stop` or `start`,
@@ -147,19 +164,28 @@ accepted token in `worker_api_token_next`) or `"drop-old"` (the next or a fresh 
 holding the old one gets 403 until it restarts; the old token is kept in ctl's own `worker_api_token_retired` for the
 secret scan); the secret files are rewritten in place and no token is returned),
 `inspect` (a container's state, start time and restart count, its log tail, a decoder's processes listed by `docker top`,
-the timing settings the api or the worker was started with, the top-level names in a decoder scratch volume, a secret
+the timing and limit settings the api or the worker was started with (`SUNNYCLOUD_MAX_OPEN_SESSIONS`,
+`SUNNYCLOUD_BLOB_PREALLOCATE`; `null` when unset), the top-level names in a decoder scratch volume, a secret
 scan that returns only counts (the given tokens, the master key and the run's worker tokens, retired ones included), a
 database login tried for each role from the worker's network namespace (`db_login`), the api role's DDL rights and
 whether it holds a migrator secret, or a supervisor's `usage`: the peak RSS (`VmHWM`), RSS and CPU seconds of the
-`worker` or `worker-b` process, read on the host's `/proc`), `db-probe` (fixed
+`worker` or `worker-b` process, read on the host's `/proc`; `{"usage": "api"}`: the api container's cgroup v2
+`memory.peak`, `memory.current` and `cpu.stat` `usage_usec`, read on the host under `/sys/fs/cgroup` for the cgroup of
+its first process, so every process of the container counts and a container start begins a new peak), `db-probe` (fixed
 queries, among them the media jobs and derived rows), `db-restore` (the golden snapshot, or a named `pg_dump` and its
 load), `exec-operator` (an operator command in the api container, in a one-off api container while `serve` is down, or
-`migrate ...` in a one-off `migrate` container; optionally sampling the api's listening sockets while it runs), `scratch-fill` (leftover job trees in a decoder scratch volume), and the worker suite's input faults in `ctl_worker.py`: `bit-flip` (one bit of a blob's first chunk), `job-row-edit` (one bit of a queued job's `content_hash`) `worker-variant` (the worker recreated with a file of `tests/h2-variants/`, or as the stack defines it: `photo-limit-1mib`, `small-scratch-general`, `silence-default`) and `cpu-limit` (a decoder's CPU quota, with the one it had in the answer). `inspect` also lists a container's environment names, secrets, mounts, volumes, networks, capabilities, Docker socket and media tools, and filters a log to the lines holding a text (`lines_with`). The audit line names the action and status, never the body.
+`migrate ...` in a one-off `migrate` container; the answer has the exit code, the last 4,096 characters of stdout and
+stderr, `stdout_lines` (counted before that cut) and `elapsed_ms` (timed by ctl around the `docker compose` command);
+optionally sampling the api's listening sockets while it runs), `scratch-fill` (leftover job trees in a decoder scratch volume), and the worker suite's input faults in `ctl_worker.py`: `bit-flip` (one bit of a blob's first chunk), `job-row-edit` (one bit of a queued job's `content_hash`) `worker-variant` (the worker recreated with a file of `tests/h2-variants/`, or as the stack defines it: `photo-limit-1mib`, `small-scratch-general`, `silence-default`) and `cpu-limit` (a decoder's CPU quota, with the one it had in the answer).
+In `ctl_operator.py`: `api-variant` (the api recreated with a file of `tests/api-variants/`, then healthy, or as the
+stack defines it with `default`: `production-intervals` puts the janitor intervals the stack shortens back at their
+product defaults, for PT-12-1 and PT-12-2) and `quota-drift` (one fixed update that adds 777 to an account's stored
+`used_bytes`, the id parsed as a UUID; `edited` 0 when the account has no quota row). `inspect` also lists a container's environment names, secrets, mounts, volumes, networks, capabilities, Docker socket and media tools, and filters a log to the lines holding a text (`lines_with`). The audit line names the action and status, never the body.
 Typed JSON errors `{"error": {"code", "message", "action"}}`: `not_implemented` (501) for every other action in `actions.json`,
 `unauthorized` (401) without or with a wrong token, `unknown_action` / `not_found` (404), `method_not_allowed` (405). The
 audit line is written before the response. A wildcard bind address is refused.
 
-`actions.json` lists the 26 rows of the Fault injectors table in kebab-case. `environment.md` names four of them itself
+`actions.json` lists the 28 rows of the Fault injectors table in kebab-case. `environment.md` names four of them itself
 (`inspect`, `internal-http`, `alternate-key`, `exec-operator`); the other names are derived from the row titles. The real
 names are an open item for E-31. The "account purge" teardown action named in the Isolation section is not a row of that
 table and is not listed.

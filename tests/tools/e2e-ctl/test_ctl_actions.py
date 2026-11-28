@@ -115,13 +115,13 @@ class ActionsTest(unittest.TestCase):
         # Arrange
         self.docker_result = (3, "out\n", "err\n")
         runner = lambda args: (self.docker.calls.append(args) or self.docker_result)
-        actions = ctl_actions.Actions("proj", "/x/compose.yml", self.tmp.name, run=runner)
+        actions = ctl_actions.Actions("proj", "/x/compose.yml", self.tmp.name, run=runner, clock=lambda: 5.0)
 
         # Act
         result = actions.exec_operator({"args": ["admin", "setup-token"]})
 
         # Assert
-        self.assertEqual(result, {"exit_code": 3, "stdout": "out\n", "stderr": "err\n"})
+        self.assertEqual(result, {"exit_code": 3, "stdout": "out\n", "stderr": "err\n", "stdout_lines": 1, "elapsed_ms": 0})
         self.assertEqual(self.docker.calls[0][-5:], ["-T", "api", "sunnycloud", "admin", "setup-token"])
 
     def test_exec_operator_refuses_commands_outside_the_allow_list(self):

@@ -10,13 +10,15 @@ answering `not_implemented` in `e2e_ctl.py`.
                          pause a decoder; restart the api, optionally rotating the worker token
     db-probe             one of a fixed set of read-only count queries on the database (no free-form SQL)
     exec-operator        run `sunnycloud admin ...`, `doctor`, `key-check` or `scrub` inside the api container (or in a one-off
-                         api container while `serve` is down), or `migrate ...` in a one-off `migrate` container;
-                         optionally watching the api's listening sockets
+                         api container while `serve` is down), or `migrate ...` in a one-off `migrate` container, timed
+                         on the ctl side; optionally watching the api's listening sockets
     inspect              a container's state or its recent log, a decoder's processes, a decoder scratch volume, a secret scan (given tokens and the master key in
-                         every SUT log, the audit rows and host `ps`) or the api's database role (DDL, migrator secret)
+                         every SUT log, the audit rows and host `ps`), the api's database role (DDL, migrator secret) or
+                         the api container's cgroup counters (`ctl_operator.py`)
     interrupted-upgrade  revert the latest migrations, or apply the pending ones, with the product's own `migrate`
     scratch-fill         leftover job trees and a stray file in a decoder scratch volume, as a supervisor that died leaves them
     bit-flip, job-row-edit, worker-variant, cpu-limit   the input faults and the decoder CPU quota of the worker suite (`ctl_worker.py`)
+    api-variant, quota-drift   the api recreated with a variant of its settings, a drift in a quota row (`ctl_operator.py`)
 """
 import http.client
 import ipaddress
@@ -27,6 +29,7 @@ import time
 from pathlib import Path
 
 from ctl_errors import ActionError
+from ctl_operator import OperatorSuiteActions
 from ctl_probes import LIST, PROBES
 from ctl_security import SecurityActions
 from ctl_worker import DECODERS, PAIR_OPS, SCRATCH_VOLUMES, TOKEN_STAGES, WORKER_TOKEN_SECRET, WorkerSuiteActions
@@ -116,6 +119,8 @@ def watch_listeners(sampler_args, command_args, run=run_command):
     finally:
         sampler.kill()
         sampler.wait()
+        sampler.stdout.close()
+        sampler.stderr.close()
 
 
 def send_request(address, method, path, headers, body, limit=BODY_LIMIT):
@@ -132,10 +137,11 @@ def send_request(address, method, path, headers, body, limit=BODY_LIMIT):
         connection.close()
 
 
-class Actions(WorkerSuiteActions, SecurityActions):
+class Actions(WorkerSuiteActions, SecurityActions, OperatorSuiteActions):
     def __init__(self, project, compose_files, secrets_dir, reset_script="", run=run_command, request=send_request,
-                 sleep=time.sleep):
-        """`compose_files`: the stack's compose file, or the list of them (a harness profile merges an override)."""
+                 sleep=time.sleep, clock=time.monotonic):
+        """`compose_files`: the stack's compose file, or the list of them (a harness profile merges an override).
+        `clock` times an operator command (`exec-operator` `elapsed_ms`)."""
         self.project = project
         self.compose_files = [str(compose_files)] if isinstance(compose_files, (str, Path)) else [str(f) for f in compose_files]
         self.reset_script = str(reset_script)
@@ -143,6 +149,7 @@ class Actions(WorkerSuiteActions, SecurityActions):
         self._run = run
         self._request = request
         self._sleep = sleep
+        self._clock = clock
         self._serial = 0
 
     def handlers(self):
@@ -160,6 +167,8 @@ class Actions(WorkerSuiteActions, SecurityActions):
             "job-row-edit": self.job_row_edit,
             "worker-variant": self.worker_variant,
             "cpu-limit": self.cpu_limit,
+            "api-variant": self.api_variant,
+            "quota-drift": self.quota_drift,
         }
 
     def _compose(self, *args, extra_files=()):
@@ -293,8 +302,9 @@ class Actions(WorkerSuiteActions, SecurityActions):
         """`{"service"}`: the container's state, start time and restart count (a hostile-class decoder exit shows as a new
         start time). `{"scratch": "interactive"|"general"}`: the top-level names in that decoder scratch volume, listed
         by a throwaway container with the volume read-only (the isolation check of AC-71: nothing left after a job).
-        `{"processes": <decoder>}`: the decoder container's processes; `{"settings": "api"|"worker"}`: its timing settings.
-        `{"usage": "worker"|"worker-b"}`: the supervisor's peak and current RSS and its CPU seconds (`supervisor_usage`).
+        `{"processes": <decoder>}`: the decoder container's processes; `{"settings": "api"|"worker"}`: its timing and
+        limit settings. `{"usage": "worker"|"worker-b"}`: the supervisor's peak and current RSS and its CPU seconds
+        (`supervisor_usage`); `{"usage": "api"}`: the api container's cgroup memory peak, memory and CPU (`api_usage`).
         `{"container": "worker"}`: what the container holds (`container_facts`); `{"db_login": "worker"}`: a database
         login tried from its network position (`db_login`).
         `{"logs", "lines_with"}`: the log tail of the lines holding that text only (the whole log is filtered first)."""
@@ -303,9 +313,9 @@ class Actions(WorkerSuiteActions, SecurityActions):
         if params.get("processes") is not None:
             return self.decoder_processes(params["processes"])
         if params.get("settings") is not None:
-            return self.timing_settings(params["settings"])
+            return self.start_settings(params["settings"])
         if params.get("usage") is not None:
-            return self.supervisor_usage(params["usage"])
+            return self.api_usage() if params["usage"] == "api" else self.supervisor_usage(params["usage"])
         if params.get("container") is not None:
             return self.container_facts(params["container"])
         if params.get("db_login") is not None:
@@ -387,8 +397,11 @@ class Actions(WorkerSuiteActions, SecurityActions):
 
     def exec_operator(self, params):
         """`service` `api` (default): `docker compose exec -T api sunnycloud <args>`, stdin not a TTY and empty. `migrate`:
-        a one-off container of the `migrate` service (the only one holding the migrator secret). With `watch_listeners`
-        (api only) the result adds the api's listening ports before the command and any new one seen while it ran."""
+        a one-off container of the `migrate` service (the only one holding the migrator secret). The result holds the
+        exit code, the last `BODY_LIMIT` characters of stdout and stderr, `stdout_lines` (the newlines of the whole
+        stdout, before that cut) and `elapsed_ms` (the command as the operator runs it, `docker compose` included, timed
+        on the ctl side). With `watch_listeners` (api only) it adds the api's listening ports before the command and any
+        new one seen while it ran."""
         args, service = params.get("args"), params.get("service", "api")
         allowed = {"api": OPERATOR_COMMANDS, "api-oneoff": OPERATOR_COMMANDS, "migrate": MIGRATE_COMMANDS}.get(service)
         if allowed is None or not isinstance(args, list) or not args \
@@ -400,13 +413,17 @@ class Actions(WorkerSuiteActions, SecurityActions):
         else:
             command = self._compose("exec", "-T", "api", "sunnycloud", *args)
         if not params.get("watch_listeners"):
-            code, out, err = self._run(command)
-            return {"exit_code": code, "stdout": out[-BODY_LIMIT:], "stderr": err[-BODY_LIMIT:]}
+            return operator_result(*self._timed_run(command))
         if service != "api":
             raise ActionError(400, "bad_request", "watch_listeners is for service api")
-        (code, out, err), before, during = watch_listeners(self._sampler_args(), command, self._run)
-        return {"exit_code": code, "stdout": out[-BODY_LIMIT:], "stderr": err[-BODY_LIMIT:],
-                "listening_before": sorted(before), "new_listening": sorted(during - before)}
+        timed, before, during = watch_listeners(self._sampler_args(), command, self._timed_run)
+        return {**operator_result(*timed), "listening_before": sorted(before), "new_listening": sorted(during - before)}
+
+    def _timed_run(self, command):
+        """`(exit code, stdout, stderr, elapsed ms)` of one command."""
+        started = self._clock()
+        code, out, err = self._run(command)
+        return code, out, err, round((self._clock() - started) * 1000)
 
     def _sampler_args(self):
         image = self._checked(["docker", "inspect", "-f", "{{.Config.Image}}", self._container("db")]).strip()
@@ -427,6 +444,12 @@ class Actions(WorkerSuiteActions, SecurityActions):
             raise ActionError(400, "bad_request", "op is `revert` or `apply`")
         output = self._checked(self._compose("run", "--rm", "--no-deps", "-T", "migrate", *command))
         return {"op": op, "output": output[-BODY_LIMIT:]}
+
+
+def operator_result(code, out, err, elapsed_ms):
+    """The answer of `exec-operator`: the line count is taken before stdout is cut to its tail."""
+    return {"exit_code": code, "stdout": out[-BODY_LIMIT:], "stderr": err[-BODY_LIMIT:], "stdout_lines": out.count("\n"),
+            "elapsed_ms": elapsed_ms}
 
 
 def parse_body(raw):

@@ -224,6 +224,7 @@ Harness `H2` (Compose `core` stack, test image): services `db`, `migrate`, `api`
 
 **Resource limits**:
 - Database connections used by the scheduler: at most 2.
+- This is an idle limit (no traffic, nothing due), counted as API-role sessions active or in a transaction in `pg_stat_activity`. It is met by spreading the janitors' start times, not by a cap on cycles: each loop runs on a fixed grid shifted by `position × shortest interval / janitors`, so janitors sharing an interval never fall due together (decision D3, AZ-3815). Under load each running janitor may hold its own connection.
 
 ## Security Tests
 
