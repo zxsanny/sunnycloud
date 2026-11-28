@@ -14,6 +14,7 @@ use crate::exec::{Exec, ExecutorConfig, Work, internal};
 use crate::failure::Failure;
 use crate::image;
 use crate::job::{Job, JobContext, JobHandler, JobSpec};
+use crate::nvenc::NvencStatus;
 use crate::params;
 use crate::tools::Tools;
 use crate::video;
@@ -22,17 +23,22 @@ pub struct MediaHandler {
     tools: Tools,
     config: ExecutorConfig,
     facts: BuildFacts,
+    nvenc: NvencStatus,
 }
 
 impl MediaHandler {
-    pub fn new(tools: Tools, config: &RunnerConfig) -> Self {
+    /// `nvenc` is the result of the start-up probe ([`crate::nvenc::probe`]), cached for the
+    /// life of the runner.
+    pub fn new(tools: Tools, config: &RunnerConfig, nvenc: NvencStatus) -> Self {
         Self {
             tools,
             config: ExecutorConfig {
                 photo_max_pixels: config.photo_max_pixels,
                 memory_poll: config.memory_poll_interval,
+                nvenc_ready: nvenc.probe_ok,
             },
             facts: BuildFacts::load(Path::new(BUILD_FACTS_PATH)),
+            nvenc,
         }
     }
 
@@ -69,7 +75,7 @@ impl MediaHandler {
 
 impl JobHandler for MediaHandler {
     fn capabilities(&self) -> Capabilities {
-        self.facts.capabilities(crate::PROTOCOL_VERSION)
+        self.facts.capabilities(crate::PROTOCOL_VERSION, self.nvenc)
     }
 
     fn self_check(&self, forbidden_targets: &[String]) -> SelfCheckReport {

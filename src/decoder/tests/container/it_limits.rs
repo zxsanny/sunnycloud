@@ -9,7 +9,7 @@ use crate::common::media::Media;
 use crate::decoder::{Decoder, Flavor, stub_image};
 use crate::marker::Behaviour;
 use crate::peer::{greedy_limits, render, render_at};
-use crate::refs::{pattern_jpeg, workdir};
+use crate::refs::{pattern_heic, pattern_jpeg, pattern_png, workdir};
 
 const CEILINGS: [(&str, &str); 2] = [
     ("SUNNYCLOUD_PHOTO_JOB_TIMEOUT", "3s"),
@@ -239,5 +239,73 @@ fn st_10_4_one_mib_of_stderr_leaves_a_short_sanitised_tail_in_the_log() {
         "the job directory is in the log"
     );
     decoder.wait_restarted(&before, WAIT).hello();
+    decoder.finish();
+}
+
+/// The whole environment of one logged tool call, sorted.
+fn env_of(line: &serde_json::Value) -> Vec<(String, String)> {
+    let mut pairs: Vec<(String, String)> = line["env"]
+        .as_array()
+        .expect("env")
+        .iter()
+        .map(|pair| {
+            (
+                pair[0].as_str().unwrap_or_default().to_owned(),
+                pair[1].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect();
+    pairs.sort();
+    pairs
+}
+
+/// ST-10-2's environment rule on the real image (one profile, operator decision 2026-11-28):
+/// every vips child of a JPEG, a PNG and a HEIC job runs with exactly the thread cap and the
+/// untrusted-loader block, and the HEIC still renders under that block.
+#[test]
+#[ignore = "needs DECODER_TEST_IMAGE and docker"]
+fn st_10_2_every_still_format_runs_vips_with_the_same_two_variables_and_heic_renders() {
+    // Arrange
+    let work = workdir();
+    let mut decoder = Decoder::start(&stub_image(), Flavor::Interactive, &[]);
+    let jobs = [
+        (
+            "jpeg",
+            decoder.job(&pattern_jpeg(work.path(), "p.jpg", 800, 600)),
+        ),
+        (
+            "png",
+            decoder.job(&std::fs::read(pattern_png(work.path(), "p.png", 800, 600)).expect("png")),
+        ),
+        (
+            "heic",
+            decoder.job(&pattern_heic(work.path(), "p.heic", 800, 600)),
+        ),
+    ];
+    let mut peer = decoder.connect();
+    let expected = vec![
+        ("VIPS_BLOCK_UNTRUSTED".to_owned(), "1".to_owned()),
+        ("VIPS_CONCURRENCY".to_owned(), "2".to_owned()),
+    ];
+
+    for (format, job) in &jobs {
+        // Act
+        let answer = peer.call(render(job, 320, greedy_limits()), WAIT);
+
+        // Assert
+        assert!(
+            matches!(answer, Response::ImageResult(_)),
+            "{format}: {answer:?}"
+        );
+        let calls: Vec<serde_json::Value> = decoder
+            .stub_log(job)
+            .into_iter()
+            .filter(|line| line["tool"] == "vips" || line["tool"] == "vipsheader")
+            .collect();
+        assert!(!calls.is_empty(), "{format}: no vips call logged");
+        for call in &calls {
+            assert_eq!(env_of(call), expected, "{format}: {}", call["tool"]);
+        }
+    }
     decoder.finish();
 }

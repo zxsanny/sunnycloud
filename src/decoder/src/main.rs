@@ -4,7 +4,7 @@ use std::sync::atomic::AtomicBool;
 
 use decoder_runner::{
     Exit, Heartbeat, MediaHandler, RunnerConfig, RunnerError, Tools, Watchdog, become_subreaper,
-    disable_dumps, health, serve, socket,
+    disable_dumps, health, nvenc, serve, socket,
 };
 use sc_config::ConfigSources;
 use sc_observability::logging::Level;
@@ -15,6 +15,7 @@ const EXIT_FAILURE: u8 = 1;
 const EXIT_VIOLATION: u8 = 2;
 /// A hostile-class job outcome: the typed reply is sent and the process ends, same reason.
 const EXIT_HOSTILE: u8 = 3;
+// 4 is `nvenc::EXIT_PROBE_HUNG`: the start-up NVENC probe did not end within its deadline.
 
 fn main() -> ExitCode {
     let sources = ConfigSources {
@@ -74,7 +75,8 @@ fn serve_process(sources: &ConfigSources) -> Result<Exit, RunnerError> {
     #[cfg(feature = "test-freeze")]
     decoder_runner::test_freeze::install()?;
     let tools = Tools::locate(&std::env::var("PATH").unwrap_or_default())?;
-    let handler = Arc::new(MediaHandler::new(tools, &config));
+    let nvenc = nvenc::probe(&tools.ffmpeg, &config);
+    let handler = Arc::new(MediaHandler::new(tools, &config, nvenc));
     let listener = socket::bind(&config.socket_path, config.socket_gid)?;
     log_info!("decoder runner listening");
     let heartbeat = Arc::new(Heartbeat::new());

@@ -26,7 +26,11 @@ pub(crate) struct Work {
 
 impl Work {
     pub(crate) fn create(job_dir: &Path) -> io::Result<Self> {
-        let path = job_dir.join(WORK);
+        Self::create_at(job_dir.join(WORK))
+    }
+
+    /// An empty directory at `path`, removed on drop (the start-up test encode uses one too).
+    pub(crate) fn create_at(path: PathBuf) -> io::Result<Self> {
         // Left behind by an earlier job that the runner did not outlive; `remove_dir_all` does
         // not follow a symlink, it removes the link.
         match fs::symlink_metadata(&path) {
@@ -57,6 +61,8 @@ impl Drop for Work {
 pub struct ExecutorConfig {
     pub photo_max_pixels: u64,
     pub memory_poll: Duration,
+    /// The start-up test encode of the GPU encoder passed: a `Plan` for `Nvenc` may run.
+    pub nvenc_ready: bool,
 }
 
 pub(crate) struct Exec<'a> {

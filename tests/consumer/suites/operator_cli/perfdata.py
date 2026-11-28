@@ -14,6 +14,7 @@ blob, and no head a sniffer would type as media."""
 import os
 import platform
 import random
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -23,6 +24,8 @@ from blake3 import blake3
 from stackkit import Browser, Drive, operator_token
 
 INVITES = "/api/v1/admin/invites"
+# The web client's renewal: the refresh cookie (path-scoped to this route) buys a new session cookie (204).
+RENEWAL = "/api/v1/auth/session-renewals"
 SIGN_IN_WORKERS = 8
 TREE_SEED = "ds-11 tree-100k v1"
 TREE_FANOUT = 4
@@ -51,13 +54,31 @@ def accounts(ctl, total):
     return alice
 
 
+_renewal = threading.Lock()
+
+
+def _ok(drive, expected, path, method="GET", body=None, headers=None):
+    """`drive.ok`, but a 401 renews the browser session once and repeats the call, as the web client does: DS-11 can
+    take longer than the 15 min access token on a loaded host. Renewals are taken one at a time, so parallel workers
+    never send a refresh cookie another one has already rotated."""
+    status, answer = drive.call(path, method, body, headers)
+    if status == 401:
+        with _renewal:
+            renewed, detail = drive.call(RENEWAL, "POST")
+        assert renewed == 204, f"POST {RENEWAL}: {renewed} {detail}"
+        status, answer = drive.call(path, method, body, headers)
+    assert status == expected, f"{method} {path}: {status} {answer}"
+    return answer
+
+
 def _folders(drive):
     """The tree's folders, level by level; returns the ids of the deepest level."""
     level = [drive.root()]
     with ThreadPoolExecutor(UPLOAD_WORKERS) as pool:
         for depth in range(1, TREE_FOLDER_LEVELS + 1):
             jobs = [(parent, f"d{depth}-{branch}") for parent in level for branch in range(TREE_FANOUT)]
-            level = list(pool.map(lambda job: drive.folder(*job), jobs))
+            level = list(pool.map(lambda job: _ok(drive, 201, "/api/v1/nodes", "POST",
+                                                  {"parent_id": job[0], "name": job[1]})["node_id"], jobs))
     return level
 
 
@@ -65,7 +86,7 @@ def _stage(drive, item):
     """One file staged under a key of its own; its commit entry."""
     parent, name, data = item
     key = str(uuid.uuid4())
-    drive.ok(200, f"/api/v1/staged-uploads/{key}", "PUT", data, {"X-Blake3": blake3(data).hexdigest()})
+    _ok(drive, 200, f"/api/v1/staged-uploads/{key}", "PUT", data, {"X-Blake3": blake3(data).hexdigest()})
     return {"staged_key": key, "parent_id": parent, "name": name}
 
 
@@ -87,7 +108,7 @@ def tree(drive, files):
                 items.append((leaves[index % len(leaves)], name, data))
                 total_bytes += len(data)
             entries = list(pool.map(lambda item: _stage(drive, item), items))
-            answer = drive.ok(200, "/api/v1/commits:batch", "POST", {"commit_id": str(uuid.uuid4()), "entries": entries})
+            answer = _ok(drive, 200, "/api/v1/commits:batch", "POST", {"commit_id": str(uuid.uuid4()), "entries": entries})
             refused = [entry for entry in answer["entries"] if entry["status"] != "committed"]
             assert not refused, f"batch at file {first}: {refused[:3]}"
     folders = sum(TREE_FANOUT ** depth for depth in range(1, TREE_FOLDER_LEVELS + 1))

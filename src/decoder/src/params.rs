@@ -8,11 +8,28 @@
 //!
 //! Changing any value needs a new version. The CRF and preset of version 1 are the numbers of
 //! the AZ-3860 spec, not tuned: tuning them so that derived storage stays within 20 % of the
-//! originals (AC-44, NFT-PERF-20) is open point 4 of `worker_job_protocol.md`.
+//! originals (AC-44, NFT-PERF-20) is open point 4 of `worker_job_protocol.md`. The NVENC values
+//! of version 1 (v1.1, AZ-3862) are the flags of 10 section 4 plus a rate cap of its own: the bare
+//! flags let a 19 Mbit/s phone clip come out at 15.9 Mbit/s, above the compliance bound, and the
+//! CPU path's 8M cap left the worst 1 s window of a 4 s clip at 10.02 Mbit; 7M keeps the average
+//! and the worst window under 10 (spike record AZ-3862, decision D3, owner to confirm).
 
 use media_shared::decoder_protocol::DecodeError;
 
-/// The x264 and AAC settings of a CPU transcode.
+/// The `h264_nvenc` settings of a GPU transcode (system-memory frames, no CUDA filter).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct NvencParams {
+    pub preset: &'static str,
+    pub tune: &'static str,
+    pub rate_control: &'static str,
+    pub cq: u32,
+    pub profile: &'static str,
+    /// The VBV cap of the GPU encode; NVENC overshoots its `maxrate` more than x264 does.
+    pub maxrate: &'static str,
+    pub bufsize: &'static str,
+}
+
+/// The x264, NVENC and AAC settings of a transcode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct VideoParams {
     pub preset: &'static str,
@@ -25,6 +42,7 @@ pub(crate) struct VideoParams {
     pub audio_channels: u32,
     /// The long edge of the output never exceeds this, whatever the plan's short edge says.
     pub max_long_edge: u32,
+    pub nvenc: NvencParams,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,7 +65,18 @@ static VERSION_1: Params = Params {
         audio_bitrate: "128k",
         audio_channels: 2,
         max_long_edge: 1920,
+        nvenc: NVENC_1,
     },
+};
+
+const NVENC_1: NvencParams = NvencParams {
+    preset: "p5",
+    tune: "hq",
+    rate_control: "vbr",
+    cq: 23,
+    profile: "high",
+    maxrate: "7M",
+    bufsize: "2M",
 };
 
 pub(crate) fn for_version(params_version: u32) -> Result<&'static Params, DecodeError> {
@@ -80,6 +109,15 @@ mod tests {
                 audio_bitrate: "128k",
                 audio_channels: 2,
                 max_long_edge: 1920,
+                nvenc: NvencParams {
+                    preset: "p5",
+                    tune: "hq",
+                    rate_control: "vbr",
+                    cq: 23,
+                    profile: "high",
+                    maxrate: "7M",
+                    bufsize: "2M",
+                },
             }
         );
     }

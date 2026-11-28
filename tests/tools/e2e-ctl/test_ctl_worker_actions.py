@@ -459,6 +459,17 @@ class WorkerActionsTest(unittest.TestCase):
         # Assert
         self.assertEqual(lanes, {"values": ["j1:image", "j2:video"]})
 
+    def test_db_probe_job_queue_rows_lists_each_jobs_hash_priority_and_status(self):
+        # Arrange
+        actions = ctl_actions.Actions("proj", "/x/compose.yml", self.tmp.name,
+                                      run=lambda args: (0, "ab12:1:queued,cd34:0:running\n", ""))
+
+        # Act
+        rows = actions.db_probe({"query": "job_queue_rows"})
+
+        # Assert
+        self.assertEqual(rows, {"values": ["ab12:1:queued", "cd34:0:running"]})
+
 
 if __name__ == "__main__":
     unittest.main()

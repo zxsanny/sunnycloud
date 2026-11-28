@@ -3,16 +3,18 @@
 //! probe of the input, never from request text. The input is always `/proc/self/fd/9` and the
 //! output name is relative to the child's working directory `out/`.
 
-use media_shared::policy::AudioPlan;
+use media_shared::policy::{AudioPlan, Encoder};
 
 use crate::ffprobe::input_options;
 use crate::params::VideoParams;
 use crate::process::input_path;
 
 mod colour;
+mod encoder;
 mod size;
 
 pub(crate) use colour::sdr_conversion;
+pub(crate) use encoder::nvenc_probe_args;
 pub(crate) use size::target_size;
 
 pub(crate) const RESULT: &str = "result.mp4";
@@ -20,9 +22,11 @@ pub(crate) const RESULT: &str = "result.mp4";
 /// The tone-mapping chain fixed by gate S5 (10 section 13.2). The downscale must come before it.
 pub(crate) const HDR_TO_SDR: &str = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
 
-/// What a CPU transcode does beyond the `Params` table.
+/// What a transcode does beyond the `Params` table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Encode {
+    /// The plan's encoder; `Nvenc` only after a passed start-up test encode.
+    pub encoder: Encoder,
     /// The output width and height, as [`target_size`] returns them.
     pub size: (u32, u32),
     pub tone_map: bool,
@@ -82,28 +86,12 @@ pub(crate) fn remux_args(cpu: u32) -> Vec<String> {
 }
 
 pub(crate) fn encode_args(cpu: u32, video: &VideoParams, encode: &Encode) -> Vec<String> {
-    let cpu_text = cpu.to_string();
     let mut args = head(cpu, encode.audio);
     args.extend(owned(["-fps_mode", "vfr", "-vf"]));
     args.push(filter(encode));
-    // `-threads` before `-i` caps the decoder; here it caps the encoder.
+    // `-threads` before `-i` caps the decoder; the encoder options cap the CPU encoder.
+    args.extend(encoder::video_encoder_args(encode.encoder, cpu, video));
     args.extend(owned([
-        "-c:v",
-        "libx264",
-        "-preset",
-        video.preset,
-        "-crf",
-        &video.crf.to_string(),
-        "-profile:v",
-        video.profile,
-        "-pix_fmt",
-        video.pix_fmt,
-        "-maxrate",
-        video.maxrate,
-        "-bufsize",
-        video.bufsize,
-        "-threads",
-        &cpu_text,
         "-colorspace",
         "bt709",
         "-color_primaries",
@@ -162,10 +150,20 @@ mod tests {
         audio_bitrate: "128k",
         audio_channels: 2,
         max_long_edge: 1920,
+        nvenc: crate::params::NvencParams {
+            preset: "p5",
+            tune: "hq",
+            rate_control: "vbr",
+            cq: 23,
+            profile: "high",
+            maxrate: "7M",
+            bufsize: "2M",
+        },
     };
 
     fn encode(tone_map: bool, audio: AudioPlan, faststart: bool) -> Encode {
         Encode {
+            encoder: Encoder::Cpu,
             size: (1920, 1080),
             tone_map,
             audio,
@@ -295,6 +293,34 @@ mod tests {
             "result.mp4",
         ]));
         assert_eq!(args, expected);
+    }
+
+    #[test]
+    fn the_nvenc_encode_argv_keeps_the_cpu_filter_chain_and_swaps_only_the_encoder_options() {
+        // Arrange
+        let cpu = encode(true, AudioPlan::Aac, true);
+        let gpu = Encode {
+            encoder: Encoder::Nvenc,
+            ..cpu.clone()
+        };
+
+        // Act
+        let cpu_args = encode_args(4, &VIDEO, &cpu);
+        let gpu_args = encode_args(4, &VIDEO, &gpu);
+
+        // Assert
+        let at = |args: &[String], flag: &str| args.iter().position(|arg| arg == flag).expect(flag);
+        let (cpu_codec, gpu_codec) = (at(&cpu_args, "-c:v"), at(&gpu_args, "-c:v"));
+        assert_eq!(cpu_args[..cpu_codec], gpu_args[..gpu_codec]);
+        let (cpu_tags, gpu_tags) = (at(&cpu_args, "-colorspace"), at(&gpu_args, "-colorspace"));
+        assert_eq!(cpu_args[cpu_tags..], gpu_args[gpu_tags..]);
+        assert_eq!(
+            gpu_args[gpu_codec..gpu_tags],
+            encoder::video_encoder_args(Encoder::Nvenc, 4, &VIDEO)
+        );
+        assert!(
+            gpu_args[at(&gpu_args, "-vf") + 1].starts_with("scale=1920:1080:flags=bicubic,zscale")
+        );
     }
 
     #[test]

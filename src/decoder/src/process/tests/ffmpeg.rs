@@ -15,7 +15,7 @@ const WHITELISTS: [&str; 6] = [
     "-format_whitelist",
     "mov,matroska,avi,mpegts",
     "-codec_whitelist",
-    "h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt",
+    "h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt,srt,subrip,ssa,ass,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be",
 ];
 
 /// A `seconds` long H.264 clip made by the host's ffmpeg.

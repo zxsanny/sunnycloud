@@ -291,7 +291,7 @@ fn playlists_and_concat_files_naming_etc_passwd_are_typed_failures_probed_under_
                 "-format_whitelist",
                 "mov,matroska,avi,mpegts",
                 "-codec_whitelist",
-                "h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt",
+                "h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt,srt,subrip,ssa,ass,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be",
                 "-i",
                 "/proc/self/fd/9",
             ]

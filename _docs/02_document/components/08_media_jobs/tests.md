@@ -269,7 +269,7 @@ Harness `H1`: Rust integration binary with real PostgreSQL 18 (roles `sunnycloud
 **Traces to**: AC-25
 **Attack vector**: polyglot files, HTML/SVG labelled as WebP, oversized streams, decompression-style padding, chunked body with no length.
 **Test procedure**: post to `thumb`: an SVG with script, an HTML page prefixed with `RIFF`-like bytes (valid first 12 bytes only), a 10 MiB zero stream via chunked encoding, a WebP followed by 1 MiB of trailing data; `Content-Type` always `image/webp`.
-**Expected behavior**: 422 or 413 as applicable; the trailing-data WebP is rejected or accepted only if the cap and the dimension bound hold (recorded); nothing stored on rejection.
+**Expected behavior**: 422 or 413 as applicable, and 411 `length_required` for the chunked stream (the output route requires a declared length, so it is refused from its head with no body byte read); the trailing-data WebP is rejected or accepted only if the cap and the dimension bound hold (recorded); nothing stored on rejection.
 **Pass criteria**: 0 stored files for rejected posts; stream stopped at the cap (bytes read by the server <= cap + 1 buffer).
 **Fail criteria**: SVG/HTML stored, or the full oversized stream consumed.
 

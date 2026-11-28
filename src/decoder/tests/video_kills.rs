@@ -397,8 +397,12 @@ fn an_unknown_params_version_is_a_protocol_mismatch_for_a_still_and_a_plan_and_t
     );
 }
 
+/// A runner with `nvenc` off (the default) has no proven GPU encoder: a GPU plan answers
+/// `EncoderFailed` so the supervisor reruns it on the CPU (AC-28, AZ-3862 decision D2); a still
+/// is not a video for either plan.
 #[test]
-fn the_gpu_plan_and_a_non_video_input_are_unsupported_until_the_nvenc_task_exists() {
+fn the_gpu_plan_without_a_probe_is_an_encoder_failure_and_a_non_video_input_is_unsupported() {
+    // Arrange
     let clips = Clips::new();
     let mut runner = MediaRunner::start();
     let mut client = runner.connect();
@@ -413,6 +417,7 @@ fn the_gpu_plan_and_a_non_video_input_are_unsupported_until_the_nvenc_task_exist
         faststart: true,
     };
 
+    // Act
     let (gpu, _) = transcode(&mut client, &video, nvenc, video_limits());
     let (png, _) = transcode(
         &mut client,
@@ -422,7 +427,12 @@ fn the_gpu_plan_and_a_non_video_input_are_unsupported_until_the_nvenc_task_exist
     );
     let (png_remux, _) = transcode(&mut client, &still, Plan::Remux, video_limits());
 
-    for response in [gpu, png, png_remux] {
+    // Assert
+    assert_eq!(
+        gpu,
+        Response::Error(DecodeError::EncoderFailed { exit_code: 1 })
+    );
+    for response in [png, png_remux] {
         assert_eq!(response, Response::Error(DecodeError::Unsupported));
     }
     assert_eq!(

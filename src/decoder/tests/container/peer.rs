@@ -61,6 +61,11 @@ impl Peer {
         }
     }
 
+    /// The next frame as it arrives, events included and not counted.
+    pub fn next_reply(&mut self, within: Duration) -> Received {
+        self.client.recv(within)
+    }
+
     /// Waits for a `Progress` event of the running job, so that the job is known to be mid-run.
     pub fn wait_for_progress(&mut self, within: Duration) {
         let deadline = Instant::now() + within;

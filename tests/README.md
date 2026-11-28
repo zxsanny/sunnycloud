@@ -122,6 +122,11 @@ in a decoder, starts it again, moves the test clock past the 10 s lease and coun
 no unreferenced blob after the derived janitor, empty scratch volumes. NOT-RUN: a hostile-class decoder exit (needs the
 decoder test image), and the supervisor kill during the input fetch and during the output post (no hold on those phases).
 The files come from `tests/tools/gen_media.py`, which `run.sh` runs with the host's `ffmpeg` into `e2e-results/media`.
+`test_at_08_1_bulk_priority.py` (AZ-3848, AT-08-1): a 500-photo bulk import by alice, then interactive photos by bob
+(an account past 200 queued jobs gets bulk priority for every new job, IT-08-3); each of bob's photos is ready before
+any bulk job created before it is claimed, judged from repeated `db-probe job_queue_rows` reads
+(`<content hash>:<priority>:<status>` per job), and each small thumbnail is a 320 px WebP with its sides swapped for
+orientations 6 and 8.
 `suites/operator_cli/` (AZ-3815): AT-12-1 (`doctor --pre-flight` prints the provider's redirect URI, the first admin,
 `doctor` exit 0), ST-12-1 (each one-time token once on its creating stdout, never in a stderr, a SUT log, an audit row or
 host `ps`; the master key nowhere), ST-12-2 (`admin user delete`, `rewrap`, `epoch-bump`, `migrate revert` without `--yes`

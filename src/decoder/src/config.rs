@@ -1,6 +1,6 @@
 //! The runner's view of the `decoder-runner` config section: what the socket loop, the safe
-//! open and the watchdog read. The remaining keys (memory poll, pixel and codec limits) belong
-//! to the executors.
+//! open and the watchdog read. The remaining keys (memory poll, pixel and codec limits, `nvenc`)
+//! belong to the executors.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -11,6 +11,9 @@ use crate::limits::{Ceilings, JobLimits};
 
 /// How long a stopping job may take to return after its cancel flag is set.
 const CANCEL_WAIT: Duration = Duration::from_secs(4);
+/// The only values of `nvenc` (10 section 6, the same two the supervisor accepts).
+const NVENC_ON: &str = "on";
+const NVENC_OFF: &str = "off";
 
 #[derive(Debug, Clone)]
 pub struct RunnerConfig {
@@ -29,6 +32,8 @@ pub struct RunnerConfig {
     pub memory_poll_interval: Duration,
     /// An image above this many pixels is refused from its header, before any decode.
     pub photo_max_pixels: u64,
+    /// `nvenc = on`: the start-up test encode of the GPU encoder runs (AC-28, v1.1).
+    pub nvenc: bool,
 }
 
 impl RunnerConfig {
@@ -107,6 +112,10 @@ impl RunnerConfig {
             photo.stall_timeout.is_zero(),
             &mut problems,
         );
+        let nvenc = settings.nvenc == NVENC_ON;
+        if !nvenc && settings.nvenc != NVENC_OFF {
+            problems.push(KeyProblem::new("nvenc", Reason::WrongType));
+        }
         if !problems.is_empty() {
             return Err(ConfigError::Invalid(problems));
         }
@@ -123,6 +132,7 @@ impl RunnerConfig {
             ceilings: Ceilings { photo, video },
             memory_poll_interval,
             photo_max_pixels: settings.photo_max_pixels,
+            nvenc,
         })
     }
 }
@@ -265,6 +275,29 @@ mod tests {
         assert_eq!(config.scratch_root, PathBuf::from("/scratch"));
         assert_eq!(config.watchdog, Duration::from_secs(20));
         assert_eq!(config.write_timeout, Duration::from_secs(10));
+    }
+
+    #[test]
+    fn nvenc_is_off_by_default_on_only_for_the_value_on_and_anything_else_is_refused() {
+        // Arrange
+        let other_value = [
+            ("SUNNYCLOUD_ENVIRONMENT", "development"),
+            ("SUNNYCLOUD_NVENC", "yes"),
+        ];
+
+        // Act
+        let default = RunnerConfig::load(&sources(&[])).expect("defaults are valid");
+        let on = RunnerConfig::load(&sources(&[("SUNNYCLOUD_NVENC", "on")])).expect("on is valid");
+        let other = RunnerConfig::load(&sources(&other_value));
+
+        // Assert
+        assert!(!default.nvenc);
+        assert!(on.nvenc);
+        let Err(ConfigError::Invalid(problems)) = other else {
+            panic!("expected a refusal, got {other:?}");
+        };
+        let keys: Vec<&str> = problems.iter().map(|p| p.key.as_str()).collect();
+        assert_eq!(keys, ["nvenc"]);
     }
 
     #[test]

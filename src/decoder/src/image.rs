@@ -19,7 +19,7 @@ use crate::ffprobe;
 use crate::params::Params;
 use crate::poster;
 use crate::process::input_path;
-use crate::sniff::{Profile, Sniffed, read_head, sniff};
+use crate::sniff::{Sniffed, read_head, sniff};
 use crate::sys::{O_NOFOLLOW, O_NONBLOCK};
 
 const RESULT: &str = "result.webp";
@@ -33,7 +33,7 @@ pub(crate) fn render_still(
 ) -> Result<Response, Failure> {
     let input = exec.context.input();
     match sniffed(input)? {
-        Sniffed::Still { profile, .. } => render_from(exec, params, input, profile, max_edge),
+        Sniffed::Still { .. } => render_from(exec, params, input, max_edge),
         Sniffed::Video => poster::render(exec, params, max_edge, poster_at_ms),
         Sniffed::Unknown => Err(DecodeError::Unsupported.into()),
     }
@@ -45,25 +45,24 @@ pub(crate) fn render_from(
     exec: &Exec<'_>,
     params: &Params,
     input: &File,
-    profile: Profile,
     max_edge: u32,
 ) -> Result<Response, Failure> {
-    let (width, height) = dimensions(exec, profile, input)?;
+    let (width, height) = dimensions(exec, input)?;
     if width.saturating_mul(height) > exec.config.photo_max_pixels {
         return Err(Failure::limit(LimitKind::Pixels));
     }
-    thumbnail(exec, params, profile, input, max_edge)?;
+    thumbnail(exec, params, input, max_edge)?;
     read_back(exec).map(Response::ImageResult)
 }
 
 pub(crate) fn probe(exec: &Exec<'_>) -> Result<Response, Failure> {
     let input = exec.context.input();
-    let (profile, format) = match sniffed(input)? {
-        Sniffed::Still { profile, format } => (profile, format),
+    let format = match sniffed(input)? {
+        Sniffed::Still { format } => format,
         Sniffed::Video => return ffprobe::probe(exec).map(Response::Probe),
         Sniffed::Unknown => return Err(DecodeError::Unsupported.into()),
     };
-    let (width, height) = dimensions(exec, profile, input)?;
+    let (width, height) = dimensions(exec, input)?;
     let (Ok(width), Ok(height)) = (u32::try_from(width), u32::try_from(height)) else {
         return Err(Failure::limit(LimitKind::Pixels));
     };
@@ -93,13 +92,16 @@ pub(crate) fn sniffed(input: &File) -> Result<Sniffed, Failure> {
     Ok(sniff(&head))
 }
 
-/// The environment of a vips child: exactly the profile's allowlist.
-fn vips_env(cpu: u32, profile: Profile) -> Vec<(&'static str, String)> {
-    let mut env = vec![("VIPS_CONCURRENCY", cpu.to_string())];
-    if profile == Profile::A {
-        env.push(("VIPS_BLOCK_UNTRUSTED", "1".to_owned()));
-    }
-    env
+/// The environment of every vips child, whatever the image format: the thread cap and the block
+/// on every loader libvips flags untrusted. One profile for all stills, HEIF included (operator
+/// decision 2026-11-28): libvips flags `heifload` untrusted only when it is built against a
+/// libheif it knows to be vulnerable (before 1.23.2), so with the shipped libheif the HEIC loads
+/// and with an older one it is refused rather than decoded.
+fn vips_env(cpu: u32) -> Vec<(&'static str, String)> {
+    vec![
+        ("VIPS_CONCURRENCY", cpu.to_string()),
+        ("VIPS_BLOCK_UNTRUSTED", "1".to_owned()),
+    ]
 }
 
 /// One field per call: libvips 8.15 prints only the last of several `-f` options, 8.18 prints all.
@@ -136,25 +138,20 @@ fn thumbnail_args(max_edge: u32, webp_quality: u32) -> Vec<String> {
 }
 
 /// Width and height of the stored image, from the header alone.
-fn dimensions(exec: &Exec<'_>, profile: Profile, file: &File) -> Result<(u64, u64), Failure> {
+fn dimensions(exec: &Exec<'_>, file: &File) -> Result<(u64, u64), Failure> {
     Ok((
-        header_field(exec, profile, file, "width")?,
-        header_field(exec, profile, file, "height")?,
+        header_field(exec, file, "width")?,
+        header_field(exec, file, "height")?,
     ))
 }
 
-fn header_field(
-    exec: &Exec<'_>,
-    profile: Profile,
-    file: &File,
-    field: &str,
-) -> Result<u64, Failure> {
+fn header_field(exec: &Exec<'_>, file: &File, field: &str) -> Result<u64, Failure> {
     let out = exec.checked_out_dir()?;
     let finished = exec.run(
         "vipsheader",
         &exec.tools.vipsheader,
         header_args(field),
-        vips_env(exec.limits.cpu, profile),
+        vips_env(exec.limits.cpu),
         &out,
         file,
     )?;
@@ -166,13 +163,7 @@ fn parse_dimension(stdout: &[u8]) -> Option<u64> {
     (value > 0).then_some(value)
 }
 
-fn thumbnail(
-    exec: &Exec<'_>,
-    params: &Params,
-    profile: Profile,
-    input: &File,
-    max_edge: u32,
-) -> Result<(), Failure> {
+fn thumbnail(exec: &Exec<'_>, params: &Params, input: &File, max_edge: u32) -> Result<(), Failure> {
     let out = exec.checked_out_dir()?;
     // A leftover name could be a symlink that vips would write through; removing it removes the link.
     match std::fs::remove_file(out.join(RESULT)) {
@@ -185,7 +176,7 @@ fn thumbnail(
         "vips",
         &exec.tools.vips,
         thumbnail_args(max_edge, params.webp_quality),
-        vips_env(exec.limits.cpu, profile),
+        vips_env(exec.limits.cpu),
         &out,
         input,
     )?;
@@ -210,7 +201,7 @@ fn read_back(exec: &Exec<'_>) -> Result<ImageResult, Failure> {
     if !matches!(sniff(&head), Sniffed::Still { format: "webp", .. }) {
         return Err(DecodeError::OutputInvalid.into());
     }
-    let (width, height) = dimensions(exec, Profile::A, &file)?;
+    let (width, height) = dimensions(exec, &file)?;
     match (u32::try_from(width), u32::try_from(height)) {
         (Ok(w), Ok(h)) if width <= MAX_WEBP_EDGE && height <= MAX_WEBP_EDGE => Ok(ImageResult {
             width: w,
@@ -285,19 +276,44 @@ mod tests {
         assert_eq!(other[2], "result.webp[Q=55,keep=none]");
     }
 
+    /// ST-10-2's environment rule: every still format, HEIF and AVIF included, reaches vips with
+    /// exactly the thread cap and the untrusted-loader block (one profile, 2026-11-28).
     #[test]
-    fn profile_a_blocks_untrusted_loaders_and_profile_b_does_not() {
-        let a = vips_env(2, Profile::A);
-        let b = vips_env(2, Profile::B);
+    fn every_still_format_runs_vips_with_the_thread_cap_and_the_untrusted_block_only() {
+        // Arrange
+        let ftyp = |brand: &[u8; 4]| {
+            let mut head = b"\0\0\0\x18ftyp".to_vec();
+            head.extend_from_slice(brand);
+            head
+        };
+        let heads: [(&str, Vec<u8>); 6] = [
+            ("jpeg", vec![0xFF, 0xD8, 0xFF, 0xE0]),
+            ("png", b"\x89PNG\r\n\x1a\n".to_vec()),
+            ("webp", b"RIFF\x10\0\0\0WEBP".to_vec()),
+            ("gif", b"GIF89a".to_vec()),
+            ("heic", ftyp(b"heic")),
+            ("avif", ftyp(b"avif")),
+        ];
 
-        assert_eq!(
-            a,
-            [
-                ("VIPS_CONCURRENCY", "2".to_owned()),
-                ("VIPS_BLOCK_UNTRUSTED", "1".to_owned())
-            ]
-        );
-        assert_eq!(b, [("VIPS_CONCURRENCY", "2".to_owned())]);
+        for (name, head) in heads {
+            // Act
+            let sniffed = sniff(&head);
+            let env = vips_env(2);
+
+            // Assert
+            assert!(
+                matches!(sniffed, Sniffed::Still { .. }),
+                "{name}: {sniffed:?}"
+            );
+            assert_eq!(
+                env,
+                [
+                    ("VIPS_CONCURRENCY", "2".to_owned()),
+                    ("VIPS_BLOCK_UNTRUSTED", "1".to_owned())
+                ],
+                "{name}"
+            );
+        }
     }
 
     #[test]

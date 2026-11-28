@@ -73,7 +73,7 @@ One image, two containers per supervisor (decision 13). `decoder-interactive` se
 | From Debian packages (patched by `apt-get dist-upgrade` on every rebuild) | libx264, libde265, dav1d, libwebp, libjpeg-turbo, libpng, libexif, libzimg, lcms2 |
 | User | `10003:10003`, `read_only: true`, scratch volume (below), `cap_drop: ALL`, `no-new-privileges` |
 | Environment | `VIPS_BLOCK_UNTRUSTED=1`, `VIPS_CONCURRENCY` set per job by the runner; no credentials of any kind |
-| Entrypoint | `["decoder-runner"]` (listens on its Unix socket for one job at a time from its supervisor; probes only, the transcode policy is applied by the supervisor; wraps each `vipsthumbnail` or `ffmpeg` call with CPU/memory/wall-time limits and the protocol/format whitelists; separate HEIC profile) |
+| Entrypoint | `["decoder-runner"]` (listens on its Unix socket for one job at a time from its supervisor; probes only, the transcode policy is applied by the supervisor; wraps each `vipsthumbnail` or `ffmpeg` call with CPU/memory/wall-time limits and the protocol/format whitelists; one profile, `VIPS_BLOCK_UNTRUSTED=1` for every photo, HEIC included, operator decision 2026-11-28) |
 | Network | `network_mode: none`; the socket volume is the only channel |
 | Health check | `["CMD","decoder-runner","health"]` |
 

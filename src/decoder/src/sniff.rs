@@ -1,5 +1,7 @@
 //! Magic-byte sniffing (10 section 4): the loader is chosen from the bytes, never from the file
-//! name. An SVG or a PDF named `.png` is [`Sniffed::Unknown`] and no loader runs on it.
+//! name. An SVG or a PDF named `.png` is [`Sniffed::Unknown`] and no loader runs on it. Every
+//! still, HEIF included, runs with the same environment (one profile, operator decision
+//! 2026-11-28), so the sniffer reports only the format.
 
 use std::fs::File;
 use std::io;
@@ -8,18 +10,9 @@ use std::os::unix::fs::FileExt;
 /// Bytes the sniffer needs: three MPEG-TS sync bytes 188 apart.
 pub const HEAD_LEN: usize = 512;
 
-/// `VIPS_BLOCK_UNTRUSTED=1` for the formats whose loaders are all trusted (A); the HEIF family
-/// runs with the variable unset (B), the premise of 10 section 4 step 1.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Profile {
-    A,
-    B,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sniffed {
     Still {
-        profile: Profile,
         format: &'static str,
     },
     /// A video container: the poster path, never a vips loader.
@@ -50,21 +43,21 @@ pub fn read_head(file: &File) -> io::Result<Vec<u8>> {
 }
 
 pub fn sniff(head: &[u8]) -> Sniffed {
-    let still = |profile, format| Sniffed::Still { profile, format };
+    let still = |format| Sniffed::Still { format };
     if head.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        still(Profile::A, "jpeg")
+        still("jpeg")
     } else if head.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
-        still(Profile::A, "png")
+        still("png")
     } else if head.starts_with(b"GIF87a") || head.starts_with(b"GIF89a") {
-        still(Profile::A, "gif")
+        still("gif")
     } else if riff_form(head) == Some(b"WEBP") {
-        still(Profile::A, "webp")
+        still("webp")
     } else if riff_form(head) == Some(b"AVI ") || head.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
         Sniffed::Video
     } else if head.get(4..8) == Some(b"ftyp") {
         match head.get(8..12) {
             Some(brand) if HEIF_BRANDS.iter().any(|known| known.as_slice() == brand) => {
-                still(Profile::B, "heif")
+                still("heif")
             }
             _ => Sniffed::Video,
         }
@@ -114,7 +107,8 @@ mod tests {
     }
 
     #[test]
-    fn each_trusted_still_format_runs_under_profile_a() {
+    fn each_still_format_is_sniffed_by_its_magic_bytes() {
+        // Arrange
         let cases = [
             (padded(&[0xFF, 0xD8, 0xFF, 0xE0]), "jpeg"),
             (
@@ -127,28 +121,27 @@ mod tests {
         ];
 
         for (head, format) in cases {
-            assert_eq!(
-                sniff(&head),
-                Sniffed::Still {
-                    profile: Profile::A,
-                    format
-                },
-                "{format}"
-            );
+            // Act
+            let sniffed = sniff(&head);
+
+            // Assert
+            assert_eq!(sniffed, Sniffed::Still { format }, "{format}");
         }
     }
 
     #[test]
-    fn heif_brands_run_under_profile_b() {
+    fn heif_and_avif_brands_are_stills_not_video_containers() {
         for brand in [b"heic", b"heix", b"mif1", b"avif"] {
-            let sniffed = sniff(&ftyp(brand));
+            // Arrange
+            let head = ftyp(brand);
 
+            // Act
+            let sniffed = sniff(&head);
+
+            // Assert
             assert_eq!(
                 sniffed,
-                Sniffed::Still {
-                    profile: Profile::B,
-                    format: "heif"
-                },
+                Sniffed::Still { format: "heif" },
                 "{}",
                 String::from_utf8_lossy(brand)
             );

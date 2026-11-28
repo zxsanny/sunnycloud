@@ -8,8 +8,8 @@ Scope: the `decoder-runner` process in its container and its only interface, `de
 |-------|---------------------|----------|----------|
 | AC-10 | WebP 320/1440, orientation swap 5-8, HEIC, SSIM >= 0.95, poster at supplied offset | IT-10-4, IT-10-5, IT-10-6, IT-10-7, PT-10-1; sys FT-P-20, FT-P-22, NFT-PERF-13 | Covered by this file and system scenarios; HLG poster SSIM >= 0.95 against the harness render of an equivalent chain (owner, 2026-11-11, G-10-6) |
 | AC-11 | H.264 High 1080p AAC MP4 faststart, lossless remux, 4K HLG tone map | IT-10-8, IT-10-9, IT-10-10, IT-10-11, PT-10-2; sys FT-P-23, FT-P-24, FT-P-25, NFT-PERF-15, NFT-PERF-16 | Covered by this file (correctness on short clips) and system scenarios (speed budgets, `C-REF`) |
-| AC-25 | Whitelists, `VIPS_BLOCK_UNTRUSTED`, limits, hostile corpus -> failure, self-check, containment | IT-10-2, IT-10-12, IT-10-13, IT-10-14, IT-10-15, IT-10-16, IT-10-17, IT-10-18, IT-10-19, ST-10-1, ST-10-2, ST-10-3, ST-10-4; sys FT-N-07, NFT-SEC-28, NFT-SEC-29, NFT-SEC-45, NFT-RES-LIM-04 | Covered by this file and system scenarios; IT-10-18 (watchdog) runs with the `test-freeze` trigger (AZ-3851) |
-| AC-28 | NVENC probe by test encode, exit-code reporting (v1.1) | IT-10-20; sys FT-N-08, FT-P-28, NFT-PERF-18 | Covered for the no-GPU path; GPU path is sys-only (H-GPU, v1.1) |
+| AC-25 | Whitelists, `VIPS_BLOCK_UNTRUSTED` for every photo (one profile, HEIC included, 2026-11-28), limits, hostile corpus -> failure, self-check, containment | IT-10-2, IT-10-12, IT-10-13, IT-10-14, IT-10-15, IT-10-16, IT-10-17, IT-10-18, IT-10-19, ST-10-1, ST-10-2, ST-10-3, ST-10-4; sys FT-N-07, NFT-SEC-28, NFT-SEC-29, NFT-SEC-45, NFT-RES-LIM-04 | Covered by this file and system scenarios; IT-10-18 (watchdog) runs with the `test-freeze` trigger (AZ-3851) |
+| AC-28 | NVENC probe by test encode, exit-code reporting (v1.1) | IT-10-20; sys FT-N-08, FT-P-28, NFT-PERF-18 | Covered for the no-GPU path (container `it_nvenc.rs`, host `tests/nvenc_probe.rs`); GPU path is sys-only (H-GPU, v1.1): `NOT-RUN(H-GPU)` until REF-NV and an image with `h264_nvenc` exist (AZ-3862 spike record) |
 | AC-44 | `maxrate`/CRF keep derived at most 20% of original | IT-10-8, PT-10-2; sys FT-P-26, NFT-PERF-20 | Covered by this file (maxrate/compliance of output) and system scenarios (ratio on 100 clips) |
 | AC-45 | Kill within 90 s of last progress; orientation and A/V drift | IT-10-9, IT-10-13, PT-10-3; sys FT-N-06, FT-P-27, NFT-PERF-21 | Covered by this file and system scenarios |
 | AC-71 | No state between jobs; `work/` removed on every path, except after a watchdog abort where the supervisor's start-up sweep removes it; socket loss = cancel | IT-10-14, IT-10-15, IT-10-19; sys NFT-RES-36, NFT-SEC-45 | Covered by this file and system scenarios |
@@ -71,7 +71,7 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Summary**: `render_still` on a video decodes the frame at `poster_at_ms`; the HLG poster part records SSIM only.
 **Traces to**: AC-10
 **Input data**: DS-08 clips with flash frames at known timestamps; `poster_at_ms` 1000 and 900; a 4K HLG clip (DS-06 base).
-**Expected result**: the poster is the frame nearest the requested time (the flash marker color/position matches the manifest for the timestamp, tolerance one frame); `poster_at_ms` is ignored for images; output goes through Profile A to WebP of 320 px. The HLG part asserts SSIM >= 0.95 of the 320 px poster against the harness render of an equivalent tone-mapping chain (the reference and the tolerance were decided by the owner on 2026-11-11, G-10-6; the same 0.95 as AC-10) and prints the value in the report. Measured on a SYNTHETIC HLG clip: 0.995 or more (description section 13.3); the real DS-06 base and REF-CPU4 are still to be run.
+**Expected result**: the poster is the frame nearest the requested time (the flash marker color/position matches the manifest for the timestamp, tolerance one frame); `poster_at_ms` is ignored for images; output goes through the image step to WebP of 320 px. The HLG part asserts SSIM >= 0.95 of the 320 px poster against the harness render of an equivalent tone-mapping chain (the reference and the tolerance were decided by the owner on 2026-11-11, G-10-6; the same 0.95 as AC-10) and prints the value in the report. Measured on a SYNTHETIC HLG clip: 0.995 or more (description section 13.3); the real DS-06 base and REF-CPU4 are still to be run.
 **Max execution time**: 60 s
 **Dependencies**: decoder container, DS-08, DS-06
 
@@ -95,7 +95,7 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Summary**: HLG input is tone-mapped to SDR BT.709.
 **Traces to**: AC-11
 **Input data**: DS-06 base clip (4K HEVC Main10 HLG, 30 s), `Plan{tone_map true, scale_to_short_edge 1080}`.
-**Expected result**: output 1920x1080 `yuv420p`, `color_primaries/transfer/space = bt709`, H.264 High; the output probe passes `is_compliant`; mean luma (8-bit code values, `signalstats` YAVG over the clip) of the output is within **2.0** of the harness render, which the harness makes with its own ffmpeg using the chain recorded in description section 13.2 on the same base file (proposed from SYNTHETIC measurements: encode noise 0.2, order variants 0.06; confirm on the real DS-06 base at gate S5 on REF-CPU4); a missing tone map (mean luma 60 code values higher) and a wrong order or operator are caught. The tags are asserted exactly. The SDR source of the generator is not the reference: tone mapping changes luma by design (about 81 code values on the synthetic clip).
+**Expected result**: output 1920x1080 `yuv420p`, `color_primaries/transfer/space = bt709`, H.264 High; the output probe passes `is_compliant`; mean luma (8-bit code values, `signalstats` YAVG over the clip) of the output is within **2.0** of the harness render, which the harness makes with its own ffmpeg using the chain recorded in description section 13.2 on the same base file (proposed from SYNTHETIC measurements: encode noise 0.2, order variants 0.06; on the shipped image with ffmpeg 9.1, 2026-11-28: runner +0.002, order variants 0.13 at most; confirm on the real DS-06 base at gate S5 on REF-CPU4); a missing tone map (mean luma 60 code values higher) and a wrong order or operator are caught. The tags are asserted exactly. The SDR source of the generator is not the reference: tone mapping changes luma by design (about 81 code values on the synthetic clip).
 **Max execution time**: 600 s on `C`
 **Dependencies**: decoder container, DS-06
 
@@ -175,7 +175,7 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Summary**: every DS-16 item ends in a typed failure and the next job runs; the no-GPU encoder path is clean.
 **Traces to**: AC-25, AC-28
 **Input data**: DS-16: SVG and PDF renamed `.png`, `.m3u8` referencing `file:///etc/passwd` and `/proc/self/environ` named `.mp4`, a concat file, 30000x30000 PNG, 20 GB sparse video, truncated HEIC, zip-bomb metadata; control image and control video; `nvenc=on` on a host without GPU.
-**Expected result**: each hostile item returns a `DecodeError` (`Unsupported`, `Corrupt`, `LimitExceeded{...}`) with no success; no output file and no log line contains `root:x:0:0` or environment contents; the 20 GB video ends within its limits (wall/output) and the runner restarts if hostile-class; the controls then succeed; `nvenc=on` without GPU: `hello.nvenc_probe_ok = false`, the argv log shows no `h264_nvenc` use, and a `Plan.encoder = Nvenc` request answers `EncoderFailed` or is rejected without a crash [v1.1].
+**Expected result**: each hostile item returns a `DecodeError` (`Unsupported`, `Corrupt`, `LimitExceeded{...}`) with no success; no output file and no log line contains `root:x:0:0` or environment contents; the 20 GB video ends within its limits (wall/output) and the runner restarts if hostile-class; the controls then succeed; `nvenc=on` without GPU: `hello.nvenc_probe_ok = false`, the argv log shows no `h264_nvenc` use, and a `Plan.encoder = Nvenc` request answers `EncoderFailed` or is rejected without a crash [v1.1]. Implemented (AZ-3862): the runner answers `EncoderFailed{exit_code: 1}` before any child runs and stays up, so the supervisor reruns the job on the CPU (AC-28, `acceptance_criteria.md:32`; decision D2 of the spike record, settled); `nvenc=off` runs no test encode. The container-trick part on the shipped image is `it_whitelists.rs` (AZ-3849), the NVENC part `it_nvenc.rs`. `it_whitelists.rs` also pins what the lists pass since the operator decision S5-D1 (2026-11-28: `srt,subrip,ssa,ass,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be` added): phone-style clips, MKV with SRT and with ASS plus a font attachment, MOV with 16/24-bit PCM in both byte orders; an AVI with an unlisted codec (`mpeg4`) stays a clean `Corrupt` without a restart.
 **Max execution time**: 20 min (the 20 GB file crosses the volume; `blobs-large` not needed, scratch only)
 **Dependencies**: decoder container, DS-16
 
@@ -248,18 +248,18 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Traces to**: AC-25
 **Attack vector**: injection through crafted file names or `Plan` values.
 **Test procedure**: stub argv/env log for photo and video jobs with `job_dir` names containing spaces, `;`, `$(x)`, quotes; send a `Plan` with a free-form field and a `max_edge` of -1 / 0 / 100000.
-**Expected behavior**: argv contains `-nostdin`, `-protocol_whitelist file`, `-format_whitelist`, `-codec_whitelist`, `-map_metadata -1`, first video/audio mapping only; no `/bin/sh` process is created; env is exactly the allowlist (`VIPS_BLOCK_UNTRUSTED=1` for Profile A, unset for HEIC Profile B); malformed plan or edge is `ProtocolViolation`.
+**Expected behavior**: argv contains `-nostdin`, `-protocol_whitelist file`, `-format_whitelist`, `-codec_whitelist`, `-map_metadata -1`, first video/audio mapping only; no `/bin/sh` process is created; env is exactly the allowlist (`VIPS_CONCURRENCY` and `VIPS_BLOCK_UNTRUSTED=1` for every image format, HEIC and AVIF included: one profile, operator decision 2026-11-28; unit `image.rs` `every_still_format_runs_vips_with_the_thread_cap_and_the_untrusted_block_only`, container `it_limits.rs` `st_10_2_*`); malformed plan or edge is `ProtocolViolation`.
 **Pass criteria**: golden argv files match; 0 shell invocations.
 **Fail criteria**: any deviation.
 
 ### ST-10-3: Hostile-type matrix
-**Summary**: sniffing chooses the profile and unsupported containers never reach a loader.
+**Summary**: sniffing chooses the path (image, poster, refused) and unsupported containers never reach a loader.
 **Traces to**: AC-25
 **Attack vector**: polyglots and renamed files (JPEG+HTML polyglot, GIF89a/HTML, MP4 with `ftyp` heic brand, EBML file with HLS text).
-**Test procedure**: one job per file; log which binary and profile ran.
-**Expected behavior**: JPEG/PNG/WebP/GIF -> Profile A; HEIC/AVIF brands -> Profile B; video containers -> poster path; anything else `Unsupported`; SVG/PDF/Magick loaders absent (`vips -l` list has none).
-**Pass criteria**: the sniff table (7 inputs) matches expected profile for each.
-**Fail criteria**: a mismatched profile or an SVG/PDF load.
+**Test procedure**: one job per file; log which binary ran and with which environment.
+**Expected behavior**: JPEG/PNG/WebP/GIF and HEIC/AVIF brands -> the image path, all with the one environment (`VIPS_BLOCK_UNTRUSTED=1`); video containers -> poster path; anything else `Unsupported`; SVG/PDF/Magick loaders absent (`vips -l` list has none).
+**Pass criteria**: the sniff table (7 inputs) matches the expected path for each.
+**Fail criteria**: a mismatched path, a still run without `VIPS_BLOCK_UNTRUSTED=1`, or an SVG/PDF load.
 
 ### ST-10-4: Information disclosure in logs and errors
 **Summary**: logs and errors carry no user paths or large stderr.

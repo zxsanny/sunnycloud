@@ -15,9 +15,12 @@ use crate::exec::{Exec, internal};
 use crate::failure::Failure;
 use crate::process::input_path;
 
-/// Fixed by gate S5 (10 section 13.1). The codec list names decoders, not codecs.
+/// Fixed by gate S5 (10 section 13.1). The codec list names decoders, not codecs. The text
+/// subtitle decoders (`srt`, `subrip`, `ssa`, `ass`) and the 16/24-bit PCM decoders were added on
+/// 2026-11-28 (operator decision S5-D1): ffmpeg 9.1 opens them while probing an MKV with
+/// subtitles or a camera MOV, and an unlisted one fails the probe of the whole clip.
 const FORMAT_WHITELIST: &str = "mov,matroska,avi,mpegts";
-const CODEC_WHITELIST: &str = "h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt";
+const CODEC_WHITELIST: &str = "h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt,srt,subrip,ssa,ass,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be";
 const MAX_TOP_LEVEL_BOXES: usize = 64;
 const MAX_TEXT: usize = 128;
 
@@ -372,7 +375,7 @@ mod tests {
         );
         assert!(
             joined.contains(
-                "-codec_whitelist h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt"
+                "-codec_whitelist h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt,srt,subrip,ssa,ass,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be"
             ),
             "{joined}"
         );

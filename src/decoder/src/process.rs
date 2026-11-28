@@ -32,7 +32,7 @@ const WATCH_TICK: Duration = Duration::from_millis(5);
 /// connection is unbounded and the child is untrusted.
 const PROGRESS_FORWARD_EVERY: Duration = Duration::from_millis(100);
 const OPEN_FILES: u64 = 256;
-const GROUP_END_LIMIT: Duration = Duration::from_secs(2);
+pub(crate) const GROUP_END_LIMIT: Duration = Duration::from_secs(2);
 /// A header read prints a few lines and an ffprobe report a few KiB; the rest is cut.
 const STDOUT_CAP: u64 = 1 << 20;
 const STDERR_TAIL: u64 = 2048;

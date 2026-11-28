@@ -62,6 +62,10 @@ PROBES = {
                                  "ORDER BY seen_at), '') FROM worker_status"),
     # `<job id>:<lane>` of every job in creation order: the lane of each job FD saw (its record names jobs by id).
     "job_lanes": (LIST, "SELECT coalesce(string_agg(id::text || ':' || lane, ',' ORDER BY created_at), '') FROM jobs"),
+    # `<content hash hex>:<priority>:<status>` of every job in creation order: which jobs are bulk and which still wait
+    # (AT-08-1: no bulk job claimed while an earlier interactive job is queued).
+    "job_queue_rows": (LIST, "SELECT coalesce(string_agg(encode(content_hash, 'hex') || ':' || priority || ':' || status, ',' "
+                             "ORDER BY created_at), '') FROM jobs"),
     # `<job id>:<kind>:<status>:<attempts>:<last_error>:<blob id>` of every job in creation order (`last_error` and the
     # blob empty when there is none): the blob a job's input is read from, and how its last attempt ended.
     "job_rows": (LIST, "SELECT coalesce(string_agg(j.id::text || ':' || j.kind || ':' || j.status || ':' || j.attempts || ':' || "

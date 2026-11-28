@@ -1,7 +1,7 @@
 //! The video poster path (E-19/c10, 10 section 4): ffmpeg decodes the one frame nearest
 //! `poster_at_ms` into a PNG in `work/`, tone-mapped when the clip is HDR; that PNG, which the
-//! runner itself made, then goes through the image profile A to the WebP. The untrusted
-//! container never reaches vips.
+//! runner itself made, then goes through the same image step as every still to the WebP. The
+//! untrusted container never reaches vips.
 
 use std::fs::File;
 use std::io;
@@ -16,7 +16,7 @@ use crate::ffprobe::{self, input_options};
 use crate::image;
 use crate::params::Params;
 use crate::process::input_path;
-use crate::sniff::{Profile, Sniffed, read_head, sniff};
+use crate::sniff::{Sniffed, read_head, sniff};
 use crate::sys::{O_NOFOLLOW, O_NONBLOCK};
 use crate::video_args::HDR_TO_SDR;
 
@@ -40,7 +40,7 @@ pub(crate) fn render(
         exec.context.input(),
     )?;
     let frame = open_frame(exec)?;
-    image::render_from(exec, params, &frame, Profile::A, max_edge)
+    image::render_from(exec, params, &frame, max_edge)
 }
 
 fn is_hdr(video: &VideoStream) -> bool {
@@ -141,7 +141,7 @@ mod tests {
                 "-format_whitelist",
                 "mov,matroska,avi,mpegts",
                 "-codec_whitelist",
-                "h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt",
+                "h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt,srt,subrip,ssa,ass,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be",
                 "-threads",
                 "2",
                 "-filter_threads",

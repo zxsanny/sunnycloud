@@ -4,7 +4,7 @@
 
 use uuid::Uuid;
 
-use crate::plans::{
+use crate::plans_support::{
     assert_claim_plan, assert_count_plan, claim_sql, count_sql, explain, seed_queue,
 };
 use crate::rls::two_accounts;

@@ -7,3 +7,4 @@
 - [`docker compose start` can answer 0 and leave the container exited; check its start time](compose-start-can-answer-0-without-starting.md) — when e2e-ctl starts a service after a kill, or a harness step runs `compose start`
 - [The CI `mobile` job can fail with Maven Central 429 on a cold Gradle cache; that is not the change](mobile-ci-maven-central-429.md) — when the only red CI job is `mobile` with a 429 from Maven Central
 - [After a reboot containerd can start before /develop is mounted; images and build snapshots then look gone](containerd-can-start-before-develop-is-mounted.md) — when a build fails with "parent snapshot ... does not exist", the project's images are missing, or the host rebooted
+- [Docker on zxstation can run out of network address ranges; the test stack then cannot start](docker-network-address-pools-run-out.md) — when run.sh fails with "all predefined address pools have been fully subnetted"

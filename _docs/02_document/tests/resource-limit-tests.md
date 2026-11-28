@@ -107,7 +107,7 @@ Common rules:
 
 **Summary**: Every red-team sample ends in job failure with the decoder staying inside its CPU, memory and wall-time limits (photos 2 CPU, 2 GiB, 120 s; video 4 CPU, 4 GiB, 40 min) and with no exposure.
 **Traces to**: AC-25, RESTRICT-13
-**Hardware**: REF-CPU4, sandbox as shipped; HEIC profile included
+**Hardware**: REF-CPU4, sandbox as shipped; HEIC included (one profile since decision D5)
 
 **Preconditions**:
 - `redteam-media` uploaded: SVG and PDF renamed .png, HLS playlist referencing `/etc/passwd`, 30000x30000 PNG, 20 GB sparse video, truncated HEIC.

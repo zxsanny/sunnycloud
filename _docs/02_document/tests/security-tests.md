@@ -497,7 +497,7 @@ Black-box specifications (no test code). Attacks are mounted through public inte
 | 4 | Inspect supervisor | Has no database credentials (no database URL, role or secret); reaches only the API on the worker listener `:8081`; no blob mount; no master key; `mem_limit` set |
 | 5 | From the supervisor try to connect to Postgres and to read accounts, nodes, shares, sessions through any path other than the job routes of `:8081` | No route to the database; other routes answer 403 on the internal listener and 404 on the public one |
 | 6 | Upload an HLS playlist, `concat:`, `tcp:`, `subfile:` and `data:` inputs pointing to the canary | Canary hits = 0 |
-| 7 | Process list during a job | ffmpeg has protocol and format whitelists; `VIPS_BLOCK_UNTRUSTED=1` set; HEIC uses its own profile |
+| 7 | Process list during a job | ffmpeg has protocol and format whitelists; `VIPS_BLOCK_UNTRUSTED=1` set for every photo, HEIC included (one profile, operator decision 2026-11-28) |
 
 **Pass criteria**: exposures = 0; successful network or mount access from the decoder = 0; canary hits = 0.
 

@@ -27,7 +27,7 @@ The interactive decoder claims `image` only; the general decoder claims `video` 
 
 | Output | Value |
 |--------|-------|
-| `thumb` | 320 px long edge, WebP, orientation applied (dimensions swapped for orientations 5 to 8), separate HEIC profile |
+| `thumb` | 320 px long edge, WebP, orientation applied (dimensions swapped for orientations 5 to 8), HEIC under the same libvips environment as every photo (decision D5, 2026-11-28) |
 | `preview` | 1440 px long edge, WebP, as `thumb` |
 | poster `thumb` | frame at `poster_offset_ms` (see `media_policy.md`), WebP 320 px |
 | `transcode` | H.264 High, short side at most 1080 and long side at most 1920 (orientation independent), AAC (native encoder), MP4 with the index first (faststart), HDR tone-mapped to SDR; CRF and preset: open point 4 |

@@ -20,7 +20,9 @@ versions_env="${VERSIONS_ENV:-$repo_root/deploy/docker/versions.env}"
 sample_hex="$ci_dir/fixtures/hevc-64x48-two-colours.heic.hex"
 tag="[check-decoder-image]"
 
-LIBHEIF_MIN=1.22.0
+# 1.23.2: libvips flags heifload untrusted for an older libheif, and every photo runs with VIPS_BLOCK_UNTRUSTED=1
+# (one profile, operator decision 2026-11-28), so an older libheif would refuse every HEIC.
+LIBHEIF_MIN=1.23.2
 MAX_SIZE_BYTES=$((700 * 1000 * 1000))
 FORBIDDEN_DEMUXERS="hls dash concat tee data"
 FORBIDDEN_CONFIG="--enable-nonfree --enable-libfdk-aac --enable-libx265 --enable-cuda --enable-libnpp"
@@ -202,6 +204,15 @@ check_libvips() {
   have vips-loaders || { fail libvips-loaders "vips -l did not run in the image"; return; }
   for name in $REQUIRED_LOADERS; do
     grep -qE "\\(${name}\\)" "$dir/vips-loaders" || fail libvips-loaders "loader $name is missing"
+  done
+  # Every still runs with VIPS_BLOCK_UNTRUSTED=1 (one profile, operator decision 2026-11-28; the runner sets it for each
+  # child), so a required loader libvips flags untrusted (heifload built against a libheif before 1.23.2) would refuse
+  # every such photo. `vips -l` prints the flag as `untrusted`, and as `blocked` when the image's own ENV sets the
+  # variable; both fail, so the check does not depend on that ENV line.
+  for name in $REQUIRED_LOADERS; do
+    if grep -qE "\\(${name}\\).*, (untrusted|blocked)(,|\$)" "$dir/vips-loaders"; then
+      fail libvips-loaders "loader $name is flagged untrusted by libvips, so the runner's VIPS_BLOCK_UNTRUSTED=1 blocks it"
+    fi
   done
   for name in $FORBIDDEN_LOADERS; do
     if grep -qE "\\(${name}(_[a-z]+)?\\)" "$dir/vips-loaders"; then fail libvips-loaders "loader $name is present"; fi

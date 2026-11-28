@@ -47,8 +47,12 @@ seeded svg-loader libvips-loaders "echo '          VipsForeignLoadSvgFile (svglo
 seeded pdf-loader libvips-loaders "echo '          VipsForeignLoadPdfFile (pdfload_buffer), load PDF' >>vips-loaders"
 seeded magick-loader libvips-loaders "echo '          VipsForeignLoadMagickFile (magickload), load file with ImageMagick' >>vips-loaders"
 seeded heif-loader-lost libvips-loaders "sed -i '/(heifload)/d' vips-loaders"
+# libvips flags heifload untrusted for a libheif before 1.23.2; every photo runs with VIPS_BLOCK_UNTRUSTED=1 (one profile).
+seeded heif-loader-untrusted libvips-loaders "sed -i '/(heifload)/s/priority=0,/priority=0, untrusted,/' vips-loaders"
+seeded heif-loader-blocked libvips-loaders "sed -i 's/(heifload), load a HEIF image (.heic, .heif, .avif), priority=0,/(heifload), load a HEIF image (.heic, .heif, .avif), priority=0, untrusted, blocked,/' vips-loaders"
 seeded vips-other-version libvips-version "echo 'vips-8.18.6-Sun' >vips-version"
 seeded libheif-too-old libheif-version "echo libheif.so.1.21.2 >libheif-libs"
+seeded libheif-before-untrusted-fix libheif-version "echo libheif.so.1.23.1 >libheif-libs"
 seeded libheif-not-pinned libheif-version "echo libheif.so.1.22.0 >libheif-libs"
 seeded sbom-removed sbom "rm sbom"
 seeded sbom-without-cpe sbom "sed -i 's/cpe:2.3:a:struktur:libheif:1.23.7/none/' sbom"

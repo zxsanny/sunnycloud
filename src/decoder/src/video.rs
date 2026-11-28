@@ -1,12 +1,14 @@
-//! The video executor (E-19/c11, 10 section 4): a lossless remux or a CPU x264 transcode of
-//! `in/source` into `out/result.mp4` by one ffmpeg child under the process guard, then the
-//! output is probed and checked before its facts go back.
+//! The video executor (E-19/c11, c13; 10 section 4): a lossless remux, a CPU x264 transcode or,
+//! after a passed start-up NVENC probe, a GPU `h264_nvenc` transcode of `in/source` into
+//! `out/result.mp4` by one ffmpeg child under the process guard, then the output is probed and
+//! checked before its facts go back.
 //!
 //! The argv comes from [`video_args`] only. ffmpeg runs with `-progress pipe:1`, so every
 //! progress block is a `Progress` event and a silence of `stall_timeout` is the guard's stall
-//! kill. A clean non-zero exit of the encoder, and of a remux, is `EncoderFailed{exit_code}`:
-//! the input was probed first, so the failure is the tool's, and the supervisor reruns once on
-//! the CPU path (a remux as a transcode, 09 section 3).
+//! kill. A clean non-zero exit of the encoder (x264 or NVENC), and of a remux, is
+//! `EncoderFailed{exit_code}`: the input was probed first, so the failure is the tool's, and the
+//! supervisor reruns once on the CPU path (a remux as a transcode, 09 section 3). The runner runs
+//! one job at a time, so it holds at most one NVENC session, the one its probe proved.
 
 use std::fs::{self, File};
 use std::io;
@@ -14,6 +16,7 @@ use std::os::unix::fs::MetadataExt;
 
 use media_shared::decoder_protocol::{DecodeError, LimitKind, Response, TranscodeResult};
 use media_shared::policy::{Encoder, Plan, Probe};
+use sc_observability::log_warn;
 
 use crate::exec::{Exec, internal};
 use crate::failure::{Failure, check_encoder};
@@ -28,6 +31,7 @@ use crate::video_args::{self, Encode, RESULT};
 const DURATION_TOLERANCE_MS: u64 = 1000;
 
 pub(crate) fn transcode(exec: &Exec<'_>, plan: Plan) -> Result<Response, Failure> {
+    gpu_gate(exec.config.nvenc_ready, &plan)?;
     let input = input_facts(exec)?;
     let args = match plan {
         Plan::Remux => video_args::remux_args(exec.limits.cpu),
@@ -40,13 +44,9 @@ pub(crate) fn transcode(exec: &Exec<'_>, plan: Plan) -> Result<Response, Failure
             faststart,
         } => {
             let params = params::for_version(params_version)?;
-            // The GPU path is E-19/c13 (AZ-3862, v1.1); the runner reports no NVENC, so the
-            // supervisor never plans it.
-            if encoder == Encoder::Nvenc {
-                return Err(DecodeError::Unsupported.into());
-            }
             let stream = input.video.as_ref().ok_or(DecodeError::Corrupt)?;
             let encode = Encode {
+                encoder,
                 size: video_args::target_size(
                     stream.width,
                     stream.height,
@@ -68,6 +68,33 @@ pub(crate) fn transcode(exec: &Exec<'_>, plan: Plan) -> Result<Response, Failure
     };
     run_ffmpeg(exec, args)?;
     validate(exec, &input).map(Response::TranscodeResult)
+}
+
+/// The `exit_code` of an `Nvenc` plan refused by [`gpu_gate`]: no encoder ran, and the protocol
+/// range of the field is 1 to 255 (ffmpeg's own code for a failed run).
+const UNPROVEN_GPU_EXIT_CODE: i32 = 1;
+
+/// A plan for the GPU encoder runs only on a runner whose start-up test encode passed; on any
+/// other runner it answers `EncoderFailed` before any child runs, so the supervisor reruns the job
+/// on the CPU (AC-28: a missing GPU falls back to the CPU, `acceptance_criteria.md:32`; decision
+/// D2 of the AZ-3862 spike record). It is not hostile-class: the runner keeps serving.
+fn gpu_gate(nvenc_ready: bool, plan: &Plan) -> Result<(), Failure> {
+    match plan {
+        Plan::Transcode {
+            encoder: Encoder::Nvenc,
+            ..
+        } if !nvenc_ready => {
+            // Tells this `EncoderFailed{1}` apart from an encoder that exited with 1.
+            log_warn!(
+                "GPU plan refused: the NVENC probe did not pass on this runner; answered EncoderFailed for a CPU rerun"
+            );
+            Err(DecodeError::EncoderFailed {
+                exit_code: UNPROVEN_GPU_EXIT_CODE,
+            }
+            .into())
+        }
+        _ => Ok(()),
+    }
 }
 
 /// The facts of the input; a file that is not a video container is `Unsupported`.
@@ -198,6 +225,58 @@ mod tests {
 
     fn input() -> Probe {
         probe(Some("hevc"), "mov,mp4,m4a,3gp,3g2,mj2", Some(10_000))
+    }
+
+    fn plan(encoder: Encoder) -> Plan {
+        Plan::Transcode {
+            params_version: 1,
+            encoder,
+            scale_to_short_edge: 1080,
+            tone_map: false,
+            audio: media_shared::policy::AudioPlan::Aac,
+            faststart: true,
+        }
+    }
+
+    #[test]
+    fn an_nvenc_plan_without_a_passed_probe_is_an_encoder_failure_and_every_other_plan_passes_the_gate()
+     {
+        // Arrange
+        let cases = [
+            (
+                false,
+                plan(Encoder::Nvenc),
+                Err(Failure::Decode(DecodeError::EncoderFailed { exit_code: 1 })),
+            ),
+            (true, plan(Encoder::Nvenc), Ok(())),
+            (false, plan(Encoder::Cpu), Ok(())),
+            (true, plan(Encoder::Cpu), Ok(())),
+            (false, Plan::Remux, Ok(())),
+        ];
+
+        for (nvenc_ready, plan, expected) in cases {
+            // Act
+            let result = gpu_gate(nvenc_ready, &plan);
+
+            // Assert
+            assert_eq!(result, expected, "probe passed {nvenc_ready}, {plan:?}");
+        }
+    }
+
+    #[test]
+    fn the_refused_gpu_plan_is_not_hostile_class_so_the_runner_keeps_serving() {
+        // Arrange
+        let unproven = plan(Encoder::Nvenc);
+
+        // Act
+        let failure = gpu_gate(false, &unproven).expect_err("refused");
+
+        // Assert
+        assert!(!failure.is_hostile());
+        assert_eq!(
+            failure.response(),
+            Response::Error(DecodeError::EncoderFailed { exit_code: 1 })
+        );
     }
 
     #[test]

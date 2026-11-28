@@ -63,7 +63,7 @@ Then each answers 409 `lease_lost` with no input byte and no state change
 **AC-6: Hostile outputs (ST-08-3, AC-25)**
 Given `Content-Type: image/webp` on every post to `thumb`
 When an SVG with script, an HTML page whose first 12 bytes imitate a WebP header, a 10 MiB chunked zero stream and a WebP followed by 1 MiB of trailing data are posted
-Then the first three are refused with 422 or 413, the server stops reading at the cap plus one buffer, nothing is stored for a refused post, and the trailing-data case's outcome is recorded with the cap holding
+Then the first three are refused with 422 or 413 (the chunked stream with 411 `length_required`: the output route requires a declared length, so it is refused from its head; batch 141), the server stops reading at the cap plus one buffer, nothing is stored for a refused post, and the trailing-data case's outcome is recorded with the cap holding
 
 **AC-7: Cross-account thumbnails (ST-08-4, AC-59)**
 Given account A with a ready thumbnail

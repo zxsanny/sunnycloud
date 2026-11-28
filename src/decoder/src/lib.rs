@@ -21,6 +21,8 @@
 //!   only) `SIGUSR1` freezes the loop so that this can be shown.
 //! - A client violation is answered `ProtocolViolation` and [`serve`] returns
 //!   [`Exit::ProtocolViolation`]; the binary then exits with code 2.
+//! - With `nvenc = on` one real test encode of `h264_nvenc` runs at start ([`nvenc::probe`]);
+//!   `hello` reports its cached result, and a `Plan` for `Nvenc` runs only after it passed.
 //! - After every job the handler kills every descendant of the runner (it is a subreaper) and
 //!   removes `work/` before the response goes out. A hostile-class job outcome (a crash, a limit
 //!   exceeded, a descendant found alive) is answered and then ends the runner: [`Exit::HostileOutcome`],
@@ -39,6 +41,7 @@ pub mod health;
 mod image;
 pub mod job;
 pub mod limits;
+pub mod nvenc;
 mod params;
 mod poster;
 pub mod proc_table;

@@ -144,7 +144,7 @@ Constants versioned by `params_version`; changing any number bumps the version (
   - everything holds except the index is at the end -> `Remux`: lossless copy of the first video and audio streams with the index moved to the front (`faststart`), no re-encode;
   - otherwise `Transcode`: H.264 High, short side <= 1080 and long side <= 1920 (orientation independent), AAC MP4 with `faststart`, HDR tone-mapped to SDR, native AAC encoder. CRF and preset chosen to meet derived storage <= 20% of original bytes (AC-44, tuned in NFT-PERF-20).
 - The same `is_compliant` is applied to the probe of every `Remux` or `Transcode` output.
-- **Photos**: `thumb` 320 px and `preview` 1440 px WebP, orientation applied, separate HEIC profile. Dimension swap for orientations 5 to 8. Both come from one `stills` job.
+- **Photos**: `thumb` 320 px and `preview` 1440 px WebP, orientation applied, one decoder profile for every format, HEIC included (operator decision 2026-11-28). Dimension swap for orientations 5 to 8. Both come from one `stills` job.
 - **Poster frame** (video `poster` job, derived kind `thumb`): `poster_offset_ms(duration_ms)` = 1,000 ms, or 10% of the duration for clips shorter than 10 s. The supervisor (09) computes it in `media-shared` from the probe and passes it to the decoder.
 - GPU (v1.1) is a worker-local encoder choice with the same output spec and `params_version`.
 

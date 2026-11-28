@@ -11,6 +11,8 @@ use sc_observability::log_error;
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::nvenc::NvencStatus;
+
 /// Where the image build writes the facts.
 pub const BUILD_FACTS_PATH: &str = "/usr/share/sunnycloud/build-facts.json";
 
@@ -58,16 +60,16 @@ impl BuildFacts {
         }
     }
 
-    /// The `hello` answer; `nvenc` stays off until the probe exists (E-19/c13).
-    pub fn capabilities(&self, protocol: u32) -> Capabilities {
+    /// The `hello` answer: the image facts and the cached result of the start-up NVENC probe.
+    pub fn capabilities(&self, protocol: u32, nvenc: NvencStatus) -> Capabilities {
         Capabilities {
             protocol,
             vips: self.vips.clone(),
             ffmpeg: self.ffmpeg.clone(),
             libheif: self.libheif.clone(),
             build_timestamp: self.build_timestamp,
-            nvenc_probe_ok: false,
-            nvenc_sessions: 0,
+            nvenc_probe_ok: nvenc.probe_ok,
+            nvenc_sessions: nvenc.sessions,
         }
     }
 }
@@ -125,8 +127,13 @@ mod tests {
 
     #[test]
     fn the_capabilities_carry_the_facts_and_the_nvenc_fields_off() {
-        let capabilities = parse(FACTS).expect("valid facts").capabilities(2);
+        // Arrange
+        let facts = parse(FACTS).expect("valid facts");
 
+        // Act
+        let capabilities = facts.capabilities(2, NvencStatus::OFF);
+
+        // Assert
         assert_eq!(
             (
                 capabilities.protocol,
@@ -139,6 +146,24 @@ mod tests {
             ),
             (2, "8.18.7", "9.1", "1.23.7", 1_790_000_000, false, 0)
         );
+    }
+
+    #[test]
+    fn a_passed_nvenc_probe_is_reported_with_its_proven_sessions() {
+        // Arrange
+        let facts = parse(FACTS).expect("valid facts");
+        let passed = NvencStatus {
+            probe_ok: true,
+            sessions: 1,
+        };
+
+        // Act
+        let capabilities = facts.capabilities(2, passed);
+
+        // Assert
+        assert!(capabilities.nvenc_probe_ok);
+        assert_eq!(capabilities.nvenc_sessions, 1);
+        assert_eq!(capabilities.ffmpeg, "9.1");
     }
 
     #[test]

@@ -32,7 +32,7 @@ flowchart LR
 
 **In Scope**:
 - Protocol server: `hello`, `self_check`, `probe`, `render_still`, `transcode`, `cancel`, events `Alive` and `Progress`; one request in flight, `Busy` when a second `run` arrives.
-- Magic-byte sniffing and profile choice; image Profile A (`VIPS_BLOCK_UNTRUSTED=1`) and Profile B (HEIC/HEIF/AVIF); pixel limit before decode; orientation 5-8 swap; metadata stripped.
+- Magic-byte sniffing and profile choice; image Profile A (`VIPS_BLOCK_UNTRUSTED=1`) and Profile B (HEIC/HEIF/AVIF), collapsed into one profile with the block on for every format by decision D5 (2026-11-28); pixel limit before decode; orientation 5-8 swap; metadata stripped.
 - Video: probe with whitelists, MP4 box scan (`moov_first`), poster frame, lossless remux, CPU x264 encode, scale, HDR to SDR tone mapping, VFR and audio sync, output validation.
 - `ProcessGuard`: argv vectors, cleared environment, process group, rlimits, RSS polling, wall and stall kill.
 - Containment: non-dumpable, child subreaper, kill-all-descendants after every job, exit after a hostile-class outcome, self-abort watchdog, safe-open of `in/source`.
@@ -228,7 +228,7 @@ flowchart TD
 | Task | Containment: non-dumpable, subreaper, kill-all `/proc` walk, wipe `work/`, hostile-class exit, safe-open of `in/source`, self-abort watchdog | 5 |
 | Task | `ImageExecutor`: sniff, Profiles A and B, `vipsheader` pixel limit, `vipsthumbnail`, output read-back | 3 |
 | Task | `probe` for photos (header read) and videos (ffprobe parse, `moov_first` box scan) | 3 |
-| Task | Video poster path (frame at `poster_at_ms`, tone map, Profile A to WebP) | 2 |
+| Task | Video poster path (frame at `poster_at_ms`, tone map, to WebP under the one image profile) | 2 |
 | Task | `VideoExecutor`: remux, CPU encode, scale, HDR to SDR, VFR/audio sync, stream mapping, output validation | 5 |
 | Task | `hello`, `self_check` and image build facts | 2 |
 | Task | NVENC probe by test encode and `EncoderFailed` reporting [v1.1] | 2 |

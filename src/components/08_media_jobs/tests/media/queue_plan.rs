@@ -9,7 +9,7 @@ use sc_clock::ManualClock;
 use sc_observability::{BuildInfo, Metrics};
 use sqlx::Connection;
 
-use crate::plans::{assert_claim_plan, seed_queue};
+use crate::plans_support::{assert_claim_plan, seed_queue};
 use crate::queue_support::{ATTEMPTS, config};
 use crate::support::START;
 

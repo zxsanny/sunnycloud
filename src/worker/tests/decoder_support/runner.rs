@@ -140,6 +140,7 @@ fn config(socket: PathBuf, scratch_root: PathBuf, alive_interval: Duration) -> R
         },
         memory_poll_interval: Duration::from_millis(100),
         photo_max_pixels: 250_000_000,
+        nvenc: false,
     }
 }
 
