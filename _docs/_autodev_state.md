@@ -9,11 +9,11 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 144 committed ef53e98 (batches 142-144: bc7c4bb, cbed051, ef53e98). Next: apply answered decisions of OPERATOR_TODO (D9 AZ-4006, D10 IT-10-20, D11 AZ-3971, D13 AZ-4008); else AZ-4003 Android emulator harness (KVM works here; needs emulator images and Appium). Cumulative review due after batch 145. N1 blocks AZ-3799 and the web chain. Dev DB sunnycloud-pg18 127.0.0.1:57432; PG18 client wrappers needed (host has none)."
+  detail: "batch 145 committed 3d16641 (D9-D13 applied; cumulative review 143-145 done). Next: batch 146 AZ-4021 release Caddyfile (unblocked: N1 postponed) and AZ-4405 worker log fields; then AZ-3935 SPA scaffold and the web chain. AZ-4403 waits for D15. Dev DB sunnycloud-pg18 127.0.0.1:57432; PG18 client wrappers needed (host has none); cargo targets under src/target/ (tmpfs quota)."
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: owner decisions D9, D10, D11, D13 and need N1 (OPERATOR_TODO), 2026-11-28T18:05Z
+waiting_on: owner decision D15 and need N2 (OPERATOR_TODO), 2026-11-29T09:30Z; N1 postponed by the operator
 branch:
 plan_artifact:
 plan_confirmed: false
