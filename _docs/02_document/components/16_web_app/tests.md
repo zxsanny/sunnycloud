@@ -89,7 +89,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Input**: `GET /` through Caddy; build output scan; Playwright network log over a full session; CSP violation listener.
 - **Expected**: header has `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'`, `style-src 'self'`, `img-src 'self' blob:`, `connect-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'self'`; 0 inline scripts or handlers in `index.html` and assets (build fails otherwise); 0 requests to hosts other than the origin (and the provider redirect returned by the API); 0 CSP violation reports during sign-in, browse, upload, download and share.
 - **Max time / Deps**: 5 min; Caddy from the release compose file (CSP is deployment-owned).
-- **As built (AZ-3935)**: build half in the unit run (`src/web/tests/bundle.test.ts` builds and scans the production bundle, seeded inline script, handler and foreign URL fail; `tests/lint-rules.test.ts` for `{@html}` and `document.cookie`); header half against the release Caddyfile and the api image's bundle in the test stack (`tests/consumer/suites/edge/test_edge_spa_csp.py`); browser half (0 violations, 0 foreign hosts over sign-in, browse, upload, download, share) waits for the Playwright harness against the test stack (E-26/c19a, AZ-3950).
+- **As built (AZ-3935)**: build half in the unit run (`src/web/tests/bundle.test.ts` builds and scans the production bundle, seeded inline script, handler and foreign URL fail; `tests/lint-rules.test.ts` for `{@html}` and `document.cookie`); header half against the release Caddyfile and the api image's bundle in the test stack (`tests/consumer/suites/edge/test_edge_spa_csp.py`); browser half (0 violations, 0 foreign hosts over sign-in, browse, upload, download, share) in the web harness (AZ-3950): `src/web/tests/e2e/web-session.spec.ts` "IT-16-9 browser half", Chromium and Firefox.
 
 ### IT-16-10: Share dialogs and public page
 - **Summary**: Files-only share creation and a public page that does not reveal why a link fails.
@@ -131,6 +131,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Input**: network log of all state-changing calls in Chromium, Firefox, WebKit; static scan of the source for `document.cookie`.
 - **Expected**: every state-changing request has `credentials: same-origin`, an `Origin` header and `Sec-Fetch-Site: same-origin`; no `Authorization` or CSRF-token header; `document.cookie` does not contain the session (HttpOnly) and the source has 0 references.
 - **Max time / Deps**: 5 min; server; system NFT-SEC-09.
+- **As built (AZ-3950)**: page half in `src/web/tests/e2e/web-session.spec.ts` "IT-16-13 page half" (Chromium, Firefox, WebKit): `Origin`, `Sec-Fetch-Site: same-origin`, the `Cookie` after the sign-in (the observable side of `credentials: same-origin`), no `Authorization` or CSRF header, `document.cookie` without the HttpOnly session; source scan as built by AZ-3935.
 
 ### IT-16-14: Error handling by code
 - **Summary**: Each `ApiError.code` leads to the specified UI.
@@ -138,6 +139,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Input**: proxy returns 401, 426 `upgrade_required`, 429 with `Retry-After: 7`, 507 `quota_exceeded`, 500 with `X-Request-Id: r-9`.
 - **Expected**: 401 -> sign-in page; 426 -> upgrade message with the server text, no retry; 429 -> retry-after 7 s shown; 507 -> quota message; 500 -> generic message with `r-9`; requests carry `X-Request-Id` and `X-Sunnycloud-Client: web/<version>`.
 - **Max time / Deps**: 2 min; proxy fault injection.
+- **As built (AZ-3950)**: `src/web/tests/e2e/web-errors.spec.ts` "IT-16-14 401/426/429/507/500", Chromium and Firefox; the fault injection is a Playwright route on the one API path (`harness/faults.ts`): an answered fault never reaches the server, and a dropped answer is re-sent by Playwright's Node client (`route.fetch`, decision D18), not the browser's own bytes, the 401 case also refuses the session renewal (a lone 401 is renewed and repeated by the client); the request headers are checked in IT-16-13.
 
 ### IT-16-15: Thumbnail state and polling
 - **Summary**: Pending thumbnails are polled while the tab is visible and failed ones get a placeholder.
@@ -272,6 +274,6 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 | DS-03, DS-17 | photos, hostile uploads | generators | 100 MB |
 | DS-32 | GeoIP test database | test-data.md | < 1 MB |
 
-**Setup**: `tests/run.sh --profile web`; accounts via invite tokens; `blobs-large` for 50 GiB; short product durations via config mock (thumbnail poll 200 ms); test-clock tests are group `X`.
+**Setup**: `tests/run.sh --profile web` (harness AZ-3950: `src/web/playwright.config.ts`, `src/web/tests/e2e/harness/`, described in `tests/README.md` "The web suites"); accounts via invite tokens; `blobs-large` for 50 GiB; short product durations via config mock (thumbnail poll 200 ms); test-clock tests are group `X`.
 **Teardown**: close browser contexts (fresh profile per test), purge accounts through `e2e-ctl`, delete downloaded files.
 **Isolation**: one account and a fresh browser context per test; no fake API at the browser boundary except the proxy fault injection described per test; all integration runs use the real server container with real PostgreSQL and Caddy.

@@ -7,9 +7,25 @@ class SessionState {
   status = $state<SessionStatus>('idle');
   account = $state<Account | null>(null);
 
-  async load() {
+  private pending: Promise<void> | null = null;
+  /** Bumped by sign-out: a profile read that started before it must not bring the old account back. */
+  private generation = 0;
+
+  /** Reads the session profile; a call while one is in flight shares it (the shell and the page both ask). */
+  load(): Promise<void> {
+    if (this.pending !== null) return this.pending;
+    const reading: Promise<void> = this.read().finally(() => {
+      if (this.pending === reading) this.pending = null;
+    });
+    this.pending = reading;
+    return reading;
+  }
+
+  private async read() {
+    const started = this.generation;
     this.status = 'loading';
     const result = await api.getAccountsMe();
+    if (started !== this.generation) return;
     if (result.ok) {
       this.account = result.value;
       this.status = 'ready';
@@ -22,6 +38,8 @@ class SessionState {
   async signOut(): Promise<boolean> {
     const result = await api.deleteSessionsCurrent();
     if (result.ok) {
+      this.generation += 1;
+      this.pending = null;
       this.account = null;
       this.status = 'signed-out';
     }

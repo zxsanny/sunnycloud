@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ApiError, Quota } from '$lib/api';
-  import { Skeleton } from '$lib/ui';
+  import { ProgressBar, Skeleton } from '$lib/ui';
   import SectionError from './SectionError.svelte';
   import { quotaView } from './view';
 
@@ -28,16 +28,7 @@
         <span class="text-h1">{view.used}</span>
         <span class="text-small text-ink-2">of {view.limit} used</span>
       </p>
-      <div
-        class="h-1.5 overflow-hidden rounded-full bg-sunken"
-        role="progressbar"
-        aria-valuenow={view.percent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label="Storage used"
-      >
-        <span class="block h-full bg-action" style="width: {view.percent}%"></span>
-      </div>
+      <ProgressBar value={view.percent} label="Storage used" />
       <ul class="flex flex-col gap-1 text-small text-ink-2 tabular-nums">
         <li class="flex justify-between gap-3">
           <span>Reserved for uploads in progress</span>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import Shield from '@lucide/svelte/icons/shield';
   import { formatBytes, formatDate } from '$lib/format';
-  import { Button } from '$lib/ui';
+  import { Button, ProgressBar } from '$lib/ui';
   import type { AdminUser } from './UserList.svelte';
   import { userName } from './view';
 
@@ -58,16 +58,7 @@
       {formatBytes(user.used)}
       {#if user.limit}
         / {formatBytes(user.limit)}
-        <div
-          class="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-sunken"
-          role="progressbar"
-          aria-label="Storage used"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-valuenow={percent}
-        >
-          <div class="h-full bg-action" style="width: {percent}%"></div>
-        </div>
+        <ProgressBar class="mt-1 w-24" value={percent ?? 0} label="Storage used" />
       {:else}
         <span class="text-ink-2">· default limit</span>
       {/if}

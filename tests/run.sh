@@ -20,8 +20,9 @@ CTL_PORT="${E2E_CTL_PORT:-8088}"
 READY_TIMEOUT_SECONDS=120
 RESET_BUDGET_SECONDS=60
 KNOWN_PROFILES="core h2 web desktop android-emu perf lan gpu"
-SERVICES_YET="core h2"
-# The harness profile of the stack that is up: `core`, or `h2` (the core services with compose.h2.yml merged over them).
+SERVICES_YET="core h2 web"
+# The harness profile of the stack that is up: `core`, `h2` (the core services with compose.h2.yml merged over them) or
+# `web` (the core services plus the `browsers` container, which runs the web app's Playwright suites instead of pytest).
 # Written to the state file at start, so reset, rerun, down and the e2e-ctl stub use the same compose files.
 HARNESS_PROFILE="core"
 
@@ -41,6 +42,8 @@ profiles: ${KNOWN_PROFILES// /, }
          consumer, runs the harness self-tests and the stack checks
   h2     the core stack with the worker-suite timings of harness H2 (tests/compose.h2.yml: job lease 6 s, claim poll
          100 ms, status 1 s, decoder silence 1 s, cancel grace 500 ms, photo timeout 5 s, shutdown grace 3 s)
+  web    the core stack plus the browsers container (Playwright 1.65.0): the web app's suites (src/web/tests/e2e) in
+         Chromium and Firefox (WebKit for the inline checks), then the Safari runner (NOT-RUN(HW-DEVICE) off a Mac)
   the others have no services yet and refuse to run ("not available yet"): they never report a pass
 
   --keep   leave the stack up after the run (needed for 'reset'); remove it with 'down'
@@ -48,7 +51,7 @@ profiles: ${KNOWN_PROFILES// /, }
   reset    stop api, worker and the database, restore the database and blob volumes from the golden snapshot taken after 'up', start them (< ${RESET_BUDGET_SECONDS} s)
   down     tear down the stack, the ctl stub and the generated secrets
 
-environment: E2E_PYTEST_ARGS narrows the consumer run (e.g. "suites/media"); E2E_API_VARIANT=release runs the release api image (with E2E_PYTEST_ARGS="suites/http_api"); E2E_KEEP_ON_FAILURE=1 leaves the stack up when the run fails (read the logs, then 'down'); SEED_FAIL=1 adds one failing self-test (proves that a FAIL fails the run); E2E_CTL_PORT (default 8088)
+environment: E2E_PYTEST_ARGS narrows the consumer run (e.g. "suites/media"); E2E_PLAYWRIGHT_ARGS narrows the web run (e.g. "--project=chromium smoke"); E2E_API_VARIANT=release runs the release api image (with E2E_PYTEST_ARGS="suites/http_api"); E2E_KEEP_ON_FAILURE=1 leaves the stack up when the run fails (read the logs, then 'down'); SEED_FAIL=1 adds one failing self-test (proves that a FAIL fails the run); E2E_CTL_PORT (default 8088)
 results: e2e-results/report.csv, metrics.json, not-run.csv, ctl-audit.log
 USAGE
 }
@@ -73,6 +76,7 @@ dc() { # h2 also enables compose profiles `fd` (the fake decoder services) and `
   local files=() line profiles=(--profile core)
   while IFS= read -r line; do files+=("$line"); done < <(compose_files)
   if [[ "$HARNESS_PROFILE" == h2 ]]; then profiles+=(--profile fd --profile pair2); fi
+  if [[ "$HARNESS_PROFILE" == web ]]; then profiles+=(--profile web); fi
   docker compose -p "$PROJECT" "${files[@]}" "${profiles[@]}" "$@"
 }
 
@@ -160,14 +164,20 @@ teardown() {
 cmd_down() { teardown; }
 
 # Rebuilds the consumer image and runs pytest (the given arguments) against the kept stack: no stack start, no teardown.
+# On a `web` stack it runs the web suites instead, with the given arguments for Playwright.
 cmd_rerun() {
   load_state
   E2E_UID="$(id -u)"
   E2E_GID="$(id -g)"
   export E2E_PROFILE="$HARNESS_PROFILE" E2E_UID E2E_GID
   local gateway db_addr rc=0
-  dc build consumer
   gateway="$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "${PROJECT}_ctl-net")"
+  if [[ "$HARNESS_PROFILE" == web ]]; then
+    run_web_suites "$gateway" "$@" || rc=$?
+    [[ -f "$RESULTS/report.csv" ]] && cat "$RESULTS/report.csv"
+    return "$rc"
+  fi
+  dc build consumer
   db_addr="$(docker inspect -f "{{(index .NetworkSettings.Networks \"${PROJECT}_backend\").IPAddress}}" "$(db_container)")"
   dc rm --force consumer
   dc run --rm --no-deps -T -e "E2E_CTL_URL=http://$gateway:$CTL_PORT" -e "E2E_DB_ADDR=$db_addr" -e "E2E_API_VARIANT=$E2E_API_VARIANT" consumer pytest -v --tb=short -p e2e_report "$@" || rc=$?
@@ -180,6 +190,10 @@ export_root_certificate() { # Caddy's internal CA root: the consumer trusts it (
   mkdir -p "$out"
   dc cp caddy:/data/caddy/pki/authorities/local/root.crt "$out/root.pem"
   [[ -s "$out/root.pem" ]] || die "Caddy has not written its root certificate"
+  if [[ "$HARNESS_PROFILE" == web ]]; then # Chromium of the browsers container trusts the key of Caddy's intermediate CA
+    dc cp caddy:/data/caddy/pki/authorities/local/intermediate.crt "$out/intermediate.pem"
+    [[ -s "$out/intermediate.pem" ]] || die "Caddy has not written its intermediate certificate"
+  fi
   log "exported Caddy's root certificate to $out/root.pem"
 }
 
@@ -198,6 +212,42 @@ generate_secrets() { # one secrets directory per run; world-readable files becau
     : > "$dir/worker_api_token_next" # empty: absent for the api until a rotation (e2e-ctl process-kill)
     openssl rand -hex 24 > "$dir/provider_oidc_client_secret" )
   printf '%s' "$dir"
+}
+
+# The web suites of profile `web` in the browsers container (src/web/tests/e2e/run-in-container.sh): Playwright with
+# the given arguments, then the Safari runner, which reports NOT-RUN(HW-DEVICE) off a Mac. Report in $RESULTS.
+run_web_suites() { # run_web_suites <ctl-net gateway> [playwright arguments...]
+  local gateway="$1" rc=0
+  shift
+  rm -f "$RESULTS/report.csv" "$RESULTS/not-run.csv" "$RESULTS/metrics.json"
+  mkdir -p "$RESULTS/web"
+  dc rm --force browsers
+  log "running the web suites: Playwright in the browsers container ($*)"
+  dc run --rm --no-deps -T -e "E2E_CTL_URL=http://$gateway:$CTL_PORT" browsers "$@" || rc=$?
+  log "web suites exit code: $rc"
+  return "$rc"
+}
+
+# AZ-3950 AC-1, negative half: with Caddy stopped the smoke run must fail (a FAIL row, exit non-zero). Its own report
+# goes to $RESULTS/web/no-server; the outcome is one row of the main report. Caddy is started again afterwards.
+web_no_server_selftest() { # web_no_server_selftest <ctl-net gateway>
+  local gateway="$1" rc=0 out="$RESULTS/web/no-server" verdict=PASS message=""
+  rm -rf "$out"
+  mkdir -p "$out"
+  log "self-test: the smoke run with Caddy stopped must exit non-zero with a FAIL row"
+  dc stop caddy
+  dc run --rm --no-deps -T -e "E2E_CTL_URL=http://$gateway:$CTL_PORT" -e "E2E_RESULTS_DIR=/results/web/no-server" \
+    browsers --project=chromium harness.spec.ts -g "AC-1 smoke" || rc=$?
+  dc up -d --wait caddy
+  if (( rc == 0 )); then
+    verdict=FAIL message="the smoke run passed with Caddy stopped"
+  elif ! grep -q ',FAIL,' "$out/report.csv"; then
+    verdict=FAIL message="the smoke run exited $rc but wrote no FAIL row"
+  fi
+  log "self-test with Caddy stopped: exit $rc, $verdict"
+  [[ -f "$RESULTS/report.csv" ]] || printf 'Test ID,Test Name,Execution Time (ms),Result,Error Message\n' > "$RESULTS/report.csv"
+  printf '%s\n' "tests/run.sh::AC-1 the smoke run fails with Caddy stopped [chromium],AC-1 the smoke run fails with Caddy stopped,0,$verdict,$message" >> "$RESULTS/report.csv"
+  [[ "$verdict" == PASS ]]
 }
 
 wait_tcp() { # wait_tcp <host> <port>
@@ -244,9 +294,11 @@ run_core() {
       if command -v getfacl >/dev/null && grep -q '^default:' < <(getfacl -p "$lane_dir"); then setfacl -k -b "$lane_dir"; fi
     done
   fi
-  log "media fixtures for the media suites ($RESULTS/media)"
-  command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || die "ffmpeg and ffprobe are required on the host (media fixtures)"
-  python3 -B "$ROOT/tests/tools/gen_media.py" "$RESULTS/media"
+  if [[ "$HARNESS_PROFILE" != web ]]; then # the web suites make their own files
+    log "media fixtures for the media suites ($RESULTS/media)"
+    command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || die "ffmpeg and ffprobe are required on the host (media fixtures)"
+    python3 -B "$ROOT/tests/tools/gen_media.py" "$RESULTS/media"
+  fi
   log "starting the database (role init script runs on the empty data directory)"
   dc up -d db
   wait_db_healthy
@@ -281,13 +333,21 @@ run_core() {
   docker run --rm --network "${PROJECT}_backend" --entrypoint python "$CONSUMER_IMAGE" \
     -c 'import socket, sys; socket.create_connection((sys.argv[1], 5432), 5).close(); print("positive control: connected")' "$db_addr"
 
-  log "running the consumer: pytest -v --tb=short -p e2e_report (SEED_FAIL=${SEED_FAIL:-0})"
-  dc rm --force consumer
-  # E2E_PYTEST_ARGS narrows a run (for example "suites/media"); empty runs everything.
-  # shellcheck disable=SC2086
-  dc run --rm --no-deps -T -e "E2E_CTL_URL=http://$gateway:$CTL_PORT" -e "E2E_DB_ADDR=$db_addr" -e "E2E_API_VARIANT=$E2E_API_VARIANT" consumer \
-    pytest -v --tb=short -p e2e_report ${E2E_PYTEST_ARGS:-} || rc=$?
-  log "consumer exit code: $rc"
+  if [[ "$HARNESS_PROFILE" == web ]]; then
+    # E2E_PLAYWRIGHT_ARGS narrows a run (for example "--project=chromium smoke"); empty runs every web suite.
+    local playwright_args=()
+    read -r -a playwright_args <<< "${E2E_PLAYWRIGHT_ARGS:-}"
+    run_web_suites "$gateway" "${playwright_args[@]}" || rc=$?
+    web_no_server_selftest "$gateway" || rc=1
+  else
+    log "running the consumer: pytest -v --tb=short -p e2e_report (SEED_FAIL=${SEED_FAIL:-0})"
+    dc rm --force consumer
+    # E2E_PYTEST_ARGS narrows a run (for example "suites/media"); empty runs everything.
+    # shellcheck disable=SC2086
+    dc run --rm --no-deps -T -e "E2E_CTL_URL=http://$gateway:$CTL_PORT" -e "E2E_DB_ADDR=$db_addr" -e "E2E_API_VARIANT=$E2E_API_VARIANT" consumer \
+      pytest -v --tb=short -p e2e_report ${E2E_PYTEST_ARGS:-} || rc=$?
+    log "consumer exit code: $rc"
+  fi
 
   log "results in $RESULTS:"
   ls -l "$RESULTS"

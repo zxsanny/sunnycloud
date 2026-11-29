@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>CSP probe</title>
+    <!-- Seeded violation: an inline script, which script-src 'self' refuses. -->
+    <script>
+      globalThis.inlineScriptRan = true;
+    </script>
+    <script src="/__e2e/probe/csp.js" defer></script>
+  </head>
+  <body>
+    <h1>CSP probe</h1>
+    <a id="third-party" href="https://third-party.test/landing">third party</a>
+  </body>
+</html>

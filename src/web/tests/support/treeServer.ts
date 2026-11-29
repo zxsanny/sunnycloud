@@ -88,6 +88,9 @@ export class TreeServer {
     if (forced) return forced;
     const path = url.pathname;
     if (request.method === 'GET' && path === '/api/v1/accounts/me') return json(account);
+    if (request.method === 'GET' && path === '/api/v1/accounts/me/quota') {
+      return json({ limit_bytes: null, effective_limit: 100e9, used: 38.2e9, reserved: 0 });
+    }
     if (request.method === 'GET' && path === '/api/v1/auth/providers') {
       return json({ providers: [{ key: 'oidc', display_name: 'Google' }], setup_required: false });
     }

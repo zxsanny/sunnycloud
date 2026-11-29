@@ -8,6 +8,11 @@ const ALLOWED_URL_PREFIXES = ['https://svelte.dev/e/', 'http://www.w3.org/'];
 
 const ABSOLUTE_URL = /https?:\/\/[^\s"'`)\\<>]+/g;
 
+/** A `style` attribute inside a markup string of a script: Svelte clones such templates as parsed HTML. */
+const TEMPLATE_STYLE = /<[a-z][a-z0-9-]*\s[^<>`]*?\bstyle\s*=/gi;
+/** A `<style>` element inside a markup string of a script. */
+const TEMPLATE_STYLE_ELEMENT = /<style[\s>]/gi;
+
 /** What the CSP `script-src 'self'` and `style-src 'self'` forbid in the entry page. */
 export function scanHtml(html: string, file: string): Finding[] {
   const findings: Finding[] = [];
@@ -38,6 +43,14 @@ export function scanAsset(raw: string, file: string): Finding[] {
   for (const url of text.matchAll(ABSOLUTE_URL)) {
     if (!ALLOWED_URL_PREFIXES.some((prefix) => url[0].startsWith(prefix))) {
       findings.push({ file, problem: `URL to another host: ${url[0]}` });
+    }
+  }
+  if (file.endsWith('.js')) {
+    for (const tag of text.matchAll(TEMPLATE_STYLE)) {
+      findings.push({ file, problem: `inline style attribute in a template: ${tag[0]}` });
+    }
+    for (const tag of text.matchAll(TEMPLATE_STYLE_ELEMENT)) {
+      findings.push({ file, problem: `inline style element in a template: ${tag[0]}` });
     }
   }
   if (/url\(\s*["']?data:/i.test(text)) {

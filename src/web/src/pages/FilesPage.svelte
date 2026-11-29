@@ -277,5 +277,7 @@
   {#if opened}
     <Lightbox node={opened} onclose={() => (opened = null)} />
   {/if}
-  <TransfersPanel onselect={(id) => openPicker({ id })} />
+  {#snippet panel()}
+    <TransfersPanel onselect={(id) => openPicker({ id })} />
+  {/snippet}
 </AppShell>

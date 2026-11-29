@@ -227,9 +227,10 @@ describe('the account page: devices (AC-2, AC-3, AC-7)', () => {
     // Act
     render(AccountPage);
 
-    // Assert
-    expect(screen.getByLabelText('Loading your profile')).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByLabelText('Loading storage')).toBeInTheDocument();
+    // Assert (the shell's storage meter loads beside the page; the page's own card is in main)
+    const page = within(screen.getByRole('main'));
+    expect(page.getByLabelText('Loading your profile')).toHaveAttribute('aria-busy', 'true');
+    expect(page.getByLabelText('Loading storage')).toBeInTheDocument();
     expect(screen.getByLabelText('Loading devices')).toBeInTheDocument();
   });
 });
@@ -248,7 +249,7 @@ describe('the account page: a failing section (NFR reliability)', () => {
       '0190aaaa-0000-7000-8000-000000000001',
     );
     expect(await screen.findByText('marta.hryn@example.org')).toBeInTheDocument();
-    expect(await screen.findByText('38.2 GB')).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByText('38.2 GB')).toBeInTheDocument();
   });
 });
 
@@ -263,7 +264,7 @@ describe('the account page: sign out (AC-4)', () => {
     await screen.findByText('marta.hryn@example.org');
 
     // Act
-    await user.click(screen.getAllByRole('button', { name: 'Sign out' })[1]!);
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Sign out' }));
 
     // Assert
     await waitFor(() => expect(location.pathname).toBe('/login'));

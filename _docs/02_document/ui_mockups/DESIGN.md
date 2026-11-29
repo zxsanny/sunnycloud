@@ -177,6 +177,8 @@ Touch targets at least 44px on sm; 36 to 40px controls on lg and up.
 | Desktop settings (Slint 1.18) | `ui/theme.slint` global `Theme` with the same token names | `Palette.color-scheme` follows the OS | software renderer: no transforms, no layer opacity, avoid blurred shadows (flat surfaces with borders) |
 | Android / iOS (Flutter) | `ThemeData` light and dark from one `SunnyTokens` class; `ColorScheme.primary` = action blue, `tertiary` = sun | `ThemeMode.system` | Material 3 widgets restyled with the tokens; iOS keeps the same tokens (v1.1) |
 
+As built in the web app (AZ-3956, recorded facts, the design above unchanged): the token copy lives at `src/web/src/styles/tokens.css` (not `src/lib/styles/`), the icon package is `@lucide/svelte` (the successor of `lucide-svelte`), and the Tailwind mapping is in `src/web/src/styles/app.css`.
+
 ## 8. Screens
 
 | File | Screens and states | Component / ACs |

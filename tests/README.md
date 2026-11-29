@@ -8,6 +8,7 @@ Python consumer with its CSV reporter, and the `e2e-ctl` stub. Pipeline tasks an
     tests/run.sh --profile core            # start db + consumer, run the self-tests, tear everything down
     tests/run.sh --profile core --keep     # same, but leave the stack up
     tests/run.sh --profile h2              # the core stack with the worker-suite timings (harness H2)
+    tests/run.sh --profile web             # the core stack plus the browsers container: the web app's Playwright suites
     tests/run.sh reset                     # restore the database and blob volumes to the golden snapshot (stack must be up)
     tests/run.sh down                      # tear down a kept stack
     SEED_FAIL=1 tests/run.sh --profile core   # adds one failing self-test; the run must exit non-zero
@@ -15,7 +16,7 @@ Python consumer with its CSV reporter, and the `e2e-ctl` stub. Pipeline tasks an
 
 Needs on the host: Docker with Compose, `openssl`, `python3`. The `core` run takes about 30 s.
 
-Profiles: `core`, `h2`, `web`, `desktop`, `android-emu`, `perf`, `lan`, `gpu`. `core` and `h2` have services; the others exit 3
+Profiles: `core`, `h2`, `web`, `desktop`, `android-emu`, `perf`, `lan`, `gpu`. `core`, `h2` and `web` have services; the others exit 3
 with "not available yet" (never a pass). An unknown name prints the usage and exits 2. `h2` is harness H2 of the worker
 tests (`_docs/02_document/components/09_worker_supervisor/tests.md`): the `core` services with `tests/compose.h2.yml` merged
 over them (job lease 6 s, claim poll 100 ms, status 1 s, decoder silence 1 s, cancel grace 500 ms, photo timeout 5 s, shutdown
@@ -61,9 +62,56 @@ Exit codes: 0 all good, 1 a FAIL or a setup error, 2 usage, 3 profile not availa
 Secrets (`postgres_password`, the two role URLs, the master key and the file that names it, the worker token, the share grant key, the mock identity provider's client secret, the ctl token) are generated per run into a temp directory and deleted at
 teardown. Service and network names follow the canonical names (`proxy`, `backend`, service `worker`), not the
 `worker-supervisor` / `proxy-net` / `backend-net` spelling of `environment.md`. The WAN shaper (needs `NET_ADMIN`; the timing tests run on the reference host), `mock-update-server` and the profiles
-other than `core` are not declared yet.
+other than `core`, `h2` and `web` are not declared yet.
 
 `E2E_KEEP_ON_FAILURE=1 tests/run.sh --profile core` leaves the stack up when the run fails, so the container logs can be read; remove it with `tests/run.sh down`. The first run builds the api, worker and decoder images (the decoder builds ffmpeg and libheif from source) and takes a long time; later runs use the layer cache.
+
+## The web suites (profile `web`, AZ-3950)
+
+`tests/run.sh --profile web` starts the `core` services (the api image serves the web bundle behind the release
+Caddyfile, `sunnycloud.test`) and, instead of the consumer's pytest run, the `browsers` container: Playwright's own image
+(`mcr.microsoft.com/playwright:v1.65.0-noble` by digest, the version of `@playwright/test` in `src/web/package.json`),
+on `client-net` and `ctl-net` like the consumer, read-only rootfs, no capabilities, as the host uid. It runs the Playwright
+project of the web app, `src/web/playwright.config.ts` and `src/web/tests/e2e/` (mounted read-only), in Chromium and
+Firefox; WebKit runs only the cases tagged `@webkit` (Playwright WebKit is not Safari). Then the Safari runner
+`src/web/tests/e2e/safari/run-safari.mjs` appends its rows: through `safaridriver` on the owner Mac, `NOT-RUN(HW-DEVICE)`
+anywhere else, never PASS (its result mapping has a unit test in the web unit run). `E2E_PLAYWRIGHT_ARGS` narrows a run
+(`"--project=chromium harness.spec.ts"`); on a kept `web` stack `tests/run.sh rerun <playwright arguments>` runs it again.
+Rows go to the same `report.csv`, `not-run.csv` and `metrics.json` (heap series under `measurements`); a global setup
+or teardown error is a FAIL row; a heartbeat line every 30 s, STALLED and an interrupted run after 2 minutes without a step.
+
+- **Trust.** No engine runs with `ignoreHTTPSErrors`. The runner trusts Caddy's root by `NODE_EXTRA_CA_CERTS`, Firefox
+  by an enterprise policy that installs the root (`PLAYWRIGHT_FIREFOX_POLICIES_JSON`), WebKit by the root mounted as the
+  only system bundle. Chromium has no file trust store on Linux: `--ignore-certificate-errors-spki-list` with the key
+  of Caddy's intermediate CA (`run.sh` exports it to `e2e-results/certs/intermediate.pem`) ignores any certificate error (issuer, name, expiry) for a chain that holds that key, so
+  Chromium itself checks neither the issuer nor the host name. The global setup's Node TLS check (Caddy's root only,
+  TLS 1.3) verifies the chain and the host name `sunnycloud.test` once per run.
+- **Accounts.** The global setup restores the golden snapshot and makes the first admin with the setup token. Each test
+  gets an invite of that admin (`exec-operator admin invite --admin <id> create`) and a fresh identity of the mock
+  provider (`login_hint`, added to the provider's authorize address by a route during the sign-in only); Playwright's
+  fresh context per test; at the end the operator's `admin user delete <id> --yes` (the existing `exec-operator`
+  action, not the account's own route) and the test's download folder deleted. The global teardown waits until the
+  operator's list holds only the admin.
+- **Faults** (`harness/faults.ts`): Playwright routes on one API path of the page, so no proxy container: `answer`
+  (status, headers such as `Retry-After` or `X-Request-Id`, problem body; the request never reaches the server) and
+  `dropAfterSend` (decision D18: the request is re-sent by Playwright's Node client, `route.fetch`, with the method, URL,
+  headers and body the browser gave the route and the context's cookies; the answer is read, then the browser's
+  connection reset, so the server handles a copy of the page's request, not the browser's own bytes). Every other request goes to the server untouched. Faults below HTTP are the WAN shaper's.
+- **Logs** (`harness/collectors.ts`): the network log of the context, `securitypolicyviolation` events and console lines
+  naming the policy, a DOM observer for frames and media, page errors; in Chromium the headers its network service
+  really sent (CDP), because Playwright's view of a request made under a route lacks `Sec-Fetch-*` and `Cookie`.
+- **Heap** (`harness/heap.ts`): Chromium CDP `Performance.getMetrics` `JSHeapUsedSize`; Firefox's memory report
+  (SIGRTMIN to its parent process, `explicit/` of windows, workers and `js-non-window`; SIGRTMIN + 1 collects first);
+  Safari `vmmap` footprint in the Safari runner, labelled weak. Probe pages (`tests/e2e/probes/`) are served by the test
+  under `/__e2e/probe/` with the policy Caddy sent for `/`; they are not in the bundle.
+- **Cases.** `harness.spec.ts` (AZ-3950 AC-1, 2, 3, 5, 6), `web-session.spec.ts` (IT-16-9 browser half, IT-16-13 page
+  half, AC-10 reload of AZ-3935), `web-errors.spec.ts` (IT-16-14, FT-P-79 steps 3 to 5; the database outage case is
+  group X and restarts the database in a `finally`), `design.spec.ts` and `design-shell.spec.ts` (AZ-3956 AC-2, 3, 4, 6, 7,
+  8: themes, fonts, no inline style or script per route, focus and dialog states, the shell per width, the notice
+  banners; every case fails on a CSP violation; AC-6 (e) is group X: it restores the golden snapshot and makes the
+  first admin again). After the suites, `run.sh --profile web` stops Caddy, runs the smoke case once more and expects
+  exit non-zero with a FAIL row (its own report in `e2e-results/web/no-server/`), starts Caddy again and adds one
+  row `tests/run.sh::AC-1 the smoke run fails with Caddy stopped` to the main report; that row's FAIL fails the run.
 
 ## Reports (`e2e-results/`, gitignored)
 

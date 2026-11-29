@@ -71,7 +71,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('visibility (AC-1)', () => {
-  it('shows the admin link and all four tabs to an admin', async () => {
+  it('shows the admin navigation and all four tabs to an admin', async () => {
     // Arrange
     serve();
 
@@ -79,7 +79,11 @@ describe('visibility (AC-1)', () => {
     render(AdminPage);
 
     // Assert
-    expect(await screen.findByRole('link', { name: /Admin/ })).toHaveAttribute('href', '/admin');
+    const nav = await screen.findByRole('navigation', { name: 'Admin' });
+    expect(within(nav).getByRole('link', { name: 'Users' })).toHaveAttribute(
+      'href',
+      '/admin?tab=users',
+    );
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab');
     expect(tabs.map((tab) => tab.textContent?.trim())).toEqual([
       'Users',
@@ -107,7 +111,7 @@ describe('visibility (AC-1)', () => {
     },
   );
 
-  it('shows no admin link on the account page of a plain user', async () => {
+  it('shows no admin navigation on the account page of a plain user', async () => {
     // Arrange
     session.account = accountView('user');
     serve({ 'GET /api/v1/accounts/me': json(accountView('user')) });
@@ -117,7 +121,8 @@ describe('visibility (AC-1)', () => {
 
     // Assert
     await screen.findByRole('heading', { name: 'Account' });
-    expect(screen.queryByRole('link', { name: /Admin/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Admin' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
   });
 
   it('opens the tab named by ?tab=', async () => {

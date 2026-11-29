@@ -1,9 +1,9 @@
 <script lang="ts">
   import Download from '@lucide/svelte/icons/download';
   import X from '@lucide/svelte/icons/x';
-  import { onMount } from 'svelte';
   import type { NodeView } from '$lib/api';
   import { contentUrl, folderStore, lightboxSource } from '$lib/files';
+  import { modalDialog } from '$lib/ui';
 
   let { node, onclose }: { node: NodeView; onclose: () => void } = $props();
 
@@ -13,47 +13,16 @@
       node.content_hash ? (folderStore.thumbs[node.content_hash] ?? 'pending') : 'none',
     ),
   );
-  let dialog: HTMLDivElement | undefined = $state();
-  let closeButton: HTMLButtonElement | undefined = $state();
-  let opener: Element | null = null;
-
-  onMount(() => {
-    opener = document.activeElement;
-    closeButton?.focus();
-    return () => {
-      if (opener instanceof HTMLElement) opener.focus();
-    };
-  });
-
-  /** Escape closes; Tab stays inside the dialog. */
-  function onkeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      onclose();
-    } else if (event.key === 'Tab' && dialog) {
-      const focusable = [...dialog.querySelectorAll<HTMLElement>('a[href], button')];
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    }
-  }
 </script>
 
 <div class="fixed inset-0 z-40 grid place-items-center bg-overlay p-4" role="presentation">
   <div
-    bind:this={dialog}
     class="flex max-h-full w-full max-w-[960px] flex-col gap-3 rounded-dialog bg-raised p-4 shadow-popup"
     role="dialog"
     aria-modal="true"
     aria-label={node.name}
     tabindex="-1"
-    {onkeydown}
+    {@attach modalDialog(() => onclose())}
   >
     <header class="flex items-center gap-2">
       <h2 class="min-w-0 flex-1 truncate text-h3" title={node.name}>{node.name}</h2>
@@ -65,8 +34,8 @@
         <Download class="size-4" aria-hidden="true" />Download
       </a>
       <button
-        bind:this={closeButton}
         type="button"
+        data-autofocus
         class="grid size-8 place-items-center rounded-control text-ink-2 hover:bg-hover"
         aria-label="Close"
         onclick={onclose}

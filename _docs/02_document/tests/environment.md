@@ -39,7 +39,7 @@ Compose project `sunnycloud-e2e`, file `tests/compose.test.yml` (to be created i
 | wan-shaper | `tests/tools/shaper` (alpine + iproute2) | Router between the consumer and Caddy: `tc netem` delay 10 ms each way (RTT 20 ms) and `tbf`/`rate 1gbit` | none (needs NET_ADMIN) | core (shaping on by default; `SHAPE=off` for non-timing tests) |
 | e2e-consumer | `tests/consumer` (Python 3.13, pytest) | Black-box runner and HTTP API client | none | core |
 | e2e-consumer-b | same image, second IP and subnet | Second client address for device-approval IP/location tests (AC-57) and multi-device sync | none | core |
-| browsers | `mcr.microsoft.com/playwright@sha256:<pin>` (Chromium, Firefox, WebKit) | Web client automation | none | web |
+| browsers | `mcr.microsoft.com/playwright:v1.65.0-noble@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe` (Chromium, Firefox, WebKit of Playwright 1.65.0, the `@playwright/test` version of `src/web/package.json`) | Web client automation: runs the web app's Playwright project (`src/web/playwright.config.ts`, `src/web/tests/e2e/`, mounted read-only) as the host uid, read-only rootfs, no capabilities (AZ-3950) | none | web |
 | desktop-linux-a / -b | `tests/desktop/linux` (Ubuntu LTS userland + product daemon .deb) | Two headless Linux devices for sync, conflict, echo, mass-delete, hostile-name and IPC tests | none | desktop |
 | android-emulator | Android emulator on a KVM host (userdebug image for `adb root`), Appium server | Functional Android tests | adb, 4723 | android-emu |
 | ctl (host process, not a container) | `tests/tools/e2e-ctl` (root-capable through a narrow sudoers rule) | Fault injection and host-side observation (see Fault injectors) | bound to the ctl-net gateway only, bearer token | all |
@@ -56,7 +56,7 @@ Not needed: mock SMTP (the system sends no email; sign-in is social only and inv
 | proxy-net | caddy, api | Caddy reaches the public listener `:8080` only; Caddy is not on `backend-net` |
 | backend-net | api, db, migrate, worker-supervisor, mock-idp | Server-side traffic; DB is reachable only here; `:8081`, `:9090` and `:9091` of the API are bound to its backend address |
 | (none) | decoder-interactive, decoder-general (`network_mode: none`) | The decoders sit on no network; each one's only peer is the supervisor through the socket volume |
-| ctl-net (`internal: true`) | e2e-consumer, e2e-consumer-b, ctl gateway | Control channel; the SUT is not attached |
+| ctl-net (`internal: true`) | e2e-consumer, e2e-consumer-b, browsers (its Playwright runner makes the per-test accounts and the faults of e2e-ctl), ctl gateway | Control channel; the SUT is not attached |
 
 The consumer has no route to `backend-net` or `proxy-net`. In the `lan` profile Caddy and mock-idp are also reachable on the lab LAN so VMs, phones and the Safari host can use them.
 
@@ -105,12 +105,12 @@ Baseline and reset: after `up`, run migrations and bootstrap (`SETUP_TOKEN`, `su
 
 ### TLS and names
 
-- `core`/`web`/`desktop` (container-only) profiles use Caddy's internal CA; its root is exported to `/certs/root.pem` and trusted by the consumer, browsers and Linux desktop containers.
+- `core`/`web`/`desktop` (container-only) profiles use Caddy's internal CA; its root is exported to `/certs/root.pem` and trusted by the consumer, browsers and Linux desktop containers. In `browsers` (AZ-3950): the runner by `NODE_EXTRA_CA_CERTS`, Firefox by an enterprise policy that installs the root, WebKit by the root as its only system bundle, Chromium (no file trust store on Linux) by `--ignore-certificate-errors-spki-list` with the key of Caddy's intermediate CA (`/certs/intermediate.pem`), which ignores any certificate error for a chain holding that key, while the global setup's Node TLS check against the root verifies the chain and the host name; no engine runs with `ignoreHTTPSErrors`.
 - `lan` profile (VMs, phones, Safari host) needs a publicly trusted certificate, because Safari and iOS hosts need a certificate they trust (the Android app also accepts user-added CAs with a warning, an owner decision at Step 5). Use a wildcard `*.sc-test.<owner-domain>` through ACME DNS-01 (Caddy DNS plugin); the names resolve to the lab host's LAN address through split-horizon DNS. This is an owner item (domain and DNS API token).
 
 ## Consumer Application
 
-**Tech stack**: Python 3.13, `pytest` + `pytest-asyncio`, `httpx[http2]`, `blake3`, `hypothesis` (seeded) for generated matrices. Browser tests: Playwright (Python). Android: Appium (UiAutomator2) + `adb`. Desktop VMs: SSH (OpenSSH on Windows too) plus a small harness agent per VM. Performance clients (AC-1, AC-2, AC-40, AC-59) use the Rust `perf-client` so the client is never the bottleneck; it is built from the OpenAPI document, not from SUT source.
+**Tech stack**: Python 3.13, `pytest` + `pytest-asyncio`, `httpx[http2]`, `blake3`, `hypothesis` (seeded) for generated matrices. Browser tests: Playwright Test (TypeScript), the web app's own Playwright project (`src/web/tests/e2e/`, AZ-3950), run by the `browsers` container; it writes the same CSV report. Fault rules of the web tests are Playwright routes on the page (status, headers, problem body; drop after the server answered), not a proxy container. Android: Appium (UiAutomator2) + `adb`. Desktop VMs: SSH (OpenSSH on Windows too) plus a small harness agent per VM. Performance clients (AC-1, AC-2, AC-40, AC-59) use the Rust `perf-client` so the client is never the bottleneck; it is built from the OpenAPI document, not from SUT source.
 **Entry point**: `tests/run.sh --profile <core|web|desktop|android-emu|perf|lan|gpu> [--release 1.0]`; inside the container `pytest -v --tb=short -p e2e_report` (verbose, never quiet).
 
 ### Communication with system under test
@@ -363,6 +363,7 @@ Configurable product durations (retention, link expiry, device-code TTL, settle 
 - Default group `P` (parallel, up to 8 workers): every test creates its own account(s) through invite tokens and uses only them; unique folder prefixes; no global settings changed.
 - Group `X` (exclusive, serial, reset stack first): test-clock advances, kill/restart, DB restore, disk fill, master-key rotation, provider enable/disable, retention config, 1,000 stalled connections, all `C-REF` timing tests, all `H-*` tests that change the machine (suspend, unmount).
 - Teardown uses `e2e-ctl` account purge, not the account-deletion API, except in AC-27 tests, so cleanup does not depend on the feature under test; a leak check compares blob-volume bytes before and after each group.
+- The web suites (profile `web`, AZ-3950) purge through `e2e-ctl` `exec-operator` `admin user delete <id> --yes` (the operator's path of 07, not the account's own `DELETE /api/v1/accounts/me` route); e2e-ctl has no separate purge action. Their global teardown waits until `admin user list` holds only the run's first admin.
 
 ## ACs and RESTRICT items this environment supports
 

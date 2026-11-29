@@ -1,5 +1,6 @@
 <script lang="ts">
-  let { class: extra = '' }: { class?: string } = $props();
+  /** `wordClass` styles the wordmark alone, for example to hide it in the 72 px icon rail. */
+  let { class: extra = '', wordClass = '' }: { class?: string; wordClass?: string } = $props();
 </script>
 
 <span
@@ -12,5 +13,5 @@
       d="M9 26a6 6 0 0 1-.7-11.96A8 8 0 0 1 23.6 15.6 5.2 5.2 0 0 1 23 26z"
     />
   </svg>
-  sunnycloud
+  <span class={wordClass}>sunnycloud</span>
 </span>

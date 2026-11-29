@@ -109,3 +109,11 @@ AZ-3935's browser legs run in this harness once it exists: AC-1 (IT-16-13 page h
 (FT-P-79 steps 3-5), AC-9 browser half (IT-16-9: 0 CSP violations, 0 foreign hosts) and AC-10's reload half
 (`_docs/_process_leftovers/2026-11-29_az-3935-not-run-legs.md`). The api image now serves the bundle, so the profile
 runs against the release Caddyfile and the real api image, not `tests/e2e/server/web-server.ts`.
+
+## Decision (batch 148, 2026-11-29)
+
+D18 (`_docs/02_task_plans/az-3950-web-harness/decisions.md`): faults by Playwright route interception, not a fault-proxy container; the harness adds the `browsers` service and the `web` profile. The `dropAfterSend` request is sent by Playwright's Node client (`route.fetch`), not by the browser's own connection.
+
+## Status (batch 148, 2026-11-29)
+
+Done: `tests/run.sh --profile web` (a `browsers` service with the pinned Playwright 1.65.0 image, on `client-net` and `ctl-net`, Caddy's CA trusted per engine) runs `src/web/playwright.config.ts` and `src/web/tests/e2e/**` against the real api image behind the release Caddyfile; per-test accounts by invite and mock-idp, purged after each test and after a failed sign-in; faults by route interception (D18); heap sampler (Chromium CDP, Firefox memory report, Safari `vmmap` weak); Safari runner for the owner Mac (off a Mac NOT-RUN(HW-DEVICE), never pass); collectors for CSP violations, foreign hosts and frames; a STALLED heartbeat; a Caddy-down self-test. Last full run: 69 PASS, 0 FAIL, 2 NOT-RUN(NO-SERVICE) (FT-P-79 step 3 server half: the version gate cannot be enabled, backlog `version-gate-update-url-config`), Safari 2 NOT-RUN(HW-DEVICE). It also runs AZ-3935's browser legs and AZ-3956's browser cases.

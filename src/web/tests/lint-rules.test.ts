@@ -34,6 +34,35 @@ describe('the lint rules that keep the bundle inside the CSP and the facade layo
     expect(rules).toContain('svelte/no-at-html-tags');
   });
 
+  it.each([
+    ['a static style attribute', '<div style="color: red"></div>\n'],
+    [
+      'a style attribute with a value',
+      '<script lang="ts">let w = 4;</script>\n<div style="width: {w}%"></div>\n',
+    ],
+    [
+      'a style directive',
+      '<script lang="ts">let w = 4;</script>\n<div style:width="{w}%"></div>\n',
+    ],
+  ])('forbids %s in a component (AC-4)', async (_name, code) => {
+    // Act
+    const rules = await violations(code, 'src/pages/Seed.svelte');
+
+    // Assert
+    expect(rules).toContain('svelte/no-inline-styles');
+  });
+
+  it('allows class-only markup', async () => {
+    // Act
+    const rules = await violations(
+      '<div class="h-1.5 bg-sunken"></div>\n',
+      'src/pages/Seed.svelte',
+    );
+
+    // Assert
+    expect(rules).not.toContain('svelte/no-inline-styles');
+  });
+
   it('forbids reading document.cookie', async () => {
     // Act
     const rules = await violations('export const all = document.cookie;\n', 'src/pages/seed.ts');

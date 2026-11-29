@@ -39,6 +39,9 @@ export default defineConfig(
     // Bundle rules of the CSP and of the facade layout (task AZ-3935, AC-8).
     files: ['src/**/*.{ts,svelte}'],
     rules: {
+      // style-src 'self': a style attribute from markup is blocked, and the rendered DOM stays free of
+      // style attributes altogether (task AZ-3956, AC-4); a varying size is an SVG attribute (ProgressBar).
+      'svelte/no-inline-styles': ['error', { allowTransitions: true }],
       'no-restricted-properties': [
         'error',
         {

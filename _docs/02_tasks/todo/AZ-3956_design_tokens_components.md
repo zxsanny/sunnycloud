@@ -123,3 +123,7 @@ Playwright against the real stack (harness E-26/c19a).
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | The font files are SIL OFL and the icon set's licence must be compatible with AGPL distribution (ADR-011); record both in the licence notes | E-26 owner | open | Low |
+
+## Status (batch 148, 2026-11-29)
+
+Done: the MVP's tokens, themes, fonts and components were kept; added: a built-stylesheet token drift check, `svelte/no-inline-styles` and an inline-style bundle scan (progress bars moved from `style=` to an SVG `ProgressBar`), WCAG contrast checks for 47 pairs in both themes, a shared `Modal` with a dialog stack and focus guard (ShareDialog, Lightbox, drawer), `Chip`, the responsive app shell (248 px sidebar, 72 px rail at md, drawer at sm, admin group from the server role, storage meter, account menu with the theme choice), session de-duplication with a sign-out generation counter. Unit level: 921 tests; browser level: `design.spec.ts`, `design-shell.spec.ts` PASS in Chromium and Firefox on the web profile. Open: owner decision D17 (three colour pairs below DESIGN's 4.5:1; the tests pin the measured ratios until decided).

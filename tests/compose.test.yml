@@ -4,7 +4,8 @@
 # Scope: the `core` profile starts the database, the SUT (Caddy, api test image, worker, the two decoders), the mock
 # identity provider and the consumer. One-shot steps (`migrate`, `keycheck`) are run by tests/run.sh between the
 # database and the rest, so the golden snapshot holds a migrated, key-checked database. Not declared yet: the WAN
-# shaper (needs NET_ADMIN; timing tests run on the reference host), mock-update-server and the other profiles.
+# shaper (needs NET_ADMIN; timing tests run on the reference host), mock-update-server and the profiles other than
+# core, h2 (tests/compose.h2.yml) and web (the browsers service).
 # Canonical service and network names are used (proxy, backend, worker), not the worker-supervisor /
 # proxy-net / backend-net spelling of tests/environment.md. The names `sunnycloud.test` and `idp.test` resolve on
 # client-net (Caddy and the mock identity provider); the API reaches `idp.test` on backend.
@@ -151,6 +152,49 @@ services:
     networks: [client-net, ctl-net]
     depends_on:
       db: { condition: service_healthy }
+      caddy: { condition: service_healthy }
+      mock-idp: { condition: service_healthy }
+
+  # The web client driver of profile `web` (AZ-3950): Playwright's own image, at the version of `@playwright/test` in
+  # src/web/package.json (1.65.0: Chromium, Firefox and WebKit builds of that release). It runs the Playwright runner
+  # of the web project (src/web/tests/e2e, mounted read-only) against Caddy with the release Caddyfile, so it has the
+  # consumer's place and networks: client-net for sunnycloud.test and idp.test, ctl-net for e2e-ctl (the per-test
+  # account, its purge, the database outage). No ignoreHTTPSErrors: the runner trusts Caddy's root through
+  # NODE_EXTRA_CA_CERTS, Firefox through the enterprise policy that installs the root, WebKit through the root as the
+  # only system bundle. Chromium reads no file trust store: `--ignore-certificate-errors-spki-list` with the key of
+  # Caddy's intermediate CA (/certs/intermediate.pem) ignores any certificate error (issuer, name, expiry) for a chain
+  # holding that key; the global setup's Node TLS check (root only) verifies the chain and the host name.
+  # No capability is added: Playwright starts Chromium without its sandbox.
+  browsers:
+    image: mcr.microsoft.com/playwright:v1.65.0-noble@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+    profiles: [web]
+    user: "${E2E_UID:-1000}:${E2E_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+    shm_size: 1g
+    tmpfs: ["/tmp:size=2g"]
+    working_dir: /web
+    entrypoint: ["bash", "tests/e2e/run-in-container.sh"]
+    secrets: [ctl_token]
+    environment:
+      HOME: /tmp/home
+      XDG_CACHE_HOME: /tmp/home/.cache
+      E2E_RESULTS_DIR: /results
+      E2E_PROFILE: web
+      E2E_BASE_URL: https://sunnycloud.test
+      E2E_IDP_URL: http://idp.test:9000
+      E2E_CA_FILE: /certs/root.pem
+      NODE_EXTRA_CA_CERTS: /certs/root.pem
+      PLAYWRIGHT_FIREFOX_POLICIES_JSON: /web/tests/e2e/harness/firefox-policies.json
+    volumes:
+      - ../src/web:/web:ro
+      - ../e2e-results:/results
+      - ../e2e-results/certs:/certs:ro
+      - ../e2e-results/certs/root.pem:/etc/ssl/certs/ca-certificates.crt:ro
+    networks: [client-net, ctl-net]
+    depends_on:
       caddy: { condition: service_healthy }
       mock-idp: { condition: service_healthy }
 

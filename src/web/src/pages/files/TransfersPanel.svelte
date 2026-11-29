@@ -10,7 +10,7 @@
   import X from '@lucide/svelte/icons/x';
   import { formatBytes } from '$lib/format';
   import { transfer, type JobProgress } from '$lib/transfer';
-  import { Button, CopyButton } from '$lib/ui';
+  import { Button, CopyButton, ProgressBar } from '$lib/ui';
 
   /** Opens the file picker of the page for the stopped upload with this id. */
   let { onselect }: { onselect: (id: string) => void } = $props();
@@ -34,7 +34,7 @@
 
 {#if transfer.jobs.length > 0}
   <aside
-    class="fixed inset-x-0 bottom-0 z-20 rounded-t-card border border-line bg-raised shadow-popup lg:inset-x-auto lg:right-6 lg:bottom-6 lg:w-[420px] lg:rounded-card"
+    class="rounded-t-card border border-line bg-raised shadow-popup md:rounded-card"
     aria-labelledby="transfers-h"
   >
     <header class="flex h-12 items-center gap-2 border-b border-line px-4">
@@ -119,16 +119,7 @@
           </div>
           {#if job.direction === 'download'}
             {#if job.state === 'running'}
-              <div
-                class="h-1.5 overflow-hidden rounded-full bg-sunken"
-                role="progressbar"
-                aria-valuenow={percent(job)}
-                aria-valuemin="0"
-                aria-valuemax="100"
-                aria-label="{job.name} downloaded"
-              >
-                <div class="h-full rounded-full bg-action" style:width="{percent(job)}%"></div>
-              </div>
+              <ProgressBar value={percent(job)} label="{job.name} downloaded" />
               <p class="text-small text-ink-2">
                 {formatBytes(job.bytesDone)} of {formatBytes(job.size)}
               </p>
@@ -156,16 +147,7 @@
               <p class="text-small text-ink-2">Cancelled</p>
             {/if}
           {:else if job.state === 'running' || job.state === 'committing'}
-            <div
-              class="h-1.5 overflow-hidden rounded-full bg-sunken"
-              role="progressbar"
-              aria-valuenow={percent(job)}
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-label="{job.name} uploaded"
-            >
-              <div class="h-full rounded-full bg-action" style:width="{percent(job)}%"></div>
-            </div>
+            <ProgressBar value={percent(job)} label="{job.name} uploaded" />
             <p class="text-small text-ink-2">
               {#if job.state === 'committing'}
                 Waiting to be saved

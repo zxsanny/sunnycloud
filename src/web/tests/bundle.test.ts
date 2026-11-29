@@ -5,10 +5,19 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { decodeClientFrame, decodeServerFrame } from '../src/lib/realtime/frames';
 import { scanAsset, scanHtml, type Finding } from './support/bundleScan';
+import { builtTokenDrift } from './support/tokens';
 import { hexOf, loadVectors } from './support/realtimeVectors';
 
 // Vitest runs from the project root.
 const root = process.cwd();
+const designTokens = readFileSync(
+  join(root, '../../_docs/02_document/ui_mockups/assets/tokens.css'),
+  'utf8',
+);
+const builtCss = (out: string) => {
+  const name = readdirSync(join(out, 'assets')).find((file) => /^index-[\w-]+\.css$/.test(file));
+  return readFileSync(join(out, 'assets', name ?? ''), 'utf8');
+};
 
 describe('the production bundle under the CSP (script-src and style-src self)', () => {
   let out: string;
@@ -88,6 +97,41 @@ describe('the production bundle under the CSP (script-src and style-src self)', 
     );
   });
 
+  it('carries every design token of assets/tokens.css with its source value (AC-1)', () => {
+    // Act
+    const drift = builtTokenDrift(builtCss(out), designTokens);
+
+    // Assert
+    expect(drift).toEqual([]);
+  });
+
+  it('reports a token value changed in the build only (AC-1, seeded)', () => {
+    // Arrange
+    const css = builtCss(out);
+    const edited = css.replace(/--action:light-dark\([^;}]*\)\)/, '--action:#ff0000');
+
+    // Act
+    const drift = builtTokenDrift(edited, designTokens);
+
+    // Assert
+    expect(edited).not.toBe(css);
+    expect(drift).toHaveLength(1);
+    expect(drift[0]).toContain('--action differs');
+  });
+
+  it('reports a later override of a token in the build (AC-1, seeded)', () => {
+    // Arrange
+    const edited = `${builtCss(out)}.panel{--bg-surface:#000}`;
+
+    // Act
+    const drift = builtTokenDrift(edited, designTokens);
+
+    // Assert
+    expect(drift).toEqual([
+      '--bg-surface differs: build "#000", source "light-dark(var(--g-25), var(--g-850))"',
+    ]);
+  });
+
   it('serves Manrope and JetBrains Mono as separate woff2 files from its own origin', () => {
     // Act
     const fonts = readdirSync(join(out, 'assets')).filter((name) => name.endsWith('.woff2'));
@@ -149,6 +193,33 @@ describe('the bundle scanner, on seeded violations', () => {
 
     // Assert
     expect(findings.map((f) => f.problem)).toEqual(['URL to another host: https://evil.test/x']);
+  });
+
+  it.each([
+    {
+      name: 'a static style attribute',
+      script: 'var t=$.from_html(`<div class="a" style="color:red"></div>`);',
+    },
+    { name: 'a style element', script: 'var t=$.from_html(`<style>a{color:red}</style><p></p>`);' },
+  ])('finds $name in a component template of a script (AC-4, seeded)', ({ script }) => {
+    // Act
+    const findings = scanAsset(script, 'seed.js');
+
+    // Assert
+    expect(findings.map((f) => f.problem).join('\n')).toMatch(
+      /inline style (attribute|element) in a template/,
+    );
+  });
+
+  it('passes a script that sets styles through the CSSOM and templates without style', () => {
+    // Act
+    const findings = scanAsset(
+      'var t=$.from_html(`<div class="a"><span></span></div>`);e.style.cssText=a;n.style===`label`;',
+      'seed.js',
+    );
+
+    // Assert
+    expect(findings).toEqual([]);
   });
 
   it('ignores a URL inside a stylesheet comment', () => {
