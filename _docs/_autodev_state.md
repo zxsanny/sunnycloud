@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 145 committed 3d16641 (D9-D13 applied; cumulative review 143-145 done). Next: batch 146 AZ-4021 release Caddyfile (unblocked: N1 postponed) and AZ-4405 worker log fields; then AZ-3935 SPA scaffold and the web chain. AZ-4403 waits for D15. Dev DB sunnycloud-pg18 127.0.0.1:57432; PG18 client wrappers needed (host has none); cargo targets under src/target/ (tmpfs quota)."
+  detail: "batch 146 committed ca09d30 (AZ-4021 release Caddyfile, AZ-4405 worker log fields; batches 145-146: 3d16641, ca09d30). Next: batch 147 AZ-3935 SPA scaffold (the API serves the bundle; web stage of api.Dockerfile), then AZ-3956, AZ-3950. AZ-4403 waits for D15. Cumulative review due after batch 148. Dev DB sunnycloud-pg18 127.0.0.1:57432; PG18 client wrappers needed (host has none); cargo targets under src/target/ (tmpfs quota)."
 retry_count: 0
 tracker: jira
 loop: 1
