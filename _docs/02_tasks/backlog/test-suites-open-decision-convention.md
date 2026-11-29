@@ -14,9 +14,10 @@ scanned:
 
 ## Problem
 The decoder suite names a case that asserts the spec while an owner decision is open `known_failure_*` and keeps it out
-of the gate (`scripts/ci/decoder-suite.sh:38-42`); the sync real-stack suite runs its two open-decision cases as FAIL
-(`src/sync-core/tests/real_stack/tree.rs:261`, `:323`; AZ-4400 and D11), so its driver exits 1 until both close and a
-new regression cannot be told apart by the exit code (`tests/tools/sync-core-suite.sh:111`, `:142`). Also the reset
+of the gate (`scripts/ci/decoder-suite.sh:38-42`); the sync real-stack suite ran its two open-decision cases as FAIL
+(`src/sync-core/tests/real_stack/tree.rs:261`, `:323`; AZ-4400 and D11, both closed by batch 145), so its driver exits 1
+while any such case is open and a new regression cannot be told apart by the exit code (`tests/tools/sync-core-suite.sh:111`,
+`:142`). No case waits on a decision today (2026-11-29); the convention matters for the next one. Also the reset
 budget: the Rust suite turns e2e-ctl's 500 "ERROR: reset took..." into a pass by matching the text
 (`src/sync-core/tests/stack_support/ctl.rs:94-106`), while the Python suites fail on it (`tests/consumer/stackkit.py:345`),
 so the 60 s budget holds in one harness only.

@@ -307,7 +307,6 @@ async fn st_13_2_every_operation_takes_the_request_path_and_no_token_leaks() {
             revision_id,
             node_id: file,
             content_hash: hashed.file_hash,
-            size: SMALL,
             client_meta: None,
         },
         cursor: api.head_cursor().await.expect("head"),

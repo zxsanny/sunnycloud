@@ -64,12 +64,23 @@ pub fn folder_item(n: u64, name: &str) -> ListingItem {
     }
 }
 
+/// The server's lookup item for hash `n`, member for member as `api_v1_surface.md` (Revisions) documents
+/// `POST /revisions:lookup`: `{revision_id, node_id, content_hash, client_meta}`, no `size`. It decodes to
+/// `revision_ref(n)`.
+pub fn lookup_item(n: u64) -> Value {
+    serde_json::json!({
+        "revision_id": id(0x1000 + u128::from(n)).to_string(),
+        "node_id": id(u128::from(n)).to_string(),
+        "content_hash": file_hash(n).to_string(),
+        "client_meta": { "device": "phone-1", "asset": n },
+    })
+}
+
 pub fn revision_ref(n: u64) -> RevisionRef {
     RevisionRef {
         revision_id: id(0x1000 + u128::from(n)),
         node_id: id(u128::from(n)),
         content_hash: file_hash(n),
-        size: n * 10,
         client_meta: Some(serde_json::json!({ "device": "phone-1", "asset": n })),
     }
 }

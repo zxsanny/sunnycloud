@@ -1,5 +1,7 @@
-//! IT-19-9 at crate level (AZ-4008). The fixtures' scores were checked against the reference implementation
-//! (Dropbox zxcvbn 4.4.2, npm) and zxcvbn-rs 3.1.1, the linked one: same score and same guesses in both.
+//! IT-19-9 at crate level (AZ-4008): `check_passphrase` and the word-index draw here, `generate_passphrase` in
+//! `generate`, the embedded word list in `word_list`. The fixtures' scores were checked against the reference
+//! implementation (Dropbox zxcvbn 4.4.2, npm) and zxcvbn-rs 3.1.1, the linked one: same score and same guesses in
+//! both.
 
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
@@ -8,6 +10,9 @@ use super::*;
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
+
+mod generate;
+mod word_list;
 
 /// 11 characters; zxcvbn score 4 in both implementations, so only the length rule refuses it.
 const ELEVEN_CHARS: &str = "Xk9#mQ2$vL7";

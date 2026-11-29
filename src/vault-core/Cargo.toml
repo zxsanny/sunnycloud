@@ -36,6 +36,10 @@ getrandom = { workspace = true, optional = true }
 uniffi = { version = "=0.32.2", default-features = false, optional = true }
 wasm-bindgen = { workspace = true, optional = true }
 
+# Test-only: pins the embedded word list to the SHA-256 of EFF's published file.
+[dev-dependencies]
+sha2 = { workspace = true }
+
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "=0.3.80"
 

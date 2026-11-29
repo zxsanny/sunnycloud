@@ -91,3 +91,7 @@ Then no probe code is merged into the 11 crate; E-21/c03 takes over only the fin
 |---------|----------------|--------|----------|
 | REF-SRV and REF-LOAD are not provisioned (R03); gate S1 stays informational until they exist | Owner (hardware) | open | Medium |
 | Whether Caddy exposes a setting for its client-facing HTTP/2 window is not stated in the docs | E-21 owner, deployment | open | Low |
+
+## Status (2026-11-29)
+
+Postponed by the operator ("if possible, postpone"; OPERATOR_TODO N1): it waits for two hosts on one 1 GbE link. The release Caddyfile (AZ-4021) no longer waits for it; when this spike runs and records a fallback, AC-3 also names `deploy/compose/Caddyfile.release` (or wherever AZ-4021 puts the release Caddyfile) for the change. Still waiting on it: AZ-3951 (S1 client side) and AZ-3836 (PT-11-1 on the chosen path).

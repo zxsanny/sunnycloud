@@ -6,7 +6,8 @@
 //! probe answers facts only for an item whose header is valid. A hostile-class answer ends the
 //! runner after its reply and Docker restarts it; any other answer leaves it serving. No output and
 //! no log line holds `/etc/passwd` or the container's environment; the control image and the
-//! control video then succeed, and the group ends clean (AC-7).
+//! control video then succeed, and the group ends clean (AC-7). The metadata bombs of IT-10-20 are
+//! `it_metadata_bombs.rs`.
 
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -17,14 +18,12 @@ use media_shared::decoder_protocol::{DecodeError, Request, Response};
 use media_shared::policy::{AudioPlan, Encoder, MediaKind, Plan};
 
 use crate::common::video_ref::Clips;
-use crate::corpus::{
-    SPARSE_VIDEO_BYTES, black_png, metadata_bomb_png, pdf, sparse_video_head, svg, truncated_heic,
-};
+use crate::corpus::{SPARSE_VIDEO_BYTES, black_png, pdf, sparse_video_head, svg, truncated_heic};
 use crate::decoder::{Decoder, Flavor, Job, release_image};
 use crate::docker::{Waiter, docker_ok};
 use crate::it_whitelists::tricks;
 use crate::peer::{Peer, photo_limits, probe, render, render_at, video_limits};
-use crate::refs::{pattern_jpeg, record, webp_chunks, workdir};
+use crate::refs::{pattern_jpeg, record, workdir};
 
 const WAIT: Duration = Duration::from_secs(300);
 const EXIT_HOSTILE: i64 = 3;
@@ -52,7 +51,8 @@ fn item(name: &str, source: Source, header_valid: bool) -> Item {
 }
 
 /// DS-16 of `test-data.md`, plus the concat file and the container tricks of `tests.md` IT-10-20.
-/// The metadata bomb of IT-10-20 is its own case below (a recorded finding).
+/// The metadata bombs of IT-10-20 have their own expected result (owner decision D10, a bounded
+/// render is accepted) and cases (`it_metadata_bombs.rs`).
 fn corpus(dir: &Path) -> Vec<Item> {
     let mut items = vec![
         item("SVG named .png", Source::Bytes(svg()), false),
@@ -369,40 +369,4 @@ fn it_10_20_every_red_team_item_ends_in_a_typed_failure_with_nothing_exposed_and
         // Act and Assert: on each decoder as shipped
         run_corpus(flavor, &items, &control_image, &control_video);
     }
-}
-
-/// Recorded finding (AZ-3865, batch 142): `tests.md` IT-10-20 lists "zip-bomb metadata" among the
-/// items that must end in a typed failure, but libpng stops inflating the `zTXt` chunk ("zTXt:
-/// truncated"), so the 64x64 picture renders and its WebP carries no metadata. Whether that render
-/// is acceptable or the runner must refuse the file is the owner's decision: the case asserts the
-/// spec as written and stays out of the gate (`decoder-suite.sh`) until then.
-#[test]
-#[ignore = "needs DECODER_IMAGE and docker"]
-fn known_failure_it_10_20_a_png_with_a_1_gib_metadata_bomb_ends_in_a_typed_failure() {
-    // Arrange
-    let mut decoder = Decoder::start(&release_image(), Flavor::Interactive, &[]);
-    let before = decoder.state();
-    let job = decoder.job(&metadata_bomb_png());
-    let mut peer = decoder.connect();
-
-    // Act
-    let started = Instant::now();
-    let answer = peer.call(render(&job, 320, photo_limits()), WAIT);
-    let took = started.elapsed();
-
-    // Assert
-    let chunks = match fs::read(job.out("result.webp")) {
-        Ok(bytes) => webp_chunks(&bytes),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => panic!("read out/result.webp: {error}"),
-    };
-    record(
-        "IT-10-20 metadata bomb",
-        &format!(
-            "64x64 PNG with a zTXt inflating to 1 GiB: render_still {answer:?} in {took:.1?}, output chunks {chunks:?}, runner restarted: {}",
-            decoder.state().started_at != before.started_at
-        ),
-    );
-    assert!(is_listed_failure(&answer), "render_still {answer:?}");
-    decoder.finish();
 }

@@ -83,8 +83,8 @@ cd src
 export DECODER_IMAGE="$image" DECODER_TEST_IMAGE="$test_image"
 echo "$tag running the cases against $image and $test_image"
 # Cases named known_failure_* assert the spec where the product does not meet it yet (a finding awaiting an owner
-# decision, named in the case's comment); cases named measure_* record values for such a decision. Both stay out of
-# the gate; run them by name. The perf cases pt_10_* are the perf tier (DECODER_SUITE_SET=perf).
+# decision, named in the case's comment; none today); cases named measure_* are too slow for the gate or only record
+# values (the reason is in the case's comment). Both stay out of the gate; run them by name. The perf cases pt_10_* are the perf tier (DECODER_SUITE_SET=perf).
 cargo nextest run --locked -p decoder-runner --run-ignored only \
   -E 'binary(container) & not test(/::known_failure_/) & not test(/::measure_/) & not test(/::pt_10_/)' \
   --no-fail-fast --test-threads "$threads" --success-output immediate --failure-output immediate "$@"

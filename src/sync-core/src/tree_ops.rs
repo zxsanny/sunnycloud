@@ -1,6 +1,8 @@
 //! The tree calls of `SyncApi` (`sync_api.md` § Operations): one function per operation over the request path.
 //! Names and page tokens from the server are data: they are decoded from JSON and handed back, never used as paths.
 
+use std::collections::{HashMap, HashSet};
+
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -43,12 +45,15 @@ pub(crate) async fn get_revision(
 }
 
 /// Sends the hashes in requests of at most `LOOKUP_CHUNK`, one after the other on the shared connection, and
-/// joins the answers in request order. A hash the server does not know adds nothing to the result.
+/// joins the answers in request order. A hash the server does not know adds nothing to the result. Each answer
+/// is checked against its own request (`checked_lookup`), so a server cannot make a caller count as stored a
+/// hash it never asked about.
 pub(crate) async fn lookup_revisions(
     path: &RequestPath,
     hashes: &[FileHash],
 ) -> Result<Vec<RevisionRef>, SyncError> {
     let mut found = Vec::new();
+    let mut hash_of: HashMap<Uuid, FileHash> = HashMap::new();
     for chunk in hashes.chunks(LOOKUP_CHUNK) {
         let listed: Vec<String> = chunk.iter().map(ToString::to_string).collect();
         let request = with_json(
@@ -58,9 +63,48 @@ pub(crate) async fn lookup_revisions(
             path.default_attempts(),
         );
         let answer = send(path, "lookup_revisions", request).await?;
-        found.extend(decode::<Vec<RevisionRef>>("lookup_revisions", answer)?);
+        let items = decode::<Vec<RevisionRef>>("lookup_revisions", answer)?;
+        let items = checked_lookup(chunk, items)?;
+        for item in &items {
+            let previous = hash_of.insert(item.revision_id, item.content_hash);
+            if previous.is_some_and(|hash| hash != item.content_hash) {
+                return Err(refused_lookup(
+                    "lookup answer names one revision for two hashes",
+                ));
+            }
+        }
+        found.extend(items);
     }
     Ok(found)
+}
+
+/// Refuses a whole chunk's answer when an item's `content_hash` is not one of the chunk's hashes, or when a
+/// `revision_id` comes twice in it. One hash may come back more than once: two live files can hold the same bytes
+/// (the server's query matches every current revision of the hash). Across chunks, `lookup_revisions` refuses a
+/// revision named for two different hashes; the same pair again is an input that repeats a hash in two chunks.
+/// The rule is logged, never the ids.
+fn checked_lookup(
+    asked: &[FileHash],
+    items: Vec<RevisionRef>,
+) -> Result<Vec<RevisionRef>, SyncError> {
+    let asked: HashSet<&FileHash> = asked.iter().collect();
+    let mut revisions = HashSet::with_capacity(items.len());
+    for item in &items {
+        if !asked.contains(&item.content_hash) {
+            return Err(refused_lookup(
+                "lookup answer names a hash that was not asked",
+            ));
+        }
+        if !revisions.insert(item.revision_id) {
+            return Err(refused_lookup("lookup answer repeats a revision"));
+        }
+    }
+    Ok(items)
+}
+
+fn refused_lookup(detail: &'static str) -> SyncError {
+    tracing::warn!(op = "lookup_revisions", detail, "lookup answer refused");
+    SyncError::ProtocolViolation { detail }
 }
 
 /// Sent once: a lost answer to a create that did happen would make a second send fail with `NameConflict`,

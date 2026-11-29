@@ -1758,14 +1758,16 @@ public object FfiConverterTypeRetryPolicy: FfiConverterRustBuffer<RetryPolicy> {
 
 
 
+/**
+ * An item of the lookup answer (`POST /api/v1/revisions:lookup`), which carries no size: a reader that needs
+ * the size calls `get_revision` (decision D11, 2026-11-29).
+ */
 data class RevisionRef (
     var `revisionId`: Uuid
     , 
     var `nodeId`: Uuid
     , 
     var `contentHash`: FileHash
-    , 
-    var `size`: kotlin.ULong
     , 
     var `clientMeta`: JsonValue?
     
@@ -1787,7 +1789,6 @@ public object FfiConverterTypeRevisionRef: FfiConverterRustBuffer<RevisionRef> {
             FfiConverterTypeUuid.read(buf),
             FfiConverterTypeUuid.read(buf),
             FfiConverterTypeFileHash.read(buf),
-            FfiConverterULong.read(buf),
             FfiConverterOptionalTypeJsonValue.read(buf),
         )
     }
@@ -1796,7 +1797,6 @@ public object FfiConverterTypeRevisionRef: FfiConverterRustBuffer<RevisionRef> {
             FfiConverterTypeUuid.allocationSize(value.`revisionId`) +
             FfiConverterTypeUuid.allocationSize(value.`nodeId`) +
             FfiConverterTypeFileHash.allocationSize(value.`contentHash`) +
-            FfiConverterULong.allocationSize(value.`size`) +
             FfiConverterOptionalTypeJsonValue.allocationSize(value.`clientMeta`)
     )
 
@@ -1804,7 +1804,6 @@ public object FfiConverterTypeRevisionRef: FfiConverterRustBuffer<RevisionRef> {
             FfiConverterTypeUuid.write(value.`revisionId`, buf)
             FfiConverterTypeUuid.write(value.`nodeId`, buf)
             FfiConverterTypeFileHash.write(value.`contentHash`, buf)
-            FfiConverterULong.write(value.`size`, buf)
             FfiConverterOptionalTypeJsonValue.write(value.`clientMeta`, buf)
     }
 }

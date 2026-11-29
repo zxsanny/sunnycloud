@@ -120,7 +120,6 @@ pub fn reference(view: &RevisionView) -> RevisionRef {
         revision_id: view.revision_id,
         node_id: id(0xD1),
         content_hash: view.content_hash,
-        size: view.size,
         client_meta: None,
     }
 }

@@ -3,9 +3,9 @@
 **Component**: 13_sync_core (crate `sync-core`)
 **Producer task**: E-23/c07 — `_docs/02_tasks/todo/B09-07_http_sync_client_connect.md` (trait, construction, negotiation, transport); contributors: E-23/c06 typed errors and wire table (`B09-06`), E-23/c08 tree operations (`B09-08`), E-23/c09a `hash_file` (`B09-09`), E-23/c09b `upload` (`B09-10`), E-23/c10 `stage_small`/`batch_commit` (`B09-11`), E-23/c11 `download` (`B09-12`), E-23/c12 feed (`B09-13`), E-23/c13 token lifecycle (`B09-14`), E-23/c14 `cancel`, rate limits, `SyncConfig` (`B09-15`); keys assigned at Step 4
 **Consumer tasks**: this batch: E-23/c15, c18a, c18b; other batches: E-24 (14 daemon: device login, uploads, downloads, feed loop, first-sync merge), E-27 (`mobile_backup`: sign-in, refresh, uploads, reinstall rebuild), E-28 through `mobile_backup`; pipelines AZ-3668, AZ-3669, AZ-3670, AZ-3672, AZ-3673, AZ-3674; resolved at Step 4
-**Version**: 1.4.0
+**Version**: 1.5.0
 **Status**: draft
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-11-29
 
 ## Purpose
 
@@ -43,7 +43,7 @@ No lane key: the upload lane count is negotiated only, `min(4, ServerInfo.max_la
 | Operation | Route(s) (`api_v1_surface.md`) | Output | Typed errors beyond the common set | Contributor |
 |---|---|---|---|---|
 | `hash_file(source, resume?, progress)` | none | `HashedFile{block_hashes, file_hash}` | `SourceChanged`, `Io` | c09a |
-| `lookup_revisions(hashes)` | `POST /api/v1/revisions:lookup`, chunks of 1000 | `[RevisionRef]` with `client_meta` (reinstall rebuild only) | none | c08 |
+| `lookup_revisions(hashes)` | `POST /api/v1/revisions:lookup`, chunks of 1000 | `[RevisionRef]` with `client_meta` (reinstall rebuild only); one hash may name several live files | `ProtocolViolation{detail}`: an answer item whose `content_hash` the chunk did not ask for, a `revision_id` repeated within one answer, or one `revision_id` named for two hashes across chunks | c08 |
 | `get_revision(id)`, `root_node()` | `GET /api/v1/revisions/{id}`, `GET /api/v1/nodes/root` | `RevisionView`; `NodeView` | `NotFound` | c08 |
 | `list_children(node, page)` | `GET /api/v1/nodes/{id}/children` | `ListingPage` (files carry `content_hash`) | `NotFound`, `NotAFolder` | c08 |
 | `create_folder`, `move_node`, `delete_node` | `POST /api/v1/nodes`, `PATCH /api/v1/nodes/{id}`, `DELETE /api/v1/nodes/{id}?base_revision=` | `NodeView` / `()` | `NameConflict`, `InvalidName`, `Cycle`, `ParentNotFound`, `ParentGone`, `NotAFolder`, `EditedSince{current}` (delete of a file only); `move_node` sends no base revision | c08 |
@@ -153,3 +153,4 @@ A session left open when `NothingToSend` answers a commit that never applied is 
 | 1.2.0 | 2026-11-13 | `upload`: `UploadRequest.local_key`, key reuse rule, error list without `NameConflict`/`EditedSince` (open point 8 closed); open point 9 | AZ-3962 |
 | 1.3.0 | 2026-11-13 | `ConnectError::TrustStoreUninitialized` (Android init not run) and the existing `InvalidConfig{field}` listed | AZ-3968 |
 | 1.4.0 | 2026-11-28 | `EditedSince{current}` filled from the body's `current_revision`; the hint-only rule; open point 2 closed | AZ-4400 |
+| 1.5.0 | 2026-11-29 | `lookup_revisions` returns `RevisionRef` without `size` (D11) and refuses an answer outside its request with `ProtocolViolation{detail}` (backlog `sync-lookup-answer-membership-check`) | AZ-3971 (batch 145) |

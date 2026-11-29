@@ -149,3 +149,7 @@ Then they contain 0 sentinel occurrences
 Partial: the real-server suite is built and committed (`src/sync-core/tests/real_stack/`, driver `tests/tools/sync-core-suite.sh`, report `_docs/03_implementation/batch_142_loop1_report.md`). AC-4, AC-5, AC-7, AC-8, AC-9, AC-10 pass. Open: AC-3's `current` waits for AZ-4400 (decision D12, applied); AC-6 waits for owner decision D11 (lookup `size`); AC-1's finish bound and AC-2 are NOT-RUN(NO-SERVICE) without the WAN shaper, AC-1's 50 GiB leg NOT-RUN(C-LARGE) (leftover `_docs/_process_leftovers/2026-11-28_az-3971-not-run-legs.md`).
 
 Batch 143: AZ-4400 landed; AC-3's `current` passes on the real stack. Only AC-6 (owner decision D11) remains.
+
+## Status (batch 145, 2026-11-29)
+
+Done: owner decision D11 (the client's `RevisionRef` drops `size`) applied, with the lookup membership check (backlog `sync-lookup-answer-membership-check`); AC-6 / IT-13-14 PASS on the real stack (2,500 files, lookups of 1000, 1000 and 510, all found); AC-3's `current` PASS since AZ-4400 (batch 143). Still NOT-RUN, recorded in `_docs/_process_leftovers/2026-11-28_az-3971-not-run-legs.md`: AC-1's finish bound and AC-2 (NO-SERVICE: no WAN shaper) and AC-1's 50 GiB leg (C-LARGE).

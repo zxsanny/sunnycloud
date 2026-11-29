@@ -110,9 +110,13 @@ Then 19 §5 records both sizes and whether the web page uses this check or `zxcv
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| The 7,776-word list is not named and its licence is not checked (the `cargo deny` allowlist covers crates, not data files) | Owner | open | Low |
+| The 7,776-word list is not named and its licence is not checked (the `cargo deny` allowlist covers crates, not data files) | Owner | resolved 2026-11-29 (D13: the EFF large wordlist, CC BY 4.0; attribution file and licence duty recorded; legal review in ADR-011) | Low |
 | Unicode normalisation of the passphrase is not stated (`vault_core_api.md` open point 3); length counting here uses the input as given | Owner / reviewer | open | Medium |
 
 ## Status (batch 143, 2026-11-28)
 
 Partial: `check_passphrase` (AC-1, AC-2) and the unbiased word-index draw are built and tested (`_docs/03_implementation/batch_143_loop1_report.md`). Open: `generate_passphrase` (AC-3, AC-4 end to end, AC-5) waits for owner decision D13, the word list (`_docs/02_task_plans/az-4008-passphrase/decisions.md`).
+
+## Status (batch 145, 2026-11-29)
+
+Done: owner decision D13 (the EFF large wordlist, byte for byte) applied. `generate_passphrase` (6 words, one space, a refused result redrawn up to 4 times, then `Rng`) on native and WASM; its layout is checked at build time and its bytes by the pinned SHA-256; attribution in `src/vault-core/data/eff_large_wordlist.LICENSE.md` and the licence duty of each app in `vault_core_api.md`. AC-3 runs 10,000 generations through `generate_passphrase`; AC-4's chi-square runs the same draw, lookup and join without the strength check (the full path takes about 160 s against IT-19-9's 60 s; one full run on the same seed gave p = 0.69, the same as the committed test); AC-5 three failing sources. WASM cost of the generator: +62 KB gzip.

@@ -83,8 +83,12 @@ Then no vault field name equals a camera-backup key, and the rule is written nex
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| `data_model.md` states no number for the `client_meta` CHECK bound | E-13 owner | open | Medium |
+| `data_model.md` states no number for the `client_meta` CHECK bound | E-13 owner | resolved 2026-11-29: 4,096 bytes and the key rule in `data_model.md` | Medium |
 
 ## Status (batch 142, 2026-11-28)
 
 Partial: lengths measured and both candidate JSON forms recorded (`_docs/03_implementation/spikes/AZ-4006_envelope_client_meta.md`); the existing 4,096-byte bound fits either. Open: owner decision D9 (form and key rule) and `vault_format.md` open point 8 (`file_id`).
+
+## Status (batch 145, 2026-11-29)
+
+Done: owner decision D9 chose the single string `vault_envelope` with the `vault_` prefix reserved; the bound stays 4,096 bytes. AC-1, AC-2 and AC-3 pass (`_docs/03_implementation/spikes/AZ-4006_envelope_client_meta.md` Results). The constant length is final with the format freeze (E-29/c01, `vault_format.md` open point 8).

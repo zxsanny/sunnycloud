@@ -443,8 +443,8 @@ async fn it_13_14_listings_carry_hashes_and_lookups_go_in_chunks_of_1000() {
     let found = found.unwrap_or_else(|error| {
         panic!(
             "lookup_revisions of 2,510 hashes: {error}. The server's lookup items are {{revision_id, node_id, \
-             content_hash, client_meta}} (api_v1_surface.md, Revisions); the client's RevisionRef also needs \
-             `size` (the case log has the DTO warning). Calls sent: {lookups:?}"
+             content_hash, client_meta}} (api_v1_surface.md, Revisions), which is the client's RevisionRef \
+             (D11); the case log has the DTO or membership warning. Calls sent: {lookups:?}"
         )
     });
     assert_eq!(

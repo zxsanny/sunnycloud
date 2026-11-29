@@ -26,4 +26,4 @@
 **Simplest alternative**: C, the classic list; it fails AC-3.
 **Recommendation**: A, decided by the simpler option: the published file is checked against EFF's own checksum with no modification notice.
 **Second opinion**: agrees on the list, the space and the redraw; it prefers the byte-for-byte file over the worker's words-only copy, which the session now recommends.
-**Outcome**: waiting: OPERATOR_TODO D13.
+**Outcome**: decided 2026-11-29 by the operator: A, the EFF large wordlist byte for byte (OPERATOR_TODO D13). Applied in batch 145 (AZ-4008 AC-3, AC-4, AC-5).

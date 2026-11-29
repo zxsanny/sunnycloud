@@ -230,6 +230,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4400 | remediate_edited_since_current_revision | 3 | AZ-3828, AZ-3829 | AZ-3644 |
 | AZ-4401 | remediate_supervisor_wall_margin | 2 | AZ-3878 | AZ-3639 |
 | AZ-4402 | remediate_decoder_log_job_id | 2 | AZ-3852, AZ-3853 | AZ-3634 |
+| AZ-4405 | remediate_worker_log_fields | 2 | AZ-4402, AZ-3878 | AZ-3639 |
 | AZ-3881 | gate_s2_100k_files_spike | 3 | AZ-3652 | AZ-3625 |
 | AZ-3882 | settings_cold_start_spike | 2 | AZ-3652 | AZ-3628 |
 | AZ-3883 | windows_logon_task_spike | 2 | AZ-3652 | AZ-3625 |
@@ -350,7 +351,8 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-3979 | ios_background_scheduling | 3 | AZ-3975, AZ-3976, AZ-3973, AZ-3990, AZ-3991 | AZ-3641 |
 | AZ-3980 | ios_flutter_ui | 3 | AZ-3975, AZ-3976, AZ-3999, AZ-4000 | AZ-3641 |
 | AZ-3981 | ios_icloud_optimise_opt_in | 3 | AZ-3976, AZ-3980, AZ-3990, AZ-4019 | AZ-3641 |
-| AZ-4021 | release_caddyfile_security_headers | 3 | AZ-3652, AZ-3741, AZ-3742, AZ-3799, AZ-3802, AZ-3812, AZ-3827 | AZ-3621 |
+| AZ-4021 | release_caddyfile_security_headers | 3 | AZ-3652, AZ-3741, AZ-3742, AZ-3802, AZ-3812, AZ-3827 (AZ-3799 dropped 2026-11-29: N1 postponed) | AZ-3621 |
+| AZ-4403 | mvp_secrets_sops_age | 5 | None (owner decision D15) | AZ-3621 |
 | AZ-3935 | spa_scaffold | 5 | AZ-3930, AZ-3761, AZ-3741, AZ-3804, AZ-3810, AZ-3827, AZ-3652, AZ-4021 | AZ-3632 |
 | AZ-3950 | playwright_web_harness | 3 | AZ-3935, AZ-3742, AZ-3652 | AZ-3632 |
 | AZ-3956 | design_tokens_components | 5 | AZ-3935 | AZ-3632 |

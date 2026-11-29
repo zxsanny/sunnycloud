@@ -79,7 +79,9 @@ pub trait SyncApi: Send + Sync {
     fn get_revision(&self, revision: Uuid) -> BoxFuture<'_, Result<RevisionView, SyncError>>;
 
     /// Current revisions of live files with these content hashes, in requests of at most `LOOKUP_CHUNK`;
-    /// unknown hashes return nothing. For the reinstall rebuild only, never to skip upload bytes.
+    /// unknown hashes return nothing. For the reinstall rebuild only, never to skip upload bytes. An item carries
+    /// no size (`get_revision` has it). Error: `ProtocolViolation` when an answer names a hash its request did
+    /// not hold or repeats a revision.
     fn lookup_revisions<'a>(
         &'a self,
         hashes: &'a [FileHash],

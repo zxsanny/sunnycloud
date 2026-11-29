@@ -59,6 +59,8 @@ pub struct RevisionView {
     pub client_meta: Option<Value>,
 }
 
+/// An item of the lookup answer (`POST /api/v1/revisions:lookup`), which carries no size: a reader that needs
+/// the size calls `get_revision` (decision D11, 2026-11-29).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RevisionRef {
@@ -66,6 +68,5 @@ pub struct RevisionRef {
     pub node_id: Uuid,
     #[serde(with = "digest_serde")]
     pub content_hash: FileHash,
-    pub size: u64,
     pub client_meta: Option<Value>,
 }

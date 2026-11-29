@@ -4757,7 +4757,9 @@ sealed class SyncException(message: String): kotlin.Exception(message) {
         class ParentGone(message: String) : SyncException(message)
         
     /**
-     * `current` has no source on the wire yet (`sync_api.md` open point 2); the mapping always leaves it `None`.
+     * `current` is the server's current revision from the 409 body's `current_revision`; `None` when the body has
+     * none or a malformed one. It tells the host what to fetch: never re-send the refused operation with it as the
+     * base (an edit beats a delete, AC-8).
      */
         class EditedSince(message: String) : SyncException(message)
         

@@ -56,7 +56,6 @@ async fn upload_ds09(
         revision_id,
         node_id,
         content_hash: ds.file_hash,
-        size: ds.size,
         client_meta: None,
     };
     (reference, finished - last_ack, finished - started)
@@ -155,6 +154,7 @@ async fn it_13_5_a_reset_download_resumes_at_a_verified_boundary() {
     let token = run.token("it-13-5").await;
     let uploader = direct(&run.env, DeviceToken::new(&token)).await;
     let (reference, _, _) = upload_ds09(&run, &uploader, "it-13-5").await;
+    let size = ds09(&run.env.results).size;
     let proxy = Proxy::start(&run.env).await;
     proxy.log_to(
         run.case
@@ -163,7 +163,7 @@ async fn it_13_5_a_reset_download_resumes_at_a_verified_boundary() {
     );
     proxy.label(&token, "device");
     let reader = via(&proxy, DeviceToken::new(&token)).await;
-    let reset_at = reference.size / 2 + MIB;
+    let reset_at = size / 2 + MIB;
     proxy.arm(Rule::ResetConnectionAt {
         path: Match::Suffix("/content"),
         bytes: reset_at,
@@ -199,7 +199,7 @@ async fn it_13_5_a_reset_download_resumes_at_a_verified_boundary() {
         .map(|entry| entry.range_len())
         .sum();
     let writes = sink.writes();
-    let blocks = reference.size.div_ceil(BLOCK);
+    let blocks = size.div_ceil(BLOCK);
     let contiguous = writes
         .iter()
         .scan(0u64, |next, (offset, len)| {
@@ -218,19 +218,19 @@ async fn it_13_5_a_reset_download_resumes_at_a_verified_boundary() {
         "each block reaches the sink once"
     );
     assert!(contiguous, "blocks reach the sink in order, none twice");
-    assert_eq!(sink.next_offset(), reference.size);
+    assert_eq!(sink.next_offset(), size);
     assert_eq!(sink.finishes().last(), Some(&true));
     assert!(
-        after <= reference.size / 2 + BLOCK,
+        after <= size / 2 + BLOCK,
         "bytes requested after the reset: {after}, bound {}",
-        reference.size / 2 + BLOCK
+        size / 2 + BLOCK
     );
     run.case.measure(
         "it_13_5_unshaped",
         json!({
             "reset_at_byte": reset_at,
             "requested_after_reset": after,
-            "bound": reference.size / 2 + BLOCK,
+            "bound": size / 2 + BLOCK,
             "download_calls": calls,
             "sink_writes": writes.len(),
             "download_ms": took.as_millis() as u64,
@@ -245,7 +245,7 @@ async fn it_13_5_a_reset_download_resumes_at_a_verified_boundary() {
              functional part ran with the suite's fault proxy resetting the client connection at {reset_at} bytes \
              (not shape-flaky, informational): {after} bytes requested after the reset (bound {}), {} blocks each \
              once, Verified",
-            reference.size / 2 + BLOCK,
+            size / 2 + BLOCK,
             writes.len()
         ),
     );
@@ -397,7 +397,7 @@ async fn it_13_18_memory_stays_bounded_during_a_5_gib_upload() {
         done.notify_one();
         result
     };
-    let ((reference, _, took), ()) = tokio::join!(work, sampler);
+    let ((_, _, took), ()) = tokio::join!(work, sampler);
 
     // Assert
     let samples = samples.into_inner().unwrap_or_else(PoisonError::into_inner);
@@ -410,7 +410,7 @@ async fn it_13_18_memory_stays_bounded_during_a_5_gib_upload() {
             "samples": samples.len(),
             "limit_bytes": RSS_LIMIT,
             "upload_ms": took.as_millis() as u64,
-            "size": reference.size,
+            "size": ds09(&run.env.results).size,
         }),
     );
     assert!(

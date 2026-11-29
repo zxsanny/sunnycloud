@@ -214,7 +214,7 @@ Component tests complement the system-level scenarios in `02_document/tests/` an
 ### ST-13-3: No cross-host redirects; range-checked server numbers
 - **Summary**: A malicious server cannot divert credentials or force huge allocations.
 - **Traces to**: AC-54
-- **Attack vector**: 302 to `https://evil.test/`; `ServerInfo` with `small_file_max = 2^63`, `batch_max_entries = 0`, `max_lanes = 0`, negative `longpoll_max_wait`; `next_cursor.seq = u64::MAX`.
+- **Attack vector**: 302 to `https://evil.test/`; `ServerInfo` with `small_file_max = 2^63`, `batch_max_entries = 0`, `max_lanes = 0`, negative `longpoll_max_wait`; `next_cursor.seq = u64::MAX`; a `revisions:lookup` answer naming a hash the request did not hold (it would mark a local file as backed up).
 - **Procedure**: serve each case; watch requests at `evil.test`; sample allocation.
 - **Pass**: redirect not followed (0 `Authorization` headers at `evil.test`); each case ends in a typed error or a documented clamp within 2 s; allocation <= 64 MiB. **Fail**: panic, hang or a credential sent elsewhere.
 

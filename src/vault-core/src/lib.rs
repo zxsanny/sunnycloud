@@ -20,7 +20,7 @@ pub use error::{ParamField, VaultError};
 #[cfg(feature = "os-rng")]
 pub use os_random::OsRandom;
 #[cfg(feature = "passphrase-policy")]
-pub use passphrase::check_passphrase;
+pub use passphrase::{check_passphrase, generate_passphrase};
 pub use random::RandomSource;
 
 #[cfg(feature = "uniffi")]

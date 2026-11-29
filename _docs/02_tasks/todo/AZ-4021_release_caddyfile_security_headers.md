@@ -4,7 +4,7 @@
 **Name**: Release Caddyfile and SPA security headers
 **Description**: Write the release Caddyfile as `deployment/containerization.md` describes it (TLS 1.3, HTTP/1.1 and HTTP/2 only, raised body limit, no buffering, h2c to the API) and make it emit the web app's Content-Security-Policy of 16 §5 on the SPA's responses, so IT-16-9 and NFT-SEC-11 can pass
 **Complexity**: 3 points
-**Dependencies**: AZ-3652_initial_structure, AZ-3741_docker_compose_skeletons, AZ-3742_test_harness_skeleton, AZ-3799_s1_caddy_h2_spike, AZ-3802_middleware_stack, AZ-3812_content_header_mapper, AZ-3827_route_registry_openapi; notes: E-31/c05 (test epic, Step 9: the test stack's caddy service mounts this file)
+**Dependencies**: AZ-3652_initial_structure, AZ-3741_docker_compose_skeletons, AZ-3742_test_harness_skeleton, AZ-3802_middleware_stack, AZ-3812_content_header_mapper, AZ-3827_route_registry_openapi; notes: E-31/c05 (test epic, Step 9: the test stack's caddy service mounts this file); AZ-3799 (gate S1) was a dependency until 2026-11-29: the operator postponed its two-host measurement (OPERATOR_TODO N1), so this file is written as `containerization.md` describes it and is revisited if S1 later picks a fallback (Risk 2)
 **Component**: Bootstrap (deployment edge config; repository path `deploy/`, owner E-00 per module-layout "Repository-level paths")
 **Tracker**: AZ-4021
 **Epic**: AZ-3621 (E-00)
@@ -110,6 +110,10 @@ Then none reaches those listeners, and the API sees the client address only in a
 **Risk 1: `'wasm-unsafe-eval'` under review**
 - *Risk*: the AC-62 review may refuse `'wasm-unsafe-eval'` (16 open question 3).
 - *Mitigation*: the policy string lives in one place in this file; a change is one line and AC-1 re-checks it.
+
+**Risk 2: gate S1 not measured yet**
+- *Risk*: AZ-3799 (one large transfer at 112 MB/s through Caddy at 20 ms RTT) waits for two hosts on one 1 GbE link (OPERATOR_TODO N1, postponed by the operator 2026-11-29). If it fails, the chosen fallback (a second client connection, or direct TLS on the API) may change the transfer routes of this file.
+- *Mitigation*: the file follows `containerization.md` (h2c upstream, no buffering), which S1 measures as written; a fallback is a change to the transfer routes only, and AZ-3799 AC-3 names this file when it records one.
 
 ## Flagged concerns
 

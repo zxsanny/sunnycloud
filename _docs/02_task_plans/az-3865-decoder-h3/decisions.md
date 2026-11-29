@@ -21,7 +21,7 @@
 
 - The limits behind it, read in the image's build stage: libvips 8.18.7 `vipspng.c:342` `png_set_chunk_malloc_max(50 MiB)`, `:350` `png_set_chunk_cache_max(100)`, at most 50 text chunks copied into metadata (`pforeign.h:40`); libpng 1.6.48 (Debian package, pinned by the base image digest only). The thumbnail strips metadata (`src/decoder/src/image.rs:125` `keep=none`; asserted `it_media_image.rs:191-196`).
 - libheif 1.23.7 is built with `WITH_HEADER_COMPRESSION=OFF` and without zlib: deflate-encoded XMP items are refused unread (`Unsupported_header_compression_method`), so the HEIF variant cannot be built.
-- Consumers: `src/decoder/tests/container/it_corpus.rs:319-349` (the `known_failure_` case), `scripts/ci/decoder-suite.sh` (gate leaves out `known_failure_*` and `measure_*`), `tests.md` IT-10-20 and G-10-8, `test-data.md` DS-16, `description.md:113`.
+- Consumers: `src/decoder/tests/container/it_corpus.rs:319-349` (the `known_failure_` case until batch 145; since then the six gated cases of `it_metadata_bombs.rs`), `scripts/ci/decoder-suite.sh` (gate leaves out `known_failure_*` and `measure_*`), `tests.md` IT-10-20 and G-10-8, `test-data.md` DS-16, `description.md:113`.
 
 **Not verified**: the libpng limits of a future base image (the version is not pinned by name); JPEG, WebP and GIF metadata are raw (no amplification) by format reading, not by a measured case.
 
@@ -38,6 +38,6 @@
 
 **Recommendation**: A, decided by the simpler option: the bomb is already defused by libpng and libvips limits with bounded memory and typed ends, and B adds parsing surface for no safety gain.
 **Second opinion**: agrees (A, with the memory assertions and the multi-chunk, iTXt and iCCP variants measured first, which batch 142 did).
-**Outcome**: waiting: OPERATOR_TODO D10.
+**Outcome**: decided 2026-11-29 by the operator: A, the bounded render is accepted (OPERATOR_TODO D10). Applied in batch 145: the IT-10-20 metadata-bomb case gates with the new expected result; the decoder is unchanged.
 
 Side findings of the measurement (not part of D10): the interactive container's memory (2 GiB) equals `photo_memory` (2 GiB), so the kernel OOM killer acts before the runner's guard; the answer stays typed because the kernel picks the `vips` child (Discovered row in batch 142).

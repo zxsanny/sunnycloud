@@ -68,4 +68,4 @@ The iOS binary must contain no GPL-only crates beyond what the exception covers:
 
 ## Notes
 
-Add the Slint GPL text to the third-party notices. Re-evaluate the contribution mechanism (DCO or CLA) and the exception wording with legal advice before the first outside contribution and before the first App Store submission in v1.1.
+Add the Slint GPL text to the third-party notices. Add the EFF large wordlist of the vault passphrase generator (CC BY 4.0, `src/vault-core/data/eff_large_wordlist.LICENSE.md`, owner decision D13, 2026-11-29) to the third-party notices, and before the first App Store submission confirm the licence of the 2016 file (CC BY 4.0 or 3.0 US) and whether CC BY 4.0 §2(a)(5)(C), no technological measures, allows an App Store build. Re-evaluate the contribution mechanism (DCO or CLA) and the exception wording with legal advice before the first outside contribution and before the first App Store submission in v1.1.

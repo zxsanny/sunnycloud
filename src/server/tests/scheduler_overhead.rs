@@ -97,23 +97,28 @@ impl Janitor for Measured {
 
 /// Active accounts as sign-in and the lifecycle hooks leave them, with a session that is far from expiring.
 async fn seed_active_accounts(root: &Root) {
+    // The time comes from the clock, never from SQL `now()` (`scripts/ci/check-no-sql-now.sh`).
+    let at = format!(
+        "to_timestamp({} / 1000000.0)",
+        SystemClock::new().now_utc().as_unix_micros()
+    );
     let mut sql = String::new();
     for n in 1..=ACCOUNTS {
         let id = format!("00000000-0000-0000-0000-0000000012{n:02}");
         sql.push_str(&format!(
             "INSERT INTO accounts (id, state, created_at, display_name, role) \
-             VALUES ('{id}', 'active', now(), 'PT-12-2 {n}', 'user'); \
+             VALUES ('{id}', 'active', {at}, 'PT-12-2 {n}', 'user'); \
              INSERT INTO identities (id, account_id, provider, provider_user_id, email_verified, created_at, last_login_at) \
-             VALUES ('00000000-0000-0000-0000-0000000013{n:02}', '{id}', 'oidc', 'pt-12-2-{n}', false, now(), now()); \
+             VALUES ('00000000-0000-0000-0000-0000000013{n:02}', '{id}', 'oidc', 'pt-12-2-{n}', false, {at}, {at}); \
              INSERT INTO quota (account_id) VALUES ('{id}'); \
              INSERT INTO account_feeds (account_id, epoch) VALUES ('{id}', 1); \
              INSERT INTO nodes (id, account_id, parent_id, kind, name, name_key, name_key_version, created_at, updated_at) \
-             VALUES ('00000000-0000-0000-0000-0000000014{n:02}', '{id}', NULL, 'folder', '', '', 1, now(), now()); \
+             VALUES ('00000000-0000-0000-0000-0000000014{n:02}', '{id}', NULL, 'folder', '', '', 1, {at}, {at}); \
              INSERT INTO sessions (id, account_id, client_kind, label, token_hash, access_expires_at, refresh_hash, \
              refresh_expires_at, created_at, last_seen_at) \
              VALUES ('00000000-0000-0000-0000-0000000015{n:02}', '{id}', 'web', 'pt-12-2', \
-             sha256('access {n}'::bytea), now() + interval '1 hour', sha256('refresh {n}'::bytea), \
-             now() + interval '30 days', now(), now()); "
+             sha256('access {n}'::bytea), {at} + interval '1 hour', sha256('refresh {n}'::bytea), \
+             {at} + interval '30 days', {at}, {at}); "
         ));
     }
     root.db.admin_exec(&sql).await;

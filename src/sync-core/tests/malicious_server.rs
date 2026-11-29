@@ -1,8 +1,10 @@
 //! ST-13-3 (AC-9 of AZ-3971): a malicious server is contained. On the scripted fake: a 302 to `https://evil.test/`
 //! and to a second host that records what reaches it, `ServerInfo` with `small_file_max = 2^63`,
-//! `batch_max_entries = 0`, `max_lanes = 0` and a negative `longpoll_max_wait`, and a feed page whose
-//! `next_cursor.seq` is `u64::MAX`. Each case ends in a typed error (or the documented clamp) within 2 s, with no
-//! panic, no `Authorization` header at the other host, and at most 64 MiB allocated while it runs.
+//! `batch_max_entries = 0`, `max_lanes = 0` and a negative `longpoll_max_wait`, a feed page whose
+//! `next_cursor.seq` is `u64::MAX`, and a lookup answer that claims a hash the client never asked about (which
+//! would make a phone count an asset as backed up). Each case ends in a typed error (or the documented clamp)
+//! within 2 s, with no panic, no `Authorization` header at the other host, and at most 64 MiB allocated while it
+//! runs.
 //!
 //! One test in its own binary, so nothing else allocates while a case is measured; heap bytes are counted at the
 //! allocator, as in `03_transfer/tests/download_memory.rs`.
@@ -118,6 +120,15 @@ async fn st_13_3_a_malicious_server_is_contained() {
                 .extra("reason", json!("cursor_ahead")),
         );
     let (poller, feed_fixture) = connected(feed).await;
+    let claimed = Script::new().on(
+        Route::LookupRevisions,
+        Answer::json(
+            200,
+            &json!([tree_support::lookup_item(1), tree_support::lookup_item(7)]),
+        ),
+    );
+    let (looker, _lookup_fixture) = tree_support::connected(claimed).await;
+    let asked = [tree_support::file_hash(1), tree_support::file_hash(2)];
 
     // Act
     let (followed, redirect_took, redirect_peak) =
@@ -136,6 +147,7 @@ async fn st_13_3_a_malicious_server_is_contained() {
         (first, second)
     })
     .await;
+    let (lookup, lookup_took, lookup_peak) = measured(looker.lookup_revisions(&asked)).await;
 
     // Assert
     for result in &followed {
@@ -193,4 +205,12 @@ async fn st_13_3_a_malicious_server_is_contained() {
         "{targets:?}"
     );
     contained("the u64::MAX cursor", feed_took, feed_peak);
+    assert_eq!(
+        lookup,
+        Err(SyncError::ProtocolViolation {
+            detail: "lookup answer names a hash that was not asked"
+        }),
+        "a claimed hash that was not asked refuses the whole answer"
+    );
+    contained("the claimed lookup hash", lookup_took, lookup_peak);
 }

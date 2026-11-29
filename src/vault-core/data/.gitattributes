@@ -1,0 +1,2 @@
+# Byte for byte as EFF publishes it (SHA-256 pinned by src/passphrase/tests/word_list.rs): no line-end conversion.
+eff_large_wordlist.txt -text

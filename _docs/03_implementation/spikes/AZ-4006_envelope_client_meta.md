@@ -6,7 +6,7 @@
 
 ## Result in short
 
-The vault file envelope is 104 bytes. Two JSON forms are candidates (owner decision D9): the object `vault` with two fields, 179 bytes as sent and 183 as stored, and one string `vault_envelope`, 160 sent and 161 stored (what PostgreSQL measures). The bound already in the schema is 4,096 bytes, so either fits more than 20 times over; the largest camera-backup value known today is 86 bytes stored (188 with an assumed link and time key). No migration and no E-13 task is needed. The form, the key rule and the bound wait for the owner (D9); `file_id`, which may add 16 bytes, is open point 8 of `vault_format.md`. Nothing here is frozen.
+The vault file envelope is 104 bytes. Decided 2026-11-29 (owner decision D9): the single string `vault_envelope` (see Outcome below). The two candidate forms were: the object `vault` with two fields, 179 bytes as sent and 183 as stored, and one string `vault_envelope`, 160 sent and 161 stored (what PostgreSQL measures). The bound already in the schema is 4,096 bytes, so either fits more than 20 times over; the largest camera-backup value known today is 86 bytes stored (188 with an assumed link and time key). No migration and no E-13 task is needed. The form, the key rule and the bound wait for the owner (D9); `file_id`, which may add 16 bytes, is open point 8 of `vault_format.md`. Nothing here is frozen.
 
 ## Inputs
 
@@ -83,13 +83,15 @@ Run per `autodev/protocols/design-decisions.md` with the committed contracts onl
 - New finding: `file_id` is bound by both AADs (`vault_format.md:44`, `:52`) but defined nowhere. A server node id does not exist before the first commit and changes for a server-made conflict copy; a client-chosen id must be stored with the revision, most likely inside the envelope bytes (+16 B: 182 B stored in the single-string form, 204 B in form B). Recorded as open point 8 of `vault_format.md`; it changes the constant of AC-1 and is frozen with the format (E-29/c01).
 - Further risks it names, for the envelope task (E-29/c08) and the vault page: a client that commits a vault revision without the envelope makes it unreadable for good (vault-core should return the finished `client_meta` value from `begin_encrypt`); the plaintext-key dump check of 20 (`components/20_vault_service/tests.md:71`) scans raw bytes and would miss a key leaked in base64url or hex.
 
-The decision goes to the owner as D9 (`_docs/OPERATOR_TODO.md`). AZ-4006 stays open until D9 is answered and the widths and point 8 are frozen.
+The decision went to the owner as D9 (`_docs/OPERATOR_TODO.md`).
+
+**Outcome (2026-11-29)**: the owner chose the single string: `{"vault_envelope":"<base64url of header || wrapped key>"}`, every key starting `vault_` reserved for 19, the 4,096-byte bound unchanged. Written into `vault_format.md` (JSON-form row, open point 4, version 1.2.0) and next to the bound in `data_model.md` (`revisions.client_meta`). The constant length (161 bytes stored today, 182 with a 16-byte `file_id`) is final when E-29/c01 freezes the widths and point 8. Carried to the envelope task (E-29/c08): vault-core should return the finished `client_meta` value, so no client can commit a vault revision without its envelope; the plaintext-key dump check of 20 should also look for base64url.
 
 ## Results
 
 | AC | Status | Evidence |
 |---|---|---|
-| AC-1 Length and form recorded | PENDING-OWNER: both candidate forms with their constant lengths are in `vault_format.md` (D9 open: 183 or 161 B stored). The layout it is computed from is neither frozen nor owner-approved, and the widths of `chunk_size` and `plaintext_len` are assumed | this record; `vault_format.md` JSON-form row and open point 4 |
-| AC-2 Bound agreed | PENDING-OWNER: fits as written (4,096 B ≥ 188 B + margin 3,908 B); no E-13 change needed; owner confirmation pending | `20261106130000_create_tree_tables.up.sql:59`; PostgreSQL measurement above |
-| AC-3 Keys do not collide | PENDING-OWNER: no collision with the keys in code (`device`, `asset_id`); the rule is proposed above; writing it next to the bound in `data_model.md` belongs to the E-13 owner | `pipeline.rs:268-270`; rule text above |
-| IT-19-7 spec gap | Can be closed with this record's date once the owner confirms; the row lives in `_docs/02_document/tests/spec-gaps.md:97` | — |
+| AC-1 Length and form recorded | PASS (owner-approved form, D9 2026-11-29): `vault_format.md` names the field `vault_envelope`, base64url without padding, 160 B sent and 161 B stored; the widths of `chunk_size` and `plaintext_len` and point 8 (`file_id`, +21 B stored) are frozen with E-29/c01 | this record; `vault_format.md` JSON-form row and open point 4 |
+| AC-2 Bound agreed | PASS: the bound stays 4,096 B (≥ 188 B + margin 3,908 B), recorded as a number in `data_model.md`; no E-13 change and no migration; the owner answered D9 with the bound unchanged | `20261106130000_create_tree_tables.up.sql:59`; PostgreSQL measurement above |
+| AC-3 Keys do not collide | PASS: `vault_envelope` and the reserved `vault_` prefix meet no camera-backup key (`device`, `asset_id`); the rule is written next to the bound in `data_model.md` | `pipeline.rs:268-270`; rule text above |
+| IT-19-7 spec gap | Resolved 2026-11-29 (`_docs/02_document/tests/spec-gaps.md:97`) | — |

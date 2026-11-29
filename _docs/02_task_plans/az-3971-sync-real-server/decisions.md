@@ -37,6 +37,6 @@ The operator reviews this list instead of each decision. Every row is `safe to a
 
 **Recommendation**: B, decided by the simpler option: it follows the contract's default rule, removes a value nobody reads, and needs no server change or deploy.
 **Second opinion**: differs: the first draft (the worker) proposed A; the independent agent chose B. The session now recommends B.
-**Outcome**: waiting: OPERATOR_TODO D11.
+**Outcome**: decided 2026-11-29 by the operator: B, the client drops `size` (OPERATOR_TODO D11). Applied in batch 145 (AZ-3971 AC-6), with the membership check of backlog `sync-lookup-answer-membership-check`.
 
 Found by the second opinion, separate from D11: `tree_ops.rs:47-63` does not check that each returned `content_hash` was one the client asked for, so a buggy or hostile server could make a phone count an asset as backed up; a membership check turns it into `ProtocolViolation` (backlog `sync-lookup-answer-membership-check`).

@@ -8,8 +8,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sync_core_proto::{
     BatchResult, ChangePage, ChangeState, CommitOutcome, Cursor, DeviceAuthorization, DevicePoll,
-    DeviceRefusal, DeviceToken, EntryResult, ListingPage, NodeKind, RevisionView, ServerInfo,
-    SessionTokens, Staged, StartOutcome, TokenType, UploadSession, effective_lanes,
+    DeviceRefusal, DeviceToken, EntryResult, ListingPage, NodeKind, RevisionRef, RevisionView,
+    ServerInfo, SessionTokens, Staged, StartOutcome, TokenType, UploadSession, effective_lanes,
 };
 
 const H1: &str = "2d3adedff11b61f14c886e35afa036736dcd87a74d27b5c1510225d0f592e213";
@@ -154,6 +154,28 @@ fn revision_round_trips_with_client_meta_object() {
 
     assert_eq!(revision.blocklist.len(), 2);
     assert_eq!(serde_json::to_value(&revision).expect("write"), wire);
+}
+
+/// D11: a lookup item is `{revision_id, node_id, content_hash, client_meta}` (`api_v1_surface.md`, Revisions).
+#[test]
+fn revision_ref_reads_the_lookup_item_the_server_sends_which_has_no_size() {
+    // Arrange
+    let wire = json!({
+        "revision_id": REVISION, "node_id": NODE, "content_hash": H1,
+        "client_meta": {"device": "phone-1", "asset": 7}
+    });
+
+    // Act
+    let found: RevisionRef = serde_json::from_value(wire.clone()).expect("parse");
+
+    // Assert
+    assert_eq!(serde_json::to_value(&found).expect("write"), wire);
+    assert_eq!(found.node_id.to_string(), NODE);
+    assert_eq!(found.content_hash.to_string(), H1);
+    assert_eq!(
+        found.client_meta,
+        Some(json!({"device": "phone-1", "asset": 7}))
+    );
 }
 
 #[test]

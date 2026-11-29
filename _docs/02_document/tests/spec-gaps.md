@@ -94,7 +94,7 @@ Resolve during: **decompose** = settle in the task spec/contract; **implement** 
 | IT-18-10 | Live Photo expected stored form (one asset with linked still and video) has no confirmed API/checkpoint columns; FT-P-33 deferred to v1.1 | IT-18-10, FT-P-33 | No | implement |
 | **19_vault_core** | | | | |
 | IT-19-5 | Memory ceilings for WASM and mobile Argon2 left to the S7 benchmark | IT-19-5 | No | implement |
-| IT-19-7 | Envelope length vs the `client_meta` CHECK bound is not stated in `data_model.md` | IT-19-7 | No | decompose |
+| IT-19-7 | Envelope length vs the `client_meta` CHECK bound is not stated in `data_model.md` | IT-19-7 | Resolved 2026-11-29 (AZ-4006, D9: bound 4,096 and the key rule in `data_model.md`) | decompose |
 | IT-19-11 | Parent-folder swap (AC-60, restrictions): the spec binds vault and file but not the parent; either AC wording changes or the parent joins the AAD | IT-19-11, AC-60 | Resolved | Step 5 owner decision |
 | **20_vault_service** | | | | |
 | Vault membership | RESOLVED 2026-11-11 (AZ-3913, agent proposal, owner may overturn): nullable `nodes.vault_id` copied from the parent at node creation; 02 sets `CommitContext.vault`, 03 applies `max_vault_file_bytes`, 06 refuses shares from it; a move across the vault boundary is 409 `vault_boundary`, a move inside one vault is allowed; the vault root must be empty at creation, so a shared plaintext file can never enter a vault (`20_vault_service` section 10). Follow-up tasks are named there | IT-20-4, IT-20-5, AT-20-1 | Yes (proposal) | resolved |
