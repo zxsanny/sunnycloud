@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 146 committed ca09d30 (AZ-4021 release Caddyfile, AZ-4405 worker log fields; batches 145-146: 3d16641, ca09d30). Next: batch 147 AZ-3935 SPA scaffold (the API serves the bundle; web stage of api.Dockerfile), then AZ-3956, AZ-3950. AZ-4403 waits for D15. Cumulative review due after batch 148. Dev DB sunnycloud-pg18 127.0.0.1:57432; PG18 client wrappers needed (host has none); cargo targets under src/target/ (tmpfs quota)."
+  detail: "batch 147 committed 19327e3 (AZ-3935: the API serves the web bundle; batches 146-147: ca09d30, 19327e3). Next: batch 148 AZ-3950 Playwright web harness (carries AZ-3935 browser legs) and AZ-3956 design tokens; then cumulative review 146-148. AZ-4403 waits for D15. Never bun run build in the checkout: src/web/dist is the live MVP site. Dev DB sunnycloud-pg18 127.0.0.1:57432; PG18 client wrappers needed; cargo targets under src/target/; bun in /home/zxsanny/.bun/bin."
 retry_count: 0
 tracker: jira
 loop: 1
