@@ -35,11 +35,19 @@ struct JsonLine<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     job_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attempt: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    slot: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     route: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     status: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     duration_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    err_code: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     err: Option<&'a str>,
     #[serde(flatten)]
@@ -74,9 +82,13 @@ fn json(head: &Head<'_>, fields: &Fields) -> String {
         account_id: fields.account_id.as_deref(),
         node_id: fields.node_id.as_deref(),
         job_id: fields.job_id.as_deref(),
+        kind: fields.kind.as_deref(),
+        attempt: fields.attempt,
+        slot: fields.slot.as_deref(),
         route: fields.route.as_deref(),
         status: fields.status,
         duration_ms: fields.duration_ms,
+        err_code: fields.err_code.as_deref(),
         err: fields.err.as_deref(),
         extra: Extra(&fields.audit),
     };
@@ -97,23 +109,26 @@ fn text(head: &Head<'_>, fields: &Fields) -> String {
         head.component,
         one_line(&fields.msg)
     );
+    let attempt = fields.attempt.map(|attempt| attempt.to_string());
+    let status = fields.status.map(|status| status.to_string());
+    let duration = fields.duration_ms.map(|duration| duration.to_string());
     let pairs = [
         ("request_id", fields.request_id.as_deref()),
         ("account_id", fields.account_id.as_deref()),
         ("node_id", fields.node_id.as_deref()),
         ("job_id", fields.job_id.as_deref()),
+        ("kind", fields.kind.as_deref()),
+        ("attempt", attempt.as_deref()),
+        ("slot", fields.slot.as_deref()),
         ("route", fields.route.as_deref()),
+        ("status", status.as_deref()),
+        ("duration_ms", duration.as_deref()),
+        ("err_code", fields.err_code.as_deref()),
     ];
     for (name, value) in pairs {
         if let Some(value) = value {
             push_pair(&mut out, name, value);
         }
-    }
-    if let Some(status) = fields.status {
-        push_pair(&mut out, "status", &status.to_string());
-    }
-    if let Some(duration) = fields.duration_ms {
-        push_pair(&mut out, "duration_ms", &duration.to_string());
     }
     if let Some(err) = &fields.err {
         push_pair(&mut out, "err", &format!("{:?}", one_line(err)));

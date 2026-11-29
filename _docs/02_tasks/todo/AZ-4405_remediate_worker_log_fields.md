@@ -59,3 +59,7 @@ Then no line contains a scratch path, a blob key or decoder stderr beyond the sa
 
 - Field names and the JSON shape come from `sc_observability`; the worker does not format its own fields.
 - Async: the span is attached to the slot's future (`Instrument`), not entered across an `await` with a guard.
+
+## Status (batch 146, 2026-11-29)
+
+Done: each slot job runs inside `sc_observability::slot_job_span(job_id, kind, attempt, slot)` (`src/worker/src/slot_loop/mod.rs` `run_job`, the heartbeat task inherits it); `job failed` carries `err_code`, `job finished` ends every job; every failure code is built through `Failure::new`, which asserts the log-code shape in debug builds. Test ST-09-4 `src/worker/tests/slot_loop_logs.rs`; contract `sc_observability.md` 1.5.0.

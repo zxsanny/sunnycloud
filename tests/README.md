@@ -54,7 +54,7 @@ Exit codes: 0 all good, 1 a FAIL or a setup error, 2 usage, 3 profile not availa
 | `migrate`, `keycheck` | one-shots of the api test image (`migrate`, `admin keycheck-init`), run before the golden snapshot is taken, so a reset restores a migrated, key-checked database |
 | `mock-idp` | `tests/mocks/idp` as a container; `idp.test:9000` on `client-net` and `backend`; approves anyone, never published |
 | `api`, `worker`, `decoder-interactive`, `decoder-general` | the SUT: the api test image (feature `test-clock`), the worker test image and the hardened decoder image with its seccomp profile, as in `deploy/compose/compose.dev.yml` |
-| `caddy` | TLS 1.3 and HTTP/2 in front of the api (`sunnycloud.test` on `client-net`), with `deploy/compose/Caddyfile.dev` until AZ-4021 provides the release file; its internal CA root is exported to `e2e-results/certs/root.pem`, which the consumer trusts |
+| `caddy` | TLS 1.3 and HTTP/2 in front of the api (`sunnycloud.test` on `client-net`), with the release `deploy/compose/Caddyfile` (`TLS_ISSUER=internal`, AZ-4021; checked by `deploy/tests/check-caddyfile.sh` and the `suites/edge` cases); its internal CA root is exported to `e2e-results/certs/root.pem`, which the consumer trusts |
 | `consumer` | Python 3.13 image, on `client-net` and `ctl-net` only (no route to `backend`/`proxy`), read-only rootfs, no capabilities |
 | `e2e-ctl` | host process (not a container) bound to the `ctl-net` gateway, started by `run.sh` |
 

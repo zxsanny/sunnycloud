@@ -7,7 +7,7 @@ pub mod api;
 
 use std::fs;
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -156,6 +156,11 @@ impl Rig {
             scratch,
             _sockets: sockets,
         }
+    }
+
+    /// The scratch root the slot creates its job trees under.
+    pub fn scratch_root(&self) -> &Path {
+        self.scratch.path()
     }
 
     /// Job trees left under the scratch root.

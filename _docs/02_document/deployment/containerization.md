@@ -96,21 +96,20 @@ One image, two containers per supervisor (decision 13). `decoder-interactive` se
 | Property | Caddy | Postgres 18 |
 |----------|-------|-------------|
 | Image | `caddy:2@sha256:<pin>` | `postgres:18-trixie@sha256:<pin>` |
-| Config | `Caddyfile` shipped in the release bundle, mounted read-only; proxies to the API over h2c | `-c` flags from compose: `shared_buffers`, `max_connections=200`, `shm_size: 256m` |
+| Config | `deploy/compose/Caddyfile`, shipped in the release bundle and mounted read-only (the test stack mounts the same file); proxies to the API over h2c | `-c` flags from compose: `shared_buffers`, `max_connections=200`, `shm_size: 256m` |
 | State | `caddy_data:/data` (certificates; must persist or ACME rate limits bite), `caddy_config:/config` | **`pgdata:/var/lib/postgresql`** (not `/var/lib/postgresql/data`). Postgres 18 images keep data under the versioned `/var/lib/postgresql/18/docker`; mounting the old path silently creates an anonymous volume and loses data on recreate (F20) |
 | Ports | 80 and 443/tcp published; no 443/udp (HTTP/3 is out of scope) | 5432 inside backend-net only; published to 127.0.0.1 in dev only |
-| Health check | `wget -q --spider http://127.0.0.1:2019/config/` (admin API, container-local; verify against the pinned image) | `pg_isready -U sunnycloud -d sunnycloud` |
+| Health check | Two of Caddy's own answers, neither reaching the API (the admin API is off; `curl` is in the pinned image, checked on 2.11.8 with `cap_drop: ALL`): `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/ \| grep -qx 308` (the redirect to HTTPS: the configuration is loaded), then `curl -sk -o /dev/null -w '%{http_code}' --resolve "$PUBLIC_HOST:443:127.0.0.1" -H 'Host: healthcheck.invalid' "https://$PUBLIC_HOST/" \| grep -qx 200` (a TLS handshake for `PUBLIC_HOST`: its certificate is served, so the check stays red while an ACME issue fails; the request names another host, so Caddy answers it itself with an empty 200) | `pg_isready -U sunnycloud -d sunnycloud` |
 | Secrets | none | `postgres_password` via `POSTGRES_PASSWORD_FILE`; init script `initdb.d/10-roles.sh` creates roles `sunnycloud_migrator` (owns the schema; used only by the one-shot `migrate` service) and `sunnycloud` (API runtime: DML only) from secret files. Backups run `pg_dump` and `pg_restore` as the Postgres superuser inside this container (`deployment_procedures.md`) |
 | Updates | pulled with each release | minor updates by pulling the `18` image; **never** auto-pull a major; major upgrades are dump/restore (see `deployment_procedures.md`). No Watchtower |
 
-**Caddyfile (structure)**:
+**Caddyfile (structure)** (`deploy/compose/Caddyfile`, AZ-4021; outline, the file is the source):
 ```
 {
+  admin off                            # no admin API on :2019
   servers { protocols h1 h2 }          # no HTTP/3
 }
-{$PUBLIC_HOST} {
-  tls { protocols tls1.3 }
-  request_body { max_size 64GB }       # well above 2 MiB blocks and 50 GiB single-request ceilings
+(api_h2c) {                            # snippet: the h2c upstream of every route but the WebSocket
   reverse_proxy api:8080 {
     flush_interval -1                  # no response buffering; request buffering stays at the default (off)
     transport http {
@@ -120,8 +119,23 @@ One image, two containers per supervisor (decision 13). `decoder-interactive` se
     header_up X-Forwarded-For {remote_host}          # replace, never append: API trusts only TRUSTED_PROXIES
   }
 }
+{$PUBLIC_HOST} {
+  tls { protocols tls1.3; issuer {$TLS_ISSUER:acme} }
+  request_body { max_size 64GiB }      # well above 2 MiB blocks and 50 GiB single-request ceilings
+  @realtime expression `{http.request.uri}.matches("^/api/v1/realtime([?]|$)")`   # the raw URI, as the API's router
+  handle @realtime {                   # WebSocket: HTTP/1.1 upstream; 60 s bounds only the wait for the 101
+    reverse_proxy api:8080 { flush_interval -1; transport http { response_header_timeout 60s }; header_up X-Forwarded-For {remote_host} }
+  }
+  @api expression `{http.request.uri}.matches("^/api([/?]|$)")`                   # `/api` or a path under `/api/`
+  handle @api { import api_h2c }       # the API's own headers, unchanged (attachments keep `Content-Security-Policy: sandbox`)
+  handle {                             # the web app (served by the API): index, client-router paths, assets
+    header >Content-Security-Policy "<the policy of 16_web_app/description.md section 5>"
+    import api_h2c
+  }
+}
 ```
-The Caddyfile has no route to `api:8081` or `:9090`, and Caddy has no interface on the `backend` network, so it could not reach them anyway. HSTS (one year) is emitted by the API, not Caddy, so operators on nginx, Traefik or a tunnel get it too. Operators who bring their own proxy copy the equivalent lines from the install guide: nginx `client_max_body_size 0; proxy_request_buffering off; proxy_buffering off; proxy_read_timeout 120s` (the nginx default 1 MB limit answers 413 to every 2 MiB block); Traefik and Cloudflare Tunnel notes likewise. The block size (2 MiB) stays below Cloudflare's 100 MB request cap.
+Environment placeholders (documented at the top of the file): `PUBLIC_HOST` (required; the file does not load without it) and `TLS_ISSUER` (`acme`, the default: Let's Encrypt through Caddy's ACME client, ports 80 and 443 reachable, `caddy_data` persistent; `internal`: Caddy's local CA, set by the test stack, whose root `tests/run.sh` exports to the consumer). The test stack mounts the file unchanged and sets only these two. The WebSocket route goes to the API over HTTP/1.1 because Go's HTTP/2 client cannot carry an HTTP/1.1 Upgrade (`contracts/11_http_api/realtime.md`); every other request keeps h2c. The two `/api` matchers read the raw request URI, case-sensitively, exactly as the API's public router decides between `/api` and the web app (`components/11_http_api` `registry/mount.rs`: the path is `/api` or starts with `/api/`; the realtime route is the exact path): Caddy's `path` matcher lowercases, decodes `%XX` and merges slashes, so `/API/x`, `/%61pi/x` or `//api/x` would take the `/api` route at the edge while the API answers them as web app paths, without the policy. The web app's Content-Security-Policy is set at the edge (16 section 5, "edge config owned by deployment") on every answer the API writes outside `/api`; the `>` form sets it when the answer is written, so it replaces any upstream value and the answer carries exactly one. Caddy's own error answers (a 502 while the API is down) carry no policy; they have no body. Caddy logs "Unnecessary header_up X-Forwarded-For" at start: with no `trusted_proxies` in the file Caddy would also replace the header by default; the explicit line keeps the replacement if `trusted_proxies` is ever added. `deploy/tests/check-caddyfile.sh` runs `caddy validate` and `caddy adapt` in the pinned image and checks these properties on the adapted JSON, the policy string included, and that a list of sample URIs (odd case, `%XX`, double slashes, `/apix`, the realtime path with a query or a trailing slash) takes the route the API's rule gives it; the image pin is read from `tests/compose.test.yml`.
+The Caddyfile has no route to `api:8081` or `:9090`, and Caddy has no interface on the `backend` network, so it could not reach them anyway. HSTS (one year), `nosniff` and `Referrer-Policy` are emitted by the API, not Caddy, so operators on nginx, Traefik or a tunnel get them too; the web app's CSP is the one edge-owned header, so the install guide must carry its line for those proxies. Operators who bring their own proxy copy the equivalent lines from the install guide: nginx `client_max_body_size 0; proxy_request_buffering off; proxy_buffering off; proxy_read_timeout 120s` (the nginx default 1 MB limit answers 413 to every 2 MiB block); Traefik and Cloudflare Tunnel notes likewise. The block size (2 MiB) stays below Cloudflare's 100 MB request cap.
 
 ## Docker networks, volumes and secrets (operator install)
 
@@ -170,7 +184,7 @@ Fast loop: `docker compose -f compose.dev.yml up db mock-idp caddy` and run `car
 
 The full service, network and volume list is in `tests/environment.md` and is not repeated here. Deployment-side rules for it:
 - SUT images come from `SUT_TAG` and are pinned by digest in CI; the API is the `-test` image except in performance runs (AC-1, AC-2, AC-40, AC-43, AC-59), which use the release image.
-- The Caddyfile in the stack is the release Caddyfile, not a test copy.
+- The Caddyfile in the stack is the release Caddyfile, not a test copy: `tests/compose.test.yml` mounts `deploy/compose/Caddyfile` and sets `PUBLIC_HOST=sunnycloud.test` and `TLS_ISSUER=internal`.
 - `worker-supervisor` and the two decoder containers use the same images as the operator install (the supervisor from its `-test` tag) with `cpuset` from `WORKER_CPUSET`; `db` and `api` get the same `cpu_shares` as in the operator install, so contention behaves as in production. The stack has the `migrate` one-shot service, the `proxy` and `backend` networks and no worker database login, as the operator install.
 - Run: `tests/run.sh --profile core` (PR gate). Never in quiet mode.
 - Dev-fast iteration: bind-mount `tests/` into the consumer image; rebuild SUT images only when a Dockerfile or manifest changes.
@@ -186,7 +200,7 @@ secrets: { master_key, db_api_url, db_migrator_url, postgres_password, worker_ap
 networks: { proxy: { ipam: { config: [{ subnet: 172.29.1.0/24 }] } }, backend: { ipam: { config: [{ subnet: 172.29.0.0/24 }] } } }
 volumes: { pgdata, caddy_data, caddy_config, sock_interactive, sock_general, scratch_interactive (tmpfs), scratch_general }
 services:
-  caddy:    # image digest; network proxy only (172.29.1.2); ports 80,443; cap_add NET_BIND_SERVICE; Caddyfile ro; env PUBLIC_HOST; healthcheck; depends_on api healthy
+  caddy:    # image digest; network proxy only (172.29.1.2); ports 80,443; cap_add NET_BIND_SERVICE; Caddyfile ro; env PUBLIC_HOST (TLS_ISSUER left at its default, acme); healthcheck (port 80 redirect, then a TLS handshake for PUBLIC_HOST); depends_on api healthy
   migrate:  # image sunnycloud-api@digest, command ["migrate"]; one-shot (restart: "no"); network backend; secret db_migrator_url only; depends_on db healthy
   api:      # image sunnycloud-api@digest; one instance (no replicas); read_only; tmpfs /tmp; blobs bind; secrets master_key, db_api_url, worker_api_token, share_grant_key, providers, setup_token(optional)
             # networks proxy (172.29.1.x) and backend (172.29.0.2); listeners 8081 and 9090 bound to the backend address; cpu_shares: 2048; ulimits nofile 1048576; stop_grace_period 120s; env SUNNYCLOUD_* from .env

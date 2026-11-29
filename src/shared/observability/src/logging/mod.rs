@@ -3,9 +3,9 @@
 //! # Field schema
 //!
 //! `ts` (UTC RFC 3339), `level`, `target`, `msg`, `request_id` (`null` outside a request), `component`, and
-//! when set `account_id`, `node_id`, `job_id`, `route`, `status`, `duration_ms`, `err`. Events of target
-//! `audit` also carry `"stream":"audit"` and the audit fields `sc_audit` mirrors (`event`, `actor_account_id`,
-//! `actor_session_id`, `subject_type`, `subject_id`, `ip`, `detail`).
+//! when set `account_id`, `node_id`, `job_id`, `kind`, `attempt`, `slot`, `route`, `status`, `duration_ms`,
+//! `err_code`, `err`. Events of target `audit` also carry `"stream":"audit"` and the audit fields `sc_audit`
+//! mirrors (`event`, `actor_account_id`, `actor_session_id`, `subject_type`, `subject_id`, `ip`, `detail`).
 //!
 //! # Redaction
 //!
@@ -13,13 +13,15 @@
 //!
 //! 1. The typed API ([`log_error!`](crate::log_error) and the other level macros, the [`field`] functions):
 //!    `msg` is a literal, and every field value goes through a function that accepts one type
-//!    (`CorrelationId`, `Uuid`, `&'static str` route, `u16` status, `u64` milliseconds, `&dyn Error`). A free
-//!    `String`, a token, a path or an email has no slot. A field name outside the schema does not compile.
+//!    (`CorrelationId`, `Uuid`, `&'static str` route, kind, slot and error code, `u32` attempt, `u16` status,
+//!    `u64` milliseconds, `&dyn Error`). A free `String`, a token, a path or an email has no slot. A field name
+//!    outside the schema does not compile.
 //! 2. The formatter renders only the schema. Any other field of a raw `tracing` event is dropped, an id that
-//!    is not a UUID or a status outside 100..=599 is dropped, and each drop is counted
+//!    is not a UUID, a status outside 100..=599, a kind, slot or error code that is not an enumeration name
+//!    (letters and `_`, no digit) or an attempt over `u32` is dropped, and each drop is counted
 //!    ([`LogStats::rejected_fields`]). Spans carry the request context (`request_id`, `account_id`,
-//!    `node_id`, `job_id`, `route`) to the events inside them; use [`request_span`], [`account_span`] or
-//!    [`job_span`].
+//!    `node_id`, `job_id`, `kind`, `attempt`, `slot`, `route`) to the events inside them; use
+//!    [`request_span`], [`account_span`], [`job_span`] or [`slot_job_span`].
 //!
 //! ```compile_fail
 //! // a field outside the schema
@@ -64,7 +66,11 @@ use event::Counters;
 use layer::LogLayer;
 
 pub use event::AUDIT_TARGET;
+pub use event::is_code as is_log_code;
 pub use layer::{LineSink, Stdout};
+/// Attaches a span to a future, for a crate without its own `tracing` dependency (the worker attaches a job's
+/// span to the job's future).
+pub use tracing::Instrument;
 pub use tracing::Level;
 /// The span types and the id type of the span functions, for a crate without its own `tracing` or `uuid`
 /// dependency (the decoder runner holds a job's span across its loop).
@@ -216,4 +222,22 @@ pub fn account_span(account_id: Uuid) -> tracing::Span {
 /// enters it for the whole of a job.
 pub fn job_span(job_id: Uuid) -> tracing::Span {
     tracing::error_span!("job", job_id = field::job_id(job_id))
+}
+
+/// [`job_span`] for a job a worker slot serves: every event inside it also carries the claim's `kind` and
+/// `attempt` and the `slot`. The worker supervisor attaches it to the job's future, from the claim's answer
+/// to the job's end.
+pub fn slot_job_span(
+    job_id: Uuid,
+    kind: &'static str,
+    attempt: u32,
+    slot: &'static str,
+) -> tracing::Span {
+    tracing::error_span!(
+        "job",
+        job_id = field::job_id(job_id),
+        kind = field::kind(kind),
+        attempt = field::attempt(attempt),
+        slot = field::slot(slot)
+    )
 }

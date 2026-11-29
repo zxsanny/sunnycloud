@@ -227,17 +227,25 @@ class Browser:
 
     def request(self, url, method="GET", body=None, headers=None, raw=False):
         """`body` is bytes (sent as is, octet-stream) or a JSON-able value. `raw` returns the answer's bytes, not text."""
+        status, message, data = self.request_message(url, method, body, headers)
+        return status, dict(message), data if raw else data.decode("utf-8", "replace")
+
+    def request_message(self, url, method="GET", body=None, headers=None):
+        """`(status, headers, bytes)` with the headers as the `http.client.HTTPMessage` the answer carried, so a
+        header sent twice can be counted (`headers.get_all(name)`); `request` keeps one value per name."""
         data = body if isinstance(body, bytes) else json.dumps(body).encode() if body is not None else None
         request = urllib.request.Request(url, data=data, method=method, headers=headers or {})
         if data is not None and "Content-Type" not in request.headers:
             request.add_header("Content-Type", "application/octet-stream" if isinstance(body, bytes) else "application/json")
         try:
             with self._opener.open(request, timeout=15) as answer:
-                data = answer.read()
-                return answer.status, dict(answer.headers), data if raw else data.decode("utf-8", "replace")
+                return answer.status, answer.headers, answer.read()
         except urllib.error.HTTPError as error:
-            data = error.read()
-            return error.code, dict(error.headers), data if raw else data.decode("utf-8", "replace")
+            return error.code, error.headers, error.read()
+
+    def cookie_header(self):
+        """The `Cookie` value this browser would send to the public origin, for a request made by hand."""
+        return "; ".join(f"{cookie.name}={cookie.value}" for cookie in self.jar)
 
     def api(self, path, method="GET", body=None, headers=None):
         status, _, text = self.request(required_env("E2E_BASE_URL") + path, method, body, headers)

@@ -8,7 +8,7 @@ use std::io;
 use common::{START, capture, config};
 use sc_error::CorrelationId;
 use sc_observability::{
-    LogFormat, job_span, log_debug, log_error, log_info, log_warn, request_span,
+    LogFormat, job_span, log_debug, log_error, log_info, log_warn, request_span, slot_job_span,
 };
 use serde_json::Value;
 use tracing::Level;
@@ -42,9 +42,13 @@ fn ac2_a_full_event_is_one_json_line_with_exactly_the_schema_fields() {
             account_id = id(ACCOUNT),
             node_id = id(NODE),
             job_id = id(JOB),
+            kind = "stills",
+            attempt = 2,
+            slot = "interactive",
             route = "/api/v1/nodes/{id}",
             status = 201,
             duration_ms = 42,
+            err_code = "Corrupt",
             err = &error
         );
     });
@@ -63,11 +67,15 @@ fn ac2_a_full_event_is_one_json_line_with_exactly_the_schema_fields() {
     assert_eq!(value["account_id"], ACCOUNT);
     assert_eq!(value["node_id"], NODE);
     assert_eq!(value["job_id"], JOB);
+    assert_eq!(value["kind"], "stills");
+    assert_eq!(value["attempt"], 2);
+    assert_eq!(value["slot"], "interactive");
     assert_eq!(value["route"], "/api/v1/nodes/{id}");
     assert_eq!(value["status"], 201);
     assert_eq!(value["duration_ms"], 42);
+    assert_eq!(value["err_code"], "Corrupt");
     assert_eq!(value["err"], "disk gone");
-    assert_eq!(keys(line).len(), 13, "nothing but the schema: {line}");
+    assert_eq!(keys(line).len(), 17, "nothing but the schema: {line}");
     let order = [
         "\"ts\"",
         "\"level\"",
@@ -78,9 +86,13 @@ fn ac2_a_full_event_is_one_json_line_with_exactly_the_schema_fields() {
         "\"account_id\"",
         "\"node_id\"",
         "\"job_id\"",
+        "\"kind\"",
+        "\"attempt\"",
+        "\"slot\"",
         "\"route\"",
         "\"status\"",
         "\"duration_ms\"",
+        "\"err_code\"",
         "\"err\"",
     ];
     let positions: Vec<_> = order
@@ -199,6 +211,58 @@ fn a_job_span_names_the_job_on_the_events_inside_it_and_on_no_other() {
         assert_eq!(keys(&outside.to_string()).len(), 6, "{outside}");
     }
     assert_eq!(stats.rejected_fields, 0);
+}
+
+#[test]
+fn a_slot_job_span_names_the_job_kind_attempt_and_slot_on_the_events_inside_it_and_on_no_other() {
+    // Arrange and Act
+    let (sink, stats, ()) = capture(config(LogFormat::Json, Level::INFO), || {
+        log_info!("before the job");
+        slot_job_span(id(JOB), "poster", 3, "general").in_scope(|| {
+            log_warn!("job failed", err_code = "Corrupt");
+            log_info!("job finished", duration_ms = 7);
+        });
+        log_info!("after the job");
+    });
+
+    // Assert
+    let values: Vec<Value> = sink
+        .lines()
+        .iter()
+        .map(|line| serde_json::from_str(line).expect("json"))
+        .collect();
+    assert_eq!(values.len(), 4);
+    for inside in [&values[1], &values[2]] {
+        assert_eq!(inside["job_id"], JOB, "{inside}");
+        assert_eq!(inside["kind"], "poster", "{inside}");
+        assert_eq!(inside["attempt"], 3, "{inside}");
+        assert_eq!(inside["slot"], "general", "{inside}");
+    }
+    assert_eq!(values[1]["err_code"], "Corrupt");
+    assert!(values[2].get("err_code").is_none(), "{}", values[2]);
+    for outside in [&values[0], &values[3]] {
+        assert_eq!(keys(&outside.to_string()).len(), 6, "{outside}");
+    }
+    assert_eq!(stats.rejected_fields, 0);
+}
+
+#[test]
+fn the_job_fields_are_pairs_of_the_text_format() {
+    // Arrange and Act
+    let (sink, _, ()) = capture(config(LogFormat::Text, Level::INFO), || {
+        slot_job_span(id(JOB), "stills", 1, "interactive").in_scope(|| {
+            log_warn!("job failed", err_code = "input_too_large");
+        });
+    });
+
+    // Assert
+    let line = &sink.lines()[0];
+    assert!(
+        line.ends_with(&format!(
+            "job failed job_id={JOB} kind=stills attempt=1 slot=interactive err_code=input_too_large"
+        )),
+        "{line}"
+    );
 }
 
 #[test]

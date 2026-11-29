@@ -62,7 +62,7 @@ fn ac1_planted_values_in_raw_fields_of_any_name_never_appear_at_any_level() {
 }
 
 #[test]
-fn ac1_planted_values_in_the_id_status_and_route_slots_are_rejected_by_shape() {
+fn ac1_planted_values_in_the_id_status_route_and_code_slots_are_rejected_by_shape() {
     let (sink, stats, ()) = capture(config(LogFormat::Json, Level::INFO), || {
         for (_, value) in PLANTED {
             tracing::info!(
@@ -70,6 +70,10 @@ fn ac1_planted_values_in_the_id_status_and_route_slots_are_rejected_by_shape() {
                 account_id = *value,
                 node_id = *value,
                 job_id = *value,
+                kind = *value,
+                slot = *value,
+                err_code = *value,
+                attempt = 5_000_000_000_u64,
                 route = *value,
                 status = 70_000_u64,
                 "shape check"
@@ -84,7 +88,13 @@ fn ac1_planted_values_in_the_id_status_and_route_slots_are_rejected_by_shape() {
         .filter(|l| l.contains("\"route\""))
         .collect();
     assert!(leaked_route.is_empty(), "{leaked_route:?}");
-    assert!(stats.rejected_fields >= 5 * PLANTED.len() as u64);
+    assert!(
+        sink.lines()
+            .iter()
+            .all(|line| !line.contains("\"attempt\"")),
+        "an attempt over u32 is dropped"
+    );
+    assert!(stats.rejected_fields >= 10 * PLANTED.len() as u64);
 }
 
 #[test]

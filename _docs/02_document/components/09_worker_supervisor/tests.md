@@ -246,6 +246,15 @@ Harness `H2`: Compose test stack (profile `core`, test clock on) with real Postg
 **Pass criteria**: 0 posts containing the secret marker in 100 runs.
 **Fail criteria**: one.
 
+### ST-09-4: Log lines name the job and hold no path
+**Summary**: every line of a job carries its `job_id`, `kind`, `attempt` and `slot`, the failure line its `err_code`; no other line carries them and no line holds a path (description section 8).
+**Traces to**: AC-25
+**Attack vector**: log disclosure of scratch paths, the socket path or the content hash; job lines that cannot be joined to the decoder's lines by job.
+**Test procedure**: `src/worker/tests/slot_loop_logs.rs` (AZ-4405), the slot loop with the scripted API and FD on a real socket, the JSON lines captured: a stills job that succeeds, then one with attempt 3 whose probe answers `Corrupt` after 100 ms while its heartbeats every 10 ms are answered 503.
+**Expected behavior**: the gate's line before the first job carries no job field; from the first line of each job to its `job finished` every line carries that job's id, `kind=stills`, its attempt and `slot=interactive`, the heartbeat task's `lease heartbeat failed` lines included; exactly one line of the failing job carries `err_code` (`job failed`, WARN, `Corrupt`); no line holds the scratch root, the socket path or either content hash; no field is rejected.
+**Pass criteria**: all hold.
+**Fail criteria**: a job line without a job field, a job field outside a job, or a path or hash in a line.
+
 ## Acceptance Tests
 
 ### AT-09-1: Compliant clip leaves no output; index-at-end clip is remuxed

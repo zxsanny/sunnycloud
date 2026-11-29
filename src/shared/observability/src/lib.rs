@@ -44,8 +44,8 @@ pub use health::{
     ReadinessStatus,
 };
 pub use logging::{
-    Component, LineSink, LogConfig, LogFormat, LogGuard, LogStats, field, init_logging, job_span,
-    request_span, subscriber,
+    Component, LineSink, LogConfig, LogFormat, LogGuard, LogStats, field, init_logging,
+    is_log_code, job_span, request_span, slot_job_span, subscriber,
 };
 pub use metrics::{
     BuildInfo, Counter, Gauge, HISTOGRAM_BUCKETS, Histogram, LabelSet, MAX_LABELS, Metrics,

@@ -26,6 +26,26 @@ pub fn job_id(id: Uuid) -> impl Value {
     display(id.hyphenated())
 }
 
+/// The kind of a media job (`stills`, `poster`, `transcode`): the name of an enumeration value.
+pub fn kind(name: &'static str) -> &'static str {
+    name
+}
+
+/// The attempt number of a job's claim (the API counts them).
+pub fn attempt(attempt: u32) -> u32 {
+    attempt
+}
+
+/// The worker slot serving a job (`interactive`, `general`).
+pub fn slot(name: &'static str) -> &'static str {
+    name
+}
+
+/// The failure code of a job (`Corrupt`, `input_too_large`): the error class, never a message or a path.
+pub fn err_code(code: &'static str) -> &'static str {
+    code
+}
+
 /// A route template (`/api/v1/nodes/{id}`), never the request path.
 pub fn route(template: &'static str) -> &'static str {
     template

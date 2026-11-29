@@ -87,7 +87,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Summary**: The served page meets the CSP requirement and the bundle has no inline script or non-self URL.
 - **Traces to**: AC-47
 - **Input**: `GET /` through Caddy; build output scan; Playwright network log over a full session; CSP violation listener.
-- **Expected**: header has `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'`, `style-src 'self'`, `connect-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'self'`; 0 inline scripts or handlers in `index.html` and assets (build fails otherwise); 0 requests to hosts other than the origin (and the provider redirect returned by the API); 0 CSP violation reports during sign-in, browse, upload, download and share.
+- **Expected**: header has `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'`, `style-src 'self'`, `img-src 'self' blob:`, `connect-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'self'`; 0 inline scripts or handlers in `index.html` and assets (build fails otherwise); 0 requests to hosts other than the origin (and the provider redirect returned by the API); 0 CSP violation reports during sign-in, browse, upload, download and share.
 - **Max time / Deps**: 5 min; Caddy from the release compose file (CSP is deployment-owned).
 
 ### IT-16-10: Share dialogs and public page

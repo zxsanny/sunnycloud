@@ -111,7 +111,7 @@ Output quality settings (edges 320/1440, WebP Q, CRF, preset) are **not** operat
 - Supervisor image is distroless with no media libraries.
 
 ## 8. Logging and metrics
-JSON, `component=worker`, fields `job_id`, `kind`, `attempt`, `slot`, `err_code`; never paths or decoder stderr beyond a 2 KiB sanitised tail on WARN. Metrics: `jobs_total{kind,result}` (result includes `obsolete`, `remuxed`), `job_duration_seconds`, `decoder_kills_total{reason}`, `thumbnail_ready_seconds`, `worker_selfcheck_ok`, `worker_decoder_build_timestamp_seconds`, `worker_decoder_restarts_total`.
+JSON, `component=worker`, fields `job_id`, `kind`, `attempt`, `slot`, `err_code`; never paths or decoder stderr beyond a 2 KiB sanitised tail on WARN. Every line from the claim's answer to the job's end, the lease heartbeat's included, carries the job's `job_id`, `kind`, `attempt` and `slot` through `sc_observability::slot_job_span`, attached to the job's future; the job's failure line (`job failed`, WARN) carries `err_code`, the failure code the API is sent, and every job ends with `job finished` (`duration_ms`); lines outside a job (start-up, gate, claims, shutdown) carry none of them (AZ-4405). Metrics: `jobs_total{kind,result}` (result includes `obsolete`, `remuxed`), `job_duration_seconds`, `decoder_kills_total{reason}`, `thumbnail_ready_seconds`, `worker_selfcheck_ok`, `worker_decoder_build_timestamp_seconds`, `worker_decoder_restarts_total`.
 
 ## 9. ACs implemented
 | AC | Release | Part owned here |

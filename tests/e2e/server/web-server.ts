@@ -1,5 +1,5 @@
 // One origin for the SPA and the API, standing in for Caddy in the acceptance stack: static files with the
-// SPA fallback and the CSP of deploy/compose/Caddyfile.mvp, /api/* proxied (streaming, Host kept), and the
+// SPA fallback and the CSP of 16 §5 (as the release deploy/compose/Caddyfile sets it), /api/* proxied (streaming, Host kept), and the
 // WebSocket upgrade of /api/v1/realtime relayed. Loopback only; it exists for acceptance runs, not for use.
 import { existsSync, statSync } from "node:fs";
 import { join, normalize, sep } from "node:path";
@@ -9,7 +9,7 @@ const apiUrl = new URL(requiredEnv("API_URL"));
 const webDist = requiredEnv("WEB_DIST");
 
 const CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
 const HOP_BY_HOP = ["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host"];
 const REALTIME = "/api/v1/realtime";
 

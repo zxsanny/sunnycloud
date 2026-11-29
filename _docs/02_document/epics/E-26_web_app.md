@@ -118,7 +118,7 @@ flowchart TD
 
 - ADR-001 (one shared Rust core compiled to WASM), ADR-004 (protocol constants; resume loses at most 8 MiB per drop in the protocol, 10 MiB in AC), ADR-008 (cookie sessions, device approval), ADR-007 (vault v1.2: no vault code ships in v1.0), ADR-009 (thumbnail states), ADR-011 (licence).
 - Svelte 5 runes SPA, Vite build with hashed static assets and WASM; no inline scripts, no `{@html}` anywhere (lint rule), build fails on an inline script or a non-self URL.
-- CSP required from the edge: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` (vault page v1.2 must reassess `wasm-unsafe-eval` under AC-62).
+- CSP required from the edge: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'` (vault page v1.2 must reassess `wasm-unsafe-eval` under AC-62).
 - Browser storage: IndexedDB resume record `{fileName, size, lastModified, sessionId, blocklist}` (24 h rolling session); `localStorage` preferences wrapped in try/catch; never tokens, passwords or share passwords. Share tokens removed from history with `replaceState`.
 - Build constants: `web.thumb_poll_interval` 2s, `web.max_inflight_files` 200, `web.hash_verify_max_ff_safari` 2 GiB.
 

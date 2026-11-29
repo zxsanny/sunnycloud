@@ -6,6 +6,11 @@
 //! the API. Around the job the loop keeps the lease alive ([`lease`]) and bounds every decoder call
 //! ([`watchdog`]): a lost lease, a silent decoder or a call with no answer by its wall limit plus a margin cancels
 //! the call, and the last two take the slot out of service until it has been through the gate again (E-20/c07).
+//!
+//! Every line written from the claim's answer to the job's end carries the job's `job_id`, `kind`, `attempt` and
+//! `slot` (09 section 8): the job's future runs inside its [`slot_job_span`], which is entered only while that
+//! future is polled, and the lease heartbeat task takes the same span. The job's failure line also carries its
+//! `err_code`. Lines outside a job (the gate, claims, shutdown) carry none of them.
 
 mod access;
 mod config;
@@ -17,9 +22,11 @@ mod shutdown;
 mod watchdog;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use media_shared::types::{ClaimedJob, FailureReport, Lane, SkipOutcome};
-use sc_observability::{log_error, log_warn};
+use sc_observability::logging::Instrument;
+use sc_observability::{log_error, log_info, log_warn, slot_job_span};
 use tokio::time::{Instant, sleep};
 
 pub use access::ApiAccess;
@@ -30,9 +37,10 @@ pub use shutdown::Shutdown;
 use crate::api::{ApiError, WorkerApiClient};
 use crate::decoder_client::{GatedConn, Slot, SlotName, SlotReadiness};
 use crate::scratch::ScratchRoot;
-use failure::Stop;
+use failure::{Failure, Stop};
 use job::{Done, JobRun};
 use lease::Lease;
+use metrics::kind_name;
 use watchdog::Watchdog;
 
 /// How a claimed job ended.
@@ -74,6 +82,10 @@ pub(crate) fn lane_order(slot: SlotName, first: Lane) -> &'static [Lane] {
         (SlotName::General, Lane::Video) => &[Lane::Video, Lane::Image],
         (SlotName::General, Lane::Image) => &[Lane::Image, Lane::Video],
     }
+}
+
+fn millis(elapsed: Duration) -> u64 {
+    u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
 }
 
 fn other(lane: Lane) -> Lane {
@@ -212,11 +224,24 @@ impl SlotLoop {
         self.access.refuse();
     }
 
+    /// Runs the job inside its span (the module docs).
     async fn run_job(&self, job: ClaimedJob, gated: &mut GatedConn) -> JobEnd {
-        let started = Instant::now();
-        let end = self.execute(&job, gated).await;
-        self.metrics.record(job.kind, &end, started.elapsed());
-        end
+        let span = slot_job_span(
+            job.job_id,
+            kind_name(job.kind),
+            job.attempt,
+            self.slot.name().as_str(),
+        );
+        async {
+            let started = Instant::now();
+            let end = self.execute(&job, gated).await;
+            let elapsed = started.elapsed();
+            self.metrics.record(job.kind, &end, elapsed);
+            log_info!("job finished", duration_ms = millis(elapsed));
+            end
+        }
+        .instrument(span)
+        .await
     }
 
     /// Scratch exists for the call and is removed on every path out of it; a panic is covered by the tree's
@@ -271,7 +296,7 @@ impl SlotLoop {
             Err(Stop::Unhealthy(why)) => {
                 self.metrics.record_kill(why);
                 self.slot.mark_unhealthy(why);
-                self.report_failure(job, why.report()).await
+                self.report_failure(job, why.failure()).await
             }
             Err(Stop::Fail(report)) => self.report_failure(job, report).await,
         }
@@ -292,7 +317,9 @@ impl SlotLoop {
         }
     }
 
-    async fn report_failure(&self, job: &ClaimedJob, report: FailureReport) -> JobEnd {
+    async fn report_failure(&self, job: &ClaimedJob, failure: Failure) -> JobEnd {
+        log_warn!("job failed", err_code = failure.code);
+        let report = failure.report();
         match self.api.fail(job.job_id, &report).await {
             Ok(_) => JobEnd::Failed(report),
             Err(error) => self.call_failed(&error, JobEnd::Failed(report)),

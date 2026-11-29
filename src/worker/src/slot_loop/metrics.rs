@@ -65,14 +65,19 @@ impl LabelSet for JobLabels {
 
     fn value(&self, index: usize) -> &'static str {
         if index == 0 {
-            match self.kind {
-                JobKind::Stills => "stills",
-                JobKind::Poster => "poster",
-                JobKind::Transcode => "transcode",
-            }
+            kind_name(self.kind)
         } else {
             self.result
         }
+    }
+}
+
+/// The name of a job kind, as the `kind` label and the `kind` log field carry it.
+pub(super) const fn kind_name(kind: JobKind) -> &'static str {
+    match kind {
+        JobKind::Stills => "stills",
+        JobKind::Poster => "poster",
+        JobKind::Transcode => "transcode",
     }
 }
 

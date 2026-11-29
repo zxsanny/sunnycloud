@@ -1,5 +1,6 @@
 //! What an event may carry. Anything outside the field schema is dropped and counted, never rendered; a value
-//! of the wrong shape (an id that is not a UUID, a status that is not an HTTP status) is dropped the same way.
+//! of the wrong shape (an id that is not a UUID, a status that is not an HTTP status, a `kind`, `slot` or
+//! `err_code` that is not a code, see `is_code`) is dropped the same way.
 
 use std::error::Error;
 use std::fmt::Debug;
@@ -26,6 +27,7 @@ const AUDIT_FIELDS: &[&str] = &[
 const MAX_ROUTE_LEN: usize = 128;
 const MAX_SEGMENT_LEN: usize = 32;
 const MAX_ERR_LEN: usize = 512;
+const MAX_CODE_LEN: usize = 32;
 
 /// Counts of what the logging layer could not do, read through `LogGuard::stats`.
 #[derive(Debug, Default)]
@@ -41,9 +43,13 @@ pub(crate) struct Fields {
     pub(crate) account_id: Option<String>,
     pub(crate) node_id: Option<String>,
     pub(crate) job_id: Option<String>,
+    pub(crate) kind: Option<String>,
+    pub(crate) attempt: Option<u32>,
+    pub(crate) slot: Option<String>,
     pub(crate) route: Option<String>,
     pub(crate) status: Option<u16>,
     pub(crate) duration_ms: Option<u64>,
+    pub(crate) err_code: Option<String>,
     pub(crate) err: Option<String>,
     pub(crate) audit: Vec<(&'static str, Value)>,
 }
@@ -55,6 +61,9 @@ impl Fields {
         fill(&mut self.account_id, &span.account_id);
         fill(&mut self.node_id, &span.node_id);
         fill(&mut self.job_id, &span.job_id);
+        fill(&mut self.kind, &span.kind);
+        fill(&mut self.attempt, &span.attempt);
+        fill(&mut self.slot, &span.slot);
         fill(&mut self.route, &span.route);
     }
 
@@ -64,16 +73,21 @@ impl Fields {
             (&mut self.account_id, later.account_id),
             (&mut self.node_id, later.node_id),
             (&mut self.job_id, later.job_id),
+            (&mut self.kind, later.kind),
+            (&mut self.slot, later.slot),
             (&mut self.route, later.route),
         ] {
             if value.is_some() {
                 *slot = value;
             }
         }
+        if later.attempt.is_some() {
+            self.attempt = later.attempt;
+        }
     }
 }
 
-fn fill(slot: &mut Option<String>, from: &Option<String>) {
+fn fill<T: Clone>(slot: &mut Option<T>, from: &Option<T>) {
     if slot.is_none() {
         slot.clone_from(from);
     }
@@ -109,6 +123,18 @@ impl Visitor<'_> {
                 .map(|id| fields.node_id = Some(id))
                 .is_some(),
             "job_id" => uuid_text(text).map(|id| fields.job_id = Some(id)).is_some(),
+            "kind" if is_code(text) => {
+                fields.kind = Some(text.to_owned());
+                true
+            }
+            "slot" if is_code(text) => {
+                fields.slot = Some(text.to_owned());
+                true
+            }
+            "err_code" if is_code(text) => {
+                fields.err_code = Some(text.to_owned());
+                true
+            }
             "route" if is_route(text) => {
                 fields.route = Some(text.to_owned());
                 true
@@ -140,6 +166,9 @@ impl Visitor<'_> {
                 fields.duration_ms = Some(value);
                 true
             }
+            "attempt" => u32::try_from(value)
+                .map(|attempt| fields.attempt = Some(attempt))
+                .is_ok(),
             _ if self.audit && AUDIT_FIELDS.contains(&name) => {
                 fields.audit.push((name, Value::from(value)));
                 true
@@ -196,6 +225,18 @@ fn uuid_text(text: &str) -> Option<String> {
     Uuid::parse_str(text).ok().map(|id| id.to_string())
 }
 
+/// The name of a fixed enumeration value or failure code (`stills`, `general`, `input_too_large`, `Corrupt`):
+/// an ASCII letter, then ASCII letters and `_`, at most 32 characters. No digit, so no token, hash or id has
+/// this shape, and no path, address or message (a `/`, `.`, `@`, `-` or space) does either. A code with a digit
+/// is dropped and counted like any other value of the wrong shape. The shape keeps digits and punctuation out, not
+/// every sensitive word (a plain name has it too): the guard is the `&'static str` of the typed field functions.
+pub fn is_code(text: &str) -> bool {
+    let mut chars = text.chars();
+    text.len() <= MAX_CODE_LEN
+        && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphabetic() || c == '_')
+}
+
 /// A route template as the router registers it: `/` then lower case segments (`[a-z0-9_-]`, at most 32
 /// characters) or `{param}` placeholders. A token, an address, a file name or an e-mail address is not one.
 fn is_route(text: &str) -> bool {
@@ -248,6 +289,38 @@ mod tests {
             "/0123456789012345678901234567890123456789",
         ] {
             assert!(!is_route(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn codes_are_enumeration_names_and_nothing_else_passes() {
+        // Arrange
+        let good = [
+            "stills",
+            "general",
+            "input_too_large",
+            "Corrupt",
+            "UnknownParamsVersion",
+        ];
+        let bad = [
+            "",
+            "_leading",
+            "at_7f3a9c1e2b4d6f80a1b2c3d4e5f60718",
+            "Http503",
+            "/scratch-general/job/in",
+            "alice@mail.test",
+            "decoder said no",
+            "out-of-memory",
+            "result.webp",
+            "abcdefghijklmnopqrstuvwxyzabcdefg",
+        ];
+
+        // Act and Assert
+        for ok in good {
+            assert!(is_code(ok), "{ok}");
+        }
+        for wrong in bad {
+            assert!(!is_code(wrong), "{wrong}");
         }
     }
 

@@ -1,18 +1,15 @@
 use media_shared::decoder_protocol::{DecodeError, LimitKind, ProtocolViolation, ViolationKind};
-use media_shared::types::{Disposition, FailureReport, Lane};
+use media_shared::types::{Disposition, Lane};
 
-use super::failure::{Stop, decoder_stop, rerunnable};
+use super::failure::{Failure, Stop, decoder_stop, rerunnable};
 use super::{lane_order, other};
 use crate::api::ApiError;
 use crate::decoder_client::{CallError, SlotName, Unhealthy};
 use crate::policy_step::StepError;
 use crate::scratch::{RejectReason, ScratchError};
 
-fn fail(code: &str, disposition: Disposition) -> Stop {
-    Stop::Fail(FailureReport {
-        code: code.to_owned(),
-        disposition,
-    })
+fn fail(code: &'static str, disposition: Disposition) -> Stop {
+    Stop::Fail(Failure { code, disposition })
 }
 
 fn decode(error: DecodeError) -> CallError {
@@ -243,7 +240,7 @@ fn every_unhealthy_cause_fails_the_job_with_retry() {
 
     for (cause, code) in causes {
         // Act
-        let report = cause.report();
+        let report = cause.failure().report();
 
         // Assert
         assert_eq!(report.code, code);

@@ -139,7 +139,7 @@ Playwright against the real stack behind the release Caddyfile (harness E-26/c19
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| No planned task emits the required CSP header: the Caddyfile structure in `deployment/containerization.md` has none, the API serves the SPA (E-21/c11) and its security headers in `api_v1_surface.md` list none. AC-9 (IT-16-9) cannot pass until the deployment owner adds the header | Deployment owner (E-00 / E-21) | open | High |
+| No planned task emits the required CSP header: the Caddyfile structure in `deployment/containerization.md` has none, the API serves the SPA (E-21/c11) and its security headers in `api_v1_surface.md` list none. AC-9 (IT-16-9) cannot pass until the deployment owner adds the header | Deployment owner (E-00 / E-21) | resolved 2026-11-29 by AZ-4021: the release `deploy/compose/Caddyfile` sets the 16 §5 CSP on every non-`/api` answer; its SPA half (`tests/consumer/suites/edge`) runs once this task makes the API serve the bundle (`with_spa` in `serve`, the web stage of `api.Dockerfile`) | High |
 | The server issues its own request id and does not echo the client's `X-Request-Id` (`api_v1_surface.md` open point 10); the UI shows the response id, the sent id is client correlation only | E-02, E-09, E-21 owners | open | Low |
 | The exact upgrade text is open (G-19); the notice shows the server's text | E-21, E-31/c03 | open | Low |
 

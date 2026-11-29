@@ -28,23 +28,47 @@ pub(super) enum Stop {
     /// The decoder broke the protocol, went silent or gave no answer by the wall limit plus its margin: the slot
     /// leaves service and the job is failed `Retry`.
     Unhealthy(Unhealthy),
-    Fail(FailureReport),
+    Fail(Failure),
+}
+
+/// The failure a job ends with. The code is one of the fixed names of this module (`&'static str`), so the job's
+/// failure line can carry it as `err_code` (09 section 8); [`Failure::report`] is what the API is sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Failure {
+    pub(super) code: &'static str,
+    pub(super) disposition: Disposition,
+}
+
+impl Failure {
+    /// Every failure is built here, so a code that the log line would drop (a digit, punctuation, more than 32
+    /// characters: `sc_observability::is_log_code`) fails the first test that reaches it.
+    pub(super) fn new(code: &'static str, disposition: Disposition) -> Self {
+        debug_assert!(
+            sc_observability::is_log_code(code),
+            "failure code {code} is not a log code"
+        );
+        Self { code, disposition }
+    }
+
+    pub(super) fn report(self) -> FailureReport {
+        FailureReport {
+            code: self.code.to_owned(),
+            disposition: self.disposition,
+        }
+    }
 }
 
 impl Stop {
-    pub(super) fn retry(code: &str) -> Self {
+    pub(super) fn retry(code: &'static str) -> Self {
         Self::fail(code, Disposition::Retry)
     }
 
-    pub(super) fn permanent(code: &str) -> Self {
+    pub(super) fn permanent(code: &'static str) -> Self {
         Self::fail(code, Disposition::Permanent)
     }
 
-    fn fail(code: &str, disposition: Disposition) -> Self {
-        Stop::Fail(FailureReport {
-            code: code.to_owned(),
-            disposition,
-        })
+    fn fail(code: &'static str, disposition: Disposition) -> Self {
+        Stop::Fail(Failure::new(code, disposition))
     }
 
     /// The job scratch path is not text, so no `job_dir` can be sent to the decoder.
@@ -106,23 +130,20 @@ impl From<StepError> for Stop {
 
 impl From<OutputInvalid> for Stop {
     fn from(error: OutputInvalid) -> Self {
-        Stop::Fail(error.failure_report())
+        Stop::Fail(Failure::new(OutputInvalid::CODE, error.disposition()))
     }
 }
 
 impl Unhealthy {
     /// The failure the API is sent. All three are transient: another attempt, possibly on another slot, can
     /// succeed.
-    pub(super) fn report(self) -> FailureReport {
+    pub(super) fn failure(self) -> Failure {
         let code = match self {
             Unhealthy::Silent => "DecoderSilent",
             Unhealthy::WallLimit => "WallLimit",
             Unhealthy::Violation => "ProtocolViolation",
         };
-        FailureReport {
-            code: code.to_owned(),
-            disposition: Disposition::Retry,
-        }
+        Failure::new(code, Disposition::Retry)
     }
 }
 

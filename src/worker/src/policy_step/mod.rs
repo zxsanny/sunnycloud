@@ -112,10 +112,14 @@ impl OutputInvalid {
     pub const CODE: &'static str = "OutputInvalid";
 
     /// `Permanent`: the same input would produce the same output again.
+    pub const fn disposition(self) -> Disposition {
+        Disposition::Permanent
+    }
+
     pub fn failure_report(self) -> FailureReport {
         FailureReport {
             code: Self::CODE.to_owned(),
-            disposition: Disposition::Permanent,
+            disposition: self.disposition(),
         }
     }
 

@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use media_shared::types::ClaimedJob;
 use sc_observability::log_warn;
+use sc_observability::logging::{Instrument, Span};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::sleep;
@@ -26,7 +27,8 @@ pub(super) enum LeaseEnd {
 }
 
 /// Extends the lease of one job every `lease_ms / 3` for as long as the value lives. Dropping it stops the
-/// heartbeat, so no exit path of the job leaves one running.
+/// heartbeat, so no exit path of the job leaves one running. The heartbeat task runs in the span that is current
+/// when the lease starts (the job's), so its lines carry the job's fields.
 pub(super) struct Lease {
     ended: watch::Receiver<Option<LeaseEnd>>,
     shutdown: Shutdown,
@@ -37,7 +39,10 @@ impl Lease {
     pub(super) fn start(api: Arc<WorkerApiClient>, job: &ClaimedJob, shutdown: Shutdown) -> Self {
         let period = Duration::from_millis(job.lease_ms / 3).max(Duration::from_millis(1));
         let (ended_tx, ended) = watch::channel(None);
-        let task = tokio::spawn(beat(api, job.job_id, period, ended_tx));
+        // `start` is called inside the job's instrumented future (`run_job`), so the current span is the job's and
+        // the heartbeat's lines carry the job fields.
+        let task =
+            tokio::spawn(beat(api, job.job_id, period, ended_tx).instrument(Span::current()));
         Self {
             ended,
             shutdown,

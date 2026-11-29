@@ -14,3 +14,7 @@ Images are not affected: `tests/consumer/Dockerfile` runs `chmod -R a+rX` after 
 from a context, not a mount. A bind-mounted folder that another uid must use needs its default ACL removed:
 `setfacl -k -b <dir>` (tests/run.sh does this for `e2e-results/fd/<lane>` in the h2 profile). CI runners have no such ACL,
 so a test that passes there can still fail here.
+
+Also a single bind-mounted file (2026-11-29, AZ-4021): a new `deploy/compose/Caddyfile` came out 0660, and the test
+stack's caddy container (`cap_drop: ALL`, so no `DAC_OVERRIDE`) exited 1 with "open /etc/caddy/Caddyfile: permission
+denied". `chmod 644` on the file fixes it here; git records only 644 or 755, so a fresh clone is fine.

@@ -27,7 +27,7 @@
 
 - One release Caddyfile, used unchanged by the release bundle and by the test stack.
 - TLS 1.3 only, HTTP/1.1 and HTTP/2 to clients (no HTTP/3), port 80 redirected to HTTPS, request body limit at least 64 GB, no response buffering, h2c to the API's public listener, `X-Forwarded-For` replaced (not appended), no route to `:8081` or `:9090`.
-- Every response of the SPA (the index, the SPA fallback paths, the built assets) carries the 16 §5 CSP: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`, with no third-party host.
+- Every response of the SPA (the index, the SPA fallback paths, the built assets) carries the 16 §5 CSP: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`, with no third-party host.
 - HSTS (one year) and `X-Content-Type-Options: nosniff` stay the API's (E-21/c04, "emitted by the API, not Caddy, so operators on nginx, Traefik or a tunnel get it too"); this task checks they reach the browser through Caddy and does not set them a second time.
 
 ## Scope
@@ -48,7 +48,7 @@
 **AC-1: The SPA carries the 16 §5 CSP (IT-16-9 header half, AC-47)**
 Given the test stack started with the release Caddyfile and the api image with an embedded web bundle (the SPA serving of E-21/c11; a minimal bundle is enough before E-26/c06 lands)
 When `GET /`, an SPA fallback path such as `/files/x`, the public share page path and one built asset are fetched through Caddy
-Then each response has exactly one `Content-Security-Policy` header with `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'`, `style-src 'self'`, `img-src 'self' blob:`, `connect-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'` and `form-action 'self'`, and it names no host other than `'self'`
+Then each response has exactly one `Content-Security-Policy` header with `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'`, `style-src 'self'`, `img-src 'self' blob:`, `connect-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'self'` and `object-src 'none'`, and it names no host other than `'self'`
 
 **AC-2: Attachments keep their own CSP (AC-47)**
 Given an HTML file and a PNG uploaded by a test user
@@ -121,8 +121,19 @@ Then none reaches those listeners, and the API sees the client address only in a
 |---------|----------------|--------|----------|
 | With the CSP at the edge, operators who bring nginx, Traefik or a tunnel get no CSP unless the install guide carries the line; `containerization.md` moved HSTS into the API for exactly this reason. Owner may prefer the API's SPA serving (E-21/c11) to emit the CSP instead; this task follows 16 §5 and IT-16-9 ("deployment-owned") | Owner (deployment) | open | Medium |
 | 16 §5 says `img-src 'self' blob:` "where needed"; this task puts it in the one SPA policy because thumbnails and previews use blob URLs. A per-route policy is not described | E-26 owner | open | Low |
-| The v1.2 vault page needs `object-src 'none'` in addition (NFT-SEC-42 step 1, AZ-3954 AC-8); 16 §5 does not list it, so this v1.0 task leaves it out. The v1.2 change to this file has no task yet | Owner / E-26 | open | Medium |
+| The v1.2 vault page needs `object-src 'none'` in addition (NFT-SEC-42 step 1, AZ-3954 AC-8); 16 §5 does not list it, so this v1.0 task leaves it out. The v1.2 change to this file has no task yet | Owner / E-26 | resolved 2026-11-29: `object-src 'none'` joined 16 §5 and the release file (batch 146 review; 16 §1 already forbids `<object>`) | Medium |
 | No task writes the release `compose.yml` either (AZ-3741 excludes it; FT-P-69 and IT-16-9 name it); this task writes only the Caddyfile | Owner / E-00 | open | Medium |
 | Whether the SPA policy should also be set on `/api` JSON responses is not stated; this task sets it on SPA responses only and leaves the API's own headers unchanged (AC-2) | E-21 / deployment owner | open | Low |
 | AZ-3935 (its High flagged row on the missing CSP emitter; its AC-9 is IT-16-9) and AZ-3950 should depend on this task once it has a key; this task does not depend on AZ-3935, so there is no cycle | Parent (Step 4) | open | Low |
 | The test compose file's caddy service (E-31/c05, not yet a task) must mount this file; AZ-3742's skeleton has no caddy service | E-31 owner | open | Low |
+
+## Status (batch 146, 2026-11-29)
+
+Done: the release `deploy/compose/Caddyfile` (placeholders `PUBLIC_HOST`, `TLS_ISSUER` default `acme`; admin off; TLS 1.3,
+h1/h2; `/api/v1/realtime` over HTTP/1.1, the rest of `/api` and every other path over h2c; the 16 §5 CSP on every
+non-`/api` answer, replacing any upstream value), mounted unchanged by the test stack (`TLS_ISSUER=internal`); unit check
+`deploy/tests/check-caddyfile.sh`; consumer cases `tests/consumer/suites/edge/`. On the core stack: AC-1 header half,
+AC-2, AC-4, AC-5 (2 MiB block; 5 GiB up and down over h2/TLS 1.3; caddy disk growth 0 B measured from the host), AC-6 and
+a WebSocket case PASS. NOT-RUN(NO-SERVICE): AC-1's SPA half until the API serves the bundle (AZ-3935), AC-3 until a
+browser harness exists (AZ-3950), the in-suite AC-5 disk case until e2e-ctl can read the proxy (backlog
+`e2e-proxy-inspection`). Flagged rows 5 and 7 settled; row 6 settled by the dependency table (AZ-3935 depends on this task).

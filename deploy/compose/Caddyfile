@@ -1,0 +1,75 @@
+# Release Caddyfile (AZ-4021; _docs/02_document/deployment/containerization.md, "Caddyfile (structure)"). The release
+# bundle ships this file and the black-box test stack mounts it unchanged (tests/compose.test.yml, service caddy).
+#
+# Environment (Caddy replaces {$NAME:default} when it reads the file):
+#   PUBLIC_HOST  the public host name, for example drive.example.org. Required: no default.
+#   TLS_ISSUER   who issues the certificate: `acme` (default: Let's Encrypt through Caddy's ACME client, HTTP-01 or
+#                TLS-ALPN-01, so ports 80 and 443 must be reachable and caddy_data must persist) or `internal` (Caddy's own
+#                local CA; the test stack sets it and exports the root certificate to its consumer).
+#
+# Routes: the realtime WebSocket goes to the API over HTTP/1.1 (Go's HTTP/2 client cannot carry an HTTP/1.1
+# Upgrade); every other request goes to the API's public listener over h2c. The web app (served by the API) gets the
+# Content-Security-Policy of 16_web_app/description.md section 5 on every answer the API writes outside /api (Caddy's
+# own error answers, such as a 502 with the API down, have no body and no policy); /api answers keep the API's own
+# headers, so an attachment keeps its `Content-Security-Policy: sandbox`. HSTS, nosniff and Referrer-Policy come from
+# the API, so operators on another proxy get them too: they are not set here. Nothing here reaches :8081 or :9090.
+#
+# The two /api matchers read the raw request URI, case-sensitively, as the API's own router does
+# (11_http_api registry/mount.rs: a path is /api when it is `/api` or starts with `/api/`). Caddy's `path` matcher
+# lowercases, decodes %XX and merges slashes, so `/API/x`, `/%61pi/x` or `//api/x` would take the /api route here
+# while the API answers them as web app paths: the policy would be missing.
+{
+	admin off
+	servers {
+		protocols h1 h2
+	}
+}
+
+(api_h2c) {
+	reverse_proxy api:8080 {
+		flush_interval -1
+		transport http {
+			versions h2c
+			response_header_timeout 60s
+		}
+		# Replaced, never appended (the API trusts only its trusted_proxies). Caddy logs that this is its default
+		# without trusted_proxies; the line keeps the replacement if trusted_proxies is ever added here.
+		header_up X-Forwarded-For {remote_host}
+	}
+}
+
+{$PUBLIC_HOST} {
+	tls {
+		protocols tls1.3
+		issuer {$TLS_ISSUER:acme}
+	}
+	request_body {
+		max_size 64GiB
+	}
+
+	# The API's realtime route is the exact path /api/v1/realtime (11_http_api realtime/mod.rs). The timeout bounds only
+	# the wait for the 101; after the upgrade the socket lives as long as the client keeps it.
+	@realtime expression `{http.request.uri}.matches("^/api/v1/realtime([?]|$)")`
+	handle @realtime {
+		reverse_proxy api:8080 {
+			flush_interval -1
+			transport http {
+				response_header_timeout 60s
+			}
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+
+	@api expression `{http.request.uri}.matches("^/api([/?]|$)")`
+	handle @api {
+		import api_h2c
+	}
+
+	# The web app: the index, the client-router paths (/files/..., /s/<token>, /device), the built assets, and every
+	# other path the API answers outside /api. `>` sets the header when the API's answer is written, so it replaces any
+	# value from upstream: one policy only.
+	handle {
+		header >Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+		import api_h2c
+	}
+}
