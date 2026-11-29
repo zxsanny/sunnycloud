@@ -30,7 +30,7 @@ account; the iOS tickets are done later in a session on that Mac (section 7).
 | Server API (`sunnycloud serve`): sign-in, tree, small and large upload, download with ranges, change feed (long poll), thumbnails, shares | Built and wired to real implementations; never run end to end by me yet |
 | WebSocket | Does not exist anywhere in the server (axum 0.8.9 is used; the `ws` feature is not enabled) |
 | Web app | Does not exist. No `src/web`, no `package.json`. All 19 E-26 tickets are open |
-| Serving the SPA | `with_spa` exists in 11_http_api but `serve` never passes a bundle; the dev Caddyfile only proxies the API |
+| Serving the SPA | release: `serve` hands the api image's bundle (`web_root`) to `with_spa` (AZ-3935); the MVP's host-process API has no bundle and its Caddy serves `src/web/dist` from `/srv/web`; the dev Caddyfile only proxies the API |
 | Sign-in | No password login. The generic OIDC provider is documented as "Google included" (discovery, PKCE, ID-token checks); startup is refused without a provider. The `mock-idp` named in the compose files does not exist |
 | First user | `sunnycloud admin setup-token`, then sign in with the token (not printed at start, despite the docs) |
 | Browser session | Cookie lives as long as `access_token_ttl` (15 min default); the refresh route sets no cookie |

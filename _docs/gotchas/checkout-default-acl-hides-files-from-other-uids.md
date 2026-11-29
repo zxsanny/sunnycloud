@@ -18,3 +18,8 @@ so a test that passes there can still fail here.
 Also a single bind-mounted file (2026-11-29, AZ-4021): a new `deploy/compose/Caddyfile` came out 0660, and the test
 stack's caddy container (`cap_drop: ALL`, so no `DAC_OVERRIDE`) exited 1 with "open /etc/caddy/Caddyfile: permission
 denied". `chmod 644` on the file fixes it here; git records only 644 or 755, so a fresh clone is fine.
+
+And image builds (2026-11-29, AZ-3935): `src/web/public/favicon.svg` is 0660 in the checkout, Vite copies the mode
+into `dist/`, and the api image's user could not read it (the API refused to start on the bundle). The web stage of
+`deploy/docker/api.Dockerfile` runs `chmod -R a+rX,go-w dist`, and `deploy/tests/check-images.sh` checks that every
+bundle file is world-readable.

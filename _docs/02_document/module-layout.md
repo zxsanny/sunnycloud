@@ -175,7 +175,7 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 - **Public API** (to its own pages; paths proposed, confirmed by the E-26 scaffold): `src/web/src/lib/transfer/index.ts` (`TransferService`), `src/web/src/lib/api/index.ts` (generated `ApiClient` and wrapper) · **Internal**: the transfer Worker and its protocol, WASM glue, pages, `renderMode`; pages import only the two facades
 - **Owns**: `src/web/**`
 - **Imports from**: 11's OpenAPI document (generates `ApiClient`), `sync-core-wasm` build output (13), `vault-core` WASM (19, v1.2 only)
-- **Consumed by**: none (Caddy serves the built assets)
+- **Consumed by**: none (release: the API serves the built assets from the api image, `/usr/share/sunnycloud/web`, `web_root`; the MVP's Caddy serves them from `/srv/web`)
 > See ADR 001_rust-for-server-workers-and-desktop, ADR 004_blocklist-sync-over-http2-with-server-ordered-feed (no third protocol implementation)
 
 ### Component: 17_android_app

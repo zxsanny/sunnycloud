@@ -214,7 +214,7 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | Vault (E-30/c06, v1.2) | GET | `/api/v1/vaults/{id}` | S | None | no | `VaultService::get_header` (`ETag`) |
 | Vault (E-30/c06, v1.2) | PUT | `/api/v1/vaults/{id}/header` | SO | Small | yes | `VaultService::replace_header` (`If-Match` required: 428 without, 412 on mismatch) |
 | Vault (E-30/c06, v1.2) | POST | `/api/v1/vaults/{id}/unlock-failures` | S | Small | yes | `VaultService::report_unlock_failure` (204, body ignored) |
-| SPA (c11) | GET | every non-`/api` path | Pub | None | no | bundled web index (fallback) |
+| SPA (c11) | GET | every non-`/api` path except `/healthz`, `/readyz`, `/metrics` and the `/test` and `/internal` trees (raw path, case-sensitive, whole segments) | Pub | None | no | bundled web index (fallback); the exceptions answer the 404 problem, because ops and test-clock paths are 404 on the public listener (IT-11-9, FT-N-35) and the SPA has no route there (decision D16, 2026-11-29, AZ-3935) |
 
 ## Invariants
 

@@ -30,10 +30,10 @@ The Svelte web bundle is built in the api Dockerfile and served by the API (one 
 | Property | Value |
 |----------|-------|
 | Build image | `rust:<stable>-trixie@sha256:<pin>` (toolchain pinned in `rust-toolchain.toml`; MSRV 1.88 from notify 8.2) |
-| Web stage | `node:<lts>-trixie-slim@sha256:<pin>`: `npm ci`, `npm run build` |
-| Stages | web build → cargo-chef planner → dependency cook (cached layer) → `cargo build --release --locked -p sunnycloud-server --features ${FEATURES:-}` with `SQLX_OFFLINE=true` → runtime |
+| Web stages | `wasm` (from the Rust build image): `sync-core-wasm` for the transfer Worker with `src/web/scripts/build-wasm.sh`, the `wasm32-unknown-unknown` target and the wasm-pack pin of `scripts/ci/install-tools.sh`; `web`: `oven/bun:1.4.5-alpine@sha256:<pin>` (the bun pin of the repository; Vite's node-shebang bins run on bun, no Node), `bun install --frozen-lockfile`, `bun run build` (AZ-3935) |
+| Stages | wasm → web, in parallel with cargo-chef planner → dependency cook (cached layer) → `cargo build --release --locked -p sunnycloud-server --features ${FEATURES:-}` with `SQLX_OFFLINE=true` → runtime |
 | Runtime base | `gcr.io/distroless/cc-debian13:nonroot@sha256:<pin>` (rustls, no OpenSSL, no shell) |
-| Contents | `/usr/local/bin/sunnycloud`, `/usr/share/sunnycloud/web/`, `/usr/share/sunnycloud/openapi.json`, migrations embedded in the binary |
+| Contents | `/usr/local/bin/sunnycloud`, `/usr/share/sunnycloud/web/` (the Vite build output, about 0.5 MB; the default `web_root`: `serve` reads it once at start and serves it from memory as the SPA fallback of the public listener, `/api`, the ops paths and the `/test` and `/internal` trees excluded), migrations embedded in the binary; no `openapi.json` file is shipped: the document comes from the binary (`sunnycloud openapi`, `GET /api/v1/openapi.json`) |
 | User | `10001:10001`, no shell, read-only root filesystem at run time |
 | Entrypoint | `["sunnycloud"]`, default `CMD ["serve"]` |
 | Ports | 8080 public listener (`proxy` network; Caddy reaches it over h2c), 8081 internal listener (`/api/v1/worker-jobs/**`, worker bearer) and 9090 ops (`/healthz`, `/readyz`, `/metrics`): both bound to the API's fixed address on the `backend` network only (`SUNNYCLOUD_INTERNAL_ADDR=172.29.0.2:8081`; the ops address follows the same rule, its key is still to be added to helper 01), never routed by Caddy; 9091 only in the `-test` image (clock control) |

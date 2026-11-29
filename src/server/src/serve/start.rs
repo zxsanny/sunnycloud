@@ -1,5 +1,5 @@
 //! The start of `serve` (E-22/c05), in this order: configuration, database role, schema version, key check,
-//! epoch marker, services, listeners, late lists, scheduler. Every refusal returns before the listeners are
+//! epoch marker, services, web app bundle, listeners, late lists, scheduler. Every refusal returns before the listeners are
 //! bound, with the fix in its text; one INFO line marks each step that passed.
 
 use std::sync::Arc;
@@ -14,6 +14,7 @@ use sunnycloud_http_api::{BoundServer, HttpServer, HttpServerError};
 use sunnycloud_sync_feed::PgEpochAdmin;
 
 use super::http::http_config;
+use super::web;
 use crate::command_config::ServeSettings;
 use crate::context::ServiceContext;
 use crate::error::CliError;
@@ -56,13 +57,25 @@ pub(super) async fn start(services: &ServiceContext) -> Result<Started, CliError
     let api = root::api_services(services).await?;
     log_info!("serve start: services");
 
-    let thumbs = services.get::<dyn ThumbNotifier>().await?;
-    let server = HttpServer::new(api, config)
-        .map_err(http_refusal)?
-        .with_thumb_events(thumbs)
-        .bind()
+    let root = settings.web_root.clone();
+    let web = tokio::task::spawn_blocking(move || web::load(&root))
         .await
-        .map_err(http_refusal)?;
+        .map_err(|error| {
+            refusal(
+                ErrorCode::Internal.as_str(),
+                format!("the web app bundle loader stopped: {error}"),
+            )
+        })??;
+    web::announce(&settings.web_root, web.as_ref());
+
+    let thumbs = services.get::<dyn ThumbNotifier>().await?;
+    let mut server = HttpServer::new(api, config)
+        .map_err(http_refusal)?
+        .with_thumb_events(thumbs);
+    if let Some(files) = web {
+        server = server.with_spa(files.into_spa());
+    }
+    let server = server.bind().await.map_err(http_refusal)?;
     log_info!("serve start: listeners");
 
     services.get::<AccountHooks>().await?;
@@ -74,7 +87,7 @@ pub(super) async fn start(services: &ServiceContext) -> Result<Started, CliError
     Ok(Started { server, scheduler })
 }
 
-fn refusal(code: &'static str, detail: String) -> CliError {
+pub(super) fn refusal(code: &'static str, detail: String) -> CliError {
     CliError::Operator {
         code,
         detail,

@@ -47,7 +47,33 @@ impl Running {
 }
 
 fn bundle() -> SpaBundle {
-    SpaBundle::new(INDEX).with_asset("/assets/app.js", "text/javascript", SCRIPT)
+    SpaBundle::new(INDEX)
+        .with_asset("/assets/app.js", "text/javascript", SCRIPT)
+        .with_asset("/favicon.svg", "image/svg+xml", "<svg/>")
+}
+
+/// The status and `Cache-Control` of one GET over a fresh HTTP/1.1 connection.
+async fn cache_control(addr: std::net::SocketAddr, path: &str) -> (u16, Option<String>) {
+    let stream = tokio::net::TcpStream::connect(addr)
+        .await
+        .expect("tcp connect");
+    let (mut sender, connection) =
+        hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(stream))
+            .await
+            .expect("h1 handshake");
+    tokio::spawn(connection);
+    let request = hyper::Request::builder()
+        .method("GET")
+        .uri(path)
+        .header("host", "sunnycloud.test")
+        .body(http_body_util::Empty::<hyper::body::Bytes>::new())
+        .expect("request");
+    let response = sender.send_request(request).await.expect("h1 response");
+    let value = response
+        .headers()
+        .get("cache-control")
+        .map(|value| value.to_str().expect("header text").to_owned());
+    (response.status().as_u16(), value)
 }
 
 #[tokio::test]
@@ -116,6 +142,127 @@ async fn an_unknown_api_path_is_a_404_problem_never_the_index() {
         assert_eq!(body["status"], 404);
         assert_ne!(answer.body, INDEX.as_bytes());
     }
+    server.finish().await;
+}
+
+#[tokio::test]
+async fn the_ops_paths_and_the_test_and_internal_trees_are_a_404_problem_never_the_index() {
+    // Arrange
+    let server = start(Some(bundle())).await;
+    let paths = [
+        "/healthz",
+        "/readyz",
+        "/metrics",
+        "/test",
+        "/test/clock",
+        "/internal",
+        "/internal/v1/test/clock-offset",
+    ];
+
+    // Act
+    let mut answers = Vec::new();
+    for path in paths {
+        answers.push((path, request(server.public, "GET", path).await));
+    }
+    let head = request(server.public, "HEAD", "/metrics").await;
+
+    // Assert
+    for (path, answer) in &answers {
+        assert_eq!(answer.status, 404, "{path}");
+        assert_eq!(
+            answer.content_type.as_deref(),
+            Some("application/problem+json"),
+            "{path}"
+        );
+        assert_eq!(answer.json()["code"], "not_found", "{path}");
+        assert_ne!(answer.body, INDEX.as_bytes(), "{path}");
+    }
+    assert_eq!(head.status, 404);
+    assert_eq!(
+        head.content_type.as_deref(),
+        Some("application/problem+json")
+    );
+    server.finish().await;
+}
+
+#[tokio::test]
+async fn client_routes_and_unknown_pages_still_get_the_index_next_to_the_reserved_paths() {
+    // Arrange
+    let server = start(Some(bundle())).await;
+    // Look-alikes of the reserved paths are web app paths: the match is on whole segments of the raw path.
+    let paths = [
+        "/files/x",
+        "/vault",
+        "/s/abc",
+        "/no-such-page",
+        "/metrics/x",
+        "/testing",
+        "/internals",
+        "/Healthz",
+    ];
+
+    // Act
+    let mut answers = Vec::new();
+    for path in paths {
+        answers.push((path, request(server.public, "GET", path).await));
+    }
+
+    // Assert
+    for (path, answer) in &answers {
+        assert_eq!(answer.status, 200, "{path}");
+        assert_eq!(answer.body, INDEX.as_bytes(), "{path}");
+    }
+    server.finish().await;
+}
+
+#[tokio::test]
+async fn hashed_assets_are_cached_for_a_year_and_the_index_and_unhashed_files_revalidate() {
+    // Arrange
+    let server = start(Some(bundle())).await;
+
+    // Act
+    let asset = cache_control(server.public, "/assets/app.js").await;
+    let others = [
+        ("/", cache_control(server.public, "/").await),
+        (
+            "/files/a/b",
+            cache_control(server.public, "/files/a/b").await,
+        ),
+        (
+            "/favicon.svg",
+            cache_control(server.public, "/favicon.svg").await,
+        ),
+        (
+            "/assets/missing.js",
+            cache_control(server.public, "/assets/missing.js").await,
+        ),
+    ];
+
+    // Assert
+    assert_eq!(
+        asset,
+        (200, Some("public, max-age=31536000, immutable".to_owned()))
+    );
+    for (path, answer) in others {
+        assert_eq!(answer, (200, Some("no-cache".to_owned())), "{path}");
+    }
+    server.finish().await;
+}
+
+#[tokio::test]
+async fn api_answers_keep_no_store_next_to_the_bundle() {
+    // Arrange
+    let server = start(Some(bundle())).await;
+
+    // Act
+    let known = cache_control(server.public, "/api/v1/server-info").await;
+    let unknown = cache_control(server.public, "/api/v1/nope").await;
+    let reserved = cache_control(server.public, "/metrics").await;
+
+    // Assert
+    assert_eq!(known, (200, Some("no-store".to_owned())));
+    assert_eq!(unknown, (404, Some("no-store".to_owned())));
+    assert_eq!(reserved, (404, Some("no-store".to_owned())));
     server.finish().await;
 }
 

@@ -112,7 +112,7 @@ Default Mode S config: `SUNNYCLOUD_PUBLIC_URL=https://sunnycloud.test`, `SUNNYCL
 **Summary**: router and OpenAPI describe the same operations; naming rules hold.
 **Traces to**: AC-59, AC-64
 **Input data**: `HttpServer::openapi()`, the live router route table, `GET /api/v1/openapi.json`.
-**Expected result**: set of (method, path template) in the router equals the set in OpenAPI (0 undocumented routes, 0 phantom operations); every operation declares `AuthClass`, `x-id-params` (every ID parameter) and the state-changing flag; the served document equals `openapi()` byte for byte; paths: lowercase kebab plural nouns, no trailing slash, only `commits:batch` and `revisions:lookup` use a verb form, no collection on SPA page routes, no route outside `/api` except ops and SPA fallback; non-`/api` paths fall back to the SPA index.
+**Expected result**: set of (method, path template) in the router equals the set in OpenAPI (0 undocumented routes, 0 phantom operations); every operation declares `AuthClass`, `x-id-params` (every ID parameter) and the state-changing flag; the served document equals `openapi()` byte for byte; paths: lowercase kebab plural nouns, no trailing slash, only `commits:batch` and `revisions:lookup` use a verb form, no collection on SPA page routes, no route outside `/api` except ops and SPA fallback; non-`/api` paths fall back to the SPA index, except `/healthz`, `/readyz`, `/metrics` and the `/test` and `/internal` trees, which answer the 404 problem on the public listener (IT-11-9, FT-N-35; decision D16).
 **Max execution time**: 10 s
 **Dependencies**: Mode S
 

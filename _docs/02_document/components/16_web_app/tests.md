@@ -89,6 +89,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Input**: `GET /` through Caddy; build output scan; Playwright network log over a full session; CSP violation listener.
 - **Expected**: header has `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'`, `style-src 'self'`, `img-src 'self' blob:`, `connect-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'self'`; 0 inline scripts or handlers in `index.html` and assets (build fails otherwise); 0 requests to hosts other than the origin (and the provider redirect returned by the API); 0 CSP violation reports during sign-in, browse, upload, download and share.
 - **Max time / Deps**: 5 min; Caddy from the release compose file (CSP is deployment-owned).
+- **As built (AZ-3935)**: build half in the unit run (`src/web/tests/bundle.test.ts` builds and scans the production bundle, seeded inline script, handler and foreign URL fail; `tests/lint-rules.test.ts` for `{@html}` and `document.cookie`); header half against the release Caddyfile and the api image's bundle in the test stack (`tests/consumer/suites/edge/test_edge_spa_csp.py`); browser half (0 violations, 0 foreign hosts over sign-in, browse, upload, download, share) waits for the Playwright harness against the test stack (E-26/c19a, AZ-3950).
 
 ### IT-16-10: Share dialogs and public page
 - **Summary**: Files-only share creation and a public page that does not reveal why a link fails.

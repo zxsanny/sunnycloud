@@ -55,15 +55,28 @@ describe('the app-level error mapping', () => {
     expect(notices.items).toEqual([]);
   });
 
-  it('shows a blocking upgrade notice with a reload action for a 426', () => {
+  it('shows a blocking upgrade notice with the server text and a reload action for a 426', () => {
+    // Act
+    handleApiError(failure(426, 'upgrade_required', { title: 'Upgrade required' }));
+
+    // Assert
+    expect(notices.items).toMatchObject([
+      {
+        title: 'A newer version of sunnycloud is required.',
+        text: 'Upgrade required. Reload the page to update the web app.',
+        action: 'reload',
+        variant: 'warning',
+      },
+    ]);
+    expect(notices.items[0]?.dismissible).toBeUndefined();
+  });
+
+  it('keeps the reload text alone when a 426 carries no server text', () => {
     // Act
     handleApiError(failure(426, 'upgrade_required'));
 
     // Assert
-    expect(notices.items).toMatchObject([
-      { title: 'A newer version of sunnycloud is required.', action: 'reload', variant: 'warning' },
-    ]);
-    expect(notices.items[0]?.dismissible).toBeUndefined();
+    expect(notices.items[0]?.text).toBe('Reload the page to update the web app.');
   });
 
   it('shows a countdown from retry-after for a 429', () => {

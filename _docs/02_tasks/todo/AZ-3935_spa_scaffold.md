@@ -147,3 +147,16 @@ Playwright against the real stack behind the release Caddyfile (harness E-26/c19
 
 This task produces/implements the contract at `_docs/02_document/contracts/16_web_app/api_client.md`.
 Consumers MUST read that file — not this task spec — to discover the interface.
+
+## Status (batch 147, 2026-11-29)
+
+Done: the API serves the web bundle from the api image (key `web_root`, loader `src/server/src/serve/web.rs`: in memory,
+64 MiB cap checked before reading, links and unreadable files refused, absent folder keeps today's behaviour; hashed
+assets cached for a year, the index `no-cache`, API answers `no-store`); the api image builds it (`wasm` and `web`
+stages, wasm-pack and wasm-bindgen pinned, `--mode no-install`, `wasm-opt` off: +33 % on the `.wasm`, 31 KB gzip);
+the public fallback answers 404 for `/healthz`, `/readyz`, `/metrics`, `/test/**`, `/internal/**` (decision D16); a
+server-document drift gate for the client; the 426 notice shows the server's text; a `/vault` placeholder route. The
+MVP had already built routes, client, wrapper, error mapping, bundle scan and lint rules (gap table in the batch 147
+report). AC-2, AC-6, AC-7, AC-8 PASS at unit level; AC-9's header half and the deep-path fallback PASS through the
+release Caddyfile. NOT-RUN(NO-SERVICE) until AZ-3950: the browser legs of AC-1, AC-3, AC-4, AC-5, AC-9 and AC-10
+(leftover `2026-11-29_az-3935-not-run-legs.md`).

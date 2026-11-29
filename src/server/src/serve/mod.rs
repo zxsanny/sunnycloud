@@ -6,6 +6,7 @@ mod http;
 mod setup;
 mod start;
 mod stop;
+mod web;
 
 use sc_error::ErrorCode;
 use sc_observability::log_info;

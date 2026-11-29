@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Installs pinned CI tools into $TOOLS_BIN (default: ${CARGO_HOME:-~/.cargo}/bin, which the cargo cache restores).
-# usage: install-tools.sh TOOL...      TOOL: cargo-deny cargo-audit cargo-llvm-cov cargo-nextest sqlx-cli gitleaks bun wasm-pack pg-client-18 keyring-test-deps media-tools
+# usage: install-tools.sh TOOL...      TOOL: cargo-deny cargo-audit cargo-llvm-cov cargo-nextest sqlx-cli gitleaks bun wasm-pack wasm-bindgen pg-client-18 keyring-test-deps media-tools
 # Downloaded archives are verified against a pinned SHA-256 (also published by the upstream release); cargo
 # installs use --locked and an exact version. Linux x86_64 only. To bump a tool, change its version and checksum here.
 # bun is the JavaScript runtime and package manager of the web app (src/web), from the release zip. wasm-pack builds
 # sync-core-wasm for the browser (src/web/scripts/build-wasm.sh); the prebuilt musl release replaces a cargo install.
+# wasm-bindgen is the CLI wasm-pack runs (`--mode no-install`, so wasm-pack itself downloads nothing): its version must
+# equal the `wasm-bindgen` pin of src/Cargo.lock, which build-wasm.sh checks.
 # pg-client-18 is the PostgreSQL 18 client (pg_dump, pg_restore, psql) from the PGDG apt repository at an exact
 # package version, installed with apt (sudo when not root) into /usr/lib/postgresql/18/bin; the repository key is
 # accepted only with the pinned fingerprint, and apt verifies the packages against the signed index. Ubuntu only.
@@ -33,6 +35,9 @@ BUN_SHA256=94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb
 # wasm-pack: the release publishes the digest in its asset list; it was also recomputed from the downloaded archive.
 WASM_PACK_VERSION=0.15.1
 WASM_PACK_SHA256=410101009739b9d01c7d5affaaad6e9c9a24b4cba6791a4805db8e89b9bf7af2
+# wasm-bindgen CLI: SHA-256 of the musl tarball, equal to the release's .sha256sum asset and to its asset digest.
+WASM_BINDGEN_VERSION=0.2.130
+WASM_BINDGEN_SHA256=9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
 CARGO_AUDIT_VERSION=0.22.2
 SQLX_CLI_VERSION=0.9.0
 # The exact package version is a supply-chain pin. PGDG's apt.postgresql.org index keeps only the newest few
@@ -143,6 +148,12 @@ install_tool() {
       local wp_dir="wasm-pack-v$WASM_PACK_VERSION-x86_64-unknown-linux-musl"
       download_install wasm-pack "https://github.com/wasm-bindgen/wasm-pack/releases/download/v$WASM_PACK_VERSION/$wp_dir.tar.gz" "$WASM_PACK_SHA256" "$wp_dir/wasm-pack"
       ;;
+    wasm-bindgen)
+      have="$(installed_version wasm-bindgen --version)"
+      if [ "$have" = "wasm-bindgen $WASM_BINDGEN_VERSION" ]; then echo "$tag $tool $WASM_BINDGEN_VERSION already installed"; return; fi
+      local wb_dir="wasm-bindgen-$WASM_BINDGEN_VERSION-x86_64-unknown-linux-musl"
+      download_install wasm-bindgen "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$WASM_BINDGEN_VERSION/$wb_dir.tar.gz" "$WASM_BINDGEN_SHA256" "$wb_dir/wasm-bindgen"
+      ;;
     cargo-audit)
       have="$(installed_version cargo-audit audit --version)"
       if [ "$have" = "cargo-audit-audit $CARGO_AUDIT_VERSION" ]; then echo "$tag $tool $CARGO_AUDIT_VERSION already installed"; return; fi
@@ -181,7 +192,7 @@ install_tool() {
       vipsthumbnail --version
       ffmpeg -version | head -1
       ;;
-    *) fail "unknown tool '$tool' (cargo-deny cargo-audit cargo-llvm-cov cargo-nextest sqlx-cli gitleaks bun wasm-pack pg-client-18 keyring-test-deps media-tools)" ;;
+    *) fail "unknown tool '$tool' (cargo-deny cargo-audit cargo-llvm-cov cargo-nextest sqlx-cli gitleaks bun wasm-pack wasm-bindgen pg-client-18 keyring-test-deps media-tools)" ;;
   esac
   echo "$tag $tool installed"
 }

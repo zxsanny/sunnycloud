@@ -1,8 +1,8 @@
 """AZ-4021 AC-6 (AC-20): only the API's public listener is behind Caddy, and the client cannot plant its own address.
 
 The worker routes through Caddy are the public listener's 404 (IT-11-9 checks the same from the API's side); the ops
-paths are ordinary web app paths there, answered like any unknown page (a 404 problem today, the index once the api
-image carries the web bundle: registry/mount.rs), never with the ops listener's answer; Caddy listens on no internal
+paths get the same 404 problem there, never the web app's index (registry/mount.rs keeps them out of the SPA fallback,
+decision D16) and never the ops listener's answer; Caddy listens on no internal
 port and routes no other host name; a forged `X-Forwarded-For` never becomes the address the API records. The test stack sets no `trusted_proxies`, so the API counts Caddy's peer address
 for every client; the replacement of the header itself is checked in the adapted configuration
 (deploy/tests/check-caddyfile.sh)."""
@@ -17,7 +17,6 @@ from stackkit import Browser, Drive, edge, problem_without_request_id
 
 INTERNAL_PORTS = [8081, 9090, 9091]
 UNKNOWN = "/api/v1/no-such-route-az-4021"
-UNKNOWN_PAGE = "/no-such-page-az-4021"
 # (method, path) of the worker listener's routes.
 WORKER_ROUTES = [("PUT", "/api/v1/worker-jobs/status"), ("POST", "/api/v1/worker-jobs/claims")]
 OPS_PATHS = ["/metrics", "/readyz", "/healthz"]
@@ -43,11 +42,6 @@ def test_caddy_listens_on_no_internal_port(port):
     assert isinstance(refused.value, (ConnectionRefusedError, TimeoutError)), repr(refused.value)
 
 
-def answer_shape(status, body):
-    """An answer without what changes per request: a problem body loses its request id."""
-    return status, problem_without_request_id(body) if body.lstrip().startswith("{") else body
-
-
 def test_worker_routes_through_caddy_are_the_public_listeners_404():
     # Arrange
     unknown_status, unknown_body = edge(UNKNOWN)
@@ -63,15 +57,18 @@ def test_worker_routes_through_caddy_are_the_public_listeners_404():
         key: (404, expected) for key in seen}
 
 
-def test_ops_paths_through_caddy_are_answered_like_an_unknown_page_never_by_the_ops_listener():
+def test_ops_paths_through_caddy_are_the_public_listeners_404_never_the_ops_listener():
     # Arrange
-    unknown = answer_shape(*edge(UNKNOWN_PAGE))
+    unknown_status, unknown_body = edge(UNKNOWN)
 
     # Act
     seen = {path: edge(path) for path in OPS_PATHS}
 
     # Assert
-    assert {path: answer_shape(*answer) for path, answer in seen.items()} == {path: unknown for path in OPS_PATHS}
+    assert unknown_status == 404
+    expected = problem_without_request_id(unknown_body)
+    assert {path: (status, problem_without_request_id(body)) for path, (status, body) in seen.items()} == {
+        path: (404, expected) for path in OPS_PATHS}
     assert not {path: marker for path, (_, body) in seen.items() for marker in OPS_MARKERS if marker in body}
 
 

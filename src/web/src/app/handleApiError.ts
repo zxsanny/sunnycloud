@@ -35,6 +35,14 @@ async function quotaReached() {
   });
 }
 
+/** The server's own words first (its upgrade text is not fixed yet, G-19), then what the user can do. */
+function upgradeText(serverText: string | null): string {
+  const reload = 'Reload the page to update the web app.';
+  if (serverText === null) return reload;
+  const sentence = /[.!?]$/.test(serverText) ? serverText : `${serverText}.`;
+  return `${sentence} ${reload}`;
+}
+
 /** The one place where an API failure becomes a notice (contract api_client.md, mapping table). */
 export function handleApiError(error: ApiError) {
   if (!isAppLevelError(error)) return;
@@ -45,7 +53,7 @@ export function handleApiError(error: ApiError) {
       key: 'upgrade',
       variant: 'warning',
       title: 'A newer version of sunnycloud is required.',
-      text: 'Reload the page to update the web app.',
+      text: upgradeText(error.title),
       action: 'reload',
     });
   } else if (error.status === 429) {

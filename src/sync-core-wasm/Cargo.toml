@@ -18,3 +18,8 @@ sync-core-proto = { path = "../sync-core-proto" }
 # The pure UUIDv7 commit-id builder (time and random bytes from the caller).
 uuid = { workspace = true }
 wasm-bindgen = { workspace = true }
+
+# wasm-pack runs with `--mode no-install` (src/web/scripts/build-wasm.sh): it fetches nothing, so binaryen's wasm-opt,
+# which it would download unpinned, is not run. The rustc release build is shipped as it comes out (AZ-3935).
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false

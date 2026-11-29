@@ -22,9 +22,9 @@ pub struct Routers {
     pub internal: Router,
 }
 
-/// The only place a route is added to a router. The public router answers every other `/api` path with a
-/// 404 problem and every non-`/api` path with the bundle's index (a 404 problem without a bundle); the
-/// internal router answers every other path with a 404 problem.
+/// The only place a route is added to a router. The public router answers every other `/api` path, the ops paths
+/// and the `/test` and `/internal` trees with a 404 problem, and every other read with the bundle's index (a 404
+/// problem without a bundle); the internal router answers every other path with a 404 problem.
 pub fn mount(defs: &[RouteDef], context: &RouteContext, spa: Option<Arc<SpaBundle>>) -> Routers {
     let clock = Arc::clone(&context.services.clock);
     let public = router_for(defs, context, ListenerKind::Public).fallback({
@@ -100,6 +100,21 @@ async fn refuse_head() -> StatusCode {
     StatusCode::METHOD_NOT_ALLOWED
 }
 
+/// The ops listener's paths: 404 on the public listener, never the index (IT-11-9).
+const OPS_PATHS: [&str; 3] = ["/healthz", "/readyz", "/metrics"];
+/// Trees the web app never owns: the API itself, and the test-clock and internal routes, which are 404 on the
+/// public listener in every image (IT-11-9, FT-N-35).
+const RESERVED_TREES: [&str; 3] = ["/api", "/test", "/internal"];
+
+/// The raw path, case-sensitive and undecoded: `/API/x` or `/%61pi/x` is a web app path, as the router sees it.
+fn is_reserved(path: &str) -> bool {
+    OPS_PATHS.contains(&path)
+        || RESERVED_TREES.iter().any(|tree| {
+            path.strip_prefix(tree)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+}
+
 fn public_fallback(
     method: &Method,
     uri: &Uri,
@@ -107,10 +122,9 @@ fn public_fallback(
     request_id: CorrelationId,
 ) -> Response {
     let path = uri.path();
-    let is_api = path == "/api" || path.starts_with("/api/");
     let reads = matches!(*method, Method::GET | Method::HEAD);
     match spa {
-        Some(bundle) if !is_api && reads => bundle.serve(method, path),
+        Some(bundle) if reads && !is_reserved(path) => bundle.serve(method, path),
         _ => not_found(request_id),
     }
 }

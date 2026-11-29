@@ -102,3 +102,10 @@ Then the collector reports the violation, the network log lists the foreign host
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | Safari runs depend on the owner Mac (H-MAC) being in the inventory (E-31/c01) | Owner (hardware) | open | Low |
+
+## Carried from AZ-3935 (2026-11-29)
+
+AZ-3935's browser legs run in this harness once it exists: AC-1 (IT-16-13 page half), AC-3 (IT-16-14), AC-4 and AC-5
+(FT-P-79 steps 3-5), AC-9 browser half (IT-16-9: 0 CSP violations, 0 foreign hosts) and AC-10's reload half
+(`_docs/_process_leftovers/2026-11-29_az-3935-not-run-legs.md`). The api image now serves the bundle, so the profile
+runs against the release Caddyfile and the real api image, not `tests/e2e/server/web-server.ts`.

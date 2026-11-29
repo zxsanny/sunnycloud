@@ -44,7 +44,7 @@ What an operator, a script, the Compose file and the test harness can rely on wh
 | 2 | operation failed, refused by the owner, or findings: `scrub run` with a mismatch or a missing blob, `doctor` with any Fail, `migrate` failure, checksum mismatch or unknown-newer database |
 | 3 | usage or configuration error, including a destructive command without `--yes` on a non-TTY |
 | 130 | SIGINT during `serve`, after the graceful shutdown |
-| non-zero | `serve` start refusal (configuration, database role, schema version, master key, epoch marker); `healthcheck` when `/readyz` is not 200 |
+| non-zero | `serve` start refusal (configuration, database role, schema version, master key, epoch marker, web app bundle: `web_root_refused`); `healthcheck` when `/readyz` is not 200 |
 
 ### Confirmation rule
 

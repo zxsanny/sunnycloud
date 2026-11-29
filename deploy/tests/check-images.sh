@@ -40,15 +40,36 @@ check "$WORKER" '{{json .Config.Healthcheck.Test}}' '["CMD","sunnycloud-worker",
 check "$DECODER" '{{json .Config.Healthcheck.Test}}' '["CMD","decoder-runner","health"]'
 check "$API" '{{json .Config.Entrypoint}}{{json .Config.Cmd}}' '["sunnycloud"]["serve"]'
 
+# image_listing IMAGE: `tar -tv` of the image's filesystem. The container made for it is removed whatever the export or
+# tar does; their failure is the function's (and so, under set -e, the script's).
+image_listing() {
+  local cid status=0
+  cid="$(docker create "$1")"
+  docker export "$cid" | tar -tv || status=$?
+  docker rm "$cid" >/dev/null
+  return "$status"
+}
+
+# AZ-3935: the api images carry the web app bundle at the default web_root, with its entry page and hashed assets,
+# all readable by the api user (serve refuses to start on a bundle it cannot read whole)
+for img in "$API" "$API_TEST"; do
+  listing="$(image_listing "$img")"
+  if grep -Eq ' usr/share/sunnycloud/web/index\.html$' <<<"$listing" && grep -Eq ' usr/share/sunnycloud/web/assets/index-[^/ ]+\.js$' <<<"$listing"; then
+    pass "$img holds the web app bundle in /usr/share/sunnycloud/web"
+  else
+    fail "$img holds no web app bundle (index.html and assets/index-*.js) in /usr/share/sunnycloud/web"
+  fi
+  unreadable="$(awk '$6 ~ /^usr\/share\/sunnycloud\/web\// && substr($1, 8, 1) != "r" { print $6 }' <<<"$listing")"
+  if [[ -z "$unreadable" ]]; then pass "$img web app files are world-readable"; else fail "$img web app files not readable by others: $unreadable"; fi
+done
+
 # AZ-3868 AC-5 (image part): the worker holds a bearer only, no database, blob or media library
 for img in "$WORKER" "$WORKER_TEST"; do
   size="$(inspect "$img" '{{.Size}}')"
   if (( size < 50000000 )); then pass "$img size $size < 50 MB"; else fail "$img size $size is not under 50 MB"; fi
   env_json="$(inspect "$img" '{{json .Config.Env}}')"
   if grep -Eiq 'DB_|DATABASE|POSTGRES|PGPASSWORD|MASTER_KEY' <<<"$env_json"; then fail "$img environment names a database or key variable: $env_json"; else pass "$img environment has no database or key variable"; fi
-  cid="$(docker create "$img")"
-  files="$(docker export "$cid" | tar -t)"
-  docker rm "$cid" >/dev/null
+  files="$(image_listing "$img" | awk '{ print $6 }')"
   if grep -Eiq '(^|/)(ffmpeg|ffprobe|vips[^/]*|libvips[^/]*|libheif[^/]*|libav[^/]*)$' <<<"$files"; then fail "$img holds an ffmpeg or vips binary or library"; else pass "$img holds no ffmpeg or vips binary"; fi
 done
 

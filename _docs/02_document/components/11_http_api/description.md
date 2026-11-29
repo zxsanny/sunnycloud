@@ -116,7 +116,7 @@ One function maps a `Download` (03; for derived files the `BlobRef` from 08 goes
 
 | Group (owner) | Resources | Auth |
 |---|---|---|
-| System (11) | `GET /api/v1/server-info` returns `ServerInfo` (below); `GET /api/v1/openapi.json`; ops listener; SPA fallback for non-`/api` paths | Public |
+| System (11) | `GET /api/v1/server-info` returns `ServerInfo` (below); `GET /api/v1/openapi.json`; ops listener; SPA fallback for non-`/api` paths (not `/healthz`, `/readyz`, `/metrics` or the `/test` and `/internal` trees: 404 problem, decision D16; hashed `/assets/*` `Cache-Control: public, max-age=31536000, immutable`, the index and other files `no-cache`) | Public |
 | Auth (01) | `GET /api/v1/auth/providers`, `.../providers/{provider}/login`, `.../callback`, `POST /api/v1/auth/code-exchanges` (mobile one-time code), session refresh, logout | Public / Session |
 | Sessions and devices (01) | `GET /api/v1/sessions`, `DELETE .../{id}`, `POST /api/v1/device-grants` (daemon), device-token poll, `GET/POST /api/v1/device-grants/{user_code}` (approve/deny), `GET /api/v1/devices`, `DELETE /api/v1/devices/{id}` (session), `DELETE /api/v1/devices/me` (device removes itself; 01 `DeviceGrantService::revoke_device`) | Public (daemon) / SessionOnly / DeviceOnly |
 | Account (07, 01) | `GET /api/v1/accounts/me` (incl. root node id), `DELETE /api/v1/accounts/me`, `GET /api/v1/accounts/me/quota` (07); link identity, `GET /api/v1/setup` (01) | Session / SessionOnly / Public |

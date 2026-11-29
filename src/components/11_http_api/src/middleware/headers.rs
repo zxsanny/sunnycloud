@@ -8,9 +8,9 @@ const HSTS_VALUE: &str = "max-age=31536000";
 
 /// Layer 5. Adds the fixed headers of `api_v1_surface.md` to every response.
 ///
-/// `Cache-Control: no-store` is the default: a route that sets its own value (content routes set `private`)
-/// keeps it. The other three are fixed and replace whatever the handler wrote. No `Access-Control-*` header
-/// is ever added here, so `/api` answers no CORS preflight.
+/// `Cache-Control: no-store` is the default: a route that sets its own value (content routes set `private`, the
+/// web app bundle `no-cache` or `immutable`, `spa.rs`) keeps it. The other three are fixed and replace whatever
+/// the handler wrote. No `Access-Control-*` header is ever added here, so `/api` answers no CORS preflight.
 pub(super) async fn security_headers(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     apply(response.headers_mut());

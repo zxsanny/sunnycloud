@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # The web job (AZ-3935): the same steps on a laptop and in CI. Needs bun (1.4.5, scripts/ci/install-tools.sh bun),
-# wasm-pack (scripts/ci/install-tools.sh wasm-pack), the Rust toolchain of src/rust-toolchain.toml with the
-# wasm32-unknown-unknown target, and Node >= 22: the bins of vite, vitest, eslint and svelte-check start with
-# `#!/usr/bin/env node`, so `bun run` hands them to Node (vitest's forks pool does not start under `bun --bun`).
+# wasm-pack and the wasm-bindgen CLI (scripts/ci/install-tools.sh wasm-pack wasm-bindgen), the Rust toolchain of
+# src/rust-toolchain.toml with the wasm32-unknown-unknown target (cargo also builds 11's openapi_diff for the drift
+# check), and Node >= 22: the bins of vite, vitest, eslint and svelte-check start with `#!/usr/bin/env node`, so
+# `bun run` hands them to Node (vitest's forks pool does not start under `bun --bun`).
 # usage: src/web/ci/web-ci.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-for tool in bun wasm-pack node; do
-  command -v "$tool" >/dev/null || { echo "[web] FAILED: $tool is not on PATH (scripts/ci/install-tools.sh bun wasm-pack)" >&2; exit 1; }
+for tool in bun wasm-pack wasm-bindgen node cargo; do
+  command -v "$tool" >/dev/null || { echo "[web] FAILED: $tool is not on PATH (scripts/ci/install-tools.sh bun wasm-pack wasm-bindgen)" >&2; exit 1; }
 done
 node_major="$(node --version | sed 's/^v\([0-9]*\).*/\1/')"
 [ "$node_major" -ge 22 ] || { echo "[web] FAILED: Node $(node --version) found, the web tools need Node >= 22" >&2; exit 1; }
@@ -32,6 +33,14 @@ bun run test
 
 echo "[web] production build"
 bun run build
+
+# Client drift (AC-10), in two halves: the snapshot is the server's document (11's route registry, the bytes of
+# `sunnycloud openapi`), and the committed client is what the snapshot generates.
+echo "[web] openapi/openapi.json is the server document (openapi_diff print of 11)"
+server_document="$(mktemp)"
+trap 'rm -f "$server_document"' EXIT
+cargo run --quiet --locked --manifest-path ../Cargo.toml -p sunnycloud-http-api --bin openapi_diff -- print >"$server_document"
+bun scripts/openapi-drift.mjs "$server_document"
 
 echo "[web] generated client matches openapi/openapi.json"
 bun run gen:api
