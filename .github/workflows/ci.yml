@@ -342,6 +342,8 @@ jobs:
         run: scripts/ci/watchdog.sh --name build-wasm -- scripts/ci/build-wasm.sh
       - name: Secret scan (gitleaks, full history)
         run: scripts/ci/watchdog.sh --name secret-scan -- scripts/ci/secret-scan.sh
+      - name: Encrypted MVP secrets (names, SOPS metadata, recipients; no key needed)
+        run: scripts/ci/watchdog.sh --name secrets-check -- scripts/dev/secrets-check.sh
       - name: Tests of the CI scripts
         run: scripts/ci/watchdog.sh --name script-tests -- scripts/ci/tests/run-script-tests.sh
 

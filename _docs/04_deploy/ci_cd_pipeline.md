@@ -30,5 +30,6 @@ When the change touches them:
 | `src/migrations` | `scripts/ci/check-migrations.sh` (`pg18-migrations`) |
 | `scripts/ci/**` | `scripts/ci/tests/run-script-tests.sh` (`supply-chain`) |
 | `src/Cargo.lock`, `src/deny.toml` | `scripts/ci/audit.sh` (`supply-chain`) |
+| `deploy/vault/**`, `.sops.yaml` | `scripts/dev/secrets-check.sh` (`supply-chain`) |
 
 The batch report names every command run and its result (`CI-parity: PASS` plus the list).

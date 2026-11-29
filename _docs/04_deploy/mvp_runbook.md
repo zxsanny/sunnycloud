@@ -92,4 +92,24 @@ After that, accounts need an invite: `scripts/dev/mvp-cli.sh admin invite --admi
 
 ## Secrets
 
-`scripts/dev/mvp-secrets.sh` creates `secrets-dev/` (mode 700; files 600, except `postgres_password`, `db_api_url` and `db_migrator_url` at 644 because the Postgres container reads them as uid 999) and never overwrites a file. It never prints values. **Back up `secrets-dev/master_key` somewhere outside this disk**: without it every stored file is unreadable (`environment_strategy.md`, master-key backup rule).
+`scripts/dev/mvp-secrets.sh` creates `secrets-dev/` (mode 700; files 600, except `postgres_password`, `db_api_url` and `db_migrator_url` at 644 because the Postgres container reads them as uid 999) and never overwrites a file. It never prints values.
+
+**Encrypted store (AZ-4403, owner decision D15).** `deploy/vault/mvp/` holds every secret of `secrets-dev/` except
+`master_key_file` (a path), encrypted with SOPS + age for the owner's laptop and zxstation keys (`.sops.yaml`); the names,
+modes and how to recreate each are in `deploy/vault/mvp/MANIFEST`. This repository is public: the ciphertext is public
+for good, so a leaked age key means rotating every value (`master_key` with `sunnycloud admin rewrap`, keeping the old key
+for older backups).
+- `mvp-up.sh` runs `scripts/dev/secrets-install.sh` first: it writes a missing file from the store and names, without
+  touching, a local file that differs (exit 3, the start goes on).
+- After changing a value in `secrets-dev/`: `scripts/dev/secrets-put.sh <name>` (checks the copy decrypts to the same
+  bytes), commit. To take the store's value over a local one: `scripts/dev/secrets-install.sh --replace`.
+- `scripts/dev/secrets-check.sh` (no key needed, also in CI) checks names, encryption and recipients.
+- Add or remove a machine key: edit `.sops.yaml`, `scripts/dev/secrets-rekey.sh`, commit; after removing one, rotate.
+
+**Restore drill (zxstation lost):** on the laptop, with its age key in `~/.config/sops/age/keys.txt` (the owner's
+backup), clone the repository and run `scripts/dev/secrets-install.sh` (writes `secrets-dev/`), then `mvp-up.sh`. Checked
+2026-11-29 on zxstation into a scratch folder: 10 files byte-identical with the same modes, a second run changed nothing.
+
+**Second copy of the master key (need N2, `_docs/OPERATOR_TODO.md`):** independent of git and of age keys, the owner
+keeps `secrets-dev/master_key` (base64) in a password manager and on paper. Without the key every stored file is
+unreadable (`environment_strategy.md`, master-key backup rule).

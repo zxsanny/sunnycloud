@@ -97,7 +97,7 @@ WORKER_MEM=4g
 | Updater keys (active and recovery Ed25519) | Owner, offline | Never in CI: the manifest is signed offline or in a manual job; the recovery key stays in cold storage | the owner only | Active key rotated through a manifest signed by the recovery key; see `ci_cd_pipeline.md` |
 | CI: image signing (keyless OIDC), store keys | Owner | GitHub Environment `release`; the Woodpecker fallback holds no signing secret | `release` jobs only | Per key; see `ci_cd_pipeline.md` |
 
-Handling rules: secrets never enter git, images, env files, logs or metrics labels (`.gitignore` covers `secrets/`, `.env`, `e2e-results/`); the install guide shows file creation with `umask 077`; a repository secret scan (gitleaks, SHA-pinned) runs in the PR gate. The setup token is the one value the server may print, once, clearly marked, only when it generated the token itself.
+Handling rules: secrets never enter git in plain text, nor images, env files, logs or metrics labels (the one exception is the owner's MVP store `deploy/vault/mvp/`: SOPS + age ciphertext for the owner's laptop and zxstation keys, owner decision D15, AZ-4403; `scripts/dev/secrets-check.sh` in the PR gate proves every file there is encrypted) (`.gitignore` covers `secrets/`, `.env`, `e2e-results/`); the install guide shows file creation with `umask 077`; a repository secret scan (gitleaks, SHA-pinned) runs in the PR gate. The setup token is the one value the server may print, once, clearly marked, only when it generated the token itself.
 
 ### Master-key backup rule (AC-43, AC-65)
 
@@ -130,7 +130,7 @@ The server refuses to start with a key that does not match the installation: a k
 | Database | Compose PG 18 on localhost:5432 | Compose PG 18, backend-net only | Compose PG 18 | Compose PG 18, operator volume and backups |
 | TLS | Caddy `tls internal` on `sunnycloud.localhost` | Test CA, `sunnycloud.test` | ACME or test CA | ACME (public DNS, ports 80/443) or the operator's proxy |
 | Providers | mock-idp | mock-idp; live accounts only for `H-LIVE` | mock-idp | Operator's registered apps |
-| Secrets | `secrets-dev/` throw-away | Generated per run | CI-generated | Operator files, 0400 |
+| Secrets | `secrets-dev/`; on the owner's MVP host installed from the encrypted store `deploy/vault/mvp/` (AZ-4403) | Generated per run | CI-generated | Operator files, 0400 |
 | Durations | Short | Short, clock for group `X` | Short | Defaults above |
 | Logging | Console JSON | JSON to report artefacts | JSON | JSON to the operator's collector |
 | Images | Built locally | SUT by digest, `-test` API | `stage-<sha>` signed | Release by version, signed, digests in `images.lock` |

@@ -1,0 +1,11 @@
+# SOPS rules for the MVP's own secrets (AZ-4403, owner decision D15: encrypted in this repository).
+# Public age keys only: the owner's laptop and zxstation, the same machine keys as the owner's Archangel project.
+# Add a machine: generate its key there (`age-keygen`), paste the public key below, run
+# `scripts/dev/secrets-rekey.sh`, commit. Remove one: drop the line, rekey, then rotate every value it could read.
+keys:
+  - &laptop age1jac4gl2e7mht9v2upyarh8nqz53twe25kn5vsmd86aqpqapkyapqdxwv7t
+  - &zxstation age13w8f23yhnsk9764w30hd7pz2avvav4vnuxfz82qj6hpsyzryag3ssuq959
+creation_rules:
+  - path_regex: (^|/)deploy/vault/mvp/[^/]+\.sops$
+    key_groups:
+      - age: [*laptop, *zxstation]

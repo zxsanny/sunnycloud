@@ -1,0 +1,14 @@
+# The MVP secrets kept in this folder (AZ-4403): one encrypted file `<name>.sops` per line, installed into
+# secrets-dev/<name> with <mode>. Names only, never values. `master_key_file` is not here: mvp-secrets.sh rebuilds it
+# (it holds a path, not a secret).
+# name                         mode  recreate if lost
+master_key                     600   cannot: it wraps every stored file's key (ADR-006); restore from this folder or the owner's offline copy
+postgres_password              644   must match the database's superuser; regenerate only with a fresh database
+db_api_url                     644   must match the database role sunnycloud; regenerate only with a fresh database
+db_migrator_url                644   must match the database role sunnycloud_migrator; regenerate only with a fresh database
+worker_api_token               600   any 48 hex characters; api and worker read the same file
+share_grant_key                600   any 64 hex characters; existing share links stop working
+provider_oidc_client_secret    600   Google Cloud console, the OAuth client of drive.zxsanny.com
+oidc_client_id                 600   Google Cloud console, same client
+acme_email                     600   the owner's ACME account e-mail
+mvp.env                        600   deploy/mvp/mvp.env.example plus the owner's settings (allowlisted e-mail)

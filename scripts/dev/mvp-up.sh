@@ -9,6 +9,11 @@ set -euo pipefail
 # The server's own floor is blob_free_reserve; this stops a start on a nearly full disk long before it.
 MIN_FREE_GIB="${MVP_MIN_FREE_GIB:-50}"
 
+# The encrypted store (AZ-4403) fills a missing secret first; mvp-secrets.sh then creates only what neither has.
+# Exit 3 means a local file differs from the store: it is kept and named, the start goes on.
+if command -v sops > /dev/null && [ -f "$REPO_ROOT/deploy/vault/mvp/MANIFEST" ]; then
+  "$REPO_ROOT/scripts/dev/secrets-install.sh" || [ "$?" -eq 3 ]
+fi
 "$REPO_ROOT/scripts/dev/mvp-secrets.sh"
 load_env
 require_systemd_user

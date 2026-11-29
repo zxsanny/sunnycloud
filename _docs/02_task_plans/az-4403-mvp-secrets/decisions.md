@@ -27,4 +27,4 @@
 
 **Recommendation**: A: it keeps the owner's approach and tools, can be undone, and keeps this project's own rule; the master key's independent second copy (password manager and paper) is needed either way.
 **Second opinion**: same: an independent agent chose a private Forgejo repository, the laptop and zxstation keys only, no key in CI, and a password-manager and paper copy of the master key; it also found that `environment_strategy.md:133` still calls `secrets-dev/` throw-away and that the database and blobs have no off-disk backup.
-**Outcome**: waiting: OPERATOR_TODO D15.
+**Outcome**: decided 2026-11-29 by the operator: B, an encrypted folder in this public repository (`deploy/vault/mvp/`), recipients the laptop and zxstation age keys. The operator chose it after the recommendation of A and the note that a pushed ciphertext cannot be withdrawn.
