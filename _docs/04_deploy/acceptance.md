@@ -53,7 +53,7 @@ treats `http://localhost` as secure, and the test asserts that the session cooki
 ## Pieces
 
 - `tests/mocks/idp/`: the mock IdP (Bun, no framework, no runtime dependency). Discovery, `/authorize` (auto-approves the configured user, PKCE S256 and `state` required, exact redirect URIs), `/token` (RS256 id token with `iss aud sub email email_verified name nonce iat exp`, key generated at start, one-use codes), `/jwks`. Users `alice` (the default) and `bob`; `POST /__control/user {"user":"bob"}` switches the default. `cd tests/mocks/idp && bun test`.
-- `tests/e2e/server/web-server.ts`: one origin for the SPA and the API (standing in for Caddy): the SPA with the CSP of `Caddyfile.mvp`, `/api/*` proxied with streaming and the original `Host`, and the WebSocket upgrade of `/api/v1/realtime`. A refused upstream handshake is a 502 here, not the API's status.
+- `tests/e2e/server/web-server.ts`: one origin for the SPA and the API (standing in for Caddy): the SPA with the release policy of 16 §5 (the one `deploy/compose/Caddyfile` sets; `Caddyfile.mvp` still lacks `object-src 'none'`), `/api/*` proxied with streaming and the original `Host`, and the WebSocket upgrade of `/api/v1/realtime`. A refused upstream handshake is a 502 here, not the API's status.
 - `tests/e2e/tests/smoke.spec.ts`: the Playwright test (serial). Media files are generated at test time (JPEG and HEIC of 3000 px, PNG, WebP, MP4, MOV, a 40 MiB random file, a text file with a markup file name).
 
 ## What the smoke test proves

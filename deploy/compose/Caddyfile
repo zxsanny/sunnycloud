@@ -65,7 +65,7 @@
 		import api_h2c
 	}
 
-	# The web app: the index, the client-router paths (/files/..., /s/<token>, /device), the built assets, and every
+	# The web app: the index, the client-router paths (/folders/<id>, /s/<token>, /device), the built assets, and every
 	# other path the API answers outside /api. `>` sets the header when the API's answer is written, so it replaces any
 	# value from upstream: one policy only.
 	handle {

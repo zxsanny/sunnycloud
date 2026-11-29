@@ -27,7 +27,7 @@ function staticFile(pathname: string): Response {
   // An unknown path gets index.html and the client router decides, as in the Caddyfile.
   const file = Bun.file(isFile ? candidate : join(root, "index.html"));
   const headers = new Headers({ "content-security-policy": CSP, "cache-control": "no-cache" });
-  // As in the Caddyfile: the share page address (/s/<token>) is not sent as a referrer by its early requests.
+  // As Caddyfile.mvp does (in release the API sends no-referrer on every answer): the share page address (/s/<token>) is not sent as a referrer by its early requests.
   if (pathname === "/s" || pathname.startsWith("/s/")) headers.set("referrer-policy", "no-referrer");
   return new Response(file, { headers });
 }

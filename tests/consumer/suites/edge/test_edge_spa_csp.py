@@ -9,7 +9,8 @@ import re
 
 from edgekit import HOSTLESS_SOURCES, SPA_CSP, SPA_DIRECTIVES, directives, fetch, one_value
 
-# The index, two client-router paths (a file view and the public share page) and two asset paths.
+# The index, an unknown path (/files/x: no client route, the app shows not-found), the public share page, the device page
+# and two asset paths; every one gets the index or the asset with the policy.
 SPA_PATHS = ["/", "/files/x", "/s/edge-share-token-0123456789", "/device", "/assets/edge-probe.js", "/favicon.svg"]
 # Paths the API's router does not count as /api (raw path, case-sensitive: registry/mount.rs), although a matcher that
 # lowercases, decodes %XX or merges slashes would: the API answers them as web app paths, so they carry the policy too.
