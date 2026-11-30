@@ -1,6 +1,6 @@
 ---
-title: After a reboot containerd can start before /develop is mounted; every image and build snapshot then looks gone
-applies_when: an image build fails with "parent snapshot ... does not exist: not found", `docker images` lacks the project's images, or the host rebooted
+title: Image builds fail with "parent snapshot does not exist": containerd started before /develop was mounted, or BuildKit's GC trims under disk pressure
+applies_when: an image build fails with "parent snapshot ... does not exist", `docker system df` fails with "snapshot ... does not exist", `docker images` lacks the project's images, the host rebooted, or /develop is under about 345 GB free
 source: 2026-11-27, batch 139 (AZ-4392): the H2 run after a reboot at 14:00:40 UTC
 ---
 
@@ -51,10 +51,39 @@ layer chain ID), so a pull of the images in the Dockerfiles' `FROM` lines and th
 host-wide `docker builder prune -a`.
 
 
-**Again on 2026-11-30 13:37 UTC, without a reboot** (host up 2 days, `/develop` mounted): two image builds in a row
-failed with "failed to prepare extraction snapshot ... parent snapshot ... does not exist", and `docker system df`
-failed with "snapshot ... does not exist: not found" (a different snapshot each call). Load was about 40 from another
-project's builds at the time, so another user's prune or a containerd garbage collection on the shared store is the
-likely cause (not confirmed: the store and the journal are root-only). The same repair applies (operator, sudo,
-agreed with the other projects on the host); a retry does not help. Check before a long run: `docker system df` must
-answer without an error.
+
+**Another cause, without a reboot (2026-11-29 and 2026-11-30): BuildKit's garbage collector under disk pressure.**
+Builds failed with "parent snapshot ... does not exist" on 2026-11-29 08:36-09:42 and 2026-11-30 13:38-13:40 UTC
+(dockerd journal, `/moby.buildkit.v1.Control/Solve`), and `docker system df` failed with "snapshot ... does not exist";
+the daemons had not restarted since 2026-11-27 and no image delete or prune was in `docker events`. `docker buildx
+inspect` showed BuildKit's default policy: keep at least **341.8 GiB free** (about 20 % of the 1.8 TB disk), while
+`/develop` had 178-244 GB free. So BuildKit's GC was trimming its cache all the time, during builds, and removed
+snapshots that other builds running at the same time (this project and meshbell) still referenced. Disk pressure came
+partly from this project: 230 GB of Rust build output in `src/target/`, about 90 GB of it per-worker target folders
+(`w142-…` to `w151-…`) that autodev workers left behind.
+
+Repair without sudo (done 2026-11-30 14:0x UTC): delete the stale `src/target/w*` folders (caches; gitignored),
+`docker builder prune -a -f` (frees the build cache, 160.8 GB here, and drops the broken records; other projects'
+next builds are slower). `docker system df` answered again and free space went to 401 GB.
+
+Lasting fix (operator, sudo, once): give BuildKit explicit limits in `/etc/docker/daemon.json`, so its GC trims only
+when the cache itself is large or the disk is really full, not whenever free space is under 20 % of the disk:
+
+```json
+{
+  "data-root": "/develop/docker",
+  "builder": {
+    "gc": {
+      "enabled": true,
+      "defaultReservedSpace": "20GB",
+      "defaultMaxUsedSpace": "150GB",
+      "defaultMinFreeSpace": "50GB"
+    }
+  }
+}
+```
+
+then `sudo dockerd --validate --config-file /etc/docker/daemon.json` and `sudo systemctl restart docker` (stops the
+host's running containers: agree it with the other projects). Check with `docker buildx inspect` (the policy lines
+show the new values). Until then: keep `/develop` above about 345 GB free, and delete a worker's
+`src/target/w<batch>-<name>` folder when its batch is committed.

@@ -171,13 +171,14 @@ const CLOCK = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-dig
 const HOUR_MS = 3_600_000;
 
 /**
- * The line the page shows for a provider signed in during this case, from the sign-in time the server sent: that
- * time on the clock, after "today", or "yesterday" for a case that ran across midnight. Fixed words, not a copy of
- * view.ts `lastSignInText`; the time must be this case's (within the hour), or the day words would not hold.
+ * The line the page shows for a provider, from the sign-in time the server sent: "never signed in" for an identity
+ * that has not signed in yet (a fresh link, AC-5), else that time on the clock after "today", or "yesterday" for a
+ * case that ran across midnight. Fixed words, not a copy of view.ts `lastSignInText`; a time must be this case's
+ * (within the hour), or the day words would not hold.
  */
 function signInLine(iso: string | null): RegExp {
-  expect(iso, 'the server sent a sign-in time').not.toBeNull();
-  const at = new Date(iso ?? '');
+  if (iso === null) return /never signed in/;
+  const at = new Date(iso);
   expect(Date.now() - at.getTime(), `${iso} is a sign-in of this case`).toBeLessThan(HOUR_MS);
   return new RegExp(`last sign-in (today|yesterday), ${CLOCK.format(at)}`);
 }

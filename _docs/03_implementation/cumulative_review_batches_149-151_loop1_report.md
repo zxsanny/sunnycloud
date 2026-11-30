@@ -29,10 +29,10 @@ re-read and hold.
 ## Tests of the fixes
 
 Web unit: 80 files, 1,027 PASS; svelte-check 953 files, 0 errors; eslint clean; prettier clean outside the stray cache.
-Browser profile `web`: NOT-RUN. Both attempts (13:36 and 13:39 UTC) stopped at the image build: the host's shared
-Docker store lost snapshots ("parent snapshot ... does not exist"; `docker system df` fails too), operator need N3.
-The specs refactored onto the harness (sign-in, sign-in-first-run, render-*, thumbnails, files-*, transfer-*, account,
-vault) must run on the web profile once the store is repaired, before this loop closes.
+Browser profile `web`: the first two attempts (13:36 and 13:39 UTC) stopped at the image build (the host's Docker
+store, gotcha `containerd-can-start-before-develop-is-mounted.md`, second cause); after the repair (14:10 UTC) the full
+run rebuilt every image: 155 PASS, 2 NOT-RUN (FT-P-79 step 3), 2 FAIL, both AC-5 of `account.spec.ts` from the
+harness refactor (`signInLine` refused a never-signed-in identity), fixed; `account.spec.ts` alone then 12/12 PASS.
 
 ## Left open
 
