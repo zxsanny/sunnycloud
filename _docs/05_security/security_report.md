@@ -160,7 +160,7 @@ Web (`bun audit`, 302 packages) and Flutter (`pub get`): no advisories.
 ### Short-term (Medium)
 - Lock the origin to Cloudflare, or drop the proxy; set "Full (strict)"; take the client IP from `CF-Connecting-IP` (I4, I5).
 - Group IPv6 by /64 in the rate limiter and stop evicting tripped buckets (S1).
-- Clamp `audit_log_purge` (S4).
+- ~~Clamp `audit_log_purge` (S4).~~ Fixed 2026-11-30: migration `20261130100000_clamp_audit_log_purge` keeps every row younger than 90 days by the database clock, whatever cutoff the caller passes. Not yet on the live host: it needs a rebuild and `sunnycloud migrate`.
 - Add a worker-secret floor, and bind internal listeners to loopback by default (S3).
 - Add web-page headers to `Caddyfile.mvp` and run its check in CI (I8).
 - Add Dependabot coverage for compose images (I6).

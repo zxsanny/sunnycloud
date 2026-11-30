@@ -68,6 +68,7 @@
 **S4.**
 - **What happens**: `SELECT audit_log_purge(now() + interval '1 year')` deletes every row. The rule is that the audit log is insert and select only for the runtime role.
 - **Fix**: clamp inside the function, `WHERE at < LEAST(cutoff, now() - interval '<retention>')`, or move retention to the migrator role.
+- **Status**: fixed in the repo 2026-11-30 (`src/migrations/20261130100000_clamp_audit_log_purge.up.sql`, 90-day floor on the database clock; test `purge_with_a_future_cutoff_keeps_rows_younger_than_ninety_days`).
 
 **S5.** If an IdP advertises HS256, the server accepts HS256 tokens keyed with `client_secret`. Fix: `set_allowed_algs([RS256, ES256])` explicitly.
 

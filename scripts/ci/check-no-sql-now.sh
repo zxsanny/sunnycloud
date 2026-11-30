@@ -3,6 +3,8 @@
 # Scans every *.sql file and every Rust file (query strings) under ROOT for a now() call, case-insensitive.
 # Ignored: SQL `--` comment lines, Rust `//` comment lines, `fn now(` definitions, and paths such as
 # `Instant::now()` or `clock.now()` (a `.` or `:` before `now` makes it a Rust call, not SQL).
+# One exception: an *.sql line that ends with the marker `-- sql-now: trusted db time` (the audit_log_purge floor,
+# which must not trust the caller's clock; data_model.md, Time). The marker is never honoured in Rust files.
 # usage: check-no-sql-now.sh [ROOT]   (default: repository root)
 # Exit code: 0 with no occurrence, 1 when any is found, 2 on a usage or grep error.
 set -euo pipefail
@@ -31,6 +33,7 @@ hits="$(awk '
     file = $0
     sub(/:[0-9]+:.*$/, "", file)
     if (file ~ /\.sql$/ && body ~ /^[[:space:]]*--/) next
+    if (file ~ /\.sql$/ && body ~ /-- sql-now: trusted db time[[:space:]]*$/) next
     if (file ~ /\.rs$/ && body ~ /^[[:space:]]*\/\//) next
     if (body ~ /fn[[:space:]]+now[[:space:]]*\(/) next
     print
