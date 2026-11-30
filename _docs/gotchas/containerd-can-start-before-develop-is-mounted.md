@@ -66,8 +66,11 @@ Repair without sudo (done 2026-11-30 14:0x UTC): delete the stale `src/target/w*
 `docker builder prune -a -f` (frees the build cache, 160.8 GB here, and drops the broken records; other projects'
 next builds are slower). `docker system df` answered again and free space went to 401 GB.
 
-Lasting fix (operator, sudo, once): give BuildKit explicit limits in `/etc/docker/daemon.json`, so its GC trims only
-when the cache itself is large or the disk is really full, not whenever free space is under 20 % of the disk:
+Lasting fix (operator, sudo, once): `sudo scripts/dev/docker-host-setup.sh --restart` (try `--dry-run` first). It frees
+space (stale `src/target/w*` folders, unused build cache, dangling images), writes the BuildKit limits below into
+`/etc/docker/daemon.json` (other keys kept, old file backed up), and adds `RequiresMountsFor=/develop` drop-ins for
+containerd and docker (the reboot cause above). The limits make BuildKit's GC trim only when the cache itself is large
+or the disk is really full, not whenever free space is under 20 % of the disk:
 
 ```json
 {
@@ -83,7 +86,7 @@ when the cache itself is large or the disk is really full, not whenever free spa
 }
 ```
 
-then `sudo dockerd --validate --config-file /etc/docker/daemon.json` and `sudo systemctl restart docker` (stops the
-host's running containers: agree it with the other projects). Check with `docker buildx inspect` (the policy lines
+`--restart` restarts docker at the end (stops the host's running containers: agree it with the other projects);
+without it the limits apply at docker's next restart. Check with `docker buildx inspect` (the policy lines
 show the new values). Until then: keep `/develop` above about 345 GB free, and delete a worker's
 `src/target/w<batch>-<name>` folder when its batch is committed.
