@@ -181,11 +181,19 @@ test.describe('FT-P-79 web error messages', () => {
       await page.reload();
       await expect(page.getByText('This folder could not be loaded.')).toBeVisible();
       await expect(notice(page, 'Something went wrong on the server.')).toBeVisible();
-      const failed = await failedResponses(logs.apiRequests(origin).slice(sentBefore));
+      // Requests keep failing while the database is down (the realtime channel's first-page reload among them), so
+      // the notice follows the newest failure: wait until it shows the last failed answer's id, read both together.
+      let failed: Failed[] = [];
+      let bodyText = '';
+      await expect
+        .poll(async () => {
+          failed = await failedResponses(logs.apiRequests(origin).slice(sentBefore));
+          bodyText = await page.locator('body').innerText();
+          const lastId = failed.at(-1)?.requestId;
+          return lastId !== undefined && bodyText.includes(lastId);
+        })
+        .toBe(true);
       const last = failed[failed.length - 1];
-      if (last?.requestId)
-        await expect(page.getByText(last.requestId, { exact: true })).toBeVisible();
-      const bodyText = await page.locator('body').innerText();
       await harness.ctl.call('db-outage', { op: 'start' });
       restarted = true;
       const accepting = Date.now();

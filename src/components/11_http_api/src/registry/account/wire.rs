@@ -34,7 +34,13 @@ pub(super) fn account(view: &AccountView) -> Value {
     let identities: Vec<Value> = view
         .identities
         .iter()
-        .map(|identity| json!({"provider": identity.provider, "email": identity.email}))
+        .map(|identity| {
+            json!({
+                "provider": identity.provider,
+                "email": identity.email,
+                "last_login_at": identity.last_login.map(rfc3339),
+            })
+        })
         .collect();
     json!({
         "id": view.id,
@@ -82,8 +88,12 @@ pub(super) const ACCOUNT: SchemaRef = SchemaRef {
                     "type": "array",
                     "items": {
                         "type": "object",
-                        "required": ["provider"],
-                        "properties": {"provider": {"type": "string"}, "email": {"type": ["string", "null"]}}
+                        "required": ["provider", "last_login_at"],
+                        "properties": {
+                            "provider": {"type": "string"},
+                            "email": {"type": ["string", "null"]},
+                            "last_login_at": {"type": ["string", "null"], "description": "RFC 3339 UTC of the last sign-in through this identity; null when it never signed in."}
+                        }
                     }
                 },
                 "quota": quota_schema(),

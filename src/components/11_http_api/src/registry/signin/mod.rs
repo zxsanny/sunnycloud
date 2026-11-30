@@ -4,7 +4,7 @@
 //! `complete_link` has no route of its own: the provider callback calls it for a request that carries a live
 //! session cookie (open point 34 of the surface contract).
 
-mod cookie;
+pub(super) mod cookie;
 mod handlers;
 mod wire;
 

@@ -163,6 +163,8 @@ pub struct AccountInfo {
 pub struct IdentityView {
     pub provider: String,
     pub email: Option<String>,
+    /// The last completed sign-in through this identity; `None` when it never signed in (a fresh link).
+    pub last_login: Option<Timestamp>,
 }
 
 /// What `AccountAdmin::profile` reads for the account view: no token, no provider subject.

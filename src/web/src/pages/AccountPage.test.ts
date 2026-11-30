@@ -12,13 +12,16 @@ vi.mock('$lib/router', async (importOriginal) => ({
 }));
 
 const ACCOUNT_ID = '0190aaaa-0000-7000-8000-0000000000aa';
+const SIGNED_IN_AT = '2026-03-04T12:00:00.000000Z';
 const AUTH_URL = 'https://github.com/login/oauth/authorize?state=s';
 
 const accountView = (over: Record<string, unknown> = {}) => ({
   id: ACCOUNT_ID,
   display_name: 'Marta Hryn',
   role: 'user',
-  identities: [{ provider: 'github', email: 'marta.hryn@example.org' }],
+  identities: [
+    { provider: 'github', email: 'marta.hryn@example.org', last_login_at: SIGNED_IN_AT },
+  ],
   quota: {
     limit_bytes: null,
     effective_limit: 100_000_000_000,
@@ -88,6 +91,75 @@ describe('the account page: profile and storage (AC-1)', () => {
       within(screen.getByRole('list', { name: 'Linked providers' })).getByText('GitHub'),
     ).toBeInTheDocument();
     expect(screen.getByText('Admin')).toBeInTheDocument();
+  });
+
+  it('marks each email of the account view as verified and shows no email row for an identity without one', async () => {
+    // Arrange
+    serve({
+      'GET /api/v1/accounts/me': json(
+        accountView({
+          identities: [
+            { provider: 'github', email: 'marta.hryn@example.org', last_login_at: SIGNED_IN_AT },
+            { provider: 'oidc', email: null, last_login_at: null },
+          ],
+        }),
+      ),
+    });
+
+    // Act
+    render(AccountPage);
+
+    // Assert
+    const email = await screen.findByText('marta.hryn@example.org');
+    expect(within(email.parentElement as HTMLElement).getByText('Verified')).toBeInTheDocument();
+    expect(screen.getAllByText('Verified')).toHaveLength(1);
+  });
+
+  it('lists two identities of the same provider as two linked rows', async () => {
+    // Arrange
+    serve({
+      'GET /api/v1/accounts/me': json(
+        accountView({
+          identities: [
+            { provider: 'oidc', email: 'first@example.org', last_login_at: SIGNED_IN_AT },
+            { provider: 'oidc', email: 'second@example.org', last_login_at: null },
+          ],
+        }),
+      ),
+    });
+
+    // Act
+    render(AccountPage);
+
+    // Assert
+    const linked = await screen.findByRole('list', { name: 'Linked providers' });
+    expect(within(linked).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByText('first@example.org')).toBeInTheDocument();
+    expect(screen.getByText('second@example.org')).toBeInTheDocument();
+  });
+
+  it('shows the last sign-in of each linked provider and "never signed in" for one never used', async () => {
+    // Arrange
+    serve({
+      'GET /api/v1/accounts/me': json(
+        accountView({
+          identities: [
+            { provider: 'github', email: null, last_login_at: SIGNED_IN_AT },
+            { provider: 'oidc', email: null, last_login_at: null },
+          ],
+        }),
+      ),
+    });
+
+    // Act
+    render(AccountPage);
+
+    // Assert
+    const rows = within(await screen.findByRole('list', { name: 'Linked providers' })).getAllByRole(
+      'listitem',
+    );
+    expect(rows[0]).toHaveTextContent(/GitHub\s*last sign-in 4 Mar 2026, \d{2}:\d{2}/);
+    expect(rows[1]).toHaveTextContent(/Google\s*never signed in/);
   });
 
   it('shows used, reserved and the default quota with the server-default mark', async () => {

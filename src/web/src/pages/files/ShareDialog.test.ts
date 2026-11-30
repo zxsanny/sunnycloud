@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json, problem, stubServer, type Reply } from '../../../tests/support/http';
 import { makeNode } from '../../../tests/support/treeServer';
 import { api } from '$lib/api';
-import RowActions from './RowActions.svelte';
+import RowHarness from './fixtures/RowHarness.svelte';
 
 const NOW = '2026-11-21T10:00:00.000Z';
 const FILE = makeNode({ name: 'beach-sunset.jpg', kind: 'file', media_type: 'image/jpeg' });
@@ -49,11 +49,17 @@ function serve(extra: Record<string, Reply> = {}) {
   return stubServer({ [SHARES]: json({ items: [] }), [SERVER_INFO]: json(serverInfo()), ...extra });
 }
 
+/** The row menu's "Share link…" item (AZ-3938 row menu). */
+async function openShare(user: ReturnType<typeof userEvent.setup>, node: { name: string }) {
+  await user.click(screen.getByRole('button', { name: `Actions for ${node.name}` }));
+  await user.click(screen.getByRole('menuitem', { name: 'Share link…' }));
+}
+
 /** Opens the dialog and waits for the server's limits to have reached the expiry field. */
 async function openDialog(node = FILE) {
   const user = userEvent.setup();
-  render(RowActions, { node });
-  await user.click(screen.getByRole('button', { name: `Share link for ${node.name}` }));
+  render(RowHarness, { node });
+  await openShare(user, node);
   const dialog = await screen.findByRole('dialog', { name: `Share ${node.name}` });
   await within(dialog).findByRole('option', { name: /^7 days/ });
   return { user, dialog };
@@ -62,8 +68,8 @@ async function openDialog(node = FILE) {
 /** Opens the dialog when the server states no usable limits: nothing to wait for but the list. */
 async function openDialogWithoutLimits(node = FILE) {
   const user = userEvent.setup();
-  render(RowActions, { node });
-  await user.click(screen.getByRole('button', { name: `Share link for ${node.name}` }));
+  render(RowHarness, { node });
+  await openShare(user, node);
   const dialog = await screen.findByRole('dialog', { name: `Share ${node.name}` });
   await within(dialog).findByText('This file has no links yet.');
   return { user, dialog };
@@ -114,7 +120,7 @@ describe('the share dialog: a link shown once (AC-1)', () => {
 
     // Act (close and open again)
     await user.click(screen.getByRole('button', { name: 'Done' }));
-    await user.click(screen.getByRole('button', { name: `Share link for ${FILE.name}` }));
+    await openShare(user, FILE);
     const again = await screen.findByRole('dialog', { name: `Share ${FILE.name}` });
 
     // Assert (created, expiry and password flag listed; the token nowhere)
@@ -197,10 +203,10 @@ describe('the share dialog: the expiry (AC-2)', () => {
     // Arrange
     serve({ [SERVER_INFO]: json(serverInfo({ share_default_ttl: DAY, share_max_ttl: 3 * DAY })) });
     const user = userEvent.setup();
-    render(RowActions, { node: FILE });
+    render(RowHarness, { node: FILE });
 
     // Act
-    await user.click(screen.getByRole('button', { name: `Share link for ${FILE.name}` }));
+    await openShare(user, FILE);
     const dialog = await screen.findByRole('dialog', { name: `Share ${FILE.name}` });
     await within(dialog).findByText('This server allows links for up to 3 days.');
 
@@ -269,10 +275,11 @@ describe('the share dialog: folders and refusals (AC-3)', () => {
     // Arrange
     serve();
     const user = userEvent.setup();
-    render(RowActions, { node: FOLDER });
+    render(RowHarness, { node: FOLDER });
 
     // Act
-    const share = screen.getByRole('button', { name: 'Share link for Trips' });
+    await user.click(screen.getByRole('button', { name: 'Actions for Trips' }));
+    const share = screen.getByRole('menuitem', { name: 'Share link…' });
     await user.click(share);
 
     // Assert
@@ -425,7 +432,7 @@ describe('the share dialog: the list of a file (AC-5)', () => {
     expect(within(dialog).getByRole('button', { name: 'Try again' })).toBeEnabled();
   });
 
-  it('closes with Escape and gives the focus back to the row button', async () => {
+  it('closes with Escape and gives the focus back to the row menu button', async () => {
     // Arrange
     serve();
     const { user } = await openDialog();
@@ -435,6 +442,6 @@ describe('the share dialog: the list of a file (AC-5)', () => {
 
     // Assert
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `Share link for ${FILE.name}` })).toHaveFocus();
+    expect(screen.getByRole('button', { name: `Actions for ${FILE.name}` })).toHaveFocus();
   });
 });

@@ -4,7 +4,6 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import {
   createFolderInUi,
   entry,
-  filesRegion,
   notice,
   openFilesPage,
   rootId,
@@ -191,7 +190,8 @@ test.describe('AC-5 isolation and teardown', () => {
     await page.getByLabel('Choose files to upload').setInputFiles(file);
     await expect(entry(page, 'source.bin')).toBeVisible();
     const download = page.waitForEvent('download');
-    await filesRegion(page).getByRole('link', { name: 'Download source.bin', exact: true }).click();
+    // A non-previewable file's name is a plain download link (the row menu's Download is the checked path).
+    await entry(page, 'source.bin').click();
     const downloadPath = await downloads.save(await download);
 
     // Assert

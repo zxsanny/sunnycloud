@@ -1,0 +1,98 @@
+<script lang="ts">
+  import FolderInput from '@lucide/svelte/icons/folder-input';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import X from '@lucide/svelte/icons/x';
+  import type { NodeView } from '$lib/api';
+  import { folderStore } from '$lib/files';
+  import { Button } from '$lib/ui';
+  import MoveDialog from './MoveDialog.svelte';
+  import { refusalText, rowRefusals } from './refusals.svelte';
+  import type { Selection } from './selection.svelte';
+
+  /** `loaded`: the rows on the page; the actions reach only the ticked ones among them. */
+  let { selection, loaded }: { selection: Selection; loaded: NodeView[] } = $props();
+
+  const picked = $derived(selection.pick(loaded));
+  let confirming = $state(false);
+  let deleting = $state(false);
+  let moving = $state<NodeView[] | null>(null);
+  let outcome = $state<string | null>(null);
+
+  const count = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
+
+  async function remove() {
+    const targets = [...picked];
+    deleting = true;
+    outcome = null;
+    let refused = 0;
+    // One call per ticked row; a refusal stays next to its row, the deleted rows leave the listing and the selection.
+    for (const node of targets) {
+      rowRefusals.clear(node.node_id);
+      const result = await folderStore.deleteNode(node);
+      if (result.ok) {
+        selection.drop(node.node_id);
+      } else {
+        refused += 1;
+        rowRefusals.set(node.node_id, refusalText('delete', result.error));
+      }
+    }
+    deleting = false;
+    confirming = false;
+    if (refused > 0) outcome = `${count(refused)} could not be deleted; see the rows.`;
+  }
+
+  function moved(nodes: NodeView[]) {
+    for (const node of nodes) selection.drop(node.node_id);
+    const refused = (moving?.length ?? 0) - nodes.length;
+    outcome = refused > 0 ? `${count(refused)} could not be moved; see the rows.` : null;
+  }
+</script>
+
+{#if picked.length > 0 || outcome}
+  <div
+    class="flex flex-wrap items-center gap-3 rounded-card border border-line bg-action-subtle px-4 py-2"
+    role="toolbar"
+    aria-label="Selected items"
+  >
+    {#if picked.length > 0}
+      <span class="text-small font-semibold text-action-on-subtle"
+        >{count(picked.length)} selected</span
+      >
+      {#if confirming}
+        <div
+          class="flex items-center gap-2"
+          role="group"
+          aria-label="Confirm delete of the selection"
+        >
+          <span class="text-small text-ink-2">Delete {count(picked.length)}?</span>
+          <Button variant="danger" size="sm" loading={deleting} onclick={remove}>Delete</Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={deleting}
+            onclick={() => (confirming = false)}
+          >
+            Cancel
+          </Button>
+        </div>
+      {:else}
+        <Button size="sm" onclick={() => (moving = [...picked])}>
+          <FolderInput class="size-4" aria-hidden="true" />Move to…
+        </Button>
+        <Button variant="danger-ghost" size="sm" onclick={() => (confirming = true)}>
+          <Trash2 class="size-4" aria-hidden="true" />Delete
+        </Button>
+        <Button variant="ghost" size="sm" onclick={() => selection.clear()}>
+          <X class="size-4" aria-hidden="true" />Clear selection
+        </Button>
+      {/if}
+    {/if}
+    {#if outcome}
+      <p class="text-small font-semibold text-danger" role="alert">{outcome}</p>
+      <Button variant="ghost" size="sm" onclick={() => (outcome = null)}>Dismiss</Button>
+    {/if}
+  </div>
+{/if}
+{#if moving}
+  <MoveDialog nodes={moving} onmoved={moved} onclose={() => (moving = null)} />
+{/if}

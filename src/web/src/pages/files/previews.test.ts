@@ -6,6 +6,7 @@ import { App } from '../../app';
 import { folderStore, viewPreference } from '$lib/files';
 import { navigate } from '$lib/router';
 import { session } from '$lib/session';
+import { transfer } from '$lib/transfer';
 
 let server: TreeServer;
 
@@ -31,7 +32,10 @@ beforeEach(() => {
   folderStore.thumbs = {};
   localStorage.clear();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const rowNamed = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
 
@@ -294,17 +298,21 @@ describe('opening a file', () => {
     },
   );
 
-  it('offers a plain download link for every file', async () => {
+  it('offers Download in the row menu, handed to the transfer service, and a plain download link on the name', async () => {
     // Arrange
     const node = add('notes.txt', 'text/plain');
+    const download = vi.spyOn(transfer, 'download').mockResolvedValue(undefined as never);
+    const user = userEvent.setup();
+    open();
+    const name = await screen.findByRole('link', { name: 'notes.txt' });
 
     // Act
-    open();
+    await user.click(screen.getByRole('button', { name: 'Actions for notes.txt' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Download' }));
 
     // Assert
-    expect(await screen.findByRole('link', { name: 'Download notes.txt' })).toHaveAttribute(
-      'href',
-      `/api/v1/nodes/${node.node_id}/content`,
-    );
+    expect(download).toHaveBeenCalledWith({ nodeId: node.node_id });
+    expect(name).toHaveAttribute('href', `/api/v1/nodes/${node.node_id}/content`);
+    expect(name).toHaveAttribute('download', 'notes.txt');
   });
 });

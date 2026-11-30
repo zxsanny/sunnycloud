@@ -15,7 +15,7 @@ A user's own account view and the request that starts account deletion. The requ
 
 | Name | Signature (behavioural) | Errors | Blocking? |
 |------|-------------------------|--------|-----------|
-| `AccountService::view` | `(&Principal) -> AccountView{id, display_name, role, identities: Vec<IdentityView{provider, email?}>, quota, root_node_id}` | `Unexpected` | async; caller's own account only; session or device principal |
+| `AccountService::view` | `(&Principal) -> AccountView{id, display_name, role, identities: Vec<IdentityView{provider, email?, last_login?}>, quota, root_node_id}` | `Unexpected` | async; caller's own account only; session or device principal |
 | `AccountService::quota_view` | `(&Principal) -> QuotaView{limit_bytes?, effective_limit, used, reserved}` | `Unexpected` | async; equals `QuotaAdmin::view` of the caller |
 | `AccountDeletionService::request` | `(&Principal, confirmation) -> DeletionAccepted{deadline}` | `Forbidden` (device-token principal), `ConfirmationMismatch`, `LastAdmin` (from E-17/c04) | async; one short transaction |
 | `AccountDeletionService::request_as_operator` | `(account: Uuid) -> DeletionAccepted{deadline}` | `LastAdmin` (from E-17/c04); `NotFound` for an unknown account (nothing written) | async; one short transaction; no confirmation |

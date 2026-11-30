@@ -88,6 +88,7 @@ async fn no_secret_of_a_sign_in_a_device_grant_or_an_invite_reaches_a_log_line_o
             identities: vec![IdentityView {
                 provider: "github".to_owned(),
                 email: Some(EMAIL.to_owned()),
+                last_login: None,
             }],
             quota: quota(),
             root_node_id: TARGET,

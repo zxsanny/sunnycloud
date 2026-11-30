@@ -83,6 +83,7 @@ fn account_view() -> AccountView {
         identities: vec![IdentityView {
             provider: "github".to_owned(),
             email: None,
+            last_login: None,
         }],
         quota: quota(),
         root_node_id: TARGET,

@@ -79,7 +79,7 @@ Sources: `canonical-names.md` § Ports; `components/01_identity/description.md` 
 | | `create_admin_invite` | `()` -> `InviteToken` | `Unexpected` |
 | | `reset_admin` | `account` -> `InviteToken` (operator invite with `target_account_id`; the admin's sessions and device tokens are revoked) | `NotFound` (unknown or deleting account), `NotAnAdmin`, `Unexpected` |
 | `AccountAdmin` | `list_accounts` | `filter, page` -> `Vec<AccountInfo>` (`AccountInfo.deletion_requested_at: Option<Timestamp>`, set only for a `deleting` account) | `Unexpected` |
-| | `profile` (read-only, own short transaction in the account's scope; owner decision 2026-11-14, AZ-3819) | `account` -> `AccountProfile{display_name, identities: Vec<IdentityView{provider, email?}>}` (identities oldest first; no token, no provider subject) | `Unexpected` (also for an unknown account) |
+| | `profile` (read-only, own short transaction in the account's scope; owner decision 2026-11-14, AZ-3819) | `account` -> `AccountProfile{display_name, identities: Vec<IdentityView{provider, email?, last_login?}>}` (identities oldest first; no token, no provider subject) | `Unexpected` (also for an unknown account) |
 | | `lock_active_admins` | `tx: &mut DbTx` -> `Vec<Uuid>` (active admins, id order, locked for update; a lost lock race is retried once inside the call) | `Unexpected` |
 | | `set_role` | `tx: &mut DbTx, account, Role` -> `()` | `Unexpected` |
 | | `set_state` | `tx: &mut DbTx, account, AccountState{Active \| Disabled}` -> `()` (a disabled account's sessions and device tokens are revoked in the same transaction) | `Unexpected` |

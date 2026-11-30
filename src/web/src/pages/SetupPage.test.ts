@@ -37,6 +37,7 @@ describe('the first-run setup page', () => {
       screen.getByText('docker compose exec api sunnycloud admin setup-token'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Continue with / })).toBeNull();
   });
 
   it('redirects to sign-in once an account exists', async () => {
@@ -71,6 +72,7 @@ describe('the first-run setup page', () => {
         'This setup token is not valid. A token works once and changes when the server restarts.',
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByText('This account is not invited.')).toBeNull();
   });
 
   it('moves to step 2 without any server call and shows the provider buttons', async () => {

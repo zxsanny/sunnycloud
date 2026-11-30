@@ -16,10 +16,18 @@ fn account() -> AccountView {
         id: MEMBER_ACCOUNT,
         display_name: "Ada".to_owned(),
         role: Role::User,
-        identities: vec![IdentityView {
-            provider: "github".to_owned(),
-            email: Some("ada@example.test".to_owned()),
-        }],
+        identities: vec![
+            IdentityView {
+                provider: "github".to_owned(),
+                email: Some("ada@example.test".to_owned()),
+                last_login: Some(WHEN),
+            },
+            IdentityView {
+                provider: "oidc".to_owned(),
+                email: None,
+                last_login: None,
+            },
+        ],
         quota: quota(),
         root_node_id: ROOT,
     }
@@ -56,7 +64,10 @@ async fn the_own_account_view_and_quota_are_answered_for_a_session_and_for_a_dev
         view.json(),
         json!({
             "id": MEMBER_ACCOUNT, "display_name": "Ada", "role": "user",
-            "identities": [{"provider": "github", "email": "ada@example.test"}],
+            "identities": [
+                {"provider": "github", "email": "ada@example.test", "last_login_at": WHEN_TEXT},
+                {"provider": "oidc", "email": null, "last_login_at": null},
+            ],
             "quota": {"limit_bytes": null, "effective_limit": 1_000_000, "used": 400, "reserved": 25},
             "root_node_id": ROOT,
         })

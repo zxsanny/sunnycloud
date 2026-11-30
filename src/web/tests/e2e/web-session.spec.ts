@@ -8,6 +8,7 @@ import {
   filesRegion,
   folderLoaded,
   openFilesPage,
+  openRowMenu,
   seedFolder,
   uploadInUi,
 } from './harness/app';
@@ -65,7 +66,7 @@ test('IT-16-13 page half @webkit: state-changing calls carry the origin headers 
   await folderLoaded(page);
   await uploadInUi(page, 'headers.txt', Buffer.from('header check\n'));
   await expect(entry(page, 'headers.txt')).toBeVisible();
-  await filesRegion(page).getByRole('button', { name: 'Delete headers.txt' }).click();
+  await (await openRowMenu(page, 'headers.txt')).getByRole('menuitem', { name: 'Delete' }).click();
   await filesRegion(page)
     .getByRole('group', { name: 'Confirm delete' })
     .getByRole('button', { name: 'Delete' })

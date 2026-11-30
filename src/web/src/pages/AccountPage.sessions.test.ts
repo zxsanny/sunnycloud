@@ -12,12 +12,15 @@ vi.mock('$lib/router', async (importOriginal) => ({
 }));
 
 const ACCOUNT_ID = '0190aaaa-0000-7000-8000-0000000000aa';
+const SIGNED_IN_AT = '2026-03-04T12:00:00.000000Z';
 
 const accountView = (over: Record<string, unknown> = {}) => ({
   id: ACCOUNT_ID,
   display_name: 'Marta Hryn',
   role: 'user',
-  identities: [{ provider: 'github', email: 'marta.hryn@example.org' }],
+  identities: [
+    { provider: 'github', email: 'marta.hryn@example.org', last_login_at: SIGNED_IN_AT },
+  ],
   quota: {
     limit_bytes: null,
     effective_limit: 100_000_000_000,
@@ -285,7 +288,10 @@ describe('the account page: the outcome of a link (AC-5)', () => {
     serve({
       'GET /api/v1/accounts/me': json(
         accountView({
-          identities: [{ provider: 'github' }, { provider: 'oidc', email: 'marta@example.org' }],
+          identities: [
+            { provider: 'github', last_login_at: SIGNED_IN_AT },
+            { provider: 'oidc', email: 'marta@example.org', last_login_at: null },
+          ],
         }),
       ),
     });

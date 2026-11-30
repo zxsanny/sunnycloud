@@ -32,7 +32,7 @@ pub(super) struct NotHeaderSafe(pub(super) &'static str);
 
 /// The names of the two cookies, from the configuration of 12.
 #[derive(Debug, Clone)]
-pub(super) struct CookieNames {
+pub(in crate::registry) struct CookieNames {
     session: String,
     binding: String,
     refresh_max_age: Duration,
@@ -85,7 +85,7 @@ impl CookieNames {
     }
 
     /// Tells the browser to forget a refresh cookie the server no longer accepts.
-    pub(super) fn cleared_refresh_cookie() -> HeaderValue {
+    pub(in crate::registry) fn cleared_refresh_cookie() -> HeaderValue {
         HeaderValue::from_static(
             "__Secure-refresh=; Secure; HttpOnly; SameSite=Strict; Path=/api/v1/auth/session-renewals; Max-Age=0",
         )
@@ -97,6 +97,12 @@ impl CookieNames {
     ) -> Result<HeaderValue, NotHeaderSafe> {
         render(&self.binding, &binding.0, None, "browser binding")
     }
+}
+
+/// Tells the browser to forget the session cookie `name` (sign-out): the name and attributes it was set with, no
+/// value, `Max-Age=0`. `None` for a name a header cannot hold, which the sign-in answer refuses as well.
+pub(in crate::registry) fn cleared_session_cookie(name: &str) -> Option<HeaderValue> {
+    HeaderValue::try_from(format!("{name}=; {ATTRIBUTES}; Max-Age=0")).ok()
 }
 
 fn render(

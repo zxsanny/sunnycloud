@@ -5,10 +5,10 @@ import type { Page } from '@playwright/test';
 import {
   createFolderInUi,
   entry,
-  filesRegion,
   folderLoaded,
   notice,
   openFilesPage,
+  openRowMenu,
   uploadInUi,
 } from './harness/app';
 import { box, signInAsAdmin, tokenValue } from './harness/design';
@@ -134,7 +134,11 @@ test('AC-7 at 375 px: a drawer closed by a resize leaves the share dialog workin
   await page.getByRole('button', { name: 'Open navigation' }).click();
   await page.setViewportSize({ width: 800, height: 812 });
   await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeHidden();
-  await filesRegion(page).getByRole('button', { name: 'Share link for mobile.txt' }).click();
+  await (
+    await openRowMenu(page, 'mobile.txt')
+  )
+    .getByRole('menuitem', { name: 'Share link…' })
+    .click();
 
   // Assert
   expect([

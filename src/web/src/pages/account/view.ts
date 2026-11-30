@@ -63,6 +63,26 @@ export function lastSeenText(iso: string | null | undefined, now: number = Date.
   return `Last seen ${formatDate(iso)}`;
 }
 
+const CLOCK = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+function startOfDay(at: Date): number {
+  return new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
+}
+
+/**
+ * The line after a linked provider (mockup `web-account.html`: "last sign-in today, 09:12"): today, yesterday or the
+ * date, then the local time. An identity that never signed in (a linked one not used yet) is "never signed in".
+ */
+export function lastSignInText(iso: string | null | undefined, now: number = Date.now()): string {
+  if (!iso) return 'never signed in';
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return 'never signed in';
+  // Rounded: a day across a daylight-saving change is 23 or 25 hours long.
+  const days = Math.round((startOfDay(new Date(now)) - startOfDay(at)) / DAY);
+  const day = days === 0 ? 'today' : days === 1 ? 'yesterday' : formatDate(iso);
+  return `last sign-in ${day}, ${CLOCK.format(at)}`;
+}
+
 type SessionItem = SessionList['items'][number];
 
 const APP_NAMES = { android: 'Android app', ios: 'iOS app' } as const;

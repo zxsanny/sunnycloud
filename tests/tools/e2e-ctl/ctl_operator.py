@@ -17,7 +17,7 @@ USEC = 1_000_000
 # `api-variant` (environment.md, Api variant): the override files the api may be recreated with, each merged over the
 # stack's compose files for that one `up`; `default` recreates it as the stack defines it.
 API_VARIANTS_DIR = Path(__file__).resolve().parents[2] / "api-variants"
-API_VARIANTS = frozenset({"default", "production-intervals"})
+API_VARIANTS = frozenset({"default", "production-intervals", "github-oidc"})
 # The api's health check allows a 60 s start period (compose.test.yml).
 API_VARIANT_HEALTHY_TIMEOUT_SECONDS = 120
 # `quota-drift` (environment.md, Quota drift): the one write it makes, on the quota row of one account. The id is parsed

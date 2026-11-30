@@ -17,6 +17,7 @@ fn identity(provider: &str, email: Option<&str>) -> IdentityView {
     IdentityView {
         provider: provider.to_owned(),
         email: email.map(str::to_owned),
+        last_login: None,
     }
 }
 

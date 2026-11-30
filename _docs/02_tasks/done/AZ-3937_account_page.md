@@ -116,3 +116,25 @@ Playwright against the real stack (harness E-26/c19a).
 | The deletion confirmation value is not specified (07 `ConfirmationMismatch`) | E-17 owner | open | Low |
 | Device and session rows have no app version (DESIGN §9 #3); rows show name, platform, added and last seen | E-15 owner | accepted-risk | Low |
 | Where "Get the desktop app" and "Get the Android app" point is not specified | Owner | open | Low |
+
+## Status (batch 149, 2026-11-30)
+
+Gap analysis against the MVP code (batches 100 and 105 built the page; this batch adds the browser legs and closes what the client alone can close).
+
+| AC / scope | Existed | Built in batch 149 | Open |
+|------------|---------|--------------------|------|
+| AC-1 profile, storage | `pages/account/ProfileCard.svelte`, `StorageCard.svelte`, `view.ts` `quotaView`; `AccountPage.test.ts` profile and storage cases, `view.test.ts` `quotaView` | "Verified" chip on each email (the server stores an identity's email only when the provider verified it: 01 email rule, `account_repo.rs` `email_verified = email.is_some()`); rows keyed by index, so an account with two identities of one provider no longer breaks the list; each provider shows its last sign-in from `identities[].last_login_at` (added to the account view by the parent in this batch): `view.ts` `lastSignInText`, "last sign-in today, 09:12" / "yesterday, …" / "4 Mar 2026, 09:12" as in the mockup, and "never signed in" for `null` (the mockup has no null state; the wording follows the device rows' "Never seen"); unit cases in `view.test.ts` and `AccountPage.test.ts`; Playwright `account.spec.ts` AC-1 against `GET /accounts/me` (last sign-in included), `/accounts/me/quota`, `/auth/providers` | — |
+| AC-2 devices and sessions | `view.ts` `deviceRows`, `browserRows`; `DevicesSection`, `BrowserSessionsSection`, `DeviceRow`; `AccountPage.sessions.test.ts`, `view.test.ts` | Playwright: 2 devices by the device grant, 1 Android session by PKCE and the code exchange, 2 more web sign-ins; rows compared with `GET /devices` and `GET /sessions` | — |
+| AC-3 revoke | `DeviceRow.svelte`; unit cases for cancel, one call, error kept | Playwright: Cancel sends no `DELETE`, confirm sends exactly one and the row leaves, a device revoked elsewhere gets the server's 404 title in its row and stays | — |
+| AC-4 sign out | `LeaveSection.svelte`, `session.signOut`; unit case | Playwright: sign-in page shown, back shows the sign-in page and no profile, the page and a replay of the old cookie both get 401 | — |
+| AC-5 link | `LinkProvider.svelte`, `view.ts` `linkOutcome`; unit cases | Playwright: a second mock-OIDC identity linked through the provider step in the page (both listed with the last sign-in the server sends, server view has 2); the first admin's identity refused with "That sign-in belongs to another account." and nothing linked | The stack has one provider, so the page offers no button to start a link; the attempt is started by the same `POST /identity-link-attempts` the button sends. The button itself is unit-tested |
+| AC-6 deletion | `LeaveSection.svelte`; unit cases | Playwright: member accepted (202, deadline about 15 min, the deadline text, 401 after, state `deleting`); last admin refused with the 409 title inline, still `active` and signed in | — |
+| AC-7 empty, loading | `DevicesSection` empty state and skeletons; unit cases | Playwright: the empty state on a new account (inside the AC-4 case) | "Get the desktop app" / "Get the Android app" stay text: their targets are an open concern. Loading is unit only (no blackbox row) |
+| NFR one failing section | `SectionError.svelte`; unit case | — | — |
+
+The server change for AC-1 is done in this batch: `GET /accounts/me` answers `identities: [{provider, email, last_login_at}]` (RFC 3339 UTC or `null`). Still open, Low: an explicit `email_verified` in the account view would replace the client's reliance on the email rule for the "Verified" mark.
+
+Parent, after the review (batch 149): sign-out (`DELETE /sessions/current`) now expires the session and refresh
+cookies, so Back right after sign-out shows no account data even while the api's 2 s session cache still holds the
+session (AC-4; contract `api_v1_surface.md` Sessions). The AC-4 and AC-6 browser checks wait out that cache for a
+replayed cookie, and the fixture teardown accepts an account the purger already erased.

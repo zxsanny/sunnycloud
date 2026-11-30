@@ -15,6 +15,14 @@ export function entry(page: Page, name: string): Locator {
   return filesRegion(page).getByRole('link', { name, exact: true });
 }
 
+/** Opens an entry's row menu (Download, Share link…, Rename…, Move to…, Delete) and returns the menu. */
+export async function openRowMenu(page: Page, name: string): Promise<Locator> {
+  await filesRegion(page)
+    .getByRole('button', { name: `Actions for ${name}`, exact: true })
+    .click();
+  return page.getByRole('menu', { name: `Actions for ${name}` });
+}
+
 /** A notice of the app-level notice area, by its bold title. */
 export function notice(page: Page, title: string): Locator {
   return page.getByText(title, { exact: true });

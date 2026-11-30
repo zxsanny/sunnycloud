@@ -155,6 +155,22 @@ describe('the sign-in page', () => {
     await waitFor(() => expect(route.path).toBe('/files/x'));
   });
 
+  it('sends a signed-in user with a hostile return path to the files page', async () => {
+    // Arrange
+    navigate('/login?return=https%3A%2F%2Fevil.test', { replace: true });
+    stubServer({
+      'GET /api/v1/auth/providers': providers([{ key: 'oidc', display_name: 'Google' }]),
+      'GET /api/v1/accounts/me': json(account),
+    });
+
+    // Act
+    render(SignInPage);
+
+    // Assert
+    await waitFor(() => expect(route.path).toBe('/'));
+    expect(route.relative).toBe('/');
+  });
+
   it('shows the invite state and carries the invite token only in the request body', async () => {
     // Arrange
     const user = userEvent.setup();

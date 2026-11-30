@@ -171,7 +171,11 @@ impl AccountAdmin for IdentityAccounts {
             display_name,
             identities: identities
                 .into_iter()
-                .map(|(provider, email)| IdentityView { provider, email })
+                .map(|(provider, email, last_login_micros)| IdentityView {
+                    provider,
+                    email,
+                    last_login: last_login_micros.map(Timestamp::from_unix_micros),
+                })
                 .collect(),
         })
     }

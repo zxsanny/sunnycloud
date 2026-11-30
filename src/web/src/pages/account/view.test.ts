@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { browserRows, deviceRows, lastSeenText, linkOutcome, quotaView } from './view';
+import {
+  browserRows,
+  deviceRows,
+  lastSeenText,
+  lastSignInText,
+  linkOutcome,
+  quotaView,
+} from './view';
 
 const NOW = Date.parse('2026-11-21T12:00:00Z');
 
@@ -44,6 +51,34 @@ describe('lastSeenText', () => {
 
     // Assert
     expect(text).toBe(expected);
+  });
+});
+
+describe('lastSignInText', () => {
+  // Local times, so the day boundaries hold in any time zone the suite runs in.
+  const now = new Date(2026, 10, 30, 15, 0).getTime();
+  const at = (day: number, hour: number, minute: number) =>
+    new Date(2026, 10, day, hour, minute).toISOString();
+
+  it.each([
+    [at(30, 9, 12), 'last sign-in today, 09:12'],
+    [at(30, 0, 5), 'last sign-in today, 00:05'],
+    [at(29, 23, 59), 'last sign-in yesterday, 23:59'],
+    [new Date(2026, 2, 4, 9, 12).toISOString(), 'last sign-in 4 Mar 2026, 09:12'],
+  ])('writes %s as "%s"', (iso, expected) => {
+    // Act
+    const text = lastSignInText(iso, now);
+
+    // Assert
+    expect(text).toBe(expected);
+  });
+
+  it.each([null, undefined, 'not a time'])('writes %s as never signed in', (iso) => {
+    // Act
+    const text = lastSignInText(iso, now);
+
+    // Assert
+    expect(text).toBe('never signed in');
   });
 });
 

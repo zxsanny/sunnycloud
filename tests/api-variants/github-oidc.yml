@@ -1,0 +1,13 @@
+# Api variant `github-oidc` (AZ-3936 AC-1, FT-P-62): GitHub enabled next to the stack's generic OIDC, so the provider
+# list has two entries. The GitHub client is never contacted: the case only reads the provider list. A secret key is
+# read only from a file (`SUNNYCLOUD_<KEY>_FILE` or the secrets folder, src/shared/config/src/bind.rs `read_secret`),
+# never from the variable itself: tests/run.sh writes a random one per run into its secrets directory.
+services:
+  api:
+    environment:
+      SUNNYCLOUD_GITHUB_CLIENT_ID: sunnycloud-e2e-github
+      SUNNYCLOUD_PROVIDER_GITHUB_CLIENT_SECRET_FILE: /run/secrets/provider_github_client_secret
+    secrets: [provider_github_client_secret]
+
+secrets:
+  provider_github_client_secret: { file: "${E2E_SECRETS_DIR}/provider_github_client_secret" }

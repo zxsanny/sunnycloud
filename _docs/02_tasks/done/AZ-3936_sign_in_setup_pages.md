@@ -119,3 +119,24 @@ Playwright against the real stack with mock-idp (harness E-26/c19a).
 | The SPA sign-in error route and its code values for "not invited" and "deactivated" are not named in 01 or 11 (E-21/c12 redirects "as 01 decides") | E-15 and E-21 owners | open | Medium |
 | When the setup token is checked is open; E-26/c04 records it | E-26/c04, E-15 | open | Low |
 | Provider buttons must use each provider's official mark per its brand guidelines (DESIGN §5); the self-hosted assets need a licence check | E-26 owner | open | Low |
+
+## Status (batch 149, 2026-11-30)
+
+Gap analysis first: the MVP scaffold (batch 147, commit 46cf2af) had already built the pages and their unit tests:
+`SignInPage.svelte` (providers in API order, the invite state from `/invite#<token>`, the three outcome texts, the
+signed-in redirect, the move to `/setup` keeping the query), `SetupPage.svelte` (two steps, the token only in component
+memory and in the login-attempt body, the token error from `?error=invitation_required`), `ProviderButtons.svelte`,
+`lib/auth/returnPath.ts` (relative single-slash paths only) and `lib/auth/login.ts`. The texts match the mockup.
+
+The flagged concerns are answered by the code: the invite link is `/invite#<token>` (fragment, never sent; route in
+`src/web/src/app/routes.ts`); the error route is `/login?error=<reason>`
+(`src/components/11_http_api/src/registry/signin/handlers.rs`, `ERROR_ROUTE`) with `invitation_required` (not invited,
+also a wrong or replaced setup token) and `account_not_active` (deactivated, `01_identity/src/sign_in/mod.rs`); the
+setup token is checked at the callback, not at `begin`. The official provider marks stay open (letter placeholder).
+
+Built now: the browser cases on the web harness, `src/web/tests/e2e/sign-in.spec.ts` (AC-1, AC-2, AC-3, AC-4, AC-6,
+AC-7 invite half, storage blocked) and `sign-in-first-run.spec.ts` (AC-5 and AC-7 setup half on the golden snapshot;
+the admin the page makes becomes the harness admin); unit cases for a signed-in user with a hostile return path and
+the setup page's step 1 and token error. AC-1's two-provider case runs on the api variant `github-oidc`
+(GitHub next to OIDC, `tests/api-variants/github-oidc.yml`, added by the parent in this batch). Unknown error codes show the neutral text
+without a request id: the error redirect carries none.

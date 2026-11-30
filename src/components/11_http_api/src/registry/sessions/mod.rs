@@ -4,6 +4,7 @@
 mod handlers;
 mod wire;
 
+use axum::Extension;
 use axum::routing::on;
 use sc_error::ErrorCode;
 
@@ -47,7 +48,7 @@ const REVOKE_CURRENT: RouteSpec = RouteSpec::new(
     AuthClass::SessionOnly,
     BodyClass::None,
 )
-.summary("Sign out: revoke the session that made this request")
+.summary("Sign out: revoke the session that made this request; the answer expires the session and refresh cookies")
 .success(204);
 
 pub(super) fn routes() -> Vec<RouteDef> {
@@ -59,7 +60,11 @@ pub(super) fn routes() -> Vec<RouteDef> {
             on(filter, handlers::revoke).with_state(services(context))
         }),
         RouteDef::new(REVOKE_CURRENT, |context, filter| {
-            on(filter, handlers::revoke_current).with_state(services(context))
+            on(filter, handlers::revoke_current)
+                .layer(Extension(handlers::SignOutCookies::new(
+                    &context.credentials.session_cookie,
+                )))
+                .with_state(services(context))
         }),
     ]
 }

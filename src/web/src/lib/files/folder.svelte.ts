@@ -1,4 +1,4 @@
-import { api, type ApiError, type NodeView, type Result } from '$lib/api';
+import { api, type ApiError, type NodeView, type Result, type UpdateNodeRequest } from '$lib/api';
 import { previewKind, type ThumbState } from './preview';
 
 const PAGE_SIZE = 200;
@@ -33,6 +33,12 @@ class FolderStore {
   thumbs = $state<Record<string, ThumbState>>({});
 
   private generation = 0;
+  /**
+   * Raised whenever the loaded pages are replaced (an open, or a reload that lands): a page answer asked for under
+   * an older value belongs to a listing that no longer exists and is dropped, so no page is appended after a
+   * replaced first page (no gap) and `loadingMore` never stays set for a request whose answer is ignored.
+   */
+  private paging = 0;
   private openedId: string | null = null;
   private opening: Promise<void> = Promise.resolve();
 
@@ -46,8 +52,10 @@ class FolderStore {
 
   private async load(id: string | null, generation: number) {
     this.status = 'loading';
+    this.paging += 1;
     this.items = [];
     this.next = null;
+    this.loadingMore = false;
     this.moreFailed = false;
     this.folder = null;
     this.trail = [];
@@ -90,8 +98,10 @@ class FolderStore {
     const page = await api.getNodeChildren(folder.node_id, null, PAGE_SIZE);
     if (generation !== this.generation) return true;
     if (!page.ok) return false;
+    this.paging += 1;
     this.items = page.value.items.filter((item) => item.state === 'live');
     this.next = page.value.next;
+    this.loadingMore = false;
     this.moreFailed = false;
     void this.loadThumbStates(this.items);
     return true;
@@ -101,11 +111,11 @@ class FolderStore {
   async loadMore() {
     const folder = this.folder;
     if (!folder || this.next === null || this.loadingMore) return;
-    const generation = this.generation;
+    const paging = this.paging;
     this.loadingMore = true;
     this.moreFailed = false;
     const page = await api.getNodeChildren(folder.node_id, this.next, PAGE_SIZE);
-    if (generation !== this.generation) return;
+    if (paging !== this.paging) return;
     this.loadingMore = false;
     if (!page.ok) {
       this.moreFailed = true;
@@ -167,6 +177,30 @@ class FolderStore {
     const base = node.kind === 'file' ? node.current_revision : null;
     const result = await api.deleteNode(node.node_id, base);
     if (result.ok) this.remove(node.node_id);
+    return result;
+  }
+
+  /** Renames a row (`PATCH /nodes/{id}` with `name`); see `patchNode`. */
+  renameNode(node: NodeView, name: string): Promise<Result<NodeView>> {
+    return this.patchNode(node, { name });
+  }
+
+  /** Moves a row to another folder (`PATCH /nodes/{id}` with `parent_id`); see `patchNode`. */
+  moveNode(node: NodeView, parentId: string): Promise<Result<NodeView>> {
+    return this.patchNode(node, { parent_id: parentId });
+  }
+
+  /**
+   * One `PATCH /nodes/{id}`. On success the row becomes the server's answer: it leaves its old place and `upsert`
+   * puts it back at its sorted place if it is still in the open folder (a moved row is not), or leaves it to paging
+   * if it now sorts after the loaded rows. On a refusal the listing is not touched.
+   */
+  private async patchNode(node: NodeView, body: UpdateNodeRequest): Promise<Result<NodeView>> {
+    const result = await api.patchNode(node.node_id, body);
+    if (result.ok) {
+      this.remove(node.node_id);
+      this.upsert(result.value);
+    }
     return result;
   }
 

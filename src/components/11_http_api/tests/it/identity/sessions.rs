@@ -91,7 +91,7 @@ async fn the_session_list_marks_only_the_callers_own_session_as_current_and_show
 }
 
 #[tokio::test]
-async fn revoking_the_current_session_passes_the_callers_own_session_id() {
+async fn revoking_the_current_session_passes_the_callers_own_session_id_and_expires_the_cookies() {
     // Arrange
     let stack = Stack::start().await;
     stack.script.push(REVOKE, Ok::<(), SessionError>(()));
@@ -109,6 +109,20 @@ async fn revoking_the_current_session_passes_the_callers_own_session_id() {
         [format!(
             "{REVOKE} ({MEMBER_ACCOUNT}, {MEMBER_SESSION}, User)"
         )]
+    );
+    let cookies: Vec<&str> = answer
+        .headers
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .collect();
+    assert_eq!(
+        cookies,
+        [
+            "__Host-test-session=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0",
+            "__Secure-refresh=; Secure; HttpOnly; SameSite=Strict; \
+             Path=/api/v1/auth/session-renewals; Max-Age=0",
+        ]
     );
     stack.stop().await;
 }

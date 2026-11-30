@@ -1,10 +1,12 @@
 <script lang="ts">
+  import Check from '@lucide/svelte/icons/check';
   import Link from '@lucide/svelte/icons/link';
   import Shield from '@lucide/svelte/icons/shield';
   import type { Account, ApiError, ProviderList } from '$lib/api';
-  import { Button, Skeleton } from '$lib/ui';
+  import { Button, Chip, Skeleton } from '$lib/ui';
   import LinkProvider from './LinkProvider.svelte';
   import SectionError from './SectionError.svelte';
+  import { lastSignInText } from './view';
 
   interface Props {
     account: Account | null;
@@ -40,8 +42,13 @@
       <div class="grid gap-1 border-b border-line px-4 py-3.5 sm:grid-cols-[160px_minmax(0,1fr)]">
         <dt class="text-small font-[650] text-ink-2">Email</dt>
         <dd class="flex flex-col gap-1 text-row">
-          {#each account.identities.filter((identity) => identity.email) as identity (identity.provider)}
-            <span class="truncate">{identity.email}</span>
+          <!-- The server stores an identity's email only when the provider verified it (01 email rule), so every
+               email of the account view is verified. Keys are indexes: one provider can hold two identities. -->
+          {#each account.identities.filter((identity) => identity.email) as identity, index (index)}
+            <span class="flex flex-wrap items-center gap-2">
+              <span class="truncate">{identity.email}</span>
+              <Chip variant="success" icon={Check}>Verified</Chip>
+            </span>
           {:else}
             <span class="text-ink-2">No email from your sign-in provider</span>
           {/each}
@@ -51,13 +58,16 @@
         <dt class="text-small font-[650] text-ink-2">Sign-in</dt>
         <dd class="flex flex-wrap items-center gap-x-4 gap-y-2">
           <ul class="flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="Linked providers">
-            {#each account.identities as identity (identity.provider)}
+            {#each account.identities as identity, index (index)}
               <li class="flex items-center gap-2 text-row">
                 <span
                   class="grid size-6 flex-none place-items-center rounded-control bg-sunken text-[0.6875rem] font-extrabold text-ink"
                   aria-hidden="true"
                   >{providerName(identity.provider).slice(0, 2).toUpperCase()}</span
                 >{providerName(identity.provider)}
+                <span class="text-small text-ink-2 tabular-nums" data-testid="last-sign-in"
+                  >{lastSignInText(identity.last_login_at)}</span
+                >
               </li>
             {/each}
           </ul>

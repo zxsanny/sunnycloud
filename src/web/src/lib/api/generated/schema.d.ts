@@ -769,7 +769,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Sign out: revoke the session that made this request */
+        /** Sign out: revoke the session that made this request; the answer expires the session and refresh cookies */
         delete: operations["delete_sessions_current"];
         options?: never;
         head?: never;
@@ -1044,6 +1044,8 @@ export interface components {
             id: string;
             identities: {
                 email?: string | null;
+                /** @description RFC 3339 UTC of the last sign-in through this identity; null when it never signed in. */
+                last_login_at: string | null;
                 provider: string;
             }[];
             quota: {

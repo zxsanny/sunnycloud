@@ -28,6 +28,7 @@ export type {
   ShareOpen,
   StartUploadOutcome,
   ThumbnailStates,
+  UpdateNodeRequest,
   UploadState,
 } from './client';
 export type { ServerLimits } from './limits';

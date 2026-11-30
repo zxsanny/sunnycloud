@@ -132,6 +132,8 @@ export async function purgeActiveExcept(ctl: Ctl, keep: Set<string>): Promise<st
 /** Teardown of a test's account: the operator's deletion (`admin user delete --yes`), never the account's own route. */
 export async function purgeAccount(ctl: Ctl, accountId: string): Promise<void> {
   const result = await ctl.operator('admin', 'user', 'delete', accountId, '--yes');
+  // An account the test had deleted itself may already be erased by the purger: the end state teardown wants.
+  if (result.exit_code === 2 && result.stderr.includes('error: no such account')) return;
   if (result.exit_code !== 0)
     throw new Error(`admin user delete ${accountId}: exit ${result.exit_code}: ${result.stderr}`);
 }

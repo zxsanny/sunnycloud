@@ -10,13 +10,18 @@
   import { session } from '$lib/session';
   import { transfer } from '$lib/transfer';
   import { realtime } from '../app/realtime';
-  import { Banner, Button, EmptyState, Skeleton } from '$lib/ui';
+  import { Banner, Button, EmptyState } from '$lib/ui';
   import AppShell from './AppShell.svelte';
   import Breadcrumb from './files/Breadcrumb.svelte';
   import FileGrid from './files/FileGrid.svelte';
   import FileList from './files/FileList.svelte';
   import Lightbox from './files/Lightbox.svelte';
   import NewFolderForm from './files/NewFolderForm.svelte';
+  import { rowRefusals } from './files/refusals.svelte';
+  import RowDialogs from './files/RowDialogs.svelte';
+  import SelectionBar from './files/SelectionBar.svelte';
+  import { Selection } from './files/selection.svelte';
+  import SkeletonRow from './files/SkeletonRow.svelte';
   import TransfersPanel from './files/TransfersPanel.svelte';
   import type { NodeView } from '$lib/api';
 
@@ -26,6 +31,9 @@
   let opened = $state<NodeView | null>(null);
   let uploadError = $state<string | null>(null);
   let dragging = $state(false);
+  const selection = new Selection();
+  /** The server has another page of this folder and the last request for it did not fail. */
+  const more = $derived(folderStore.next !== null && !folderStore.moreFailed);
   let picker: HTMLInputElement | undefined = $state();
   /** Set when the picker opens for a stopped upload (one id) or for all of them (null id), not for new files. */
   let resuming: { id: string | null } | null = null;
@@ -36,7 +44,11 @@
     creating = false;
     opened = null;
     const id = folderId;
-    untrack(() => void folderStore.open(id));
+    untrack(() => {
+      selection.clear();
+      rowRefusals.clear();
+      void folderStore.open(id);
+    });
   });
 
   onMount(() => {
@@ -233,13 +245,14 @@
         {/snippet}
       </Banner>
     {:else if folderStore.status !== 'ready'}
-      <div class="flex flex-col gap-3" aria-busy="true" aria-label="Loading the folder">
-        {#each [1, 2, 3, 4] as row (row)}
-          <div class="flex items-center gap-3">
-            <Skeleton class="size-10 flex-none" />
-            <Skeleton class="h-3 w-2/5" />
-          </div>
-        {/each}
+      <div aria-busy="true" aria-label="Loading the folder">
+        <table class="w-full table-fixed border-collapse">
+          <tbody>
+            {#each [1, 2, 3, 4, 5] as row (row)}
+              <SkeletonRow />
+            {/each}
+          </tbody>
+        </table>
       </div>
     {:else if folderStore.items.length === 0}
       <div class="rounded-card border border-line bg-raised">
@@ -255,19 +268,29 @@
       </div>
     {:else}
       {#if viewPreference.mode === 'grid'}
-        <FileGrid items={folderStore.items} onopen={(node) => (opened = node)} />
+        <FileGrid
+          items={folderStore.items}
+          {more}
+          onmore={() => void folderStore.loadMore()}
+          onopen={(node) => (opened = node)}
+        />
       {:else}
-        <FileList items={folderStore.items} onopen={(node) => (opened = node)} />
+        <SelectionBar {selection} loaded={folderStore.items} />
+        <FileList
+          items={folderStore.items}
+          {more}
+          onmore={() => void folderStore.loadMore()}
+          onopen={(node) => (opened = node)}
+          {selection}
+        />
       {/if}
-      {#if folderStore.next !== null}
-        <div class="flex flex-col items-center gap-2">
-          {#if folderStore.moreFailed}
-            <p class="text-small font-semibold text-danger" role="alert">
-              The next page could not be loaded.
-            </p>
-          {/if}
-          <Button loading={folderStore.loadingMore} onclick={() => folderStore.loadMore()}
-            >Load more</Button
+      {#if folderStore.moreFailed}
+        <div class="flex items-center justify-center gap-3">
+          <p class="text-small font-semibold text-danger" role="alert">
+            The next page could not be loaded.
+          </p>
+          <Button size="sm" loading={folderStore.loadingMore} onclick={() => folderStore.loadMore()}
+            >Try again</Button
           >
         </div>
       {/if}
@@ -277,6 +300,7 @@
   {#if opened}
     <Lightbox node={opened} onclose={() => (opened = null)} />
   {/if}
+  <RowDialogs />
   {#snippet panel()}
     <TransfersPanel onselect={(id) => openPicker({ id })} />
   {/snippet}

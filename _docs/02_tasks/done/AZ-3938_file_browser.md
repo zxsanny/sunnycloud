@@ -117,3 +117,34 @@ Playwright against the real stack (harness E-26/c19a).
 |---------|----------------|--------|----------|
 | The mockup offers sorting by Modified and Size and puts folders first, but the listing pages by name key only; order across pages for other keys is undefined | E-13 and E-21 owners | open | Medium |
 | The folder summary line (counts and total size) and the "Shared" chip on rows have no field in the listing | E-13 and E-16 owners | open | Low |
+
+## Status (batch 149, 2026-11-30)
+
+Gap analysis against the MVP web app, then only the missing parts built (worker of batch 149; tests not run by the worker, the parent runs vitest and the `web` Playwright profile after the join).
+
+| AC / scope item | Existed before | Built now |
+|---|---|---|
+| Navigation by folder id, root from the API, breadcrumb (AC-3) | `src/lib/files/folder.svelte.ts:40` (`open` reads the folder and its ancestors by id every visit), `pages/files/Breadcrumb.svelte`, `FilesPage.test.ts` "opens a folder by its id" | Browser leg `files-browse.spec.ts` "IT-16-16 move half" |
+| Cursor paging, merge by node id (AC-1) | `folder.svelte.ts:101` (`loadMore` by the server's `next`, de-duplicated by node id) behind a "Load more" button, all loaded rows in the DOM | Virtual list (`pages/files/virtualWindow.ts`, `viewport.svelte.ts`, `FileList.svelte`, `FileGrid.svelte`): fixed 52 px rows, at most 200 rows, spacer rows by height attribute (no style attribute, AZ-3956), placeholder rows for the next page, the next page asked for by scrolling; "Load more" replaced by a "Try again" after a failed page. Unit: `virtualWindow.test.ts`, `paging.test.ts` (overlapping, empty and failed pages), `FilesPage.test.ts` scroll paging. Browser: `files-browse.spec.ts` "IT-16-16 listing half" with 10,000 entries |
+| List and photo-grid views, preference with blocked storage (AC-6) | `src/lib/files/prefs.svelte.ts:9` (try/catch, list by default), `FilesPage.test.ts` view tests | Grid virtualised by lines of tiles; browser leg `files-browse.spec.ts` "AC-6" |
+| Rows: thumbnail slot, name as text with ellipsis and tooltip, size, modified date (AC-4) | `FileList.svelte`, `NameLink.svelte:18` (`title`, `truncate`), `Thumb.svelte` | Hostile-name unit test extended (255 characters, tooltip, truncation); browser leg `files-browse.spec.ts` "ST-16-1 browse half @webkit" |
+| Selection checkbox; actions only on loaded rows (AC-5) | none | `pages/files/selection.svelte.ts`, `SelectionBar.svelte` (Move to…, Delete with inline confirmation, Clear); no "select all". Unit: `FilesPage.edits.test.ts` "selection of loaded rows"; browser: IT-16-16 listing half, second part |
+| Row menu: Download, Share link, Rename, Move to, Delete | Inline icon buttons (plain download link, checked download, share, delete) in `RowActions.svelte` | `RowActions.svelte` is now the mockup's row menu (keyboard: arrows, Home/End, Escape back to the button); Download calls `transfer.download` (the wiring AZ-3942 left to this task) |
+| Create folder (AC-2) | `NewFolderForm.svelte`, `folder.svelte.ts:158`, unit tests | Browser leg `files-edits.spec.ts` |
+| Rename, move with a folder picker (AC-2) | none (no `patchNode` in the API client) | `FolderStore.renameNode` / `moveNode` (one `PATCH /nodes/{id}`, `api.patchNode` added by the parent), `RenameDialog.svelte`, `MoveDialog.svelte` (picker by folder id, folders being moved are not targets); refusals in words (`refusals.svelte.ts`) |
+| Delete with inline confirmation, refusal next to the item (AC-2) | `RowActions.svelte` + `folder.svelte.ts:166`, unit tests | Confirmation inside the row menu; refusals kept per node id outside the virtual rows and shown under the name |
+| Empty state and loading skeleton (AC-7) | `FilesPage.svelte` empty state and a 4-bar skeleton, unit tests | Skeleton rows in the list's shape (`SkeletonRow.svelte`, 52 px); browser leg `files-browse.spec.ts` "AC-7" |
+
+Findings:
+- The server refuses bidi control characters in names (`src/shared/names/src/name.rs`, `BidiControl`), so AC-4's bidi-override entry cannot exist on the real stack. The browser leg asserts that the server refuses it (422); rendering of such a name stays covered by the unit test against the fake tree.
+- The empty state's "Get the desktop app" link of the mockup has no target URL anywhere in the docs; the pointer stays as text until one exists.
+- The photo grid has no selection checkboxes (the mockup draws none); selection is a list-view feature.
+- Folder summary line and the "Shared" chip: still no field (flagged concern above, unchanged).
+
+Review fixes by the parent (batch 149 review F1-F5): paging runs under a token raised by every open and every reload
+that lands, so a page answer for a replaced listing is dropped and `loadingMore` never sticks (`folder.svelte.ts`;
+proving cases in `paging.test.ts`); the row menu's Share, Rename and Move dialogs are drawn at page level
+(`rowDialog.svelte.ts`, `RowDialogs.svelte`), so a row scrolling out of the rendered window no longer closes them
+(`RowDialogs.test.ts`); IT-16-16's cursor chain counts the realtime Hello reload of the first page. ST-16-1 lists
+`"><svg onload=alert(1)>` and checks that the server refuses `"><script>alert(1)</script>` (422: names may not hold
+`/`), as it does the bidi name.

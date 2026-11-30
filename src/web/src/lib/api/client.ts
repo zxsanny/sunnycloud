@@ -11,6 +11,7 @@ export type LoginAttemptRequest = components['schemas']['LoginAttemptRequest'];
 export type Quota = components['schemas']['Quota'];
 export type NodeView = components['schemas']['NodeView'];
 export type NodeListing = components['schemas']['NodeListing'];
+export type UpdateNodeRequest = components['schemas']['UpdateNodeRequest'];
 export type StartUploadRequest = components['schemas']['StartUploadRequest'];
 export type StartUploadOutcome = components['schemas']['StartUploadOutcome'];
 export type UploadState = components['schemas']['UploadState'];
@@ -236,6 +237,9 @@ export function createApi(options: ApiOptions = {}) {
           params: { path: { id }, query: { base_revision: baseRevision ?? undefined } },
         }),
       ),
+    /** Rename (`name`), move (`parent_id`) or both in one call; the answer is the node as the server now has it. */
+    patchNode: (id: string, body: UpdateNodeRequest) =>
+      send(() => client.PATCH('/api/v1/nodes/{id}', { params: { path: { id } }, body })),
     postThumbnailStates: (contentHashes: string[]) =>
       send(() =>
         client.POST('/api/v1/thumbnail-states', { body: { content_hashes: contentHashes } }),

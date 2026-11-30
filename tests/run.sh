@@ -210,7 +210,8 @@ generate_secrets() { # one secrets directory per run; world-readable files becau
     printf %s /run/secrets/master_key > "$dir/master_key_file"
     openssl rand -hex 24 > "$dir/worker_api_token"
     : > "$dir/worker_api_token_next" # empty: absent for the api until a rotation (e2e-ctl process-kill)
-    openssl rand -hex 24 > "$dir/provider_oidc_client_secret" )
+    openssl rand -hex 24 > "$dir/provider_oidc_client_secret"
+    openssl rand -hex 24 > "$dir/provider_github_client_secret" ) # api variant github-oidc only
   printf '%s' "$dir"
 }
 

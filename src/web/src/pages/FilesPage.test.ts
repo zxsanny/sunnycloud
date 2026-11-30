@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TreeServer, makeNode } from '../../tests/support/treeServer';
 import { App } from '../app';
@@ -33,9 +34,26 @@ afterEach(() => {
   transfer.jobs = [];
 });
 
-const rowNamed = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
-// A role query over hundreds of rows is slow in jsdom; the table rows are native <tr> elements.
-const rowCount = () => screen.getByRole('table').querySelectorAll('tr').length;
+// A role query over hundreds of rows is slow in jsdom; the entry rows are marked.
+const rowCount = () => document.querySelectorAll('[data-entry]').length;
+
+/** jsdom has no layout: the list's position is what the page reads on a scroll event, so the test sets it. */
+function scrollList(px: number) {
+  const list = document.querySelector<HTMLElement>('[data-virtual-list]');
+  if (!list) throw new Error('no virtual list on the page');
+  list.getBoundingClientRect = () =>
+    ({
+      top: -px,
+      bottom: 0,
+      left: 0,
+      right: 1000,
+      width: 1000,
+      height: 0,
+      x: 0,
+      y: -px,
+    }) as DOMRect;
+  fireEvent.scroll(window);
+}
 
 describe('the file browser: listing and navigation', () => {
   it('lists the root with folders first and shows the breadcrumb', async () => {
@@ -91,28 +109,65 @@ describe('the file browser: listing and navigation', () => {
     expect(await screen.findByText('beach.jpg')).toBeInTheDocument();
   });
 
-  it('pages by the cursor the server returned and shows every entry exactly once', async () => {
+  it('pages by the cursor the server returned as the list scrolls, each entry once, at most 200 rows in the DOM', async () => {
     // Arrange
     for (let i = 0; i < 450; i += 1)
       server.add(server.root, { name: `f-${String(i).padStart(3, '0')}`, kind: 'file' });
-    const user = userEvent.setup();
     open();
     await screen.findByText('f-000');
+    const seen = new Set<string>();
+    const sample = () => {
+      expect(rowCount()).toBeLessThanOrEqual(200);
+      for (const row of document.querySelectorAll('[data-entry]'))
+        seen.add(row.querySelector('input[type="checkbox"]')?.getAttribute('aria-label') ?? '');
+    };
 
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Load more' }));
-    await waitFor(() => expect(rowCount()).toBe(401));
-    await user.click(screen.getByRole('button', { name: 'Load more' }));
+    // Act: down the list a window at a time, waiting where the next page is due
+    for (let px = 0; px <= 450 * 52; px += 600) {
+      scrollList(px);
+      await tick();
+      await waitFor(() => expect(document.querySelector('[data-placeholder]')).toBeNull());
+      sample();
+    }
 
     // Assert
-    await waitFor(() => expect(rowCount()).toBe(451));
-    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+    expect(seen.size).toBe(450);
+    expect(screen.getByText('f-449')).toBeInTheDocument();
     const cursors = server.requests
       .filter((r) => r.path.endsWith('/children'))
       .map((r) => r.query.get('after'));
     expect(cursors).toEqual([null, 'c:200', 'c:400']);
     expect(new Set(folderStore.items.map((i) => i.node_id)).size).toBe(450);
-  }, 30_000); // renders 450 rows in jsdom: several seconds on a loaded machine
+  }, 30_000); // many scroll steps over hundreds of rows in jsdom: seconds on a loaded machine
+
+  it('shows placeholder rows while the next page loads and a retry when it fails', async () => {
+    // Arrange
+    for (let i = 0; i < 230; i += 1)
+      server.add(server.root, { name: `g-${String(i).padStart(3, '0')}`, kind: 'file' });
+    let fail = true;
+    let release: (r: Response) => void = () => {};
+    server.intercept = (_method, path) =>
+      fail && path.endsWith('/children') && server.requests.at(-1)?.query.get('after')
+        ? new Promise<Response>((resolve) => (release = resolve))
+        : undefined;
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('g-000');
+
+    // Act
+    scrollList(200 * 52 - 600);
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-placeholder]').length).toBeGreaterThan(0),
+    );
+    release(Response.json({ code: 'internal', status: 500 }, { status: 500 }));
+    expect(await screen.findByText('The next page could not be loaded.')).toBeInTheDocument();
+    fail = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Assert
+    await waitFor(() => expect(folderStore.items).toHaveLength(230));
+    expect(screen.queryByText('The next page could not be loaded.')).toBeNull();
+  });
 
   it('shows the empty state with an upload action and the desktop app pointer', async () => {
     // Act
@@ -169,6 +224,8 @@ describe('the file browser: listing and navigation', () => {
     server.add(server.root, { name: '<img src=x onerror=alert(1)>', kind: 'file' });
     server.add(server.root, { name: '"><script>alert(1)</script>', kind: 'file' });
     server.add(server.root, { name: 'a‮b', kind: 'file' });
+    const long = `${'n'.repeat(251)}.txt`;
+    server.add(server.root, { name: long, kind: 'file' });
 
     // Act
     const { container } = open();
@@ -178,104 +235,10 @@ describe('the file browser: listing and navigation', () => {
     expect(container.querySelector('img[src="x"]')).toBeNull();
     expect(container.querySelector('script')).toBeNull();
     expect(screen.getByText('"><script>alert(1)</script>')).toBeInTheDocument();
-  });
-});
-
-describe('the file browser: folders and deleting', () => {
-  it('creates a folder and shows it', async () => {
-    // Arrange
-    const user = userEvent.setup();
-    open();
-    await screen.findByText('This folder is empty');
-
-    // Act
-    await user.click(screen.getByRole('button', { name: 'New folder' }));
-    await user.type(screen.getByLabelText('Folder name'), 'Trips');
-    await user.click(screen.getByRole('button', { name: 'Create' }));
-
-    // Assert
-    expect(await screen.findByRole('link', { name: 'Trips' })).toBeInTheDocument();
-    expect(
-      server.requests.filter((r) => r.method === 'POST' && r.path === '/api/v1/nodes'),
-    ).toHaveLength(1);
-  });
-
-  it('shows the refusal under the field when the name is taken and creates nothing', async () => {
-    // Arrange
-    server.add(server.root, { name: 'Trips', kind: 'folder' });
-    const user = userEvent.setup();
-    open();
-    await screen.findByText('Trips');
-
-    // Act
-    await user.click(screen.getByRole('button', { name: 'New folder' }));
-    await user.type(screen.getByLabelText('Folder name'), 'Trips');
-    await user.click(screen.getByRole('button', { name: 'Create' }));
-
-    // Assert
-    expect(
-      await screen.findByText('A file or folder with this name already exists here.'),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText('Folder name')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getAllByRole('link', { name: 'Trips' })).toHaveLength(1);
-  });
-
-  it('deletes a file only after the inline confirmation, with its revision as the base', async () => {
-    // Arrange
-    const file = server.add(server.root, { name: 'old.txt', kind: 'file' });
-    const user = userEvent.setup();
-    open();
-    await screen.findByText('old.txt');
-
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Delete old.txt' }));
-    expect(server.requests.some((r) => r.method === 'DELETE')).toBe(false);
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
-
-    // Assert
-    await waitFor(() => expect(screen.queryByText('old.txt')).toBeNull());
-    const call = server.requests.find((r) => r.method === 'DELETE');
-    expect(call?.query.get('base_revision')).toBe(file.current_revision);
-  });
-
-  it('keeps the row when the confirmation is cancelled', async () => {
-    // Arrange
-    server.add(server.root, { name: 'keep.txt', kind: 'file' });
-    const user = userEvent.setup();
-    open();
-    await screen.findByText('keep.txt');
-
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Delete keep.txt' }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-
-    // Assert
-    expect(screen.getByText('keep.txt')).toBeInTheDocument();
-    expect(server.requests.some((r) => r.method === 'DELETE')).toBe(false);
-  });
-
-  it('shows the refusal next to the item and leaves the listing unchanged', async () => {
-    // Arrange
-    server.add(server.root, { name: 'busy.txt', kind: 'file' });
-    server.intercept = (method) =>
-      method === 'DELETE'
-        ? Response.json(
-            { code: 'edited_since', status: 409, title: 'x', type: 'x', request_id: 'r' },
-            { status: 409 },
-          )
-        : undefined;
-    const user = userEvent.setup();
-    open();
-    await screen.findByText('busy.txt');
-
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Delete busy.txt' }));
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
-
-    // Assert
-    expect(await within(rowNamed('busy.txt')).findByRole('alert')).toHaveTextContent(
-      'This file changed elsewhere',
-    );
+    expect(screen.getByText('a‮b')).toBeInTheDocument();
+    const longName = screen.getByText(long);
+    expect(longName).toHaveAttribute('title', long);
+    expect(longName).toHaveClass('truncate');
   });
 });
 

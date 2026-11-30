@@ -6,6 +6,7 @@ import {
   filesRegion,
   folderLoaded,
   openFilesPage,
+  openRowMenu,
   uploadInUi,
 } from './app';
 import { expect, origin, type Account, type Downloads } from './fixtures';
@@ -42,15 +43,12 @@ export async function fullSession(
   await expect(entry(page, file)).toBeVisible();
 
   const download = page.waitForEvent('download');
-  await filesRegion(page)
-    .getByRole('link', { name: `Download ${file}`, exact: true })
-    .click();
+  // A non-previewable file's name is a plain download link, so the browser's own download event fires.
+  await entry(page, file).click();
   const saved = await downloads.save(await download);
   expect(statSync(saved).size).toBe(bytes.length);
 
-  await filesRegion(page)
-    .getByRole('button', { name: `Share link for ${file}` })
-    .click();
+  await (await openRowMenu(page, file)).getByRole('menuitem', { name: 'Share link…' }).click();
   const dialog = page.getByRole('dialog', { name: `Share ${file}` });
   await dialog.getByRole('button', { name: 'Create link' }).click();
   await expect(dialog.getByRole('heading', { name: 'Link created' })).toBeVisible();

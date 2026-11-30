@@ -16,7 +16,7 @@ The account operations 07 combines with its own policy checks in one transaction
 | Name | Signature (behavioural) | Throws / Errors | Blocking? |
 |------|-----------|-----------------|-----------|
 | `AccountAdmin::list_accounts` | `(filter, paging) -> [AccountInfo{id, display_name, role, state, last_login?, deletion_requested_at?}]` | none | async, own short transaction |
-| `AccountAdmin::profile` | `(AccountId) -> AccountProfile{display_name, identities: Vec<IdentityView{provider, email?}>}` | `Unexpected` (also an unknown account) | async, own short read-only transaction in the account's scope |
+| `AccountAdmin::profile` | `(AccountId) -> AccountProfile{display_name, identities: Vec<IdentityView{provider, email?, last_login?}>}` | `Unexpected` (also an unknown account) | async, own short read-only transaction in the account's scope |
 | `AccountAdmin::lock_active_admins` | `(&mut DbTx) -> Vec<AccountId>` | `Unexpected` (DB errors; a second lost lock race) | async, row locks for update on active admins, ordered by id |
 | `AccountAdmin::set_role` | `(&mut DbTx, AccountId, Role) -> ()` | typed: `NotFound` (no such account; also `set_state`), `Unexpected` | async, caller's transaction |
 | `AccountAdmin::set_state` | `(&mut DbTx, AccountId, active \| disabled) -> ()` | typed | async, caller's transaction |
