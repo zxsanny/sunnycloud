@@ -5,6 +5,19 @@
 **Trigger**: owner request after a social media post claiming "a frontier AI lab cracked 2048-bit RSA"
 **Verdict**: **FAIL** (1 Critical, 2 High)
 
+**Status update 2026-11-30, 07:52 UTC**: I1 is mitigated on the live host. The owner approved hardening the decoder units in `scripts/dev/mvp-lib.sh` `decoder_isolation`. A probe unit with the same properties could no longer reach any of these:
+- the secrets, blobs, `/develop` or `~/.ssh`;
+- `/run/user`, D-Bus or the Docker API;
+- the api's log, `/proc/<pid>/environ` or PID;
+- `unshare` or inet sockets.
+
+ffmpeg, ffprobe and vips decode in the sandbox, and the worker accepted both decoders ("decoder slot ready").
+
+Still open:
+- the self-check that matches mount names;
+- moving the decoders to the shipped container;
+- I2 and I3, which keep the verdict at FAIL.
+
 Details are in `dependency_scan.md`, `static_analysis.md`, `owasp_review.md` and `infrastructure_review.md` in this folder.
 
 ## Summary

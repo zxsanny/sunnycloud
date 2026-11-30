@@ -85,14 +85,34 @@ MEDIA_TOOLS=(vipsthumbnail vipsheader ffmpeg ffprobe)
 # user's rights. These properties give the unit the properties the check reads, the way the container does: no new
 # privileges, an empty capability set, a read-only root with only its socket and scratch folders writable, no network
 # (the socket is a file path, so the worker still reaches it) and an environment of the decoder's own keys only.
+# The decoder runs as the login user, so read-only is not enough (security audit 2026-11-30, I1): /develop and
+# /run are replaced by empty read-only folders with only the binary, the socket folder and the scratch folder bound
+# in; home, /run/user, /tmp and the other processes (PID namespace) are hidden; sockets are unix only and system
+# calls are limited to @system-service. That keeps the secrets, the blobs, ~/.ssh, the age key, the Docker socket,
+# the user's systemd and D-Bus sockets and the api's /proc/<pid>/environ out of reach of a hostile file.
 # Sets `isolation`, `setenv` and `command` of start_process.
 decoder_isolation() {
-  local name="$1" entry var writable="$MVP_RUN"
+  local name="$1" entry var socket_dir="" scratch=""
   while IFS= read -r entry; do
-    case "$entry" in SUNNYCLOUD_DECODER_SCRATCH_ROOT=*) writable+=" ${entry#*=}" ;; esac
+    case "$entry" in
+      SUNNYCLOUD_DECODER_SOCKET_PATH=*) socket_dir="$(dirname "${entry#*=}")" ;;
+      SUNNYCLOUD_DECODER_SCRATCH_ROOT=*) scratch="${entry#*=}" ;;
+    esac
   done < <(process_env "$name")
+  [ -n "$socket_dir" ] && [ -n "$scratch" ] || die "$name: socket path or scratch root is not set"
   isolation=(--property=NoNewPrivileges=yes --property=CapabilityBoundingSet= --property=PrivateNetwork=yes
-    --property=ReadOnlyPaths=/ "--property=ReadWritePaths=$writable")
+    --property=ReadOnlyPaths=/
+    --property=PrivateUsers=yes --property=PrivatePIDs=yes --property=ProtectProc=invisible --property=ProcSubset=pid
+    --property=ProtectHome=yes --property=PrivateTmp=yes
+    --property=TemporaryFileSystem=/develop:ro --property=TemporaryFileSystem=/run:ro
+    "--property=BindReadOnlyPaths=$(binary_of "$name")" "--property=BindPaths=$socket_dir $scratch"
+    "--property=InaccessiblePaths=-$socket_dir/api.log -$socket_dir/worker.log -$socket_dir/build.log"
+    --property=RestrictAddressFamilies=AF_UNIX --property=RestrictNamespaces=yes --property=LockPersonality=yes
+    --property=RestrictRealtime=yes --property=RestrictSUIDSGID=yes --property=ProtectKernelTunables=yes
+    --property=ProtectKernelModules=yes --property=ProtectKernelLogs=yes --property=ProtectControlGroups=yes
+    --property=ProtectClock=yes --property=ProtectHostname=yes --property=SystemCallArchitectures=native
+    --property=SystemCallFilter=@system-service --property=SystemCallFilter=~@debug
+    --property=SystemCallErrorNumber=EPERM)
   # systemd hands a user unit the manager's whole environment; `env -i` leaves the unit's own keys and nothing else.
   local -a keys=()
   while IFS= read -r var; do

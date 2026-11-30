@@ -17,6 +17,20 @@
 ## Findings
 
 ### I1. Critical: the live MVP decoder sandbox gives a path to root on zxstation
+
+**Status: mitigated 2026-11-30.** `decoder_isolation` now applies the following to the decoder units, and the decoder units were restarted:
+- `/develop` and `/run` are replaced by empty read-only folders, with only the binary, the socket folder and the scratch folder bound in.
+- `ProtectHome`, `PrivateTmp`, `PrivateUsers` and `PrivatePIDs` are set, with `ProtectProc=invisible`.
+- Sockets are `AF_UNIX` only, with `RestrictNamespaces`, `SystemCallFilter=@system-service ~@debug` (EPERM) and the kernel-protection set.
+
+**Verified**:
+- A probe with these properties cannot reach any target listed below.
+- A real ffmpeg, ffprobe and vips decode works.
+- The worker reports "decoder slot ready" for both lanes.
+
+**Still open**:
+- the self-check change;
+- the container form.
 - **Location**: `scripts/dev/mvp-lib.sh:89-95` (the only isolation is `NoNewPrivileges`, an empty `CapabilityBoundingSet`, `PrivateNetwork`, `ReadOnlyPaths=/` and two `ReadWritePaths`), `scripts/dev/mvp-lib.sh:32` (the decoders run as the login user), and `src/decoder/src/self_check.rs:16` (the check looks only for the container mount names).
 - **Requirement broken**: `_docs/00_problem/security_approach.md:6`: decoders have "no network, no credentials and no blob mount".
 - **Live evidence (2026-11-30)**: a `systemd-run --user` process with exactly these properties printed `SECRETS_DIR_READABLE`, `DATA_DIR_LISTABLE`, `SSH_DIR_READABLE` and got `OK` from `GET /_ping` on `/var/run/docker.sock`. `id -nG` shows the login user is in the `docker` group. `systemctl --user show sunnycloud-mvp-decoder-general.service` reports `ProtectHome=no`, `PrivateUsers=no`, an empty `InaccessiblePaths`, and no `SystemCallFilter` or `RestrictAddressFamilies`.
