@@ -8,7 +8,7 @@ Finding ids: `S` = server code, `C` = client code (`static_analysis.md`), `I` = 
 | Category | Status | Evidence / findings |
 |---|---|---|
 | A01 Broken Access Control | **FAIL** | **Code: PASS.** The principal decides the account, RLS is set on every transaction, device scopes cannot reach admin, IPC sockets are 0700/0600 and the Windows pipe has a DACL. **Host: FAIL.** I1 (Critical): a decoder that has been exploited reaches the Docker API, the secrets and `~/.ssh`. Lows: S10, C8. |
-| A02 Security Misconfiguration | **FAIL** | I3 (High), I8 (Medium). Lows: I9, I10, I12, I14, S7, C5, C6. The API also listens in plain HTTP on the LAN address (`192.168.88.100:8080`, live `ss -ltn`). |
+| A02 Security Misconfiguration | **FAIL** | I3 (High), I8 (Medium). Lows: I9, I10, I12, I14, S7, C5, C6. |
 | A03 Software Supply Chain Failures | **FAIL (Medium)** | I6 (Medium), C2 (Medium), D1 (Low; CI advisories job red), D2 (Low). Strong points: SHA-pinned actions, digest-pinned images, cargo-deny/audit, bun audit, gitleaks over the full history. |
 | A04 Cryptographic Failures | **FAIL (Medium)** | S2 (Medium), I4 (Medium), I7 (Medium), C1 (Medium, design). Lows: S5, C4. The primitives are modern: XChaCha20-Poly1305, Argon2id, BLAKE3, Ed25519, ECDSA P-256, TLS 1.3. |
 | A05 Injection | **PASS** | Static SQL with bind parameters only. No shell or user-string `Command`. No `{@html}`/`innerHTML`. The decoder takes input through an fd with format whitelists. |

@@ -54,6 +54,8 @@
   - Run a restore drill.
 
 ### I3. High: the api and worker host units have no sandbox
+
+**Status: mitigated 2026-11-30.** `service_isolation` in `scripts/dev/mvp-lib.sh` applies the shared `hardening_base` plus TCP and DNS, and binds back only the files each process needs. Verified: a public sign-in begin returns 201; the probe list is in `security_report.md`. Residual: the loopback is shared with other local services.
 - **Location**: `scripts/dev/mvp-lib.sh:130-138`. `isolation` stays empty for everything that is not `decoder-*`.
 - **Impact**: an RCE in the internet-facing api runs as the login user. That user has the SSH and age keys and is in the `docker` group, so the RCE becomes root.
 - **Remediation**: give these units the same systemd hardening as I1, keeping `AF_INET`/`AF_INET6` for the api. Better: run them as their distroless images, as `compose.dev.yml` already does.

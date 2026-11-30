@@ -80,19 +80,58 @@ process_env() {
 SUPERVISED_PATH="/usr/local/bin:/usr/bin:/bin"
 # shellcheck disable=SC2034 # used by mvp-up.sh and mvp-status.sh
 MEDIA_TOOLS=(vipsthumbnail vipsheader ffmpeg ffprobe)
+DECODER_INIT="${DECODER_INIT:-/usr/bin/docker-init}"
+
+# Every process runs as the login user, who holds ~/.ssh, the age key, other projects under /develop and the
+# `docker` group (that is root on this host). So every unit gets this base (security audit 2026-11-30, I1 and I3):
+# no privileges or capabilities, a read-only root, /develop and /run replaced by empty read-only folders (each
+# process binds back only what it needs), home, /run/user and /tmp hidden, its own PID namespace (no other process
+# and no /proc/<pid>/environ), no new namespaces, kernel settings read-only and system calls limited to
+# @system-service. Prints one --property argument per line.
+hardening_base() {
+  printf -- '--property=%s\n' NoNewPrivileges=yes CapabilityBoundingSet= ReadOnlyPaths=/ \
+    PrivateUsers=yes PrivatePIDs=yes ProtectProc=invisible ProcSubset=pid ProtectHome=yes PrivateTmp=yes \
+    TemporaryFileSystem=/develop:ro TemporaryFileSystem=/run:ro \
+    RestrictNamespaces=yes LockPersonality=yes RestrictRealtime=yes RestrictSUIDSGID=yes \
+    ProtectKernelTunables=yes ProtectKernelModules=yes ProtectKernelLogs=yes ProtectControlGroups=yes \
+    ProtectClock=yes ProtectHostname=yes SystemCallArchitectures=native \
+    SystemCallFilter=@system-service SystemCallFilter=~@debug SystemCallErrorNumber=EPERM
+}
+
+# The api and the worker: the base plus TCP (the api talks to Postgres and the identity providers, the worker to
+# the api's internal listener) and the resolver folder for DNS. The api binds back the secrets folder read-only
+# without the files it never reads (the Postgres superuser password, the migrator URL, mvp.env) and the blob
+# store; the worker binds back only its token, the scratch folders and the decoder sockets' folder.
+# Sets `isolation` of start_process.
+service_isolation() {
+  local name="$1" line
+  isolation=()
+  while IFS= read -r line; do isolation+=("$line"); done < <(hardening_base)
+  isolation+=("--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK"
+    --property=MemoryDenyWriteExecute=yes --property=BindReadOnlyPaths=/run/systemd/resolve
+    "--property=BindReadOnlyPaths=$(binary_of "$name")")
+  case "$name" in
+    api)
+      isolation+=("--property=BindReadOnlyPaths=$MVP_SECRETS" "--property=BindPaths=$SUNNYCLOUD_BLOB_ROOT"
+        "--property=InaccessiblePaths=-$MVP_SECRETS/postgres_password -$MVP_SECRETS/mvp.env") ;;
+    worker)
+      isolation+=("--property=BindReadOnlyPaths=$MVP_SECRETS/worker_api_token"
+        "--property=BindPaths=$SUNNYCLOUD_WORKER_SCRATCH_GENERAL $SUNNYCLOUD_WORKER_SCRATCH_INTERACTIVE $(dirname "$SUNNYCLOUD_WORKER_SOCK_GENERAL")"
+        "--property=InaccessiblePaths=-$MVP_RUN/api.log -$MVP_RUN/build.log") ;;
+    *) die "service_isolation: unknown process $name" ;;
+  esac
+}
 
 # The decoder's self-check (10 section 4) refuses a runner that is not isolated, and a bare user unit has the whole
 # user's rights. These properties give the unit the properties the check reads, the way the container does: no new
 # privileges, an empty capability set, a read-only root with only its socket and scratch folders writable, no network
 # (the socket is a file path, so the worker still reaches it) and an environment of the decoder's own keys only.
-# The decoder runs as the login user, so read-only is not enough (security audit 2026-11-30, I1): /develop and
-# /run are replaced by empty read-only folders with only the binary, the socket folder and the scratch folder bound
-# in; home, /run/user, /tmp and the other processes (PID namespace) are hidden; sockets are unix only and system
-# calls are limited to @system-service. That keeps the secrets, the blobs, ~/.ssh, the age key, the Docker socket,
-# the user's systemd and D-Bus sockets and the api's /proc/<pid>/environ out of reach of a hostile file.
+# On top of the base, a decoder has no network at all (unix sockets only) and binds back only its binary, its
+# socket folder (with the api and worker logs hidden) and its scratch folder. No MemoryDenyWriteExecute: libvips
+# generates code at run time (orc).
 # Sets `isolation`, `setenv` and `command` of start_process.
 decoder_isolation() {
-  local name="$1" entry var socket_dir="" scratch=""
+  local name="$1" entry var line socket_dir="" scratch=""
   while IFS= read -r entry; do
     case "$entry" in
       SUNNYCLOUD_DECODER_SOCKET_PATH=*) socket_dir="$(dirname "${entry#*=}")" ;;
@@ -100,19 +139,11 @@ decoder_isolation() {
     esac
   done < <(process_env "$name")
   [ -n "$socket_dir" ] && [ -n "$scratch" ] || die "$name: socket path or scratch root is not set"
-  isolation=(--property=NoNewPrivileges=yes --property=CapabilityBoundingSet= --property=PrivateNetwork=yes
-    --property=ReadOnlyPaths=/
-    --property=PrivateUsers=yes --property=PrivatePIDs=yes --property=ProtectProc=invisible --property=ProcSubset=pid
-    --property=ProtectHome=yes --property=PrivateTmp=yes
-    --property=TemporaryFileSystem=/develop:ro --property=TemporaryFileSystem=/run:ro
+  isolation=()
+  while IFS= read -r line; do isolation+=("$line"); done < <(hardening_base)
+  isolation+=(--property=PrivateNetwork=yes --property=RestrictAddressFamilies=AF_UNIX
     "--property=BindReadOnlyPaths=$(binary_of "$name")" "--property=BindPaths=$socket_dir $scratch"
-    "--property=InaccessiblePaths=-$socket_dir/api.log -$socket_dir/worker.log -$socket_dir/build.log"
-    --property=RestrictAddressFamilies=AF_UNIX --property=RestrictNamespaces=yes --property=LockPersonality=yes
-    --property=RestrictRealtime=yes --property=RestrictSUIDSGID=yes --property=ProtectKernelTunables=yes
-    --property=ProtectKernelModules=yes --property=ProtectKernelLogs=yes --property=ProtectControlGroups=yes
-    --property=ProtectClock=yes --property=ProtectHostname=yes --property=SystemCallArchitectures=native
-    --property=SystemCallFilter=@system-service --property=SystemCallFilter=~@debug
-    --property=SystemCallErrorNumber=EPERM)
+    "--property=InaccessiblePaths=-$socket_dir/api.log -$socket_dir/worker.log -$socket_dir/build.log")
   # systemd hands a user unit the manager's whole environment; `env -i` leaves the unit's own keys and nothing else.
   local -a keys=()
   while IFS= read -r var; do
@@ -122,7 +153,11 @@ decoder_isolation() {
     [ -n "$entry" ] && keys+=("$entry")
   done < <(process_env "$name")
   setenv=()
-  command=(env -i "PATH=$SUPERVISED_PATH" "${keys[@]}" "${command[@]}")
+  # PrivatePIDs makes the first process PID 1, and the kernel drops SIGTERM for a PID 1 without a handler, so a stop
+  # would wait out TimeoutStopSec. tini (Docker's docker-init) is PID 1 instead, as `init: true` does for the
+  # decoder container. The api and the worker handle SIGTERM themselves.
+  [ -x "$DECODER_INIT" ] || die "$DECODER_INIT is missing: the decoders need it as PID 1 (Docker's tini)"
+  command=("$DECODER_INIT" -- env -i "PATH=$SUPERVISED_PATH" "${keys[@]}" "${command[@]}")
 }
 
 # Starts one process under systemd --user, once. Restart=always with a delay that grows from 1 s to 5 s;
@@ -150,6 +185,7 @@ start_process() {
   local -a isolation=()
   case "$name" in
     decoder-*) decoder_isolation "$name" ;;
+    *) service_isolation "$name" ;;
   esac
   systemd-run --user --quiet --unit="$(unit_of "$name")" --description="sunnycloud MVP $name" \
     --property=Restart=always --property=RestartSec=1 --property=RestartSteps=3 \

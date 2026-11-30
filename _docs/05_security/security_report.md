@@ -16,7 +16,20 @@ ffmpeg, ffprobe and vips decode in the sandbox, and the worker accepted both dec
 Still open:
 - the self-check that matches mount names;
 - moving the decoders to the shipped container;
-- I2 and I3, which keep the verdict at FAIL.
+- I2 (no backups), which keeps the verdict at FAIL.
+
+**Status update 2026-11-30, 08:03 UTC**: I3 is mitigated. The api and worker units now get the same base sandbox: their own PID namespace, home and `/run` hidden, `/develop` reduced to what each process needs, no new namespaces, and a system-call filter. The worker sees only its token and the scratch and socket folders. The api sees the secrets folder (without the Postgres superuser password and `mvp.env`) and the blobs.
+
+Verified live:
+- A sign-in started through `https://drive.zxsanny.com` returns 201 with a Google authorization URL, which proves DNS, outbound HTTPS and the DB write work.
+- Both decoder slots are ready.
+- A throwaway unit with the api's properties cannot reach `~/.ssh`, `/run/user`, the Docker, D-Bus, snapd or sshd sockets, other projects, the Postgres superuser password or other processes.
+
+The decoders now run under tini (`docker-init`), as `init: true` does in the container, so SIGTERM stops them in 0.04 s instead of waiting 60 s.
+
+Residual: the api and worker still share the host's loopback, so they can reach other local TCP services.
+
+N1 is withdrawn: the listener on `192.168.88.100:8080` belongs to another program, not sunnycloud. The api listens only on 127.0.0.1.
 
 Details are in `dependency_scan.md`, `static_analysis.md`, `owasp_review.md` and `infrastructure_review.md` in this folder.
 
@@ -24,10 +37,10 @@ Details are in `dependency_scan.md`, `static_analysis.md`, `owasp_review.md` and
 
 | Severity | Count |
 |----------|-------|
-| Critical | 1 |
-| High     | 2 |
+| Critical | 1 (mitigated) |
+| High     | 2 (I3 mitigated, I2 open) |
 | Medium   | 11 |
-| Low      | 22 |
+| Low      | 21 |
 
 ## RSA exposure (the question that started this audit)
 
@@ -97,7 +110,6 @@ A finding can count in more than one category.
 | C3–C9 | Low | various | see `static_analysis.md` | Unverified large downloads, `http:` authorize URL, umask, Android backup, debug-key release, invite token in history, updater expiry |
 | D1 | Low | A03 | `src/Cargo.lock:72` | `curve25519-dalek 5.0.0` RUSTSEC-2026-0620 (AVX-512 backend not used here); CI advisories job is red |
 | D2 | Low | A03 | `src/deny.toml:9` | Stale ignore for `basic-toml` |
-| N1 | Low | A02 | live `ss -ltn` | API also listens in plain HTTP on the LAN address `192.168.88.100:8080`, bypassing Caddy |
 
 ### Finding Details
 
@@ -155,7 +167,6 @@ Web (`bun audit`, 302 packages) and Flutter (`pub get`): no advisories.
 - Use project-only, hardware- or passphrase-protected age keys (I7).
 - Plan vault key rotation and the `aead-stream` review (C1, C2).
 - Use TLS or a unix socket for the internal hops, or record a waiver (S2).
-- Bind the API to 127.0.0.1 only (N1).
 
 ### Long-term (Low / Hardening)
 - `cargo update -p curve25519-dalek` and drop the stale ignore (D1, D2).
