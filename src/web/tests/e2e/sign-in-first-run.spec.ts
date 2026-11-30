@@ -6,17 +6,13 @@ import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import {
-  bootstrapAdmin,
-  listAccounts,
-  restoreGolden,
-  withHint,
-  type Ctl,
-} from './harness/accounts';
+import { bootstrapAdmin, listAccounts, restoreGolden, type Ctl } from './harness/accounts';
 import { filesRegion } from './harness/app';
 import type { Collectors } from './harness/collectors';
-import { settings, STATE_FILE, webDir, type HarnessState } from './harness/env';
+import { STATE_FILE, webDir, type HarnessState } from './harness/env';
 import { expect, origin, test } from './harness/fixtures';
+import { asSubject } from './harness/signin';
+import { storageDump } from './harness/storage';
 
 const CALLBACK = /^\/api\/v1\/auth\/providers\/[^/]+\/callback$/;
 /** The subject of the harness admin (globalSetup's `bootstrapAdmin`). */
@@ -25,19 +21,6 @@ const TOKEN_ERROR =
   'This setup token is not valid. A token works once and changes when the server restarts.';
 // IT-16-12 names `/files`; the app's files page is `/` (src/web/src/app/routes.ts), `/account` another signed-in route.
 const SIGNED_OUT_ROUTES = ['/login', '/invite#sc_inv_not-a-real-invite', '/', '/account'];
-
-/** Runs `act` with the mock provider answering as `subject` (its `login_hint`). */
-async function asSubject<T>(page: Page, subject: string, act: () => Promise<T>): Promise<T> {
-  const authorize = (url: URL) => url.href.startsWith(`${settings.idpUrl}/authorize?`);
-  await page
-    .context()
-    .route(authorize, (route) => route.continue({ url: withHint(route.request().url(), subject) }));
-  try {
-    return await act();
-  } finally {
-    await page.context().unroute(authorize);
-  }
-}
 
 function tokenField(page: Page) {
   return page.getByLabel('Setup token');
@@ -58,42 +41,6 @@ async function firstRunWith(page: Page, token: string, subject: string): Promise
       .first()
       .click();
     return new URL((await callback).headers()['location'] ?? '', origin).href;
-  });
-}
-
-/** Everything the origin keeps in `localStorage`, `sessionStorage`, IndexedDB and Cache Storage, as one text. */
-async function storageDump(page: Page): Promise<string> {
-  return page.evaluate(async () => {
-    const parts: string[] = [];
-    for (const store of [localStorage, sessionStorage]) {
-      for (let i = 0; i < store.length; i++) {
-        const key = store.key(i) ?? '';
-        parts.push(key, store.getItem(key) ?? '');
-      }
-    }
-    const done = <T>(r: IDBRequest<T>) =>
-      new Promise<T>((resolve, reject) => {
-        r.onsuccess = () => resolve(r.result);
-        r.onerror = () => reject(r.error);
-      });
-    for (const info of await indexedDB.databases()) {
-      if (!info.name) continue;
-      const db = await done(indexedDB.open(info.name));
-      for (const name of Array.from(db.objectStoreNames))
-        parts.push(
-          name,
-          JSON.stringify(await done(db.transaction(name).objectStore(name).getAll())),
-        );
-      db.close();
-    }
-    for (const key of await caches.keys()) {
-      const cache = await caches.open(key);
-      for (const req of await cache.keys()) {
-        const answer = await cache.match(req);
-        parts.push(req.url, answer ? await answer.text() : '');
-      }
-    }
-    return parts.join('\n');
   });
 }
 

@@ -4,9 +4,17 @@
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { request, type Page, type Route } from '@playwright/test';
-import { entry, filesRegion, notice, openFilesPage, seedFolder, uploadInUi } from './harness/app';
+import {
+  entry,
+  filesRegion,
+  notice,
+  openFilesPage,
+  openFreshFolder,
+  uploadInUi,
+} from './harness/app';
 import { settings } from './harness/env';
 import { expect, origin, test } from './harness/fixtures';
+import { storageDump } from './harness/storage';
 
 const JOB = { timeout: 60_000 };
 const BLOCKS = /\/api\/v1\/uploads\/[^/]+\/blocks\/\d+$/;
@@ -32,42 +40,6 @@ async function deviceGrant(): Promise<DeviceGrant> {
   }
 }
 
-/** Everything the origin keeps in `localStorage`, `sessionStorage`, IndexedDB and Cache Storage, as one text. */
-async function storageDump(page: Page): Promise<string> {
-  return page.evaluate(async () => {
-    const parts: string[] = [];
-    for (const store of [localStorage, sessionStorage]) {
-      for (let i = 0; i < store.length; i++) {
-        const key = store.key(i) ?? '';
-        parts.push(key, store.getItem(key) ?? '');
-      }
-    }
-    const done = <T>(r: IDBRequest<T>) =>
-      new Promise<T>((resolve, reject) => {
-        r.onsuccess = () => resolve(r.result);
-        r.onerror = () => reject(r.error);
-      });
-    for (const info of await indexedDB.databases()) {
-      if (!info.name) continue;
-      const db = await done(indexedDB.open(info.name));
-      for (const name of Array.from(db.objectStoreNames))
-        parts.push(
-          name,
-          JSON.stringify(await done(db.transaction(name).objectStore(name).getAll())),
-        );
-      db.close();
-    }
-    for (const key of await caches.keys()) {
-      const cache = await caches.open(key);
-      for (const req of await cache.keys()) {
-        const answer = await cache.match(req);
-        parts.push(req.url, answer ? await answer.text() : '');
-      }
-    }
-    return parts.join('\n');
-  });
-}
-
 /** The sentinels a dump holds, by label (none expected). */
 function found(dump: string, sentinels: Record<string, string>): string[] {
   return Object.entries(sentinels)
@@ -81,14 +53,6 @@ async function typeDeviceCode(page: Page, code: string): Promise<void> {
   await page.getByLabel('Code').fill(code);
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('heading', { name: 'Approve this sign-in?' })).toBeVisible();
-}
-
-async function openFreshFolder(page: Page): Promise<string> {
-  await openFilesPage(page);
-  const folder = await seedFolder(page, `storage-${Date.now()}`);
-  await openFilesPage(page, `/folders/${folder}`);
-  await expect(page.getByRole('status', { name: 'Live updates: Live' })).toBeVisible();
-  return folder;
 }
 
 test('ST-16-2 (AC-5): after sign-in, upload, resume and a device code, no storage holds the session, the code or the invite', async ({
@@ -113,7 +77,7 @@ test('ST-16-2 (AC-5): after sign-in, upload, resume and a device code, no storag
     'device code': grant.device_code,
     ...Object.fromEntries(session.map((cookie) => [`cookie ${cookie.name}`, cookie.value])),
   };
-  const folder = await openFreshFolder(page);
+  const folder = await openFreshFolder(page, 'storage');
 
   // Act: a small upload; a large one whose blocks are held, so the tab closes with the upload running.
   await uploadInUi(page, 'small.txt', Buffer.from('a small upload\n'));
@@ -169,7 +133,7 @@ test('ST-16-2 storage blocked (AC-5): sign-in, uploads and the device page work 
 
   // Act
   await account.signIn(page);
-  await openFreshFolder(page);
+  await openFreshFolder(page, 'storage');
   await uploadInUi(page, 'small.txt', Buffer.from('a small upload\n'));
   await uploadInUi(page, 'large.bin', randomBytes(LARGE_BYTES));
   await expect(entry(page, 'small.txt')).toBeVisible(JOB);

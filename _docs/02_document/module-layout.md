@@ -108,7 +108,7 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 
 ### Component: 11_http_api
 - **Epic**: AZ-3644 (E-21) · **Directory**: `src/components/11_http_api/` (library `sunnycloud-http-api`, proposed)
-- **Public API**: `src/components/11_http_api/src/lib.rs` (`HttpServer`, `ApiServices`, `HttpConfig`, `ServerInfo`, the route registry used by `openapi`; with feature `test-clock` only: `test_hold`, the one-shot worker transfer hold of the `:9091` test listener) · **Internal**: listeners, routes, middleware, error mapper
+- **Public API**: `src/components/11_http_api/src/lib.rs` (`HttpServer`, `ApiServices`, `HttpConfig`, `ServerInfo`, the route registry used by `openapi`; the doctor checks `PublicUrlCheck`, `ProxyCheck` and their TLS client `ProbeTls` / `ProbeTlsError` (AZ-4023), registered by 12; with feature `test-clock` only: `test_hold`, the one-shot worker transfer hold of the `:9091` test listener) · **Internal**: listeners, routes, middleware, error mapper
 - **Owns**: `src/components/11_http_api/**`
 - **Imports from**: `contracts`; helpers config, error, clock, audit, ids_hashing, ratelimit, observability. No `sc_db`, no `sqlx`, no component crate. Ports used: every service in `ApiServices` (01, 02, 03, 05, 06, 07, 08, 20) and the `ReadinessCheck` list
 - **Consumed by**: 12 (crate); clients 13, 16, 17, 18 and the supervisor 09 at runtime over HTTP

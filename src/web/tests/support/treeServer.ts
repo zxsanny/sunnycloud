@@ -1,3 +1,4 @@
+import { compareCodePoints, nameKey } from '../../src/lib/files/names';
 import { account, json, problem } from './http';
 
 export interface Node {
@@ -37,7 +38,10 @@ export function makeNode(partial: Partial<Node> & Pick<Node, 'name' | 'kind'>): 
   };
 }
 
-/** A fake of the tree and thumbnail routes: folders first, name order, cursor paging. */
+/**
+ * A fake of the tree and thumbnail routes: the server's listing order (name key alone, code-point order, files and
+ * folders mixed), cursor paging.
+ */
 export class TreeServer {
   readonly nodes = new Map<string, Node>();
   readonly requests: { method: string; path: string; query: URLSearchParams; body?: unknown }[] =
@@ -65,13 +69,7 @@ export class TreeServer {
   childrenOf(id: string): Node[] {
     return [...this.nodes.values()]
       .filter((n) => n.parent_id === id && n.state === 'live')
-      .sort((a, b) =>
-        a.kind !== b.kind
-          ? a.kind === 'folder'
-            ? -1
-            : 1
-          : a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
-      );
+      .sort((a, b) => compareCodePoints(nameKey(a.name), nameKey(b.name)));
   }
 
   readonly fetch = async (request: Request): Promise<Response> => {

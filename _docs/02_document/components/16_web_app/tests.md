@@ -275,6 +275,6 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 | DS-03, DS-17 | photos, hostile uploads | generators | 100 MB |
 | DS-32 | GeoIP test database | test-data.md | < 1 MB |
 
-**Setup**: `tests/run.sh --profile web` (harness AZ-3950: `src/web/playwright.config.ts`, `src/web/tests/e2e/harness/`, described in `tests/README.md` "The web suites"); accounts via invite tokens; `blobs-large` for 50 GiB; short product durations via config mock (thumbnail poll 200 ms); test-clock tests are group `X`.
+**Setup**: `tests/run.sh --profile web` (harness AZ-3950: `src/web/playwright.config.ts`, `src/web/tests/e2e/harness/`, described in `tests/README.md` "The web suites"); accounts via invite tokens; `blobs-large` for 50 GiB; short product durations via config mock (thumbnail states are pushed frames, so no poll interval is mocked); test-clock tests are group `X`.
 **Teardown**: close browser contexts (fresh profile per test), purge accounts through `e2e-ctl`, delete downloaded files.
 **Isolation**: one account and a fresh browser context per test; no fake API at the browser boundary except the proxy fault injection described per test; all integration runs use the real server container with real PostgreSQL and Caddy.

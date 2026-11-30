@@ -2,10 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { decodeClientFrame, decodeServerFrame } from '../src/lib/realtime/frames';
 import { scanAsset, scanHtml, type Finding } from './support/bundleScan';
 import { builtTokenDrift } from './support/tokens';
+import { defaultBundle } from './support/bundles';
 import { hexOf, loadVectors } from './support/realtimeVectors';
 
 // Vitest runs from the project root.
@@ -22,20 +23,10 @@ const builtCss = (out: string) => {
 describe('the production bundle under the CSP (script-src and style-src self)', () => {
   let out: string;
 
-  beforeAll(() => {
-    out = mkdtempSync(join(tmpdir(), 'sunnycloud-web-dist-'));
-    // The real build in its own process, as `bun run build` runs it.
-    const env = Object.fromEntries(
-      Object.entries(process.env).filter(([name]) => !name.startsWith('VITEST')),
-    );
-    execFileSync(
-      process.execPath,
-      [join(root, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', out, '--emptyOutDir'],
-      { cwd: root, env: { ...env, NODE_ENV: 'production' }, stdio: 'pipe' },
-    );
-  }, 120_000);
-
-  afterAll(() => rmSync(out, { recursive: true, force: true }));
+  beforeAll(async () => {
+    // The run's shared release build (WEB_VAULT_PAGE cleared), also read by vault.test.ts.
+    out = await defaultBundle();
+  }, 240_000);
 
   it('has an index.html with no inline script, no inline event handler and no inline style', () => {
     // Act

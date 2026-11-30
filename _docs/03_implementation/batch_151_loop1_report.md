@@ -20,7 +20,7 @@ shared no build folder. Each task started with a gap analysis (Status section of
 ## What was built
 
 - **AZ-3947**: tests only; the render rule, open action and share page already followed the spec.
-- **AZ-3948**: build flag `SUNNYCLOUD_WEB_VAULT` (unset or 0 the placeholder, 1 the v1.2 page, any other value stops
+- **AZ-3948**: build flag `WEB_VAULT_PAGE` (unset or 0 the placeholder, 1 the v1.2 page, any other value stops
   the build) choosing the module behind the `$vault-page` alias, so a v1.0 bundle never contains vault code.
 - **AZ-4023**: `doctor` checks `public_url` (https origin, resolution, TLS 1.3, ALPN h2; a missing CA is a Fail naming
   the trust store) and `proxy` (empty trusted-proxy list Warn; a 3 MiB unauthenticated probe per D19, a proxy 413 Fail);

@@ -1,16 +1,20 @@
 import { api, type ApiError, type NodeView, type Result, type UpdateNodeRequest } from '$lib/api';
+import { compareCodePoints, nameKey } from './names';
 import { previewKind, type ThumbState } from './preview';
 
 const PAGE_SIZE = 200;
 
 export type FolderStatus = 'idle' | 'loading' | 'ready' | 'failed';
 
-/** Folders first, then by name; the order the server pages in (by name key). */
+/**
+ * The order the server pages in: by name key alone, in code-point order (`ORDER BY n.name_key`), files and folders
+ * mixed. Keys are unique per folder, so the node id only keeps the order stable for two names whose keys this browser
+ * folds alike.
+ */
 function compare(a: NodeView, b: NodeView): number {
-  if (a.kind !== b.kind) return a.kind === 'folder' ? -1 : 1;
-  const left = a.name.toLowerCase();
-  const right = b.name.toLowerCase();
-  return left < right ? -1 : left > right ? 1 : 0;
+  const byKey = compareCodePoints(nameKey(a.name), nameKey(b.name));
+  if (byKey !== 0) return byKey;
+  return compareCodePoints(a.node_id, b.node_id);
 }
 
 /**
@@ -132,8 +136,8 @@ class FolderStore {
 
   /**
    * Adds or replaces a row of the open folder. A row with a lower `seq` than the one held is stale and ignored;
-   * a tombstone removes the row; a new row that sorts after the last loaded one while more pages follow is left
-   * for paging to deliver.
+   * a tombstone removes the row; a new or renamed row goes to its sorted place, or, when it sorts after the last
+   * loaded one while more pages follow, is left for paging to deliver.
    */
   upsert(node: NodeView) {
     const folder = this.folder;
@@ -144,15 +148,18 @@ class FolderStore {
     }
     const at = this.items.findIndex((item) => item.node_id === node.node_id);
     const held = this.items[at];
-    if (held) {
-      if (node.seq < held.seq) return;
+    if (held && node.seq < held.seq) return;
+    if (held && compare(node, held) === 0) {
       this.items[at] = node;
-    } else {
-      const last = this.items[this.items.length - 1];
-      if (this.next !== null && last && compare(node, last) > 0) return;
-      const place = this.items.findIndex((item) => compare(node, item) < 0);
-      this.items.splice(place === -1 ? this.items.length : place, 0, node);
+      this.expectPreview(node);
+      return;
     }
+    // New, or renamed: the row goes to its sorted place, or to paging.
+    if (held) this.items.splice(at, 1);
+    const last = this.items[this.items.length - 1];
+    if (this.next !== null && last && compare(node, last) > 0) return;
+    const place = this.items.findIndex((item) => compare(node, item) < 0);
+    this.items.splice(place === -1 ? this.items.length : place, 0, node);
     this.expectPreview(node);
   }
 
@@ -193,13 +200,18 @@ class FolderStore {
   /**
    * One `PATCH /nodes/{id}`. On success the row becomes the server's answer: it leaves its old place and `upsert`
    * puts it back at its sorted place if it is still in the open folder (a moved row is not), or leaves it to paging
-   * if it now sorts after the loaded rows. On a refusal the listing is not touched.
+   * if it now sorts after the loaded rows. A pushed Change of the same node with a higher `seq` that landed before
+   * the answer wins: the held row stays as it is (the higher feed position wins, as in `upsert`). On a refusal the
+   * listing is not touched.
    */
   private async patchNode(node: NodeView, body: UpdateNodeRequest): Promise<Result<NodeView>> {
     const result = await api.patchNode(node.node_id, body);
     if (result.ok) {
-      this.remove(node.node_id);
-      this.upsert(result.value);
+      const answer = result.value;
+      const held = this.items.find((item) => item.node_id === answer.node_id);
+      if (held && held.seq > answer.seq) return result;
+      this.remove(answer.node_id);
+      this.upsert(answer);
     }
     return result;
   }

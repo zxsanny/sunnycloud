@@ -1,7 +1,7 @@
 // AZ-3948 (E-26/c18): the /vault route of a v1.0 build is the "not available in this version" placeholder and the
-// bundle holds no vault code; only the build-time switch SUNNYCLOUD_WEB_VAULT=1 (vite.config.ts) routes it to the
-// v1.2 vault page. The build cases make real production builds into temporary folders, as bundle.test.ts does.
-import { execFileSync } from 'node:child_process';
+// bundle holds no vault code; only the build-time switch WEB_VAULT_PAGE=1 (vite.config.ts) routes it to the
+// v1.2 vault page. The build cases read the run's shared release build (support/bundles.ts, also bundle.test.ts's)
+// and make the switched-on build into a temporary folder of their own.
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,9 +9,8 @@ import { render, screen } from '@testing-library/svelte';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { matchRoute } from '$lib/router';
 import { routes } from '../src/app/routes';
+import { defaultBundle, viteBuild } from './support/bundles';
 
-// Vitest runs from the project root.
-const root = process.cwd();
 // The placeholder's own sentence: "not available in this version" alone is also a row-menu tooltip of the files page.
 const PLACEHOLDER = 'The vault is not available in this version.';
 
@@ -53,29 +52,7 @@ function scriptsWith(files: OutputFile[], text: string): string[] {
     });
 }
 
-/** The real build in its own process, as `bun run build` runs it; `flag` undefined leaves the switch unset. */
-function build(out: string, flag: string | undefined): void {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([name]) => !name.startsWith('VITEST') && name !== 'SUNNYCLOUD_WEB_VAULT',
-    ),
-  );
-  execFileSync(
-    process.execPath,
-    [join(root, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', out, '--emptyOutDir'],
-    {
-      cwd: root,
-      env: {
-        ...env,
-        NODE_ENV: 'production',
-        ...(flag === undefined ? {} : { SUNNYCLOUD_WEB_VAULT: flag }),
-      },
-      stdio: 'pipe',
-    },
-  );
-}
-
-describe('the /vault route of this build (made without SUNNYCLOUD_WEB_VAULT)', () => {
+describe('the /vault route of this build (made without WEB_VAULT_PAGE)', () => {
   afterEach(() => {
     localStorage.clear();
     history.replaceState(null, '', '/');
@@ -100,10 +77,10 @@ describe('the /vault route of this build (made without SUNNYCLOUD_WEB_VAULT)', (
     { name: 'a query parameter', set: () => history.replaceState(null, '', '/vault?vault=1') },
     {
       name: 'the switch as a query parameter',
-      set: () => history.replaceState(null, '', '/vault?SUNNYCLOUD_WEB_VAULT=1'),
+      set: () => history.replaceState(null, '', '/vault?WEB_VAULT_PAGE=1'),
     },
     { name: 'a stored preference', set: () => localStorage.setItem('vault', '1') },
-    { name: 'the switch at run time', set: () => vi.stubEnv('SUNNYCLOUD_WEB_VAULT', '1') },
+    { name: 'the switch at run time', set: () => vi.stubEnv('WEB_VAULT_PAGE', '1') },
   ])('keeps the placeholder with $name set before the routes load (AC-3)', async ({ set }) => {
     // Arrange
     set();
@@ -127,15 +104,13 @@ describe('the build output of the /vault route (IT-16-19)', () => {
   let on: OutputFile[];
   const dirs: string[] = [];
 
-  beforeAll(() => {
-    const offDir = mkdtempSync(join(tmpdir(), 'sunnycloud-web-v10-'));
+  beforeAll(async () => {
     const onDir = mkdtempSync(join(tmpdir(), 'sunnycloud-web-vault-'));
-    dirs.push(offDir, onDir);
-    build(offDir, undefined);
-    build(onDir, '1');
-    off = readOutput(offDir);
+    dirs.push(onDir);
+    off = readOutput(await defaultBundle());
+    viteBuild(onDir, '1');
     on = readOutput(onDir);
-  }, 240_000);
+  }, 480_000);
 
   afterAll(() => {
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
@@ -203,9 +178,9 @@ describe('the build output of the /vault route (IT-16-19)', () => {
     dirs.push(dir);
 
     // Act
-    const run = () => build(dir, 'yes');
+    const run = () => viteBuild(dir, 'yes');
 
     // Assert
-    expect(run).toThrow(/SUNNYCLOUD_WEB_VAULT must be 0 or 1, not "yes"/);
+    expect(run).toThrow(/WEB_VAULT_PAGE must be 0 or 1, not "yes"/);
   });
 });

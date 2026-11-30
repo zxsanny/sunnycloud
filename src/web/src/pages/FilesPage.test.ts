@@ -56,7 +56,7 @@ function scrollList(px: number) {
 }
 
 describe('the file browser: listing and navigation', () => {
-  it('lists the root with folders first and shows the breadcrumb', async () => {
+  it("lists the root in the server's order and shows the breadcrumb", async () => {
     // Arrange
     server.add(server.root, { name: 'notes.txt', kind: 'file' });
     server.add(server.root, { name: 'Photos', kind: 'folder' });
@@ -67,8 +67,9 @@ describe('the file browser: listing and navigation', () => {
     // Assert
     expect(await screen.findByText('Photos')).toBeInTheDocument();
     const rows = screen.getAllByRole('row').slice(1);
-    expect(rows[0]).toHaveTextContent('Photos');
-    expect(rows[1]).toHaveTextContent('notes.txt');
+    // The server pages by name key alone (case folded, code-point order), not folders first.
+    expect(rows[0]).toHaveTextContent('notes.txt');
+    expect(rows[1]).toHaveTextContent('Photos');
     expect(await screen.findByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent(
       'Files',
     );

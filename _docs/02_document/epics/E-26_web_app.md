@@ -35,7 +35,7 @@ flowchart LR
 
 **In Scope**:
 - Sign-in page (provider list from the API), setup-token first-run page, account page, device and session list with revoke.
-- File browser (keyset paging, virtual list), create folder, rename, move, delete; thumbnail display and polling; inline-versus-attachment rule (`renderMode`).
+- File browser (keyset paging, virtual list), create folder, rename, move, delete; thumbnail display (states pushed as `ThumbState` frames); inline-versus-attachment rule (`renderMode`).
 - Upload: single-request staging plus one batch commit up to `small_file_max`, sliced large upload (2 MiB blocks, up to 4 lanes), IndexedDB resume, edit detection; folder upload by `webkitdirectory` (files only).
 - Download strategies per browser and size with an always-labelled outcome (`VerifiedSaved`, `SavedUnverified(reason)`, `Failed(reason)`).
 - Share dialogs (files only), public page `/s/<token>`, device approval page, admin section (users, invites, quotas, health), CSP and bundle hygiene, `/vault` placeholder (v1.0).
@@ -176,7 +176,7 @@ flowchart TD
 | 6 | AC-12 | IT-16-10/PT-16-5: identical "link not available" DOM text for three failure cases; page ready p95 <= 2 s |
 | 7 | AC-57 | IT-16-11: both locations side by side, mismatch warning, countdown, approve/deny once |
 | 8 | AC-58, AC-64, AC-21 | IT-16-13/14: no cookie read, no custom token header; 426/429/507/401 handled as specified |
-| 9 | AC-10, AC-6, AC-70, AC-77 | IT-16-15/16: thumbnail polling; 10,000 entries once each; open folder refreshes after a move; links follow the node |
+| 9 | AC-10, AC-6, AC-70, AC-77 | IT-16-15/16: thumbnail states pushed, never polled; 10,000 entries once each; open folder refreshes after a move; links follow the node |
 | 10 | AC-23 | IT-16-17 admin guards pass; first-run page assertions written after the route spike (IT-16-12) |
 | 11 | CSP and hygiene | IT-16-9: required CSP header, 0 inline scripts, 0 non-self requests, 0 violations; IT-16-19: no vault chunk in v1.0 |
 
@@ -216,7 +216,7 @@ flowchart TD
 | Task | Download strategies and outcome labels (IT-16-8, AT-16-2) | 5 |
 | Task | Share dialog and public page `/s/<token>` (IT-16-10, ST-16-4) | 5 |
 | Task | Device approval page (IT-16-11) | 3 |
-| Task | Thumbnails: state polling and placeholders (IT-16-15) | 2 |
+| Task | Thumbnails: pushed states and placeholders (IT-16-15; amended from polling by the owner decision of 2026-11-20) | 2 |
 | Task | Admin section: users, invites, quotas, health (IT-16-17) | 5 |
 | Task | `renderMode`, hostile-name rendering, no-secrets-in-storage tests (IT-16-1, IT-16-2, ST-16-1, ST-16-2) | 2 |
 | Task | `/vault` placeholder behind the build flag (IT-16-19) | 1 |

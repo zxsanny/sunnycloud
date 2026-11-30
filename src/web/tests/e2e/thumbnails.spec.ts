@@ -4,14 +4,7 @@
 import { deflateSync } from 'node:zlib';
 import { randomBytes } from 'node:crypto';
 import type { Locator, Page, Route } from '@playwright/test';
-import {
-  createFolderInUi,
-  entry,
-  filesRegion,
-  folderLoaded,
-  openFilesPage,
-  uploadInUi,
-} from './harness/app';
+import { filesRegion, folderLoaded, openFreshFolder, uploadInUi } from './harness/app';
 import { expect, test } from './harness/fixtures';
 
 const THUMB_SRC = /^\/api\/v1\/nodes\/[0-9a-f-]+\/thumbnail\?size=small$/;
@@ -109,19 +102,6 @@ function tileOf(page: Page, name: string): Locator {
     .filter({ has: page.getByTitle(name, { exact: true }) });
 }
 
-const live = (page: Page) => page.getByRole('status', { name: 'Live updates: Live' });
-
-/** A fresh folder, opened, with the live channel subscribed (its Hello reload of the listing is done). */
-async function freshFolder(page: Page): Promise<string> {
-  await openFilesPage(page);
-  const name = `thumbs-${Date.now()}`;
-  await createFolderInUi(page, name);
-  await entry(page, name).click();
-  await folderLoaded(page);
-  await expect(live(page)).toBeVisible();
-  return page.url();
-}
-
 /** Counts the page's thumbnail-state requests and opened sockets (a reconnect may ask once, as its catch-up). */
 function watchStateTraffic(page: Page) {
   const seen = { stateRequests: 0, sockets: 0 };
@@ -162,7 +142,7 @@ test('IT-16-15 pushed form (AC-1, AC-3, AC-5): states arrive without a request, 
   test.setTimeout(240_000);
   // Arrange
   await account.signIn(page);
-  await freshFolder(page);
+  await openFreshFolder(page, 'thumbs');
   const traffic = watchStateTraffic(page);
   const before = traffic.snapshot();
 
@@ -200,7 +180,7 @@ test('AC-4: the pending skeleton says "Preview pending" and its pulse stops unde
   // Arrange: a file with a ready thumbnail; the reopened page's state request is held, so the row stays in the
   // pending look until the real answer is let through (a delay only: the server's own answer is delivered).
   await account.signIn(page);
-  await freshFolder(page);
+  await openFreshFolder(page, 'thumbs');
   await uploadInUi(page, 'photo.png', realPng());
   await expect(rowOf(page, 'photo.png').locator('img')).toHaveAttribute('src', THUMB_SRC, JOB);
   // Released before the unroute: removing the pattern lets the browser side continue a paused request by itself,
@@ -259,7 +239,8 @@ test('AC-2 pushed form: a hidden tab sends no thumbnail-state request, applies a
     });
   });
   await account.signIn(page);
-  const folderUrl = await freshFolder(page);
+  await openFreshFolder(page, 'thumbs');
+  const folderUrl = page.url();
   const uploader = await page.context().newPage();
   await uploader.goto(folderUrl);
   await folderLoaded(uploader);

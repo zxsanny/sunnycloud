@@ -1,4 +1,5 @@
 export { folderStore } from './folder.svelte';
+export { compareCodePoints, nameKey } from './names';
 export type { FolderStatus } from './folder.svelte';
 export { contentUrl, lightboxSource, previewKind, thumbnailUrl } from './preview';
 export type { LightboxSource, PreviewKind, ThumbState } from './preview';

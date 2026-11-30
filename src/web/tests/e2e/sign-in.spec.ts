@@ -7,6 +7,8 @@ import { freshSubject, listedAccounts, withHint } from './harness/accounts';
 import type { Collectors, NetEntry } from './harness/collectors';
 import { filesRegion } from './harness/app';
 import { settings } from './harness/env';
+import { asSubject } from './harness/signin';
+import { storageDump } from './harness/storage';
 import { expect, origin, test } from './harness/fixtures';
 
 const CALLBACK = /^\/api\/v1\/auth\/providers\/[^/]+\/callback$/;
@@ -16,19 +18,6 @@ const ADMIN_SUBJECT = 'alice';
 /** An api variant with GitHub enabled next to generic OIDC (tests/api-variants/<name>.yml). */
 const TWO_PROVIDER_VARIANT = 'github-oidc';
 const HOSTILE_RETURNS = ['https://evil.test', '//evil.test', '/\\evil.test', 'javascript:alert(1)'];
-
-/** Runs `act` with the mock provider answering as `subject` (its `login_hint`: the input of a provider with no form). */
-async function asSubject<T>(page: Page, subject: string, act: () => Promise<T>): Promise<T> {
-  const authorize = (url: URL) => url.href.startsWith(`${settings.idpUrl}/authorize?`);
-  await page
-    .context()
-    .route(authorize, (route) => route.continue({ url: withHint(route.request().url(), subject) }));
-  try {
-    return await act();
-  } finally {
-    await page.context().unroute(authorize);
-  }
-}
 
 function providerButtons(page: Page) {
   return page
@@ -79,42 +68,6 @@ function sentUrl(entry: NetEntry): string {
 async function signedInId(page: Page): Promise<string | null> {
   const me = await page.request.get('/api/v1/accounts/me');
   return me.status() === 200 ? ((await me.json()) as { id: string }).id : null;
-}
-
-/** Everything the origin keeps in `localStorage`, `sessionStorage`, IndexedDB and Cache Storage, as one text. */
-async function storageDump(page: Page): Promise<string> {
-  return page.evaluate(async () => {
-    const parts: string[] = [];
-    for (const store of [localStorage, sessionStorage]) {
-      for (let i = 0; i < store.length; i++) {
-        const key = store.key(i) ?? '';
-        parts.push(key, store.getItem(key) ?? '');
-      }
-    }
-    const done = <T>(r: IDBRequest<T>) =>
-      new Promise<T>((resolve, reject) => {
-        r.onsuccess = () => resolve(r.result);
-        r.onerror = () => reject(r.error);
-      });
-    for (const info of await indexedDB.databases()) {
-      if (!info.name) continue;
-      const db = await done(indexedDB.open(info.name));
-      for (const name of Array.from(db.objectStoreNames))
-        parts.push(
-          name,
-          JSON.stringify(await done(db.transaction(name).objectStore(name).getAll())),
-        );
-      db.close();
-    }
-    for (const key of await caches.keys()) {
-      const cache = await caches.open(key);
-      for (const req of await cache.keys()) {
-        const answer = await cache.match(req);
-        parts.push(req.url, answer ? await answer.text() : '');
-      }
-    }
-    return parts.join('\n');
-  });
 }
 
 /** The first admin signed in without a browser, for the admin routes (the account state change of AC-4). */

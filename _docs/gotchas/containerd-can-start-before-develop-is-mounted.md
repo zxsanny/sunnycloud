@@ -50,3 +50,11 @@ that point at base-image layers become usable again when the pinned base images 
 layer chain ID), so a pull of the images in the Dockerfiles' `FROM` lines and the compose `image:` lines replaces a
 host-wide `docker builder prune -a`.
 
+
+**Again on 2026-11-30 13:37 UTC, without a reboot** (host up 2 days, `/develop` mounted): two image builds in a row
+failed with "failed to prepare extraction snapshot ... parent snapshot ... does not exist", and `docker system df`
+failed with "snapshot ... does not exist: not found" (a different snapshot each call). Load was about 40 from another
+project's builds at the time, so another user's prune or a containerd garbage collection on the shared store is the
+likely cause (not confirmed: the store and the journal are root-only). The same repair applies (operator, sudo,
+agreed with the other projects on the host); a retry does not help. Check before a long run: `docker system df` must
+answer without an error.

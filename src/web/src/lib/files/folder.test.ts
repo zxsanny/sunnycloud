@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { json } from '../../../tests/support/http';
 import { TreeServer, makeNode } from '../../../tests/support/treeServer';
 import { folderStore } from './folder.svelte';
 
@@ -19,7 +20,7 @@ const row = (name: string, extra: object = {}) =>
   makeNode({ name, kind: 'file', parent_id: server.root.node_id, seq: 5, ...extra });
 
 describe('the folder store: first load and paging', () => {
-  it('opens the root, lists folders first and reads the ancestors by id', async () => {
+  it("opens the root, lists in the server's order and reads the ancestors by id", async () => {
     // Assert
     expect(folderStore.status).toBe('ready');
     expect(names()).toEqual(['b-folder', 'b.txt', 'd.txt']);
@@ -119,11 +120,122 @@ describe('the folder store: merging rows by node id and feed position', () => {
     expect(names()).not.toContain('zzz.txt');
   });
 
+  it('moves a row a newer Change renamed to its new sorted place', () => {
+    // Arrange
+    const held = folderStore.items.find((i) => i.name === 'b.txt');
+
+    // Act
+    folderStore.upsert({ ...(held as NonNullable<typeof held>), name: 'e.txt', seq: 7 });
+
+    // Assert
+    expect(names()).toEqual(['b-folder', 'd.txt', 'e.txt']);
+  });
+
   it('records a pushed thumbnail state for a content hash', () => {
     // Act
     folderStore.setThumbState('h1', 'ready');
 
     // Assert
     expect(folderStore.thumbs.h1).toBe('ready');
+  });
+});
+
+describe("the folder store: the server's order (name key alone, code points)", () => {
+  const folder = (name: string) => row(name, { kind: 'folder' });
+
+  it('shows a new file that sorts before the last loaded row when that row is a folder', async () => {
+    // Arrange
+    server.add(server.root, { name: 'e-folder', kind: 'folder' });
+    await folderStore.open(null);
+    folderStore.next = 'c:4';
+
+    // Act
+    folderStore.upsert(row('c.txt'));
+
+    // Assert
+    expect(names()).toEqual(['b-folder', 'b.txt', 'c.txt', 'd.txt', 'e-folder']);
+  });
+
+  it('leaves a new folder that sorts after the last loaded file to paging', () => {
+    // Arrange
+    folderStore.next = 'c:3';
+
+    // Act
+    folderStore.upsert(folder('zz-folder'));
+
+    // Assert
+    expect(names()).not.toContain('zz-folder');
+  });
+
+  it('inserts files and folders, case and NFD variants, where the server lists them', () => {
+    // Arrange
+    const arriving = [
+      folder('Zeta'),
+      row('alpha.txt'),
+      folder('C-folder'),
+      row('strata.txt'),
+      row('Straße.txt'),
+      row('e\u0301z.txt'),
+      row('\u00e9.txt'),
+      folder('echo'),
+    ];
+
+    // Act
+    for (const node of arriving) folderStore.upsert(node);
+
+    // Assert
+    expect(names()).toEqual([
+      'alpha.txt',
+      'b-folder',
+      'b.txt',
+      'C-folder',
+      'd.txt',
+      'echo',
+      'Straße.txt',
+      'strata.txt',
+      'Zeta',
+      '\u00e9.txt',
+      'e\u0301z.txt',
+    ]);
+  });
+});
+
+describe('the folder store: a PATCH answer against a newer pushed Change', () => {
+  it('keeps the held row when a Change with a higher seq landed before the answer', async () => {
+    // Arrange
+    const held = folderStore.items.find((i) => i.name === 'b.txt') as NonNullable<
+      ReturnType<typeof folderStore.items.find>
+    >;
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    server.intercept = (method) =>
+      method === 'PATCH'
+        ? answered.then(() => json({ ...held, name: 'renamed.txt', seq: held.seq + 1 }))
+        : undefined;
+    const renaming = folderStore.renameNode(held, 'renamed.txt');
+    folderStore.upsert({ ...held, name: 'newer.txt', seq: held.seq + 2 });
+
+    // Act
+    answer();
+    const result = await renaming;
+
+    // Assert
+    expect(result.ok).toBe(true);
+    expect(names()).toEqual(['b-folder', 'd.txt', 'newer.txt']);
+  });
+
+  it('applies the answer when it is the newer state', async () => {
+    // Arrange
+    const held = folderStore.items.find((i) => i.name === 'b.txt') as NonNullable<
+      ReturnType<typeof folderStore.items.find>
+    >;
+    server.intercept = (method) =>
+      method === 'PATCH' ? json({ ...held, name: 'e.txt', seq: held.seq + 1 }) : undefined;
+
+    // Act
+    await folderStore.renameNode(held, 'e.txt');
+
+    // Assert
+    expect(names()).toEqual(['b-folder', 'd.txt', 'e.txt']);
   });
 });

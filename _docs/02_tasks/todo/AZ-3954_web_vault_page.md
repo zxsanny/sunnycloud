@@ -14,7 +14,7 @@
 
 ### Document Dependencies
 - `_docs/02_document/contracts/20_vault_service/vault_http_api.md` — vault create, header read and replace with `If-Match`, unlock-failure report, produced by E-30/c06.
-- `_docs/02_document/contracts/16_web_app/transfer_service.md` — uploads and downloads (needs the v1.1.0 vault context this task adds), produced by E-26/c09.
+- `_docs/02_document/contracts/16_web_app/transfer_service.md` — uploads and downloads (needs the vault context this task adds, in a later minor version: 1.1.0 is AZ-3939's folder upload), produced by E-26/c09.
 - `_docs/02_document/contracts/16_web_app/api_client.md` — client wrapper and error mapping, produced by E-26/c06.
 - `_docs/02_document/components/19_vault_core/description.md` — vault-core operations and WASM rules (no contract file yet; E-29/c10 produces the WASM adapter).
 
@@ -157,7 +157,7 @@ Playwright against the v1.2 stack (harness E-26/c19a); phones per environment.md
 | Owner brief 2026-11-04, 16 §5 and NFT-SEC-42 step 5 say vault share links carry the key in the URL fragment; canonical-names ("Vault files cannot be link-shared in v1.2", which wins), 19 §1 and risk 7 (no link-key operation), 06 and `AZ-3675_pipeline_vault` (AC-2: share refused) say there are no vault links in v1.2. This task follows canonical-names (AC-11); if the owner confirms fragment-key links for v1.2, 19 needs a link-key design and this task an AC for NFT-SEC-42 step 5 | Owner | resolved | High |
 | Resolved by owner decision 2026-11-05: no vault share links in v1.2; AC-11 stands, and NFT-SEC-42 step 5, 16 §5 and F17 were corrected | Owner | resolved | High |
 | 16 §5 says the passphrase rule is zxcvbn score 3; FT-N-37, restrictions, 19 and ADR-007 say score 4 or generated (G-23 decision). AC-1 follows FT-N-37; 16 §5 needs the fix | E-26 owner (doc) | open | Low |
-| The vault membership mechanism and commit marker are decided by E-30/c01 and wired by E-30/c07; `transfer_service.md` needs its v1.1.0 vault context from that decision | E-30/c01, E-26 | open | Medium |
+| The vault membership mechanism and commit marker are decided by E-30/c01 and wired by E-30/c07; `transfer_service.md` needs its vault context (a later minor version; 1.1.0 is taken) from that decision | E-30/c01, E-26 | open | Medium |
 | One or many vaults per account is undecided (E-30/c01); the page layout depends on it | Owner | open | Medium |
 | No vault screens are drawn (DESIGN §8 "Not drawn: vault page"); screens must be drawn and approved before implementation | Owner (design) | open | Medium |
 | The vault page CSP adds `object-src 'none'`, and the header is deployment-owned with no planned emitter (see E-26/c06) | Deployment owner | open | Medium |

@@ -39,6 +39,8 @@ Business errors arrive as `AppError` (helper 02); the mapper is the only place t
 ## 3. Scope
 
 **In**: listeners and accept loops; HTTP/2 tuning; request ID; client IP; version gate; security headers; auth extraction; CSRF; body and time limits per route class; content-serving header mapping; error mapping; route registry and OpenAPI; SPA static serving and fallback; `/healthz`, `/readyz`, `/metrics`; the test-image clock endpoints; graceful connection shutdown.
+**Doctor checks (AZ-4023)**: 11 owns two `DoctorCheck`s that 12 registers: `public_url` (the configured public URL is an https origin, resolves from the api, and negotiates TLS 1.3 with ALPN `h2`; a missing CA is a Fail naming the trust store) and `proxy` (an empty trusted-proxy list warns; an unauthenticated probe declaring 3 MiB to a Commit-class route answers 401 from the api, so a 413 is the proxy's body limit: decision D19). Both run with the `ProbeTls` client and `doctor_probe_timeout`; contract `http_server.md` 1.6.0.
+
 **Out**: authentication logic, sessions, abuse counters (01, 06 own counting and return `RateLimited`); sniffing and inline decision (03); idempotency and ordering (02, 03, 05); the composition root, config binding, migrations, the scheduler and janitor scheduling, construction of the scheduler and of the `AbuseLimiter` rate limiter (12 builds them; 11 receives them), and the process start/stop sequence (12); anything stateful beyond connection and shutdown state.
 
 ## 4. Listeners and Accept Loop

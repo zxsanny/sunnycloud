@@ -214,11 +214,27 @@ export class SelectionQueue extends UploadQueue {
   private makeFolder(group: Group, dir: string) {
     this.waitingForFolder = true;
     group.row.state = 'running';
-    void group.folders.ensure(dir).then((made) => {
-      this.waitingForFolder = false;
-      if (!made.ok) this.failGroup(group, made);
-      this.pump();
-    });
+    void group.folders.ensure(dir).then(
+      (made) => {
+        this.waitingForFolder = false;
+        if (!made.ok) this.failGroup(group, made);
+        this.pump();
+      },
+      (cause: unknown) => {
+        // The API client threw instead of returning a result: this selection fails, the next one goes on.
+        console.error(`The folder "${dir}" of an upload could not be created.`, cause);
+        this.waitingForFolder = false;
+        const name = dir.slice(dir.lastIndexOf('/') + 1);
+        this.failGroup(
+          group,
+          refuse(
+            'Failed',
+            `The folder "${name}" could not be created: ${UPLOAD_ERROR_TEXT.Failed}`,
+          ),
+        );
+        this.pump();
+      },
+    );
   }
 
   /**

@@ -3,7 +3,7 @@
 **Component**: 16_web_app
 **Producer task**: E-26/c09 — `_docs/02_tasks/todo/B12-10_transfer_service_small_path.md` (facade, `enqueueUpload`, `cancelUpload`, `progress`); contributors E-26/c10 `B12-11_worker_large_upload.md` (Worker protocol, large path), E-26/c11 `B12-12_resume_edit_detection.md` (`resumeUpload`, resume record), E-26/c12 `B12-13_download_strategies.md` (`download`); keys assigned at Step 4
 **Consumer tasks**: E-26/c08 (file browser row actions), E-26/c13 (public share page download), E-26/c17 (open action download offer), E-26/c19b (50 GiB runs), E-26/n01 (vault page, v1.2, needs the minor version below), pipeline `AZ-3671_pipeline_web_transfer`; resolved at Step 4
-**Version**: 1.1.0
+**Version**: 1.1.1
 **Status**: draft
 **Last Updated**: 2026-11-30
 
@@ -25,7 +25,10 @@ interface UploadSource { file: File; relativePath?: string }   // relativePath f
 
 type UploadError =
   | 'InvalidName' | 'QuotaExceeded' | 'SizeTooLarge' | 'SessionCapReached'
-  | 'FreeSpaceFloor' | 'ParentNotFound' | 'AccountNotActive' | 'TooManyFiles';
+  | 'FreeSpaceFloor' | 'ParentNotFound' | 'AccountNotActive' | 'TooManyFiles'
+  | 'StagedCapReached' | 'FileUnreadable' | 'FileChanged' | 'UploadSessionGone' | 'Network'
+  | 'Failed';   // Failed: any other refusal, including a folder of a selection that cannot be created (1.1.0)
+// A refusal carries the code and the text the page shows: { ok: false, error: { code: UploadError; text: string } }.
 type ResumeError = 'FileUnreadable' | 'UploadSessionGone';
 type DownloadFailure = 'HashMismatch' | 'Forbidden' | 'NotFound' | 'Network' | 'SaveFailed' | 'Cancelled';
 // SaveFailed: the chosen place could not be written, or the browser has no capabilities set up. Cancelled: the person
@@ -51,13 +54,18 @@ type DownloadOutcome =
   | { kind: 'Failed'; reason: DownloadFailure };
 
 interface JobProgress {
+  id: UploadJobId;
   direction: 'upload' | 'download';
   name: string;
-  bytesDone: number;
-  bytesTotal: number;
+  parentId: NodeId;
+  size: number;                                  // bytes of the file (of the selection's files for a selection row)
   state: 'queued' | 'running' | 'committing' | 'done' | 'failed' | 'stopped' | 'cancelled';
+  phase: 'preparing' | 'sending' | null;         // `preparing`: the hash pass of a large file
+  bytesDone: number;
   lanes: number;                                 // block lanes in use; 0 for the small path
-  error?: UploadError | ResumeError | DownloadFailure;
+  error?: UploadError;                           // with `errorText`, the text the panel shows
+  errorText?: string;
+  note?: string;                                 // something to know about a running job (a restart after a change)
   outcome?: DownloadOutcome;
   files?: { done: number; total: number };      // a multi-file selection's row: files settled of the selection
 }
@@ -71,11 +79,11 @@ interface TransferService {
     sources: ArrayLike<File | UploadSource>,
     targetFolder: NodeId,
     emptyFolders?: string[],
-  ): Promise<Result<UploadJobId[], UploadError>>;
+  ): Promise<{ ok: true; value: UploadJobId[] } | { ok: false; error: { code: UploadError; text: string } }>;
   resumeUpload(file: File, job: UploadJobId): Promise<Result<ResumeOutcome, ResumeError>>;
   cancelUpload(job: UploadJobId): Promise<void>;
   download(target: DownloadTarget): Promise<DownloadOutcome>;
-  progress: Readable<Map<UploadJobId, JobProgress>>;  // Svelte store
+  jobs: JobProgress[];                               // Svelte 5 `$state`, read reactively by the panel (was a store up to 1.0.2)
 }
 ```
 
@@ -167,3 +175,4 @@ Stored per account: the key is `(accountId, clientKey)`, and a listing reads one
 | 1.0.1 | 2026-11-21 | Resume record gains `parentId`; per-account keying, `resentBytes` meaning, edit-before-commit and `pagehide` behaviour written down | AZ-3941 |
 | 1.0.2 | 2026-11-21 | `download` as built: strategy table, `UnverifiedReason`, `serverHash: string \| null`, `DownloadFailure` gains `SaveFailed` and `Cancelled`, Worker `download` messages | AZ-3942 |
 | 1.1.0 | 2026-11-30 | Folder upload and selections: `enqueueUpload` takes `ArrayLike<File \| UploadSource>` and optional `emptyFolders`; a multi-file selection is one job with `JobProgress.files`; folders are created with `POST /nodes` before their files, an existing folder of that name (server name key) is reused and a file of that name refuses the folder; `enqueueUpload` returns one id per selection; an account-wide refusal ends the selection | AZ-3939 |
+| 1.1.1 | 2026-11-30 | Shape as built (docs only): `UploadError` lists every code the service returns; refusals carry `{code, text}`; `JobProgress` names (`size`, `phase`, `parentId`, `errorText`, `note`); progress is the reactive `jobs` array | cumulative review 149-151 |

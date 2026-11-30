@@ -52,28 +52,64 @@ export async function uploadInUi(page: Page, name: string, bytes: Buffer): Promi
     .setInputFiles({ name, mimeType: 'application/octet-stream', buffer: bytes });
 }
 
-/** A folder made through the API with the page's own cookies (a seeded entry for a listing check). */
-export async function seedFolder(page: Page, name: string): Promise<string> {
-  const root = await page.request.get('/api/v1/nodes/root');
-  expect(root.status()).toBe(200);
-  const { node_id: parentId } = (await root.json()) as { node_id: string };
+/** The live-channel status of the page once its socket is subscribed. */
+export function liveStatus(page: Page): Locator {
+  return page.getByRole('status', { name: 'Live updates: Live' });
+}
+
+/**
+ * A folder made through the API with the page's own cookies (a seeded entry for a listing check), under `parentId`
+ * or under the account's root; its node id.
+ */
+export async function seedFolder(page: Page, name: string, parentId?: string): Promise<string> {
+  const parent = parentId ?? (await rootId(page));
   const made = await page.request.post('/api/v1/nodes', {
-    data: { parent_id: parentId, name },
+    data: { parent_id: parent, name },
     headers: { Origin: new URL(settings.baseUrl).origin },
   });
-  expect(made.status(), await made.text()).toBe(201);
+  expect(made.status(), `${name}: ${await made.text()}`).toBe(201);
   return ((await made.json()) as { node_id: string }).node_id;
 }
 
-/** The names in a folder, read from the server (not from the page). */
+/** A new folder under the root (`<prefix>-<now>`), opened, with the live channel subscribed; its node id. */
+export async function openFreshFolder(page: Page, prefix: string): Promise<string> {
+  await openFilesPage(page);
+  const folder = await seedFolder(page, `${prefix}-${Date.now()}`);
+  await openFilesPage(page, `/folders/${folder}`);
+  await expect(liveStatus(page)).toBeVisible();
+  return folder;
+}
+
+/** A row of a folder's listing as the server gives it (the fields the suites read). */
+export interface ServerChild {
+  node_id: string;
+  name: string;
+  kind: 'file' | 'folder';
+  media_type: string | null;
+}
+
+/** The rows of a folder, read from the server (not from the page), every page of it, in the server's order. */
+export async function serverListing(page: Page, folderId: string): Promise<ServerChild[]> {
+  const rows: ServerChild[] = [];
+  let after: string | null = null;
+  do {
+    const query: string = after === null ? '' : `?after=${encodeURIComponent(after)}`;
+    const listed = await page.request.get(`/api/v1/nodes/${folderId}/children${query}`);
+    expect(listed.status()).toBe(200);
+    const body = (await listed.json()) as { items: ServerChild[]; next: string | null };
+    rows.push(...body.items);
+    after = body.next;
+  } while (after !== null);
+  return rows;
+}
+
+/** The names in a folder, read from the server (not from the page), every page of it. */
 export async function serverChildren(page: Page, folderId: string): Promise<string[]> {
-  const listed = await page.request.get(`/api/v1/nodes/${folderId}/children`);
-  expect(listed.status()).toBe(200);
-  const body = (await listed.json()) as { items: { name: string }[] };
-  return body.items.map((item) => item.name);
+  return (await serverListing(page, folderId)).map((row) => row.name);
 }
 
 export async function rootId(page: Page): Promise<string> {
   const root = await page.request.get('/api/v1/nodes/root');
+  expect(root.status()).toBe(200);
   return ((await root.json()) as { node_id: string }).node_id;
 }

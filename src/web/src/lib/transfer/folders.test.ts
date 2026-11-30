@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { json, problem } from '../../../tests/support/http';
 import { pageApi } from '../../../tests/support/inProcessWorker';
 import { UploadServer } from '../../../tests/support/uploadServer';
-import { FolderMaker, nameKey } from './folders';
+import { FolderMaker } from './folders';
 
 // Batch 150 review F2: an existing folder is found by the server's name key (NFC, case fold), not by exact text.
 
@@ -21,36 +21,6 @@ function takenBy(name: string, kind: 'file' | 'folder') {
   });
   return new FolderMaker(pageApi(server), PARENT);
 }
-
-describe('the name key', () => {
-  it('folds case and normalises the way the server does', () => {
-    // Arrange
-    const pairs = [
-      ['Photos', 'photos'],
-      ['Café', 'Café'],
-      ['Straße', 'STRASSE'],
-      ['ẞ', 'ss'],
-      ['ſ', 's'],
-      ['ΣΟΦΟΣ', 'σοφος'],
-      ['İ', 'i̇'],
-    ];
-
-    // Act
-    const keys = pairs.map(([a, b]) => [nameKey(a ?? ''), nameKey(b ?? '')]);
-
-    // Assert
-    for (const [a, b] of keys) expect(a).toBe(b);
-  });
-
-  it('keeps dotless ı apart from i, as the fold does', () => {
-    // Act
-    const dotless = nameKey('ı');
-
-    // Assert
-    expect(dotless).not.toBe(nameKey('i'));
-    expect(nameKey('I')).toBe(nameKey('i'));
-  });
-});
 
 describe('a folder name already taken', () => {
   it('adds to the folder whose name differs only in case', async () => {
@@ -90,5 +60,32 @@ describe('a folder name already taken', () => {
         text: 'The folder "Photos" could not be created: a file with that name is already there.',
       },
     });
+  });
+});
+
+describe('a folder whose creation throws', () => {
+  it('rejects, keeps no entry, and asks the server again on the next call', async () => {
+    // Arrange
+    const server = new UploadServer();
+    let posts = 0;
+    server.faults.push((_request, route) => {
+      if (route !== 'POST /api/v1/nodes') return undefined;
+      posts += 1;
+      return posts === 1
+        ? Promise.reject(new Error('an answer the client throws on'))
+        : json(
+            { node_id: HELD, parent_id: PARENT, name: 'Trip', kind: 'folder', state: 'live' },
+            201,
+          );
+    });
+    const maker = new FolderMaker(pageApi(server), PARENT);
+    await expect(maker.ensure('Trip')).rejects.toThrow('an answer the client throws on');
+
+    // Act
+    const again = await maker.ensure('Trip');
+
+    // Assert
+    expect(again).toEqual({ ok: true, value: HELD });
+    expect(posts).toBe(2);
   });
 });

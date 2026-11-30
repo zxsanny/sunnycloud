@@ -5,9 +5,9 @@ import type { Page, Request } from '@playwright/test';
 import {
   createFolderInUi,
   entry,
-  filesRegion,
   folderLoaded,
   openFilesPage,
+  openRowMenu,
   serverChildren,
   uploadInUi,
 } from './harness/app';
@@ -25,19 +25,8 @@ function nodeWrites(page: Page): string[] {
   return writes;
 }
 
-function rowMenu(page: Page, name: string) {
-  return {
-    async open() {
-      await filesRegion(page)
-        .getByRole('button', { name: `Actions for ${name}`, exact: true })
-        .click();
-      return page.getByRole('menu', { name: `Actions for ${name}` });
-    },
-  };
-}
-
 async function renameInUi(page: Page, from: string, to: string) {
-  const menu = await rowMenu(page, from).open();
+  const menu = await openRowMenu(page, from);
   await menu.getByRole('menuitem', { name: 'Rename…' }).click();
   const dialog = page.getByRole('dialog', { name: `Rename ${from}` });
   await dialog.getByLabel('New name').fill(to);
@@ -80,7 +69,7 @@ test('AC-2: create, rename, move and delete each make one call and show the serv
   expect(writes.splice(0)).toEqual(['PATCH /api/v1/nodes/{id}']);
 
   // Act + Assert: move renamed.txt into "a" with the folder picker
-  const menu = await rowMenu(page, 'renamed.txt').open();
+  const menu = await openRowMenu(page, 'renamed.txt');
   await menu.getByRole('menuitem', { name: 'Move to…' }).click();
   const picker = page.getByRole('dialog', { name: 'Move renamed.txt' });
   await picker.getByRole('button', { name: 'a', exact: true }).click();
@@ -91,7 +80,7 @@ test('AC-2: create, rename, move and delete each make one call and show the serv
   expect(await serverChildren(page, aId)).toEqual(['renamed.txt']);
 
   // Act + Assert: delete two.txt after the inline confirmation
-  const second = await rowMenu(page, 'two.txt').open();
+  const second = await openRowMenu(page, 'two.txt');
   await second.getByRole('menuitem', { name: 'Delete' }).click();
   expect(writes).toEqual([]);
   await page

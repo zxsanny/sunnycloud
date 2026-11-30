@@ -5,23 +5,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { filesRegion, openFilesPage, rootId } from './harness/app';
+import { filesRegion, openFilesPage, rootId, serverListing } from './harness/app';
 import { expect, origin, test } from './harness/fixtures';
 
-interface Child {
-  name: string;
-  node_id: string;
-  kind: 'file' | 'folder';
-}
-
-async function childrenOf(page: Page, folderId: string): Promise<Child[]> {
-  const listed = await page.request.get(`/api/v1/nodes/${folderId}/children`);
-  expect(listed.status()).toBe(200);
-  return ((await listed.json()) as { items: Child[] }).items;
-}
-
 async function folderNamed(page: Page, parentId: string, name: string): Promise<string> {
-  const found = (await childrenOf(page, parentId)).find(
+  const found = (await serverListing(page, parentId)).find(
     (c) => c.name === name && c.kind === 'folder',
   );
   expect(found, `folder ${name}`).toBeDefined();
@@ -29,7 +17,7 @@ async function folderNamed(page: Page, parentId: string, name: string): Promise<
 }
 
 const names = async (page: Page, folderId: string) =>
-  (await childrenOf(page, folderId)).map((c) => c.name).sort();
+  (await serverListing(page, folderId)).map((c) => c.name).sort();
 
 test('AC-6: a picked folder creates its subfolders before their files, places every file, and skips its empty folder', async ({
   page,

@@ -85,10 +85,10 @@ the build-output check.
 | AC / scope item | Existed before | Built in batch 151 | Test |
 |---|---|---|---|
 | Placeholder page "not available in this version" | `src/web/src/pages/VaultPage.svelte`, route `src/web/src/app/routes.ts:21`, `src/app/routes.test.ts` "shows the v1.0 vault placeholder" | comment updated | `tests/vault.test.ts` (render, AC-1); `tests/e2e/vault.spec.ts` |
-| Build flag | none | `SUNNYCLOUD_WEB_VAULT` (unset or `0` = off, `1` = on, anything else stops the build) chooses the module of the alias `$vault-page` in `src/web/vite.config.ts`; `routes.ts` imports the route's page from it; type in `src/env.d.ts`; v1.2 entry `src/pages/VaultPageV12.svelte` (marked `data-vault-page`; E-26/n01 builds the page) | `tests/vault.test.ts` |
+| Build flag | none | `WEB_VAULT_PAGE` (unset or `0` = off, `1` = on, anything else stops the build) chooses the module of the alias `$vault-page` in `src/web/vite.config.ts`; `routes.ts` imports the route's page from it; type in `src/env.d.ts`; v1.2 entry `src/pages/VaultPageV12.svelte` (marked `data-vault-page`; E-26/n01 builds the page) | `tests/vault.test.ts` |
 | AC-1 no vault navigation or create control | no vault item in `src/pages/shell/nav.ts` | browser leg | `tests/e2e/vault.spec.ts`: files page, row menu, account menu, account page, 375 px drawer, then `/vault`; no vault fetch |
 | AC-2 no vault chunk or WASM; seeded import fails the check | `tests/bundle.test.ts` checked only the sync-core WASM | `vaultFindings` in `tests/vault.test.ts` over a real v1.0 build (file names with "vault", files carrying `data-vault-page` / `vault_core` / `vault-core`, WASM binaries included) | v1.0 build clean; the same source with the vault page imported (switch on) fails; a seeded vault WASM and vault-core glue fail |
 | AC-3 build-time only | none | the off build never has the vault page in its module graph, so nothing at run time can reach it | real build with the switch on contains the vault page and no placeholder; query parameters, a stored preference and the variable set at run time keep the placeholder |
 
 Release builds stay off without change: `deploy/docker/api.Dockerfile` runs `bun run build` with no
-`SUNNYCLOUD_WEB_VAULT`. The browser leg runs on the web harness (AZ-3950) against the api image's bundle.
+`WEB_VAULT_PAGE`. The browser leg runs on the web harness (AZ-3950) against the api image's bundle.

@@ -9,11 +9,11 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 151 committed. Next: cumulative review 149-151, then the next dependency-ready tasks. Never bun run build in the checkout."
+  detail: "batches 149-151 and the cumulative review committed; the web-profile rerun of the review fixes waits on N3 (Docker store broken). Then the next dependency-ready tasks."
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: owner decision D17 (contrast) and need N2 (master key offline copy; closes AZ-4403 AC-4), OPERATOR_TODO, 2026-11-29T15:30Z; N1 postponed
+waiting_on: need N3 (Docker store repair, sudo), decisions D17, need N2; owner questions in the batch 150/151 reports (folder merge, open action), OPERATOR_TODO, 2026-11-30T13:45Z
 branch:
 plan_artifact:
 plan_confirmed: false

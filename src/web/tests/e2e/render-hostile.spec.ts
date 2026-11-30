@@ -12,8 +12,8 @@ import {
   entry,
   filesRegion,
   notice,
-  openFilesPage,
-  seedFolder,
+  openFreshFolder,
+  serverListing,
 } from './harness/app';
 import { settings } from './harness/env';
 import { expect, origin, test } from './harness/fixtures';
@@ -36,12 +36,6 @@ interface Upload {
   bytes: Buffer;
   /** The media type the server must give it: it types an upload by its head bytes only (03 `sniff.rs`). */
   media: string | null;
-}
-
-interface Listed {
-  node_id: string;
-  name: string;
-  media_type: string | null;
 }
 
 // --- Test files: DS-17 (`gen_hostile.py` shapes, as 03's `security_content.rs`), each marked so a run is seen. --
@@ -127,24 +121,6 @@ function controlSet(): Upload[] {
 
 // --- Page helpers. ---------------------------------------------------------------------------------------------
 
-const live = (page: Page) => page.getByRole('status', { name: 'Live updates: Live' });
-
-/** A new folder, opened, with the live channel subscribed, so committed uploads appear in its listing. */
-async function openFreshFolder(page: Page, prefix: string): Promise<string> {
-  await openFilesPage(page);
-  const folder = await seedFolder(page, `${prefix}-${Date.now()}`);
-  await openFilesPage(page, `/folders/${folder}`);
-  await expect(live(page)).toBeVisible();
-  return folder;
-}
-
-/** The files of a folder as the server lists them, with its media types. */
-async function listed(page: Page, folder: string): Promise<Listed[]> {
-  const answer = await page.request.get(`/api/v1/nodes/${folder}/children`);
-  expect(answer.status()).toBe(200);
-  return ((await answer.json()) as { items: Listed[] }).items;
-}
-
 /** The page's upload picker given the files at once. */
 async function pick(page: Page, files: Upload[]): Promise<void> {
   await filesRegion(page)
@@ -215,8 +191,8 @@ test('IT-16-2 file-browser half, FT-N-11, FT-P-39 (AC-2, AC-3) @webkit: hostile 
   const controls = controlSet();
   const all = [...hostile, ...controls];
   await pick(page, all);
-  await expect.poll(async () => (await listed(page, folder)).length, JOB).toBe(all.length);
-  const byName = new Map((await listed(page, folder)).map((node) => [node.name, node]));
+  await expect.poll(async () => (await serverListing(page, folder)).length, JOB).toBe(all.length);
+  const byName = new Map((await serverListing(page, folder)).map((node) => [node.name, node]));
   const idOf = (file: Upload) => byName.get(file.name)?.node_id ?? '';
   // The server typed each file as DS-17 expects (the page's input), before the page is judged.
   expect(
@@ -276,8 +252,8 @@ test('FT-P-39 MP4 control (AC-2) @webkit: a decoder-readable MP4 opens inline as
 
   // Act: the upload, its poster made by the worker and pushed as a ready state, then the open action.
   await filesRegion(page).getByLabel('Choose files to upload').setInputFiles(clip);
-  await expect.poll(async () => (await listed(page, folder)).length, JOB).toBe(1);
-  const [video] = await listed(page, folder);
+  await expect.poll(async () => (await serverListing(page, folder)).length, JOB).toBe(1);
+  const [video] = await serverListing(page, folder);
   const poster = `/api/v1/nodes/${video?.node_id ?? ''}/thumbnail?size=small`;
   await expect(rowOf(page, VIDEO_NAME).locator('img')).toHaveAttribute('src', poster, POSTER_JOB);
   await filesRegion(page).getByRole('button', { name: VIDEO_NAME, exact: true }).click();
@@ -328,7 +304,7 @@ test('ST-16-1 transfers panel and app notices (AC-4) @webkit: hostile names and 
   // only a single-file pick has a row that carries the file's name; each waits for the commit before the next.
   for (const [at, file] of files.entries()) {
     await pick(page, [file]);
-    await expect.poll(async () => (await listed(page, folder)).length, JOB).toBe(at + 1);
+    await expect.poll(async () => (await serverListing(page, folder)).length, JOB).toBe(at + 1);
   }
   await pick(page, [{ name: bidi, bytes: Buffer.from('bidi\n'), media: null }]);
 

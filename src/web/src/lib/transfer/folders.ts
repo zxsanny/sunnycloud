@@ -1,4 +1,5 @@
 import type { Api, ApiError } from '$lib/api';
+import { nameKey } from '$lib/files';
 import { UPLOAD_ERROR_TEXT, uploadErrorOfCode } from './errors';
 import { refuse, type Refusal, type UploadSelection } from './jobs';
 
@@ -16,23 +17,6 @@ export function relativePathOf(item: UploadSelection[number]): string {
 
 export function fileOf(item: UploadSelection[number]): File {
   return 'file' in item ? item.file : item;
-}
-
-/**
- * The server's name key (`src/shared/names/src/key.rs`: NFC, Unicode full case folding, NFC again); two names with
- * the same key cannot share a folder. JavaScript has no case folding, so each code point is lower-, upper- and again
- * lower-cased. That equals the fold for the cases that matter in names (`ß` and `ẞ` → `ss`, `ſ` → `s`, `ς` → `σ`,
- * `İ` → `i` + U+0307), with one exception kept by hand: dotless `ı` stays `ı` (the fold keeps it; the round trip
- * would make it `i`). What still differs: letters newer than the browser's Unicode tables (the server pins Unicode
- * 18.0), and any fold that is not a case round trip. A difference only means an existing folder is not found (the
- * selection then fails with "Try again"); a wrong folder is never used, since the server decides the conflict.
- */
-export function nameKey(name: string): string {
-  let folded = '';
-  for (const char of name.normalize('NFC')) {
-    folded += char === 'ı' ? char : char.toLowerCase().toUpperCase().toLowerCase();
-  }
-  return folded.normalize('NFC');
 }
 
 /** `Top/sub/a.txt` → `Top/sub`; a path without a folder → ''. */
@@ -71,7 +55,17 @@ export class FolderMaker {
     return pending;
   }
 
+  /** A throw (an answer the API client does not turn into a result) leaves no entry: the next `ensure` asks again. */
   private async create(dir: string): Promise<FolderResult> {
+    try {
+      return await this.createOnce(dir);
+    } catch (cause) {
+      this.making.delete(dir);
+      throw cause;
+    }
+  }
+
+  private async createOnce(dir: string): Promise<FolderResult> {
     const parent = await this.ensure(folderOf(dir));
     if (!parent.ok) return parent;
     const name = dir.slice(dir.lastIndexOf('/') + 1);

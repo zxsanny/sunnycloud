@@ -168,16 +168,18 @@ const rowsOf = (page: Page, list: string): Locator =>
   page.getByRole('list', { name: list, exact: true }).getByRole('listitem');
 const LAST_SEEN = /Never seen|Last seen /;
 const CLOCK = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
-const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 
-/** The line the page shows after a linked provider (view.ts `lastSignInText`), for a time the server sent. */
-function signInLine(iso: string | null): string {
-  if (!iso) return 'never signed in';
-  const at = new Date(iso);
-  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((startOfDay(new Date()) - startOfDay(at)) / DAY_MS);
-  const day = days === 0 ? 'today' : days === 1 ? 'yesterday' : formatDate(iso);
-  return `last sign-in ${day}, ${CLOCK.format(at)}`;
+/**
+ * The line the page shows for a provider signed in during this case, from the sign-in time the server sent: that
+ * time on the clock, after "today", or "yesterday" for a case that ran across midnight. Fixed words, not a copy of
+ * view.ts `lastSignInText`; the time must be this case's (within the hour), or the day words would not hold.
+ */
+function signInLine(iso: string | null): RegExp {
+  expect(iso, 'the server sent a sign-in time').not.toBeNull();
+  const at = new Date(iso ?? '');
+  expect(Date.now() - at.getTime(), `${iso} is a sign-in of this case`).toBeLessThan(HOUR_MS);
+  return new RegExp(`last sign-in (today|yesterday), ${CLOCK.format(at)}`);
 }
 
 test('AC-1, AC-2: profile, storage, devices and sessions show what the server views hold', async ({

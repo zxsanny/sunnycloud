@@ -249,6 +249,30 @@ describe('folder uploads (AC-6)', () => {
     expect(count(server, STAGE)).toBe(0);
   });
 
+  it('fails the selection and takes the next one when creating its folder throws', async () => {
+    // Arrange
+    const { server, service } = setup();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    server.faults.push((_request, route) =>
+      route === 'POST /api/v1/nodes'
+        ? Promise.reject(new Error('an answer the client throws on'))
+        : undefined,
+    );
+    await service.enqueueUpload([source('Trip/a.txt')], PARENT);
+
+    // Act
+    await service.enqueueUpload([new File(['x'], 'next.bin')], PARENT);
+    await vi.waitFor(() => expect(ended(service.jobs)).toBe(true), { timeout: 5_000 });
+
+    // Assert
+    expect(service.jobs.map((j) => [j.state, j.error, j.errorText])).toEqual([
+      ['failed', 'Failed', 'The folder "Trip" could not be created: The upload failed.'],
+      ['done', undefined, undefined],
+    ]);
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+  });
+
   it('creates a dropped empty folder although no file goes into it', async () => {
     // Arrange
     const { server, service } = setup();

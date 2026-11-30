@@ -1,5 +1,5 @@
 // AZ-3948's browser leg (IT-16-19, FT-P-73 step 2) on the web harness (AZ-3950): the api image's bundle is a v1.0
-// release build (made without SUNNYCLOUD_WEB_VAULT), so /vault shows the placeholder, no navigation item, menu entry
+// release build (made without WEB_VAULT_PAGE), so /vault shows the placeholder, no navigation item, menu entry
 // or create control names the vault anywhere, and the browser fetches no vault file.
 import type { Page } from '@playwright/test';
 import { createFolderInUi, entry, openFilesPage, openRowMenu } from './harness/app';

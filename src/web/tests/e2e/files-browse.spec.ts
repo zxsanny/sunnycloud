@@ -7,23 +7,13 @@ import {
   filesRegion,
   folderLoaded,
   openFilesPage,
-  rootId,
   seedFolder,
+  serverListing,
   uploadInUi,
 } from './harness/app';
 import { expect, origin, test } from './harness/fixtures';
 
 const writeHeaders = { Origin: origin };
-
-/** A folder under `parentId` made through the API with the page's cookies; its node id. */
-async function apiFolder(page: Page, parentId: string, name: string): Promise<string> {
-  const made = await page.request.post('/api/v1/nodes', {
-    data: { parent_id: parentId, name },
-    headers: writeHeaders,
-  });
-  expect(made.status(), `${name}: ${await made.text()}`).toBe(201);
-  return ((await made.json()) as { node_id: string }).node_id;
-}
 
 /** DS-02's size as folders (files need the upload path): `count` entries under `parentId`, ids by name. */
 async function seedEntries(
@@ -35,7 +25,7 @@ async function seedEntries(
   const lanes = 32;
   for (let at = 0; at < names.length; at += lanes) {
     const batch = names.slice(at, at + lanes);
-    const made = await Promise.all(batch.map((name) => apiFolder(page, parentId, name)));
+    const made = await Promise.all(batch.map((name) => seedFolder(page, name, parentId)));
     batch.forEach((name, i) => ids.set(name, made[i] ?? ''));
   }
   return ids;
@@ -165,14 +155,13 @@ test('IT-16-16 move half (AC-3): after another client moves the open folder and 
   const stamp = Date.now();
   const oldParent = await seedFolder(page, `old-parent-${stamp}`);
   const newParent = await seedFolder(page, `new-parent-${stamp}`);
-  const open = await apiFolder(page, oldParent, 'moving-folder');
+  const open = await seedFolder(page, 'moving-folder', oldParent);
   await openFilesPage(page, `/folders/${open}`);
   await uploadInUi(page, 'before-name.txt', Buffer.from('renamed elsewhere\n'));
   await expect(entry(page, 'before-name.txt')).toBeVisible();
   const breadcrumb = filesRegion(page).getByRole('navigation', { name: 'Breadcrumb' });
   await expect(breadcrumb).toContainText(`old-parent-${stamp}`);
-  const listed = await page.request.get(`/api/v1/nodes/${open}/children`);
-  const child = ((await listed.json()) as { items: { node_id: string }[] }).items[0]?.node_id;
+  const child = (await serverListing(page, open))[0]?.node_id;
 
   // Act: the second client (the API, not the page) moves the folder and renames the entry
   const moved = await page.request.patch(`/api/v1/nodes/${open}`, {
@@ -221,7 +210,7 @@ test('ST-16-1 browse half (AC-4) @webkit: hostile names render as text, long nam
   // `"><script>alert(1)</script>` holds a `/`, which no name may hold (shared names rule): the case lists a script
   // payload without one and checks that the server refuses the one with it.
   const hostile = ['<img src=x onerror=alert(1)>', '"><svg onload=alert(1)>', long];
-  for (const name of hostile) await apiFolder(page, folder, name);
+  for (const name of hostile) await seedFolder(page, name, folder);
   // The server refuses bidi control characters and `/` in names (shared names rule), so no such entry can be listed.
   const bidi = await page.request.post('/api/v1/nodes', {
     data: { parent_id: folder, name: 'invoice‮txt.exe' },
@@ -260,7 +249,7 @@ test('AC-6: the photo grid is kept after a reload; with storage blocked the page
   // Arrange
   await account.signIn(page);
   await openFilesPage(page);
-  await apiFolder(page, await rootId(page), `grid-${Date.now()}`);
+  await seedFolder(page, `grid-${Date.now()}`);
   const grid = filesRegion(page).getByRole('button', { name: 'Photo grid' });
 
   // Act (kept)

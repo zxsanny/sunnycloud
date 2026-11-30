@@ -15,9 +15,9 @@ const proxyTarget =
 // The build-time switch of the /vault route (E-26/c18): unset or 0 (every v1.0 and v1.1 release build) resolves
 // `$vault-page` to the "not available in this version" placeholder, 1 to the v1.2 vault page (E-26/n01). The vault page
 // is never in the module graph of a build made without it, so no setting, query or stored value can reach it at run time.
-const vaultFlag = process.env.SUNNYCLOUD_WEB_VAULT ?? '0';
+const vaultFlag = process.env.WEB_VAULT_PAGE ?? '0';
 if (vaultFlag !== '0' && vaultFlag !== '1') {
-  throw new Error(`SUNNYCLOUD_WEB_VAULT must be 0 or 1, not "${vaultFlag}"`);
+  throw new Error(`WEB_VAULT_PAGE must be 0 or 1, not "${vaultFlag}"`);
 }
 const vaultPage =
   vaultFlag === '1' ? './src/pages/VaultPageV12.svelte' : './src/pages/VaultPage.svelte';

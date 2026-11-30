@@ -2,7 +2,7 @@
 // retried batch, AC-3 staging cap) and AC-7 (cancel), against the real stack. The page's Worker sends the staging and
 // batch requests; the context's network log sees them.
 import type { Page, Route } from '@playwright/test';
-import { filesRegion, openFilesPage, rootId } from './harness/app';
+import { filesRegion, openFilesPage, rootId, serverChildren } from './harness/app';
 import { expect, origin, test } from './harness/fixtures';
 import type { NetEntry } from './harness/collectors';
 
@@ -33,21 +33,6 @@ function pick(page: Page, files: ReturnType<typeof file>[]) {
 
 function transfers(page: Page) {
   return page.getByRole('complementary', { name: /^Transfers/ });
-}
-
-/** Every name in a folder, read from the server page by page. */
-async function allChildren(page: Page, folderId: string): Promise<string[]> {
-  const names: string[] = [];
-  let after: string | null = null;
-  do {
-    const query: string = after === null ? '' : `?after=${encodeURIComponent(after)}`;
-    const listed = await page.request.get(`/api/v1/nodes/${folderId}/children${query}`);
-    expect(listed.status()).toBe(200);
-    const body = (await listed.json()) as { items: { name: string }[]; next: string | null };
-    names.push(...body.items.map((item) => item.name));
-    after = body.next;
-  } while (after !== null);
-  return names;
 }
 
 const api = (net: NetEntry[], method: string, test: (path: string) => boolean) =>
@@ -83,7 +68,7 @@ test('IT-16-3 AC-1: 2 MiB − 1 and 2 MiB are staged under their keys in one bat
     file('above.bin', 2 * MIB + 1, 3),
   ]);
   await expect
-    .poll(async () => (await allChildren(page, root)).sort(), { timeout: 60_000 })
+    .poll(async () => (await serverChildren(page, root)).sort(), { timeout: 60_000 })
     .toEqual(['above.bin', 'at.bin', 'below.bin']);
 
   // Assert
@@ -122,7 +107,7 @@ test('IT-16-3 AC-2: at most 100 entries per batch, a batch whose answer was lost
   // Act
   await pick(page, numbered(300, 'cut'));
   await expect
-    .poll(async () => (await allChildren(page, root)).length, { timeout: 120_000 })
+    .poll(async () => (await serverChildren(page, root)).length, { timeout: 120_000 })
     .toBe(300);
   await expect(transfers(page).getByText('300 of 300 files uploaded')).toBeVisible();
 
@@ -137,7 +122,7 @@ test('IT-16-3 AC-2: at most 100 entries per batch, a batch whose answer was lost
     (e) => (e.request.postDataJSON() as BatchBody).commit_id === first.commit_id,
   )[1]!;
   expect(await (await retried.request.response())!.json()).toEqual(lost);
-  expect(new Set(await allChildren(page, root)).size).toBe(300);
+  expect(new Set(await serverChildren(page, root)).size).toBe(300);
 });
 
 test('IT-16-3 AC-3: after StagedCapReached the page commits what is staged, then stages the rest, and all 300 end committed', async ({
@@ -166,7 +151,7 @@ test('IT-16-3 AC-3: after StagedCapReached the page commits what is staged, then
   // Act
   await pick(page, numbered(300, 'cap'));
   await expect
-    .poll(async () => (await allChildren(page, root)).length, { timeout: 120_000 })
+    .poll(async () => (await serverChildren(page, root)).length, { timeout: 120_000 })
     .toBe(300);
 
   // Assert: the refused key went out again only after a batch was sent.
@@ -225,7 +210,7 @@ test('AC-7: a cancelled running selection sends nothing further and keeps what w
   await expect(line).toBeVisible({ timeout: 30_000 });
   const committed = batchesAtCancel.reduce((sum, b) => sum + b.entries.length, 0);
   await expect(line).toHaveText(`Cancelled · ${committed} of 300 files uploaded`);
-  const names = await allChildren(page, root);
+  const names = await serverChildren(page, root);
   expect(names).toHaveLength(committed);
   expect(names).not.toContain('queued.bin');
   expect(api(logs.net, 'PUT', (p) => STAGE.test(p))).toHaveLength(stagedAtCancel);

@@ -3,7 +3,7 @@
 
 declare const __APP_VERSION__: string;
 
-/** The page of the /vault route, chosen at build time by SUNNYCLOUD_WEB_VAULT (vite.config.ts, E-26/c18). */
+/** The page of the /vault route, chosen at build time by WEB_VAULT_PAGE (vite.config.ts, E-26/c18). */
 declare module '$vault-page' {
   const page: import('svelte').Component;
   export default page;
