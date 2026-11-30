@@ -3,9 +3,9 @@
 **Component**: 11_http_api (library `sunnycloud-http-api`, proposed)
 **Producer task**: E-21/c03 — `_docs/02_tasks/todo/B07-03_crate_skeleton_accept_loop.md` (contributors: E-21/c15 internal router and test-clock listener, E-21/c16 readiness list and ops listener, E-21/c17 shutdown semantics of `run`); keys assigned at Step 4
 **Consumer tasks**: E-22/c03 (composition root builds `ApiServices`), E-22/c04 (binds `HttpConfig`), E-22/c05 (`serve` calls `run` and owns the rest of the shutdown order), E-22/c15 (`openapi` and `healthcheck` commands); E-31 harness (Mode R); resolved at Step 4
-**Version**: 1.5.1
+**Version**: 1.6.0
 **Status**: draft
-**Last Updated**: 2026-11-18
+**Last Updated**: 2026-11-30
 
 ## Purpose
 
@@ -84,6 +84,18 @@ On the shutdown signal, in this order:
 
 The clock of the grace starts at step 4. What 12 does after `run` returns (scheduler stop, upload checkpoints, final group sync, pool close) is 12's.
 
+### Doctor checks (AZ-4023, 12 section 6)
+
+11 owns two `DoctorCheck`s, registered by 12 in `DoctorChecks` after 01's checks. Both go to `public_url` through the operator's reverse proxy (never to `:8080`), are read-only, print no secret (only the parsed `host[:port]`, never the configured text), and have no tags (the proxy must be running, so not `pre-flight`).
+
+| Type | Name | Constructor | Findings |
+|------|------|-------------|----------|
+| `ProbeTls` | - | `new(extra_roots: Vec<CertificateDer>) -> ProbeTls`, never fails: a client that cannot be built (no CA, `ProbeTlsError::NoTrust`) is kept and read with `error()`, and each probe reports it as a finding; the platform verifier (what the api container trusts), TLS 1.3 and 1.2 offered, ALPN `h2` and `http/1.1`; 12 passes no extra root | - |
+| `PublicUrlCheck` | `public_url` | `new(public_url, ProbeTls, timeout)`; `timeout` (12 passes the key `doctor_probe_timeout`) bounds resolution, connection and handshake | one Fail per fault: no trusted CA, not `https` (or not an origin), name resolution, connection refused, handshake failed, timeout, TLS version below 1.3, ALPN not `h2`; else one Ok |
+| `ProxyCheck` | `proxy` | `new(public_url, trusted_proxies: &[String], ProbeTls, timeout)`; `timeout` bounds the connection and, separately, the probe | trusted-proxy list empty: Warn ("all clients share one address"), else Ok; then the probe: 413 from the proxy: Fail naming the proxy body limit; the API's own `size_too_large` 413, a 5xx, or a probe that could not be sent: Warn; any other answer: Ok |
+
+The probe (decision D19, `_docs/02_task_plans/az-4023-doctor/decisions.md`) is an unauthenticated HTTP/2 `POST /api/v1/commits` that declares and sends 3 MiB. The route's class allows 4 MiB and auth runs before the body limit, so the API answers 401 without reading the body and creates nothing; a 413 is the proxy's.
+
 ## Invariants
 
 - 11 constructs no business service, no scheduler, no rate limiter and no database pool; it only holds what `ApiServices` gives it.
@@ -137,3 +149,4 @@ The clock of the grace starts at step 4. What 12 does after `run` returns (sched
 | 1.4.1 | 2026-11-11 | Invariant on one port per handler names the share content and node media compositions (E-21/c14); no change to `ApiServices` or `HttpConfig` | AZ-3830 |
 | 1.5.0 | 2026-11-11 | Identity, account and admin routes registered (E-21/c12); `CredentialFormat.binding_cookie` added to `HttpConfig.credentials` (breaking for a caller that builds the struct, not for the key table: Open point 6) | AZ-3828 |
 | 1.5.1 | 2026-11-18 | Open point 4 closed: `test_clock_addr` key (feature `test-clock` only); 12 wires one `OffsetClock` as the process clock and 11's handle | AZ-4334 |
+| 1.6.0 | 2026-11-30 | Doctor checks of 11: `ProbeTls`, `PublicUrlCheck` (`public_url`), `ProxyCheck` (`proxy`), the D19 probe | AZ-4023 |

@@ -16,6 +16,7 @@ use sunnycloud_blobstore::{
     BlobHealthContributor, BlobstoreConfig, GcSweeper, KeyDoctorCheck, OrphanSweeper,
     RetentionCheck, ScrubJanitor, VolumeCheck,
 };
+use sunnycloud_http_api::{ProbeTls, ProxyCheck, PublicUrlCheck};
 use sunnycloud_identity::{
     IdentityConfig, IdentityError, IdentityProvidersCheck, IdentitySetupCheck,
 };
@@ -72,7 +73,7 @@ pub struct Janitors(pub Vec<Scheduled>);
 pub struct HealthContributors(pub Vec<Arc<dyn HealthContributor>>);
 
 /// The owners' doctor checks: the database, 04 (key, volume, retention), the missing-blobs report, the epoch
-/// check, quota drift, 08, then 01 (providers, setup).
+/// check, quota drift, 08, 01 (providers, setup), then 11 (public URL, proxy).
 pub struct DoctorChecks(pub Vec<Arc<dyn DoctorCheck>>);
 
 /// The `pre-flight` checks only, built from settings with no database: `doctor --pre-flight` runs before the
@@ -92,6 +93,27 @@ fn providers_check(
             other => failed("the providers check", other),
         })?;
     Ok(Arc::new(check))
+}
+
+/// 11's two doctor checks, sharing one TLS client that trusts what the api container trusts. Building them never
+/// fails: a TLS client that cannot be built (no CA in the container) is a `public_url` finding, so the other
+/// checks still run. `doctor_probe_timeout` bounds each probe (AZ-4023).
+fn http_checks(settings: &ServeSettings) -> [Arc<dyn DoctorCheck>; 2] {
+    let tls = ProbeTls::new(Vec::new());
+    let timeout = settings.doctor_probe_timeout.get();
+    [
+        Arc::new(PublicUrlCheck::new(
+            settings.public_url.clone(),
+            tls.clone(),
+            timeout,
+        )),
+        Arc::new(ProxyCheck::new(
+            settings.public_url.clone(),
+            &settings.trusted_proxies,
+            tls,
+            timeout,
+        )),
+    ]
 }
 
 /// What `/readyz` runs: the database, then `scheduler_alive` (failing until [`start_scheduler`]).
@@ -162,6 +184,7 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
             let blobs = services.get::<Blobstore>().await?;
             let media = services.get::<Media>().await?;
             let feed = services.get::<Feed>().await?;
+            let [public_url, proxy] = http_checks(&settings);
             Ok(Arc::new(DoctorChecks(vec![
                 database,
                 Arc::new(KeyDoctorCheck::new(blobs.config.clone(), db.clone())),
@@ -185,6 +208,8 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
                 media.health.clone(),
                 providers_check(&settings, Arc::clone(&clock))?,
                 Arc::new(IdentitySetupCheck::new(db, clock)),
+                public_url,
+                proxy,
             ])))
         })
         .register::<GcSweeper, _, _>(|services| async move {

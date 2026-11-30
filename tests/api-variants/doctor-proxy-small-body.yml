@@ -1,0 +1,7 @@
+# Api variant `doctor-proxy-small-body` (AZ-4023, tests/consumer/suites/doctor): the public URL is port 8413 of the fault
+# proxy of tests/compose.doctor.yml, which e2e-ctl starts with this variant: a proxy that refuses a body over 1 MB with 413.
+# `doctor` must fail `proxy` naming 413 and the proxy body limit.
+services:
+  api:
+    environment:
+      SUNNYCLOUD_PUBLIC_URL: https://doctor-proxy.test:8413

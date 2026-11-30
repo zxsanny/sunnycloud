@@ -56,6 +56,12 @@ scripts/dev/mvp-cli.sh admin invite --admin <admin account id> create   # see `m
 
 Expected `doctor` warning on this host: `the decoder image is ~20,000 days old` (`media_worker` check). The host decoder reports no image build date, so the age check reads 1970. It is not a failure and stays until the decoder moves into its container stage (AZ-3863, AZ-3864).
 
+Since batch 151 (AZ-4023) `doctor` also checks the public URL and the proxy. On this host expect two more findings until
+the backlog item `mvp-doctor-public-url-and-proxy` is done: `proxy` warns that the trusted-proxy list is empty (the MVP
+sets no `SUNNYCLOUD_TRUSTED_PROXIES`; Caddy runs on the host, so every client counts as 127.0.0.1), and `public_url`
+fails the handshake while Caddy serves the Let's Encrypt staging certificate (`mvp-up.sh` default), which no system
+store trusts. Neither changes how the service runs; no script uses `doctor` as a gate.
+
 ## Certificate: staging now, production later
 
 The default CA is Let's Encrypt **staging**: the certificate is real but untrusted by browsers (use `curl -k` or `--cacert`). To switch:

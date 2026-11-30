@@ -3,9 +3,10 @@
 The worker routes through Caddy are the public listener's 404 (IT-11-9 checks the same from the API's side); the ops
 paths get the same 404 problem there, never the web app's index (registry/mount.rs keeps them out of the SPA fallback,
 decision D16) and never the ops listener's answer; Caddy listens on no internal
-port and routes no other host name; a forged `X-Forwarded-For` never becomes the address the API records. The test stack sets no `trusted_proxies`, so the API counts Caddy's peer address
-for every client; the replacement of the header itself is checked in the adapted configuration
-(deploy/tests/check-caddyfile.sh)."""
+port and routes no other host name; a forged `X-Forwarded-For` never becomes the address the API records. The test
+stack trusts Caddy alone (`trusted_proxies` 172.29.11.2/32, its fixed address on `proxy`), and Caddy replaces the header
+with its peer's address instead of appending to it, so the API records the client's real address, never the forged
+one; the replacement itself is also checked in the adapted configuration (deploy/tests/check-caddyfile.sh)."""
 import json
 import socket
 import urllib.parse

@@ -33,6 +33,9 @@
 //! The worker routes (`registry::worker`) are registered for the internal listener only; with feature `test-clock`
 //! the `-test` image adds the clock-offset read there and a `:9091` listener for `POST /test/clock`.
 //!
+//! [`PublicUrlCheck`] and [`ProxyCheck`] are 11's doctor checks: `https`, name resolution, TLS 1.3 and HTTP/2 of
+//! the public URL, the trusted-proxy list and a 3 MiB body probe through the operator's proxy ([`ProbeTls`]).
+//!
 //! [`AcceptLoop`] is the one loop every listener runs: one task per connection, a global connection cap,
 //! HTTP/1.1 and h2c prior knowledge on one port, and the configured HTTP/2 and header-timeout settings.
 //! [`AcceptLoop::close_connections`] ends its connections at shutdown: a graceful close, then a drop at the end of
@@ -43,6 +46,7 @@ mod auth;
 mod config;
 mod content;
 mod csrf;
+mod doctor;
 mod error;
 mod gate;
 mod json_body;
@@ -72,6 +76,7 @@ pub use auth::{Authenticated, CredentialFormat, CredentialSource};
 pub use config::{HttpConfig, WorkerOutputLimits};
 pub use content::content_response;
 pub use csrf::CsrfGuard;
+pub use doctor::{ProbeTls, ProbeTlsError, ProxyCheck, PublicUrlCheck};
 pub use error::{HttpServerError, Listener};
 pub use limits::BodyLimits;
 pub use metrics::{

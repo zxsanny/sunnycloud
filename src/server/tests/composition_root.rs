@@ -153,7 +153,9 @@ async fn health_and_doctor_lists_hold_the_owners_items() {
             "quota_drift",
             "media_worker",
             "identity_providers",
-            "identity_setup"
+            "identity_setup",
+            "public_url",
+            "proxy"
         ]
     );
     root.finish().await;

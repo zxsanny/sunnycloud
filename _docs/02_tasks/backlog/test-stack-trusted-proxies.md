@@ -13,24 +13,10 @@ scanned:
 # The test stack trusts Caddy as a proxy, as a release install does
 
 ## Problem
-`tests/compose.test.yml:51` (`x-sunnycloud-env`) sets no `SUNNYCLOUD_TRUSTED_PROXIES`, and the `proxy` network has no
-fixed subnet, while the release layout gives Caddy a fixed address (`containerization.md`, `caddy` 172.29.1.2). So in the
-test stack the API counts Caddy's address for every client: per-address rate limits and recorded IPs (`requester_ip`,
-`approver_ip`) see one client, unlike production. AZ-4021's forged-header case still proves a client cannot plant an
-address.
+Batch 151 (AZ-4023) gave the test stack's `proxy` network a fixed subnet (172.29.11.0/24), Caddy a fixed address
+(172.29.11.2) and the api `SUNNYCLOUD_TRUSTED_PROXIES=172.29.11.2/32`, as a release install does. What remains: no
+suite proves that two clients behind Caddy are now recorded with two addresses (AZ-4021's forged-header case still
+proves a client cannot plant one).
 
 ## Outcome
-The test stack's proxy network and Caddy address match the release layout and the API trusts that address, so suites see
-client addresses as production does; a case shows two consumers get two addresses.
-
-## Code sections
-`tests/compose.test.yml`, `tests/consumer/suites/edge/`, `_docs/02_document/tests/environment.md`.
-
-## Acceptance checks
-A rate limit keyed by address counts two consumer addresses separately; a forged `X-Forwarded-For` is still ignored.
-
-## Needs
-none
-
-## Constraints
-none
+A case shows two consumers get two addresses (per-address rate limits and recorded IPs such as `requester_ip`).

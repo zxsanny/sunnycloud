@@ -8,7 +8,7 @@ import NotFoundPage from '../pages/NotFoundPage.svelte';
 import SetupPage from '../pages/SetupPage.svelte';
 import SharePublicPage from '../pages/SharePublicPage.svelte';
 import SignInPage from '../pages/SignInPage.svelte';
-import VaultPage from '../pages/VaultPage.svelte';
+import VaultPage from '$vault-page';
 
 /** `/invite#<token>` is the sign-in page in its invite state. */
 export const routes: RouteDef<PageComponent>[] = [
@@ -17,7 +17,7 @@ export const routes: RouteDef<PageComponent>[] = [
   { path: '/account', component: AccountPage },
   { path: '/admin', component: AdminPage },
   { path: '/device', component: DeviceApprovalPage },
-  // v1.0 placeholder; the v1.2 vault page replaces it behind a build flag (E-26/c18).
+  // The v1.0 placeholder, or the v1.2 vault page in a build with SUNNYCLOUD_WEB_VAULT=1 (vite.config.ts, E-26/c18).
   { path: '/vault', component: VaultPage },
   { path: '/login', component: SignInPage, public: true },
   { path: '/invite', component: SignInPage, public: true },

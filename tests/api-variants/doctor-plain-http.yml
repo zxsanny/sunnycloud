@@ -1,0 +1,6 @@
+# Api variant `doctor-plain-http` (AZ-4023 AC-2, tests/consumer/suites/doctor): an `http://` public URL. The stack runs
+# with `environment: development` and `allow_plain_http_dev` on, so the api starts; `doctor` must fail `public_url`.
+services:
+  api:
+    environment:
+      SUNNYCLOUD_PUBLIC_URL: http://sunnycloud.test

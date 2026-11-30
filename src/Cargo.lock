@@ -4224,6 +4224,7 @@ dependencies = [
  "prometheus-parse",
  "rcgen",
  "rustls",
+ "rustls-platform-verifier",
  "sc_clock",
  "sc_config",
  "sc_error",

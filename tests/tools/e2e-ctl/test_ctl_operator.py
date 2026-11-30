@@ -197,6 +197,42 @@ class OperatorActionsTest(unittest.TestCase):
         up = self.docker.calls[0]
         self.assertEqual([arg for arg in up if arg.endswith(".yml")], ["/x/compose.test.yml", "/x/compose.h2.yml"])
 
+    def test_api_variant_default_then_removes_the_doctor_fault_proxy(self):
+        # Act
+        self.actions.api_variant({"variant": "default"})
+
+        # Assert
+        removal = self.docker.calls[-1]
+        self.assertEqual(removal[-4:], ["rm", "--stop", "--force", "doctor-proxy"])
+        self.assertIn(str(ctl_operator.DOCTOR_PROXY_FILE), removal)
+
+    def test_a_doctor_proxy_variant_starts_the_fault_proxy_healthy_before_the_api_with_both_files(self):
+        # Act
+        result = self.actions.api_variant({"variant": "doctor-proxy-small-body"})
+
+        # Assert
+        proxy, api = self.docker.calls[0], self.docker.calls[1]
+        variant_file = str(ctl_operator.API_VARIANTS_DIR / "doctor-proxy-small-body.yml")
+        files = ["-f", "/x/compose.test.yml", "-f", "/x/compose.h2.yml", "-f", str(ctl_operator.DOCTOR_PROXY_FILE),
+                 "-f", variant_file]
+        self.assertEqual((proxy[4:12], api[4:12]), (files, files))
+        self.assertEqual(proxy[-3:], ["--wait-timeout", "60", "doctor-proxy"])
+        self.assertIn("--wait", proxy)
+        self.assertEqual(api[-6:], ["up", "-d", "--no-deps", "--no-build", "--force-recreate", "api"])
+        self.assertNotIn("rm", [arg for call in self.docker.calls for arg in call])
+        self.assertEqual(result, {"variant": "doctor-proxy-small-body"})
+
+    def test_an_api_settings_variant_of_the_doctor_suite_does_not_start_the_fault_proxy(self):
+        # Act
+        self.actions.api_variant({"variant": "doctor-no-trusted-proxies"})
+
+        # Assert
+        self.assertNotIn("doctor-proxy", [arg for call in self.docker.calls for arg in call])
+
+    def test_the_fault_proxy_compose_file_exists(self):
+        # Assert
+        self.assertTrue(ctl_operator.DOCTOR_PROXY_FILE.is_file())
+
     def test_api_variant_refuses_a_variant_it_does_not_list_before_any_command(self):
         # Act
         outcomes = [self.refused(self.actions.api_variant, params)

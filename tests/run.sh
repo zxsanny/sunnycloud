@@ -190,6 +190,7 @@ export_root_certificate() { # Caddy's internal CA root: the consumer trusts it (
   mkdir -p "$out"
   dc cp caddy:/data/caddy/pki/authorities/local/root.crt "$out/root.pem"
   [[ -s "$out/root.pem" ]] || die "Caddy has not written its root certificate"
+  chmod 0644 "$out/root.pem" # the api's uid reads it (SSL_CERT_DIR)
   if [[ "$HARNESS_PROFILE" == web ]]; then # Chromium of the browsers container trusts the key of Caddy's intermediate CA
     dc cp caddy:/data/caddy/pki/authorities/local/intermediate.crt "$out/intermediate.pem"
     [[ -s "$out/intermediate.pem" ]] || die "Caddy has not written its intermediate certificate"
@@ -265,6 +266,13 @@ run_core() {
   [[ ! -f "$STATE_FILE" ]] || die "a stack is already up ($STATE_FILE); run: tests/run.sh down"
   mkdir -p "$RESULTS"
   rm -f "$RESULTS/report.csv" "$RESULTS/metrics.json" "$RESULTS/not-run.csv" "$RESULTS/ctl-audit.log" "$RESULTS/e2e-ctl.log"
+  # Caddy's exported root (export_root_certificate) is read by the api too (SSL_CERT_DIR: the doctor's public URL and
+  # proxy checks, AZ-4023). The folder exists before `up`, or Docker would create the bind mount's source owned by
+  # root; the api runs as another uid, so it follows plain modes instead of the checkout's default ACL (gotcha
+  # checkout-default-acl-hides-files-from-other-uids).
+  mkdir -p "$RESULTS/certs"
+  chmod 0755 "$RESULTS/certs"
+  if command -v getfacl >/dev/null && grep -q '^default:' < <(getfacl -p "$RESULTS/certs"); then setfacl -k -b "$RESULTS/certs"; fi
 
   log "host unit tests of the e2e-ctl stub"
   ( cd "$ROOT/tests/tools/e2e-ctl" && python3 -B -m unittest -v )
@@ -295,11 +303,11 @@ run_core() {
       if command -v getfacl >/dev/null && grep -q '^default:' < <(getfacl -p "$lane_dir"); then setfacl -k -b "$lane_dir"; fi
     done
   fi
-  if [[ "$HARNESS_PROFILE" != web ]]; then # the web suites make their own files
-    log "media fixtures for the media suites ($RESULTS/media)"
-    command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || die "ffmpeg and ffprobe are required on the host (media fixtures)"
-    python3 -B "$ROOT/tests/tools/gen_media.py" "$RESULTS/media"
-  fi
+  # Every profile: the media suites, and the web suites' MP4 control (AZ-3947 AC-2, read at /results/media in the browsers
+  # container).
+  log "media fixtures for the media suites ($RESULTS/media)"
+  command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || die "ffmpeg and ffprobe are required on the host (media fixtures)"
+  python3 -B "$ROOT/tests/tools/gen_media.py" "$RESULTS/media"
   log "starting the database (role init script runs on the empty data directory)"
   dc up -d db
   wait_db_healthy

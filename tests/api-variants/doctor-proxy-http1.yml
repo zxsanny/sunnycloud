@@ -1,0 +1,7 @@
+# Api variant `doctor-proxy-http1` (AZ-4023, tests/consumer/suites/doctor): the public URL is port 8411 of the fault
+# proxy of tests/compose.doctor.yml, which e2e-ctl starts with this variant: a proxy that offers HTTP/1.1 only.
+# `doctor` must fail `public_url` naming HTTP/2.
+services:
+  api:
+    environment:
+      SUNNYCLOUD_PUBLIC_URL: https://doctor-proxy.test:8411

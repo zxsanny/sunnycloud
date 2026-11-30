@@ -28,7 +28,10 @@ networks:
   client-net: {}
   edge-net: {}
   ctl-net: { internal: true }
-  proxy: {}
+  # Fixed, as in the release layout (containerization.md: `proxy` 172.29.1.0/24, caddy .2), so the api can trust Caddy's
+  # address; a range of its own so a release install on the same host does not collide.
+  # Dynamic addresses come from the upper half, so Caddy's fixed .2 is never handed to a container that starts first.
+  proxy: { ipam: { config: [{ subnet: 172.29.11.0/24, ip_range: 172.29.11.128/25 }] } }
   backend: {}
 
 volumes:
@@ -53,6 +56,8 @@ x-sunnycloud-env: &sunnycloud-env
   SUNNYCLOUD_ENVIRONMENT: development
   SUNNYCLOUD_ALLOW_PLAIN_HTTP_DEV: "true"
   SUNNYCLOUD_PUBLIC_URL: https://sunnycloud.test
+  # Caddy's fixed address on `proxy` (as a release install trusts its Caddy): client addresses come from its header.
+  SUNNYCLOUD_TRUSTED_PROXIES: 172.29.11.2/32
   SUNNYCLOUD_OIDC_ISSUER: http://idp.test:9000
   SUNNYCLOUD_OIDC_CLIENT_ID: sunnycloud-e2e
   SUNNYCLOUD_PROVIDER_OIDC_CLIENT_SECRET_FILE: /run/secrets/provider_oidc_client_secret
@@ -245,10 +250,18 @@ services:
     profiles: [core]
     read_only: true
     tmpfs: [/tmp]
-    environment: *sunnycloud-env
+    environment:
+      <<: *sunnycloud-env
+      # The doctor's public URL and proxy checks (AZ-4023) reach https://sunnycloud.test through Caddy, whose
+      # certificate comes from its internal test CA. The platform verifier reads SSL_CERT_DIR on Linux, and it then
+      # replaces the system store, so the list keeps the image's own store first: the api starts before Caddy has
+      # written its root, and tests/run.sh exports that root into /caddy-root after `up` (read when `doctor` runs).
+      # A release install trusts its ACME certificate through the system store and sets none of this.
+      SSL_CERT_DIR: /etc/ssl/certs:/caddy-root
     secrets: [master_key, master_key_file, db_api_url, worker_api_token, worker_api_token_next, share_grant_key, provider_oidc_client_secret]
     volumes:
       - blobs:/var/lib/sunnycloud/blobs
+      - ../e2e-results/certs:/caddy-root:ro
     networks: [proxy, backend]
     stop_grace_period: 120s
     depends_on:
@@ -388,7 +401,8 @@ services:
       - caddy_config:/config
     networks:
       client-net: { aliases: [sunnycloud.test] }
-      proxy: {}
+      # The api resolves the public name to Caddy here (the doctor's public URL check, AZ-4023).
+      proxy: { aliases: [sunnycloud.test], ipv4_address: 172.29.11.2 }
     depends_on:
       api: { condition: service_healthy }
     healthcheck:

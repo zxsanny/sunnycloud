@@ -114,3 +114,39 @@ Then none appears in the public URL or proxy findings
 | Inside the api container the public URL may resolve to the host's public address (hairpin NAT) or not resolve at all on some networks; the install guide does not say how the check reaches the public URL from inside | E-21 owner / deployment | open | Medium |
 | The tags of both checks are not stated; they need the running proxy, so they are not `pre-flight` | E-22 owner | open | Low |
 | The registration list of the composition root (AZ-3789) names owner checks generically; the parent should make sure these checks are in it once they have a key | Parent (Step 4) | open | Low |
+
+## Status (batch 151, 2026-11-30)
+
+Gap analysis: nothing existed before this batch: no public URL, TLS, ALPN or probe code in 11 or in `server/src`, and `DoctorChecks` held no 11 check. Built in 11 `src/doctor/`:
+- `connect.rs`: name resolution and the TLS session, shared by both checks.
+- `public_url.rs` and `proxy.rs`: the two checks.
+
+Both are exported from `lib.rs` and registered in `server/src/root/lists.rs` after `IdentitySetupCheck`. The parent added the dependencies: `rustls`, `tokio-rustls`, `rustls-platform-verifier` 0.7.1, and `hyper` with `client` and `http2`.
+
+| AC | Built now | Rust tests (component, local fixtures) | Stack cases (`tests/consumer/suites/doctor/test_doctor_http_checks.py`) |
+|---|---|---|---|
+| AC-1 healthy install Ok | `PublicUrlCheck` (`public_url`) and `ProxyCheck` (`proxy`) | it `doctor::through_a_tls_1_3_h2_proxy_to_the_api_both_checks_are_ok_and_the_probe_changes_nothing`; server `composition_root` names list | `test_ac_1_through_the_release_caddyfile_the_public_url_and_proxy_findings_are_ok` (exit 0 is AT-12-1) |
+| AC-2 public URL faults | One Fail per fault: not `https` or not an origin, name resolution (names the hairpin / `extra_hosts` remedy), refused, handshake, CA trust, timeout, TLS version below 1.3, ALPN not `h2` | unit `public_url::tests::*`, `connect::tests::*`; it `doctor::a_plain_http_public_url_fails_naming_https`, `a_name_that_does_not_resolve_fails_naming_name_resolution`, `a_proxy_that_stops_at_tls_1_2_fails_naming_the_tls_version`, `a_proxy_without_http2_fails_the_public_url_and_the_probe_is_not_sent` | `test_ac_2_each_public_url_fault_is_one_fail_naming_it_with_a_remedy`, one run per variant: `doctor-plain-http`, `doctor-unresolvable`, `doctor-proxy-tls12`, `doctor-proxy-http1` |
+| AC-3 proxy faults | Warn on an empty trusted-proxy list. The D19 probe: an unauthenticated HTTP/2 `POST /api/v1/commits` that declares and sends 3 MiB. A 413 from the proxy is a Fail naming 413 and the proxy body limit | unit `proxy::tests::*`; it `doctor::an_empty_trusted_proxy_list_warns_that_all_clients_share_one_address`, `a_proxy_with_a_1_mb_body_limit_fails_the_probe_naming_413_and_the_body_limit` | `test_ac_3_an_empty_trusted_proxy_list_warns_that_all_clients_share_one_address`; `test_ac_3_a_proxy_with_a_1_mb_body_limit_is_a_fail_naming_413_and_the_body_limit` |
+| AC-4 the probe changes nothing | No credential is sent; the API answers 401 before its body limit (D19) | it AC-1 test: 3 proxy runs against the real server, 0 port calls, `state_changes() == 0` | `test_ac_4_three_doctor_runs_change_no_row_and_leave_no_upload_behind` (`table_rows` and `audit_events` unchanged; 0 upload sessions and 0 blobs) |
+| AC-5 no secrets | Findings print only the parsed `host[:port]`; the probe carries no `authorization` or `cookie` | it `doctor::a_secret_in_the_public_url_never_reaches_a_finding` | `test_ac_5_no_known_token_appears_in_doctor_or_doctor_json` (setup, session and device tokens, plus the run's worker tokens and master key, through `inspect secret_scan`) |
+
+The stack legs:
+- **Settings faults:** the api runs with the variants `tests/api-variants/doctor-*.yml` (e2e-ctl `api-variant`).
+- **Proxy faults:** a second Caddy (`tests/compose.doctor.yml`, service `doctor-proxy`, Caddyfile in `tests/doctor-proxy/`) serves them on three ports: 8412 offers TLS 1.2 at most, 8411 HTTP/1.1 only, and 8413 refuses a declared body over 1 MB with 413, as nginx's default `client_max_body_size 1m` does.
+- **Certificates:** the second Caddy shares `caddy_data` with the stack's Caddy, so its certificates come from the same internal CA, which the api already trusts.
+- **Start and stop:** e2e-ctl starts `doctor-proxy` with a `doctor-proxy-*` variant and removes it on `default`.
+
+Decisions and levels:
+- D19 (`_docs/02_task_plans/az-4023-doctor/decisions.md`) sets the probe route and form; it is cited in `proxy.rs`.
+- Levels: every public URL fault is a Fail. A proxy 413 is a Fail, because every upload block would be refused. These are Warn: an empty trusted-proxy list, the API's own `size_too_large` 413, a 5xx answer, and a probe that could not be sent because of a public URL fault. Tags: none (not `pre-flight`).
+- The probe timeout is the key `doctor_probe_timeout`: 10 s by default, from 1 s to 60 s, read by the api, bound in `lists.rs`. It bounds the connection and the request separately.
+- A TLS client that cannot be built (the container trusts no CA) is kept inside `ProbeTls`. `public_url` then reports a Fail naming the trust store, the `proxy` probe is reported as not sent, and the other checks still run (review F5).
+- Contract `11_http_api/http_server.md` 1.6.0 lists both checks.
+
+Stack (done by the parent):
+- `tests/compose.test.yml` fixes the `proxy` network at 172.29.11.0/24, with Caddy at 172.29.11.2 under the alias `sunnycloud.test`.
+- `SUNNYCLOUD_TRUSTED_PROXIES` is 172.29.11.2/32.
+- The api trusts Caddy's exported root through `SSL_CERT_DIR=/etc/ssl/certs:/caddy-root`.
+- With this, AT-12-1 (`doctor` exits 0) and ST-12-3 pass on the stack.
+- The doctor suite above has not run on the stack yet: the worker cannot run docker.

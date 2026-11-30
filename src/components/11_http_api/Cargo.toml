@@ -19,7 +19,14 @@ sc_ids = { path = "../../shared/ids_hashing" }
 sc_observability = { path = "../../shared/observability" }
 # `ws`: the realtime channel (`realtime.md`); it adds tokio-tungstenite and tungstenite to the lock.
 axum = { workspace = true, features = ["ws"] }
-hyper = { workspace = true }
+# `client` and `http2`: the doctor's proxy probe (AZ-4023), a 3 MiB HTTP/2 request to the public URL.
+hyper = { workspace = true, features = ["client", "http2"] }
+# The doctor's public URL and proxy checks (AZ-4023): a real TLS + ALPN handshake to the public URL, trusting the
+# platform CA store as 01 (`outbound/mod.rs`) and sync-core (`tls.rs`) do; the same versions as sync-core. `tls12`
+# lets the check read a TLS 1.2 answer and name it instead of failing the handshake.
+rustls = { workspace = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls-platform-verifier = "0.7.1"
 http-body-util = "0.1"
 serde_json = { workspace = true }
 # The owner's binary packing library, pinned exactly (`realtime.md`, verified at 0.5.1).

@@ -191,6 +191,14 @@ and the api container's cgroup memory peak through `doctor` (`inspect {"usage": 
 idle minutes: the api container's CPU share (cgroup `cpu.stat`) and every janitor's cycles on its production interval
 (`/metrics`). Both record each metric with its target, failure threshold and verdict in metrics.json `measurements`; the
 bounds count on REF-SRV only, so their cases are NOT-RUN(HW-REF) elsewhere.
+`suites/doctor/` (AZ-4023): the doctor's `public_url` and `proxy` findings through the release Caddyfile (AC-1 Ok),
+each public URL fault as one Fail with its remedy (api variants `doctor-plain-http`, `doctor-unresolvable`,
+`doctor-proxy-tls12`, `doctor-proxy-http1`), an empty trusted-proxy list as a Warn (`doctor-no-trusted-proxies`), a
+proxy refusing a declared body over 1 MB as a Fail naming 413 (`doctor-proxy-small-body`), three runs changing no row
+and leaving no upload behind, and no known token in `doctor` or `doctor --json`. The proxy-fault variants run behind
+`doctor-proxy` (`tests/compose.doctor.yml`, `tests/doctor-proxy/Caddyfile`), a second Caddy of the stack's internal
+CA that e2e-ctl starts with the variant and removes on `default`.
+
 `suites/quota/` (AZ-3772): AT-07a-1 sets alice's limit to 200 GiB with the operator CLI, opens 100 upload sessions of
 50 GiB each, and checks that only as many as the quota allows (or the session cap the api runs with, `inspect
 {"settings": "api"}`) are accepted, the rest refused 507 `quota_exceeded`, the accepted ones reserved and nothing reserved

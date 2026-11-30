@@ -91,6 +91,9 @@ settings_table! {
     request_timeout: Dur = dflt("60s", A);
     body_idle_timeout: Dur = dflt("30s", A);
     download_write_idle: Dur = dflt("60s", A);
+    // How long each doctor probe of 11 to the public URL may take: connection and TLS handshake, then the 3 MiB
+    // request, each bounded by it (AZ-4023).
+    doctor_probe_timeout: Dur = dflt("10s", A).range("1s", "60s");
     // The browser cookie names 11 reads (owner decision 2026-11-15); 11 refuses a name without `__Host-`.
     session_cookie: Text = dflt("__Host-session", A);
     binding_cookie: Text = dflt("__Host-signin-binding", A);
