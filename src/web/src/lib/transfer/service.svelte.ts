@@ -52,7 +52,7 @@ export class TransferService extends DownloadQueue {
         bytesDone: 0,
         note: CHANGED_SINCE_LAST_TIME_TEXT,
       });
-      (job.small ? this.queuedSmall : this.queuedLarge).push(job);
+      this.enter(job);
       this.pump();
       return { ok: true, value: { kind: 'Restarted', reason: 'ChangedSinceLastTime' } };
     }
@@ -61,7 +61,7 @@ export class TransferService extends DownloadQueue {
     row.note = undefined;
     return new Promise((resolve) => {
       this.resumeAnswers.set(id, resolve);
-      this.queuedLarge.push(job);
+      this.enter(job);
       this.pump();
     });
   }
@@ -107,16 +107,10 @@ export class TransferService extends DownloadQueue {
   suspend() {
     this.failDownloads();
     this.dispose();
-    this.staging = 0;
-    this.largeActive = 0;
-    this.batch = null;
-    this.capHold = false;
-    this.pending.length = 0;
-    this.queuedSmall.length = 0;
-    this.queuedLarge.length = 0;
-    for (const row of this.jobs) {
-      const job = this.internal.get(row.id);
-      if (!job || !['queued', 'running', 'committing'].includes(row.state)) continue;
+    const active = this.unfinished();
+    this.clearQueue();
+    this.dropIntake('Network');
+    for (const job of active) {
       if (job.record) this.stop(job, STOPPED_TEXT.PageHidden);
       else this.failWith(job, 'Network');
       this.resumeAnswer(job.id, refuse('Network', UPLOAD_ERROR_TEXT.Network));
@@ -134,7 +128,7 @@ export class TransferService extends DownloadQueue {
       remove(this.queuedLarge, job);
       void this.discard(job);
       this.resumeAnswer(id, refuse('Failed', UPLOAD_ERROR_TEXT.Failed));
-      this.finish(job, row, 'cancelled');
+      this.finish(job, 'cancelled');
       return;
     }
     super.cancelUpload(id);
@@ -216,6 +210,7 @@ export class TransferService extends DownloadQueue {
     row.errorText = text;
     job.resuming = undefined;
     job.file = null;
+    this.holding.delete(job);
   }
 
   private resumeAnswer(id: string, result: ResumeResult) {

@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 149 committed (AZ-3936, AZ-3937, AZ-3938). Next: AZ-3939, AZ-3945, AZ-3947 with gap analysis. Never bun run build in the checkout (src/web/dist is the live MVP)."
+  detail: "batch 150 committed (AZ-3939, AZ-3945). Next: cumulative review 149-151 after batch 151; AZ-3947 ready. Never bun run build in the checkout."
 retry_count: 0
 tracker: jira
 loop: 1

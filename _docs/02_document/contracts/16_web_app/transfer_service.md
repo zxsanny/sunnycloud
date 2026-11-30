@@ -3,9 +3,9 @@
 **Component**: 16_web_app
 **Producer task**: E-26/c09 — `_docs/02_tasks/todo/B12-10_transfer_service_small_path.md` (facade, `enqueueUpload`, `cancelUpload`, `progress`); contributors E-26/c10 `B12-11_worker_large_upload.md` (Worker protocol, large path), E-26/c11 `B12-12_resume_edit_detection.md` (`resumeUpload`, resume record), E-26/c12 `B12-13_download_strategies.md` (`download`); keys assigned at Step 4
 **Consumer tasks**: E-26/c08 (file browser row actions), E-26/c13 (public share page download), E-26/c17 (open action download offer), E-26/c19b (50 GiB runs), E-26/n01 (vault page, v1.2, needs the minor version below), pipeline `AZ-3671_pipeline_web_transfer`; resolved at Step 4
-**Version**: 1.0.2
+**Version**: 1.1.0
 **Status**: draft
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-11-30
 
 ## Purpose
 
@@ -59,10 +59,19 @@ interface JobProgress {
   lanes: number;                                 // block lanes in use; 0 for the small path
   error?: UploadError | ResumeError | DownloadFailure;
   outcome?: DownloadOutcome;
+  files?: { done: number; total: number };      // a multi-file selection's row: files settled of the selection
 }
 
 interface TransferService {
-  enqueueUpload(sources: UploadSource[], targetFolder: NodeId): Promise<Result<UploadJobId[], UploadError>>;
+  // `sources`: an array or the `FileList` itself (read lazily, at most `web.max_inflight_files` in flight);
+  // `emptyFolders`: relative paths of dropped empty folders to create. A multi-file selection is one job (one row):
+  // the returned id is the selection's, and `cancelUpload` of it cancels the whole selection. One id per selection:
+  // up to 1.0.2 the result held one id per file; a single plain file is still its own job, with its own id.
+  enqueueUpload(
+    sources: ArrayLike<File | UploadSource>,
+    targetFolder: NodeId,
+    emptyFolders?: string[],
+  ): Promise<Result<UploadJobId[], UploadError>>;
   resumeUpload(file: File, job: UploadJobId): Promise<Result<ResumeOutcome, ResumeError>>;
   cancelUpload(job: UploadJobId): Promise<void>;
   download(target: DownloadTarget): Promise<DownloadOutcome>;
@@ -87,6 +96,8 @@ Rules: no whole-file `Blob` or buffer on any path (one 2 MiB block at a time); a
 ### Routing rule
 
 A file of at most `ServerLimits.smallFileMax` bytes (2 MiB) takes the small path: `PUT /api/v1/staged-uploads/{client_key}`, then `POST /api/v1/commits:batch` (at most `batchMaxEntries` entries, one random UUIDv7 commit ID per batch, kept in memory and reused on every retry). A larger file goes to the module Worker. `uploadsEnabled: false` refuses every upload.
+
+Selections (1.1.0): a folder upload creates each folder once with `POST /api/v1/nodes`, parents before children and before any file of it; a name already held by a folder with the same server name key (NFC and case fold, `src/shared/names/src/key.rs`) is reused, a file holding it refuses that folder and the selection. A refusal about one file (`InvalidName`, `SizeTooLarge`, `ParentNotFound`) puts that file on a row of its own with Retry; a refusal about the account (`QuotaExceeded`, `AccountNotActive`, `FreeSpaceFloor`, `SessionCapReached`) ends the whole selection with that error on its row and no further file is sent. A selection ends `failed` when any of its files was not uploaded.
 
 ### Worker protocol (page to module Worker, structured clone; the page keeps no `File` after hand-off)
 
@@ -128,8 +139,8 @@ Stored per account: the key is `(accountId, clientKey)`, and a listing reads one
 
 ## Non-Goals
 
-- Not covered: vault uploads and downloads (v1.2). A vault commit marker and the wrapped file key in `client_meta` need an optional `enqueueUpload` argument once E-30/c01 fixes the membership mechanism; that is a minor version (1.1.0) owned by E-26/n01.
-- Not covered: change-feed sync (the browser does not sync), thumbnail polling (E-26/c15).
+- Not covered: vault uploads and downloads (v1.2). A vault commit marker and the wrapped file key in `client_meta` need an optional `enqueueUpload` argument once E-30/c01 fixes the membership mechanism; that is a later minor version owned by E-26/n01.
+- Not covered: change-feed sync (the browser does not sync), thumbnail states (pushed `ThumbState` frames over the realtime channel, E-26/c15, AZ-3945).
 
 ## Versioning Rules
 
@@ -155,3 +166,4 @@ Stored per account: the key is `(accountId, clientKey)`, and a listing reads one
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B12) |
 | 1.0.1 | 2026-11-21 | Resume record gains `parentId`; per-account keying, `resentBytes` meaning, edit-before-commit and `pagehide` behaviour written down | AZ-3941 |
 | 1.0.2 | 2026-11-21 | `download` as built: strategy table, `UnverifiedReason`, `serverHash: string \| null`, `DownloadFailure` gains `SaveFailed` and `Cancelled`, Worker `download` messages | AZ-3942 |
+| 1.1.0 | 2026-11-30 | Folder upload and selections: `enqueueUpload` takes `ArrayLike<File \| UploadSource>` and optional `emptyFolders`; a multi-file selection is one job with `JobProgress.files`; folders are created with `POST /nodes` before their files, an existing folder of that name (server name key) is reused and a file of that name refuses the folder; `enqueueUpload` returns one id per selection; an account-wide refusal ends the selection | AZ-3939 |

@@ -291,8 +291,11 @@ describe('the file browser: views and uploads', () => {
     // Act
     await user.upload(screen.getByLabelText('Choose files to upload'), files);
 
-    // Assert
-    expect(enqueue).toHaveBeenCalledExactlyOnceWith(files, server.root.node_id);
+    // Assert: the picked list itself (read lazily by the service), not a copy of it.
+    expect(enqueue).toHaveBeenCalledOnce();
+    const [selection, parentId] = enqueue.mock.calls[0] ?? [];
+    expect(Array.from(selection ?? [])).toEqual(files);
+    expect(parentId).toBe(server.root.node_id);
   });
 
   it('shows the refusal text when a selection is refused', async () => {
@@ -325,21 +328,22 @@ describe('the file browser: views and uploads', () => {
     expect(transfer.jobs).toHaveLength(0);
   });
 
-  it('uploads dropped files and skips a dropped folder with a notice', async () => {
+  it('uploads dropped files and folders with their paths, and names the empty folders to create', async () => {
     // Arrange
     const enqueue = vi.spyOn(transfer, 'enqueueUpload').mockResolvedValue({ ok: true, value: [] });
     open();
     const region = await screen.findByRole('region', { name: 'Files' });
     await screen.findByText('This folder is empty');
-    const file = new File(['a'], 'a.txt');
+    const loose = new File(['a'], 'a.txt');
+    const nested = new File(['n'], 'n.txt');
+    const folder = dirEntry('/Trip', [
+      dirEntry('/Trip/day-1', [fileEntry('/Trip/day-1/n.txt', nested)]),
+      dirEntry('/Trip/empty', []),
+    ]);
     const dataTransfer = {
       items: [
-        { kind: 'file', getAsFile: () => file, webkitGetAsEntry: () => ({ isDirectory: false }) },
-        {
-          kind: 'file',
-          getAsFile: () => new File([], 'dir'),
-          webkitGetAsEntry: () => ({ isDirectory: true }),
-        },
+        { kind: 'file', getAsFile: () => loose, webkitGetAsEntry: () => ({ isDirectory: false }) },
+        { kind: 'file', getAsFile: () => new File([], 'Trip'), webkitGetAsEntry: () => folder },
       ],
     };
 
@@ -349,10 +353,37 @@ describe('the file browser: views and uploads', () => {
     region.dispatchEvent(drop);
 
     // Assert
-    expect(enqueue).toHaveBeenCalledExactlyOnceWith([file], server.root.node_id);
-    expect(await screen.findByText('Folders are not uploaded yet.')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(enqueue).toHaveBeenCalledExactlyOnceWith(
+        [{ file: loose }, { file: nested, relativePath: 'Trip/day-1/n.txt' }],
+        server.root.node_id,
+        ['Trip/empty'],
+      ),
+    );
   });
 });
+
+/** A dropped file as the browser's entry API gives it. */
+function fileEntry(fullPath: string, file: File) {
+  return { isDirectory: false, fullPath, file: (done: (file: File) => void) => done(file) };
+}
+
+/** A dropped folder: its reader answers once with the children, then with none (as browsers do). */
+function dirEntry(fullPath: string, children: object[]) {
+  return {
+    isDirectory: true,
+    fullPath,
+    createReader: () => {
+      let given = false;
+      return {
+        readEntries: (done: (entries: object[]) => void) => {
+          done(given ? [] : children);
+          given = true;
+        },
+      };
+    },
+  };
+}
 
 describe('the transfers panel', () => {
   function addJob(extra: Partial<(typeof transfer.jobs)[number]> = {}) {

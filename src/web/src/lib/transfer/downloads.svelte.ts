@@ -12,7 +12,7 @@ import {
 import { DOWNLOAD_FAILURE_TEXT, VERIFIED_TEXT, unverifiedText } from './errors';
 import type { JobProgress } from './jobs';
 import type { DownloadFailure, DownloadSink, FromWorker } from './protocol';
-import { UploadQueue } from './queue.svelte';
+import { SelectionQueue } from './selections.svelte';
 import { OPFS_PREFIX } from './sinks';
 
 /** What a download needs before it starts: the file's name, size, the server's file hash and where its bytes are. */
@@ -36,7 +36,7 @@ const failureOfApi = (error: ApiError) => failed(downloadFailureOf(error));
  * Downloads (contract transfer_service.md): the strategy by browser and size, the verified read in the Worker, and the
  * labelled outcome in the same panel rows as uploads.
  */
-export class DownloadQueue extends UploadQueue {
+export class DownloadQueue extends SelectionQueue {
   // Plain map: no template reads it.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   private readonly downloadAnswers = new Map<string, (answer: Answer) => void>();

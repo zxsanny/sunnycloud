@@ -1,21 +1,14 @@
 import { type ServerLimits, isTransientError } from '$lib/api';
-import {
-  UPLOAD_ERROR_TEXT,
-  tooManyFilesText,
-  uploadErrorOf,
-  uploadErrorOfCode,
-  type UploadError,
-} from './errors';
+import { UPLOAD_ERROR_TEXT, uploadErrorOf, uploadErrorOfCode, type UploadError } from './errors';
 import {
   BATCH_ATTEMPTS,
   BATCH_RETRY_MS,
   LARGE_PARALLEL,
-  MAX_SELECTION_FILES,
+  MAX_INFLIGHT_FILES,
   STAGE_PARALLEL,
   refuse,
   remove,
   type BatchInFlight,
-  type EnqueueResult,
   type Job,
   type JobProgress,
   type Refusal,
@@ -27,7 +20,7 @@ import { savedSession } from './resume';
 
 /**
  * Routing, queueing and the progress rows of uploads; hashing and every upload request happen in the module Worker.
- * `TransferService` adds resuming a stopped upload.
+ * `SelectionQueue` feeds it from selections under the in-flight cap; `TransferService` adds resuming a stopped upload.
  */
 export class UploadQueue {
   /** One row per job, in the order they were enqueued. */
@@ -40,6 +33,8 @@ export class UploadQueue {
   protected readonly queuedSmall: Job[] = [];
   protected readonly queuedLarge: Job[] = [];
   protected readonly pending: Job[] = [];
+  /** Every job that holds its `File` and has not ended: queued, staging, staged, in a batch or sending. */
+  protected readonly holding = new Set<Job>();
   /* eslint-enable svelte/prefer-svelte-reactivity */
   protected staging = 0;
   protected largeActive = 0;
@@ -51,33 +46,6 @@ export class UploadQueue {
   protected ready: Promise<void> | null = null;
 
   constructor(protected readonly deps: TransferDeps) {}
-
-  async enqueueUpload(files: File[], parentId: string): Promise<EnqueueResult> {
-    if (files.length > MAX_SELECTION_FILES) {
-      return refuse('TooManyFiles', tooManyFilesText(files.length, MAX_SELECTION_FILES));
-    }
-    const limits = await this.loadLimits();
-    if ('ok' in limits) return limits;
-    const accountId = this.deps.accountId?.() ?? null;
-    const ids: string[] = [];
-    for (const file of files) {
-      const job: Job = {
-        id: `up-${(this.counter += 1)}`,
-        file,
-        parentId,
-        name: file.name,
-        size: file.size,
-        lastModified: file.lastModified,
-        small: file.size <= limits.smallFileMax,
-        accountId,
-      };
-      this.addRow(job, 'queued');
-      (job.small ? this.queuedSmall : this.queuedLarge).push(job);
-      ids.push(job.id);
-    }
-    this.pump();
-    return { ok: true, value: ids };
-  }
 
   /** The server's limits (read once), or the refusal that ends the call. */
   protected async loadLimits(): Promise<ServerLimits | Refusal> {
@@ -120,14 +88,22 @@ export class UploadQueue {
     if (row.state === 'queued') {
       remove(this.queuedSmall, job);
       remove(this.queuedLarge, job);
-      this.finish(job, row, 'cancelled');
+      this.finish(job, 'cancelled');
     } else if (row.state === 'committing' && this.pending.includes(job)) {
       remove(this.pending, job);
-      this.finish(job, row, 'cancelled');
+      this.finish(job, 'cancelled');
     } else if (row.state === 'running') {
+      // A small file staged before the abort arrives is not committed.
+      job.cancelled = true;
       this.send({ type: 'cancel', job: id });
     }
     // A job inside a batch request that is already on the wire finishes with that request.
+  }
+
+  /** Into the queue: from here until it ends the job holds its `File` and counts against the in-flight cap. */
+  protected enter(job: Job) {
+    this.holding.add(job);
+    (job.small ? this.queuedSmall : this.queuedLarge).push(job);
   }
 
   /** A failed job starts again from the beginning: same client key, so a session that is still alive is reused. */
@@ -141,7 +117,8 @@ export class UploadQueue {
     row.bytesDone = 0;
     row.phase = null;
     job.resuming = undefined;
-    (job.small ? this.queuedSmall : this.queuedLarge).push(job);
+    job.cancelled = undefined;
+    this.enter(job);
     this.pump();
   }
 
@@ -157,6 +134,7 @@ export class UploadQueue {
   protected pump() {
     const limits = this.limits;
     if (limits === null || this.deps.api.upgradeRequired()) return;
+    this.take();
     while (
       !this.capHold &&
       this.staging < STAGE_PARALLEL &&
@@ -192,11 +170,26 @@ export class UploadQueue {
     this.flush();
   }
 
-  /** Commits what is staged once a batch is full, no more small files are coming, or the staging cap holds. */
+  /** Moves files of waiting selections into the queue while the in-flight cap allows; `SelectionQueue` does it. */
+  protected take() {}
+
+  /** True while a waiting selection still has files this queue may take. */
+  protected moreToTake(): boolean {
+    return false;
+  }
+
+  /**
+   * Commits what is staged once a batch is full, or once no other small file can be staged before a commit frees
+   * room: none is coming, the staging cap holds, or the in-flight cap does.
+   */
   private flush() {
     const limits = this.limits;
     if (limits === null || this.batch !== null || this.pending.length === 0) return;
-    const moreComing = this.queuedSmall.length > 0 || this.staging > 0;
+    const canStage =
+      this.queuedSmall.length > 0 &&
+      this.staging + this.pending.length < limits.maxStagedPerAccount;
+    const canTake = this.holding.size < MAX_INFLIGHT_FILES && this.moreToTake();
+    const moreComing = this.staging > 0 || canStage || canTake;
     if (this.pending.length < limits.batchMaxEntries && moreComing && !this.capHold) return;
     const jobs = this.pending.splice(0, limits.batchMaxEntries);
     this.batch = { id: `batch-${(this.counter += 1)}`, jobs, attempts: 1 };
@@ -247,6 +240,10 @@ export class UploadQueue {
         if (!job) break;
         job.stagedKey = m.stagedKey;
         this.staging -= 1;
+        if (job.cancelled) {
+          this.finish(job, 'cancelled');
+          break;
+        }
         this.pending.push(job);
         const row = this.rows.get(m.job);
         if (row) row.state = 'committing';
@@ -257,6 +254,10 @@ export class UploadQueue {
         if (!job) break;
         this.staging -= 1;
         if (m.stagedKey) job.stagedKey = m.stagedKey;
+        if (job.cancelled) {
+          this.finish(job, 'cancelled');
+          break;
+        }
         const capped = uploadErrorOf(m.failure) === 'StagedCapReached';
         if (capped && (this.pending.length > 0 || this.batch !== null)) {
           // Commit what is staged first, then stage the rest.
@@ -288,9 +289,7 @@ export class UploadQueue {
         const row = this.rows.get(m.job);
         if (!job || !row) break;
         this.largeActive -= 1;
-        row.bytesDone = row.size;
-        row.lanes = 0;
-        this.finish(job, row, 'done');
+        this.finish(job, 'done');
         break;
       }
       case 'failed': {
@@ -303,11 +302,10 @@ export class UploadQueue {
       }
       case 'cancelled': {
         const job = this.internal.get(m.job);
-        const row = this.rows.get(m.job);
-        if (!job || !row) break;
+        if (!job) break;
         if (job.small) this.staging -= 1;
         else this.largeActive -= 1;
-        this.finish(job, row, 'cancelled');
+        this.finish(job, 'cancelled');
         break;
       }
       case 'ready':
@@ -325,20 +323,16 @@ export class UploadQueue {
   protected batchDone(entries: BatchEntryResult[]) {
     const batch = this.batch;
     if (!batch) return;
-    this.batch = null;
-    this.capHold = false;
+    this.endBatch();
     batch.jobs.forEach((job, index) => {
-      const row = this.rows.get(job.id);
       const entry = entries[index];
-      if (!row) return;
-      if (entry?.status === 'committed') {
-        row.bytesDone = row.size;
-        this.finish(job, row, 'done');
-      } else {
-        // A staged key is single-use once committed or refused; a retry stages the file again.
-        job.stagedKey = undefined;
+      // A staged key is single-use once committed or refused; a retry stages the file again.
+      if (entry?.status !== 'committed') job.stagedKey = undefined;
+      // A file committed before its selection was cancelled stays committed, and counts so.
+      if (entry?.status === 'committed') this.finish(job, 'done');
+      else if (job.cancelled) this.finish(job, 'cancelled');
+      else
         this.failWith(job, uploadErrorOfCode(entry?.status === 'error' ? entry.code : 'internal'));
-      }
     });
   }
 
@@ -355,13 +349,37 @@ export class UploadQueue {
       batch.attempts += 1;
       // The same commit ID, so a batch that did commit answers with its stored result and nothing is duplicated.
       setTimeout(
-        () => this.sendBatch(batch),
+        () => this.resendBatch(batch),
         (this.deps.batchRetryMs ?? BATCH_RETRY_MS) * (batch.attempts - 1),
       );
       return;
     }
+    this.endBatch();
+    for (const job of batch.jobs) {
+      if (job.cancelled) this.finish(job, 'cancelled');
+      else this.fail(job, failure, false);
+    }
+  }
+
+  /**
+   * The batch in flight ended, however: staging may go on. A `StagedCapReached` hold waits only for this batch; left
+   * set after a failed or dropped batch it would stop staging for good.
+   */
+  private endBatch() {
     this.batch = null;
-    for (const job of batch.jobs) this.fail(job, failure, false);
+    this.capHold = false;
+  }
+
+  /** A batch whose every file was cancelled meanwhile is not sent again. */
+  private resendBatch(batch: BatchInFlight) {
+    if (this.batch !== batch) return;
+    if (!batch.jobs.every((job) => job.cancelled)) {
+      this.sendBatch(batch);
+      return;
+    }
+    this.endBatch();
+    for (const job of batch.jobs) this.finish(job, 'cancelled');
+    this.pump();
   }
 
   protected fail(job: Job, failure: Failure, report = true) {
@@ -369,35 +387,65 @@ export class UploadQueue {
     this.failWith(job, uploadErrorOf(failure));
   }
 
+  /** A failed file of a selection gets a row of its own here, with its message and Retry; the file is kept. */
   protected failWith(job: Job, error: UploadError) {
-    const row = this.rows.get(job.id);
-    if (!row) return;
+    this.holding.delete(job);
+    if (!this.rows.has(job.id)) this.addRow(job, 'failed');
+    const row = this.rows.get(job.id) as JobProgress;
     row.state = 'failed';
     row.phase = null;
     row.lanes = 0;
     row.error = error;
     row.errorText = UPLOAD_ERROR_TEXT[error];
+    this.settled(job, 'failed');
   }
 
+  /** The Worker did not start: nothing can be sent, so every upload that has not ended fails. */
   protected failAllActive() {
-    for (const row of this.jobs) {
-      if (
-        row.direction === 'upload' &&
-        (row.state === 'running' || row.state === 'committing' || row.state === 'queued')
-      ) {
-        row.state = 'failed';
-        row.error = 'Failed';
-        row.errorText = UPLOAD_ERROR_TEXT.Failed;
-      }
-    }
+    const active = this.unfinished();
+    this.clearQueue();
+    for (const job of active) this.failWith(job, 'Failed');
   }
 
-  protected finish(job: Job, row: JobProgress, state: 'done' | 'cancelled') {
-    row.state = state;
-    row.phase = null;
-    row.lanes = 0;
+  /** Every upload job that has not ended: those in the queue, and those whose row still waits or runs. */
+  protected unfinished(): Job[] {
+    const active = [...this.holding];
+    for (const row of this.jobs) {
+      const job = this.internal.get(row.id);
+      const live = ['queued', 'running', 'committing'].includes(row.state);
+      if (job && live && !active.includes(job)) active.push(job);
+    }
+    return active;
+  }
+
+  /** Forgets every queued and running job (the Worker is gone); their rows are ended by the caller. */
+  protected clearQueue() {
+    this.staging = 0;
+    this.largeActive = 0;
+    this.endBatch();
+    this.pending.length = 0;
+    this.queuedSmall.length = 0;
+    this.queuedLarge.length = 0;
+  }
+
+  protected finish(job: Job, state: 'done' | 'cancelled') {
+    this.holding.delete(job);
     // The page holds no File after hand-off of a finished job.
     job.file = null;
+    const row = this.rows.get(job.id);
+    if (row) {
+      row.state = state;
+      row.phase = null;
+      row.lanes = 0;
+      if (state === 'done') row.bytesDone = row.size;
+    }
+    this.settled(job, state);
+  }
+
+  /** A job ended; the selection it came from counts it. */
+  protected settled(job: Job, state: 'done' | 'failed' | 'cancelled') {
+    void job;
+    void state;
   }
 
   private setRunning(job: Job) {

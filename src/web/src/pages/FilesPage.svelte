@@ -1,5 +1,6 @@
 <script lang="ts">
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
+  import FolderUp from '@lucide/svelte/icons/folder-up';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import List from '@lucide/svelte/icons/list';
   import Upload from '@lucide/svelte/icons/upload';
@@ -8,7 +9,12 @@
   import { notices } from '$lib/notices';
   import { route } from '$lib/router';
   import { session } from '$lib/session';
-  import { transfer } from '$lib/transfer';
+  import {
+    MAX_SELECTION_FILES,
+    tooManyFilesText,
+    transfer,
+    type UploadSelection,
+  } from '$lib/transfer';
   import { realtime } from '../app/realtime';
   import { Banner, Button, EmptyState } from '$lib/ui';
   import AppShell from './AppShell.svelte';
@@ -23,6 +29,7 @@
   import { Selection } from './files/selection.svelte';
   import SkeletonRow from './files/SkeletonRow.svelte';
   import TransfersPanel from './files/TransfersPanel.svelte';
+  import { droppedOf, readDropped, type DropRead, type Dropped } from './files/upload/dropTree';
   import type { NodeView } from '$lib/api';
 
   const folderId = $derived(route.params.id ?? null);
@@ -35,6 +42,12 @@
   /** The server has another page of this folder and the last request for it did not fail. */
   const more = $derived(folderStore.next !== null && !folderStore.moreFailed);
   let picker: HTMLInputElement | undefined = $state();
+  let folderPicker: HTMLInputElement | undefined = $state();
+  /**
+   * Each pick gets a fresh input: the transfer service reads the picked `FileList` lazily while it uploads, and
+   * clearing an input's value would empty that very list.
+   */
+  let pickKey = $state(0);
   /** Set when the picker opens for a stopped upload (one id) or for all of them (null id), not for new files. */
   let resuming: { id: string | null } | null = null;
   const stopped = $derived(transfer.jobs.filter((job) => job.state === 'stopped'));
@@ -59,15 +72,18 @@
     return () => realtime.stop();
   });
 
-  async function upload(files: File[]) {
-    if (files.length === 0) return;
+  async function upload(selection: UploadSelection, emptyFolders: string[] = []) {
+    if (selection.length === 0 && emptyFolders.length === 0) return;
     const parent = folderStore.folder;
     if (!parent) {
       uploadError = 'The folder is still loading. Choose the files again in a moment.';
       return;
     }
     uploadError = null;
-    const result = await transfer.enqueueUpload(files, parent.node_id);
+    const result =
+      emptyFolders.length === 0
+        ? await transfer.enqueueUpload(selection, parent.node_id)
+        : await transfer.enqueueUpload(selection, parent.node_id, emptyFolders);
     if (!result.ok) uploadError = result.error.text;
   }
 
@@ -77,13 +93,20 @@
   }
 
   function picked(event: Event & { currentTarget: HTMLInputElement }) {
-    const input = event.currentTarget;
-    const files = input.files ? [...input.files] : [];
-    input.value = '';
+    const files = event.currentTarget.files ?? [];
+    pickKey += 1;
     const target = resuming;
     resuming = null;
+    // The list goes to the service as it is: it takes the files one by one as the in-flight cap allows.
     if (target === null) void upload(files);
-    else resumeStopped(files, target.id);
+    else resumeStopped([...files], target.id);
+  }
+
+  /** A folder pick uploads the folder's files (with their paths) under the open folder; empty folders are not sent. */
+  function pickedFolder(event: Event & { currentTarget: HTMLInputElement }) {
+    const files = event.currentTarget.files ?? [];
+    pickKey += 1;
+    void upload(files);
   }
 
   /** Each selected file goes to the stopped upload of the same name (or to the one the row named). */
@@ -115,27 +138,25 @@
   function dropped(event: DragEvent) {
     event.preventDefault();
     dragging = false;
-    const files: File[] = [];
-    let skipped = 0;
-    for (const item of event.dataTransfer?.items ?? []) {
-      if (item.kind !== 'file') continue;
-      if (item.webkitGetAsEntry?.()?.isDirectory) {
-        skipped += 1;
-        continue;
-      }
-      const file = item.getAsFile();
-      if (file) files.push(file);
+    void uploadDropped(droppedOf(event.dataTransfer));
+  }
+
+  /** Files and folders dropped on the page; a dropped empty folder is created too. */
+  async function uploadDropped(drop: Dropped) {
+    if (drop.files.length === 0 && drop.folders.length === 0) return;
+    let read: DropRead;
+    try {
+      read = await readDropped(drop, MAX_SELECTION_FILES);
+    } catch (cause) {
+      console.error('The dropped items could not be read.', cause);
+      uploadError = 'The dropped items could not be read. Try again, or pick them with Upload.';
+      return;
     }
-    if (skipped > 0) {
-      notices.show({
-        key: 'folders-skipped',
-        variant: 'info',
-        title: 'Folders are not uploaded yet.',
-        text: 'Drop files, or pick them with Upload.',
-        dismissible: true,
-      });
+    if (read.kind === 'tooMany') {
+      uploadError = tooManyFilesText(read.count, MAX_SELECTION_FILES);
+      return;
     }
-    void upload(files);
+    await upload(read.sources, read.emptyFolders);
   }
 </script>
 
@@ -201,15 +222,35 @@
       >
         <Upload class="size-4" aria-hidden="true" />Upload files
       </Button>
-      <input
-        bind:this={picker}
-        type="file"
-        multiple
-        class="sr-only"
-        tabindex="-1"
-        aria-label="Choose files to upload"
-        onchange={picked}
-      />
+      <Button
+        variant="secondary"
+        disabled={folderStore.folder === null}
+        disabledReason="Open a folder first."
+        onclick={() => folderPicker?.click()}
+      >
+        <FolderUp class="size-4" aria-hidden="true" />Upload folder
+      </Button>
+      {#key pickKey}
+        <input
+          bind:this={picker}
+          type="file"
+          multiple
+          class="sr-only"
+          tabindex="-1"
+          aria-label="Choose files to upload"
+          onchange={picked}
+        />
+        <input
+          bind:this={folderPicker}
+          type="file"
+          multiple
+          webkitdirectory
+          class="sr-only"
+          tabindex="-1"
+          aria-label="Choose a folder to upload"
+          onchange={pickedFolder}
+        />
+      {/key}
     </div>
 
     {#if creating}

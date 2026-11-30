@@ -2,6 +2,7 @@ import type { Api } from '$lib/api';
 import type { DownloadEnv, DownloadOutcome } from './downloadPlan';
 import type { UploadError } from './errors';
 import type { FromWorker, ToWorker } from './protocol';
+import type { FolderMaker } from './folders';
 import type { ResumePort, ResumeRecord } from './resume';
 
 /** The few members of a Worker the service uses; Node tests give it an in-process engine instead. */
@@ -30,6 +31,8 @@ export interface JobProgress {
   note?: string;
   /** Downloads only: how it ended, with the label the panel shows. */
   outcome?: DownloadOutcome;
+  /** A selection of several files (or a folder): how many of its files are committed, of how many. */
+  files?: { done: number; total: number };
 }
 
 export type Refusal = { ok: false; error: { code: UploadError; text: string } };
@@ -54,6 +57,39 @@ export interface Job {
   record?: ResumeRecord;
   /** Set while a selected file continues `record`'s session instead of starting a new one. */
   resuming?: ResumeRecord;
+  /** The selection this file came from, while it counts there (a failed file leaves it and gets its own row). */
+  group?: Group;
+  /** Cancelled while its request was on the wire: whatever comes back, nothing further is sent for it. */
+  cancelled?: boolean;
+}
+
+/** A file of a selection, as the contract gives it: `relativePath` for folder uploads (`Top/sub/name.txt`). */
+export interface UploadSource {
+  file: File;
+  relativePath?: string;
+}
+
+/** A browser `FileList` (read lazily, item by item), or the files of a drop. */
+export type UploadSelection = ArrayLike<File | UploadSource>;
+
+/**
+ * Several files enqueued together, shown as one row. Its files are taken from `items` only as the in-flight cap
+ * allows, so a 100,000-file selection never has more than `MAX_INFLIGHT_FILES` of them in the queue.
+ */
+export interface Group {
+  id: string;
+  row: JobProgress;
+  items: UploadSelection;
+  /** The next item to take. */
+  next: number;
+  /** Folders to create although no file goes into them (an empty folder of a drop), relative to the target. */
+  emptyFolders: string[];
+  folders: FolderMaker;
+  /** Taken and not ended yet. */
+  open: number;
+  /** Ended without being committed (each with its own row, or all with the selection's error). */
+  failed: number;
+  cancelled: boolean;
 }
 
 export interface BatchInFlight {
@@ -65,6 +101,8 @@ export interface BatchInFlight {
 
 /** `web.max_selection_files`: a selection above it is refused before anything is queued. */
 export const MAX_SELECTION_FILES = 100_000;
+/** `web.max_inflight_files`: files taken from selections and not finished (queued, staging, staged, sending). */
+export const MAX_INFLIGHT_FILES = 200;
 /** Small files staged at once. */
 export const STAGE_PARALLEL = 6;
 /** Large files in flight at once; each already uses all its lanes. */

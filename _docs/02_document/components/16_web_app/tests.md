@@ -10,7 +10,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 | AC-4 | 50 GiB files; constant-time finish | IT-16-4, PT-16-1 | Covered; system FT-P-67, FT-P-03 |
 | AC-6 | Listing 10,000 entries is paged | IT-16-16 | Covered (page half); system FT-P-09, NFT-PERF-10 |
 | AC-7 | Hash verification in the browser; unverified label above 2 GiB | IT-16-8, IT-16-18, AT-16-2 | Covered; Firefox verified path fixed by spike S12 (AZ-3931, 2026-11-14, IT-16-8); Safari verified path waits for the owner's gate-S12 decision (labelled unverified until then); system FT-P-68, NFT-SEC-21 |
-| AC-10 | Thumbnail state shown and polled | IT-16-15 | Covered (page half); system FT-P-20 |
+| AC-10 | Thumbnail state shown, pushed over the realtime channel | IT-16-15 | Covered (page half); system FT-P-20 |
 | AC-12 | Share page opens <= 2 s; identical unavailable page; password | IT-16-10, PT-16-5, AT-16-3 | Covered (page half); system FT-N-09, FT-P-36, FT-P-37 |
 | AC-21 | 401 returns the user to sign-in | IT-16-14 | Covered; system NFT-SEC-08 |
 | AC-23 | Setup-token first-run page | IT-16-12 | Covered (page half) by the "First-run page" paragraph in the 16 description §5; open points listed there; system FT-P-64, FT-P-78, FT-N-20, FT-N-21 |
@@ -141,11 +141,12 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Max time / Deps**: 2 min; proxy fault injection.
 - **As built (AZ-3950)**: `src/web/tests/e2e/web-errors.spec.ts` "IT-16-14 401/426/429/507/500", Chromium and Firefox; the fault injection is a Playwright route on the one API path (`harness/faults.ts`): an answered fault never reaches the server, and a dropped answer is re-sent by Playwright's Node client (`route.fetch`, decision D18), not the browser's own bytes, the 401 case also refuses the session renewal (a lone 401 is renewed and repeated by the client); the request headers are checked in IT-16-13.
 
-### IT-16-15: Thumbnail state and polling
-- **Summary**: Pending thumbnails are polled while the tab is visible and failed ones get a placeholder.
+### IT-16-15: Thumbnail states (pushed)
+- **Summary**: Thumbnail states arrive as pushed frames and failed ones get a placeholder; the page never polls (owner decision 2026-11-20, roadmap 5C/D5; amended in AZ-3945, batch 150).
 - **Traces to**: AC-10
-- **Input**: `web.thumb_poll_interval` 200 ms (config mock); listing with `pending`, `ready`, `failed`, `none` items; hide the tab (`visibilitychange`), show it again.
-- **Expected**: pending items re-requested about every 200 ms (+/- 50%) until `ready`; no polling while hidden; resumes on visible; `failed` shows the placeholder icon and is not polled; no request storm (<= 1 request per pending item per interval).
+- **Input**: real uploads (a decodable image, a broken image, a PDF, an HTML file); the tab hidden while another tab uploads.
+- **Expected**: ready arrives as a pushed `ThumbState` frame without a reload and without a thumbnail-state request; REST asks once per listing page on first load and once for the pending hashes after a reconnect; no request while hidden or on return; `failed` and `none` show the placeholder icon and are never asked again.
+- **As built (AZ-3945)**: `src/web/tests/e2e/thumbnails.spec.ts`.
 - **Max time / Deps**: 1 min; server, DS-03.
 
 ### IT-16-16: Listing, move refresh, share links per node

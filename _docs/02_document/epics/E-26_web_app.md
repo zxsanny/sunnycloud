@@ -120,7 +120,7 @@ flowchart TD
 - Svelte 5 runes SPA, Vite build with hashed static assets and WASM; no inline scripts, no `{@html}` anywhere (lint rule), build fails on an inline script or a non-self URL.
 - CSP required from the edge: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'` (vault page v1.2 must reassess `wasm-unsafe-eval` under AC-62).
 - Browser storage: IndexedDB resume record `{fileName, size, lastModified, sessionId, blocklist}` (24 h rolling session); `localStorage` preferences wrapped in try/catch; never tokens, passwords or share passwords. Share tokens removed from history with `replaceState`.
-- Build constants: `web.thumb_poll_interval` 2s, `web.max_inflight_files` 200, `web.hash_verify_max_ff_safari` 2 GiB.
+- Build constants: `web.max_inflight_files` 200, `web.hash_verify_max_ff_safari` 2 GiB.
 
 ### Requirements
 
@@ -128,7 +128,7 @@ flowchart TD
 - Large upload: at most 4 concurrent block PUTs, one block per request, no streaming bodies; `409 BlockConflict` handed to the WASM planner; `NothingToSend` ends with 0 bytes; before commit re-read `size` and `lastModified`.
 - Download: Chromium `showSaveFilePicker` streams with incremental hash (verified at any size); Firefox/Safari up to 2 GiB verified path (mechanism fixed by spike S12); above 2 GiB native `<a download>` with the text "not verified in the browser" and the server file hash shown. A mismatch is never `VerifiedSaved`.
 - Share: files only, expiry default read from the API and capped by the server maximum, URL shown once; missing, expired and revoked render the same "link not available" page; `password_required` prompt; 429 shows retry-after.
-- Thumbnails: poll pending items every `web.thumb_poll_interval` only while the tab is visible; `failed` shows a placeholder.
+- Thumbnails: states arrive as pushed `ThumbState` frames over the realtime channel (REST only on first load and as the catch-up after a reconnect); `failed` shows a placeholder.
 
 **Non-functional**:
 - See Non-Functional Requirements below.

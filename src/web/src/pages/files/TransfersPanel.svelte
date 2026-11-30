@@ -30,6 +30,11 @@
     job.state === 'queued' || job.state === 'running' || job.state === 'stopped';
   const finished = (job: JobProgress) =>
     job.state === 'done' || job.state === 'failed' || job.state === 'cancelled';
+  /** A selection of several files: its progress is a count of files ("92 of 148"). */
+  const countPercent = (files: { done: number; total: number }) =>
+    files.total === 0 ? 100 : Math.min(100, Math.round((files.done / files.total) * 100));
+  const fileCount = (files: { done: number; total: number }) =>
+    `${files.done} of ${files.total} ${files.total === 1 ? 'file' : 'files'} uploaded`;
 </script>
 
 {#if transfer.jobs.length > 0}
@@ -76,6 +81,11 @@
                 <TriangleAlert class="size-4" aria-hidden="true" />Not verified
               </span>
             {/if}
+            {#if job.files && !finished(job)}
+              <span class="flex-none text-small text-ink-2"
+                >{job.files.done} of {job.files.total}</span
+              >
+            {/if}
             {#if job.state === 'stopped'}
               <Button
                 variant="secondary"
@@ -96,7 +106,7 @@
                 <X class="size-4" aria-hidden="true" />
               </Button>
             {/if}
-            {#if job.state === 'failed' && job.direction === 'upload'}
+            {#if job.state === 'failed' && job.direction === 'upload' && !job.files}
               <Button
                 variant="ghost"
                 size="sm"
@@ -145,6 +155,22 @@
               <p class="text-small font-semibold text-danger">{job.errorText}</p>
             {:else if job.state === 'cancelled'}
               <p class="text-small text-ink-2">Cancelled</p>
+            {/if}
+          {:else if job.files}
+            {#if job.state === 'running'}
+              <ProgressBar value={countPercent(job.files)} label="{job.name} uploaded" />
+            {:else if job.state === 'queued'}
+              <p class="text-small text-ink-2">Waiting</p>
+            {:else if job.state === 'failed'}
+              <!-- The selection's own sentence: the error that stopped it, or how many of its files were refused. -->
+              <p class="text-small font-semibold text-danger">{job.errorText}</p>
+              <p class="text-small text-ink-2">
+                {fileCount(job.files)} · {job.files.total - job.files.done} not uploaded
+              </p>
+            {:else if job.state === 'cancelled'}
+              <p class="text-small text-ink-2">Cancelled · {fileCount(job.files)}</p>
+            {:else}
+              <p class="text-small text-ink-2">{fileCount(job.files)}</p>
             {/if}
           {:else if job.state === 'running' || job.state === 'committing'}
             <ProgressBar value={percent(job)} label="{job.name} uploaded" />

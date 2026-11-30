@@ -171,10 +171,11 @@ describe('a page that is hidden or suspended', () => {
 
     // Assert
     expect(service.jobs.map((j) => [j.name, j.state])).toEqual([
+      ['2 files', 'failed'],
       ['big.bin', 'stopped'],
       ['small.bin', 'failed'],
     ]);
-    expect(service.jobs[0]?.errorText).toBe(STOPPED_TEXT.PageHidden);
+    expect(service.jobs[1]?.errorText).toBe(STOPPED_TEXT.PageHidden);
     expect(await w.records.list('account-a')).toHaveLength(1);
   });
 });

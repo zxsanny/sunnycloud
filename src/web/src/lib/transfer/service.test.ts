@@ -49,9 +49,14 @@ describe('the transfer service: routing and batches', () => {
     expect(result.ok).toBe(true);
     expect(server.batches).toHaveLength(1);
     expect(server.batches[0]?.entries).toBe(2);
+    expect(server.requests.filter((r) => r === 'PUT /api/v1/staged-uploads/:id')).toHaveLength(2);
     expect(server.requests.filter((r) => r === 'POST /api/v1/uploads')).toHaveLength(1);
     expect(server.nodes.map((n) => n.name).sort()).toEqual(['a', 'b', 'c']);
-    expect(service.jobs.map((j) => j.state)).toEqual(['done', 'done', 'done']);
+    // One row for the selection ("3 of 3"), and the large file's own row with its bytes and lanes.
+    expect(service.jobs.map((j) => [j.name, j.state, j.files])).toEqual([
+      ['3 files', 'done', { done: 3, total: 3 }],
+      ['c', 'done', undefined],
+    ]);
   });
 
   it('never sends a batch above batch_max_entries and ends with exactly the files that were picked', async () => {
@@ -171,10 +176,13 @@ describe('the transfer service: errors, cancel, retry', () => {
 
     // Assert
     expect(service.jobs.map((j) => [j.name, j.state, j.error])).toEqual([
-      ['ok-1', 'done', undefined],
+      ['3 files', 'failed', undefined],
       ['<bad>', 'failed', 'InvalidName'],
-      ['ok-2', 'done', undefined],
     ]);
+    expect(service.jobs[0]?.errorText).toBe(
+      '1 file was not uploaded; each is listed with its reason.',
+    );
+    expect(service.jobs[0]?.files).toEqual({ done: 2, total: 3 });
     expect(service.jobs[1]?.errorText).toBe('This file name is not allowed.');
     expect(server.nodes.map((n) => n.name)).toEqual(['ok-1', 'ok-2']);
   });
@@ -199,15 +207,13 @@ describe('the transfer service: errors, cancel, retry', () => {
     // Arrange
     const { service, server } = setup();
     const gate = holdBlocks(server);
-    const ids = await service.enqueueUpload(
-      [patternFile(3 * MIB, 'first'), patternFile(3 * MIB, 'second')],
-      PARENT,
-    );
+    await service.enqueueUpload([patternFile(3 * MIB, 'first')], PARENT);
+    const ids = await service.enqueueUpload([patternFile(3 * MIB, 'second')], PARENT);
     if (!ids.ok) throw new Error('enqueue failed');
     await vi.waitFor(() => expect(service.jobs[0]?.state).toBe('running'));
 
     // Act
-    service.cancelUpload(ids.value[1] ?? '');
+    service.cancelUpload(ids.value[0] ?? '');
     gate.release();
     await settle(service);
 
@@ -260,14 +266,15 @@ describe('the transfer service: errors, cancel, retry', () => {
   it('drops a finished row from the panel without touching the others', async () => {
     // Arrange
     const { service } = setup();
-    await service.enqueueUpload(tiny(2), PARENT);
+    await service.enqueueUpload([new File(['a'], 'a.bin')], PARENT);
+    await service.enqueueUpload([new File(['b'], 'b.bin')], PARENT);
     await settle(service);
 
     // Act
     service.dismiss(service.jobs[0]?.id ?? '');
 
     // Assert
-    expect(service.jobs.map((j) => j.name)).toEqual(['file-1.bin']);
+    expect(service.jobs.map((j) => j.name)).toEqual(['b.bin']);
   });
 });
 

@@ -8,8 +8,16 @@ import { TransferService } from './service.svelte';
 
 export { UPLOAD_ERROR_TEXT, tooManyFilesText } from './errors';
 export type { UploadError } from './errors';
-export { MAX_SELECTION_FILES } from './jobs';
-export type { EnqueueResult, JobProgress, ResumeOutcome, ResumeResult, WorkerLike } from './jobs';
+export { MAX_INFLIGHT_FILES, MAX_SELECTION_FILES } from './jobs';
+export type {
+  EnqueueResult,
+  JobProgress,
+  ResumeOutcome,
+  ResumeResult,
+  UploadSelection,
+  UploadSource,
+  WorkerLike,
+} from './jobs';
 export { DOWNLOAD_FAILURE_TEXT, VERIFIED_TEXT, unverifiedText } from './errors';
 export { HASH_VERIFY_MAX_FF_SAFARI } from './downloadPlan';
 export type { DownloadEnv, DownloadOutcome, DownloadTarget } from './downloadPlan';
