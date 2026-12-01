@@ -454,11 +454,12 @@ const CALLERS: &[Caller] = &[
         "the ports of 02 and 03 bound in the composition root",
         "server/src/root/domain.rs",
         &[
-            "identity.accounts.clone()",
+            // 01's accounts are their own service (AZ-4417), so `doctor` builds no sign-in service.
+            "services.get::<IdentityAccounts>().await?",
             "quota.ledger.clone()",
             "feed.stamp.clone()",
             "feed.notifier.clone()",
-            "guard: identity.accounts.clone()",
+            "guard: accounts,",
             "commit: tree.service.clone()",
             "writer: blobs.writer.clone()",
             "commit_effects: items(&effects.0)",

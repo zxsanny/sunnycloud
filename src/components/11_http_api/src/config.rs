@@ -48,8 +48,8 @@ pub struct HttpConfig {
     pub shutdown_grace: Duration,
     /// One semver for every client family, or `family=semver,...`; unset means no minimum.
     pub min_client_version: Option<String>,
-    /// Where an old client is sent (the `update_url` of a 426). Required with `min_client_version`. Not in the
-    /// key table yet: the documents name no source for it (`server_info.md` open point 2).
+    /// Where an old client is sent (the `update_url` of a 426; config key `update_url`). An http(s) URL, required
+    /// with `min_client_version`.
     pub update_url: Option<String>,
     /// The value `GET /api/v1/server-info` serves; its `min_client_version` must equal the one above.
     pub server_info: ServerInfo,

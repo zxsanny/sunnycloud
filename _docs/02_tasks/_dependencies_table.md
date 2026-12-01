@@ -403,3 +403,6 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4318 | spawned_task_logs | 2 | AZ-3791 | AZ-3647 |
 | AZ-4332 | remediate_media_jobs_obsolete | 3 | AZ-3842 | AZ-3629 |
 | AZ-4334 | serve_test_clock_wiring | 3 | AZ-3831, AZ-3789, AZ-3791 | AZ-3647 |
+| AZ-4416 | version_gate_update_url | 2 | AZ-3804, AZ-3935, AZ-3950 | AZ-3644 |
+| AZ-4417 | provider_config_and_ca_findings | 2 | AZ-3684, AZ-4023 | AZ-3646 |
+| AZ-4418 | folder_store_removed_row_seq | 1 | AZ-3938, AZ-3939 | AZ-3632 |

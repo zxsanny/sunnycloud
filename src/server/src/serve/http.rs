@@ -48,9 +48,8 @@ pub(super) fn http_config(settings: &Settings) -> HttpConfig {
             share_max_ttl: settings.share_max_ttl.get(),
         },
         min_client_version,
-        // No key and no documented source (`server_info.md` open point 2): with `min_client_version` set,
-        // `HttpServer::new` refuses the start.
-        update_url: None,
+        // 11's `HttpServer::new` refuses a value that is not an http(s) URL, and a minimum without one.
+        update_url: settings.update_url.clone(),
         credentials: CredentialFormat {
             session_cookie: settings.session_cookie.clone(),
             binding_cookie: settings.binding_cookie.clone(),

@@ -20,6 +20,11 @@ const CHILDREN = {
 };
 const RENEWAL = { method: 'POST', path: '/api/v1/auth/session-renewals' };
 const RECOVERY_MS = 60_000; // FT-P-79 step 5: the listing within 60 s of the database accepting connections
+// FT-P-79 step 3: tests/api-variants/version-gate.yml, a minimum above this build and the URL the 426 carries.
+const VERSION_GATE_VARIANT = 'version-gate';
+const VERSION_GATE_MINIMUM = '99.0.0';
+const VERSION_GATE_UPDATE_URL = 'https://sunnycloud.test/get-sunnycloud';
+const LISTING_OR_UPLOAD = /^\/api\/v1\/(nodes\/(root|[^/]+\/children)|uploads)(\/|$)/;
 
 async function signedInOnFiles(
   page: Page,
@@ -151,13 +156,67 @@ test.describe('IT-16-14 error handling by code', () => {
 });
 
 test.describe('FT-P-79 web error messages', () => {
-  test('FT-P-79 step 3 server half: a raised minimum client version answers the web app 426', async () => {
-    test.skip(
-      true,
-      'NOT-RUN(NO-SERVICE): the server refuses to start with min_client_version set, because the update_url it ' +
-        'requires has no config key yet (src/components/11_http_api/src/version/gate.rs:69, src/server/src/serve/http.rs:51: update_url None; server_info.md open point 2); ' +
-        'the client half (no request after a 426) runs in IT-16-14 426 through the fault rule',
-    );
+  test('FT-P-79 step 3 server half (group X): a raised minimum client version answers the web app 426 with the update URL, and nothing follows it', async ({
+    page,
+    account,
+    harness,
+    logs,
+  }) => {
+    test.setTimeout(360_000);
+    // Arrange: the api recreated with a minimum above this build and the update URL (tests/api-variants/).
+    await signedInOnFiles(page, account);
+    const set = await harness.ctl.tryCall('api-variant', { variant: VERSION_GATE_VARIANT });
+    expect(set.status, JSON.stringify(set.body)).toBe(200);
+    try {
+      const sentBefore = logs.apiRequests(origin).length;
+
+      // Act
+      await page.reload();
+      // The notice is the alert (lib/ui/Banner.svelte) whose bold lead is the title; it sits above the page, outside
+      // `main`. Its text is the server's title, then the reload hint, then a trailing template space, so it is
+      // matched with toContainText, never with an end-anchored pattern.
+      const upgrade = page.getByRole('alert').filter({
+        has: page.getByText('A newer version of sunnycloud is required.', { exact: true }),
+      });
+      await expect(upgrade).toBeVisible();
+      const sentAfterNotice = logs.apiRequests(origin).length;
+      // A client route that loads data of its own (the account page), as in the client half above.
+      await page
+        .getByRole('navigation', { name: 'Sections' })
+        .getByRole('link', { name: 'Account', exact: true })
+        .click();
+      await expect(page).toHaveURL(/\/account$/);
+
+      // Assert
+      await expect(upgrade).toContainText('Upgrade required');
+      await expect(upgrade).toContainText('Reload the page to update the web app.');
+      await expect(upgrade.getByRole('button', { name: 'Reload' })).toBeVisible();
+      expect(
+        logs
+          .apiRequests(origin)
+          .slice(sentAfterNotice)
+          .map((e) => `${e.method} ${e.url.pathname}`),
+        'requests sent after the 426 notice',
+      ).toEqual([]);
+      const answers = await answeredRequests(
+        logs.apiRequests(origin).slice(sentBefore, sentAfterNotice),
+      );
+      const refusals = answers.filter((a) => a.status === 426);
+      expect(refusals.length, JSON.stringify(answers)).toBeGreaterThan(0);
+      expect(refusals[0]?.body).toMatchObject({
+        code: 'upgrade_required',
+        min_version: VERSION_GATE_MINIMUM,
+        update_url: VERSION_GATE_UPDATE_URL,
+      });
+      expect(
+        answers
+          .filter((a) => a.status < 300 && LISTING_OR_UPLOAD.test(a.path))
+          .map((a) => `${a.method} ${a.path} ${a.status}`),
+      ).toEqual([]);
+      expect(logs.pageErrors).toEqual([]);
+    } finally {
+      await harness.ctl.call('api-variant', { variant: 'default' });
+    }
   });
 
   test('FT-P-79 steps 4-5 (group X): the request id of a listing failed with the database stopped, then the listing back', async ({
@@ -225,6 +284,34 @@ test.describe('FT-P-79 web error messages', () => {
     }
   });
 });
+
+interface Answered {
+  method: string;
+  path: string;
+  status: number;
+  body: unknown;
+}
+
+/**
+ * Each request with its answer, in the order sent; the JSON body of a 426 only. A request that got no answer has none
+ * to report.
+ */
+async function answeredRequests(
+  entries: { request: import('@playwright/test').Request; method: string; url: URL }[],
+): Promise<Answered[]> {
+  const out: Answered[] = [];
+  for (const entry of entries) {
+    const response = await entry.request.response();
+    if (!response) continue;
+    out.push({
+      method: entry.method,
+      path: entry.url.pathname,
+      status: response.status(),
+      body: response.status() === 426 ? await response.json() : null,
+    });
+  }
+  return out;
+}
 
 interface Failed {
   path: string;

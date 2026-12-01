@@ -1,7 +1,7 @@
 use sunnycloud_http_api::{HttpConfig, HttpServer, HttpServerError};
 
 use super::support::gated_config;
-use crate::harness::{Script, new_metrics, stub_services};
+use crate::harness::{Script, default_config, new_metrics, stub_services};
 
 fn build(config: HttpConfig) -> Result<HttpServer, HttpServerError> {
     HttpServer::new(stub_services(&Script::default(), new_metrics()), config)
@@ -85,4 +85,34 @@ fn server_info_advertising_another_minimum_than_the_gate_is_refused_at_start() {
 
     // Assert
     assert!(reason.contains("server_info"), "{reason}");
+}
+
+#[test]
+fn a_non_http_update_url_without_a_minimum_is_refused_at_start() {
+    // Arrange
+    let config = HttpConfig {
+        update_url: Some("ftp://sunnycloud.test/get".to_owned()),
+        ..default_config()
+    };
+
+    // Act
+    let reason = invalid_reason(config);
+
+    // Assert
+    assert!(reason.contains("update_url"), "{reason}");
+}
+
+#[test]
+fn an_http_update_url_without_a_minimum_builds() {
+    // Arrange
+    let config = HttpConfig {
+        update_url: Some("http://sunnycloud.test/get".to_owned()),
+        ..default_config()
+    };
+
+    // Act
+    let server = build(config);
+
+    // Assert
+    assert!(server.is_ok());
 }

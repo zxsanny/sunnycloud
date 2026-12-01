@@ -4,7 +4,7 @@ mod support;
 
 use std::time::Duration;
 
-use sc_config::{KeyProblem, Reason};
+use sc_config::{ConfigSection, ConfigSources, KeyProblem, Reader, Reason, Settings, TABLE, load};
 use sunnycloud_identity::{IdentityConfig, IdentityError, IdentityProvidersCheck};
 use support::apple::{APPLE, KEY_ID, SERVICES_ID, TEAM_ID, TeamKey};
 use support::{identity_config, load_settings};
@@ -327,4 +327,169 @@ fn the_apple_keys_of_the_settings_make_an_apple_provider_after_github() {
     );
     assert_eq!(apple.client_secret.expose().as_str(), team.p8.trim_end());
     assert_eq!(config.validate(), Vec::new());
+}
+
+/// The api keys with no cross-field check of their own, as `serve` binds them (its section runs the owners'
+/// start validation, not `ApiSettings`'), so 01's rule is the one under test.
+struct ServeLike(Settings);
+
+impl ConfigSection for ServeLike {
+    const READER: Reader = Reader::Api;
+
+    fn from_settings(settings: Settings) -> Self {
+        Self(settings)
+    }
+}
+
+/// The identity section of settings with the public URL, `env` and the secret files `secrets` (besides the
+/// secrets the API section requires); no provider key is set unless `env` or `secrets` names it.
+fn partial(env: &[(&str, &str)], secrets: &[&str]) -> IdentityConfig {
+    let dir = tempfile::tempdir().expect("scratch dir");
+    let required = TABLE
+        .iter()
+        .filter(|spec| spec.secret && spec.default.is_none() && !spec.optional)
+        .map(|spec| spec.key);
+    for key in required.chain(secrets.iter().copied()) {
+        std::fs::write(dir.path().join(key), "sample-secret\n").expect("write secret file");
+    }
+    let mut sources = ConfigSources {
+        secrets_dir: dir.path().to_path_buf(),
+        environment: sc_config::Environment::Test,
+        ..ConfigSources::default()
+    };
+    for (key, value) in [("SUNNYCLOUD_PUBLIC_URL", "https://sunnycloud.test")]
+        .iter()
+        .chain(env)
+    {
+        sources.env.insert((*key).to_owned(), (*value).to_owned());
+    }
+    let settings = load::<ServeLike>(&sources)
+        .unwrap_or_else(|error| panic!("the settings do not load: {error}"));
+    IdentityConfig::from_settings(&settings.0)
+}
+
+fn missing(keys: &[&str]) -> Vec<KeyProblem> {
+    keys.iter()
+        .map(|key| KeyProblem::new(*key, Reason::MissingRequired))
+        .collect()
+}
+
+#[test]
+fn a_github_client_id_without_its_secret_refuses_the_start_naming_the_secret() {
+    // Arrange
+    let config = partial(&[("SUNNYCLOUD_GITHUB_CLIENT_ID", "gh-client")], &[]);
+
+    // Act
+    let problems = config.validate();
+
+    // Assert
+    assert_eq!(problems, missing(&["provider_github_client_secret"]));
+    assert!(
+        problems[0]
+            .to_string()
+            .starts_with("provider_github_client_secret")
+    );
+}
+
+#[test]
+fn a_github_secret_without_its_client_id_refuses_the_start_naming_the_client_id() {
+    // Arrange
+    let config = partial(&[], &["provider_github_client_secret"]);
+
+    // Act
+    let problems = config.validate();
+
+    // Assert
+    assert_eq!(problems, missing(&["github_client_id"]));
+}
+
+#[test]
+fn an_oidc_issuer_without_a_client_id_or_secret_refuses_the_start_naming_both() {
+    // Arrange
+    let config = partial(&[("SUNNYCLOUD_OIDC_ISSUER", "https://idp.test")], &[]);
+
+    // Act
+    let problems = config.validate();
+
+    // Assert
+    assert_eq!(
+        problems,
+        missing(&["oidc_client_id", "provider_oidc_client_secret"])
+    );
+}
+
+#[test]
+fn a_half_configured_provider_beside_a_whole_one_still_refuses_the_start() {
+    // Arrange
+    let config = partial(
+        &[
+            ("SUNNYCLOUD_GITHUB_CLIENT_ID", "gh-client"),
+            ("SUNNYCLOUD_APPLE_CLIENT_ID", SERVICES_ID),
+        ],
+        &["provider_github_client_secret"],
+    );
+
+    // Act
+    let problems = config.validate();
+
+    // Assert
+    assert_eq!(
+        problems,
+        missing(&["apple_team_id", "apple_key_id", "apple_p8"])
+    );
+}
+
+/// Variables, secret files and the provider kind they make.
+type Whole = (
+    &'static [(&'static str, &'static str)],
+    &'static [&'static str],
+    &'static str,
+);
+
+#[test]
+fn every_key_of_a_provider_set_starts_and_lists_that_provider() {
+    let cases: [Whole; 2] = [
+        (
+            &[("SUNNYCLOUD_GITHUB_CLIENT_ID", "gh-client")],
+            &["provider_github_client_secret"],
+            "github",
+        ),
+        (
+            &[
+                ("SUNNYCLOUD_OIDC_ISSUER", "https://idp.test"),
+                ("SUNNYCLOUD_OIDC_CLIENT_ID", "oidc-client"),
+            ],
+            &["provider_oidc_client_secret"],
+            "oidc",
+        ),
+    ];
+    for (env, secrets, kind) in cases {
+        // Arrange
+        let config = partial(env, secrets);
+
+        // Act
+        let problems = config.validate();
+
+        // Assert
+        let kinds: Vec<&str> = config.providers.iter().map(|p| p.kind.as_str()).collect();
+        assert_eq!((kinds, problems), (vec![kind], Vec::new()), "{kind}");
+    }
+}
+
+#[test]
+fn a_github_secret_given_as_a_plain_variable_is_not_read_and_refuses_the_start_naming_it() {
+    // Arrange: the 2026-11-30 case, the secret set as a variable instead of a file.
+    let config = partial(
+        &[
+            ("SUNNYCLOUD_GITHUB_CLIENT_ID", "gh-client"),
+            ("SUNNYCLOUD_PROVIDER_GITHUB_CLIENT_SECRET", "from-variable"),
+        ],
+        &[],
+    );
+
+    // Act
+    let problems = config.validate();
+
+    // Assert
+    assert_eq!(problems, missing(&["provider_github_client_secret"]));
 }

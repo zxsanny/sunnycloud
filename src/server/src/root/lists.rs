@@ -18,7 +18,7 @@ use sunnycloud_blobstore::{
 };
 use sunnycloud_http_api::{ProbeTls, ProxyCheck, PublicUrlCheck};
 use sunnycloud_identity::{
-    IdentityConfig, IdentityError, IdentityProvidersCheck, IdentitySetupCheck,
+    IdentityAccounts, IdentityConfig, IdentityError, IdentityProvidersCheck, IdentitySetupCheck,
 };
 use sunnycloud_transfer::{IdleFlush, ReceiptJanitor, SessionReaper};
 use sunnycloud_tree::TreeJanitor;
@@ -80,7 +80,9 @@ pub struct DoctorChecks(pub Vec<Arc<dyn DoctorCheck>>);
 /// stack is up. Every check tagged `pre-flight` is listed here as well as in [`DoctorChecks`].
 pub struct PreFlightChecks(pub Vec<Arc<dyn DoctorCheck>>);
 
-/// 01's providers check; it holds no database, so `doctor --pre-flight` runs it too.
+/// 01's providers check; it holds no database, so `doctor --pre-flight` runs it too. Provider clients that cannot
+/// be built for want of a CA are a `Fail` of the check itself, so the other checks still run (AZ-4417); only a
+/// configuration problem fails the list, and doctor reports that as configuration findings.
 fn providers_check(
     settings: &ServeSettings,
     clock: Arc<dyn Clock>,
@@ -174,7 +176,7 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
         })
         .register::<DoctorChecks, _, _>(|services| async move {
             let database = services.get::<DatabaseCheck>().await?;
-            let identity = services.get::<Identity>().await?;
+            let accounts = services.get::<IdentityAccounts>().await?;
             let tree = services.get::<Tree>().await?;
             let transfer = services.get::<Transfer>().await?;
             let quota = services.get::<Quota>().await?;
@@ -200,7 +202,7 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
                     blobs.inventory.clone(),
                 )),
                 Arc::new(QuotaDriftCheck::new(
-                    identity.accounts.clone(),
+                    accounts,
                     tree.reader.clone(),
                     transfer.service.clone(),
                     quota.admin.clone(),

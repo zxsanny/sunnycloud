@@ -1,0 +1,10 @@
+# Api variant `version-gate` (AZ-4416, FT-P-79 step 3 server half): the minimum client version raised above every
+# build of the stack (the web app is `web/<package.json version>`, 0.x), with the update URL the 426 carries. The api
+# refuses to start with a minimum and no http(s) `update_url` (src/components/11_http_api/src/version/gate.rs). While
+# it is set, a request without `X-Sunnycloud-Client` and without a browser session is refused too, so a case resets
+# `default` in its `finally`.
+services:
+  api:
+    environment:
+      SUNNYCLOUD_MIN_CLIENT_VERSION: 99.0.0
+      SUNNYCLOUD_UPDATE_URL: https://sunnycloud.test/get-sunnycloud

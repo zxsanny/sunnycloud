@@ -14,7 +14,7 @@ pub enum IdentityError {
     #[error("unexpected value {value:?} in column {column}")]
     UnexpectedColumnValue { column: &'static str, value: String },
     /// The outbound HTTP client (TLS roots, client builder) could not be built.
-    #[error("outbound HTTP client setup failed")]
+    #[error("outbound HTTP client setup failed: {0}")]
     OutboundSetup(#[source] Box<dyn std::error::Error + Send + Sync>),
     /// A configured duration added to the clock leaves the representable range.
     #[error("a configured duration is out of the clock's range")]

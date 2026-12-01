@@ -19,7 +19,7 @@ export function applyChange(frame: ChangeFrame) {
   if (frame.contentHash !== null) folderStore.setThumbState(frame.contentHash, frame.thumb);
   if (folder === null) return;
   if (frame.deleted || frame.parentId !== folder.node_id) {
-    folderStore.remove(frame.nodeId);
+    folderStore.remove(frame.nodeId, Number(frame.seq));
     return;
   }
   const held = folderStore.items.find((item) => item.node_id === frame.nodeId);

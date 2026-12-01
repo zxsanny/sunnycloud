@@ -3,7 +3,7 @@
 **Component**: 11_http_api (library `sunnycloud-http-api`, proposed)
 **Producer task**: E-21/c03 — `_docs/02_tasks/todo/B07-03_crate_skeleton_accept_loop.md` (contributors: E-21/c15 internal router and test-clock listener, E-21/c16 readiness list and ops listener, E-21/c17 shutdown semantics of `run`); keys assigned at Step 4
 **Consumer tasks**: E-22/c03 (composition root builds `ApiServices`), E-22/c04 (binds `HttpConfig`), E-22/c05 (`serve` calls `run` and owns the rest of the shutdown order), E-22/c15 (`openapi` and `healthcheck` commands); E-31 harness (Mode R); resolved at Step 4
-**Version**: 1.6.0
+**Version**: 1.6.1
 **Status**: draft
 **Last Updated**: 2026-11-30
 
@@ -59,6 +59,7 @@ Error names are proposals of E-21/c03; they become final when that task is accep
 | worker output body caps | `derived_max_thumb`, `derived_max_preview`, `derived_max_transcode` (owned by 08; `WorkerOutputLimits`, bytes) | 5MiB, 20MiB, 10GiB |
 | shutdown grace | `shutdown_grace` | 25s |
 | minimum client version | `min_client_version` | set by the release; one semver or `family=semver,...` |
+| client update URL | `update_url` (the `update_url` of a 426; `VersionGate::new` refuses a value that is not an http(s) URL, and a minimum without it) | unset; required with `min_client_version` |
 | credential format | not in the key table (Open point 6): `credentials.session_cookie`, `credentials.binding_cookie` (each `__Host-` plus a cookie-name token, and different); a bearer is a device token when it carries `TokenKind::DeviceToken`'s prefix `sc_dev_` (`sc_ids`, AZ-4268), so there is no `device_token_prefix` setting | required |
 | `ServerInfo` value | built by 12 from the typed sections and the build (`server_info.md`) | - |
 
@@ -150,3 +151,4 @@ The probe (decision D19, `_docs/02_task_plans/az-4023-doctor/decisions.md`) is a
 | 1.5.0 | 2026-11-11 | Identity, account and admin routes registered (E-21/c12); `CredentialFormat.binding_cookie` added to `HttpConfig.credentials` (breaking for a caller that builds the struct, not for the key table: Open point 6) | AZ-3828 |
 | 1.5.1 | 2026-11-18 | Open point 4 closed: `test_clock_addr` key (feature `test-clock` only); 12 wires one `OffsetClock` as the process clock and 11's handle | AZ-4334 |
 | 1.6.0 | 2026-11-30 | Doctor checks of 11: `ProbeTls`, `PublicUrlCheck` (`public_url`), `ProxyCheck` (`proxy`), the D19 probe | AZ-4023 |
+| 1.6.1 | 2026-11-30 | `HttpConfig.update_url` has a key (`update_url`); it is checked as an http(s) URL whenever set, not only with a minimum | AZ-4416 |

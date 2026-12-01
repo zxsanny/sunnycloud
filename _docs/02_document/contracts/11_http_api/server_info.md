@@ -3,9 +3,9 @@
 **Component**: 11_http_api
 **Producer task**: E-21/c06 — `_docs/02_tasks/todo/B07-06_version_gate_server_info.md`; keys assigned at Step 4
 **Consumer tasks**: E-22/c03 or E-22/c04 (builds the `ServerInfo` value from the typed config and the build), E-23/c04 (`sync-core-proto` DTO), E-23/c07 (`HttpSyncClient::connect`, version header, 426), E-26/c06 (SPA client, `web/<version>` header), E-24 daemon and E-27 Android `set_server` probes (through `sync-core`/`mobile_backup`), E-31 (FT-N-27, FT-P-05); resolved at Step 4
-**Version**: 1.1.0
+**Version**: 1.2.0
 **Status**: draft
-**Last Updated**: 2026-11-22
+**Last Updated**: 2026-11-30
 
 ## Purpose
 
@@ -48,11 +48,11 @@ The two share fields are optional for clients (a client that does not find them 
 | Header absent, no cookie (native or bearer request) | refused (status open, Open point 3) |
 | Malformed header (`foo`, `web/x.y`) | 400 `invalid_request` |
 
-Configuration `min_client_version` is either one semver for all families or `family=semver,...`; the rule for a family not named in the list is open (Open point 4).
+Configuration `min_client_version` is either one semver for all families or `family=semver,...`; the rule for a family not named in the list is open (Open point 4). Configuration `update_url` is where an old client is sent: an `http://` or `https://` URL, required when `min_client_version` is set. The server refuses to start, naming `update_url`, when a minimum is set without it or when it is set to anything else (`javascript:`, `ftp:`, a bare host).
 
 ### 426 body
 
-`application/problem+json` (`problem_details.md`) with `code: upgrade_required`, `min_version` (the minimum for the caller's family), `update_url`, and a `title` or `detail` text that contains the word "upgrade" (FT-N-27; exact text open, G-19).
+`application/problem+json` (`problem_details.md`) with `code: upgrade_required`, `min_version` (the minimum for the caller's family), `update_url` (the value of the config key `update_url`), and a `title` or `detail` text that contains the word "upgrade" (FT-N-27; exact text open, G-19).
 
 ## Invariants
 
@@ -84,7 +84,7 @@ Configuration `min_client_version` is either one semver for all families or `fam
 ## Open points
 
 1. The unit of `longpoll_max_wait` on the wire (seconds or milliseconds) is not specified.
-2. The source of `update_url` is not specified; helper 01 has no key for it.
+2. Closed (AZ-4416): `update_url` is the config key of the same name (helper 01), validated at start.
 3. G-11-2 settles "native clients must send the header" but not the status for a missing header without a cookie (400 like a malformed value is the closest rule).
 4. A family missing from a `family=semver,...` list: no minimum or a default minimum is not specified.
 5. `deployment/observability.md` lists `server-info` with "version ... plus providers", which contradicts 11 §8 (no providers). This contract follows 11.
@@ -96,3 +96,4 @@ Configuration `min_client_version` is either one semver for all families or `fam
 |---------|------|--------|--------|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B07) |
 | 1.1.0 | 2026-11-22 | Optional `share_default_ttl` and `share_max_ttl` (whole seconds) for the share dialog | owner decision 2026-11-22 |
+| 1.2.0 | 2026-11-30 | Open point 2 closed: the `update_url` config key, an http(s) URL required with a minimum and refused at start otherwise; no wire change | AZ-4416 |

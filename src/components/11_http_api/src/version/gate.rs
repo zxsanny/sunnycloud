@@ -45,8 +45,9 @@ pub struct VersionGate {
 }
 
 impl VersionGate {
-    /// `InvalidConfig` when `min_client_version` is not one semver or `family=semver,...`, when a minimum is
-    /// set without an `update_url`, or when `server_info` advertises another minimum than the gate enforces.
+    /// `InvalidConfig` when `min_client_version` is not one semver or `family=semver,...`, when `update_url` is
+    /// set but is not an http(s) URL, when a minimum is set without an `update_url`, or when `server_info`
+    /// advertises another minimum than the gate enforces. Each reason names the config key.
     pub fn new(
         config: &HttpConfig,
         metrics: Arc<HttpMetrics>,
@@ -60,17 +61,20 @@ impl VersionGate {
                 Err(reason) => return invalid(format!("min_client_version: {reason}")),
             },
         };
+        if config
+            .update_url
+            .as_deref()
+            .is_some_and(|url| !is_http_url(url))
+        {
+            return invalid("update_url must be an http(s) URL".to_owned());
+        }
         if let Some(text) = config.min_client_version.as_deref() {
             if config.server_info.min_client_version != text.trim() {
                 return invalid(
                     "server_info.min_client_version differs from min_client_version".to_owned(),
                 );
             }
-            if config
-                .update_url
-                .as_deref()
-                .is_none_or(|url| !is_http_url(url))
-            {
+            if config.update_url.is_none() {
                 return invalid(
                     "update_url must be an http(s) URL when min_client_version is set".to_owned(),
                 );

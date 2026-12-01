@@ -18,6 +18,8 @@ CPU_STAT = "usage_usec 2500000\nuser_usec 2000000\nsystem_usec 500000\nnr_period
 ACCOUNT = "0193b2a4-5c6d-4e7f-8a9b-0c1d2e3f4a5b"
 STACK_COMPOSE = Path(__file__).resolve().parents[2] / "compose.test.yml"
 INTERVAL_KEY = re.compile(r"^\s+(SUNNYCLOUD_\w+_INTERVAL):", re.MULTILINE)
+WEB_PACKAGE = Path(__file__).resolve().parents[3] / "src" / "web" / "package.json"
+VARIANT_SETTING = re.compile(r"^\s+SUNNYCLOUD_(MIN_CLIENT_VERSION|UPDATE_URL):\s*(\S+)\s*$", re.MULTILINE)
 # A /proc/net/tcp block with one listener on :8080, then the block end the sampler prints.
 TCP_BLOCK = ("  sl  local_address rem_address   st tx_queue rx_queue\n"
              "   0: 00000000:1F90 00000000:0000 0A 00000000:00000000\n---\n")
@@ -259,6 +261,20 @@ class OperatorActionsTest(unittest.TestCase):
         # Assert
         self.assertTrue(shortened)
         self.assertEqual(shortened - set(INTERVAL_KEY.findall(variant)), set())
+
+    def test_version_gate_raises_the_minimum_above_the_web_build_and_sets_an_https_update_url(self):
+        # Arrange
+        web = json.loads(WEB_PACKAGE.read_text(encoding="utf-8"))["version"]
+
+        # Act
+        variant = (ctl_operator.API_VARIANTS_DIR / "version-gate.yml").read_text(encoding="utf-8")
+        settings = dict(VARIANT_SETTING.findall(variant))
+
+        # Assert
+        self.assertEqual(set(settings), {"MIN_CLIENT_VERSION", "UPDATE_URL"})
+        minimum = tuple(int(part) for part in settings["MIN_CLIENT_VERSION"].split("."))
+        self.assertGreater(minimum, tuple(int(part) for part in web.split(".")))
+        self.assertTrue(settings["UPDATE_URL"].startswith("https://"), settings)
 
     def test_quota_drift_runs_the_one_fixed_update_on_the_canonical_account_id(self):
         # Act

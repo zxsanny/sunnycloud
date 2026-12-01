@@ -52,12 +52,39 @@ pub struct IdentityConfig {
     pub invalid_token_ip_limit: Option<u64>,
     pub geoip_db_path: Option<String>,
     pub allow_plain_http_dev: bool,
+    /// The settings keys a partly configured provider lacks, in table order; [`IdentityConfig::validate`]
+    /// refuses each as `MissingRequired`. Empty when every provider is configured whole or not at all.
+    pub missing_provider_keys: Vec<&'static str>,
 }
 
 impl IdentityConfig {
-    /// A provider is configured when all of its keys are set; a half-configured one is reported by
-    /// `ApiSettings::validate` through the keys it lacks.
+    /// A provider is configured when all of its keys are set. One with only some of them set is not built: its
+    /// unset keys go to `missing_provider_keys`, and [`IdentityConfig::validate`] refuses the start naming each.
     pub fn from_settings(settings: &Settings) -> Self {
+        let missing_provider_keys = [
+            unset_keys_of_partial(&[
+                ("github_client_id", settings.github_client_id.is_some()),
+                (
+                    "provider_github_client_secret",
+                    settings.provider_github_client_secret.is_some(),
+                ),
+            ]),
+            unset_keys_of_partial(&[
+                ("oidc_issuer", settings.oidc_issuer.is_some()),
+                ("oidc_client_id", settings.oidc_client_id.is_some()),
+                (
+                    "provider_oidc_client_secret",
+                    settings.provider_oidc_client_secret.is_some(),
+                ),
+            ]),
+            unset_keys_of_partial(&[
+                ("apple_client_id", settings.apple_client_id.is_some()),
+                ("apple_team_id", settings.apple_team_id.is_some()),
+                ("apple_key_id", settings.apple_key_id.is_some()),
+                ("apple_p8", settings.apple_p8.is_some()),
+            ]),
+        ]
+        .concat();
         let mut providers = Vec::new();
         if let (Some(client_id), Some(secret)) = (
             &settings.github_client_id,
@@ -124,6 +151,7 @@ impl IdentityConfig {
             invalid_token_ip_limit: settings.invalid_token_ip_limit,
             geoip_db_path: settings.geoip_db_path.clone(),
             allow_plain_http_dev: settings.allow_plain_http_dev,
+            missing_provider_keys,
         }
     }
 
@@ -165,8 +193,13 @@ impl IdentityConfig {
         problems.push(KeyProblem::new("public_url", reason));
     }
 
+    /// A partly configured provider is refused by its unset keys; `providers` is refused only when no provider
+    /// key is set at all, since the named keys already say what is missing.
     fn check_providers(&self, problems: &mut Vec<KeyProblem>) {
-        if self.providers.is_empty() {
+        for key in &self.missing_provider_keys {
+            problems.push(KeyProblem::new(*key, Reason::MissingRequired));
+        }
+        if self.providers.is_empty() && self.missing_provider_keys.is_empty() {
             problems.push(KeyProblem::new("providers", Reason::MissingRequired));
         }
         for (index, provider) in self.providers.iter().enumerate() {
@@ -202,6 +235,18 @@ fn check_apple(index: usize, provider: &ProviderConfig, problems: &mut Vec<KeyPr
     if provider.key_id.as_deref().is_none_or(str::is_empty) {
         missing("key_id", Reason::MissingRequired);
     }
+}
+
+/// The unset keys of one provider when at least one of its keys is set; empty for a provider set whole or not at
+/// all.
+fn unset_keys_of_partial(keys: &[(&'static str, bool)]) -> Vec<&'static str> {
+    if !keys.iter().any(|(_, set)| *set) {
+        return Vec::new();
+    }
+    keys.iter()
+        .filter(|(_, set)| !set)
+        .map(|(key, _)| *key)
+        .collect()
 }
 
 fn is_team_id(text: &str) -> bool {

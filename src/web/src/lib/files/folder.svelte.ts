@@ -3,6 +3,8 @@ import { compareCodePoints, nameKey } from './names';
 import { previewKind, type ThumbState } from './preview';
 
 const PAGE_SIZE = 200;
+/** A safety net on the removal memory: past it the oldest removal is forgotten first. */
+const REMOVED_CAP = 5_000;
 
 export type FolderStatus = 'idle' | 'loading' | 'ready' | 'failed';
 
@@ -21,8 +23,8 @@ function compare(a: NodeView, b: NodeView): number {
  * The open folder as the server lists it. Rows come from three places and merge by node id: the REST first
  * load and its pages, the answer of a create, and the frames pushed over the realtime channel (a Change is a
  * row, a ThumbState a thumbnail state). `upsert`, `remove` and `setThumbState` are the entry points for all of
- * them; the rule is "the higher feed position (`seq`) wins". No path is cached: every open reads the folder and
- * its ancestors again.
+ * them; the rule is "the higher feed position (`seq`) wins", also for a row it removed while the folder is open. No
+ * path is cached: every open reads the folder and its ancestors again.
  */
 class FolderStore {
   status = $state<FolderStatus>('idle');
@@ -44,6 +46,23 @@ class FolderStore {
    */
   private paging = 0;
   private openedId: string | null = null;
+  /**
+   * The feed position at which a row left the open folder (moved away, deleted), by node id: an older answer or frame
+   * for that node is stale and does not bring the row back. Kept for a row the store held, for as long as the folder
+   * is open (a reload keeps it, an open drops it); for a node it did not hold (the realtime feed is account-wide), only
+   * while a request that can still answer with an older row is in flight (`inFlight`, ids in `untilSettled`). Capped
+   * at `REMOVED_CAP`, oldest first.
+   */
+  private removedAt = new Map<string, number>();
+  /** Page requests (`loadMore`, `reload`) and PATCHes this client sent whose answer has not landed yet. */
+  private inFlight = 0;
+  /** Removals of nodes the store did not hold, forgotten when `inFlight` drops to zero. */
+  private untilSettled = new Set<string>();
+  /**
+   * Nodes this client deleted while the folder is open. The delete answer carries no feed position, so a PATCH answer
+   * for such a node that the store does not hold (any seq) is stale: this client knows the node is gone.
+   */
+  private deletedHere = new Set<string>();
   private opening: Promise<void> = Promise.resolve();
 
   /** Opens a folder by id, or the account's root when `id` is null. */
@@ -57,6 +76,9 @@ class FolderStore {
   private async load(id: string | null, generation: number) {
     this.status = 'loading';
     this.paging += 1;
+    this.removedAt.clear();
+    this.untilSettled.clear();
+    this.deletedHere.clear();
     this.items = [];
     this.next = null;
     this.loadingMore = false;
@@ -87,8 +109,8 @@ class FolderStore {
 
   /**
    * Reads the first page of the open folder again, in place (no skeleton), and drops the later pages. The realtime
-   * client calls it after Hello and after a Reset. A folder whose open failed is opened again. True when the
-   * listing is current.
+   * client calls it after Hello and after a Reset. A folder whose open failed is opened again. The removal memory is
+   * kept: a page row not newer than its row's removal is dropped, as in `loadMore`. True when the listing is current.
    */
   async reload(): Promise<boolean> {
     await this.opening;
@@ -99,16 +121,23 @@ class FolderStore {
     }
     const generation = this.generation;
     const folder = this.folder;
-    const page = await api.getNodeChildren(folder.node_id, null, PAGE_SIZE);
-    if (generation !== this.generation) return true;
-    if (!page.ok) return false;
-    this.paging += 1;
-    this.items = page.value.items.filter((item) => item.state === 'live');
-    this.next = page.value.next;
-    this.loadingMore = false;
-    this.moreFailed = false;
-    void this.loadThumbStates(this.items);
-    return true;
+    this.inFlight += 1;
+    try {
+      const page = await api.getNodeChildren(folder.node_id, null, PAGE_SIZE);
+      if (generation !== this.generation) return true;
+      if (!page.ok) return false;
+      this.paging += 1;
+      this.items = page.value.items.filter(
+        (item) => item.state === 'live' && !this.leftAfter(item),
+      );
+      this.next = page.value.next;
+      this.loadingMore = false;
+      this.moreFailed = false;
+      void this.loadThumbStates(this.items);
+      return true;
+    } finally {
+      this.settle();
+    }
   }
 
   /** The next page by the cursor the server gave. */
@@ -118,37 +147,45 @@ class FolderStore {
     const paging = this.paging;
     this.loadingMore = true;
     this.moreFailed = false;
-    const page = await api.getNodeChildren(folder.node_id, this.next, PAGE_SIZE);
-    if (paging !== this.paging) return;
-    this.loadingMore = false;
-    if (!page.ok) {
-      this.moreFailed = true;
-      return;
+    this.inFlight += 1;
+    try {
+      const page = await api.getNodeChildren(folder.node_id, this.next, PAGE_SIZE);
+      if (paging !== this.paging) return;
+      this.loadingMore = false;
+      if (!page.ok) {
+        this.moreFailed = true;
+        return;
+      }
+      const known = new Set(this.items.map((item) => item.node_id));
+      const fresh = page.value.items.filter(
+        (item) => item.state === 'live' && !known.has(item.node_id) && !this.leftAfter(item),
+      );
+      this.items = [...this.items, ...fresh];
+      this.next = page.value.next;
+      void this.loadThumbStates(fresh);
+    } finally {
+      this.settle();
     }
-    const known = new Set(this.items.map((item) => item.node_id));
-    const fresh = page.value.items.filter(
-      (item) => item.state === 'live' && !known.has(item.node_id),
-    );
-    this.items = [...this.items, ...fresh];
-    this.next = page.value.next;
-    void this.loadThumbStates(fresh);
   }
 
   /**
-   * Adds or replaces a row of the open folder. A row with a lower `seq` than the one held is stale and ignored;
-   * a tombstone removes the row; a new or renamed row goes to its sorted place, or, when it sorts after the last
-   * loaded one while more pages follow, is left for paging to deliver.
+   * Adds or replaces a row of the open folder. A row with a lower `seq` than the one held, or not newer than the
+   * position at which the row left the folder, is stale and ignored; a tombstone, or a row whose parent is another
+   * folder, removes the row; a new or renamed row goes to its sorted place, or, when it sorts after the last loaded one
+   * while more pages follow, is left for paging to deliver.
    */
   upsert(node: NodeView) {
     const folder = this.folder;
-    if (!folder || node.parent_id !== folder.node_id) return;
-    if (node.state === 'tombstone') {
-      this.remove(node.node_id);
+    if (!folder) return;
+    if (node.state === 'tombstone' || node.parent_id !== folder.node_id) {
+      this.remove(node.node_id, node.seq);
       return;
     }
     const at = this.items.findIndex((item) => item.node_id === node.node_id);
     const held = this.items[at];
     if (held && node.seq < held.seq) return;
+    if (!held && this.leftAfter(node)) return;
+    this.removedAt.delete(node.node_id);
     if (held && compare(node, held) === 0) {
       this.items[at] = node;
       this.expectPreview(node);
@@ -163,8 +200,51 @@ class FolderStore {
     this.expectPreview(node);
   }
 
-  remove(nodeId: string) {
-    this.items = this.items.filter((item) => item.node_id !== nodeId);
+  /**
+   * Takes a row out of the open folder and remembers the feed position it left at: `seq` when the caller knows it (a
+   * pushed Change, a tombstone, a PATCH answer), else the held row's. A removal older than the held row is stale and
+   * ignored. A removal of a node the store does not hold is remembered only while a request is in flight (see
+   * `removedAt`), or when it moves an earlier removal of that node forward.
+   */
+  remove(nodeId: string, seq?: number) {
+    const at = this.items.findIndex((item) => item.node_id === nodeId);
+    const held = this.items[at];
+    if (held) {
+      if (seq !== undefined && seq < held.seq) return;
+      this.remember(nodeId, seq ?? held.seq, true);
+      this.items.splice(at, 1);
+      return;
+    }
+    if (seq !== undefined && (this.inFlight > 0 || this.removedAt.has(nodeId)))
+      this.remember(nodeId, seq, false);
+  }
+
+  /** Records the position `nodeId` left at (the newer of two), newest last; `lasting` for a row the store held. */
+  private remember(nodeId: string, seq: number, lasting: boolean) {
+    const before = this.removedAt.get(nodeId);
+    this.removedAt.delete(nodeId);
+    this.removedAt.set(nodeId, Math.max(seq, before ?? seq));
+    if (lasting) this.untilSettled.delete(nodeId);
+    else if (before === undefined) this.untilSettled.add(nodeId);
+    for (const oldest of this.removedAt.keys()) {
+      if (this.removedAt.size <= REMOVED_CAP) break;
+      this.removedAt.delete(oldest);
+      this.untilSettled.delete(oldest);
+    }
+  }
+
+  /** One request answered: once none is in flight, no older answer can arrive for a node the store did not hold. */
+  private settle() {
+    this.inFlight -= 1;
+    if (this.inFlight > 0) return;
+    for (const nodeId of this.untilSettled) this.removedAt.delete(nodeId);
+    this.untilSettled.clear();
+  }
+
+  /** True when `node` is not newer than the position at which its row left the open folder. */
+  private leftAfter(node: NodeView): boolean {
+    const at = this.removedAt.get(node.node_id);
+    return at !== undefined && node.seq <= at;
   }
 
   /** Seam for a pushed thumbnail-state frame (realtime, day 3); the REST first load uses it too. */
@@ -183,7 +263,10 @@ class FolderStore {
   async deleteNode(node: NodeView): Promise<Result<unknown, ApiError>> {
     const base = node.kind === 'file' ? node.current_revision : null;
     const result = await api.deleteNode(node.node_id, base);
-    if (result.ok) this.remove(node.node_id);
+    if (result.ok) {
+      this.deletedHere.add(node.node_id);
+      this.remove(node.node_id);
+    }
     return result;
   }
 
@@ -198,22 +281,29 @@ class FolderStore {
   }
 
   /**
-   * One `PATCH /nodes/{id}`. On success the row becomes the server's answer: it leaves its old place and `upsert`
-   * puts it back at its sorted place if it is still in the open folder (a moved row is not), or leaves it to paging
-   * if it now sorts after the loaded rows. A pushed Change of the same node with a higher `seq` that landed before
-   * the answer wins: the held row stays as it is (the higher feed position wins, as in `upsert`). On a refusal the
-   * listing is not touched.
+   * One `PATCH /nodes/{id}`. On success the row becomes the server's answer through `upsert`: it moves to its sorted
+   * place if it is still in the open folder, leaves it if it moved (or to paging if it now sorts after the loaded
+   * rows). A pushed Change of the same node with a higher `seq` that landed before the answer wins, also one that
+   * took the row out of the folder, and a delete this client made (see `deletedHere`): the answer is stale and the
+   * listing stays as it is. On a refusal the listing is not touched.
    */
   private async patchNode(node: NodeView, body: UpdateNodeRequest): Promise<Result<NodeView>> {
-    const result = await api.patchNode(node.node_id, body);
-    if (result.ok) {
-      const answer = result.value;
-      const held = this.items.find((item) => item.node_id === answer.node_id);
-      if (held && held.seq > answer.seq) return result;
-      this.remove(answer.node_id);
-      this.upsert(answer);
+    this.inFlight += 1;
+    try {
+      const result = await api.patchNode(node.node_id, body);
+      if (result.ok && !this.deletedSinceAsked(result.value)) this.upsert(result.value);
+      return result;
+    } finally {
+      this.settle();
     }
-    return result;
+  }
+
+  /** True for a node this client deleted that no newer row has brought back into the listing. */
+  private deletedSinceAsked(answer: NodeView): boolean {
+    return (
+      this.deletedHere.has(answer.node_id) &&
+      !this.items.some((item) => item.node_id === answer.node_id)
+    );
   }
 
   /** A file that just appeared has no thumbnail yet; its state arrives as a pushed frame. */

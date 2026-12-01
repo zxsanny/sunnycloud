@@ -118,6 +118,13 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
         .register::<Identity, _, _>(
             |services| async move { identity(&services).await.map(Arc::new) },
         )
+        // Its own builder, so the components that only read accounts, and `doctor`, build no sign-in service
+        // (whose provider clients need a CA): with none loadable, full `doctor` still lists every check.
+        .register::<IdentityAccounts, _, _>(|services| async move {
+            let db = Db::clone(&*services.get::<Db>().await?);
+            let clock = services.get::<dyn Clock>().await?;
+            Ok(Arc::new(IdentityAccounts::new(db, clock)))
+        })
         .register::<Quota, _, _>(|services| async move {
             let base = Base::get(&services).await?;
             let config = QuotaConfig::from_settings(&base.settings);
@@ -215,7 +222,7 @@ async fn identity(services: &ServiceContext) -> Result<Identity, CliError> {
     )
     .map_err(|error| failed("the identity sign-in service", error))?;
     Ok(Identity {
-        accounts: Arc::new(IdentityAccounts::new(db.clone(), Arc::clone(&clock))),
+        accounts: services.get::<IdentityAccounts>().await?,
         authenticator: Arc::new(IdentityAuthenticator::new(
             db.clone(),
             Arc::clone(&clock),
@@ -280,7 +287,7 @@ async fn feed(services: &ServiceContext) -> Result<Feed, CliError> {
 
 async fn tree(services: &ServiceContext) -> Result<Tree, CliError> {
     let base = Base::get(services).await?;
-    let identity = services.get::<Identity>().await?;
+    let accounts = services.get::<IdentityAccounts>().await?;
     let quota = services.get::<Quota>().await?;
     let blobs = services.get::<Blobstore>().await?;
     let feed = services.get::<Feed>().await?;
@@ -288,7 +295,7 @@ async fn tree(services: &ServiceContext) -> Result<Tree, CliError> {
     let config = TreeConfig::from_settings(&base.settings);
     let service = Arc::new(PgTreeService::new(
         base.db.clone(),
-        identity.accounts.clone(),
+        accounts,
         quota.ledger.clone(),
         blobs.gc.clone(),
         feed.stamp.clone(),
@@ -319,7 +326,7 @@ async fn tree(services: &ServiceContext) -> Result<Tree, CliError> {
 
 async fn transfer(services: &ServiceContext) -> Result<Transfer, CliError> {
     let base = Base::get(services).await?;
-    let identity = services.get::<Identity>().await?;
+    let accounts = services.get::<IdentityAccounts>().await?;
     let quota = services.get::<Quota>().await?;
     let blobs = services.get::<Blobstore>().await?;
     let tree = services.get::<Tree>().await?;
@@ -327,7 +334,7 @@ async fn transfer(services: &ServiceContext) -> Result<Transfer, CliError> {
     let effects = services.get::<CommitEffects>().await?;
     let config = TransferConfig::from_settings(&base.settings);
     let ports = UploadPorts {
-        guard: identity.accounts.clone(),
+        guard: accounts,
         tree: tree.reader.clone(),
         commit: tree.service.clone(),
         reader: blobs.reader.clone(),
@@ -354,26 +361,26 @@ async fn transfer(services: &ServiceContext) -> Result<Transfer, CliError> {
 
 async fn admin(services: &ServiceContext) -> Result<Admin, CliError> {
     let base = Base::get(services).await?;
-    let identity = services.get::<Identity>().await?;
+    let accounts = services.get::<IdentityAccounts>().await?;
     let quota = services.get::<Quota>().await?;
     let tree = services.get::<Tree>().await?;
     let health = services.get::<HealthContributors>().await?;
     let config = AdminConfig::from_settings(&base.settings);
     Ok(Admin {
         accounts: Arc::new(AccountServiceImpl::new(
-            identity.accounts.clone(),
+            accounts.clone(),
             quota.admin.clone(),
             tree.reader.clone(),
         )),
         deletion: Arc::new(AccountDeletionServiceImpl::new(
-            identity.accounts.clone(),
+            accounts.clone(),
             config.clone(),
             base.audit.clone(),
             base.db.clone(),
             base.clock,
         )),
         admin: Arc::new(AdminServiceImpl::new(
-            identity.accounts.clone(),
+            accounts.clone(),
             quota.admin.clone(),
             health.0.clone(),
             config.clone(),

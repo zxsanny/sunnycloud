@@ -23,8 +23,10 @@
 //!   other `SUNNYCLOUD_*` variable refuses start, except `SUNNYCLOUD_VERSION`.
 //! - A binary binds and validates only the keys whose row lists it as a reader, so one `.env`
 //!   serves all containers.
-//! - A secret comes from `SUNNYCLOUD_<KEY>_FILE`, else `<secrets_dir>/<key>`, else the variable
-//!   or file entry. It prints as `***` in `Debug` and `Display` and never enters an error.
+//! - A secret comes only from a file: `SUNNYCLOUD_<KEY>_FILE`, else `<secrets_dir>/<key>`; an empty
+//!   file counts as absent. The variable `SUNNYCLOUD_<KEY>` and a config-file entry of a secret key
+//!   refuse nothing and are never read. A secret prints as `***` in `Debug` and `Display` and never
+//!   enters an error.
 //! - Duration floors and ceilings bind only when `environment` is `production`: a value below a
 //!   floor is `ForbiddenInRelease`, above a ceiling `OutOfRange`. Count ranges always bind.
 //! - Release-fixed keys (`.fixed()` rows) take the compiled values of

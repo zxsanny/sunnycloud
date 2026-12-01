@@ -1,6 +1,7 @@
 //! AZ-3791 AC-1 to AC-4 against the real `sunnycloud serve` binary on PostgreSQL 18 and a real blob volume: the
 //! start steps in their documented order and `/readyz` 200 within 10 s, and each refusal (newer or pending
-//! schema, master key problems, the schema owner's URL) exits non-zero before any listener accepts.
+//! schema, master key problems, the schema owner's URL) exits non-zero before any listener accepts. AZ-4416: the
+//! `update_url` key reaches the version gate, and a minimum client version without a usable URL refuses the start.
 
 mod root_support;
 mod serve_support;
@@ -8,12 +9,15 @@ mod serve_support;
 use std::fs;
 use std::time::Duration;
 
+use serve_support::http::send;
 use serve_support::{Refused, START_STEPS, Stack, json_lines, positions};
 use sqlx::Connection;
 use uuid::Uuid;
 
 const WITHIN: Duration = Duration::from_secs(10);
 const FUTURE: i64 = 99_990_101_000_000;
+const ME: &str = "/api/v1/accounts/me";
+const SERVER_INFO: &str = "/api/v1/server-info";
 
 fn assert_refused(refused: &Refused, names: &[&str]) {
     let stderr = refused.exited.stderr_text();
@@ -217,5 +221,96 @@ async fn the_schema_owner_url_refuses_naming_the_role_check() {
             .any(|message| message == "serve start: database role"),
         "{messages:#?}"
     );
+    stack.finish().await;
+}
+
+const UPDATE_URL: &str = "https://get.sunnycloud.test/update";
+
+/// AZ-4416: the `update_url` key reaches the version gate. A client below `min_client_version` gets 426 with the
+/// minimum and the configured URL before auth; one at the minimum passes the gate to auth (401 without a session);
+/// `server-info` advertises the same minimum.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_minimum_with_an_update_url_starts_and_an_old_client_gets_426_with_that_url() {
+    // Arrange
+    let mut stack = Stack::new().await;
+    stack
+        .root
+        .setup
+        .set("min_client_version", "1.2.0")
+        .set("update_url", UPDATE_URL);
+    let mut server = stack.spawn();
+    server.wait_ready(stack.ports.ops, WITHIN);
+    let client = |version: &str| [("X-Sunnycloud-Client", format!("web/{version}"))];
+
+    // Act
+    let old = send(stack.ports.public, "GET", ME, &client("1.1.9"), b"");
+    let current = send(stack.ports.public, "GET", ME, &client("1.2.0"), b"");
+    let info = send(stack.ports.public, "GET", SERVER_INFO, &[], b"");
+    server.signal("TERM");
+    let exited = server.wait_exit(WITHIN);
+
+    // Assert
+    assert_eq!(old.status, 426, "{old:?}");
+    let body = old.json();
+    assert_eq!(body["code"], "upgrade_required", "{body}");
+    assert_eq!(body["min_version"], "1.2.0", "{body}");
+    assert_eq!(body["update_url"], UPDATE_URL, "{body}");
+    assert_eq!(current.status, 401, "{current:?}");
+    assert_eq!(info.json()["min_client_version"], "1.2.0");
+    assert_eq!(exited.code, Some(0), "{}", exited.stderr_text());
+    stack.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_minimum_without_an_update_url_refuses_naming_the_key() {
+    // Arrange
+    let mut stack = Stack::new().await;
+    stack.root.setup.set("min_client_version", "1.2.0");
+
+    // Act
+    let refused = stack.refused();
+
+    // Assert
+    assert_refused(&refused, &["update_url", "min_client_version"]);
+    stack.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_update_url_that_is_not_http_refuses_naming_the_key() {
+    // Arrange
+    let mut stack = Stack::new().await;
+    stack
+        .root
+        .setup
+        .set("min_client_version", "1.2.0")
+        .set("update_url", "javascript:alert(1)");
+
+    // Act
+    let refused = stack.refused();
+
+    // Assert
+    assert_refused(&refused, &["update_url", "http(s) URL"]);
+    stack.finish().await;
+}
+
+/// AZ-4417: `doctor` reports a missing CA as a finding, but `serve` still refuses to start without one (its
+/// sign-in service builds the provider clients), naming the CA, before any listener accepts.
+#[tokio::test(flavor = "multi_thread")]
+async fn with_no_ca_loadable_serve_refuses_naming_the_ca() {
+    // Arrange: SSL_CERT_FILE replaces the system store with an empty file, so no CA loads.
+    let mut stack = Stack::new().await;
+    let empty = stack.root.setup.dir.join("empty-ca.pem");
+    fs::write(&empty, "").expect("empty CA file");
+    stack
+        .root
+        .setup
+        .env
+        .insert("SSL_CERT_FILE".to_owned(), empty.display().to_string());
+
+    // Act
+    let refused = stack.refused();
+
+    // Assert
+    assert_refused(&refused, &["trusts no CA"]);
     stack.finish().await;
 }

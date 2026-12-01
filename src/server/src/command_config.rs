@@ -76,8 +76,8 @@ fn owner_problems(settings: &Settings) -> Vec<KeyProblem> {
 }
 
 /// The settings of a [`ConfigCheck::Services`] command: the owners' start validation runs as for `serve`, and the
-/// loader keeps only the problems of the bound keys. 01's rule that a sign-in provider is configured binds `serve`
-/// alone: no other command signs anyone in.
+/// loader keeps only the problems of the bound keys. 01's rules that a sign-in provider is configured, and that
+/// none is configured only in part, bind `serve` alone: no other command signs anyone in.
 struct ScopedSettings(ServeSettings);
 
 impl ConfigSection for ScopedSettings {
@@ -88,9 +88,14 @@ impl ConfigSection for ScopedSettings {
     }
 
     fn validate(&self, _environment: Environment) -> Vec<KeyProblem> {
+        let half_provider = IdentityConfig::from_settings(&self.0).missing_provider_keys;
         owner_problems(&self.0)
             .into_iter()
-            .filter(|problem| problem.key != PROVIDERS_RULE)
+            .filter(|problem| {
+                problem.key != PROVIDERS_RULE
+                    && !(problem.reason == Reason::MissingRequired
+                        && half_provider.contains(&problem.key.as_str()))
+            })
             .collect()
     }
 }
@@ -422,6 +427,36 @@ mod tests {
                 assert_eq!(keys, ["gc_interval"]);
             }
             other => panic!("expected the gc_interval refusal, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_half_configured_provider_refuses_serve_but_not_the_invite_commands() {
+        // Arrange: the GitHub client id without its secret file.
+        let vars = [
+            ("PUBLIC_URL", "https://cloud.example.org"),
+            ("GITHUB_CLIENT_ID", "gh-client"),
+        ];
+        let secrets = [("db_api_url", "postgres://api@127.0.0.1/sunnycloud")];
+
+        // Act
+        let invites = scoped_load(&vars, &secrets, |sources| {
+            load_scoped(sources, &ConfigCheck::Services(INVITES).keys())
+        });
+        let serve = scoped_load(&vars, &secrets, load_serve);
+
+        // Assert
+        assert!(invites.is_ok(), "{invites:?}");
+        match serve {
+            Err(ConfigError::Invalid(problems)) => {
+                assert!(
+                    problems
+                        .iter()
+                        .any(|p| p.key == "provider_github_client_secret"),
+                    "{problems:?}"
+                );
+            }
+            other => panic!("expected a refusal naming the missing secret, got {other:?}"),
         }
     }
 

@@ -1,6 +1,7 @@
 //! The two `DoctorCheck`s of 01: the sign-in providers (the redirect URI to register and whether the provider
 //! answers) and the setup state. Both only read, and neither prints a client secret or a setup token.
 
+use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,8 +13,16 @@ use sc_observability::log_error;
 use crate::auth_repo;
 use crate::config::IdentityConfig;
 use crate::error::IdentityError;
+use crate::outbound::SetupError;
 use crate::provider::{self, ProviderClient, ProviderError};
 use crate::sign_in::PublicUrl;
+
+const TRUST_REMEDY: &str = "install the CA certificates in the api container (`ca-certificates`), or point `SSL_CERT_DIR` / `SSL_CERT_FILE` at a readable CA bundle; sign-in through every provider fails until the clients build";
+/// Any other outbound setup failure (a TLS configuration or HTTP client builder error): not the trust store.
+const CLIENT_REMEDY: &str = "the api container cannot set up outbound TLS or its HTTP client for the cause named above; check the image's TLS libraries and report the cause if it persists; sign-in through every provider fails until the clients build";
+
+/// Why the provider clients could not be built: their shared outbound client (TLS roots, client builder).
+type ClientsFault = Box<dyn Error + Send + Sync>;
 
 const SETUP_REMEDY: &str =
     "run `sunnycloud admin setup-token` and sign in with the token it prints";
@@ -28,25 +37,36 @@ fn finding(level: FindingLevel, message: String, remedy: String) -> Finding {
 
 /// Per configured provider: the redirect URI to register (the one `begin` sends) and whether the provider's
 /// discovery or token endpoint answers within `provider_timeout`. Holds no database, so it runs in `--pre-flight`.
+///
+/// Clients that cannot be built for want of a CA (an empty trust store, a bad `SSL_CERT_FILE` / `SSL_CERT_DIR`)
+/// are kept as their error and reported as one `Fail`, so building the doctor list never fails on it and the
+/// other checks still run (as 11's `ProbeTls`, AZ-4023).
 pub struct IdentityProvidersCheck {
     public_url: PublicUrl,
-    providers: Vec<provider::Keyed>,
+    providers: Result<Vec<provider::Keyed>, ClientsFault>,
     timeout: Duration,
 }
 
 impl IdentityProvidersCheck {
-    /// Builds the provider clients as sign-in does. Opens no connection.
+    /// Builds the provider clients as sign-in does. Opens no connection. A configuration problem (a public URL or
+    /// a provider entry the clients refuse) is the error; an outbound client that cannot be built is kept.
     pub fn new(clock: Arc<dyn Clock>, config: &IdentityConfig) -> Result<Self, IdentityError> {
+        let public_url = PublicUrl::of(config)?;
+        let providers = match provider::build_all(config, &clock) {
+            Ok(providers) => Ok(providers),
+            Err(IdentityError::OutboundSetup(fault)) => Err(fault),
+            Err(other) => return Err(other),
+        };
         Ok(Self::from_parts(
-            PublicUrl::of(config)?,
-            provider::build_all(config, &clock)?,
+            public_url,
+            providers,
             config.provider_timeout,
         ))
     }
 
     pub(crate) fn from_parts(
         public_url: PublicUrl,
-        providers: Vec<provider::Keyed>,
+        providers: Result<Vec<provider::Keyed>, ClientsFault>,
         timeout: Duration,
     ) -> Self {
         IdentityProvidersCheck {
@@ -86,6 +106,22 @@ impl IdentityProvidersCheck {
     }
 }
 
+/// One `Fail` for provider clients that cannot be built: the message carries the fault with its causes, and only a
+/// trust store that gave no CA gets the CA remedy.
+fn clients_fault_finding(fault: &(dyn Error + Send + Sync + 'static)) -> Finding {
+    let remedy = match fault.downcast_ref::<SetupError>() {
+        Some(SetupError::NoTrust(_)) => TRUST_REMEDY,
+        _ => CLIENT_REMEDY,
+    };
+    let mut message = format!("the sign-in provider clients cannot be built: {fault}");
+    let mut cause = fault.source();
+    while let Some(current) = cause {
+        message.push_str(&format!(": {current}"));
+        cause = current.source();
+    }
+    finding(FindingLevel::Fail, message, remedy.to_owned())
+}
+
 #[async_trait]
 impl DoctorCheck for IdentityProvidersCheck {
     fn name(&self) -> &'static str {
@@ -97,15 +133,19 @@ impl DoctorCheck for IdentityProvidersCheck {
     }
 
     async fn run(&self, _ctx: &DoctorContext) -> Vec<Finding> {
-        if self.providers.is_empty() {
+        let providers = match &self.providers {
+            Ok(providers) => providers,
+            Err(fault) => return vec![clients_fault_finding(fault.as_ref())],
+        };
+        if providers.is_empty() {
             return vec![finding(
                 FindingLevel::Fail,
                 "no sign-in provider is configured".to_owned(),
                 "configure a GitHub or OIDC provider".to_owned(),
             )];
         }
-        let mut findings = Vec::with_capacity(self.providers.len());
-        for (key, client) in &self.providers {
+        let mut findings = Vec::with_capacity(providers.len());
+        for (key, client) in providers {
             findings.push(self.check(key, client.as_ref()).await);
         }
         findings
@@ -236,7 +276,7 @@ mod tests {
         let public_url = PublicUrl::parse("https://sunnycloud.test").expect("public url");
         IdentityProvidersCheck::from_parts(
             public_url,
-            vec![(KEY.to_owned(), Arc::new(Probed(behaviour)))],
+            Ok(vec![(KEY.to_owned(), Arc::new(Probed(behaviour)))]),
             TIMEOUT,
         )
     }
@@ -296,13 +336,81 @@ mod tests {
     async fn no_provider_at_all_is_a_fail() {
         // Arrange
         let public_url = PublicUrl::parse("https://sunnycloud.test").expect("public url");
-        let check = IdentityProvidersCheck::from_parts(public_url, Vec::new(), TIMEOUT);
+        let check = IdentityProvidersCheck::from_parts(public_url, Ok(Vec::new()), TIMEOUT);
 
         // Act
         let findings = run(&check).await;
 
         // Assert
         assert_eq!(findings[0].level, FindingLevel::Fail);
+    }
+
+    #[tokio::test]
+    async fn clients_that_cannot_be_built_for_want_of_a_ca_are_one_fail_naming_the_trust_store() {
+        // Arrange
+        let public_url = PublicUrl::parse("https://sunnycloud.test").expect("public url");
+        let fault = crate::outbound::SetupError::NoTrust(rustls::Error::General(
+            "No CA certificates were loaded from the system".to_owned(),
+        ));
+        let check = IdentityProvidersCheck::from_parts(public_url, Err(Box::new(fault)), TIMEOUT);
+
+        // Act
+        let findings = run(&check).await;
+
+        // Assert
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].level, FindingLevel::Fail);
+        assert!(
+            findings[0].message.contains("trusts no CA"),
+            "{}",
+            findings[0].message
+        );
+        assert!(
+            findings[0].remedy.contains("SSL_CERT_FILE"),
+            "{}",
+            findings[0].remedy
+        );
+    }
+
+    #[tokio::test]
+    async fn a_client_fault_other_than_the_trust_store_keeps_its_cause_and_gets_no_ca_remedy() {
+        // Arrange
+        let faults: [ClientsFault; 2] = [
+            Box::new(crate::outbound::SetupError::Tls(rustls::Error::General(
+                "no cipher suites in common".to_owned(),
+            ))),
+            "client builder refused".into(),
+        ];
+
+        for (fault, cause) in faults
+            .into_iter()
+            .zip(["no cipher suites in common", "client builder refused"])
+        {
+            let public_url = PublicUrl::parse("https://sunnycloud.test").expect("public url");
+            let check = IdentityProvidersCheck::from_parts(public_url, Err(fault), TIMEOUT);
+
+            // Act
+            let findings = run(&check).await;
+
+            // Assert
+            assert_eq!(findings.len(), 1);
+            assert_eq!(findings[0].level, FindingLevel::Fail);
+            assert!(
+                findings[0].message.contains(cause),
+                "{}",
+                findings[0].message
+            );
+            assert!(
+                !findings[0].remedy.contains("SSL_CERT_FILE"),
+                "{}",
+                findings[0].remedy
+            );
+            assert!(
+                !findings[0].remedy.contains("ca-certificates"),
+                "{}",
+                findings[0].remedy
+            );
+        }
     }
 
     #[test]

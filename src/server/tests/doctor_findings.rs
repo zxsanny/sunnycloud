@@ -17,12 +17,19 @@ struct Run {
 }
 
 fn doctor(setup: &Setup, args: &[&str]) -> Run {
+    doctor_with(setup, args, &[])
+}
+
+/// `doctor` with `extra` process variables beside the setup's.
+fn doctor_with(setup: &Setup, args: &[&str], extra: &[(&str, &str)]) -> Run {
     let output = Command::new(env!("CARGO_BIN_EXE_sunnycloud"))
         .arg("--json")
         .arg("doctor")
         .args(args)
         .env_clear()
         .envs(&setup.env)
+        .envs(extra.iter().copied())
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .output()
@@ -151,6 +158,40 @@ async fn a_healthy_stack_gives_ok_database_findings_and_the_provider_and_setup_f
     );
     assert_eq!(of(&all, "quota_drift")[0].1, "ok");
     assert_eq!(of(&all, "blob_files_missing")[0].1, "ok");
+    root.finish().await;
+}
+
+/// AZ-4417: full `doctor` with no CA loadable builds every check; only the providers check fails on it (and 11's
+/// public URL check, whose TLS client has the same cause), and no `stack` finding replaces the list.
+#[tokio::test(flavor = "multi_thread")]
+async fn with_no_ca_loadable_full_doctor_runs_every_check_and_the_providers_check_fails_naming_the_ca()
+ {
+    // Arrange: SSL_CERT_FILE replaces the system store with an empty file, so no CA loads.
+    let mut root = Root::new().await;
+    local_oidc(&mut root.setup);
+    let empty = root.setup.dir.join("empty-ca.pem");
+    std::fs::write(&empty, "").expect("empty CA file");
+    let empty = empty.display().to_string();
+
+    // Act
+    let run = doctor_with(&root.setup, &[], &[("SSL_CERT_FILE", empty.as_str())]);
+
+    // Assert
+    let all = findings(&run);
+    assert!(of(&all, "stack").is_empty(), "{all:?}\n{}", run.stderr);
+    assert_eq!(of(&all, "database").len(), 4, "{all:?}");
+    for check in ["quota_drift", "blob_files_missing", "identity_setup"] {
+        assert!(!of(&all, check).is_empty(), "{check} is missing: {all:?}");
+    }
+    let providers = of(&all, "identity_providers");
+    assert_eq!(providers.len(), 1, "{all:?}");
+    assert_eq!(providers[0].1, "fail");
+    assert!(
+        providers[0].2.contains("trusts no CA"),
+        "{}",
+        providers[0].2
+    );
+    assert_eq!(run.code, Some(2), "{}", run.stderr);
     root.finish().await;
 }
 

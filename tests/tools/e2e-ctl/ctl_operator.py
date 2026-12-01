@@ -18,6 +18,8 @@ USEC = 1_000_000
 # stack's compose files for that one `up`; `default` recreates it as the stack defines it.
 API_VARIANTS_DIR = Path(__file__).resolve().parents[2] / "api-variants"
 API_VARIANTS = frozenset({"default", "production-intervals", "github-oidc",
+                          # AZ-4416, FT-P-79 step 3: a minimum client version above the web build, with its URL.
+                          "version-gate",
                           # AZ-4023, the doctor suite: the api settings faults, then the proxy faults.
                           "doctor-plain-http", "doctor-unresolvable", "doctor-no-trusted-proxies",
                           "doctor-proxy-tls12", "doctor-proxy-http1", "doctor-proxy-small-body"})

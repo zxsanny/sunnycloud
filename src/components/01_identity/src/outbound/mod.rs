@@ -33,6 +33,9 @@ type Lookup = Arc<dyn Fn(String) -> LookupFuture + Send + Sync>;
 
 #[derive(Debug, Error)]
 pub(crate) enum SetupError {
+    /// The platform store (or `SSL_CERT_FILE` / `SSL_CERT_DIR`) gave no usable CA.
+    #[error("the api container trusts no CA ({0})")]
+    NoTrust(rustls::Error),
     #[error("tls setup failed")]
     Tls(#[from] rustls::Error),
     #[error("http client setup failed")]
@@ -74,7 +77,7 @@ impl OutboundClient {
 
     fn with_lookup(allow_plain_http: bool, lookup: Lookup) -> Result<Self, SetupError> {
         let provider = Arc::new(ring::default_provider());
-        let verifier = Verifier::new(Arc::clone(&provider))?;
+        let verifier = Verifier::new(Arc::clone(&provider)).map_err(SetupError::NoTrust)?;
         // `dangerous()` is rustls's name for installing any verifier; this one is the platform verifier.
         let mut tls = ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()?

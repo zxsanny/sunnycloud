@@ -74,6 +74,9 @@ settings_table! {
     log_level: Text = dflt("info", AW).one_of(LOG_LEVELS);
     shutdown_grace: Dur = dflt("25s", A);
     min_client_version: Opt<Text> = unset(A);
+    // Where a client below `min_client_version` is sent: the `update_url` of the 426 (`server_info.md`). Required
+    // with a minimum; 11 refuses a value that is not an http(s) URL (AZ-4416).
+    update_url: Opt<Text> = unset(A);
     // The web app bundle `serve` hands to 11 (AZ-3935); the api image ships it here. An absent folder means no web
     // app (the API answers /api only), as for a host-process API behind a proxy that serves the files itself.
     web_root: Text = dflt("/usr/share/sunnycloud/web", A);
