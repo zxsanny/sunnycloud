@@ -34,3 +34,6 @@ The operator's OK to reload the live MVP edge.
 
 ## Constraints
 Never restart `sunnycloud-mvp-*` without that OK.
+
+## Added by the cumulative review of batches 152-154 (C11)
+`deploy/compose/Caddyfile.mvp` has no `encode`: take the release Caddyfile's `encode zstd gzip` on the web `handle` only (AZ-4420), never on `/api`, and pin it in `deploy/tests/check-caddyfile.sh`.

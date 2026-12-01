@@ -19,6 +19,9 @@ or `test`. AZ-4424 added a second check in `src/worker/src/settings.rs` (`Worker
 its own `check_ceiling` (`config.rs`, "ceilings bind in every environment"). Three owners of one idea; the error type and
 message differ by environment.
 
+## Also (cumulative review C2)
+The decoder runner has its own `check_limits`, and the watchdog's `deadline()` with its `FAR` fallback becomes unreachable once the start check binds; remove both with the owner change.
+
 ## Outcome
 The table marks a range's ceiling as binding in every environment (the floor stays production-only); the worker's own
 ceiling check and 01's `check_ceiling` are removed in favour of it, with the tests of both kept.
