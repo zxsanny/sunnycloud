@@ -6,6 +6,7 @@
 //! services and handler.
 
 mod audit_commands;
+pub mod build_info;
 mod command_config;
 pub mod commands;
 mod context;

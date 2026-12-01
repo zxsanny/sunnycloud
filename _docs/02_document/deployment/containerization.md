@@ -39,7 +39,7 @@ The Svelte web bundle is built in the api Dockerfile and served by the API (one 
 | Ports | 8080 public listener (`proxy` network; Caddy reaches it over h2c), 8081 internal listener (`/api/v1/worker-jobs/**`, worker bearer) and 9090 ops (`/healthz`, `/readyz`, `/metrics`): both bound to the API's fixed address on the `backend` network only (`SUNNYCLOUD_INTERNAL_ADDR=172.29.0.2:8081`; the ops address follows the same rule, its key is still to be added to helper 01), never routed by Caddy; 9091 only in the `-test` image (clock control) |
 | Database role | `sunnycloud` (DML only: no DDL, no `BYPASSRLS`; `audit_log` INSERT and SELECT only). The API never migrates: at start it compares the schema version with its own and refuses to serve on a mismatch; the schema is changed only by the `migrate` service |
 | Health check | `["CMD","sunnycloud","healthcheck"]` calls the ops address `/readyz` (no curl in the image); `start_period: 120s` |
-| Build args | `FEATURES` (empty for release, `test-clock` for the test image), `VERSION`, `REVISION` |
+| Build args | `FEATURES` (empty for release, `test-clock` for the test image), `VERSION` (the OCI label, the version the binary reports and the web client's header, AZ-4421/AZ-4422), `WEB_VERSION` (optional override of the web bundle's own version, a `MAJOR.MINOR.PATCH`; the build fails when it differs from a release `VERSION`), `REVISION` |
 | Labels | OCI source/version/revision/licenses (`AGPL-3.0-only`), `org.sunnycloud.test-clock=true|false`; decoder: `org.sunnycloud.variant=test-stubs` on the test-stubs image only |
 | Stop | `SIGTERM`, `stop_grace_period: 120s` (in-flight blocks finish; interrupted uploads resume from the received-bitmap, AC-3) |
 

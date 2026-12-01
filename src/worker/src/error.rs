@@ -18,6 +18,12 @@ pub enum WorkerError {
     OpsListen,
     #[error("nvenc must be `on` or `off`")]
     Nvenc,
+    #[error("{key} is out of range, allowed {min} to {max}")]
+    TimerRange {
+        key: &'static str,
+        min: &'static str,
+        max: &'static str,
+    },
     #[error("{0} is not set")]
     Unset(&'static str),
     #[error("the API client cannot be built: {0}")]
@@ -52,6 +58,7 @@ impl WorkerError {
             WorkerError::Config(_)
             | WorkerError::OpsListen
             | WorkerError::Nvenc
+            | WorkerError::TimerRange { .. }
             | WorkerError::Usage(_)
             | WorkerError::Unset(_)
             | WorkerError::Api(_)

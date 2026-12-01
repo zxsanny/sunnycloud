@@ -56,7 +56,11 @@ RUN case ",${FEATURES}," in \
 COPY --from=planner /build/recipe.json /build/recipe.json
 RUN cargo chef cook --release --locked --recipe-path /build/recipe.json -p sunnycloud-server --features "${FEATURES:-}"
 COPY src/ ./
-RUN cargo build --release --locked -p sunnycloud-server --features "${FEATURES:-}"
+# The one place VERSION enters the build: after the dependency layers and the source copy, so a version bump
+# recompiles only the server crate. The binary reports it (`sunnycloud version`, the build_info metric). Set on this RUN
+# only, never as ENV: the runtime settings refuse an unknown SUNNYCLOUD_* variable.
+ARG VERSION=0.0.0-dev
+RUN SUNNYCLOUD_BUILD_VERSION="${VERSION}" cargo build --release --locked -p sunnycloud-server --features "${FEATURES:-}"
 
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:08476c244888bfb425bae1ae4dd7c17f093e972aab8426883d97f3c6f280f7c1
 ARG VERSION=0.0.0-dev

@@ -6,6 +6,7 @@ use sunnycloud_http_api::current_document as build_document;
 use sunnycloud_http_api::vault_document as build_document;
 
 use crate::audit_commands;
+use crate::build_info;
 use crate::command_config;
 use crate::commands::{AdminCommand, AuditCommand, Command, ScrubCommand, UserCommand};
 use crate::dev_seed_commands;
@@ -124,7 +125,7 @@ impl Handler for Commands {
 
 fn version() -> Outcome {
     Outcome::success()
-        .field("version", env!("CARGO_PKG_VERSION"))
+        .field("version", build_info::VERSION)
         .field(
             "commit",
             option_env!("SUNNYCLOUD_GIT_COMMIT").unwrap_or("unknown"),

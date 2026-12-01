@@ -28,6 +28,9 @@ pub struct ServerInfo {
     pub share_default_ttl: Duration,
     /// Config key `share_max_ttl`; served in whole seconds, rounded down.
     pub share_max_ttl: Duration,
+    /// The version of this build (the image's `VERSION`): a release `MAJOR.MINOR.PATCH` or a non-release value
+    /// such as `0.0.0-ci`, served as is.
+    pub version: String,
 }
 
 impl ServerInfo {
@@ -39,7 +42,7 @@ impl ServerInfo {
         BodyClass::Staged.limit_bytes()
     }
 
-    /// The JSON body of the route: the eight required fields of the contract and the two optional share limits.
+    /// The JSON body of the route: the eight required fields of the contract, the two share limits and the build version.
     pub(crate) fn to_body(&self) -> Bytes {
         let value = json!({
             "block_size": Self::block_size(),
@@ -52,6 +55,7 @@ impl ServerInfo {
             "api_versions": API_VERSIONS,
             "share_default_ttl": self.share_default_ttl.as_secs(),
             "share_max_ttl": self.share_max_ttl.as_secs(),
+            "version": self.version,
         });
         Bytes::from(value.to_string().into_bytes())
     }
@@ -97,6 +101,10 @@ impl ServerInfo {
                     "type": "integer",
                     "minimum": 0,
                     "description": "Seconds; the longest lifetime a share link may have. Optional for clients."
+                },
+                "version": {
+                    "type": "string",
+                    "description": "The server build: a release MAJOR.MINOR.PATCH, or a non-release value such as 0.0.0-ci or dev. Optional for clients."
                 }
             }
         })
@@ -116,11 +124,12 @@ mod tests {
             min_client_version: "1.2.0".to_owned(),
             share_default_ttl: Duration::from_secs(604_800),
             share_max_ttl: Duration::from_secs(31_536_000),
+            version: "1.2.3".to_owned(),
         }
     }
 
     #[test]
-    fn the_body_has_exactly_the_ten_fields_with_the_configured_values() {
+    fn the_body_has_exactly_the_eleven_fields_with_the_configured_values() {
         // Arrange
         let info = info();
 
@@ -141,6 +150,7 @@ mod tests {
                 "api_versions": ["v1"],
                 "share_default_ttl": 604_800,
                 "share_max_ttl": 31_536_000,
+                "version": "1.2.3",
             })
         );
     }
@@ -178,7 +188,7 @@ mod tests {
     }
 
     #[test]
-    fn the_schema_requires_the_eight_fields_and_describes_the_two_optional_share_limits() {
+    fn the_schema_requires_the_eight_fields_and_describes_the_three_optional_ones() {
         // Arrange
         let schema = ServerInfo::schema();
 
@@ -188,6 +198,6 @@ mod tests {
 
         // Assert
         assert_eq!(required, Some(8));
-        assert_eq!(described, Some(10));
+        assert_eq!(described, Some(11));
     }
 }

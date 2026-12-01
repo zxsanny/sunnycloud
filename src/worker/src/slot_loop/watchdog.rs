@@ -25,6 +25,14 @@ use super::failure::Stop;
 use super::lease::{Lease, LeaseEnd};
 use crate::decoder_client::{CallError, Unhealthy};
 
+/// Stands in for a limit too large for the clock; far beyond any value the settings allow, which are checked at start.
+const FAR: Duration = Duration::from_secs(365 * 24 * 3600);
+
+/// `from + after`, which `Instant`'s `+` panics on when it overflows.
+fn deadline(from: Instant, after: Duration) -> Instant {
+    from.checked_add(after).unwrap_or_else(|| from + FAR)
+}
+
 /// The limits of one job's decoder calls.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Watchdog {
@@ -89,13 +97,13 @@ impl Watchdog {
     ) -> Result<Result<T, CallError>, Stop> {
         let mut call = std::pin::pin!(call);
         let started = Instant::now();
-        let wall_at = started + self.wall_trip;
-        let mut silence_at = started + self.silence;
+        let wall_at = deadline(started, self.wall_trip);
+        let mut silence_at = deadline(started, self.silence);
         let trip = loop {
             tokio::select! {
                 biased;
                 answer = &mut call => return Ok(answer),
-                () = tap.events.notified() => silence_at = Instant::now() + self.silence,
+                () = tap.events.notified() => silence_at = deadline(Instant::now(), self.silence),
                 () = sleep_until(silence_at) => break Trip::Silent,
                 () = sleep_until(wall_at) => break Trip::WallLimit,
                 end = lease.ended() => break Trip::Lease(end),
@@ -110,5 +118,34 @@ impl Watchdog {
             Trip::WallLimit => Stop::Unhealthy(Unhealthy::WallLimit),
             Trip::Lease(end) => Stop::from(end),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_duration_the_clock_cannot_hold_still_gets_a_later_deadline() {
+        // Arrange
+        let from = Instant::now();
+
+        // Act
+        let at = deadline(from, Duration::MAX);
+
+        // Assert
+        assert!(at >= from + Duration::from_secs(24 * 3600));
+    }
+
+    #[test]
+    fn a_short_duration_is_added_as_given() {
+        // Arrange
+        let from = Instant::now();
+
+        // Act
+        let at = deadline(from, Duration::from_millis(400));
+
+        // Assert
+        assert_eq!(at, from + Duration::from_millis(400));
     }
 }

@@ -132,7 +132,8 @@ fn each_key_group_lists_exactly_the_keys_its_owner_reads() {
         (
             KeyGroup::Identity,
             "../components/01_identity/src/config.rs",
-            &[],
+            // `environment` is bound by every services check on its own (`ConfigCheck::keys`), not by a group.
+            &["environment"][..],
         ),
     ];
 

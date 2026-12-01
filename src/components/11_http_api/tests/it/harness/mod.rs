@@ -81,6 +81,7 @@ pub fn sample_server_info(minimum: &str) -> ServerInfo {
         min_client_version: minimum.to_owned(),
         share_default_ttl: Duration::from_secs(7 * 86_400),
         share_max_ttl: Duration::from_secs(365 * 86_400),
+        version: "1.2.3".to_owned(),
     }
 }
 

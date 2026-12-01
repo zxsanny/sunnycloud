@@ -15,6 +15,7 @@ use sc_ratelimit::{AbuseLimiter, LimitId, LimitSpec, LimitTable};
 use tokio_util::sync::CancellationToken;
 
 use super::failed;
+use crate::build_info;
 use crate::command_config::ServeSettings;
 use crate::context::ContextBuilder;
 
@@ -59,7 +60,7 @@ pub(super) fn register(builder: ContextBuilder, clock: Arc<dyn Clock>) -> Contex
         })
         .register::<Metrics, _, _>(|_| async {
             let metrics = Metrics::new(BuildInfo {
-                version: env!("CARGO_PKG_VERSION"),
+                version: build_info::VERSION,
                 commit: option_env!("SUNNYCLOUD_GIT_COMMIT").unwrap_or("unknown"),
                 test_clock: cfg!(feature = "test-clock"),
             })

@@ -20,7 +20,6 @@ fn business_variants() -> Vec<(TreeError, &'static str, u16)> {
         (TreeError::NameConflict, "name_conflict", 409),
         (TreeError::InvalidName, "invalid_name", 422),
         (TreeError::Cycle, "cycle", 409),
-        (TreeError::EditedSince, "edited_since", 409),
         (TreeError::ParentDeleted, "parent_deleted", 410),
         (TreeError::ParentNotFound, "parent_not_found", 404),
         (TreeError::NotAFolder, "not_a_folder", 422),

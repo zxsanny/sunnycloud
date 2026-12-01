@@ -182,6 +182,32 @@ async fn a_decoder_that_answers_inside_the_silence_timeout_is_left_alone() {
 }
 
 #[tokio::test]
+async fn limits_too_large_for_the_clock_do_not_panic_the_watchdog() {
+    // Arrange
+    let mut config = watchdog_config(
+        Duration::from_millis(400),
+        Duration::from_millis(100),
+        Duration::from_millis(60_000),
+    );
+    config.silence_timeout = Duration::MAX;
+    config.cancel_grace = Duration::MAX;
+    config.photo.limits.wall = u64::MAX;
+    let api = ScriptedApi::start().await;
+    api.enqueue(Entry::new(1, JobKind::Stills));
+    let mut rig = Rig::with_config(&api, SlotName::Interactive, WORKER, config);
+    rig.decoder
+        .probes_fall_back_to(Answer::Probe(photo_probe()));
+    rig.decoder.stills_fall_back_to(Answer::image(1440, 1080));
+
+    // Act
+    let end = rig.run_one().await;
+
+    // Assert
+    assert_eq!(end, JobEnd::Derived);
+    assert!(rig.decoder.cancels().is_empty());
+}
+
+#[tokio::test]
 async fn a_hostile_frame_fails_the_job_and_the_slot_claims_again_only_after_the_gate_passes() {
     // Arrange
     let (api, mut rig) = photo_rig(20_000, 5_000, 60_000, Answer::image(1440, 1080)).await;

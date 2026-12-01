@@ -32,6 +32,7 @@ fn pre_flight_lists_the_key_and_volume_checks_and_never_dials_the_database() {
     setup
         .set("oidc_issuer", "http://127.0.0.1:1")
         .set("oidc_client_id", "client")
+        .set("environment", "development")
         .set("allow_plain_http_dev", "true")
         .secret("provider_oidc_client_secret", "oidc-secret");
 
@@ -102,6 +103,7 @@ fn local_setup() -> Setup {
     setup
         .set("oidc_issuer", "http://127.0.0.1:1")
         .set("oidc_client_id", "client")
+        .set("environment", "development")
         .set("allow_plain_http_dev", "true")
         .secret("provider_oidc_client_secret", "oidc-secret");
     setup

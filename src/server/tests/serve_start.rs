@@ -228,7 +228,7 @@ const UPDATE_URL: &str = "https://get.sunnycloud.test/update";
 
 /// AZ-4416: the `update_url` key reaches the version gate. A client below `min_client_version` gets 426 with the
 /// minimum and the configured URL before auth; one at the minimum passes the gate to auth (401 without a session);
-/// `server-info` advertises the same minimum.
+/// `server-info` advertises the same minimum and the build's version (AZ-4422).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_minimum_with_an_update_url_starts_and_an_old_client_gets_426_with_that_url() {
     // Arrange
@@ -257,6 +257,10 @@ async fn a_minimum_with_an_update_url_starts_and_an_old_client_gets_426_with_tha
     assert_eq!(body["update_url"], UPDATE_URL, "{body}");
     assert_eq!(current.status, 401, "{current:?}");
     assert_eq!(info.json()["min_client_version"], "1.2.0");
+    assert_eq!(
+        info.json()["version"],
+        sunnycloud_server::build_info::VERSION
+    );
     assert_eq!(exited.code, Some(0), "{}", exited.stderr_text());
     stack.finish().await;
 }

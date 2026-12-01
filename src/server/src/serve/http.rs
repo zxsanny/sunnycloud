@@ -4,6 +4,8 @@
 use sc_config::Settings;
 use sunnycloud_http_api::{CredentialFormat, HttpConfig, ServerInfo, WorkerOutputLimits};
 
+use crate::build_info;
+
 /// What `server-info` advertises when no minimum client version is configured: every version is at least this.
 const NO_MINIMUM: &str = "0.0.0";
 
@@ -46,6 +48,7 @@ pub(super) fn http_config(settings: &Settings) -> HttpConfig {
                 .to_owned(),
             share_default_ttl: settings.share_default_ttl.get(),
             share_max_ttl: settings.share_max_ttl.get(),
+            version: build_info::VERSION.to_owned(),
         },
         min_client_version,
         // 11's `HttpServer::new` refuses a value that is not an http(s) URL, and a minimum without one.

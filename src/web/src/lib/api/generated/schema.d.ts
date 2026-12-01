@@ -1459,6 +1459,8 @@ export interface components {
              * @constant
              */
             small_file_max: 2097152;
+            /** @description The server build: a release MAJOR.MINOR.PATCH, or a non-release value such as 0.0.0-ci or dev. Optional for clients. */
+            version?: string;
         };
         SessionList: {
             items: {

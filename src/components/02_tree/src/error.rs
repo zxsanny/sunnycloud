@@ -2,7 +2,7 @@ use sc_db::DbError;
 use sc_error::{BusinessError, BusinessParams, CorrelationId, DomainError, ErrorCode};
 use thiserror::Error;
 
-/// The failures of a tree operation. The first ten are the expected business outcomes with a stable wire code;
+/// The failures of a tree operation. The first nine are the expected business outcomes with a stable wire code;
 /// `Database` is the unexpected tier, kept as a value so the retry rule can read its class.
 #[derive(Debug, Error)]
 pub enum TreeError {
@@ -12,8 +12,6 @@ pub enum TreeError {
     InvalidName,
     #[error("cycle")]
     Cycle,
-    #[error("edited since")]
-    EditedSince,
     #[error("parent deleted")]
     ParentDeleted,
     #[error("parent not found")]
@@ -37,7 +35,6 @@ impl TreeError {
             TreeError::NameConflict => ErrorCode::NameConflict,
             TreeError::InvalidName => ErrorCode::InvalidName,
             TreeError::Cycle => ErrorCode::Cycle,
-            TreeError::EditedSince => ErrorCode::EditedSince,
             TreeError::ParentDeleted => ErrorCode::ParentDeleted,
             TreeError::ParentNotFound => ErrorCode::ParentNotFound,
             TreeError::NotAFolder => ErrorCode::NotAFolder,

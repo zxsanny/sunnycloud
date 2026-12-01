@@ -68,9 +68,46 @@ fn an_http_public_url_is_refused_in_production_and_in_test_without_the_developme
 }
 
 #[test]
-fn an_http_public_url_starts_with_the_development_flag() {
-    let started = refusal_with(Environment::Test, Some("http://cloud.example"), true);
+fn an_http_public_url_starts_with_the_development_flag_in_test_and_development() {
+    for environment in [Environment::Test, Environment::Development] {
+        // Arrange
+        let url = Some("http://cloud.example");
 
+        // Act
+        let started = refusal_with(environment, url, true);
+
+        // Assert
+        assert_eq!(started, None, "{environment:?}");
+    }
+}
+
+#[test]
+fn the_development_flag_is_refused_in_production_naming_the_key() {
+    for url in ["http://cloud.example", "https://cloud.example"] {
+        // Arrange
+        let environment = Environment::Production;
+
+        // Act
+        let refused = refusal_with(environment, Some(url), true);
+
+        // Assert
+        assert_eq!(
+            refused,
+            only("allow_plain_http_dev", Reason::ForbiddenInRelease),
+            "{url}"
+        );
+    }
+}
+
+#[test]
+fn production_with_an_https_public_url_and_no_flag_starts() {
+    // Arrange
+    let url = Some("https://cloud.example");
+
+    // Act
+    let started = refusal_with(Environment::Production, url, false);
+
+    // Assert
     assert_eq!(started, None);
 }
 

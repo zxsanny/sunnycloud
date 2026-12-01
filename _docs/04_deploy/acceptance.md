@@ -43,7 +43,7 @@ server for connections and disk, and dropping it must leave nothing behind. The 
 
 The server refuses plain http in three places, so the acceptance settings are `environment=development` and `allow_plain_http_dev=true`:
 
-1. `shared/config/src/section.rs` `check_public_url`: an `http://` `public_url` is `ForbiddenInRelease` unless `environment=development`.
+1. `components/01_identity/src/config.rs` `check_public_url`: `allow_plain_http_dev` is `ForbiddenInRelease` when `environment=production` (AZ-4423), so a production server never takes an `http://` `public_url`; the former `shared/config` rule of the same name was removed in AZ-4419.
 2. `components/01_identity/src/config.rs` `check_public_url`: an `http://` `public_url` also needs `allow_plain_http_dev`.
 3. `components/01_identity/src/outbound/destination.rs` `url_refused`: the provider client refuses an `http` issuer unless `allow_plain_http_dev`. Loopback is not refused (only link-local and metadata addresses are).
 

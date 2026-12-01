@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use sc_config::{KeyProblem, Reason, Secret, Settings};
+use sc_config::{Environment, KeyProblem, Reason, Secret, Settings};
 
 const PROVIDER_KINDS: [&str; 3] = ["github", "oidc", "apple"];
 /// Apple Team IDs are 10 characters, letters and digits.
@@ -33,6 +33,7 @@ pub struct ProviderConfig {
 /// The identity section of the key table, typed. Defaults and per-key ranges come from `sc_config`.
 #[derive(Debug, Clone)]
 pub struct IdentityConfig {
+    pub environment: Environment,
     pub public_url: String,
     pub providers: Vec<ProviderConfig>,
     pub email_allowlist: Vec<String>,
@@ -132,6 +133,7 @@ impl IdentityConfig {
             });
         }
         IdentityConfig {
+            environment: settings.environment,
             public_url: settings.public_url.clone(),
             providers,
             email_allowlist: settings.allowlist_emails.clone().unwrap_or_default(),
@@ -177,8 +179,15 @@ impl IdentityConfig {
         problems
     }
 
-    /// `https`, or `http` only with the development flag. A relative or other-scheme URL is malformed.
+    /// `https`, or `http` only with the development flag, and the flag never in production. A relative or
+    /// other-scheme URL is malformed.
     fn check_public_url(&self, problems: &mut Vec<KeyProblem>) {
+        if self.allow_plain_http_dev && self.environment == Environment::Production {
+            problems.push(KeyProblem::new(
+                "allow_plain_http_dev",
+                Reason::ForbiddenInRelease,
+            ));
+        }
         let lower = self.public_url.to_ascii_lowercase();
         let reason = if lower.starts_with("https://") {
             return;

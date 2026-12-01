@@ -246,8 +246,10 @@ settings_table! {
     worker_scratch_general: Opt<Text> = unset(W);
     worker_claim_poll_interval: Dur = dflt("500ms", W);
     worker_status_interval: Dur = dflt("30s", AW);
-    decoder_silence_timeout: Dur = dflt("20s", W);
-    decoder_cancel_grace: Dur = dflt("5s", W);
+    // The supervisor adds these to a clock reading (09 section 3, step 4), so each has a ceiling far below overflow
+    // (AZ-4424): the widest sum, `video_job_timeout` + `decoder_cancel_grace`, is a little over 7 days.
+    decoder_silence_timeout: Dur = dflt("20s", W).range("100ms", "1h");
+    decoder_cancel_grace: Dur = dflt("5s", W).range("100ms", "1h");
     worker_max_input_photo: Size = dflt("256MiB", W);
     worker_max_input_video: Size = dflt("10GiB", W);
     worker_scratch_general_cap: Size = dflt("24GiB", W);
@@ -257,10 +259,10 @@ settings_table! {
     // Limits (09 sends, 10 clamps)
     photo_cpu: Count = dflt("2", WR);
     photo_memory: Size = dflt("2GiB", WR);
-    photo_job_timeout: Dur = dflt("120s", WR);
+    photo_job_timeout: Dur = dflt("120s", WR).range("1s", "7d");
     video_cpu: Count = dflt("4", WR);
     video_memory: Size = dflt("4GiB", WR);
-    video_job_timeout: Dur = dflt("40m", WR);
+    video_job_timeout: Dur = dflt("40m", WR).range("1s", "7d");
     decoder_stall_kill: Dur = dflt("90s", WR);
     nvenc: Text = dflt("off", WR);
 
