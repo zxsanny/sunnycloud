@@ -188,40 +188,6 @@ fn malformed_environment_value_is_reported() {
 }
 
 #[test]
-fn ac8_no_sign_in_provider_names_the_provider_settings() {
-    let mut sources = api_sources();
-    let _dir = without_github_provider(&mut sources);
-
-    let problems = problems_of(load_reader(Reader::Api, &sources));
-
-    assert_eq!(
-        problems,
-        vec![
-            problem("github_client_id", Reason::MissingRequired),
-            problem("oidc_issuer", Reason::MissingRequired),
-        ]
-    );
-}
-
-#[test]
-fn ac8_half_configured_provider_names_the_missing_member() {
-    let mut sources = api_sources();
-    let _dir = without_github_provider(&mut sources);
-    set_key(&mut sources, "oidc_issuer", "https://idp.example");
-    set_key(&mut sources, "oidc_client_id", "client");
-
-    let problems = problems_of(load_reader(Reader::Api, &sources));
-
-    assert_eq!(
-        problems,
-        vec![problem(
-            "provider_oidc_client_secret",
-            Reason::MissingRequired
-        )]
-    );
-}
-
-#[test]
 fn ac8_oidc_alone_satisfies_the_rule() {
     let mut sources = api_sources();
     let dir = without_github_provider(&mut sources);
@@ -256,74 +222,6 @@ fn az4024_apple_alone_satisfies_the_rule_and_binds_its_four_keys() {
             Some("KEYID12345"),
             Some("key-file-text")
         )
-    );
-}
-
-#[test]
-fn az4024_an_apple_provider_without_its_key_file_names_the_missing_key() {
-    let mut sources = api_sources();
-    let _dir = without_github_provider(&mut sources);
-    set_key(&mut sources, "apple_client_id", "services.id");
-    set_key(&mut sources, "apple_team_id", "TEAM123456");
-    set_key(&mut sources, "apple_key_id", "KEYID12345");
-
-    let problems = problems_of(load_reader(Reader::Api, &sources));
-
-    assert_eq!(problems, vec![problem("apple_p8", Reason::MissingRequired)]);
-}
-
-#[test]
-fn az4024_an_apple_provider_without_its_team_id_or_key_id_names_each_missing_key() {
-    let mut sources = api_sources();
-    let dir = without_github_provider(&mut sources);
-    set_key(&mut sources, "apple_client_id", "services.id");
-    dir.write("apple_p8", "key-file-text");
-
-    let problems = problems_of(load_reader(Reader::Api, &sources));
-
-    assert_eq!(
-        problems,
-        vec![
-            problem("apple_team_id", Reason::MissingRequired),
-            problem("apple_key_id", Reason::MissingRequired),
-        ]
-    );
-}
-
-#[test]
-fn public_url_must_be_https_outside_development() {
-    let mut sources = api_sources();
-    set_key(&mut sources, "public_url", "http://cloud.example");
-
-    for (environment, expected) in [
-        (Environment::Production, Some(Reason::ForbiddenInRelease)),
-        (Environment::Test, Some(Reason::ForbiddenInRelease)),
-        (Environment::Development, None),
-    ] {
-        sources.environment = environment;
-        let result = load_reader(Reader::Api, &sources);
-        match expected {
-            Some(reason) => {
-                assert_eq!(problems_of(result), vec![problem("public_url", reason)])
-            }
-            None => assert!(result.is_ok(), "{environment:?}"),
-        }
-    }
-}
-
-#[test]
-fn public_url_without_a_scheme_is_wrong_type_and_missing_is_required() {
-    let mut sources = api_sources();
-    set_key(&mut sources, "public_url", "cloud.example");
-    assert_eq!(
-        problems_of(load_reader(Reader::Api, &sources)),
-        vec![problem("public_url", Reason::WrongType)]
-    );
-
-    sources.env.remove("SUNNYCLOUD_PUBLIC_URL");
-    assert_eq!(
-        problems_of(load_reader(Reader::Api, &sources)),
-        vec![problem("public_url", Reason::MissingRequired)]
     );
 }
 

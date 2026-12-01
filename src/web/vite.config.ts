@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import pkg from './package.json' with { type: 'json' };
+import { resolveWebVersion } from './scripts/version.mjs';
 
 // Where the dev server proxies /api: VITE_PROXY_TARGET from the environment or a .env file (Bun and Vite both read it).
 const proxyTarget =
@@ -22,6 +23,10 @@ if (vaultFlag !== '0' && vaultFlag !== '1') {
 const vaultPage =
   vaultFlag === '1' ? './src/pages/VaultPageV12.svelte' : './src/pages/VaultPage.svelte';
 
+// The version of `X-Sunnycloud-Client: web/<version>` (AZ-4421): the api image's release version (IMAGE_VERSION, the
+// VERSION build argument of deploy/docker/api.Dockerfile), else package.json's. A differing WEB_VERSION fails the build.
+const clientVersion = resolveWebVersion(process.env, pkg.version);
+
 export default defineConfig({
   plugins: [tailwindcss(), svelte(), svelteTesting()],
   resolve: {
@@ -33,7 +38,7 @@ export default defineConfig({
     },
   },
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version),
+    __APP_VERSION__: JSON.stringify(clientVersion),
   },
   build: {
     target: 'esnext',

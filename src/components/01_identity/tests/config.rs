@@ -4,7 +4,7 @@ mod support;
 
 use std::time::Duration;
 
-use sc_config::{ConfigSection, ConfigSources, KeyProblem, Reader, Reason, Settings, TABLE, load};
+use sc_config::{ApiSettings, ConfigSources, KeyProblem, Reason, TABLE, load};
 use sunnycloud_identity::{IdentityConfig, IdentityError, IdentityProvidersCheck};
 use support::apple::{APPLE, KEY_ID, SERVICES_ID, TEAM_ID, TeamKey};
 use support::{identity_config, load_settings};
@@ -329,21 +329,17 @@ fn the_apple_keys_of_the_settings_make_an_apple_provider_after_github() {
     assert_eq!(config.validate(), Vec::new());
 }
 
-/// The api keys with no cross-field check of their own, as `serve` binds them (its section runs the owners'
-/// start validation, not `ApiSettings`'), so 01's rule is the one under test.
-struct ServeLike(Settings);
-
-impl ConfigSection for ServeLike {
-    const READER: Reader = Reader::Api;
-
-    fn from_settings(settings: Settings) -> Self {
-        Self(settings)
-    }
-}
-
 /// The identity section of settings with the public URL, `env` and the secret files `secrets` (besides the
 /// secrets the API section requires); no provider key is set unless `env` or `secrets` names it.
 fn partial(env: &[(&str, &str)], secrets: &[&str]) -> IdentityConfig {
+    let (_dir, sources) = partial_sources(env, secrets);
+    let settings = load::<ApiSettings>(&sources)
+        .unwrap_or_else(|error| panic!("the settings do not load: {error}"));
+    IdentityConfig::from_settings(&settings)
+}
+
+/// The sources of [`partial`], with the scratch folder of its secret files (removed on drop).
+fn partial_sources(env: &[(&str, &str)], secrets: &[&str]) -> (tempfile::TempDir, ConfigSources) {
     let dir = tempfile::tempdir().expect("scratch dir");
     let required = TABLE
         .iter()
@@ -363,9 +359,7 @@ fn partial(env: &[(&str, &str)], secrets: &[&str]) -> IdentityConfig {
     {
         sources.env.insert((*key).to_owned(), (*value).to_owned());
     }
-    let settings = load::<ServeLike>(&sources)
-        .unwrap_or_else(|error| panic!("the settings do not load: {error}"));
-    IdentityConfig::from_settings(&settings.0)
+    (dir, sources)
 }
 
 fn missing(keys: &[&str]) -> Vec<KeyProblem> {
@@ -477,9 +471,9 @@ fn every_key_of_a_provider_set_starts_and_lists_that_provider() {
 }
 
 #[test]
-fn a_github_secret_given_as_a_plain_variable_is_not_read_and_refuses_the_start_naming_it() {
+fn a_github_secret_given_as_a_plain_variable_refuses_the_start_naming_the_file_form() {
     // Arrange: the 2026-11-30 case, the secret set as a variable instead of a file.
-    let config = partial(
+    let (_dir, sources) = partial_sources(
         &[
             ("SUNNYCLOUD_GITHUB_CLIENT_ID", "gh-client"),
             ("SUNNYCLOUD_PROVIDER_GITHUB_CLIENT_SECRET", "from-variable"),
@@ -488,8 +482,13 @@ fn a_github_secret_given_as_a_plain_variable_is_not_read_and_refuses_the_start_n
     );
 
     // Act
-    let problems = config.validate();
+    let refused = load::<ApiSettings>(&sources).expect_err("a secret needs a file");
 
     // Assert
-    assert_eq!(problems, missing(&["provider_github_client_secret"]));
+    let message = refused.to_string();
+    assert!(
+        message.contains("SUNNYCLOUD_PROVIDER_GITHUB_CLIENT_SECRET_FILE"),
+        "{message}"
+    );
+    assert!(!message.contains("from-variable"), "{message}");
 }

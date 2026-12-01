@@ -3,7 +3,9 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::*;
-use sc_config::{ApiSettings, ConfigError, ConfigSources, Reader, Reason, Secret, load};
+use sc_config::{
+    ApiSettings, ConfigError, ConfigSources, Reader, Reason, Secret, WorkerSettings, load,
+};
 
 const PLANTED: &str = "planted-S3CR3T-0f2a9c";
 
@@ -114,21 +116,6 @@ fn default_secret_path_and_file_variable_both_read() {
 }
 
 #[test]
-fn secret_file_wins_over_the_plain_variable() {
-    let dir = TempDir::new();
-    dir.write("db_api_url", "from-file");
-    let mut sources = sources_with_secret_dir(&dir);
-    for key in ["share_grant_key", "master_key_file", "worker_api_token"] {
-        dir.write(key, "x");
-    }
-    set_key(&mut sources, "db_api_url", "from-variable");
-
-    let section = load::<ApiSettings>(&sources).expect("load");
-
-    assert_eq!(section.db_api_url.expose(), "from-file");
-}
-
-#[test]
 fn unreadable_secret_file_is_unreadable_not_missing() {
     let dir = TempDir::new();
     let mut sources = sources_with_secret_dir(&dir);
@@ -191,15 +178,94 @@ fn every_secret_row_prints_as_stars_and_secret_rows_are_marked() {
 }
 
 #[test]
-fn secret_from_a_plain_variable_is_not_accepted() {
+fn a_plain_variable_of_a_secret_is_refused_naming_the_file_form() {
+    // Arrange: the secret has its file too; the variable is wrong all the same.
     let dir = TempDir::new();
-    let mut sources = sources_with_secret_dir(&dir);
-    for key in ["share_grant_key", "master_key_file", "worker_api_token"] {
+    for key in [
+        "db_api_url",
+        "share_grant_key",
+        "master_key_file",
+        "worker_api_token",
+    ] {
         dir.write(key, "x");
     }
-    set_key(&mut sources, "db_api_url", "from-variable");
+    let mut sources = sources_with_secret_dir(&dir);
+    set_key(&mut sources, "provider_github_client_secret", PLANTED);
 
+    // Act
     let error = load::<ApiSettings>(&sources).expect_err("a secret needs a file");
 
-    assert_eq!(error, ConfigError::MissingSecret("db_api_url".into()));
+    // Assert
+    let message = error.to_string();
+    assert_eq!(
+        problems_of(Err(error)),
+        vec![problem(
+            "SUNNYCLOUD_PROVIDER_GITHUB_CLIENT_SECRET",
+            Reason::SecretInVariable
+        )]
+    );
+    assert!(
+        message.contains("SUNNYCLOUD_PROVIDER_GITHUB_CLIENT_SECRET_FILE"),
+        "{message}"
+    );
+    assert!(!message.contains(PLANTED), "{message}");
+}
+
+#[test]
+fn every_secret_row_refuses_its_plain_variable_for_every_reader() {
+    for spec in sc_config::TABLE.iter().filter(|spec| spec.secret) {
+        for reader in READERS {
+            // Arrange
+            let mut sources = valid_sources(reader);
+            set(&mut sources, &spec.env_name(), PLANTED);
+
+            // Act
+            let problems = problems_of(load_reader(reader, &sources));
+
+            // Assert
+            assert_eq!(
+                problems,
+                vec![problem(&spec.env_name(), Reason::SecretInVariable)],
+                "{} for {reader:?}",
+                spec.key
+            );
+            assert!(
+                problems[0].to_string().contains(&spec.file_env_name()),
+                "{}",
+                problems[0]
+            );
+        }
+    }
+}
+
+#[test]
+fn an_empty_plain_variable_of_a_secret_is_refused_too() {
+    let mut sources = valid_sources(Reader::Worker);
+    set_key(&mut sources, "worker_api_token", "");
+
+    let problems = problems_of(load_reader(Reader::Worker, &sources));
+
+    assert_eq!(
+        problems,
+        vec![problem(
+            "SUNNYCLOUD_WORKER_API_TOKEN",
+            Reason::SecretInVariable
+        )]
+    );
+}
+
+#[test]
+fn a_secret_named_by_its_file_variable_still_loads() {
+    let dir = TempDir::new();
+    let path = dir.write("elsewhere", "from-file-variable");
+    let mut sources = valid_sources(Reader::Worker);
+    set(
+        &mut sources,
+        "SUNNYCLOUD_WORKER_API_TOKEN_FILE",
+        path.to_str().unwrap(),
+    );
+
+    let section = load::<WorkerSettings>(&sources).expect("file variable loads");
+
+    assert_eq!(section.worker_api_token.expose(), "from-file-variable");
 }

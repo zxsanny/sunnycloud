@@ -38,3 +38,10 @@ none
 
 ## Constraints
 none
+
+## Status (batch 153, 2026-12-01)
+
+Built (worker, uncommitted):
+- `sc_config` refuses a plain `SUNNYCLOUD_<KEY>` variable of a secret key with the new `Reason::SecretInVariable`; the problem's key is the variable name and its text names `SUNNYCLOUD_<KEY>_FILE`. It applies in every `load` and `load_keys` (serve, doctor, the CLI commands, worker, decoder, clients), as the unknown-variable rule does; the value never enters the message. An empty plain variable is refused too.
+- `check_sign_in_provider` and `check_public_url` and their `ApiSettings` tests are removed; 01's `missing_provider_keys` and `check_public_url` are the one place. A half-configured provider is one refusal by the missing keys (`ServeSettings`, which `serve` and `doctor` share).
+- Rules in `lib.rs` and the helper doc `01_helper_config.md` updated; the backlog pointer is dropped.

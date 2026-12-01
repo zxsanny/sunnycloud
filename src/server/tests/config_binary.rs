@@ -145,6 +145,26 @@ fn serve_refuses_an_unknown_variable_naming_it() {
 }
 
 #[test]
+fn serve_refuses_a_plain_secret_variable_naming_the_file_form() {
+    // Arrange
+    let watch = Watch::new();
+    let mut setup = watch.setup();
+    setup.set("provider_github_client_secret", "planted-plain-secret-1d9e");
+
+    // Act
+    let run = run(&watch, &setup, &["serve"]);
+
+    // Assert
+    assert_refused_before_connecting(&watch, &run);
+    let stderr = run.stderr();
+    assert!(
+        stderr.contains("SUNNYCLOUD_PROVIDER_GITHUB_CLIENT_SECRET_FILE"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("planted-plain-secret-1d9e"), "{stderr}");
+}
+
+#[test]
 fn serve_refuses_a_retention_above_ninety_days_naming_the_range() {
     // Arrange
     let watch = Watch::new();

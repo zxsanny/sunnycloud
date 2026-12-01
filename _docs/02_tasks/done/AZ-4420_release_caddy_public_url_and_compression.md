@@ -60,3 +60,13 @@ none
 
 ## Constraints
 none
+
+## Status (batch 153, 2026-12-01)
+
+Built, not yet run on the stack (parent runs it after the join).
+
+- Release compose file: none exists yet (`deploy/compose.yml` is the outline in `containerization.md`; `deploy/compose/` holds only the dev and MVP files). The `${PUBLIC_HOST}` alias on `proxy` is written into that outline and the network table; the compose service itself lands with the release compose file. The test stack already carries the alias (`sunnycloud.test`).
+- Install guide source (`deployment_procedures.md`): first-run step 9, the reverse-proxy variants (an `extra_hosts` entry for an operator's own proxy) and the operator checklist state the alias and that the host of `SUNNYCLOUD_PUBLIC_URL` must equal `PUBLIC_HOST`.
+- `deploy/compose/Caddyfile`: `encode zstd gzip` in the web-app `handle` only.
+- `deploy/tests/check-caddyfile.sh`: one `encode` handler (zstd, gzip), on the web route, none on realtime or `/api`, and the encoder and the deferred CSP sit in the same route chain in front of the proxied answer.
+- Not run: `check-caddyfile.sh` (needs docker and the pinned caddy image); the stack check of a gzip asset and an uncompressed `/api` answer.

@@ -137,7 +137,7 @@ Estimates: one `blobs` row about 150 B; 2.5 M revisions plus derived about 5 M r
 | `SUNNYCLOUD_BLOB_READ_AHEAD_CHUNKS` | 16 | widest download read-ahead window (1 MiB); a stream starts at one chunk ahead after its first chunk is taken and doubles only while the consumer keeps pace (owner decision 2026-11-14) |
 | `SUNNYCLOUD_BLOB_IO_THREADS` | 2 x cores | blocking pool for pread/pwrite/AEAD |
 | `SUNNYCLOUD_BLOB_ROOT` | blob mount in the api container | the only path 04 touches |
-| `SUNNYCLOUD_MASTER_KEY_FILE` / `SUNNYCLOUD_MASTER_KEY_RING` / `SUNNYCLOUD_MASTER_KEY_CURRENT` | `/run/secrets/master_key` (id 1) / empty / highest id | ring `id=path,...` for rotation; secrets only from files |
+| `master_key_file` (a secret: `SUNNYCLOUD_MASTER_KEY_FILE_FILE` names the file whose text is the key file's path, else the secrets-dir file `master_key_file`; a plain `SUNNYCLOUD_MASTER_KEY_FILE` variable refuses the start) / `SUNNYCLOUD_MASTER_KEY_RING` / `SUNNYCLOUD_MASTER_KEY_CURRENT` | `/run/secrets/master_key` (id 1) / empty / highest id | ring `id=path,...` for rotation; secrets only from files |
 
 ## 8. Security Notes
 

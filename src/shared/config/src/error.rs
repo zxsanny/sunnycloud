@@ -17,6 +17,8 @@ pub enum Reason {
     MissingRequired,
     /// A production start with a value below the duration floor, or with plain `http`.
     ForbiddenInRelease,
+    /// A plain `SUNNYCLOUD_<KEY>` variable for a secret key; the problem's key is the variable name.
+    SecretInVariable,
 }
 
 /// One rejected key. `key` is the table key, or the variable name for unknown variables.
@@ -44,6 +46,11 @@ impl fmt::Display for KeyProblem {
             Reason::Unknown => f.write_str("unknown setting"),
             Reason::MissingRequired => f.write_str("required setting is missing"),
             Reason::ForbiddenInRelease => f.write_str("value is not allowed in production"),
+            Reason::SecretInVariable => write!(
+                f,
+                "a secret is never read from a plain variable; set {}_FILE to the path of its file",
+                self.key
+            ),
         }
     }
 }

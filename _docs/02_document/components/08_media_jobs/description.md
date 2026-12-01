@@ -158,7 +158,7 @@ Constants versioned by `params_version`; changing any number bumps the version (
 | `SUNNYCLOUD_BULK_QUEUE_THRESHOLD` | 200 | confirmed answer 3 |
 | `SUNNYCLOUD_JOB_TERMINAL_TTL` | 14d | |
 | `SUNNYCLOUD_JOB_REAP_INTERVAL` / `SUNNYCLOUD_DERIVED_JANITOR_INTERVAL` | 1m / 1h | |
-| `SUNNYCLOUD_WORKER_API_TOKEN` (file) / `SUNNYCLOUD_WORKER_API_TOKEN_NEXT` (file, optional) | secret files | the second one only while rotating |
+| `SUNNYCLOUD_WORKER_API_TOKEN_FILE` / `SUNNYCLOUD_WORKER_API_TOKEN_NEXT_FILE` (optional) | secret files (a plain `SUNNYCLOUD_WORKER_API_TOKEN` variable refuses the start) | the second one only while rotating |
 | `SUNNYCLOUD_INTERNAL_ADDR` | `0.0.0.0:8081` | second listener, backend network only |
 | `SUNNYCLOUD_DERIVED_MAX_THUMB` / `..._PREVIEW` / `..._TRANSCODE` | 5MiB / 20MiB / 10GiB | per-kind caps on `outputs/{kind}`; the transcode cap equals `worker_max_input_video` because a remux is as large as its input |
 

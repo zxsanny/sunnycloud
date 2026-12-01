@@ -37,7 +37,7 @@ Target: working server in at most **30 minutes** for an operator with one sign-i
 6. **Print redirect URIs**: `docker compose run --rm api sunnycloud doctor --pre-flight` prints the exact redirect URIs to register for each enabled provider and checks config, key length and the blob volume. Register them, copy the client ID and secret into `.env` and `secrets/`.
 7. **Start**: `docker compose up -d`. The `migrate` service runs once after Postgres is healthy, then the API starts. `docker compose ps` shows all services healthy within about two minutes.
 8. **Setup token and first admin**: with an empty database, no account is created by a social login unless it presents the one-time setup token. If `setup_token` was supplied, use it; otherwise the API generated one and printed it once in `docker compose logs api` (the single line that contains it). Open `https://$PUBLIC_HOST`, choose the provider, and enter the token on the empty-installation sign-in screen. That identity becomes the first admin and the token is voided; a second use fails (AC-23). Remove the plain secret file, if one was used.
-9. **Check**: `docker compose exec api sunnycloud doctor` reaches exit 0 (proxy, TLS 1.3, HTTP/2, key, volume, providers). Upload a small file and a photo from the web app; the thumbnail appears within seconds (decoder path works).
+9. **Check**: `docker compose exec api sunnycloud doctor` reaches exit 0 (proxy, TLS 1.3, HTTP/2, key, volume, providers). The `public_url` and `proxy` checks run from inside the api container: the Compose file gives Caddy the network alias `${PUBLIC_HOST}` on the `proxy` network, so they reach Caddy without hairpin NAT on the router. The host of `SUNNYCLOUD_PUBLIC_URL` must be exactly `PUBLIC_HOST`, or the alias does not apply. Upload a small file and a photo from the web app; the thumbnail appears within seconds (decoder path works).
 10. **Invite others**: admin section or `docker compose exec api sunnycloud admin invite create` yields a single-use invite token; registration never matches by email except at invite redemption with a provider-verified address.
 11. **Schedule backups** now (next section) and write the date of the first successful restore drill in the operator's notes.
 
@@ -45,7 +45,7 @@ Operator commands (names owned by `12_operator_cli`): under `sunnycloud admin`: 
 
 ### Reverse proxy variants
 
-Default is the Caddy in the Compose file. For an operator's own proxy, the guide lists the required lines: no request buffering, no response buffering for downloads and long-poll, body size limit at least 2 MiB (set unlimited for single-request and block uploads), read timeout above 30 s, HTTP/2 to the client and h2c to the API's public listener `:8080` (never route `:8081`), `X-Forwarded-For` set by the proxy, and `SUNNYCLOUD_TRUSTED_PROXIES` set to the proxy's address. nginx: `client_max_body_size 0; proxy_request_buffering off; proxy_buffering off; proxy_read_timeout 120s;`. Traefik and Cloudflare Tunnel have equivalent notes (Cloudflare's terms for large transfers are unchecked; the guide does not call it supported until they are).
+Default is the Caddy in the Compose file; it compresses the web app's files (zstd, gzip) and never an `/api` answer. For an operator's own proxy, the guide lists the required lines (compression, if the operator wants it, on the web app paths only, never `/api`): no request buffering, no response buffering for downloads and long-poll, body size limit at least 2 MiB (set unlimited for single-request and block uploads), read timeout above 30 s, HTTP/2 to the client and h2c to the API's public listener `:8080` (never route `:8081`), `X-Forwarded-For` set by the proxy, and `SUNNYCLOUD_TRUSTED_PROXIES` set to the proxy's address; and a name path from the api container to the public URL (an `extra_hosts` entry `PUBLIC_HOST:<proxy address>` on the `api` service, or DNS that resolves from the host's own network), because `doctor` connects to it from inside the container. nginx: `client_max_body_size 0; proxy_request_buffering off; proxy_buffering off; proxy_read_timeout 120s;`. Traefik and Cloudflare Tunnel have equivalent notes (Cloudflare's terms for large transfers are unchecked; the guide does not call it supported until they are).
 
 ## Upgrade between releases (AC-64, AC-65)
 
@@ -151,7 +151,7 @@ Rollback after a committed migration is a database restore, not `migrate revert`
 
 - [ ] Master key created, two separate offline copies, restore drill done once
 - [ ] Blob volume on XFS (or ext4), free-space reserve set, quota default set
-- [ ] DNS, ports 80/443, `PUBLIC_HOST` correct; TLS 1.3 and HTTP/2 confirmed by `doctor`
+- [ ] DNS, ports 80/443, `PUBLIC_HOST` correct (and the host of `SUNNYCLOUD_PUBLIC_URL` the same); TLS 1.3 and HTTP/2 confirmed by `doctor`, which reaches the public URL through Caddy's `proxy` network alias, not through the router
 - [ ] At least one provider enabled; redirect URIs registered; first admin created; setup token gone
 - [ ] Backups scheduled: dump first, blobs second, interval shorter than retention; config backed up
 - [ ] Monitoring pointed at `:9090/metrics` or at least `doctor` run by cron; alerts for disk, scrub, queue

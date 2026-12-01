@@ -24,9 +24,13 @@
 //! - A binary binds and validates only the keys whose row lists it as a reader, so one `.env`
 //!   serves all containers.
 //! - A secret comes only from a file: `SUNNYCLOUD_<KEY>_FILE`, else `<secrets_dir>/<key>`; an empty
-//!   file counts as absent. The variable `SUNNYCLOUD_<KEY>` and a config-file entry of a secret key
-//!   refuse nothing and are never read. A secret prints as `***` in `Debug` and `Display` and never
-//!   enters an error.
+//!   file counts as absent. The plain variable `SUNNYCLOUD_<KEY>` of a secret key refuses the start
+//!   ([`Reason::SecretInVariable`], naming the `_FILE` form), for every binary and every command, as
+//!   an unknown variable does. A config-file entry of a secret key is never read and refuses
+//!   nothing. A secret prints as `***` in `Debug` and `Display` and never enters an error.
+//! - The sections of this crate carry no cross-field rule. The rules between keys (a sign-in provider
+//!   is configured and none only in part, `https` for the public URL) belong to the component that
+//!   reads them (01 identity) and run once, in the server's own section.
 //! - Duration floors and ceilings bind only when `environment` is `production`: a value below a
 //!   floor is `ForbiddenInRelease`, above a ceiling `OutOfRange`. Count ranges always bind.
 //! - Release-fixed keys (`.fixed()` rows) take the compiled values of
@@ -50,7 +54,7 @@
 //! - `readers` is `A` (api), `W` (worker), `R` (decoder), `C` (clients) or a combination;
 //! - `.range(min, max)` adds a floor and ceiling, `.one_of(&[..])` the allowed texts of a text key,
 //!   `.fixed()` makes a client key release-fixed;
-//! - cross-field rules belong to the section (`section.rs`);
+//! - cross-field rules belong to the component that reads the keys, not to this crate;
 //! - no test needs writing for the row itself: the table tests walk every row for its default,
 //!   its type check, its range and its reader.
 

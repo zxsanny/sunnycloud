@@ -11,8 +11,10 @@
 # Upgrade); every other request goes to the API's public listener over h2c. The web app (served by the API) gets the
 # Content-Security-Policy of 16_web_app/description.md section 5 on every answer the API writes outside /api (Caddy's
 # own error answers, such as a 502 with the API down, have no body and no policy); /api answers keep the API's own
-# headers, so an attachment keeps its `Content-Security-Policy: sandbox`. HSTS, nosniff and Referrer-Policy come from
-# the API, so operators on another proxy get them too: they are not set here. Nothing here reaches :8081 or :9090.
+# headers, so an attachment keeps its `Content-Security-Policy: sandbox`. The web app's answers are compressed
+# (`encode zstd gzip`, AZ-4420); /api answers never are, so there is no compression oracle on API bodies. HSTS,
+# nosniff and Referrer-Policy come from the API, so operators on another proxy get them too: they are not set here.
+# Nothing here reaches :8081 or :9090.
 #
 # The two /api matchers read the raw request URI, case-sensitively, as the API's own router does
 # (11_http_api registry/mount.rs: a path is /api when it is `/api` or starts with `/api/`). Caddy's `path` matcher
@@ -67,8 +69,10 @@
 
 	# The web app: the index, the client-router paths (/folders/<id>, /s/<token>, /device), the built assets, and every
 	# other path the API answers outside /api. `>` sets the header when the API's answer is written, so it replaces any
-	# value from upstream: one policy only.
+	# value from upstream: one policy only. `encode` compresses the built assets and the index (the .wasm is the bulk of a
+	# first load); it is here and nowhere else in the file, and the API's own headers pass through it unchanged.
 	handle {
+		encode zstd gzip
 		header >Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 		import api_h2c
 	}

@@ -324,3 +324,65 @@ fn a_missing_secret_is_named_and_the_planted_value_never_appears() {
     assert!(text.contains("db_migrator_url"), "{text}");
     assert!(!text.contains("***"), "{text}");
 }
+
+#[test]
+fn a_plain_secret_variable_refuses_serve_naming_the_file_form_and_never_its_value() {
+    // Arrange: the secret has its file, and the same key is also given as a plain variable.
+    let mut setup = Setup::valid(1);
+    setup.set("provider_github_client_secret", PLANTED);
+
+    // Act
+    let error = refusal(&setup);
+    let keys = problem_keys(&error);
+    let text = sunnycloud_server::CliError::from(error).to_string();
+
+    // Assert
+    assert_eq!(keys, ["SUNNYCLOUD_PROVIDER_GITHUB_CLIENT_SECRET"]);
+    assert!(
+        text.contains("SUNNYCLOUD_PROVIDER_GITHUB_CLIENT_SECRET_FILE"),
+        "{text}"
+    );
+    assert!(!text.contains(PLANTED), "{text}");
+}
+
+#[test]
+fn a_plain_secret_variable_refuses_every_command_that_binds_keys() {
+    // Arrange: a variable of a secret that no scoped command reads is refused as an unknown variable is.
+    let mut setup = Setup::valid(1);
+    setup.set("worker_api_token", PLANTED);
+    let checks = [
+        ConfigCheck::MigratorUrl,
+        ConfigCheck::AnyDatabaseUrl,
+        ConfigCheck::Services(&[KeyGroup::Database, KeyGroup::Blobstore]),
+        ConfigCheck::Services(&[KeyGroup::Database, KeyGroup::Identity]),
+        ConfigCheck::Server,
+    ];
+
+    for check in checks {
+        // Act
+        let loaded = load_keys::<ApiSettings>(&sources(&setup), &check.keys());
+
+        // Assert
+        match loaded {
+            Err(error) => assert_eq!(
+                problem_keys(&error),
+                ["SUNNYCLOUD_WORKER_API_TOKEN"],
+                "{check:?}"
+            ),
+            Ok(_) => panic!("{check:?} accepted a plain secret variable"),
+        }
+    }
+}
+
+#[test]
+fn a_half_configured_provider_is_refused_once_naming_the_missing_secret() {
+    // Arrange: the GitHub client id without its secret file.
+    let mut setup = Setup::valid(1);
+    setup.without_secret("provider_github_client_secret");
+
+    // Act
+    let keys = problem_keys(&refusal(&setup));
+
+    // Assert
+    assert_eq!(keys, ["provider_github_client_secret"]);
+}

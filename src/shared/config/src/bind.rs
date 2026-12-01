@@ -143,6 +143,9 @@ impl<'a> Binder<'a> {
                 continue;
             }
             match TABLE.iter().find(|spec| spec.env_name() == *name) {
+                Some(spec) if spec.secret => self
+                    .problems
+                    .push(KeyProblem::new(name.as_str(), Reason::SecretInVariable)),
                 Some(spec) => {
                     self.layered.insert(spec.key.to_owned(), value.clone());
                 }

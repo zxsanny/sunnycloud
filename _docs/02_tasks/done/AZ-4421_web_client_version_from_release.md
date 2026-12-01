@@ -34,3 +34,7 @@ none
 
 ## Constraints
 none
+
+## Status (batch 153, 2026-12-01)
+
+Built: `src/web/scripts/version.mjs` (`resolveWebVersion`), used by `src/web/vite.config.ts` for the `__APP_VERSION__` define. The api image's version is the `VERSION` build argument of `deploy/docker/api.Dockerfile` (no release workflow exists yet; `scripts/ci/build-images.sh` passes `VERSION`, default `0.0.0-ci`). The web stage now takes `ARG VERSION` and `ARG WEB_VERSION` and runs `bun run build` with `IMAGE_VERSION=$VERSION`. A release `VERSION` (MAJOR.MINOR.PATCH, the only form the server's gate parses) becomes the bundle's `web/<version>`; a differing `WEB_VERSION` fails the build; a non-release `VERSION` (`0.0.0-ci`, `0.0.0-dev`, `dev`) keeps `package.json`'s version, because the gate refuses a pre-release header. Tests: `src/web/tests/version.test.ts` (15). Not run here: the `docker build` itself (no docker).

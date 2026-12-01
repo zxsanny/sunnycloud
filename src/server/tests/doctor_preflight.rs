@@ -141,3 +141,25 @@ fn a_half_configured_provider_is_a_configuration_finding_naming_the_missing_key(
     assert!(stdout.contains("check: configuration"), "{stdout}{stderr}");
     assert!(stdout.contains("provider_github_client_secret"), "{stdout}");
 }
+
+#[test]
+fn a_plain_secret_variable_is_a_configuration_finding_naming_the_file_form_and_never_its_value() {
+    // Arrange: a worker token given as a plain variable, with a marker value that must never be printed.
+    let setup = local_setup();
+    let marker = "plain-secret-marker-7731";
+
+    // Act
+    let (code, stdout, stderr) = pre_flight(&setup, &[("SUNNYCLOUD_WORKER_API_TOKEN", marker)]);
+
+    // Assert
+    assert_eq!(code, Some(2), "{stdout}{stderr}");
+    assert!(stdout.contains("check: configuration"), "{stdout}{stderr}");
+    assert!(
+        stdout.contains("SUNNYCLOUD_WORKER_API_TOKEN_FILE"),
+        "{stdout}"
+    );
+    assert!(
+        !stdout.contains(marker) && !stderr.contains(marker),
+        "{stdout}{stderr}"
+    );
+}

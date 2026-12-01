@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 152 committed e3193d1. Batch 153 (AZ-4419 config, AZ-4420 release Caddy, AZ-4421 web client version) in progress, 3 workers. Never bun run build in the checkout."
+  detail: "batch 153 committed (AZ-4419 4420 4421), in testing. Next: batch 154 from backlog, then cumulative review 152-154. Never bun run build in the checkout."
 retry_count: 0
 tracker: jira
 loop: 1

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # AZ-4021: the release Caddyfile (deploy/compose/Caddyfile) is valid in the pinned Caddy image and its adapted JSON has
 # the documented edge properties (containerization.md, "Caddyfile (structure)"), with the web app's CSP equal to the
-# string of 16_web_app/description.md section 5. Needs: docker, python3. No network: the containers run with none.
+# string of 16_web_app/description.md section 5, and compression on the web app route only (AZ-4420). Needs: docker,
+# python3. No network: the containers run with none.
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -118,6 +119,16 @@ check(len(csp_sets) == 1 and csp_sets[0]["response"]["set"]["Content-Security-Po
 check(len(csp_sets) == 1 and csp_sets[0]["response"].get("deferred") is True,
       "the CSP replaces an upstream value (deferred set)")
 check(any(h is csp_sets[0] for h in walk(handles[2])) if csp_sets else False, "the CSP is on the web app route only")
+# AZ-4420: the web app answers are compressed; /api answers and the WebSocket never are.
+encodes = [h for h in walk(cfg) if h.get("handler") == "encode"]
+check(len(encodes) == 1 and set(encodes[0].get("encodings", {})) == {"zstd", "gzip"}, "one encode handler, zstd and gzip")
+check(len(encodes) == 1 and any(h is encodes[0] for h in walk(handles[2])), "the encode handler is on the web app route")
+check(not [h for r in handles[:2] for h in walk(r) if h.get("handler") == "encode"], "no encode on the realtime or /api routes")
+# One route chain: the answer reaches the client through both the encoder and the deferred CSP set, so a compressed
+# answer keeps the policy; the API headers (HSTS, nosniff, Referrer-Policy) pass through the encoder untouched.
+chain = [h["handler"] for h in walk(handles[2]) if h.get("handler") in ("encode", "headers", "reverse_proxy")]
+check(chain == ["encode", "headers", "reverse_proxy"] or chain == ["headers", "encode", "reverse_proxy"],
+      "web app route: encoder and CSP both sit in front of the proxied answer (" + ", ".join(chain) + ")")
 fixed = ("Strict-Transport-Security", "X-Content-Type-Options", "Referrer-Policy", "Alt-Svc")
 check(not [h for h in header_handlers for f in fixed if f in json.dumps(h)], "HSTS, nosniff, Referrer-Policy stay the API\x27s; no Alt-Svc")
 dials = [u["dial"] for h in walk(cfg) if h.get("handler") == "reverse_proxy" for u in h["upstreams"]]

@@ -119,17 +119,34 @@ fn ac2_debug_output_of_the_section_shows_only_a_masked_token() {
 
 #[test]
 fn ac2_a_refusal_never_contains_the_marker() {
-    let env = BTreeMap::from([
-        ("SUNNYCLOUD_WORKER_API_TOKEN".to_owned(), MARKER.to_owned()),
-        (
-            "SUNNYCLOUD_WORKER_SHUTDOWN_GRACE".to_owned(),
-            "never".to_owned(),
-        ),
-    ]);
+    // Arrange: the token comes from its file, and another key is invalid.
+    let token = TokenFile::new(MARKER);
+    let mut env = token_env(&token);
+    env.insert(
+        "SUNNYCLOUD_WORKER_SHUTDOWN_GRACE".to_owned(),
+        "never".to_owned(),
+    );
 
+    // Act
     let error = load_settings(env).expect_err("must refuse");
 
+    // Assert
     assert!(!error.to_string().contains(MARKER));
+    assert!(!format!("{error:?}").contains(MARKER));
+}
+
+#[test]
+fn ac2_a_plain_token_variable_is_refused_naming_the_file_form_without_its_value() {
+    // Arrange
+    let env = BTreeMap::from([("SUNNYCLOUD_WORKER_API_TOKEN".to_owned(), MARKER.to_owned())]);
+
+    // Act
+    let error = load_settings(env).expect_err("must refuse");
+
+    // Assert
+    let text = error.to_string();
+    assert!(text.contains("SUNNYCLOUD_WORKER_API_TOKEN_FILE"), "{text}");
+    assert!(!text.contains(MARKER));
     assert!(!format!("{error:?}").contains(MARKER));
 }
 

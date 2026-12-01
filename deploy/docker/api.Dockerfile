@@ -1,5 +1,6 @@
 # Build from the repository root: docker build -f deploy/docker/api.Dockerfile .
-# Release image: no build args. Test image: --build-arg FEATURES=test-clock --build-arg TEST_CLOCK=true
+# Release image: --build-arg VERSION=X.Y.Z (MAJOR.MINOR.PATCH: the web app sends it as its client version; any other value
+# keeps package.json's version, as CI's 0.0.0-ci does). Test image: --build-arg FEATURES=test-clock --build-arg TEST_CLOCK=true
 # The image carries the web app bundle (src/web) at /usr/share/sunnycloud/web, the default `web_root` that `serve`
 # hands to the API's SPA fallback (AZ-3935): one artefact, always in lockstep with the API version.
 FROM rust:1.97.1-trixie@sha256:b1b3c9c0d921d7fa0a6d1f9ec7e4eab87f8c8ec97644c3d791450f131dec813f AS chef
@@ -30,7 +31,12 @@ COPY src/web/ ./
 COPY --from=wasm /build/src/web/wasm/pkg ./wasm/pkg
 # Vite copies public/ with the modes of the build context (a checkout with a default ACL gives 0660), and `serve`
 # runs as 10001 and refuses a bundle it cannot read whole: every file world-readable, nothing writable.
-RUN bun run build && chmod -R a+rX,go-w dist
+# The bundle sends `X-Sunnycloud-Client: web/<version>` and the API's version gate compares it (AZ-4421): a release
+# build (VERSION is MAJOR.MINOR.PATCH) makes it the image's VERSION, any other VERSION keeps package.json's, and a
+# WEB_VERSION that differs from a release VERSION fails the build (src/web/scripts/version.mjs).
+ARG VERSION=0.0.0-dev
+ARG WEB_VERSION=
+RUN IMAGE_VERSION="${VERSION}" WEB_VERSION="${WEB_VERSION}" bun run build && chmod -R a+rX,go-w dist
 
 FROM chef AS planner
 COPY src/ ./
