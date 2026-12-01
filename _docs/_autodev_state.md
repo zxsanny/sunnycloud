@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 152 committed. Next: more agent-ready backlog items; the ready todo tasks wait on hardware N4/N5 and the Mac. Never bun run build in the checkout."
+  detail: "batch 152 committed e3193d1. Batch 153 (AZ-4419 config, AZ-4420 release Caddy, AZ-4421 web client version) in progress, 3 workers. Never bun run build in the checkout."
 retry_count: 0
 tracker: jira
 loop: 1

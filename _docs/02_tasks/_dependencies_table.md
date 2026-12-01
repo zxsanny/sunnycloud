@@ -406,3 +406,6 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4416 | version_gate_update_url | 2 | AZ-3804, AZ-3935, AZ-3950 | AZ-3644 |
 | AZ-4417 | provider_config_and_ca_findings | 2 | AZ-3684, AZ-4023 | AZ-3646 |
 | AZ-4418 | folder_store_removed_row_seq | 1 | AZ-3938, AZ-3939 | AZ-3632 |
+| AZ-4419 | config_refuse_plain_secret_variable | 2 | AZ-3763, AZ-4417 | AZ-3623 |
+| AZ-4420 | release_caddy_public_url_and_compression | 3 | AZ-4021, AZ-4023 | AZ-3621 |
+| AZ-4421 | web_client_version_from_release | 2 | AZ-3935, AZ-3804 | AZ-3632 |

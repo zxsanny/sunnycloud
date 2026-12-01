@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 400
-source: found in batch 152 (AZ-4417 worker)
-origin: agent
-severity: medium
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-11-30
-scanned:
----
-# A plain secret variable is refused, and the config's duplicate provider rules go
+# Config: a plain secret variable is refused
+
+**Task**: AZ-4419_config_refuse_plain_secret_variable
+**Name**: Refuse a plain secret variable
+**Description**: A plain `SUNNYCLOUD_<KEY>` variable for a secret key refuses the start naming the `_FILE` form; sc_config's duplicate provider and public-URL rules are removed or run in one place only
+**Complexity**: 2 points
+**Dependencies**: AZ-3763 (sc_config), AZ-4417 (01 owns the provider rule)
+**Component**: shared config helper (+ 12 command_config)
+**Tracker**: AZ-4419
+**Epic**: AZ-3623
+**Ref**: backlog `config-refuse-plain-secret-variable`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `config-refuse-plain-secret-variable`
 
 ## Problem
 A secret (key marked S) is read only from `SUNNYCLOUD_<KEY>_FILE` or `<secrets_dir>/<key>`. A plain
