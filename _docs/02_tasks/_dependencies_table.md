@@ -413,3 +413,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4423 | production_refuses_plain_http_public_url | 2 | AZ-4419, AZ-4417 | AZ-3623 |
 | AZ-4424 | worker_timer_config_ranges | 2 | AZ-4401, AZ-3763 | AZ-3639 |
 | AZ-4425 | tree_error_edited_since_removed | 1 | AZ-4400 | AZ-3640 |
+| AZ-4427 | decoder_compose_restart_unless_stopped | 2 | AZ-3741, AZ-3865 | AZ-3621 |
+| AZ-4428 | remove_dead_decoder_whitelist_keys | 1 | AZ-3849, AZ-3763 | AZ-3634 |
+| AZ-4429 | server_tests_public_url_stays_on_host | 2 | AZ-4023 | AZ-3647 |
+| AZ-4430 | deploy_lint_decoder_arg_base | 1 | AZ-3741 | AZ-3621 |

@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 500
-source: found in batch 151 (AZ-4023 worker)
-origin: agent
-severity: low
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-11-30
-scanned:
----
-# Server tests make no real network call for the doctor's public URL
+# Server tests keep the public URL on the host
+
+**Task**: AZ-4429_server_tests_public_url_stays_on_host
+**Name**: Server tests keep the public URL on the host
+**Description**: The server tests' public URL never leaves the machine
+**Complexity**: 2 points
+**Dependencies**: AZ-4023
+**Component**: 12 server (tests)
+**Tracker**: AZ-4429
+**Epic**: AZ-3647
+**Ref**: backlog `server-tests-no-real-dns-for-public-url`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `server-tests-no-real-dns-for-public-url`
 
 ## Problem
 `src/server/tests/support/mod.rs:245` sets `SUNNYCLOUD_PUBLIC_URL=https://cloud.example.org`. Since AZ-4023 the

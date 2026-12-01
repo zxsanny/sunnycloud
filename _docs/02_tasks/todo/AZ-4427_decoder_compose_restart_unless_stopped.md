@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 500
-source: found in batch 142 (AZ-3865, gap G-10-9)
-origin: agent
-severity: medium
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-11-28
-scanned:
----
-# Restart the decoder containers after a hostile-class exit in the dev and test stacks
+# Decoder services restart unless stopped
+
+**Task**: AZ-4427_decoder_compose_restart_unless_stopped
+**Name**: Decoder services restart unless stopped
+**Description**: Both decoder services of the dev and test stacks run with restart: unless-stopped
+**Complexity**: 2 points
+**Dependencies**: AZ-3741, AZ-3865
+**Component**: 10 decoder (compose)
+**Tracker**: AZ-4427
+**Epic**: AZ-3621
+**Ref**: backlog `compose-decoder-restart-unless-stopped`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `compose-decoder-restart-unless-stopped`
 
 ## Problem
 After a hostile-class outcome the decoder runner sends its typed reply and exits, and Compose is meant to restart the

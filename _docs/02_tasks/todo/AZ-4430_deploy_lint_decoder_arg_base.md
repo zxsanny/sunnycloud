@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 500
-source: found in batch 147 (AZ-3935 worker)
-origin: agent
-severity: low
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-11-29
-scanned:
----
-# `deploy/tests/lint.sh` fails on the decoder Dockerfile's `FROM ${TEST_STUBS_BASE}`
+# Deploy lint accepts the decoder build-argument base
+
+**Task**: AZ-4430_deploy_lint_decoder_arg_base
+**Name**: Deploy lint accepts the decoder build-argument base
+**Description**: The lint accepts a pinned build-argument FROM and still rejects an unpinned one
+**Complexity**: 1 points
+**Dependencies**: AZ-3741
+**Component**: deploy lint
+**Tracker**: AZ-4430
+**Epic**: AZ-3621
+**Ref**: backlog `deploy-lint-decoder-dockerfile-arg-base`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `deploy-lint-decoder-dockerfile-arg-base`
 
 ## Problem
 `deploy/tests/lint.sh:12-21` requires every `FROM` to be a pinned digest; `deploy/docker/decoder.Dockerfile` has

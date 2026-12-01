@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 154 and cumulative review 152-154 done. Next: batch 155 from backlog (agent-ready items), loop 1. Never bun run build in the checkout. Free disk: delete src/target/w* before checks."
+  detail: "batch 155 (AZ-4427 decoder restart policy + AZ-4430 deploy lint, AZ-4428 dead decoder keys, AZ-4429 server test public url) in progress, 3 workers, targets src/target/w155-*. Never bun run build in the checkout. Free disk: delete src/target/w* before checks."
 retry_count: 0
 tracker: jira
 loop: 1
