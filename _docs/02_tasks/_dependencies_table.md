@@ -409,3 +409,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4419 | config_refuse_plain_secret_variable | 2 | AZ-3763, AZ-4417 | AZ-3623 |
 | AZ-4420 | release_caddy_public_url_and_compression | 3 | AZ-4021, AZ-4023 | AZ-3621 |
 | AZ-4421 | web_client_version_from_release | 2 | AZ-3935, AZ-3804 | AZ-3632 |
+| AZ-4422 | server_info_version_from_release | 2 | AZ-3804, AZ-4421 | AZ-3644 |
+| AZ-4423 | production_refuses_plain_http_public_url | 2 | AZ-4419, AZ-4417 | AZ-3623 |
+| AZ-4424 | worker_timer_config_ranges | 2 | AZ-4401, AZ-3763 | AZ-3639 |
+| AZ-4425 | tree_error_edited_since_removed | 1 | AZ-4400 | AZ-3640 |

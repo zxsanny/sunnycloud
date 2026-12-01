@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 400
-source: found in batch 153 (AZ-4419 worker)
-origin: agent
-severity: medium
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-12-01
-scanned:
----
-# Production refuses an `http://` public URL
+# Production refuses allow_plain_http_dev
+
+**Task**: AZ-4423_production_refuses_plain_http_public_url
+**Name**: Production refuses allow_plain_http_dev
+**Description**: serve refuses allow_plain_http_dev=on in production
+**Complexity**: 2 points
+**Dependencies**: AZ-4419, AZ-4417
+**Component**: 01 identity (config)
+**Tracker**: AZ-4423
+**Epic**: AZ-3623
+**Ref**: backlog `production-refuses-plain-http-public-url`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `production-refuses-plain-http-public-url`
 
 ## Problem
 The rule "an `http://` public URL is allowed only in development" lived in sc_config's `check_public_url`

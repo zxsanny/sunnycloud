@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 500
-source: found in the review of batch 143 (AZ-4401, finding 1)
-origin: agent
-severity: low
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-11-28
-scanned:
----
 # Worker timer settings get bounded ranges
+
+**Task**: AZ-4424_worker_timer_config_ranges
+**Name**: Worker timer settings get bounded ranges
+**Description**: Each worker timer key has a documented range; the watchdog cannot overflow
+**Complexity**: 2 points
+**Dependencies**: AZ-4401, AZ-3763
+**Component**: 09 worker supervisor (config)
+**Tracker**: AZ-4424
+**Epic**: AZ-3639
+**Ref**: backlog `worker-timer-config-ranges`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `worker-timer-config-ranges`
 
 ## Problem
 The supervisor adds configured durations to `Instant`s: `started + self.wall_trip` (wall + `decoder_cancel_grace`) and

@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 500
-source: found in the cumulative review of batches 143-145
-origin: agent
-severity: low
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-11-29
-scanned:
----
-# `TreeError::EditedSince` is a second `edited_since` mapping without `current_revision`
+# Remove TreeError::EditedSince
+
+**Task**: AZ-4425_tree_error_edited_since_removed
+**Name**: Remove TreeError::EditedSince
+**Description**: No path answers edited_since without current_revision
+**Complexity**: 1 points
+**Dependencies**: AZ-4400
+**Component**: 02 tree
+**Tracker**: AZ-4425
+**Epic**: AZ-3640
+**Ref**: backlog `tree-error-edited-since-test-only`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `tree-error-edited-since-test-only`
 
 ## Problem
 `src/components/02_tree/src/error.rs:16,40,53-63` keeps `TreeError::EditedSince`, whose `into_domain` builds the

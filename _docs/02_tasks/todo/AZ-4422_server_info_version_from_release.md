@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 400
-source: found in batch 153 (AZ-4421 worker)
-origin: agent
-severity: medium
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-12-01
-scanned:
----
-# `server-info` reports the image's release version, not the Rust package version
+# server-info reports the image's release version
+
+**Task**: AZ-4422_server_info_version_from_release
+**Name**: server-info reports the image's release version
+**Description**: The api image's VERSION build argument reaches the binary and server-info reports it
+**Complexity**: 2 points
+**Dependencies**: AZ-3804, AZ-4421
+**Component**: 11 http_api (+ the api image)
+**Tracker**: AZ-4422
+**Epic**: AZ-3644
+**Ref**: backlog `server-info-version-from-release`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `server-info-version-from-release`
 
 ## Problem
 `GET /api/v1/server-info` `version` is `env!("CARGO_PKG_VERSION")` (`src/server/src/dispatch.rs:127`,
