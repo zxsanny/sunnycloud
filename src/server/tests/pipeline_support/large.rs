@@ -169,7 +169,7 @@ impl Pipeline {
     ) -> TcpStream {
         let mut stream = TcpStream::connect(self.public()).expect("tcp connect");
         let mut head = format!(
-            "{method} {path} HTTP/1.1\r\nHost: cloud.example.org\r\nAuthorization: Bearer {}\r\n\
+            "{method} {path} HTTP/1.1\r\nHost: cloud.sunnycloud.invalid\r\nAuthorization: Bearer {}\r\n\
              Content-Length: {length}\r\n",
             self.device
         );

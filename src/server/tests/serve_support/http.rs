@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-const HOST: &str = "cloud.example.org";
+const HOST: &str = "cloud.sunnycloud.invalid";
 const IO_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug)]

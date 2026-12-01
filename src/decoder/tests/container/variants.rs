@@ -183,8 +183,9 @@ fn number(value: &Value) -> Option<f64> {
 
 /// The flagged concern of AZ-3865: the decoder services of the test stack (`tests/compose.test.yml`,
 /// E-31) and of the dev stack carry the decoder seccomp profile and the isolation flags that the
-/// harness starts its own containers with. Their restart policy and the general decoder's CPU count
-/// differ from the harness; they are recorded here, not asserted, and are open findings of AZ-3865.
+/// harness starts its own containers with, and `restart: unless-stopped`, which restarts a runner that
+/// exited after a hostile-class outcome (AZ-4427). The general decoder's CPU count differs from the
+/// harness; it is recorded here, not asserted, and is an open finding of AZ-3865.
 #[test]
 #[ignore = "needs docker compose"]
 fn ac_1_the_compose_decoder_services_carry_the_seccomp_profile_and_the_isolation_flags() {
@@ -224,6 +225,7 @@ fn ac_1_the_compose_decoder_services_carry_the_seccomp_profile_and_the_isolation
             );
             assert_eq!(seccomp, Some(seccomp_profile()), "{label}: {options:?}");
             assert_eq!(flags["init"], true, "{label}");
+            assert_eq!(flags["restart"], "unless-stopped", "{label}");
             assert_eq!(flags["pids_limit"].as_u64(), Some(PIDS_LIMIT), "{label}");
             assert_eq!(flags["user"], "10003:10003", "{label}");
             assert_eq!(number(&flags["mem_limit"]), Some(memory as f64), "{label}");
@@ -236,7 +238,7 @@ fn ac_1_the_compose_decoder_services_carry_the_seccomp_profile_and_the_isolation
                 assert_eq!(number(&flags["cpus"]), Some(cpus), "{label}");
             }
             recorded.push(format!(
-                "{label}: restart {} (the harness: unless-stopped), cpus {} (the spec: {})",
+                "{label}: restart {}, cpus {} (the spec: {})",
                 flags["restart"],
                 flags["cpus"],
                 if service == "decoder-general" { 4 } else { 2 }

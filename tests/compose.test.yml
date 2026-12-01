@@ -313,6 +313,9 @@ services:
 
   decoder-interactive:
     <<: [*decoder-image, *hardened]
+    # A hostile-class outcome ends the runner by design: Compose restarts it with clean memory. Set per decoder
+    # service, not on `hardened`, which the api, worker and one-shot steps share (a kill must leave those exited).
+    restart: unless-stopped
     profiles: [core]
     # The worker names a job's folder by its own path, so the decoder mounts the volume at the same path (a job_dir
     # outside the decoder's scratch root is refused).
@@ -337,6 +340,7 @@ services:
 
   decoder-general:
     <<: [*decoder-image, *hardened]
+    restart: unless-stopped
     profiles: [core]
     environment:
       SUNNYCLOUD_DECODER_SCRATCH_ROOT: /scratch-general

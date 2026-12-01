@@ -242,7 +242,7 @@ impl Harness {
             env: [
                 (
                     "SUNNYCLOUD_PUBLIC_URL",
-                    "https://cloud.example.org".to_owned(),
+                    "https://cloud.sunnycloud.invalid".to_owned(),
                 ),
                 (
                     "SUNNYCLOUD_BLOB_ROOT",

@@ -12,7 +12,7 @@ use tokio::net::TcpStream;
 
 use crate::serve_support::http::Response;
 
-const HOST: &str = "cloud.example.org";
+const HOST: &str = "cloud.sunnycloud.invalid";
 
 #[derive(Clone)]
 pub struct H2 {

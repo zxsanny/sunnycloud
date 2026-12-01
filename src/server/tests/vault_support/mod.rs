@@ -16,7 +16,7 @@ use crate::serve_support::http::{Response, send};
 use crate::serve_support::{Server, Stack};
 
 pub const WITHIN: Duration = Duration::from_secs(10);
-pub const PUBLIC_URL: &str = "https://cloud.example.org";
+pub const PUBLIC_URL: &str = "https://cloud.sunnycloud.invalid";
 /// The default `session_cookie`.
 pub const SESSION_COOKIE: &str = "__Host-session";
 

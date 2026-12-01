@@ -276,8 +276,6 @@ settings_table! {
     photo_max_pixels: Count = dflt("250000000", R);
     decoder_max_output_photo: Size = dflt("32MiB", WR);
     decoder_max_output_video: Size = dflt("10GiB", WR);
-    decoder_format_whitelist: Opt<List> = unset(R);
-    decoder_codec_whitelist: Opt<List> = unset(R);
 
     // Vault (20, v1.2)
     max_vault_file_bytes: Size = dflt("100MiB", A);

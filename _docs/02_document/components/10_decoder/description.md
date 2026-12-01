@@ -88,7 +88,7 @@ No persistent data. Writes only under `out/` and `work/` of the current job dire
 | `decoder_memory_poll_interval` | 1s | |
 | `photo_max_pixels` | 250000000 | |
 | `decoder_max_output_photo` / `decoder_max_output_video` | 32MiB / 10GiB | video output is at most the input size limit (a remux is as large as its input); S5 may lower it |
-| `decoder_format_whitelist`, `decoder_codec_whitelist` | `mov,matroska,avi,mpegts`; `h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt,srt,subrip,ssa,ass,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be` | gate S5 (section 13.1); decoder names, not codec names |
+| (not configurable) format and codec whitelists | `mov,matroska,avi,mpegts`; `h264,hevc,vp9,libdav1d,aac,opus,mp3float,mov_text,webvtt,srt,subrip,ssa,ass,pcm_s16le,pcm_s24le,pcm_s16be,pcm_s24be` | fixed in the binary (`src/decoder/src/ffprobe.rs`), gate S5 (section 13.1); decoder names, not codec names. There is no setting: a `SUNNYCLOUD_DECODER_FORMAT_WHITELIST` or `SUNNYCLOUD_DECODER_CODEC_WHITELIST` variable refuses the start as an unknown setting (AZ-4428) |
 | `nvenc` | off | `on` enables the test-encode probe [v1.1]; any value other than `on` or `off` refuses the start |
 The container adds cgroup `cpus`/`mem_limit` at the video ceiling (`decoder-interactive`: the photo ceiling), `pids_limit`, `read_only`, `cap_drop: ALL`, `no-new-privileges`, the seccomp profile above, `init: true`, `restart: unless-stopped`, `network_mode: none` (the socket volume shared with the supervisor is the only way in or out); per-kind limits below the ceiling are enforced by the process guard.
 

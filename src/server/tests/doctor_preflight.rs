@@ -59,7 +59,7 @@ fn pre_flight_lists_the_key_and_volume_checks_and_never_dials_the_database() {
     assert!(stdout.contains("check: blob_volume"), "{stdout}");
     assert!(stdout.contains("check: identity_providers"), "{stdout}");
     assert!(
-        stdout.contains("https://cloud.example.org/api/v1/auth/providers/oidc/callback"),
+        stdout.contains("https://cloud.sunnycloud.invalid/api/v1/auth/providers/oidc/callback"),
         "{stdout}"
     );
     assert!(!stdout.contains("check: database"), "{stdout}");

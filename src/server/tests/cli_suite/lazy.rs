@@ -51,7 +51,7 @@ async fn setup_token_succeeds_with_no_provider_and_no_worker_token() {
     let db = TestDb::clone_template().await;
     let mut setup = Setup::empty();
     setup.secret("db_api_url", db.config().db_api_url.expose());
-    setup.set("PUBLIC_URL", "https://cloud.example.org");
+    setup.set("PUBLIC_URL", "https://cloud.sunnycloud.invalid");
 
     // Act
     let out = tokio::task::spawn_blocking(move || run(&setup, &["admin", "setup-token"]))

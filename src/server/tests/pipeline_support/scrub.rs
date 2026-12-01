@@ -348,7 +348,7 @@ impl Pipeline {
             .set_read_timeout(Some(Duration::from_secs(30)))
             .expect("read timeout");
         let request = format!(
-            "GET /api/v1/nodes/{node}/content HTTP/1.1\r\nHost: cloud.example.org\r\n\
+            "GET /api/v1/nodes/{node}/content HTTP/1.1\r\nHost: cloud.sunnycloud.invalid\r\n\
              Authorization: Bearer {}\r\n\r\n",
             self.device
         );

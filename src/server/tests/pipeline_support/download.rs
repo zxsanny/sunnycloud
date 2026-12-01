@@ -287,7 +287,7 @@ fn fetch(
     let mut stream = TcpStream::connect(public).expect("tcp connect");
     stream.set_read_timeout(Some(IO_TIMEOUT)).expect("timeout");
     let mut head = format!(
-        "GET {path} HTTP/1.1\r\nHost: cloud.example.org\r\nConnection: close\r\n\
+        "GET {path} HTTP/1.1\r\nHost: cloud.sunnycloud.invalid\r\nConnection: close\r\n\
          Authorization: Bearer {token}\r\n"
     );
     for (name, value) in headers {

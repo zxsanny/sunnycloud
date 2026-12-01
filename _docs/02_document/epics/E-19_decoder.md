@@ -109,7 +109,7 @@ flowchart LR
 
 **Hostile-class outcomes**: a child killed by a signal, `Killed{wall|memory|stall}`, `LimitExceeded`, a surviving descendant, a peer protocol violation. After the typed reply the runner exits. `Corrupt` and `Unsupported` from a clean non-zero exit are not hostile-class.
 
-**Configuration** (env, no secrets): `decoder_socket_path`, `decoder_gid`, `decoder_scratch_root`, `photo_cpu/memory/job_timeout` (2, 2 GiB, 120 s), `video_cpu/memory/job_timeout` (4, 4 GiB, 40 min), `decoder_stall_kill` 90 s, `decoder_alive_interval` 5 s, `decoder_watchdog` 20 s, `decoder_memory_poll_interval` 1 s, `photo_max_pixels` 250,000,000, `decoder_max_output_photo/video` (32 MiB / 10 GiB), `decoder_format_whitelist`, `decoder_codec_whitelist`, `nvenc` (off) [v1.1].
+**Configuration** (env, no secrets): `decoder_socket_path`, `decoder_gid`, `decoder_scratch_root`, `photo_cpu/memory/job_timeout` (2, 2 GiB, 120 s), `video_cpu/memory/job_timeout` (4, 4 GiB, 40 min), `decoder_stall_kill` 90 s, `decoder_alive_interval` 5 s, `decoder_watchdog` 20 s, `decoder_memory_poll_interval` 1 s, `photo_max_pixels` 250,000,000, `decoder_max_output_photo/video` (32 MiB / 10 GiB), `nvenc` (off) [v1.1]. The format and codec whitelists are fixed in the binary and have no setting.
 
 ### Data flow
 

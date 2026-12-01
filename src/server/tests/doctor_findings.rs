@@ -60,6 +60,34 @@ fn of<'a>(all: &'a [(String, String, String)], check: &str) -> Vec<&'a (String, 
     all.iter().filter(|item| item.0 == check).collect()
 }
 
+/// The `public_url` and `proxy` checks of a full `doctor` against the support URL, a `.invalid` name that never
+/// resolves: the URL check is the one Fail, and the probe is reported as not sent, so no packet leaves the host.
+fn assert_public_url_does_not_resolve(all: &[(String, String, String)]) {
+    let url = of(all, "public_url");
+    assert_eq!(url.len(), 1, "{all:?}");
+    assert_eq!(url[0].1, "fail", "{all:?}");
+    assert!(
+        url[0].2.contains("name resolution failed")
+            && url[0].2.contains("cloud.sunnycloud.invalid"),
+        "{}",
+        url[0].2
+    );
+    let proxy = of(all, "proxy");
+    assert_eq!(proxy.len(), 2, "{all:?}");
+    assert!(
+        proxy
+            .iter()
+            .any(|item| item.1 == "warn" && item.2.contains("trusted-proxy list is empty")),
+        "{proxy:?}"
+    );
+    assert!(
+        proxy.iter().any(|item| item.1 == "warn"
+            && item.2.contains("proxy probe could not be sent")
+            && item.2.contains("does not resolve")),
+        "{proxy:?}"
+    );
+}
+
 /// A provider that cannot be reached, so no test depends on the internet.
 fn local_oidc(setup: &mut Setup) {
     setup
@@ -150,7 +178,7 @@ async fn a_healthy_stack_gives_ok_database_findings_and_the_provider_and_setup_f
     assert!(
         providers[0]
             .2
-            .contains("https://cloud.example.org/api/v1/auth/providers/oidc/callback")
+            .contains("https://cloud.sunnycloud.invalid/api/v1/auth/providers/oidc/callback")
     );
     let setup = of(&all, "identity_setup");
     assert_eq!(
@@ -159,6 +187,8 @@ async fn a_healthy_stack_gives_ok_database_findings_and_the_provider_and_setup_f
     );
     assert_eq!(of(&all, "quota_drift")[0].1, "ok");
     assert_eq!(of(&all, "blob_files_missing")[0].1, "ok");
+    assert_public_url_does_not_resolve(&all);
+    assert_eq!(run.code, Some(2), "{}", run.stderr);
     root.finish().await;
 }
 
@@ -191,6 +221,19 @@ async fn with_no_ca_loadable_full_doctor_runs_every_check_and_the_providers_chec
         providers[0].2.contains("trusts no CA"),
         "{}",
         providers[0].2
+    );
+    let url = of(&all, "public_url");
+    assert_eq!(url.len(), 1, "{all:?}");
+    assert_eq!(
+        (url[0].1.as_str(), url[0].2.contains("trusts no CA")),
+        ("fail", true),
+        "{url:?}"
+    );
+    assert!(
+        of(&all, "proxy")
+            .iter()
+            .any(|item| item.1 == "warn" && item.2.contains("trusts no CA")),
+        "the proxy probe is not sent: {all:?}"
     );
     assert_eq!(run.code, Some(2), "{}", run.stderr);
     root.finish().await;

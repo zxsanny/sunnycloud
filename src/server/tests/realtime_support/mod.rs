@@ -15,7 +15,7 @@ use tokio_tungstenite::tungstenite::protocol::Message;
 use tokio_tungstenite::{WebSocketStream, client_async};
 use uuid::Uuid;
 
-pub const ORIGIN: &str = "https://cloud.example.org";
+pub const ORIGIN: &str = "https://cloud.sunnycloud.invalid";
 pub const COOKIE: &str = "__Host-session";
 pub const WITHIN: Duration = Duration::from_secs(10);
 
@@ -224,7 +224,7 @@ pub struct Socket {
 impl Socket {
     /// A handshake with exactly `headers`.
     pub async fn open(addr: SocketAddr, headers: &[(&str, String)]) -> Result<Socket, Refused> {
-        let mut request = "ws://cloud.example.org/api/v1/realtime"
+        let mut request = "ws://cloud.sunnycloud.invalid/api/v1/realtime"
             .into_client_request()
             .expect("a request");
         for (name, value) in headers {

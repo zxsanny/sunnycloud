@@ -35,7 +35,7 @@ impl Setup {
     /// pointing at `db_port` on the loopback), a 40-byte grant key, a master key file and a worker token.
     pub fn valid(db_port: u16) -> Self {
         let mut setup = Self::empty();
-        setup.set("PUBLIC_URL", "https://cloud.example.org");
+        setup.set("PUBLIC_URL", "https://cloud.sunnycloud.invalid");
         setup.set("GITHUB_CLIENT_ID", "client-id");
         setup.set("BLOB_ROOT", &setup.dir.join("blobs").display().to_string());
         setup.secret("provider_github_client_secret", "github-secret");

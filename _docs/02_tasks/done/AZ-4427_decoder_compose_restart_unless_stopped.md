@@ -45,3 +45,7 @@ none
 
 ## Constraints
 Do not change the MVP compose file (`deploy/compose/compose.mvp.yml`); it has no decoder container.
+
+## Status (batch 155, 2026-12-01)
+
+Built: `restart: unless-stopped` on `decoder-interactive` and `decoder-general` in `deploy/compose/compose.dev.yml` and `tests/compose.test.yml` (per service, not the `x-hardened` anchor, which api, worker and the one-shots share); `variants.rs` asserts it. Acceptance check 3 (the e2e hostile-class restart case runs) is **not met**: the case is skipped because `tests/` has no fixture that makes the shipped decoder exit hostile-class (an oversized PNG may do), not for lack of the policy. Filed as backlog `e2e-hostile-class-decoder-restart-trigger`; the H3 suite (`it_watchdog.rs`) proves the restart.

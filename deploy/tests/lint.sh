@@ -4,22 +4,15 @@
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=from-digests.sh
+source "$(dirname "${BASH_SOURCE[0]}")/from-digests.sh"
 
 DOCKERFILES=("$REPO_ROOT"/deploy/docker/*.Dockerfile)
 COMPOSE="$REPO_ROOT/deploy/compose/compose.dev.yml"
 
-# AC-1: every FROM names a digest (stage aliases of earlier stages are not images)
-for f in "${DOCKERFILES[@]}" "$REPO_ROOT"/deploy/tests/*.Dockerfile; do
-  stages=" "
-  while IFS= read -r line; do
-    img="$(awk '{print $2}' <<<"$line")"
-    alias="$(awk 'tolower($3)=="as"{print $4}' <<<"$line")"
-    if [[ "$stages" == *" $img "* ]]; then :
-    elif [[ "$img" == *@sha256:* ]]; then pass "FROM digest: $(basename "$f"): $img"
-    else fail "FROM without digest: $(basename "$f"): $line"; fi
-    if [[ -n "$alias" ]]; then stages="$stages$alias "; fi
-  done < <(grep -E '^FROM ' "$f")
-done
+# AC-1: every FROM names a digest (stage aliases of earlier stages are not images; a build-argument base counts when its
+# default is a digest or an earlier stage: from-digests.sh)
+check_from_digests "${DOCKERFILES[@]}" "$REPO_ROOT"/deploy/tests/*.Dockerfile
 
 # AC-1: the cargo steps are --locked
 for f in "${DOCKERFILES[@]}"; do
