@@ -258,12 +258,14 @@ settings_table! {
     worker_shutdown_grace: Dur = dflt("30s", W);
     worker_ops_listen: Text = dflt(":9090", W);
 
-    // Limits (09 sends, 10 clamps)
-    photo_cpu: Count = dflt("2", WR);
-    photo_memory: Size = dflt("2GiB", WR);
+    // Limits (09 sends, 10 clamps). A count or size has a floor of 1 in every environment (AZ-4439): a zero ceiling
+    // would make every job unrunnable. The two job timeouts keep the zero refusal in the decoder, because a duration's
+    // floor binds in production only.
+    photo_cpu: Count = dflt("2", WR).range("1", "1024");
+    photo_memory: Size = dflt("2GiB", WR).range("1B", "1TiB");
     photo_job_timeout: Dur = dflt("120s", WR).range("1s", "7d");
-    video_cpu: Count = dflt("4", WR);
-    video_memory: Size = dflt("4GiB", WR);
+    video_cpu: Count = dflt("4", WR).range("1", "1024");
+    video_memory: Size = dflt("4GiB", WR).range("1B", "1TiB");
     video_job_timeout: Dur = dflt("40m", WR).range("1s", "7d");
     decoder_stall_kill: Dur = dflt("90s", WR);
     nvenc: Text = dflt("off", WR);
@@ -276,8 +278,8 @@ settings_table! {
     decoder_watchdog: Dur = dflt("20s", R);
     decoder_memory_poll_interval: Dur = dflt("1s", R);
     photo_max_pixels: Count = dflt("250000000", R);
-    decoder_max_output_photo: Size = dflt("32MiB", WR);
-    decoder_max_output_video: Size = dflt("10GiB", WR);
+    decoder_max_output_photo: Size = dflt("32MiB", WR).range("1B", "1TiB");
+    decoder_max_output_video: Size = dflt("10GiB", WR).range("1B", "1TiB");
 
     // Vault (20, v1.2)
     max_vault_file_bytes: Size = dflt("100MiB", A);

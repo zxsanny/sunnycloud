@@ -34,7 +34,7 @@ Rules carried by the contract:
 - Binding order: defaults, config file, environment, secret files; later wins.
 - Environment name = `SUNNYCLOUD_` + key upper-cased; no alias; any `SUNNYCLOUD_*` variable not in the table refuses start (all offenders listed), except the tolerated `SUNNYCLOUD_VERSION`.
 - A secret key is read from `SUNNYCLOUD_<KEY>_FILE`, else `<secrets_dir>/<key>`; its value never reaches logs, errors or `Debug`.
-- Durations are written `2s`, `5m`, `7d` (units `s`, `m`, `h`, `d`; `ms` where the table uses it); a ceiling binds in every environment (`OutOfRange` naming the key), a floor only when `environment = production`.
+- Durations are written `2s`, `5m`, `7d` (units `s`, `m`, `h`, `d`; `ms` where the table uses it); a ceiling binds in every environment (`OutOfRange` naming the key), a floor only when `environment = production`. A count or size range (`.range("1", "1024")`, `.range("1B", "1TiB")`) binds at both ends in every environment, so a zero decoder limit (`photo_cpu`, `photo_memory`, `video_cpu`, `video_memory`, `decoder_max_output_photo`, `decoder_max_output_video`) is `OutOfRange` naming the key everywhere (AZ-4439).
 - Release-fixed values (updater source and its two Ed25519 public keys, minimum API family, HTTPS-required flag) cannot be overridden by env or file in release builds.
 - Section structs are generated from the key table, so a second spelling of a key cannot exist; a component that adds a key adds its table row in the same change.
 

@@ -1,4 +1,5 @@
 //! AZ-4424: the worker timer keys that the supervisor adds to a clock reading have bounded ranges.
+//! AZ-4439: the decoder limit keys (cpu, memory, output) have a floor of 1 in every environment.
 
 mod common;
 
@@ -194,4 +195,66 @@ fn the_widest_sums_of_the_ceilings_fit_the_clock_with_a_year_to_spare() {
     // Assert
     assert!(widest < Duration::from_secs(8 * 24 * 3600), "{widest:?}");
     assert!(Instant::now().checked_add(widest).is_some());
+}
+
+/// `(key, min, max)` of the decoder limit keys that a zero value would make unusable.
+const LIMITS: [(&str, &str, &str); 6] = [
+    ("photo_cpu", "1", "1024"),
+    ("photo_memory", "1B", "1TiB"),
+    ("video_cpu", "1", "1024"),
+    ("video_memory", "1B", "1TiB"),
+    ("decoder_max_output_photo", "1B", "1TiB"),
+    ("decoder_max_output_video", "1B", "1TiB"),
+];
+
+#[test]
+fn az4439_a_zero_decoder_limit_is_refused_naming_the_key_in_every_environment() {
+    for (key, min, max) in LIMITS {
+        for reader in readers_of(key) {
+            for environment in [
+                Environment::Production,
+                Environment::Test,
+                Environment::Development,
+            ] {
+                // Arrange
+                let sources = sources_in(environment, reader, key, "0");
+
+                // Act
+                let result = load_reader(reader, &sources);
+
+                // Assert
+                assert_eq!(
+                    problems_of(result),
+                    vec![problem(
+                        key,
+                        Reason::OutOfRange {
+                            min: min.into(),
+                            max: max.into()
+                        }
+                    )],
+                    "{key} {reader:?} {environment:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn az4439_each_decoder_limit_has_its_documented_range_and_its_ends_are_accepted() {
+    for (key, min, max) in LIMITS {
+        let spec = TABLE.iter().find(|spec| spec.key == key).expect(key);
+        assert_eq!(spec.range, Some((min, max)), "{key}");
+        for reader in readers_of(key) {
+            for value in [min, max] {
+                // Arrange
+                let sources = sources_in(Environment::Development, reader, key, value);
+
+                // Act
+                let result = load_reader(reader, &sources);
+
+                // Assert
+                assert!(result.is_ok(), "{key} = {value} {reader:?}: {result:?}");
+            }
+        }
+    }
 }

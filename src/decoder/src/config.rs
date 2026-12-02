@@ -105,8 +105,10 @@ impl RunnerConfig {
             settings.photo_max_pixels == 0,
             &mut problems,
         );
-        check_limits(&PHOTO_KEYS, &photo, &mut problems);
-        check_limits(&VIDEO_KEYS, &video, &mut problems);
+        // The table refuses a zero cpu, memory and output ceiling in every environment; a duration's floor binds in
+        // production only, so a zero job timeout in development or test is refused here.
+        require_nonzero("photo_job_timeout", photo.wall.is_zero(), &mut problems);
+        require_nonzero("video_job_timeout", video.wall.is_zero(), &mut problems);
         require_nonzero(
             "decoder_stall_kill",
             photo.stall_timeout.is_zero(),
@@ -137,35 +139,8 @@ impl RunnerConfig {
     }
 }
 
-struct LimitKeys {
-    cpu: &'static str,
-    memory: &'static str,
-    wall: &'static str,
-    max_output: &'static str,
-}
-
-const PHOTO_KEYS: LimitKeys = LimitKeys {
-    cpu: "photo_cpu",
-    memory: "photo_memory",
-    wall: "photo_job_timeout",
-    max_output: "decoder_max_output_photo",
-};
-
-const VIDEO_KEYS: LimitKeys = LimitKeys {
-    cpu: "video_cpu",
-    memory: "video_memory",
-    wall: "video_job_timeout",
-    max_output: "decoder_max_output_video",
-};
-
-fn check_limits(keys: &LimitKeys, limits: &JobLimits, problems: &mut Vec<KeyProblem>) {
-    require_nonzero(keys.cpu, limits.cpu == 0, problems);
-    require_nonzero(keys.memory, limits.memory_bytes == 0, problems);
-    require_nonzero(keys.wall, limits.wall.is_zero(), problems);
-    require_nonzero(keys.max_output, limits.max_output_bytes == 0, problems);
-}
-
-/// A zero ceiling would make every job unrunnable, and the protocol range is 1 and up.
+/// A zero value would make the runner unusable (a timer that fires at once, a job it cannot run); the protocol range is 1
+/// and up.
 fn require_nonzero(key: &str, is_zero: bool, problems: &mut Vec<KeyProblem>) {
     if is_zero {
         problems.push(KeyProblem::new(
@@ -301,18 +276,57 @@ mod tests {
     }
 
     #[test]
-    fn a_zero_ceiling_is_refused() {
-        let result = RunnerConfig::load(&sources(&[
+    fn a_zero_cpu_memory_or_output_ceiling_is_refused_by_the_table_in_every_environment() {
+        let keys = [
+            ("photo_cpu", "1", "1024"),
+            ("photo_memory", "1B", "1TiB"),
+            ("video_cpu", "1", "1024"),
+            ("video_memory", "1B", "1TiB"),
+            ("decoder_max_output_photo", "1B", "1TiB"),
+            ("decoder_max_output_video", "1B", "1TiB"),
+        ];
+        for environment in ["development", "test", "production"] {
+            for (key, min, max) in keys {
+                // Arrange
+                let name = format!("SUNNYCLOUD_{}", key.to_ascii_uppercase());
+                let vars = [
+                    ("SUNNYCLOUD_ENVIRONMENT", environment),
+                    (name.as_str(), "0"),
+                ];
+
+                // Act
+                let result = RunnerConfig::load(&sources(&vars));
+
+                // Assert
+                let reason = Reason::OutOfRange {
+                    min: min.into(),
+                    max: max.into(),
+                };
+                let Err(ConfigError::Invalid(problems)) = result else {
+                    panic!("{key} in {environment}: expected a refusal, got {result:?}");
+                };
+                assert_eq!(problems, [KeyProblem::new(key, reason)], "{environment}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_zero_job_timeout_is_refused_by_the_runner_where_the_table_floor_does_not_bind() {
+        // Arrange
+        let vars = [
             ("SUNNYCLOUD_ENVIRONMENT", "development"),
             ("SUNNYCLOUD_PHOTO_JOB_TIMEOUT", "0s"),
-            ("SUNNYCLOUD_VIDEO_CPU", "0"),
-        ]));
+            ("SUNNYCLOUD_VIDEO_JOB_TIMEOUT", "0s"),
+        ];
 
+        // Act
+        let result = RunnerConfig::load(&sources(&vars));
+
+        // Assert
         let Err(ConfigError::Invalid(problems)) = result else {
             panic!("expected a refusal, got {result:?}");
         };
         let keys: Vec<&str> = problems.iter().map(|p| p.key.as_str()).collect();
-        assert_eq!(keys.len(), 2, "{keys:?}");
-        assert!(keys.contains(&"video_cpu") && keys.contains(&"photo_job_timeout"));
+        assert_eq!(keys, ["photo_job_timeout", "video_job_timeout"]);
     }
 }

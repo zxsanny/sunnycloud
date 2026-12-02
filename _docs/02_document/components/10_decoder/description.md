@@ -81,7 +81,7 @@ No persistent data. Writes only under `out/` and `work/` of the current job dire
 |---|---|---|
 | `decoder_socket_path`, `decoder_gid` | `/run/decoder/decoder.sock`, set in Compose | one socket per container; `decoder_gid` is the group shared with the supervisor |
 | `decoder_scratch_root` | `/scratch` | shared with the supervisor only; `decoder-interactive`: tmpfs, 512 MiB; `decoder-general`: dedicated disk mount, 24 GiB (09 section 6 gives the arithmetic) |
-| `photo_cpu`, `photo_memory`, `photo_job_timeout` | 2, 2GiB, 120s | AC-25 ceilings (the supervisor sends the same values; requests are clamped) |
+| `photo_cpu`, `photo_memory`, `photo_job_timeout` | 2, 2GiB, 120s | AC-25 ceilings (the supervisor sends the same values; requests are clamped). `photo_cpu` and `video_cpu` range 1 to 1024, `photo_memory`, `video_memory` and `decoder_max_output_*` 1B to 1TiB, in every environment (AZ-4439): a zero is refused by the key table naming the key, the runner has no limit check of its own. Only a zero job timeout in development or test (a duration's floor binds in production only) is still refused by the runner |
 | `video_cpu`, `video_memory`, `video_job_timeout` | 4, 4GiB, 40m | |
 | `decoder_stall_kill`, `decoder_alive_interval` | 90s, 5s | AC-45 |
 | `decoder_watchdog` | 20s | self-abort when the main loop is silent |

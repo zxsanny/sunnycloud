@@ -272,3 +272,32 @@ fn az4431_the_refusal_is_the_shared_config_error_naming_the_key_and_the_range_in
         );
     }
 }
+
+#[test]
+fn az4439_a_zero_limit_refuses_the_worker_start_naming_the_key_in_every_environment() {
+    for key in [
+        "SUNNYCLOUD_PHOTO_CPU",
+        "SUNNYCLOUD_PHOTO_MEMORY",
+        "SUNNYCLOUD_VIDEO_CPU",
+        "SUNNYCLOUD_VIDEO_MEMORY",
+        "SUNNYCLOUD_DECODER_MAX_OUTPUT_PHOTO",
+        "SUNNYCLOUD_DECODER_MAX_OUTPUT_VIDEO",
+    ] {
+        for environment in ["production", "development", "test"] {
+            // Arrange
+            let (_token, env) = timer_env(environment, key, "0");
+
+            // Act
+            let error = load_settings(env).expect_err("must refuse");
+
+            // Assert
+            let name = key.trim_start_matches("SUNNYCLOUD_").to_ascii_lowercase();
+            assert!(
+                matches!(&error, WorkerError::Config(ConfigError::Invalid(problems))
+                    if problems.len() == 1 && problems[0].key == name),
+                "{environment} {key}: {error}"
+            );
+            assert_eq!(error.exit_code(), 3, "{environment} {key}");
+        }
+    }
+}
