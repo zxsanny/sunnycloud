@@ -9,7 +9,8 @@ Before AZ-4443, `compose.mvp.yml` bind-mounted `src/web/dist` of the checkout in
 
 Now the site is `/develop/zxsanny/sunnycloud-data/web/current`, a copy published by `scripts/dev/mvp-web-deploy.sh`
 (runbook, "Web deploy"); `web-ci.sh` builds into a temporary folder; `bun run build` in the checkout leaves the live site
-unchanged. This holds only after the MVP edge was recreated with the new mount (`mvp-up.sh`, runbook, "One-time move"):
-until then the running Caddy still serves `src/web/dist`, so on a host that has not made the move keep the old rule: check
-a bundle with `node node_modules/vite/bin/vite.js build --outDir <scratch> --emptyOutDir` and never `bun run build` here.
+unchanged. The move was made on zxstation on 2026-12-02 (the live build was published with `mvp-web-deploy.sh --from src/web/dist`,
+then Caddy was recreated once with the new mount): since then `src/web/dist` is an ordinary build folder there. On a host that
+has not made the move keep the old rule: check a bundle with
+`node node_modules/vite/bin/vite.js build --outDir <scratch> --emptyOutDir` and never `bun run build` here.
 A real web deploy is `scripts/dev/mvp-web-deploy.sh`, an operator step.

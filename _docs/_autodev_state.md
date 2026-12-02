@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 158 committed (AZ-4442 4443 4444 4446 4447; AZ-4445 stopped, needs the owner), live MVP edge reload and web-folder restart done by the parent next. Next: batch 159. Cumulative review of 158-160 after batch 160. Never bun run build in the checkout until the MVP edge mounts the published folder. Free disk: delete src/target/w* before checks."
+  detail: "batch 158 committed (AZ-4442 4443 4444 4446 4447; AZ-4445 stopped, needs the owner); live MVP edge recreated once on 2026-12-02 with the new mount and Caddyfile.mvp (api/worker/decoders were already stopped since Nov 30, left stopped). Next: batch 159. Cumulative review of 158-160 after batch 160. Free disk: delete src/target/w* before checks."
 retry_count: 0
 tracker: jira
 loop: 1

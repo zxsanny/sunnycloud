@@ -31,7 +31,7 @@ When the change touches them:
 |---------|--------------|
 | a type, doc comment or export under `uniffi::` derives or exports (`src/sync-core*`, `src/mobile_backup`, `src/vault-core` with `uniffi`) — doc comments too, they are copied into the bindings | `scripts/ci/mobile-check-bindings.sh` (`mobile`) |
 | `src/vault-core` | `src/vault-core/ci/vault-core-ci.sh native`, `wasm`, `licences` (`vault-core`; `uniffi` when its exports change, `swift` needs macOS) |
-| the HTTP API surface or `src/web` | the steps of `src/web/ci/web-ci.sh` (`web`) one by one, the production build with `--outDir` into a gitignored folder: never `bun run build` or the whole script in this checkout, because `src/web/dist` is the live MVP's site (gotcha `web-dist-is-the-live-mvp-site.md`) |
+| the HTTP API surface or `src/web` | the steps of `src/web/ci/web-ci.sh` (`web`) one by one, the production build with `--outDir` into a temporary folder (`web-ci.sh` does it itself since AZ-4443; the live MVP site is the published folder under `sunnycloud-data/web`, not `src/web/dist`: gotcha `web-dist-is-the-live-mvp-site.md`) |
 | `src/decoder`, `deploy/docker/decoder.Dockerfile` | `scripts/ci/decoder-suite.sh IMAGE` on freshly built images (`decoder-suite`) |
 | `src/migrations` | `scripts/ci/check-migrations.sh` (`pg18-migrations`) |
 | `scripts/ci/**` | `scripts/ci/tests/run-script-tests.sh` (`supply-chain`) |

@@ -32,3 +32,15 @@ edge; F4, F5 (root), F6, F8, F10 fixed.
 ## Decisions
 
 Owner decisions are collected in `backlog/release-compose-open-decisions.md` and the AZ-4445 spec.
+
+## Live MVP edge (2026-12-02, operator "yes ok on all")
+
+Done by the parent in the runbook's order: (1) `mvp-web-deploy.sh --from src/web/dist` published the live build to
+`sunnycloud-data/web/releases/20261202T081928Z` (index byte-identical); (2) Caddy only was recreated once (`compose up -d --wait
+--force-recreate caddy`; `mvp-up.sh` was not run: it also migrates and starts the host processes). Result, probed on the host with
+`--resolve`: `/` 200 with the CSP, a hashed asset 200 with `Content-Encoding: gzip`, `/API/x`, `/%61pi/x` and `//api/x` answer with the
+SPA and the CSP, `/s/x` carries `Referrer-Policy: no-referrer`, `/api/v1/server-info` carries no CSP, `mvp-status.sh` shows `current ->
+releases/20261202T081928Z`. **Not verified: the API routes and the WebSocket**: the MVP's api, worker and decoder processes have been
+stopped since Nov 30 15:33 (before this batch; db and caddy were up), so `/api/v1/server-info` answers 502 as it did before the change.
+They were left stopped; `mvp-up.sh` starts them. Rollback: restore the five files from `80dc4e2` and recreate Caddy (it mounts
+`src/web/dist` again).
