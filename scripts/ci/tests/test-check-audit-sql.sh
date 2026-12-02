@@ -119,4 +119,64 @@ make_clean "$wide"
 sed -i 's/WHERE at < cutoff;/;/' "$wide/src/migrations/20261105100000_create_audit_log_table.up.sql"
 expect_fail "wide-purge" "$wide"
 
+# The database-clock floor of the security audit (S4): the clamped purge is accepted in an audit migration, its down
+# migration may restore the unclamped body, a floor under 90 days or the same body elsewhere is refused.
+clamp_up() { # DAYS
+  cat <<SQL
+CREATE OR REPLACE FUNCTION audit_log_purge(cutoff timestamptz) RETURNS bigint
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS \$\$
+DECLARE removed bigint;
+BEGIN
+    DELETE FROM public.audit_log
+    WHERE at < cutoff
+      AND at < now() - interval '$1 days'; -- sql-now: trusted db time
+    GET DIAGNOSTICS removed = ROW_COUNT;
+    RETURN removed;
+END
+\$\$;
+SQL
+}
+clamp_down() {
+  cat <<'SQL'
+CREATE OR REPLACE FUNCTION audit_log_purge(cutoff timestamptz) RETURNS bigint
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE removed bigint;
+BEGIN
+    DELETE FROM public.audit_log WHERE at < cutoff;
+    GET DIAGNOSTICS removed = ROW_COUNT;
+    RETURN removed;
+END
+$$;
+SQL
+}
+
+echo "$tag the clamped purge and its down migration in an audit migration pass"
+clamp="$work/clamp"
+make_clean "$clamp"
+clamp_up 90 >"$clamp/src/migrations/20261130100000_clamp_audit_log_purge.up.sql"
+clamp_down >"$clamp/src/migrations/20261130100000_clamp_audit_log_purge.down.sql"
+expect_pass "clamp" "$clamp"
+
+echo "$tag seeded: a floor of 30 days"
+floor30="$work/floor30"
+make_clean "$floor30"
+clamp_up 30 >"$floor30/src/migrations/20261130100000_clamp_audit_log_purge.up.sql"
+expect_fail "floor-30-days" "$floor30"
+
+echo "$tag seeded: the clamped purge in a migration that is not an audit migration"
+elsewhere="$work/clamp-elsewhere"
+make_clean "$elsewhere"
+clamp_up 90 >"$elsewhere/src/migrations/20261201000000_fix_things.up.sql"
+out="$(run_gate "$elsewhere")" && { echo "$out"; echo "$tag FAILED: clamp-elsewhere passed" >&2; exit 1; }
+echo "$out"
+grep -q 'FAILED: 2 statement' <<<"$out" || { echo "$tag FAILED: clamp-elsewhere did not report the DELETE and the function" >&2; exit 1; }
+
+echo "$tag seeded: a down migration with a purge body that deletes more than the cutoff"
+widedown="$work/wide-down"
+make_clean "$widedown"
+clamp_down | sed 's/WHERE at < cutoff;/;/' >"$widedown/src/migrations/20261130100000_clamp_audit_log_purge.down.sql"
+expect_fail "wide-down" "$widedown"
+
 echo "$tag OK"

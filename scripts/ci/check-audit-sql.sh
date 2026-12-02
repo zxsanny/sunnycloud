@@ -6,8 +6,9 @@
 #   - the purge call      (SELECT audit_log_purge(...))   in src/shared/audit/src/repo.rs
 # plus the DDL of the migrator's own migrations in src/migrations/: CREATE/ALTER/DROP TABLE, CREATE INDEX, COMMENT,
 # REVOKE, GRANT of INSERT and SELECT only (never UPDATE, DELETE, TRUNCATE, ALL or WITH GRANT OPTION), the purge function
-# (only in the audit migration: DELETE FROM audit_log WHERE at < cutoff, SECURITY DEFINER with a fixed search_path) and
-# its EXECUTE grant (never to PUBLIC).
+# (only in an audit migration: DELETE FROM audit_log WHERE at < cutoff, in an up migration also with the database-clock
+# floor `AND at < now() - interval 'N days'` for N >= 90 (security audit S4); SECURITY DEFINER with a fixed search_path;
+# a down migration may only restore the earlier, unclamped body) and its EXECUTE grant (never to PUBLIC).
 # Scanned: ROOT/src/**/*.rs and *.sql, except target, .git, node_modules and any tests directory (the privilege tests
 # issue UPDATE and DELETE on purpose, as the API role, to see them fail). Full-line comments are ignored.
 # usage: check-audit-sql.sh [ROOT]   (default: repository root)
@@ -73,14 +74,23 @@ def rust_purge_ok(rel, flat, match):
     return rel == REPO and re.search(r"\bSELECT\s+$", before, FLAGS) is not None and flat[match.end():match.end() + 1] == "("
 
 
+def in_audit_migration(rel):
+    name = rel.rsplit("/", 1)[-1]
+    return "_audit_" in name and name.endswith((".up.sql", ".down.sql"))
+
+
 def migration_table_ok(rel, flat, match):
     before = before_of(flat, match.start())
     after = flat[match.end():]
     if re.search(r"\b(CREATE\s+TABLE|DROP\s+TABLE\s+(IF\s+EXISTS\s+)?|ALTER\s+TABLE\s+(ONLY\s+|IF\s+EXISTS\s+)?|COMMENT\s+ON\s+TABLE)\s*$", before, FLAGS):
         return True
     if re.search(r"\bDELETE\s+FROM\s+$", before, FLAGS):
-        in_audit = "_audit_" in rel.rsplit("/", 1)[-1] and rel.endswith(".up.sql")
-        return in_audit and re.match(r"\s*WHERE\s+at\s*<\s*cutoff\s*;", after, FLAGS) is not None
+        if not in_audit_migration(rel):
+            return False
+        if re.match(r"\s*WHERE\s+at\s*<\s*cutoff\s*;", after, FLAGS):
+            return True
+        floor = re.match(r"\s*WHERE\s+at\s*<\s*cutoff\s+AND\s+at\s*<\s*now\(\)\s*-\s*interval\s*'(\d+)\s+days'\s*;", after, FLAGS)
+        return rel.endswith(".up.sql") and floor is not None and int(floor.group(1)) >= 90
     if re.search(r"\bON\s+$", before, FLAGS):
         stmt = statement_start(flat, match.start())
         if re.match(r"\s*(CREATE\s+(UNIQUE\s+)?INDEX|REVOKE)\b", stmt, FLAGS):
@@ -99,7 +109,7 @@ def migration_purge_ok(rel, flat, match):
     if re.search(r"\bDROP\s+FUNCTION\s+(IF\s+EXISTS\s+)?$", before, FLAGS):
         return True
     if re.search(r"\bCREATE\s+(OR\s+REPLACE\s+)?FUNCTION\s+$", before, FLAGS):
-        in_audit = "_audit_" in rel.rsplit("/", 1)[-1] and rel.endswith(".up.sql")
+        in_audit = in_audit_migration(rel)
         definition = after[:700]
         definer = re.search(r"\bSECURITY\s+DEFINER\b", definition, FLAGS)
         return in_audit and bool(definer) and re.search(r"\bSET\s+search_path\s*=", definition, FLAGS) is not None

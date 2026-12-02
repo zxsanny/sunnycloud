@@ -166,6 +166,12 @@ async fn migrate_killed_while_a_migration_waits_leaves_it_unapplied_and_serve_re
     .execute(&mut holder)
     .await
     .expect("lock the application tables");
+    // A migration that only replaces a function (the audit purge clamp) takes no table lock: the function rows are
+    // locked too, so `CREATE OR REPLACE FUNCTION` waits on the holder as an ALTER TABLE does.
+    sqlx::query("SELECT oid FROM pg_proc WHERE pronamespace = 'public'::regnamespace FOR UPDATE")
+        .execute(&mut holder)
+        .await
+        .expect("lock the application functions");
     let mut child = spawn(&setup, &["migrate"]);
     let started = Instant::now();
     while db
