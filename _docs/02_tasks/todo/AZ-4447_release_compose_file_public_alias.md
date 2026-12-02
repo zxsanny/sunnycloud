@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 400
-source: found in batch 153 (AZ-4420 worker)
-origin: agent
-severity: medium
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-12-01
-scanned:
----
 # The release compose file exists only as an outline
+
+**Task**: AZ-4447_release_compose_file_public_alias
+**Name**: The release compose file exists only as an outline
+**Description**: The release compose file exists only as an outline
+**Complexity**: 3 points
+**Dependencies**: AZ-4420
+**Component**: deploy (release)
+**Tracker**: AZ-4447
+**Epic**: AZ-3621
+**Ref**: backlog `release-compose-file-public-alias`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `release-compose-file-public-alias`
 
 ## Problem
 `deploy/compose/` holds only `compose.dev.yml` and `compose.mvp.yml`. The release compose file
@@ -36,3 +38,7 @@ none
 
 ## Constraints
 Part of the release layout the owner has not asked to ship yet: ask before building more than the file and its checks.
+
+## Operator OK (2026-12-02)
+The operator answered "yes ok on all": the file and its static checks are built. The stack run of `doctor`'s `public_url` finding needs a release stack and stays a later step unless a test stack can carry it.
+

@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 500
-source: cumulative review of batches 155-157 (C5)
-origin: agent
-severity: low
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-12-02
-scanned:
----
 # The key-group test reads the table, not the owners' source text
+
+**Task**: AZ-4445_key_group_test_reads_the_table
+**Name**: The key-group test reads the table, not the owners' source text
+**Description**: The key-group test reads the table, not the owners' source text
+**Complexity**: 2 points
+**Dependencies**: AZ-4432
+**Component**: server tests
+**Tracker**: AZ-4445
+**Epic**: AZ-3647
+**Ref**: backlog `command-config-key-groups-from-the-table`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `command-config-key-groups-from-the-table`
 
 ## Problem
 `each_key_group_lists_exactly_the_keys_its_owner_reads` (`src/server/tests/command_config.rs:101-140`) scrapes every

@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 300
-source: found in batch 146 (AZ-4021 worker)
-origin: agent
-severity: medium
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-11-29
-scanned:
----
 # CI runs the deploy checks (`deploy/tests/*.sh`), the release Caddyfile check first
+
+**Task**: AZ-4444_ci_runs_deploy_tests
+**Name**: CI runs the deploy checks (`deploy/tests/*.sh`), the release Caddyfile check first
+**Description**: CI runs the deploy checks (`deploy/tests/*.sh`), the release Caddyfile check first
+**Complexity**: 2 points
+**Dependencies**: AZ-4435, AZ-4430
+**Component**: CI
+**Tracker**: AZ-4444
+**Epic**: AZ-3621
+**Ref**: backlog `ci-runs-deploy-tests`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `ci-runs-deploy-tests`
 
 ## Problem
 `deploy/tests/check-caddyfile.sh` (AZ-4021: `caddy validate` and `caddy adapt` in the pinned image, about 30 properties

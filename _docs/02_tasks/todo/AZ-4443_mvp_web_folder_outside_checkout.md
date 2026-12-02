@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 400
-source: found in batch 147 (CI-parity near miss)
-origin: agent
-severity: medium
-depends_on: []
-status: ready
-blocked_on: operator OK for the next MVP restart
-created: 2026-11-29
-scanned:
----
 # The MVP serves a copied web folder, not the checkout's build output
+
+**Task**: AZ-4443_mvp_web_folder_outside_checkout
+**Name**: The MVP serves a copied web folder, not the checkout's build output
+**Description**: The MVP serves a copied web folder, not the checkout's build output
+**Complexity**: 3 points
+**Dependencies**: AZ-4442
+**Component**: deploy (MVP edge)
+**Tracker**: AZ-4443
+**Epic**: AZ-3621
+**Ref**: backlog `mvp-web-folder-outside-checkout`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `mvp-web-folder-outside-checkout`
 
 ## Problem
 `scripts/dev/mvp-up.sh:54-58` points the live MVP's Caddy (`compose.mvp.yml:65`, `/srv/web`) at `src/web/dist` of this
@@ -34,3 +36,7 @@ The operator's OK to restart the MVP edge once with the new mount.
 
 ## Constraints
 Never restart `sunnycloud-mvp-*` without that OK.
+
+## Operator OK (2026-12-02)
+The operator answered "yes ok on all" to the open approvals: the live MVP edge may be reloaded (`Caddyfile.mvp`) and restarted once with the new web mount. The parent does both after the checks, once, in the runbook's order; a worker never touches the live stack.
+

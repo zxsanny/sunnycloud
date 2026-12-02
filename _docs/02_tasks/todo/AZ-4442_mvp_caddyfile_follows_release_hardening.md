@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 400
-source: found in the batch 146 review (AZ-4021)
-origin: agent
-severity: medium
-depends_on: []
-status: ready
-blocked_on: operator OK to reload the live MVP edge (sunnycloud-mvp-caddy)
-created: 2026-11-29
-scanned:
----
 # The MVP edge (`Caddyfile.mvp`) takes the release Caddyfile's hardening
+
+**Task**: AZ-4442_mvp_caddyfile_follows_release_hardening
+**Name**: The MVP edge (`Caddyfile.mvp`) takes the release Caddyfile's hardening
+**Description**: The MVP edge (`Caddyfile.mvp`) takes the release Caddyfile's hardening
+**Complexity**: 3 points
+**Dependencies**: AZ-4435, AZ-4420
+**Component**: deploy (MVP edge)
+**Tracker**: AZ-4442
+**Epic**: AZ-3621
+**Ref**: backlog `mvp-caddyfile-follows-release-hardening`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `mvp-caddyfile-follows-release-hardening`
 
 ## Problem
 The live MVP edge `deploy/compose/Caddyfile.mvp` (drive.zxsanny.com) predates two fixes of the release file (batch 146):
@@ -37,3 +39,7 @@ Never restart `sunnycloud-mvp-*` without that OK.
 
 ## Added by the cumulative review of batches 152-154 (C11)
 `deploy/compose/Caddyfile.mvp` has no `encode`: take the release Caddyfile's `encode zstd gzip` on the web `handle` only (AZ-4420), never on `/api`, and pin it in `deploy/tests/check-caddyfile.sh`.
+
+## Operator OK (2026-12-02)
+The operator answered "yes ok on all" to the open approvals: the live MVP edge may be reloaded (`Caddyfile.mvp`) and restarted once with the new web mount. The parent does both after the checks, once, in the runbook's order; a worker never touches the live stack.
+

@@ -424,3 +424,9 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4435 | csp_policy_one_source | 2 | AZ-4021, AZ-4420 | AZ-3621 |
 | AZ-4438 | identity_wiring_check_by_behaviour | 2 | AZ-4432, AZ-4417 | AZ-3623 |
 | AZ-4439 | decoder_limits_table_ranges | 2 | AZ-4431, AZ-3849 | AZ-3634 |
+| AZ-4442 | mvp_caddyfile_follows_release_hardening | 3 | AZ-4435, AZ-4420 | AZ-3621 |
+| AZ-4443 | mvp_web_folder_outside_checkout | 3 | AZ-4442 | AZ-3621 |
+| AZ-4444 | ci_runs_deploy_tests | 2 | AZ-4435, AZ-4430 | AZ-3621 |
+| AZ-4445 | key_group_test_reads_the_table | 2 | AZ-4432 | AZ-3647 |
+| AZ-4446 | large_upload_test_helpers_in_support | 1 | AZ-4438 | AZ-3647 |
+| AZ-4447 | release_compose_file_public_alias | 3 | AZ-4420 | AZ-3621 |
