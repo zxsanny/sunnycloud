@@ -44,3 +44,13 @@ releases/20261202T081928Z`. **Not verified: the API routes and the WebSocket**: 
 stopped since Nov 30 15:33 (before this batch; db and caddy were up), so `/api/v1/server-info` answers 502 as it did before the change.
 They were left stopped; `mvp-up.sh` starts them. Rollback: restore the five files from `80dc4e2` and recreate Caddy (it mounts
 `src/web/dist` again).
+
+### MVP processes started (2026-12-02, operator: "start the mvp processes")
+
+`scripts/dev/mvp-up.sh` rebuilt the release binaries (30 s), migrated (readyz: database, migrations, scheduler ok) and started api,
+worker, decoder-interactive and decoder-general (all active, 0 restarts). Through the local Caddy (`--resolve`): `/api/v1/server-info`
+200 without a CSP, `/API/x` answers the SPA with the CSP, the WebSocket upgrade on `/api/v1/realtime` reaches the API (401 without a
+session). **Open: the public hostname answers `/api/*` with a 403 from Cloudflare** (`server: cloudflare`, body `{"message":"Only
+signed in user is allowed to call APIs."}`; `/` is 200; the same 403 was there before this batch), so `mvp-up.sh`'s last check
+("public server-info 200") fails and `mvp-status.sh` exits 1. drive.zxsanny.com resolves to Cloudflare addresses; the rule is on the
+Cloudflare side and was not touched. A real sign-in from outside needs `/api/*` to reach the origin.
