@@ -2,8 +2,14 @@
 //! with real uploads: clean runs of the scheduled cycle and `scrub run --full` (AC-1), a flipped byte and a removed
 //! file reported as findings, audit events, health and a clean download failure (AC-2), the scrub metric of the
 //! API process (AC-2), one `scrub_summary` per run (AC-3), the scheduled scrub pausing while the activity gauge is
-//! above `scrub_pause_active_streams` (AC-4), the production callers (AC-5) and a full scrub in the API process and
-//! from the CLI beside uploads in progress and the GC (AC-80).
+//! above `scrub_pause_active_streams` (AC-4) and a full scrub in the API process and from the CLI beside uploads in
+//! progress and the GC (AC-80).
+//!
+//! AC-5 (every F15 operation has a production caller) is proven by behaviour, not by the text of the calling files:
+//! `scrub run` and `scrub status` by AC-1 and AC-2, the scheduled cycle (a due run, stepped, then finished) by AC-1
+//! and AC-3, the blob health in the admin health list by AC-1 and AC-2, and the gauge fed by the reader by AC-4. One
+//! row stays a source-text check (`ac5_the_writer_is_wired_to_the_activity_gauge`): the writer enters the gauge in
+//! `write_block`, after 03 has read the whole block, so no request can hold a write open and no hook stalls it.
 //!
 //! Corruption is seeded on the volume from outside. Durations are short config (`scrub_interval`, `gc_interval`,
 //! `retention`) and every wait polls. `scrub run` is a separate process with no listener, so the scrub metric is
@@ -414,70 +420,31 @@ async fn ac80_full_scrubs_beside_uploads_in_progress_and_the_gc_report_only_the_
     pipeline.finish().await;
 }
 
+/// The one F15 wiring no request can show (see the header): the gauge reaches the writer, which counts into it.
+const GAUGE_WRITER: &[Caller] = &[
+    (
+        "the activity gauge built once in the composition root and handed to the writer",
+        "server/src/root/storage.rs",
+        &[
+            ".with_activity(activity.clone())",
+            "let activity = ActivityGauge::new();",
+        ],
+    ),
+    (
+        "block writes entering the gauge",
+        "components/04_blobstore/src/writer/mod.rs",
+        &["ActivityGauge::enter"],
+    ),
+];
+
 #[test]
-fn ac5_every_f15_operation_has_a_production_caller() {
+fn ac5_the_writer_is_wired_to_the_activity_gauge() {
     // Arrange
-    let callers: &[Caller] = &[
-        (
-            "Scrubber::{start_run, run_step, finish_run, status} from the scrub commands",
-            "server/src/scrub_commands.rs",
-            &[
-                "scrubber.start_run(mode, rate)",
-                "scrubber.run_step(run)",
-                "scrubber.finish_run(&run)",
-                ".status()",
-            ],
-        ),
-        (
-            "the Scrubber service the commands ask for",
-            "server/src/root/storage.rs",
-            &["register::<dyn Scrubber"],
-        ),
-        (
-            "the scheduler registration of ScrubJanitor",
-            "server/src/root/lists.rs",
-            &[
-                "Arc::new(ScrubJanitor::new(&blobs.config, blobs.scrubber.clone()))",
-                "blobs.config.scrub_interval",
-            ],
-        ),
-        (
-            "ScrubJanitor's cycle: a Due run, stepped under the budget, then finished",
-            "components/04_blobstore/src/scrub/janitor.rs",
-            &[
-                "start_run_at(ScrubMode::Due",
-                "step_until(&run, Some(deadline))",
-                "finish_run(&run)",
-            ],
-        ),
-        (
-            "BlobHealth as a HealthContributor in 07's aggregation list",
-            "server/src/root/lists.rs",
-            &["BlobHealthContributor::new(blobs.health.clone())"],
-        ),
-        (
-            "the activity gauge fed by the writer, the reader and read by the scrubber",
-            "server/src/root/storage.rs",
-            &[
-                ".with_activity(activity.clone())",
-                "let activity = ActivityGauge::new();",
-            ],
-        ),
-        (
-            "block writes and open downloads entering the gauge",
-            "components/04_blobstore/src/writer/mod.rs",
-            &["ActivityGauge::enter"],
-        ),
-        (
-            "open downloads entering the gauge",
-            "components/04_blobstore/src/reader/mod.rs",
-            &["ActivityGauge::enter"],
-        ),
-    ];
+    let callers = GAUGE_WRITER;
 
     // Act
-    let missing_text = missing_callers(callers);
+    let missing = missing_callers(callers);
 
     // Assert
-    assert!(missing_text.is_empty(), "{missing_text:#?}");
+    assert!(missing.is_empty(), "{missing:#?}");
 }

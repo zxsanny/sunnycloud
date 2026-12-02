@@ -47,8 +47,8 @@ probe() {
   printf '%-22s %s %s\n' "$label" "${code:-000}" "$url"
   [ "$code" = 200 ] || unhealthy=1
 }
-probe "api ops /readyz" "http://$SUNNYCLOUD_OPS_ADDR/readyz"
-probe "worker ops /readyz" "http://$SUNNYCLOUD_WORKER_OPS_LISTEN/readyz"
+probe "api ops /readyz" "$(ops_readyz_url "$SUNNYCLOUD_OPS_ADDR")"
+probe "worker ops /readyz" "$(ops_readyz_url "$SUNNYCLOUD_WORKER_OPS_LISTEN")"
 probe "public server-info" "https://$PUBLIC_HOST/api/v1/server-info" "--insecure"
 
 free_gib=$(( $(df --output=avail -B1G "$MVP_DATA" | tail -n 1) ))

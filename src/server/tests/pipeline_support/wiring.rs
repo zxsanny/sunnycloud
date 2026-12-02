@@ -1,5 +1,6 @@
-//! The static wiring checks of the pipeline tasks (`src/worker/tests/wiring.rs` precedent): each flow operation, the
-//! non-test file that calls or registers it, and the text that file must contain.
+//! The static wiring check that remains in the pipeline tests (`src/worker/tests/wiring.rs` precedent): a binding
+//! that no request over the real binary can show (the row's own doc says why), the non-test file that makes it and
+//! the text that file must contain. Every other wiring is proven by behaviour in its pipeline file.
 
 use std::fs;
 use std::path::Path;
@@ -8,7 +9,7 @@ use std::path::Path;
 pub type Caller = (&'static str, &'static str, &'static [&'static str]);
 
 /// The text of a source outside test files and `#[cfg(test)]` modules.
-pub fn production_text(path: &Path) -> String {
+fn production_text(path: &Path) -> String {
     let name = path
         .file_name()
         .and_then(|name| name.to_str())
@@ -24,20 +25,11 @@ pub fn production_text(path: &Path) -> String {
     }
 }
 
-/// The production text of a workspace source, named relative to the workspace root.
-pub fn production_source(file: &str) -> String {
-    production_text(&workspace().join(file))
-}
-
-fn workspace() -> &'static Path {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("the server crate sits inside the workspace")
-}
-
 /// One line per needle that its file's production text lacks.
 pub fn missing_callers(callers: &[Caller]) -> Vec<String> {
-    let workspace = workspace();
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("the server crate sits inside the workspace");
     callers
         .iter()
         .flat_map(|(operation, file, needles)| {

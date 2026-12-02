@@ -237,12 +237,13 @@ pub fn grant(seconds: u64) -> AccessGrant {
     }
 }
 
-/// The problem body without its per-request id, and the headers without the request id, to compare answers.
+/// The problem body without its per-request id, and the headers without the two that differ per answer by design (the
+/// request id and the `date` of the second the answer was written in), to compare answers.
 pub fn shape(reply: &Reply) -> (serde_json::Value, Vec<(String, String)>) {
     let mut headers: Vec<(String, String)> = reply
         .headers
         .iter()
-        .filter(|(name, _)| name.as_str() != "x-request-id")
+        .filter(|(name, _)| !matches!(name.as_str(), "x-request-id" | "date"))
         .map(|(name, value)| {
             (
                 name.to_string(),

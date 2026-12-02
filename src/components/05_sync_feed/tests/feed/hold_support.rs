@@ -10,7 +10,7 @@ use contracts::{
     PrincipalKind, PrincipalRevalidator, RevalidatorError, Role, Seq, TouchedNodes, async_trait,
 };
 use sc_clock::{CancellationToken, MonotonicInstant};
-use sc_db::{Db, Scope};
+use sc_db::{Db, DbConfig, Scope};
 use sc_observability::{BuildInfo, Counter, Metrics, NoLabels};
 use sqlx::Connection;
 use sunnycloud_sync_feed::{
@@ -74,6 +74,18 @@ pub struct Rig {
 impl Rig {
     pub async fn new(config: &FeedConfig, pool_max: u32) -> Rig {
         let fixture = Fixture::with_pool_max(pool_max).await;
+        let db = fixture.api.clone();
+        Rig::over(fixture, db, config)
+    }
+
+    /// A rig for a crowd of readers far larger than the pool: the first read of every hold queues for a connection, so
+    /// a slow host would end a healthy wait at the shared 5 s. The wait only guards against a hang.
+    pub async fn queuing(config: &FeedConfig, pool_max: u32) -> Rig {
+        let fixture = Fixture::with_pool(pool_max, |config| DbConfig {
+            db_acquire_timeout: HANG_GUARD,
+            ..config
+        })
+        .await;
         let db = fixture.api.clone();
         Rig::over(fixture, db, config)
     }

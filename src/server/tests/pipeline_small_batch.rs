@@ -1,7 +1,12 @@
 //! AZ-3656 (E-22/p04), flow F5 through the real `sunnycloud serve` binary on PostgreSQL 18 and a blob volume over
 //! HTTP: staged small files published by one idempotent `commits:batch` (AC-1), the stored response on a replay
 //! (AC-2), per-entry failures (AC-3), the zero-byte file and the batch limit (AC-4), staged expiry from the
-//! scheduler (AC-5), and the production callers of every F5 operation (AC-6).
+//! scheduler (AC-5), and the scheduled receipt janitor (AC-6).
+//!
+//! The production callers of every F5 operation are proven by these requests, not by the text of the calling files:
+//! `stage_small` and `commit_batch` by AC-1, the receipt effect by AC-2, the staged-commit effect and the quota
+//! release by AC-1 (`reserved` is 0 after the commit), the one feed stamp by AC-1 (`seq` advances by one), the tree
+//! commit, the feed and the quota ledger bound in the root by AC-1, and `SessionReaper` by AC-5.
 //!
 //! AC-1 stages over HTTP/2 (h2c, parallel streams on one connection). Durations are set short through config
 //! (`_docs/02_document/tests/environment.md`; the test clock is only for ACs that assert a production default):
@@ -14,7 +19,6 @@ mod serve_support;
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-use pipeline_support::wiring::{Caller, missing_callers};
 use pipeline_support::{File, Pipeline, entries, entry, spread};
 use serde_json::Value;
 use uuid::Uuid;
@@ -214,70 +218,33 @@ async fn ac5_the_scheduled_reaper_removes_an_expired_staged_file_and_releases_it
     pipeline.finish().await;
 }
 
-/// The F5 joins: each operation, the non-test file that calls or registers it, and what that file must contain.
-const CALLERS: &[Caller] = &[
-    (
-        "UploadService::stage_small from the staged-upload route",
-        "components/11_http_api/src/registry/transfer/uploads.rs",
-        &[".stage_small(user.account, staged_key, hash"],
-    ),
-    (
-        "CommitService::commit_batch from the batch route",
-        "components/11_http_api/src/registry/transfer/commits.rs",
-        &[".commit_batch(actor(&user), request)"],
-    ),
-    (
-        "TreeCommit::publish with the receipt and blob effects",
-        "components/03_transfer/src/batch.rs",
-        &[
-            "let receipt = ReceiptEffect {",
-            "let staged = StagedCommitEffect::new(",
-            "vec![Arc::new(receipt), Arc::new(staged)]",
-            ".publish(actor, entries, effects, now)",
-        ],
-    ),
-    (
-        "FeedStamp::stamp once after the per-entry savepoints",
-        "components/02_tree/src/publish.rs",
-        &["self.stamp.stamp(tx, account, touched)"],
-    ),
-    (
-        "the routes bound to the upload service",
-        "server/src/root/api.rs",
-        &[
-            "uploads: transfer.service.clone()",
-            "commits: transfer.service.clone()",
-        ],
-    ),
-    (
-        "the tree commit, its feed stamp and quota ledger bound",
-        "server/src/root/domain.rs",
-        &[
-            "stamp: Arc::new(PgFeedStamp)",
-            "feed.stamp.clone()",
-            "commit: tree.service.clone()",
-            "quota: quota.ledger.clone()",
-            "registry: blobs.registry.clone()",
-        ],
-    ),
-    (
-        "the scheduler registrations of ReceiptJanitor and SessionReaper",
-        "server/src/root/lists.rs",
-        &[
-            "Arc::new(SessionReaper::new(transfer.service.clone()))",
-            "Arc::new(ReceiptJanitor::new(transfer.service.clone()))",
-        ],
-    ),
-];
-
-#[test]
-fn ac6_every_f5_operation_has_a_production_caller_and_both_janitors_are_scheduled() {
-    // Arrange
-    let callers = CALLERS;
+#[tokio::test(flavor = "multi_thread")]
+async fn ac6_the_scheduled_receipt_janitor_removes_a_receipt_past_its_ttl() {
+    // Arrange: receipts live 10 s and the janitor runs every second.
+    let pipeline = Pipeline::start(&[
+        ("commit_receipt_ttl", "10s"),
+        ("receipt_janitor_interval", "1s"),
+    ])
+    .await;
+    let folder = pipeline.folder("ac6");
+    let file = File::new("receipt.txt", 1000, 91);
+    assert_eq!(pipeline.stage(&file).status, 200);
+    let committed = pipeline.commit_batch(Uuid::new_v4(), &entries(&[file], folder));
+    let stored = pipeline.receipt_count().await;
 
     // Act
-    let missing = missing_callers(callers);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while pipeline.receipt_count().await > 0 {
+        assert!(
+            Instant::now() < deadline,
+            "the receipt is still stored:\n{}",
+            pipeline.server.lines().join("\n")
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
 
     // Assert
-    assert!(missing.is_empty(), "{missing:#?}");
+    assert_eq!(statuses(&committed.json()), ["committed"]);
+    assert_eq!(stored, 1);
+    pipeline.finish().await;
 }

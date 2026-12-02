@@ -1,7 +1,13 @@
 //! AZ-3657 (E-22/p05), flow F6 through the real `sunnycloud serve` binary on PostgreSQL 18 and a blob volume over
 //! HTTP: the revision metadata, full, ranged, unsatisfiable and conditional reads of a 1 GiB file (AC-1), the
 //! serving rules of a PNG and an HTML file (AC-2), a flipped byte in a stored chunk (AC-3), deleted and retained
-//! content (AC-5), and the production callers of every F6 operation (AC-6).
+//! content (AC-5), and the revision route and HEAD (AC-6).
+//!
+//! The production callers of every F6 operation are proven by these requests, not by the text of the calling files:
+//! the node content route by AC-2 and AC-3, the revision metadata route by AC-5 and AC-6, the revision content route
+//! and HEAD by AC-6, the lookup of the live file, the blob open and the data-key unwrap by the bytes AC-2 and AC-6
+//! read back, the chunks after the first by AC-3 (a flipped byte in chunk 8 cuts the stream), and the ports bound
+//! in the root by the same reads.
 //!
 //! NOT-RUN here: AC-4 (Range and full read through Caddy with the release Caddyfile). It belongs to the Compose
 //! test stack of E-31/c05; this suite runs the binary alone. AC-1 records the direct time to first byte of the
@@ -12,7 +18,6 @@ mod root_support;
 mod serve_support;
 
 use pipeline_support::download::GiantFile;
-use pipeline_support::wiring::{Caller, missing_callers};
 use pipeline_support::{File, Pipeline};
 use sc_ids::rollup;
 use serve_support::json_lines;
@@ -238,91 +243,34 @@ async fn ac5_a_deleted_file_and_a_retained_old_revision_are_404_without_their_by
     pipeline.finish().await;
 }
 
-/// The F6 joins: each operation, the non-test file that calls or registers it, and what that file must contain.
-const CALLERS: &[Caller] = &[
-    (
-        "TreeReader::get_revision from the revision metadata route",
-        "components/11_http_api/src/registry/tree/handlers.rs",
-        &[".get_revision(user.account, id)"],
-    ),
-    (
-        "DownloadService::open_revision_content and the header mapper from the content routes",
-        "components/11_http_api/src/registry/transfer/content.rs",
-        &[
-            "RevisionOrCurrent::Current(node)",
-            "RevisionOrCurrent::Revision(revision)",
-            ".open_revision_content(",
-            "content_response(opened, &method, user.request_id)",
-        ],
-    ),
-    (
-        "the content routes registered for GET and HEAD",
-        "components/11_http_api/src/registry/transfer/mod.rs",
-        &[
-            "on(filter, content::node_content)",
-            "on(filter, content::revision_content)",
-        ],
-    ),
-    (
-        "TreeReader::{resolve_live_file, get_revision} and BlobReader::open from 03",
-        "components/03_transfer/src/download.rs",
-        &[
-            ".resolve_live_file(account, node)",
-            ".get_revision(account, revision_id)",
-            "&blob.wrapped_key,",
-            "blob.master_key_id,",
-        ],
-    ),
-    (
-        "the data-key unwrap through MasterKeyring when a blob is opened",
-        "components/04_blobstore/src/reader/file.rs",
-        &["keyring.unwrap_data_key(blob_id, wrapped_key, master_key_id)?"],
-    ),
-    (
-        "BlobReader open and chunk reads",
-        "components/04_blobstore/src/reader/mod.rs",
-        &[
-            "OpenedBlob::open(&root, &keyring, probe, key_material, blob_id, layout)?",
-            "blob.read_chunk(first_chunk)?",
-        ],
-    ),
-    (
-        "the chunks after the first",
-        "components/04_blobstore/src/reader/stream.rs",
-        &["blob.read_chunk(index)"],
-    ),
-    (
-        "the reader built over the one keyring",
-        "server/src/root/storage.rs",
-        &["let reader = FileBlobReader::new(", "Arc::clone(&keyring),"],
-    ),
-    (
-        "the ports of 03's download bound in the composition root",
-        "server/src/root/domain.rs",
-        &[
-            "tree: tree.reader.clone()",
-            "reader: blobs.reader.clone()",
-            "catalog: blobs.catalog.clone()",
-        ],
-    ),
-    (
-        "the content and revision routes bound to their services",
-        "server/src/root/api.rs",
-        &[
-            "downloads: transfer.service.clone()",
-            "tree_reader: tree.reader.clone()",
-        ],
-    ),
-];
-
-#[test]
-fn ac6_every_f6_operation_has_a_production_caller() {
+#[tokio::test(flavor = "multi_thread")]
+async fn ac6_the_current_revision_reads_by_its_revision_route_and_head_answers_without_a_body() {
     // Arrange
-    let callers = CALLERS;
+    let pipeline = Pipeline::start(&[]).await;
+    let folder = pipeline.folder("ac6");
+    let file = File::new("current.bin", 70_000, 67);
+    let (node, revision) = pipeline.publish_small(folder, &file, None);
 
     // Act
-    let missing = missing_callers(callers);
+    let by_revision = pipeline.fetch(&format!("/api/v1/revisions/{revision}/content"), &[], true);
+    let head = pipeline.call("HEAD", &format!("/api/v1/nodes/{node}/content"), &[], &[]);
+    let revision_head = pipeline.call(
+        "HEAD",
+        &format!("/api/v1/revisions/{revision}/content"),
+        &[],
+        &[],
+    );
+    let metadata = pipeline.call("GET", &format!("/api/v1/revisions/{revision}"), &[], &[]);
 
     // Assert
-    assert!(missing.is_empty(), "{missing:#?}");
+    assert_eq!(by_revision.status, 200);
+    assert!(by_revision.body == file.bytes, "the revision bytes differ");
+    for answer in [&head, &revision_head] {
+        assert_eq!(answer.status, 200, "{answer:?}");
+        assert_eq!(answer.header("content-length"), Some("70000"));
+        assert!(answer.body.is_empty(), "a HEAD carried a body");
+    }
+    assert_eq!(metadata.status, 200, "{metadata:?}");
+    assert_eq!(metadata.json()["size"].as_u64(), Some(70_000));
+    pipeline.finish().await;
 }

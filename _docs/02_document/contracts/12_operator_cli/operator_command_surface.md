@@ -141,7 +141,7 @@ Each command passes the table keys it reads to `sc_config::load_keys`: a key out
 
 - `serve` binds every key `sunnycloud` reads, all secrets included, and runs every owner's start validation inside the load (identity, tree, transfer, feed, sharing, admin, quota, blobstore, media). Loader problems and owner problems, and every missing secret, come in one refusal before any database connection or listener. Database, HTTP and vault have no start validation to call yet.
 - `migrate` and `migrate run` bind the `db_*` keys except `db_api_url`, plus `environment`, and require `db_migrator_url`; its absence exits 3 naming the key, before any connection. No provider, worker token, master key or `public_url` is needed.
-- `version`, `openapi` and `healthcheck` use no section. The skeleton itself reads only `environment`, `log`, `log_level` and `cli_confirm_required`.
+- `version` and `openapi` use no section; `healthcheck` binds the one key `ops_addr` (AZ-4449, below). The skeleton itself reads only `environment`, `log`, `log_level` and `cli_confirm_required`.
 - `key-check`, `admin keycheck-init` and `admin rewrap` bind `environment`, the `db_*` keys of the API role (every `db_*` key but `db_migrator_url`) and every key 04's `BlobstoreConfig` reads; `admin setup-token`, `admin create`, `admin reset` and `admin invite ...` bind `environment`, the same database keys and every key 01's `IdentityConfig` reads (AZ-3813 AC-5, IT-12-18). The owners' start validation runs on those keys only, and 01's rule that a sign-in provider is configured binds `serve` alone: no other command signs anyone in. So none of them needs a provider, `worker_api_token` or `share_grant_key`; `key-check` needs no `public_url` and the invite commands need no `blob_root` or master key. The lists are `KeyGroup` in `command_config.rs`; a test compares each with the keys its owner's `from_settings` reads. The invite commands build 01's invites without its sign-in service.
 - Every other command that builds services is unrestricted here: it binds every key, as `serve` does, without the refusal up front.
 - A refusal is exit 3 and lists every problem. A secret key that is refused shows `(value ***)`; a value never appears.
@@ -150,11 +150,11 @@ Open points added by AZ-3790: 8. Whether `migrate revert` needs `db_migrator_url
 
 ## Local commands (AZ-3811)
 
-- `healthcheck` sends one `GET /readyz` to `127.0.0.1:9090` and exits 0 only on status 200; any other status, a refused connection or an unreadable answer exits 2 with `code = service_unavailable` on stderr and nothing on stdout. A success prints no fact. The address is fixed (the command uses no configuration section); no probe timeout is set by the command, the caller's (Compose healthcheck `timeout`) ends a probe that gets no answer, and SIGINT ends it with exit 2.
+- `healthcheck` sends one `GET /readyz` to the ops address `serve` binds and exits 0 only on status 200; any other status, a refused connection or an unreadable answer exits 2 with `code = service_unavailable` on stderr and nothing on stdout. A success prints no fact. The address is `ops_addr` (`SUNNYCLOUD_OPS_ADDR`, default `0.0.0.0:9090`; the only key the command binds): a wildcard host (`0.0.0.0`, `[::]`) is probed on loopback of the same family, so the default stays `127.0.0.1:9090` and the image's Compose healthcheck is unchanged; any other host is probed as given, and a value `serve` would refuse is a configuration error (exit 3). Another listener on another port never answers for it. No probe timeout is set by the command, the caller's (Compose healthcheck `timeout`) ends a probe that gets no answer, and SIGINT ends it with exit 2.
 - `openapi` prints the document of `current_document()` of 11 (the one `GET /api/v1/openapi.json` serves) as the whole of stdout, byte for byte and with no trailing newline added, with or without `--json`: the document is already one JSON object, so the `{result, code, data}` envelope does not wrap it. It builds no service, so it needs no database or key.
 - `version` prints `version` (the package semver) and `commit` (the full git hash stamped by `build.rs` from `SUNNYCLOUD_GIT_COMMIT` or, when unset, `git rev-parse HEAD`; `unknown` when neither exists).
 
-Open points added by AZ-3811: 10. The probe timeout of `healthcheck` is not stated (flagged concern of the task). 11. `openapi --json` prints the bare document, not the envelope. 12. The ops address of `healthcheck` is fixed at `127.0.0.1:9090`, although `ops_addr` is a configurable key.
+Open points added by AZ-3811: 10. The probe timeout of `healthcheck` is not stated (flagged concern of the task). 11. `openapi --json` prints the bare document, not the envelope. 12. The ops address of `healthcheck` was fixed at `127.0.0.1:9090`, although `ops_addr` is a configurable key. Resolved by AZ-4449: it probes the configured `ops_addr` (above).
 
 ## Change Log
 
@@ -165,3 +165,4 @@ Open points added by AZ-3811: 10. The probe timeout of `healthcheck` is not stat
 | 1.2.0 | 2026-11-07 | Records configuration binding per command (`load_keys`) and the `serve` start validation | AZ-3790 |
 | 1.3.0 | 2026-11-08 | Records the `healthcheck`, `openapi` and `version` behaviour | AZ-3811 |
 | 1.4.0 | 2026-11-26 | Keyring and invite commands bind only their owners' keys; the provider rule binds `serve` alone | AZ-3813 |
+| 1.5.0 | 2026-12-02 | `healthcheck` probes the configured `ops_addr` (wildcard host on loopback); open point 12 resolved | AZ-4449 |

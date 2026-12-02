@@ -1,8 +1,12 @@
 //! AZ-3655 (E-22/p03), flow F4 through the real `sunnycloud serve` binary on PostgreSQL 18 and a blob volume over
 //! HTTP: a 64 MiB file over four HTTP/2 lanes (AC-1), resume after a dropped connection (AC-2) and typed
 //! refusals (AC-3). The account guard and the commit effects (AC-4) are in `pipeline_large_upload_account.rs`, session
-//! expiry and the SIGKILL cases (AC-5, AC-68) in `pipeline_large_upload_cleanup.rs`, the production callers (AC-6)
-//! in `pipeline_large_upload_callers.rs`.
+//! expiry, the scheduled orphan sweep and the SIGKILL cases (AC-5, AC-68) in `pipeline_large_upload_cleanup.rs`.
+//!
+//! AC-6 (every F4 operation has a production caller, both janitors are scheduled) is proven by behaviour, not by
+//! the text of the calling files: start, block, state and commit run in AC-1 and AC-2, the quota reserve and its
+//! release in AC-1 to AC-3, the abort in AC-6 here, the blob effect, the media effect and the feed stamp in AC-1
+//! and in `pipeline_large_upload_account.rs`, and the two janitors in `pipeline_large_upload_cleanup.rs`.
 
 mod pipeline_support;
 mod root_support;
@@ -51,6 +55,7 @@ async fn ac1_a_64_mib_file_over_four_h2_lanes_commits_wakes_a_long_poll_and_down
         committed["revision_id"]
     );
     assert_eq!(seq_after, seq_before + 1);
+    assert_eq!(pipeline.reserved_bytes().await, 0);
     assert_eq!(polled.status, 200, "{polled:?}");
     let woken: Vec<Uuid> = polled.json()["items"]
         .as_array()
@@ -141,5 +146,34 @@ async fn ac3_quota_bad_hash_early_commit_and_bad_name_reach_the_client_as_typed_
         listed.iter().all(|node| node["name"] != "bad/name"),
         "{listed:?}"
     );
+    pipeline.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ac6_an_aborted_upload_leaves_no_session_no_blob_row_and_no_reservation() {
+    // Arrange: one of four blocks acknowledged, so the session holds a blob and a reservation.
+    let pipeline = Pipeline::start(&[]).await;
+    let folder = pipeline.folder("ac6");
+    let baseline = pipeline.reserved_bytes().await;
+    let file = LargeFile::new("aborted.bin", 4 * BLOCK_SIZE, 14);
+    let upload = pipeline.started(folder, &file);
+    assert_eq!(pipeline.put_block(upload, &file, 0).status, 204);
+    let blob = pipeline.session_blob(upload).await.expect("the session");
+    let reserved_while_open = pipeline.reserved_bytes().await;
+
+    // Act
+    let aborted = pipeline.abort_upload(upload);
+    let state = pipeline.upload_state(upload);
+
+    // Assert
+    assert_eq!(aborted.status, 204, "{aborted:?}");
+    assert_eq!(
+        reserved_while_open,
+        baseline + i64::try_from(file.bytes.len()).expect("small")
+    );
+    assert_eq!(pipeline.reserved_bytes().await, baseline);
+    assert_eq!(pipeline.session_blob(upload).await, None);
+    assert_eq!(pipeline.blob_state(blob).await, None);
+    assert_eq!(state.json()["code"], "upload_session_gone", "{state:?}");
     pipeline.finish().await;
 }

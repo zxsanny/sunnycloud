@@ -2,7 +2,13 @@
 //! `pg_dump` and `pg_restore` of the install's database (the dump tools: `pipeline_support::restore`, `SC_PG_TOOLS`),
 //! `serve` refusing the restored database until `admin epoch-bump` (AC-1), the bump and the devices' resync
 //! (AC-2), the paged listing after it (AC-3), the missing blobs of the restore (AC-73), a wrong master key (AC-72),
-//! `admin keycheck-init` for a volume without its key check (F14 step 6) and the production callers (AC-4).
+//! `admin keycheck-init` for a volume without its key check (F14 step 6).
+//!
+//! AC-4 (every F14 operation has a production caller, `serve` checks before its listeners) is proven by behaviour,
+//! not by the text of the calling files: `epoch-bump`, its restore-tagged checks, the marker written after the commit
+//! and the commands' dispatch by AC-2 and AC-73, `key-check` and `keycheck-init` by AC-72 and F14 step 6, the
+//! missing-blob report registered in the doctor list by AC-73, and the order schema version, key check, epoch marker,
+//! listeners by the start messages AC-2 reads (`CHECKS_THEN_LISTENERS`), with no listener accepting in AC-1 and AC-72.
 //!
 //! The restore scenario (`restored`): a dump at T0; after it three files are deleted and their blobs collected at
 //! `retention` 0 by `admin gc-run`, two files are added and `admin epoch-bump` runs once, so the volume's `.epoch`
@@ -18,8 +24,6 @@ use std::fs;
 
 use pipeline_support::feed::{Page, split};
 use pipeline_support::restore::{Restored, restored};
-use pipeline_support::wiring::production_source;
-use pipeline_support::wiring::{Caller, missing_callers};
 use pipeline_support::{File, Pipeline, uuid_of};
 use serve_support::{messages, positions};
 use uuid::Uuid;
@@ -83,11 +87,9 @@ async fn ac1_doctor_reports_fail_for_the_epoch_check_of_a_restored_database() {
         .iter()
         .filter(|(_, level, message)| level == "fail" && message.contains(".epoch marker"))
         .collect();
-    let registered = production_source("server/src/root/lists.rs").contains("epoch_findings");
     assert!(
         !epoch_fails.is_empty(),
-        "no epoch check Fail in doctor (05's `epoch_findings` registered by 12: {registered}); findings: \
-         {findings:#?}"
+        "no epoch check Fail in doctor; findings: {findings:#?}"
     );
     assert_eq!(doctor.code, Some(2), "{}", doctor.stderr);
     restored.pipeline.stack.finish().await;
@@ -341,79 +343,4 @@ async fn f14_step6_keycheck_init_writes_the_key_check_of_a_volume_without_one_on
     pipeline.restart();
     assert_eq!(pipeline.download(node), file.bytes);
     pipeline.finish().await;
-}
-
-#[test]
-fn ac4_every_f14_operation_has_a_production_caller_and_serve_checks_before_its_listeners() {
-    // Arrange
-    let callers: &[Caller] = &[
-        (
-            "EpochAdmin::bump_epoch, then the restore-tagged checks (admin epoch-bump)",
-            "server/src/maintenance_commands.rs",
-            &[
-                "admin.bump_epoch(clock.now_utc())",
-                "CheckSelection::Tagged(DoctorTag::Restore)",
-            ],
-        ),
-        (
-            "the commands' dispatch",
-            "server/src/dispatch.rs",
-            &[
-                "maintenance_commands::epoch_bump(",
-                "key_commands::key_check(",
-                "key_commands::keycheck_init(",
-            ],
-        ),
-        (
-            "EpochAdmin::marker_status and MasterKeyring::load_and_verify (serve)",
-            "server/src/serve/start.rs",
-            &["epoch.marker_status()", "keyring.load_and_verify()"],
-        ),
-        (
-            "EpochMarker::write after the commit (05)",
-            "components/05_sync_feed/src/epoch_repo.rs",
-            &["impl EpochAdmin for PgEpochAdmin", ".write(epoch)"],
-        ),
-        (
-            "MasterKeyring::{load_and_verify, init_key_check} (key-check, admin keycheck-init)",
-            "server/src/key_commands.rs",
-            &[
-                "keyring.load_and_verify()",
-                ".init_key_check(&MasterKey(bytes))",
-            ],
-        ),
-        (
-            "the missing-blob report: 04's inventory pages joined with 02's describe_blob_revisions, tagged restore",
-            "server/src/missing_blobs_check.rs",
-            &[
-                "self.inventory.scan_page(",
-                "self.tree.describe_blob_revisions(",
-                "&[DoctorTag::Restore]",
-            ],
-        ),
-        (
-            "the missing-blob report registered by 12",
-            "server/src/root/lists.rs",
-            &["Arc::new(MissingBlobsReport::new("],
-        ),
-    ];
-    let start = production_source("server/src/serve/start.rs");
-    let order = [
-        "schema_check(&db)",
-        "keyring.load_and_verify()",
-        "epoch.marker_status()",
-        ".bind()",
-    ];
-
-    // Act
-    let missing = missing_callers(callers);
-    let at: Vec<Option<usize>> = order.iter().map(|needle| start.find(needle)).collect();
-
-    // Assert
-    assert!(missing.is_empty(), "{missing:#?}");
-    assert!(at.iter().all(Option::is_some), "{order:?} at {at:?}");
-    assert!(
-        at.windows(2).all(|pair| pair[0] < pair[1]),
-        "{order:?} at {at:?}"
-    );
 }

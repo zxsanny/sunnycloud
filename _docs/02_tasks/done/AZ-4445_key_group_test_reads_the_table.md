@@ -44,3 +44,7 @@ provider keys are real data via `PROVIDERS`; the other 18 identity keys are plai
 Options: (1) an owner tag on every `KeySpec` row (about 100 rows, `table.rs`, `spec.rs`, docs; the only option that makes the
 table the single source), (2) identity only: export `PROVIDERS` keys plus a `PLAIN_KEYS` list and compare, (3) keep the scrape
 and the `settings` parameter name. Recommended by the worker: (1). It is a design decision with a wider file list: ask the owner.
+
+## Decision (2026-12-02, owner)
+Option 3: leave the key-group test as it is (it keeps scanning `settings.<key>` in the owners' sources; the identity `PROVIDERS` closure
+parameter keeps the name `settings`). No work. Closed without implementation; the fragility is accepted in writing.

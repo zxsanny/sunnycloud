@@ -36,7 +36,7 @@ impl Handler for Commands {
             match call.command {
                 Command::Version => Ok(version()),
                 Command::Openapi => openapi(),
-                Command::Healthcheck => healthcheck::run(healthcheck::OPS_ADDR, &call.cancel).await,
+                Command::Healthcheck => healthcheck::probe(call.services, &call.cancel).await,
                 Command::Migrate(args) => migration::run(call.command, args, call.services).await,
                 Command::Serve => {
                     serve::run(call.services, call.cancel, call.terminal, call.mode).await

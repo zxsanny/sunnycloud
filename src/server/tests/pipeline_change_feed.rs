@@ -1,7 +1,15 @@
 //! AZ-3658 (E-22/p06), flow F7 through the real `sunnycloud serve` binary on PostgreSQL 18 over HTTP: a commit
 //! wakes a held poll (AC-1), an empty page after a short wait with no connection held (AC-2), the three resync
-//! reasons (AC-3), revocation (AC-4) and SIGTERM (AC-5) ending held polls, the production callers and the one
-//! notifier (AC-6), and 50 concurrent commits read back gapless and once each (AC-69).
+//! reasons (AC-3), revocation (AC-4) and SIGTERM (AC-5) ending held polls, and 50 concurrent commits read back
+//! gapless and once each (AC-69).
+//!
+//! AC-6 (every F7 operation has a production caller, one notifier is shared) is proven by behaviour, not by the
+//! text of the calling files: the read and head routes by AC-1 to AC-3, the principal revalidator by AC-4, the feed
+//! stamp last and the notifier after COMMIT by AC-1 (`feed_safety_recheck` is 30 s, so only the notifier wakes the
+//! poll in time, and a second notifier would not) and AC-69, the shutdown signal from `serve` through 11 to the
+//! held reads by AC-5, and the ports bound in the root by the same requests. The preview notifier built once and
+//! shared by 08's queue, 08's store and 11's sockets is proven in `pipeline_realtime.rs` by RT-13 (ready, from the
+//! store), RT-13b (failed, from the queue) and RT-13c (only the owner's socket).
 //!
 //! Every poll asserted as held is first proven parked: `max_holds_per_principal` is 1, so a probe of the same
 //! principal refused 429 shows the hold is on the server. AC-1 sets `feed_safety_recheck` above its 5 s bound, so
@@ -16,9 +24,8 @@ use std::collections::BTreeSet;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use pipeline_support::feed::{Page, answer, production_occurrences, split};
+use pipeline_support::feed::{Page, answer, split};
 use pipeline_support::large::LargeFile;
-use pipeline_support::wiring::{Caller, missing_callers};
 use pipeline_support::{File, Pipeline, WITHIN, entry, uuid_of};
 use serde_json::Value;
 use serve_support::http::call;
@@ -330,86 +337,4 @@ async fn ac69_fifty_concurrent_commits_read_back_from_cursor_0_once_each_gapless
     let expected: BTreeSet<u64> = (seq_before + 1..=seq_before + 50).collect();
     assert_eq!(committed_seqs, expected);
     pipeline.finish().await;
-}
-
-/// The F7 joins: each operation, the non-test file that calls or registers it, and what that file must contain.
-const CALLERS: &[Caller] = &[
-    (
-        "ChangeFeed::{read, head} from the changes routes, with 01's PrincipalRevalidator passed by 11",
-        "components/11_http_api/src/registry/feed/handlers.rs",
-        &[
-            "&user.principal,",
-            "services.principal_revalidator.as_ref(),",
-            ".head(user.account)",
-        ],
-    ),
-    (
-        "FeedStamp::stamp last in the transaction, FeedNotifier::notify after COMMIT",
-        "components/02_tree/src/publish.rs",
-        &[
-            "self.stamp.stamp(tx, account, touched)",
-            "self.notifier.notify(account, seq)",
-        ],
-    ),
-    (
-        "the shutdown signal from `serve` to 11, which wakes the held reads",
-        "server/src/serve/mod.rs",
-        &["_ = terminate.recv() => Stop::Terminate,", ".serve(async {"],
-    ),
-    (
-        "11 cancels the feed token after the listeners stop",
-        "components/11_http_api/src/server.rs",
-        &["self.feed_shutdown.cancel();"],
-    ),
-    (
-        "one notifier shared by 05's ChangeFeed and 02's TreeService, and the shutdown token of 05",
-        "server/src/root/domain.rs",
-        &[
-            "let notifier = InProcessNotifier::new();",
-            "Arc::clone(&notifier),",
-            "shutdown.feed.clone(),",
-            "feed.notifier.clone(),",
-        ],
-    ),
-    (
-        "one ThumbNotifier for previews: built once, handed to 08's queue and store and to 11's sockets",
-        "server/src/root/domain.rs",
-        &["InProcessThumbNotifier::new()"],
-    ),
-    (
-        "08's job queue and derived store announce previews to it",
-        "server/src/root/media.rs",
-        &[
-            ".with_thumb_notifier(thumbs)",
-            ".with_thumb_notifier(services.get::<dyn ThumbNotifier>().await?)",
-        ],
-    ),
-    (
-        "11's sockets subscribe to it",
-        "server/src/serve/start.rs",
-        &[".with_thumb_events(thumbs)"],
-    ),
-    (
-        "the routes bound to the feed, the revalidator and the shutdown token",
-        "server/src/root/api.rs",
-        &[
-            "principal_revalidator: identity.authenticator.clone()",
-            "change_feed: feed.change_feed.clone()",
-            "feed_shutdown: shutdown.feed.clone()",
-        ],
-    ),
-];
-
-#[test]
-fn ac6_every_f7_operation_has_a_production_caller_and_one_notifier_is_constructed() {
-    // Arrange
-    let roots = ["components", "server/src", "shared"];
-
-    // Act
-    let missing = missing_callers(CALLERS);
-    let constructions = production_occurrences(&roots, "InProcessNotifier::new()");
-
-    // Assert
-    assert!(missing.is_empty(), "{missing:#?}");
-    assert_eq!(constructions, ["server/src/root/domain.rs"]);
 }

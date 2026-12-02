@@ -1,8 +1,15 @@
 //! AZ-3660 (E-22/p08), flow F10 steps 1-3 (the API side) through the real `sunnycloud serve` binary on PostgreSQL 18
 //! and a blob volume over HTTP. The test is the HTTP caller in the worker supervisor's place, with the configured
 //! worker bearer on the internal listener: jobs born in the commit (AC-1), claim, lease and the scheduled reaper
-//! (AC-2), the obsolete input (AC-3), the production callers (AC-4), a 1 GiB input equal to the plaintext (AC-72,
-//! fetch part) and the worker routes closed to users and to the public listener (AC-79).
+//! (AC-2), the obsolete input (AC-3), a 1 GiB input equal to the plaintext (AC-72, fetch part) and the worker routes
+//! closed to users and to the public listener (AC-79).
+//!
+//! AC-4 (every stage operation has a production caller, the internal listener its own address) is proven by
+//! behaviour, not by the text of the calling files: the media effect in the commit and the commit effects handed to
+//! 03 by AC-1, the job reaper by AC-2, the worker authenticator in front of every route, the internal-only routes and
+//! the listener address by AC-79 (and `pipeline_media_security.rs`), and the worker operations by `pipeline_media_wire.rs`
+//! (claim IT-08-4, extend and lease loss IT-08-6, release and result IT-08-8, status IT-08-20), the failure by RT-13b
+//! (`pipeline_realtime.rs`) and the input by AC-3 here and IT-08-12 (`pipeline_media_outputs.rs`).
 //!
 //! NOT-RUN here: the Caddy half of AC-79 (every worker route through Caddy with the release Caddyfile answers 404)
 //! runs in the Compose test stack of E-31/c05. Durations are set short through config and polled
@@ -20,7 +27,6 @@ use std::time::{Duration, Instant};
 use pipeline_support::large::LargeFile;
 use pipeline_support::media::{WORKER_TOKEN, jpeg_bytes};
 use pipeline_support::uuid_of;
-use pipeline_support::wiring::{Caller, missing_callers};
 use pipeline_support::{File, Pipeline, entries, entry, now_micros};
 use sc_ids::{hash_block, rollup};
 use serde_json::json;
@@ -374,70 +380,4 @@ async fn ac79_worker_routes_answer_403_to_a_session_and_a_device_and_404_on_the_
         "the worker bearer is refused: {status:?}"
     );
     pipeline.finish().await;
-}
-
-/// The F10 joins of stage 1: each operation, the non-test file that calls, binds or registers it, and its text.
-const CALLERS: &[Caller] = &[
-    (
-        "MediaEnqueueEffect in the commit effects list built by 12",
-        "server/src/root/lists.rs",
-        &[
-            "MediaEnqueueEffect::new(planning.queue.clone(), planning.planner)",
-            "Arc::new(JobReaper::new(",
-            "media.job_reap_interval",
-        ],
-    ),
-    (
-        "the commit effects handed to 03",
-        "server/src/root/domain.rs",
-        &["commit_effects: items(&effects.0)"],
-    ),
-    (
-        "WorkerAuthenticator::authenticate in front of every worker route",
-        "components/11_http_api/src/auth/layer.rs",
-        &["state.worker_auth.authenticate(presented)"],
-    ),
-    (
-        "WorkerJobs::{claim, extend_lease, release, complete_skipped, fail, open_input, record_status}",
-        "components/11_http_api/src/registry/worker/handlers.rs",
-        &[
-            ".claim(lane, &caller.worker_id)",
-            ".extend_lease(job.job_id, &caller.worker_id)",
-            ".release(job.job_id, &caller.worker_id)",
-            ".complete_skipped(job.job_id, &caller.worker_id, outcome)",
-            ".fail(job.job_id, &caller.worker_id, code, disposition)",
-            ".open_input(job.job_id, &caller.worker_id)",
-            ".record_status(&caller.worker_id, status)",
-        ],
-    ),
-    (
-        "the worker routes on the internal listener only",
-        "components/11_http_api/src/registry/worker/mod.rs",
-        &["RouteSpec::new(method, path, owner, AuthClass::Worker, body).internal()"],
-    ),
-    (
-        "the worker ports bound in the composition root",
-        "server/src/root/api.rs",
-        &[
-            "worker_auth: media.worker_auth.clone()",
-            "worker_jobs: media.worker_jobs.clone()",
-        ],
-    ),
-    (
-        "the internal listener bound to the configured backend address",
-        "server/src/serve/http.rs",
-        &["internal_addr: settings.internal_addr.get()"],
-    ),
-];
-
-#[test]
-fn ac4_every_stage_operation_has_a_production_caller_and_the_internal_listener_its_own_address() {
-    // Arrange
-    let callers = CALLERS;
-
-    // Act
-    let missing = missing_callers(callers);
-
-    // Assert
-    assert!(missing.is_empty(), "{missing:#?}");
 }

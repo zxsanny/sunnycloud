@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 159 in progress (AZ-4449 4450 4451; intake committed). AZ-4448 rig deploy live. Cumulative review of 158-160 after batch 160. Free disk: delete src/target/w* before checks."
+  detail: "batch 159 committed (AZ-4449 4450 4451). Owner direction 2026-12-02: test only our own core business logic, no infra/integration-layer tests (memory test-only-core-business-logic). Open: bump curve25519-dalek (RUSTSEC-2026-0620) for the red supply-chain CI job; redeploy rig after CI is green; ask the owner park-or-delete for the infra suites."
 retry_count: 0
 tracker: jira
 loop: 1

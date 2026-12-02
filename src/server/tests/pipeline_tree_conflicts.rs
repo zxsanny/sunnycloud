@@ -1,8 +1,13 @@
 //! AZ-3659 (E-22/p07), flow F8 and F12 step 1 through the real `sunnycloud serve` binary on PostgreSQL 18 and a blob
 //! volume over HTTP: a stale edit kept as a conflict copy named for the committing device (AC-1), edit beats delete
 //! and the stale delete (AC-2), the name rules of the commit and node routes with the NFC/NFD pair of G-1 (AC-3),
-//! the delete's tombstone, usage and GC row in one change (AC-4), the production callers (AC-5), a move racing an
-//! edit (AC-70) and the usage under 1,000 concurrent commits, edits and deletes (AC-74).
+//! the delete's tombstone, usage and GC row in one change (AC-4), a move racing an edit (AC-70) and the usage under
+//! 1,000 concurrent commits, edits and deletes (AC-74).
+//!
+//! AC-5 (every F8 operation has a production caller) is proven by behaviour, not by source text: the node routes by
+//! AC-3 and AC-4, the device label by AC-1, the conflict paths by AC-1 to AC-3, the quota release, GC row and feed
+//! stamp of a delete by AC-4, the stamp of a move by AC-70 and those of a folder create and a rename by
+//! `pipeline_tree_feed.rs`.
 //!
 //! Every edit and new file is a staged small file committed by `commits:batch`; a second device has its own label,
 //! so a conflict-copy name shows which device committed. No duration of these flows is waited for: retention is
@@ -19,7 +24,6 @@ use std::thread;
 use pipeline_support::tree::{
     Done, Op, commit_on, copy_names, error_of, feed_nodes, names, patch_on,
 };
-use pipeline_support::wiring::{Caller, missing_callers};
 use pipeline_support::{File, Pipeline, content, now_micros, uuid_of};
 use serde_json::json;
 use uuid::Uuid;
@@ -283,73 +287,6 @@ async fn ac4_a_delete_with_its_current_base_tombstones_releases_usage_and_queues
         after + RETENTION_MICROS
     );
     pipeline.finish().await;
-}
-
-/// The F8 and F12 step 1 joins: each operation, the non-test file that calls or binds it, and its text.
-const CALLERS: &[Caller] = &[
-    (
-        "TreeService::{create_folder, update_node, delete_node} from the node routes",
-        "components/11_http_api/src/registry/tree/handlers.rs",
-        &[
-            ".create_folder(user.account, request.parent_id, &request.name)",
-            ".update_node(user.account, id, request.name.as_deref(), request.parent_id)",
-            ".delete_node(user.account, id, base_revision)",
-        ],
-    ),
-    (
-        "the committing device's label in the commit actor",
-        "components/11_http_api/src/registry/transfer/commits.rs",
-        &["device_label: user.principal.label.clone()"],
-    ),
-    (
-        "the conflict path of TreeCommit::publish (copy, created-as-copy, revival)",
-        "components/02_tree/src/publish.rs",
-        &[
-            "insert_as_copy(tx, &file, at.naming).await?",
-            "return self.revive(tx, at, node_id, &file, ancestors).await",
-            ".keep_superseded(tx, at, node_id, &file, superseded)",
-            "self.stamp.stamp(tx, account, touched)",
-        ],
-    ),
-    (
-        "QuotaLedger::adjust_used, the GcQueue schedule and FeedStamp::stamp of every node mutation",
-        "components/02_tree/src/service.rs",
-        &[
-            ".adjust_used(tx, account, -current.size)",
-            ".schedule_in_tx(tx, current.blob_id, GcReason::Deleted, Due::AfterRetention)",
-            "let seq = self.stamp(tx, account, id).await?",
-            "view.seq = self.stamp(tx, account, node_id).await?",
-            "self.stamp(tx, account, node_id).await.map(Some)",
-            ".stamp(tx, account, TouchedNodes(vec![node]))",
-        ],
-    ),
-    (
-        "the tree service bound to the real quota ledger, GC queue and feed stamp",
-        "server/src/root/domain.rs",
-        &[
-            "let service = Arc::new(PgTreeService::new(",
-            "quota.ledger.clone(),",
-            "blobs.gc.clone(),",
-            "feed.stamp.clone(),",
-        ],
-    ),
-    (
-        "the node routes bound to the tree service",
-        "server/src/root/api.rs",
-        &["tree: tree.service.clone()"],
-    ),
-];
-
-#[test]
-fn ac5_every_f8_operation_has_a_production_caller() {
-    // Arrange
-    let callers = CALLERS;
-
-    // Act
-    let missing = missing_callers(callers);
-
-    // Assert
-    assert!(missing.is_empty(), "{missing:#?}");
 }
 
 const ROUNDS: usize = 20;

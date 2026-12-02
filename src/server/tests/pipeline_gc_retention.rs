@@ -1,7 +1,13 @@
 //! AZ-3663 (E-22/p11), flow F12 through the real `sunnycloud` binary (`--features test-clock`) on PostgreSQL 18 and
 //! a blob volume: retention then removal by the scheduler's GC cycle, and `admin gc-run` (AC-1), derived blobs
 //! following their content (AC-2), `admin restore` (AC-3), the tombstone purge raising the horizon (AC-4), a crash
-//! between the unlink and the row removal (AC-5) and the production callers (AC-6).
+//! between the unlink and the row removal (AC-5).
+//!
+//! AC-6 (every F12 operation has a production caller) is proven by behaviour, not by the text of the calling files:
+//! the scheduler's GC cycle by AC-1, the tombstone purge janitor and the horizon it raises by AC-4, the derived
+//! janitor and the owner cleanup list (02, then 08) by AC-1 and AC-2, `admin gc-run` and `admin restore` with their
+//! dispatch by AC-1 and AC-3, the horizon and the restore ports bound in the root by AC-3 and AC-4, and the orphan
+//! sweeper's registration by `pipeline_large_upload_cleanup.rs`.
 //!
 //! Time: the production durations (`retention` 7 d, `tombstone_horizon` 90 d) move through the test-clock offset
 //! of the serving process (`POST /test/clock`); the janitor intervals are short config. `admin gc-run` and
@@ -27,7 +33,6 @@ use pipeline_support::feed::split;
 use pipeline_support::gc::{DAY, Stored, release};
 use pipeline_support::media::jpeg_bytes;
 use pipeline_support::tree::{feed_nodes, names};
-use pipeline_support::wiring::{Caller, missing_callers};
 use pipeline_support::{File, Pipeline, uuid_of};
 use serde_json::Value;
 use uuid::Uuid;
@@ -340,69 +345,4 @@ async fn ac5_a_crash_after_the_unlink_and_before_the_row_removal_is_finished_by_
     );
     assert_eq!(pipeline.error_lines(), Vec::<String>::new());
     pipeline.finish().await;
-}
-
-#[test]
-fn ac6_every_f12_operation_has_a_production_caller() {
-    // Arrange
-    let callers: &[Caller] = &[
-        (
-            "scheduler registrations of GcSweeper, OrphanSweeper, 02's purge janitor and DerivedJanitor",
-            "server/src/root/lists.rs",
-            &[
-                "every(gc, blobs.config.gc_interval)",
-                "every(Arc::new(orphans), blobs.config.orphan_sweep_interval)",
-                "TreeJanitor::purge(",
-                "Arc::new(DerivedJanitor::new(db.clone(), clock, blobs.gc.clone()))",
-                ".start(jobs)",
-            ],
-        ),
-        (
-            "the BlobOwnerCleanup list (02, 08) given to 04's GcSweeper",
-            "server/src/root/lists.rs",
-            &[
-                "Registered::new(\"02\", tree.lifecycle.clone())",
-                "Registered::new(\"08\", media.lifecycle.clone())",
-                "items(&cleanups.0)",
-            ],
-        ),
-        (
-            "the scheduler started by serve",
-            "server/src/serve/start.rs",
-            &["root::start_scheduler(services)"],
-        ),
-        (
-            "FeedHorizon::raise_purge_horizon in 02's tombstone purge, with 05's horizon from 12",
-            "components/02_tree/src/maintenance.rs",
-            &[".raise_purge_horizon(tx, account, seq)"],
-        ),
-        (
-            "05's horizon and 04's registry given to 02's maintenance and restore",
-            "server/src/root/domain.rs",
-            &["feed.horizon.clone()", "PgTreeRestore::new("],
-        ),
-        (
-            "admin restore and admin gc-run",
-            "server/src/maintenance_commands.rs",
-            &[
-                "restorer.restore_revision(account, target, at)",
-                "services.get::<GcSweeper>()",
-                ".run_cycle(clock.now_utc())",
-            ],
-        ),
-        (
-            "the commands' dispatch",
-            "server/src/dispatch.rs",
-            &[
-                "maintenance_commands::restore(",
-                "maintenance_commands::gc_run(",
-            ],
-        ),
-    ];
-
-    // Act
-    let missing = missing_callers(callers);
-
-    // Assert
-    assert!(missing.is_empty(), "{missing:#?}");
 }

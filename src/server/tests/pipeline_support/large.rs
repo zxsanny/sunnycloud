@@ -196,6 +196,11 @@ impl Pipeline {
         self.call("GET", &format!("/api/v1/uploads/{upload}"), &[], &[])
     }
 
+    /// `DELETE /api/v1/uploads/{upload}`.
+    pub fn abort_upload(&self, upload: Uuid) -> Response {
+        self.call("DELETE", &format!("/api/v1/uploads/{upload}"), &[], &[])
+    }
+
     pub fn commit_body(upload: Uuid, parent: Uuid, file: &LargeFile) -> Vec<u8> {
         json!({
             "upload_id": upload,

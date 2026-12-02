@@ -95,6 +95,8 @@ The workflow only checks out, caches and calls these scripts, each under `watchd
 
 Tests: `tests/run-script-tests.sh` (run by `supply-chain`) covers the pinning, audit, coverage-threshold, IT-suite runner, one-test runner, watchdog (fast), secret-scan, quiet-flag and `deploy-tests.sh` (fake checks) checks. Run separately: `tests/test-deploy-tests-real.sh` (needs Docker; the `images` job runs it), `tests/test-watchdog-realtime.sh` (about 2.5 minutes, default 30 s / 120 s) and `tests/test-check-coverage-real.sh` (needs `cargo-llvm-cov`).
 
+Load-sensitive Rust tests (`check-coverage.sh` stops on any failed test): a test that asserts a wall-clock bound that is a documented requirement, or that measures the free bytes of a shared filesystem, runs with nothing else in `src/.config/nextest.toml` (`threads-required = "num-test-threads"`, as `volume_floor`, `writer_floor`, `image_bounds` and the container suite). A wait that only guards against a hang is a named constant far above a slow host (the test's `HANG_GUARD`), never the shared 5 s pool default; DB tests that alter cluster-wide roles take the setup lock `0x5cdb_0001` of `sc_testdb`. A host that other jobs load beyond what nextest controls (`uptime` above 10) can still fail a bound that is a requirement: run the gate on a quieter host and record the load.
+
 Advisory ignore format in `src/deny.toml`: `{ id = "RUSTSEC-YYYY-NNNN", reason = "added=YYYY-MM-DD; expires=YYYY-MM-DD; why=..." }`.
 
 ## `check-wasm-vectors.sh`: native, WASM and UniFFI give the same results

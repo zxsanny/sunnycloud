@@ -14,6 +14,8 @@ use crate::migrate::MigrationSet;
 use crate::{Db, MigrationError, SchemaState};
 
 const SLOW: i64 = 20_991_231_000_002;
+/// Stops a wait that never ends (the slow migration never starts, the killed run never returns); it measures nothing.
+const HANG_GUARD: Duration = Duration::from_secs(120);
 
 async fn table_exists(conn: &mut PgConnection, table: &str) -> bool {
     sqlx::query_scalar("SELECT to_regclass($1::text) IS NOT NULL")
@@ -23,8 +25,9 @@ async fn table_exists(conn: &mut PgConnection, table: &str) -> bool {
         .expect("to_regclass")
 }
 
-/// Runs `set` on a task, waits until its slow statement is executing, terminates that backend, and returns
-/// what the task returned.
+/// Runs `set` on a task, waits until its slow statement is sleeping on the closed gate, terminates that backend, and
+/// returns what the task returned. The marker comment heads the whole statement text, so it alone proves only that
+/// the file was sent; `PgSleep` proves the part before the gate (a no-transaction file's committed first half) ran.
 async fn run_and_kill(
     db: &TestDb,
     migrator: &Db,
@@ -37,11 +40,11 @@ async fn run_and_kill(
         .expect("close the gate");
     let target = migrator.clone();
     let task = tokio::spawn(async move { set.run_pending(&target).await });
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + HANG_GUARD;
     let pid: i32 = loop {
         let found: Option<i32> = sqlx::query_scalar(
             "SELECT pid FROM pg_stat_activity WHERE datname = $1 AND state = 'active' \
-             AND pid <> pg_backend_pid() AND query LIKE '%sc_slow_migration_marker%' LIMIT 1",
+             AND pid <> pg_backend_pid() AND wait_event = 'PgSleep' AND query LIKE '%sc_slow_migration_marker%' LIMIT 1",
         )
         .bind(&db.name)
         .fetch_optional(&mut admin)
@@ -62,7 +65,7 @@ async fn run_and_kill(
         .await
         .expect("terminate the migrating backend");
     assert!(terminated);
-    let result = tokio::time::timeout(Duration::from_secs(30), task)
+    let result = tokio::time::timeout(HANG_GUARD, task)
         .await
         .expect("the killed run returns")
         .expect("the run task does not panic");

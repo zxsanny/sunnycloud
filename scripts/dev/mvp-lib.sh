@@ -210,6 +210,19 @@ stop_process() {
   log "$name stopped"
 }
 
+# The /readyz URL of an ops listen address (`host:port`, or `:port` for every interface, the worker's form). A
+# wildcard or empty host listens everywhere but is not a place to connect to, so it is probed on loopback.
+ops_readyz_url() {
+  local listen="$1" host port
+  host="${listen%:*}"
+  port="${listen##*:}"
+  case "$host" in
+    '' | 0.0.0.0) host=127.0.0.1 ;;
+    '[::]') host='[::1]' ;;
+  esac
+  printf 'http://%s:%s/readyz' "$host" "$port"
+}
+
 # Waits until the URL answers 200 on a GET; $3 = one optional curl option (for example --insecure).
 wait_http() {
   local label="$1" url="$2" waited=0

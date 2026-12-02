@@ -1,7 +1,7 @@
 //! One database per test, a clone of the migrated `sc_testdb` template. The component side connects as
 //! `sunnycloud`, fixtures and probes as `sunnycloud_migrator`.
 
-use sc_db::Db;
+use sc_db::{Db, DbConfig, DbRole};
 pub use sc_testdb::{API, MIGRATOR, START, TestDb};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -13,8 +13,16 @@ pub struct Fixture {
 
 impl Fixture {
     pub async fn new() -> Fixture {
+        Fixture::with_db_config(|config| config).await
+    }
+
+    /// The API pool on the shared test config as `change` adjusts it (a suite that queues far more callers than the
+    /// pool holds lengthens the waits that only guard against a hang).
+    pub async fn with_db_config(change: impl FnOnce(DbConfig) -> DbConfig) -> Fixture {
         let db = TestDb::clone_template().await;
-        let api = db.api().await;
+        let api = Db::connect(&change(db.config()), DbRole::Api)
+            .await
+            .expect("connect as the API role");
         Fixture { db, api }
     }
 

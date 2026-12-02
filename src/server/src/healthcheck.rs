@@ -1,20 +1,50 @@
 //! `healthcheck`: the Compose probe of the ops listener's `/readyz` (the API image has no curl).
+//!
+//! The probed address is the one `serve` binds (`ops_addr`, default `0.0.0.0:9090`); a wildcard host is reached
+//! through loopback, so the default stays a probe of `127.0.0.1:9090` inside the container.
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
+use sc_config::{ApiSettings, ConfigError, ConfigSources, load_keys};
 use sc_error::ErrorCode;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio_util::sync::CancellationToken;
 
+use crate::context::ServiceContext;
 use crate::error::CliError;
 use crate::exit::Exit;
 use crate::outcome::Outcome;
 
-/// The ops listener as seen from inside the container (`operator_command_surface.md`: `127.0.0.1:9090/readyz`).
-pub(crate) const OPS_ADDR: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 9090);
-
 const READY: u16 = 200;
+
+/// The only table key the command binds: nothing else of the configuration can refuse a probe.
+const KEYS: [&str; 1] = ["ops_addr"];
+
+/// Probes the configured ops listener (see [`probe_addr`]).
+pub(crate) async fn probe(
+    services: &ServiceContext,
+    cancel: &CancellationToken,
+) -> Result<Outcome, CliError> {
+    let sources = services.get::<ConfigSources>().await?;
+    run(probe_addr(&sources)?, cancel).await
+}
+
+/// The address to probe: `ops_addr` as `serve` reads it, with a wildcard host (`0.0.0.0`, `[::]`) replaced by the
+/// loopback of the same family. An unset `ops_addr` gives `127.0.0.1:9090`.
+fn probe_addr(sources: &ConfigSources) -> Result<SocketAddr, ConfigError> {
+    let settings = load_keys::<ApiSettings>(sources, &KEYS)?;
+    Ok(loopback_for_wildcard(settings.ops_addr.get()))
+}
+
+fn loopback_for_wildcard(addr: SocketAddr) -> SocketAddr {
+    let ip = match addr.ip() {
+        IpAddr::V4(ip) if ip.is_unspecified() => IpAddr::V4(Ipv4Addr::LOCALHOST),
+        IpAddr::V6(ip) if ip.is_unspecified() => IpAddr::V6(Ipv6Addr::LOCALHOST),
+        other => other,
+    };
+    SocketAddr::new(ip, addr.port())
+}
 
 pub(crate) async fn run(addr: SocketAddr, cancel: &CancellationToken) -> Result<Outcome, CliError> {
     tokio::select! {
@@ -63,13 +93,15 @@ fn parse_status(line: &str) -> Result<u16, String> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::net::SocketAddr;
 
+    use sc_config::ConfigSources;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
     use tokio_util::sync::CancellationToken;
 
-    use super::{parse_status, run};
+    use super::{parse_status, probe_addr, run};
     use crate::error::CliError;
     use crate::exit::Exit;
 
@@ -192,6 +224,75 @@ mod tests {
 
             // Assert
             assert!(status.is_err(), "{line:?}");
+        }
+    }
+
+    fn sources(ops_addr: Option<&str>) -> ConfigSources {
+        let env: BTreeMap<String, String> = ops_addr
+            .map(|value| ("SUNNYCLOUD_OPS_ADDR".to_owned(), value.to_owned()))
+            .into_iter()
+            .collect();
+        ConfigSources {
+            env,
+            ..ConfigSources::default()
+        }
+    }
+
+    #[test]
+    fn an_unset_ops_addr_is_probed_at_the_default_loopback() {
+        // Act
+        let addr = probe_addr(&sources(None));
+
+        // Assert
+        assert_eq!(addr.expect("default"), "127.0.0.1:9090".parse().unwrap());
+    }
+
+    #[test]
+    fn a_wildcard_host_is_probed_through_loopback() {
+        for (configured, probed) in [
+            ("0.0.0.0:9091", "127.0.0.1:9091"),
+            ("[::]:9091", "[::1]:9091"),
+        ] {
+            // Act
+            let addr = probe_addr(&sources(Some(configured)));
+
+            // Assert
+            assert_eq!(
+                addr.expect(configured),
+                probed.parse().unwrap(),
+                "{configured}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_explicit_host_and_port_is_probed_as_configured() {
+        for configured in [
+            "127.0.0.1:9091",
+            "10.1.2.3:9100",
+            "[::1]:9091",
+            "[fd00::5]:9100",
+        ] {
+            // Act
+            let addr = probe_addr(&sources(Some(configured)));
+
+            // Assert
+            assert_eq!(
+                addr.expect(configured),
+                configured.parse().unwrap(),
+                "{configured}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_address_serve_would_refuse_is_refused() {
+        for configured in [":9091", "", "localhost:9091", "127.0.0.1"] {
+            // Act
+            let addr = probe_addr(&sources(Some(configured)));
+
+            // Assert
+            assert!(addr.is_err(), "{configured:?}");
         }
     }
 }

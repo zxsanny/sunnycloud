@@ -25,3 +25,27 @@ threads-required = "num-test-threads"
 [[profile.default.overrides]]
 filter = "binary(container)"
 threads-required = "num-test-threads"
+
+# The writer floor test (04 blobstore AC-3 under concurrency, owner decision 2026-11-14) sets the floor from the free
+# bytes of the temp filesystem minus 100 MiB and expects exactly three of ten 30 MiB creations to pass it, so any other
+# test writing to that filesystem meanwhile moves the free bytes and the count. Like `volume_floor`, it runs with
+# nothing else.
+[[profile.default.overrides]]
+filter = "binary(writer_floor)"
+threads-required = "num-test-threads"
+
+# The decoder pixel-limit tests (AZ-3857 AC-2, IT-10-6) assert that an oversized image is refused in under 1 s and a
+# 900-megapixel header in under 2 s, measured around a fresh runner process. Those bounds are the documented
+# requirement, so they stay and the tests run with nothing else competing for the CPUs. `probe_bounds` (AZ-3858 AC-1)
+# compares the best probe time of a 12 MP and a 30000x30000 header with a 640x480 one (a header read must not cost
+# a decode): a relative timing, which a loaded host skews (372 ms against 217 ms in the coverage run), so it runs alone too.
+[[profile.default.overrides]]
+filter = "binary(image_bounds) | binary(probe_bounds)"
+threads-required = "num-test-threads"
+
+# 100 repetitions of 50 concurrent commits and a live reader on one database (15,000 commits): 117 s on a quiet host,
+# over 10 minutes beside other jobs' load (the default 10-minute cap ended a healthy run). Nothing measures its
+# duration, so the cap only stops a hung run and is set well above a loaded host's.
+[[profile.default.overrides]]
+filter = "test(fifty_concurrent_commits_feed_each_seq_once_in_order_one_hundred_times)"
+slow-timeout = { period = "60s", terminate-after = 30 }

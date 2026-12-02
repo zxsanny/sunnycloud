@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use contracts::{FeedNotifier, Seq};
 use sc_clock::Clock;
+use sc_db::DbConfig;
 use sqlx::PgConnection;
 use sunnycloud_blobstore::GcQueue;
 use sunnycloud_quota::{PgQuotaLedger, QuotaConfig};
@@ -55,7 +56,19 @@ impl Tree {
 
     /// The tree on a clock of the test's choice (conflict-copy names read it).
     pub async fn with_clock(clock: Arc<dyn Clock>) -> Tree {
-        let fixture = Fixture::new().await;
+        Tree::over(Fixture::new().await, clock).await
+    }
+
+    /// The tree on a database pool whose shared test config `change` adjusts.
+    pub async fn with_db_config(change: impl FnOnce(DbConfig) -> DbConfig) -> Tree {
+        Tree::over(
+            Fixture::with_db_config(change).await,
+            sc_testdb::clock_at_start(),
+        )
+        .await
+    }
+
+    async fn over(fixture: Fixture, clock: Arc<dyn Clock>) -> Tree {
         let account = Uuid::new_v4();
         let mut owner = fixture.owner_conn().await;
         let root = account_rows(&mut owner, account).await;

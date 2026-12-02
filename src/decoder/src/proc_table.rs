@@ -34,6 +34,11 @@ pub fn snapshot() -> io::Result<Vec<Process>> {
         let Some(stat) = read_stat(&entry.path().join("stat"))? else {
             continue;
         };
+        // A task that is exiting reads `X 0 -1 -1 ...` (its parent and group are already gone): it is gone,
+        // not an unreadable table, or any process dying on the host would fail the scan.
+        if is_dead(&stat) {
+            continue;
+        }
         // The text is in the error: a `stat` that does not parse was seen once in CI and its content
         // was not recorded.
         let process = parse_stat(pid, &stat, page).ok_or_else(|| {
@@ -80,6 +85,13 @@ pub fn group_alive(pgrp: u32) -> io::Result<bool> {
     Ok(snapshot()?
         .iter()
         .any(|process| process.pgrp == pgrp && !process.zombie))
+}
+
+/// True for a task in the dead states `X` or `x` (the state field follows the last `)`).
+fn is_dead(stat: &str) -> bool {
+    stat.rfind(')')
+        .and_then(|end| stat[end + 1..].split_whitespace().next())
+        .is_some_and(|state| state == "X" || state == "x")
 }
 
 /// `pid (comm) state ppid pgrp ...`; `comm` may hold spaces and parentheses, so the fields are
@@ -154,6 +166,17 @@ mod tests {
             text.expect("own stat")
                 .contains(&std::process::id().to_string())
         );
+    }
+
+    #[test]
+    fn a_task_in_the_dead_state_is_skipped_not_an_error() {
+        // What the kernel shows for a task that is exiting: no parent, no group.
+        let dying = "42 (x) X 0 -1 -1 0 -1 4194560 1 0 0 0 0 0 0 0 20 0 1 0 100 0 0 0";
+        let alive = "42 (x) S 7 9 9 0 -1 4194560 1 0 0 0 0 0 0 0 20 0 1 0 100 5000 25 0";
+
+        assert!(is_dead(dying));
+        assert!(!is_dead(alive));
+        assert!(!is_dead("no parenthesis"));
     }
 
     #[test]

@@ -1,5 +1,6 @@
-//! AZ-3655 (E-22/p03), flow F4 through the real `sunnycloud serve` binary: session expiry from the scheduler (AC-5)
-//! and a SIGKILL before and during the commit (AC-68).
+//! AZ-3655 (E-22/p03), flow F4 through the real `sunnycloud serve` binary: session expiry from the scheduler (AC-5),
+//! the scheduled orphan sweep (AC-6, the registration of `OrphanSweeper`) and a SIGKILL before and during the commit
+//! (AC-68).
 //!
 //! Durations are set short through config (`_docs/02_document/tests/environment.md`; the test clock is only for
 //! ACs that assert a production default): `upload_session_ttl` and `orphan_sweep_age` at their minimum (1 min),
@@ -9,7 +10,8 @@ mod pipeline_support;
 mod root_support;
 mod serve_support;
 
-use std::time::{Duration, Instant};
+use std::fs;
+use std::time::{Duration, Instant, SystemTime};
 
 use pipeline_support::large::{LANES, LargeFile};
 use pipeline_support::{Pipeline, uuid_of};
@@ -48,6 +50,46 @@ async fn ac5_the_scheduled_reaper_removes_an_idle_session_and_releases_its_reser
     );
     assert_eq!(pipeline.reserved_bytes().await, baseline);
     assert_eq!(pipeline.blob_state(blob).await, None);
+    pipeline.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ac6_the_scheduled_orphan_sweep_removes_an_old_stray_blob_file_and_keeps_a_young_one() {
+    // Arrange: two blob files with no row; the old one is modified 5 min ago, past `orphan_sweep_age` (1 min).
+    let pipeline =
+        Pipeline::start(&[("orphan_sweep_age", "1m"), ("orphan_sweep_interval", "2s")]).await;
+    let (old, young) = (Uuid::new_v4(), Uuid::new_v4());
+    for blob in [old, young] {
+        let path = pipeline.blob_file(blob);
+        fs::create_dir_all(path.parent().expect("a blob folder")).expect("the blob folder");
+        fs::write(&path, b"a file no row names").expect("a stray file");
+    }
+    let five_minutes = Duration::from_secs(300);
+    fs::File::options()
+        .write(true)
+        .open(pipeline.blob_file(old))
+        .expect("the old file")
+        .set_modified(SystemTime::now() - five_minutes)
+        .expect("backdate the file");
+
+    // Act
+    pipeline
+        .wait_file_gone(old, Instant::now() + EXPIRY_BOUND)
+        .await;
+
+    // Assert
+    assert!(
+        pipeline.blob_file(young).is_file(),
+        "a young file was swept"
+    );
+    assert!(
+        pipeline
+            .server
+            .lines()
+            .iter()
+            .any(|line| line.contains("orphan blob file")),
+        "the sweep logged no orphan"
+    );
     pipeline.finish().await;
 }
 

@@ -13,6 +13,12 @@ use sqlx::{AssertSqlSafe, Connection, PgConnection};
 use uuid::Uuid;
 
 const PASSWORD: &str = "sc_db_test_password";
+/// The cluster setup lock of `sc_testdb` and the `sc_db` tests (`0x5cdb_0001`): every suite that creates or alters the
+/// shared `sunnycloud` role takes this one, so two of them never update the role row at once ("tuple concurrently
+/// updated"). Keep it equal to theirs.
+const SETUP_LOCK: i64 = 0x5cdb_0001;
+/// A limit that only stops a hung connection or query; no assertion here measures it, so it is far above a slow host.
+const HANG_GUARD: Duration = Duration::from_secs(60);
 
 async fn api_db() -> Db {
     let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
@@ -22,10 +28,13 @@ async fn api_db() -> Db {
         )
     });
     let admin: PgConnectOptions = url.parse().expect("DATABASE_URL is a postgres URL");
-    let mut conn = PgConnection::connect_with(&admin)
+    // Advisory locks are per database: the lock must be taken where `sc_testdb` takes it (`postgres`), whatever
+    // database DATABASE_URL names.
+    let mut conn = PgConnection::connect_with(&admin.clone().database("postgres"))
         .await
         .expect("superuser connection");
-    sqlx::query("SELECT pg_advisory_lock(1552)")
+    sqlx::query("SELECT pg_advisory_lock($1)")
+        .bind(SETUP_LOCK)
         .execute(&mut conn)
         .await
         .expect("lock");
@@ -38,7 +47,8 @@ async fn api_db() -> Db {
     .execute(&mut conn)
     .await
     .expect("api role");
-    sqlx::query("SELECT pg_advisory_unlock(1552)")
+    sqlx::query("SELECT pg_advisory_unlock($1)")
+        .bind(SETUP_LOCK)
         .execute(&mut conn)
         .await
         .expect("unlock");
@@ -52,10 +62,10 @@ async fn api_db() -> Db {
         db_api_url: Secret::new(api_url),
         db_migrator_url: None,
         db_pool_max: 4,
-        db_acquire_timeout: Duration::from_secs(2),
-        db_idle_in_tx_timeout: Duration::from_secs(5),
-        db_statement_timeout: Duration::from_secs(5),
-        db_recovery_budget: Duration::from_secs(5),
+        db_acquire_timeout: HANG_GUARD,
+        db_idle_in_tx_timeout: HANG_GUARD,
+        db_statement_timeout: HANG_GUARD,
+        db_recovery_budget: HANG_GUARD,
     };
     Db::connect(&cfg, DbRole::Api)
         .await

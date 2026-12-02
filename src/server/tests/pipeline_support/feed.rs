@@ -1,16 +1,13 @@
 //! Flow F7 on the [`Pipeline`]: change-feed reads and held polls over HTTP as any principal, the proof that a
-//! poll is parked (the hold cap of its principal answers 429 to a probe), the pool gauge of the ops listener, the
-//! superuser arrangement of a purge horizon, and a count of a construction across the non-test sources.
+//! poll is parked (the hold cap of its principal answers 429 to a probe), the pool gauge of the ops listener and the
+//! superuser arrangement of a purge horizon.
 
-use std::fs;
-use std::path::Path;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use sqlx::Connection;
 
-use super::wiring::production_text;
 use super::{POLL_EVERY, Pipeline, WITHIN};
 use crate::serve_support::http::{Response, call};
 
@@ -179,41 +176,4 @@ pub fn answer(poll: Held, within: Duration) -> (Response, Instant) {
         thread::sleep(Duration::from_millis(20));
     }
     poll.join().expect("the poll thread ends")
-}
-
-/// The files (relative to the workspace) whose production text contains `needle`, once per occurrence.
-pub fn production_occurrences(roots: &[&str], needle: &str) -> Vec<String> {
-    let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("the server crate sits inside the workspace");
-    let mut found = Vec::new();
-    for root in roots {
-        visit(workspace, &workspace.join(root), needle, &mut found);
-    }
-    found
-}
-
-fn visit(workspace: &Path, dir: &Path, needle: &str, found: &mut Vec<String>) {
-    let entries = fs::read_dir(dir).unwrap_or_else(|error| panic!("{}: {error}", dir.display()));
-    for entry in entries {
-        let path = entry.expect("a directory entry").path();
-        let name = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("");
-        if path.is_dir() {
-            if !matches!(name, "tests" | "target" | "benches") {
-                visit(workspace, &path, needle, found);
-            }
-            continue;
-        }
-        if !name.ends_with(".rs") {
-            continue;
-        }
-        let production = production_text(&path);
-        let relative = path.strip_prefix(workspace).unwrap_or(&path).display();
-        for _ in production.matches(needle) {
-            found.push(relative.to_string());
-        }
-    }
 }

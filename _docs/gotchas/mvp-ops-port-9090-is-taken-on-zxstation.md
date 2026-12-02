@@ -1,6 +1,6 @@
 ---
 title: Port 127.0.0.1:9090 on zxstation belongs to another project; the MVP api's ops listener uses 9091
-applies_when: the MVP api does not start, or `mvp-status.sh` shows "api ops /readyz 200" while the api unit is not running
+applies_when: the MVP api does not start on its ops port, or an ops probe answers 200 while the api unit is not running
 source: 2026-11-28, MVP restart after the Docker repair
 ---
 
@@ -12,4 +12,4 @@ Now the api's ops listener is `SUNNYCLOUD_OPS_ADDR=127.0.0.1:9091` (`deploy/mvp/
 `secrets-dev/mvp.env`), and `mvp-up.sh` / `mvp-status.sh` probe the addresses from `mvp.env`. The other project's
 container is not ours to stop. Check what holds a port with `ss -ltnp` and `docker ps --format '{{.Names}} {{.Ports}}'`.
 
-Also (found 2026-11-28, cumulative review 140-142): the `sunnycloud healthcheck` command still probes `127.0.0.1:9090` (`src/server/src/healthcheck.rs:15`), so on zxstation `scripts/dev/mvp-cli.sh healthcheck` answers healthy from the other project's listener even while the api is down. Use the MVP scripts' status (`scripts/dev/mvp-status.sh`, which read the ops ports from `mvp.env`) until backlog `mvp-ops-port-leftovers` lands.
+Fixed 2026-12-02 (AZ-4449): `sunnycloud healthcheck` probes the configured `ops_addr` (a `0.0.0.0` host on `127.0.0.1`), so with the api down on 9091 it fails instead of answering from the other project's listener on 9090, and `scripts/dev/mvp-cli.sh healthcheck` is a valid check again. The MVP scripts also turn an empty or `0.0.0.0` host into `127.0.0.1` (`ops_readyz_url` in `scripts/dev/mvp-lib.sh`), so the worker's `:9092` form probes `http://127.0.0.1:9092/readyz`. Still true: port 9090 itself belongs to the other project.

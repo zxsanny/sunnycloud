@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use contracts::{Cursor, EntryResult, PublishEntry, PublishResult, Seq, TreeCommit};
+use sc_db::DbConfig;
 use sunnycloud_sync_feed::{FeedConfig, PgFeedReader};
 use sunnycloud_tree::PgTreeService;
 use tokio::sync::Barrier;
@@ -22,6 +23,10 @@ const WRITERS: usize = 50;
 const REPETITIONS: usize = 100;
 const PAGE: u32 = 7;
 const START: Cursor = Cursor { epoch: 1, seq: 0 };
+/// 50 writers and a reader queue on a pool of five connections: a caller waits for the 45 ahead of it, so on a slow host
+/// the pool's default waits (5 s for a connection, 15 s idle in a transaction, 30 s a statement) end a healthy run.
+/// These only stop a hung connection; no assertion measures them.
+const HANG_GUARD: Duration = Duration::from_secs(120);
 
 type Pages = Vec<Vec<(Uuid, Seq)>>;
 
@@ -202,7 +207,13 @@ fn sorted(mut seqs: Vec<Seq>) -> Vec<Seq> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn fifty_concurrent_commits_feed_each_seq_once_in_order_one_hundred_times() {
     // Arrange
-    let tree = Tree::new().await;
+    let tree = Tree::with_db_config(|config| DbConfig {
+        db_acquire_timeout: HANG_GUARD,
+        db_idle_in_tx_timeout: HANG_GUARD,
+        db_statement_timeout: HANG_GUARD,
+        ..config
+    })
+    .await;
     let round_a: Vec<Seq> = (1..=50).collect();
     let round_b: Vec<Seq> = (51..=150).collect();
 

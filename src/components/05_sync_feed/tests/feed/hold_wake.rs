@@ -6,7 +6,7 @@ use sc_clock::Clock;
 use std::time::Duration;
 
 use crate::hold_support::{
-    Acct, Held, Rig, config, cursor, eventually, ms, outcome, principal, settle, valid,
+    Acct, HANG_GUARD, Held, Rig, config, cursor, eventually, ms, outcome, principal, settle, valid,
 };
 
 const ACCOUNTS: usize = 11;
@@ -21,7 +21,7 @@ struct Crowd {
 
 /// 100 holders: 10 principals on account 0 and 9 on each of ten more accounts, all parked on an empty feed.
 async fn crowd(wait: Duration) -> Crowd {
-    let rig = Rig::new(&config(2_000, 10_000), POOL).await;
+    let rig = Rig::queuing(&config(2_000, 10_000), POOL).await;
     let mut accounts = Vec::new();
     for _ in 0..ACCOUNTS {
         accounts.push(rig.account().await);
@@ -50,6 +50,25 @@ impl Crowd {
     }
 }
 
+/// The server-side sessions on the rig's database once the owner connections that seeded the accounts, closed by the
+/// client, have also left the server: a backend ends a moment after its client closes, longer on a busy host. A session
+/// that is still above the pool when the hang guard ends the wait is a leak, and the count is returned for the assert.
+async fn sessions_once_closed_ones_left(rig: &Rig) -> i64 {
+    let polled = async {
+        loop {
+            let sessions = rig.fixture.db.open_connections().await;
+            if sessions <= i64::from(POOL) {
+                return sessions;
+            }
+            tokio::time::sleep(ms(1)).await;
+        }
+    };
+    match tokio::time::timeout(HANG_GUARD, polled).await {
+        Ok(sessions) => sessions,
+        Err(_) => rig.fixture.db.open_connections().await,
+    }
+}
+
 fn only_item_seq(page: &ChangePage) -> (usize, i64, i64) {
     (page.items.len(), page.items[0].seq, page.next_cursor.seq)
 }
@@ -65,7 +84,7 @@ async fn a_hundred_parked_holds_use_no_connection_beyond_the_pool_of_four() {
     })
     .await;
     let stats = crowd.rig.fixture.api.stats();
-    let server_side = crowd.rig.fixture.db.open_connections().await;
+    let server_side = sessions_once_closed_ones_left(&crowd.rig).await;
 
     // Assert
     assert_eq!(stats.pool_max, POOL);

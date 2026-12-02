@@ -257,6 +257,19 @@ impl Pipeline {
         row
     }
 
+    /// The account's stored commit receipts (`commit_receipts`).
+    pub async fn receipt_count(&self) -> i64 {
+        let mut admin = self.stack.root.db.admin().await;
+        let count: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM commit_receipts WHERE account_id = $1")
+                .bind(self.account.id)
+                .fetch_one(&mut admin)
+                .await
+                .expect("count the receipts");
+        admin.close().await.expect("close admin connection");
+        count
+    }
+
     /// Polls until the wall clock (the binary's clock too) has passed `expires_at`.
     pub async fn wait_past(&self, expires_at: i64) {
         let deadline = Instant::now()

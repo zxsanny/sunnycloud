@@ -190,7 +190,8 @@ const INVITES: &[KeyGroup] = &[KeyGroup::Database, KeyGroup::Identity];
 /// What a command asks of configuration before its handler runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfigCheck {
-    /// Nothing is checked here: `version`, `openapi` and `healthcheck` use no section. A command that builds
+    /// Nothing is checked here: `version` and `openapi` use no section (`healthcheck` binds its one key,
+    /// `ops_addr`, itself). A command that builds
     /// services and has no key list yet binds every key, as `serve` does, without the refusal up front.
     Unrestricted,
     /// The database keys of the migrator step, and the migrator secret must be present (`migrate`, `migrate run`,

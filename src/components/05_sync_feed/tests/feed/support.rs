@@ -25,11 +25,16 @@ impl Fixture {
 
     /// One pooled connection per concurrent writer.
     pub async fn with_pool_max(pool_max: u32) -> Fixture {
+        Fixture::with_pool(pool_max, |config| config).await
+    }
+
+    /// `with_pool_max` with the rest of the shared test config as `change` adjusts it.
+    pub async fn with_pool(pool_max: u32, change: impl FnOnce(DbConfig) -> DbConfig) -> Fixture {
         let db = TestDb::clone_template().await;
-        let config = DbConfig {
+        let config = change(DbConfig {
             db_pool_max: pool_max,
             ..db.config()
-        };
+        });
         let api = Db::connect(&config, DbRole::Api)
             .await
             .expect("connect as the API role");
