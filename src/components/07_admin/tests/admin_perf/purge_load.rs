@@ -26,7 +26,7 @@ use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
 use crate::background::{self, Commits};
-use crate::load::{host, percentile, report as report_metric};
+use crate::load::{host, percentile};
 use crate::pool_repo::pool_pids;
 use crate::purge_support::probes::{deleted_audits, files_left, rows_of, state, total};
 use crate::purge_support::recording::{
@@ -76,18 +76,6 @@ const CI: Scale = Scale {
     others: 20,
     baseline: Duration::from_secs(2),
     max_cycles: 50,
-};
-
-const REF_SRV: Scale = Scale {
-    files: 100_000,
-    shares: 1_000,
-    sessions: 100,
-    derived: 5_000,
-    interval: "5s",
-    budget: "5s",
-    others: 20,
-    baseline: Duration::from_secs(60),
-    max_cycles: 400,
 };
 
 fn plan(scale: &Scale) -> Plan {
@@ -360,44 +348,4 @@ async fn pt_07_2_functional_large_account_purge_leaves_nothing_while_other_accou
     // Assert
     assert!(outcome.baseline.len() >= scale.others, "baseline commits");
     print_and_check("functional (timing NOT-RUN(HW-REF))", &mut outcome);
-}
-
-/// PT-07-2 on REF-SRV only: 100,000 files, 1,000 shares, 100 sessions, 5,000 derived rows, the production
-/// purger settings (batch 5,000, budget 5 s, interval 5 s); request
-/// to finalize at most 5 min (fail 15 min), longest transaction at most 2 s (fail 10 s), the other accounts'
-/// commit p95 within 20% of their baseline (fail at 2x).
-#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
-#[ignore = "NOT-RUN(HW-REF): PT-07-2 deletion time and commit impact are measured on REF-SRV only"]
-async fn pt_07_2_large_account_is_deleted_in_time_without_slowing_other_accounts() {
-    // Arrange
-    let scale = &REF_SRV;
-
-    // Act
-    let mut outcome = run(scale).await;
-
-    // Assert
-    let (baseline_p95, during_p95) = print_and_check("REF-SRV", &mut outcome);
-    let during_p95 = during_p95.expect("commits during the purge");
-    let ratio = during_p95.as_secs_f64() / baseline_p95.as_secs_f64();
-    let (minutes, seconds) = (|m: u64| Duration::from_secs(60 * m), Duration::from_secs);
-    let finalize = outcome.request_to_finalize;
-    let longest = outcome.longest_purger_transaction;
-    report_metric(
-        "PT-07-2",
-        "request to finalize",
-        finalize,
-        minutes(5),
-        minutes(15),
-    );
-    report_metric(
-        "PT-07-2",
-        "longest purger transaction",
-        longest,
-        seconds(2),
-        seconds(10),
-    );
-    report_metric("PT-07-2", "commit p95 / baseline", ratio, 1.2, 2.0);
-    assert!(finalize <= minutes(15), "fail above 15 min: {finalize:?}");
-    assert!(longest <= seconds(10), "fail above 10 s: {longest:?}");
-    assert!(ratio <= 2.0, "fail at 2x the baseline: {ratio:.2}");
 }

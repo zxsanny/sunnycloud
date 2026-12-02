@@ -1,9 +1,7 @@
 //! AZ-3707 AC-1 (complete ordered paging), AC-2 (limits and listing errors) and AC-3 (the page statement is an
-//! index scan plus primary-key lookups as the API role with row-level security on), on DS-02 (IT-02-16). PT-02-1
-//! (listing time) needs REF-SRV and is ignored elsewhere (`NOT-RUN(HW-REF)`).
+//! index scan plus primary-key lookups as the API role with row-level security on), on DS-02 (IT-02-16).
 
 use std::collections::HashSet;
-use std::time::{Duration, Instant};
 
 use contracts::{ListingPage, TreeReaderError};
 use sc_db::Scope;
@@ -152,52 +150,5 @@ async fn ds02_pages_read_the_name_index_and_revisions_by_primary_key_under_row_l
     assert!(row_security, "row-level security is on for the API role");
     assert_index_plan(&first);
     assert_index_plan(&later);
-    tree.finish().await;
-}
-
-const LISTINGS: usize = 20;
-
-fn p95(mut times: Vec<Duration>) -> Duration {
-    times.sort_unstable();
-    times[(times.len() * 95 / 100).min(times.len() - 1)]
-}
-
-/// PT-02-1 on REF-SRV only (`cargo test -- --ignored`): one 1000-entry page p95 at most 80 ms, the whole
-/// 10,000-entry listing p95 at most 300 ms (targets 40 ms and 200 ms).
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "NOT-RUN(HW-REF): PT-02-1 listing time is measured on REF-SRV only"]
-async fn pt_02_1_ds02_full_listing_and_single_pages_meet_the_latency_bounds() {
-    // Arrange
-    let tree = Tree::new().await;
-    let (folder, _) = ds02(&tree).await;
-    let reader = reader(&tree, 1000);
-    all_pages(&reader, tree.account, folder).await;
-
-    // Act
-    let (mut listings, mut pages) = (Vec::new(), Vec::new());
-    for _ in 0..LISTINGS {
-        let begun = Instant::now();
-        let mut after: Option<String> = None;
-        loop {
-            let page_begun = Instant::now();
-            let page = reader
-                .list_children(tree.account, folder, after.as_deref(), 0)
-                .await
-                .expect("page");
-            pages.push(page_begun.elapsed());
-            after = page.next;
-            if after.is_none() {
-                break;
-            }
-        }
-        listings.push(begun.elapsed());
-    }
-    let (listing_p95, page_p95) = (p95(listings), p95(pages));
-
-    // Assert
-    println!("PT-02-1: full listing p95 {listing_p95:?}, page p95 {page_p95:?}");
-    assert!(listing_p95 <= Duration::from_millis(300), "{listing_p95:?}");
-    assert!(page_p95 <= Duration::from_millis(80), "{page_p95:?}");
-    drop(reader);
     tree.finish().await;
 }

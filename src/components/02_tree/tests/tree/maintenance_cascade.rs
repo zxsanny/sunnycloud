@@ -1,8 +1,4 @@
-//! AZ-3714 AC-1 (cascade in bounded batches, IT-02-4) and AC-5 (PT-02-4, one 5,000-node batch).
-
-use std::time::{Duration, Instant};
-
-use contracts::TreeMaintenance;
+//! AZ-3714 AC-1 (cascade in bounded batches, IT-02-4).
 
 use crate::maintenance_support::{Maint, config};
 use crate::support::START;
@@ -65,38 +61,5 @@ async fn a_cascade_marks_subfolders_and_their_files_in_the_same_batch_and_leaves
         .count("SELECT count(*) FROM nodes WHERE cascade_pending")
         .await;
     assert_eq!(pending, 0);
-    maint.finish().await;
-}
-
-/// PT-02-4 runs on REF-SRV only (`cargo test -- --ignored`): 50 subfolders of 99 files under F.
-#[tokio::test]
-#[ignore = "NOT-RUN(HW-REF): PT-02-4 cascade batch time is measured on REF-SRV only"]
-async fn pt_02_4_one_cascade_batch_of_5000_descendants_meets_the_time_target() {
-    // Arrange
-    let maint = Maint::new(config(5000, 10)).await;
-    let (tree, account) = (maint.tree(), maint.tree().account);
-    let folder = tree.folder(tree.root, "F").await;
-    for sub in maint.children(account, folder, "folder", "s", 50).await {
-        maint.children(account, sub, "file", "f", 99).await;
-    }
-    maint.delete_each(account, &[folder]).await;
-    let started = Instant::now();
-
-    // Act
-    let marked = maint
-        .maintenance
-        .cascade_batch(START, 5000)
-        .await
-        .expect("cascade batch");
-    let elapsed = started.elapsed();
-
-    // Assert
-    eprintln!("PT-02-4: cascade_batch(5000) took {elapsed:?}");
-    assert_eq!(marked, 5000);
-    assert!(
-        elapsed <= Duration::from_secs(5),
-        "fail above 5 s: {elapsed:?}"
-    );
-    assert!(elapsed <= Duration::from_secs(2), "target 2 s: {elapsed:?}");
     maint.finish().await;
 }

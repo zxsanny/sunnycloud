@@ -55,11 +55,6 @@ pub fn peak_rss(pid: u32) -> Option<u64> {
     status_bytes(pid, "VmHWM:")
 }
 
-/// The resident memory (`VmRSS`, bytes) of a process now, from the host's `/proc`.
-pub fn rss(pid: u32) -> Option<u64> {
-    status_bytes(pid, "VmRSS:")
-}
-
 fn status_bytes(pid: u32, field: &str) -> Option<u64> {
     let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
     let kib: u64 = status
@@ -125,11 +120,6 @@ fn cpu_used(dirs: &[PathBuf]) -> Duration {
         .and_then(|value| value.trim().parse().ok())
         .expect("usage_usec in cpu.stat");
     Duration::from_micros(micros)
-}
-
-/// The CPU time the processes of a running container have used so far (cgroup `cpu.stat`).
-pub fn cpu_time(container: &str) -> Duration {
-    cpu_used(&cgroup_dirs(container))
 }
 
 /// How long after `since` the container's CPU was idle: the end of the first 200 ms window, counted

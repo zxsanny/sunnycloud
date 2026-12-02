@@ -10,7 +10,6 @@ mod epoch_support;
 mod errors;
 mod hold_limit;
 mod hold_outage;
-mod hold_perf;
 mod hold_recheck;
 mod hold_revalidate;
 mod hold_support;

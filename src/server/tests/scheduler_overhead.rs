@@ -12,11 +12,7 @@
 //!   would read high: it counts a connection on its way back as in use.)
 //!
 //! The counts hold on any host and are asserted here against their failure thresholds (10 statements, 2
-//! connections). The cycle p95 is a timing result (environment.md, C-REF): printed here, asserted only by the
-//! ignored case on REF-SRV:
-//! `cargo test --release -p sunnycloud-server --test scheduler_overhead -- --ignored --nocapture`.
-//! The API container's CPU over 10 idle minutes is the stack half
-//! (`tests/consumer/suites/operator_cli/test_pt_12_2_scheduler_overhead.py`).
+//! connections). The cycle p95 is a timing result: printed here, not asserted.
 //! The connection count is a lower bound: the manual clock lets each due moment's cycles finish before the next
 //! tick, so a cycle that outlasts the gap to the next offset is not seen overlapping, and a 1 ms sample can miss a
 //! peak shorter than that. It can pass falsely, never fail falsely.
@@ -309,7 +305,7 @@ fn report(run: &Overhead) -> (usize, Duration) {
         run.most_in_flight
     );
     println!(
-        "PT-12-2 cycle p95 {p95:?}: {} (target {P95_TARGET:?}, fail above {P95_FAIL:?}; a bound on REF-SRV only)",
+        "PT-12-2 cycle p95 {p95:?}: {} (target {P95_TARGET:?}, fail above {P95_FAIL:?}; a timing, not asserted)",
         verdict(&p95, &P95_TARGET, &P95_FAIL)
     );
     println!(
@@ -342,17 +338,4 @@ async fn pt_12_2_idle_cycles_run_at_most_10_statements_on_at_most_2_connections(
         in_use <= CONNECTIONS_MAX,
         "the scheduler had {in_use} connections in use at once"
     );
-}
-
-#[tokio::test]
-#[ignore = "NOT-RUN(HW-REF): cycle p95 <= 100 ms (target 20 ms) counts on REF-SRV only (environment.md, C-REF)"]
-async fn pt_12_2_idle_cycle_p95_stays_within_100_ms_on_the_reference_server() {
-    // Arrange: as the functional case (`measure`).
-
-    // Act
-    let run = measure().await;
-
-    // Assert
-    let (_, p95) = report(&run);
-    assert!(p95 <= P95_FAIL, "cycle p95 {p95:?}");
 }

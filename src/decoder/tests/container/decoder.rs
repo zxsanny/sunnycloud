@@ -314,22 +314,6 @@ impl Decoder {
         )
     }
 
-    /// Sends `signal` (`USR1`, `STOP`, `CONT`) to the runner from inside the container. `docker kill` is not
-    /// used: any `docker kill` marks the container as stopped by hand, and `restart: unless-stopped` then
-    /// does not restart it (tests.md IT-10-18 names `docker kill --signal=USR1`; see the report).
-    pub fn signal_runner(&self, signal: &str) {
-        let find = "for p in /proc/[0-9]*; do read -r c < $p/comm; \
-            if [ \"$c\" = decoder-runner ]; then echo ${p#/proc/}; fi; done";
-        let pid = docker_ok(&["exec", &self.name, "sh", "-c", find]);
-        docker_ok(&[
-            "exec",
-            &self.name,
-            "sh",
-            "-c",
-            &format!("kill -s {signal} {pid}"),
-        ]);
-    }
-
     pub fn waiter(&self) -> super::docker::Waiter {
         super::docker::Waiter::start(&self.name)
     }
@@ -339,12 +323,6 @@ impl Decoder {
         self.next += 1;
         let id = format!("job-{}", self.next);
         self.empty_job_named(&id)
-    }
-
-    /// The id a later job will have, for a stub that must know the next job's directory.
-    pub fn reserve_id(&mut self) -> String {
-        self.next += 1;
-        format!("job-{}", self.next)
     }
 
     pub fn empty_job_named(&mut self, id: &str) -> Job {

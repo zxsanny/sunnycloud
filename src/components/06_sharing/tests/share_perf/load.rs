@@ -1,8 +1,6 @@
 //! Measurement helpers of the PT-06 scenarios: percentiles, the host and its hardware printed with every result
-//! line, the pass or fail verdict of each REF-SRV metric against its target and failure threshold (AZ-3704 AC-4),
-//! the process CPU time and distinct visitor addresses.
+//! line, the process CPU time and distinct visitor addresses.
 
-use std::fmt::Debug;
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
@@ -50,26 +48,6 @@ fn proc_field<'a>(info: &'a str, key: &str) -> Option<&'a str> {
     })
 }
 
-/// The verdict of one REF-SRV metric: `PASS` at or below its target, `TARGET-MISSED` above the target but at or
-/// below the failure threshold, `FAIL` above it.
-pub fn verdict<T: PartialOrd>(value: &T, target: &T, fail: &T) -> &'static str {
-    if value <= target {
-        "PASS"
-    } else if value <= fail {
-        "TARGET-MISSED"
-    } else {
-        "FAIL"
-    }
-}
-
-/// Prints one report line of a REF-SRV metric with its verdict; the caller asserts after every line is printed.
-pub fn report<T: PartialOrd + Debug>(case: &str, metric: &str, value: T, target: T, fail: T) {
-    println!(
-        "{case} {metric} {value:?}: {} (target {target:?}, fail above {fail:?})",
-        verdict(&value, &target, &fail)
-    );
-}
-
 /// User plus system CPU time of this process (`/proc/self/stat` fields 14 and 15).
 pub fn process_cpu() -> Duration {
     let stat = std::fs::read_to_string("/proc/self/stat").expect("read /proc/self/stat");
@@ -90,16 +68,4 @@ pub fn address(block: u8, n: usize) -> IpAddr {
     let n = u16::try_from(n).expect("at most 65,536 addresses");
     let [high, low] = n.to_be_bytes();
     IpAddr::V4(Ipv4Addr::new(10, block, high, low))
-}
-
-#[test]
-fn a_metric_passes_at_its_target_misses_it_up_to_the_failure_threshold_and_fails_above() {
-    // Arrange
-    let (target, fail) = (Duration::from_millis(10), Duration::from_millis(50));
-
-    // Act
-    let verdicts = [10, 11, 50, 51].map(|ms| verdict(&Duration::from_millis(ms), &target, &fail));
-
-    // Assert
-    assert_eq!(verdicts, ["PASS", "TARGET-MISSED", "TARGET-MISSED", "FAIL"]);
 }

@@ -1,4 +1,4 @@
-//! IT-10-1 (handshake), IT-10-2 on the production container (the variants are AZ-3865), IT-10-3
+//! IT-10-1 (handshake), IT-10-2 on the production container, IT-10-3
 //! (framing and busy handling).
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};

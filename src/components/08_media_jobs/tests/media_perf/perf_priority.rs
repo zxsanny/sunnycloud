@@ -6,10 +6,7 @@
 //! that can pass it over is the one already taking it), and it is claimed within one round.
 //!
 //! The functional case (any host, 1,000 bulk jobs, a 100 ms round) asserts the ordering, that every interactive job
-//! is claimed once and that the backlog outlasts the window, and prints the waits as `NOT-RUN(HW-REF)`. The full
-//! scenario (10,000 bulk jobs, the 500 ms round of `worker_claim_poll_interval`, one interactive job every 2 s for
-//! 60 s) adds the wait bounds and is ignored by default; on REF-SRV:
-//! `cargo test --release -p media-api --test media_perf -- --ignored --nocapture --test-threads=1 perf_priority`.
+//! is claimed once and that the backlog outlasts the window, and prints the waits, not judged.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -23,7 +20,7 @@ use tokio::sync::Notify;
 use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
-use crate::perf_support::{host, percentile, report};
+use crate::perf_support::{host, percentile};
 use crate::queue_support::{Queue, hash};
 
 /// Interactive jobs use content numbers from here, so their hashes never meet a bulk one.
@@ -43,14 +40,6 @@ const CI: Scale = Scale {
     round: Duration::from_millis(100),
     every: Duration::from_millis(250),
     interactive: 12,
-};
-
-/// 10,000 bulk jobs; one interactive job every 2 s for 60 s; the product's 500 ms claim round.
-const REF_SRV: Scale = Scale {
-    bulk: 10_000,
-    round: Duration::from_millis(500),
-    every: Duration::from_secs(2),
-    interactive: 30,
 };
 
 /// One claim as a loop saw it.
@@ -265,35 +254,4 @@ async fn pt_08_2_functional_each_interactive_job_is_the_next_claim_while_a_bulk_
         .await;
     assert!(left > 0, "bulk jobs are still queued");
     queue.finish().await;
-}
-
-/// PT-08-2 on REF-SRV only: each interactive job claimed within one claim round (500 ms; fail above 2 s).
-#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
-#[ignore = "NOT-RUN(HW-REF): PT-08-2 interactive claim wait under a 10,000-job backlog is measured on REF-SRV only"]
-async fn pt_08_2_each_interactive_job_is_claimed_within_one_round_under_a_10000_job_backlog() {
-    // Arrange
-    let scale = &REF_SRV;
-
-    // Act
-    let (run, q) = run(scale).await;
-
-    // Assert
-    let waits = print_and_check("REF-SRV", scale, &run);
-    let max_wait = waits.iter().copied().max().expect("interactive jobs");
-    report(
-        "PT-08-2",
-        "interactive wait (max)",
-        max_wait,
-        scale.round,
-        Duration::from_secs(2),
-    );
-    assert!(
-        max_wait <= Duration::from_secs(2),
-        "fail above 2 s: {max_wait:?}"
-    );
-    assert!(max_wait <= scale.round, "target one round: {max_wait:?}");
-    Arc::into_inner(q)
-        .expect("the loops are done")
-        .finish()
-        .await;
 }

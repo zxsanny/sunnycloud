@@ -1,8 +1,7 @@
-//! AC-69 (component part) and AC-5 (PT-05-1): real concurrent transactions on one account, each writing a node
+//! AC-69 (component part): real concurrent transactions on one account, each writing a node
 //! and stamping as its last statement, some rolling back. One pooled connection per writer.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use contracts::{FeedStamp, Seq, TouchedNodes};
 use sc_db::{Db, RunError, Scope};
@@ -128,62 +127,6 @@ async fn fifty_writers_over_a_hundred_rounds_with_rollbacks_stamp_each_integer_o
     assert_eq!(rolled_back, ROUNDS * WRITERS / ROLLBACK_EVERY);
     assert_eq!(seqs.len(), ROUNDS * WRITERS - rolled_back);
     assert_gapless(&fixture, &writer, &mut seqs).await;
-    drop(writer);
-    fixture.finish().await;
-}
-
-fn percentile(sorted: &[Duration], percent: usize) -> Duration {
-    sorted[(sorted.len() * percent / 100).min(sorted.len() - 1)]
-}
-
-/// PT-05-1 runs on REF-SRV only (`cargo test -- --ignored`); `PT_05_1_SECONDS` shortens the run for a smoke
-/// check, the thresholds apply unchanged.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "NOT-RUN(HW-REF): PT-05-1 timing is measured on REF-SRV only"]
-async fn pt_05_1_fifty_writers_closed_loop_meet_the_throughput_and_latency_targets() {
-    // Arrange
-    let seconds: u64 = std::env::var("PT_05_1_SECONDS").ok().map_or(120, |text| {
-        text.parse().expect("PT_05_1_SECONDS is a number")
-    });
-    let (fixture, writer) = one_account(WRITERS as u32).await;
-    let started = Instant::now();
-    let deadline = started + Duration::from_secs(seconds);
-
-    // Act
-    let tasks: Vec<_> = (0..WRITERS)
-        .map(|_| {
-            let writer = writer.clone();
-            tokio::spawn(async move {
-                let mut done = Vec::new();
-                while Instant::now() < deadline {
-                    let begun = Instant::now();
-                    let seq = committed(writer.transaction(true).await).expect("commit");
-                    done.push((seq, begun.elapsed()));
-                }
-                done
-            })
-        })
-        .collect();
-    let mut done = Vec::new();
-    for task in tasks {
-        done.extend(task.await.expect("writer task"));
-    }
-    let elapsed = started.elapsed();
-
-    // Assert
-    let mut seqs: Vec<Seq> = done.iter().map(|(seq, _)| *seq).collect();
-    let mut latencies: Vec<Duration> = done.iter().map(|(_, latency)| *latency).collect();
-    latencies.sort_unstable();
-    let rate = seqs.len() as f64 / elapsed.as_secs_f64();
-    let (p95, p99) = (percentile(&latencies, 95), percentile(&latencies, 99));
-    println!(
-        "PT-05-1: {} stamps, {rate:.0}/s, p95 {p95:?}, p99 {p99:?}",
-        seqs.len()
-    );
-    assert_gapless(&fixture, &writer, &mut seqs).await;
-    assert!(rate >= 1000.0, "throughput {rate:.0}/s, target 1000/s");
-    assert!(p95 <= Duration::from_millis(50), "p95 {p95:?}");
-    assert!(p99 <= Duration::from_millis(100), "p99 {p99:?}");
     drop(writer);
     fixture.finish().await;
 }

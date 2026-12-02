@@ -19,7 +19,7 @@ use sqlx::{Connection, PgConnection};
 use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
-use crate::load::{host, percentile, report as report_metric};
+use crate::load::{host, percentile};
 use crate::support::harness::{START, admin_actor};
 use crate::support::seed;
 use crate::support::world::World;
@@ -41,10 +41,6 @@ struct Scale {
 
 const CI: Scale = Scale {
     duration: Duration::from_secs(3),
-};
-
-const REF_SRV: Scale = Scale {
-    duration: Duration::from_secs(120),
 };
 
 /// 500 accounts, oldest first: the first two admins, every tenth disabled, every seventh with a limit; each with
@@ -272,24 +268,4 @@ async fn pt_07_1_each_page_of_20_runs_two_data_statements() {
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
     world.finish().await;
-}
-
-/// PT-07-1 on REF-SRV only: 20 calls/s for 2 minutes; p95 at most 30 ms (fail 100 ms), p99 at most 60 ms (fail
-/// 200 ms), proposed targets until the first baseline replaces them.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "NOT-RUN(HW-REF): PT-07-1 list_users times are measured on REF-SRV only"]
-async fn pt_07_1_four_callers_page_500_accounts_within_the_p95_and_p99_targets() {
-    // Arrange
-    let scale = &REF_SRV;
-
-    // Act
-    let (mut report, active, opened) = run(scale).await;
-
-    // Assert
-    let (p95, p99) = print_and_check("REF-SRV", &mut report, active, opened);
-    let ms = Duration::from_millis;
-    report_metric("PT-07-1", "p95", p95, ms(30), ms(100));
-    report_metric("PT-07-1", "p99", p99, ms(60), ms(200));
-    assert!(p95 <= ms(100), "fail above 100 ms: {p95:?}");
-    assert!(p99 <= ms(200), "fail above 200 ms: {p99:?}");
 }

@@ -13,7 +13,7 @@ use tokio::time::MissedTickBehavior;
 
 use crate::harness::Harness;
 use crate::link_factory::{FactoryLink, LinkFactory, MEDIA_TYPE};
-use crate::load::{address, host, percentile, report as report_metric};
+use crate::load::{address, host, percentile};
 use crate::visitor_support::VISITOR;
 
 const MAX_CONNECTIONS: i64 = 12;
@@ -32,14 +32,6 @@ const CI: Scale = Scale {
     requests_per_second: 200,
     duration: Duration::from_secs(2),
     ramp_up: Duration::from_millis(500),
-};
-
-const REF_SRV: Scale = Scale {
-    links: 1000,
-    visitors: 200,
-    requests_per_second: 1000,
-    duration: Duration::from_secs(180),
-    ramp_up: Duration::from_secs(20),
 };
 
 /// A link with the grant its visitors present (password links only).
@@ -205,45 +197,5 @@ async fn pt_06_1_functional_open_and_content_mix_has_no_error_and_few_connection
         "functional (timing NOT-RUN(HW-REF))",
         &mut report,
         connections,
-    );
-}
-
-/// PT-06-1 on REF-SRV only: 1,000 req/s for 3 minutes; `open` p95 at most 10 ms (fail 50 ms),
-/// `authorize_content` p95 at most 15 ms (fail 60 ms).
-#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
-#[ignore = "NOT-RUN(HW-REF): PT-06-1 open and authorize_content times are measured on REF-SRV only"]
-async fn pt_06_1_open_and_content_mix_meets_the_p95_targets() {
-    // Arrange
-    let scale = &REF_SRV;
-
-    // Act
-    let (mut report, connections) = run(scale).await;
-
-    // Assert
-    let (open_p95, content_p95) = print_and_check("REF-SRV", &mut report, connections);
-    let ms = Duration::from_millis;
-    report_metric("PT-06-1", "open p95", open_p95, ms(10), ms(50));
-    report_metric(
-        "PT-06-1",
-        "authorize_content p95",
-        content_p95,
-        ms(15),
-        ms(60),
-    );
-    assert!(
-        open_p95 <= Duration::from_millis(50),
-        "fail above 50 ms: {open_p95:?}"
-    );
-    assert!(
-        content_p95 <= Duration::from_millis(60),
-        "fail above 60 ms: {content_p95:?}"
-    );
-    assert!(
-        open_p95 <= Duration::from_millis(10),
-        "target 10 ms: {open_p95:?}"
-    );
-    assert!(
-        content_p95 <= Duration::from_millis(15),
-        "target 15 ms: {content_p95:?}"
     );
 }

@@ -3,9 +3,8 @@
 //! load the database server, so under `cargo test` they never run beside the wall-clock bounds of the `media` suite
 //! (IT-08-5's 200 ms claim); under nextest that case runs alone (`.config/nextest.toml`).
 //!
-//! Each scenario has a functional case that runs on any host and asserts only what does not depend on the hardware,
-//! printing its times as `NOT-RUN(HW-REF)`, and the full scenario with its timing thresholds, ignored by default and
-//! valid on REF-SRV only (`environment.md`, C-REF). The fixtures are the `media` suite's, included by path.
+//! Each scenario has a functional case that runs on any host and asserts only what does not depend on the hardware;
+//! its times are printed, not judged. The fixtures are the `media` suite's, included by path.
 
 #[allow(dead_code, unused_imports)]
 #[path = "../media/plans_support.rs"]

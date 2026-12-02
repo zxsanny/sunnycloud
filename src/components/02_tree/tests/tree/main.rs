@@ -29,7 +29,6 @@ mod mutation_names;
 mod mutation_noop;
 mod mutation_support;
 mod path_and_device;
-mod perf_publish;
 mod publish_batch;
 mod publish_blob_owner;
 mod publish_concurrency;

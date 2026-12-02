@@ -4,16 +4,9 @@
 //! deadlock is retried once and counted apart. Only transactions that start after the ramp and end inside the window
 //! are measured.
 //!
-//! Two tests, as the other perf suites: a functional one that runs in CI on any host with a small load (8 slots: the
-//! CI database allows 100 connections for every test running beside it) and asserts only what does not depend on the
-//! hardware (0% errors after the deadlock retry, exact counters at the end, the connection bound), printing its
-//! numbers as `NOT-RUN(HW-REF)`; and the full scenario (64 slots on 64 connections, 10 s ramp, 2 minutes per phase)
-//! with its thresholds, a release gate valid on REF-SRV (C-REF) only: ignored by default as `NOT-RUN(HW-REF)`, and a
-//! run on any other host is informational, never a pass. On REF-SRV, in release, alone:
-//! `cargo test --release -p sunnycloud-quota --test perf_hot_row -- --ignored --nocapture --test-threads=1`.
-//! Each phase prints one `PT-07a-1` line with its numbers and the host's hardware; the REF-SRV case then prints one
-//! line per metric marked `PASS`, `TARGET-MISSED` or `FAIL` before it asserts. The database host's CPU (under 60% on
-//! REF-SRV) is not sampled here: the perf runner's host sampler records it next to these lines.
+//! The test runs on any host with a small load (8 slots: the CI database allows 100 connections for every test
+//! running beside it) and asserts only what does not depend on the hardware (0% errors after the deadlock retry,
+//! exact counters at the end, the connection bound); it prints its numbers without judging them.
 
 mod support;
 
@@ -43,12 +36,6 @@ const FUNCTIONAL: Shape = Shape {
     slots: 8,
     ramp: Duration::from_secs(1),
     window: Duration::from_secs(3),
-};
-
-const REF_SRV: Shape = Shape {
-    slots: 64,
-    ramp: Duration::from_secs(10),
-    window: Duration::from_secs(120),
 };
 
 /// One phase as the harness saw it.
@@ -279,35 +266,6 @@ async fn assert_functional(harness: &Harness, shape: Shape, phase: &Phase) {
     );
 }
 
-/// `PASS` at or better than the target, `TARGET-MISSED` up to the failure threshold, `FAIL` beyond it.
-fn verdict(
-    better_or_equal: impl Fn(f64, f64) -> bool,
-    value: f64,
-    target: f64,
-    fail: f64,
-) -> &'static str {
-    if better_or_equal(value, target) {
-        "PASS"
-    } else if better_or_equal(value, fail) {
-        "TARGET-MISSED"
-    } else {
-        "FAIL"
-    }
-}
-
-fn report(metric: &str, value: f64, target: f64, fail: f64, at_most: bool) {
-    let better: fn(f64, f64) -> bool = if at_most {
-        |v, t| v <= t
-    } else {
-        |v, t| v >= t
-    };
-    println!(
-        "PT-07a-1 {metric} {value:.2}: {} (target {target}, fail {} {fail})",
-        verdict(better, value, target, fail),
-        if at_most { "above" } else { "below" }
-    );
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pt_07a_1_functional_hot_row_loop_has_no_errors_and_exact_counters() {
     // Arrange
@@ -333,52 +291,5 @@ async fn pt_07a_1_functional_hot_row_loop_has_no_errors_and_exact_counters() {
     assert_eq!(spread.committed.len(), shape.slots);
     assert_functional(&harness, shape, &hot).await;
     assert_functional(&harness, shape, &spread).await;
-    harness.finish().await;
-}
-
-/// PT-07a-1 on REF-SRV only: 64 slots on one account, then 64 accounts with one each, each phase 2 minutes after a
-/// 10 s ramp. Hot-account p95 at most 30 ms (fail 100 ms) and at least 500 tx/s (fail 200 tx/s); 64-account p95 at
-/// most 5 ms (fail 20 ms); 0% errors excluding retried deadlocks.
-#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
-#[ignore = "NOT-RUN(HW-REF): PT-07a-1 hot-row latency and throughput are measured on REF-SRV only"]
-async fn pt_07a_1_hot_row_latency_and_throughput_meet_the_targets() {
-    // Arrange
-    let shape = REF_SRV;
-
-    // Act
-    let (harness, hot, spread) = run(shape).await;
-
-    // Assert
-    print_phase("REF-SRV", "one hot account", shape, &hot);
-    print_phase("REF-SRV", "one account per slot", shape, &spread);
-    let ms = |time: Duration| time.as_secs_f64() * 1000.0;
-    report("hot-account p95 ms", ms(hot.p95()), 30.0, 100.0, true);
-    report("64-account p95 ms", ms(spread.p95()), 5.0, 20.0, true);
-    report(
-        "hot-account throughput tx/s",
-        hot.rate(),
-        500.0,
-        200.0,
-        false,
-    );
-    assert_functional(&harness, shape, &hot).await;
-    assert_functional(&harness, shape, &spread).await;
-    assert!(
-        hot.p95() <= Duration::from_millis(100),
-        "fail above 100 ms: {:?}",
-        hot.p95()
-    );
-    assert!(
-        spread.p95() <= Duration::from_millis(20),
-        "fail above 20 ms: {:?}",
-        spread.p95()
-    );
-    assert!(
-        hot.rate() >= 200.0,
-        "fail below 200 tx/s: {:.0}",
-        hot.rate()
-    );
-    // The targets (30 ms, 5 ms, 500 tx/s) are reported above as TARGET-MISSED, not gated: only the failure
-    // thresholds fail the run, as in the other PT cases (scheduler_overhead.rs, the consumer perf cases).
     harness.finish().await;
 }

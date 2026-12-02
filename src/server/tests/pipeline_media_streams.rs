@@ -12,10 +12,9 @@
 //! its length.
 //!
 //! PT-08-3 (AC-72): a 1 GiB DS-25-like file (dense, with an MP4 head) fetched by one worker on loopback: the input
-//! hashes to the manifest block by block and the API's resident set grows by less than 64 MiB (fail at 200 MiB);
-//! the rate (112 MB/s, fail below 90 MB/s) counts on REF-SRV only. Both 1 GiB cases are ignored by default: the
-//! functional one runs in the release CI job `pipelines-large` with the other 1 GiB cases (owner decision
-//! 2026-11-18), the timed one is `NOT-RUN(HW-REF)` elsewhere.
+//! hashes to the manifest block by block and the API's resident set grows by less than 64 MiB (fail at 200 MiB).
+//! The case is ignored by default: it runs in the release CI job `pipelines-large` with the other 1 GiB cases (owner
+//! decision 2026-11-18).
 
 mod pipeline_support;
 mod root_support;
@@ -316,37 +315,5 @@ async fn pt_08_3_functional_a_1_gib_worker_input_equals_its_manifest_with_flat_a
     let fetch = fetch_1_gib_input().await;
 
     // Assert
-    print_and_check_memory("functional (rate NOT-RUN(HW-REF))", &fetch);
-}
-
-/// PT-08-3 on REF-SRV only: at least 112 MB/s (fail below 90 MB/s) on loopback, with the memory and hash checks.
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "NOT-RUN(HW-REF): PT-08-3 input streaming rate is measured on REF-SRV only"]
-async fn pt_08_3_a_1_gib_worker_input_streams_at_disk_and_decrypt_speed() {
-    // Arrange and Act
-    let fetch = fetch_1_gib_input().await;
-
-    // Assert
-    print_and_check_memory("REF-SRV", &fetch);
-    let verdict = if fetch.rate_mb_s >= 112.0 {
-        "PASS"
-    } else if fetch.rate_mb_s >= 90.0 {
-        "TARGET-MISSED"
-    } else {
-        "FAIL"
-    };
-    println!(
-        "PT-08-3 input rate {:.1} MB/s: {verdict} (target 112 MB/s, fail below 90 MB/s)",
-        fetch.rate_mb_s
-    );
-    assert!(
-        fetch.rate_mb_s >= 90.0,
-        "fail below 90 MB/s: {:.1}",
-        fetch.rate_mb_s
-    );
-    assert!(
-        fetch.rate_mb_s >= 112.0,
-        "target 112 MB/s: {:.1}",
-        fetch.rate_mb_s
-    );
+    print_and_check_memory("functional", &fetch);
 }

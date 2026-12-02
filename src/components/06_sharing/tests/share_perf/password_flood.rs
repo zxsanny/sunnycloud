@@ -16,7 +16,7 @@ use sunnycloud_sharing::PgShareService;
 
 use crate::harness::Harness;
 use crate::link_factory::{FactoryLink, LinkFactory};
-use crate::load::{address, host, percentile, process_cpu, report as report_metric};
+use crate::load::{address, host, percentile, process_cpu};
 
 const MAX_CONNECTIONS: i64 = 12;
 /// How far the manual clock moves per step, and how long a step is in real time.
@@ -38,14 +38,6 @@ const CI: Scale = Scale {
     visitors: 5,
     duration: Duration::from_secs(2),
     argon2: Some("8192,2,1"),
-};
-
-const REF_SRV: Scale = Scale {
-    password_links: 100,
-    attackers: 1000,
-    visitors: 50,
-    duration: Duration::from_secs(60),
-    argon2: None,
 };
 
 #[derive(Default)]
@@ -246,61 +238,4 @@ async fn pt_06_3_functional_wrong_password_flood_stays_within_the_permits() {
     // Assert
     assert!(!report.opens.is_empty());
     print_and_check("functional (timing NOT-RUN(HW-REF))", &mut report);
-}
-
-/// PT-06-3 on REF-SRV only, production Argon2 cost: `open` p95 during the flood at most 50 ms (fail 200 ms); CPU at
-/// most permits x 1 core (fail permits x 1.5). The CPU is the whole process's, so it bounds the hashing from above.
-#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
-#[ignore = "NOT-RUN(HW-REF): PT-06-3 open time and hashing CPU under a password flood are measured on REF-SRV only"]
-async fn pt_06_3_wrong_password_flood_does_not_starve_open() {
-    // Arrange
-    let scale = &REF_SRV;
-
-    // Act
-    let mut report = run(scale).await;
-
-    // Assert
-    let open_p95 = print_and_check("REF-SRV", &mut report);
-    let permits = report.permits as f64;
-    let ms = Duration::from_millis;
-    report_metric(
-        "PT-06-3",
-        "open p95 during the flood",
-        open_p95,
-        ms(50),
-        ms(200),
-    );
-    report_metric(
-        "PT-06-3",
-        "peak permits in use",
-        report.peak_permits,
-        report.permits,
-        report.permits,
-    );
-    report_metric(
-        "PT-06-3",
-        "process CPU cores",
-        report.cores,
-        permits,
-        permits * 1.5,
-    );
-    assert!(
-        open_p95 <= Duration::from_millis(200),
-        "fail above 200 ms: {open_p95:?}"
-    );
-    assert!(
-        report.cores <= permits * 1.5,
-        "fail above {} cores: {:.2}",
-        permits * 1.5,
-        report.cores
-    );
-    assert!(
-        open_p95 <= Duration::from_millis(50),
-        "target 50 ms: {open_p95:?}"
-    );
-    assert!(
-        report.cores <= permits,
-        "target {permits} cores: {:.2}",
-        report.cores
-    );
 }

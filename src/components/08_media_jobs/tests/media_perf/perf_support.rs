@@ -1,12 +1,7 @@
 //! Measurement helpers of PT-08-1 and PT-08-2 (AZ-3848): percentiles, the host and its hardware printed with every
-//! result line, the verdict of a reference-hardware metric against its target and failure threshold (the PT-06 line
-//! format), the peak of the database connections while a load runs, and the CPU time of the PostgreSQL processes
+//! result line, the peak of the database connections while a load runs, and the CPU time of the PostgreSQL processes
 //! this host can see.
-//!
-//! The timing bounds count on REF-SRV only (`environment.md`, C-REF); elsewhere the cases print them as
-//! `NOT-RUN(HW-REF)` and assert only what does not depend on the hardware.
 
-use std::fmt::Debug;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -62,39 +57,6 @@ fn proc_field<'a>(info: &'a str, key: &str) -> Option<&'a str> {
         let (field, value) = line.split_once(':')?;
         (field.trim() == key).then(|| value.trim())
     })
-}
-
-/// `PASS` at or below the target, `TARGET-MISSED` up to the failure threshold, `FAIL` above it.
-pub fn verdict<T: PartialOrd>(value: &T, target: &T, fail: &T) -> &'static str {
-    if value <= target {
-        "PASS"
-    } else if value <= fail {
-        "TARGET-MISSED"
-    } else {
-        "FAIL"
-    }
-}
-
-/// One report line of a REF-SRV metric where lower is better; the caller asserts after every line is printed.
-pub fn report<T: PartialOrd + Debug>(case: &str, metric: &str, value: T, target: T, fail: T) {
-    println!(
-        "{case} {metric} {value:?}: {} (target {target:?}, fail above {fail:?})",
-        verdict(&value, &target, &fail)
-    );
-}
-
-/// One report line of a REF-SRV metric where higher is better (a rate).
-pub fn report_rate(case: &str, metric: &str, value: f64, target: f64, fail: f64) {
-    let verdict = if value >= target {
-        "PASS"
-    } else if value >= fail {
-        "TARGET-MISSED"
-    } else {
-        "FAIL"
-    };
-    println!(
-        "{case} {metric} {value:.0}/s: {verdict} (target {target:.0}/s, fail below {fail:.0}/s)"
-    );
 }
 
 /// The largest number of server sessions on the test database seen every 100 ms until [`ConnectionPeak::stop`].
@@ -179,18 +141,6 @@ pub fn cpu_share(cpu: Duration, wall: Duration) -> f64 {
         Err(error) => panic!("read /proc/cpuinfo: {error}"),
     };
     cpu.as_secs_f64() / (wall.as_secs_f64() * cpus as f64)
-}
-
-#[test]
-fn a_metric_passes_at_its_target_misses_it_up_to_the_failure_threshold_and_fails_above() {
-    // Arrange
-    let (target, fail) = (Duration::from_millis(5), Duration::from_millis(20));
-
-    // Act
-    let verdicts = [5, 6, 20, 21].map(|ms| verdict(&Duration::from_millis(ms), &target, &fail));
-
-    // Assert
-    assert_eq!(verdicts, ["PASS", "TARGET-MISSED", "TARGET-MISSED", "FAIL"]);
 }
 
 #[test]

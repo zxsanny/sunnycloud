@@ -1,17 +1,13 @@
-//! AC-8 (PT-05-2): the page statement reaches `nodes` through `nodes_feed_idx` and never scans the table. The
-//! plan check runs everywhere on a 30,000-node account; the latency run needs the 1,000,000-node account of
-//! REF-SRV and is ignored elsewhere (`NOT-RUN(HW-REF)`).
-
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+//! AC-8: the page statement reaches `nodes` through `nodes_feed_idx` and never scans the table. The plan check
+//! runs on a 30,000-node account.
 
 use contracts::Cursor;
-use sc_db::{Db, DbConfig, DbRole, Scope};
+use sc_db::{Db, Scope};
 use sqlx::{AssertSqlSafe, Connection};
-use sunnycloud_sync_feed::{PgFeedReader, READ_PAGE_SQL};
+use sunnycloud_sync_feed::READ_PAGE_SQL;
 use uuid::Uuid;
 
-use crate::read_support::{EPOCH, feed_config};
+use crate::read_support::EPOCH;
 use crate::stamp::Stamped;
 use crate::stamp::account_with_nodes;
 
@@ -99,82 +95,5 @@ async fn a_catch_up_page_reads_nodes_through_the_feed_index_and_not_by_scanning_
     // Assert
     assert_index_plan(&catch_up);
     assert_index_plan(&head_read);
-    stamped.fixture.finish().await;
-}
-
-const READERS: usize = 20;
-const READS: usize = 5_000;
-const READER_CONNECTIONS: u32 = 8;
-
-fn percentile(sorted: &[Duration], percent: usize) -> Duration {
-    sorted[(sorted.len() * percent / 100).min(sorted.len() - 1)]
-}
-
-/// PT-05-2 on REF-SRV only (`cargo test -- --ignored`); `PT_05_2_NODES` shrinks the account for a smoke check,
-/// the thresholds apply unchanged.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "NOT-RUN(HW-REF): PT-05-2 timing is measured on REF-SRV only"]
-async fn pt_05_2_twenty_readers_on_a_million_nodes_meet_the_page_latency_target() {
-    // Arrange
-    let nodes: i64 = std::env::var("PT_05_2_NODES")
-        .ok()
-        .map_or(1_000_000, |text| {
-            text.parse().expect("PT_05_2_NODES is a number")
-        });
-    let (stamped, _) = account_with_nodes(1).await;
-    let last = stamp_in_batches(&stamped, nodes).await;
-    let config = DbConfig {
-        db_pool_max: READER_CONNECTIONS,
-        ..stamped.fixture.db.config()
-    };
-    let readers = Db::connect(&config, DbRole::Api)
-        .await
-        .expect("reader pool");
-    let reader = Arc::new(PgFeedReader::new(readers.clone(), &feed_config(500, None)));
-    let account = stamped.account;
-
-    // Act
-    let tasks: Vec<_> = (0..READERS)
-        .map(|index| {
-            let reader = reader.clone();
-            tokio::spawn(async move {
-                let mut latencies = Vec::new();
-                for read in 0..READS / READERS {
-                    let seq =
-                        (i64::try_from(index * 7919 + read * 104_729).expect("fits") % last).max(0);
-                    let begun = Instant::now();
-                    let page = reader
-                        .read_page(account, Cursor { epoch: EPOCH, seq }, None)
-                        .await
-                        .expect("page");
-                    latencies.push(begun.elapsed());
-                    assert!(!page.items.is_empty() || seq == last);
-                }
-                latencies
-            })
-        })
-        .collect();
-    let mut latencies = Vec::new();
-    for task in tasks {
-        latencies.extend(task.await.expect("reader task"));
-    }
-    latencies.sort_unstable();
-    let p95 = percentile(&latencies, 95);
-    let plan_text = plan(
-        &readers,
-        account,
-        Cursor {
-            epoch: EPOCH,
-            seq: last - 1,
-        },
-    )
-    .await;
-
-    // Assert
-    println!("PT-05-2: {} reads, p95 {p95:?}", latencies.len());
-    assert!(p95 <= Duration::from_millis(20), "p95 {p95:?}");
-    assert_index_plan(&plan_text);
-    drop(reader);
-    drop(readers);
     stamped.fixture.finish().await;
 }

@@ -1,7 +1,6 @@
 //! AZ-3759 AC-3, the structural half of PT-03-2 (AC-4): the work of `commit_upload` does not grow with the file.
 //! A 1 MiB and a 16 MiB commit make the same blob I/O: one head read of at most 64 KiB, no full or range read, no
-//! block write or whole-file write, and the blob file is not touched. The timing half is `perf::commit_time`
-//! (`NOT-RUN(HW-REF)` off REF-SRV).
+//! block write or whole-file write, and the blob file is not touched.
 
 use std::time::SystemTime;
 

@@ -1,7 +1,7 @@
-//! Shared pieces of the PT-03 cases: the perf rig (production transfer and 04 settings, a 16-connection component
-//! pool), block sources shaped like DS-25 (dense) and DS-10 (sparse-hybrid), request bodies of zero-copy pieces
-//! that count the bytes the service has taken and not yet answered for, a client lane that retries `Overloaded`,
-//! and whole-file uploads on four lanes.
+//! Shared pieces of `download_memory.rs` (PT-03-5): the rig (production transfer and 04 settings, a 16-connection
+//! component pool), a block source shaped like DS-25 (dense), request bodies of zero-copy pieces that count the bytes
+//! the service has taken and not yet answered for, a client lane that retries `Overloaded`, and whole-file uploads on
+//! four lanes.
 
 use std::pin::Pin;
 use std::sync::Arc;
@@ -53,24 +53,12 @@ impl Rig {
     }
 }
 
-/// The `pct` percentile of `times`.
-pub fn percentile(times: &mut [Duration], pct: usize) -> Duration {
-    assert!(!times.is_empty(), "no samples");
-    times.sort_unstable();
-    times[(times.len() * pct / 100).min(times.len() - 1)]
-}
-
 /// The host the numbers were taken on, printed with every result line.
 pub fn host() -> String {
     match std::fs::read_to_string("/proc/sys/kernel/hostname") {
         Ok(name) => name.trim().to_owned(),
         Err(error) => format!("unknown host ({error})"),
     }
-}
-
-/// Megabytes (10^6) per second.
-pub fn mb_per_s(bytes: u64, elapsed: Duration) -> f64 {
-    bytes as f64 / 1e6 / elapsed.as_secs_f64()
 }
 
 /// Bytes taken from request bodies whose call has not answered yet: an upper bound of what the service holds
@@ -89,10 +77,6 @@ impl Buffered {
 
     fn give_back(&self, bytes: u64) {
         self.now.fetch_sub(bytes, Ordering::SeqCst);
-    }
-
-    pub fn peak(&self) -> u64 {
-        self.peak.load(Ordering::SeqCst)
     }
 }
 
@@ -121,14 +105,6 @@ impl Stream for Pieces {
     }
 }
 
-pub fn body(bytes: Bytes) -> ByteStream {
-    Box::pin(Pieces {
-        bytes,
-        at: 0,
-        counted: None,
-    })
-}
-
 fn counted_body(bytes: Bytes, buffered: &Arc<Buffered>) -> (ByteStream, Arc<AtomicU64>) {
     let taken = Arc::new(AtomicU64::new(0));
     let stream = Pieces {
@@ -151,15 +127,6 @@ impl Blocks {
         Blocks {
             random: random_blocks(distinct),
             zero: None,
-        }
-    }
-
-    pub fn sparse_hybrid(distinct: u64) -> Blocks {
-        let zero = Bytes::from(vec![0u8; BLOCK_SIZE]);
-        let hash = hash_block(&zero);
-        Blocks {
-            random: random_blocks(distinct),
-            zero: Some((zero, hash)),
         }
     }
 
