@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 500
-source: found in batch 146 (AZ-4021 worker)
-origin: agent
-severity: low
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-11-29
-scanned:
----
 # The web app's CSP string has one source
+
+**Task**: AZ-4435_csp_policy_one_source
+**Name**: The web app's CSP string has one source
+**Description**: The web app's CSP string has one source
+**Complexity**: 2 points
+**Dependencies**: AZ-4021, AZ-4420
+**Component**: deploy and edge checks
+**Tracker**: AZ-4435
+**Epic**: AZ-3621 (E-00)
+**Ref**: backlog `csp-policy-one-source`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `csp-policy-one-source`
 
 ## Problem
 The 16 §5 policy string is written in five places: `deploy/compose/Caddyfile`, `deploy/compose/Caddyfile.mvp`,

@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 500
-source: found in the review of batch 154 (AZ-4424, finding R5)
-origin: agent
-severity: low
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-12-01
-scanned:
----
 # `sc_config` binds duration ceilings in every environment
+
+**Task**: AZ-4431_config_ceilings_every_environment
+**Name**: `sc_config` binds duration ceilings in every environment
+**Description**: `sc_config` binds duration ceilings in every environment
+**Complexity**: 2 points
+**Dependencies**: AZ-4424, AZ-4417
+**Component**: sc_config and its callers
+**Tracker**: AZ-4431
+**Epic**: AZ-3634 (E-09)
+**Ref**: backlog `config-bind-ceilings-in-every-environment`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `config-bind-ceilings-in-every-environment`
 
 ## Problem
 `sc_config` binds duration ranges in production only (`src/shared/config/src/lib.rs`, rule about `development` lifting the
