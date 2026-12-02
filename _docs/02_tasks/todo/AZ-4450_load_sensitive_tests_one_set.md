@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 400
-source: cumulative review of batches 155-157 (C2) and the coverage runs of batches 154-157
-origin: agent
-severity: medium
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-12-02
-scanned:
----
 # The load-sensitive tests are one tracked set with a fix each
+
+**Task**: AZ-4450_load_sensitive_tests_one_set
+**Name**: The load-sensitive tests are one tracked set with a fix each
+**Description**: The load-sensitive tests are one tracked set with a fix each
+**Complexity**: 3 points
+**Dependencies**: AZ-4431
+**Component**: tests and coverage gate
+**Tracker**: AZ-4450
+**Epic**: AZ-3647
+**Ref**: backlog `load-sensitive-tests-one-set`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `load-sensitive-tests-one-set`
 
 ## Problem
 Each full coverage run of batches 154 to 157 stopped on a different test that passes alone and fails when the host is busy

@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 500
-source: found in the cumulative review of batches 140-142 (findings 4 and 6)
-origin: agent
-severity: low
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-11-28
-scanned:
----
 # The MVP ops-port move to 9091 reaches the healthcheck command and the probe URLs
+
+**Task**: AZ-4449_healthcheck_probes_configured_ops_address
+**Name**: The MVP ops-port move to 9091 reaches the healthcheck command and the probe URLs
+**Description**: The MVP ops-port move to 9091 reaches the healthcheck command and the probe URLs
+**Complexity**: 2 points
+**Dependencies**: AZ-4023
+**Component**: server CLI and MVP scripts
+**Tracker**: AZ-4449
+**Epic**: AZ-3647
+**Ref**: backlog `mvp-ops-port-leftovers`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `mvp-ops-port-leftovers`
 
 ## Problem
 Commit `0ebc623` moved the MVP api's ops listener to `127.0.0.1:9091`, because 9090 belongs to another project on

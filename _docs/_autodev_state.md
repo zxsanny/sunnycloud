@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 158 committed; AZ-4448 MVP deployed to rig (containers behind rig nginx, https://drive.zxsanny.com live 2026-12-02). Next: first admin and Google sign-in check (owner), master_key backup, then batch 159 from backlog."
+  detail: "batch 159 in progress (AZ-4449 4450 4451; intake committed). AZ-4448 rig deploy live. Cumulative review of 158-160 after batch 160. Free disk: delete src/target/w* before checks."
 retry_count: 0
 tracker: jira
 loop: 1

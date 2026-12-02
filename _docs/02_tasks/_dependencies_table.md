@@ -430,3 +430,6 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4445 | key_group_test_reads_the_table | 2 | AZ-4432 | AZ-3647 |
 | AZ-4446 | large_upload_test_helpers_in_support | 1 | AZ-4438 | AZ-3647 |
 | AZ-4447 | release_compose_file_public_alias | 3 | AZ-4420 | AZ-3621 |
+| AZ-4449 | healthcheck_probes_configured_ops_address | 2 | AZ-4023 | AZ-3647 |
+| AZ-4450 | load_sensitive_tests_one_set | 3 | AZ-4431 | AZ-3647 |
+| AZ-4451 | pipeline_wiring_checks_by_behaviour | 3 | AZ-4438, AZ-4446 | AZ-3647 |

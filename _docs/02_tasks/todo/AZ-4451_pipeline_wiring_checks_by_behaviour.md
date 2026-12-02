@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 500
-source: found in the review of batch 157 (AZ-4438, finding F2)
-origin: agent
-severity: low
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-12-02
-scanned:
----
 # The large-upload callers check and its sibling wiring checks stop matching source text
+
+**Task**: AZ-4451_pipeline_wiring_checks_by_behaviour
+**Name**: The large-upload callers check and its sibling wiring checks stop matching source text
+**Description**: The large-upload callers check and its sibling wiring checks stop matching source text
+**Complexity**: 3 points
+**Dependencies**: AZ-4438, AZ-4446
+**Component**: server tests
+**Tracker**: AZ-4451
+**Epic**: AZ-3647
+**Ref**: backlog `large-upload-callers-by-behaviour`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `large-upload-callers-by-behaviour`
 
 ## Problem
 `src/server/tests/pipeline_large_upload_callers.rs` still pins exact production source text in all 10 of its rows (the
