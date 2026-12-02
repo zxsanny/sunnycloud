@@ -12,6 +12,9 @@ scanned:
 ---
 # The release compose file: the points the outline leaves open
 
+## Update 2026-12-02 (rig deploy, AZ-4448)
+Points 1 and 2 are decided and proven for the rig variant (`deploy/rig/compose.rig.yml`): the `volumes-init` one-shot lets the decoders create their sockets (`doctor`: media worker and decoder ok) and the decoders run under `deploy/seccomp/decoder.json`. `doctor` on rig shows every finding Ok, including `public_url` (https, TLS 1.3, HTTP/2 through Cloudflare and nginx) and `proxy` (a 3 MiB body passed): that closes AZ-4447 acceptance check 3 for a stack behind a host nginx. Still open for the plain release file (`deploy/compose.yml`, Caddy on 80/443): points 3 to 6, and the same `volumes-init` and seccomp lines still have to move into it.
+
 ## Problem
 `deploy/compose.yml` (AZ-4447) follows the outline of `containerization.md`; the points where the outline is silent or conflicts
 are decisions, and AC 3 of AZ-4447 (a release stack shows `doctor`'s `public_url` Ok) has not run:

@@ -94,3 +94,7 @@ Checked from outside through Cloudflare: `https://drive.zxsanny.com/` serves the
 `/api/v1/auth/providers` lists `oidc` with `setup_required: true`, `/API/x` serves the web app, the WebSocket upgrade reaches the API (401 without
 a session), `http://` answers 301 to `https://`. Not yet checked: a Google sign-in and the first admin (the one-time setup token is in the api
 log: `deploy/rig/rig-deploy.sh logs api 300`), the forged-`X-Forwarded-For` test, `master_key` backup.
+
+First admin created by the owner (2026-12-02: `/api/v1/auth/providers` reports `setup_required: false`). `doctor` on rig (`docker exec sunnycloud-api-1 sunnycloud doctor`): every
+finding Ok: database, master key, blob volume, media worker with decoder, identity provider `oidc` with its callback URL, `public_url` (https, resolves,
+TLS 1.3, HTTP/2) and `proxy` (1 trusted range; a 3 MiB body passed the reverse proxy). The backlog item `mvp-doctor-public-url-and-proxy` is closed by this.
