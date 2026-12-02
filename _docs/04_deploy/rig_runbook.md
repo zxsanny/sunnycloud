@@ -89,3 +89,8 @@ healthy. Checked on rig's loopback (`127.0.0.1:18090`): `/` 200 with the CSP, `/
 `//api/x` answer with the web app and the CSP, the WebSocket upgrade on `/api/v1/realtime` reaches the API (401 without a session), the
 providers list shows `oidc` with `setup_required: true`, and Caddy listens on `127.0.0.1:18090` only. Open: the owner's root steps (certificate
 and nginx vhost), then AC5 through `https://drive.zxsanny.com/`; the forged-`X-Forwarded-For` test; the first admin's setup token (api log).
+Owner root steps done 2026-12-02 (certificate for `drive.zxsanny.com` by certbot HTTP-01, valid to 2027-03-02; vhost `zz-drive.zxsanny.com.conf`).
+Checked from outside through Cloudflare: `https://drive.zxsanny.com/` serves the web app (200, CSP), `/api/v1/server-info` 200,
+`/api/v1/auth/providers` lists `oidc` with `setup_required: true`, `/API/x` serves the web app, the WebSocket upgrade reaches the API (401 without
+a session), `http://` answers 301 to `https://`. Not yet checked: a Google sign-in and the first admin (the one-time setup token is in the api
+log: `deploy/rig/rig-deploy.sh logs api 300`), the forged-`X-Forwarded-For` test, `master_key` backup.
