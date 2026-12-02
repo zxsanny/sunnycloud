@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# images job body: builds api, worker, decoder and the -test variants of api and worker (BuildKit). Nothing is pushed:
-# no registry login, no --push; images are only loaded into the local daemon and checked by deploy/tests/check-images.sh.
-# usage: build-images.sh                  build all five, then check them (local run)
-#        build-images.sh build NAME FILE  build one of api, worker, decoder, api-test, worker-test and `docker save` it to FILE
-#        build-images.sh check            check the five images already in the local daemon (CI loads them from the FILE of each build)
-# IMAGE_PREFIX (default sunnycloud) and IMAGE_TAG (default ci) name the images: ${IMAGE_PREFIX}-api:${IMAGE_TAG}, ...-api:${IMAGE_TAG}-test
+# image-build job body: builds the shipped images api, worker and decoder (BuildKit). Nothing is pushed: no registry login,
+# no --push; images are only loaded into the local daemon. The -test variants of api and worker are built by tests/run.sh
+# for the local Docker test stack, not here. The image property checks (users, labels, layers) were removed with the
+# infrastructure tests (owner decision 2026-12-02); the release-symbols gate is the one image check left (the images job).
+# usage: build-images.sh                  build the three images (local run)
+#        build-images.sh build NAME FILE  build one of api, worker, decoder and `docker save` it to FILE
+# IMAGE_PREFIX (default sunnycloud) and IMAGE_TAG (default ci) name the images: ${IMAGE_PREFIX}-api:${IMAGE_TAG}, ...
 # BUILDX_CACHE_DIR   when set, a per-image local BuildKit cache is read from and written to it (needs a docker-container builder)
 # VERSION, REVISION  build args for the OCI labels (defaults 0.0.0-ci and the HEAD commit)
 # BUILD_TIMESTAMP    Unix seconds of the decoder build (default now): the build facts of the runner's `hello` and the
@@ -46,8 +47,6 @@ build_image() {
 api="$prefix-api:$image_tag"
 worker="$prefix-worker:$image_tag"
 decoder="$prefix-decoder:$image_tag"
-api_test="$prefix-api:$image_tag-test"
-worker_test="$prefix-worker:$image_tag-test"
 
 # build_named NAME: builds one image by its short name and sets $ref to its reference
 build_named() {
@@ -59,16 +58,8 @@ build_named() {
         --build-arg "BUILD_TIMESTAMP=$build_timestamp" --build-arg "BUILD_DATE=$build_date"
       ref="$decoder"
       ;;
-    api-test) build_image api-test deploy/docker/api.Dockerfile "$api_test" --build-arg FEATURES=test-clock --build-arg TEST_CLOCK=true; ref="$api_test" ;;
-    worker-test) build_image worker-test deploy/docker/worker.Dockerfile "$worker_test" --build-arg FEATURES=test-clock --build-arg TEST_CLOCK=true; ref="$worker_test" ;;
-    *) echo "$tag FAILED: unknown image '$1' (api, worker, decoder, api-test, worker-test)" >&2; exit 2 ;;
+    *) echo "$tag FAILED: unknown image '$1' (api, worker, decoder)" >&2; exit 2 ;;
   esac
-}
-
-check_all() {
-  echo "$tag check users, labels, health checks and layers (deploy/tests/check-images.sh)"
-  deploy/tests/check-images.sh "$api" "$worker" "$decoder" "$api_test" "$worker_test"
-  echo "$tag OK: 5 images built, none pushed"
 }
 
 case "${1:-all}" in
@@ -78,10 +69,9 @@ case "${1:-all}" in
     docker save --output "$3" "$ref"
     echo "$tag saved $ref to $3"
     ;;
-  check) check_all ;;
   all)
-    for name in api worker decoder api-test worker-test; do build_named "$name"; done
-    check_all
+    for name in api worker decoder; do build_named "$name"; done
+    echo "$tag OK: 3 images built, none pushed"
     ;;
-  *) echo "$tag usage: build-images.sh [build NAME FILE | check]" >&2; exit 2 ;;
+  *) echo "$tag usage: build-images.sh [build NAME FILE]" >&2; exit 2 ;;
 esac

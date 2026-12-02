@@ -1,7 +1,7 @@
 # Caddyfile of the rig deployment (AZ-4448; _docs/04_deploy/rig_runbook.md). The release Caddyfile's routing and hardening
 # behind rig's host nginx: nginx owns ports 80 and 443 and the certificate, so this Caddy serves plain HTTP on the container
 # port 8088, published on 127.0.0.1 only (compose.rig.yml). No ACME, no TLS, no host name: any Host reaches the same site.
-# deploy/tests/check-caddyfile.sh checks the adapted config (RIG_CADDYFILE=<copy> runs it on a seeded copy).
+# No CI check reads this file (the deploy checks were removed 2026-12-02); `docker run caddy validate` or the rig itself shows a mistake.
 #
 # Same as the release file (deploy/compose/Caddyfile, whose comments give the reasons): the realtime WebSocket over HTTP/1.1
 # and every other request over h2c to the API's public listener api:8080; the two /api matchers read the raw request URI,

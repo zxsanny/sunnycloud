@@ -8,8 +8,8 @@ usage: check_pinning.py ROOT
 - Dockerfiles (Dockerfile, *.Dockerfile, Dockerfile.*): every FROM image has @sha256:<64 hex>, except `scratch` and earlier stage names;
   `FROM ${NAME}` is checked as the default of `ARG NAME=...` (a build may pass another image for it, e.g. the CI image of the decoder suite)
 - compose files (compose*.yml, docker-compose*.yml): every `image:` has @sha256:<64 hex>, except a service that also has `build:`, an image
-  whose digest is a required variable (`@${NAME_IMAGE_DIGEST:?...}`: the release file, the digest written from images.lock at release;
-  `deploy/tests/check-release-compose.sh` checks the value) and the release decoder image `ghcr.io/zxsanny/sunnycloud-decoder:${SUNNYCLOUD_VERSION:?...}`
+  whose digest is a required variable (`@${NAME_IMAGE_DIGEST:?...}`: the release file, the digest written from images.lock at release)
+  and the release decoder image `ghcr.io/zxsanny/sunnycloud-decoder:${SUNNYCLOUD_VERSION:?...}`
   (the one tag, named in the release outline of containerization.md)
 """
 

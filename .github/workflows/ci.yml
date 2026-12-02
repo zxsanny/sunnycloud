@@ -10,6 +10,10 @@ on:
     branches: [dev]
   push:
     branches: [dev]
+  # Nightly and manual: `pipelines-large` only (it is off the PR gate); every other job skips the schedule
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,6 +24,7 @@ concurrency:
 
 jobs:
   rust-lint:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -58,6 +63,7 @@ jobs:
   # feature builds of the server that the workspace run leaves off.
   rust-test:
     name: rust-test (${{ matrix.shard }})
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -173,7 +179,9 @@ jobs:
   # The four 1 GiB cases (AZ-3657 AC-1, AZ-3660 AC-72, AZ-3758 AC-3, AZ-3848 PT-08-3) in release mode, apart from the instrumented rust-test
   # job (owner decision 2026-11-18). Each runs by its exact name, so no other ignored test runs here; run-one-test.sh
   # fails the step unless exactly one test passed (a name that matches nothing would otherwise pass silently).
+  # Off the PR gate since 2026-12-02 (AZ-4457, owner decision): nightly (schedule) and by hand (workflow_dispatch) only.
   pipelines-large:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
@@ -218,6 +226,7 @@ jobs:
   # AZ-3835 AC-1: the IT-11 cases of components/11_http_api/tests.md, each with its result, duration and budget.
   # 11 holds no SQL (Mode S stub services), so the job needs no database.
   http-api-suite:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -238,6 +247,7 @@ jobs:
   # AZ-3813: the IT-12 cases of components/12_operator_cli/tests.md at the CLI boundary, each with its result, duration
   # and budget. The tests use recording owner ports and a real PostgreSQL 18 database of their own (migrate, doctor).
   cli-suite:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -275,6 +285,7 @@ jobs:
         run: scripts/ci/watchdog.sh --name cli-suite -- scripts/ci/check-it-suite.sh
 
   pg18-migrations:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -309,6 +320,7 @@ jobs:
         run: scripts/ci/watchdog.sh --name pg18-migrations -- scripts/ci/check-migrations.sh
 
   supply-chain:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -344,18 +356,20 @@ jobs:
         run: scripts/ci/watchdog.sh --name secret-scan -- scripts/ci/secret-scan.sh
       - name: Encrypted MVP secrets (names, SOPS metadata, recipients; no key needed)
         run: scripts/ci/watchdog.sh --name secrets-check -- scripts/dev/secrets-check.sh
-      - name: Tests of the CI scripts
+      - name: Tests of the audit gates (audit.sh dated ignores, check-audit-sql.sh append-only guard)
         run: scripts/ci/watchdog.sh --name script-tests -- scripts/ci/tests/run-script-tests.sh
 
-  # One leg per image: the five builds are independent, and api and api-test alone take 4 minutes each.
+  # One leg per shipped image: the three builds are independent. The -test images of api and worker are built only by
+  # tests/run.sh for the local Docker test stack (AZ-4457: no CI job runs that stack).
   image-build:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     # the decoder builds ffmpeg, libvips and libheif from source: about 25 minutes cold, minutes with the media layers cached
     timeout-minutes: ${{ matrix.target == 'decoder' && 60 || 25 }}
     strategy:
       fail-fast: false
       matrix:
-        target: [api, worker, decoder, api-test, worker-test]
+        target: [api, worker, decoder]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -391,6 +405,8 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  # The one image gate left (AZ-4457, owner decision 2026-12-02): the release binaries carry no test-clock symbol (NFT-SEC-38).
+  # The user, label, health check and layer checks, the decoder image checks and the deploy checks were removed.
   images:
     needs: image-build
     runs-on: ubuntu-24.04
@@ -401,32 +417,21 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: image-*
+          name: image-api
           path: ${{ runner.temp }}/images
-          merge-multiple: true
-      - name: Load the five images
-        run: for tar in "${RUNNER_TEMP}"/images/*.tar; do docker load --input "$tar"; done
-      - name: Users, labels, health checks and layers of the five images
-        run: scripts/ci/watchdog.sh --name check-images -- scripts/ci/build-images.sh check
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-worker
+          path: ${{ runner.temp }}/images
+      - name: Load the api and worker images
+        run: |
+          docker load --input "${RUNNER_TEMP}/images/api.tar"
+          docker load --input "${RUNNER_TEMP}/images/worker.tar"
       - name: Release api and worker images contain no test-clock symbol
         run: >-
           scripts/ci/watchdog.sh --name check-release-symbols -- scripts/ci/check-release-symbols.sh
           --image sunnycloud-api:ci /usr/local/bin/sunnycloud
           --image sunnycloud-worker:ci /usr/local/bin/sunnycloud-worker
-      - name: Decoder image build checks (AZ-3864)
-        run: scripts/ci/watchdog.sh --name check-decoder-image -- scripts/ci/check-decoder-image.sh sunnycloud-decoder:ci
-      - name: Decoder seccomp profile (AZ-3855 AC-6)
-        run: scripts/ci/watchdog.sh --name check-decoder-seccomp -- scripts/ci/check-decoder-seccomp.sh sunnycloud-decoder:ci
-      - name: Decoder image check fails on each seeded property (AZ-3864 AC-2)
-        run: >-
-          scripts/ci/watchdog.sh --name test-check-decoder-image-real --
-          scripts/ci/tests/test-check-decoder-image-real.sh sunnycloud-decoder:ci
-      # AZ-4444: the guards of deploy/tests that need no built image (lint.sh with the FROM-digest check, check-from-digests.sh,
-      # check-caddyfile.sh in the Caddy image pinned by digest, pulled here). The runner has Docker and a network.
-      - name: Deploy checks (lint, FROM digests, Caddyfiles, release compose) (AZ-4444)
-        run: scripts/ci/watchdog.sh --name deploy-tests -- scripts/ci/deploy-tests.sh
-      - name: Deploy checks fail on a seeded bad Caddyfile (AZ-4444)
-        run: scripts/ci/watchdog.sh --name test-deploy-tests-real -- scripts/ci/tests/test-deploy-tests-real.sh
 
   # AZ-3865 (H3): the decoder test cases on the container as shipped, with the production flags of the dev Compose file.
   # The `test-stubs` variant is built on this run's decoder image (a Rust build and one layer, no second media build).
@@ -465,6 +470,7 @@ jobs:
   # v1.2 only (E-29, AZ-4007): the vault-core matrix (native, WASM, UniFFI). No v1.0 or v1.1 release build runs
   # or links vault-core (ADR-016, FT-P-73); this PR gate job builds nothing that ships.
   vault-core:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -504,9 +510,10 @@ jobs:
 
   # E-27/c18 (AZ-4002): the Android app and its native library. Rust library per ABI (NDK r28), v1.0 links no
   # vault-core, Kotlin binding drift, debug and release builds with the 16 KB alignment check on every packaged library,
-  # Flutter and Kotlin unit tests, then the seeded failures that prove each gate can fail. Versions are pinned in
+  # Flutter and Kotlin unit tests. Versions are pinned in
   # scripts/ci/mobile-common.sh. The emulator harness is E-27/c19 and is not part of this job.
   mobile:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -552,8 +559,6 @@ jobs:
         run: scripts/ci/watchdog.sh --name mobile-build-release -- scripts/ci/mobile-build-app.sh release
       - name: flutter analyze, flutter test, Kotlin unit tests (BackupCore.status without a server)
         run: scripts/ci/watchdog.sh --name mobile-test -- scripts/ci/mobile-test.sh
-      - name: Seeded failures (4 KB library, changed BackupCore method, vault-core dependency)
-        run: scripts/ci/watchdog.sh --name mobile-check-seeds -- scripts/ci/tests/test-mobile-checks.sh
       # Also after a red step, so a later failure does not lose the dependencies, but only once the debug build got
       # through: a build that failed while resolving would store a partial cache under the final key, and a cache under
       # a key is never overwritten. Last step, so it holds what the release build and the Kotlin tests fetched too.
@@ -573,6 +578,7 @@ jobs:
   # snapshot equals 11's document from `openapi_diff print`, and the committed client equals what the snapshot
   # generates), bun audit. The Worker's sync-core-wasm is built first (wasm-pack). Steps live in src/web/ci/web-ci.sh.
   web:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:

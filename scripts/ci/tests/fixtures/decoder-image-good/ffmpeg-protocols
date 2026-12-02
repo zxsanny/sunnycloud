@@ -1,7 +1,0 @@
-Supported file protocols:
-Input:
-  file
-  pipe
-Output:
-  file
-  pipe

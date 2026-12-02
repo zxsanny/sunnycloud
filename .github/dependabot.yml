@@ -7,7 +7,6 @@ updates:
   - package-ecosystem: docker
     directories:
       - /deploy/docker
-      - /deploy/tests
     schedule:
       interval: daily
   - package-ecosystem: cargo

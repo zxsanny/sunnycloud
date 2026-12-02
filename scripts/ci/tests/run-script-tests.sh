@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Runs the tests of the CI scripts that need neither a database nor Docker nor cargo-llvm-cov (the supply-chain job runs this).
-# gitleaks must be on PATH for test-secret-scan.sh (scripts/ci/install-tools.sh gitleaks).
+# Runs the two tests of CI gate scripts that stay (owner decision 2026-12-02: no other CI-script tests): the dated-ignore
+# logic of audit.sh and the append-only guard of check-audit-sql.sh. Neither needs a database, Docker or cargo
+# (the supply-chain job runs this).
 set -euo pipefail
 
 tests_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-for test in test-no-quiet-flags test-ci-no-quiet test-check-pinning test-audit test-check-coverage test-watchdog test-secret-scan test-check-no-sql-now test-check-db-gates test-check-audit-sql test-check-release-symbols test-check-decoder-image test-it-suite test-run-one-test test-deploy-tests; do
+for test in test-audit test-check-audit-sql; do
   echo "[run-script-tests] === $test"
   "$tests_dir/$test.sh"
 done
