@@ -12,13 +12,10 @@ use serde_json::Value;
 use sqlx::Connection;
 use uuid::Uuid;
 
-use super::large::LargeFile;
+use super::large::{LANES, LargeFile, MIB};
 use super::media::jpeg_bytes;
 use super::{File, POLL_EVERY, Pipeline, uuid_of};
 use crate::serve_support::http::{call, send};
-
-const MIB: usize = 1024 * 1024;
-const LANES: usize = 4;
 
 /// One stored file and where its bytes live.
 #[derive(Debug, Clone)]

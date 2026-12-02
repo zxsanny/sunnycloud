@@ -14,6 +14,14 @@ for service in db caddy; do
   [ "$state" = running ] || unhealthy=1
 done
 
+echo "== web (scripts/dev/mvp-web-deploy.sh)"
+if [ -f "$MVP_WEB/current/index.html" ]; then
+  echo "serving $MVP_WEB/current -> $(readlink "$MVP_WEB/current")"
+else
+  echo "NO PUBLISHED WEB BUILD in $MVP_WEB/current"
+  unhealthy=1
+fi
+
 echo "== host processes (systemd --user)"
 for name in "${PROCESSES[@]}"; do
   if unit_active "$name"; then

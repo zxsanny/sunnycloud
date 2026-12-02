@@ -1,0 +1,259 @@
+# Operator install: the release compose file (containerization.md, "Docker Compose - Operator install"; AZ-4447).
+# One file, no overlays. Install layout: /opt/sunnycloud/{compose.yml,Caddyfile,initdb.d/,.env,secrets/}; the paths
+# below that start with ./ are relative to this file in that folder, not to the repository.
+#
+# Variables (.env next to this file; .env.example lists them, environment_strategy.md "Required for an operator install"):
+#   PUBLIC_HOST            required. Caddy's site name and, on the `proxy` network, Caddy's alias: the api reaches its
+#                          own public URL through Caddy, not through the router (no hairpin NAT). The host part of
+#                          SUNNYCLOUD_PUBLIC_URL must equal it, or the alias does not apply (AZ-4420).
+#   SUNNYCLOUD_VERSION     required. The tag of the decoder image (the weekly rebuild moves it).
+#   API_IMAGE_DIGEST       required. `sha256:<hex>` of the api image from images.lock; written at release. Not prefixed
+#   WORKER_IMAGE_DIGEST    required. `sha256:<hex>` of the worker image. SUNNYCLOUD_: the whole .env goes to the
+#                          containers and the server refuses an unknown SUNNYCLOUD_* variable.
+#   BLOB_PATH, SCRATCH_PATH  required. Host paths of the blob volume (owned by uid 10001) and of the decoder-general scratch.
+#   WORKER_CPUS, WORKER_MEM  optional. decoder-general limits (default 2 and 4g).
+#   SUNNYCLOUD_*           the api's settings, passed to the api, migrate and worker as they are (env_file).
+# Secrets are files under ./secrets (mode 0400, owner = the uid that reads it). An optional secret (setup_token, a
+# provider's client secret) is an empty file: the server counts an empty secret file as absent.
+name: sunnycloud
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  init: true
+  logging: *logging
+
+# The decoder is the one image that is not pinned by digest: the moving :<semver> tag lets the weekly security
+# rebuild reach operators without a new release (containerization.md, "Image tagging").
+# `required: false` (Compose 2.24 or newer) lets `docker compose config` parse the file in the repository, where there
+# is no .env; on an install a missing .env still stops `up`, because the required variables below have no default.
+x-env-file: &env-file
+  - { path: .env, required: false }
+
+x-decoder-image: &decoder-image
+  image: ghcr.io/zxsanny/sunnycloud-decoder:${SUNNYCLOUD_VERSION:?set SUNNYCLOUD_VERSION in .env}
+
+secrets:
+  master_key: { file: ./secrets/master_key }
+  master_key_file: { file: ./secrets/master_key_file }
+  db_api_url: { file: ./secrets/db_api_url }
+  db_migrator_url: { file: ./secrets/db_migrator_url }
+  postgres_password: { file: ./secrets/postgres_password }
+  worker_api_token: { file: ./secrets/worker_api_token }
+  share_grant_key: { file: ./secrets/share_grant_key }
+  setup_token: { file: ./secrets/setup_token }
+  provider_github_client_secret: { file: ./secrets/provider_github_client_secret }
+  provider_oidc_client_secret: { file: ./secrets/provider_oidc_client_secret }
+
+# Fixed subnets so SUNNYCLOUD_TRUSTED_PROXIES can name Caddy's address (default deny otherwise, AC-20). Docker hands
+# dynamic addresses out from the bottom of a subnet and does not reserve a fixed address for a container that has not
+# started, so ip_range keeps them in the upper half: Caddy's .2 and the api's .2 are never taken by a container that
+# starts first (the api waits for db, Caddy for the api).
+networks:
+  proxy:
+    ipam:
+      config:
+        - { subnet: 172.29.1.0/24, ip_range: 172.29.1.128/25 }
+  backend:
+    ipam:
+      config:
+        - { subnet: 172.29.0.0/24, ip_range: 172.29.0.128/25 }
+
+volumes:
+  pgdata: {}
+  caddy_data: {}
+  caddy_config: {}
+  sock_interactive: {}
+  sock_general: {}
+  scratch_interactive:
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=536870912" }
+  scratch_general:
+    driver_opts:
+      type: none
+      o: bind
+      device: ${SCRATCH_PATH:?set SCRATCH_PATH in .env}
+
+services:
+  caddy:
+    image: caddy:2@sha256:4fcafa98afd1c2e642e353e3c5cf9ddbe892fcee14bc990e7ba2c5b78e51f9cf
+    <<: *hardened
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      proxy:
+        ipv4_address: 172.29.1.2
+        # The api resolves its public URL to Caddy here (the doctor's public_url and proxy checks, AZ-4420).
+        aliases: ["${PUBLIC_HOST:?set PUBLIC_HOST in .env}"]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      # The Caddyfile turns the admin API off, so the probes are two of Caddy's own answers, neither reaching the API:
+      # the redirect to HTTPS on port 80 (the configuration is loaded), then a TLS handshake for PUBLIC_HOST (its
+      # certificate is served, so the check stays red while an ACME issue fails; -k because it checks that one is
+      # served, not who signed it). The request names another host, so Caddy answers it itself with an empty 200.
+      test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/ | grep -qx 308 && curl -sk -o /dev/null -w '%{http_code}' --resolve \"$$PUBLIC_HOST:443:127.0.0.1\" -H 'Host: healthcheck.invalid' \"https://$$PUBLIC_HOST/\" | grep -qx 200"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  migrate:
+    image: ghcr.io/zxsanny/sunnycloud-api@${API_IMAGE_DIGEST:?set API_IMAGE_DIGEST (images.lock)}
+    <<: *hardened
+    command: ["migrate"]
+    restart: "no"
+    env_file: *env-file
+    secrets: [db_migrator_url]
+    networks: [backend]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    image: ghcr.io/zxsanny/sunnycloud-api@${API_IMAGE_DIGEST:?set API_IMAGE_DIGEST (images.lock)}
+    <<: *hardened
+    read_only: true
+    tmpfs: [/tmp]
+    env_file: *env-file
+    environment:
+      SUNNYCLOUD_BLOB_ROOT: /var/lib/sunnycloud/blobs
+    secrets:
+      - master_key
+      - master_key_file
+      - db_api_url
+      - worker_api_token
+      - share_grant_key
+      - setup_token
+      - provider_github_client_secret
+      - provider_oidc_client_secret
+    volumes:
+      - ${BLOB_PATH:?set BLOB_PATH in .env}:/var/lib/sunnycloud/blobs
+    # No extra_hosts: the public name reaches Caddy through its alias on `proxy`, so the request still passes the
+    # Caddyfile (routes, CSP, body limit) and the api has no way around it.
+    networks:
+      proxy: {}
+      backend:
+        ipv4_address: 172.29.0.2
+    cpu_shares: 2048
+    ulimits:
+      nofile: 1048576
+    stop_grace_period: 120s
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "sunnycloud", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+
+  db:
+    image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=200"]
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: sunnycloud
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password, db_migrator_url, db_api_url]
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./initdb.d:/docker-entrypoint-initdb.d:ro
+    networks: [backend]
+    cpu_shares: 2048
+    shm_size: 256m
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sunnycloud -d sunnycloud"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
+  worker:
+    image: ghcr.io/zxsanny/sunnycloud-worker@${WORKER_IMAGE_DIGEST:?set WORKER_IMAGE_DIGEST (images.lock)}
+    <<: *hardened
+    # The decoder socket is mode 0660 owned by the decoder uid and its group; the worker reaches it as a member of
+    # that group, and the config says which one.
+    group_add: ["10003"]
+    env_file: *env-file
+    environment:
+      SUNNYCLOUD_DECODER_GID: "10003"
+      SUNNYCLOUD_WORKER_SOCK_INTERACTIVE: /run/decoder-interactive/decoder.sock
+      SUNNYCLOUD_WORKER_SOCK_GENERAL: /run/decoder-general/decoder.sock
+      SUNNYCLOUD_WORKER_SCRATCH_INTERACTIVE: /scratch-interactive
+      SUNNYCLOUD_WORKER_SCRATCH_GENERAL: /scratch-general
+    secrets: [worker_api_token]
+    volumes:
+      - sock_interactive:/run/decoder-interactive
+      - sock_general:/run/decoder-general
+      - scratch_interactive:/scratch-interactive
+      - scratch_general:/scratch-general
+    networks: [backend]
+    mem_limit: 512m
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "sunnycloud-worker", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  decoder-interactive:
+    <<: [*decoder-image, *hardened]
+    # The worker names a job's folder by its own path, so the decoder mounts the volume at the same path (a job_dir
+    # outside the decoder's scratch root is refused).
+    environment:
+      SUNNYCLOUD_DECODER_SCRATCH_ROOT: /scratch-interactive
+    network_mode: none
+    read_only: true
+    user: "10003:10003"
+    volumes:
+      - sock_interactive:/run/decoder
+      - scratch_interactive:/scratch-interactive
+    cpus: 2
+    mem_limit: 2g
+    memswap_limit: 2g
+    pids_limit: 512
+    ulimits:
+      nofile: 4096
+    healthcheck:
+      test: ["CMD", "decoder-runner", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  decoder-general:
+    <<: [*decoder-image, *hardened]
+    environment:
+      SUNNYCLOUD_DECODER_SCRATCH_ROOT: /scratch-general
+    network_mode: none
+    read_only: true
+    user: "10003:10003"
+    volumes:
+      - sock_general:/run/decoder
+      - scratch_general:/scratch-general
+    cpus: ${WORKER_CPUS:-2}
+    mem_limit: ${WORKER_MEM:-4g}
+    memswap_limit: ${WORKER_MEM:-4g}
+    pids_limit: 512
+    ulimits:
+      nofile: 4096
+    healthcheck:
+      test: ["CMD", "decoder-runner", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5

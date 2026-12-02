@@ -7,7 +7,10 @@ usage: check_pinning.py ROOT
 - a workflow triggered by pull_request_target must not check out the pull request head (fork code)
 - Dockerfiles (Dockerfile, *.Dockerfile, Dockerfile.*): every FROM image has @sha256:<64 hex>, except `scratch` and earlier stage names;
   `FROM ${NAME}` is checked as the default of `ARG NAME=...` (a build may pass another image for it, e.g. the CI image of the decoder suite)
-- compose files (compose*.yml, docker-compose*.yml): every `image:` has @sha256:<64 hex>, except a service that also has `build:`
+- compose files (compose*.yml, docker-compose*.yml): every `image:` has @sha256:<64 hex>, except a service that also has `build:`, an image
+  whose digest is a required variable (`@${NAME_IMAGE_DIGEST:?...}`: the release file, the digest written from images.lock at release;
+  `deploy/tests/check-release-compose.sh` checks the value) and the release decoder image `ghcr.io/zxsanny/sunnycloud-decoder:${SUNNYCLOUD_VERSION:?...}`
+  (the one tag, named in the release outline of containerization.md)
 """
 
 import re
@@ -19,6 +22,8 @@ USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(?P<ref>[^\s#]+)(?P<rest>.*)$")
 SHA_REF = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_./-]+)?@[0-9a-f]{40}$")
 VERSION_COMMENT = re.compile(r"^\s*#\s*v\d+\.\d+\.\d+\S*\s*$")
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
+DIGEST_VARIABLE = re.compile(r"@\$\{[A-Z][A-Z0-9_]*_IMAGE_DIGEST:\?[^}]*\}\s*$")
+RELEASE_DECODER_TAG = re.compile(r"^ghcr\.io/zxsanny/sunnycloud-decoder:\$\{SUNNYCLOUD_VERSION:\?[^}]*\}\s*$")
 FROM = re.compile(r"^\s*FROM\s+(?:--\S+\s+)*(?P<image>\S+)(?:\s+AS\s+(?P<name>\S+))?\s*$", re.IGNORECASE)
 IMAGE_LINE = re.compile(r"^(?P<indent>\s*)(?:-\s+)?image:\s*(?P<value>[^\s#]+)")
 FORK_CHECKOUT = re.compile(r"github\.event\.pull_request\.head|github\.head_ref|pull_request\.head\.(?:sha|ref|repo)|head\.repo")
@@ -116,6 +121,10 @@ def check_compose(path, report):
     for number, line in enumerate(lines, 1):
         match = IMAGE_LINE.match(line)
         if not match or DIGEST.search(match.group("value")):
+            continue
+        # the whole value: a `${NAME:?message}` has spaces in it
+        value = line.split("image:", 1)[1].split(" #", 1)[0].strip().strip("\"'")
+        if DIGEST_VARIABLE.search(value) or RELEASE_DECODER_TAG.match(value):
             continue
         indent = len(match.group("indent"))
         if line.lstrip().startswith("- "):

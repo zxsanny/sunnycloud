@@ -31,14 +31,16 @@ bun run typecheck
 echo "[web] unit tests (includes the bundle scan of a real production build)"
 bun run test
 
+# Into a temporary folder, never src/web/dist: a local run must not touch a folder anything serves (AZ-4443).
 echo "[web] production build"
-bun run build
+web_build="$(mktemp -d)"
+server_document="$(mktemp)"
+trap 'rm -rf "$server_document" "$web_build"' EXIT
+node node_modules/vite/bin/vite.js build --outDir "$web_build" --emptyOutDir
 
 # Client drift (AC-10), in two halves: the snapshot is the server's document (11's route registry, the bytes of
 # `sunnycloud openapi`), and the committed client is what the snapshot generates.
 echo "[web] openapi/openapi.json is the server document (openapi_diff print of 11)"
-server_document="$(mktemp)"
-trap 'rm -f "$server_document"' EXIT
 cargo run --quiet --locked --manifest-path ../Cargo.toml -p sunnycloud-http-api --bin openapi_diff -- print >"$server_document"
 bun scripts/openapi-drift.mjs "$server_document"
 

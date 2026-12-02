@@ -35,3 +35,12 @@ none
 
 ## Constraints
 none
+
+## Status (batch 158, 2026-12-02): stopped, decision needed
+The worker found that the key table cannot say which keys an owner reads: the reader flags `A/W/R/C` name binaries, not owner
+components, and `KeySpec` has no owner field; the "Database (07)", "Blobstore (04)" and "Identity (01)" headings in `table.rs`
+are comments. An owner export would be a hand-written list checked against another hand-written list (only the 9 identity
+provider keys are real data via `PROVIDERS`; the other 18 identity keys are plain `settings.<key>` reads). Nothing was changed.
+Options: (1) an owner tag on every `KeySpec` row (about 100 rows, `table.rs`, `spec.rs`, docs; the only option that makes the
+table the single source), (2) identity only: export `PROVIDERS` keys plus a `PLAIN_KEYS` list and compare, (3) keep the scrape
+and the `settings` parameter name. Recommended by the worker: (1). It is a design decision with a wider file list: ask the owner.

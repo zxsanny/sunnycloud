@@ -6,12 +6,12 @@ Postgres 18 and Caddy run in Docker (`deploy/compose/compose.mvp.yml`, `deploy/c
 
 | What | Where |
 |---|---|
-| Scripts | `scripts/dev/mvp-secrets.sh`, `mvp-up.sh`, `mvp-down.sh`, `mvp-status.sh`, `mvp-cli.sh` (shared code in `mvp-lib.sh`) |
+| Scripts | `scripts/dev/mvp-secrets.sh`, `mvp-up.sh`, `mvp-down.sh`, `mvp-status.sh`, `mvp-web-deploy.sh`, `mvp-cli.sh` (shared code in `mvp-lib.sh`) |
 | Secrets and the editable settings (gitignored) | `secrets-dev/` |
 | Settings example (committed) | `deploy/mvp/mvp.env.example`; the live copy is `secrets-dev/mvp.env` |
-| Data and logs | `/develop/zxsanny/sunnycloud-data/{blobs,scratch-*,run}` (`run/<process>.log`, `run/build.log`) |
+| Data and logs | `/develop/zxsanny/sunnycloud-data/{blobs,scratch-*,run,web}` (`run/<process>.log`, `run/build.log`) |
 | Binaries | `/develop/zxsanny/targets/stack/release/` (`CARGO_TARGET_DIR`; `src/target` is not touched) |
-| Web bundle | `src/web/dist` when it has an `index.html`, else `deploy/mvp/web-placeholder` |
+| Web site (what drive.zxsanny.com serves) | `/develop/zxsanny/sunnycloud-data/web/current` (`MVP_WEB`), a symlink to the newest of `web/releases/<utc stamp>/` (the last 3 are kept). Caddy mounts the `web` folder at `/srv/web` and serves `/srv/web/current`. Not the checkout: `src/web/dist` is never served. Before a first deploy it is a copy of `deploy/mvp/web-placeholder` |
 
 ## Start, check, stop
 
@@ -21,12 +21,29 @@ scripts/dev/mvp-status.sh   # docker state, the four processes with restart coun
 scripts/dev/mvp-down.sh     # stops the four systemd units (SIGTERM, 60 s grace each), then docker compose down
 ```
 
-- `mvp-up.sh` is safe to run twice: a running process is left alone, `migrate` and `admin keycheck-init` are idempotent, Caddy is recreated only when its compose config changed. A new binary does not replace a running process: run `mvp-down.sh` then `mvp-up.sh` (`MVP_SKIP_BUILD=1 scripts/dev/mvp-up.sh` skips the build and uses the binaries already in `/develop/zxsanny/targets/stack/release`).
-- A change to `deploy/compose/Caddyfile.mvp` (the CSP of `deploy/compose/csp.txt` for instance) reaches the live edge when Caddy is recreated: `mvp-up.sh` does it when the compose config changed, otherwise `docker compose ... exec caddy caddy reload`, with the operator's OK.
+- `mvp-up.sh` is safe to run twice: a running process is left alone, a published web build is left alone (only a missing one gets the placeholder page), `migrate` and `admin keycheck-init` are idempotent, Caddy is recreated only when its compose config changed. A new binary does not replace a running process: run `mvp-down.sh` then `mvp-up.sh` (`MVP_SKIP_BUILD=1 scripts/dev/mvp-up.sh` skips the build and uses the binaries already in `/develop/zxsanny/targets/stack/release`).
+- A change to `deploy/compose/Caddyfile.mvp` (the CSP of `deploy/compose/csp.txt` for instance) reaches the live edge when Caddy is recreated: `mvp-up.sh` does it when the compose config changed, otherwise recreate it, with the operator's OK: `( . scripts/dev/mvp-lib.sh; compose up -d --force-recreate caddy )` (Caddy runs with `admin off`, so `caddy reload` does not work; the recreate takes a few seconds; compose needs `WEB_ROOT`, which `mvp-lib.sh`'s `compose` sets). `deploy/tests/check-caddyfile.sh` checks `Caddyfile.mvp` against the release file's hardening (raw-URI `/api` matchers, 60 s realtime header timeout, one CSP, `encode zstd gzip` on the web route only); `MVP_CADDYFILE=<copy>` runs it on a seeded copy.
 - A cold build takes minutes; the script prints progress every 30 s and the full output is in `run/build.log`.
 - `mvp-down.sh` keeps the Docker volumes (database `pgdata`, certificates `caddy_data`) and everything under `sunnycloud-data`. Never run `docker compose down -v`: it deletes the database and the certificates.
 - Start refuses when less than 50 GiB is free (`MVP_MIN_FREE_GIB`).
 - The three health URLs: `http://127.0.0.1:9091/readyz` (API ops; the port is `SUNNYCLOUD_OPS_ADDR` in `secrets-dev/mvp.env`), `http://127.0.0.1:9092/readyz` (worker ops), `https://drive.zxsanny.com/api/v1/server-info` (through Caddy).
+
+## Web deploy (the web app of drive.zxsanny.com)
+
+The site is a copied build, so a build in the checkout (`bun run build`, `src/web/ci/web-ci.sh`, which builds into a temporary folder) never changes it. Deploying is its own step and needs no restart:
+
+```bash
+scripts/dev/mvp-web-deploy.sh                      # bun install, wasm build, vite build into a temporary folder, then publish
+scripts/dev/mvp-web-deploy.sh --from <folder>      # publish a finished build (a folder with index.html) without building
+```
+
+Publishing copies the build to `web/releases/<utc stamp>.partial`, renames it to `web/releases/<utc stamp>`, then points `web/current` at it with one rename (`mv -T`), so a request never sees a half copy; the 3 newest releases stay. The build needs bun, Node >= 22, wasm-pack and the wasm-bindgen CLI as `web-ci.sh` does (`scripts/ci/install-tools.sh`). Roll back by publishing an older release again: `scripts/dev/mvp-web-deploy.sh --from /develop/zxsanny/sunnycloud-data/web/releases/<older stamp>`. `mvp-status.sh` prints what `current` points to.
+
+**One-time move to this layout (AZ-4443).** Before it, Caddy mounted `src/web/dist` of the checkout at `/srv/web`. In this order, with the operator's OK for the restart:
+1. `scripts/dev/mvp-web-deploy.sh --from src/web/dist` copies the build that is live now (the site does not change; nothing is built).
+2. `MVP_SKIP_BUILD=1 scripts/dev/mvp-up.sh` recreates Caddy (its compose config changed: new mount, new `Caddyfile.mvp`), leaves the running processes alone and waits for the three health URLs.
+3. Check: `curl -s -o /dev/null -w '%{http_code}\n' https://drive.zxsanny.com/` is 200; `scripts/dev/mvp-status.sh` exits 0.
+Rollback: restore `compose.mvp.yml`, `Caddyfile.mvp` and `mvp-lib.sh`/`mvp-up.sh` from the commit before AZ-4443 and run `mvp-up.sh` again (it mounts `src/web/dist` as before).
 
 ## Supervision
 

@@ -55,16 +55,15 @@ for tool in "${MEDIA_TOOLS[@]}"; do
   PATH="$SUPERVISED_PATH" command -v "$tool" > /dev/null || die "$tool is not on $SUPERVISED_PATH; the decoder refuses to start without it"
 done
 
-# The web bundle is built by its own package; until it exists the placeholder page is served.
-if [ -z "${WEB_DIST:-}" ]; then
-  if [ -f "$REPO_ROOT/src/web/dist/index.html" ]; then
-    WEB_DIST="$REPO_ROOT/src/web/dist"
-  else
-    WEB_DIST="$REPO_ROOT/deploy/mvp/web-placeholder"
-    log "src/web/dist has no index.html: serving the placeholder page"
-  fi
+# The live site is a copied build under $MVP_WEB (scripts/dev/mvp-web-deploy.sh publishes one), never the checkout's
+# src/web/dist, so a build in the checkout does not touch it. Until a first deploy the placeholder page is served;
+# a second run of this script leaves what is published alone.
+if [ -f "$MVP_WEB/current/index.html" ]; then
+  log "web: serving $(readlink "$MVP_WEB/current")"
+else
+  log "no web build is published yet: publishing the placeholder page (scripts/dev/mvp-web-deploy.sh deploys the web app)"
+  web_publish "$REPO_ROOT/deploy/mvp/web-placeholder"
 fi
-export WEB_DIST
 
 if is_placeholder "$MVP_SECRETS/acme_email"; then
   ACME_EMAIL_LINE=""

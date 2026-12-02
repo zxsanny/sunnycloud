@@ -1,7 +1,8 @@
 # MVP edge for the real stack on one Linux host (_docs/04_deploy/mvp_runbook.md).
 # Differences from Caddyfile.dev: a public name with a Let's Encrypt certificate from Caddy's own ACME client,
 # the API on 127.0.0.1 (Caddy runs on the host network), the SPA served from a mounted folder, the SPA CSP of
-# AZ-4021, and an HTTP/1.1 upstream for the WebSocket route.
+# AZ-4021, an HTTP/1.1 upstream for the WebSocket route, and the raw-URI /api matchers, response timeout and web-only
+# compression of the release Caddyfile (AZ-4442).
 #
 # Environment (compose.mvp.yml): PUBLIC_HOST, ACME_CA (default: Let's Encrypt STAGING; the production
 # directory is https://acme-v02.api.letsencrypt.org/directory), ACME_EMAIL_LINE (`email <address>` or empty).
@@ -23,17 +24,26 @@
 	}
 
 	# Go's HTTP/2 client cannot carry an HTTP/1.1 Upgrade, so the WebSocket route goes to the API over
-	# HTTP/1.1. Every other /api request keeps h2c, as in Caddyfile.dev. The route has no response timeout:
-	# the connection lives as long as the socket.
-	@realtime path /api/v1/realtime
+	# HTTP/1.1. Every other /api request keeps h2c, as in Caddyfile.dev. The timeout bounds only the wait for the
+	# 101; after the upgrade the socket lives as long as the client keeps it.
+	#
+	# The two /api matchers read the raw request URI, case-sensitively, as the API's own router does and as the release
+	# Caddyfile does (the long comment there): Caddy's `path` matcher lowercases, decodes %XX and merges slashes, so
+	# `/API/x`, `/%61pi/x` or `//api/x` would take the /api route here while the API answers them as web app paths.
+	# deploy/tests/check-caddyfile.sh checks both against the API's rule.
+	@realtime expression `{http.request.uri}.matches("^/api/v1/realtime([?]|$)")`
 	handle @realtime {
 		reverse_proxy 127.0.0.1:8080 {
 			flush_interval -1
+			transport http {
+				response_header_timeout 60s
+			}
 			header_up X-Forwarded-For {remote_host}
 		}
 	}
 
-	handle /api/* {
+	@api expression `{http.request.uri}.matches("^/api([/?]|$)")`
+	handle @api {
 		reverse_proxy 127.0.0.1:8080 {
 			flush_interval -1
 			transport http {
@@ -44,9 +54,13 @@
 		}
 	}
 
-	# Everything else is the web app; an unknown path gets index.html and the client router decides.
+	# Everything else is the web app; an unknown path gets index.html and the client router decides. /srv/web is the
+	# MVP's web folder (MVP_DATA/web, compose.mvp.yml) and `current` in it is the published build
+	# (scripts/dev/mvp-web-deploy.sh). `encode` compresses the built assets and the index; it is here and nowhere else
+	# in the file, so /api answers are never compressed.
 	handle {
-		root * /srv/web
+		root * /srv/web/current
+		encode zstd gzip
 		# The share page lives at /s/<token>: its early same-origin requests must not carry that address as the referrer.
 		@share path /s /s/*
 		header @share Referrer-Policy "no-referrer"

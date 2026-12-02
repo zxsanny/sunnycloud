@@ -10,18 +10,12 @@ mod serve_support;
 use std::time::{Duration, Instant};
 
 use pipeline_support::Pipeline;
-use pipeline_support::large::LargeFile;
+use pipeline_support::large::{LANES, LargeFile, MIB};
 use pipeline_support::uuid_of;
 use sc_ids::BLOCK_SIZE;
 
-const MIB: usize = 1024 * 1024;
-const LANES: usize = 4;
 /// `session_cache_ttl` at its maximum: how long an authenticated principal is served from the cache.
 const SESSION_CACHE_TTL: Duration = Duration::from_secs(3);
-
-fn all_blocks(file: &LargeFile) -> Vec<usize> {
-    (0..file.blocks()).collect()
-}
 
 const DELETING: &str = "UPDATE accounts SET state = 'deleting' WHERE id = $1";
 
@@ -37,7 +31,7 @@ async fn ac4_a_commit_of_a_deleting_account_is_refused_as_account_not_active() {
     let file = LargeFile::jpeg("photo.jpg", 3 * MIB, 8);
     let upload = pipeline.started(folder, &file);
     pipeline
-        .put_blocks(upload, &file, &all_blocks(&file), LANES)
+        .put_blocks(upload, &file, &file.all_blocks(), LANES)
         .await;
     let mut filled = Instant::now();
     let blob = pipeline.session_blob(upload).await.expect("the session");
@@ -129,7 +123,7 @@ async fn ac4_a_jpeg_commit_runs_the_blob_and_media_effects_in_its_transaction_be
     let second_upload = pipeline.started(folder, &second);
     for (upload, file) in [(first_upload, &first), (second_upload, &second)] {
         pipeline
-            .put_blocks(upload, file, &all_blocks(file), LANES)
+            .put_blocks(upload, file, &file.all_blocks(), LANES)
             .await;
     }
     let first_blob = pipeline

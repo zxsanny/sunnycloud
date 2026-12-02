@@ -11,12 +11,11 @@ mod serve_support;
 
 use std::time::{Duration, Instant};
 
-use pipeline_support::large::LargeFile;
+use pipeline_support::large::{LANES, LargeFile};
 use pipeline_support::{Pipeline, uuid_of};
 use sc_ids::BLOCK_SIZE;
 use uuid::Uuid;
 
-const LANES: usize = 4;
 /// `upload_session_ttl` at its minimum, the session reaper every second.
 const SHORT_SESSIONS: [(&str, &str); 2] = [
     ("upload_session_ttl", "1m"),
@@ -24,10 +23,6 @@ const SHORT_SESSIONS: [(&str, &str); 2] = [
 ];
 /// Long enough for a session to expire (1 min after its last checkpoint) and the reaper to run.
 const EXPIRY_BOUND: Duration = Duration::from_secs(150);
-
-fn all_blocks(file: &LargeFile) -> Vec<usize> {
-    (0..file.blocks()).collect()
-}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn ac5_the_scheduled_reaper_removes_an_idle_session_and_releases_its_reservation() {
@@ -99,7 +94,7 @@ async fn acknowledged_upload(name: &str) -> (Pipeline, Uuid, LargeFile, Uuid, Uu
     let file = LargeFile::new("crashed.bin", 4 * BLOCK_SIZE, 12);
     let upload = pipeline.started(folder, &file);
     pipeline
-        .put_blocks(upload, &file, &all_blocks(&file), LANES)
+        .put_blocks(upload, &file, &file.all_blocks(), LANES)
         .await;
     let blob = pipeline.session_blob(upload).await.expect("the session");
     (pipeline, folder, file, upload, blob)

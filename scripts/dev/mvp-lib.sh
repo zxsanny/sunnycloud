@@ -5,6 +5,9 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MVP_SECRETS="${MVP_SECRETS:-$REPO_ROOT/secrets-dev}"
 MVP_DATA="${MVP_DATA:-/develop/zxsanny/sunnycloud-data}"
 MVP_RUN="$MVP_DATA/run"
+# The web folder Caddy mounts: releases/<utc stamp>/ are copied builds, current is a symlink to the live one.
+MVP_WEB="${MVP_WEB:-$MVP_DATA/web}"
+WEB_RELEASES_KEPT=3
 MVP_COMPOSE="$REPO_ROOT/deploy/compose/compose.mvp.yml"
 MVP_ENV_FILE="$MVP_SECRETS/mvp.env"
 MVP_TARGET="${CARGO_TARGET_DIR:-/develop/zxsanny/targets/stack}"
@@ -18,7 +21,7 @@ PLACEHOLDER_PREFIX="PLACEHOLDER"
 log() { printf '[mvp] %s\n' "$*"; }
 die() { printf '[mvp] ERROR: %s\n' "$*" >&2; exit 1; }
 
-compose() { docker compose -f "$MVP_COMPOSE" "$@"; }
+compose() { WEB_ROOT="$MVP_WEB" docker compose -f "$MVP_COMPOSE" "$@"; }
 
 # Exports the host-process configuration: mvp.env plus the OIDC client id and the ACME email from their files.
 load_env() {
@@ -216,4 +219,31 @@ wait_http() {
     sleep 1
   done
   log "$label is up ($url)"
+}
+
+# Publishes a built web folder as the live site (AZ-4443): copies it to a new releases/<utc stamp> folder next to
+# the others, then points `current` at it with one rename, so Caddy never serves a half copy. Caddy mounts MVP_WEB
+# and serves MVP_WEB/current (Caddyfile.mvp), so no restart is needed after the first mount. Keeps the newest
+# WEB_RELEASES_KEPT releases; the one `current` points to is always the newest.
+web_publish() {
+  local source="$1" stamp release
+  [ -f "$source/index.html" ] || die "$source has no index.html: not a web build"
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  release="$MVP_WEB/releases/$stamp"
+  [ ! -e "$release" ] || die "$release exists already: wait a second and run again"
+  mkdir -p "$MVP_WEB/releases"
+  mkdir "$release.partial"
+  cp -a "$source/." "$release.partial/" || { rm -rf "$release.partial"; die "copy of $source failed"; }
+  mv "$release.partial" "$release"
+  ln -sfn "releases/$stamp" "$MVP_WEB/current.new"
+  mv -T "$MVP_WEB/current.new" "$MVP_WEB/current"
+  log "web: current -> releases/$stamp ($(find "$release" -type f | wc -l) files)"
+  local old live
+  live="$(readlink "$MVP_WEB/current")"
+  while IFS= read -r old; do
+    # never the release `current` points at, whatever the clock did to the stamps
+    if [ "releases/${old##*/}" = "$live" ]; then continue; fi
+    rm -rf "$old"
+    log "web: removed old release ${old##*/}"
+  done < <(find "$MVP_WEB/releases" -mindepth 1 -maxdepth 1 -type d ! -name '*.partial' | sort | head -n "-$WEB_RELEASES_KEPT")
 }

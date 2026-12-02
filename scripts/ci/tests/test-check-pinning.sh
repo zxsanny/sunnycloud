@@ -93,6 +93,15 @@ printf 'services:\n  db:\n    image: postgres:18\n  api:\n    build: .\n    imag
 expect docker-tag fail "postgres:18"
 printf 'services:\n  db:\n    image: postgres:18@%s\n  api:\n    build: .\n    image: local-api:dev\n' "$digest" >"$work/docker-tag/compose.yml"
 expect docker-tag pass
+# The release compose file: a required digest variable and the one decoder tag variable pass; nothing else does.
+printf 'services:\n  api:\n    image: ghcr.io/zxsanny/sunnycloud-api@${API_IMAGE_DIGEST:?set API_IMAGE_DIGEST}\n  dec:\n    image: ghcr.io/zxsanny/sunnycloud-decoder:${SUNNYCLOUD_VERSION:?set SUNNYCLOUD_VERSION}\n' >"$work/docker-tag/compose.yml"
+expect docker-tag pass
+printf 'services:\n  api:\n    image: ghcr.io/zxsanny/sunnycloud-api@${WHATEVER}\n' >"$work/docker-tag/compose.yml"
+expect docker-tag fail 'sunnycloud-api@${WHATEVER}'
+printf 'services:\n  api:\n    image: ghcr.io/zxsanny/sunnycloud-api:${SUNNYCLOUD_VERSION:?set}\n' >"$work/docker-tag/compose.yml"
+expect docker-tag fail 'sunnycloud-api:'
+printf 'services:\n  db:\n    image: postgres:${PG_VERSION:?set}\n' >"$work/docker-tag/compose.yml"
+expect docker-tag fail 'postgres:'
 
 echo "$tag the real repository"
 if [ -d "$repo_root/.github/workflows" ]; then

@@ -1,0 +1,34 @@
+# Batch 158, loop 1: AZ-4442, AZ-4443, AZ-4444, AZ-4446, AZ-4447 (AZ-4445 stopped)
+
+**Batch**: 158
+**Tasks**: AZ-4442_mvp_caddyfile_follows_release_hardening, AZ-4443_mvp_web_folder_outside_checkout, AZ-4444_ci_runs_deploy_tests, AZ-4446_large_upload_test_helpers_in_support, AZ-4447_release_compose_file_public_alias; AZ-4445_key_group_test_reads_the_table stays in `todo/` (decision needed)
+**Date**: 2026-12-02
+**Tracker**: AZ-4442, 4443, 4444, 4446, 4447 → In Testing after the commit; AZ-4445 back to To Do
+**Last cumulative review**: batches 155-157 (the next is due after batch 160)
+
+Four parallel workers with exclusive file lists; the operator answered "yes ok on all" to the MVP reload, the MVP restart and the release compose file.
+
+## Task Results
+
+| Task | Status | Tests | Issues |
+|------|--------|-------|--------|
+| AZ-4442 | Done; live reload by the parent after the commit | `check-caddyfile.sh` 111 PASS (25 `mvp:`); the pre-change file, a copy without `encode` and a copy without the timeouts each fail | the remaining pins: backlog `mvp-caddyfile-check-remaining-pins` |
+| AZ-4443 | Done; live restart by the parent after the commit | `web_publish` run 5 times on a scratch folder (switch, prune); `bash -n`/shellcheck clean | `mvp-web-deploy.sh` real build path not run (needs bun and wasm-pack) |
+| AZ-4444 | Done | `deploy-tests.sh` runs all four checks; `test-deploy-tests.sh` (all-pass, subset, each failure position), `test-deploy-tests-real.sh` (the real Caddyfile passes, an h3 copy fails) | only a push shows the CI run |
+| AZ-4445 | **Stopped**, nothing changed | n/a | the key table has no owner field; options in the spec's Status section; needs the owner |
+| AZ-4446 | Done | `pipeline_large_upload` 3, `_account` 3, `_callers` 1, `_cleanup` 3; clippy clean | two other test files keep their own `LANES`/`MIB` |
+| AZ-4447 | Done (file and static check); AC 3 not run | `check-release-compose.sh` 30 PASS; four seeded copies each fail the intended check | the stack run and the open decisions: backlog `release-compose-open-decisions` |
+
+## Also in this batch
+
+`scripts/ci/check_pinning.py` accepts the release compose file's image references (a `@${NAME_IMAGE_DIGEST:?...}` digest and the one
+decoder tag variable), with three rejecting cases in its test.
+
+## Code Review Verdict
+
+`reviews/batch_158_loop1_review.md`: PASS_WITH_WARNINGS (1 High on the unshipped release file, 4 Medium, 7 Low); GO for the live MVP
+edge; F4, F5 (root), F6, F8, F10 fixed.
+
+## Decisions
+
+Owner decisions are collected in `backlog/release-compose-open-decisions.md` and the AZ-4445 spec.

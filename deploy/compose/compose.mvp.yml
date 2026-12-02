@@ -2,7 +2,8 @@
 # (scripts/dev/mvp-up.sh). Runbook: _docs/04_deploy/mvp_runbook.md.
 #   scripts/dev/mvp-secrets.sh      creates ../../secrets-dev (gitignored)
 #   scripts/dev/mvp-up.sh           starts everything
-# Variables (all optional): PUBLIC_HOST, ACME_CA, ACME_EMAIL_LINE, WEB_DIST, MVP_DB_PORT.
+# Variables (all optional): PUBLIC_HOST, ACME_CA, ACME_EMAIL_LINE, MVP_DB_PORT. WEB_ROOT (the web folder, MVP_DATA/web) is
+# required and set by scripts/dev/mvp-lib.sh `compose`, so run compose through it (_docs/04_deploy/mvp_runbook.md).
 name: sunnycloud-mvp
 
 x-logging: &logging
@@ -62,7 +63,8 @@ services:
     volumes:
       - ./Caddyfile.mvp:/etc/caddy/Caddyfile:ro
       - type: bind
-        source: ${WEB_DIST:-../../src/web/dist}
+        # Never the checkout: `current` in this folder is the build mvp-web-deploy.sh published (Caddyfile.mvp root).
+        source: ${WEB_ROOT:?set by scripts/dev/mvp-lib.sh compose}
         target: /srv/web
         read_only: true
         bind: { create_host_path: false }

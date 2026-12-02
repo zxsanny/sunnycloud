@@ -37,5 +37,6 @@ When the change touches them:
 | `scripts/ci/**` | `scripts/ci/tests/run-script-tests.sh` (`supply-chain`) |
 | `src/Cargo.lock`, `src/deny.toml` | `scripts/ci/audit.sh` (`supply-chain`) |
 | `deploy/vault/**`, `.sops.yaml` | `scripts/dev/secrets-check.sh` (`supply-chain`) |
+| `deploy/**` (Dockerfiles, compose files, `Caddyfile`, `csp.txt`, `deploy/tests/**`) | `scripts/ci/deploy-tests.sh` (`images`): `lint.sh`, `check-from-digests.sh`, `check-caddyfile.sh`, `check-release-compose.sh` (AZ-4444, AZ-4447: the same four run in CI) |
 
 The batch report names every command run and its result (`CI-parity: PASS` plus the list).

@@ -30,7 +30,7 @@ account; the iOS tickets are done later in a session on that Mac (section 7).
 | Server API (`sunnycloud serve`): sign-in, tree, small and large upload, download with ranges, change feed (long poll), thumbnails, shares | Built and wired to real implementations; never run end to end by me yet |
 | WebSocket | Does not exist anywhere in the server (axum 0.8.9 is used; the `ws` feature is not enabled) |
 | Web app | Does not exist. No `src/web`, no `package.json`. All 19 E-26 tickets are open |
-| Serving the SPA | release: `serve` hands the api image's bundle (`web_root`) to `with_spa` (AZ-3935); the MVP's host-process API has no bundle and its Caddy serves `src/web/dist` from `/srv/web`; the dev Caddyfile only proxies the API |
+| Serving the SPA | release: `serve` hands the api image's bundle (`web_root`) to `with_spa` (AZ-3935); the MVP's host-process API has no bundle and its Caddy serves the published web folder (`$MVP_WEB/current`, AZ-4443) from `/srv/web`; the dev Caddyfile only proxies the API |
 | Sign-in | No password login. The generic OIDC provider is documented as "Google included" (discovery, PKCE, ID-token checks); startup is refused without a provider. The `mock-idp` named in the compose files does not exist |
 | First user | `sunnycloud admin setup-token`, then sign in with the token (not printed at start, despite the docs) |
 | Browser session | Cookie lives as long as `access_token_ttl` (15 min default); the refresh route sets no cookie |
@@ -59,7 +59,7 @@ account; the iOS tickets are done later in a session on that Mac (section 7).
 Four packages run in parallel from day 1. Each owns disjoint paths. I commit and push.
 
 ### A. Stack, certificate and sign-in (owns `deploy/`, `scripts/dev/`, `secrets-dev/`)
-- Real-use compose for Postgres 18 and Caddy on ports 80 and 443: `PUBLIC_HOST=drive.zxsanny.com`, ACME with the account email, staging CA switch, `caddy_data` volume, `src/web/dist` served, `/api` proxied, WebSocket upgrade proxied (check against the `h2c` upstream setting on day 1).
+- Real-use compose for Postgres 18 and Caddy on ports 80 and 443: `PUBLIC_HOST=drive.zxsanny.com`, ACME with the account email, staging CA switch, `caddy_data` volume, the published web folder served, `/api` proxied, WebSocket upgrade proxied (check against the `h2c` upstream setting on day 1).
 - Secrets, migrations, key check, config with real TTLs (retention, upload session 24 h, `access_token_ttl` 12 h, `public_url=https://drive.zxsanny.com`).
 - Google OIDC provider wired; `admin setup-token`; the `/setup` flow proven end to end with curl before the UI exists.
 - `scripts/dev/mvp-up.sh`, a README section, a disk-space check.

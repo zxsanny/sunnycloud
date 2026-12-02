@@ -10,22 +10,16 @@ mod serve_support;
 
 use std::time::Instant;
 
-use pipeline_support::large::{LargeFile, indexes};
+use pipeline_support::large::{LANES, LargeFile, MIB, indexes};
 use pipeline_support::{Pipeline, WITHIN, uuid_of};
 use sc_ids::{BLOCK_SIZE, hash_block};
 use serde_json::Value;
 use uuid::Uuid;
 
-const MIB: usize = 1024 * 1024;
-const LANES: usize = 4;
 /// One held poll per principal, so a probe answered 429 proves the poll is parked (`Pipeline::park`).
 const ONE_HOLD: (&str, &str) = ("max_holds_per_principal", "1");
 /// The long-poll's `wait`, longer than the commit takes.
 const HOLD_SECONDS: u64 = 25;
-
-fn all_blocks(file: &LargeFile) -> Vec<usize> {
-    (0..file.blocks()).collect()
-}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn ac1_a_64_mib_file_over_four_h2_lanes_commits_wakes_a_long_poll_and_downloads_with_the_same_hash()
@@ -37,7 +31,7 @@ async fn ac1_a_64_mib_file_over_four_h2_lanes_commits_wakes_a_long_poll_and_down
     let seq_before = pipeline.feed_seq();
     let upload = pipeline.started(folder, &file);
     pipeline
-        .put_blocks(upload, &file, &all_blocks(&file), LANES)
+        .put_blocks(upload, &file, &file.all_blocks(), LANES)
         .await;
     let poll = pipeline.park(&pipeline.device, &pipeline.feed_cursor(), HOLD_SECONDS);
 

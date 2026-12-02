@@ -421,6 +421,12 @@ jobs:
         run: >-
           scripts/ci/watchdog.sh --name test-check-decoder-image-real --
           scripts/ci/tests/test-check-decoder-image-real.sh sunnycloud-decoder:ci
+      # AZ-4444: the guards of deploy/tests that need no built image (lint.sh with the FROM-digest check, check-from-digests.sh,
+      # check-caddyfile.sh in the Caddy image pinned by digest, pulled here). The runner has Docker and a network.
+      - name: Deploy checks (lint, FROM digests, Caddyfiles, release compose) (AZ-4444)
+        run: scripts/ci/watchdog.sh --name deploy-tests -- scripts/ci/deploy-tests.sh
+      - name: Deploy checks fail on a seeded bad Caddyfile (AZ-4444)
+        run: scripts/ci/watchdog.sh --name test-deploy-tests-real -- scripts/ci/tests/test-deploy-tests-real.sh
 
   # AZ-3865 (H3): the decoder test cases on the container as shipped, with the production flags of the dev Compose file.
   # The `test-stubs` variant is built on this run's decoder image (a Rust build and one layer, no second media build).

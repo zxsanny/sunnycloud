@@ -18,6 +18,11 @@ use super::h2::H2;
 use super::{POLL_EVERY, Pipeline, WITHIN, content, json_type, uuid_of};
 use crate::serve_support::http::Response;
 
+/// One MiB, the unit the large-file tests size their files in.
+pub const MIB: usize = 1024 * 1024;
+/// The h2c lanes the large-file tests send blocks over.
+pub const LANES: usize = 4;
+
 /// A file sent as 2 MiB blocks.
 pub struct LargeFile {
     pub name: String,
@@ -46,6 +51,11 @@ impl LargeFile {
     pub fn block(&self, index: usize) -> &[u8] {
         let end = ((index + 1) * BLOCK_SIZE).min(self.bytes.len());
         &self.bytes[index * BLOCK_SIZE..end]
+    }
+
+    /// Every block index of the file, in order.
+    pub fn all_blocks(&self) -> Vec<usize> {
+        (0..self.blocks()).collect()
     }
 
     pub fn blocklist(&self) -> Vec<String> {

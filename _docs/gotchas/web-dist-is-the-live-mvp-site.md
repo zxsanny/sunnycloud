@@ -1,14 +1,15 @@
 ---
-title: src/web/dist is the folder the live MVP serves; never run `bun run build` (or web-ci.sh) in the checkout unless you mean to redeploy drive.zxsanny.com
+title: src/web/dist is no longer the live MVP site (since AZ-4443); a build in the checkout does not touch drive.zxsanny.com, but only once the MVP edge runs with the new mount
 applies_when: building the web app, running src/web/ci/web-ci.sh, or a worker checks the web bundle in this checkout
-source: 2026-11-29, batch 147 (AZ-3935)
+source: 2026-11-29, batch 147 (AZ-3935); changed 2026-12-02, batch 158 (AZ-4443)
 ---
 
-`deploy/compose/compose.mvp.yml:65` bind-mounts `${WEB_DIST:-../../src/web/dist}` into the MVP's Caddy at `/srv/web`, and
-`scripts/dev/mvp-up.sh:54-58` sets `WEB_DIST` to `src/web/dist` of this checkout (the placeholder only when it has no
-build). `secrets-dev/mvp.env` sets no `WEB_DIST`. So a `bun run build` here, and `src/web/ci/web-ci.sh`, which runs it,
-replace the live site's files at once, with whatever is in the working tree.
+Before AZ-4443, `compose.mvp.yml` bind-mounted `src/web/dist` of the checkout into the MVP's Caddy at `/srv/web`, so any
+`bun run build` here, and `src/web/ci/web-ci.sh`, replaced the live site's files at once.
 
-Check a bundle with `node node_modules/vite/bin/vite.js build --outDir <scratch> --emptyOutDir` (as `src/web/tests/bundle.test.ts`
-does) into a gitignored folder such as `src/target/<name>/dist-check`, and run the other steps of `web-ci.sh` one by one.
-A real MVP web deploy is an operator step (`_docs/04_deploy/mvp_runbook.md`).
+Now the site is `/develop/zxsanny/sunnycloud-data/web/current`, a copy published by `scripts/dev/mvp-web-deploy.sh`
+(runbook, "Web deploy"); `web-ci.sh` builds into a temporary folder; `bun run build` in the checkout leaves the live site
+unchanged. This holds only after the MVP edge was recreated with the new mount (`mvp-up.sh`, runbook, "One-time move"):
+until then the running Caddy still serves `src/web/dist`, so on a host that has not made the move keep the old rule: check
+a bundle with `node node_modules/vite/bin/vite.js build --outDir <scratch> --emptyOutDir` and never `bun run build` here.
+A real web deploy is `scripts/dev/mvp-web-deploy.sh`, an operator step.
