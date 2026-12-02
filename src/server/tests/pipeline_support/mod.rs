@@ -34,6 +34,9 @@ use crate::serve_support::{Server, Stack};
 use h2::H2;
 
 pub const WITHIN: Duration = Duration::from_secs(10);
+/// Hang guard of the stop at the end of a test: the process finishes the janitor cycle it is in, which on a host
+/// running 24 tests at once can take half a minute. Nothing measures it (the shutdown tests assert their own bounds).
+const STOP_WITHIN: Duration = Duration::from_secs(90);
 /// The largest staged file: one 2 MiB block.
 pub const MAX_SMALL: usize = 2 * 1024 * 1024;
 /// Concurrent staging streams; below the stack's in-flight block limit (16 sessions x 4 lanes).
@@ -299,7 +302,7 @@ impl Pipeline {
     /// Stops the binary (exit 0 on SIGTERM) and drops the database.
     pub async fn finish(mut self) {
         self.server.signal("TERM");
-        let exited = self.server.wait_exit(WITHIN);
+        let exited = self.server.wait_exit(STOP_WITHIN);
         assert_eq!(exited.code, Some(0), "{}", exited.stderr_text());
         self.stack.finish().await;
     }

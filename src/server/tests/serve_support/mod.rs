@@ -63,23 +63,33 @@ pub struct Ports {
 /// twice in one process.
 static HANDED_OUT: Mutex<Vec<u16>> = Mutex::new(Vec::new());
 
+/// Ports are probed below the kernel's ephemeral range (32768 and up): the outgoing connections of parallel tests take
+/// their source ports from that range, so an ephemeral port that was free at the probe could be a client's source port
+/// by the time `serve` binds it ("cannot bind the internal listener"). Each process starts at a block of its own pid.
+const PORT_BASE: u32 = 20_000;
+const PORT_SPAN: u32 = 12_000;
+
 impl Ports {
     /// Four loopback ports free right now and not given to another test of this process.
     fn free() -> Ports {
         let mut handed_out = lock(&HANDED_OUT);
-        // Listeners of refused ports stay open until the end, so the kernel offers other ports meanwhile.
-        let mut refused = Vec::new();
         let mut chosen = Vec::new();
-        while chosen.len() < 4 {
-            let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port is free");
-            let addr = listener.local_addr().expect("bound address");
-            if handed_out.contains(&addr.port()) {
-                refused.push(listener);
-            } else {
-                handed_out.push(addr.port());
-                chosen.push(addr);
+        let mut next = std::process::id().wrapping_mul(4) % PORT_SPAN;
+        for _ in 0..PORT_SPAN {
+            if chosen.len() == 4 {
+                break;
+            }
+            let port = u16::try_from(PORT_BASE + next).expect("a port below 65536");
+            next = (next + 1) % PORT_SPAN;
+            if handed_out.contains(&port) {
+                continue;
+            }
+            if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)) {
+                handed_out.push(port);
+                chosen.push(listener.local_addr().expect("bound address"));
             }
         }
+        assert_eq!(chosen.len(), 4, "four free loopback ports below 32000");
         Ports {
             public: chosen[0],
             internal: chosen[1],
