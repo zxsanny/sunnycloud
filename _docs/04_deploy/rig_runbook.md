@@ -1,0 +1,82 @@
+# Rig runbook (AZ-4448: the MVP as containers on rig, behind rig's nginx)
+
+`https://drive.zxsanny.com` is served from the host `rig` (ssh alias `rig`, Ubuntu 24.04): the release compose stack of `deploy/compose.yml` plus the override `deploy/rig/compose.rig.yml`, built on rig from the repository's own Dockerfiles. Rig's host nginx owns ports 80 and 443 and the certificate; sunnycloud's Caddy listens on rig's loopback only. Fresh install: a new database, a new master key and new secrets; only the Google OIDC client id and secret are carried over from zxstation (`secrets-dev/oidc_client_id`, `secrets-dev/provider_oidc_client_secret`), file to file, never printed. The MVP on zxstation (`mvp_runbook.md`) is a separate stack; this runbook does not touch it.
+
+Rig is shared (Forgejo, Woodpecker, tradibit, Jenkins, opencloud): nothing outside `/azaion/sunnycloud`, `/azaion-media/sunnycloud` and the project `sunnycloud` of Docker is written, no other container or the nginx configuration is touched, and no script uses sudo. The agent on rig has no passwordless sudo: the certificate and the nginx vhost are the owner's root steps.
+
+## Files
+
+| What | Where |
+|---|---|
+| Compose override (build, loopback Caddy port, `volumes-init`, seccomp, secret paths) | `deploy/rig/compose.rig.yml` |
+| Caddy's file for rig (the release routing and hardening, plain HTTP on 8088) | `deploy/rig/Caddyfile.rig` |
+| nginx vhost for the owner to install | `deploy/rig/nginx-drive.zxsanny.com.conf` |
+| Settings of the rig stack (the example) | `deploy/rig/rig.env.example` → `/azaion/sunnycloud/shared/.env` on rig |
+| Secret files, created on rig | `deploy/rig/rig-secrets.sh` → `/azaion/sunnycloud/shared/secrets/` |
+| Deploy, status, rollback, logs, run from a checkout on zxstation | `deploy/rig/rig-deploy.sh` |
+| Static and fake-rig check (CI: `scripts/ci/deploy-tests.sh`) | `deploy/tests/check-rig-bundle.sh`, `deploy/tests/check-caddyfile.sh` (the `rig:` checks) |
+
+On rig:
+
+```
+/azaion/sunnycloud/releases/<sha>/   git archive of the committed tree (deploy/, src/, ...) and .rig-release (commit, commit time)
+/azaion/sunnycloud/shared/           .env, secrets/ (0700), last-good, previous-good, current
+/azaion/sunnycloud/scratch/          scratch of decoder-general (SCRATCH_PATH)
+/azaion/sunnycloud/logs/             build-<sha12>.log, .exit (exit code), .pid
+/azaion-media/sunnycloud/blobs/      the blob volume (BLOB_PATH), owned by uid 10001 after the first `up`
+```
+
+Compose project `sunnycloud`; images `sunnycloud-api`, `sunnycloud-worker`, `sunnycloud-decoder`, tagged with the first 12 characters of the commit (never `latest`); Docker's data root (`/azaion/ci-cd/docker`, 650 GB free) holds the images, the database volume `sunnycloud_pgdata` and Caddy's volumes. The root disk of rig (28 GB free) gets nothing large.
+
+## Decisions made for rig
+
+- **F1, `volumes-init` (open point 1 of `backlog/release-compose-open-decisions.md`)**: the one-shot of `tests/compose.test.yml` is part of the override. It runs as root with only CHOWN and FOWNER, no network, a read-only root; it gives `BLOB_PATH` to uid 10001 and opens the two socket volumes and the scratch folder (sticky, world-writable) to the services that run as 10001, 10002 and 10003. The api, worker and both decoders wait for it. Rig gives no sudo, so a hand `chown` is not possible; the Docker group is the way.
+- **F2, seccomp (open point 2)**: both decoders load `deploy/seccomp/decoder.json` (Docker's default profile minus `ptrace` and `process_vm_*`), as the dev and test stacks do. The path is relative to `deploy/` and the file is in the release archive.
+- **Still open, as in the backlog item**: the listeners (`:8081` and `:9090` keep their defaults), the decoder image tag (local on rig, so moot here), and the release bundle's file list. The release file's digests are placeholders in `rig.env` and are never pulled.
+- **Secret modes**: the secret files are 0444 in a 0700 folder. Compose file secrets keep the host owner, the containers read them as uids 10001, 10002 and 999, and without sudo the owner of the files cannot be changed; the folder mode keeps other host users out, and each file is mounted only into the services that need it.
+- **Client address**: nginx replaces `X-Forwarded-For` with the address it resolved (`CF-Connecting-IP`, believed only from Cloudflare's published ranges, listed in the vhost with their date, 2026-12-02). Caddy believes that header only from the gateway of its Docker network, `172.29.1.1`: the first address of the fixed subnet `172.29.1.0/24` of the release file, from which docker-proxy (or the DNAT of a loopback connection) reaches Caddy. Caddy hands the client address on as the one `X-Forwarded-For` value, and the api trusts Caddy's address `172.29.1.2/32` (`SUNNYCLOUD_TRUSTED_PROXIES`).
+- **No public alias on rig**: Caddy has no TLS here, so the network alias of the release file is dropped. The api's `doctor` public-URL probe goes out to Cloudflare and back through nginx instead.
+- **Edge port**: `RIG_EDGE_PORT=18090` (free on 2026-12-02; 18080 and 18081 are taken). The port is in `rig.env` and in the vhost (`proxy_pass`); `check-rig-bundle.sh` fails when they differ, and `preflight` fails when another process holds it.
+- **Version**: `SUNNYCLOUD_VERSION=0.0.0-dev` (the non-release form: the web client then keeps its package version and no minimum-version gate refuses it). Set a strict `MAJOR.MINOR.PATCH` in `shared/.env` for a numbered build.
+- **One build per image**: `migrate` shares the api image and `decoder-interactive` the decoder image (the same `build:` mapping); the script builds `decoder-general`, `api` and `worker`, one after the other, so the shared host is not loaded by three compiles at once.
+
+## First install, in order
+
+1. Check the bundle on zxstation: `scripts/ci/deploy-tests.sh check-rig-bundle.sh` (no rig needed).
+2. `deploy/rig/rig-deploy.sh init --oidc-id-file secrets-dev/oidc_client_id --oidc-secret-file secrets-dev/provider_oidc_client_secret`. Creates the folders, copies `rig.env.example` to `shared/.env` when it is missing, creates the secret files (names and `created`/`kept` only), puts the client id into `.env`. Run it twice: the second run prints only `kept`. Optional, advised before the first setup: on rig add `SUNNYCLOUD_ALLOWLIST_EMAILS=<owner address>` to `shared/.env`.
+3. `deploy/rig/rig-deploy.sh preflight`: ssh, Docker, Compose 2.24 or newer, free space (40 GiB; `RIG_MIN_FREE_GIB`), env and secrets, the edge port free. A missing nginx vhost is only a warning.
+4. `deploy/rig/rig-deploy.sh deploy` (the commit of `HEAD`, or `deploy <sha>`). **The first build is long**: the decoder compiles libheif, libvips and ffmpeg (about 25 minutes), and the api and worker compile Rust. The build runs detached on rig (`nohup setsid`, `logs/build-<sha12>.log` and `.exit`); the script prints a line every 30 s with the log size, the age of the last write and the last line, and says PROGRESSING, QUIET, STALLED (no new output for `RIG_STALL_TICKS` polls, default 8 = 4 minutes), DEAD (process gone, no exit file), FAILED or DONE. A dropped ssh or a stopped script does not stop the build: run `deploy <sha>` again to follow it. When the images exist, a second `deploy` of the same commit skips the upload and the build and only `up`s. When the build failed, a second run starts it again and BuildKit's cache makes the finished layers free.
+5. The script then runs `compose up -d --no-build`, waits up to 15 minutes (`RIG_HEALTH_TIMEOUT`) for the six services to be healthy and `migrate` and `volumes-init` to have exited with 0, and probes `http://127.0.0.1:18090/` (200, text/html, with a Content-Security-Policy) and `/api/v1/server-info` (200). Only then `shared/last-good` becomes this commit (and the one before moves to `previous-good`).
+6. `deploy/rig/rig-deploy.sh status`: the releases, `compose ps`, free space, the two probes.
+
+The stack is now reachable on rig's loopback only. The public name works after the owner's steps below.
+
+## The owner's steps (root on rig)
+
+**Cloudflare**: the A record of `drive.zxsanny.com` (proxied) points at rig already. SSL/TLS mode must be Full or Full (strict), not Flexible (Flexible talks plain HTTP to port 80, which only redirects). Cloudflare passes request bodies up to 100 MB on the Free and Pro plans; the clients upload blocks of 2 MiB, so the vhost's unlimited body size is not a problem there.
+
+**The certificate** (certbot layout `/etc/letsencrypt/live/drive.zxsanny.com/`, which the vhost names). Pick one:
+
+- DNS-01, no nginx needed first: `sudo certbot certonly --manual --preferred-challenges dns -d drive.zxsanny.com` (add the TXT record in Cloudflare when asked; renewal is manual), or with the certbot Cloudflare plugin and an API token limited to this zone (`sudo certbot certonly --dns-cloudflare --dns-cloudflare-credentials /root/.secrets/cloudflare.ini -d drive.zxsanny.com`; renews by itself).
+- HTTP-01 (works through the proxied record because `/.well-known` is passed on): install the marked port-80 block of the vhost alone first, then ask for the certificate:
+  `sed -n '/BEGIN port-80/,/END port-80/p' deploy/rig/nginx-drive.zxsanny.com.conf | sudo tee /etc/nginx/sites-available/zz-drive.zxsanny.com.conf` · `sudo ln -s ../sites-available/zz-drive.zxsanny.com.conf /etc/nginx/sites-enabled/` · `sudo mkdir -p /var/www/certbot` · `sudo nginx -t && sudo systemctl reload nginx` · `sudo certbot certonly --webroot -w /var/www/certbot -d drive.zxsanny.com`. (The whole file replaces this one in the next step.)
+
+**The vhost**: `sudo install -m 644 deploy/rig/nginx-drive.zxsanny.com.conf /etc/nginx/sites-available/zz-drive.zxsanny.com.conf`, `sudo ln -sf ../sites-available/zz-drive.zxsanny.com.conf /etc/nginx/sites-enabled/zz-drive.zxsanny.com.conf`, `sudo nginx -t && sudo systemctl reload nginx`. The vhost only adds the server name `drive.zxsanny.com` and a `map` variable of its own name; the `*.azaion.com` vhosts are not touched. Refresh the Cloudflare ranges from `https://www.cloudflare.com/ips-v4` and `ips-v6` every few months (a stale list only gives a wrong client address).
+
+**Why `zz-` and no `http2`** (review of 2026-12-02): rig's nginx (1.24) sets no `default_server` anywhere (checked), so the vhost that loads first answers unknown names; `sites-enabled` loads alphabetically (`azaion-*` first), and the `zz-` name keeps ours last so unmatched hosts keep going where they go today. The `http2` listen flag is left out: in nginx 1.24 it is merged per socket and would switch HTTP/2 on for the other vhosts on 443; Cloudflare talks HTTP/1.1 to the origin anyway.
+
+**Things to know**: every `deploy` recreates the `db` and `caddy` containers (their bind mounts live in the release folder, so the config hash changes): a short Postgres restart, the data stays in the volume. The first build is long and loads the host (`-j 8` in the decoder build, cargo on all cores): run it when tradibit is quiet. No docker prune job was found on rig (`/etc/cron*`, timers; Jenkins and Woodpecker jobs were not searched): the `sunnycloud-*:<sha>` images are the rollback and must not be pruned. Back up `shared/secrets/master_key` by hand after the first `init`: nothing automatic does it, and without it the stored files are unreadable.
+
+**Check** (AC5): `https://drive.zxsanny.com/` serves the web app; `/api/v1/server-info` answers 200; sign in reaches Google and returns. First admin: while no account exists the server prints a one-time setup token once in the api log (`rig-deploy.sh logs api 300`); the owner reads it there. Google's redirect URI is `https://drive.zxsanny.com/api/v1/auth/providers/oidc/callback`, the one the MVP already has registered for this host.
+
+## Later deploys, rollback, logs
+
+- `rig-deploy.sh deploy [sha]` as above; a release stays on rig with its images. The old releases are not pruned automatically; remove one by hand (`rm -rf` of `releases/<sha>` and `docker image rm sunnycloud-{api,worker,decoder}:<sha12>`) only for a sha that is neither `last-good` nor `previous-good`.
+- `rig-deploy.sh rollback [sha]` re-ups an earlier release (default `previous-good`) from its kept images, with no build. A release that applied a database migration cannot be rolled back this way: the api refuses an older schema and the way back is a restore (`deployment_procedures.md`).
+- A failed deploy leaves the running stack as it was while the build fails; once `up` has started, a failed health wait prints how to roll back and does not roll back by itself.
+- `rig-deploy.sh logs [service] [lines]`, `rig-deploy.sh status`.
+- Never run `docker compose down -v` or `docker volume rm` on this project: the database (`sunnycloud_pgdata`) and the blobs are the data. The master key (`shared/secrets/master_key`) must be backed up separately from the data, in two places (`environment_strategy.md`, master-key backup rule).
+
+## Not verified without rig (for the first run)
+
+The edge port really free; the build on rig (toolchain downloads, time, disk); `compose up` with the file secrets and the 0444 modes (postgres and the api start); `volumes-init` giving the blob folder to uid 10001; the decoders creating their sockets under the seccomp profile; the Caddy health probe (`curl` or, failing that, `wget`, inside the Caddy image); the docker-proxy peer address of Caddy being `172.29.1.1` (if the api's log shows every client as `172.29.1.1`, the trusted range in `Caddyfile.rig` is wrong: the check is a request with a forged `X-Forwarded-For` through the loopback port, which must not change the address the api logs, and one through nginx, which must); `doctor`'s `public_url` and `proxy` findings (open item AZ-4447 acceptance check 3: they run here the first time); nginx's `http2` listen parameter on rig's nginx version (1.25.1 or newer prints a deprecation warning only); the WebSocket upgrade through Cloudflare and nginx.

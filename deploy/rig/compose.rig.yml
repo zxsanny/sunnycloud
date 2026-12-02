@@ -1,0 +1,125 @@
+# AZ-4448: the release stack on rig (the owner's shared build host), behind rig's host nginx. An override of
+# deploy/compose.yml, never a copy: `docker compose --env-file <shared>/.env -f deploy/compose.yml -f deploy/rig/compose.rig.yml`.
+# Runbook: _docs/04_deploy/rig_runbook.md. The relative paths below resolve against deploy/ (the folder of the first file).
+#
+# What it changes against the release file:
+#   build        api, migrate, worker and the two decoders are built on rig from the checked-out release (local tags
+#                sunnycloud-<service>:<sha12>, never `latest`); the digest variables of the base file keep documented
+#                placeholder values in rig.env, because Compose interpolates the base file before it merges. Services that share
+#                an image share its `build:` mapping (an anchor): the deploy builds api, worker and decoder-general only.
+#   caddy        published on 127.0.0.1:${RIG_EDGE_PORT} only, container port 8088 (plain HTTP: nginx owns 80/443 and the
+#                certificate); no network alias for PUBLIC_HOST (Caddy serves no TLS here, so the api's public-URL probe goes out
+#                to Cloudflare and back through nginx); Caddyfile.rig mounted in place of the release Caddyfile.
+#   volumes-init one-shot of tests/compose.test.yml: a named volume or a bind folder is root-owned, the services run as
+#                10001 (api), 10002 (worker), 10003 (decoders), and rig gives the agent no sudo (open point F1 of
+#                backlog/release-compose-open-decisions.md, decided here for rig).
+#   seccomp      both decoders load deploy/seccomp/decoder.json, as the dev and test stacks do (open point F2, decided here).
+#   secrets      the secret files live in ${RIG_SHARED_DIR}/secrets (outside the release folder, kept across releases).
+#   db           the init script folder is deploy/postgres/initdb.d (the release bundle has it at ./initdb.d).
+# Build-time variables come from the deploy script (rig-deploy.sh), not from rig.env: RIG_TAG (the first 12 characters of the
+# commit), RIG_REVISION (the commit), RIG_BUILD_TIMESTAMP and RIG_BUILD_DATE (its commit time, for the decoder's image age).
+
+x-api-build: &api-build
+  context: ..
+  dockerfile: deploy/docker/api.Dockerfile
+  args:
+    VERSION: ${SUNNYCLOUD_VERSION:?set SUNNYCLOUD_VERSION in rig.env}
+    REVISION: ${RIG_REVISION:?set by rig-deploy.sh}
+
+x-worker-build: &worker-build
+  context: ..
+  dockerfile: deploy/docker/worker.Dockerfile
+  args:
+    VERSION: ${SUNNYCLOUD_VERSION:?set SUNNYCLOUD_VERSION in rig.env}
+    REVISION: ${RIG_REVISION:?set by rig-deploy.sh}
+
+x-decoder-build: &decoder-build
+  context: ..
+  dockerfile: deploy/docker/decoder.Dockerfile
+  args:
+    VERSION: ${SUNNYCLOUD_VERSION:?set SUNNYCLOUD_VERSION in rig.env}
+    REVISION: ${RIG_REVISION:?set by rig-deploy.sh}
+    BUILD_TIMESTAMP: ${RIG_BUILD_TIMESTAMP:?set by rig-deploy.sh}
+    BUILD_DATE: ${RIG_BUILD_DATE:?set by rig-deploy.sh}
+
+secrets:
+  master_key: { file: "${RIG_SHARED_DIR:?set RIG_SHARED_DIR in rig.env}/secrets/master_key" }
+  master_key_file: { file: "${RIG_SHARED_DIR}/secrets/master_key_file" }
+  db_api_url: { file: "${RIG_SHARED_DIR}/secrets/db_api_url" }
+  db_migrator_url: { file: "${RIG_SHARED_DIR}/secrets/db_migrator_url" }
+  postgres_password: { file: "${RIG_SHARED_DIR}/secrets/postgres_password" }
+  worker_api_token: { file: "${RIG_SHARED_DIR}/secrets/worker_api_token" }
+  share_grant_key: { file: "${RIG_SHARED_DIR}/secrets/share_grant_key" }
+  setup_token: { file: "${RIG_SHARED_DIR}/secrets/setup_token" }
+  provider_github_client_secret: { file: "${RIG_SHARED_DIR}/secrets/provider_github_client_secret" }
+  provider_oidc_client_secret: { file: "${RIG_SHARED_DIR}/secrets/provider_oidc_client_secret" }
+
+services:
+  volumes-init:
+    image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+    user: "0:0"
+    restart: "no"
+    entrypoint: ["sh", "-c", "chown 10001:10001 /v/blobs && chmod 1777 /v/sock-interactive /v/sock-general /v/scratch-general"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ${BLOB_PATH:?set BLOB_PATH in rig.env}:/v/blobs
+      - sock_interactive:/v/sock-interactive
+      - sock_general:/v/sock-general
+      - scratch_general:/v/scratch-general
+
+  caddy:
+    ports: !override
+      - "127.0.0.1:${RIG_EDGE_PORT:?set RIG_EDGE_PORT in rig.env}:8088"
+    networks: !override
+      proxy:
+        ipv4_address: 172.29.1.2
+    cap_add: !reset []
+    volumes:
+      - ./rig/Caddyfile.rig:/etc/caddy/Caddyfile:ro
+    healthcheck:
+      # Caddy's plain-HTTP site answers through to the api: the probe covers the hop Caddy to the api as well.
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8088/api/v1/server-info || wget -q -O /dev/null http://127.0.0.1:8088/api/v1/server-info"]
+
+  migrate:
+    image: sunnycloud-api:${RIG_TAG:?set by rig-deploy.sh}
+    build: *api-build
+    env_file: !override
+      - { path: "${RIG_SHARED_DIR}/.env", required: false }
+
+  api:
+    image: sunnycloud-api:${RIG_TAG:?set by rig-deploy.sh}
+    build: *api-build
+    env_file: !override
+      - { path: "${RIG_SHARED_DIR}/.env", required: false }
+    depends_on:
+      volumes-init: { condition: service_completed_successfully }
+
+  db:
+    volumes:
+      - ./postgres/initdb.d:/docker-entrypoint-initdb.d:ro
+
+  worker:
+    image: sunnycloud-worker:${RIG_TAG:?set by rig-deploy.sh}
+    build: *worker-build
+    env_file: !override
+      - { path: "${RIG_SHARED_DIR}/.env", required: false }
+    depends_on:
+      volumes-init: { condition: service_completed_successfully }
+
+  decoder-interactive:
+    image: sunnycloud-decoder:${RIG_TAG:?set by rig-deploy.sh}
+    build: *decoder-build
+    security_opt: !override ["no-new-privileges:true", "seccomp=./seccomp/decoder.json"]
+    depends_on:
+      volumes-init: { condition: service_completed_successfully }
+
+  decoder-general:
+    image: sunnycloud-decoder:${RIG_TAG:?set by rig-deploy.sh}
+    build: *decoder-build
+    security_opt: !override ["no-new-privileges:true", "seccomp=./seccomp/decoder.json"]
+    depends_on:
+      volumes-init: { condition: service_completed_successfully }

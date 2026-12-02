@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# deploy-tests.sh over fake checks (no docker): all passing runs the three in order; a failing check stops the run, is
+# deploy-tests.sh over fake checks (no docker): all passing runs the five in order; a failing check stops the run, is
 # named, and keeps later checks from running; a named subset runs only those. Seeds its files in a temp directory only.
 set -euo pipefail
 
@@ -40,7 +40,8 @@ fake lint.sh 0
 fake check-from-digests.sh 0
 fake check-caddyfile.sh 0
 fake check-release-compose.sh 0
-run all-pass 0 "lint.sh check-from-digests.sh check-caddyfile.sh check-release-compose.sh" "OK: lint.sh check-from-digests.sh check-caddyfile.sh check-release-compose.sh" --
+fake check-rig-bundle.sh 0
+run all-pass 0 "lint.sh check-from-digests.sh check-caddyfile.sh check-release-compose.sh check-rig-bundle.sh" "OK: lint.sh check-from-digests.sh check-caddyfile.sh check-release-compose.sh check-rig-bundle.sh" --
 run subset 0 "check-caddyfile.sh" "=== check-caddyfile.sh" -- check-caddyfile.sh
 
 fake check-from-digests.sh 1
@@ -56,5 +57,9 @@ run caddyfile-fails 1 "lint.sh check-from-digests.sh check-caddyfile.sh" "FAILED
 
 fake check-caddyfile.sh 0
 fake check-release-compose.sh 1
-run last-fails 1 "lint.sh check-from-digests.sh check-caddyfile.sh check-release-compose.sh" "FAILED: check-release-compose.sh" --
+run release-compose-fails 1 "lint.sh check-from-digests.sh check-caddyfile.sh check-release-compose.sh" "FAILED: check-release-compose.sh" --
+
+fake check-release-compose.sh 0
+fake check-rig-bundle.sh 1
+run last-fails 1 "lint.sh check-from-digests.sh check-caddyfile.sh check-release-compose.sh check-rig-bundle.sh" "FAILED: check-rig-bundle.sh" --
 echo "$tag OK"

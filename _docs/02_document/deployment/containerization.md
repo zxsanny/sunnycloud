@@ -227,6 +227,8 @@ The release `compose.yml` pins caddy, db, api, migrate and worker by digest (wri
 
 **Install layout** (documented, not scripted): `/opt/sunnycloud/{compose.yml,Caddyfile,.env,secrets/}`, blobs on a dedicated XFS mount, `secrets/` mode 0700.
 
+**Rig variant (AZ-4448).** The owner's MVP host `rig` runs this same file behind its host nginx, with an override instead of a copy: `deploy/rig/compose.rig.yml` builds api, migrate, worker and the decoders on the host (local tags `sunnycloud-<service>:<sha12>`), publishes Caddy on `127.0.0.1:${RIG_EDGE_PORT}` only (no TLS, no alias for the public name; `deploy/rig/Caddyfile.rig` carries the release routing and hardening on plain HTTP and takes the client address from nginx through `trusted_proxies`), adds the `volumes-init` one-shot of the test stack (open point 1 of `backlog/release-compose-open-decisions.md`) and the decoder seccomp profile `deploy/seccomp/decoder.json` (open point 2), and keeps blobs and scratch on `/azaion-media` and `/azaion`. `deploy/rig/rig-deploy.sh` deploys, rolls back and reports; `_docs/04_deploy/rig_runbook.md` is the procedure; `deploy/tests/check-rig-bundle.sh` pins the bundle. The other open points stay open.
+
 ## Image tagging
 
 | Context | Tag | Mutable |

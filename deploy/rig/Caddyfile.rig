@@ -1,0 +1,66 @@
+# Caddyfile of the rig deployment (AZ-4448; _docs/04_deploy/rig_runbook.md). The release Caddyfile's routing and hardening
+# behind rig's host nginx: nginx owns ports 80 and 443 and the certificate, so this Caddy serves plain HTTP on the container
+# port 8088, published on 127.0.0.1 only (compose.rig.yml). No ACME, no TLS, no host name: any Host reaches the same site.
+# deploy/tests/check-caddyfile.sh checks the adapted config (RIG_CADDYFILE=<copy> runs it on a seeded copy).
+#
+# Same as the release file (deploy/compose/Caddyfile, whose comments give the reasons): the realtime WebSocket over HTTP/1.1
+# and every other request over h2c to the API's public listener api:8080; the two /api matchers read the raw request URI,
+# case-sensitively, as the API's router does; the web app's Content-Security-Policy of deploy/compose/csp.txt on the web
+# route only (checked equal to csp.txt); `encode zstd gzip` on the web route only, never on /api; HSTS, nosniff and
+# Referrer-Policy stay the API's; request bodies up to 64 GiB; a 60 s wait for the API's answer headers; the admin API off.
+#
+# The one difference is the client address. The request arrives from nginx through Docker's published port, so the TCP peer
+# is the gateway of the `proxy` network (172.29.1.1: the first address of the fixed subnet 172.29.1.0/24 of deploy/compose.yml;
+# docker-proxy, or the DNAT of a loopback connection, makes the peer that address). nginx replaces X-Forwarded-For with the
+# client address it resolved (the Cloudflare header, taken only from Cloudflare's ranges). `trusted_proxies` makes Caddy
+# believe the header only from that peer; `{client_ip}` is then the client, and `header_up` hands it to the API as the one
+# X-Forwarded-For value, replacing anything the client sent. The API trusts Caddy's address
+# (SUNNYCLOUD_TRUSTED_PROXIES=172.29.1.2/32). Any other peer (a container on `proxy`) keeps its own address as the client.
+{
+	admin off
+	auto_https off
+	servers {
+		protocols h1
+		trusted_proxies static 172.29.1.1/32
+		trusted_proxies_strict
+	}
+}
+
+(api_h2c) {
+	reverse_proxy api:8080 {
+		flush_interval -1
+		transport http {
+			versions h2c
+			response_header_timeout 60s
+		}
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
+http://:8088 {
+	request_body {
+		max_size 64GiB
+	}
+
+	@realtime expression `{http.request.uri}.matches("^/api/v1/realtime([?]|$)")`
+	handle @realtime {
+		reverse_proxy api:8080 {
+			flush_interval -1
+			transport http {
+				response_header_timeout 60s
+			}
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	@api expression `{http.request.uri}.matches("^/api([/?]|$)")`
+	handle @api {
+		import api_h2c
+	}
+
+	handle {
+		encode zstd gzip
+		header >Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+		import api_h2c
+	}
+}
