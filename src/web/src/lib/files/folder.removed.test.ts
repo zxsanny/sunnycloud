@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '../../../tests/support/http';
 import { TreeServer, makeNode } from '../../../tests/support/treeServer';
-import { folderStore } from './folder.svelte';
+import { folderStore, removalMemorySizeForTests } from './folder.svelte';
 
 // AZ-4418: the store remembers the feed position at which a row left the open folder, so an older answer or frame for
 // that node does not bring the row back; the memory stays bounded (only rows it held, or while a request is in flight).
@@ -22,9 +22,7 @@ const heldRow = (name: string) =>
   folderStore.items.find((i) => i.name === name) as NonNullable<
     ReturnType<typeof folderStore.items.find>
   >;
-/** The size of the store's removal memory (a private field, read here to prove it stays bounded). */
-const remembered = () =>
-  (folderStore as unknown as { removedAt: Map<string, number> }).removedAt.size;
+const remembered = removalMemorySizeForTests;
 const elsewhere = '0190dddd-0000-7000-8000-0000000000ff';
 
 /** Holds back the answer of one method's requests until the returned `release` is called. */
@@ -236,5 +234,32 @@ describe('the folder store: a PATCH answer for a node this client deleted', () =
     // Assert
     expect(deleted.ok).toBe(true);
     expect(names()).toEqual(['b-folder', 'd.txt']);
+  });
+});
+
+describe('the folder store: the same node id brought back after this client deleted it', () => {
+  it('lists the node again for a pushed Change with a higher seq', async () => {
+    // Arrange
+    const held = heldRow('b.txt');
+    await folderStore.deleteNode(held);
+
+    // Act
+    folderStore.upsert({ ...held, seq: held.seq + 1 });
+
+    // Assert
+    expect(names()).toEqual(['b-folder', 'b.txt', 'd.txt']);
+  });
+
+  it('lists the node again after a reload that returns it with a higher seq', async () => {
+    // Arrange
+    const held = heldRow('b.txt');
+    await folderStore.deleteNode(held);
+    Object.assign(server.nodes.get(held.node_id) ?? {}, { state: 'live', seq: held.seq + 1 });
+
+    // Act
+    await folderStore.reload();
+
+    // Assert
+    expect(names()).toEqual(['b-folder', 'b.txt', 'd.txt']);
   });
 });

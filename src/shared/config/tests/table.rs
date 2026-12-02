@@ -238,7 +238,7 @@ fn above_and_below(spec: &sc_config::KeySpec) -> (String, Option<String>) {
 }
 
 #[test]
-fn ranges_bind_in_production_and_durations_only_there() {
+fn ceilings_bind_in_every_environment_and_duration_floors_only_in_production() {
     for spec in TABLE.iter().filter(|s| s.range.is_some()) {
         let (above, below) = above_and_below(spec);
         let (min, max) = spec.range.expect("range");
@@ -278,12 +278,25 @@ fn ranges_bind_in_production_and_durations_only_there() {
             }
             for environment in [Environment::Test, Environment::Development] {
                 sources.environment = environment;
-                for value in std::iter::once(&above).chain(below.iter()) {
-                    set_key(&mut sources, spec.key, value);
+                set_key(&mut sources, spec.key, &above);
+                assert_eq!(
+                    problems_of(load_reader(reader, &sources)),
+                    vec![problem(
+                        spec.key,
+                        Reason::OutOfRange {
+                            min: min.into(),
+                            max: max.into()
+                        }
+                    )],
+                    "{} above in {environment:?}",
+                    spec.key
+                );
+                if let Some(below) = &below {
+                    set_key(&mut sources, spec.key, below);
                     assert_eq!(
                         load_reader(reader, &sources).is_ok(),
                         is_duration,
-                        "{} = {value} in {environment:?}",
+                        "{} = {below} in {environment:?}",
                         spec.key
                     );
                 }

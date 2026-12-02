@@ -31,8 +31,10 @@
 //! - The sections of this crate carry no cross-field rule. The rules between keys (a sign-in provider
 //!   is configured and none only in part, `https` for the public URL) belong to the component that
 //!   reads them (01 identity) and run once, in the server's own section.
-//! - Duration floors and ceilings bind only when `environment` is `production`: a value below a
-//!   floor is `ForbiddenInRelease`, above a ceiling `OutOfRange`. Count ranges always bind.
+//! - A range's ceiling binds in every environment: a value above it is `OutOfRange`, naming the key. A
+//!   duration's floor binds only when `environment` is `production` (a value below it is
+//!   `ForbiddenInRelease`), so `development` and `test` accept shorter durations. Count and size ranges
+//!   bind at both ends in every environment.
 //! - Release-fixed keys (`.fixed()` rows) take the compiled values of
 //!   [`ConfigSources::release_fixed`] and ignore file and environment.
 //! - Client settings changes go through [`ClientSettingsHandle::reload_client_settings`]: one

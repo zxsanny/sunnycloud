@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TreeServer, makeNode } from '../../tests/support/treeServer';
 import { applyChange } from './realtime';
-import { folderStore } from '$lib/files';
+import { folderStore, removalMemorySizeForTests } from '$lib/files';
 import type { ChangeFrame } from '$lib/realtime';
 
 // AZ-4418: a pushed Change that moves a node out of the open folder records its feed position, so an older answer for
@@ -88,6 +88,6 @@ describe('Changes for nodes of other folders', () => {
     for (const frame of frames) applyChange(frame);
 
     // Assert
-    expect((folderStore as unknown as { removedAt: Map<string, number> }).removedAt.size).toBe(0);
+    expect(removalMemorySizeForTests()).toBe(0);
   });
 });

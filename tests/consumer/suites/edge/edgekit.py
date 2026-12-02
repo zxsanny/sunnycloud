@@ -5,14 +5,9 @@ import urllib.parse
 
 from stackkit import Browser, required_env
 
-# 16_web_app/description.md section 5: the one policy of the web app's responses.
-SPA_CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; "
-           "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
-SPA_DIRECTIVES = {
-    "default-src": ["'self'"], "script-src": ["'self'", "'wasm-unsafe-eval'"], "style-src": ["'self'"],
-    "img-src": ["'self'", "blob:"], "connect-src": ["'self'"], "frame-ancestors": ["'none'"], "base-uri": ["'none'"],
-    "form-action": ["'self'"], "object-src": ["'none'"],
-}
+# 16_web_app/description.md section 5: the one policy of the web app's responses. This copy equals deploy/compose/csp.txt,
+# the one source; this container has no deploy/ folder, so deploy/tests/check-caddyfile.sh fails when the two differ.
+SPA_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 # Sources that name no host: a policy holding anything else names a third party.
 HOSTLESS_SOURCES = {"'self'", "'none'", "'wasm-unsafe-eval'", "blob:"}
 HSTS_MIN_AGE = 31_536_000

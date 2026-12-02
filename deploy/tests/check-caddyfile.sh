@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # AZ-4021: the release Caddyfile (deploy/compose/Caddyfile) is valid in the pinned Caddy image and its adapted JSON has
 # the documented edge properties (containerization.md, "Caddyfile (structure)"), with the web app's CSP equal to the
-# string of 16_web_app/description.md section 5, and compression on the web app route only (AZ-4420). Needs: docker,
-# python3. No network: the containers run with none.
+# string of deploy/compose/csp.txt (16_web_app/description.md section 5) and compression on the web app route only
+# (AZ-4420). The CSP copies in Caddyfile.mvp and the edge suite (edgekit.py) are checked equal to csp.txt too.
+# Needs: docker, python3. No network: the containers run with none.
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -15,8 +16,10 @@ if [[ "$CADDY_IMAGE" != caddy:*@sha256:* ]]; then
 fi
 # CADDYFILE overrides the file (a seeded copy proves the checks can fail).
 CADDYFILE="${CADDYFILE:-$REPO_ROOT/deploy/compose/Caddyfile}"
-# 16_web_app/description.md section 5; a change goes there first, then here and in the Caddyfile.
-CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+# The web app's policy has one source, deploy/compose/csp.txt (16_web_app/description.md section 5). The release
+# Caddyfile is compared as adapted JSON below; the other copies are compared as text (check_csp_copy).
+CSP_FILE="$REPO_ROOT/deploy/compose/csp.txt"
+CSP="$(<"$CSP_FILE")"
 HOST="sunnycloud.test"
 
 caddy() { # caddy <env args...> -- <caddy args...>
@@ -26,6 +29,18 @@ caddy() { # caddy <env args...> -- <caddy args...>
   timeout 120 docker run --rm --network none "${env[@]}" -v "$CADDYFILE:/etc/caddy/Caddyfile:ro" "$CADDY_IMAGE" \
     caddy "$@" --config /etc/caddy/Caddyfile --adapter caddyfile </dev/null
 }
+
+# The other copies of the policy: the live MVP Caddyfile and the edge suite's expectation (its container has no deploy/
+# folder, so it cannot read csp.txt). Each sets exactly one policy, and it is the source's.
+check_csp_copy() { # check_csp_copy <file under the repo> <regex of the line that sets the policy>
+  local file="$1" lines
+  mapfile -t lines < <(grep -E "$2" "$REPO_ROOT/$file" || true) # no match is the failure reported below
+  if [[ ${#lines[@]} -eq 1 && "${lines[0]}" == *"\"$CSP\""* ]]; then pass "$file carries the policy of csp.txt"
+  else fail "$file: ${#lines[@]} policy line(s), or not equal to deploy/compose/csp.txt"; fi
+}
+if [[ -n "$CSP" ]]; then pass "csp.txt holds the policy"; else fail "deploy/compose/csp.txt is empty"; fi
+check_csp_copy deploy/compose/Caddyfile.mvp '^[[:space:]]*header[[:space:]]+>?Content-Security-Policy[[:space:]]'
+check_csp_copy tests/consumer/suites/edge/edgekit.py '^SPA_CSP[[:space:]]*='
 
 check_adapted() { # check_adapted <expected issuer module> <adapted json>
   python3 -I -c '

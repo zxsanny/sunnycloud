@@ -5,7 +5,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::*;
-use sc_config::{ConfigSources, Reader, Reason, TABLE};
+use sc_config::{ConfigSources, Environment, Reader, Reason, TABLE};
 
 /// `(key, min, max)` of the keys the watchdog adds to an `Instant`, in the readers that bind them.
 const TIMERS: [(&str, &str, &str); 4] = [
@@ -24,8 +24,12 @@ fn readers_of(key: &str) -> Vec<Reader> {
 }
 
 fn production_sources(reader: Reader, key: &str, value: &str) -> ConfigSources {
+    sources_in(Environment::Production, reader, key, value)
+}
+
+fn sources_in(environment: Environment, reader: Reader, key: &str, value: &str) -> ConfigSources {
     let mut sources = valid_sources(reader);
-    set_key(&mut sources, "environment", "production");
+    set_key(&mut sources, "environment", environment.as_str());
     set_key(&mut sources, key, value);
     sources
 }
@@ -71,6 +75,38 @@ fn a_timer_of_ten_billion_billion_seconds_refuses_the_start_naming_the_key() {
                 )],
                 "{key} {reader:?}"
             );
+        }
+    }
+}
+
+#[test]
+fn az4431_an_absurd_timer_is_refused_by_the_same_error_in_every_environment() {
+    for (key, min, max) in TIMERS {
+        for reader in readers_of(key) {
+            for environment in [
+                Environment::Production,
+                Environment::Test,
+                Environment::Development,
+            ] {
+                // Arrange
+                let sources = sources_in(environment, reader, key, "10000000000000000000s");
+
+                // Act
+                let result = load_reader(reader, &sources);
+
+                // Assert
+                assert_eq!(
+                    problems_of(result),
+                    vec![problem(
+                        key,
+                        Reason::OutOfRange {
+                            min: min.into(),
+                            max: max.into()
+                        }
+                    )],
+                    "{key} {reader:?} {environment:?}"
+                );
+            }
         }
     }
 }

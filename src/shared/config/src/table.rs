@@ -114,7 +114,8 @@ settings_table! {
     access_token_ttl: Dur = dflt("15m", A);
     refresh_token_ttl: Dur = dflt("30d", A);
     refresh_reuse_grace: Dur = dflt("30s", A).range("1s", "60s");
-    session_cache_ttl: Dur = dflt("2s", A);
+    // Above 3s the session cache outlives the 5 s revocation bound (AC-21).
+    session_cache_ttl: Dur = dflt("2s", A).range("0s", "3s");
     session_last_seen_interval: Dur = dflt("1m", A);
     device_code_ttl: Dur = dflt("10m", A).range("0s", "10m");
     device_poll_interval: Dur = dflt("5s", A);
@@ -247,7 +248,8 @@ settings_table! {
     worker_claim_poll_interval: Dur = dflt("500ms", W);
     worker_status_interval: Dur = dflt("30s", AW);
     // The supervisor adds these to a clock reading (09 section 3, step 4), so each has a ceiling far below overflow
-    // (AZ-4424): the widest sum, `video_job_timeout` + `decoder_cancel_grace`, is a little over 7 days.
+    // (AZ-4424, bound in every environment): the widest sum, `video_job_timeout` + `decoder_cancel_grace`, is a little
+    // over 7 days.
     decoder_silence_timeout: Dur = dflt("20s", W).range("100ms", "1h");
     decoder_cancel_grace: Dur = dflt("5s", W).range("100ms", "1h");
     worker_max_input_photo: Size = dflt("256MiB", W);

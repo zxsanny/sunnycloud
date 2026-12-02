@@ -248,15 +248,14 @@ impl<'a> Binder<'a> {
         }
     }
 
-    /// Durations bind only in production; counts and sizes always.
+    /// Ceilings bind in every environment; a duration's floor binds only in production, so `development` and
+    /// `test` accept shorter values. A count or size binds at both ends.
     fn check_range<T: SettingType>(&mut self, spec: &KeySpec, value: &T) {
         let Some((min_text, max_text)) = spec.range else {
             return;
         };
         let is_duration = spec.kind == ValueKind::Duration;
-        if is_duration && self.environment != Environment::Production {
-            return;
-        }
+        let floor_binds = !is_duration || self.environment == Environment::Production;
         let Some(number) = value.number() else {
             return;
         };
@@ -267,9 +266,16 @@ impl<'a> Binder<'a> {
             self.problem(spec.key, Reason::WrongType);
             return;
         };
-        let reason = if number < min && is_duration {
-            Reason::ForbiddenInRelease
-        } else if number < min || number > max {
+        let reason = if number < min && floor_binds {
+            if is_duration {
+                Reason::ForbiddenInRelease
+            } else {
+                Reason::OutOfRange {
+                    min: min_text.to_owned(),
+                    max: max_text.to_owned(),
+                }
+            }
+        } else if number > max {
             Reason::OutOfRange {
                 min: min_text.to_owned(),
                 max: max_text.to_owned(),

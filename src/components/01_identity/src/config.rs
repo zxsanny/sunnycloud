@@ -5,9 +5,6 @@ use sc_config::{Environment, KeyProblem, Reason, Secret, Settings};
 const PROVIDER_KINDS: [&str; 3] = ["github", "oidc", "apple"];
 /// Apple Team IDs are 10 characters, letters and digits.
 const APPLE_TEAM_ID_LEN: usize = 10;
-const DEVICE_CODE_TTL_CEILING: Duration = Duration::from_secs(600);
-/// Above this the session cache outlives the 5 s revocation bound (AC-21).
-const SESSION_CACHE_TTL_CEILING: Duration = Duration::from_secs(3);
 
 /// One configured sign-in provider.
 #[derive(Debug, Clone)]
@@ -62,76 +59,7 @@ impl IdentityConfig {
     /// A provider is configured when all of its keys are set. One with only some of them set is not built: its
     /// unset keys go to `missing_provider_keys`, and [`IdentityConfig::validate`] refuses the start naming each.
     pub fn from_settings(settings: &Settings) -> Self {
-        let missing_provider_keys = [
-            unset_keys_of_partial(&[
-                ("github_client_id", settings.github_client_id.is_some()),
-                (
-                    "provider_github_client_secret",
-                    settings.provider_github_client_secret.is_some(),
-                ),
-            ]),
-            unset_keys_of_partial(&[
-                ("oidc_issuer", settings.oidc_issuer.is_some()),
-                ("oidc_client_id", settings.oidc_client_id.is_some()),
-                (
-                    "provider_oidc_client_secret",
-                    settings.provider_oidc_client_secret.is_some(),
-                ),
-            ]),
-            unset_keys_of_partial(&[
-                ("apple_client_id", settings.apple_client_id.is_some()),
-                ("apple_team_id", settings.apple_team_id.is_some()),
-                ("apple_key_id", settings.apple_key_id.is_some()),
-                ("apple_p8", settings.apple_p8.is_some()),
-            ]),
-        ]
-        .concat();
-        let mut providers = Vec::new();
-        if let (Some(client_id), Some(secret)) = (
-            &settings.github_client_id,
-            &settings.provider_github_client_secret,
-        ) {
-            providers.push(ProviderConfig {
-                key: "github".to_owned(),
-                kind: "github".to_owned(),
-                issuer: None,
-                client_id: client_id.clone(),
-                client_secret: secret.clone(),
-                team_id: None,
-                key_id: None,
-            });
-        }
-        if let (Some(issuer), Some(client_id), Some(secret)) = (
-            &settings.oidc_issuer,
-            &settings.oidc_client_id,
-            &settings.provider_oidc_client_secret,
-        ) {
-            providers.push(ProviderConfig {
-                key: "oidc".to_owned(),
-                kind: "oidc".to_owned(),
-                issuer: Some(issuer.clone()),
-                client_id: client_id.clone(),
-                client_secret: secret.clone(),
-                team_id: None,
-                key_id: None,
-            });
-        }
-        if let (Some(client_id), Some(team_id), Some(key_id), Some(p8)) = (
-            &settings.apple_client_id,
-            &settings.apple_team_id,
-            &settings.apple_key_id,
-            &settings.apple_p8,
-        ) {
-            providers.push(ProviderConfig {
-                key: "apple".to_owned(),
-                kind: "apple".to_owned(),
-                issuer: None,
-                client_id: client_id.clone(),
-                client_secret: p8.clone(),
-                team_id: Some(team_id.clone()),
-                key_id: Some(key_id.clone()),
-            });
-        }
+        let (providers, missing_provider_keys) = read_providers(PROVIDERS, settings);
         IdentityConfig {
             environment: settings.environment,
             public_url: settings.public_url.clone(),
@@ -157,25 +85,12 @@ impl IdentityConfig {
         }
     }
 
-    /// Start validation: every problem, each naming its key. The ceilings bind in every environment.
+    /// Start validation: every problem, each naming its key. The duration ceilings are `sc_config`'s, bound in
+    /// every environment while the settings load.
     pub fn validate(&self) -> Vec<KeyProblem> {
         let mut problems = Vec::new();
         self.check_public_url(&mut problems);
         self.check_providers(&mut problems);
-        check_ceiling(
-            "device_code_ttl",
-            self.device_code_ttl,
-            DEVICE_CODE_TTL_CEILING,
-            "10m",
-            &mut problems,
-        );
-        check_ceiling(
-            "session_cache_ttl",
-            self.session_cache_ttl,
-            SESSION_CACHE_TTL_CEILING,
-            "3s",
-            &mut problems,
-        );
         problems
     }
 
@@ -246,36 +161,227 @@ fn check_apple(index: usize, provider: &ProviderConfig, problems: &mut Vec<KeyPr
     }
 }
 
-/// The unset keys of one provider when at least one of its keys is set; empty for a provider set whole or not at
-/// all.
-fn unset_keys_of_partial(keys: &[(&'static str, bool)]) -> Vec<&'static str> {
-    if !keys.iter().any(|(_, set)| *set) {
-        return Vec::new();
+/// What a settings key fills in its provider's [`ProviderConfig`].
+#[derive(Debug, Clone, Copy)]
+enum Role {
+    Issuer,
+    ClientId,
+    ClientSecret,
+    TeamId,
+    KeyId,
+}
+
+/// One settings key of a provider, read as text.
+#[derive(Clone, Copy)]
+struct ProviderKey {
+    key: &'static str,
+    role: Role,
+    get: fn(&Settings) -> Option<String>,
+}
+
+/// A provider and every settings key it needs. The refusal of a partly configured provider and the build of a
+/// configured one both read this table, so a key listed here is required by both.
+struct ProviderSpec {
+    kind: &'static str,
+    keys: &'static [ProviderKey],
+}
+
+const fn key(key: &'static str, role: Role, get: fn(&Settings) -> Option<String>) -> ProviderKey {
+    ProviderKey { key, role, get }
+}
+
+fn secret_text(value: &Option<Secret<String>>) -> Option<String> {
+    value.as_ref().map(|secret| secret.expose().clone())
+}
+
+/// In the order the refusal lists the keys and the providers are built.
+const PROVIDERS: &[ProviderSpec] = &[
+    ProviderSpec {
+        kind: "github",
+        keys: &[
+            key("github_client_id", Role::ClientId, |settings| {
+                settings.github_client_id.clone()
+            }),
+            key(
+                "provider_github_client_secret",
+                Role::ClientSecret,
+                |settings| secret_text(&settings.provider_github_client_secret),
+            ),
+        ],
+    },
+    ProviderSpec {
+        kind: "oidc",
+        keys: &[
+            key("oidc_issuer", Role::Issuer, |settings| {
+                settings.oidc_issuer.clone()
+            }),
+            key("oidc_client_id", Role::ClientId, |settings| {
+                settings.oidc_client_id.clone()
+            }),
+            key(
+                "provider_oidc_client_secret",
+                Role::ClientSecret,
+                |settings| secret_text(&settings.provider_oidc_client_secret),
+            ),
+        ],
+    },
+    ProviderSpec {
+        kind: "apple",
+        keys: &[
+            key("apple_client_id", Role::ClientId, |settings| {
+                settings.apple_client_id.clone()
+            }),
+            key("apple_team_id", Role::TeamId, |settings| {
+                settings.apple_team_id.clone()
+            }),
+            key("apple_key_id", Role::KeyId, |settings| {
+                settings.apple_key_id.clone()
+            }),
+            key("apple_p8", Role::ClientSecret, |settings| {
+                secret_text(&settings.apple_p8)
+            }),
+        ],
+    },
+];
+
+enum ProviderState {
+    /// None of the provider's keys is set.
+    Absent,
+    /// Some keys are set: the unset ones.
+    Partial(Vec<&'static str>),
+    Whole(ProviderConfig),
+}
+
+impl ProviderSpec {
+    fn read(&self, settings: &Settings) -> ProviderState {
+        let values: Vec<(&ProviderKey, Option<String>)> = self
+            .keys
+            .iter()
+            .map(|key| (key, (key.get)(settings)))
+            .collect();
+        if values.iter().all(|(_, value)| value.is_none()) {
+            return ProviderState::Absent;
+        }
+        let unset: Vec<&'static str> = values
+            .iter()
+            .filter(|(_, value)| value.is_none())
+            .map(|(key, _)| key.key)
+            .collect();
+        if !unset.is_empty() {
+            return ProviderState::Partial(unset);
+        }
+        let mut provider = ProviderConfig {
+            key: self.kind.to_owned(),
+            kind: self.kind.to_owned(),
+            issuer: None,
+            client_id: String::new(),
+            client_secret: Secret::default(),
+            team_id: None,
+            key_id: None,
+        };
+        for (key, value) in values {
+            let Some(value) = value else { continue };
+            match key.role {
+                Role::Issuer => provider.issuer = Some(value),
+                Role::ClientId => provider.client_id = value,
+                Role::ClientSecret => provider.client_secret = Secret::new(value),
+                Role::TeamId => provider.team_id = Some(value),
+                Role::KeyId => provider.key_id = Some(value),
+            }
+        }
+        ProviderState::Whole(provider)
     }
-    keys.iter()
-        .filter(|(_, set)| !set)
-        .map(|(key, _)| *key)
-        .collect()
+}
+
+/// The configured providers of `table`, and the unset keys of the partly configured ones.
+fn read_providers(
+    table: &[ProviderSpec],
+    settings: &Settings,
+) -> (Vec<ProviderConfig>, Vec<&'static str>) {
+    let mut providers = Vec::new();
+    let mut missing = Vec::new();
+    for spec in table {
+        match spec.read(settings) {
+            ProviderState::Absent => {}
+            ProviderState::Partial(unset) => missing.extend(unset),
+            ProviderState::Whole(provider) => providers.push(provider),
+        }
+    }
+    (providers, missing)
 }
 
 fn is_team_id(text: &str) -> bool {
     text.len() == APPLE_TEAM_ID_LEN && text.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-fn check_ceiling(
-    key: &str,
-    value: Duration,
-    ceiling: Duration,
-    ceiling_text: &str,
-    problems: &mut Vec<KeyProblem>,
-) {
-    if value > ceiling {
-        problems.push(KeyProblem::new(
-            key,
-            Reason::OutOfRange {
-                min: "0s".to_owned(),
-                max: ceiling_text.to_owned(),
-            },
-        ));
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sc_config::{ApiSettings, ConfigSources, TABLE, load};
+
+    /// GitHub as in [`PROVIDERS`], plus one more key of the table: `oidc_issuer`.
+    const GITHUB_WITH_ISSUER: &[ProviderSpec] = &[ProviderSpec {
+        kind: "github",
+        keys: &[
+            key("github_client_id", Role::ClientId, |s| {
+                s.github_client_id.clone()
+            }),
+            key("provider_github_client_secret", Role::ClientSecret, |s| {
+                secret_text(&s.provider_github_client_secret)
+            }),
+            key("oidc_issuer", Role::Issuer, |s| s.oidc_issuer.clone()),
+        ],
+    }];
+
+    /// The API settings with GitHub's two keys and `extra` set; the required secrets get sample files.
+    fn settings(extra: &[(&str, &str)]) -> (tempfile::TempDir, std::sync::Arc<ApiSettings>) {
+        let dir = tempfile::tempdir().expect("scratch dir");
+        let required = TABLE
+            .iter()
+            .filter(|spec| spec.secret && spec.default.is_none() && !spec.optional)
+            .map(|spec| spec.key);
+        for key in required.chain(["provider_github_client_secret"]) {
+            std::fs::write(dir.path().join(key), "sample-secret\n").expect("write secret file");
+        }
+        let mut sources = ConfigSources {
+            secrets_dir: dir.path().to_path_buf(),
+            environment: Environment::Test,
+            ..ConfigSources::default()
+        };
+        let pairs = [
+            ("SUNNYCLOUD_PUBLIC_URL", "https://sunnycloud.test"),
+            ("SUNNYCLOUD_GITHUB_CLIENT_ID", "gh-client"),
+        ];
+        for (key, value) in pairs.iter().chain(extra) {
+            sources.env.insert((*key).to_owned(), (*value).to_owned());
+        }
+        let loaded = load::<ApiSettings>(&sources)
+            .unwrap_or_else(|error| panic!("the settings do not load: {error}"));
+        (dir, loaded)
+    }
+
+    #[test]
+    fn a_key_added_to_the_table_is_refused_when_unset_and_built_in_when_set() {
+        // Arrange
+        let (_dir, without_issuer) = settings(&[]);
+        let (_dir_set, with_issuer) = settings(&[("SUNNYCLOUD_OIDC_ISSUER", "https://idp.test")]);
+
+        // Act
+        let (built_now, missing_now) = read_providers(&PROVIDERS[..1], &without_issuer);
+        let (built_without, missing_without) = read_providers(GITHUB_WITH_ISSUER, &without_issuer);
+        let (built_with, missing_with) = read_providers(GITHUB_WITH_ISSUER, &with_issuer);
+
+        // Assert: the unextended table builds GitHub whole; the extended one refuses it for the unset key and
+        // builds it, with the key's value, once it is set.
+        assert_eq!((built_now.len(), missing_now), (1, Vec::new()));
+        assert_eq!(
+            (built_without.len(), missing_without),
+            (0, vec!["oidc_issuer"])
+        );
+        assert_eq!(missing_with, Vec::<&str>::new());
+        assert_eq!(
+            built_with.first().and_then(|p| p.issuer.as_deref()),
+            Some("https://idp.test")
+        );
     }
 }

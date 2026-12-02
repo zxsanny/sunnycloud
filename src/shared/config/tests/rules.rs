@@ -54,12 +54,51 @@ fn ac1_retention_at_the_edges_is_accepted() {
 }
 
 #[test]
-fn ac1_ceiling_does_not_bind_outside_production() {
-    for environment in [Environment::Test, Environment::Development] {
+fn az4431_the_ceiling_binds_in_every_environment_with_the_same_error() {
+    for environment in [
+        Environment::Production,
+        Environment::Test,
+        Environment::Development,
+    ] {
         let mut sources = api_sources();
         sources.environment = environment;
         set_key(&mut sources, "retention", "91d");
-        assert!(load::<ApiSettings>(&sources).is_ok(), "{environment:?}");
+
+        let result = load::<ApiSettings>(&sources);
+
+        let Err(ConfigError::Invalid(problems)) = result else {
+            panic!("expected Invalid in {environment:?}, got {result:?}");
+        };
+        assert_eq!(
+            problems,
+            vec![problem(
+                "retention",
+                Reason::OutOfRange {
+                    min: "0s".into(),
+                    max: "90d".into()
+                }
+            )],
+            "{environment:?}"
+        );
+    }
+}
+
+#[test]
+fn az4431_the_duration_floor_binds_only_in_production() {
+    let mut sources = api_sources();
+    set_key(&mut sources, "job_lease", "1s");
+
+    for (environment, binds) in [
+        (Environment::Production, true),
+        (Environment::Test, false),
+        (Environment::Development, false),
+    ] {
+        sources.environment = environment;
+        set_key(&mut sources, "environment", environment.as_str());
+
+        let result = load::<ApiSettings>(&sources);
+
+        assert_eq!(result.is_err(), binds, "{environment:?}");
     }
 }
 

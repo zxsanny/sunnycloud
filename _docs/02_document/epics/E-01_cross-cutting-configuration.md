@@ -35,7 +35,7 @@ flowchart LR
 **In Scope**:
 - Layered binding in the fixed order: compiled defaults, config file, environment, secret files; later wins.
 - The closed key table (all groups of helper 01: General, HTTP, Database, Identity, Abuse limits, Tree and feed, Transfer, Sharing, Admin and quota, Blobstore, Media jobs, Worker, Limits, Decoder, Vault, CLI, client overrides) with default, type, range, secret flag and "read by" binaries.
-- `DurationSetting` (`2s`, `5m`, `7d`) with production floors and ceilings that apply only when `environment = production`.
+- `DurationSetting` (`2s`, `5m`, `7d`) with ceilings that apply in every environment and floors that apply only when `environment = production`.
 - `Secret<T>` whose `Debug`/`Display` print `***`; `MissingSecret` for absent required secrets.
 - Unknown `SUNNYCLOUD_*` variables refuse start, all offenders listed; the tolerated prefixed name is `SUNNYCLOUD_VERSION`.
 - Cross-field validation hooks per section (retention 0-90 days, at least one sign-in provider, `public_url` is https outside development).
@@ -143,7 +143,7 @@ sequenceDiagram
 ### Testing strategy
 
 - Black-box: FT-P-17 (retention range rejected), FT-N-25 (no provider, refuse start), NFT-SEC-38 (no secrets in logs or images), NFT-SEC-33 step 3 (updater override ignored), FT-P-49 (setting change applied without restart, client reload).
-- Unit: binding order; unknown-key listing; each duration floor and ceiling in production vs test; `_FILE` and default secret path; `Debug` of `Secret`; atomic reload keeps old value on error; one test that every table row has exactly one env name (no alias).
+- Unit: binding order; unknown-key listing; each duration floor in production vs test, each ceiling in every environment; `_FILE` and default secret path; `Debug` of `Secret`; atomic reload keeps old value on error; one test that every table row has exactly one env name (no alias).
 - Coverage: >= 75% overall, >= 90% on validation (critical path: refuse-to-start).
 
 ### Definition of Done

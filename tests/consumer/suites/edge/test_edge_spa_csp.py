@@ -7,7 +7,7 @@ listener and adds the policy to each answer outside `/api`. The api image carrie
 import json
 import re
 
-from edgekit import HOSTLESS_SOURCES, SPA_CSP, SPA_DIRECTIVES, directives, fetch, one_value
+from edgekit import HOSTLESS_SOURCES, SPA_CSP, directives, fetch, one_value
 
 # The index, an unknown path (/files/x: no client route, the app shows not-found), the public share page, the device page
 # and two asset paths; every one gets the index or the asset with the policy.
@@ -35,7 +35,6 @@ def test_every_answer_of_a_web_app_path_carries_the_spa_policy_once_with_no_host
     policies = {path: one_value(message, "Content-Security-Policy") for path, message in answers.items()}
     assert policies == {path: SPA_CSP for path in paths}, policies
     parsed = directives(SPA_CSP)
-    assert parsed == SPA_DIRECTIVES, parsed
     assert not {source for sources in parsed.values() for source in sources} - HOSTLESS_SOURCES
 
 

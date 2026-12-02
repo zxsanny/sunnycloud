@@ -2,8 +2,6 @@
 
 mod support;
 
-use std::time::Duration;
-
 use sc_config::{ApiSettings, ConfigSources, KeyProblem, Reason, TABLE, load};
 use sunnycloud_identity::{IdentityConfig, IdentityError, IdentityProvidersCheck};
 use support::apple::{APPLE, KEY_ID, SERVICES_ID, TEAM_ID, TeamKey};
@@ -162,67 +160,17 @@ fn http_public_url_with_plain_http_dev_off_is_refused_naming_public_url() {
 }
 
 #[test]
-fn device_code_ttl_above_ten_minutes_is_refused_naming_the_key() {
-    assert_refused_then_accepted(
-        "device_code_ttl",
-        |config| config.device_code_ttl = Duration::from_secs(10 * MINUTE + 1),
-        |config| config.device_code_ttl = Duration::from_secs(10 * MINUTE),
-    );
-}
-
-#[test]
-fn session_cache_ttl_above_three_seconds_is_refused_naming_the_key() {
-    assert_refused_then_accepted(
-        "session_cache_ttl",
-        |config| config.session_cache_ttl = Duration::from_millis(3001),
-        |config| config.session_cache_ttl = Duration::from_secs(3),
-    );
-}
-
-#[test]
 fn every_unsafe_setting_at_once_is_reported_together() {
     // Arrange
     let mut config = valid();
     config.providers.clear();
     config.public_url = "/x".to_owned();
-    config.device_code_ttl = Duration::from_secs(11 * MINUTE);
-    config.session_cache_ttl = Duration::from_secs(4);
 
     // Act
     let problems = config.validate();
 
     // Assert
-    assert_eq!(
-        keys(&problems),
-        [
-            "public_url",
-            "providers",
-            "device_code_ttl",
-            "session_cache_ttl"
-        ]
-    );
-}
-
-#[test]
-fn refusal_reasons_are_out_of_range_for_ceilings() {
-    // Arrange
-    let mut config = valid();
-    config.session_cache_ttl = Duration::from_secs(4);
-
-    // Act
-    let problems = config.validate();
-
-    // Assert
-    assert_eq!(
-        problems,
-        vec![KeyProblem::new(
-            "session_cache_ttl",
-            Reason::OutOfRange {
-                min: "0s".to_owned(),
-                max: "3s".to_owned()
-            }
-        )]
-    );
+    assert_eq!(keys(&problems), ["public_url", "providers"]);
 }
 
 fn apple_valid() -> IdentityConfig {

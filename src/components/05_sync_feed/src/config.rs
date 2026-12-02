@@ -29,7 +29,7 @@ impl FeedConfig {
         }
     }
 
-    /// Start validation: every problem, each naming its key. `sc_config` binds the wait range only in
+    /// Start validation: every problem, each naming its key. `sc_config` binds the wait floor only in
     /// production; it is a protocol bound (the client waits 10 s longer than the server), so it is checked in
     /// every environment. A zero interval would spin a loop, a zero count would refuse every read or hold, and a
     /// page ceiling below the default page size could never be reached.

@@ -14,6 +14,8 @@
 # headers, so an attachment keeps its `Content-Security-Policy: sandbox`. The web app's answers are compressed
 # (`encode zstd gzip`, AZ-4420); /api answers never are, so there is no compression oracle on API bodies. HSTS,
 # nosniff and Referrer-Policy come from the API, so operators on another proxy get them too: they are not set here.
+# The policy string is written here and in deploy/compose/csp.txt, the one source: deploy/tests/check-caddyfile.sh fails
+# when the copy below differs from it (change csp.txt first, then this line, Caddyfile.mvp and edgekit.py).
 # Nothing here reaches :8081 or :9090.
 #
 # The two /api matchers read the raw request URI, case-sensitively, as the API's own router does

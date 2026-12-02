@@ -58,7 +58,7 @@ pub struct KeySpec {
     pub secret: bool,
     /// No default and no error when absent (the value is `None`).
     pub optional: bool,
-    /// `(min, max)` as text in the key's own syntax. Durations bind only in production.
+    /// `(min, max)` as text in the key's own syntax. The ceiling binds in every environment; a duration's floor binds only in production.
     pub range: Option<(&'static str, &'static str)>,
     /// Allowed values of a text key; empty means free text.
     pub choices: &'static [&'static str],

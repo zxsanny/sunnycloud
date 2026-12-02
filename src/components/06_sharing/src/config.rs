@@ -46,7 +46,7 @@ impl ShareConfig {
     }
 
     /// Start validation, the single entry point for the grant key rule: every problem, each naming its key.
-    /// `sc_config` binds the duration ranges only in production, so zero values that would make every link or
+    /// `sc_config` binds a duration's floor in production only, so zero values that would make every link or
     /// grant expire at once, or refuse every attempt, are refused in every environment. A default lifetime above
     /// the maximum would make every default create fail with `ExpiryOutOfRange`.
     pub fn validate(&self) -> Vec<KeyProblem> {

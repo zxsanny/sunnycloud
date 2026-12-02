@@ -25,7 +25,8 @@ use super::failure::Stop;
 use super::lease::{Lease, LeaseEnd};
 use crate::decoder_client::{CallError, Unhealthy};
 
-/// Stands in for a limit too large for the clock; far beyond any value the settings allow, which are checked at start.
+/// Stands in for a limit too large for the clock. Loaded settings never reach it (`sc_config` bounds the timers in every
+/// environment); a `LoopConfig` built by hand, a public type, can.
 const FAR: Duration = Duration::from_secs(365 * 24 * 3600);
 
 /// `from + after`, which `Instant`'s `+` panics on when it overflows.

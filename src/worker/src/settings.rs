@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
-use sc_config::{ConfigSources, TABLE, WorkerSettings, load};
+use sc_config::{ConfigSources, WorkerSettings, load};
 
 use crate::error::WorkerError;
 
@@ -19,40 +19,10 @@ pub fn load_settings(env: BTreeMap<String, String>) -> Result<Arc<WorkerSettings
     };
     let settings = load::<WorkerSettings>(&sources)?;
     ops_addr(&settings)?;
-    timer_ceilings(&settings)?;
     if settings.nvenc != NVENC_ON && settings.nvenc != NVENC_OFF {
         return Err(WorkerError::Nvenc);
     }
     Ok(settings)
-}
-
-/// The table binds duration ranges in production only; the supervisor adds these durations to a clock reading in
-/// every environment, so their ceilings hold everywhere.
-fn timer_ceilings(settings: &WorkerSettings) -> Result<(), WorkerError> {
-    let timers = [
-        (
-            "decoder_silence_timeout",
-            settings.decoder_silence_timeout.get(),
-        ),
-        ("decoder_cancel_grace", settings.decoder_cancel_grace.get()),
-        ("photo_job_timeout", settings.photo_job_timeout.get()),
-        ("video_job_timeout", settings.video_job_timeout.get()),
-    ];
-    for (key, value) in timers {
-        let spec = TABLE.iter().find(|spec| spec.key == key);
-        if let Some(spec) = spec
-            && let Some((min, max)) = spec.range
-            && let Some((_, ceiling)) = spec.duration_range()
-            && value > ceiling
-        {
-            return Err(WorkerError::TimerRange {
-                key: spec.key,
-                min,
-                max,
-            });
-        }
-    }
-    Ok(())
 }
 
 /// `worker_ops_listen`: `host:port`, or `:port` for every interface.

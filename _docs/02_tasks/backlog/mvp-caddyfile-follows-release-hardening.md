@@ -15,8 +15,8 @@ scanned:
 ## Problem
 The live MVP edge `deploy/compose/Caddyfile.mvp` (drive.zxsanny.com) predates two fixes of the release file (batch 146):
 its `/api` routes use `path` matchers, which ignore case, decode `%XX` and merge slashes, so `/API/...`, `/%61pi/...` or
-`//api/...` reach the API with no CSP (the MVP API serves no HTML, so today they get a JSON 404); and its CSP lacks
-`object-src 'none'` (16 §5 now has it). It also has no response timeout on the realtime route.
+`//api/...` reach the API with no CSP (the MVP API serves no HTML, so today they get a JSON 404); and (fixed in batch 156,
+AZ-4435: its CSP now equals `deploy/compose/csp.txt`, including `object-src 'none'`; the edge takes it at the next reload). It also has no response timeout on the realtime route.
 
 ## Outcome
 `Caddyfile.mvp` matches `/api` and `/api/v1/realtime` on the raw URI as the release file does, carries the 16 §5 string,

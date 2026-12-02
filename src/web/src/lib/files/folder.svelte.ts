@@ -5,6 +5,19 @@ import { previewKind, type ThumbState } from './preview';
 const PAGE_SIZE = 200;
 /** A safety net on the removal memory: past it the oldest removal is forgotten first. */
 const REMOVED_CAP = 5_000;
+/** Where and for how long a row left the open folder; see `FolderStore.removedAt`. */
+interface Removal {
+  /** The feed position it left at. */
+  seq: number;
+  /** A row the store held (or this client deleted): kept until the folder is opened again, not only while a request is in flight. */
+  held: boolean;
+  /**
+   * This client deleted the node. The delete answer carries no feed position (204), so an answer to a PATCH sent before
+   * it cannot be ordered by `seq`: any PATCH answer for the node is stale. A pushed frame or a reload still is ordered
+   * by `seq`, so the same node id brought back by another device (revive, restore) is listed again.
+   */
+  deleted: boolean;
+}
 
 export type FolderStatus = 'idle' | 'loading' | 'ready' | 'failed';
 
@@ -47,22 +60,15 @@ class FolderStore {
   private paging = 0;
   private openedId: string | null = null;
   /**
-   * The feed position at which a row left the open folder (moved away, deleted), by node id: an older answer or frame
-   * for that node is stale and does not bring the row back. Kept for a row the store held, for as long as the folder
-   * is open (a reload keeps it, an open drops it); for a node it did not hold (the realtime feed is account-wide), only
-   * while a request that can still answer with an older row is in flight (`inFlight`, ids in `untilSettled`). Capped
-   * at `REMOVED_CAP`, oldest first.
+   * How a row left the open folder (moved away, deleted), by node id: an older answer or frame for that node is stale
+   * and does not bring the row back. A `held` removal (a row the store held, or a node this client deleted, marked
+   * `deleted`) lasts while the folder is open (a reload keeps it, an open drops it). Any other (the realtime feed
+   * is account-wide) lasts only while a request that can still answer with an older row is in flight (`inFlight`). One
+   * cap for all of it, `REMOVED_CAP`, oldest first.
    */
-  private removedAt = new Map<string, number>();
+  private removedAt = new Map<string, Removal>();
   /** Page requests (`loadMore`, `reload`) and PATCHes this client sent whose answer has not landed yet. */
   private inFlight = 0;
-  /** Removals of nodes the store did not hold, forgotten when `inFlight` drops to zero. */
-  private untilSettled = new Set<string>();
-  /**
-   * Nodes this client deleted while the folder is open. The delete answer carries no feed position, so a PATCH answer
-   * for such a node that the store does not hold (any seq) is stale: this client knows the node is gone.
-   */
-  private deletedHere = new Set<string>();
   private opening: Promise<void> = Promise.resolve();
 
   /** Opens a folder by id, or the account's root when `id` is null. */
@@ -77,8 +83,6 @@ class FolderStore {
     this.status = 'loading';
     this.paging += 1;
     this.removedAt.clear();
-    this.untilSettled.clear();
-    this.deletedHere.clear();
     this.items = [];
     this.next = null;
     this.loadingMore = false;
@@ -175,6 +179,11 @@ class FolderStore {
    * while more pages follow, is left for paging to deliver.
    */
   upsert(node: NodeView) {
+    this.place(node, false);
+  }
+
+  /** `upsert` for a row; `answer` is true for a PATCH answer, which a delete this client made makes stale. */
+  private place(node: NodeView, answer: boolean) {
     const folder = this.folder;
     if (!folder) return;
     if (node.state === 'tombstone' || node.parent_id !== folder.node_id) {
@@ -184,7 +193,7 @@ class FolderStore {
     const at = this.items.findIndex((item) => item.node_id === node.node_id);
     const held = this.items[at];
     if (held && node.seq < held.seq) return;
-    if (!held && this.leftAfter(node)) return;
+    if (!held && this.leftAfter(node, answer)) return;
     this.removedAt.delete(node.node_id);
     if (held && compare(node, held) === 0) {
       this.items[at] = node;
@@ -219,17 +228,18 @@ class FolderStore {
       this.remember(nodeId, seq, false);
   }
 
-  /** Records the position `nodeId` left at (the newer of two), newest last; `lasting` for a row the store held. */
-  private remember(nodeId: string, seq: number, lasting: boolean) {
+  /** Records the position `nodeId` left at (the newer of two), newest last; `held` for a row the store held. */
+  private remember(nodeId: string, seq: number, held: boolean, deleted = false) {
     const before = this.removedAt.get(nodeId);
     this.removedAt.delete(nodeId);
-    this.removedAt.set(nodeId, Math.max(seq, before ?? seq));
-    if (lasting) this.untilSettled.delete(nodeId);
-    else if (before === undefined) this.untilSettled.add(nodeId);
+    this.removedAt.set(nodeId, {
+      seq: Math.max(seq, before?.seq ?? seq),
+      held: held || (before?.held ?? false),
+      deleted: deleted || (before?.deleted ?? false),
+    });
     for (const oldest of this.removedAt.keys()) {
       if (this.removedAt.size <= REMOVED_CAP) break;
       this.removedAt.delete(oldest);
-      this.untilSettled.delete(oldest);
     }
   }
 
@@ -237,14 +247,14 @@ class FolderStore {
   private settle() {
     this.inFlight -= 1;
     if (this.inFlight > 0) return;
-    for (const nodeId of this.untilSettled) this.removedAt.delete(nodeId);
-    this.untilSettled.clear();
+    for (const [nodeId, removal] of this.removedAt)
+      if (!removal.held) this.removedAt.delete(nodeId);
   }
 
-  /** True when `node` is not newer than the position at which its row left the open folder. */
-  private leftAfter(node: NodeView): boolean {
-    const at = this.removedAt.get(node.node_id);
-    return at !== undefined && node.seq <= at;
+  /** True when `node` is not newer than the position at which its row left the open folder (or `answer` follows a delete here). */
+  private leftAfter(node: NodeView, answer = false): boolean {
+    const removal = this.removedAt.get(node.node_id);
+    return removal !== undefined && ((answer && removal.deleted) || node.seq <= removal.seq);
   }
 
   /** Seam for a pushed thumbnail-state frame (realtime, day 3); the REST first load uses it too. */
@@ -264,8 +274,9 @@ class FolderStore {
     const base = node.kind === 'file' ? node.current_revision : null;
     const result = await api.deleteNode(node.node_id, base);
     if (result.ok) {
-      this.deletedHere.add(node.node_id);
-      this.remove(node.node_id);
+      const at = this.items.findIndex((item) => item.node_id === node.node_id);
+      if (at !== -1) this.items.splice(at, 1);
+      this.remember(node.node_id, node.seq, true, true);
     }
     return result;
   }
@@ -284,26 +295,18 @@ class FolderStore {
    * One `PATCH /nodes/{id}`. On success the row becomes the server's answer through `upsert`: it moves to its sorted
    * place if it is still in the open folder, leaves it if it moved (or to paging if it now sorts after the loaded
    * rows). A pushed Change of the same node with a higher `seq` that landed before the answer wins, also one that
-   * took the row out of the folder, and a delete this client made (see `deletedHere`): the answer is stale and the
-   * listing stays as it is. On a refusal the listing is not touched.
+   * took the row out of the folder, and a delete this client made (its marker in `removedAt`): the answer is stale and
+   * the listing stays as it is. On a refusal the listing is not touched.
    */
   private async patchNode(node: NodeView, body: UpdateNodeRequest): Promise<Result<NodeView>> {
     this.inFlight += 1;
     try {
       const result = await api.patchNode(node.node_id, body);
-      if (result.ok && !this.deletedSinceAsked(result.value)) this.upsert(result.value);
+      if (result.ok) this.place(result.value, true);
       return result;
     } finally {
       this.settle();
     }
-  }
-
-  /** True for a node this client deleted that no newer row has brought back into the listing. */
-  private deletedSinceAsked(answer: NodeView): boolean {
-    return (
-      this.deletedHere.has(answer.node_id) &&
-      !this.items.some((item) => item.node_id === answer.node_id)
-    );
   }
 
   /** A file that just appeared has no thumbnail yet; its state arrives as a pushed frame. */
@@ -375,3 +378,6 @@ class FolderStore {
 }
 
 export const folderStore = new FolderStore();
+
+/** Test seam: how many removals the store remembers (to prove the memory stays bounded). */
+export const removalMemorySizeForTests = () => folderStore['removedAt'].size;

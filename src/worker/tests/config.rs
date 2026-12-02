@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use sc_config::{ConfigError, Reason};
+use sc_config::{ConfigError, KeyProblem, Reason};
 use sunnycloud_worker::{WorkerError, load_settings, ops_addr};
 
 mod support;
@@ -244,26 +244,31 @@ fn parse_ms(text: &str) -> u64 {
 }
 
 #[test]
-fn az4424_outside_production_the_refusal_is_the_workers_own_and_names_the_range() {
-    // Arrange
-    let (_token, env) = timer_env("development", "SUNNYCLOUD_DECODER_CANCEL_GRACE", "2h");
+fn az4431_the_refusal_is_the_shared_config_error_naming_the_key_and_the_range_in_every_environment()
+{
+    for environment in ["production", "development", "test"] {
+        // Arrange
+        let (_token, env) = timer_env(environment, "SUNNYCLOUD_DECODER_CANCEL_GRACE", "2h");
 
-    // Act
-    let error = load_settings(env).expect_err("must refuse");
+        // Act
+        let error = load_settings(env).expect_err("must refuse");
 
-    // Assert
-    assert!(
-        matches!(
-            error,
-            WorkerError::TimerRange {
-                key: "decoder_cancel_grace",
-                ..
-            }
-        ),
-        "{error:?}"
-    );
-    assert_eq!(
-        error.to_string(),
-        "decoder_cancel_grace is out of range, allowed 100ms to 1h"
-    );
+        // Assert
+        assert!(
+            matches!(
+                &error,
+                WorkerError::Config(ConfigError::Invalid(problems))
+                    if problems == &[KeyProblem::new(
+                        "decoder_cancel_grace",
+                        Reason::OutOfRange { min: "100ms".into(), max: "1h".into() },
+                    )]
+            ),
+            "{environment}: {error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            "invalid configuration (1 problems): decoder_cancel_grace: out of range, allowed 100ms to 1h",
+            "{environment}"
+        );
+    }
 }

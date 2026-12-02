@@ -50,7 +50,8 @@
 		# The share page lives at /s/<token>: its early same-origin requests must not carry that address as the referrer.
 		@share path /s /s/*
 		header @share Referrer-Policy "no-referrer"
-		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		# The string of deploy/compose/csp.txt (checked by deploy/tests/check-caddyfile.sh).
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 		try_files {path} /index.html
 		file_server
 	}

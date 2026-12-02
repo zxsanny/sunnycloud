@@ -1,15 +1,15 @@
 // One origin for the SPA and the API, standing in for Caddy in the acceptance stack: static files with the
-// SPA fallback and the CSP of 16 §5 (as the release deploy/compose/Caddyfile sets it), /api/* proxied (streaming, Host kept), and the
+// SPA fallback and the CSP of 16 §5 (deploy/compose/csp.txt, the string the release Caddyfile carries), /api/* proxied (streaming, Host kept), and the
 // WebSocket upgrade of /api/v1/realtime relayed. Loopback only; it exists for acceptance runs, not for use.
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, normalize, sep } from "node:path";
 
 const port = Number(requiredEnv("WEB_PORT"));
 const apiUrl = new URL(requiredEnv("API_URL"));
 const webDist = requiredEnv("WEB_DIST");
 
-const CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
+// The one source of the policy, read at start (a missing file stops the server).
+const CSP = readFileSync(join(import.meta.dir, "../../../deploy/compose/csp.txt"), "utf8").trim();
 const HOP_BY_HOP = ["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host"];
 const REALTIME = "/api/v1/realtime";
 

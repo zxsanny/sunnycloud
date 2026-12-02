@@ -27,7 +27,7 @@ describe('the web bundle version (AZ-4421)', () => {
     expect(version).toBe(PACKAGE_VERSION);
   });
 
-  it.each(['0.0.0-ci', '0.0.0-dev', 'dev', '1.0.0-rc1', '1.0.0+build', ''])(
+  it.each(['0.0.0-ci', '0.0.0-dev', 'dev', 'vite-fix', 'venv', ''])(
     'keeps the package.json version for the non-release image version "%s"',
     (image) => {
       // Act
@@ -35,6 +35,19 @@ describe('the web bundle version (AZ-4421)', () => {
 
       // Assert
       expect(version).toBe(PACKAGE_VERSION);
+    },
+  );
+
+  it.each(['v1.2.3', 'V1.2.3', 'v1.2', '1.2', '1.2.3.4', '01.2.3', '1.2.3-rc.1', '1.0.0+build'])(
+    'fails the build for the release-looking image version "%s", naming it',
+    (image) => {
+      // Act
+      const resolve = () => resolveWebVersion({ IMAGE_VERSION: image }, PACKAGE_VERSION);
+
+      // Assert
+      expect(resolve).toThrow(
+        `VERSION "${image}" looks like a release but is not MAJOR.MINOR.PATCH`,
+      );
     },
   );
 
@@ -111,6 +124,14 @@ describe('vite.config.ts', () => {
 
     // Assert
     expect(JSON.parse(defined)).toBe(pkg.version);
+  });
+
+  it('fails the build when VERSION is a release-looking text that is not MAJOR.MINOR.PATCH', () => {
+    // Act
+    const load = () => loadConfig({ IMAGE_VERSION: 'v1.2.3' });
+
+    // Assert
+    expect(load).toThrow(/VERSION "v1\.2\.3" looks like a release/);
   });
 
   it('fails the build when WEB_VERSION differs from the release image version', () => {
