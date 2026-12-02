@@ -422,3 +422,5 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4433 | web_version_refuses_non_semver | 1 | AZ-4421 | AZ-3632 |
 | AZ-4434 | folder_store_removal_one_structure | 1 | AZ-4418 | AZ-3632 |
 | AZ-4435 | csp_policy_one_source | 2 | AZ-4021, AZ-4420 | AZ-3621 |
+| AZ-4438 | identity_wiring_check_by_behaviour | 2 | AZ-4432, AZ-4417 | AZ-3623 |
+| AZ-4439 | decoder_limits_table_ranges | 2 | AZ-4431, AZ-3849 | AZ-3634 |

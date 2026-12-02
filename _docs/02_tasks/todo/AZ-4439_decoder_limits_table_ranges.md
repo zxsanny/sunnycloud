@@ -1,16 +1,18 @@
----
-kind: queue-item
-order: 500
-source: found in the review of batch 156 (AZ-4431, finding F2)
-origin: agent
-severity: low
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-12-02
-scanned:
----
 # The decoder's zero-limit refusal is a table range
+
+**Task**: AZ-4439_decoder_limits_table_ranges
+**Name**: The decoder's zero-limit refusal is a table range
+**Description**: The decoder's zero-limit refusal is a table range
+**Complexity**: 2 points
+**Dependencies**: AZ-4431, AZ-3849
+**Component**: sc_config, decoder, worker
+**Tracker**: AZ-4439
+**Epic**: AZ-3634 (E-09)
+**Ref**: backlog `decoder-limit-keys-table-ranges`
+
+The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## From backlog `decoder-limit-keys-table-ranges`
 
 ## Problem
 `check_limits` in `src/decoder/src/config.rs` refuses zero cpu, memory, wall time and max-output limits in every

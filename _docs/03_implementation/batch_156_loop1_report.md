@@ -37,3 +37,9 @@ Five backlog items taken as tasks. Three parallel workers with exclusive file li
 ## Decisions
 
 None.
+
+## Coverage run (after the commit)
+
+`scripts/ci/check-coverage.sh`: 4575 tests, 4573 passed, 2 failed (`decoder-runner probe_facts playlists_and_concat_files_...`,
+`http-api sharing uniform every_missing_expired_revoked_or_deleted_link_answers_the_same_404`); both pass alone. The
+coverage percentage was not computed (the gate stops on the failures), as in batches 152, 154 and 155.
