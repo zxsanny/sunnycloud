@@ -195,6 +195,7 @@ services:
       PLAYWRIGHT_FIREFOX_POLICIES_JSON: /web/tests/e2e/harness/firefox-policies.json
     volumes:
       - ../src/web:/web:ro
+      - ../deploy/compose/csp.txt:/deploy/compose/csp.txt:ro
       - ../e2e-results:/results
       - ../e2e-results/certs:/certs:ro
       - ../e2e-results/certs/root.pem:/etc/ssl/certs/ca-certificates.crt:ro

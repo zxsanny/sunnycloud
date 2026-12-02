@@ -19,16 +19,7 @@ USEC = 1_000_000
 API_VARIANTS_DIR = Path(__file__).resolve().parents[2] / "api-variants"
 API_VARIANTS = frozenset({"default", "production-intervals", "github-oidc",
                           # AZ-4416, FT-P-79 step 3: a minimum client version above the web build, with its URL.
-                          "version-gate",
-                          # AZ-4023, the doctor suite: the api settings faults, then the proxy faults.
-                          "doctor-plain-http", "doctor-unresolvable", "doctor-no-trusted-proxies",
-                          "doctor-proxy-tls12", "doctor-proxy-http1", "doctor-proxy-small-body"})
-# The variants whose public URL is a port of the fault proxy `doctor-proxy` (tests/compose.doctor.yml, profile
-# `doctor`): it is started with them, from that file, and removed again by `default`. Naming the service starts it
-# although its profile is not active.
-DOCTOR_PROXY_PREFIX = "doctor-proxy-"
-DOCTOR_PROXY_FILE = Path(__file__).resolve().parents[2] / "compose.doctor.yml"
-DOCTOR_PROXY_HEALTHY_TIMEOUT_SECONDS = 60
+                          "version-gate"})
 # The api's health check allows a 60 s start period (compose.test.yml).
 API_VARIANT_HEALTHY_TIMEOUT_SECONDS = 120
 # `quota-drift` (environment.md, Quota drift): the one write it makes, on the quota row of one account. The id is parsed
@@ -74,20 +65,13 @@ class OperatorSuiteActions:
     def api_variant(self, params):
         """`{"variant"}`: the api recreated from the stack's compose files plus `tests/api-variants/<variant>.yml` (none
         for `default`), then healthy. A later `process-kill` restart keeps the variant, so the case that set one sets
-        `default` again. A `doctor-proxy-*` variant first starts the fault proxy and waits until it is healthy;
-        `default` removes it afterwards (nothing when it is not there)."""
+        `default` again."""
         variant = params.get("variant")
         if not isinstance(variant, str) or variant not in API_VARIANTS:
             raise ActionError(400, "bad_request", f"variant is one of {sorted(API_VARIANTS)}")
         extra = () if variant == "default" else (str(API_VARIANTS_DIR / f"{variant}.yml"),)
-        if variant.startswith(DOCTOR_PROXY_PREFIX):
-            extra = (str(DOCTOR_PROXY_FILE), *extra)
-            self._checked(self._compose("up", "-d", "--no-deps", "--no-build", "--wait", "--wait-timeout",
-                                        str(DOCTOR_PROXY_HEALTHY_TIMEOUT_SECONDS), "doctor-proxy", extra_files=extra))
         self._checked(self._compose("up", "-d", "--no-deps", "--no-build", "--force-recreate", "api", extra_files=extra))
         self._wait_healthy("api", API_VARIANT_HEALTHY_TIMEOUT_SECONDS)
-        if variant == "default":
-            self._checked(self._compose("rm", "--stop", "--force", "doctor-proxy", extra_files=(str(DOCTOR_PROXY_FILE),)))
         return {"variant": variant}
 
     def quota_drift(self, params):

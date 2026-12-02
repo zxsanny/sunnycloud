@@ -1,6 +1,0 @@
-# Api variant `doctor-unresolvable` (AZ-4023 AC-2, tests/consumer/suites/doctor): a public URL whose name does not
-# resolve (`.invalid`, RFC 6761); `doctor` must fail `public_url` naming name resolution.
-services:
-  api:
-    environment:
-      SUNNYCLOUD_PUBLIC_URL: https://sunnycloud-doctor.invalid

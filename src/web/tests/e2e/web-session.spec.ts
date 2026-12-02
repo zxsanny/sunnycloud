@@ -1,6 +1,6 @@
 // AZ-3935's browser legs on the web harness (AZ-3950, "Carried from AZ-3935"): IT-16-9 browser half (AC-9), IT-16-13
 // page half (AC-1) and AC-10's reload half, against the api image's bundle behind the release Caddyfile.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   createFolderInUi,
@@ -48,6 +48,27 @@ test('IT-16-9 browser half: 0 CSP violations and 0 foreign hosts over sign-in, b
   );
   expect(run.shareUrl).toMatch(/\/s\//);
   expect(logs.pageErrors).toEqual([]);
+});
+
+// The policy has one source, deploy/compose/csp.txt, which the release Caddyfile carries; no API code sends it. The `browsers`
+// service mounts the file at the same path relative to /web as it has relative to src/web in the repository.
+const CSP_FILE = join(import.meta.dirname, '..', '..', '..', '..', 'deploy', 'compose', 'csp.txt');
+
+test('IT-16-9 header half: the document carries the policy of csp.txt, exactly once', async ({
+  page,
+}) => {
+  // Arrange
+  expect(existsSync(CSP_FILE), `${CSP_FILE} is missing: mount deploy/compose/csp.txt`).toBe(true);
+  const policy = readFileSync(CSP_FILE, 'utf8').trim();
+
+  // Act
+  const response = await page.goto('/');
+
+  // Assert
+  const sent = (await response!.headersArray())
+    .filter((h) => h.name.toLowerCase() === 'content-security-policy')
+    .map((h) => h.value);
+  expect(sent).toEqual([policy]);
 });
 
 test('IT-16-13 page half @webkit: state-changing calls carry the origin headers and the client headers, no token', async ({

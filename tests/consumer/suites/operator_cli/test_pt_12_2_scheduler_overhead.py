@@ -8,16 +8,13 @@ stays up and keeps polling the api for jobs, as it does on any idle install; its
 Functional, on any host: the api runs on through the window, no janitor cycle fails, and each janitor due within 10
 minutes ran as often as its production interval says (which also proves the variant is in force: at the stack's own
 intervals GC alone would run 120 times). The CPU share is recorded with its target, failure threshold and verdict and
-the host line (metrics.json `measurements`); the bound (2%, failure above 5%) counts only on REF-SRV (environment.md,
-C-REF): NOT-RUN(HW-REF) elsewhere, with a row in the REF-SRV leftover.
+the host line (metrics.json `measurements`); the bound (2%, failure above 5%): no bound is asserted (the NOT-RUN(HW-REF) case of the bounds was removed by owner decision 2026-12-02).
 
 Queries per idle janitor cycle, the cycle p95 and the scheduler's database connections are measured in the composition
 root over a real PostgreSQL 18 (`src/server/tests/scheduler_overhead.rs`), where each cycle's statements can be told
 apart."""
 import re
 import time
-
-import pytest
 
 import perfdata
 from stackkit import parse_metrics, wait_worker_ok
@@ -80,9 +77,3 @@ def test_pt_12_2_the_idle_api_runs_every_janitor_on_its_production_interval(prod
     for task, every in DUE_EVERY.items():
         expected = IDLE_SECONDS // every
         assert abs(ran.get((task, "ok"), 0) - expected) <= 1 + expected // 20, f"{task}: {ran.get((task, 'ok'), 0)} cycles, about {expected} due"
-
-
-@pytest.mark.not_run("HW-REF", "the api container's CPU <= 5% (target 2%) over 10 idle minutes with 20 accounts counts on "
-                               "REF-SRV only (environment.md, C-REF); the functional case records what it measured here")
-def test_pt_12_2_the_idle_api_stays_within_5_percent_cpu():
-    pass

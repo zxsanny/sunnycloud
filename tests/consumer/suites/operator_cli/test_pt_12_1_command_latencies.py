@@ -12,12 +12,9 @@ Functional, on any host: every command exits as a healthy install answers, `admi
 `scrub status` counts the 100,000 blobs unscrubbed (the scrub janitor's first cycle is 7 days after the start), no media
 job is queued, the api runs on through the commands, and every metric is recorded with its target, failure threshold and verdict and
 the host line (metrics.json `measurements`). The bounds (tests.md PT-12-1: `admin user list` 1 s / 3 s, `doctor` 60 s /
-180 s, `scrub status` 2 s / 10 s, `serve` to ready 10 s / 30 s, api under 1 GiB during `doctor`) count only on REF-SRV
-(environment.md, C-REF): NOT-RUN(HW-REF) elsewhere, with a row in the REF-SRV leftover."""
+180 s, `scrub status` 2 s / 10 s, `serve` to ready 10 s / 30 s, api under 1 GiB during `doctor`): no bound is asserted (the NOT-RUN(HW-REF) case of the bounds was removed by owner decision 2026-12-02)."""
 import json
 import time
-
-import pytest
 
 import perfdata
 from stackkit import Drive, wait_worker_ok
@@ -105,10 +102,3 @@ def test_pt_12_1_operator_commands_answer_with_500_accounts_and_100000_files(pro
     assert (scrub["unscrubbed"], scrub["unavailable"]) == (FILES, 0), scrub
     assert media_stats["exit_code"] == 0, media_stats
     assert set(data(media_stats).values()) <= {0}, f"DS-11 holds no media, yet: {media_stats}"
-
-
-@pytest.mark.not_run("HW-REF", "admin user list <= 3 s (target 1), doctor <= 180 s (60), scrub status <= 10 s (2), serve to "
-                               "/readyz 200 <= 30 s (10) and the api under 1 GiB during doctor, with DS-29 and DS-11, count "
-                               "on REF-SRV only (environment.md, C-REF); the functional case records what it measured here")
-def test_pt_12_1_command_latencies_and_api_memory_stay_within_their_bounds():
-    pass

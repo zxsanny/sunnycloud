@@ -5,11 +5,8 @@ one slot and the comparison is one slot against two.
 
 Functional, on any host: every job closes `succeeded` at its first attempt and no job reaches two decoders (each job id
 is in one FD record only): 0 duplicate claims. The throughput of each phase runs from the first render FD sees to the
-last job closed, and is recorded with the host line (metrics.json `measurements`). The ratio bound (>= 1.7, target 1.9) counts only on REF-CPU4 (environment.md, C-REF):
-here it is NOT-RUN(HW-REF), with a row in the REF-SRV leftover."""
+last job closed, and is recorded with the host line (metrics.json `measurements`). The ratio bound (>= 1.7, target 1.9): no bound is asserted (the NOT-RUN(HW-REF) case of the bounds was removed by owner decision 2026-12-02)."""
 import time
-
-import pytest
 
 from fdkit import job_requests
 from h2cases import GATED, closed_rows, job_rows, marked_photo, record_measured, rendering, wait_until
@@ -76,9 +73,3 @@ def test_pt_09_2_two_supervisors_share_the_queue_without_a_duplicate_claim(stack
     assert general_b and general, "phase two did not use both pairs"
     assert jobs_per_decoder(one_records)[0] == set(one), "phase one's jobs did not all run on the one decoder"
     assert general | general_b == set(two)
-
-
-@pytest.mark.not_run("HW-REF", "the 1.7 throughput ratio (target 1.9) counts on REF-CPU4 only (environment.md, C-REF); "
-                               "the functional case prints the ratio measured here")
-def test_pt_09_2_the_second_pair_raises_throughput_by_at_least_1_7():
-    pass

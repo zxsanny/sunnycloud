@@ -9,14 +9,11 @@ value errs high, never low.
 Functional, on any host: every job closes `succeeded` at its first attempt, FD renders each job exactly twice (no
 duplicate claim) and the supervisor runs as one process throughout. Measured from the first job request FD sees to the
 last job closed, and recorded with the host line (metrics.json `measurements`): supervisor time per job above FD time,
-jobs/s, the supervisor's peak RSS (`VmHWM` since its start, e2e-ctl `inspect usage`) and its CPU share. The bounds
-(<= 150 ms, >= 3 jobs/s, <= 128 MiB, < 50% of a core) count only on REF-SRV/REF-CPU4 (environment.md, C-REF):
-NOT-RUN(HW-REF) elsewhere, with a row in the REF-SRV leftover."""
+jobs/s, the supervisor's peak RSS (`VmHWM` since its start, e2e-ctl `inspect usage`) and its CPU share. The reference bounds
+(<= 150 ms, >= 3 jobs/s, <= 128 MiB, < 50% of a core): no bound is asserted (the NOT-RUN(HW-REF) case of the bounds was removed by owner decision 2026-12-02)."""
 import collections
 import io
 import time
-
-import pytest
 
 from fdkit import job_requests
 from h2cases import (closed_rows, gate_out_both_lanes, job_rows, marked_photo, record_measured, rendering,
@@ -59,10 +56,3 @@ def test_pt_09_1_one_supervisor_closes_2000_photo_jobs_without_a_duplicate_claim
     renders = collections.Counter(line["job"] for line in fd.record() if line["kind"] == "render_still")
     assert set(renders) == set(rows) and set(renders.values()) == {RENDERS_PER_JOB}, renders.most_common(3)
     assert end["pid"] == start["pid"], "the supervisor restarted during the run"
-
-
-@pytest.mark.not_run("HW-REF", "supervisor time per job above FD <= 150 ms, >= 3 jobs/s, RSS <= 128 MiB and CPU < 50% "
-                               "of a core count on REF-SRV/REF-CPU4 only (environment.md, C-REF); the functional case "
-                               "records what it measured here")
-def test_pt_09_1_the_supervisors_overhead_memory_and_cpu_stay_within_their_bounds():
-    pass

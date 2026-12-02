@@ -10,11 +10,8 @@ Functional, on any host: every input FD is handed is DS-25 (its size, and its fi
 the content hash the API reports); both jobs close `succeeded` at their first attempt; the supervisor is one process
 throughout; its peak RSS (`VmHWM` since its start, before the upload), recorded with the host line (metrics.json
 `measurements`), stays under a quarter of the input, so it never held the input in memory. The bound (<= 128 MiB,
-target 64) counts only on REF-SRV (environment.md, C-REF): NOT-RUN(HW-REF) elsewhere, with a row in the REF-SRV
-leftover."""
+target 64): no bound is asserted (the NOT-RUN(HW-REF) case of the bounds was removed by owner decision 2026-12-02)."""
 import os
-
-import pytest
 
 import blockkit
 from h2cases import (closed_rows, fd_on_general, job_rows, postable_image, postable_transcode, record_measured,
@@ -56,9 +53,3 @@ def test_pt_09_3_a_1_gib_input_reaches_the_decoder_whole_without_the_supervisor_
     assert {(seen["bytes"], seen["hash"]) for seen in inputs} == {(manifest["size"], manifest["file_hash"])}, inputs
     assert end["pid"] == start["pid"], "the supervisor restarted during the run"
     assert end["peak_rss_bytes"] < FUNCTIONAL_PEAK_BYTES, end
-
-
-@pytest.mark.not_run("HW-REF", "peak RSS <= 128 MiB (target 64) for DS-25 counts on REF-SRV only (environment.md, "
-                               "C-REF); the functional case records the peak measured here")
-def test_pt_09_3_the_supervisors_peak_rss_stays_within_128_mib():
-    pass

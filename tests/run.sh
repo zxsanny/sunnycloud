@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Entry command of the black-box harness. See tests/README.md.
-#   tests/run.sh --profile <core|h2|web|desktop|android-emu|perf|lan|gpu> [--keep]
+#   tests/run.sh --profile <core|h2|web|desktop|android-emu> [--keep]
 #   tests/run.sh reset      restore the database volume to the golden snapshot (stack kept with --keep)
 #   tests/run.sh down       tear down a stack left up by --keep
 set -euo pipefail
@@ -19,7 +19,7 @@ CONSUMER_IMAGE="sunnycloud-e2e-consumer:local"
 CTL_PORT="${E2E_CTL_PORT:-8088}"
 READY_TIMEOUT_SECONDS=120
 RESET_BUDGET_SECONDS=60
-KNOWN_PROFILES="core h2 web desktop android-emu perf lan gpu"
+KNOWN_PROFILES="core h2 web desktop android-emu"
 SERVICES_YET="core h2 web"
 # The harness profile of the stack that is up: `core`, `h2` (the core services with compose.h2.yml merged over them) or
 # `web` (the core services plus the `browsers` container, which runs the web app's Playwright suites instead of pytest).

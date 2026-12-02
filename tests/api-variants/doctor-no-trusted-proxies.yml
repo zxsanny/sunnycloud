@@ -1,6 +1,0 @@
-# Api variant `doctor-no-trusted-proxies` (AZ-4023 AC-3, tests/consumer/suites/doctor): the trusted-proxy list empty
-# (the key's default); `doctor` must warn that all clients share one address.
-services:
-  api:
-    environment:
-      SUNNYCLOUD_TRUSTED_PROXIES: ""

@@ -16,7 +16,7 @@ Python consumer with its CSV reporter, and the `e2e-ctl` stub. Pipeline tasks an
 
 Needs on the host: Docker with Compose, `openssl`, `python3`. The `core` run takes about 30 s.
 
-Profiles: `core`, `h2`, `web`, `desktop`, `android-emu`, `perf`, `lan`, `gpu`. `core`, `h2` and `web` have services; the others exit 3
+Profiles: `core`, `h2`, `web`, `desktop`, `android-emu`. `core`, `h2` and `web` have services; the others exit 3
 with "not available yet" (never a pass). An unknown name prints the usage and exits 2. `h2` is harness H2 of the worker
 tests (`_docs/02_document/components/09_worker_supervisor/tests.md`): the `core` services with `tests/compose.h2.yml` merged
 over them (job lease 6 s, claim poll 100 ms, status 1 s, decoder silence 1 s, cancel grace 500 ms, photo timeout 5 s, shutdown
@@ -55,7 +55,7 @@ Exit codes: 0 all good, 1 a FAIL or a setup error, 2 usage, 3 profile not availa
 | `migrate`, `keycheck` | one-shots of the api test image (`migrate`, `admin keycheck-init`), run before the golden snapshot is taken, so a reset restores a migrated, key-checked database |
 | `mock-idp` | `tests/mocks/idp` as a container; `idp.test:9000` on `client-net` and `backend`; approves anyone, never published |
 | `api`, `worker`, `decoder-interactive`, `decoder-general` | the SUT: the api test image (feature `test-clock`), the worker test image and the hardened decoder image with its seccomp profile, as in `deploy/compose/compose.dev.yml` |
-| `caddy` | TLS 1.3 and HTTP/2 in front of the api (`sunnycloud.test` on `client-net`), with the release `deploy/compose/Caddyfile` (`TLS_ISSUER=internal`, AZ-4021; checked by `deploy/tests/check-caddyfile.sh` and the `suites/edge` cases); its internal CA root is exported to `e2e-results/certs/root.pem`, which the consumer trusts |
+| `caddy` | TLS 1.3 and HTTP/2 in front of the api (`sunnycloud.test` on `client-net`), with the release `deploy/compose/Caddyfile` (`TLS_ISSUER=internal`, AZ-4021); it is the TLS and secure-context provider of the stack, not a thing under test; its internal CA root is exported to `e2e-results/certs/root.pem`, which the consumer trusts |
 | `consumer` | Python 3.13 image, on `client-net` and `ctl-net` only (no route to `backend`/`proxy`), read-only rootfs, no capabilities |
 | `e2e-ctl` | host process (not a container) bound to the `ctl-net` gateway, started by `run.sh` |
 
@@ -125,6 +125,16 @@ or teardown error is a FAIL row; a heartbeat line every 30 s, STALLED and an int
 
 The consumer always runs `pytest -v --tb=short -p e2e_report`, verbose. Never add quiet flags.
 
+## Removed tests (owner decision 2026-12-02)
+
+The owner wants tests of our own core logic only, not of the infrastructure around it. Removed: the Docker edge suite
+(`suites/edge`, tests of Caddy, TLS and the proxy) and the stack self-tests `test_sut_edge.py` and `test_isolation.py`
+(Docker network checks), the Docker doctor suite (`suites/doctor`, `compose.doctor.yml`, `doctor-proxy/`, the
+`doctor-*` api variants), the five NOT-RUN(HW-REF) perf cases of `suites/worker` and `suites/operator_cli`, `transfer-perf.spec.ts`
+and the `perf`, `lan` and `gpu` profile names. The stack stays because the kept suites need it. The one security property
+that only Caddy delivered, the web app's `Content-Security-Policy`, is asserted in the web Playwright suite
+(`src/web/tests/e2e/web-session.spec.ts`, equal to `deploy/compose/csp.txt`, which the `browsers` service mounts).
+
 ## NOT-RUN rule
 
 A test that cannot run is never PASS:
@@ -146,11 +156,8 @@ test needs is not part of the profile / build yet".
 - `unit/`: the reporter on synthetic pass, fail, skip, setup error, collection error and the NOT-RUN marker (no stack needed;
   on a host run `PYTHONPATH=tests/consumer pytest -v --tb=short -p e2e_report tests/consumer/selftests/unit` with
   `E2E_RESULTS_DIR` set).
-- `stack/`: the consumer cannot resolve `db` nor open TCP to the database address; every `e2e-ctl` action answers a typed
-  error with one audit line each (`bad_request` for the implemented ones given an empty body, `not_implemented` for the
-  rest); no token is refused and audited.
-- `stack/test_sut_edge.py`: the front door: `server-info` through Caddy over the exported root certificate, TLS 1.3, the
-  mock identity provider's issuer, and that no backend service name resolves from the consumer.
+- `stack/`: every `e2e-ctl` action answers a typed error with one audit line each (`bad_request` for the implemented
+  ones given an empty body, `not_implemented` for the rest); no token is refused and audited.
 - `test_not_run_sentinel.py`: one test marked `NOT-RUN(NO-SERVICE)`; it proves the NOT-RUN rule on every run.
 - `test_seeded_failure.py`: collected only with `SEED_FAIL=1`.
 - `tools/e2e-ctl/test_e2e_ctl.py` and `test_ctl_actions.py`: ctl unit tests, run by `run.sh` on the host (`python3 -m unittest -v` in that directory).
@@ -190,14 +197,7 @@ default intervals (e2e-ctl `api-variant` `production-intervals`, set back to `de
 and the api container's cgroup memory peak through `doctor` (`inspect {"usage": "api"}`). PT-12-2: 20 accounts, then 10
 idle minutes: the api container's CPU share (cgroup `cpu.stat`) and every janitor's cycles on its production interval
 (`/metrics`). Both record each metric with its target, failure threshold and verdict in metrics.json `measurements`; the
-bounds count on REF-SRV only, so their cases are NOT-RUN(HW-REF) elsewhere.
-`suites/doctor/` (AZ-4023): the doctor's `public_url` and `proxy` findings through the release Caddyfile (AC-1 Ok),
-each public URL fault as one Fail with its remedy (api variants `doctor-plain-http`, `doctor-unresolvable`,
-`doctor-proxy-tls12`, `doctor-proxy-http1`), an empty trusted-proxy list as a Warn (`doctor-no-trusted-proxies`), a
-proxy refusing a declared body over 1 MB as a Fail naming 413 (`doctor-proxy-small-body`), three runs changing no row
-and leaving no upload behind, and no known token in `doctor` or `doctor --json`. The proxy-fault variants run behind
-`doctor-proxy` (`tests/compose.doctor.yml`, `tests/doctor-proxy/Caddyfile`), a second Caddy of the stack's internal
-CA that e2e-ctl starts with the variant and removes on `default`.
+bounds are not asserted: their NOT-RUN(HW-REF) cases were removed (see "Removed tests").
 
 `suites/quota/` (AZ-3772): AT-07a-1 sets alice's limit to 200 GiB with the operator CLI, opens 100 upload sessions of
 50 GiB each, and checks that only as many as the quota allows (or the session cap the api runs with, `inspect
@@ -255,7 +255,7 @@ stderr, `stdout_lines` (counted before that cut) and `elapsed_ms` (timed by ctl 
 optionally sampling the api's listening sockets while it runs), `scratch-fill` (leftover job trees in a decoder scratch volume), and the worker suite's input faults in `ctl_worker.py`: `bit-flip` (one bit of a blob's first chunk), `job-row-edit` (one bit of a queued job's `content_hash`) `worker-variant` (the worker recreated with a file of `tests/h2-variants/`, or as the stack defines it: `photo-limit-1mib`, `small-scratch-general`, `silence-default`) and `cpu-limit` (a decoder's CPU quota, with the one it had in the answer).
 In `ctl_operator.py`: `api-variant` (the api recreated with a file of `tests/api-variants/`, then healthy, or as the
 stack defines it with `default`: `production-intervals` puts the janitor intervals the stack shortens back at their
-product defaults, for PT-12-1 and PT-12-2) and `quota-drift` (one fixed update that adds 777 to an account's stored
+product defaults, for PT-12-1 and PT-12-2; `github-oidc` and `version-gate` serve the sign-in and version-gate cases) and `quota-drift` (one fixed update that adds 777 to an account's stored
 `used_bytes`, the id parsed as a UUID; `edited` 0 when the account has no quota row). `inspect` also lists a container's environment names, secrets, mounts, volumes, networks, capabilities, Docker socket and media tools, and filters a log to the lines holding a text (`lines_with`). The audit line names the action and status, never the body.
 Typed JSON errors `{"error": {"code", "message", "action"}}`: `not_implemented` (501) for every other action in `actions.json`,
 `unauthorized` (401) without or with a wrong token, `unknown_action` / `not_found` (404), `method_not_allowed` (405). The
