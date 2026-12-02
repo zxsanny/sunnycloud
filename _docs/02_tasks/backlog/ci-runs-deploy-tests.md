@@ -1,6 +1,6 @@
 ---
 kind: queue-item
-order: 500
+order: 300
 source: found in batch 146 (AZ-4021 worker)
 origin: agent
 severity: medium
@@ -33,3 +33,8 @@ none
 
 ## Constraints
 none
+
+## Added by the cumulative review of batches 155-157 (C7)
+Two guards were added since: `check_csp_copy` in `deploy/tests/check-caddyfile.sh` (AZ-4435) and `deploy/tests/check-from-digests.sh`
+through `lint.sh` (AZ-4430). Both hold only when someone runs them by hand. Run `lint.sh`, `check-from-digests.sh` and
+`check-caddyfile.sh` in the `images` job. Priority raised (order 300).

@@ -12,7 +12,7 @@ Two backlog items taken as tasks; two parallel workers with exclusive file lists
 
 | Task | Status | Tests | Issues |
 |------|--------|-------|--------|
-| AZ-4438 | Done (the `domain.rs` row is gone; two text rows remain) | identity config 8+5+6 (19, as before); server `pipeline_large_upload` 3, `_account` 3 (one new), `_cleanup` 3, `_callers` 1; the new test fails with an always-allow guard (scratch copy) | backlog `large-upload-callers-by-behaviour` for the two remaining rows |
+| AZ-4438 | Done (the `domain.rs` row is gone; the other 9 rows of the callers table and eight sibling files still match source text) | identity config 8+5+6 (19, as before); server `pipeline_large_upload` 3, `_account` 3 (one new), `_cleanup` 3, `_callers` 1; the new test fails with an always-allow guard (scratch copy) | backlog `large-upload-callers-by-behaviour` for the remaining text rows |
 | AZ-4439 | Done; `require_nonzero` kept for the two job timeouts | `sc_config` 81, decoder-runner lib 142, worker 52+12+5+6+4; a zero cpu, memory or output limit is refused with the key's name in development, test and production | **behaviour change:** the worker now refuses such a zero at start (exit 3); no compose file or doc sets one |
 
 ## What was built

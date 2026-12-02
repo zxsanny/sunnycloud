@@ -2,6 +2,12 @@
 
 loop_end_merge: stage+main
 
+## Release version (image build)
+
+`VERSION` of a release image is the tag without `v`, strict `MAJOR.MINOR.PATCH` (`1.2.3`). A `v`-prefixed or pre-release value
+(`v1.2.3`, `1.2.3-rc.1`) fails the web build in the api image (`src/web/scripts/version.mjs`, AZ-4433); `0.0.0-ci` and
+`dev` are the non-release forms. The release workflow strips the `v` from the tag.
+
 ## Local pre-push checks (agent)
 
 The local copy of the CI test jobs (`.github/workflows/ci.yml`) that an agent runs before a commit of application

@@ -22,6 +22,7 @@ scripts/dev/mvp-down.sh     # stops the four systemd units (SIGTERM, 60 s grace 
 ```
 
 - `mvp-up.sh` is safe to run twice: a running process is left alone, `migrate` and `admin keycheck-init` are idempotent, Caddy is recreated only when its compose config changed. A new binary does not replace a running process: run `mvp-down.sh` then `mvp-up.sh` (`MVP_SKIP_BUILD=1 scripts/dev/mvp-up.sh` skips the build and uses the binaries already in `/develop/zxsanny/targets/stack/release`).
+- A change to `deploy/compose/Caddyfile.mvp` (the CSP of `deploy/compose/csp.txt` for instance) reaches the live edge when Caddy is recreated: `mvp-up.sh` does it when the compose config changed, otherwise `docker compose ... exec caddy caddy reload`, with the operator's OK.
 - A cold build takes minutes; the script prints progress every 30 s and the full output is in `run/build.log`.
 - `mvp-down.sh` keeps the Docker volumes (database `pgdata`, certificates `caddy_data`) and everything under `sunnycloud-data`. Never run `docker compose down -v`: it deletes the database and the certificates.
 - Start refuses when less than 50 GiB is free (`MVP_MIN_FREE_GIB`).

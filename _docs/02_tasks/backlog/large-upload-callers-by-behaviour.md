@@ -10,10 +10,12 @@ blocked_on:
 created: 2026-12-02
 scanned:
 ---
-# The last two source-text rows of the large-upload callers check become behaviour checks
+# The large-upload callers check and its sibling wiring checks stop matching source text
 
 ## Problem
-`src/server/tests/pipeline_large_upload_callers.rs` still matches source strings of `root/lists.rs` (for example
+`src/server/tests/pipeline_large_upload_callers.rs` still pins exact production source text in all 10 of its rows (the
+`domain.rs` row went in batch 157), and eight sibling `pipeline_*.rs` files use the same `wiring::missing_callers` helper
+(`pipeline_download`, `_scrub`, `_change_feed`, `_small_batch` and others). The rows for `root/lists.rs` (for example
 `"MediaEnqueueEffect::new("`) and `root/api.rs`, the same kind of fragility that broke the `domain.rs` row in batch 152.
 
 ## Outcome
