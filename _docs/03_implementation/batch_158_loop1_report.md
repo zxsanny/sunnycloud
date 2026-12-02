@@ -50,7 +50,11 @@ They were left stopped; `mvp-up.sh` starts them. Rollback: restore the five file
 `scripts/dev/mvp-up.sh` rebuilt the release binaries (30 s), migrated (readyz: database, migrations, scheduler ok) and started api,
 worker, decoder-interactive and decoder-general (all active, 0 restarts). Through the local Caddy (`--resolve`): `/api/v1/server-info`
 200 without a CSP, `/API/x` answers the SPA with the CSP, the WebSocket upgrade on `/api/v1/realtime` reaches the API (401 without a
-session). **Open: the public hostname answers `/api/*` with a 403 from Cloudflare** (`server: cloudflare`, body `{"message":"Only
-signed in user is allowed to call APIs."}`; `/` is 200; the same 403 was there before this batch), so `mvp-up.sh`'s last check
-("public server-info 200") fails and `mvp-status.sh` exits 1. drive.zxsanny.com resolves to Cloudflare addresses; the rule is on the
-Cloudflare side and was not touched. A real sign-in from outside needs `/api/*` to reach the origin.
+session). **Open (corrected, see below): the public hostname does not reach this host's Caddy.** From this host `https://drive.zxsanny.com/` answers
+200 with the title `Forgejo: Beyond coding. We forge.` (`server: cloudflare`), and `/api/*` answers 403 `{"message":"Only signed in
+user is allowed to call APIs."}`: that is Forgejo's own API message, not a Cloudflare rule (an earlier note here said Cloudflare; that
+was wrong). `drive.zxsanny.com` and `zxsanny.com` resolve to the same Cloudflare addresses (104.21.77.156, 172.67.209.146), and the
+local Caddy answers the same URL with the sunnycloud app (`--resolve` to 127.0.0.1) and holds a valid Let's Encrypt certificate for it
+(issued 2026-11-21, valid to 2027-02-19), so the name pointed at this host on Nov 21 and the Cloudflare record or tunnel ingress for
+it now leads to a Forgejo origin. Nothing in the repo or on this host changes that; it is a Cloudflare DNS/tunnel setting. The last
+check of `mvp-up.sh` and `mvp-status.sh` fail for this reason. The `/` 200 of the earlier baseline probes was Forgejo too.
