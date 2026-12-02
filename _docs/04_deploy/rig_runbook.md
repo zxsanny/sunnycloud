@@ -80,3 +80,12 @@ The stack is now reachable on rig's loopback only. The public name works after t
 ## Not verified without rig (for the first run)
 
 The edge port really free; the build on rig (toolchain downloads, time, disk); `compose up` with the file secrets and the 0444 modes (postgres and the api start); `volumes-init` giving the blob folder to uid 10001; the decoders creating their sockets under the seccomp profile; the Caddy health probe (`curl` or, failing that, `wget`, inside the Caddy image); the docker-proxy peer address of Caddy being `172.29.1.1` (if the api's log shows every client as `172.29.1.1`, the trusted range in `Caddyfile.rig` is wrong: the check is a request with a forged `X-Forwarded-For` through the loopback port, which must not change the address the api logs, and one through nginx, which must); `doctor`'s `public_url` and `proxy` findings (open item AZ-4447 acceptance check 3: they run here the first time); nginx's `http2` listen parameter on rig's nginx version (1.25.1 or newer prints a deprecation warning only); the WebSocket upgrade through Cloudflare and nginx.
+
+## Status (2026-12-02)
+
+First deploy of `47dd3417614c` (commit of the bundle): `init` twice (second run created nothing), `preflight` all PASS, `deploy` built the three
+images in about 5 minutes (warm BuildKit cache for the base layers; the 25 minutes of the estimate were pessimistic) and all 8 services were
+healthy. Checked on rig's loopback (`127.0.0.1:18090`): `/` 200 with the CSP, `/api/v1/server-info` 200 without one, `/API/x`, `/%61pi/x` and
+`//api/x` answer with the web app and the CSP, the WebSocket upgrade on `/api/v1/realtime` reaches the API (401 without a session), the
+providers list shows `oidc` with `setup_required: true`, and Caddy listens on `127.0.0.1:18090` only. Open: the owner's root steps (certificate
+and nginx vhost), then AC5 through `https://drive.zxsanny.com/`; the forged-`X-Forwarded-For` test; the first admin's setup token (api log).
