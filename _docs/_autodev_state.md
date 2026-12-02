@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 157 committed (AZ-4438 4439), cumulative review of 155-157 done (8854af5). Next: coverage gate to a number (leftover 2026-12-02_red-gates-since-d073345), then batch 158 from backlog. Never bun run build in the checkout. Free disk: delete src/target/w* before checks."
+  detail: "batch 157 committed (AZ-4438 4439), cumulative review of 155-157 done, coverage 89.06% measured, red gates from d073345 fixed (4e83d79). Next: batch 158 from backlog (ci-runs-deploy-tests first). Never bun run build in the checkout. Free disk: delete src/target/w* before checks."
 retry_count: 0
 tracker: jira
 loop: 1
