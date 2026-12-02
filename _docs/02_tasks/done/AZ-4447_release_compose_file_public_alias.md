@@ -8,6 +8,7 @@
 **Component**: deploy (release)
 **Tracker**: AZ-4447
 **Epic**: AZ-3621
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the compose check `deploy/tests/check-release-compose.sh` was deleted; the file is verified by use on the rig.
 **Ref**: backlog `release-compose-file-public-alias`
 
 The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.

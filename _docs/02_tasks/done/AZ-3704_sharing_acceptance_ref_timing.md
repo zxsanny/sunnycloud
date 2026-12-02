@@ -8,6 +8,7 @@
 **Component**: 06 sharing
 **Tracker**: AZ-3704
 **Epic**: AZ-3619 (E-16)
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the REF-SRV timing cases (PT-06) were deleted; budgets waived.
 **Ref**: E-16/c10
 
 ## Problem

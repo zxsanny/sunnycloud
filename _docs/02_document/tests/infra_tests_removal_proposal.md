@@ -1,6 +1,7 @@
 # Proposal: remove the infrastructure tests (owner decision of 2026-12-02)
 
-Status: PROPOSAL, nothing deleted or edited. It needs the owner's answers to the questions in "Borderline items" and the
+Status: APPROVED by the owner on 2026-12-02 and executed in AZ-4457 (answers and results: last section, "Decisions and status").
+The text below is the proposal as it was written, before the answers. It needed the owner's answers to the questions in "Borderline items" and the
 approval of the waivers in "AC waiver table" (the repo rule in `quality-thresholds.md`: AC/restriction scenario coverage
 is 100% or an explicit waiver per uncovered item, with a reason).
 
@@ -360,3 +361,26 @@ Expected effect (estimates; measure at the end): test cases removed 64 INFRA + a
 checks removed 9 deploy + 23 script tests; kept consumer suites untouched; `core` shorter by at least 7.3 min measured
 (edge) plus doctor; CI: `images` job from 7 steps to 2, `image-build` from 5 legs to 3, `supply-chain` loses its script-tests step,
 `decoder-suite` from 74 to 41 cases, shards lose the `#[ignore]` perf files from compilation only.
+
+## Decisions and status
+
+Owner decisions of 2026-12-02 (executed in AZ-4457; decision entry `gap-decisions.md` row 38, waiver list in `traceability-matrix.md` "Uncovered Items Analysis"):
+
+| Question | Owner answer |
+|----------|--------------|
+| Q1 doctor consumer suite | DELETE (suite, `compose.doctor.yml`, `doctor-proxy/`, `api-variants/doctor-*.yml`, the ctl entries) |
+| Q2 decoder container suite | DELETE the 33 hardening, GPU and perf cases; keep the 28 media and 13 runner-logic cases |
+| Q3 decoder sandbox smoke | DELETE it too (`check-decoder-seccomp.sh`, `st_isolation.rs`): no sandbox check stays; the sandbox parts of AC-25 are WAIVED (not the recommendation) |
+| Q4 perf tier | DELETE (26 Rust, 3 decoder, 5 consumer, `transfer-perf.spec.ts`, the `perf`/`lan`/`gpu` profile names); budgets WAIVED |
+| Q5 `pipelines-large` | KEEP the tests, move the job off the PR gate to nightly |
+| Q6 sync-core real-stack cases | KEEP |
+| Q7 CI-script tests | KEEP `test-audit.sh` and `test-check-audit-sql.sh`, delete the other 23 |
+| Q8 security checks | CSP assertion moved into web Playwright (`harness.spec.ts`); FROM-digest check kept as a no-Docker `supply-chain` step; rig loopback and secrets-in-layers checks deleted |
+| Q9 spec files | `performance-tests.md` and `resource-limit-tests.md` marked WAIVED 2026-12-02, not deleted |
+| Item 10 (`core` not run by CI) | stated in `environment.md`, nothing decided |
+| All other borderline items | followed the recommendation |
+
+Docs changed by the docs part of AZ-4457 (this file's "Docs to change" table, docs rows): `environment.md` (tiers, where each tier runs, CI), `traceability-matrix.md` (WAIVED rows and marks), `gap-decisions.md` (decision entry), `spec-gaps.md` (pointer), `blackbox-tests.md`, `security-tests.md` (waived steps), `performance-tests.md`, `resource-limit-tests.md` (WAIVED header), `components/*/tests.md` (decoder, web app, http_api, operator_cli, PT sections), `deployment/containerization.md`, and the header note of the done task specs whose acceptance tests were deleted. Not part of the docs part (other workers of AZ-4457): `_docs/04_deploy/ci_cd_pipeline.md`, `_docs/04_deploy/{rig_runbook,mvp_runbook}.md`, `_docs/05_security/infrastructure_review.md`, `scripts/ci/README.md`, `tests/README.md`, `src/.config/nextest.toml`.
+
+Backlog (`_docs/02_tasks/backlog/`) closed as moot: `core-stack-large-cases-tier`, `e2e-proxy-inspection`, `test-stack-trusted-proxies`, `mvp-caddyfile-check-remaining-pins`, `tests-shared-perf-measurement-kit`. Kept: `decoder-suite-host-speed-cases` (two deleted-case bullets removed), `decoder-suite-reuse-test-image`, `decoder-compile-only-whitelisted-decoders`, `test-suites-open-decision-convention`, `e2e-hostile-class-decoder-restart-trigger` (one-line note), `release-compose-open-decisions` (a deploy decision). One line of reason each: `gap-decisions.md` row 38.
+

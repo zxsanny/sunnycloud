@@ -8,6 +8,7 @@
 **Component**: deploy (rig)
 **Tracker**: AZ-4448
 **Epic**: AZ-3621
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the static check `deploy/tests/check-rig-bundle.sh` (including the loopback-only port assertion) was deleted; the runbooks and `mvp_exposure_review.md` are the control.
 
 ## Owner decisions (2026-12-02)
 - The MVP moves from zxstation to rig (`ssh rig`, host `azaion-rig`, Ubuntu 24.04, glibc 2.39). The Cloudflare A record of `drive.zxsanny.com` (proxied) already points at rig.

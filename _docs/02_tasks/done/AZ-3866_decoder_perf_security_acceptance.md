@@ -8,6 +8,7 @@
 **Component**: 10_decoder
 **Tracker**: AZ-3866
 **Epic**: AZ-3634 (E-19)
+**Note**: REMOVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): `pt_photo.rs`, `pt_transcode.rs`, `pt_idle.rs` (PT-10-1..3) and the sandbox case `st_isolation.rs` (ST-10-1) were deleted; budgets and sandbox flags are WAIVED.
 **Ref**: E-19/c16
 
 ## Dependencies

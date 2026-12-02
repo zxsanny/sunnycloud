@@ -156,6 +156,8 @@ Harness `H2` (Compose `core` stack, test image): services `db`, `migrate`, `api`
 **Max execution time**: 180 s
 **Dependencies**: stack, 01, 02, 04, 05, 07a, 08
 
+> **REMOVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the Docker doctor suite `tests/consumer/suites/doctor/` (6 cases: the `public_url` and `proxy` checks against a second Caddy as fault proxy, AZ-4023 AC-1..5) is deleted with `compose.doctor.yml`, `doctor-proxy/` and `api-variants/doctor-*.yml`. The same faults stay covered by Rust `src/components/11_http_api/tests/it/doctor/mod.rs` (real TLS handshakes) and `src/server/tests/doctor_command.rs`, `doctor_findings.rs`, `doctor_preflight.rs`; AT-12-1 (doctor exit 0) stays in `suites/operator_cli`. One accepted loss: "no known token in `doctor --json` of the real stack" (the secret-in-URL case stays in Rust).
+
 ### IT-12-16: `gc-run`, `media-requeue`, `media-stats`
 **Summary**: operator maintenance commands delegate to their owners.
 **Traces to**: AC-30
@@ -189,6 +191,8 @@ Harness `H2` (Compose `core` stack, test image): services `db`, `migrate`, `api`
 **Dependencies**: stack
 
 ## Performance Tests
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the numeric performance budgets in this section are waived. They were measured only on reference hardware (REF-SRV, REF-CPU4), were `NOT-RUN(HW-REF)` since creation and never gave a PASS; reason: hardware performance is not our product logic. The perf cases that carry only a budget are deleted; the functional behaviour of each AC stays tested by the other cases of this file. Any "As built" line below that names a deleted perf test describes a removed case.
 
 ### PT-12-1: Command latencies at scale
 **Summary**: operator commands stay usable with 500 accounts and 100,000 revisions.

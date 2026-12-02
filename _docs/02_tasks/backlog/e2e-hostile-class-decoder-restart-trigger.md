@@ -13,6 +13,8 @@ scanned:
 # The e2e hostile-class decoder restart case has no way to make the runner exit
 
 ## Problem
+Note 2026-12-02 (AZ-4457): `it_watchdog.rs` was deleted, so no decoder container case proves the restart now; the third outcome below (remove the case, name H3 as the proof) is gone.
+
 `tests/consumer/suites/media/test_media_pipeline.py:141` (`test_a_hostile_class_decoder_exit_is_restarted_by_compose`)
 is skipped with `NO-SERVICE`. The skip is not about the restart policy (AZ-4427 added `restart: unless-stopped` to both
 decoder services): `tests/` has no fixture that makes the shipped decoder exit hostile-class. The decoder test document

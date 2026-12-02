@@ -8,6 +8,7 @@
 **Component**: Bootstrap (deployment, `deploy/compose/`)
 **Tracker**: AZ-4420
 **Epic**: AZ-3621 (E-00)
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): its acceptance checks `deploy/tests/check-caddyfile.sh` and the edge suite compression and public-URL cases were deleted (Caddyfile directives, not product logic).
 **Ref**: backlog `release-public-url-resolves-to-caddy`, `web-bundle-compression`
 
 The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.

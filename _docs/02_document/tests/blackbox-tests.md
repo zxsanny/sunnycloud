@@ -121,7 +121,9 @@ Functional black-box scenarios for sunnycloud. Every scenario drives a public in
 |------|----------------|------------------------|
 | 1 | Upload the 2 MiB file | 1 data request |
 | 2 | Upload the 2 MiB + 1 byte file | Block session: block 1 = 2 MiB, block 2 = 1 byte |
-| 3 | Upload the 5 GiB file; sample concurrent data connections every 100 ms | Never more than 4; all blocks except the last are 2 MiB; ALPN negotiated `h2` over TLS 1.3 |
+| 3 | **WAIVED 2026-12-02** Upload the 5 GiB file; sample concurrent data connections every 100 ms | Never more than 4; all blocks except the last are 2 MiB; ALPN negotiated `h2` over TLS 1.3 |
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `gap-decisions.md` row 38): step 3 loses only the claim "Caddy does not answer 413 and negotiates h2 over TLS 1.3" (the Caddy body limit and TLS are Caddyfile configuration, RESTRICT-16). The lane cap and the 2 MiB block size stay tested by steps 1-2 and FT-P-04, FT-N-38 and the Rust transfer tests.
 
 **Expected outcome**: block size 2 MiB (exact); max concurrent lanes <= 4; all three files committed with equal hashes.
 **Max execution time**: 180 s
@@ -1540,7 +1542,9 @@ Functional black-box scenarios for sunnycloud. Every scenario drives a public in
 |------|----------------|------------------------|
 | 1 | Follow the README exactly; start timer at first command | Compose stack up |
 | 2 | List Compose services | api, worker, postgres, caddy present; no redis or other queue |
-| 3 | Create first admin, sign in, upload a file through the web | A 2 MiB data block upload returns no 413 (raised body limit); 5 GiB upload through Caddy shows proxy-container disk growth <= 100 MB |
+| 3 | **WAIVED 2026-12-02** Create first admin, sign in, upload a file through the web | A 2 MiB data block upload returns no 413 (raised body limit); 5 GiB upload through Caddy shows proxy-container disk growth <= 100 MB |
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `gap-decisions.md` row 38): step 3 loses its Caddy half (no 413, proxy-container disk growth): the edge suite is deleted (RESTRICT-16 is waived). AC-22 stays covered by IT-12-15 and AT-12-1 (`doctor` exit 0); the 30-minute walk is MAN.
 
 **Expected outcome**: working sign-in and upload within 30 min; Caddy service present; request buffering off (disk growth bound); no Redis service.
 **Max execution time**: 1800 s

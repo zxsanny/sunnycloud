@@ -8,6 +8,7 @@
 **Component**: deploy lint
 **Tracker**: AZ-4430
 **Epic**: AZ-3621
+**Note**: REMOVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): `deploy/tests/lint.sh` was deleted; the Dockerfile FROM-digest check now runs as a no-Docker step of the `supply-chain` CI job.
 **Ref**: backlog `deploy-lint-decoder-dockerfile-arg-base`
 
 The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.

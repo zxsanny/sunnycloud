@@ -100,6 +100,8 @@ Default Mode S config: `SUNNYCLOUD_PUBLIC_URL=https://sunnycloud.test`, `SUNNYCL
 **Max execution time**: 60 s
 **Dependencies**: Mode R, both images
 
+> **REMOVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the edge suite case `suites/edge/test_edge_listeners.py` is deleted. "Through Caddy" is now checked only by `tests/consumer/suites/http_api/test_it_11_9_listeners.py`; no TCP route from the consumer or Caddy to `api:8081`, a Caddy replacing a forged `X-Forwarded-For`, and hostile `Host` routing at Caddy are WAIVED (Caddy and Compose configuration). The API's own logic stays covered by Rust `worker/listeners.rs`, `registry/spa.rs`, `ops.rs` and `middleware/client_ip.rs`.
+
 ### IT-11-10: Auth classes
 **Summary**: every `AuthClass` accepts and rejects the right principals.
 **Traces to**: AC-57, AC-59, AC-21
@@ -189,6 +191,8 @@ Default Mode S config: `SUNNYCLOUD_PUBLIC_URL=https://sunnycloud.test`, `SUNNYCL
 **Dependencies**: Mode S
 
 ## Performance Tests
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the numeric performance budgets in this section are waived. They were measured only on reference hardware (REF-SRV, REF-CPU4), were `NOT-RUN(HW-REF)` since creation and never gave a PASS; reason: hardware performance is not our product logic. The perf cases that carry only a budget are deleted; the functional behaviour of each AC stays tested by the other cases of this file. Any "As built" line below that names a deleted perf test describes a removed case.
 
 ### PT-11-1: Single stream through the stack
 **Summary**: one h2c stream reaches 90% of 1 Gbps with a memory-backed port stub (isolates 11 from disk).

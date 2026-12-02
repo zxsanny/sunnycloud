@@ -8,6 +8,7 @@
 **Component**: deploy (MVP edge)
 **Tracker**: AZ-4442
 **Epic**: AZ-3621
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the `deploy/tests/check-caddyfile.sh` check of `Caddyfile.mvp` was deleted; verified by use on the rig.
 **Ref**: backlog `mvp-caddyfile-follows-release-hardening`
 
 The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.

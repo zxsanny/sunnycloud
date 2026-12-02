@@ -8,6 +8,7 @@
 **Component**: Bootstrap (deployment edge config; repository path `deploy/`, owner E-00 per module-layout "Repository-level paths")
 **Tracker**: AZ-4021
 **Epic**: AZ-3621 (E-00)
+**Note**: REMOVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): its acceptance tests `deploy/tests/check-caddyfile.sh` and `tests/consumer/suites/edge/` were deleted (Caddy configuration is WAIVED, not product logic); the CSP header assertion moved to the web Playwright suite (`src/web/tests/e2e/harness.spec.ts`).
 **Ref**: E-00/n01
 
 ## Dependencies

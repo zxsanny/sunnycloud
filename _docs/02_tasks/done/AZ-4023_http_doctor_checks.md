@@ -8,6 +8,7 @@
 **Component**: 11 http_api
 **Tracker**: AZ-4023
 **Epic**: AZ-3644 (E-21)
+**Note**: REMOVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the stack cases `tests/consumer/suites/doctor/` with `compose.doctor.yml` and `doctor-proxy/` were deleted; the Rust tests listed here stay and cover the same faults.
 **Ref**: E-21/n01
 
 ## Dependencies

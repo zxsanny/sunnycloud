@@ -8,6 +8,7 @@
 **Component**: 07 admin
 **Tracker**: AZ-3824
 **Epic**: AZ-3624 (E-17)
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the ignored perf cases (PT-07-1, PT-07-2) were deleted; budgets waived.
 **Ref**: E-17/c10
 
 ## Dependencies

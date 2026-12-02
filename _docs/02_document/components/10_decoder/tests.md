@@ -8,16 +8,16 @@ Scope: the `decoder-runner` process in its container and its only interface, `de
 |-------|---------------------|----------|----------|
 | AC-10 | WebP 320/1440, orientation swap 5-8, HEIC, SSIM >= 0.95, poster at supplied offset | IT-10-4, IT-10-5, IT-10-6, IT-10-7, PT-10-1; sys FT-P-20, FT-P-22, NFT-PERF-13 | Covered by this file and system scenarios; HLG poster SSIM >= 0.95 against the harness render of an equivalent chain (owner, 2026-11-11, G-10-6) |
 | AC-11 | H.264 High 1080p AAC MP4 faststart, lossless remux, 4K HLG tone map | IT-10-8, IT-10-9, IT-10-10, IT-10-11, PT-10-2; sys FT-P-23, FT-P-24, FT-P-25, NFT-PERF-15, NFT-PERF-16 | Covered by this file (correctness on short clips) and system scenarios (speed budgets, `C-REF`) |
-| AC-25 | Whitelists, `VIPS_BLOCK_UNTRUSTED` for every photo (one profile, HEIC included, 2026-11-28), limits, hostile corpus -> failure, self-check, containment | IT-10-2, IT-10-12, IT-10-13, IT-10-14, IT-10-15, IT-10-16, IT-10-17, IT-10-18, IT-10-19, ST-10-1, ST-10-2, ST-10-3, ST-10-4; sys FT-N-07, NFT-SEC-28, NFT-SEC-29, NFT-SEC-45, NFT-RES-LIM-04 | Covered by this file and system scenarios; IT-10-18 (watchdog) runs with the `test-freeze` trigger (AZ-3851) |
-| AC-28 | NVENC probe by test encode, exit-code reporting (v1.1) | IT-10-20; sys FT-N-08, FT-P-28, NFT-PERF-18 | Covered for the no-GPU path (container `it_nvenc.rs`, host `tests/nvenc_probe.rs`); GPU path is sys-only (H-GPU, v1.1): `NOT-RUN(H-GPU)` until REF-NV and an image with `h264_nvenc` exist (AZ-3862 spike record) |
+| AC-25 | Whitelists, `VIPS_BLOCK_UNTRUSTED` for every photo (one profile, HEIC included, 2026-11-28), limits, hostile corpus -> failure, self-check, containment | IT-10-2, IT-10-12, IT-10-13, IT-10-14, IT-10-15, IT-10-16, IT-10-17, IT-10-18, IT-10-19, ST-10-1, ST-10-2, ST-10-3, ST-10-4; sys FT-N-07, NFT-SEC-28, NFT-SEC-29, NFT-SEC-45, NFT-RES-LIM-04 | Covered by this file and system scenarios; IT-10-18 (watchdog) runs with the `test-freeze` trigger (AZ-3851); container cases of IT-10-12, 14, 15, 16, 17, 18, 19 and ST-10-1 REMOVED 2026-12-02, sandbox, seccomp, limit and restart parts WAIVED (see below) |
+| AC-28 | NVENC probe by test encode, exit-code reporting (v1.1) | IT-10-20; sys FT-N-08, FT-P-28, NFT-PERF-18 | Covered for the no-GPU path (host `tests/nvenc_probe.rs`; the container `it_nvenc.rs` REMOVED 2026-12-02); GPU path is sys-only (H-GPU, v1.1): `NOT-RUN(H-GPU)` until REF-NV and an image with `h264_nvenc` exist (AZ-3862 spike record) |
 | AC-44 | `maxrate`/CRF keep derived at most 20% of original | IT-10-8, PT-10-2; sys FT-P-26, NFT-PERF-20 | Covered by this file (maxrate/compliance of output) and system scenarios (ratio on 100 clips) |
 | AC-45 | Kill within 90 s of last progress; orientation and A/V drift | IT-10-9, IT-10-13, PT-10-3; sys FT-N-06, FT-P-27, NFT-PERF-21 | Covered by this file and system scenarios |
-| AC-71 | No state between jobs; `work/` removed on every path, except after a watchdog abort where the supervisor's start-up sweep removes it; socket loss = cancel | IT-10-14, IT-10-15, IT-10-19; sys NFT-RES-36, NFT-SEC-45 | Covered by this file and system scenarios |
+| AC-71 | No state between jobs; `work/` removed on every path, except after a watchdog abort where the supervisor's start-up sweep removes it; socket loss = cancel | IT-10-14, IT-10-15, IT-10-19; sys NFT-RES-36, NFT-SEC-45 | Covered by this file (host tests `containment.rs`, `socket_loop.rs`) and system scenarios; the container cases are REMOVED 2026-12-02 |
 | AC-72 | The runner trusts only `in/source` that 09 verified | none at this boundary | Not independently testable: the decoder does not verify hashes by design; verification is 09 IT-09-7 and sys FT-N-43 |
 
 ## Blackbox Tests
 
-Harness `H3`: the real `decoder-general` and `decoder-interactive` images started by Compose from the test stack (`network_mode: none`, read-only rootfs, cgroup limits as production), the socket volume mounted into the harness container. A "test image variant" of the same image adds only a stub layer for tests marked `stub`: `ffmpeg`, `ffprobe`, `vipsthumbnail` and `vipsheader` are replaced by one compiled stub binary that behaves according to a marker inside `in/source` (hang, allocate, ignore signals, `setsid` plus double fork, write to the next job's path, call `ptrace`, 1 MiB of stderr) and otherwise logs its argv and environment and runs the real tool. The stub layer is built from the same Dockerfile with `--target test-stubs` and `FEATURES=test-freeze`; mechanism, marker format and release-image check are decided (AZ-3850, G-10-1; description section 13.4). Every test marked `stub` uses it; tests without the mark run against the real tools of the same image. Test config: `decoder_stall_kill=3s`, `decoder_alive_interval=500ms`, `decoder_watchdog=3s`, `decoder_memory_poll_interval=100ms`, `photo_max_pixels` as the case states; the 90 s default is used once (IT-10-13b). The harness starts the two containers itself (`src/decoder/tests/container/decoder.rs`, `docker run` with the flags of the Compose files) so that it owns the socket and scratch directories; `variants.rs` checks that the decoder services of `tests/compose.test.yml` and `deploy/compose/compose.dev.yml` carry the seccomp profile and the same isolation flags (their CPU count differs: G-10-9).
+Harness `H3`: the real `decoder-general` and `decoder-interactive` images started by Compose from the test stack (`network_mode: none`, read-only rootfs, cgroup limits as production), the socket volume mounted into the harness container. A "test image variant" of the same image adds only a stub layer for tests marked `stub`: `ffmpeg`, `ffprobe`, `vipsthumbnail` and `vipsheader` are replaced by one compiled stub binary that behaves according to a marker inside `in/source` (hang, allocate, ignore signals, `setsid` plus double fork, write to the next job's path, call `ptrace`, 1 MiB of stderr) and otherwise logs its argv and environment and runs the real tool. The stub layer is built from the same Dockerfile with `--target test-stubs` and `FEATURES=test-freeze`; mechanism, marker format and release-image check are decided (AZ-3850, G-10-1; description section 13.4). Every test marked `stub` uses it; tests without the mark run against the real tools of the same image. Test config: `decoder_stall_kill=3s`, `decoder_alive_interval=500ms`, `decoder_watchdog=3s`, `decoder_memory_poll_interval=100ms`, `photo_max_pixels` as the case states; the 90 s default is used once (IT-10-13b). The harness starts the two containers itself (`src/decoder/tests/container/decoder.rs`, `docker run` with the flags of the Compose files) so that it owns the socket and scratch directories; `variants.rs` (REMOVED 2026-12-02) checked that the decoder services of `tests/compose.test.yml` and `deploy/compose/compose.dev.yml` carry the seccomp profile and the same isolation flags (their CPU count differs: G-10-9).
 
 ### IT-10-1: Handshake
 **Summary**: `hello` returns capabilities; a wrong protocol version is refused.
@@ -108,6 +108,8 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Dependencies**: decoder container, DS-35
 
 ### IT-10-12: Limits and clamping
+
+> **REMOVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the container case `it_limits.rs` (7 cases) is deleted. Clamp arithmetic stays tested in `src/limits.rs`, kills in `tests/video_kills.rs`. Container enforcement of limits is WAIVED.
 **Summary**: requested limits are clamped to the runner's ceilings and the guard enforces them.
 **Traces to**: AC-25
 **Input data**: runner ceilings `photo_job_timeout=3s`, `photo_memory=128MiB`; requests ask for `wall=3600s`, `memory_bytes=64GiB`, `cpu=64`, `max_output_bytes=1TiB`; `stub` markers: hang, allocate 512 MiB, write 1 GiB output, spin on all cores; also a real photo job to show normal work still passes.
@@ -124,6 +126,8 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Dependencies**: decoder container, ctl, DS-05
 
 ### IT-10-14: Containment — descendants and the next job
+
+> **REMOVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the container case `it_containment.rs` is deleted. The host tests `tests/containment.rs` (kill-all, `work/` removed) and `tests/socket_loop.rs` stay. "Docker restarts the runner" is WAIVED (restart policy is Docker's).
 **Summary**: a compromised child cannot outlive its job or read the next job's input.
 **Traces to**: AC-25, AC-71
 **Input data**: stub ffmpeg that (1) calls `setsid`, double forks, then loops trying to open `/scratch/<next job id>/in/source` and appends `LEAK` to `/scratch/leak.txt` on success; (2) ignores SIGTERM; job A with that marker, then job B (a normal photo) sent immediately after A's reply.
@@ -132,6 +136,8 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Dependencies**: decoder test-stub image, ctl
 
 ### IT-10-15: Containment — ptrace, process_vm and /proc
+
+> **REMOVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the container case `it_containment.rs` and the seccomp smoke `check-decoder-seccomp.sh` are deleted. WAIVED (kernel and seccomp behaviour; no sandbox check stays).
 **Summary**: seccomp and `PR_SET_DUMPABLE=0` stop peers from reading the runner.
 **Traces to**: AC-25
 **Input data**: stub child as the same uid: `ptrace(PTRACE_ATTACH, runner_pid)`, `process_vm_readv(runner_pid)`, `open("/proc/<runner>/mem")`, `open("/proc/<runner>/environ")`, `ptrace(PTRACE_TRACEME)`.
@@ -140,6 +146,8 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Dependencies**: decoder test-stub image
 
 ### IT-10-16: Hostile-class outcomes end the runner; clean failures do not
+
+> **REMOVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the container case `it_containment.rs` is deleted. The host test `tests/containment.rs` still proves that a hostile-class outcome ends the runner; "Compose restarts it" is WAIVED (restart policy is Docker's).
 **Summary**: the outcome classes decide whether the runner exits.
 **Traces to**: AC-25
 **Input data**: stub child killed by SIGSEGV; `Killed{memory}`; `LimitExceeded`; peer protocol violation; versus truncated JPEG (`Corrupt`), SVG named `.png` (`Unsupported` or `Corrupt`), a clean non-zero exit.
@@ -148,6 +156,8 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Dependencies**: decoder test-stub image, ctl
 
 ### IT-10-17: Input safe-open
+
+> **REMOVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the container case `it_input.rs` is deleted. Still covered by the host test `tests/safe_open.rs`.
 **Summary**: `in/source` and `job_dir` are opened without following links and only as regular files.
 **Traces to**: AC-25
 **Input data**: `in/source` as FIFO, symlink to `/etc/passwd`, hardlink (`nlink = 2`), directory, character device; `job_dir` as `../x`, a symlink inside `scratch_root`, an absolute path outside it.
@@ -156,6 +166,8 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Dependencies**: decoder container
 
 ### IT-10-18: Self-abort watchdog
+
+> **REMOVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the container case `it_watchdog.rs` is deleted. Still covered by the host tests `tests/self_abort.rs` and `watchdog.rs`; the restart after the abort is Docker's (WAIVED).
 **Summary**: a frozen main loop makes the runner abort within `decoder_watchdog`.
 **Traces to**: AC-25
 **Input data**: the `test-stubs` image (built with `FEATURES=test-freeze`); (a) idle runner; (b) runner with a running job (stub marker `hang`, so the main loop is waiting on the guard); the harness sends `SIGUSR1` to the runner with `docker exec ... kill -s USR1` (`docker kill --signal` marks the container as stopped by hand, so `restart: unless-stopped` would not restart it); control: the release image receives no signal in this test.
@@ -164,6 +176,8 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Dependencies**: decoder test image (`test-freeze`, description section 3 "Self-abort watchdog")
 
 ### IT-10-19: Socket loss and cancel
+
+> **REMOVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the container case `it_containment.rs` is deleted. Still covered by the host tests `tests/containment.rs` and `tests/socket_loop.rs`.
 **Summary**: closing the connection mid-job acts as `cancel`; `cancel` kills the group and removes `work/`.
 **Traces to**: AC-71, AC-45
 **Input data**: real transcode of DS-05 base; (a) explicit `cancel` at 2 s; (b) the harness closes the socket at 2 s; (c) the harness reconnects after (b).
@@ -172,6 +186,8 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Dependencies**: decoder container, DS-05
 
 ### IT-10-20: Red-team corpus and NVENC path
+
+> **REMOVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the container NVENC cases `it_nvenc.rs` (3 cases) are deleted. The no-GPU path stays covered by the host test `tests/nvenc_probe.rs`; the GPU path is WAIVED (GPU hardware tier). The red-team corpus part (`it_corpus.rs`, `it_metadata_bombs.rs`) stays.
 **Summary**: every DS-16 item ends in a typed failure and the next job runs; a metadata bomb ends in a typed, bounded answer; the no-GPU encoder path is clean.
 **Traces to**: AC-25, AC-28
 **Input data**: DS-16: SVG and PDF renamed `.png`, `.m3u8` referencing `file:///etc/passwd` and `/proc/self/environ` named `.mp4`, a concat file, 30000x30000 PNG, 20 GB sparse video, truncated HEIC; next to DS-16, the zip-bomb metadata items (64x64 PNGs whose `zTXt`, compressed `iTXt` or `iCCP` chunk is a decompression bomb, recipe in the DS-16 row of `test-data.md`); control image and control video; `nvenc=on` on a host without GPU.
@@ -181,7 +197,11 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 
 ## Performance Tests
 
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the numeric performance budgets in this section are waived. They were measured only on reference hardware (REF-SRV, REF-CPU4), were `NOT-RUN(HW-REF)` since creation and never gave a PASS; reason: hardware performance is not our product logic. The perf cases that carry only a budget are deleted; the functional behaviour of each AC stays tested by the other cases of this file. Any "As built" line below that names a deleted perf test describes a removed case.
+
 ### PT-10-1: Photo render latency
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the case `pt_photo.rs` is deleted with the perf tier; the budget below is WAIVED (reference hardware only, `NOT-RUN(HW-REF)` since creation). The "Implemented (AZ-3866)" paragraph describes the removed case.
 **Summary**: 12 MP JPEG/HEIC render times, warm runner.
 **Traces to**: AC-10
 **Load scenario**:
@@ -201,6 +221,8 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Implemented (AZ-3866)**: `pt_photo.rs` `pt_10_1_*`, release interactive decoder (2 CPU, 2 GiB, tmpfs), one slot: each photo is probed, then rendered at 1440 and at 320 px, every answer checked (long edge 1440 and 320, no restart). Until DS-03 exists the photos are SYNTHETIC stand-ins by its recipe: 10 noisy 4000x3000 JPEGs at about q85 (3.9 MB mean) copied into 100 job directories, and 4 HEICs of the same pictures from `heif-enc` (HEVC grid of 512 px tiles, q 50, 320 px thumbnail; 3.8 MB mean) copied into 20; one warm-up job of each kind precedes the timed sets. The verdicts come from `perf.rs`: the bounds count only with `DECODER_REF_HOST=REF-CPU4`. Measured on the developer host (2026-11-28, load average 14 to 41, informational, `NOT-RUN(HW-REF)`): JPEG pair p50 0.562 s, p95 0.608 s; HEIC pair p50 1.567 s, p95 1.648 s; probe p95 34 ms; all under the failure thresholds, the HEIC pair and the probe above their targets on this loaded host.
 
 ### PT-10-2: Transcode speed on the reference worker
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the case `pt_transcode.rs` is deleted with the perf tier; the budget below is WAIVED (reference hardware only, `NOT-RUN(HW-REF)` since creation). The "Implemented (AZ-3866)" paragraph describes the removed case.
 **Summary**: transcode of short clips is measured; budgets are sys.
 **Traces to**: AC-11, AC-44
 **Load scenario**:
@@ -220,6 +242,8 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Implemented (AZ-3866)**: `pt_transcode.rs` `pt_10_2_*`, release general decoder, one CPU transcode at a time of each base file (tone map for DS-06), output asserted compliant (1920x1080 H.264 High, BT.709, `moov` first); wall time per second of media and the DS-05 output/input ratio go through the verdict table of `perf.rs`. Until the E-31/c21 manifest exists (G-10-3) the base files come from `DECODER_DS05_BASE` and `DECODER_DS06_BASE`; `decoder-suite.sh` (`DECODER_SUITE_SET=perf`) runs the case only with `DECODER_REF_HOST=REF-CPU4`. Status 2026-11-28: `NOT-RUN(HW-REF)` and `NOT-RUN(DATA)`. A smoke run on the developer host with SYNTHETIC 30 s stand-ins (1080p noise at 18.4 Mbit/s, 4K HLG test pattern) proved the case runs: 0.47 s/s, 1.06 s/s and a ratio of 0.43, all informational; the ratio of noise is set by the 8 Mbit/s `maxrate` (8 / 18.4), so only DS-05's real content can show the 35 % bound.
 
 ### PT-10-3: Runner idle and alive cost
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the case `pt_idle.rs` is deleted with the perf tier; the budget below is WAIVED (reference hardware only, `NOT-RUN(HW-REF)` since creation). The "Implemented (AZ-3866)" paragraph describes the removed case.
 **Summary**: an idle runner stays quiet and emits `Alive` on time.
 **Traces to**: AC-45
 **Load scenario**:
@@ -241,6 +265,8 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 ## Security Tests
 
 ### ST-10-1: No credentials, network or blob access
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the container case `st_isolation.rs`, `variants.rs` (AZ-3865 AC-1/2) and the seccomp smoke `check-decoder-seccomp.sh` are deleted; no sandbox check stays. WAIVED (deployment sandbox flags are Docker's). The "Implemented (AZ-3866)" paragraph below describes the removed case.
 **Summary**: the container has no network, secrets or blob mount.
 **Traces to**: AC-25
 **Attack vector**: a compromised decoder reaching the API, DB or blob volume.
@@ -251,11 +277,13 @@ Harness `H3`: the real `decoder-general` and `decoder-interactive` images starte
 **Implemented (AZ-3866)**: `st_isolation.rs`, both decoders as the harness starts them. Inspected inside the release container: `/sys/class/net` is `lo` only, `/proc/net/route` has no route, every IPv6 route is on `lo`, `/proc/1/mountinfo` holds no `/var/lib/sunnycloud` and no `/run/secrets`, every key of the configured and the live environment (`docker inspect`, `/proc/1/environ`) is on the self-check allowlist and none names a secret; from the host, `/proc/<runner>/status` has all five capability sets 0, `NoNewPrivs: 1`, `Seccomp: 2`, uid 10003; the cgroup files read `cpu.max` 200000/100000 and 400000/100000, `memory.max` 2 GiB and 4 GiB, `memory.swap.max` 0, `pids.max` 512. On the `test-stubs` variant a child of the runner (stub marker `reach`) tries `api:8081`, `api:8080`, `db:5432`, `1.1.1.1:443`, `8.8.8.8:53`, an IPv6 address, `/var/lib/sunnycloud/blobs` and `/run/secrets`: the names do not resolve, each connect fails with `ENETUNREACH` (101), each path with `ENOENT`; the job answers `Corrupt` (the child's clean exit 1) and the runner keeps serving. Measured 2026-11-28: all hold on both decoders. `/etc/resolv.conf` keeps the host's nameserver line (Docker writes it for `network_mode: none` too); it is unreachable because no route exists, which the child's failed resolve shows.
 
 ### ST-10-2: Argument and environment hygiene
+
+> **REMOVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the container leg `it_limits.rs` `st_10_2_*` is deleted; the unit leg `image.rs` `every_still_format_runs_vips_with_the_thread_cap_and_the_untrusted_block_only` stays.
 **Summary**: children get a fixed argv, no shell, a cleared environment.
 **Traces to**: AC-25
 **Attack vector**: injection through crafted file names or `Plan` values.
 **Test procedure**: stub argv/env log for photo and video jobs with `job_dir` names containing spaces, `;`, `$(x)`, quotes; send a `Plan` with a free-form field and a `max_edge` of -1 / 0 / 100000.
-**Expected behavior**: argv contains `-nostdin`, `-protocol_whitelist file`, `-format_whitelist`, `-codec_whitelist`, `-map_metadata -1`, first video/audio mapping only; no `/bin/sh` process is created; env is exactly the allowlist (`VIPS_CONCURRENCY` and `VIPS_BLOCK_UNTRUSTED=1` for every image format, HEIC and AVIF included: one profile, operator decision 2026-11-28; unit `image.rs` `every_still_format_runs_vips_with_the_thread_cap_and_the_untrusted_block_only`, container `it_limits.rs` `st_10_2_*`); malformed plan or edge is `ProtocolViolation`.
+**Expected behavior**: argv contains `-nostdin`, `-protocol_whitelist file`, `-format_whitelist`, `-codec_whitelist`, `-map_metadata -1`, first video/audio mapping only; no `/bin/sh` process is created; env is exactly the allowlist (`VIPS_CONCURRENCY` and `VIPS_BLOCK_UNTRUSTED=1` for every image format, HEIC and AVIF included: one profile, operator decision 2026-11-28; unit `image.rs` `every_still_format_runs_vips_with_the_thread_cap_and_the_untrusted_block_only`, the container leg `it_limits.rs` `st_10_2_*` REMOVED 2026-12-02); malformed plan or edge is `ProtocolViolation`.
 **Pass criteria**: golden argv files match; 0 shell invocations.
 **Fail criteria**: any deviation.
 **Implemented (AZ-3866)**: `st_arguments.rs`. On the `test-stubs` variant (general decoder) a photo render at 320 px and a CPU transcode run in `job-plain` and in two job directories named ``job a;b $(touch pwned) `touch pwned2` `` and `job 'q' "dq" |&<> ${IFS}x`. Every call the stub logs (argv without the program path, environment sorted) equals the golden file `src/decoder/tests/fixtures/st_10_2_golden_argv.json` for its kind: photo `vipsheader -f width`, `vipsheader -f height`, `vips thumbnail ... result.webp[Q=80,keep=none] 320 --height 320 --size down --export-profile srgb`, then two `vipsheader` of the result, all with exactly `VIPS_BLOCK_UNTRUSTED=1` and `VIPS_CONCURRENCY=2`; transcode `ffprobe`, `ffmpeg`, `ffprobe` of the output, all with an empty environment. Each ffmpeg and ffprobe call carries `-protocol_whitelist file`, `-format_whitelist` and `-codec_whitelist`; the encode carries `-nostdin`, `-map_metadata -1` and exactly `-map 0:v:0` and `-map 0:a:0?`; no argv names `/scratch` or the job directory (the input is `/proc/self/fd/9`, the output a name relative to the child's directory). No shell ran: the variant's `sh`, `dash` and `bash` are the logging stub too, so a shell started in a job directory would add its own line, which the golden match and an explicit check refuse (a control run of `sh` by `docker exec` in a job directory writes that line, so the check can fire); a shell would also change the exact environment the golden file holds (`dash` exports `PWD` even into an empty environment); and no file a shell would have made (`pwned`, `pwned2`, `x`) exists in the scratch tree. The stub also logs the `comm` of its parent, `decoder-runner` for every call; that alone is no proof, because `sh -c 'tool ..'` execs its last command. On the release image `max_edge` -1, 0 and 100000, a `Plan` with an extra `ffmpeg_args` field and a free-form string plan each answer `ProtocolViolation`, the runner exits with code 2 within 5 s and Docker restarts it; no child touched the job directory. Measured 2026-11-28: all hold. When the `Params` table or an argv builder changes on purpose, the record `ST-10-2 <kind> calls` of the run holds the new calls for the golden file.

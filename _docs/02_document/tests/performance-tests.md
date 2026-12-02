@@ -1,5 +1,7 @@
 # Performance Tests
 
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; decision entry: `gap-decisions.md` row 38). The perf tier is deleted: the numeric budgets of NFT-PERF-01..30 are performance and resource budgets measured only on reference hardware (REF-SRV, REF-CPU4, devices), and were `NOT-RUN(HW-REF)` since creation and never gave a PASS. Reason: infrastructure behaviour is not our product logic. The functional behaviour of each AC stays tested by the other scenario files. This file is kept as the waived record; no scenario below has a test, and the `perf`, `lan` and `gpu` profile names of `tests/run.sh` no longer exist.
+
 All scenarios are black-box: they drive public interfaces only (`/api/v1`, the web app, the desktop daemon and settings window, the Android app, the operator CLI/admin surface, the worker job output). Thresholds and data sets come from `_docs/00_problem/input_data/expected_results/results_report.md` and `data_parameters.md`. Gap defaults confirmed by the owner (`gap-decisions.md`, now in `acceptance_criteria.md`, `restrictions.md` and the last section of `results_report.md`) are applied. A scenario marked `Status: BLOCKED — missing data` would have no numeric expected result; none remains in this file. Hardware the owner has not yet named is listed in the Gaps section at the end; a run off the reference hardware is reported `NOT-RUN(HW-REF)`, never substituted.
 
 Common rules:

@@ -8,6 +8,7 @@
 **Component**: 12 operator_cli (`sunnycloud` binary, composition root)
 **Tracker**: AZ-3815
 **Epic**: AZ-3647 (E-22)
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the perf cases (PT-12-1, PT-12-2: `suites/operator_cli/test_pt_12_*`, `scheduler_overhead.rs`) were deleted; budgets waived.
 **Ref**: E-22/c17
 
 ## Dependencies

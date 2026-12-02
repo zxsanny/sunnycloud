@@ -8,6 +8,7 @@
 **Component**: CI
 **Tracker**: AZ-4444
 **Epic**: AZ-3621
+**Note**: REMOVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the deploy checks `deploy/tests/*.sh` and their CI step (`scripts/ci/deploy-tests.sh`) were deleted; this task is superseded.
 **Ref**: backlog `ci-runs-deploy-tests`
 
 The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.

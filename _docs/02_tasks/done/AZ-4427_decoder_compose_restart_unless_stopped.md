@@ -8,6 +8,7 @@
 **Component**: 10 decoder (compose)
 **Tracker**: AZ-4427
 **Epic**: AZ-3621
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): `src/decoder/tests/container/variants.rs` (the compose-flags case) was deleted; the restart policy is Docker's.
 **Ref**: backlog `compose-decoder-restart-unless-stopped`
 
 The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.

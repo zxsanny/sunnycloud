@@ -8,6 +8,7 @@
 **Component**: 02_tree
 **Tracker**: AZ-3719
 **Epic**: AZ-3640 (E-13)
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the ignored perf cases (PT-02-1, PT-02-3, PT-02-4) were deleted; budgets waived, the security suite stays.
 **Ref**: E-13/c15
 
 ## Dependencies

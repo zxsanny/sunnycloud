@@ -133,6 +133,8 @@ Limit `0` and `i64::MAX` behaviour is not in the description (gap G-07a-1); the 
 
 ## Performance Tests
 
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the numeric performance budgets in this section are waived. They were measured only on reference hardware (REF-SRV, REF-CPU4), were `NOT-RUN(HW-REF)` since creation and never gave a PASS; reason: hardware performance is not our product logic. The perf cases that carry only a budget are deleted; the functional behaviour of each AC stays tested by the other cases of this file. Any "As built" line below that names a deleted perf test describes a removed case.
+
 ### PT-07a-1: Hot-row throughput
 **Summary**: reserve, release and adjust on one account sustain commit rates seen in AC-40 and AC-1.
 **Traces to**: AC-74, AC-39

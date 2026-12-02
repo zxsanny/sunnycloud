@@ -188,6 +188,8 @@ Harness `H1`: Rust integration binary with real PostgreSQL 18 (roles `sunnycloud
 
 ## Performance Tests
 
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the numeric performance budgets in this section are waived. They were measured only on reference hardware (REF-SRV, REF-CPU4), were `NOT-RUN(HW-REF)` since creation and never gave a PASS; reason: hardware performance is not our product logic. The perf cases that carry only a budget are deleted; the functional behaviour of each AC stays tested by the other cases of this file. Any "As built" line below that names a deleted perf test describes a removed case.
+
 ### PT-08-1: Claim throughput with a deep queue
 **Summary**: the index-only claim stays fast with 100,000 queued rows.
 **Traces to**: AC-10
@@ -226,6 +228,8 @@ Harness `H1`: Rust integration binary with real PostgreSQL 18 (roles `sunnycloud
 - The 5 s end-to-end thumbnail bound is measured by sys NFT-PERF-13/14, not here.
 
 ### PT-08-3: Input streaming rate
+
+> **Not waived** (AZ-4457, `tests/gap-decisions.md` row 38): the 1 GiB case `pipeline_media_streams.rs` stays; it runs in the nightly `pipelines-large` CI job, not on the PR gate. The section note above applies to the other budgets.
 **Summary**: 1 GiB input streams at disk/decrypt speed with flat memory.
 **Traces to**: AC-72
 **Load scenario**:

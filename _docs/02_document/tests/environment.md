@@ -1,5 +1,7 @@
 # Test Environment
 
+> **Status 2026-12-02 (owner decision, AZ-4457; decision entry `gap-decisions.md` row 38):** the tests of infrastructure are removed and the tiers shrink to what tests our own logic. `tests/run.sh` has the profiles `core`, `h2`, `web` (kept), `desktop` and `android-emu` (stubs that exit 3, "not available yet"); the `perf`, `lan` and `gpu` profile names are gone, and with them the perf tier (`C-REF`, `shape-perf`, `load-gen`, REF-SRV/REF-LOAD runs) and the lab/LAN profile. `core` is the set of business-logic black-box suites (API, CLI, media, worker, quota, share links, sign-in, first run) on the Docker stack; Caddy stays in the stack only as the TLS and secure-context provider (`https://sunnycloud.test`), and nothing tests Caddy's configuration. Sections below that still describe the removed tiers are kept as design history and are marked REMOVED or WAIVED. **CI does not run `tests/run.sh`** (`.github/workflows/ci.yml` has no such step): the Docker consumer suites and the web Playwright profile run by hand; CI runs the Rust, web unit, decoder and gate jobs. `pipelines-large` (4 cases at 1 GiB) runs as a nightly job, not on the PR gate.
+
 ## Overview
 
 **System under test (SUT)**: sunnycloud v1.0 (v1.1 and v1.2 items are tagged and run only when that release is under test). Entry points:
@@ -27,7 +29,7 @@ Compose project `sunnycloud-e2e`, file `tests/compose.test.yml` (to be created i
 
 | Service | Image / Build | Purpose | Ports | Profile |
 |---------|--------------|---------|-------|---------|
-| caddy | `caddy@sha256:<pin>`, the Compose file's own Caddyfile from the release (not a test copy) | Reverse proxy: TLS, HTTP/2 to clients, h2c to the API, `request_buffers` off, `flush_interval -1`, raised body limit (>= 64 GiB) | 443 (host-published only in `lan` profile) | core |
+| caddy | `caddy@sha256:<pin>`, the Compose file's own Caddyfile from the release (not a test copy) | Reverse proxy: TLS, HTTP/2 to clients, h2c to the API, `request_buffers` off, `flush_interval -1`, raised body limit (>= 64 GiB) | 443 (not host-published; the `lan` profile is removed) | core |
 | migrate | SUT API image (`-test` tag), command `migrate` | One-shot schema step, role `sunnycloud_migrator` (`db_migrator_url` mounted here only); the API starts after it completes | none | core |
 | api | SUT API image `ghcr.io/zxsanny/sunnycloud-api:${SUT_TAG}-test` (the test image: same build plus the injectable-clock control endpoint on an internal listener that Caddy does not route; the release image has no such endpoint). Performance runs (AC-1, AC-2, AC-40, AC-43, AC-59) use the release image `:${SUT_TAG}`. Always exactly one container: v1.0 keeps upload progress in memory, so replicas are unsupported | API server (one process) | public `:8080` (h2c, Caddy only), worker `:8081` (supervisor only, `/api/v1/worker-jobs/**`), test clock `:9091` (test image only); all on backend-net, none published | core |
 | db | `postgres:18@sha256:<pin>` | Metadata, queue, change feed | 5432 (backend-net only; not published) | core |
@@ -43,7 +45,7 @@ Compose project `sunnycloud-e2e`, file `tests/compose.test.yml` (to be created i
 | desktop-linux-a / -b | `tests/desktop/linux` (Ubuntu LTS userland + product daemon .deb) | Two headless Linux devices for sync, conflict, echo, mass-delete, hostile-name and IPC tests | none | desktop |
 | android-emulator | Android emulator on a KVM host (userdebug image for `adb root`), Appium server | Functional Android tests | adb, 4723 | android-emu |
 | ctl (host process, not a container) | `tests/tools/e2e-ctl` (root-capable through a narrow sudoers rule) | Fault injection and host-side observation (see Fault injectors) | bound to the ctl-net gateway only, bearer token | all |
-| load-gen (separate host) | `tests/tools/perf-client` (Rust) + `iperf3` | 1 Gbps load for AC-1, AC-2, AC-40, AC-59 | none | perf |
+| load-gen (separate host) | `tests/tools/perf-client` (Rust) + `iperf3` | 1 Gbps load for AC-1, AC-2, AC-40, AC-59. **REMOVED 2026-12-02**: the perf tier is deleted (budgets WAIVED) | none | none (was perf) |
 
 Not needed: mock SMTP (the system sends no email; sign-in is social only and invites are tokens), Redis (the queue is Postgres), object store.
 
@@ -58,7 +60,7 @@ Not needed: mock SMTP (the system sends no email; sign-in is social only and inv
 | (none) | decoder-interactive, decoder-general (`network_mode: none`) | The decoders sit on no network; each one's only peer is the supervisor through the socket volume |
 | ctl-net (`internal: true`) | e2e-consumer, e2e-consumer-b, browsers (its Playwright runner makes the per-test accounts and the faults of e2e-ctl), ctl gateway | Control channel; the SUT is not attached |
 
-The consumer has no route to `backend-net` or `proxy-net`. In the `lan` profile Caddy and mock-idp are also reachable on the lab LAN so VMs, phones and the Safari host can use them.
+The consumer has no route to `backend-net` or `proxy-net`. The `lan` profile (Caddy and mock-idp on the lab LAN for VMs, phones and the Safari host) is REMOVED 2026-12-02: no profile of that name exists.
 
 ### Volumes
 
@@ -85,7 +87,7 @@ networks:
   ctl-net: { internal: true }
 services:
   wan-shaper:        # NET_ADMIN, ip_forward, tc netem delay 10ms + rate 1gbit on both interfaces
-  caddy:             # edge-net, proxy-net; ports 443 in lan profile
+  caddy:             # edge-net, proxy-net; no host port (the lan profile is removed)
   migrate:           # backend-net; one-shot; secret db_migrator_url; api depends_on it (service_completed_successfully)
   api:               # one instance; proxy-net + backend-net; cpu_shares like the operator install; listeners :8080 (h2c from caddy), :8081 (workers), :9091 (test image); blobs volume; secrets master_key, db_api_url, setup_token
   db:                # backend-net; pgdata; cpu_shares like the operator install
@@ -106,12 +108,12 @@ Baseline and reset: after `up`, run migrations and bootstrap (`SETUP_TOKEN`, `su
 ### TLS and names
 
 - `core`/`web`/`desktop` (container-only) profiles use Caddy's internal CA; its root is exported to `/certs/root.pem` and trusted by the consumer, browsers and Linux desktop containers. In `browsers` (AZ-3950): the runner by `NODE_EXTRA_CA_CERTS`, Firefox by an enterprise policy that installs the root, WebKit by the root as its only system bundle, Chromium (no file trust store on Linux) by `--ignore-certificate-errors-spki-list` with the key of Caddy's intermediate CA (`/certs/intermediate.pem`), which ignores any certificate error for a chain holding that key, while the global setup's Node TLS check against the root verifies the chain and the host name; no engine runs with `ignoreHTTPSErrors`.
-- `lan` profile (VMs, phones, Safari host) needs a publicly trusted certificate, because Safari and iOS hosts need a certificate they trust (the Android app also accepts user-added CAs with a warning, an owner decision at Step 5). Use a wildcard `*.sc-test.<owner-domain>` through ACME DNS-01 (Caddy DNS plugin); the names resolve to the lab host's LAN address through split-horizon DNS. This is an owner item (domain and DNS API token).
+- REMOVED 2026-12-02 (the `lan` profile name is gone; kept as design history for the lab tier): the `lan` profile (VMs, phones, Safari host) needed a publicly trusted certificate, because Safari and iOS hosts need a certificate they trust (the Android app also accepts user-added CAs with a warning, an owner decision at Step 5). Use a wildcard `*.sc-test.<owner-domain>` through ACME DNS-01 (Caddy DNS plugin); the names resolve to the lab host's LAN address through split-horizon DNS. This is an owner item (domain and DNS API token).
 
 ## Consumer Application
 
 **Tech stack**: Python 3.13, `pytest` + `pytest-asyncio`, `httpx[http2]`, `blake3`, `hypothesis` (seeded) for generated matrices. Browser tests: Playwright Test (TypeScript), the web app's own Playwright project (`src/web/tests/e2e/`, AZ-3950), run by the `browsers` container; it writes the same CSV report. Fault rules of the web tests are Playwright routes on the page (status, headers, problem body; drop after the server answered), not a proxy container. Android: Appium (UiAutomator2) + `adb`. Desktop VMs: SSH (OpenSSH on Windows too) plus a small harness agent per VM. Performance clients (AC-1, AC-2, AC-40, AC-59) use the Rust `perf-client` so the client is never the bottleneck; it is built from the OpenAPI document, not from SUT source.
-**Entry point**: `tests/run.sh --profile <core|web|desktop|android-emu|perf|lan|gpu> [--release 1.0]`; inside the container `pytest -v --tb=short -p e2e_report` (verbose, never quiet).
+**Entry point**: `tests/run.sh --profile <core|h2|web|desktop|android-emu> [--release 1.0]` (`desktop` and `android-emu` exit 3, "not available yet"; `perf`, `lan` and `gpu` were removed 2026-12-02); inside the container `pytest -v --tb=short -p e2e_report` (verbose, never quiet).
 
 ### Communication with system under test
 
@@ -153,12 +155,14 @@ Baseline and reset: after `up`, run migrations and bootstrap (`SETUP_TOKEN`, `su
 |---------|-------|---------|
 | `shape-wan` (default in `core`) | `wan-shaper`: `tc qdisc ... netem delay 10ms` on both interfaces (RTT 20 ms), `rate 1gbit`, no loss | AC-3, AC-40, AC-5 and everything with a time bound under Compose |
 | `shape-off` | shaper forwards unshaped | Functional tests where timing is irrelevant (faster) |
-| `shape-perf` (two hosts) | Real 1 GbE link between `load-gen` host and the SUT host; `netem delay 10ms` on egress of both hosts; no `rate` limit (the NIC is the limit) | AC-1, AC-2, AC-43 throughput, AC-59 upload delay |
+| `shape-perf` (REMOVED 2026-12-02, perf tier deleted) (two hosts) | Real 1 GbE link between `load-gen` host and the SUT host; `netem delay 10ms` on egress of both hosts; no `rate` limit (the NIC is the limit) | AC-1, AC-2, AC-43 throughput, AC-59 upload delay |
 | `shape-flaky` | Drop the connection at a byte offset (TCP reset via `tc`/`iptables REJECT --reject-with tcp-reset` armed by ctl), loss 1% and 5% | AC-3 (drop at 50%), AC-7 corruption-in-transit checks |
 
 Calibration step before every AC-2 run: `iperf3` at the same RTT and 4 streams gives the achievable TCP goodput. The AC threshold in `results_report.md` is >= 112 MB/s, which is 90% of the 125 MB/s nominal line rate and about 95% of what 1 GbE TCP goodput usually allows (about 117 MB/s), so the margin is small; record the calibrated goodput in the report next to the result. A veth/loopback run on one host is a functional check only and is reported NOT-RUN for AC-2.
 
 ## Reference hardware classes
+
+REF-SRV, REF-LOAD and REF-CPU4 serve only the perf tier, which is deleted (budgets WAIVED 2026-12-02, `gap-decisions.md` row 38). REF-NV and the lab classes stay as design history for the lab tier; no profile runs them.
 
 | ID | Description | Needed for | Release |
 |----|-------------|-----------|---------|
@@ -216,9 +220,9 @@ Codes used by every test spec in an `Env:` field. A test with a code other than 
 
 | Code | Meaning | Runs where |
 |------|---------|-----------|
-| C | Container only; any Linux runner with Docker, 4+ cores, 16 GB, 50 GB free | CI on every PR |
-| C-LARGE | Container, but needs `blobs-large` (>= 200 GiB) and hours | self-hosted runner, nightly or release |
-| C-REF | Functional part runs as `C`; the numeric performance bound is valid only on REF-SRV/REF-LOAD/REF-CPU4. Off reference hardware the functional assertions run and the timing assertion is `NOT-RUN(HW-REF)` | perf runner |
+| C | Container only; any Linux runner with Docker, 4+ cores, 16 GB, 50 GB free | a developer machine or runner with Docker, by hand (`tests/run.sh --profile core`); CI does not run it |
+| C-LARGE | Container, but needs `blobs-large` (>= 200 GiB) and hours. No `tests/run.sh` profile; the 1 GiB `pipelines-large` cases are a nightly CI job instead | nightly CI job (`pipelines-large`) |
+| C-REF | **REMOVED 2026-12-02**: the perf tier is deleted. The functional part of a scenario marked `C-REF` is a `C` test; its numeric performance bound is WAIVED (never a PASS since creation) | none |
 | EMU | Android emulator (KVM host). Functional only; latency claims need the devices | emulator runner |
 | H-ANDROID | Physical Pixel, Samsung, Xiaomi | device lab, release |
 | H-LIN | Real Linux desktop session (LIN-VM; REF-LIN-WAYLAND-NV where stated) | desktop lab |
@@ -230,6 +234,8 @@ Codes used by every test spec in an `Env:` field. A test with a code other than 
 | CI | A pipeline job, not a Compose test (supply chain, licence, pinned actions) | CI |
 | MAN | Timed manual walk-through by a person on a clean VM | release |
 | EXT | External party (vault review) | v1.2 |
+
+In the table below, an `Env` of `C-REF` (or `C + C-REF`) means: the functional part is `C`, the numeric bound is WAIVED 2026-12-02. `C-LARGE` entries (AC-4, AC-50, AC-51) have no runner profile today.
 
 ### Classification of every acceptance criterion
 
@@ -319,37 +325,38 @@ AC-36 does not exist in the criteria file (79 numbered criteria: AC-1 to AC-35 a
 
 ## Test Execution
 
-**Decision**: both - Docker Compose for `C`, `C-LARGE`, `C-REF`, `EMU` (container/KVM runners) and a hardware lab for `H-*`, `MAN`, `EXT`.
+**Decision**: both - Docker Compose for `C` and `EMU` and a hardware lab for `H-*`, `MAN`, `EXT`. `C-REF` and `C-LARGE` are no longer Compose tiers (2026-12-02, see the status note at the top).
 
 **Docker mode**
-- Command: `tests/run.sh --profile core` (PR gate), `--profile web`, `--profile desktop`, `--profile android-emu`, `--profile perf` (REF-SRV + REF-LOAD), `--profile gpu` (v1.1).
+- Command: `tests/run.sh --profile core` (the business-logic black-box suites; run by hand, **not a PR gate: CI does not run it**), `--profile h2`, `--profile web`; `--profile desktop` and `--profile android-emu` are stubs (exit 3). The `perf`, `lan` and `gpu` profiles were removed 2026-12-02.
 - Required: Docker with Compose, `/dev/kvm` for `android-emu`, `xfsprogs`, root for `e2e-ctl` (loop mounts, `tc`, `umount`), `fs.inotify.max_user_watches` >= 524288, SUT images by digest.
 - Results: `./e2e-results/report.csv` plus `metrics.json` and `not-run.csv`.
 
 **Local / lab mode** (H-*)
-- Prerequisites: the lab inventory above, test CA or the `lan` wildcard certificate trusted by each VM/device, the SUT stack running on REF-SRV or the lab host in the `lan` profile, `SUNNYCLOUD_URL` and `E2E_CTL_URL` exported to the lab runner.
-- Start: `tests/run.sh --profile lan` on the SUT host, then `tests/lab/run-lab.sh --target <win-vm|lin-vm|weak-win|lin-nv|android|mac>` on the controller; each target reverts its VM snapshot first.
+- REMOVED 2026-12-02 (no `lan` profile and no `tests/lab/` runner exist; kept as design history): prerequisites were the lab inventory above, test CA or the `lan` wildcard certificate trusted by each VM/device, the SUT stack running on REF-SRV or the lab host in the `lan` profile, `SUNNYCLOUD_URL` and `E2E_CTL_URL` exported to the lab runner.
+- Start (REMOVED): `tests/run.sh --profile lan` on the SUT host, then `tests/lab/run-lab.sh --target <win-vm|lin-vm|weak-win|lin-nv|android|mac>` on the controller; each target reverts its VM snapshot first.
 - Results: the lab runner writes the same CSV rows to the shared results directory; `tests/report-merge` produces one report.
 
-**Which CI runner runs what**: GitHub-hosted runner: `core` with small data (the 14 GiB-class disk rules out `blobs-large`); self-hosted REF-SRV runner: `perf`, `web` with 50 GiB, nightly; lab controller: desktop and device matrix at release candidate; owner Mac: Safari and (v1.1) macOS/iOS.
+**Which CI runner runs what** (2026-12-02): the GitHub-hosted runner runs the CI jobs of `.github/workflows/ci.yml` (Rust lint and test shards, coverage, `http-api-suite`, `cli-suite`, `decoder-suite`, `pg18-migrations`, `supply-chain` gates, `image-build`, web, mobile, vault-core) on every PR and push; `pipelines-large` runs nightly. **`tests/run.sh` (`core`, `h2`, `web`) is not run by any CI job**: it runs by hand on a machine with Docker. No self-hosted REF-SRV runner and no lab controller exist; owner Mac: Safari and (v1.1) macOS/iOS by hand.
 
 ## Where each tier runs
 
 | Tier | Host | Never on |
 |------|------|----------|
 | Unit | developer workstation | n/a |
-| `C` black-box (Compose) | CI runner (GitHub-hosted or self-hosted) or a developer machine with Docker | n/a (functional only) |
-| `C-REF`, `C-LARGE`, perf, resource-limit | REF-SRV + REF-LOAD (self-hosted runner); REF-CPU4 for transcode | the workstation; a result from any other host is `NOT-RUN(HW-REF)`, recorded in `_docs/_process_leftovers/`, not substituted |
-| `H-*` desktop, device, GPU, Mac | the lab hosts in Reference hardware classes | CI-hosted runners, VMs standing in for physical AC-16 machines |
+| `C` black-box (Compose, `tests/run.sh --profile core`) | a developer machine with Docker (CI does not run it) | n/a (functional only) |
+| `C-REF`, perf, resource-limit | none: WAIVED 2026-12-02 (perf tier deleted; `performance-tests.md` and `resource-limit-tests.md` are the waived record) | n/a |
+| `C-LARGE` (`pipelines-large`, 1 GiB cases) | the nightly CI job | the PR gate |
+| `H-*` desktop, device, GPU, Mac | the lab hosts in Reference hardware classes (design history; no profile) | CI-hosted runners, VMs standing in for physical AC-16 machines |
 
 Configurable product durations (retention, link expiry, device-code TTL, settle time, watchdog, lease and purge windows) are set to short values through the SUT config in the test stack, and tests assert against those values. The server test clock (injectable clock) is used only where the AC asserts the production default itself (7-day retention and share expiry, 10-minute code TTL, 90-day tombstone horizon); those tests are group `X`.
 
 ## CI/CD Integration
 
-**When to run**: `core` on every PR and push to `dev`; `perf`, `web`, `android-emu`, `desktop` nightly; full `lan` lab matrix and `MAN` items at each release candidate.
-**Pipeline stage**: after image build and `cargo audit`/`cargo deny`/signing jobs, before the release workflow (Woodpecker fallback uses the same `tests/run.sh`).
-**Gate behavior**: any FAIL blocks. For a release, every item in the release's required list must be PASS; NOT-RUN is allowed only for items the owner lists as waived for that release, with a reason. Perf results from non-reference hardware never count as PASS.
-**Timeout**: `core` 45 min; `perf` 4 h; `C-LARGE` 8 h; desktop lab 12 h; any step with no new log output for 2 minutes is reported STALLED and aborted (30 s watcher, per the long-running-jobs rule).
+**When to run** (2026-12-02): the CI jobs on every PR and push to `dev`; `pipelines-large` nightly. `tests/run.sh --profile core|web` by hand (CI does not run it; whether it should is open, not decided here). `MAN` items at each release candidate. The earlier plan (`core` on every PR, `perf`, `web`, `android-emu`, `desktop` nightly, `lan` lab matrix) is superseded.
+**Pipeline stage**: the CI jobs run before the release workflow; `tests/run.sh` is outside the pipeline today.
+**Gate behavior**: any FAIL blocks. For a release, every item in the release's required list must be PASS; NOT-RUN is allowed only for items the owner lists as waived for that release, with a reason. Perf budgets are WAIVED (2026-12-02); no perf result counts as PASS.
+**Timeout**: `core` 45 min; `pipelines-large` 40 min; (REMOVED: `perf` 4 h, `C-LARGE` 8 h, desktop lab 12 h); any step with no new log output for 2 minutes is reported STALLED and aborted (30 s watcher, per the long-running-jobs rule).
 
 ## Reporting
 

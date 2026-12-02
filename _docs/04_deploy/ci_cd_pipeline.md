@@ -34,9 +34,24 @@ When the change touches them:
 | the HTTP API surface or `src/web` | the steps of `src/web/ci/web-ci.sh` (`web`) one by one, the production build with `--outDir` into a temporary folder (`web-ci.sh` does it itself since AZ-4443; the live MVP site is the published folder under `sunnycloud-data/web`, not `src/web/dist`: gotcha `web-dist-is-the-live-mvp-site.md`) |
 | `src/decoder`, `deploy/docker/decoder.Dockerfile` | `scripts/ci/decoder-suite.sh IMAGE` on freshly built images (`decoder-suite`) |
 | `src/migrations` | `scripts/ci/check-migrations.sh` (`pg18-migrations`) |
-| `scripts/ci/**` | `scripts/ci/tests/run-script-tests.sh` (`supply-chain`) |
+| `scripts/ci/**` | `scripts/ci/tests/run-script-tests.sh` (`supply-chain`): only `test-audit.sh` and `test-check-audit-sql.sh` remain |
 | `src/Cargo.lock`, `src/deny.toml` | `scripts/ci/audit.sh` (`supply-chain`) |
 | `deploy/vault/**`, `.sops.yaml` | `scripts/dev/secrets-check.sh` (`supply-chain`) |
-| `deploy/**` (Dockerfiles, compose files, `Caddyfile`, `csp.txt`, `deploy/tests/**`) | `scripts/ci/deploy-tests.sh` (`images`): `lint.sh`, `check-from-digests.sh`, `check-caddyfile.sh`, `check-release-compose.sh`, `check-rig-bundle.sh` (AZ-4444, AZ-4447, AZ-4448: the same five run in CI; the last covers `deploy/rig/`, the rig deploy of `rig_runbook.md`) |
+| `deploy/**` (Dockerfiles, compose files, `Caddyfile`, `csp.txt`) | `scripts/ci/check-pinning.sh` (`supply-chain`: every Dockerfile `FROM` and compose `image:` pinned by digest). No other CI check reads `deploy/**`: the Caddyfile, compose, rig and image-content checks were removed (see below); the rig deploy is verified on the rig (`rig_runbook.md`) |
 
 The batch report names every command run and its result (`CI-parity: PASS` plus the list).
+
+## Infrastructure tests removed (owner decision 2026-12-02, AZ-4457)
+
+The owner tests only the product's own logic. Removed from CI and the tree: `deploy/tests/` (Caddyfile, release compose, rig bundle,
+image content, database role and build-context checks, `lint.sh`, `from-digests.sh`), `scripts/ci/deploy-tests.sh`, 23 of the 25
+tests of the CI scripts, the mobile "seeded failures" step, the decoder image checks and seccomp probe step of the `images` job, and the
+`api-test` and `worker-test` legs of `image-build` (only the local Docker stack, `tests/run.sh`, uses those images; it builds them itself).
+
+Every gate stays: clippy and fmt (`rust-lint`), coverage, `check-pinning.sh` (it also checks every Dockerfile `FROM` for a digest, so
+the old FROM-digest step needs no copy), licence, no-SQL-now, db-gates, audit-log SQL, `cargo audit` and `cargo deny`, the wasm32 build,
+the secret scan, `check-release-symbols.sh` (the `images` job: no `test-clock` symbol in the release api and worker), migrations, the
+IT-11 and IT-12 suites, `vault-core`, `mobile` and `web`.
+
+`pipelines-large` (the four 1 GiB cases) is off the PR gate: it runs on `schedule` (nightly, 02:17 UTC, on the default branch) and
+`workflow_dispatch` only; the schedule skips every other job. CI does not run `tests/run.sh`.

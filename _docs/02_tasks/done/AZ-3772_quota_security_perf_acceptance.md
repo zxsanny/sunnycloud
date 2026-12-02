@@ -8,6 +8,7 @@
 **Component**: 07a quota
 **Tracker**: AZ-3772
 **Epic**: AZ-3631 (E-11)
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the ignored perf case (PT-07a-1) was deleted; budgets waived, the security and acceptance cases stay.
 **Ref**: E-11/c06
 
 ## Problem

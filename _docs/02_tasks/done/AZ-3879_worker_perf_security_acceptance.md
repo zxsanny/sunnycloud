@@ -8,6 +8,7 @@
 **Component**: 09_worker_supervisor
 **Tracker**: AZ-3879
 **Epic**: AZ-3639 (E-20)
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the consumer cases `suites/worker/test_pt_09_*` (PT-09-1..3) were deleted; budgets waived.
 **Ref**: E-20/c12
 
 ## Split (2026-11-27)

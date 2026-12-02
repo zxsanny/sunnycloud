@@ -265,6 +265,8 @@ complete -> typed failure; accounts/identities/root node/account_feeds/quota unc
 
 ## Performance Tests
 
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the numeric performance budgets in this section are waived. They were measured only on reference hardware (REF-SRV, REF-CPU4), were `NOT-RUN(HW-REF)` since creation and never gave a PASS; reason: hardware performance is not our product logic. The perf cases that carry only a budget are deleted; the functional behaviour of each AC stays tested by the other cases of this file. Any "As built" line below that names a deleted perf test describes a removed case.
+
 Architecture §6 gives no authn number; targets below are derived from AC-1 (100 concurrent sessions, 500 users) and AC-21 (5 s revocation) and are marked "derived".
 
 ### PT-01-1: authenticate hot path

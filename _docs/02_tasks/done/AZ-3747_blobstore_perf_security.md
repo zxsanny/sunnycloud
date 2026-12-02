@@ -8,6 +8,7 @@
 **Component**: 04 blobstore
 **Tracker**: AZ-3747
 **Epic**: AZ-3627 (E-10)
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the ignored perf cases (PT-04-1..4) were deleted; budgets waived, the security cases stay.
 **Ref**: E-10/c14
 
 ## Problem

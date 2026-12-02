@@ -8,6 +8,7 @@
 **Component**: 10_decoder
 **Tracker**: AZ-3865
 **Epic**: AZ-3634 (E-19)
+**Note**: REMOVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the container cases of containment, limits, input, watchdog, NVENC and `variants.rs` (33 cases) were deleted; the 28 media cases and 13 runner-logic cases stay; sandbox, seccomp, limit and restart parts are WAIVED.
 **Ref**: E-19/c15
 
 ## Dependencies

@@ -205,6 +205,8 @@ remaining = rows left in upload_sessions + commit_receipts; reaches 0; ProgressT
 
 ## Performance Tests
 
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the numeric performance budgets in this section are waived. They were measured only on reference hardware (REF-SRV, REF-CPU4), were `NOT-RUN(HW-REF)` since creation and never gave a PASS; reason: hardware performance is not our product logic. The perf cases that carry only a budget are deleted; the functional behaviour of each AC stays tested by the other cases of this file. Any "As built" line below that names a deleted perf test describes a removed case.
+
 ### PT-03-1: Block ingest throughput
 **Summary**: server-side ingest with fdatasync group commit at the component boundary (no network).
 **Traces to**: AC-2, AC-38

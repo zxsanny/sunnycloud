@@ -88,8 +88,8 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Traces to**: AC-47
 - **Input**: `GET /` through Caddy; build output scan; Playwright network log over a full session; CSP violation listener.
 - **Expected**: header has `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'`, `style-src 'self'`, `img-src 'self' blob:`, `connect-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'self'`; 0 inline scripts or handlers in `index.html` and assets (build fails otherwise); 0 requests to hosts other than the origin (and the provider redirect returned by the API); 0 CSP violation reports during sign-in, browse, upload, download and share.
-- **Max time / Deps**: 5 min; Caddy from the release compose file (CSP is deployment-owned).
-- **As built (AZ-3935)**: build half in the unit run (`src/web/tests/bundle.test.ts` builds and scans the production bundle, seeded inline script, handler and foreign URL fail; `tests/lint-rules.test.ts` for `{@html}` and `document.cookie`); header half against the release Caddyfile and the api image's bundle in the test stack (`tests/consumer/suites/edge/test_edge_spa_csp.py`); browser half (0 violations, 0 foreign hosts over sign-in, browse, upload, download, share) in the web harness (AZ-3950): `src/web/tests/e2e/web-session.spec.ts` "IT-16-9 browser half", Chromium and Firefox.
+- **Max time / Deps**: 5 min; Caddy in the web test stack sends the CSP (it is deployment-owned).
+- **As built (AZ-3935)**: build half in the unit run (`src/web/tests/bundle.test.ts` builds and scans the production bundle, seeded inline script, handler and foreign URL fail; `tests/lint-rules.test.ts` for `{@html}` and `document.cookie`); header half: one assertion that the `Content-Security-Policy` header of `/` equals `deploy/compose/csp.txt`, in the web Playwright suite (`src/web/tests/e2e/web-session.spec.ts`, AZ-4457; the edge case `tests/consumer/suites/edge/test_edge_spa_csp.py` and the Caddyfile equality check of `check-caddyfile.sh` were REMOVED 2026-12-02); browser half (0 violations, 0 foreign hosts over sign-in, browse, upload, download, share) in the web harness (AZ-3950): `src/web/tests/e2e/web-session.spec.ts` "IT-16-9 browser half", Chromium and Firefox.
 
 ### IT-16-10: Share dialogs and public page
 - **Summary**: Files-only share creation and a public page that does not reveal why a link fails.
@@ -198,6 +198,8 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Targets / failure**: longest main-thread task <= 50 ms / above 100 ms; input latency p95 <= 100 ms / above 200 ms. Targets proposed by this spec.
 
 ### PT-16-4: 100,000-file selection
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the case `src/web/tests/e2e/transfer-perf.spec.ts` (heap and timing bounds, `metrics.json`) is deleted with the perf tier; the budget is waived (reference hardware, `NOT-RUN(HW-REF)` since creation). Functional behaviour stays tested by the other web specs.
 - **Summary**: A huge selection does not exhaust memory.
 - **Traces to**: AC-40
 - **Load**: 100,000 tiny files selected by folder pick.

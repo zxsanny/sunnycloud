@@ -8,6 +8,7 @@
 **Component**: 06 sharing
 **Tracker**: AZ-3703
 **Epic**: AZ-3619 (E-16)
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the perf cases `tests/share_perf/` that carry only a budget (PT-06-1..3) were deleted; the functional cases and the security cases stay.
 **Ref**: E-16/c09
 
 ## Problem

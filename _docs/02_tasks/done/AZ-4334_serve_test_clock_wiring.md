@@ -8,6 +8,7 @@
 **Component**: 12 (server composition), with 11's existing test-clock router
 **Tracker**: AZ-4334
 **Epic**: AZ-3647 (E-22)
+**Note**: REMOVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the release-image check `deploy/tests/check-images.sh` was deleted; `scripts/ci/check-release-symbols.sh` stays as the gate.
 **Ref**: found in batch 87 (AZ-3835 Mode R leftover); prerequisite of AZ-3663 (owner decision 2026-11-18)
 
 ## Problem

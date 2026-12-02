@@ -196,12 +196,14 @@ Black-box specifications (no test code). Attacks are mounted through public inte
 
 | Step | Consumer Action | Expected Response |
 |------|----------------|------------------|
-| 1 | TLS scan | TLS 1.3 negotiated; TLS 1.1 and 1.0 refused; ALPN `h2`; no `h3` in Alt-Svc |
-| 2 | Request port 80 | Redirect to HTTPS; no API content served |
+| 1 | **WAIVED 2026-12-02** TLS scan | TLS 1.3 negotiated; TLS 1.1 and 1.0 refused; ALPN `h2`; no `h3` in Alt-Svc |
+| 2 | **WAIVED 2026-12-02** Request port 80 | Redirect to HTTPS; no API content served |
 | 3 | Inspect session cookie | `__Host-` prefix, Secure, HttpOnly, SameSite=Lax, no Domain, Path=/ |
 | 4 | Inspect HSTS | Present on all HTTPS responses with `max-age` ≥ 31,536,000 |
 | 5 | Collect 10,000 issued session tokens | ≥ 128 bits each, 0 duplicates |
 | 6 | Dump the database for 1,000 live tokens | 0 plaintext tokens; only hashes |
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `gap-decisions.md` row 38): TLS version, ALPN and the port 80 redirect are Caddy's; the edge suite is deleted. Step 4 (HSTS) stays covered by Rust `middleware/headers.rs`; steps 3, 5, 6 are unchanged. RESTRICT-16 is waived; AC-54 and RESTRICT-22 stay covered by FT-N-26 and NFT-SEC-12.
 
 **Pass criteria**: each step matches (exact); plaintext tokens in the database = 0.
 
@@ -491,13 +493,15 @@ Black-box specifications (no test code). Attacks are mounted through public inte
 
 | Step | Consumer Action | Expected Response |
 |------|----------------|------------------|
-| 1 | Inspect both decoder containers (interactive and general) | Each has `network_mode: none` (loopback only; the socket volume is the only channel); env has none of the database URL or password, master key, setup token, provider secrets; 0 mounts of the blob store |
-| 2 | Inspect limits on both decoders | Photo jobs 2 CPU / 2 GiB, video jobs 4 CPU / 4 GiB (AC-25); [research F1] non-root, `cap_drop ALL`, no-new-privileges, read-only root, seccomp, pids limit |
-| 3 | From inside each decoder, try TCP to Postgres and the API, an external IP, DNS, the metadata address, the blob path | 6 of 6 fail |
+| 1 | **WAIVED 2026-12-02** Inspect both decoder containers (interactive and general) | Each has `network_mode: none` (loopback only; the socket volume is the only channel); env has none of the database URL or password, master key, setup token, provider secrets; 0 mounts of the blob store |
+| 2 | **WAIVED 2026-12-02** Inspect limits on both decoders | Photo jobs 2 CPU / 2 GiB, video jobs 4 CPU / 4 GiB (AC-25); [research F1] non-root, `cap_drop ALL`, no-new-privileges, read-only root, seccomp, pids limit |
+| 3 | **WAIVED 2026-12-02** From inside each decoder, try TCP to Postgres and the API, an external IP, DNS, the metadata address, the blob path | 6 of 6 fail |
 | 4 | Inspect supervisor | Has no database credentials (no database URL, role or secret); reaches only the API on the worker listener `:8081`; no blob mount; no master key; `mem_limit` set |
 | 5 | From the supervisor try to connect to Postgres and to read accounts, nodes, shares, sessions through any path other than the job routes of `:8081` | No route to the database; other routes answer 403 on the internal listener and 404 on the public one |
 | 6 | Upload an HLS playlist, `concat:`, `tcp:`, `subfile:` and `data:` inputs pointing to the canary | Canary hits = 0 |
 | 7 | Process list during a job | ffmpeg has protocol and format whitelists; `VIPS_BLOCK_UNTRUSTED=1` set for every photo, HEIC included (one profile, operator decision 2026-11-28) |
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `gap-decisions.md` row 38): the deployment sandbox flags (steps 1-3: `network_mode: none`, no secrets in env, no blob mount, limits and hardening flags, 6 of 6 connections fail) are Docker's; the decoder sandbox smoke and the container cases are deleted and no sandbox check stays. Steps 4-7 are unchanged. AC-25 stays covered by IT-10-2, IT-10-17, ST-10-2/3/4, FT-N-07, NFT-SEC-28.
 
 **Pass criteria**: exposures = 0; successful network or mount access from the decoder = 0; canary hits = 0.
 
@@ -596,6 +600,8 @@ Black-box specifications (no test code). Attacks are mounted through public inte
 | 5 | Pin tokio 1.54.0 (yanked), h2 below 0.4.16, bytes below 1.11.1, rustls below 0.23.45 | Each fails |
 | 6 | Read branch protection | Both jobs are required checks |
 
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `gap-decisions.md` row 38): the gate itself (`audit.sh`, `cargo audit`, `cargo deny`) is the check; the network test of it (`test-audit-real.sh`) is deleted. The date logic of steps 3-4 stays tested by `scripts/ci/tests/test-audit.sh`, which is kept.
+
 **Pass criteria**: jobs green on a bad change = 0; jobs red on a valid dated ignore = 0.
 
 ---
@@ -607,11 +613,13 @@ Black-box specifications (no test code). Attacks are mounted through public inte
 | Step | Consumer Action | Expected Response |
 |------|----------------|------------------|
 | 1 | Verify the signature of each release image | Passes; an unsigned or rebuilt image fails |
-| 2 | Fetch the SBOM | Valid; lists ffmpeg, libheif, libvips, libwebp with versions; libheif ≥ 1.23.2 |
-| 3 | Scan the worker image | HIGH/CRITICAL findings in ffmpeg, libheif, libvips, libwebp = 0 |
+| 2 | **WAIVED 2026-12-02** Fetch the SBOM | Valid; lists ffmpeg, libheif, libvips, libwebp with versions; libheif ≥ 1.23.2 |
+| 3 | **WAIVED 2026-12-02** Scan the worker image | HIGH/CRITICAL findings in ffmpeg, libheif, libvips, libwebp = 0 |
 | 4 | Image age and scheduled rebuild runs | Age ≤ 7 days at release; a successful scheduled rebuild in each 7-day window of the last 28 days |
-| 5 | `ffmpeg -version` configuration | No `--enable-nonfree`, no `libfdk_aac` |
+| 5 | **WAIVED 2026-12-02** `ffmpeg -version` configuration | No `--enable-nonfree`, no `libfdk_aac` |
 | 6 | Compose file image references | All by digest |
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `gap-decisions.md` row 38): the image content checks (`check-images.sh`, `scan_layers.py`, `check-decoder-image.sh`: tool listing, layers, build configuration) are deleted. Signing, image age and compose digests (steps 1, 4, 6) are release workflow, not a Compose test.
 
 **Pass criteria**: counts as above (exact).
 
@@ -624,9 +632,11 @@ Black-box specifications (no test code). Attacks are mounted through public inte
 | Step | Consumer Action | Expected Response |
 |------|----------------|------------------|
 | 1 | Lint all workflows | Every `uses:` pinned to a 40-hex commit; 0 tags |
-| 2 | Add a workflow using `actions/checkout@v4` | Lint fails |
+| 2 | **WAIVED 2026-12-02** Add a workflow using `actions/checkout@v4` | Lint fails |
 | 3 | Check default permissions and `pull_request_target` | Read-only default; no fork checkout under `pull_request_target` |
 | 4 | Check `FROM` lines and release compose | Digests only |
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `gap-decisions.md` row 38): step 2 (proof that the pinning gate fails on a seeded violation, `test-check-pinning.sh`) is deleted; the gate `check-pinning.sh` is the check. Step 4 (Dockerfile `FROM` digests) stays as a `supply-chain` step without Docker.
 
 **Pass criteria**: unpinned references = 0; permissive defaults = 0.
 
@@ -642,6 +652,8 @@ Black-box specifications (no test code). Attacks are mounted through public inte
 | 2 | Run the whole functional suite; grep API, worker, Caddy and Postgres logs for issued access, refresh and device tokens, setup and invite tokens, share tokens, OAuth `code` and `state`, master key (hex and base64), provider secrets | 0 hits |
 | 3 | Send 20 malformed requests | No stack trace, SQL text or file path in any response body |
 | 4 | Call `POST /test/clock` (`:9091`) and `GET /internal/v1/test/clock-offset` (`:8081`) on the release image | HTTP 404 each (the control endpoints exist only in the test image) |
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `gap-decisions.md` row 38): the image-layer half of step 1 (`check-images.sh`, `scan_layers.py`, `check-context.sh`) is deleted; git history is still scanned by gitleaks and `.dockerignore` stays. Step 4 stays as the gate `check-release-symbols.sh` (its own tests, FT-N-35, are deleted).
 
 **Pass criteria**: secret hits = 0 in each source; internal detail leaks = 0; `/test/clock` and `/internal/v1/test/clock-offset` on the release image answer 404 (exact).
 
@@ -754,9 +766,11 @@ Black-box specifications (no test code). Attacks are mounted through public inte
 |------|----------------|------------------|
 | 1 | During job J1 the script starts a child with `setsid` (new session, detached) that sleeps for 10 minutes, and a second child that double-forks | After J1 ends, every descendant is gone (SIGKILL by the runner, which is the child subreaper): process list of the decoder container shows only the runner, within 1 s |
 | 2 | The leftover-seeking child from step 1 tries to read the scratch directory, the socket volume and `/proc/*/fd` for the input of the next job J2 (uploaded with a canary) | 0 bytes of J2 readable; canary hits = 0; scratch is wiped between jobs |
-| 3 | The script runs `ptrace`/`process_vm_readv` against the runner and reads `/proc/<runner>/mem` | All denied (seccomp denies `ptrace` and `process_vm_*`; the runner is not dumpable) |
-| 4 | Make the script's job end in a hostile-class outcome (killed by the watchdog, memory limit or format rejection) | The runner exits after the outcome; Compose restarts the container; a fresh runner serves J2 |
-| 5 | Inspect the decoder container | `network_mode: none` (loopback only), read-only root, non-root user, `cap_drop ALL`, no-new-privileges |
+| 3 | **WAIVED 2026-12-02** The script runs `ptrace`/`process_vm_readv` against the runner and reads `/proc/<runner>/mem` | All denied (seccomp denies `ptrace` and `process_vm_*`; the runner is not dumpable) |
+| 4 | **WAIVED 2026-12-02** Make the script's job end in a hostile-class outcome (killed by the watchdog, memory limit or format rejection) | The runner exits after the outcome; Compose restarts the container; a fresh runner serves J2 |
+| 5 | **WAIVED 2026-12-02** Inspect the decoder container | `network_mode: none` (loopback only), read-only root, non-root user, `cap_drop ALL`, no-new-privileges |
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `gap-decisions.md` row 38): step 3 (seccomp denies ptrace) is kernel behaviour and step 4 (Compose restarts the container) is Docker's restart policy; the container cases `it_containment.rs`, `it_watchdog.rs` and the seccomp smoke are deleted. Steps 1, 2 stay covered by the host tests `tests/containment.rs` and `socket_loop.rs`; step 5 is covered only by the waived sandbox flags (see NFT-SEC-29), so it is waived too.
 
 **Pass criteria**: surviving descendants after a job = 0 (exact); bytes of the next job readable = 0; successful ptrace or cross-process memory reads = 0; runner restarts after a hostile outcome = 1 of 1.
 
@@ -842,7 +856,9 @@ The 8 worker operations are the routes of component 08: `POST /api/v1/worker-job
 | 2 | Positive control: the real worker bearer on `claims`, then `DELETE` of the lease it received | 200 with a claimed job, then 204 on release; the job is queued again, so the routes do exist on `:8081` |
 | 3 | From the consumer, through `https://sunnycloud.test`, call the 8 operations with a user session, a device token and no credential (24 requests) | 404 for all 24 |
 | 4 | Through `internal-http` aimed at the public URL, call the 8 operations with the real worker bearer (8 requests) | 404 for all 8: the route is absent from the public router, not just protected |
-| 5 | From the consumer and from the `caddy` container open TCP to `api:8081`; inspect published ports and the active Caddy config | No connection succeeds; `8081` is not published; the config has no handler that matches `/api/v1/worker-jobs` |
+| 5 | **WAIVED 2026-12-02** From the consumer and from the `caddy` container open TCP to `api:8081`; inspect published ports and the active Caddy config | No connection succeeds; `8081` is not published; the config has no handler that matches `/api/v1/worker-jobs` |
+
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `gap-decisions.md` row 38): network exposure of port 8081 and the Caddy config are Compose/Caddy configuration. Steps 1-4 stay (`suites/http_api` IT-11-9, Rust `worker/listeners.rs`, `registry/spa.rs`, `ops.rs`).
 
 **Pass criteria**: 403 on 40 of 40 and 404 on 32 of 32 (exact); jobs claimed or changed by non-worker credentials = 0; successful TCP connections to `:8081` from the proxy or client networks = 0; the positive control succeeds (the test cannot pass by the routes simply not existing).
 

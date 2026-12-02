@@ -8,6 +8,7 @@
 **Component**: 08 media_jobs
 **Tracker**: AZ-3848
 **Epic**: AZ-3629 (E-18)
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): the ignored perf cases (PT-08-1, PT-08-2; PT-08-3 `pipeline_media_streams` stays, it runs in the nightly `pipelines-large` job) were deleted; budgets waived.
 **Ref**: E-18/c13
 
 ## Dependencies

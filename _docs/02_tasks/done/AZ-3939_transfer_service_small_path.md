@@ -8,6 +8,7 @@
 **Component**: 16 web_app (Svelte SPA)
 **Tracker**: AZ-3939
 **Epic**: AZ-3632 (E-26)
+**Note**: WAIVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): `src/web/tests/e2e/transfer-perf.spec.ts` (PT-16-4) was deleted; the heap and timing bounds are waived.
 **Ref**: E-26/c09
 
 ## Dependencies

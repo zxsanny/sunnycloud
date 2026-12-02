@@ -191,6 +191,8 @@ row inserted by a racing writer after listing but before delete: file kept (re-c
 
 ## Performance Tests
 
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the numeric performance budgets in this section are waived. They were measured only on reference hardware (REF-SRV, REF-CPU4), were `NOT-RUN(HW-REF)` since creation and never gave a PASS; reason: hardware performance is not our product logic. The perf cases that carry only a budget are deleted; the functional behaviour of each AC stays tested by the other cases of this file. Any "As built" line below that names a deleted perf test describes a removed case.
+
 ### PT-04-1: 4 KiB range read
 **Summary**: random small reads on encrypted blobs.
 **Traces to**: AC-43

@@ -1,5 +1,7 @@
 # Resource Limit Tests
 
+> **WAIVED 2026-12-02** (owner decision, AZ-4457; decision entry: `gap-decisions.md` row 38). The perf tier is deleted: the numeric budgets of NFT-RES-LIM-01..09 are performance and resource budgets measured only on reference hardware (REF-SRV, REF-CPU4, devices), and were `NOT-RUN(HW-REF)` since creation and never gave a PASS. Reason: infrastructure behaviour is not our product logic. The functional behaviour of each AC stays tested by the other scenario files. This file is kept as the waived record; no scenario below has a test, and the `perf`, `lan` and `gpu` profile names of `tests/run.sh` no longer exist.
+
 Black-box specifications: resources are observed from outside the product (OS process counters, cgroup stats, `df`, container stats, platform profilers) while public interfaces drive the load. Thresholds come from `_docs/00_problem/input_data/expected_results/results_report.md` and `data_parameters.md`. Gap defaults confirmed by the owner (`gap-decisions.md`, now in `acceptance_criteria.md`, `restrictions.md` and the last section of `results_report.md`) are applied. A scenario marked `Status: BLOCKED — missing data` has no numeric limit: it is run and measured but yields no verdict until the item named in the Gaps section at the end is closed. Hardware the owner has not named yet is also listed there; a run off the reference hardware is `NOT-RUN(HW-REF)`, never substituted.
 
 Common rules:
