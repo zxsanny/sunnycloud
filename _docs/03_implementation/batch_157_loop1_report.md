@@ -24,6 +24,12 @@ Two backlog items taken as tasks; two parallel workers with exclusive file lists
 
 `reviews/batch_157_loop1_review.md`: PASS_WITH_WARNINGS (6 Low).
 
+## Coverage gate (run after the commit, on the tree of e2a6ca1)
+
+Overall line coverage **89.06%** (min 75%); every critical path >= 90% (lowest `serve/start.rs` 90.00%). 4580 tests, 1 failed:
+`decoder-runner image_bounds an_image_one_column_over_the_pixel_limit_is_refused_in_under_a_second` (a 1 s limit; 4.5 s under
+load 11; passes alone). The gate was applied to that run's profile data, as `check-coverage.sh` itself stops on a failed test.
+
 ## Decisions
 
 None.
