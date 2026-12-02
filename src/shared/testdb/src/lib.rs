@@ -20,8 +20,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cluster::{
-    IDLE_POLL, IDLE_POLL_LIMIT, NAME_PREFIX, PASSWORD, admin_conn, admin_options, ensure_cluster,
-    exec, exec_locked, prepare_schema, sessions_on, template_name, unix_seconds,
+    NAME_PREFIX, PASSWORD, admin_conn, admin_options, ensure_cluster, exec, exec_locked,
+    prepare_schema, sessions_after_close, sessions_on, template_name, unix_seconds,
 };
 use sc_clock::{ManualClock, Timestamp};
 use sc_config::Secret;
@@ -163,16 +163,12 @@ impl TestDb {
     }
 
     /// Drops the database and returns the number of connections still open on it after waiting for the server to
-    /// see the pools close; the caller drops its pools first.
+    /// see the pools close; the caller drops its pools first. The wait ends when the count stops falling, so a
+    /// pool the caller still holds costs a second, not the whole limit.
     pub async fn finish(self) -> i64 {
-        let mut remaining = self.open_connections().await;
-        for _ in 0..IDLE_POLL_LIMIT {
-            if remaining == 0 {
-                break;
-            }
-            tokio::time::sleep(IDLE_POLL).await;
-            remaining = self.open_connections().await;
-        }
+        let mut conn = admin_conn("postgres").await;
+        let remaining = sessions_after_close(&mut conn, &self.name).await;
+        conn.close().await.expect("close admin connection");
         self.drop_db().await;
         remaining
     }

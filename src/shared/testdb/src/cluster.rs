@@ -3,7 +3,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hasher;
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use sc_db::{Db, DbRole, Migrator};
 use sqlx::postgres::PgConnectOptions;
@@ -17,8 +17,12 @@ pub(crate) const NAME_PREFIX: &str = "sc_testdb_t_";
 pub(crate) const PASSWORD: &str = "sc_db_test_password";
 const SETUP_LOCK: i64 = 0x5cdb_0001;
 const STALE_AFTER_SECS: u64 = 3600;
-pub(crate) const IDLE_POLL: Duration = Duration::from_millis(50);
-pub(crate) const IDLE_POLL_LIMIT: u32 = 200;
+pub(crate) const IDLE_POLL: Duration = Duration::from_millis(10);
+/// Pool connections close within milliseconds once the pool is dropped; a count that has not fallen for this long
+/// belongs to a pool that is still alive (a leak the caller asserts on), so waiting longer only costs time.
+pub(crate) const IDLE_STALL: Duration = Duration::from_millis(1000);
+/// Upper bound of the wait while the count keeps falling.
+pub(crate) const IDLE_LIMIT: Duration = Duration::from_secs(10);
 
 static CLUSTER: OnceCell<()> = OnceCell::const_new();
 
@@ -111,9 +115,52 @@ async fn setup_cluster() {
         )
         .await;
     }
+    relax_durability(&mut conn).await;
     drop_stale_databases(&mut conn).await;
     ensure_template(&mut conn).await;
     advisory(&mut conn, "pg_advisory_unlock").await;
+}
+
+/// `DATABASE_URL` is a throwaway test server (this crate creates roles on it and drops databases by name), so its
+/// durability settings are switched off once: every test ends with `DROP DATABASE`, which forces a checkpoint, and
+/// with `fsync` on each of those waits for the disk to flush the files of every clone made since the last one
+/// (about a second each on a loaded host, 1,700 times per run). A crashed server loses its test databases only.
+async fn relax_durability(conn: &mut PgConnection) {
+    // `synchronous_commit` stays on: with it off, hint bits wait for the commit record to be flushed, so the `VACUUM`
+    // right after a bulk insert cannot mark pages all-visible and the plan tests (index-only scans) see other plans.
+    const SETTINGS: [(&str, &str); 2] = [("fsync", "off"), ("full_page_writes", "off")];
+    let mut changed = false;
+    for (name, value) in SETTINGS {
+        let current: String = sqlx::query_scalar("SELECT current_setting($1)")
+            .bind(name)
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap_or_else(|error| panic!("read {name}: {error}"));
+        if current != value {
+            exec(conn, format!("ALTER SYSTEM SET {name} = {value}")).await;
+            changed = true;
+        }
+    }
+    if !changed {
+        return;
+    }
+    exec(conn, "SELECT pg_reload_conf()".to_owned()).await;
+    for (name, value) in SETTINGS {
+        let mut waited = Duration::ZERO;
+        while current_setting(conn, name).await != value {
+            assert!(waited < IDLE_LIMIT, "the server did not reload {name}");
+            tokio::time::sleep(IDLE_POLL).await;
+            waited += IDLE_POLL;
+        }
+    }
+}
+
+async fn current_setting(conn: &mut PgConnection, name: &str) -> String {
+    sqlx::query_scalar("SELECT current_setting($1)")
+        .bind(name)
+        .fetch_one(conn)
+        .await
+        .unwrap_or_else(|error| panic!("read {name}: {error}"))
 }
 
 /// Test databases are named `sc_testdb_t_<unix seconds>_<uuid>`; one left by a panicked test is dropped by the
@@ -199,13 +246,26 @@ pub(crate) async fn sessions_on(conn: &mut PgConnection, database: &str) -> i64 
 
 /// Polls until the pool's connections are gone; a leak fails with the count.
 async fn wait_for_no_sessions(conn: &mut PgConnection, database: &str) {
+    let count = sessions_after_close(conn, database).await;
+    assert!(
+        count == 0,
+        "{count} connections to {database} are still open"
+    );
+}
+
+/// Sessions left on `database` after waiting for the server to see the dropped pools close: returns at zero, or
+/// when the count has not fallen for [`IDLE_STALL`], or after [`IDLE_LIMIT`].
+pub(crate) async fn sessions_after_close(conn: &mut PgConnection, database: &str) -> i64 {
+    let started = Instant::now();
+    let mut last_fall = started;
     let mut count = sessions_on(conn, database).await;
-    for _ in 0..IDLE_POLL_LIMIT {
-        if count == 0 {
-            return;
-        }
+    while count > 0 && last_fall.elapsed() < IDLE_STALL && started.elapsed() < IDLE_LIMIT {
         tokio::time::sleep(IDLE_POLL).await;
-        count = sessions_on(conn, database).await;
+        let now = sessions_on(conn, database).await;
+        if now < count {
+            last_fall = Instant::now();
+        }
+        count = now;
     }
-    panic!("{count} connections to {database} are still open");
+    count
 }
