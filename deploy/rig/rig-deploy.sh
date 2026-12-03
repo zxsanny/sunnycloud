@@ -135,6 +135,8 @@ cmd_preflight() {
     else ok "edge port $port is free"; fi
     taken="$(docker network ls -q </dev/null | xargs -r docker network inspect --format "{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}" | grep -v "^sunnycloud_" | grep -E "(^| )172\.29\.|(^| )(172\.16\.0\.0/12|172\.0\.0\.0/8|0\.0\.0\.0/0)( |$)" || true)"
     routes="$(ip -4 route | grep -E "^172\.29\." || true)"
+    # the bridges of our own running networks (br-<network id>) are not a conflict
+    for id in $(docker network ls -q --filter "name=^sunnycloud_" </dev/null); do routes="$(printf "%s\n" "$routes" | grep -v "dev br-$id " || true)"; done
     if [ -z "$taken$routes" ]; then ok "172.29.0.0/24 and 172.29.1.0/24 (the fixed sunnycloud networks) overlap no docker network or route"
     else bad "172.29.x is already used: $taken $routes (the fixed subnets of deploy/compose.yml, Caddyfile.rig and the trusted proxies must change together)"; fi
     shopt -s nullglob
