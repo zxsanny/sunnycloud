@@ -1,7 +1,7 @@
 # Team folders: design proposal
 
-**Status**: model accepted by the owner on 2026-12-03 (ADR-018; D1 in `decisions.md`). The release is not decided. No tickets, no code.
-**Release**: not v1.0. `architecture.md:35` says there are no shared folders between accounts in v1.0. Proposed: a release of its own after v1.0.
+**Status**: model accepted by the owner on 2026-12-03 (ADR-018; D1 in `decisions.md`). Built after v1.0 (owner, 2026-12-03); queued in `_docs/02_tasks/backlog/team-spaces.md`. No tickets, no code.
+**Release**: not v1.0. `architecture.md:35` says there are no shared folders between accounts in v1.0. Decided: after v1.0; the release number and its order against v1.1 and v1.2 are not fixed.
 
 ## 1. What a user gets
 
