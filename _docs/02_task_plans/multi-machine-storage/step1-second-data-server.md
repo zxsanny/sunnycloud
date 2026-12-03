@@ -32,22 +32,27 @@ the key is not kept on the disk that holds the files; development tools and agen
 
 ## Draft acceptance checks
 
+Added by "only seconds": S1-9, with both machines up and linked, the database on zxstation is at most 5 seconds behind (p95),
+and an alarm fires when it is more than a minute behind.
+
 | id | check |
 |----|-------|
 | S1-1 | A new file on rig appears on zxstation, verified, within 15 minutes while both are up and the link is idle |
 | S1-2 | With zxstation off for a day, rig works as before; afterwards zxstation catches up without re-copying files it has |
 | S1-3 | A file damaged on rig is served correctly after being restored from zxstation; a file damaged on zxstation is detected and re-copied |
-| S1-4 | Status shows, for the whole site, files and bytes still missing on zxstation and the age of the last database copy |
-| S1-5 | After the admin's switch, zxstation serves the site under the same address with every file's hash equal to rig's, up to the last database copy |
+| S1-4 | Status shows, for the whole site, files and bytes still missing on zxstation and how far the database copy is behind |
+| S1-5 | After the admin's switch, zxstation serves the site under the same address with every file's hash equal to rig's, up to the last replicated database change |
 | S1-6 | The master key and the database on zxstation are not readable by any account other than the data server's and the administrator |
 | S1-7 | An installation with no second data server behaves and installs as today (AC-22) |
 | S1-8 | A returned rig refuses changes until it has been brought up to date |
 
-## Open before tasks are written
+## Loss window
 
-How much recent change may be lost if rig dies: the interval of the database copy (15 minutes proposed, using the
-documented dump; or a few seconds, which needs continuous database replication). Originals on phones are not at risk
-either way: they leave only once an off-rig database copy lists them (P4c).
+Asked 2026-12-03 (up to 15 minutes, recommended / only seconds), answer: "Only seconds". The database is replicated
+continuously from rig to zxstation; zxstation opens the connection. How that link is carried and authenticated is a design
+decision of its own (first task).
+
+Originals on phones leave only once an off-rig database copy lists them (P4c).
 
 Not verified: that the site's public name can be pointed at zxstation (it ran there before 2026-12-02), and throughput
 beyond the 100 MB test. The live database was about 10 MB on 2026-12-03.

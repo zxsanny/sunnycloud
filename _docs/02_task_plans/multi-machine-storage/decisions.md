@@ -143,3 +143,7 @@ everything) |. Recommendation: A. Second opinion (the D1 check): no master key o
 **Outcome**: asked 2026-12-03, answer: "Able to take over" (B).
 **Flagged**: `revisit-security`: master key and readable database on a development machine
 (`step1-second-data-server.md`, safeguards).
+
+### D7: loss window if rig dies
+
+Asked 2026-12-03 as a requirement (up to 15 minutes, recommended / only seconds), answer: "Only seconds".
