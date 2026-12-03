@@ -98,3 +98,8 @@ log: `deploy/rig/rig-deploy.sh logs api 300`), the forged-`X-Forwarded-For` test
 First admin created by the owner (2026-12-02: `/api/v1/auth/providers` reports `setup_required: false`). `doctor` on rig (`docker exec sunnycloud-api-1 sunnycloud doctor`): every
 finding Ok: database, master key, blob volume, media worker with decoder, identity provider `oidc` with its callback URL, `public_url` (https, resolves,
 TLS 1.3, HTTP/2) and `proxy` (1 trusted range; a 3 MiB body passed the reverse proxy). The backlog item `mvp-doctor-public-url-and-proxy` is closed by this.
+
+Redeployed 2026-12-03 with `b33a159` (CI green on that commit): all 8 services healthy, `doctor` 18 checks ok and none failing, `/`,
+`/api/v1/server-info` and the providers list answer through `https://drive.zxsanny.com/`, the WebSocket upgrade reaches the API; the owner
+confirmed Google sign-in. Rollback target: `47dd341`. Preflight now ignores our own running networks (`4f22956`). Not tested after the
+redeploy: a file upload. Open: back up `shared/secrets/master_key`.

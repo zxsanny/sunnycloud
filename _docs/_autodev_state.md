@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "AZ-4457 committed (infra tests removed per owner decision 2026-12-02; business-logic tests only). Next: check GitHub CI on dev (curve25519-dalek bump, rust-test(1) apt stall), redeploy rig once CI is green, then batch from backlog."
+  detail: "2026-12-03: CI green at b33a159, rig redeployed with it, Google sign-in confirmed by the owner. Open for the owner: master_key backup on rig; an upload test. Test run cut to about 3 minutes (AZ-4466, separate session)."
 retry_count: 0
 tracker: jira
 loop: 1
