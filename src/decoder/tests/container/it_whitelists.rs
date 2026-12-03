@@ -22,8 +22,9 @@ use crate::peer::{Peer, probe, video_limits};
 use crate::refs::record;
 
 const WAIT: Duration = Duration::from_secs(300);
-/// The progress case runs the encoder on one thread so that the job lasts longer than 30 s.
-const PROGRESS_SECONDS: u32 = 45;
+/// The progress case runs the encoder on one thread so that the job lasts longer than 30 s. The clip is long enough
+/// for a fast runner too: 45 s of it took 26.6 s on a CI runner (2026-12-03).
+const PROGRESS_SECONDS: u32 = 75;
 const MAX_PROGRESS_GAP: Duration = Duration::from_secs(1);
 const MIN_PROGRESS_RUN: Duration = Duration::from_secs(30);
 

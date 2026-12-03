@@ -118,6 +118,32 @@ async fn a_database_newer_than_the_binary_refuses_and_names_migrate() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_changed_applied_migration_refuses_naming_migrate_status() {
+    // Arrange: the newest applied migration is recorded with other file content.
+    let stack = Stack::new().await;
+    stack
+        .root
+        .db
+        .admin_exec(
+            "UPDATE _sqlx_migrations SET checksum = '\\x00'::bytea \
+             WHERE version = (SELECT max(version) FROM _sqlx_migrations)",
+        )
+        .await;
+    let before = migrations(&stack).await;
+
+    // Act
+    let refused = stack.refused();
+
+    // Assert
+    assert_refused(
+        &refused,
+        &["different file content", "sunnycloud migrate status"],
+    );
+    assert_eq!(migrations(&stack).await, before);
+    stack.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_pending_migration_refuses_names_migrate_and_serve_does_not_migrate() {
     // Arrange: the newest migration is not recorded as applied.
     let stack = Stack::new().await;
