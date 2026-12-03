@@ -1,7 +1,7 @@
 # Team folders: design proposal
 
-**Status**: model accepted by the owner on 2026-12-03 (ADR-018; D1 in `decisions.md`). Built after v1.0 (owner, 2026-12-03); queued in `_docs/02_tasks/backlog/team-spaces.md`. No tickets, no code.
-**Release**: not v1.0. `architecture.md:35` says there are no shared folders between accounts in v1.0. Decided: after v1.0; the release number and its order against v1.1 and v1.2 are not fixed.
+**Status**: model accepted by the owner on 2026-12-03 (ADR-018; D1 in `decisions.md`). Decomposed on 2026-12-03 into epic AZ-4473: 27 tasks, 94 points, waiting in `_docs/02_tasks/backlog/`. No code.
+**Release**: not v1.0. `architecture.md:35` says there are no shared folders between accounts in v1.0. Decided: after the v1.0 and v1.1 tasks (owner); the release number and its order against v1.2 are not fixed.
 
 ## 1. What a user gets
 
@@ -78,7 +78,7 @@ Owner wording needed: AC-27 ("Deleting an account removes its files") must say t
 
 ## 8. Work and size
 
-Rough sizes in the unit of the task specs (tasks of 1 to 5 points). Not yet decomposed.
+Sizes in the unit of the task specs. Decomposed (see the epic); the load checks of this table became server wiring, because performance tests are parked.
 
 | Slice | Work | Points |
 |---|---|---|

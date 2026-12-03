@@ -4,7 +4,7 @@
 - v1.0: server, web (Svelte 5), Android, Linux and Windows desktop, GitHub and generic-OIDC sign-in (Google through OIDC), CPU transcoding.
 - v1.1: iOS, macOS desktop, Sign in with Apple, optional NVIDIA GPU encoding.
 - v1.2: end-to-end encrypted vault, released only after an external review.
-- After v1.0, release number not yet fixed: team spaces, shared folders as separate spaces (ADR-018; owner, 2026-12-03).
+- After v1.0 and v1.1, release number not yet fixed: team spaces, shared folders as separate spaces (ADR-018; owner, 2026-12-03).
 - Out of scope: Facebook sign-in, Intel/AMD/Apple GPU encoding (documented as experimental only).
 
 ## Technology

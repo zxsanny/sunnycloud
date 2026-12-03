@@ -1,8 +1,8 @@
 # Dependencies Table
 
 **Date**: 2026-11-05
-**Total Tasks**: 367
-**Total Complexity Points**: 1255
+**Total Tasks**: 394
+**Total Complexity Points**: 1349
 
 Recommended execution order (topological; ties by key). Test-epic refs (E-31) are noted in each task and decomposed at greenfield Step 9.
 
@@ -433,3 +433,30 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4449 | healthcheck_probes_configured_ops_address | 2 | AZ-4023 | AZ-3647 |
 | AZ-4450 | load_sensitive_tests_one_set | 3 | AZ-4431 | AZ-3647 |
 | AZ-4451 | pipeline_wiring_checks_by_behaviour | 3 | AZ-4438, AZ-4446 | AZ-3647 |
+| AZ-4474 | space_contracts_acceptance | 3 | AZ-3668, AZ-3669, AZ-3670, AZ-3671, AZ-3672, AZ-3673, AZ-3674, AZ-3799, AZ-3836, AZ-3881, AZ-3882, AZ-3883, AZ-3884, AZ-3886, AZ-3893, AZ-3894, AZ-3895, AZ-3896, AZ-3897, AZ-3898, AZ-3899, AZ-3900, AZ-3901, AZ-3902, AZ-3904, AZ-3905, AZ-3906, AZ-3907, AZ-3909, AZ-3910, AZ-3911, AZ-3912, AZ-3915, AZ-3917, AZ-3918, AZ-3919, AZ-3920, AZ-3921, AZ-3932, AZ-3940, AZ-3951, AZ-3952, AZ-3972, AZ-3974, AZ-3975, AZ-3976, AZ-3977, AZ-3978, AZ-3979, AZ-3980, AZ-3981, AZ-3982, AZ-3983, AZ-3984, AZ-3987, AZ-3988, AZ-3993, AZ-3994, AZ-3995, AZ-3996, AZ-3998, AZ-3999, AZ-4001, AZ-4003, AZ-4019, AZ-4403 | AZ-4473 |
+| AZ-4475 | identity_space_accounts | 5 | AZ-4474 | AZ-4473 |
+| AZ-4476 | identity_space_membership | 3 | AZ-4475 | AZ-4473 |
+| AZ-4478 | space_actor_ports | 3 | AZ-4475 | AZ-4473 |
+| AZ-4477 | identity_space_gate | 3 | AZ-4476, AZ-4478 | AZ-4473 |
+| AZ-4479 | tree_space_writes | 5 | AZ-4478, AZ-4477 | AZ-4473 |
+| AZ-4480 | transfer_space_keys | 2 | AZ-4478 | AZ-4473 |
+| AZ-4481 | transfer_space_caps | 2 | AZ-4480 | AZ-4473 |
+| AZ-4482 | feed_space_reads | 3 | AZ-4477 | AZ-4473 |
+| AZ-4483 | feed_space_hold_cap | 2 | AZ-4482 | AZ-4473 |
+| AZ-4484 | sharing_space_links | 3 | AZ-4477 | AZ-4473 |
+| AZ-4485 | media_vault_in_spaces | 3 | AZ-4479 | AZ-4473 |
+| AZ-4486 | admin_space_lifecycle | 5 | AZ-4476, AZ-4484 | AZ-4473 |
+| AZ-4487 | space_quota_admin | 3 | AZ-4476, AZ-4479 | AZ-4473 |
+| AZ-4488 | http_space_routes | 5 | AZ-4477, AZ-4479, AZ-4481, AZ-4483, AZ-4484, AZ-4486, AZ-4487 | AZ-4473 |
+| AZ-4489 | http_space_realtime | 3 | AZ-4488, AZ-4482 | AZ-4473 |
+| AZ-4490 | cli_space_commands | 2 | AZ-4486, AZ-4487 | AZ-4473 |
+| AZ-4491 | space_server_wiring | 3 | AZ-4485, AZ-4488, AZ-4489, AZ-4490 | AZ-4473 |
+| AZ-4492 | space_access_matrix | 5 | AZ-4491 | AZ-4473 |
+| AZ-4493 | web_space_files | 5 | AZ-4491 | AZ-4473 |
+| AZ-4494 | web_space_transfers | 2 | AZ-4493 | AZ-4473 |
+| AZ-4495 | web_space_admin | 3 | AZ-4493, AZ-4488 | AZ-4473 |
+| AZ-4496 | sync_core_space_trees | 5 | AZ-4491 | AZ-4473 |
+| AZ-4497 | daemon_index_per_tree | 5 | AZ-4496 | AZ-4473 |
+| AZ-4498 | daemon_feeds_per_tree | 3 | AZ-4497, AZ-4483 | AZ-4473 |
+| AZ-4499 | daemon_space_access_states | 5 | AZ-4498 | AZ-4473 |
+| AZ-4500 | settings_pair_space | 3 | AZ-4499 | AZ-4473 |
