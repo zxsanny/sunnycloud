@@ -1,6 +1,6 @@
 # Team folders: design proposal
 
-**Status**: proposal, 2026-12-03. The model (D1 in `decisions.md`) waits for the owner. No tickets, no code.
+**Status**: model accepted by the owner on 2026-12-03 (ADR-018; D1 in `decisions.md`). The release is not decided. No tickets, no code.
 **Release**: not v1.0. `architecture.md:35` says there are no shared folders between accounts in v1.0. Proposed: a release of its own after v1.0.
 
 ## 1. What a user gets

@@ -34,5 +34,5 @@
 
 **Recommendation**: A, decided by safety (nothing is lost when a person leaves) and then the simpler design (existing mechanisms extended).
 **Second opinion**: a space as an account row of kind `space`, whole-space reader or writer, managed by an admin: agrees. Its detail differences from the first draft (two roles instead of three, admin-managed only) are taken into `design.md`.
-**Outcome**: asked 2026-12-03, waiting.
-**Flagged**: `revisit-security`: the membership gate is the only barrier between users inside a space (`design.md` section 3); no task spec exists yet.
+**Outcome**: asked 2026-12-03, answer: "Yes, separate spaces" (A).
+**Flagged**: `revisit-security`: the membership gate is the only barrier between users inside a space (`design.md` section 3); no task spec exists yet. Recorded in ADR-018.
