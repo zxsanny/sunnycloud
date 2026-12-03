@@ -41,7 +41,8 @@ node node_modules/vite/bin/vite.js build --outDir "$web_build" --emptyOutDir
 # Client drift (AC-10), in two halves: the snapshot is the server's document (11's route registry, the bytes of
 # `sunnycloud openapi`), and the committed client is what the snapshot generates.
 echo "[web] openapi/openapi.json is the server document (openapi_diff print of 11)"
-cargo run --quiet --locked --manifest-path ../Cargo.toml -p sunnycloud-http-api --bin openapi_diff -- print >"$server_document"
+# Not --quiet: the first build takes minutes and the CI watchdog stops a step that prints nothing for 120 s.
+cargo run --locked --manifest-path ../Cargo.toml -p sunnycloud-http-api --bin openapi_diff -- print >"$server_document"
 bun scripts/openapi-drift.mjs "$server_document"
 
 echo "[web] generated client matches openapi/openapi.json"

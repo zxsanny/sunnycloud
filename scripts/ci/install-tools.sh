@@ -16,6 +16,10 @@
 # runner starts only when these four are on PATH, and its tests render real images and clips with them. Ubuntu only.
 set -euo pipefail
 
+# The runner's Ubuntu mirror has hung silently past the watchdog's 120 s: apt gives up on a stalled download after
+# 30 s and retries.
+APT_NET=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
+
 tag="[install-tools]"
 bin_dir="${TOOLS_BIN:-${CARGO_HOME:-$HOME/.cargo}/bin}"
 
@@ -103,13 +107,12 @@ install_pg_client() {
   # Only the PGDG index: a full `apt-get update` also refreshes the runner's Ubuntu mirror, which hung silently past
   # the watchdog's 120 s twice (CI runs 45165398422 and 45169525185). The client's other dependencies (libssl, zlib,
   # readline, lz4, zstd) are part of the runner image already.
-  local apt_net=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
-  as_root apt-get "${apt_net[@]}" update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/pgdg.list \
+  as_root apt-get "${APT_NET[@]}" update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/pgdg.list \
     -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
   # The client binaries are pinned exactly; libpq5 only has to satisfy the client's `libpq5 (>= 18.x)`. Pinning it to
   # the client's version forced a downgrade (and removed libpq-dev) on runner images that already carry PGDG's
   # libpq5 19.0, which `--yes` refuses (CI run 45822062152, exit 100). libpq5 stays backward compatible.
-  as_root env DEBIAN_FRONTEND=noninteractive apt-get "${apt_net[@]}" install --yes --no-install-recommends \
+  as_root env DEBIAN_FRONTEND=noninteractive apt-get "${APT_NET[@]}" install --yes --no-install-recommends \
     "postgresql-client-18=$PG_CLIENT_VERSION"
 }
 
@@ -177,8 +180,8 @@ install_tool() {
         echo "$tag $tool already installed"
         return
       fi
-      as_root apt-get update
-      as_root env DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
+      as_root apt-get "${APT_NET[@]}" update
+      as_root env DEBIAN_FRONTEND=noninteractive apt-get "${APT_NET[@]}" install --yes --no-install-recommends \
         gnome-keyring libsecret-tools dbus
       ;;
     media-tools)
@@ -186,8 +189,8 @@ install_tool() {
         echo "$tag $tool already installed"
         return
       fi
-      as_root apt-get update
-      as_root env DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
+      as_root apt-get "${APT_NET[@]}" update
+      as_root env DEBIAN_FRONTEND=noninteractive apt-get "${APT_NET[@]}" install --yes --no-install-recommends \
         libvips-tools ffmpeg libheif-plugin-libde265 libheif-plugin-x265
       vipsthumbnail --version
       ffmpeg -version | head -1
