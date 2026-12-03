@@ -13,7 +13,7 @@ sub_step:
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: needs N2 (master key copy, rig), N4 (kvm group), N5 (Windows host); decisions in OPERATOR_TODO, 2026-12-03T06:00Z
+waiting_on: needs N4 (kvm group), N5 (Windows host); AZ-4403 AC-3 (waive or run); decisions in OPERATOR_TODO, 2026-12-03T06:00Z
 branch:
 plan_artifact:
 plan_confirmed: false

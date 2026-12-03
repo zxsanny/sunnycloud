@@ -102,4 +102,6 @@ TLS 1.3, HTTP/2) and `proxy` (1 trusted range; a 3 MiB body passed the reverse p
 Redeployed 2026-12-03 with `b33a159` (CI green on that commit): all 8 services healthy, `doctor` 18 checks ok and none failing, `/`,
 `/api/v1/server-info` and the providers list answer through `https://drive.zxsanny.com/`, the WebSocket upgrade reaches the API; the owner
 confirmed Google sign-in. Rollback target: `47dd341`. Preflight now ignores our own running networks (`4f22956`). Not tested after the
-redeploy: a file upload. Open: back up `shared/secrets/master_key`.
+redeploy: a file upload. Master key: the owner confirmed a second copy of
+`shared/secrets/master_key` on 2026-12-03 (base64, kept by the owner outside git; the agent never read it). Restore:
+decode that copy back into the same path (32 raw bytes, mode 0444 inside the 0700 `secrets/` folder).

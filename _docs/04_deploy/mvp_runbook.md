@@ -136,4 +136,5 @@ backup), clone the repository and run `scripts/dev/secrets-install.sh` (writes `
 
 **Second copy of the master key (need N2, `_docs/OPERATOR_TODO.md`):** independent of git and of age keys, the owner
 keeps `secrets-dev/master_key` (base64) in a password manager and on paper. Without the key every stored file is
-unreadable (`environment_strategy.md`, master-key backup rule).
+unreadable (`environment_strategy.md`, master-key backup rule). Since 2026-12-02 the live site runs on rig with its own
+key; the owner confirmed a second copy of that one on 2026-12-03 (`rig_runbook.md`).

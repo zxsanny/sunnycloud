@@ -89,7 +89,7 @@ Then it says where the second copy is (names only) and how to restore with only 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | D15: encrypted files in a private repository on the owner's Forgejo, or under `vault/` in this public repository | owner | decided 2026-11-29: this public repository, `deploy/vault/mvp/` | High |
-| The second copy of the master key can only be made by the owner | owner | open | High |
+| The second copy of the master key can only be made by the owner | owner | done 2026-12-03 for the live (rig) key | High |
 | No backup of the database and blobs off the zxstation disk | owner (where backups go) | open | High |
 
 ## Status (2026-11-29)
@@ -101,3 +101,6 @@ Done except AC-4: owner decision D15 B (this public repository). `.sops.yaml` (l
 byte-identical, modes equal; second run 0 written). AC-3 partly: the install against the live `secrets-dev/` wrote
 nothing and changed no name, mode or timestamp; a full `mvp-up.sh` restart of the live MVP was not run (operator's step).
 AC-4 open: need N2 (the owner's offline copy of the master key). The ciphertext becomes public at the next push of `dev`.
+
+2026-12-03: N2 closed. The owner confirmed the second copy of the live key, which since the 2026-12-02 move is rig's
+(`rig_runbook.md`), not the zxstation key held in the encrypted store. Left: the AC-3 restart on zxstation.
