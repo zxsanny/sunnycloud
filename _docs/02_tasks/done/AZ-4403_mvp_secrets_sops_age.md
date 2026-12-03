@@ -104,3 +104,7 @@ AC-4 open: need N2 (the owner's offline copy of the master key). The ciphertext 
 
 2026-12-03: N2 closed. The owner confirmed the second copy of the live key, which since the 2026-12-02 move is rig's
 (`rig_runbook.md`), not the zxstation key held in the encrypted store. Left: the AC-3 restart on zxstation.
+
+2026-12-03: **closed by the owner ("Waive and close"). AC-3 waived**: its restart of the zxstation MVP with `mvp-up.sh`
+was never run; the live site has run on rig since 2026-12-02, so that restart no longer shows anything about it. Not
+covered by this task: no backup of rig's database and blobs outside rig is recorded (need N6, `_docs/OPERATOR_TODO.md`).
