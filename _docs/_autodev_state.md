@@ -9,11 +9,11 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "2026-12-03: CI green at b33a159, rig redeployed with it, Google sign-in confirmed by the owner. Open for the owner: master_key backup on rig; an upload test. Test run cut to about 3 minutes (AZ-4466, separate session)."
+  detail: "2026-12-03: no batch running. AZ-4005 returned to To Do (operator: not needed now). No todo task can finish without hardware, access or a decision. Next batch is 160; cumulative review of 158-160 after it."
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: needs N4 (kvm group), N5 (Windows host), N2; decision D17; owner questions in the batch 150/151 reports, OPERATOR_TODO, 2026-12-01T10:30Z
+waiting_on: needs N2 (master key copy, rig), N4 (kvm group), N5 (Windows host); decisions in OPERATOR_TODO, 2026-12-03T06:00Z
 branch:
 plan_artifact:
 plan_confirmed: false
