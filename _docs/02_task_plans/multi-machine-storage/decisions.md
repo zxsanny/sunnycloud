@@ -115,3 +115,8 @@ our own protocol, no BitTorrent: agrees.
 **Outcome**: asked 2026-12-03, not decided: the owner is unsure ("probably join one server would fit") and asked for research
 into other solutions and what is best for most people (`problem.md` in this folder).
 **Flagged**: `revisit-security`: storage machine enrolment and credentials; erase timing against AC-27.
+
+D3 research (2026-12-03): `01_solution/solution_draft01.md`. Two independent research passes that saw neither the
+session's preference chose "one server that everyone joins" for most people: agrees. New against D3: a hosted
+coordination service is easier for people who run nothing, and a "keeper" copy on zxstation is the smallest first step.
+Waiting for the owner.
