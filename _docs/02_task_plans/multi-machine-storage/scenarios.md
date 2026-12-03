@@ -1,6 +1,6 @@
 # Step 1 usage scenarios
 
-2026-12-03. Task numbers are the temporary prefixes in `_docs/02_tasks/todo/`. "proposed": the owner has not walked or confirmed the row; the decision it rests on, if any, is named.
+2026-12-03. Task numbers are the temporary prefixes in `tasks/` (this folder). "proposed": the owner has not walked or confirmed the row; the decision it rests on, if any, is named.
 
 | id | scenario | what happens | task, AC | rests on | status |
 |----|----------|--------------|----------|----------|--------|
