@@ -120,3 +120,7 @@ D3 research (2026-12-03): `01_solution/solution_draft01.md`. Two independent res
 session's preference chose "one server that everyone joins" for most people: agrees. New against D3: a hosted
 coordination service is easier for people who run nothing, and a "keeper" copy on zxstation is the smallest first step.
 Waiting for the owner.
+
+D3 answer (2026-12-03): "The Main server could be 1, on rig, f.e. Is One server scenario covers these needs?" It does
+(`requirements.md`): option A, one main server on rig, is taken; zxstation is a second data server that keeps
+everything.
