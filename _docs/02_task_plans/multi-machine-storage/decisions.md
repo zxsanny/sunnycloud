@@ -124,3 +124,8 @@ Waiting for the owner.
 D3 answer (2026-12-03): "The Main server could be 1, on rig, f.e. Is One server scenario covers these needs?" It does
 (`requirements.md`): option A, one main server on rig, is taken; zxstation is a second data server that keeps
 everything.
+
+### D4: viewing on computers
+
+Asked 2026-12-03 as a requirement, answer: "Gallery in sunnycloud" (not files in Finder or Explorer that download when
+opened).

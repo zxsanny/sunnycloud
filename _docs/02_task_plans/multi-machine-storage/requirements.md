@@ -52,8 +52,43 @@ more data servers exist.
 | P6 | Tiles stay viewable with no connection; larger previews use a cache with a size limit the user sets | proposed |
 | P7 | Opening a photo shows a screen-size preview first; the original is fetched only on zoom, share or download | proposed |
 | P8 | A video plays while it downloads, from the 1080p version; adaptive streaming stays out | proposed |
-| P9 | Mac and Windows view photos and videos they do not keep | owner (how: open) |
+| P9 | Mac and Windows view photos and videos they do not keep, in a gallery inside sunnycloud (app or website) | owner ("Gallery in sunnycloud", 2026-12-03) |
 | P10 | Documents and passwords open on the Mac with the server unreachable | owner (from R6) |
+
+## Gallery, caching and sync rules (proposed, for the owner to correct)
+
+One gallery, the same on the website, Mac, Windows and iPhone.
+
+| id | rule |
+|----|------|
+| G1 | A timeline by capture date, grouped by month and day; albums are folders; no face or text search |
+| G2 | The grid shows the 320 px tiles; opening a photo shows the 1440 px preview; zoom, share or download fetches the original |
+| G3 | A video shows a poster tile and plays the 1080p version while it downloads; the original is a separate download |
+| C1 | iPhone: tiles for the whole library are kept and updated as photos arrive (roughly 1 to 1.5 GB per 50,000 photos, estimated, not measured) |
+| C2 | Previews and opened originals share a cache with a size limit the user sets (default 2 GB), oldest dropped first |
+| C3 | "Keep on this device" pins an album or a photo outside that limit |
+| C4 | With no connection, tiles and cached or pinned items open; others say they need a connection |
+| C5 | Signing out or revoking the device removes its cache |
+| S1 | Per machine and folder the admin sets one of: keeps (two-way), uploads only (original removed after P4a-P4c), views |
+| S2 | New photos on the iPhone upload as iOS allows in the background and fully when the app is open (AC-9) |
+| S3 | Deleting in the gallery deletes the item for everyone; removing an original after upload (P4) never does |
+
+## Encryption
+
+Owner, 2026-12-03: "the storage in sunnycloud should be encrypted I think".
+
+Today (ADR-006, AC-43): every stored file, thumbnail and transcode is encrypted by the server with its own key, wrapped
+by a master key; a stolen disk or copy without that key reads nothing. A running or compromised server can read them.
+The database (names, folder tree, accounts) is not encrypted by sunnycloud. The end-to-end vault, which the server
+cannot read, is opt-in and planned for v1.2 (ADR-007): no server tiles, no link sharing, 100 MiB per file.
+
+| id | rule | state |
+|----|------|-------|
+| E1 | Everything sunnycloud stores on a data server is encrypted | owner; true for files today |
+| E2 | zxstation holds only encrypted files and does not have the master key | proposed |
+| E3 | A database copy leaving rig is encrypted | proposed |
+| E4 | Files a computer keeps are ordinary files, protected by the system's disk encryption (FileVault, BitLocker, LUKS); the iPhone cache by iOS data protection | proposed |
+| E5 | Passwords are encrypted end to end (a KeePass file now, the vault later) | proposed |
 
 ## What the iPhone allows (checked 2026-12-03, not tried on a device)
 
@@ -75,15 +110,19 @@ more data servers exist.
 | Viewing on iPhone | iOS design backs up only; "file browsing" is out (`components/18_ios_app/description.md` §1 Scope); the app is not built and needs a Mac session | gallery, cache, free up space |
 | Viewing on Android | file browsing out of v1.0 by owner decision (`components/17_android_app/description.md` §1) | same |
 | Mac and Windows apps | macOS daemon is v1.1; Windows needs need N5 | all of it |
-| Viewing without storing on computers | the web app is a file browser with thumbnails; files-on-demand placeholders are out of product scope (`14` §1) | photo gallery view; on-demand files if wanted |
+| Viewing without storing on computers | the web app is a file browser with thumbnails; files-on-demand placeholders stay out of scope (`14` §1) | the gallery |
+| Video playback | transcoding is built (AZ-3860 to AZ-3866 are done); the MVP shows still previews only (`mvp_roadmap.md`) | not verified whether rig runs it; the player |
 | Second data server | nothing | all of it, plus a disk on zxstation (R4) |
 | Passwords | the vault is v1.2, opt-in, files up to 100 MiB (AC-13, AC-14) | a password store, or a KeePass file with an iPhone app |
 
 ## Open (owner)
 
-1. Viewing on Mac and Windows: in the sunnycloud app or website, or as files in Finder and Explorer that download when
-   opened (new scope, much more work)?
+1. A deleted item (S3): today only the operator can bring it back, for 7 days (`restrictions.md:17`, "users get no
+   trash"). A trash the user can restore from changes that restriction and ADR-005; a parked task already asks for it
+   (`_docs/02_tasks/backlog/file-history-and-trash.md`).
 2. Are passwords needed on the iPhone too?
 3. Is iCloud Photos in use? If so, removal on the iPhone also removes the photos from the other Apple devices.
-4. Later: readable or encrypted copies on zxstation; which disk there; whether a manual switch to zxstation is enough
+4. Encryption level: is server-side encryption (today) plus end-to-end passwords enough, or must the server be unable to
+   read any file? The second means devices make every tile and video version, and web sharing changes: a large redesign.
+5. Later: readable or encrypted copies on zxstation; which disk there; whether a manual switch to zxstation is enough
    when rig is down.
