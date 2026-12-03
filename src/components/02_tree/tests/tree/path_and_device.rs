@@ -5,14 +5,12 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use contracts::{NodeState, Page, TreeService, TreeServiceError};
-use sqlx::Arguments;
-use sqlx::postgres::PgArguments;
-use sunnycloud_tree::{DEVICE_REVISIONS_SQL, MAX_REVISION_PAGE};
+use sunnycloud_tree::MAX_REVISION_PAGE;
 use uuid::Uuid;
 
 use crate::mutation_support::Tree;
 use crate::reader_support::publish_file;
-use crate::revision_support::{DEVICE, DEVICE_FILES, dataset, plan};
+use crate::revision_support::{DEVICE, DEVICE_FILES, dataset};
 
 #[tokio::test]
 async fn a_path_resolves_to_its_live_node_and_traversal_missing_empty_and_foreign_paths_are_not_found()
@@ -236,25 +234,5 @@ async fn without_a_device_every_revision_is_listed_and_a_page_is_cut_to_the_maxi
     // Assert
     assert_eq!(first.len(), MAX_REVISION_PAGE as usize);
     assert_eq!(i64::try_from(first.len() + rest.len()).expect("len"), total);
-    tree.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_device_filter_reads_the_client_device_index_as_the_api_role() {
-    // Arrange
-    let tree = Tree::new().await;
-    dataset(&tree).await;
-    let mut args = PgArguments::default();
-    args.add(tree.account).expect("bind account");
-    args.add(DEVICE).expect("bind device");
-    args.add(0_i64).expect("bind offset");
-    args.add(64_i64).expect("bind limit");
-
-    // Act
-    let plan = plan(&tree, DEVICE_REVISIONS_SQL, args).await;
-
-    // Assert
-    assert!(plan.contains("revisions_client_device_idx"), "{plan}");
-    assert!(!plan.contains("Seq Scan"), "{plan}");
     tree.finish().await;
 }

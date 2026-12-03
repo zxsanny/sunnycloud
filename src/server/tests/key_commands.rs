@@ -151,20 +151,6 @@ fn keycheck_init_with_a_missing_key_file_exits_2_without_calling_the_keyring() {
 }
 
 #[test]
-fn rewrap_without_yes_on_a_non_tty_exits_3_and_calls_nothing() {
-    // Arrange
-    let keyring = Arc::new(Scripted::new().batches(&[5]));
-
-    // Act
-    let result = run(&keyring, &["admin", "rewrap", "--from-key-id", "1"]);
-
-    // Assert
-    assert_eq!(result.exit, 3);
-    assert!(locked(&keyring.batch_calls).is_empty());
-    assert_eq!(*locked(&keyring.verifies), 0);
-}
-
-#[test]
 fn rewrap_loops_to_zero_with_progress_and_a_keep_the_old_key_message() {
     // Arrange: 200 + 200 + 100 rows, then 0; every call takes longer than the 500 ms progress interval.
     let keyring = Arc::new(

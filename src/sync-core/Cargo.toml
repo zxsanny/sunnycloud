@@ -13,7 +13,7 @@ workspace = true
 # Debug builds only: accepts an `http://` server URL and speaks h2c. A release build refuses it at compile time.
 allow-plain-http = []
 # Test-only entry points (extra trust roots for the scripted fake server, the request path). Enabled only by this crate's
-# own dev-dependency below, so no release tree contains it; `tests/release_isolation.rs` checks that.
+# own dev-dependency below, so no release tree contains it.
 test-support = []
 # UniFFI derives and foreign-callback host traits for `mobile_backup` (AZ-3968); off by default, so no other tree
 # contains a UniFFI crate.

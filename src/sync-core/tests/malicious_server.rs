@@ -7,7 +7,7 @@
 //! runs.
 //!
 //! One test in its own binary, so nothing else allocates while a case is measured; heap bytes are counted at the
-//! allocator, as in `03_transfer/tests/download_memory.rs`.
+//! allocator.
 
 mod connect_support;
 mod feed_support;

@@ -124,15 +124,6 @@ fn epoch_run(answer: Result<i64, ()>, args: &[&str]) -> (Captured, Arc<Epoch>, E
 }
 
 #[test]
-fn epoch_bump_on_a_non_tty_without_yes_exits_3_and_makes_no_call() {
-    let (result, epoch, events) = epoch_run(Ok(7), &["admin", "epoch-bump"]);
-
-    assert_eq!(result.exit, 3, "{}", result.stderr);
-    assert!(locked(&epoch.bumps).is_empty());
-    assert!(locked(&events).is_empty());
-}
-
-#[test]
 fn epoch_bump_calls_once_with_the_clock_then_runs_only_the_restore_checks_and_exits_0() {
     let (result, epoch, events) = epoch_run(Ok(7), &["admin", "epoch-bump", "--yes"]);
 

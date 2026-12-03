@@ -25,6 +25,3 @@ serde = { workspace = true, features = ["std"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "signal", "sync", "time"] }
-
-[dev-dependencies]
-tempfile = "3"

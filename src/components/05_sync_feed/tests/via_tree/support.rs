@@ -271,29 +271,6 @@ impl PrincipalRevalidator for StillValid {
     }
 }
 
-/// One commit through the real `publish`: its node, its revision and the `seq` its notify carried.
-pub async fn commit(
-    service: &PgTreeService,
-    account: Uuid,
-    entry: PublishEntry,
-) -> (Uuid, Uuid, Seq) {
-    NOTIFIED
-        .scope(Cell::new(None), async {
-            let actor = CommitActor {
-                account_id: account,
-                device_label: "laptop".to_owned(),
-            };
-            let result = service
-                .publish(actor, vec![entry], Vec::new(), START)
-                .await
-                .expect("publish");
-            let (node_id, revision_id) = published(&result);
-            let seq = NOTIFIED.with(Cell::get).expect("notified after COMMIT");
-            (node_id, revision_id, seq)
-        })
-        .await
-}
-
 /// The node and revision of a one-entry publish that published.
 pub fn published(result: &PublishResult) -> (Uuid, Uuid) {
     let PublishResult::Published(results) = result else {
@@ -350,17 +327,6 @@ pub fn new_file(parent_id: Uuid, name: &str, blob_id: Uuid) -> PublishEntry {
         target: Target::New {
             parent_id,
             name: name.to_owned(),
-        },
-        revision: revision(blob_id),
-        vault: false,
-    }
-}
-
-pub fn existing(node_id: Uuid, base_revision: Uuid, blob_id: Uuid) -> PublishEntry {
-    PublishEntry {
-        target: Target::Existing {
-            node_id,
-            base_revision: Some(base_revision),
         },
         revision: revision(blob_id),
         vault: false,

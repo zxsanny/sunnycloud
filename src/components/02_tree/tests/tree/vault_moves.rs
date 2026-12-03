@@ -69,15 +69,21 @@ async fn a_move_inside_one_vault_keeps_the_node_its_revisions_their_client_meta_
     real.finish().await;
 }
 
+/// `a_move_into_a_vault_is_vault_boundary_and_changes_nothing` and
+/// `a_move_out_of_a_vault_is_vault_boundary_and_changes_nothing` on one vault: the rows are read once, after
+/// both worlds are arranged, and compared once, after the four refused moves.
 #[tokio::test]
-async fn a_move_into_a_vault_is_vault_boundary_and_changes_nothing() {
+async fn a_move_into_or_out_of_a_vault_is_vault_boundary_and_changes_nothing() {
     // Arrange
     let real = Real::new().await;
-    let (_, vault_root, a, _) = vault_with_two_folders(&real).await;
+    let (vault, vault_root, a, _) = vault_with_two_folders(&real).await;
     let plain = real
         .commit_to(real.root, "plain.jpg", &jpeg("plain"), None, None)
         .await;
     let folder = real.make_folder(real.root, "folder").await;
+    let secret = real
+        .commit_to(a, "secret.jpg", &jpeg("secret"), None, Some(WRAPPED_KEY_1))
+        .await;
     let rows = real.rows().await;
 
     // Act
@@ -89,31 +95,6 @@ async fn a_move_into_a_vault_is_vault_boundary_and_changes_nothing() {
         .service
         .update_node(real.account, folder, Some("renamed"), Some(vault_root))
         .await;
-
-    // Assert
-    assert!(
-        matches!(file_in, Err(TreeServiceError::VaultBoundary)),
-        "{file_in:?}"
-    );
-    assert!(
-        matches!(folder_in, Err(TreeServiceError::VaultBoundary)),
-        "{folder_in:?}"
-    );
-    assert_eq!(real.rows().await, rows);
-    real.finish().await;
-}
-
-#[tokio::test]
-async fn a_move_out_of_a_vault_is_vault_boundary_and_changes_nothing() {
-    // Arrange
-    let real = Real::new().await;
-    let (vault, _, a, _) = vault_with_two_folders(&real).await;
-    let secret = real
-        .commit_to(a, "secret.jpg", &jpeg("secret"), None, Some(WRAPPED_KEY_1))
-        .await;
-    let rows = real.rows().await;
-
-    // Act
     let file_out = real
         .service
         .update_node(real.account, secret.node_id, None, Some(real.root))
@@ -125,15 +106,27 @@ async fn a_move_out_of_a_vault_is_vault_boundary_and_changes_nothing() {
 
     // Assert
     assert!(
+        matches!(file_in, Err(TreeServiceError::VaultBoundary)),
+        "a file into a vault: {file_in:?}"
+    );
+    assert!(
+        matches!(folder_in, Err(TreeServiceError::VaultBoundary)),
+        "a folder into a vault: {folder_in:?}"
+    );
+    assert!(
         matches!(file_out, Err(TreeServiceError::VaultBoundary)),
-        "{file_out:?}"
+        "a file out of a vault: {file_out:?}"
     );
     assert!(
         matches!(folder_out, Err(TreeServiceError::VaultBoundary)),
-        "{folder_out:?}"
+        "a folder out of a vault: {folder_out:?}"
     );
-    assert_eq!(real.rows().await, rows);
-    assert_eq!(real.vault_of(secret.node_id).await, Some(vault));
+    assert_eq!(real.rows().await, rows, "nothing changed");
+    assert_eq!(
+        real.vault_of(secret.node_id).await,
+        Some(vault),
+        "the file stays in its vault"
+    );
     real.finish().await;
 }
 

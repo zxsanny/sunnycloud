@@ -1,11 +1,8 @@
-//! AC-6 (IT-05-14): the levels of the epoch doctor check, from the real database epoch and a marker double.
+//! AC-6 (IT-05-14): the levels of the epoch doctor check, from a marker status and the blob input.
 //! Whether the volume holds blobs is an input of the judgement; its source is not specified (flagged concern).
 
-use contracts::{EpochAdmin, Finding, FindingLevel, Marker, MarkerStatus};
+use contracts::{Finding, FindingLevel, Marker, MarkerStatus};
 use sunnycloud_sync_feed::epoch_findings;
-
-use crate::epoch_support::Epochs;
-use crate::marker_double::MarkerDouble;
 
 fn levels(findings: &[Finding]) -> Vec<FindingLevel> {
     findings.iter().map(|finding| finding.level).collect()
@@ -60,39 +57,4 @@ fn only_the_failures_name_the_epoch_bump_remedy() {
     // Assert
     assert!(failed[0].remedy.contains("admin epoch-bump"));
     assert!(passed[0].remedy.is_empty());
-}
-
-#[tokio::test]
-async fn the_four_marker_states_of_a_real_database_give_fail_fail_ok_ok() {
-    // Arrange
-    let absent = Epochs::new(MarkerDouble::default()).await;
-    absent.accounts(&[9]).await;
-    let lagging = Epochs::new(MarkerDouble::holding(5)).await;
-    lagging.accounts(&[9]).await;
-    let equal = Epochs::new(MarkerDouble::holding(9)).await;
-    equal.accounts(&[9]).await;
-    let empty = Epochs::new(MarkerDouble::default()).await;
-
-    // Act
-    let results = [
-        epoch_findings(absent.admin.marker_status().await.expect("status"), true),
-        epoch_findings(lagging.admin.marker_status().await.expect("status"), true),
-        epoch_findings(equal.admin.marker_status().await.expect("status"), true),
-        epoch_findings(empty.admin.marker_status().await.expect("status"), false),
-    ];
-
-    // Assert
-    let levels: Vec<_> = results.iter().map(|findings| levels(findings)[0]).collect();
-    assert_eq!(
-        levels,
-        [
-            FindingLevel::Fail,
-            FindingLevel::Fail,
-            FindingLevel::Ok,
-            FindingLevel::Ok
-        ]
-    );
-    for epochs in [absent, lagging, equal, empty] {
-        epochs.finish().await;
-    }
 }

@@ -31,8 +31,7 @@ is_repository_path() {
 }
 
 in_sc_db() { case "$1" in src/shared/db/*) return 0 ;; esac; return 1; }
-# The dev-only test database crate: its SQL provisions per-test databases. Exempt from the sql-text gate only;
-# the crate_graph test of the server keeps it out of every normal dependency.
+# The dev-only test database crate: its SQL provisions per-test databases. Exempt from the sql-text gate only.
 in_testdb() { case "$1" in src/shared/testdb/*) return 0 ;; esac; return 1; }
 
 # Prints "relative/path:line:text" of every line in ROOT/src/**/*.rs matching the ERE $1. With $2 = skip-comments,

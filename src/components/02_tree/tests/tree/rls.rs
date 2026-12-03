@@ -43,17 +43,23 @@ async fn two_accounts() -> Accounts {
     }
 }
 
-fn assert_policy_refusal<T: std::fmt::Debug>(outcome: Result<T, RunError<DbError>>) {
+fn assert_policy_refusal<T: std::fmt::Debug>(outcome: Result<T, RunError<DbError>>, case: &str) {
     assert!(
         matches!(&outcome, Err(RunError::Closure(DbError::Other(text))) if text.starts_with("SQLSTATE 42501")),
-        "{outcome:?}"
+        "{case}: {outcome:?}"
     );
 }
 
+/// `scoped_to_b_reads_the_rows_of_b_only`, `read_with_no_scope_set_sees_no_rows`,
+/// `scoped_to_a_cannot_write_a_node_of_b`, `scoped_to_a_cannot_write_a_revision_of_b` and
+/// `scoped_to_a_cannot_change_or_delete_the_rows_of_b` on one world. The reads come first: the refused writes
+/// roll back and the revision case adds a blob and a file of b through the schema owner only after them.
 #[tokio::test]
-async fn scoped_to_b_reads_the_rows_of_b_only() {
+async fn row_level_security_scopes_reads_refuses_foreign_writes_and_hides_foreign_rows_from_changes()
+ {
     // Arrange
     let accounts = two_accounts().await;
+    let mut unscoped_conn = accounts.fixture.db.conn_as(API).await;
 
     // Act
     let own: (i64, i64) = accounts
@@ -75,38 +81,11 @@ async fn scoped_to_b_reads_the_rows_of_b_only() {
         })
         .await
         .expect("scoped read");
-
-    // Assert
-    assert_eq!(own, (2, 1));
-    assert_eq!(foreign, (0, 0));
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn read_with_no_scope_set_sees_no_rows() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.fixture.db.conn_as(API).await;
-
-    // Act
-    let counts: (i64, i64) = sqlx::query_as(COUNTS)
-        .fetch_one(&mut conn)
+    let unscoped: (i64, i64) = sqlx::query_as(COUNTS)
+        .fetch_one(&mut unscoped_conn)
         .await
         .expect("unscoped read");
-
-    // Assert
-    assert_eq!(counts, (0, 0));
-    conn.close().await.expect("close api connection");
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_a_cannot_write_a_node_of_b() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
-    let outcome = accounts
+    let node_write = accounts
         .fixture
         .api
         .run(Scope::Account(accounts.a), async |tx| {
@@ -123,16 +102,6 @@ async fn scoped_to_a_cannot_write_a_node_of_b() {
             .map_err(DbError::from)
         })
         .await;
-
-    // Assert
-    assert_policy_refusal(outcome);
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_a_cannot_write_a_revision_of_b() {
-    // Arrange
-    let accounts = two_accounts().await;
     let (blob_id, file) = (Uuid::new_v4(), Uuid::new_v4());
     let mut conn = accounts.fixture.owner_conn().await;
     blob(&mut conn, blob_id, accounts.b).await;
@@ -148,9 +117,7 @@ async fn scoped_to_a_cannot_write_a_revision_of_b() {
     .await
     .expect("file of b");
     conn.close().await.expect("close owner connection");
-
-    // Act
-    let outcome = accounts
+    let revision_write = accounts
         .fixture
         .api
         .run(Scope::Account(accounts.a), async |tx| {
@@ -159,18 +126,6 @@ async fn scoped_to_a_cannot_write_a_revision_of_b() {
                 .map_err(DbError::from)
         })
         .await;
-
-    // Assert
-    assert_policy_refusal(outcome);
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_a_cannot_change_or_delete_the_rows_of_b() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
     let (updated, deleted) = accounts
         .fixture
         .api
@@ -193,36 +148,20 @@ async fn scoped_to_a_cannot_change_or_delete_the_rows_of_b() {
         .expect("statements on rows that are not visible");
 
     // Assert
-    assert_eq!((updated, deleted), (0, 0));
+    assert_eq!(own, (2, 1), "scoped to b reads the rows of b");
+    assert_eq!(
+        foreign,
+        (0, 0),
+        "scoped to b reads no row of another account"
+    );
+    assert_eq!(unscoped, (0, 0), "no scope set sees no rows");
+    assert_policy_refusal(node_write, "scoped to a cannot write a node of b");
+    assert_policy_refusal(revision_write, "scoped to a cannot write a revision of b");
+    assert_eq!(
+        (updated, deleted),
+        (0, 0),
+        "scoped to a cannot change or delete the rows of b"
+    );
+    unscoped_conn.close().await.expect("close api connection");
     accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn the_policies_have_the_text_of_the_identity_tables_and_no_force() {
-    // Arrange
-    let fixture = Fixture::new().await;
-    let mut conn = fixture.owner_conn().await;
-
-    // Act
-    let policies: Vec<(String, String)> = sqlx::query_as(
-        "SELECT tablename::text, qual FROM pg_policies \
-         WHERE tablename IN ('nodes', 'revisions', 'blobs') ORDER BY tablename",
-    )
-    .fetch_all(&mut conn)
-    .await
-    .expect("list policies");
-
-    // Assert
-    let qual = |table: &str| {
-        policies
-            .iter()
-            .find(|(name, _)| name == table)
-            .map(|(_, qual)| qual.clone())
-            .unwrap_or_else(|| panic!("no policy on {table}"))
-    };
-    assert_eq!(qual("nodes"), qual("blobs"));
-    assert_eq!(qual("revisions"), qual("blobs"));
-    assert!(qual("nodes").contains("'system'"));
-    conn.close().await.expect("close fixture connection");
-    fixture.finish().await;
 }

@@ -52,89 +52,67 @@ fn serialization() -> TreeError {
     TreeError::Database(DbError::Serialization)
 }
 
+/// `success_on_the_first_attempt_runs_once`,
+/// `one_serialization_abort_succeeds_on_the_single_retry_and_the_first_attempt_is_rolled_back`,
+/// `two_aborts_fail_as_the_unexpected_tier_after_exactly_one_retry`, `a_business_failure_is_not_retried` and
+/// `another_database_failure_is_not_retried`: five scripted runs of `run_retrying`, each on its own account id.
 #[tokio::test]
-async fn success_on_the_first_attempt_runs_once() {
+async fn run_retrying_retries_a_serialization_abort_once_and_nothing_else() {
     // Arrange
     let fixture = Fixture::new().await;
-    let id = Uuid::new_v4();
+    let [first_try, one_abort, two_aborts, business, other_db] =
+        std::array::from_fn(|_| Uuid::new_v4());
 
     // Act
-    let (result, attempts) = insert_then_abort(&fixture, id, 0, serialization).await;
-
-    // Assert
-    result.expect("the unit of work commits");
-    assert_eq!(attempts, 1);
-    assert!(account_exists(&fixture, id).await);
-    fixture.finish().await;
-}
-
-#[tokio::test]
-async fn one_serialization_abort_succeeds_on_the_single_retry_and_the_first_attempt_is_rolled_back()
-{
-    // Arrange
-    let fixture = Fixture::new().await;
-    let id = Uuid::new_v4();
-
-    // Act
-    let (result, attempts) = insert_then_abort(&fixture, id, 1, serialization).await;
-
-    // Assert
-    result.expect("the retry commits");
-    assert_eq!(attempts, 2);
-    assert!(account_exists(&fixture, id).await);
-    fixture.finish().await;
-}
-
-#[tokio::test]
-async fn two_aborts_fail_as_the_unexpected_tier_after_exactly_one_retry() {
-    // Arrange
-    let fixture = Fixture::new().await;
-    let id = Uuid::new_v4();
-
-    // Act
-    let (result, attempts) = insert_then_abort(&fixture, id, 2, serialization).await;
-
-    // Assert
-    let error = result.expect_err("the second abort is final");
-    assert!(matches!(error, TreeError::Database(DbError::Serialization)));
-    assert_eq!(attempts, 2);
-    assert!(!account_exists(&fixture, id).await);
-    fixture.finish().await;
-}
-
-#[tokio::test]
-async fn a_business_failure_is_not_retried() {
-    // Arrange
-    let fixture = Fixture::new().await;
-    let id = Uuid::new_v4();
-
-    // Act
-    let (result, attempts) = insert_then_abort(&fixture, id, 1, || TreeError::NameConflict).await;
-
-    // Assert
-    assert!(matches!(result, Err(TreeError::NameConflict)));
-    assert_eq!(attempts, 1);
-    fixture.finish().await;
-}
-
-#[tokio::test]
-async fn another_database_failure_is_not_retried() {
-    // Arrange
-    let fixture = Fixture::new().await;
-    let id = Uuid::new_v4();
-
-    // Act
-    let (result, attempts) = insert_then_abort(&fixture, id, 1, || {
+    let (first_try_result, first_try_attempts) =
+        insert_then_abort(&fixture, first_try, 0, serialization).await;
+    let first_try_exists = account_exists(&fixture, first_try).await;
+    let (one_abort_result, one_abort_attempts) =
+        insert_then_abort(&fixture, one_abort, 1, serialization).await;
+    let one_abort_exists = account_exists(&fixture, one_abort).await;
+    let (two_aborts_result, two_aborts_attempts) =
+        insert_then_abort(&fixture, two_aborts, 2, serialization).await;
+    let two_aborts_exists = account_exists(&fixture, two_aborts).await;
+    let (business_result, business_attempts) =
+        insert_then_abort(&fixture, business, 1, || TreeError::NameConflict).await;
+    let (other_db_result, other_db_attempts) = insert_then_abort(&fixture, other_db, 1, || {
         TreeError::Database(DbError::CheckViolation)
     })
     .await;
 
     // Assert
-    assert!(matches!(
-        result,
-        Err(TreeError::Database(DbError::CheckViolation))
-    ));
-    assert_eq!(attempts, 1);
+    first_try_result.expect("first try: the unit of work commits");
+    assert_eq!(first_try_attempts, 1, "first try: attempts");
+    assert!(first_try_exists, "first try: committed");
+    one_abort_result.expect("one abort: the retry commits");
+    assert_eq!(one_abort_attempts, 2, "one abort: attempts");
+    assert!(
+        one_abort_exists,
+        "one abort: committed, the first attempt rolled back"
+    );
+    let error = two_aborts_result.expect_err("two aborts: the second abort is final");
+    assert!(
+        matches!(error, TreeError::Database(DbError::Serialization)),
+        "two aborts: {error:?}"
+    );
+    assert_eq!(two_aborts_attempts, 2, "two aborts: exactly one retry");
+    assert!(!two_aborts_exists, "two aborts: rolled back");
+    assert!(
+        matches!(business_result, Err(TreeError::NameConflict)),
+        "business failure: {business_result:?}"
+    );
+    assert_eq!(business_attempts, 1, "business failure: not retried");
+    assert!(
+        matches!(
+            other_db_result,
+            Err(TreeError::Database(DbError::CheckViolation))
+        ),
+        "another database failure: {other_db_result:?}"
+    );
+    assert_eq!(
+        other_db_attempts, 1,
+        "another database failure: not retried"
+    );
     fixture.finish().await;
 }
 

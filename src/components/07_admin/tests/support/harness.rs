@@ -39,22 +39,11 @@ impl Harness {
         extra: &[(&str, &str)],
         contributors: Vec<Arc<dyn HealthContributor>>,
     ) -> Harness {
-        let settings = load_settings(Environment::Test, extra)
-            .unwrap_or_else(|error| panic!("the test settings do not load: {error}"));
         let db = TestDb::clone_template().await;
-        let api = db.api().await;
         let owner = db.migrator().await;
         let accounts = Arc::new(AccountsDouble::new(owner.clone()));
         let quota = Arc::new(QuotaDouble::new(owner.clone()));
-        let audit = AuditWriter::new(api.clone(), sc_testdb::clock_at_start());
-        let service = AdminServiceImpl::new(
-            accounts.clone(),
-            quota.clone(),
-            contributors,
-            AdminConfig::from_settings(&settings),
-            audit,
-            api,
-        );
+        let service = build_service(&db, &accounts, &quota, extra, contributors).await;
         Harness {
             db,
             service,
@@ -62,6 +51,16 @@ impl Harness {
             quota,
             owner,
         }
+    }
+
+    /// A further service over this harness's database, doubles and audit log, with its own settings and health
+    /// contributors: cases that differ only in those share one database.
+    pub async fn service_with_health(
+        &self,
+        extra: &[(&str, &str)],
+        contributors: Vec<Arc<dyn HealthContributor>>,
+    ) -> AdminServiceImpl {
+        build_service(&self.db, &self.accounts, &self.quota, extra, contributors).await
     }
 
     pub async fn fixture(&self) -> PgConnection {
@@ -92,6 +91,27 @@ impl Harness {
         drop((service, accounts, quota, owner));
         db.drop_db().await;
     }
+}
+
+async fn build_service(
+    db: &TestDb,
+    accounts: &Arc<AccountsDouble>,
+    quota: &Arc<QuotaDouble>,
+    extra: &[(&str, &str)],
+    contributors: Vec<Arc<dyn HealthContributor>>,
+) -> AdminServiceImpl {
+    let settings = load_settings(Environment::Test, extra)
+        .unwrap_or_else(|error| panic!("the test settings do not load: {error}"));
+    let api = db.api().await;
+    let audit = AuditWriter::new(api.clone(), sc_testdb::clock_at_start());
+    AdminServiceImpl::new(
+        accounts.clone(),
+        quota.clone(),
+        contributors,
+        AdminConfig::from_settings(&settings),
+        audit,
+        api,
+    )
 }
 
 pub fn principal(account_id: Uuid, kind: PrincipalKind, role: Role) -> Principal {

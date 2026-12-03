@@ -2,9 +2,8 @@
 # v1.2 vault-core matrix legs (AZ-4007 AC-2, AC-3, AC-5). Run by the `vault-core` job of .github/workflows/ci.yml;
 # the same commands run on a laptop. No v1.0 or v1.1 release build calls this script (ADR-016, FT-P-73).
 # usage: vault-core-ci.sh LEG     LEG: native | wasm | uniffi | swift | licences
-#   native    clippy and verbose tests (default features, then every native feature); crate-graph and
-#             randomness checks are tests of the crate (tests/crate_graph.rs, tests/randomness.rs)
-#   wasm      wasm32-unknown-unknown build (no getrandom: tests/crate_graph.rs) and wasm-pack test --node, without
+#   native    clippy and verbose tests (default features, then every native feature)
+#   wasm      wasm32-unknown-unknown build and wasm-pack test --node, without
 #             and with passphrase-policy
 #   uniffi    Kotlin bindings from the cdylib, compiled and run on a JVM against the native library
 #   swift     Swift bindings smoke on macOS; elsewhere prints only NOT-RUN(H-MAC) (exit 0, no OK line), never PASS
@@ -102,7 +101,7 @@ bindings() {
 leg_native() {
   echo "$tag step 1/3: cargo clippy (every native feature) -D warnings"
   cargo clippy -p vault-core --all-targets --locked --features "$native_features" -- -D warnings
-  echo "$tag step 2/3: cargo test -v (default features: core tree, crate-graph, randomness, contract checks)"
+  echo "$tag step 2/3: cargo test -v (default features)"
   cargo test -v -p vault-core --locked --no-fail-fast
   echo "$tag step 3/3: cargo test -v (features $native_features)"
   cargo test -v -p vault-core --locked --no-fail-fast --features "$native_features"

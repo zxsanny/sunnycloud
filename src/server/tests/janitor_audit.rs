@@ -84,55 +84,46 @@ async fn cycle_removes_only_rows_older_than_now_minus_retention() {
     fx.db.drop_db().await;
 }
 
+/// Retention zero removes no row and runs no statement, a store failure is returned as an unexpected janitor
+/// error, and a retention beyond the clock range removes nothing: three cases on one seeded world, the case that
+/// needs the purge function first and the ones that drop it after.
 #[tokio::test]
-async fn retention_zero_removes_no_row_and_runs_no_statement() {
+async fn retention_edge_cases_and_a_store_failure_each_end_as_their_own_outcome() {
     // Arrange
     let fx = Fixture::new().await;
     seed_around_the_cutoff(&fx).await;
+    let seeded = remaining_ages(&fx).await.len();
+    let beyond_range =
+        AuditRetentionJanitor::new(fx.api.clone(), Duration::from_secs(u64::MAX / 2));
+    let zero = AuditRetentionJanitor::new(fx.api.clone(), Duration::ZERO);
+    let failing = AuditRetentionJanitor::new(fx.api.clone(), RETENTION);
+
+    // Act
+    let beyond_range_stats = beyond_range.run_cycle(START).await.expect("cycle");
+    let beyond_range_rows = remaining_ages(&fx).await.len();
     // With the function gone a purge that ran would fail; with retention 0 it must not run at all.
     fx.db
         .admin_exec("DROP FUNCTION audit_log_purge(timestamptz)")
         .await;
-    let janitor = AuditRetentionJanitor::new(fx.api.clone(), Duration::ZERO);
-
-    // Act
-    let stats = janitor.run_cycle(START).await.expect("cycle");
-
-    // Assert
-    assert_eq!(stats.processed, 0);
-    assert_eq!(remaining_ages(&fx).await.len(), 7);
-    fx.db.drop_db().await;
-}
-
-#[tokio::test]
-async fn a_store_failure_is_returned_as_an_unexpected_janitor_error() {
-    // Arrange
-    let fx = Fixture::new().await;
-    fx.db
-        .admin_exec("DROP FUNCTION audit_log_purge(timestamptz)")
-        .await;
-    let janitor = AuditRetentionJanitor::new(fx.api.clone(), RETENTION);
-
-    // Act
-    let result = janitor.run_cycle(START).await;
+    let zero_stats = zero.run_cycle(START).await.expect("cycle");
+    let zero_rows = remaining_ages(&fx).await.len();
+    let store_failure = failing.run_cycle(START).await;
 
     // Assert
-    assert!(matches!(result, Err(JanitorError::Unexpected(_))));
-    fx.db.drop_db().await;
-}
-
-#[tokio::test]
-async fn a_retention_beyond_the_clock_range_removes_nothing() {
-    // Arrange
-    let fx = Fixture::new().await;
-    seed(&fx, 400, 1).await;
-    let janitor = AuditRetentionJanitor::new(fx.api.clone(), Duration::from_secs(u64::MAX / 2));
-
-    // Act
-    let stats = janitor.run_cycle(START).await.expect("cycle");
-
-    // Assert
-    assert_eq!(stats.processed, 0);
-    assert_eq!(remaining_ages(&fx).await.len(), 1);
+    assert_eq!(
+        beyond_range_stats.processed, 0,
+        "a retention beyond the clock range"
+    );
+    assert_eq!(
+        beyond_range_rows, seeded,
+        "a retention beyond the clock range"
+    );
+    assert_eq!(zero_stats.processed, 0, "retention zero");
+    assert_eq!(zero_rows, seeded, "retention zero");
+    assert_eq!(seeded, 7, "the seeded rows");
+    assert!(
+        matches!(store_failure, Err(JanitorError::Unexpected(_))),
+        "a store failure"
+    );
     fx.db.drop_db().await;
 }

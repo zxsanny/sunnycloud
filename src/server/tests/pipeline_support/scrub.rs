@@ -1,12 +1,9 @@
 //! AZ-3667 scrub pipeline: helpers of `pipeline_scrub.rs`. A volume of originals and derived blobs, the corruptions
 //! seeded on it from outside (a flipped byte, a removed file), the `scrub run` and `scrub status` commands, the
-//! audit events and blob rows the scrub leaves, the admin health route, the scrub series of `/metrics`, and the
-//! downloads held open to raise the activity gauge of the API process.
+//! audit events and blob rows the scrub leaves and the admin health route.
 
 use std::fs;
-use std::io::{Read, Write};
-use std::net::TcpStream;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde_json::Value;
 use sqlx::Connection;
@@ -15,7 +12,7 @@ use uuid::Uuid;
 use super::large::{LANES, LargeFile, MIB};
 use super::media::jpeg_bytes;
 use super::{File, POLL_EVERY, Pipeline, uuid_of};
-use crate::serve_support::http::{call, send};
+use crate::serve_support::http::call;
 
 /// One stored file and where its bytes live.
 #[derive(Debug, Clone)]
@@ -215,41 +212,6 @@ impl Pipeline {
         pairs
     }
 
-    /// How many of `blobs` have a row, a revision, a `blob_gc` row or a file left.
-    pub async fn not_collected(&self, blobs: &[Uuid]) -> usize {
-        let mut left = 0;
-        for blob in blobs {
-            left += usize::from(self.stored(*blob).await != super::gc::Stored::GONE);
-        }
-        left
-    }
-
-    /// `count` uploads of 6 MiB files started under `parent` with blocks 0 and 1 sent, so their blobs are in
-    /// `uploading`; each with the state of its blob.
-    pub async fn inflight(
-        &self,
-        parent: Uuid,
-        count: u64,
-    ) -> Vec<(Uuid, LargeFile, Option<String>)> {
-        let mut sessions = Vec::new();
-        for index in 0..count {
-            let file = LargeFile::new(&format!("inflight{index}.bin"), 3 * 2 * MIB, 40 + index);
-            let upload = self.started(parent, &file);
-            self.put_blocks(upload, &file, &[0, 1], 2).await;
-            let blob = self.session_blob(upload).await.expect("session row");
-            sessions.push((upload, file, self.blob_state(blob).await));
-        }
-        sessions
-    }
-
-    /// Sends the last block of an [`inflight`](Self::inflight) upload and commits it; its node.
-    pub async fn finish_inflight(&self, parent: Uuid, upload: Uuid, file: &LargeFile) -> Uuid {
-        self.put_blocks(upload, file, &[2], 1).await;
-        let committed = self.commit_upload(upload, parent, file);
-        assert_eq!(committed.status, 200, "{committed:?}");
-        uuid_of(&committed.json(), "node_id")
-    }
-
     /// The `detail` of every `scrub_summary` event.
     pub async fn summaries(&self) -> Vec<Value> {
         self.audit_details("scrub_summary")
@@ -324,42 +286,6 @@ impl Pipeline {
             .unwrap_or_else(|| panic!("no blobstore item in {body}"));
         let text = |key: &str| item[key].as_str().unwrap_or_default().to_owned();
         (text("status"), text("detail"))
-    }
-
-    /// The value of the unlabelled `sunnycloud_<name>` series of the ops listener; panics when it is not there.
-    pub fn metric(&self, name: &str) -> f64 {
-        let scrape = send(self.stack.ports.ops, "GET", "/metrics", &[], b"");
-        assert_eq!(scrape.status, 200, "{scrape:?}");
-        let text = String::from_utf8_lossy(&scrape.body).into_owned();
-        let series = format!("sunnycloud_{name} ");
-        text.lines()
-            .find_map(|line| line.strip_prefix(&series)?.trim().parse::<f64>().ok())
-            .unwrap_or_else(|| panic!("no `{series}` in the scrape:\n{text}"))
-    }
-
-    /// `GET` of the node's content with the response head read and the body left unread, so the server's body
-    /// stream, and the activity gauge it counts in, stays open until the returned socket is dropped.
-    pub fn hold_download(&self, node: Uuid) -> TcpStream {
-        let mut stream = TcpStream::connect(self.public()).expect("tcp connect");
-        stream
-            .set_read_timeout(Some(Duration::from_secs(30)))
-            .expect("read timeout");
-        let request = format!(
-            "GET /api/v1/nodes/{node}/content HTTP/1.1\r\nHost: cloud.sunnycloud.invalid\r\n\
-             Authorization: Bearer {}\r\n\r\n",
-            self.device
-        );
-        stream.write_all(request.as_bytes()).expect("the request");
-        let mut head = Vec::new();
-        let mut buffer = [0u8; 1024];
-        while !head.windows(4).any(|window| window == b"\r\n\r\n") {
-            let read = stream.read(&mut buffer).expect("the response head");
-            assert!(read > 0, "the connection closed before the head");
-            head.extend_from_slice(&buffer[..read]);
-        }
-        let text = String::from_utf8_lossy(&head);
-        assert!(text.starts_with("HTTP/1.1 200"), "{text}");
-        stream
     }
 
     /// Polls `done` every 200 ms until it holds; panics with `what` and the binary's log past `deadline`.

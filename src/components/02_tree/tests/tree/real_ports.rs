@@ -1,18 +1,14 @@
 //! What the integration pass (AZ-3720) adds around the real counterparts, none of which stands in for one: a
-//! request body, a fault injected after the real effects (the composition root's effect slot of 03), and two
-//! observers that delegate to the real `TreeCommit` and `ThumbnailStateSource` and record what they returned or
-//! were asked.
+//! request body, a fault injected after the real effects (the composition root's effect slot of 03), and an
+//! observer that delegates to the real `TreeCommit` and records what it returned.
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bytes::Bytes;
 use contracts::{
     Begin, ByteStream, CommitActor, CommitEffect, EffectError, EntryOutcome, PublishEntry,
-    PublishResult, PublishedEntry, ThumbState, ThumbnailStateError, ThumbnailStateSource,
-    TreeCommit, TreeCommitError, async_trait,
+    PublishResult, PublishedEntry, TreeCommit, TreeCommitError, async_trait,
 };
-use media_api::ThumbnailStates;
 use sc_clock::Timestamp;
 use sc_db::DbTx;
 use sc_error::ErrorCode;
@@ -42,8 +38,6 @@ pub fn jpeg(seed: &str) -> Vec<u8> {
 pub enum Fault {
     /// `on_entry` of the entry with this content fails with `Entry(upload_session_gone)`.
     Entry(FileHash),
-    /// `on_batch` fails with `Batch(internal)`.
-    Batch,
 }
 
 /// The effect the composition root may append after 03's own (`UploadPorts::commit_effects`), here to inject a
@@ -90,10 +84,7 @@ impl CommitEffect for Faults {
     }
 
     async fn on_batch(&self, _tx: &mut DbTx, _: &[EntryOutcome]) -> Result<(), EffectError> {
-        match self.current() {
-            Some(Fault::Batch) => Err(EffectError::Batch(ErrorCode::Internal)),
-            _ => Ok(()),
-        }
+        Ok(())
     }
 }
 
@@ -136,42 +127,5 @@ impl TreeCommit for ObservedCommit {
                 .push(matches!(published, PublishResult::Replayed(_)));
         }
         result
-    }
-}
-
-/// The real 08 `ThumbnailStates`; records the hashes of every call.
-pub struct ObservedStates {
-    pub inner: ThumbnailStates,
-    calls: Mutex<Vec<Vec<FileHash>>>,
-}
-
-impl ObservedStates {
-    pub fn new(inner: ThumbnailStates) -> Self {
-        ObservedStates {
-            inner,
-            calls: Mutex::default(),
-        }
-    }
-
-    pub fn calls(&self) -> Vec<Vec<FileHash>> {
-        self.calls
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-}
-
-#[async_trait]
-impl ThumbnailStateSource for ObservedStates {
-    async fn states(
-        &self,
-        account: Uuid,
-        hashes: &[FileHash],
-    ) -> Result<HashMap<FileHash, ThumbState>, ThumbnailStateError> {
-        self.calls
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(hashes.to_vec());
-        self.inner.states(account, hashes).await
     }
 }

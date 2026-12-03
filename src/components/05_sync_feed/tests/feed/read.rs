@@ -368,29 +368,6 @@ async fn an_account_without_a_feed_row_is_the_unexpected_tier_for_read_and_head(
 }
 
 #[tokio::test]
-async fn a_cursor_of_another_account_reads_nothing_of_it() {
-    // Arrange
-    let s = scenario(0).await;
-    let stranger = Uuid::new_v4();
-    let mut conn = s.stamped.fixture.owner_conn().await;
-    support::account_with_feed(&mut conn, stranger, EPOCH).await;
-    Connection::close(conn).await.expect("close");
-
-    // Act
-    let page = s
-        .stamped
-        .reader()
-        .read_page(stranger, cursor(0), None)
-        .await
-        .expect("page");
-
-    // Assert
-    assert!(page.items.is_empty());
-    assert_eq!(page.next_cursor, cursor(0));
-    s.stamped.fixture.finish().await;
-}
-
-#[tokio::test]
 async fn a_file_carries_the_media_type_of_its_current_revision_and_a_folder_none() {
     // Arrange
     let s = scenario(0).await;

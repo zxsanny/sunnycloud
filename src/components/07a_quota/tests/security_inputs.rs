@@ -60,10 +60,9 @@ fn pair(limit: i64) -> (i64, i64) {
     (first, i64::MAX - first + 1)
 }
 
-async fn run_hostile_calls(limit: i64) -> (Harness, Outcomes) {
-    let harness = Harness::new().await;
+async fn run_hostile_calls(harness: &Harness, limit: i64) -> Outcomes {
     let account = Uuid::new_v4();
-    initialized(&harness, DEFAULT, account, Some(limit), USED, 0).await;
+    initialized(harness, DEFAULT, account, Some(limit), USED, 0).await;
     let mut conn = harness.fixture_conn().await;
     let check_before = check(&mut conn).await;
     let ledger = ledger(DEFAULT);
@@ -93,7 +92,7 @@ async fn run_hostile_calls(limit: i64) -> (Harness, Outcomes) {
     let past_max = (past_max, quota_row(&mut conn, account).await);
     let check_after = check(&mut conn).await;
     conn.close().await.expect("close fixture connection");
-    let outcomes = Outcomes {
+    Outcomes {
         huge,
         negative,
         min_delta,
@@ -101,8 +100,7 @@ async fn run_hostile_calls(limit: i64) -> (Harness, Outcomes) {
         past_max,
         check_before,
         check_after,
-    };
-    (harness, outcomes)
+    }
 }
 
 fn assert_typed_without_database_text(error: &QuotaLedgerError) {
@@ -182,30 +180,22 @@ fn assert_hostile_calls_were_typed_and_harmless(outcomes: &Outcomes, limit: i64)
     );
 }
 
+/// `hostile_counts_on_a_one_gib_account_return_typed_errors_and_leave_the_row_valid` and
+/// `hostile_counts_on_an_account_limited_to_i64_max_return_typed_errors_and_leave_the_row_valid`: one account
+/// each on one database.
 #[tokio::test]
-async fn hostile_counts_on_a_one_gib_account_return_typed_errors_and_leave_the_row_valid() {
-    // Arrange
-    let limit = GIB;
-
-    // Act
-    let (harness, outcomes) = run_hostile_calls(limit).await;
-
-    // Assert
-    assert_hostile_calls_were_typed_and_harmless(&outcomes, limit);
-    harness.finish().await;
-}
-
-#[tokio::test]
-async fn hostile_counts_on_an_account_limited_to_i64_max_return_typed_errors_and_leave_the_row_valid()
+async fn hostile_counts_on_a_one_gib_and_on_an_i64_max_account_return_typed_errors_and_leave_the_row_valid()
  {
     // Arrange
-    let limit = i64::MAX;
+    let harness = Harness::new().await;
 
     // Act
-    let (harness, outcomes) = run_hostile_calls(limit).await;
+    let one_gib = run_hostile_calls(&harness, GIB).await;
+    let i64_max = run_hostile_calls(&harness, i64::MAX).await;
 
     // Assert
-    assert_hostile_calls_were_typed_and_harmless(&outcomes, limit);
+    assert_hostile_calls_were_typed_and_harmless(&one_gib, GIB);
+    assert_hostile_calls_were_typed_and_harmless(&i64_max, i64::MAX);
     harness.finish().await;
 }
 
@@ -220,15 +210,14 @@ enum Lowered {
 /// A reservation of 2^53 bytes granted under the largest limit, `adjust_used(i64::MAX)`, the limit lowered to 0, then
 /// `reserve(1)` under the lowered limit. Returns that call's result, the row after it, and the CHECK before and after.
 async fn reserve_under_a_lowered_limit(
+    harness: &Harness,
     lowered: Lowered,
 ) -> (
-    Harness,
     (Result<Reserved, QuotaLedgerError>, Row),
     [(String, bool); 2],
 ) {
-    let harness = Harness::new().await;
     let account = Uuid::new_v4();
-    initialized(&harness, MAX_LIMIT_BYTES, account, None, 0, 0).await;
+    initialized(harness, MAX_LIMIT_BYTES, account, None, 0, 0).await;
     let before = ledger(MAX_LIMIT_BYTES);
     let quota = admin(&harness.api, MAX_LIMIT_BYTES);
     if let Lowered::AccountLimit = lowered {
@@ -267,7 +256,7 @@ async fn reserve_under_a_lowered_limit(
     let row = quota_row(&mut conn, account).await;
     let check_after = check(&mut conn).await;
     conn.close().await.expect("close fixture connection");
-    (harness, (refused, row), [check_before, check_after])
+    ((refused, row), [check_before, check_after])
 }
 
 fn assert_refused_and_unchanged(
@@ -282,28 +271,23 @@ fn assert_refused_and_unchanged(
     assert!(checks[1].1, "the CHECK is no longer validated");
 }
 
+/// `reserve_after_the_account_limit_drops_under_an_extreme_usage_is_refused_typed` and
+/// `reserve_after_the_installation_default_drops_under_an_extreme_usage_is_refused_typed`: one account each on one
+/// database.
 #[tokio::test]
-async fn reserve_after_the_account_limit_drops_under_an_extreme_usage_is_refused_typed() {
+async fn reserve_after_the_limit_or_the_installation_default_drops_under_an_extreme_usage_is_refused_typed()
+ {
     // Arrange
-    let lowered = Lowered::AccountLimit;
+    let harness = Harness::new().await;
 
     // Act
-    let (harness, outcome, checks) = reserve_under_a_lowered_limit(lowered).await;
+    let (account_outcome, account_checks) =
+        reserve_under_a_lowered_limit(&harness, Lowered::AccountLimit).await;
+    let (default_outcome, default_checks) =
+        reserve_under_a_lowered_limit(&harness, Lowered::InstallationDefault).await;
 
     // Assert
-    assert_refused_and_unchanged(&outcome, &checks, Some(0));
-    harness.finish().await;
-}
-
-#[tokio::test]
-async fn reserve_after_the_installation_default_drops_under_an_extreme_usage_is_refused_typed() {
-    // Arrange
-    let lowered = Lowered::InstallationDefault;
-
-    // Act
-    let (harness, outcome, checks) = reserve_under_a_lowered_limit(lowered).await;
-
-    // Assert
-    assert_refused_and_unchanged(&outcome, &checks, None);
+    assert_refused_and_unchanged(&account_outcome, &account_checks, Some(0));
+    assert_refused_and_unchanged(&default_outcome, &default_checks, None);
     harness.finish().await;
 }

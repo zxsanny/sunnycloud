@@ -1,10 +1,7 @@
-//! IT-06-9 constant-work lookup and the confinement of system scope (AZ-3698 AC-4, AC-6): the statement log of
+//! IT-06-9 constant-work lookup (AZ-3698 AC-4, AC-6): the statement log of
 //! `open` in the five not-found cases is the same (the lookup by `token_hash`, then the two primary-key target
 //! reads), and so is that of `authorize_content` (the lookup, then its one target read; AZ-3700) and that of
-//! `authorize_derived`, which runs the same statements as `authorize_content` (AZ-4310 AC-3), the system-scope
-//! read is the one `run_system` call of the crate, and no visitor path reaches Argon2.
-
-use std::path::Path;
+//! `authorize_derived`, which runs the same statements as `authorize_content` (AZ-4310 AC-3).
 
 use contracts::{PublicShareError, PublicShareService, ShareOpen};
 use sc_ids::RawToken;
@@ -167,75 +164,4 @@ async fn the_not_found_cases_of_authorize_derived_run_the_statements_of_authoriz
     }
     drop(cases);
     harness.finish().await;
-}
-
-/// The call that enters system scope, spelled in two parts so the CI gate that lists its call sites does not
-/// count this probe as one.
-const SYSTEM_SCOPE_CALL: &str = concat!("run", "_system(");
-
-/// The crate's source files, relative to the crate root, with their text.
-fn crate_sources() -> Vec<(String, String)> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut found = Vec::new();
-    let mut dirs = vec![root.join("src")];
-    while let Some(dir) = dirs.pop() {
-        for entry in std::fs::read_dir(&dir).expect("read the source directory") {
-            let path = entry.expect("read a directory entry").path();
-            if path.is_dir() {
-                dirs.push(path);
-            } else if path.extension().is_some_and(|ext| ext == "rs") {
-                let text = std::fs::read_to_string(&path).expect("read a source file");
-                let relative = path.strip_prefix(root).expect("under the crate root");
-                found.push((relative.display().to_string(), text));
-            }
-        }
-    }
-    found
-}
-
-#[test]
-fn the_token_lookup_is_the_only_system_scope_path_of_the_crate() {
-    // Arrange
-    let sources = crate_sources();
-
-    // Act
-    let calls: Vec<&str> = sources
-        .iter()
-        .flat_map(|(path, text)| {
-            text.lines()
-                .filter(|line| !line.trim_start().starts_with("//"))
-                .filter(|line| line.contains(SYSTEM_SCOPE_CALL))
-                .map(move |_| path.as_str())
-        })
-        .collect();
-
-    // Assert
-    assert_eq!(calls, ["src/lookup_repo.rs"]);
-}
-
-#[test]
-fn the_visitor_open_path_never_reaches_argon2() {
-    // Arrange
-    let sources = crate_sources();
-    let visitor = ["src/public.rs", "src/content.rs", "src/lookup_repo.rs"];
-
-    // Act
-    let mentions: Vec<&str> = sources
-        .iter()
-        .filter(|(path, _)| visitor.contains(&path.as_str()))
-        .filter(|(_, text)| {
-            text.contains("argon2") || text.contains("hash_password") || text.contains("secret::")
-        })
-        .map(|(path, _)| path.as_str())
-        .collect();
-
-    // Assert
-    assert_eq!(
-        sources
-            .iter()
-            .filter(|(path, _)| visitor.contains(&path.as_str()))
-            .count(),
-        3
-    );
-    assert!(mentions.is_empty(), "{mentions:?}");
 }

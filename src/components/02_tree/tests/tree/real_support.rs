@@ -2,7 +2,7 @@
 //! file: `PgTreeService` over 01's `IdentityAccounts` (guard and account admin), 07a's ledger, 04's GC queue and
 //! 05's stamp and notifier; 03's `PgUploadService`, whose `commit_upload` and `commit_batch` hand `publish` the
 //! real `BlobCommitEffect`, `ReceiptEffect` and `StagedCommitEffect`, with 08's `MediaEnqueueEffect` in the
-//! composition root's effect slot; 08's `ThumbnailStates` and `DerivedStore` on the real 04 writer, reader,
+//! composition root's effect slot; 08's `DerivedStore` on the real 04 writer, reader,
 //! registry and catalog. The account is created as 01 creates one: its row, then `initialize` of 07a, 05 and 02
 //! in one transaction (01's sign-in that runs it needs a live OIDC provider). Probes run as the superuser.
 
@@ -12,17 +12,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use contracts::{
-    AccountAdmin, AccountLifecycleHook, BatchCommit, BatchEntry, BatchResult, CommitActor,
-    CommitServiceError, CommitUpload, Committed, StartUpload, StartUploadOutcome, UploadError,
+    AccountLifecycleHook, BatchCommit, BatchEntry, BatchResult, CommitActor, CommitServiceError,
+    CommitUpload, Committed, StartUpload, StartUploadOutcome,
 };
 use media_api::{
     BlobPorts, DerivedStore, JobMetrics, JobPlanner, JobQueue, MediaConfig, MediaEnqueueEffect,
-    ThumbnailStates,
 };
 use sc_audit::AuditWriter;
 use sc_clock::Clock;
 use sc_config::Secret;
-use sc_db::Scope;
 use sc_ids::{Hash32, hash_block};
 use sc_observability::{BuildInfo, Metrics};
 use sunnycloud_blobstore::{
@@ -53,7 +51,6 @@ pub struct Real {
     pub upload: PgUploadService,
     pub faults: Arc<Faults>,
     pub queue: Arc<JobQueue>,
-    pub planner: JobPlanner,
     pub store: DerivedStore,
     pub gc: Arc<GcQueue>,
     pub account: Uuid,
@@ -231,7 +228,6 @@ impl Real {
             upload,
             faults,
             queue,
-            planner,
             store,
             gc,
             account,
@@ -245,22 +241,6 @@ impl Real {
             account_id: self.account,
             device_label: DEVICE.to_owned(),
         }
-    }
-
-    /// The real `AccountAdmin::begin_deletion`, in the account's scope.
-    pub async fn begin_deletion(&self) {
-        self.fixture
-            .api
-            .run(Scope::Account(self.account), async |tx| {
-                self.identity.begin_deletion(tx, self.account).await
-            })
-            .await
-            .expect("begin deletion");
-    }
-
-    /// The real `ThumbnailStates` at the params version the planner enqueues with.
-    pub fn thumbnail_states(&self) -> ThumbnailStates {
-        ThumbnailStates::new(self.fixture.api.clone(), self.planner)
     }
 
     /// `data` staged under a new key through `stage_small`; returns the key.
@@ -341,10 +321,6 @@ impl Real {
         request: CommitUpload,
     ) -> Result<Committed, CommitServiceError> {
         self.upload.commit_upload(self.actor(), request).await
-    }
-
-    pub async fn abort(&self, upload_id: Uuid) -> Result<(), UploadError> {
-        self.upload.abort_upload(self.account, upload_id).await
     }
 
     pub async fn count(&self, sql: &str) -> i64 {

@@ -16,7 +16,6 @@ pub mod media;
 pub mod restore;
 pub mod scrub;
 pub mod tree;
-pub mod wiring;
 
 use std::net::SocketAddr;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -72,17 +71,6 @@ pub fn content(seed: u64, size: usize) -> Vec<u8> {
         bytes.extend_from_slice(&state.to_le_bytes()[..take]);
     }
     bytes
-}
-
-/// `count` files whose sizes run evenly from 0 to 2 MiB, both ends included.
-pub fn spread(prefix: &str, count: usize) -> Vec<File> {
-    (0..count)
-        .map(|index| {
-            let size = index * MAX_SMALL / (count - 1);
-            let seed = u64::try_from(index).expect("small") + 1;
-            File::new(&format!("{prefix}-{index:03}.bin"), size, seed)
-        })
-        .collect()
 }
 
 /// The batch entry of `file` as a new file named `name` under `parent`.
@@ -244,35 +232,6 @@ impl Pipeline {
         reserved
     }
 
-    /// The staged row of `key`: its reserved bytes and `expires_at` in Unix microseconds; `None` once it is gone.
-    pub async fn staged_row(&self, key: Uuid) -> Option<(i64, i64)> {
-        let mut admin = self.stack.root.db.admin().await;
-        let row: Option<(i64, i64)> = sqlx::query_as(
-            "SELECT reserved_bytes, (extract(epoch FROM expires_at) * 1000000)::bigint \
-             FROM upload_sessions WHERE account_id = $1 AND client_key = $2",
-        )
-        .bind(self.account.id)
-        .bind(key.to_string())
-        .fetch_optional(&mut admin)
-        .await
-        .expect("read the staged row");
-        admin.close().await.expect("close admin connection");
-        row
-    }
-
-    /// The account's stored commit receipts (`commit_receipts`).
-    pub async fn receipt_count(&self) -> i64 {
-        let mut admin = self.stack.root.db.admin().await;
-        let count: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM commit_receipts WHERE account_id = $1")
-                .bind(self.account.id)
-                .fetch_one(&mut admin)
-                .await
-                .expect("count the receipts");
-        admin.close().await.expect("close admin connection");
-        count
-    }
-
     /// Polls until the wall clock (the binary's clock too) has passed `expires_at`.
     pub async fn wait_past(&self, expires_at: i64) {
         let deadline = Instant::now()
@@ -282,18 +241,6 @@ impl Pipeline {
             assert!(
                 Instant::now() < deadline,
                 "the clock did not pass {expires_at}"
-            );
-            tokio::time::sleep(POLL_EVERY).await;
-        }
-    }
-
-    /// Polls until the staged row of `key` is gone; panics past `deadline`.
-    pub async fn wait_staged_gone(&self, key: Uuid, deadline: Instant) {
-        while self.staged_row(key).await.is_some() {
-            assert!(
-                Instant::now() < deadline,
-                "the staged row {key} is still there:\n{}",
-                self.server.lines().join("\n")
             );
             tokio::time::sleep(POLL_EVERY).await;
         }

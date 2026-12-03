@@ -1,10 +1,10 @@
 //! IT-06-3 grant part and ST-06-4 (AZ-3699 AC-3, AC-4, AC-6): a grant from `verify_password` opens its own
 //! password link in `authorize_content` until its expiry and nothing else; a link without password ignores grants;
-//! nothing is stored, so a revoke ends the grant at once; mutated, moved, empty and oversized grants are refused,
-//! and a near-valid grant takes as long to refuse as an invalid one. The clock is the harness's manual clock and
+//! nothing is stored, so a revoke ends the grant at once. The mutated, moved, empty and oversized grants of
+//! ST-06-4 are refused by the unit tests of `grant.rs`. The clock is the harness's manual clock and
 //! `share_grant_ttl` its 500 ms.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use contracts::{
     AccessGrant, CreatedShare, PublicShareError, PublicShareService, ShareContent, ShareOpen,
@@ -99,61 +99,6 @@ fn with_value(grant: &AccessGrant, value: String) -> AccessGrant {
     }
 }
 
-fn shifted(grant: &AccessGrant, micros: i64) -> AccessGrant {
-    let by = Duration::from_micros(micros.unsigned_abs());
-    let expires_at = if micros >= 0 {
-        grant.expires_at.checked_add(by)
-    } else {
-        grant.expires_at.checked_sub(by)
-    };
-    AccessGrant {
-        value: grant.value.clone(),
-        expires_at: expires_at.expect("in range"),
-    }
-}
-
-/// At least 1,000 grants derived from `own` (valid for the target link) that must all be refused there: a bit
-/// flipped at every bit of every byte, every byte replaced by another URL-safe character, the expiry moved by
-/// ±1..=330 µs (still in the future), the grant of `other` link, empty and oversized values.
-fn mutants(own: &AccessGrant, other: &AccessGrant) -> Vec<AccessGrant> {
-    let bytes = own.value.as_bytes();
-    let mut out = Vec::new();
-    for offset in 0..bytes.len() {
-        for bit in 0..8 {
-            let mut changed = bytes.to_vec();
-            changed[offset] ^= 1 << bit;
-            out.push(with_value(
-                own,
-                String::from_utf8_lossy(&changed).into_owned(),
-            ));
-        }
-        let mut replaced = bytes.to_vec();
-        replaced[offset] = if bytes[offset] == b'A' { b'_' } else { b'A' };
-        out.push(with_value(
-            own,
-            String::from_utf8_lossy(&replaced).into_owned(),
-        ));
-    }
-    for micros in 1..=330 {
-        out.push(shifted(own, micros));
-        out.push(shifted(own, -micros));
-    }
-    out.push(other.clone());
-    out.push(with_value(own, String::new()));
-    for extra in [1, 2, 64, 1024, 64 * 1024] {
-        out.push(with_value(
-            own,
-            format!("{}{}", own.value, "A".repeat(extra)),
-        ));
-    }
-    out
-}
-
-fn median(mut samples: Vec<Duration>) -> Duration {
-    samples.sort();
-    samples[samples.len() / 2]
-}
-
 #[tokio::test]
 async fn a_grant_opens_only_its_own_link_while_valid_and_plain_links_ignore_grants() {
     // Arrange
@@ -246,82 +191,6 @@ async fn a_grant_is_stored_nowhere_and_ends_with_its_link() {
         "{tables:?}"
     );
     assert_eq!(holding, Vec::<String>::new(), "no row holds the grant");
-    links.finish(harness).await;
-}
-
-#[tokio::test]
-async fn a_thousand_mutated_grants_are_refused_on_both_links() {
-    // Arrange
-    let harness = Harness::new().await;
-    let links = Links::new(&harness).await;
-    let (first, second) = links.grants().await;
-    let cases = [
-        (&links.first.token, mutants(&first, &second)),
-        (&links.second.token, mutants(&second, &first)),
-    ];
-
-    // Act
-    let mut accepted = Vec::new();
-    let mut counted = 0;
-    for (token, grants) in &cases {
-        counted += grants.len();
-        for grant in grants {
-            let answer = links.authorize(token, Some(grant)).await;
-            if !matches!(answer, Err(PublicShareError::PasswordRequired)) {
-                accepted.push(format!("{grant:?} -> {answer:?}"));
-            }
-        }
-    }
-    let own = links.authorize(&links.first.token, Some(&first)).await;
-
-    // Assert
-    assert!(
-        cases.iter().all(|(_, grants)| grants.len() >= 1000),
-        "{counted} mutants"
-    );
-    assert_eq!(accepted, Vec::<String>::new());
-    assert!(own.is_ok(), "the unchanged grant still opens its link");
-    links.finish(harness).await;
-}
-
-#[tokio::test]
-async fn a_near_valid_grant_is_refused_as_fast_as_an_invalid_one() {
-    // Arrange
-    let harness = Harness::new().await;
-    let links = Links::new(&harness).await;
-    let (grant, _) = links.grants().await;
-    let mut last_changed = grant.value.clone().into_bytes();
-    let last = last_changed.len() - 1;
-    last_changed[last] = if last_changed[last] == b'A' {
-        b'B'
-    } else {
-        b'A'
-    };
-    let near = with_value(&grant, String::from_utf8(last_changed).expect("ascii"));
-    let invalid = with_value(&grant, "_".repeat(grant.value.len()));
-    let rounds = 101;
-
-    // Act
-    let (mut near_times, mut invalid_times) = (Vec::new(), Vec::new());
-    for _ in 0..rounds {
-        for (candidate, times) in [(&near, &mut near_times), (&invalid, &mut invalid_times)] {
-            let started = Instant::now();
-            let answer = links.authorize(&links.first.token, Some(candidate)).await;
-            times.push(started.elapsed());
-            assert!(matches!(answer, Err(PublicShareError::PasswordRequired)));
-        }
-    }
-
-    // Assert
-    let (near_median, invalid_median) = (median(near_times), median(invalid_times));
-    let gap = near_median.abs_diff(invalid_median);
-    // Both answers include a database round trip that takes several milliseconds on a loaded runner; a skipped
-    // comparison or hash would differ by far more than half of that.
-    let tolerance = (invalid_median / 2).max(Duration::from_millis(1));
-    assert!(
-        gap <= tolerance,
-        "near {near_median:?}, invalid {invalid_median:?}"
-    );
     links.finish(harness).await;
 }
 

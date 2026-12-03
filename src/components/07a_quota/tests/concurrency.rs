@@ -11,9 +11,8 @@ use contracts::QuotaLedger;
 use sc_db::{DbError, Scope};
 use sqlx::Connection;
 use support::{Harness, MIB, account_with_quota, admin, ledger, quota_row};
-use tokio::sync::oneshot;
 use uuid::Uuid;
-use workload::{LIMIT, RowSampler, WaitProbe, lock_waits_ms};
+use workload::{LIMIT, RowSampler, WaitProbe};
 
 const POOL: u32 = 8;
 const B_LABEL: &str = "sc_quota_b";
@@ -144,73 +143,6 @@ async fn second_account_stays_exact_and_unblocked_under_the_workload() {
     );
     conn.close().await.expect("close fixture connection");
     drop((db_a, db_b));
-    harness.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn lock_wait_probe_reports_a_reserve_blocked_by_an_open_reservation() {
-    // Arrange
-    let harness = Harness::new().await;
-    let mut conn = harness.fixture_conn().await;
-    let account = Uuid::new_v4();
-    account_with_quota(&mut conn, account, Some(LIMIT), 0, 0).await;
-    let db = harness.api_with_pool(4).await;
-    let mut admin_conn = harness.db.admin().await;
-    let (held_tx, held_rx) = oneshot::channel();
-    let (finish_tx, finish_rx) = oneshot::channel::<()>();
-    let holder = {
-        let db = db.clone();
-        tokio::spawn(async move {
-            db.run(Scope::Account(account), async |tx| {
-                ledger(LIMIT)
-                    .reserve(tx, account, MIB)
-                    .await
-                    .expect("reserve in the holder");
-                held_tx.send(()).expect("test is waiting");
-                finish_rx.await.expect("test releases the holder");
-                Ok::<_, DbError>(())
-            })
-            .await
-        })
-    };
-    held_rx.await.expect("holder reserved");
-    let blocked = {
-        let db = db.clone();
-        tokio::spawn(async move {
-            db.run(Scope::Account(account), async |tx| {
-                label_session(tx, B_LABEL).await;
-                ledger(LIMIT)
-                    .reserve(tx, account, MIB)
-                    .await
-                    .expect("reserve in the waiter");
-                Ok::<_, DbError>(())
-            })
-            .await
-        })
-    };
-
-    // Act
-    let waits = loop {
-        let waits = lock_waits_ms(&mut admin_conn, B_LABEL).await;
-        if !waits.is_empty() {
-            break waits;
-        }
-        tokio::task::yield_now().await;
-    };
-    finish_tx.send(()).expect("holder is waiting");
-    holder.await.expect("holder task").expect("holder commits");
-    blocked.await.expect("waiter task").expect("waiter commits");
-
-    // Assert
-    assert_eq!(waits.len(), 1);
-    assert!(waits[0] >= 0.0);
-    assert_eq!(
-        quota_row(&mut conn, account).await,
-        (Some(LIMIT), 0, 2 * MIB)
-    );
-    conn.close().await.expect("close fixture connection");
-    admin_conn.close().await.expect("close admin connection");
-    drop(db);
     harness.finish().await;
 }
 

@@ -175,15 +175,26 @@ async fn invariant_violation_leaves_the_transaction_usable() {
     fx.harness.finish().await;
 }
 
+/// `account_without_a_limit_uses_the_installation_default` and `account_limit_wins_over_the_default`: one account
+/// each on one database.
 #[tokio::test]
-async fn account_without_a_limit_uses_the_installation_default() {
+async fn the_installation_default_limits_an_account_without_a_limit_and_the_account_limit_wins_over_it()
+ {
     // Arrange
     let fx = fixture(None, 0, 0).await;
+    let limited = Uuid::new_v4();
+    let mut conn = fx.harness.fixture_conn().await;
+    account_with_quota(&mut conn, limited, Some(GIB), 0, 0).await;
+    conn.close().await.expect("close fixture connection");
 
     // Act
     let first = fx.reserve(5 * GIB).await;
     let second = fx.reserve(5 * GIB).await;
     let over = fx.reserve(1).await;
+    let limited_over = in_tx(&fx.harness.api, limited, async |tx| {
+        ledger(DEFAULT).reserve(tx, limited, GIB + 1).await
+    })
+    .await;
 
     // Assert
     first.unwrap();
@@ -191,24 +202,23 @@ async fn account_without_a_limit_uses_the_installation_default() {
     let Err(QuotaLedgerError::QuotaExceeded { limit, .. }) = over else {
         panic!("expected QuotaExceeded, got {over:?}");
     };
-    assert_eq!(limit, 10 * GIB);
+    assert_eq!(
+        limit,
+        10 * GIB,
+        "an account without a limit uses the default"
+    );
     assert_eq!(fx.row().await, (None, 0, 10 * GIB));
-    fx.harness.finish().await;
-}
-
-#[tokio::test]
-async fn account_limit_wins_over_the_default() {
-    // Arrange
-    let fx = fixture(Some(GIB), 0, 0).await;
-
-    // Act
-    let over = fx.reserve(GIB + 1).await;
-
-    // Assert
-    let Err(QuotaLedgerError::QuotaExceeded { limit, .. }) = over else {
-        panic!("expected QuotaExceeded, got {over:?}");
+    let Err(QuotaLedgerError::QuotaExceeded {
+        limit: limited_limit,
+        ..
+    }) = limited_over
+    else {
+        panic!("expected QuotaExceeded, got {limited_over:?}");
     };
-    assert_eq!(limit, GIB);
+    assert_eq!(
+        limited_limit, GIB,
+        "the account limit wins over the default"
+    );
     fx.harness.finish().await;
 }
 

@@ -1,6 +1,6 @@
 # IT-12 coverage map (AZ-3813 AC-7)
 
-Every expected result of IT-12-1..19 (`_docs/02_document/components/12_operator_cli/tests.md`) is assigned to exactly one place. `cli_suite` (`cli_suite/coverage_map.rs`) checks this file against the spec: every case has rows, no part is listed twice, every place is one of the allowed kinds, and every test named in a `tests/...::fn` proof exists.
+Every expected result of IT-12-1..19 (`_docs/02_document/components/12_operator_cli/tests.md`) is assigned to exactly one place. The file is read by people and kept by hand (the `cli_suite` test that checked it was removed 2026-12-03, owner-approved, with the other tests of tests): every case has rows, no part is listed twice, every place is one of the allowed kinds, and every test named in a `tests/...::fn` proof exists.
 
 Places: `suite` (a test of the `cli_suite` binary, `cli_suite/`); `command AZ-nnnn` (the test file of that command task, run by the CI job `cli-suite` through `it_cases.txt`); `pipeline AZ-nnnn` (a pipeline task on the Compose stack); `owner <task>` (the owning component's own tests); `E-31` (system tests on the Compose stack).
 Status: `pass` (a test in the proof column passes in the job); `known failure` (a test exists, is `#[ignore]`d with its reason, and a leftover records it); `blocked` (the test cannot exist yet, a leftover or task names what is missing); `elsewhere` (not run in this job; the place runs it).
@@ -32,7 +32,7 @@ Status: `pass` (a test in the proof column passes in the job); `known failure` (
 | IT-12-5 | no `--yes` exits 3; the bump runs once with the clock, then the `restore` checks; error exits 1 | command AZ-3796 | pass | `tests/maintenance_commands.rs::epoch_bump_calls_once_with_the_clock_then_runs_only_the_restore_checks_and_exits_0` |
 | IT-12-5 | marker equals the epoch; devices get `resync_required`; a lowered marker is not accepted | pipeline AZ-3666 | elsewhere | AZ-3666 (E-22/p13) AC-2; NFT-RES-07 |
 | IT-12-6 | refusals a, b, e, f, j: pending migration, newer database, missing key file, blobs without `.keycheck`, schema-owner role | command AZ-3791 | pass | `tests/serve_start.rs::a_pending_migration_refuses_names_migrate_and_serve_does_not_migrate` |
-| IT-12-6 | refusals g, h, i: unknown variable, retention 91, no provider | command AZ-3790 | pass | `tests/config_binary.rs::serve_refuses_a_start_without_any_sign_in_provider` |
+| IT-12-6 | refusals g, h, i: unknown variable, retention 91, no provider | command AZ-3790 | pass | `tests/command_config.rs::a_provider_is_required_by_serve_only` |
 | IT-12-6 | refusals c, d: marker above the epoch, wrong master key | pipeline AZ-3666 | elsewhere | AZ-3666 (E-22/p13) AC-1, AC-72 |
 | IT-12-6 | ports 8080, 8081 and 9090 never accept; `healthcheck` non-zero; a valid control run starts | E-31 | elsewhere | FT-N-43 |
 | IT-12-7 | start steps logged in order; `/readyz` 200 within 10 s | command AZ-3791 | pass | `tests/serve_start.rs::start_steps_are_logged_in_order_and_readyz_is_200_within_10s` |
@@ -45,7 +45,7 @@ Status: `pass` (a test in the proof column passes in the job); `known failure` (
 | IT-12-9 | failing and panicking cycles survive; cycles never overlap; 200 ms spacing | command AZ-3792 | pass | `tests/janitor_scheduler.rs::failing_and_panicking_cycles_are_logged_counted_and_survived` |
 | IT-12-9 | `gc-run` beside the scheduler and a scrub: no double delete, no false finding | pipeline AZ-3667 | elsewhere | AZ-3667 (E-22/p14) AC-80; AZ-3663 (E-22/p11) |
 | IT-12-10 | migrate once, twice, concurrently; checksum, newer, dirty; status; revert; no master key | command AZ-3793 | pass | `tests/migrate.rs::two_concurrent_runs_apply_each_version_exactly_once` |
-| IT-12-10 | the api container has no `db_migrator_url` and `migrate` there exits 3 | E-31 | elsewhere | `ctl inspect`; the exit 3 without the secret is `tests/config_binary.rs::migrate_without_the_migrator_secret_exits_3_naming_it_and_dials_nothing` |
+| IT-12-10 | the api container has no `db_migrator_url` and `migrate` there exits 3 | E-31 | elsewhere | `ctl inspect`; the exit 3 without the secret has no test in this job since the real-binary `config_binary` tests were removed (2026-12-03) |
 | IT-12-11 | a failing migration exits 2 naming its version; a killed one leaves it unapplied and `serve` refuses | command AZ-3793 | pass | `tests/migrate_interrupted.rs::a_failing_migration_exits_2_naming_its_version_and_the_next_run_retries_from_it` |
 | IT-12-11 | the irreversible `down` and the release-image refusal of the test migration source | owner E-22/c01 | blocked | the feature `test-migrations` does not exist yet (G-12-1); needs E-22/c01 and E-22/c07 |
 | IT-12-12 | exit codes and codes of `key-check`; `keycheck-init` outcomes; no key bytes | command AZ-3797 | pass | `tests/key_commands.rs::key_check_exits_0_on_a_match_and_2_with_the_code_for_every_refusal` |

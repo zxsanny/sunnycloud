@@ -66,36 +66,12 @@ impl Fuzz {
     }
 }
 
+/// `a_thousand_random_cursor_pairs_never_return_a_foreign_item_or_counter` and
+/// `b_reading_with_the_cursors_of_a_gets_cursor_ahead_or_only_its_own_items_and_its_own_head` on one pair. The
+/// fuzz comes first: the resync counter it compares with the resyncs seen is then the fuzz's own, and the
+/// cursor reads of the second part, which add one resync, come after it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn b_reading_with_the_cursors_of_a_gets_cursor_ahead_or_only_its_own_items_and_its_own_head()
-{
-    // Arrange
-    let pair = a_at_80_b_at_3().await;
-    let me = principal(pair.b.id);
-
-    // Act
-    let with_a_cursor = pair.rig.feed_read_now(&me, cursor(50)).await;
-    let from_zero = pair.rig.feed_read_now(&me, cursor(0)).await;
-    let head = pair.rig.feed.head(pair.b.id).await;
-
-    // Assert
-    assert!(matches!(
-        with_a_cursor,
-        Err(ChangeFeedError::ResyncRequired {
-            reason: ResyncReason::CursorAhead
-        })
-    ));
-    let page = from_zero.expect("B's own page");
-    let ids: HashSet<Uuid> = page.items.iter().map(|item| item.node_id).collect();
-    assert_eq!(ids, pair.b_nodes);
-    assert!(ids.is_disjoint(&pair.a_nodes));
-    assert_eq!(page.next_cursor, cursor(B_STAMPS));
-    assert_eq!(head.expect("head"), cursor(B_STAMPS));
-    pair.rig.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_thousand_random_cursor_pairs_never_return_a_foreign_item_or_counter() {
+async fn b_never_sees_a_foreign_item_or_counter_through_random_cursors_or_the_cursors_of_a() {
     // Arrange
     let pair = a_at_80_b_at_3().await;
     let me = principal(pair.b.id);
@@ -112,6 +88,10 @@ async fn a_thousand_random_cursor_pairs_never_return_a_foreign_item_or_counter()
         };
         outcomes.push((at, pair.rig.feed_read_now(&me, at).await));
     }
+    let fuzz_resyncs = pair.rig.resyncs.get(NoLabels);
+    let with_a_cursor = pair.rig.feed_read_now(&me, cursor(50)).await;
+    let from_zero = pair.rig.feed_read_now(&me, cursor(0)).await;
+    let head = pair.rig.feed.head(pair.b.id).await;
 
     // Assert
     for (at, outcome) in outcomes {
@@ -141,12 +121,27 @@ async fn a_thousand_random_cursor_pairs_never_return_a_foreign_item_or_counter()
             Err(other) => panic!("{at:?} gave {other:?}"),
         }
     }
-    assert_eq!(answered + resyncs, PAIRS as u64);
+    assert_eq!(answered + resyncs, PAIRS as u64, "random pairs");
     assert!(
         answered > 0 && resyncs > 0,
         "the corpus reaches both outcomes"
     );
-    assert_eq!(pair.rig.resyncs.get(NoLabels), resyncs);
+    assert_eq!(fuzz_resyncs, resyncs, "random pairs: the resync counter");
     assert!(pair.a_nodes.is_disjoint(&pair.b_nodes));
+    assert!(
+        matches!(
+            with_a_cursor,
+            Err(ChangeFeedError::ResyncRequired {
+                reason: ResyncReason::CursorAhead
+            })
+        ),
+        "the cursor of a"
+    );
+    let page = from_zero.expect("B's own page");
+    let ids: HashSet<Uuid> = page.items.iter().map(|item| item.node_id).collect();
+    assert_eq!(ids, pair.b_nodes, "B's own items");
+    assert!(ids.is_disjoint(&pair.a_nodes), "no item of A");
+    assert_eq!(page.next_cursor, cursor(B_STAMPS), "B's own next cursor");
+    assert_eq!(head.expect("head"), cursor(B_STAMPS), "B's own head");
     pair.rig.finish().await;
 }

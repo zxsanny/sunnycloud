@@ -1,7 +1,7 @@
 use crate::{RandomSource, VaultError};
 
 /// The operating-system random source. Native targets only; the only code of the crate that reads system
-/// randomness (AC-3 check in `tests/randomness.rs`).
+/// randomness.
 #[derive(Debug, Default)]
 pub struct OsRandom;
 

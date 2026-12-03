@@ -10,8 +10,7 @@ publish.workspace = true
 workspace = true
 
 # Test support for the component suites that needs the `contracts` ports (AZ-4250). It lives under
-# `components/` so `crate_graph` allows it only as a dev-dependency of another component, and `sc_testdb` stays
-# below `contracts`.
+# `components/`; it is only ever a dev-dependency of another component, and `sc_testdb` stays below `contracts`.
 [dependencies]
 contracts = { path = "../../contracts" }
 sc_db = { path = "../../shared/db" }

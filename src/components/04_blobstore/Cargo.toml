@@ -39,7 +39,7 @@ zeroize = { workspace = true }
 
 [features]
 # Test-only fault hook around the group sync (block, fail, count). Enabled only by this crate's own dev-dependency
-# below, so no release tree contains it; `tests/barrier/release.rs` checks that.
+# below, so no release tree contains it.
 sync-hook = []
 
 [dev-dependencies]

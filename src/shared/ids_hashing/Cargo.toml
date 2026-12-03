@@ -30,4 +30,3 @@ new-id = ["dep:sc_clock"]
 
 [dev-dependencies]
 sc_clock = { path = "../clock" }
-base64 = { workspace = true }

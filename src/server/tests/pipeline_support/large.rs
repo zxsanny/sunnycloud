@@ -65,15 +65,6 @@ impl LargeFile {
     }
 }
 
-pub fn indexes(value: &Value) -> Vec<usize> {
-    value
-        .as_array()
-        .unwrap_or_else(|| panic!("an index list: {value}"))
-        .iter()
-        .map(|index| usize::try_from(index.as_u64().expect("an index")).expect("small"))
-        .collect()
-}
-
 impl Pipeline {
     /// `POST /api/v1/uploads` for `file` named `name` under `parent`.
     pub fn start_upload(&self, parent: Uuid, file: &LargeFile, name: &str) -> Response {
@@ -147,21 +138,6 @@ impl Pipeline {
         }
     }
 
-    /// Sends the head and half of block `index`, then drops the connection: the block is never acknowledged.
-    pub fn drop_block_midway(&self, upload: Uuid, file: &LargeFile, index: usize) {
-        let block = file.block(index);
-        let mut stream = self.raw_request(
-            "PUT",
-            &format!("/api/v1/uploads/{upload}/blocks/{index}"),
-            &block_headers(&hash_block(block).to_string()),
-            block.len(),
-        );
-        stream
-            .write_all(&block[..block.len() / 2])
-            .expect("half a block");
-        drop(stream);
-    }
-
     /// Writes a whole request and returns the open connection without reading the answer.
     pub fn send_unanswered(&self, method: &str, path: &str, body: &[u8]) -> TcpStream {
         let mut stream = self.raw_request(method, path, &[json_type()], body.len());
@@ -189,16 +165,6 @@ impl Pipeline {
         head.push_str("\r\n");
         stream.write_all(head.as_bytes()).expect("the request head");
         stream
-    }
-
-    /// `GET /api/v1/uploads/{upload}`.
-    pub fn upload_state(&self, upload: Uuid) -> Response {
-        self.call("GET", &format!("/api/v1/uploads/{upload}"), &[], &[])
-    }
-
-    /// `DELETE /api/v1/uploads/{upload}`.
-    pub fn abort_upload(&self, upload: Uuid) -> Response {
-        self.call("DELETE", &format!("/api/v1/uploads/{upload}"), &[], &[])
     }
 
     pub fn commit_body(upload: Uuid, parent: Uuid, file: &LargeFile) -> Vec<u8> {
@@ -334,17 +300,6 @@ impl Pipeline {
                 .expect("read the jobs");
         admin.close().await.expect("close admin connection");
         kinds
-    }
-
-    /// Superuser SQL on the account's row of `table` (arranged from outside, as the serve harness does).
-    pub async fn arrange(&self, sql: &'static str) {
-        let mut admin = self.stack.root.db.admin().await;
-        sqlx::query(sql)
-            .bind(self.account.id)
-            .execute(&mut admin)
-            .await
-            .unwrap_or_else(|error| panic!("{sql}: {error}"));
-        admin.close().await.expect("close admin connection");
     }
 
     /// Polls until the session row of `upload` is gone; panics past `deadline`.

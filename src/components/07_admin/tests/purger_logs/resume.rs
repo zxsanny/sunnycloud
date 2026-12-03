@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use contracts::Janitor;
 use sc_clock::{Clock, SystemClock};
-use sqlx::Connection;
+use sqlx::{Connection, PgConnection};
 use tokio::sync::Notify;
 
 use crate::capture;
@@ -18,18 +18,28 @@ use crate::purge_support::probes::{
 };
 use crate::purge_support::recording::{Fault, Log, RecordedAccounts, failed_calls, record_hooks};
 use crate::purge_support::seed::{self, NAME_MARKER};
-use crate::purge_support::world::{HOOK_NAMES, MEDIA_POSITION, PurgeWorld};
+use crate::purge_support::world::{HOOK_NAMES, MEDIA_POSITION, PurgeWorld, Wiring};
 
 const FILES: usize = 500;
 
+/// What one round left behind: the account, whether the purge finished and the state once the failure had fired.
+struct Round {
+    position: usize,
+    expected: &'static str,
+    target: seed::Seeded,
+    gone: bool,
+    state_after_failure: Option<Option<String>>,
+}
+
 /// One round with the first call at `position` failing; `HOOK_NAMES.len()` is the finalize.
-async fn failing_round(position: usize, expected: &str) {
-    // Arrange
-    capture::install();
-    let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
-    let world = PurgeWorld::new(clock).await;
-    let wiring = world.wiring(world.api.clone()).await;
-    let target = seed::account(&world, seed::files(FILES)).await;
+async fn failing_round(
+    world: &PurgeWorld,
+    wiring: &Wiring,
+    conn: &mut PgConnection,
+    position: usize,
+    expected: &'static str,
+) -> Round {
+    let target = seed::account(world, seed::files(FILES)).await;
     world.request_deletion(target.account).await;
     let log = Log::default();
     let fault = (position < HOOK_NAMES.len()).then_some((position, Fault::FailNext));
@@ -37,10 +47,7 @@ async fn failing_round(position: usize, expected: &str) {
     let accounts =
         RecordedAccounts::wrap(wiring.accounts.clone(), &log, position == HOOK_NAMES.len());
     let purger = world.purger(accounts, hooks, world.api.clone());
-    let sweeper = world.sweeper(&wiring);
-    let mut conn = world.fixture().await;
-
-    // Act
+    let sweeper = world.sweeper(wiring);
     let mut state_after_failure = None;
     let mut gone = false;
     for _ in 0..MAX_CYCLES {
@@ -49,9 +56,9 @@ async fn failing_round(position: usize, expected: &str) {
             .await
             .expect("purger cycle");
         if state_after_failure.is_none() && failed_calls(&log.calls()) > 0 {
-            state_after_failure = Some(state(&mut conn, target.account).await);
+            state_after_failure = Some(state(conn, target.account).await);
         }
-        if state(&mut conn, target.account).await.is_none() {
+        if state(conn, target.account).await.is_none() {
             gone = true;
             break;
         }
@@ -60,61 +67,76 @@ async fn failing_round(position: usize, expected: &str) {
             .await
             .expect("gc cycle");
     }
+    Round {
+        position,
+        expected,
+        target,
+        gone,
+        state_after_failure,
+    }
+}
+
+/// `it_07_10_a_failure_at_the_share_hook_is_logged_and_the_purge_resumes` and the same for the tree, transfer,
+/// media (AZ-3825 AC-2: 08 is the fourth hook of the v1.0 list, the log names its 0-based index, 3), feed and
+/// quota hooks and for the finalize: one round per position on one world, each round with an account of its
+/// own (the log lines, rows and audit events are read per account).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn it_07_10_a_failure_at_each_hook_and_at_finalize_is_logged_and_the_purge_resumes() {
+    // Arrange
+    capture::install();
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
+    let world = PurgeWorld::new(clock).await;
+    let wiring = world.wiring(world.api.clone()).await;
+    let mut conn = world.fixture().await;
+    let cases = [
+        (0, "hook position 0"),
+        (1, "hook position 1"),
+        (2, "hook position 2"),
+        (MEDIA_POSITION, "hook position 3"),
+        (4, "hook position 4"),
+        (5, "hook position 5"),
+        (6, "finalize (position 6)"),
+    ];
+
+    // Act
+    let mut rounds = Vec::new();
+    for (position, expected) in cases {
+        rounds.push(failing_round(&world, &wiring, &mut conn, position, expected).await);
+    }
 
     // Assert
-    assert!(gone, "the account is not gone after {MAX_CYCLES} cycles");
-    assert_eq!(
-        state_after_failure,
-        Some(Some("deleting".to_owned())),
-        "the failure did not fire or the account left deleting early"
-    );
-    let left = rows_of(&mut conn, target.account).await;
-    assert_eq!(total(&left), 0, "{left:?}");
-    assert_eq!(files_left(&world, &target.blobs), 0);
-    assert_eq!(deleted_audits(&mut conn, target.account).await, 1);
-    let lines = capture::of_account(target.account);
-    let errors = capture::at_level(&lines, "error");
-    assert_eq!(errors.len(), 1, "{errors:#?}");
-    assert!(errors[0].contains(expected), "{}", errors[0]);
-    assert!(!errors[0].contains(NAME_MARKER), "{}", errors[0]);
+    for round in rounds {
+        let case = format!("position {}", round.position);
+        let account = round.target.account;
+        assert!(
+            round.gone,
+            "{case}: the account is not gone after {MAX_CYCLES} cycles"
+        );
+        assert_eq!(
+            round.state_after_failure,
+            Some(Some("deleting".to_owned())),
+            "{case}: the failure did not fire or the account left deleting early"
+        );
+        let left = rows_of(&mut conn, account).await;
+        assert_eq!(total(&left), 0, "{case}: {left:?}");
+        assert_eq!(
+            files_left(&world, &round.target.blobs),
+            0,
+            "{case}: files left"
+        );
+        assert_eq!(
+            deleted_audits(&mut conn, account).await,
+            1,
+            "{case}: account_deleted events"
+        );
+        let lines = capture::of_account(account);
+        let errors = capture::at_level(&lines, "error");
+        assert_eq!(errors.len(), 1, "{case}: {errors:#?}");
+        assert!(errors[0].contains(round.expected), "{case}: {}", errors[0]);
+        assert!(!errors[0].contains(NAME_MARKER), "{case}: {}", errors[0]);
+    }
     conn.close().await.expect("close");
     world.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn it_07_10_a_failure_at_the_share_hook_is_logged_and_the_purge_resumes() {
-    failing_round(0, "hook position 0").await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn it_07_10_a_failure_at_the_tree_hook_is_logged_and_the_purge_resumes() {
-    failing_round(1, "hook position 1").await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn it_07_10_a_failure_at_the_transfer_hook_is_logged_and_the_purge_resumes() {
-    failing_round(2, "hook position 2").await;
-}
-
-/// AZ-3825 AC-2: 08 is the fourth hook of the v1.0 list; the log names its 0-based index, 3.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn it_07_10_a_failure_at_the_media_hook_is_logged_and_the_purge_resumes() {
-    failing_round(MEDIA_POSITION, "hook position 3").await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn it_07_10_a_failure_at_the_feed_hook_is_logged_and_the_purge_resumes() {
-    failing_round(4, "hook position 4").await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn it_07_10_a_failure_at_the_quota_hook_is_logged_and_the_purge_resumes() {
-    failing_round(5, "hook position 5").await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn it_07_10_a_failure_at_finalize_is_logged_and_the_purge_resumes() {
-    failing_round(6, "finalize (position 6)").await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

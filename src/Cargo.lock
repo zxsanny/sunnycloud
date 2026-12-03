@@ -780,9 +780,7 @@ dependencies = [
  "sc_error",
  "sc_ids",
  "sc_observability",
- "serde_json",
  "thiserror 2.0.21",
- "tokio",
  "uuid",
 ]
 
@@ -4203,7 +4201,6 @@ dependencies = [
  "sc_ids",
  "serde",
  "serde_json",
- "tempfile",
  "thiserror 2.0.21",
  "tokio",
 ]

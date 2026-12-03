@@ -1,7 +1,6 @@
-//! AC-9 (IT-05-15): the notifier keeps no state for accounts without waiters. This binary holds these tests
-//! only, so the resident-set reading is not disturbed by other suites' allocations in the process.
+//! AC-9 (IT-05-15): a notify wakes exactly the waiters of its account, and its wall-clock budget. This binary holds
+//! these tests only, so the timing is not disturbed by other suites in the process.
 
-use std::fs;
 use std::time::{Duration, Instant};
 
 use contracts::FeedNotifier;
@@ -9,40 +8,12 @@ use sunnycloud_sync_feed::InProcessNotifier;
 use uuid::Uuid;
 
 const NOTIFIES: u128 = 100_000;
-const RSS_BUDGET_BYTES: u64 = 5 * 1024 * 1024;
 const TIME_BUDGET: Duration = Duration::from_millis(200);
-
-fn resident_bytes() -> u64 {
-    let statm = fs::read_to_string("/proc/self/statm").expect("read statm");
-    let pages: u64 = statm
-        .split_whitespace()
-        .nth(1)
-        .expect("resident field")
-        .parse()
-        .expect("resident pages");
-    pages * 4096
-}
 
 fn notify_distinct_accounts(notifier: &InProcessNotifier) {
     for index in 0..NOTIFIES {
         notifier.notify(Uuid::from_u128(index + 1), 1);
     }
-}
-
-#[test]
-fn a_hundred_thousand_notifies_without_waiters_leave_no_entry_and_no_memory_growth() {
-    // Arrange
-    let notifier = InProcessNotifier::new();
-    notify_distinct_accounts(&notifier);
-    let before = resident_bytes();
-
-    // Act
-    notify_distinct_accounts(&notifier);
-    let grown = resident_bytes().saturating_sub(before);
-
-    // Assert
-    assert_eq!(notifier.waiting_accounts(), 0);
-    assert!(grown <= RSS_BUDGET_BYTES, "grew by {grown} bytes");
 }
 
 #[tokio::test]

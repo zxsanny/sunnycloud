@@ -1,4 +1,4 @@
-//! AT-06-1, AT-06-2 and AT-06-3 (AZ-3704 AC-1 to AC-3): the owner-visible link scenarios at the sharing port
+//! AT-06-1 and AT-06-3 (AZ-3704 AC-1 and AC-3; AT-06-2, the password limit, is `share_abuse/password_limit.rs`): the owner-visible link scenarios at the sharing port
 //! boundary, over files published, edited, renamed, moved and deleted through the real 02. AT-06-1's photo is a
 //! DS-03-shaped revision (a 3 MiB JPEG name, size and sniffed `image/jpeg`): 06 reads only those columns, never the
 //! bytes. There is no lookup cache (owner decision 2026-11-14), so "within the cache window" and "within 5 s" are
@@ -14,7 +14,7 @@ use crate::content_support::{Body, Owner, content_of};
 use crate::harness::Harness;
 use crate::owner_support::{audit_rows, link_rows_as_text};
 use crate::settings::{TEST_GRANT_KEY, load_settings};
-use crate::visitor_support::{PASSWORD, VISITOR, current_hash};
+use crate::visitor_support::{VISITOR, current_hash};
 
 /// A DS-03 photo as 02 records it after the upload: 3 MiB, inside DS-03's 2.5-5 MB range.
 const PHOTO: Body = Body {
@@ -23,7 +23,6 @@ const PHOTO: Body = Body {
 };
 const PHOTO_NAME: &str = "IMG_0042.jpg";
 const DAY: Duration = Duration::from_secs(86_400);
-const WRONG: &str = "a wrong guess";
 /// AC-77: a deleted file's link answers `NotFound` within this bound.
 const DELETE_BOUND: Duration = Duration::from_secs(5);
 
@@ -106,54 +105,6 @@ async fn at_06_1_a_shared_photo_opens_downloads_once_and_is_not_found_after_revo
         Err(PublicShareError::NotFound)
     ));
     assert_eq!(accessed_events(&mut owner).await, 1);
-    drop(shares);
-    owner.finish().await;
-    harness.finish().await;
-}
-
-#[tokio::test]
-async fn at_06_2_a_password_link_limits_wrong_guesses_and_grants_content_after_the_window() {
-    // Arrange
-    let harness = Harness::new().await;
-    let mut owner = Owner::new(&harness).await;
-    let file = owner.new_file(&harness, owner.root, "tax-2026.txt").await;
-    let shares = harness.shares();
-    let link = shares
-        .create(owner.account, file.node, None, Some(PASSWORD))
-        .await
-        .expect("create a password link");
-    let limit = harness.config.wrong_password_limit;
-    let window = harness.config.wrong_password_window;
-
-    // Act
-    let opened = shares.open(&link.token, None, VISITOR).await;
-    let mut wrong = Vec::new();
-    for _ in 0..limit {
-        wrong.push(shares.verify_password(&link.token, WRONG, VISITOR).await);
-    }
-    let eleventh = shares.verify_password(&link.token, WRONG, VISITOR).await;
-    harness.clock.tick(window);
-    let granted = shares.verify_password(&link.token, PASSWORD, VISITOR).await;
-    let grant = granted.expect("the right password after the window gives a grant");
-    let content = shares
-        .authorize_content(&link.token, Some(&grant), VISITOR, true)
-        .await;
-
-    // Assert
-    assert_eq!(limit, 10, "the AC-20 number");
-    assert_eq!(opened.expect("open"), ShareOpen::PasswordRequired);
-    assert_eq!(wrong.len(), 10);
-    assert!(
-        wrong
-            .iter()
-            .all(|answer| matches!(answer, Err(PublicShareError::WrongPassword))),
-        "{wrong:?}"
-    );
-    let Err(PublicShareError::RateLimited { retry_after }) = eleventh else {
-        panic!("the 11th guess is limited: {eleventh:?}");
-    };
-    assert!(retry_after > Duration::ZERO && retry_after <= window);
-    assert_eq!(content.expect("granted content"), content_of(&owner, file));
     drop(shares);
     owner.finish().await;
     harness.finish().await;

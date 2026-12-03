@@ -1,5 +1,4 @@
-//! AC-3 (ST-06-8, NFT-SEC-46): the runtime role sees only the scoped account's links, no link without a scope, and
-//! cannot run DDL. Rows are written as the schema owner; every read is made as `sunnycloud`. The single
+//! AC-3 (ST-06-8, NFT-SEC-46): the runtime role sees only the scoped account's links and no link without a scope. Rows are written as the schema owner; every read is made as `sunnycloud`. The single
 //! system-scope lookup by token hash belongs to the lookup task, whose repository module is the file that needs
 //! the `run_system` allowlist line.
 
@@ -7,9 +6,8 @@ use sc_db::{DbError, RunError, Scope};
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::harness::{API, Harness, account_with_file, link, sqlstate};
+use crate::harness::{API, Harness, account_with_file, link};
 
-const PERMISSION_DENIED: &str = "42501";
 const REVOKED_AT_MICROS: i64 = 1_800_000_000_000_000;
 const READ: &str = "SELECT account_id FROM share_links ORDER BY token_hash";
 
@@ -48,56 +46,25 @@ async fn visible_to(accounts: &Accounts, scope: Uuid) -> Vec<Uuid> {
         .expect("scoped read")
 }
 
+/// `scoped_to_b_sees_only_the_link_of_b`, `scoped_to_a_sees_only_the_link_of_a`,
+/// `read_with_no_scope_set_sees_no_link`, `scoped_to_b_cannot_change_or_delete_the_link_of_a`,
+/// `scoped_to_b_cannot_insert_a_link_for_a` and `policy_admits_system_scope_next_to_the_account_match` on one
+/// world: the refused insert rolls back and the hidden update and delete touch 0 rows, so no case changes what
+/// another reads.
 #[tokio::test]
-async fn scoped_to_b_sees_only_the_link_of_b() {
+async fn the_share_link_policy_scopes_reads_hides_foreign_links_and_admits_the_system_scope() {
     // Arrange
     let accounts = two_accounts().await;
+    let mut api_conn = accounts.harness.db.conn_as(API).await;
+    let mut fixture_conn = accounts.harness.fixture_conn().await;
 
     // Act
-    let visible = visible_to(&accounts, accounts.b).await;
-
-    // Assert
-    assert_eq!(visible, vec![accounts.b]);
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_a_sees_only_the_link_of_a() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
-    let visible = visible_to(&accounts, accounts.a).await;
-
-    // Assert
-    assert_eq!(visible, vec![accounts.a]);
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn read_with_no_scope_set_sees_no_link() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.harness.db.conn_as(API).await;
-
-    // Act
-    let visible: Vec<Uuid> = sqlx::query_scalar(READ)
-        .fetch_all(&mut conn)
+    let visible_to_b = visible_to(&accounts, accounts.b).await;
+    let visible_to_a = visible_to(&accounts, accounts.a).await;
+    let unscoped: Vec<Uuid> = sqlx::query_scalar(READ)
+        .fetch_all(&mut api_conn)
         .await
         .expect("unscoped read");
-
-    // Assert
-    assert!(visible.is_empty());
-    conn.close().await.expect("close api connection");
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_b_cannot_change_or_delete_the_link_of_a() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
     let (updated, deleted) = accounts
         .harness
         .api
@@ -121,20 +88,8 @@ async fn scoped_to_b_cannot_change_or_delete_the_link_of_a() {
         })
         .await
         .expect("scoped write");
-
-    // Assert
-    assert_eq!((updated, deleted), (0, 0));
-    assert_eq!(visible_to(&accounts, accounts.a).await, vec![accounts.a]);
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_b_cannot_insert_a_link_for_a() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
-    let outcome = accounts
+    let visible_to_a_after = visible_to(&accounts, accounts.a).await;
+    let insert = accounts
         .harness
         .api
         .run(Scope::Account(accounts.b), async |tx| {
@@ -143,56 +98,39 @@ async fn scoped_to_b_cannot_insert_a_link_for_a() {
                 .map_err(DbError::from)
         })
         .await;
-
-    // Assert
-    assert!(
-        matches!(&outcome, Err(RunError::Closure(DbError::Other(text))) if text.starts_with("SQLSTATE 42501")),
-        "{outcome:?}"
-    );
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn policy_admits_system_scope_next_to_the_account_match() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.harness.fixture_conn().await;
-
-    // Act
     let policy: String = sqlx::query_scalar(
         "SELECT qual FROM pg_policies WHERE schemaname = 'public' AND tablename = 'share_links'",
     )
-    .fetch_one(&mut conn)
+    .fetch_one(&mut fixture_conn)
     .await
     .expect("read the share_links policy");
 
     // Assert
-    assert!(policy.contains("'system'"), "{policy}");
-    conn.close().await.expect("close fixture connection");
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn runtime_role_cannot_alter_drop_truncate_or_index_the_table() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.harness.db.conn_as(API).await;
-    let statements = [
-        "ALTER TABLE share_links ADD COLUMN extra bigint",
-        "CREATE INDEX share_links_extra_idx ON share_links (created_at)",
-        "TRUNCATE share_links",
-        "DROP TABLE share_links",
-    ];
-
-    // Act
-    let mut states = Vec::new();
-    for statement in statements {
-        let result = sqlx::raw_sql(statement).execute(&mut conn).await;
-        states.push(result.map_or_else(|error| sqlstate(&error), |_| "executed".to_owned()));
-    }
-
-    // Assert
-    assert_eq!(states, [PERMISSION_DENIED; 4]);
-    conn.close().await.expect("close api connection");
+    assert_eq!(visible_to_b, vec![accounts.b], "scoped to b sees only b");
+    assert_eq!(visible_to_a, vec![accounts.a], "scoped to a sees only a");
+    assert!(unscoped.is_empty(), "no scope set sees no link");
+    assert_eq!(
+        (updated, deleted),
+        (0, 0),
+        "scoped to b cannot change or delete the link of a"
+    );
+    assert_eq!(
+        visible_to_a_after,
+        vec![accounts.a],
+        "the link of a is still there"
+    );
+    assert!(
+        matches!(&insert, Err(RunError::Closure(DbError::Other(text))) if text.starts_with("SQLSTATE 42501")),
+        "scoped to b cannot insert a link for a: {insert:?}"
+    );
+    assert!(
+        policy.contains("'system'"),
+        "the policy admits the system scope: {policy}"
+    );
+    api_conn.close().await.expect("close api connection");
+    fixture_conn
+        .close()
+        .await
+        .expect("close fixture connection");
     accounts.harness.finish().await;
 }

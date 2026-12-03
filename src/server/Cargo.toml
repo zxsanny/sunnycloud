@@ -58,9 +58,9 @@ async-trait = "0.1"
 axum = { workspace = true }
 # `serve`'s binary tests send real blocks, each with its `X-Blake3` hash.
 sc_ids = { path = "../shared/ids_hashing" }
-# Per-test PostgreSQL databases of the janitor tests; `crate_graph` bans it as a normal dependency.
+# Per-test PostgreSQL databases of the janitor tests; never a normal dependency.
 sc_testdb = { path = "../shared/testdb" }
-# The janitor tests read and seed their databases directly; test code only (`crate_graph` bans it as a normal dependency).
+# The janitor tests read and seed their databases directly; test code only, never a normal dependency.
 sqlx = { workspace = true, features = ["postgres", "runtime-tokio", "tls-none", "uuid"] }
 tower = { version = "0.5", default-features = false, features = ["util"] }
 uuid = { workspace = true, features = ["v4"] }

@@ -1,25 +1,19 @@
 //! AZ-3663 (E-22/p11), flow F12 through the real `sunnycloud` binary (`--features test-clock`) on PostgreSQL 18 and
-//! a blob volume: retention then removal by the scheduler's GC cycle, and `admin gc-run` (AC-1), derived blobs
-//! following their content (AC-2), `admin restore` (AC-3), the tombstone purge raising the horizon (AC-4), a crash
-//! between the unlink and the row removal (AC-5).
+//! a blob volume: `admin gc-run` (AC-1), derived blobs following their content (AC-2), `admin restore` (AC-3), the
+//! tombstone purge raising the horizon (AC-4). The scheduler's collection after day 7 (AC-1) and the crash between
+//! the unlink and the row removal (AC-5) are proved by `backlog.rs`, `schedule.rs` and `crash.rs` in `04_blobstore`.
 //!
 //! AC-6 (every F12 operation has a production caller) is proven by behaviour, not by the text of the calling files:
-//! the scheduler's GC cycle by AC-1, the tombstone purge janitor and the horizon it raises by AC-4, the derived
-//! janitor and the owner cleanup list (02, then 08) by AC-1 and AC-2, `admin gc-run` and `admin restore` with their
+//! the scheduler's GC cycle by `composition_scheduling.rs`, the tombstone purge janitor and the horizon it raises by
+//! AC-4, the derived janitor and the owner cleanup list (02, then 08) by AC-1 and AC-2, `admin gc-run` and `admin restore` with their
 //! dispatch by AC-1 and AC-3, the horizon and the restore ports bound in the root by AC-3 and AC-4, and the orphan
-//! sweeper's registration by `pipeline_large_upload_cleanup.rs`.
+//! sweeper's registration by `composition_scheduling.rs`.
 //!
 //! Time: the production durations (`retention` 7 d, `tombstone_horizon` 90 d) move through the test-clock offset
 //! of the serving process (`POST /test/clock`); the janitor intervals are short config. `admin gc-run` and
 //! `admin restore` are separate processes with their own clock at offset 0, so the scheduler cannot share a moved
 //! clock with them: AC-1's `gc-run` case and AC-3 use a short `retention` on real time and poll
 //! (`_docs/02_document/tests/environment.md`).
-//!
-//! AC-5: 04's sweeper parks a due file (renames it to `<file>.gc`, the unlink from the blob's name) and then, in a
-//! second transaction, runs the owner cleanups and removes the rows. The test holds `FOR UPDATE` on the blob's
-//! revision row from a superuser connection, so 02's cleanup (`DELETE FROM revisions`) waits on it: the file is
-//! parked, the rows are all there and the sweeper's backend waits on the lock. The binary is killed (SIGKILL) in
-//! that window, the lock released (the dead client's transaction rolls back), and a new binary is started.
 
 #![cfg(feature = "test-clock")]
 
@@ -30,7 +24,7 @@ mod serve_support;
 use std::time::{Duration, Instant};
 
 use pipeline_support::feed::split;
-use pipeline_support::gc::{DAY, Stored, release};
+use pipeline_support::gc::{DAY, Stored};
 use pipeline_support::media::jpeg_bytes;
 use pipeline_support::tree::{feed_nodes, names};
 use pipeline_support::{File, Pipeline, uuid_of};
@@ -39,7 +33,6 @@ use uuid::Uuid;
 
 const BOUND: Duration = Duration::from_secs(30);
 const GC_EVERY_SECOND: (&str, &str) = ("gc_interval", "1s");
-const GC_TASK: &str = "gc_sweeper";
 
 fn deadline() -> Instant {
     Instant::now() + BOUND
@@ -80,33 +73,6 @@ fn child<'a>(listing: &'a [Value], name: &str) -> &'a Value {
         .iter()
         .find(|node| node["name"] == name)
         .unwrap_or_else(|| panic!("no `{name}` in {listing:?}"))
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn ac1_originals_stay_through_day_6_and_the_scheduler_collects_them_after_day_7() {
-    // Arrange: production retention (7 d), the GC cycle every second.
-    let pipeline = Pipeline::start(&[GC_EVERY_SECOND]).await;
-    let blobs = deleted_and_replaced(&pipeline).await;
-    let before = [
-        pipeline.stored(blobs[0]).await,
-        pipeline.stored(blobs[1]).await,
-    ];
-
-    // Act
-    pipeline.advance_clock(6 * DAY);
-    pipeline.wait_cycles(GC_TASK, 2, deadline()).await;
-    let on_day_6 = [
-        pipeline.stored(blobs[0]).await,
-        pipeline.stored(blobs[1]).await,
-    ];
-    pipeline.advance_clock(DAY + 3600);
-    pipeline.wait_stored(&blobs, Stored::GONE, deadline()).await;
-
-    // Assert
-    assert_eq!(before, [Stored::QUEUED; 2]);
-    assert_eq!(on_day_6, [Stored::QUEUED; 2]);
-    assert_eq!(pipeline.error_lines(), Vec::<String>::new());
-    pipeline.finish().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -293,56 +259,5 @@ async fn ac4_the_purge_of_a_90_day_tombstone_raises_the_horizon_and_an_older_cur
     let problem = polled.json();
     assert_eq!(problem["code"], "resync_required", "{problem}");
     assert_eq!(problem["reason"], "below_purge_horizon", "{problem}");
-    pipeline.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn ac5_a_crash_after_the_unlink_and_before_the_row_removal_is_finished_by_the_next_cycle() {
-    // Arrange: a deleted file's revision row locked from outside, then its blob made due.
-    let mut pipeline = Pipeline::start(&[GC_EVERY_SECOND, ("gc_claim_lease", "1m")]).await;
-    let (node, revision) = pipeline.publish_small(
-        pipeline.account.root,
-        &File::new("crash.txt", 5000, 31),
-        None,
-    );
-    let blob = pipeline.blob_of(revision).await;
-    assert!((200..300).contains(&pipeline.delete_file(node).status));
-    let held = pipeline.lock_revision(revision).await;
-    pipeline.advance_clock(7 * DAY + 3600);
-    let window = deadline();
-    while pipeline.revision_deletes_waiting().await == 0 {
-        assert!(
-            Instant::now() < window,
-            "the sweeper never reached the row removal"
-        );
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
-    let in_window = (
-        pipeline.parked_file(blob).is_file(),
-        pipeline.stored(blob).await,
-    );
-
-    // Act
-    pipeline.server.crash();
-    release(held).await;
-    pipeline.restart();
-    let after_restart = pipeline.stored(blob).await;
-    pipeline.advance_clock(8 * DAY);
-    pipeline
-        .wait_stored(&[blob], Stored::GONE, deadline())
-        .await;
-
-    // Assert
-    let parked_rows = Stored {
-        file: false,
-        ..Stored::QUEUED
-    };
-    assert_eq!(in_window, (true, parked_rows));
-    assert_eq!(after_restart, parked_rows, "the killed cycle removed rows");
-    assert!(
-        !pipeline.parked_file(blob).exists(),
-        "the parked file stayed"
-    );
-    assert_eq!(pipeline.error_lines(), Vec::<String>::new());
     pipeline.finish().await;
 }

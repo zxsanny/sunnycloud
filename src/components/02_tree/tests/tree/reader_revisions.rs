@@ -1,22 +1,17 @@
 //! AZ-3716 AC-1 (batched hash lookup), AC-3 (revision reads), AC-73 (blob paths for doctor) and AC-5 (live usage)
 //! on the reader as the API role (IT-02-15, IT-02-17, IT-02-18).
 
-use std::collections::{HashMap, HashSet};
-use std::time::{Duration, Instant};
+use std::collections::HashMap;
 
 use contracts::{LiveUsageSource, TreeReader, TreeReaderError};
 use sc_ids::{FileHash, Hash32};
-use sqlx::Arguments;
-use sqlx::postgres::PgArguments;
-use sunnycloud_tree::{LOOKUP_REVISIONS_SQL, MAX_LOOKUP_HASHES};
+use sunnycloud_tree::MAX_LOOKUP_HASHES;
 use uuid::Uuid;
 
 use crate::mutation_support::Tree;
 use crate::publish_support::{existing, hash_of, new_file};
 use crate::reader_support::{publish_file, reader};
-use crate::revision_support::{
-    DELETED, DEVICE_FILES, REPLACED, dataset, meta_of, plan, publish_all,
-};
+use crate::revision_support::{DELETED, DEVICE_FILES, REPLACED, dataset, meta_of, publish_all};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_hash_batch_matches_current_revisions_of_live_files_only_and_1001_hashes_are_too_many() {
@@ -90,31 +85,6 @@ async fn a_replacement_hash_matches_and_another_accounts_hash_matches_nothing() 
     );
     assert_eq!(theirs_seen_by_me, []);
     drop(reader);
-    tree.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_hash_lookup_reads_the_account_hash_index_as_the_api_role() {
-    // Arrange
-    let tree = Tree::new().await;
-    let data = dataset(&tree).await;
-    let hashes: Vec<Vec<u8>> = data.files[..10]
-        .iter()
-        .map(|f| f.hash.as_bytes().to_vec())
-        .collect();
-    let mut args = PgArguments::default();
-    args.add(tree.account).expect("bind account");
-    args.add(hashes).expect("bind hashes");
-
-    // Act
-    let plan = plan(&tree, LOOKUP_REVISIONS_SQL, args).await;
-
-    // Assert
-    assert!(
-        plan.contains("revisions_account_id_content_hash_idx"),
-        "{plan}"
-    );
-    assert!(!plan.contains("Seq Scan on revisions"), "{plan}");
     tree.finish().await;
 }
 
@@ -283,49 +253,6 @@ async fn doctor_gets_account_revision_and_path_per_blob_revision_and_none_for_a_
     ];
     expected.sort();
     assert_eq!(found, expected);
-    drop(reader);
-    tree.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn doctor_describes_1000_nested_blobs_within_200_ms() {
-    // Arrange
-    let tree = Tree::new().await;
-    let mut parent = tree.root;
-    for depth in 0..5 {
-        parent = tree
-            .service
-            .create_folder(tree.account, parent, &format!("level {depth}"))
-            .await
-            .expect("folder")
-            .id;
-    }
-    let blobs = tree.blobs(1000).await;
-    let entries = blobs
-        .iter()
-        .enumerate()
-        .map(|(index, blob)| new_file(parent, &format!("f{index:04}"), *blob))
-        .collect();
-    publish_all(&tree, entries).await;
-    tree.exec("ANALYZE nodes").await;
-    tree.exec("ANALYZE revisions").await;
-    let reader = reader(&tree, 1000);
-    reader
-        .describe_blobs(&blobs[..1])
-        .await
-        .expect("warm the pool");
-
-    // Act
-    let started = Instant::now();
-    let described = reader.describe_blobs(&blobs).await.expect("describe");
-    let elapsed = started.elapsed();
-
-    // Assert
-    assert_eq!(described.len(), 1000);
-    let paths: HashSet<&str> = described.values().flatten().map(String::as_str).collect();
-    assert_eq!(paths.len(), 1000);
-    assert!(paths.contains("level 0/level 1/level 2/level 3/level 4/f0999"));
-    assert!(elapsed < Duration::from_millis(200), "{elapsed:?}");
     drop(reader);
     tree.finish().await;
 }

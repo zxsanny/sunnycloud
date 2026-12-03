@@ -11,7 +11,7 @@ use sc_audit::AuditWriter;
 use sc_clock::{Clock, ManualClock};
 use sc_config::{Environment, KeyProblem};
 use sc_db::Db;
-use sc_ratelimit::{AbuseLimiter, LimitId, LimitSpec, LimitTable, Subject, Verdict};
+use sc_ratelimit::{AbuseLimiter, LimitId, LimitSpec, LimitTable};
 pub use sc_testdb::{API, MIGRATOR, START, TestDb};
 use sqlx::PgConnection;
 use sunnycloud_blobstore::BlobstoreConfig;
@@ -222,34 +222,4 @@ pub fn sqlstate(error: &sqlx::Error) -> String {
         .and_then(|database| database.code())
         .map(|code| code.into_owned())
         .unwrap_or_else(|| format!("not a database error: {error}"))
-}
-
-#[tokio::test]
-async fn each_harness_has_its_own_limiter_driven_by_its_own_manual_clock() {
-    // Arrange
-    let first = Harness::new().await;
-    let second = Harness::new().await;
-    let link_id = Subject::Link(Uuid::new_v4());
-    let limit = first.config.wrong_password_limit;
-
-    // Act
-    let verdicts: Vec<Verdict> = (0..limit)
-        .map(|_| {
-            first
-                .limiter
-                .record_failure(LimitId::SharePasswordLink, &link_id)
-        })
-        .collect();
-    let limited = first.limiter.check(LimitId::SharePasswordLink, &link_id);
-    let other = second.limiter.check(LimitId::SharePasswordLink, &link_id);
-    first.clock.tick(first.config.wrong_password_window);
-    let refilled = first.limiter.check(LimitId::SharePasswordLink, &link_id);
-
-    // Assert
-    assert!(matches!(verdicts.last(), Some(Verdict::Tripped { .. })));
-    assert!(matches!(limited, Verdict::Limited { .. }));
-    assert_eq!(other, Verdict::Allowed);
-    assert_eq!(refilled, Verdict::Allowed);
-    first.finish().await;
-    second.finish().await;
 }

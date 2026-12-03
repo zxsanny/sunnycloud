@@ -42,38 +42,20 @@ async fn visible_to(accounts: &Accounts, scope: Uuid) -> Vec<Uuid> {
         .expect("scoped read")
 }
 
+/// `scoped_to_b_sees_only_the_row_of_b`, `scoped_to_a_sees_only_the_row_of_a`,
+/// `scoped_to_b_cannot_change_the_row_of_a`, `read_with_no_scope_set_sees_no_row` and
+/// `policy_admits_system_scope_next_to_the_account_match` on one world: the hidden update touches 0 rows, so no
+/// case changes what another reads.
 #[tokio::test]
-async fn scoped_to_b_sees_only_the_row_of_b() {
+async fn the_quota_policy_scopes_reads_hides_foreign_rows_and_admits_the_system_scope() {
     // Arrange
     let accounts = two_accounts().await;
+    let mut api_conn = accounts.harness.db.conn_as(support::API).await;
+    let mut fixture_conn = accounts.harness.fixture_conn().await;
 
     // Act
-    let visible = visible_to(&accounts, accounts.b).await;
-
-    // Assert
-    assert_eq!(visible, vec![accounts.b]);
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_a_sees_only_the_row_of_a() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
-    let visible = visible_to(&accounts, accounts.a).await;
-
-    // Assert
-    assert_eq!(visible, vec![accounts.a]);
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_b_cannot_change_the_row_of_a() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
+    let visible_to_b = visible_to(&accounts, accounts.b).await;
+    let visible_to_a = visible_to(&accounts, accounts.a).await;
     let changed = accounts
         .harness
         .api
@@ -86,46 +68,30 @@ async fn scoped_to_b_cannot_change_the_row_of_a() {
         })
         .await
         .expect("scoped update");
-
-    // Assert
-    assert_eq!(changed, 0);
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn read_with_no_scope_set_sees_no_row() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.harness.db.conn_as(support::API).await;
-
-    // Act
-    let visible: Vec<Uuid> = sqlx::query_scalar(READ)
-        .fetch_all(&mut conn)
+    let unscoped: Vec<Uuid> = sqlx::query_scalar(READ)
+        .fetch_all(&mut api_conn)
         .await
         .expect("unscoped read");
-
-    // Assert
-    assert!(visible.is_empty());
-    conn.close().await.expect("close api connection");
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn policy_admits_system_scope_next_to_the_account_match() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.harness.fixture_conn().await;
-
-    // Act
     let policy: String = sqlx::query_scalar(
         "SELECT qual FROM pg_policies WHERE schemaname = 'public' AND tablename = 'quota'",
     )
-    .fetch_one(&mut conn)
+    .fetch_one(&mut fixture_conn)
     .await
     .expect("read the quota policy");
 
     // Assert
-    assert!(policy.contains("'system'"), "{policy}");
-    conn.close().await.expect("close fixture connection");
+    assert_eq!(visible_to_b, vec![accounts.b], "scoped to b sees only b");
+    assert_eq!(visible_to_a, vec![accounts.a], "scoped to a sees only a");
+    assert_eq!(changed, 0, "scoped to b cannot change the row of a");
+    assert!(unscoped.is_empty(), "no scope set sees no row");
+    assert!(
+        policy.contains("'system'"),
+        "the policy admits the system scope: {policy}"
+    );
+    api_conn.close().await.expect("close api connection");
+    fixture_conn
+        .close()
+        .await
+        .expect("close fixture connection");
     accounts.harness.finish().await;
 }

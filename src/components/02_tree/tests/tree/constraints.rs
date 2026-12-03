@@ -38,8 +38,13 @@ async fn two_accounts() -> Accounts {
     }
 }
 
+/// `node_rows_that_break_one_rule_are_refused_by_that_rule`, `names_at_the_limits_are_accepted`,
+/// `folder_with_a_current_revision_and_a_second_root_are_refused`,
+/// `parent_of_another_account_or_a_missing_parent_is_refused` and `parent_with_children_cannot_be_deleted` on
+/// one pair of accounts. Every refusal is a statement that writes nothing, so the refusals and the accepted rows
+/// do not see each other: the refused rows come first, the accepted ones next, the child under the root last.
 #[tokio::test]
-async fn node_rows_that_break_one_rule_are_refused_by_that_rule() {
+async fn node_rows_are_refused_or_accepted_by_exactly_the_rule_they_break() {
     // Arrange
     let accounts = two_accounts().await;
     let mut conn = accounts.fixture.owner_conn().await;
@@ -96,6 +101,54 @@ async fn node_rows_that_break_one_rule_are_refused_by_that_rule() {
         let result = node_row(&mut conn, Uuid::new_v4(), a, parent, kind, &name, &key).await;
         outcomes.push((label, refusal(result)));
     }
+    let name_255 = node_row(
+        &mut conn,
+        Uuid::new_v4(),
+        a,
+        Some(root),
+        "folder",
+        &"n".repeat(255),
+        "n",
+    )
+    .await;
+    let key_1024 = node_row(
+        &mut conn,
+        Uuid::new_v4(),
+        a,
+        Some(root),
+        "folder",
+        "k",
+        &"k".repeat(1024),
+    )
+    .await;
+    let dotted = node_row(
+        &mut conn,
+        Uuid::new_v4(),
+        a,
+        Some(root),
+        "file",
+        "...",
+        "...",
+    )
+    .await;
+    let folder_with_revision = sqlx::query(
+        "INSERT INTO nodes (id, account_id, parent_id, kind, name, name_key, name_key_version, current_revision_id, created_at, updated_at) \
+         VALUES ($1, $2, $3, 'folder', 'f', 'f', 1, $4, 'epoch'::timestamptz, 'epoch'::timestamptz)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(a)
+    .bind(root)
+    .bind(Uuid::new_v4())
+    .execute(&mut conn)
+    .await;
+    let second_root = node(&mut conn, a, None, "folder", "").await;
+    let foreign_parent = node(&mut conn, a, Some(accounts.b_root), "folder", "x").await;
+    let missing_parent = node(&mut conn, a, Some(Uuid::new_v4()), "folder", "y").await;
+    let child = node(&mut conn, a, Some(root), "folder", "child").await;
+    let delete = sqlx::query("DELETE FROM nodes WHERE id = $1")
+        .bind(root)
+        .execute(&mut conn)
+        .await;
 
     // Assert
     assert_eq!(
@@ -131,143 +184,44 @@ async fn node_rows_that_break_one_rule_are_refused_by_that_rule() {
             ),
         ]
     );
-    conn.close().await.expect("close fixture connection");
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn names_at_the_limits_are_accepted() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.fixture.owner_conn().await;
-    let (a, root) = (accounts.a, accounts.root);
-
-    // Act
-    let name_255 = node_row(
-        &mut conn,
-        Uuid::new_v4(),
-        a,
-        Some(root),
-        "folder",
-        &"n".repeat(255),
-        "n",
-    )
-    .await;
-    let key_1024 = node_row(
-        &mut conn,
-        Uuid::new_v4(),
-        a,
-        Some(root),
-        "folder",
-        "k",
-        &"k".repeat(1024),
-    )
-    .await;
-    let dotted = node_row(
-        &mut conn,
-        Uuid::new_v4(),
-        a,
-        Some(root),
-        "file",
-        "...",
-        "...",
-    )
-    .await;
-
-    // Assert
-    name_255.expect("255 bytes");
-    key_1024.expect("1024 bytes");
-    dotted.expect("three dots is an ordinary name");
-    conn.close().await.expect("close fixture connection");
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn folder_with_a_current_revision_and_a_second_root_are_refused() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.fixture.owner_conn().await;
-    let (a, root) = (accounts.a, accounts.root);
-
-    // Act
-    let folder_with_revision = sqlx::query(
-        "INSERT INTO nodes (id, account_id, parent_id, kind, name, name_key, name_key_version, current_revision_id, created_at, updated_at) \
-         VALUES ($1, $2, $3, 'folder', 'f', 'f', 1, $4, 'epoch'::timestamptz, 'epoch'::timestamptz)",
-    )
-    .bind(Uuid::new_v4())
-    .bind(a)
-    .bind(root)
-    .bind(Uuid::new_v4())
-    .execute(&mut conn)
-    .await;
-    let second_root = node(&mut conn, a, None, "folder", "").await;
-
-    // Assert
+    name_255.expect("names at the limits: 255 bytes");
+    key_1024.expect("names at the limits: 1024 bytes");
+    dotted.expect("names at the limits: three dots is an ordinary name");
     assert_eq!(
         refusal(folder_with_revision),
-        refused(CHECK_VIOLATION, "nodes_folder_revision_check")
+        refused(CHECK_VIOLATION, "nodes_folder_revision_check"),
+        "a folder with a current revision"
     );
     assert_eq!(
         refusal(second_root),
-        refused(UNIQUE_VIOLATION, "nodes_root_key")
+        refused(UNIQUE_VIOLATION, "nodes_root_key"),
+        "a second root"
     );
-    conn.close().await.expect("close fixture connection");
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn parent_of_another_account_or_a_missing_parent_is_refused() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.fixture.owner_conn().await;
-
-    // Act
-    let foreign_parent = node(&mut conn, accounts.a, Some(accounts.b_root), "folder", "x").await;
-    let missing_parent = node(&mut conn, accounts.a, Some(Uuid::new_v4()), "folder", "y").await;
-
-    // Assert
-    for result in [foreign_parent, missing_parent] {
+    for (case, result) in [
+        ("a parent of another account", foreign_parent),
+        ("a missing parent", missing_parent),
+    ] {
         assert_eq!(
             refusal(result),
-            refused(FOREIGN_KEY_VIOLATION, "nodes_parent_id_account_id_fkey")
+            refused(FOREIGN_KEY_VIOLATION, "nodes_parent_id_account_id_fkey"),
+            "{case}"
         );
     }
-    conn.close().await.expect("close fixture connection");
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn parent_with_children_cannot_be_deleted() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.fixture.owner_conn().await;
-    node(
-        &mut conn,
-        accounts.a,
-        Some(accounts.root),
-        "folder",
-        "child",
-    )
-    .await
-    .expect("child");
-
-    // Act
-    let delete = sqlx::query("DELETE FROM nodes WHERE id = $1")
-        .bind(accounts.root)
-        .execute(&mut conn)
-        .await;
-
-    // Assert
+    child.expect("a child under the root");
     assert_eq!(
         refusal(delete),
-        refused("23503", "nodes_parent_id_account_id_fkey")
+        refused("23503", "nodes_parent_id_account_id_fkey"),
+        "a parent with children cannot be deleted"
     );
     conn.close().await.expect("close fixture connection");
     accounts.fixture.finish().await;
 }
 
+/// `revision_rows_that_break_one_rule_are_refused_by_that_rule`, `revision_values_at_the_limits_are_accepted`
+/// and `one_blob_backs_one_revision_and_both_parents_must_belong_to_the_account` on one file: the refused rows
+/// write nothing, so they come first, then the accepted limits, then the blob and parent rules.
 #[tokio::test]
-async fn revision_rows_that_break_one_rule_are_refused_by_that_rule() {
+async fn revision_rows_are_refused_or_accepted_by_exactly_the_rule_they_break() {
     // Arrange
     let accounts = two_accounts().await;
     let mut conn = accounts.fixture.owner_conn().await;
@@ -276,12 +230,28 @@ async fn revision_rows_that_break_one_rule_are_refused_by_that_rule() {
         .await
         .expect("file");
     let big_meta = format!(r#"{{"device":"{}"}}"#, "d".repeat(4100));
+    // jsonb prints a space after the colon, which the size check counts.
+    let meta_4096 = format!(r#"{{"device":"{}"}}"#, "d".repeat(4096 - 14));
     let mut blobs = Vec::new();
     for _ in 0..6 {
         let id = Uuid::new_v4();
         blob(&mut conn, id, a).await;
         blobs.push(id);
     }
+    let mut limit_blobs = Vec::new();
+    for _ in 0..3 {
+        let id = Uuid::new_v4();
+        blob(&mut conn, id, a).await;
+        limit_blobs.push(id);
+    }
+    let b_account = Uuid::new_v4();
+    account(&mut conn, b_account).await;
+    let shared_blob = Uuid::new_v4();
+    blob(&mut conn, shared_blob, a).await;
+    let foreign_blob = Uuid::new_v4();
+    blob(&mut conn, foreign_blob, b_account).await;
+    let own_blob = Uuid::new_v4();
+    blob(&mut conn, own_blob, a).await;
     let rows = [
         RevisionRow {
             size: -1,
@@ -306,6 +276,37 @@ async fn revision_rows_that_break_one_rule_are_refused_by_that_rule() {
     for row in &rows {
         outcomes.push(refusal(revision(&mut conn, row).await));
     }
+    let empty_blocklist = revision(
+        &mut conn,
+        &RevisionRow {
+            size: 0,
+            blocklist: &[],
+            ..RevisionRow::new(a, file, limit_blobs[0])
+        },
+    )
+    .await;
+    let two_blocks = revision(
+        &mut conn,
+        &RevisionRow {
+            blocklist: &[3; 64],
+            ..RevisionRow::new(a, file, limit_blobs[1])
+        },
+    )
+    .await;
+    let full_meta = revision(
+        &mut conn,
+        &RevisionRow {
+            client_meta: Some(&meta_4096),
+            ..RevisionRow::new(a, file, limit_blobs[2])
+        },
+    )
+    .await;
+    let first_on_blob = revision(&mut conn, &RevisionRow::new(a, file, shared_blob)).await;
+    let second_on_blob = revision(&mut conn, &RevisionRow::new(a, file, shared_blob)).await;
+    let blob_of_another_account =
+        revision(&mut conn, &RevisionRow::new(a, file, foreign_blob)).await;
+    let node_of_another_account =
+        revision(&mut conn, &RevisionRow::new(a, accounts.b_root, own_blob)).await;
 
     // Assert
     assert_eq!(
@@ -317,102 +318,24 @@ async fn revision_rows_that_break_one_rule_are_refused_by_that_rule() {
             refused(CHECK_VIOLATION, "revisions_client_meta_check"),
         ]
     );
-    conn.close().await.expect("close fixture connection");
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn revision_values_at_the_limits_are_accepted() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.fixture.owner_conn().await;
-    let a = accounts.a;
-    let file = node(&mut conn, a, Some(accounts.root), "file", "f.txt")
-        .await
-        .expect("file");
-    // jsonb prints a space after the colon, which the size check counts.
-    let meta_4096 = format!(r#"{{"device":"{}"}}"#, "d".repeat(4096 - 14));
-    let mut rows = Vec::new();
-    for _ in 0..3 {
-        let id = Uuid::new_v4();
-        blob(&mut conn, id, a).await;
-        rows.push(id);
-    }
-
-    // Act
-    let empty_blocklist = revision(
-        &mut conn,
-        &RevisionRow {
-            size: 0,
-            blocklist: &[],
-            ..RevisionRow::new(a, file, rows[0])
-        },
-    )
-    .await;
-    let two_blocks = revision(
-        &mut conn,
-        &RevisionRow {
-            blocklist: &[3; 64],
-            ..RevisionRow::new(a, file, rows[1])
-        },
-    )
-    .await;
-    let full_meta = revision(
-        &mut conn,
-        &RevisionRow {
-            client_meta: Some(&meta_4096),
-            ..RevisionRow::new(a, file, rows[2])
-        },
-    )
-    .await;
-
-    // Assert
-    empty_blocklist.expect("zero blocks");
-    two_blocks.expect("two blocks");
-    full_meta.expect("metadata of 4096 bytes");
-    conn.close().await.expect("close fixture connection");
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn one_blob_backs_one_revision_and_both_parents_must_belong_to_the_account() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.fixture.owner_conn().await;
-    let (a, b_account) = (accounts.a, Uuid::new_v4());
-    account(&mut conn, b_account).await;
-    let file = node(&mut conn, a, Some(accounts.root), "file", "f.txt")
-        .await
-        .expect("file");
-    let shared_blob = Uuid::new_v4();
-    blob(&mut conn, shared_blob, a).await;
-    revision(&mut conn, &RevisionRow::new(a, file, shared_blob))
-        .await
-        .expect("first revision");
-    let foreign_blob = Uuid::new_v4();
-    blob(&mut conn, foreign_blob, b_account).await;
-    let own_blob = Uuid::new_v4();
-    blob(&mut conn, own_blob, a).await;
-
-    // Act
-    let second_on_blob = revision(&mut conn, &RevisionRow::new(a, file, shared_blob)).await;
-    let blob_of_another_account =
-        revision(&mut conn, &RevisionRow::new(a, file, foreign_blob)).await;
-    let node_of_another_account =
-        revision(&mut conn, &RevisionRow::new(a, accounts.b_root, own_blob)).await;
-
-    // Assert
+    empty_blocklist.expect("limits: zero blocks");
+    two_blocks.expect("limits: two blocks");
+    full_meta.expect("limits: metadata of 4096 bytes");
+    first_on_blob.expect("first revision on a blob");
     assert_eq!(
         refusal(second_on_blob),
-        refused(UNIQUE_VIOLATION, "revisions_blob_id_key")
+        refused(UNIQUE_VIOLATION, "revisions_blob_id_key"),
+        "a second revision on one blob"
     );
     assert_eq!(
         refusal(blob_of_another_account),
-        refused(FOREIGN_KEY_VIOLATION, "revisions_blob_id_account_id_fkey")
+        refused(FOREIGN_KEY_VIOLATION, "revisions_blob_id_account_id_fkey"),
+        "a blob of another account"
     );
     assert_eq!(
         refusal(node_of_another_account),
-        refused(FOREIGN_KEY_VIOLATION, "revisions_node_id_account_id_fkey")
+        refused(FOREIGN_KEY_VIOLATION, "revisions_node_id_account_id_fkey"),
+        "a node of another account"
     );
     conn.close().await.expect("close fixture connection");
     accounts.fixture.finish().await;

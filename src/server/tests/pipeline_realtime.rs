@@ -1,7 +1,7 @@
 //! `GET /api/v1/realtime` (`realtime.md`) through the real `sunnycloud serve` binary on PostgreSQL 18: live and
-//! resumed `Change` frames of real commits, two sockets of one account, the Origin rule on cookie sessions, the
-//! per-account cap and its coupling to the hold cap, the resets, revocation, malformed input and SIGTERM.
-//! The timing limits and the slow consumer are `11_http_api`'s `it realtime` tests.
+//! resumed `Change` frames of real commits, two sockets of one account and the preview frames of the real queue
+//! and store. The Origin rule, the caps, the resets, revocation, malformed input, SIGTERM, the timing limits and
+//! the owner-only preview push are `11_http_api`'s `it realtime` tests.
 
 mod pipeline_support;
 mod realtime_support;
@@ -12,10 +12,8 @@ use std::time::Duration;
 
 use pipeline_support::feed::{Page, split};
 use pipeline_support::media::{WORKER_TOKEN, jpeg_bytes, post_output};
-use pipeline_support::{File, Pipeline, WITHIN, entries, uuid_of};
-use realtime_support::{Frame, Socket, ping, subscribe};
-use serve_support::http::call;
-use tokio_tungstenite::tungstenite::protocol::Message;
+use pipeline_support::{File, Pipeline, entries, uuid_of};
+use realtime_support::{Frame, Socket};
 use uuid::Uuid;
 
 /// A socket of the pipeline's account, subscribed at its feed head.
@@ -152,222 +150,6 @@ async fn rt04_both_sockets_of_an_account_get_the_frame_and_another_account_gets_
     pipeline.finish().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn rt05_a_cookie_handshake_needs_the_public_origin() {
-    // Arrange
-    let pipeline = Pipeline::start(&[]).await;
-    let public = pipeline.stack.ports.public;
-    let token = &pipeline.account.token;
-    let cookie = ("Cookie", format!("{}={token}", realtime_support::COOKIE));
-    let wrong = [
-        vec![cookie.clone()],
-        vec![
-            cookie.clone(),
-            ("Origin", "https://evil.example".to_owned()),
-        ],
-        vec![cookie.clone(), ("Origin", "null".to_owned())],
-        vec![
-            cookie.clone(),
-            ("Origin", "https://app.example.org".to_owned()),
-        ],
-    ];
-
-    // Act
-    let mut refused = Vec::new();
-    for headers in &wrong {
-        refused.push(Socket::open(public, headers).await.err());
-    }
-    let right = Socket::open(public, &Socket::web_headers(token)).await;
-
-    // Assert
-    for answer in refused {
-        let answer = answer.expect("refused");
-        assert_eq!(
-            (answer.status, answer.code()),
-            (403, "csrf_rejected".to_owned())
-        );
-    }
-    assert!(right.is_ok());
-    pipeline.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rt06_revoking_the_session_closes_its_sockets_with_4401_within_5_s() {
-    // Arrange
-    let pipeline = Pipeline::start(&[]).await;
-    let mut socket = live(&pipeline).await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-
-    // Act
-    let started = std::time::Instant::now();
-    let signed_out = call(
-        pipeline.stack.ports.public,
-        "DELETE",
-        "/api/v1/sessions/current",
-        &pipeline.account.token,
-        &[],
-        &[],
-    )
-    .status;
-    let code = socket.close_code().await;
-
-    // Assert
-    assert!((200..300).contains(&signed_out), "{signed_out}");
-    assert_eq!(code, Some(4401));
-    assert!(
-        started.elapsed() < Duration::from_secs(5),
-        "{:?}",
-        started.elapsed()
-    );
-    pipeline.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rt07_the_ninth_socket_of_an_account_is_429_until_one_closes() {
-    // Arrange
-    let pipeline = Pipeline::start(&[]).await;
-    let public = pipeline.stack.ports.public;
-    let token = pipeline.account.token.clone();
-    let mut open = Vec::new();
-    for _ in 0..8 {
-        open.push(Socket::subscribed(public, &token, 1, 0).await);
-    }
-
-    // Act
-    let ninth = Socket::open(public, &Socket::web_headers(&token))
-        .await
-        .err();
-    drop(open.pop());
-    let mut retried = None;
-    for _ in 0..100 {
-        retried = Socket::open(public, &Socket::web_headers(&token))
-            .await
-            .ok();
-        if retried.is_some() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-
-    // Assert
-    let ninth = ninth.expect("refused");
-    assert_eq!(
-        (ninth.status, ninth.code()),
-        (429, "rate_limited".to_owned())
-    );
-    assert!(retried.is_some());
-    pipeline.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rt07b_a_hold_cap_below_the_socket_cap_closes_the_socket_past_it_with_1013() {
-    // Arrange: each subscribed socket parks one hold of its session; `max_holds_per_principal` is 2.
-    let pipeline = Pipeline::start(&[("max_holds_per_principal", "2")]).await;
-    let public = pipeline.stack.ports.public;
-    let token = pipeline.account.token.clone();
-    let (epoch, seq) = split(&pipeline.feed_cursor());
-    let _one = Socket::subscribed(public, &token, epoch, seq).await;
-    let _two = Socket::subscribed(public, &token, epoch, seq).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
-
-    // Act
-    let mut third = Socket::subscribed(public, &token, epoch, seq).await;
-    let code = third.close_code().await;
-
-    // Assert
-    assert_eq!(code, Some(1013));
-    pipeline.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rt08_an_epoch_a_seq_ahead_and_a_seq_below_the_horizon_are_resets_and_a_new_subscribe_works()
- {
-    // Arrange
-    let pipeline = Pipeline::start(&[]).await;
-    let folder = pipeline.folder("rt08");
-    pipeline.publish_small(folder, &File::new("one.txt", 10, 1), None);
-    pipeline.publish_small(folder, &File::new("two.txt", 10, 2), None);
-    let (epoch, head) = split(&pipeline.feed_cursor());
-    pipeline.raise_horizon_to_head().await;
-    let public = pipeline.stack.ports.public;
-    let mut socket = Socket::web(public, &pipeline.account.token).await;
-    socket.frame().await;
-
-    // Act
-    let mut resets = Vec::new();
-    for (e, s) in [(epoch + 1, head), (epoch, head + 1), (epoch, 0)] {
-        socket.send(&subscribe(e, s)).await;
-        resets.push(socket.frame().await);
-    }
-    socket.send(&subscribe(epoch, head)).await;
-    pipeline.publish_small(folder, &File::new("three.txt", 10, 3), None);
-    let after = socket.changes_until_end().await;
-
-    // Assert
-    let reset = |reason| Frame::Reset {
-        reason,
-        epoch,
-        seq: head,
-    };
-    assert_eq!(resets, [reset(1), reset(3), reset(2)]);
-    assert_eq!(after.last().expect("a change").name, "three.txt");
-    pipeline.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rt09_an_unknown_frame_closes_1002_text_1003_and_a_long_message_1009_while_others_go_on() {
-    // Arrange
-    let pipeline = Pipeline::start(&[]).await;
-    let public = pipeline.stack.ports.public;
-    let token = pipeline.account.token.clone();
-    let mut keeper = Socket::web(public, &token).await;
-    keeper.frame().await;
-    let mut unknown = Socket::web(public, &token).await;
-    let mut text = Socket::web(public, &token).await;
-    let mut long = Socket::web(public, &token).await;
-    for socket in [&mut unknown, &mut text, &mut long] {
-        socket.frame().await;
-    }
-
-    // Act
-    unknown.send(&[0x7e, 0]).await;
-    text.send_raw(Message::Text("hi".into())).await;
-    long.send(&vec![0x01; 4096]).await;
-    let codes = [
-        unknown.close_code().await,
-        text.close_code().await,
-        long.close_code().await,
-    ];
-    keeper.send(&ping(3)).await;
-
-    // Assert
-    assert_eq!(codes, [Some(1002), Some(1003), Some(1009)]);
-    assert_eq!(keeper.frame().await, Frame::Pong { nonce: 3 });
-    pipeline.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rt14_sigterm_closes_the_sockets_with_1001_before_the_grace_ends() {
-    // Arrange
-    let pipeline = Pipeline::start(&[]).await;
-    let mut socket = live(&pipeline).await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let pipeline_support::Pipeline {
-        stack, mut server, ..
-    } = pipeline;
-
-    // Act
-    let signalled = server.signal("TERM");
-    let code = socket.close_code().await;
-    let exited = server.wait_exit(WITHIN);
-
-    // Assert
-    assert_eq!(code, Some(1001));
-    assert!(signalled.elapsed() < Duration::from_secs(5));
-    assert_eq!(exited.code, Some(0), "{}", exited.stderr_text());
-    stack.finish().await;
-}
-
 /// Commits a JPEG as the device and returns the first `Change` frame that carries it.
 async fn commit_jpeg(
     pipeline: &Pipeline,
@@ -457,33 +239,5 @@ async fn rt13b_a_job_the_worker_fails_for_good_is_pushed_as_failed() {
             state: 3
         }
     );
-    pipeline.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rt13c_a_preview_event_reaches_only_the_account_that_owns_it() {
-    // Arrange
-    let pipeline = Pipeline::start(&[]).await;
-    let folder = pipeline.folder("rt15");
-    let stranger = pipeline.stack.account().await;
-    let (epoch, seq) = split(&pipeline.head_as(&stranger.token));
-    let mut other =
-        Socket::subscribed(pipeline.stack.ports.public, &stranger.token, epoch, seq).await;
-    let mut mine = live(&pipeline).await;
-    let change = commit_jpeg(&pipeline, &mut mine, folder, 3).await;
-    let job = uuid_of(&pipeline.claim_image("w1").json(), "job_id");
-
-    // Act
-    post_output(&pipeline, job, "thumb");
-    post_output(&pipeline, job, "preview");
-    let announced = mine.frame().await;
-    let silence = tokio::time::timeout(Duration::from_secs(1), other.next()).await;
-
-    // Assert
-    assert!(
-        matches!(announced, Frame::ThumbState { state: 2, .. }),
-        "{announced:?} for {change:?}"
-    );
-    assert!(silence.is_err(), "the other account received {silence:?}");
     pipeline.finish().await;
 }

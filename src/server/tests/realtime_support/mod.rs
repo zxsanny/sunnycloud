@@ -195,35 +195,13 @@ pub fn subscribe(epoch: u64, seq: u64) -> Vec<u8> {
     frame
 }
 
-pub fn ping(nonce: u32) -> Vec<u8> {
-    let mut frame = vec![0x02];
-    frame.extend(nonce.to_le_bytes());
-    frame
-}
-
-/// What a handshake that is not a 101 answered.
-#[derive(Debug)]
-pub struct Refused {
-    pub status: u16,
-    pub body: Vec<u8>,
-}
-
-impl Refused {
-    pub fn code(&self) -> String {
-        serde_json::from_slice::<serde_json::Value>(&self.body)
-            .ok()
-            .and_then(|body| body["code"].as_str().map(str::to_owned))
-            .unwrap_or_default()
-    }
-}
-
 pub struct Socket {
     ws: WebSocketStream<TcpStream>,
 }
 
 impl Socket {
     /// A handshake with exactly `headers`.
-    pub async fn open(addr: SocketAddr, headers: &[(&str, String)]) -> Result<Socket, Refused> {
+    pub async fn open(addr: SocketAddr, headers: &[(&str, String)]) -> Result<Socket, String> {
         let mut request = "ws://cloud.sunnycloud.invalid/api/v1/realtime"
             .into_client_request()
             .expect("a request");
@@ -236,10 +214,11 @@ impl Socket {
         let stream = TcpStream::connect(addr).await.expect("tcp connect");
         match client_async(request, stream).await {
             Ok((ws, _)) => Ok(Socket { ws }),
-            Err(tokio_tungstenite::tungstenite::Error::Http(response)) => Err(Refused {
-                status: response.status().as_u16(),
-                body: response.into_body().unwrap_or_default(),
-            }),
+            Err(tokio_tungstenite::tungstenite::Error::Http(response)) => Err(format!(
+                "the handshake was answered {}: {}",
+                response.status().as_u16(),
+                String::from_utf8_lossy(&response.into_body().unwrap_or_default())
+            )),
             Err(error) => panic!("handshake failed without an answer: {error}"),
         }
     }
@@ -263,10 +242,6 @@ impl Socket {
             .send(Message::Binary(frame.to_vec().into()))
             .await
             .expect("send");
-    }
-
-    pub async fn send_raw(&mut self, message: Message) {
-        self.ws.send(message).await.expect("send");
     }
 
     pub async fn next(&mut self) -> Option<Message> {
@@ -300,16 +275,6 @@ impl Socket {
                     }
                 }
                 other => panic!("expected a Change, got {other:?}"),
-            }
-        }
-    }
-
-    pub async fn close_code(&mut self) -> Option<u16> {
-        loop {
-            match self.next().await {
-                Some(Message::Close(frame)) => return frame.map(|f| u16::from(f.code)),
-                Some(_) => {}
-                None => return None,
             }
         }
     }

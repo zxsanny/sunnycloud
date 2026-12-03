@@ -1,6 +1,6 @@
-//! AZ-3655 (E-22/p03), flow F4 through the real `sunnycloud serve` binary: session expiry from the scheduler (AC-5),
-//! the scheduled orphan sweep (AC-6, the registration of `OrphanSweeper`) and a SIGKILL before and during the commit
-//! (AC-68).
+//! AZ-3655 (E-22/p03), flow F4 through the real `sunnycloud serve` binary: a SIGKILL during the commit (AC-68). The
+//! scheduled session expiry (AC-5), the scheduled orphan sweep (AC-6) and the SIGKILL before the commit are proved by
+//! the component tests `reaper.rs`, `age.rs` and `crash_cases.rs` and by `composition_scheduling.rs`.
 //!
 //! Durations are set short through config (`_docs/02_document/tests/environment.md`; the test clock is only for
 //! ACs that assert a production default): `upload_session_ttl` and `orphan_sweep_age` at their minimum (1 min),
@@ -10,8 +10,7 @@ mod pipeline_support;
 mod root_support;
 mod serve_support;
 
-use std::fs;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use pipeline_support::large::{LANES, LargeFile};
 use pipeline_support::{Pipeline, uuid_of};
@@ -25,73 +24,6 @@ const SHORT_SESSIONS: [(&str, &str); 2] = [
 ];
 /// Long enough for a session to expire (1 min after its last checkpoint) and the reaper to run.
 const EXPIRY_BOUND: Duration = Duration::from_secs(150);
-
-#[tokio::test(flavor = "multi_thread")]
-async fn ac5_the_scheduled_reaper_removes_an_idle_session_and_releases_its_reservation() {
-    // Arrange
-    let pipeline = Pipeline::start(&SHORT_SESSIONS).await;
-    let folder = pipeline.folder("ac5");
-    let baseline = pipeline.reserved_bytes().await;
-    let file = LargeFile::new("idle.bin", 4 * BLOCK_SIZE, 11);
-    let upload = pipeline.started(folder, &file);
-    assert_eq!(pipeline.put_block(upload, &file, 0).status, 204);
-    let blob = pipeline.session_blob(upload).await.expect("the session");
-    let reserved_while_open = pipeline.reserved_bytes().await;
-
-    // Act
-    pipeline
-        .wait_session_gone(upload, Instant::now() + EXPIRY_BOUND)
-        .await;
-
-    // Assert
-    assert_eq!(
-        reserved_while_open,
-        baseline + i64::try_from(file.bytes.len()).expect("small")
-    );
-    assert_eq!(pipeline.reserved_bytes().await, baseline);
-    assert_eq!(pipeline.blob_state(blob).await, None);
-    pipeline.finish().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn ac6_the_scheduled_orphan_sweep_removes_an_old_stray_blob_file_and_keeps_a_young_one() {
-    // Arrange: two blob files with no row; the old one is modified 5 min ago, past `orphan_sweep_age` (1 min).
-    let pipeline =
-        Pipeline::start(&[("orphan_sweep_age", "1m"), ("orphan_sweep_interval", "2s")]).await;
-    let (old, young) = (Uuid::new_v4(), Uuid::new_v4());
-    for blob in [old, young] {
-        let path = pipeline.blob_file(blob);
-        fs::create_dir_all(path.parent().expect("a blob folder")).expect("the blob folder");
-        fs::write(&path, b"a file no row names").expect("a stray file");
-    }
-    let five_minutes = Duration::from_secs(300);
-    fs::File::options()
-        .write(true)
-        .open(pipeline.blob_file(old))
-        .expect("the old file")
-        .set_modified(SystemTime::now() - five_minutes)
-        .expect("backdate the file");
-
-    // Act
-    pipeline
-        .wait_file_gone(old, Instant::now() + EXPIRY_BOUND)
-        .await;
-
-    // Assert
-    assert!(
-        pipeline.blob_file(young).is_file(),
-        "a young file was swept"
-    );
-    assert!(
-        pipeline
-            .server
-            .lines()
-            .iter()
-            .any(|line| line.contains("orphan blob file")),
-        "the sweep logged no orphan"
-    );
-    pipeline.finish().await;
-}
 
 /// The settings of AC-68: short sessions plus the orphan sweep at its minimum age, every 2 s.
 const CRASH_SETTINGS: [(&str, &str); 4] = [
@@ -140,20 +72,6 @@ async fn acknowledged_upload(name: &str) -> (Pipeline, Uuid, LargeFile, Uuid, Uu
         .await;
     let blob = pipeline.session_blob(upload).await.expect("the session");
     (pipeline, folder, file, upload, blob)
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn ac68_sigkill_before_the_commit_leaves_no_dangling_revision_and_the_upload_is_cleaned_up() {
-    // Arrange
-    let (mut pipeline, _, _, upload, blob) = acknowledged_upload("ac68-before").await;
-    assert!(pipeline.blob_file(blob).is_file());
-
-    // Act
-    pipeline.crash_and_restart();
-
-    // Assert
-    assert_uncommitted_upload_cleaned(&pipeline, upload, blob).await;
-    pipeline.finish().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

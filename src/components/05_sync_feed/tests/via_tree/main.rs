@@ -3,7 +3,6 @@
 //! AT-05-1); on a real PostgreSQL 18 (`DATABASE_URL`, a superuser URL). Its own test binary, with the tree and
 //! quota crates wired in.
 
-mod concurrent;
 mod park_clock;
 mod stamp_last;
 mod support;

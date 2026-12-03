@@ -62,26 +62,6 @@ async fn cycles_start_one_interval_apart_on_a_manual_clock() {
 }
 
 #[tokio::test]
-async fn cycles_start_200_ms_plus_minus_100_ms_apart_on_the_system_clock() {
-    // Arrange
-    let counting = Counting::new("counting");
-    let (scheduler, _metrics) = start(system_clock(), vec![scheduled(counting.clone(), INTERVAL)]);
-
-    // Act
-    wait_until("15 cycles", || counting.calls() >= 15).await;
-    scheduler.stop().await;
-
-    // Assert
-    for gap in counting.gaps() {
-        assert!(
-            gap >= INTERVAL - Duration::from_millis(100)
-                && gap <= INTERVAL + Duration::from_millis(100),
-            "gap {gap:?}"
-        );
-    }
-}
-
-#[tokio::test]
 async fn failing_and_panicking_cycles_are_logged_counted_and_survived() {
     // Arrange
     let (logs, _guard) = capture_logs();

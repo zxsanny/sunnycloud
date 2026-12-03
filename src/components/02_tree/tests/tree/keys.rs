@@ -43,29 +43,100 @@ async fn finish(folder: Folder) {
     fixture.finish().await;
 }
 
+/// `second_live_child_with_the_same_name_key_is_a_unique_violation`,
+/// `tombstoned_child_does_not_block_a_new_live_one` and `same_name_key_under_different_parents_is_allowed` on one
+/// account: each case has its own parent folder under `Docs`, so no case sees another's children.
 #[tokio::test]
-async fn second_live_child_with_the_same_name_key_is_a_unique_violation() {
+async fn the_name_index_blocks_a_second_live_sibling_only() {
     // Arrange
     let mut folder = folder_docs().await;
+    let mut parents = Vec::new();
+    for name in [
+        "duplicate",
+        "tombstoned",
+        "other-parent-a",
+        "other-parent-b",
+    ] {
+        parents.push(
+            node(
+                &mut folder.conn,
+                folder.account,
+                Some(folder.docs),
+                "folder",
+                name,
+            )
+            .await
+            .expect("a parent folder per case"),
+        );
+    }
+    let (duplicate, tombstoned, other_a, other_b) =
+        (parents[0], parents[1], parents[2], parents[3]);
     node(
         &mut folder.conn,
         folder.account,
-        Some(folder.docs),
+        Some(duplicate),
         "file",
         "Report",
     )
     .await
     .expect("first live child");
+    let old = node(
+        &mut folder.conn,
+        folder.account,
+        Some(tombstoned),
+        "file",
+        "Report",
+    )
+    .await
+    .expect("first live child of the tombstone case");
+    sqlx::query("UPDATE nodes SET deleted_at = 'epoch'::timestamptz WHERE id = $1")
+        .bind(old)
+        .execute(&mut folder.conn)
+        .await
+        .expect("tombstone the child");
+    node(
+        &mut folder.conn,
+        folder.account,
+        Some(other_a),
+        "file",
+        "Report",
+    )
+    .await
+    .expect("child of the first of two parents");
 
     // Act
     let second = node_row(
         &mut folder.conn,
         Uuid::new_v4(),
         folder.account,
-        Some(folder.docs),
+        Some(duplicate),
         "file",
         "REPORT",
         "report",
+    )
+    .await;
+    let live = node(
+        &mut folder.conn,
+        folder.account,
+        Some(tombstoned),
+        "file",
+        "Report",
+    )
+    .await;
+    let third_live = node(
+        &mut folder.conn,
+        folder.account,
+        Some(tombstoned),
+        "file",
+        "Report",
+    )
+    .await;
+    let sibling_parent = node(
+        &mut folder.conn,
+        folder.account,
+        Some(other_b),
+        "file",
+        "Report",
     )
     .await;
 
@@ -75,102 +146,34 @@ async fn second_live_child_with_the_same_name_key_is_a_unique_violation() {
         (
             UNIQUE_VIOLATION.to_owned(),
             "nodes_parent_name_key".to_owned()
-        )
+        ),
+        "a second live child with the same name key"
     );
-    finish(folder).await;
-}
-
-#[tokio::test]
-async fn tombstoned_child_does_not_block_a_new_live_one() {
-    // Arrange
-    let mut folder = folder_docs().await;
-    let old = node(
-        &mut folder.conn,
-        folder.account,
-        Some(folder.docs),
-        "file",
-        "Report",
-    )
-    .await
-    .expect("first live child");
-    sqlx::query("UPDATE nodes SET deleted_at = 'epoch'::timestamptz WHERE id = $1")
-        .bind(old)
-        .execute(&mut folder.conn)
-        .await
-        .expect("tombstone the child");
-
-    // Act
-    let live = node(
-        &mut folder.conn,
-        folder.account,
-        Some(folder.docs),
-        "file",
-        "Report",
-    )
-    .await;
-    let third_live = node(
-        &mut folder.conn,
-        folder.account,
-        Some(folder.docs),
-        "file",
-        "Report",
-    )
-    .await;
-
-    // Assert
     live.expect("a live child with the freed name");
     assert_eq!(
         refusal(third_live).0,
         UNIQUE_VIOLATION,
         "the live child blocks a third one"
     );
-    finish(folder).await;
-}
-
-#[tokio::test]
-async fn same_name_key_under_different_parents_is_allowed() {
-    // Arrange
-    let mut folder = folder_docs().await;
-    let other = node(
-        &mut folder.conn,
-        folder.account,
-        Some(folder.docs),
-        "folder",
-        "Other",
-    )
-    .await
-    .expect("second folder");
-    node(
-        &mut folder.conn,
-        folder.account,
-        Some(folder.docs),
-        "file",
-        "Report",
-    )
-    .await
-    .expect("child of Docs");
-
-    // Act
-    let sibling_parent = node(
-        &mut folder.conn,
-        folder.account,
-        Some(other),
-        "file",
-        "Report",
-    )
-    .await;
-
-    // Assert
     sibling_parent.expect("the same name under another parent");
     finish(folder).await;
 }
 
+/// `deleting_the_blob_of_a_revision_is_refused_and_deleting_the_revision_clears_the_pointer`,
+/// `deleted_revision_unblocks_the_blob`, `pointer_to_a_revision_is_checked_at_commit_not_at_the_statement` and
+/// `pointer_to_a_missing_revision_is_refused_at_commit` on one account: each case has its own file name, and the
+/// commit that must fail comes last.
 #[tokio::test]
-async fn deleting_the_blob_of_a_revision_is_refused_and_deleting_the_revision_clears_the_pointer() {
+async fn blob_and_revision_keys_restrict_the_blob_clear_the_pointer_and_resolve_it_at_commit() {
     // Arrange
     let mut folder = folder_docs().await;
     let (file, revision_id, blob_id) =
         file_with_revision(&mut folder.conn, folder.account, folder.docs, "a.txt").await;
+    let (_, unblock_revision, unblock_blob) =
+        file_with_revision(&mut folder.conn, folder.account, folder.docs, "unblock.txt").await;
+    let (pointer_file, pointer_revision, pointer_blob) =
+        (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    blob(&mut folder.conn, pointer_blob, folder.account).await;
 
     // Act
     let delete_blob = sqlx::query("DELETE FROM blobs WHERE id = $1")
@@ -193,96 +196,71 @@ async fn deleting_the_blob_of_a_revision_is_refused_and_deleting_the_revision_cl
         .fetch_one(&mut folder.conn)
         .await
         .expect("count the blob");
-
-    // Assert
-    assert_eq!(refusal(delete_blob).0, RESTRICT_VIOLATION);
-    assert_eq!(delete_revision.rows_affected(), 1);
-    assert_eq!(pointer, None);
-    assert_eq!(blobs_left, 1);
-    finish(folder).await;
-}
-
-#[tokio::test]
-async fn deleted_revision_unblocks_the_blob() {
-    // Arrange
-    let mut folder = folder_docs().await;
-    let (_, revision_id, blob_id) =
-        file_with_revision(&mut folder.conn, folder.account, folder.docs, "a.txt").await;
     sqlx::query("DELETE FROM revisions WHERE id = $1")
-        .bind(revision_id)
+        .bind(unblock_revision)
         .execute(&mut folder.conn)
         .await
-        .expect("delete the revision");
-
-    // Act
-    let delete_blob = sqlx::query("DELETE FROM blobs WHERE id = $1")
-        .bind(blob_id)
+        .expect("delete the revision of the unblock case");
+    let delete_unblocked_blob = sqlx::query("DELETE FROM blobs WHERE id = $1")
+        .bind(unblock_blob)
         .execute(&mut folder.conn)
         .await
         .expect("delete the blob");
-
-    // Assert
-    assert_eq!(delete_blob.rows_affected(), 1);
-    finish(folder).await;
-}
-
-#[tokio::test]
-async fn pointer_to_a_revision_is_checked_at_commit_not_at_the_statement() {
-    // Arrange
-    let mut folder = folder_docs().await;
-    let (file, revision_id, blob_id) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-    blob(&mut folder.conn, blob_id, folder.account).await;
     let mut tx = folder.conn.begin().await.expect("begin");
     sqlx::query(
         "INSERT INTO nodes (id, account_id, parent_id, kind, name, name_key, name_key_version, current_revision_id, created_at, updated_at) \
          VALUES ($1, $2, $3, 'file', 'b.txt', 'b.txt', 1, $4, 'epoch'::timestamptz, 'epoch'::timestamptz)",
     )
-    .bind(file)
+    .bind(pointer_file)
     .bind(folder.account)
     .bind(folder.docs)
-    .bind(revision_id)
+    .bind(pointer_revision)
     .execute(&mut *tx)
     .await
     .expect("the pointer may lead the revision inside a transaction");
     revision(
         &mut tx,
         &RevisionRow {
-            id: revision_id,
-            ..RevisionRow::new(folder.account, file, blob_id)
+            id: pointer_revision,
+            ..RevisionRow::new(folder.account, pointer_file, pointer_blob)
         },
     )
     .await
     .expect("the revision follows");
-
-    // Act
-    let commit = tx.commit().await;
-
-    // Assert
-    commit.expect("the pointer resolves at commit");
-    finish(folder).await;
-}
-
-#[tokio::test]
-async fn pointer_to_a_missing_revision_is_refused_at_commit() {
-    // Arrange
-    let mut folder = folder_docs().await;
-    let mut tx = folder.conn.begin().await.expect("begin");
+    let pointer_commit = tx.commit().await;
+    let mut missing_tx = folder.conn.begin().await.expect("begin");
     sqlx::query(
         "INSERT INTO nodes (id, account_id, parent_id, kind, name, name_key, name_key_version, current_revision_id, created_at, updated_at) \
-         VALUES ($1, $2, $3, 'file', 'b.txt', 'b.txt', 1, $4, 'epoch'::timestamptz, 'epoch'::timestamptz)",
+         VALUES ($1, $2, $3, 'file', 'c.txt', 'c.txt', 1, $4, 'epoch'::timestamptz, 'epoch'::timestamptz)",
     )
     .bind(Uuid::new_v4())
     .bind(folder.account)
     .bind(folder.docs)
     .bind(Uuid::new_v4())
-    .execute(&mut *tx)
+    .execute(&mut *missing_tx)
     .await
     .expect("the statement itself passes");
-
-    // Act
-    let commit = tx.commit().await;
+    let missing_commit = missing_tx.commit().await;
 
     // Assert
-    assert_eq!(refusal(commit).0, FOREIGN_KEY_VIOLATION);
+    assert_eq!(
+        refusal(delete_blob).0,
+        RESTRICT_VIOLATION,
+        "deleting the blob of a revision"
+    );
+    assert_eq!(delete_revision.rows_affected(), 1, "deleting the revision");
+    assert_eq!(pointer, None, "the pointer is cleared");
+    assert_eq!(blobs_left, 1, "the blob stays");
+    assert_eq!(
+        delete_unblocked_blob.rows_affected(),
+        1,
+        "a deleted revision unblocks the blob"
+    );
+    pointer_commit.expect("the pointer resolves at commit");
+    assert_eq!(
+        refusal(missing_commit).0,
+        FOREIGN_KEY_VIOLATION,
+        "a pointer to a missing revision is refused at commit"
+    );
     finish(folder).await;
 }

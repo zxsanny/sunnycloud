@@ -9,7 +9,7 @@ publish.workspace = true
 [lints]
 workspace = true
 
-# Test support: only a dev-dependency of other crates (`crate_graph` in sunnycloud-server enforces it).
+# Test support: only ever a dev-dependency of other crates.
 [dependencies]
 sc_clock = { path = "../clock" }
 sc_config = { path = "../config" }

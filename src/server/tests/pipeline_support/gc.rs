@@ -1,14 +1,13 @@
 //! Flow F12 on the [`Pipeline`] (AZ-3663): the test clock of a `test-clock` build, the janitor cycle counters of
 //! the ops listener, superuser probes of what the GC removes (revision, blob and `blob_gc` rows, the blob file,
-//! `derived` rows, tombstones and the purge horizon), a revision row lock held from outside, a worker output
-//! upload, and the RFC 3339 times `admin restore --at` takes.
+//! `derived` rows, tombstones and the purge horizon), a worker output upload, and the RFC 3339 times
+//! `admin restore --at` takes.
 
-use std::path::PathBuf;
 use std::time::Instant;
 
 use chrono::{DateTime, SecondsFormat};
 use serde_json::json;
-use sqlx::{Connection, PgConnection};
+use sqlx::Connection;
 use uuid::Uuid;
 
 use super::media::WORKER_TOKEN;
@@ -50,15 +49,6 @@ pub fn rfc3339(micros: i64) -> String {
         .to_rfc3339_opts(SecondsFormat::Micros, true)
 }
 
-/// Releases a lock taken by [`Pipeline::lock_revision`].
-pub async fn release(mut held: PgConnection) {
-    sqlx::query("ROLLBACK")
-        .execute(&mut held)
-        .await
-        .expect("release the lock");
-    held.close().await.expect("close the locking connection");
-}
-
 impl Pipeline {
     /// `POST /test/clock` advancing the binary's clock by `seconds`; the new offset in seconds.
     pub fn advance_clock(&self, seconds: u64) -> u64 {
@@ -77,18 +67,6 @@ impl Pipeline {
     /// Finished cycles of the janitor `task` so far.
     pub fn janitor_cycles(&self, task: &str) -> u64 {
         janitor_cycles(self.stack.ports.ops, task)
-    }
-
-    /// Polls until `count` more cycles of `task` have finished ok; panics past `deadline`.
-    pub async fn wait_cycles(&self, task: &str, count: u64, deadline: Instant) {
-        let target = self.janitor_cycles(task) + count;
-        while self.janitor_cycles(task) < target {
-            assert!(
-                Instant::now() < deadline,
-                "{task} did not finish {count} cycles"
-            );
-            tokio::time::sleep(POLL_EVERY).await;
-        }
     }
 
     /// Runs `sql` with `$1` bound to `id` and returns its single `bigint`.
@@ -140,13 +118,6 @@ impl Pipeline {
         }
     }
 
-    /// `<blob file>.gc`, where 04's sweeper parks a file before its rows are removed.
-    pub fn parked_file(&self, blob: Uuid) -> PathBuf {
-        let mut path = self.blob_file(blob).into_os_string();
-        path.push(".gc");
-        PathBuf::from(path)
-    }
-
     /// The `(kind, blob)` of the account's `derived` rows, by kind.
     pub async fn derived(&self) -> Vec<(String, Uuid)> {
         let mut admin = self.stack.root.db.admin().await;
@@ -184,38 +155,6 @@ impl Pipeline {
                 .expect("read the feed row");
         admin.close().await.expect("close admin connection");
         horizon
-    }
-
-    /// Server backends of this database waiting for a lock in a `DELETE FROM revisions` (02's owner cleanup).
-    pub async fn revision_deletes_waiting(&self) -> i64 {
-        let mut admin = self.stack.root.db.admin().await;
-        let waiting: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() \
-             AND wait_event_type = 'Lock' AND query LIKE 'DELETE FROM revisions%'",
-        )
-        .fetch_one(&mut admin)
-        .await
-        .expect("read pg_stat_activity");
-        admin.close().await.expect("close admin connection");
-        waiting
-    }
-
-    /// A superuser transaction holding `FOR UPDATE` on the revision row, open until [`release`].
-    pub async fn lock_revision(&self, revision: Uuid) -> PgConnection {
-        let mut held = self.stack.root.db.admin().await;
-        sqlx::query("BEGIN")
-            .execute(&mut held)
-            .await
-            .expect("begin");
-        let locked: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM (SELECT id FROM revisions WHERE id = $1 FOR UPDATE) AS locked",
-        )
-        .bind(revision)
-        .fetch_one(&mut held)
-        .await
-        .expect("lock the revision row");
-        assert_eq!(locked, 1, "no revision {revision} to lock");
-        held
     }
 
     /// `PUT /api/v1/worker-jobs/{job}/outputs/{kind}` of `bytes` as worker `worker`.

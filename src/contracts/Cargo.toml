@@ -22,7 +22,3 @@ bytes = { workspace = true }
 futures-core = { version = "0.3", default-features = false, features = ["alloc"] }
 thiserror = { workspace = true }
 uuid = { workspace = true }
-
-[dev-dependencies]
-serde_json = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

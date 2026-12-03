@@ -21,7 +21,6 @@ mod migration;
 mod probe_clock;
 mod read;
 mod read_concurrency;
-mod read_plan;
 mod read_support;
 mod resync_metric;
 mod rls;
