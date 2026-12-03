@@ -26,6 +26,29 @@ without weakening any assertion.
    `test-clock` build, which the default workspace run does not build. Section "Question 2" says what can use it, what
    cannot, and what the owner has to decide.
 
+## Applied on 2026-12-03
+
+The owner approved the merges and then the removals of "Question 1". Both are done; the text below this section describes
+the suite as it was before them.
+
+| | Before (4,578 tests) | After (3,743 tests) |
+|---|---:|---:|
+| Full workspace run, wall | 223 to 265 s | 172.5 s and 176.8 s |
+| Summed per-test time (final run) | 5,090 s | 3,366 s |
+| Host load during the final run | 19 to 32 | 17 to 31 |
+
+* 835 tests fewer: 616 removed, 219 saved by merging cases into table-driven tests (every assertion kept as a labelled row).
+* Not removed although listed: one `h2_settings` test (IT-11-18), one `api_services` and one `composition_root` test (CI
+  names the binaries), four decoder `marker::tests` (removal leaves dead code in the container test crate). One media
+  merge (hostile outputs) was not possible without changing what a case proves.
+* Not done, because not approved: iteration and round cuts, everything on the "unsure" lists.
+* Verified on the result: `scripts/ci/rust-lint.sh` (all feature builds), both IT-case suites (`check-it-suite.sh`, 20 of 20
+  and 19 of 19), the CI feature-flag test commands (`--features vault`, `--features test-clock`, `test_hold`; run before
+  the last removal of unused helpers, which lint covers), `check-db-gates.sh`. Docker suites were not run.
+* Waivers: `gap-decisions.md` Round 5, including the **layering rules that no test checks any more**: the crate-graph
+  scans were the only guard of the component dependency rules, and `deny.toml` bans nothing.
+* Some component test documents still name removed tests or files; the waivers are the record.
+
 ## What was measured and changed
 
 ### Where the time went (baseline: 671.8 s wall, 7,870 s summed test time, load average 20, other users on the host)
