@@ -13,7 +13,7 @@ sub_step:
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: step 1 decision (what zxstation can read); needs N4 (kvm group), N5 (Windows host), N6 (backup destination), N7 (zxstation disk)
+waiting_on: step 1: acceptable loss window if rig dies; needs N4 (kvm group), N5 (Windows host), N6 (backup destination), N7 (zxstation disk)
 branch:
 plan_artifact:
 plan_confirmed: false

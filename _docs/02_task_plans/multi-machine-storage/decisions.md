@@ -134,3 +134,12 @@ opened).
 
 Asked 2026-12-03: iCloud answer "Replace once proven"; trash answer "Yes, 30-day trash". The trash reverses the recorded
 "users get no trash". Version history was not asked for.
+
+### D6: what zxstation can read
+
+**Needs attention because**: keys. | A: sealed copies only (encrypted files, database copies sealed to the owner's age
+key; a break-in yields encrypted data) | B: able to take over (master key and readable database; a break-in yields
+everything) |. Recommendation: A. Second opinion (the D1 check): no master key on the copy: agrees with A.
+**Outcome**: asked 2026-12-03, answer: "Able to take over" (B).
+**Flagged**: `revisit-security`: master key and readable database on a development machine
+(`step1-second-data-server.md`, safeguards).

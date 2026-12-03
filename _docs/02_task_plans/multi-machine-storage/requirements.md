@@ -87,8 +87,8 @@ cannot read, is opt-in and planned for v1.2 (ADR-007): no server tiles, no link 
 | id | rule | state |
 |----|------|-------|
 | E1 | Everything sunnycloud stores on a data server is encrypted | owner; true for files today |
-| E2 | zxstation holds only encrypted files and does not have the master key | proposed |
-| E3 | A database copy leaving rig is encrypted | proposed |
+| E2 | zxstation holds the master key and a readable database, so that it can take over | owner ("Able to take over", 2026-12-03); accepted risk, `revisit-security` |
+| E3 | A database copy travels encrypted; on zxstation it is readable by the data server only | proposed |
 | E4 | Files a computer keeps are ordinary files, protected by the system's disk encryption (FileVault, BitLocker, LUKS); the iPhone cache by iOS data protection | proposed |
 | E5 | Passwords are encrypted end to end (a KeePass file now, the vault later) | owner |
 | E6 | Because they are encrypted end to end, passwords may be kept on every machine, the iPhone included | owner ("so that's why we can store passwords anywhere, not only ipjone", 2026-12-03) |
