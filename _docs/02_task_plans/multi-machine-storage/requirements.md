@@ -48,6 +48,8 @@ more data servers exist.
 | P4a | An original is removed only after every data server holds a verified copy; while one is off, originals stay | proposed |
 | P4b | Removing an original from a device is never taken as deleting the file in sunnycloud | proposed |
 | P4c | An original is removed only when a database copy that lists it exists off the main server (need N6) | proposed |
+| P4d | Automatic removal is off until sunnycloud is proven; then it replaces iCloud Photos | owner ("Replace once proven", 2026-12-03) |
+| P4e | Proven means: zxstation holds verified copies of everything, a database copy exists off rig, a restore of the whole site from those two has been tested, and the admin switches removal on | proposed |
 | P5 | Phones show a grid of tiles for the whole library without storing originals | owner |
 | P6 | Tiles stay viewable with no connection; larger previews use a cache with a size limit the user sets | proposed |
 | P7 | Opening a photo shows a screen-size preview first; the original is fetched only on zoom, share or download | proposed |
@@ -124,14 +126,24 @@ With "Optimise iPhone Storage" on, an original may first have to be downloaded f
 | Second data server | nothing | all of it, plus a disk on zxstation (R4) |
 | Passwords | the vault is v1.2, opt-in, files up to 100 MiB (AC-13, AC-14) | a password store, or a KeePass file that an iPhone password app can open (the iOS design exposes no files) |
 
+## Build order (proposed)
+
+| step | what | needs |
+|------|------|-------|
+| 1 | zxstation as second data server: verified encrypted copy of everything, automatic database copy, tested restore | a disk on zxstation (need N7) |
+| 2 | Delete behaviour (trash or not) | open point 1 |
+| 3 | Gallery on the website: timeline, tiles, previews, video playback (Mac and Windows can use it at once) | |
+| 4 | Mac app: keeps documents and passwords, uploads photos and videos | the owner's Mac |
+| 5 | iPhone app: gallery, cache, upload | a session on the Mac |
+| 6 | Automatic removal switched on after P4e | |
+| 7 | Windows app, installers with the disk and size questions | need N5 |
+
 ## Open (owner)
 
 1. A deleted item (S3): today only the operator can bring it back, for 7 days (`restrictions.md:17`, "users get no
    trash"). A trash the user can restore from changes that restriction and ADR-005; a parked task already asks for it
    (`_docs/02_tasks/backlog/file-history-and-trash.md`).
-2. iCloud: should sunnycloud replace iCloud Photos (removal clears them from iCloud too), or must iCloud keep them, in
-   which case nothing is removed from the iPhone automatically?
-3. Encryption level: is server-side encryption (today) plus end-to-end passwords enough, or must the server be unable to
+2. Encryption level: is server-side encryption (today) plus end-to-end passwords enough, or must the server be unable to
    read any file? The second means devices make every tile and video version, and web sharing changes: a large redesign.
-4. Later: readable or encrypted copies on zxstation; which disk there; whether a manual switch to zxstation is enough
+3. Later: readable or encrypted copies on zxstation; which disk there; whether a manual switch to zxstation is enough
    when rig is down.

@@ -13,7 +13,7 @@ sub_step:
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: requirement answers (replace iCloud Photos, trash, encryption level, gallery rules); needs N4 (kvm group), N5 (Windows host), N6 (backup destination)
+waiting_on: requirement answers (trash, encryption level, gallery rules); needs N4 (kvm group), N5 (Windows host), N6 (backup destination), N7 (zxstation disk)
 branch:
 plan_artifact:
 plan_confirmed: false
