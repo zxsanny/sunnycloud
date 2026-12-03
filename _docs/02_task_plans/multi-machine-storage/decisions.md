@@ -129,3 +129,8 @@ everything.
 
 Asked 2026-12-03 as a requirement, answer: "Gallery in sunnycloud" (not files in Finder or Explorer that download when
 opened).
+
+### D5: iCloud and trash
+
+Asked 2026-12-03: iCloud answer "Replace once proven"; trash answer "Yes, 30-day trash". The trash reverses the recorded
+"users get no trash". Version history was not asked for.

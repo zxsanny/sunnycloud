@@ -9,11 +9,11 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "2026-12-03: storage across the owner's devices: one main server on rig chosen; requirements draft in _docs/02_task_plans/multi-machine-storage/requirements.md, open points before decompose. Next batch is 160."
+  detail: "2026-12-03: storage plan, step 1 draft (_docs/02_task_plans/multi-machine-storage/step1-second-data-server.md); one key decision open before decompose. Next batch is 160."
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: requirement answers (trash, encryption level, gallery rules); needs N4 (kvm group), N5 (Windows host), N6 (backup destination), N7 (zxstation disk)
+waiting_on: step 1 decision (what zxstation can read); needs N4 (kvm group), N5 (Windows host), N6 (backup destination), N7 (zxstation disk)
 branch:
 plan_artifact:
 plan_confirmed: false

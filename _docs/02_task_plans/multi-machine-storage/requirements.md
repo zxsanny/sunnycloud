@@ -126,12 +126,24 @@ With "Optimise iPhone Storage" on, an original may first have to be downloaded f
 | Second data server | nothing | all of it, plus a disk on zxstation (R4) |
 | Passwords | the vault is v1.2, opt-in, files up to 100 MiB (AC-13, AC-14) | a password store, or a KeePass file that an iPhone password app can open (the iOS design exposes no files) |
 
+## Trash
+
+Owner, 2026-12-03: "Yes, 30-day trash". Reverses "users get no trash" (`restrictions.md:17`) and touches ADR-005; the
+documents and a new ADR change with the spec.
+
+| id | rule | state |
+|----|------|-------|
+| T1 | A deleted file or photo stays 30 days in a trash from which its owner restores it | owner |
+| T2 | Items in the trash count against the space limit; the user can empty it earlier | proposed |
+| T3 | Deleting an account still removes everything at once, the trash included | proposed |
+| T4 | Data servers keep trashed items as long as the main server does | proposed |
+
 ## Build order (proposed)
 
 | step | what | needs |
 |------|------|-------|
 | 1 | zxstation as second data server: verified encrypted copy of everything, automatic database copy, tested restore | a disk on zxstation (need N7) |
-| 2 | Delete behaviour (trash or not) | open point 1 |
+| 2 | The 30-day trash | |
 | 3 | Gallery on the website: timeline, tiles, previews, video playback (Mac and Windows can use it at once) | |
 | 4 | Mac app: keeps documents and passwords, uploads photos and videos | the owner's Mac |
 | 5 | iPhone app: gallery, cache, upload | a session on the Mac |
@@ -140,10 +152,7 @@ With "Optimise iPhone Storage" on, an original may first have to be downloaded f
 
 ## Open (owner)
 
-1. A deleted item (S3): today only the operator can bring it back, for 7 days (`restrictions.md:17`, "users get no
-   trash"). A trash the user can restore from changes that restriction and ADR-005; a parked task already asks for it
-   (`_docs/02_tasks/backlog/file-history-and-trash.md`).
-2. Encryption level: is server-side encryption (today) plus end-to-end passwords enough, or must the server be unable to
+1. Encryption level (today's design stands unless the owner says otherwise): is server-side encryption (today) plus end-to-end passwords enough, or must the server be unable to
    read any file? The second means devices make every tile and video version, and web sharing changes: a large redesign.
-3. Later: readable or encrypted copies on zxstation; which disk there; whether a manual switch to zxstation is enough
+2. Later: readable or encrypted copies on zxstation; which disk there; whether a manual switch to zxstation is enough
    when rig is down.
