@@ -28,7 +28,7 @@ gives every machine its role.
 | Content | rig (main server and data server) | zxstation (data server) | Mac | iPhone |
 |---|---|---|---|---|
 | Documents | keeps all | keeps all | keeps | views (proposed: cache) |
-| Passwords | keeps all | keeps all | keeps | not stated |
+| Passwords (end-to-end encrypted) | keeps all | keeps all | keeps | keeps |
 | Photos, videos | keeps all | keeps all | uploads, does not keep | uploads, views; cache and tiles only |
 | Other files | keeps all | keeps all | not stated (proposed: only if chosen) | views on demand (proposed) |
 | Windows | | | not stated (proposed: same choices as the Mac) | |
@@ -88,7 +88,11 @@ cannot read, is opt-in and planned for v1.2 (ADR-007): no server tiles, no link 
 | E2 | zxstation holds only encrypted files and does not have the master key | proposed |
 | E3 | A database copy leaving rig is encrypted | proposed |
 | E4 | Files a computer keeps are ordinary files, protected by the system's disk encryption (FileVault, BitLocker, LUKS); the iPhone cache by iOS data protection | proposed |
-| E5 | Passwords are encrypted end to end (a KeePass file now, the vault later) | proposed |
+| E5 | Passwords are encrypted end to end (a KeePass file now, the vault later) | owner |
+| E6 | Because they are encrypted end to end, passwords may be kept on every machine, the iPhone included | owner ("so that's why we can store passwords anywhere, not only ipjone", 2026-12-03) |
+
+A stolen copy of an end-to-end encrypted password store can still be guessed offline, so its strength is the strength of
+its passphrase (the vault design already demands a strong one).
 
 ## What the iPhone allows (checked 2026-12-03, not tried on a device)
 
@@ -98,6 +102,11 @@ cannot read, is opt-in and planned for v1.2 (ADR-007): no server tiles, no link 
 - Deleted photos stay in "Recently Deleted" for 30 days; with iCloud Photos on, the deletion also removes them from every
   device on the same Apple Account ([Apple Support](https://support.apple.com/en-us/104967)).
 - Not verified: when the device storage is actually freed.
+
+Owner, 2026-12-03: "yes, I do have icloud on iphone". Taken as iCloud Photos being on (to confirm). Then P4 removes a
+photo from iCloud and the other Apple devices as well, so sunnycloud replaces iCloud Photos for what it has taken over.
+With "Optimise iPhone Storage" on, an original may first have to be downloaded from iCloud before it can be uploaded
+(the iOS design has that download as an opt-in, `components/18_ios_app/description.md` §1).
 
 ## What exists today against these
 
@@ -113,16 +122,16 @@ cannot read, is opt-in and planned for v1.2 (ADR-007): no server tiles, no link 
 | Viewing without storing on computers | the web app is a file browser with thumbnails; files-on-demand placeholders stay out of scope (`14` §1) | the gallery |
 | Video playback | transcoding is built (AZ-3860 to AZ-3866 are done); the MVP shows still previews only (`mvp_roadmap.md`) | not verified whether rig runs it; the player |
 | Second data server | nothing | all of it, plus a disk on zxstation (R4) |
-| Passwords | the vault is v1.2, opt-in, files up to 100 MiB (AC-13, AC-14) | a password store, or a KeePass file with an iPhone app |
+| Passwords | the vault is v1.2, opt-in, files up to 100 MiB (AC-13, AC-14) | a password store, or a KeePass file that an iPhone password app can open (the iOS design exposes no files) |
 
 ## Open (owner)
 
 1. A deleted item (S3): today only the operator can bring it back, for 7 days (`restrictions.md:17`, "users get no
    trash"). A trash the user can restore from changes that restriction and ADR-005; a parked task already asks for it
    (`_docs/02_tasks/backlog/file-history-and-trash.md`).
-2. Are passwords needed on the iPhone too?
-3. Is iCloud Photos in use? If so, removal on the iPhone also removes the photos from the other Apple devices.
-4. Encryption level: is server-side encryption (today) plus end-to-end passwords enough, or must the server be unable to
+2. iCloud: should sunnycloud replace iCloud Photos (removal clears them from iCloud too), or must iCloud keep them, in
+   which case nothing is removed from the iPhone automatically?
+3. Encryption level: is server-side encryption (today) plus end-to-end passwords enough, or must the server be unable to
    read any file? The second means devices make every tile and video version, and web sharing changes: a large redesign.
-5. Later: readable or encrypted copies on zxstation; which disk there; whether a manual switch to zxstation is enough
+4. Later: readable or encrypted copies on zxstation; which disk there; whether a manual switch to zxstation is enough
    when rig is down.
