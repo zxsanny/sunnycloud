@@ -45,8 +45,8 @@ the suite as it was before them.
 * Verified on the result: `scripts/ci/rust-lint.sh` (all feature builds), both IT-case suites (`check-it-suite.sh`, 20 of 20
   and 19 of 19), the CI feature-flag test commands (`--features vault`, `--features test-clock`, `test_hold`; run before
   the last removal of unused helpers, which lint covers), `check-db-gates.sh`. Docker suites were not run.
-* Waivers: `gap-decisions.md` Round 5, including the **layering rules that no test checks any more**: the crate-graph
-  scans were the only guard of the component dependency rules, and `deny.toml` bans nothing.
+* Waivers: `gap-decisions.md` Round 5. The dependency layering rules of the removed crate-graph scans are back as
+  cargo-deny bans (`scripts/ci/layering.py`, in the `supply-chain` job); Round 5 lists what a ban cannot express.
 * Some component test documents still name removed tests or files; the waivers are the record.
 
 ## What was measured and changed
