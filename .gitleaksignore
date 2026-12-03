@@ -1,0 +1,4 @@
+# One finding of the history scan (scripts/ci/secret-scan.sh), exempted by its exact fingerprint, not by file or rule.
+# AZ-4419: a made-up value a test planted to see `serve` refuse a plain secret variable (checked 2026-12-03: a hyphenated
+# fake phrase). The test has since been merged away; the value remains only in this commit. Approved by the owner 2026-12-03.
+844fa3078fa224d97736990a28e46aad565972d7:src/server/tests/config_binary.rs:generic-api-key:152
