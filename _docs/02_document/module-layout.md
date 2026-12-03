@@ -218,6 +218,14 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 - **Consumed by** (ports): 11 (`VaultService`), 07 (`AccountLifecycleHook`)
 > See ADR 007_opt-in-client-side-vault, ADR 016_staged-releases-v1-0-v1-1-v1-2, ADR 015_ports-only-component-dependencies
 
+### Component: 21_data_server (proposed, ADR-019)
+- **Epic**: pending (E-33) · **Directory**: `src/components/21_data_server/` (library `sunnycloud-data-server`, proposed)
+- **Public API**: `src/components/21_data_server/src/lib.rs` · **Internal**: every other file in the directory
+- **Owns**: `src/components/21_data_server/**`, `src/migrations/*_dataserver_*.sql`
+- **Imports from**: `contracts`; helpers config, error, clock, audit, ids_hashing, db. Ports used: 04's stored-file operations, `EpochAdmin` (05)
+- **Consumed by** (ports): 11 (data-server routes), 12 (composition, commands, run loop, takeover), 07 (`HealthContributor`)
+> See ADR 019_standby-data-server-with-manual-takeover (Proposed), ADR 015_ports-only-component-dependencies
+
 ### Crate: contracts (server ports)
 - **Epic**: AZ-3621 (E-00) · **Directory**: `src/contracts/`
 - **Public API**: `src/contracts/src/lib.rs` (every port trait and shared DTO of `canonical-names.md` § Ports and E-00's list; signatures only)
@@ -301,6 +309,7 @@ The directory, the committed `src/.sqlx/` data and the `cargo sqlx prepare --che
 | `job` | 08 | AZ-3629 | jobs, derived, worker_status |
 | `audit` | helper audit | AZ-3642 | audit_log and its `SECURITY DEFINER` purge function |
 | `vault` | 20 | AZ-3648 | vaults (v1.2, additive) |
+| `dataserver` | 21 (proposed, ADR-019) | pending (E-33) | enrolled data servers and serving authority (shape set by the contracts task) |
 
 > See ADR 003_postgresql-metadata-with-plain-file-content, ADR 014_two-database-roles-with-row-level-security
 
@@ -326,7 +335,7 @@ Read top to bottom. A layer imports only what its row names. A lower layer never
 | 6. Entry points | 12 `server`, 09 `worker`, 10 `decoder`, 14 `desktop/daemon`, 15 `desktop/settings`, 16 `web`, 17 and 18 `mobile` | 12: layers 1-5 on the server side; it is the only crate that imports layer-3 crates and 11. 09: 1, `media-shared`. 10: 1 (config, error), `media-shared`. 14: 1, `ipc_schema`, `sync-core`. 15: 1 (config), `ipc_schema`. 16: `sync-core-wasm` output, `vault-core` WASM (v1.2), 11's OpenAPI. 17 and 18: `mobile_backup` through UniFFI |
 | 5. Delivery and client adapters | 11 `http_api`, `mobile_backup` | 11: 1 and `contracts`, never layer 3 or 4. `mobile_backup`: 1, `sync-core`, `vault-core` (v1.2) |
 | 4. Client cores | 13 `sync-core`, `sync-core-wasm` | 1, `sync-core-proto` |
-| 3. Server domain components | 01, 02, 03, 04, 05, 06, 07, 07a, 08, 20 | 1, `contracts` (08 also `media-shared`); never another layer-3 crate |
+| 3. Server domain components | 01, 02, 03, 04, 05, 06, 07, 07a, 08, 20, 21 (proposed, ADR-019) | 1, `contracts` (08 also `media-shared`); never another layer-3 crate |
 | 2. Contracts and shared types | `contracts`, `media-shared`, `sync-core-proto`, `ipc_schema`, 19 `vault-core` | 1 only. `vault-core` imports nothing of sunnycloud |
 | 1. Shared / Foundation | `src/shared/{config,error,clock,ids_hashing,names,db,audit,ratelimit,observability}` | other layer-1 helpers, acyclic: `sc_ids` and `sc_names` use `sc_clock`; `sc_db` uses `sc_config`, `sc_clock`, `sc_error`; `sc_audit` uses `sc_db`, `sc_clock`; `sc_ratelimit` uses `sc_config`, `sc_clock`; `sc_observability` uses `sc_config`, `sc_error`, `sc_clock`, `sc_db`, `sc_audit`, `sc_ratelimit` and never `contracts` (owner decision 2026-11-05) |
 

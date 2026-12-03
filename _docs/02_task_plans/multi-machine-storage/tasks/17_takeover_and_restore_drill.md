@@ -1,0 +1,86 @@
+# Try the takeover and a full restore once, on the real machines
+
+**Task**: 17_takeover_and_restore_drill
+**Name**: Takeover and restore drill
+**Description**: Run the takeover, the return of rig and a restore of the whole site from zxstation's copies once, and write down what happened
+**Complexity**: 3 points
+**Dependencies**: 11_dated_database_copies, 16_pipeline_catch_up_and_switch_back
+**Component**: operations
+**Tracker**: pending
+**Epic**: pending
+
+**Owns**: the step's outcome "a restore of the whole site from zxstation has been tried once" (requirement P4e, proposed; switching on automatic removal from phones is not part of it).
+
+## Problem
+
+A copy and a switch that were never tried are a hope. The first real use would be during a loss.
+
+## Outcome
+
+- A recorded, repeatable runbook with the time each step took and every human or root step.
+- A proven restore of the whole site from what zxstation holds.
+
+## Scope
+
+### Included
+- One planned takeover and switch back on the live site in an agreed window, one restore into a separate clean place from zxstation's files, database copy and key, the records of the manual checks the earlier tasks name.
+
+### Excluded
+- Automatic repetition, phone original removal, performance suites.
+
+## Acceptance Criteria
+
+**AC-1: Restore of the whole site**
+Given only what zxstation holds (files, a database copy, the key, the release)
+When the site is restored into a separate clean place
+Then every listed file that zxstation held downloads with its recorded content hash, and any listed but not held is named
+
+**AC-2: Takeover and back**
+Given an agreed window
+When the owner takes over, uses the site (sign in, upload, download), brings rig up to date and switches back
+Then each step follows the runbook, nothing uploaded during the window is lost, and any deviation is recorded and fixed or filed
+
+**AC-3: Records**
+Given the drill and the manual checks of tasks 08, 09, 10, 11, 13, 14, 15 and 16
+When they are done
+Then date, commit, result and duration of each are in the runbook; a check that could not run says NOT-RUN with the reason
+
+## Unit Tests
+
+| AC Ref | What to Test | Required Outcome |
+|--------|-------------|-----------------|
+| - | none (drill) | - |
+
+## Blackbox Tests
+
+| AC Ref | Initial Data/Conditions | What to Test | Expected Behavior | NFR References |
+|--------|------------------------|-------------|-------------------|----------------|
+| AC-1 | clean separate place, zxstation's copies | restore and compare hashes | equal | S1-5, AC-65 |
+| AC-2 | live site, agreed window | full cycle | as runbook | S1-5, S1-8 |
+| AC-3 | runbook | review | every check recorded | |
+
+## Human and root steps
+
+- Owner: agrees the window, confirms each production change, changes the public name, runs the root steps.
+
+## Constraints
+
+- A restore never writes into the live site or zxstation's copies.
+- No address or secret in the records (public repository).
+
+## Insertion points (existing docs)
+
+`_docs/04_deploy/rig_runbook.md`, `_docs/02_document/deployment/deployment_procedures.md` "Restore drill".
+
+## Risks & Mitigation
+
+**Risk 1: Downtime or loss on the live site**
+- *Risk*: a failed switch back.
+- *Mitigation*: AC-1 first; a fresh dated database copy and the master key copy confirmed before the window.
+
+## Flagged concerns
+
+| Concern | Policy / owner | Status | Severity |
+|---------|----------------|--------|----------|
+| The drill takes the public site down for a while | Owner | open | Medium |
+| P4e is proposed, not confirmed | Owner | open | Low |
