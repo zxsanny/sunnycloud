@@ -13,7 +13,7 @@ sub_step:
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: requirement answers (free-up-space, iPhone passwords, viewing on computers); needs N4 (kvm group), N5 (Windows host), N6 (backup destination)
+waiting_on: requirement answers (viewing on computers, iPhone passwords, iCloud Photos); needs N4 (kvm group), N5 (Windows host), N6 (backup destination)
 branch:
 plan_artifact:
 plan_confirmed: false

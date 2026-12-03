@@ -44,13 +44,25 @@ more data servers exist.
 | P1 | The admin marks machines as data servers; each keeps a verified full copy of everything | owner |
 | P2 | The admin chooses, per machine, which folders it keeps and which it only uploads from | owner |
 | P3 | A machine shows per folder whether the required copies exist ("1 of 2", "2 of 2") | proposed |
-| P4 | An original leaves a source device only after every data server holds a verified copy | proposed |
+| P4 | Originals leave a source device (iPhone, Mac) automatically, with no "free up space" step | owner ("Automatically", 2026-12-03) |
+| P4a | An original is removed only after every data server holds a verified copy; while one is off, originals stay | proposed |
+| P4b | Removing an original from a device is never taken as deleting the file in sunnycloud | proposed |
+| P4c | An original is removed only when a database copy that lists it exists off the main server (need N6) | proposed |
 | P5 | Phones show a grid of tiles for the whole library without storing originals | owner |
 | P6 | Tiles stay viewable with no connection; larger previews use a cache with a size limit the user sets | proposed |
 | P7 | Opening a photo shows a screen-size preview first; the original is fetched only on zoom, share or download | proposed |
 | P8 | A video plays while it downloads, from the 1080p version; adaptive streaming stays out | proposed |
 | P9 | Mac and Windows view photos and videos they do not keep | owner (how: open) |
 | P10 | Documents and passwords open on the Mac with the server unreachable | owner (from R6) |
+
+## What the iPhone allows (checked 2026-12-03, not tried on a device)
+
+- Deleting photos from the library goes through a system confirmation; no documented way to suppress it
+  ([Apple PhotoKit](https://developer.apple.com/documentation/photos/phassetchangerequest)). So on iPhone "automatic" means
+  the app prepares the batch by itself and the user confirms it.
+- Deleted photos stay in "Recently Deleted" for 30 days; with iCloud Photos on, the deletion also removes them from every
+  device on the same Apple Account ([Apple Support](https://support.apple.com/en-us/104967)).
+- Not verified: when the device storage is actually freed.
 
 ## What exists today against these
 
@@ -69,9 +81,9 @@ more data servers exist.
 
 ## Open (owner)
 
-1. When do originals leave the iPhone and the Mac: on the user's "free up space", or automatically after P4?
-2. Are passwords needed on the iPhone too?
-3. Viewing on Mac and Windows: in the sunnycloud app or website, or as files in Finder and Explorer that download when
+1. Viewing on Mac and Windows: in the sunnycloud app or website, or as files in Finder and Explorer that download when
    opened (new scope, much more work)?
+2. Are passwords needed on the iPhone too?
+3. Is iCloud Photos in use? If so, removal on the iPhone also removes the photos from the other Apple devices.
 4. Later: readable or encrypted copies on zxstation; which disk there; whether a manual switch to zxstation is enough
    when rig is down.
