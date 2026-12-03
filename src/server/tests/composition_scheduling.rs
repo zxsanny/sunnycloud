@@ -195,8 +195,9 @@ async fn every_registered_janitor_cycles_at_200ms_and_readyz_lists_scheduler_ali
     }
     let router = ops_router(metrics, registry, Liveness::new());
 
-    // Act
-    let deadline = Instant::now() + Duration::from_secs(10);
+    // Act: the deadline only guards against a hang (the loop ends as soon as every janitor has cycled). 10 s was too
+    // short for the orphan sweeper's first cycle on an instrumented CI runner.
+    let deadline = Instant::now() + Duration::from_secs(60);
     let mut scrape = String::new();
     while Instant::now() < deadline {
         scrape = get(&router, "/metrics").await.1;
