@@ -1,8 +1,7 @@
 //! Security suite ST-04-1..8 (AZ-3747) at the port boundary: the real writer, reader, keyring, catalog, queue,
 //! sweepers and scrubber on real files and a real PostgreSQL 18 (`DATABASE_URL`, a superuser URL).
 //!
-//! ST-04-1 scans a plain blob root here; the scan of the whole loop-mounted XFS image (free space included) is
-//! `NOT-RUN(C-priv)` unless the owner runs it on a mounted volume (see `stolen_disk.rs`).
+//! ST-04-1 scans a plain blob root here.
 
 #[allow(dead_code)]
 #[path = "../scrub/support.rs"]

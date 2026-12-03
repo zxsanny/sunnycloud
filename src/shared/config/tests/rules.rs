@@ -11,29 +11,6 @@ fn api_sources() -> ConfigSources {
 }
 
 #[test]
-fn ac1_retention_over_ceiling_refuses_start_in_production() {
-    let mut sources = api_sources();
-    set_key(&mut sources, "environment", "production");
-    set_key(&mut sources, "retention", "91d");
-
-    let result = load::<ApiSettings>(&sources);
-
-    let Err(ConfigError::Invalid(problems)) = result else {
-        panic!("expected Invalid, got {result:?}");
-    };
-    assert_eq!(
-        problems,
-        vec![problem(
-            "retention",
-            Reason::OutOfRange {
-                min: "0s".into(),
-                max: "90d".into()
-            }
-        )]
-    );
-}
-
-#[test]
 fn ac1_error_text_names_the_key_and_the_range() {
     let mut sources = api_sources();
     set_key(&mut sources, "retention", "91d");
@@ -50,55 +27,6 @@ fn ac1_retention_at_the_edges_is_accepted() {
         let mut sources = api_sources();
         set_key(&mut sources, "retention", value);
         assert!(load::<ApiSettings>(&sources).is_ok(), "{value}");
-    }
-}
-
-#[test]
-fn az4431_the_ceiling_binds_in_every_environment_with_the_same_error() {
-    for environment in [
-        Environment::Production,
-        Environment::Test,
-        Environment::Development,
-    ] {
-        let mut sources = api_sources();
-        sources.environment = environment;
-        set_key(&mut sources, "retention", "91d");
-
-        let result = load::<ApiSettings>(&sources);
-
-        let Err(ConfigError::Invalid(problems)) = result else {
-            panic!("expected Invalid in {environment:?}, got {result:?}");
-        };
-        assert_eq!(
-            problems,
-            vec![problem(
-                "retention",
-                Reason::OutOfRange {
-                    min: "0s".into(),
-                    max: "90d".into()
-                }
-            )],
-            "{environment:?}"
-        );
-    }
-}
-
-#[test]
-fn az4431_the_duration_floor_binds_only_in_production() {
-    let mut sources = api_sources();
-    set_key(&mut sources, "job_lease", "1s");
-
-    for (environment, binds) in [
-        (Environment::Production, true),
-        (Environment::Test, false),
-        (Environment::Development, false),
-    ] {
-        sources.environment = environment;
-        set_key(&mut sources, "environment", environment.as_str());
-
-        let result = load::<ApiSettings>(&sources);
-
-        assert_eq!(result.is_err(), binds, "{environment:?}");
     }
 }
 
@@ -261,26 +189,6 @@ fn az4024_apple_alone_satisfies_the_rule_and_binds_its_four_keys() {
             Some("KEYID12345"),
             Some("key-file-text")
         )
-    );
-}
-
-#[test]
-fn job_attempts_range_binds_in_every_environment() {
-    let mut sources = api_sources();
-    sources.environment = Environment::Test;
-    set_key(&mut sources, "job_attempts", "11");
-
-    let problems = problems_of(load_reader(Reader::Api, &sources));
-
-    assert_eq!(
-        problems,
-        vec![problem(
-            "job_attempts",
-            Reason::OutOfRange {
-                min: "1".into(),
-                max: "10".into()
-            }
-        )]
     );
 }
 

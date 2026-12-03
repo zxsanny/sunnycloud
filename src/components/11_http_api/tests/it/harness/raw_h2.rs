@@ -1,5 +1,5 @@
 //! A minimal HTTP/2 client that writes and reads frames itself, so a test sees exactly what the server put
-//! on the wire (SETTINGS, WINDOW_UPDATE, PING, GOAWAY) and can send what a library client refuses to.
+//! on the wire (SETTINGS, WINDOW_UPDATE).
 
 use std::io;
 use std::net::SocketAddr;
@@ -11,13 +11,8 @@ use tokio::net::TcpStream;
 const PREFACE: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 
 pub mod frame_type {
-    pub const HEADERS: u8 = 0x1;
-    pub const RST_STREAM: u8 = 0x3;
     pub const SETTINGS: u8 = 0x4;
-    pub const PING: u8 = 0x6;
-    pub const GOAWAY: u8 = 0x7;
     pub const WINDOW_UPDATE: u8 = 0x8;
-    pub const CONTINUATION: u8 = 0x9;
 }
 
 pub mod setting {
@@ -25,10 +20,6 @@ pub mod setting {
     pub const INITIAL_WINDOW_SIZE: u16 = 0x4;
     pub const MAX_HEADER_LIST_SIZE: u16 = 0x6;
 }
-
-pub const END_STREAM: u8 = 0x1;
-pub const END_HEADERS: u8 = 0x4;
-pub const ACK: u8 = 0x1;
 
 /// The window every HTTP/2 connection starts with, before any WINDOW_UPDATE.
 pub const DEFAULT_WINDOW: u32 = 65_535;
@@ -71,17 +62,6 @@ impl RawH2 {
     pub async fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
         self.stream.write_all(bytes).await?;
         self.stream.flush().await
-    }
-
-    pub async fn send_frame(
-        &mut self,
-        kind: u8,
-        flags: u8,
-        stream: u32,
-        payload: &[u8],
-    ) -> io::Result<()> {
-        self.write(&encode_frame(kind, flags, stream, payload))
-            .await
     }
 
     /// The next frame, waiting at most `wait`.
@@ -140,39 +120,4 @@ pub fn window_increment(frame: &Frame) -> u32 {
         frame.payload[2],
         frame.payload[3],
     ]) & 0x7fff_ffff
-}
-
-/// HPACK for `GET / http://localhost` plus any `extra` literal headers (never indexed, no Huffman).
-pub fn request_block(extra: &[(&str, &[u8])]) -> Vec<u8> {
-    let mut block = vec![0x82, 0x86, 0x84]; // :method GET, :scheme http, :path /
-    block.push(0x41); // :authority, literal with incremental indexing, name index 1
-    block.push(9);
-    block.extend_from_slice(b"localhost");
-    for (name, value) in extra {
-        block.push(0x00);
-        push_string(&mut block, name.as_bytes());
-        push_string(&mut block, value);
-    }
-    block
-}
-
-fn push_string(block: &mut Vec<u8>, text: &[u8]) {
-    let length = text.len();
-    if length < 127 {
-        block.push(u8::try_from(length).expect("below 127"));
-    } else {
-        block.push(0x7f);
-        let mut rest = length - 127;
-        while rest >= 128 {
-            block.push(u8::try_from(rest % 128).expect("below 128") | 0x80);
-            rest /= 128;
-        }
-        block.push(u8::try_from(rest).expect("below 128"));
-    }
-    block.extend_from_slice(text);
-}
-
-/// `true` when a response header block starts with an indexed `:status` of 200, 204 or 206.
-pub fn is_success_status(block: &[u8]) -> bool {
-    matches!(block.first(), Some(0x88..=0x8a))
 }

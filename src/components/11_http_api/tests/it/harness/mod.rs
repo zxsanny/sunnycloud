@@ -3,7 +3,6 @@
 
 pub mod checks;
 pub mod clients;
-pub mod probe;
 pub mod raw_h2;
 pub mod recording;
 pub mod recording_identity;
@@ -19,10 +18,9 @@ use std::time::Duration;
 
 use sc_observability::{BuildInfo, Metrics, ReadinessCheck};
 use sunnycloud_http_api::{
-    AcceptLoop, ApiServices, CredentialFormat, HttpConfig, HttpMetrics, HttpServer,
-    HttpServerError, ServerInfo, WorkerOutputLimits,
+    ApiServices, CredentialFormat, HttpConfig, HttpMetrics, HttpServer, HttpServerError,
+    ServerInfo, WorkerOutputLimits,
 };
-use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -238,47 +236,5 @@ impl Server {
             .await
             .expect("run returns after the signal")
             .expect("run does not panic")
-    }
-}
-
-/// The shared accept loop serving [`probe::router`], whose routes call the stub ports.
-pub struct Probe {
-    pub addr: SocketAddr,
-    pub script: Script,
-    pub metrics: Arc<Metrics>,
-    stop: CancellationToken,
-    task: JoinHandle<()>,
-}
-
-impl Probe {
-    pub async fn start(config: HttpConfig) -> Probe {
-        let script = Script::default();
-        let metrics = new_metrics();
-        let services = stub_services(&script, metrics.clone());
-        let accept = AcceptLoop::new(&config, &metrics).expect("accept loop builds");
-        let listener = TcpListener::bind(config.public_addr)
-            .await
-            .expect("probe binds");
-        let addr = listener.local_addr().expect("probe address");
-        let stop = CancellationToken::new();
-        let task = tokio::spawn({
-            let stop = stop.clone();
-            async move { accept.serve(listener, probe::router(&services), stop).await }
-        });
-        Probe {
-            addr,
-            script,
-            metrics,
-            stop,
-            task,
-        }
-    }
-
-    pub async fn stop(self) {
-        self.stop.cancel();
-        tokio::time::timeout(EVENT_BOUND, self.task)
-            .await
-            .expect("the accept loop stops")
-            .expect("the accept loop does not panic");
     }
 }

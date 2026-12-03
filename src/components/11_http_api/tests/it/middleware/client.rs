@@ -2,10 +2,10 @@ use std::net::SocketAddr;
 
 use http_body_util::{BodyExt, Empty};
 use hyper::body::Bytes;
-use hyper::client::conn::{http1, http2};
+use hyper::client::conn::http2;
 use hyper::{HeaderMap, Request, StatusCode};
 use hyper_util::rt::{TokioExecutor, TokioIo};
-use tokio::net::{TcpSocket, TcpStream};
+use tokio::net::TcpStream;
 
 /// What a request got back.
 pub struct Reply {
@@ -85,27 +85,4 @@ impl H2 {
     pub async fn get(&mut self, path: &str) -> Reply {
         self.send("GET", path, &[]).await
     }
-}
-
-/// One request over a fresh HTTP/1.1 connection whose source address is `source`.
-pub async fn h1_from(
-    source: &str,
-    addr: SocketAddr,
-    path: &str,
-    headers: &[(&str, &str)],
-) -> Reply {
-    let socket = TcpSocket::new_v4().expect("socket");
-    socket
-        .bind((source.parse::<std::net::IpAddr>().expect("source ip"), 0).into())
-        .expect("bind source address");
-    let stream = socket.connect(addr).await.expect("tcp connect");
-    let (mut sender, connection) = http1::handshake(TokioIo::new(stream))
-        .await
-        .expect("h1 handshake");
-    tokio::spawn(connection);
-    let response = sender
-        .send_request(request("GET", path, headers))
-        .await
-        .expect("h1 response");
-    read(response).await
 }

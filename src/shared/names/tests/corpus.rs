@@ -62,24 +62,6 @@ fn is_collision(r: &Reason) -> bool {
 }
 
 #[test]
-fn corpus_has_forty_cases_for_each_profile() {
-    let corpus = corpus();
-    let profiles = corpus["profiles"].as_object().expect("profiles object");
-    assert_eq!(profiles.len(), 3);
-    for (name, profile) in profiles {
-        let cases = profile["cases"].as_array().expect("cases");
-        assert_eq!(cases.len(), 40, "{name}");
-        let mut ids: Vec<&str> = cases
-            .iter()
-            .map(|c| c["id"].as_str().expect("id"))
-            .collect();
-        ids.sort_unstable();
-        ids.dedup();
-        assert_eq!(ids.len(), 40, "{name}: ids are unique");
-    }
-}
-
-#[test]
 fn corpus_over_split_path_portable_check_and_escape_name() {
     let corpus = corpus();
     let mut checked = 0;

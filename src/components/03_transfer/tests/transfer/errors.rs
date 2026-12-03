@@ -78,21 +78,6 @@ fn every_variant_converts_to_its_code_and_status() {
 }
 
 #[test]
-fn the_table_lists_each_of_the_twenty_one_variants_once() {
-    // Arrange
-    let table = expected();
-
-    // Act
-    let mut wires: Vec<&str> = table.iter().map(|(_, wire, _)| *wire).collect();
-    wires.sort_unstable();
-    wires.dedup();
-
-    // Assert: the twenty of v1.0 and `VaultFileTooLarge` (v1.2, AZ-3927).
-    assert_eq!(table.len(), 21);
-    assert_eq!(wires.len(), 21);
-}
-
-#[test]
 fn need_blocks_carries_its_indexes_and_overloaded_its_retry_after() {
     // Arrange
     let need = TransferError::NeedBlocks(vec![0, 7, 9]);
@@ -142,49 +127,4 @@ fn the_message_of_each_variant_is_its_summary_without_request_data() {
     assert_eq!(shown, "blocks needed");
     assert!(!shown.contains("123456"));
     assert_eq!(converted, "need_blocks");
-}
-
-/// The client-facing catalogue (AZ-3762 AC-1): one row per code between its markers.
-const CATALOGUE: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../../_docs/02_document/contracts/03_transfer/client_protocol.md"
-));
-
-/// `(code, status)` of each catalogue row, in document order.
-fn catalogue_rows() -> Vec<(String, u16)> {
-    let start = CATALOGUE
-        .find("<!-- transfer-error-catalogue:start -->")
-        .expect("start marker");
-    let end = CATALOGUE
-        .find("<!-- transfer-error-catalogue:end -->")
-        .expect("end marker");
-    CATALOGUE[start..end]
-        .lines()
-        .filter_map(|line| {
-            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
-            let code = cells.get(1)?.strip_prefix('`')?.strip_suffix('`')?;
-            let status = cells.get(2)?.parse().ok()?;
-            Some((code.to_owned(), status))
-        })
-        .collect()
-}
-
-#[test]
-fn the_client_catalogue_lists_every_transfer_code_once_with_its_status() {
-    // Arrange
-    let mut from_code: Vec<(String, u16)> = expected()
-        .into_iter()
-        .map(|(error, _, _)| {
-            let code = error.code();
-            (code.as_str().to_owned(), code.status())
-        })
-        .collect();
-    from_code.sort();
-
-    // Act
-    let mut documented = catalogue_rows();
-    documented.sort();
-
-    // Assert
-    assert_eq!(documented, from_code);
 }

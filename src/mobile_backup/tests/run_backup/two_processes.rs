@@ -10,87 +10,88 @@ use crate::support::Rig;
 
 const BLOCK_PLUS_ONE: usize = 2 * 1024 * 1024 + 1;
 
-async fn back_up_together(first: &Rig, second: &Rig) {
+async fn back_up_together(case: &str, first: &Rig, second: &Rig) {
     let (a, b) = tokio::join!(
         first.run(Trigger::AppOpen),
         second.run(Trigger::MediaChange)
     );
-    assert_eq!(a, mobile_backup::BackupOutcome::Completed);
-    assert_eq!(b, mobile_backup::BackupOutcome::Completed);
+    assert_eq!(a, mobile_backup::BackupOutcome::Completed, "case {case}");
+    assert_eq!(b, mobile_backup::BackupOutcome::Completed, "case {case}");
 }
 
-fn assert_one_file_per_asset(first: &Rig, second: &Rig, assets: usize) {
+fn assert_one_file_per_asset(case: &str, first: &Rig, second: &Rig, assets: usize) {
     let server = first.server.state();
     let names: BTreeSet<&String> = server.files.values().map(|file| &file.name).collect();
-    assert_eq!(server.files.len(), assets, "one file per asset");
-    assert_eq!(names.len(), assets, "no duplicate or conflict-copy name");
+    assert_eq!(
+        server.files.len(),
+        assets,
+        "case {case}: one file per asset"
+    );
+    assert_eq!(
+        names.len(),
+        assets,
+        "case {case}: no duplicate or conflict-copy name"
+    );
     assert_eq!(
         first.db.keys(),
         second.db.keys(),
-        "both processes derive the same client_key per asset"
+        "case {case}: both processes derive the same client_key per asset"
     );
-    assert_eq!(first.db.keys().len(), assets);
-    assert_eq!(first.db.count("uploaded"), assets);
-    assert_eq!(second.db.count("uploaded"), assets);
+    assert_eq!(first.db.keys().len(), assets, "case {case}");
+    assert_eq!(first.db.count("uploaded"), assets, "case {case}");
+    assert_eq!(second.db.count("uploaded"), assets, "case {case}");
 }
 
-fn assert_commit_ids_random_and_stored(first: &Rig, second: &Rig) {
+fn assert_commit_ids_random_and_stored(case: &str, first: &Rig, second: &Rig) {
     let keys: BTreeSet<Uuid> = first.db.keys().values().copied().collect();
     let mut seen = BTreeSet::new();
     for rig in [first, second] {
         for commit in &rig.api.record().commits {
-            assert_eq!(commit.commit_id.get_version_num(), 7);
+            assert_eq!(commit.commit_id.get_version_num(), 7, "case {case}");
             assert!(
                 !keys.contains(&commit.commit_id),
-                "a batch id equals an asset key"
+                "case {case}: a batch id equals an asset key"
             );
             assert!(
                 commit.stored_before_staging,
-                "the batch record was not stored before staging"
+                "case {case}: the batch record was not stored before staging"
             );
             assert!(
                 seen.insert(commit.commit_id),
-                "two batches share a commit id"
+                "case {case}: two batches share a commit id"
             );
         }
     }
-    assert!(!seen.is_empty());
+    assert!(!seen.is_empty(), "case {case}");
 }
 
-#[tokio::test]
-async fn two_processes_over_100_assets_leave_exactly_100_server_files() {
-    // Arrange
-    let first = Rig::new(8, 50);
-    let second = first.second_process();
-    for id in 1..=100 {
-        first.source.add(id, 1024 + id as usize);
-    }
-
-    // Act
-    back_up_together(&first, &second).await;
-
-    // Assert
-    assert_one_file_per_asset(&first, &second, 100);
-    assert_commit_ids_random_and_stored(&first, &second);
-}
+/// Case label, asset count, size of asset `id` in bytes.
+type Case = (&'static str, i64, fn(usize) -> usize);
 
 #[tokio::test]
-async fn two_processes_over_300_assets_of_1_kib_to_1_mib_leave_exactly_300_server_files() {
+async fn two_processes_over_100_and_over_300_assets_leave_exactly_one_server_file_per_asset() {
     // Arrange
-    let first = Rig::new(8, 50);
-    let second = first.second_process();
-    for id in 1..=300 {
-        first
-            .source
-            .add(id, 1024 + (id as usize * 3499) % (1024 * 1024 - 1024));
+    let cases: [Case; 2] = [
+        ("100 assets", 100, |id| 1024 + id),
+        ("300 assets of 1 KiB to 1 MiB", 300, |id| {
+            1024 + (id * 3499) % (1024 * 1024 - 1024)
+        }),
+    ];
+
+    for (case, assets, size_of) in cases {
+        let first = Rig::new(8, 50);
+        let second = first.second_process();
+        for id in 1..=assets {
+            first.source.add(id, size_of(id as usize));
+        }
+
+        // Act
+        back_up_together(case, &first, &second).await;
+
+        // Assert
+        assert_one_file_per_asset(case, &first, &second, assets as usize);
+        assert_commit_ids_random_and_stored(case, &first, &second);
     }
-
-    // Act
-    back_up_together(&first, &second).await;
-
-    // Assert
-    assert_one_file_per_asset(&first, &second, 300);
-    assert_commit_ids_random_and_stored(&first, &second);
 }
 
 #[tokio::test]
@@ -103,10 +104,10 @@ async fn two_processes_over_block_path_assets_get_one_file_and_the_slower_one_no
     }
 
     // Act
-    back_up_together(&first, &second).await;
+    back_up_together("block-path assets", &first, &second).await;
 
     // Assert
-    assert_one_file_per_asset(&first, &second, 10);
+    assert_one_file_per_asset("block-path assets", &first, &second, 10);
     let server = first.server.state();
     assert_eq!((server.published, server.nothing_to_send), (10, 10));
 }

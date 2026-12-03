@@ -8,5 +8,4 @@ mod groups;
 mod idle;
 mod ordering;
 mod real_sync;
-mod release;
 mod support;

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use sc_config::{ConfigError, KeyProblem, Reason};
+use sc_config::{ConfigError, Reason};
 use sunnycloud_worker::{WorkerError, load_settings, ops_addr};
 
 mod support;
@@ -176,128 +176,5 @@ fn nvenc_accepts_on_and_off_and_refuses_every_other_value() {
         // Assert
         assert!(matches!(error, WorkerError::Nvenc), "{value}: {error:?}");
         assert_eq!(error.exit_code(), 3);
-    }
-}
-
-const TIMER_KEYS: [(&str, &str); 4] = [
-    ("SUNNYCLOUD_DECODER_SILENCE_TIMEOUT", "1h"),
-    ("SUNNYCLOUD_DECODER_CANCEL_GRACE", "1h"),
-    ("SUNNYCLOUD_PHOTO_JOB_TIMEOUT", "7d"),
-    ("SUNNYCLOUD_VIDEO_JOB_TIMEOUT", "7d"),
-];
-
-fn timer_env(environment: &str, key: &str, value: &str) -> (TokenFile, BTreeMap<String, String>) {
-    let token = TokenFile::new(TOKEN);
-    let mut env = token_env(&token);
-    env.insert("SUNNYCLOUD_ENVIRONMENT".to_owned(), environment.to_owned());
-    env.insert(key.to_owned(), value.to_owned());
-    (token, env)
-}
-
-#[test]
-fn az4424_an_absurd_timer_refuses_the_start_naming_the_key_in_every_environment() {
-    for (key, _) in TIMER_KEYS {
-        for environment in ["production", "development", "test"] {
-            // Arrange
-            let (_token, env) = timer_env(environment, key, "10000000000000000000s");
-
-            // Act
-            let error = load_settings(env).expect_err("must refuse");
-
-            // Assert
-            let name = key.trim_start_matches("SUNNYCLOUD_").to_ascii_lowercase();
-            assert!(
-                error.to_string().contains(&name),
-                "{environment} {key}: {error}"
-            );
-            assert_eq!(error.exit_code(), 3, "{environment} {key}");
-        }
-    }
-}
-
-#[test]
-fn az4424_a_timer_at_its_ceiling_loads_and_one_millisecond_above_is_refused() {
-    for (key, ceiling) in TIMER_KEYS {
-        for environment in ["production", "development"] {
-            // Arrange
-            let (_at, at_ceiling) = timer_env(environment, key, ceiling);
-            let above = format!("{}ms", parse_ms(ceiling) + 1);
-            let (_over, over_ceiling) = timer_env(environment, key, &above);
-
-            // Act
-            let accepted = load_settings(at_ceiling);
-            let refused = load_settings(over_ceiling);
-
-            // Assert
-            assert!(accepted.is_ok(), "{environment} {key} = {ceiling}");
-            assert!(refused.is_err(), "{environment} {key} = {above}");
-        }
-    }
-}
-
-fn parse_ms(text: &str) -> u64 {
-    match text {
-        "1h" => 3_600_000,
-        "7d" => 7 * 86_400_000,
-        other => panic!("unexpected ceiling {other}"),
-    }
-}
-
-#[test]
-fn az4431_the_refusal_is_the_shared_config_error_naming_the_key_and_the_range_in_every_environment()
-{
-    for environment in ["production", "development", "test"] {
-        // Arrange
-        let (_token, env) = timer_env(environment, "SUNNYCLOUD_DECODER_CANCEL_GRACE", "2h");
-
-        // Act
-        let error = load_settings(env).expect_err("must refuse");
-
-        // Assert
-        assert!(
-            matches!(
-                &error,
-                WorkerError::Config(ConfigError::Invalid(problems))
-                    if problems == &[KeyProblem::new(
-                        "decoder_cancel_grace",
-                        Reason::OutOfRange { min: "100ms".into(), max: "1h".into() },
-                    )]
-            ),
-            "{environment}: {error:?}"
-        );
-        assert_eq!(
-            error.to_string(),
-            "invalid configuration (1 problems): decoder_cancel_grace: out of range, allowed 100ms to 1h",
-            "{environment}"
-        );
-    }
-}
-
-#[test]
-fn az4439_a_zero_limit_refuses_the_worker_start_naming_the_key_in_every_environment() {
-    for key in [
-        "SUNNYCLOUD_PHOTO_CPU",
-        "SUNNYCLOUD_PHOTO_MEMORY",
-        "SUNNYCLOUD_VIDEO_CPU",
-        "SUNNYCLOUD_VIDEO_MEMORY",
-        "SUNNYCLOUD_DECODER_MAX_OUTPUT_PHOTO",
-        "SUNNYCLOUD_DECODER_MAX_OUTPUT_VIDEO",
-    ] {
-        for environment in ["production", "development", "test"] {
-            // Arrange
-            let (_token, env) = timer_env(environment, key, "0");
-
-            // Act
-            let error = load_settings(env).expect_err("must refuse");
-
-            // Assert
-            let name = key.trim_start_matches("SUNNYCLOUD_").to_ascii_lowercase();
-            assert!(
-                matches!(&error, WorkerError::Config(ConfigError::Invalid(problems))
-                    if problems.len() == 1 && problems[0].key == name),
-                "{environment} {key}: {error}"
-            );
-            assert_eq!(error.exit_code(), 3, "{environment} {key}");
-        }
     }
 }

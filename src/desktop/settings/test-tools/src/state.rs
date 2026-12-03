@@ -371,37 +371,3 @@ impl DaemonControl for DefaultDaemon {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn page_tokens_address_scripted_pages_in_order() {
-        let pages = vec![vec![1], vec![2], vec![3]];
-
-        let first = page_of(Some(&pages), None).unwrap();
-        let second = page_of(Some(&pages), first.1.as_ref()).unwrap();
-        let third = page_of(Some(&pages), second.1.as_ref()).unwrap();
-
-        assert_eq!(first, (vec![1], Some(PageToken("page-1".to_owned()))));
-        assert_eq!(second, (vec![2], Some(PageToken("page-2".to_owned()))));
-        assert_eq!(third, (vec![3], None));
-    }
-
-    #[test]
-    fn unknown_page_token_is_an_error_not_an_empty_page() {
-        let pages = vec![vec![1]];
-
-        let outcome = page_of(Some(&pages), Some(&PageToken("page-9".to_owned())));
-
-        assert!(matches!(outcome, Err(ControlError::Internal { .. })));
-    }
-
-    #[test]
-    fn roots_nest_in_both_directions_but_siblings_do_not() {
-        assert!(nested("/home/u/Sync", "/home/u/Sync/Docs"));
-        assert!(nested("/home/u/Sync/Docs", "/home/u/Sync"));
-        assert!(!nested("/home/u/Sync", "/home/u/Syncing"));
-    }
-}

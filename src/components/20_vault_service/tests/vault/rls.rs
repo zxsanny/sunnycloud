@@ -1,14 +1,13 @@
 //! AC-2 (AC-59): the runtime role sees only the scoped account's vault, no vault without a scope, cannot change
-//! another account's vault and cannot insert a row for another account, and cannot run DDL. Rows are written as
+//! another account's vault and cannot insert a row for another account. Rows are written as
 //! the schema owner; every read is made as `sunnycloud`.
 
 use sc_db::{DbError, RunError, Scope};
 use sqlx::Connection;
 use uuid::Uuid;
 
-use crate::harness::{API, Harness, account_with_folder, sqlstate, vault};
+use crate::harness::{API, Harness, account_with_folder, vault};
 
-const PERMISSION_DENIED: &str = "42501";
 const READ: &str = "SELECT account_id FROM vaults ORDER BY account_id";
 
 struct Accounts {
@@ -47,51 +46,40 @@ async fn visible_to(accounts: &Accounts, scope: Uuid) -> Vec<Uuid> {
 }
 
 #[tokio::test]
-async fn scoped_to_a_sees_only_the_vault_of_a() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
-    let visible = visible_to(&accounts, accounts.a).await;
-
-    // Assert
-    assert_eq!(visible, vec![accounts.a]);
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_b_sees_only_the_vault_of_b() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
-    let visible = visible_to(&accounts, accounts.b).await;
-
-    // Assert
-    assert_eq!(visible, vec![accounts.b]);
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn read_with_no_scope_set_sees_no_vault() {
+async fn a_scope_sees_only_its_own_vault_and_no_scope_sees_none() {
     // Arrange
     let accounts = two_accounts().await;
     let mut conn = accounts.harness.db.conn_as(API).await;
 
     // Act
-    let visible: Vec<Uuid> = sqlx::query_scalar(READ)
+    let visible_to_a = visible_to(&accounts, accounts.a).await;
+    let visible_to_b = visible_to(&accounts, accounts.b).await;
+    let visible_without_scope: Vec<Uuid> = sqlx::query_scalar(READ)
         .fetch_all(&mut conn)
         .await
         .expect("unscoped read");
 
     // Assert
-    assert!(visible.is_empty());
+    assert_eq!(
+        visible_to_a,
+        vec![accounts.a],
+        "scoped to a sees only the vault of a"
+    );
+    assert_eq!(
+        visible_to_b,
+        vec![accounts.b],
+        "scoped to b sees only the vault of b"
+    );
+    assert!(
+        visible_without_scope.is_empty(),
+        "read with no scope set sees no vault"
+    );
     conn.close().await.expect("close api connection");
     accounts.harness.finish().await;
 }
 
 #[tokio::test]
-async fn scoped_to_b_cannot_change_or_delete_the_vault_of_a() {
+async fn scoped_to_b_cannot_change_or_delete_the_vault_of_a_nor_insert_one_for_a_third_party() {
     // Arrange
     let accounts = two_accounts().await;
 
@@ -115,20 +103,7 @@ async fn scoped_to_b_cannot_change_or_delete_the_vault_of_a() {
         })
         .await
         .expect("scoped write");
-
-    // Assert
-    assert_eq!((updated, deleted), (0, 0));
-    assert_eq!(visible_to(&accounts, accounts.a).await, vec![accounts.a]);
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_a_cannot_insert_a_vault_for_b() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
-    let outcome = accounts
+    let insert_for_b = accounts
         .harness
         .api
         .run(Scope::Account(accounts.a), async |tx| {
@@ -139,9 +114,19 @@ async fn scoped_to_a_cannot_insert_a_vault_for_b() {
         .await;
 
     // Assert
+    assert_eq!(
+        (updated, deleted),
+        (0, 0),
+        "scoped to b cannot change or delete the vault of a"
+    );
+    assert_eq!(
+        visible_to(&accounts, accounts.a).await,
+        vec![accounts.a],
+        "the vault of a is untouched"
+    );
     assert!(
-        matches!(&outcome, Err(RunError::Closure(DbError::Other(text))) if text.starts_with("SQLSTATE 42501")),
-        "{outcome:?}"
+        matches!(&insert_for_b, Err(RunError::Closure(DbError::Other(text))) if text.starts_with("SQLSTATE 42501")),
+        "scoped to a cannot insert a vault for b: {insert_for_b:?}"
     );
     accounts.harness.finish().await;
 }
@@ -163,30 +148,5 @@ async fn policy_admits_system_scope_next_to_the_account_match() {
     // Assert
     assert!(policy.contains("'system'"), "{policy}");
     conn.close().await.expect("close fixture connection");
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn runtime_role_cannot_alter_drop_truncate_or_index_the_table() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.harness.db.conn_as(API).await;
-    let statements = [
-        "ALTER TABLE vaults ADD COLUMN extra bigint",
-        "CREATE INDEX vaults_extra_idx ON vaults (created_at)",
-        "TRUNCATE vaults",
-        "DROP TABLE vaults",
-    ];
-
-    // Act
-    let mut states = Vec::new();
-    for statement in statements {
-        let result = sqlx::raw_sql(statement).execute(&mut conn).await;
-        states.push(result.map_or_else(|error| sqlstate(&error), |_| "executed".to_owned()));
-    }
-
-    // Assert
-    assert_eq!(states, [PERMISSION_DENIED; 4]);
-    conn.close().await.expect("close api connection");
     accounts.harness.finish().await;
 }

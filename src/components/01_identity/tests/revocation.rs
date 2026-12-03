@@ -44,22 +44,28 @@ async fn revoke(conn: &mut PgConnection, path: Path, principal: &Principal) {
     }
 }
 
-async fn flips_within_the_bound(path: Path, device_credential: bool) {
+/// One principal per path (its own account, session and device token), revoked on the shared world; the credential
+/// kind is the one the old test of that path presented.
+async fn flips_within_the_bound(
+    harness: &Harness,
+    conn: &mut PgConnection,
+    authenticator: &(impl Authenticator + PrincipalRevalidator),
+    path: Path,
+    device_credential: bool,
+) {
     // Arrange
-    let harness = Harness::new().await;
     let ttl = harness.config.session_cache_ttl;
-    let mut conn = harness.fixture_conn().await;
     let at = START.as_unix_micros();
     let account = Uuid::new_v4();
-    fixtures::account(&mut conn, account, at).await;
-    fixtures::live_session(&mut conn, account, "s", "browser", FAR_FUTURE, at).await;
-    fixtures::named_device(&mut conn, account, "d", "laptop", at).await;
-    let authenticator = authenticator(&harness);
+    let (session_token, device_token) = (format!("s-{path:?}"), format!("d-{path:?}"));
+    fixtures::account(conn, account, at).await;
+    fixtures::live_session(conn, account, &session_token, "browser", FAR_FUTURE, at).await;
+    fixtures::named_device(conn, account, &device_token, "laptop", at).await;
     let credential = || {
         if device_credential {
-            device("d")
+            device(&device_token)
         } else {
-            session("s")
+            session(&session_token)
         }
     };
     let principal = authenticator
@@ -72,7 +78,7 @@ async fn flips_within_the_bound(path: Path, device_credential: bool) {
         .expect("revalidate");
 
     // Act
-    revoke(&mut conn, path, &principal).await;
+    revoke(conn, path, &principal).await;
     let mut waited = Duration::ZERO;
     while authenticator
         .revalidate(&principal)
@@ -94,36 +100,28 @@ async fn flips_within_the_bound(path: Path, device_credential: bool) {
         matches!(after, Err(AuthenticatorError::Unauthenticated)),
         "{path:?}: {after:?}"
     );
-    conn.close().await.expect("close fixture connection");
-    drop(authenticator);
-    assert_eq!(harness.finish().await, 0, "leaked connections");
 }
 
+/// The four old tests `revoked_session_is_seen_within_the_cache_ttl`, `revoked_device_token_is_seen_within_the_cache_ttl`,
+/// `disabled_account_is_seen_within_the_cache_ttl`, `deleting_account_is_seen_within_the_cache_ttl` and
+/// `revalidate_is_false_for_a_credential_whose_row_is_gone`: each path is one step on its own account, the
+/// failure message names the path (`{path:?}`) or the gone-row step.
 #[tokio::test]
-async fn revoked_session_is_seen_within_the_cache_ttl() {
-    flips_within_the_bound(Path::SessionRevoked, false).await;
-}
-
-#[tokio::test]
-async fn revoked_device_token_is_seen_within_the_cache_ttl() {
-    flips_within_the_bound(Path::DeviceRevoked, true).await;
-}
-
-#[tokio::test]
-async fn disabled_account_is_seen_within_the_cache_ttl() {
-    flips_within_the_bound(Path::AccountDisabled, false).await;
-}
-
-#[tokio::test]
-async fn deleting_account_is_seen_within_the_cache_ttl() {
-    flips_within_the_bound(Path::AccountDeleting, true).await;
-}
-
-#[tokio::test]
-async fn revalidate_is_false_for_a_credential_whose_row_is_gone() {
+async fn a_revocation_is_seen_within_the_cache_ttl_on_every_path_and_a_gone_row_is_not_alive() {
     // Arrange
     let harness = Harness::new().await;
+    let mut conn = harness.fixture_conn().await;
     let authenticator = authenticator(&harness);
+
+    // Act and Assert
+    for (path, device_credential) in [
+        (Path::SessionRevoked, false),
+        (Path::DeviceRevoked, true),
+        (Path::AccountDisabled, false),
+        (Path::AccountDeleting, true),
+    ] {
+        flips_within_the_bound(&harness, &mut conn, &authenticator, path, device_credential).await;
+    }
     let unknown = Principal {
         account_id: Uuid::new_v4(),
         kind: PrincipalKind::Session,
@@ -131,15 +129,15 @@ async fn revalidate_is_false_for_a_credential_whose_row_is_gone() {
         role: Role::User,
         label: "gone".to_owned(),
     };
-
-    // Act
     let alive = authenticator
         .revalidate(&unknown)
         .await
         .expect("revalidate");
-
-    // Assert
-    assert!(!alive);
+    assert!(
+        !alive,
+        "revalidate_is_false_for_a_credential_whose_row_is_gone"
+    );
+    conn.close().await.expect("close fixture connection");
     drop(authenticator);
     assert_eq!(harness.finish().await, 0, "leaked connections");
 }

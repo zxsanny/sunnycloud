@@ -60,20 +60,18 @@ fn is_trusted_failure(result: &Result<SignInOutcome, SignInError>) -> bool {
     )
 }
 
-async fn trusted_failure_for(change: impl FnOnce(&mut Grant)) {
+async fn trusted_failure_for(world: &mut World, case: &str, change: impl FnOnce(&mut Grant)) {
     // Arrange
-    let mut world = known_world().await;
     let (url, binding) = world.begin(APPLE).await;
     let callback = world.idp.authorize_with(&url, SUBJECT, change);
     let before = world.counts().await;
 
     // Act
-    let result = complete(&world, callback, &binding).await;
+    let result = complete(world, callback, &binding).await;
 
     // Assert
-    assert!(is_trusted_failure(&result), "{result:?}");
-    assert_eq!(created(&world.counts().await), created(&before));
-    world.finish().await;
+    assert!(is_trusted_failure(&result), "{case}: {result:?}");
+    assert_eq!(created(&world.counts().await), created(&before), "{case}");
 }
 
 #[tokio::test]
@@ -136,9 +134,23 @@ async fn a_missing_replayed_foreign_or_expired_state_is_untrusted_state_and_crea
 
 #[tokio::test]
 async fn a_wrong_nonce_audience_or_issuer_is_a_trusted_failure_and_creates_nothing() {
-    trusted_failure_for(|grant| grant.nonce = "forged-nonce".to_owned()).await;
-    trusted_failure_for(|grant| grant.audience = "another-services-id".to_owned()).await;
-    trusted_failure_for(|grant| grant.issuer = "https://evil.test".to_owned()).await;
+    // Arrange
+    let mut world = known_world().await;
+
+    // Act and Assert
+    trusted_failure_for(&mut world, "wrong nonce", |grant| {
+        grant.nonce = "forged-nonce".to_owned()
+    })
+    .await;
+    trusted_failure_for(&mut world, "wrong audience", |grant| {
+        grant.audience = "another-services-id".to_owned()
+    })
+    .await;
+    trusted_failure_for(&mut world, "wrong issuer", |grant| {
+        grant.issuer = "https://evil.test".to_owned()
+    })
+    .await;
+    world.finish().await;
 }
 
 #[tokio::test]

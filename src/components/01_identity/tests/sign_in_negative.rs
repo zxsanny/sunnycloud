@@ -62,20 +62,22 @@ async fn complete(
         .await
 }
 
-async fn trusted_failure_for(change: impl FnOnce(&mut support::provider::Grant) + Send + 'static) {
+async fn trusted_failure_for(
+    world: &mut World,
+    case: &str,
+    change: impl FnOnce(&mut support::provider::Grant) + Send + 'static,
+) {
     // Arrange
-    let mut world = world_with_known_identity().await;
     let (url, binding) = world.begin(OIDC).await;
     let callback = world.idp.authorize_with(&url, SUBJECT, change);
     let before = world.counts().await;
 
     // Act
-    let result = complete(&world, OIDC, callback, &binding, HOST).await;
+    let result = complete(world, OIDC, callback, &binding, HOST).await;
 
     // Assert
-    assert!(is_trusted_failure(&result), "{result:?}");
-    assert_eq!(created(&world.counts().await), created(&before));
-    world.finish().await;
+    assert!(is_trusted_failure(&result), "{case}: {result:?}");
+    assert_eq!(created(&world.counts().await), created(&before), "{case}");
 }
 
 #[tokio::test]
@@ -193,19 +195,27 @@ async fn case_5_wrong_provider_key_is_untrusted_state() {
     world.finish().await;
 }
 
+/// Cases 6 to 8 on one world: `case_6_wrong_nonce_in_the_id_token_is_a_trusted_failure`,
+/// `case_7_wrong_audience_is_a_trusted_failure`, `case_8_wrong_issuer_is_a_trusted_failure`.
 #[tokio::test]
-async fn case_6_wrong_nonce_in_the_id_token_is_a_trusted_failure() {
-    trusted_failure_for(|grant| grant.nonce = "forged-nonce".to_owned()).await;
-}
+async fn cases_6_to_8_a_wrong_nonce_audience_or_issuer_in_the_id_token_is_a_trusted_failure() {
+    // Arrange
+    let mut world = world_with_known_identity().await;
 
-#[tokio::test]
-async fn case_7_wrong_audience_is_a_trusted_failure() {
-    trusted_failure_for(|grant| grant.audience = "another-client".to_owned()).await;
-}
-
-#[tokio::test]
-async fn case_8_wrong_issuer_is_a_trusted_failure() {
-    trusted_failure_for(|grant| grant.issuer = "https://evil.test".to_owned()).await;
+    // Act and Assert
+    trusted_failure_for(&mut world, "case 6 wrong nonce", |grant| {
+        grant.nonce = "forged-nonce".to_owned()
+    })
+    .await;
+    trusted_failure_for(&mut world, "case 7 wrong audience", |grant| {
+        grant.audience = "another-client".to_owned()
+    })
+    .await;
+    trusted_failure_for(&mut world, "case 8 wrong issuer", |grant| {
+        grant.issuer = "https://evil.test".to_owned()
+    })
+    .await;
+    world.finish().await;
 }
 
 #[tokio::test]

@@ -34,23 +34,50 @@ async fn job_counts(conn: &mut PgConnection, account: Uuid, revision: Uuid) -> (
     .expect("count jobs")
 }
 
+/// AC-2 on one database, one account (or account pair) per case so no case sees another's rows: a second job with
+/// the same account, kind, hash and params version is refused; the same content in two accounts makes two jobs; a
+/// second derived row with the same key or the same blob is refused; deleting a revision keeps its jobs without a
+/// revision and leaves the others; the lane is image for stills and video for poster and transcode; a lane cannot be
+/// written; a job or a derived row cannot name another account's revision or blob.
 #[tokio::test]
-async fn a_second_job_with_the_same_account_kind_hash_and_params_version_is_refused() {
+async fn the_unique_keys_the_generated_lane_and_the_account_match_of_the_references_hold() {
     // Arrange
     let fixture = Fixture::new().await;
     let mut conn = fixture.owner_conn().await;
-    let account = Uuid::new_v4();
-    let revision = account_with_revision(&mut conn, account, &HASH).await;
-    let row = JobRow::new(account, revision, &HASH);
-    job(&mut conn, &row).await.expect("first job");
+    let unique_job_account = Uuid::new_v4();
+    let unique_job_revision = account_with_revision(&mut conn, unique_job_account, &HASH).await;
+    let (same_a, same_b) = (Uuid::new_v4(), Uuid::new_v4());
+    let same_revision_a = account_with_revision(&mut conn, same_a, &HASH).await;
+    let same_revision_b = account_with_revision(&mut conn, same_b, &HASH).await;
+    let derived_account = Uuid::new_v4();
+    account_with_revision(&mut conn, derived_account, &HASH).await;
+    let (first_blob, second_blob, third_blob) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    for id in [first_blob, second_blob, third_blob] {
+        blob(&mut conn, id, derived_account).await;
+    }
+    let (revision_owner, revision_other) = (Uuid::new_v4(), Uuid::new_v4());
+    let revision_of_owner = account_with_revision(&mut conn, revision_owner, &HASH).await;
+    let revision_of_other = account_with_revision(&mut conn, revision_other, &HASH).await;
+    let lane_account = Uuid::new_v4();
+    let lane_revision = account_with_revision(&mut conn, lane_account, &HASH).await;
+    let write_lane_account = Uuid::new_v4();
+    let write_lane_revision = account_with_revision(&mut conn, write_lane_account, &HASH).await;
+    let (foreign_a, foreign_b) = (Uuid::new_v4(), Uuid::new_v4());
+    let foreign_revision_a = account_with_revision(&mut conn, foreign_a, &HASH).await;
+    account_with_revision(&mut conn, foreign_b, &[8; 32]).await;
+    let blob_b = Uuid::new_v4();
+    blob(&mut conn, blob_b, foreign_b).await;
 
     // Act
+    // unique job key
+    let row = JobRow::new(unique_job_account, unique_job_revision, &HASH);
+    job(&mut conn, &row).await.expect("first job");
     let duplicate = job(&mut conn, &row).await;
     let other_params = job(
         &mut conn,
         &JobRow {
             params_version: 2,
-            ..JobRow::new(account, revision, &HASH)
+            ..JobRow::new(unique_job_account, unique_job_revision, &HASH)
         },
     )
     .await;
@@ -58,67 +85,29 @@ async fn a_second_job_with_the_same_account_kind_hash_and_params_version_is_refu
         &mut conn,
         &JobRow {
             kind: "poster",
-            ..JobRow::new(account, revision, &HASH)
+            ..JobRow::new(unique_job_account, unique_job_revision, &HASH)
         },
     )
     .await;
-
-    // Assert
-    let error = duplicate.expect_err("one job per key");
-    assert_eq!(sqlstate(&error), UNIQUE_VIOLATION);
-    assert_eq!(constraint(&error), "jobs_key");
-    other_params.expect("a new params version is a new job");
-    other_kind.expect("another kind is another job");
-    conn.close().await.expect("close owner connection");
-    fixture.finish().await;
-}
-
-#[tokio::test]
-async fn the_same_content_in_two_accounts_makes_two_jobs() {
-    // Arrange
-    let fixture = Fixture::new().await;
-    let mut conn = fixture.owner_conn().await;
-    let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
-    let revision_a = account_with_revision(&mut conn, a, &HASH).await;
-    let revision_b = account_with_revision(&mut conn, b, &HASH).await;
-
-    // Act
-    let first = job(&mut conn, &JobRow::new(a, revision_a, &HASH)).await;
-    let second = job(&mut conn, &JobRow::new(b, revision_b, &HASH)).await;
-
-    // Assert
-    first.expect("account a");
-    second.expect("account b");
-    conn.close().await.expect("close owner connection");
-    fixture.finish().await;
-}
-
-#[tokio::test]
-async fn a_second_derived_row_with_the_same_key_or_the_same_blob_is_refused() {
-    // Arrange
-    let fixture = Fixture::new().await;
-    let mut conn = fixture.owner_conn().await;
-    let account = Uuid::new_v4();
-    account_with_revision(&mut conn, account, &HASH).await;
-    let (first_blob, second_blob, third_blob) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-    for id in [first_blob, second_blob, third_blob] {
-        blob(&mut conn, id, account).await;
-    }
-    let row = DerivedRow {
-        account,
+    // the same content in two accounts
+    let first = job(&mut conn, &JobRow::new(same_a, same_revision_a, &HASH)).await;
+    let second = job(&mut conn, &JobRow::new(same_b, same_revision_b, &HASH)).await;
+    // unique derived key and blob id
+    let derived_row = DerivedRow {
+        account: derived_account,
         content_hash: &HASH,
         kind: "thumb",
         params_version: 1,
         blob: first_blob,
     };
-    derived(&mut conn, &row).await.expect("first derived row");
-
-    // Act
+    derived(&mut conn, &derived_row)
+        .await
+        .expect("first derived row");
     let same_key = derived(
         &mut conn,
         &DerivedRow {
             blob: second_blob,
-            ..row
+            ..derived_row
         },
     )
     .await;
@@ -126,156 +115,85 @@ async fn a_second_derived_row_with_the_same_key_or_the_same_blob_is_refused() {
         &mut conn,
         &DerivedRow {
             kind: "preview",
-            ..row
+            ..derived_row
         },
     )
     .await;
-    let other_kind = derived(
+    let other_derived_kind = derived(
         &mut conn,
         &DerivedRow {
             kind: "preview",
             blob: third_blob,
-            ..row
+            ..derived_row
         },
     )
     .await;
-
-    // Assert
-    let key_error = same_key.expect_err("one derived row per key");
-    assert_eq!(sqlstate(&key_error), UNIQUE_VIOLATION);
-    assert_eq!(constraint(&key_error), "derived_pkey");
-    let blob_error = same_blob.expect_err("one derived row per blob");
-    assert_eq!(sqlstate(&blob_error), UNIQUE_VIOLATION);
-    assert_eq!(constraint(&blob_error), "derived_blob_id_key");
-    other_kind.expect("another kind over another blob");
-    conn.close().await.expect("close owner connection");
-    fixture.finish().await;
-}
-
-#[tokio::test]
-async fn deleting_a_revision_keeps_its_jobs_without_a_revision_and_leaves_the_others() {
-    // Arrange
-    let fixture = Fixture::new().await;
-    let mut conn = fixture.owner_conn().await;
-    let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
-    let revision_a = account_with_revision(&mut conn, a, &HASH).await;
-    let revision_b = account_with_revision(&mut conn, b, &HASH).await;
+    // revision delete
     for kind in ["stills", "poster", "transcode"] {
         job(
             &mut conn,
             &JobRow {
                 kind,
-                ..JobRow::new(a, revision_a, &HASH)
+                ..JobRow::new(revision_owner, revision_of_owner, &HASH)
             },
         )
         .await
-        .expect("job of a");
+        .expect("job of the revision owner");
     }
-    job(&mut conn, &JobRow::new(b, revision_b, &HASH))
-        .await
-        .expect("job of b");
-    let before = (
-        job_counts(&mut conn, a, revision_a).await,
-        job_counts(&mut conn, b, revision_b).await,
+    job(
+        &mut conn,
+        &JobRow::new(revision_other, revision_of_other, &HASH),
+    )
+    .await
+    .expect("job of the other account");
+    let before_delete = (
+        job_counts(&mut conn, revision_owner, revision_of_owner).await,
+        job_counts(&mut conn, revision_other, revision_of_other).await,
     );
-
-    // Act
     sqlx::query("DELETE FROM revisions WHERE id = $1")
-        .bind(revision_a)
+        .bind(revision_of_owner)
         .execute(&mut conn)
         .await
         .expect("delete the revision");
-    let after = (
-        job_counts(&mut conn, a, revision_a).await,
-        job_counts(&mut conn, b, revision_b).await,
+    let after_delete = (
+        job_counts(&mut conn, revision_owner, revision_of_owner).await,
+        job_counts(&mut conn, revision_other, revision_of_other).await,
     );
-
-    // Assert
-    assert_eq!(before, ((3, 0), (1, 0)));
-    assert_eq!(after, ((0, 3), (1, 0)));
-    conn.close().await.expect("close owner connection");
-    fixture.finish().await;
-}
-
-#[tokio::test]
-async fn lane_is_image_for_stills_and_video_for_poster_and_transcode() {
-    // Arrange
-    let fixture = Fixture::new().await;
-    let mut conn = fixture.owner_conn().await;
-    let account = Uuid::new_v4();
-    let revision = account_with_revision(&mut conn, account, &HASH).await;
-
-    // Act
+    // generated lane
     let mut lanes = Vec::new();
     for kind in ["stills", "poster", "transcode"] {
         let id = job(
             &mut conn,
             &JobRow {
                 kind,
-                ..JobRow::new(account, revision, &HASH)
+                ..JobRow::new(lane_account, lane_revision, &HASH)
             },
         )
         .await
         .expect("job");
         lanes.push((kind, lane_of(&mut conn, id).await));
     }
-
-    // Assert
-    assert_eq!(
-        lanes,
-        [
-            ("stills", "image".to_owned()),
-            ("poster", "video".to_owned()),
-            ("transcode", "video".to_owned())
-        ]
-    );
-    conn.close().await.expect("close owner connection");
-    fixture.finish().await;
-}
-
-#[tokio::test]
-async fn a_lane_cannot_be_written() {
-    // Arrange
-    let fixture = Fixture::new().await;
-    let mut conn = fixture.owner_conn().await;
-    let account = Uuid::new_v4();
-    let revision = account_with_revision(&mut conn, account, &HASH).await;
-    let id = job(&mut conn, &JobRow::new(account, revision, &HASH))
-        .await
-        .expect("job");
-
-    // Act
-    let update = sqlx::query("UPDATE jobs SET lane = 'video' WHERE id = $1")
-        .bind(id)
+    // lane not writable
+    let lane_job = job(
+        &mut conn,
+        &JobRow::new(write_lane_account, write_lane_revision, &HASH),
+    )
+    .await
+    .expect("job");
+    let lane_update = sqlx::query("UPDATE jobs SET lane = 'video' WHERE id = $1")
+        .bind(lane_job)
         .execute(&mut conn)
         .await;
-
-    // Assert
-    assert_eq!(
-        sqlstate(&update.expect_err("generated column")),
-        GENERATED_COLUMN_WRITE
-    );
-    conn.close().await.expect("close owner connection");
-    fixture.finish().await;
-}
-
-#[tokio::test]
-async fn a_job_or_a_derived_row_cannot_name_another_accounts_revision_or_blob() {
-    // Arrange
-    let fixture = Fixture::new().await;
-    let mut conn = fixture.owner_conn().await;
-    let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
-    let revision_a = account_with_revision(&mut conn, a, &HASH).await;
-    account_with_revision(&mut conn, b, &[8; 32]).await;
-    let blob_b = Uuid::new_v4();
-    blob(&mut conn, blob_b, b).await;
-
-    // Act
-    let foreign_revision = job(&mut conn, &JobRow::new(b, revision_a, &HASH)).await;
+    // composite references
+    let foreign_revision = job(
+        &mut conn,
+        &JobRow::new(foreign_b, foreign_revision_a, &HASH),
+    )
+    .await;
     let foreign_blob = derived(
         &mut conn,
         &DerivedRow {
-            account: a,
+            account: foreign_a,
             content_hash: &HASH,
             kind: "thumb",
             params_version: 1,
@@ -285,13 +203,54 @@ async fn a_job_or_a_derived_row_cannot_name_another_accounts_revision_or_blob() 
     .await;
 
     // Assert
-    for error in [
-        foreign_revision.expect_err("foreign revision"),
-        foreign_blob.expect_err("foreign blob"),
+    let error = duplicate.expect_err("one job per key");
+    assert_eq!(sqlstate(&error), UNIQUE_VIOLATION, "unique job key");
+    assert_eq!(constraint(&error), "jobs_key", "unique job key");
+    other_params.expect("a new params version is a new job");
+    other_kind.expect("another kind is another job");
+    first.expect("the same content, account a");
+    second.expect("the same content, account b");
+    let key_error = same_key.expect_err("one derived row per key");
+    assert_eq!(sqlstate(&key_error), UNIQUE_VIOLATION, "derived key");
+    assert_eq!(constraint(&key_error), "derived_pkey", "derived key");
+    let blob_error = same_blob.expect_err("one derived row per blob");
+    assert_eq!(sqlstate(&blob_error), UNIQUE_VIOLATION, "derived blob");
+    assert_eq!(
+        constraint(&blob_error),
+        "derived_blob_id_key",
+        "derived blob"
+    );
+    other_derived_kind.expect("another kind over another blob");
+    assert_eq!(
+        before_delete,
+        ((3, 0), (1, 0)),
+        "before the revision delete"
+    );
+    assert_eq!(after_delete, ((0, 3), (1, 0)), "after the revision delete");
+    assert_eq!(
+        lanes,
+        [
+            ("stills", "image".to_owned()),
+            ("poster", "video".to_owned()),
+            ("transcode", "video".to_owned())
+        ],
+        "generated lane"
+    );
+    assert_eq!(
+        sqlstate(&lane_update.expect_err("generated column")),
+        GENERATED_COLUMN_WRITE,
+        "a lane cannot be written"
+    );
+    for (case, error) in [
+        (
+            "foreign revision",
+            foreign_revision.expect_err("foreign revision"),
+        ),
+        ("foreign blob", foreign_blob.expect_err("foreign blob")),
     ] {
         assert!(
             FOREIGN_KEY_REFUSALS.contains(&sqlstate(&error).as_str()),
-            "{error}"
+            "{case}: {error}"
         );
     }
     conn.close().await.expect("close owner connection");

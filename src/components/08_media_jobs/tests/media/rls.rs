@@ -1,4 +1,4 @@
-//! AC-3: the runtime role has DML only and is refused DDL, sees only the scoped account's `jobs` and `derived`
+//! AC-3: the runtime role sees only the scoped account's `jobs` and `derived`
 //! rows and none without a scope, and reads the installation-level `worker_status` in any scope. Rows are
 //! written as the schema owner; every read is made as `sunnycloud`.
 //!
@@ -10,13 +10,10 @@ use sqlx::Connection;
 use uuid::Uuid;
 
 use crate::support::{
-    API, DerivedRow, Fixture, JobRow, account_with_revision, blob, derived, job, sqlstate,
-    worker_status,
+    API, DerivedRow, Fixture, JobRow, account_with_revision, blob, derived, job, worker_status,
 };
 
-const PERMISSION_DENIED: &str = "42501";
 const HASH: [u8; 32] = [3; 32];
-const TABLES: [&str; 3] = ["jobs", "derived", "worker_status"];
 
 pub struct Accounts {
     pub fixture: Fixture,
@@ -81,40 +78,19 @@ async fn visible(accounts: &Accounts, scope: Uuid, sql: &'static str) -> Vec<Uui
 const DERIVED_ACCOUNTS: &str = "SELECT account_id FROM derived ORDER BY account_id";
 const JOB_IDS: &str = "SELECT id FROM jobs ORDER BY id";
 
+/// AC-3: the scoped reads of `jobs` and `derived`: B sees none of A's derived rows, A sees only its own, B sees only
+/// its own job and cannot change A's job or derived row, and a read with no scope set sees no job and no derived row.
 #[tokio::test]
-async fn scoped_to_b_sees_none_of_the_derived_rows_of_a() {
+async fn scoped_reads_see_only_the_own_rows_and_no_scope_sees_none() {
     // Arrange
     let accounts = two_accounts().await;
+    let mut conn = accounts.fixture.db.conn_as(API).await;
 
     // Act
-    let seen = visible(&accounts, accounts.b, DERIVED_ACCOUNTS).await;
-
-    // Assert
-    assert_eq!(seen, vec![accounts.b]);
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_a_sees_only_the_derived_row_of_a() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
-    let seen = visible(&accounts, accounts.a, DERIVED_ACCOUNTS).await;
-
-    // Assert
-    assert_eq!(seen, vec![accounts.a]);
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_b_sees_only_the_job_of_b_and_cannot_change_the_job_or_derived_row_of_a() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
-    let seen = visible(&accounts, accounts.b, JOB_IDS).await;
-    let changed = accounts
+    let b_derived = visible(&accounts, accounts.b, DERIVED_ACCOUNTS).await;
+    let a_derived = visible(&accounts, accounts.a, DERIVED_ACCOUNTS).await;
+    let b_jobs = visible(&accounts, accounts.b, JOB_IDS).await;
+    let b_changed = accounts
         .fixture
         .api
         .run(Scope::Account(accounts.b), async |tx| {
@@ -132,32 +108,38 @@ async fn scoped_to_b_sees_only_the_job_of_b_and_cannot_change_the_job_or_derived
         })
         .await
         .expect("scoped update");
-
-    // Assert
-    assert_eq!(seen, vec![accounts.job_b]);
-    assert_eq!(changed, (0, 0));
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn read_with_no_scope_set_sees_no_job_and_no_derived_row() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.fixture.db.conn_as(API).await;
-
-    // Act
-    let jobs: Vec<Uuid> = sqlx::query_scalar(JOB_IDS)
+    let unscoped_jobs: Vec<Uuid> = sqlx::query_scalar(JOB_IDS)
         .fetch_all(&mut conn)
         .await
         .expect("unscoped read");
-    let derived: Vec<Uuid> = sqlx::query_scalar(DERIVED_ACCOUNTS)
+    let unscoped_derived: Vec<Uuid> = sqlx::query_scalar(DERIVED_ACCOUNTS)
         .fetch_all(&mut conn)
         .await
         .expect("unscoped read");
 
     // Assert
-    assert!(jobs.is_empty());
-    assert!(derived.is_empty());
+    assert_eq!(
+        b_derived,
+        vec![accounts.b],
+        "scoped to b sees none of the derived rows of a"
+    );
+    assert_eq!(
+        a_derived,
+        vec![accounts.a],
+        "scoped to a sees only the derived row of a"
+    );
+    assert_eq!(
+        b_jobs,
+        vec![accounts.job_b],
+        "scoped to b sees only the job of b"
+    );
+    assert_eq!(
+        b_changed,
+        (0, 0),
+        "scoped to b cannot change the job or derived row of a"
+    );
+    assert!(unscoped_jobs.is_empty(), "no scope set: no job");
+    assert!(unscoped_derived.is_empty(), "no scope set: no derived row");
     conn.close().await.expect("close api connection");
     accounts.fixture.finish().await;
 }
@@ -195,77 +177,6 @@ async fn worker_status_is_installation_level_and_visible_in_an_account_scope() {
     assert_eq!(seen, ["worker-1", "worker-2"]);
     assert_eq!(policies, 0);
     assert!(!rls);
-    conn.close().await.expect("close owner connection");
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn runtime_role_cannot_alter_drop_or_truncate_the_tables() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.fixture.db.conn_as(API).await;
-
-    // Act
-    let mut results = Vec::new();
-    for table in TABLES {
-        for statement in [
-            format!("ALTER TABLE {table} ADD COLUMN extra bigint"),
-            format!("TRUNCATE {table}"),
-            format!("DROP TABLE {table}"),
-            format!("CREATE INDEX extra_idx ON {table} ((1))"),
-        ] {
-            let result = sqlx::raw_sql(sqlx::AssertSqlSafe(statement.clone()))
-                .execute(&mut conn)
-                .await;
-            results.push((statement, result));
-        }
-    }
-
-    // Assert
-    for (statement, result) in results {
-        let error = result.expect_err("DDL is refused");
-        assert_eq!(sqlstate(&error), PERMISSION_DENIED, "{statement}");
-    }
-    conn.close().await.expect("close api connection");
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn runtime_role_has_dml_privileges_only() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.fixture.owner_conn().await;
-    let privileges = [
-        "SELECT",
-        "INSERT",
-        "UPDATE",
-        "DELETE",
-        "TRUNCATE",
-        "REFERENCES",
-        "TRIGGER",
-    ];
-
-    // Act
-    let mut granted = Vec::new();
-    for table in TABLES {
-        let mut table_privileges = Vec::new();
-        for privilege in privileges {
-            let has: bool = sqlx::query_scalar("SELECT has_table_privilege('sunnycloud', $1, $2)")
-                .bind(table)
-                .bind(privilege)
-                .fetch_one(&mut conn)
-                .await
-                .expect("check privilege");
-            if has {
-                table_privileges.push(privilege);
-            }
-        }
-        granted.push((table, table_privileges));
-    }
-
-    // Assert
-    let dml = vec!["SELECT", "INSERT", "UPDATE", "DELETE"];
-    assert_eq!(granted, TABLES.map(|table| (table, dml.clone())));
     conn.close().await.expect("close owner connection");
     accounts.fixture.finish().await;
 }

@@ -28,68 +28,86 @@ fn partial_sources(env: &[(&str, &str)], secrets: &[&str]) -> (tempfile::TempDir
     )
 }
 
-#[test]
-fn a_github_client_id_without_its_secret_refuses_the_start_naming_the_secret() {
-    // Arrange
-    let config = partial(&[("SUNNYCLOUD_GITHUB_CLIENT_ID", "gh-client")], &[]);
-
-    // Act
-    let problems = config.validate();
-
-    // Assert
-    assert_eq!(problems, missing(&["provider_github_client_secret"]));
-    assert!(
-        problems[0]
-            .to_string()
-            .starts_with("provider_github_client_secret")
-    );
-}
+/// The refusing rows of the old tests `a_github_client_id_without_its_secret_refuses_the_start_naming_the_secret`,
+/// `a_github_secret_without_its_client_id_refuses_the_start_naming_the_client_id`,
+/// `an_oidc_issuer_without_a_client_id_or_secret_refuses_the_start_naming_both` and
+/// `a_half_configured_provider_beside_a_whole_one_still_refuses_the_start`, and of
+/// `a_github_secret_given_as_a_plain_variable_refuses_the_start_naming_the_file_form`.
+/// Case, variables set, files set, reasons expected.
+type Row<'a> = (
+    &'a str,
+    &'a [(&'a str, &'a str)],
+    &'a [&'a str],
+    &'a [&'a str],
+);
 
 #[test]
-fn a_github_secret_without_its_client_id_refuses_the_start_naming_the_client_id() {
+fn a_partly_configured_provider_refuses_the_start_naming_what_it_lacks() {
     // Arrange
-    let config = partial(&[], &["provider_github_client_secret"]);
+    let rows: [Row; 4] = [
+        (
+            "a github client id without its secret",
+            &[("SUNNYCLOUD_GITHUB_CLIENT_ID", "gh-client")],
+            &[],
+            &["provider_github_client_secret"],
+        ),
+        (
+            "a github secret without its client id",
+            &[],
+            &["provider_github_client_secret"],
+            &["github_client_id"],
+        ),
+        (
+            "an oidc issuer without a client id or secret",
+            &[("SUNNYCLOUD_OIDC_ISSUER", "https://idp.test")],
+            &[],
+            &["oidc_client_id", "provider_oidc_client_secret"],
+        ),
+        (
+            "a half configured provider beside a whole one",
+            &[
+                ("SUNNYCLOUD_GITHUB_CLIENT_ID", "gh-client"),
+                ("SUNNYCLOUD_APPLE_CLIENT_ID", SERVICES_ID),
+            ],
+            &["provider_github_client_secret"],
+            &["apple_team_id", "apple_key_id", "apple_p8"],
+        ),
+    ];
 
-    // Act
-    let problems = config.validate();
+    for (case, env, secrets, lacking) in rows {
+        // Act
+        let problems = partial(env, secrets).validate();
 
-    // Assert
-    assert_eq!(problems, missing(&["github_client_id"]));
-}
+        // Assert
+        assert_eq!(problems, missing(lacking), "{case}");
+        assert!(
+            problems[0].to_string().starts_with(lacking[0]),
+            "{case}: {}",
+            problems[0]
+        );
+    }
 
-#[test]
-fn an_oidc_issuer_without_a_client_id_or_secret_refuses_the_start_naming_both() {
-    // Arrange
-    let config = partial(&[("SUNNYCLOUD_OIDC_ISSUER", "https://idp.test")], &[]);
-
-    // Act
-    let problems = config.validate();
-
-    // Assert
-    assert_eq!(
-        problems,
-        missing(&["oidc_client_id", "provider_oidc_client_secret"])
-    );
-}
-
-#[test]
-fn a_half_configured_provider_beside_a_whole_one_still_refuses_the_start() {
-    // Arrange
-    let config = partial(
+    // Arrange: the 2026-11-30 case, the secret set as a variable instead of a file.
+    let (_dir, sources) = partial_sources(
         &[
             ("SUNNYCLOUD_GITHUB_CLIENT_ID", "gh-client"),
-            ("SUNNYCLOUD_APPLE_CLIENT_ID", SERVICES_ID),
+            ("SUNNYCLOUD_PROVIDER_GITHUB_CLIENT_SECRET", "from-variable"),
         ],
-        &["provider_github_client_secret"],
+        &[],
     );
 
     // Act
-    let problems = config.validate();
+    let refused = load::<ApiSettings>(&sources).expect_err("a secret needs a file");
 
     // Assert
-    assert_eq!(
-        problems,
-        missing(&["apple_team_id", "apple_key_id", "apple_p8"])
+    let message = refused.to_string();
+    assert!(
+        message.contains("SUNNYCLOUD_PROVIDER_GITHUB_CLIENT_SECRET_FILE"),
+        "a github secret given as a plain variable: {message}"
+    );
+    assert!(
+        !message.contains("from-variable"),
+        "a github secret given as a plain variable: {message}"
     );
 }
 
@@ -128,27 +146,4 @@ fn every_key_of_a_provider_set_starts_and_lists_that_provider() {
         let kinds: Vec<&str> = config.providers.iter().map(|p| p.kind.as_str()).collect();
         assert_eq!((kinds, problems), (vec![kind], Vec::new()), "{kind}");
     }
-}
-
-#[test]
-fn a_github_secret_given_as_a_plain_variable_refuses_the_start_naming_the_file_form() {
-    // Arrange: the 2026-11-30 case, the secret set as a variable instead of a file.
-    let (_dir, sources) = partial_sources(
-        &[
-            ("SUNNYCLOUD_GITHUB_CLIENT_ID", "gh-client"),
-            ("SUNNYCLOUD_PROVIDER_GITHUB_CLIENT_SECRET", "from-variable"),
-        ],
-        &[],
-    );
-
-    // Act
-    let refused = load::<ApiSettings>(&sources).expect_err("a secret needs a file");
-
-    // Assert
-    let message = refused.to_string();
-    assert!(
-        message.contains("SUNNYCLOUD_PROVIDER_GITHUB_CLIENT_SECRET_FILE"),
-        "{message}"
-    );
-    assert!(!message.contains("from-variable"), "{message}");
 }

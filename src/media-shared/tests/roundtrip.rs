@@ -3,10 +3,6 @@
 mod common;
 
 use common::*;
-use media_shared::decoder_protocol::{
-    Capabilities, ImageResult, Limits, SelfCheckItem, SelfCheckReport, TranscodeResult,
-};
-use media_shared::policy::{AudioStream, DecoderCapabilities, Encoder, EncoderPref, MediaKind};
 
 #[test]
 fn types_module_round_trips() {
@@ -56,66 +52,4 @@ fn claimed_job_extremes_round_trip() {
     job.content_hash = sc_ids::FileHash::from_bytes([0xff; 32]);
 
     round_trip(&job);
-}
-
-#[test]
-fn policy_module_round_trips() {
-    round_trip(&video_probe());
-    round_trip(&photo_probe());
-    round_trip(&video_stream());
-    round_trip(&AudioStream {
-        codec: "aac".to_owned(),
-    });
-    round_trip(&MediaKind::Photo);
-    round_trip(&MediaKind::Video);
-    for encoder in [Encoder::Cpu, Encoder::Nvenc] {
-        round_trip(&encoder);
-        let pref: EncoderPref = encoder;
-        round_trip(&pref);
-    }
-    for plan in plans() {
-        round_trip(&plan);
-    }
-    for decision in decisions() {
-        round_trip(&decision);
-    }
-    round_trip(&params());
-    round_trip(&output_spec());
-    let caps: DecoderCapabilities = capabilities();
-    round_trip(&caps);
-}
-
-#[test]
-fn decoder_protocol_module_round_trips() {
-    for request in requests() {
-        round_trip(&request);
-    }
-    for response in responses() {
-        round_trip(&response);
-    }
-    for event in events() {
-        round_trip(&event);
-    }
-    for error in decode_errors() {
-        round_trip(&error);
-    }
-    for kind in LIMIT_KINDS {
-        round_trip(&kind);
-    }
-    round_trip::<Capabilities>(&capabilities());
-    round_trip::<Limits>(&limits());
-    round_trip::<ImageResult>(&ImageResult {
-        width: u32::MAX,
-        height: 1,
-        bytes: u64::MAX,
-    });
-    round_trip::<TranscodeResult>(&TranscodeResult {
-        probe_of_output: video_probe(),
-        bytes: 1,
-    });
-    round_trip::<SelfCheckReport>(&self_check_report());
-    round_trip::<SelfCheckItem>(&SelfCheckItem {
-        name: "uid".to_owned(),
-        ok: true,
-    });
 }

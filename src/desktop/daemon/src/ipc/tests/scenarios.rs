@@ -1,4 +1,4 @@
-//! Acceptance scenarios that run unchanged over an in-memory stream and a real socket.
+//! Acceptance scenarios, run over an in-memory stream by `connection.rs`.
 
 use std::io::ErrorKind;
 use std::time::Duration;

@@ -135,48 +135,47 @@ async fn the_last_attempt_and_a_permanent_failure_are_dead_and_counted() {
     q.finish().await;
 }
 
+/// The stored error is at most 500 characters, and an error with a NUL character is stored without it. Two jobs,
+/// each claimed and failed once, so the two reports do not share a row.
 #[tokio::test]
-async fn the_stored_error_is_at_most_500_characters() {
+async fn the_stored_error_is_at_most_500_characters_and_a_nul_character_is_stripped() {
     // Arrange
     let q = Queue::new().await;
-    let id = q.add(JobKind::Stills, 1, Priority::Interactive).await;
-    q.queue
+    q.add(JobKind::Stills, 1, Priority::Interactive).await;
+    q.add(JobKind::Stills, 2, Priority::Interactive).await;
+    let long_job = q
+        .queue
         .claim(Lane::Image, "w")
         .await
         .expect("claim")
-        .expect("job");
+        .expect("job")
+        .job_id;
+    let nul_job = q
+        .queue
+        .claim(Lane::Image, "w")
+        .await
+        .expect("claim")
+        .expect("job")
+        .job_id;
     let long = "é".repeat(2_000);
 
     // Act
     q.queue
-        .fail(id, "w", &long, Disposition::Retry)
+        .fail(long_job, "w", &long, Disposition::Retry)
+        .await
+        .expect("fail");
+    q.queue
+        .fail(nul_job, "w", "bad\0code", Disposition::Permanent)
         .await
         .expect("fail");
 
     // Assert
-    let stored = q.row(id).await.last_error.expect("stored error");
-    assert_eq!(stored.chars().count(), 500);
-    q.finish().await;
-}
-
-#[tokio::test]
-async fn an_error_with_a_nul_character_is_stored_without_it() {
-    // Arrange
-    let q = Queue::new().await;
-    let id = q.add(JobKind::Stills, 1, Priority::Interactive).await;
-    q.queue
-        .claim(Lane::Image, "w")
-        .await
-        .expect("claim")
-        .expect("job");
-
-    // Act
-    q.queue
-        .fail(id, "w", "bad\0code", Disposition::Permanent)
-        .await
-        .expect("fail");
-
-    // Assert
-    assert_eq!(q.row(id).await.last_error.as_deref(), Some("badcode"));
+    let stored = q.row(long_job).await.last_error.expect("stored error");
+    assert_eq!(stored.chars().count(), 500, "the 500-character bound");
+    assert_eq!(
+        q.row(nul_job).await.last_error.as_deref(),
+        Some("badcode"),
+        "the NUL character is stripped"
+    );
     q.finish().await;
 }

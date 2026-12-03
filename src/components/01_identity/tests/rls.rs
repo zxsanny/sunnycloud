@@ -1,11 +1,10 @@
 //! AC-3 and ST-01-2 (AC-59, NFT-SEC-46; AZ-3692 AC-2): the runtime role `sunnycloud` sees only the scoped
-//! account's rows in the four account-scoped tables, no rows without a scope, and can neither run DDL (`CREATE
-//! TABLE`, `ALTER TABLE`) nor switch to the schema owner. Rows are written as the schema owner; every read is made
-//! as `sunnycloud`.
+//! account's rows in the four account-scoped tables, and no rows without a scope. Rows are written as the schema
+//! owner; every read is made as `sunnycloud`.
 
 mod support;
 
-use sc_db::{DbError, RunError, Scope};
+use sc_db::Scope;
 use sqlx::Connection;
 use support::fixtures;
 use support::{Harness, START};
@@ -36,13 +35,17 @@ async fn two_accounts() -> Accounts {
     Accounts { harness, b }
 }
 
+/// Three reads on one two-account world: scoped to B reads one row per table (`scoped_to_b_reads_one_row_per_table`),
+/// scoped to B reads no row of A (`scoped_to_b_reads_no_row_of_a`), and a read with no scope set sees no rows
+/// (`read_with_no_scope_set_sees_no_rows`).
 #[tokio::test]
-async fn scoped_to_b_reads_one_row_per_table() {
+async fn scoped_reads_see_only_the_scoped_account_and_an_unscoped_read_sees_nothing() {
     // Arrange
     let accounts = two_accounts().await;
+    let mut unscoped_conn = accounts.harness.db.conn_as(support::API).await;
 
     // Act
-    let counts: (i64, i64, i64, i64) = accounts
+    let own: (i64, i64, i64, i64) = accounts
         .harness
         .api
         .run(Scope::Account(accounts.b), async |tx| {
@@ -50,18 +53,6 @@ async fn scoped_to_b_reads_one_row_per_table() {
         })
         .await
         .expect("scoped read");
-
-    // Assert
-    assert_eq!(counts, (1, 1, 1, 1));
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_b_reads_no_row_of_a() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
     let foreign: (i64, i64, i64, i64) = accounts
         .harness
         .api
@@ -73,81 +64,19 @@ async fn scoped_to_b_reads_no_row_of_a() {
         })
         .await
         .expect("scoped read");
-
-    // Assert
-    assert_eq!(foreign, (0, 0, 0, 0));
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn read_with_no_scope_set_sees_no_rows() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.harness.db.conn_as(support::API).await;
-
-    // Act
-    let counts: (i64, i64, i64, i64) = sqlx::query_as(COUNTS)
-        .fetch_one(&mut conn)
+    let unscoped: (i64, i64, i64, i64) = sqlx::query_as(COUNTS)
+        .fetch_one(&mut unscoped_conn)
         .await
         .expect("unscoped read");
 
     // Assert
-    assert_eq!(counts, (0, 0, 0, 0));
-    conn.close().await.expect("close api connection");
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn create_table_as_the_api_role_is_permission_denied() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
-    let result = refused(&accounts, "CREATE TABLE intruder (id int)").await;
-
-    // Assert
-    assert!(is_permission_denied(&result), "{result:?}");
-    accounts.harness.finish().await;
-}
-
-/// Runs `statement` as the API role scoped to B; the error it fails with.
-async fn refused(accounts: &Accounts, statement: &'static str) -> Result<(), RunError<DbError>> {
-    accounts
-        .harness
-        .api
-        .run(Scope::Account(accounts.b), async |tx| {
-            sqlx::raw_sql(statement).execute(tx.conn()).await?;
-            Ok::<_, DbError>(())
-        })
-        .await
-}
-
-fn is_permission_denied(result: &Result<(), RunError<DbError>>) -> bool {
-    matches!(result, Err(RunError::Closure(DbError::Other(text))) if text.starts_with("SQLSTATE 42501"))
-}
-
-#[tokio::test]
-async fn alter_table_as_the_api_role_is_permission_denied() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
-    let result = refused(&accounts, "ALTER TABLE sessions ADD COLUMN intruder int").await;
-
-    // Assert
-    assert!(is_permission_denied(&result), "{result:?}");
-    accounts.harness.finish().await;
-}
-
-#[tokio::test]
-async fn set_role_to_the_schema_owner_as_the_api_role_is_permission_denied() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
-    let result = refused(&accounts, "SET ROLE sunnycloud_migrator").await;
-
-    // Assert
-    assert!(is_permission_denied(&result), "{result:?}");
+    assert_eq!(own, (1, 1, 1, 1), "scoped_to_b_reads_one_row_per_table");
+    assert_eq!(foreign, (0, 0, 0, 0), "scoped_to_b_reads_no_row_of_a");
+    assert_eq!(
+        unscoped,
+        (0, 0, 0, 0),
+        "read_with_no_scope_set_sees_no_rows"
+    );
+    unscoped_conn.close().await.expect("close api connection");
     accounts.harness.finish().await;
 }

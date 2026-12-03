@@ -1,4 +1,4 @@
-//! The one runner, CSRF half: it sends the generated cases to a [`Target`] (Mode S or a real stack) and returns
+//! The one runner, CSRF half: it sends the generated cases to a [`Target`] (Mode S) and returns
 //! every case that did not answer as `api_v1_surface.md` requires.
 
 use super::document::{Document, Operation};
@@ -102,14 +102,7 @@ pub fn own_request(
     target: &Target,
     operation: &Operation,
 ) -> Result<Built, String> {
-    let mut failure = None;
-    let built = build(doc, operation, None, &mut |param| {
-        target.id_b(operation, param).unwrap_or_else(|error| {
-            failure = Some(error);
-            String::new()
-        })
-    })?;
-    failure.map_or(Ok(built), Err)
+    build(doc, operation, None, &mut |_| target.id_b())
 }
 
 pub fn code(reply: &Reply) -> String {

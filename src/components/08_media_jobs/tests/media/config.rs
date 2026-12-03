@@ -89,64 +89,58 @@ fn set_keys_replace_the_defaults() {
 }
 
 #[test]
-fn a_lease_of_4_seconds_or_of_2_hours_refuses_the_start_naming_the_key() {
+fn a_lease_of_4_seconds_or_of_2_hours_refuses_the_start_and_5_seconds_and_1_hour_are_accepted() {
     // Arrange
-    let too_short = [("SUNNYCLOUD_JOB_LEASE", "4s")];
-    let too_long = [("SUNNYCLOUD_JOB_LEASE", "2h")];
-
-    // Act
-    let short_problems = refused(&too_short);
-    let long_problems = refused(&too_long);
-
-    // Assert
-    assert_eq!(keys(&short_problems), ["job_lease"]);
-    assert_eq!(keys(&long_problems), ["job_lease"]);
-}
-
-#[test]
-fn a_lease_of_5_seconds_and_of_1_hour_is_accepted() {
-    // Arrange
+    let refused_values = ["4s", "2h"];
     let low = [("SUNNYCLOUD_JOB_LEASE", "5s")];
     let high = [("SUNNYCLOUD_JOB_LEASE", "1h")];
 
     // Act
+    let problems: Vec<_> = refused_values
+        .iter()
+        .map(|&case| (case, refused(&[("SUNNYCLOUD_JOB_LEASE", case)])))
+        .collect();
     let (low, high) = (config_from(&low), config_from(&high));
 
     // Assert
-    assert_eq!(low.job_lease, Duration::from_secs(5));
-    assert_eq!(high.job_lease, Duration::from_secs(3600));
-    assert_eq!(low.validate(), Vec::new());
-    assert_eq!(high.validate(), Vec::new());
+    for (case, problems) in &problems {
+        assert_eq!(keys(problems), ["job_lease"], "a lease of {case}");
+    }
+    assert_eq!(low.job_lease, Duration::from_secs(5), "a lease of 5s");
+    assert_eq!(high.job_lease, Duration::from_secs(3600), "a lease of 1h");
+    assert_eq!(low.validate(), Vec::new(), "a lease of 5s");
+    assert_eq!(high.validate(), Vec::new(), "a lease of 1h");
 }
 
 #[test]
-fn an_attempt_count_of_0_or_of_11_refuses_the_start_naming_the_key() {
+fn an_attempt_count_of_0_or_of_11_refuses_the_start_and_1_and_10_are_accepted() {
     // Arrange
-    let none = [("SUNNYCLOUD_JOB_ATTEMPTS", "0")];
-    let eleven = [("SUNNYCLOUD_JOB_ATTEMPTS", "11")];
-
-    // Act
-    let none_problems = refused(&none);
-    let eleven_problems = refused(&eleven);
-
-    // Assert
-    assert_eq!(keys(&none_problems), ["job_attempts"]);
-    assert_eq!(keys(&eleven_problems), ["job_attempts"]);
-}
-
-#[test]
-fn an_attempt_count_of_1_and_of_10_is_accepted() {
-    // Arrange
+    let refused_values = ["0", "11"];
     let low = [("SUNNYCLOUD_JOB_ATTEMPTS", "1")];
     let high = [("SUNNYCLOUD_JOB_ATTEMPTS", "10")];
 
     // Act
+    let problems: Vec<_> = refused_values
+        .iter()
+        .map(|&case| (case, refused(&[("SUNNYCLOUD_JOB_ATTEMPTS", case)])))
+        .collect();
     let (low, high) = (config_from(&low), config_from(&high));
 
     // Assert
-    assert_eq!((low.job_attempts, high.job_attempts), (1, 10));
-    assert_eq!(low.validate(), Vec::new());
-    assert_eq!(high.validate(), Vec::new());
+    for (case, problems) in &problems {
+        assert_eq!(
+            keys(problems),
+            ["job_attempts"],
+            "an attempt count of {case}"
+        );
+    }
+    assert_eq!(
+        (low.job_attempts, high.job_attempts),
+        (1, 10),
+        "attempt counts of 1 and 10"
+    );
+    assert_eq!(low.validate(), Vec::new(), "an attempt count of 1");
+    assert_eq!(high.validate(), Vec::new(), "an attempt count of 10");
 }
 
 #[test]

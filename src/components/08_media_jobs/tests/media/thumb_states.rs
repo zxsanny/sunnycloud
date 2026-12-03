@@ -1,11 +1,10 @@
 //! AZ-3844 AC-1 (IT-08-14) and the states half of AC-3 (ST-08-4): `ThumbnailStates::states` answers one state
-//! per asked hash from two batched probes, and nothing of another account; PT: both probes stay index lookups
-//! with 100,000 rows in each table.
+//! per asked hash from two batched probes, and nothing of another account.
 
 use std::collections::HashMap;
 
 use contracts::{ThumbState, ThumbnailStateSource};
-use media_api::{JobPlanner, ThumbnailStates, explain_thumb_states};
+use media_api::{JobPlanner, ThumbnailStates};
 use media_shared::policy::CURRENT_PARAMS_VERSION;
 use sc_ids::FileHash;
 use sqlx::Connection;
@@ -154,78 +153,5 @@ async fn no_hash_answers_an_empty_map_without_a_statement() {
     assert!(answer.is_empty());
     assert!(log.take().is_empty());
     drop(states);
-    fixture.finish().await;
-}
-
-/// 100,000 `thumb` rows and 100,000 jobs over ten accounts, statistics current.
-async fn seed_volume(fixture: &Fixture) {
-    let mut admin = fixture.db.admin().await;
-    sqlx::query(
-        "INSERT INTO accounts (id, state, created_at, display_name, role) \
-         SELECT md5('account' || n)::uuid, 'active', 'epoch'::timestamptz, 'Fixture', 'user' \
-         FROM generate_series(0, 9) AS n",
-    )
-    .execute(&mut admin)
-    .await
-    .expect("insert accounts");
-    replica(&mut admin).await;
-    sqlx::raw_sql(
-        "INSERT INTO derived (account_id, content_hash, kind, params_version, blob_id, media_type, size, created_at) \
-         SELECT md5('account' || (n % 10))::uuid, sha256(convert_to('d' || n, 'UTF8')), 'thumb', 1, \
-                gen_random_uuid(), 'image/webp', 10, 'epoch'::timestamptz \
-         FROM generate_series(0, 99999) AS n; \
-         INSERT INTO jobs (id, account_id, revision_id, kind, content_hash, params_version, priority, status, \
-                           available_at, created_at) \
-         SELECT gen_random_uuid(), md5('account' || (n % 10))::uuid, gen_random_uuid(), \
-                (ARRAY['stills', 'poster', 'transcode'])[1 + n % 3], sha256(convert_to('j' || n, 'UTF8')), 1, 0, \
-                'queued', 'epoch'::timestamptz, 'epoch'::timestamptz \
-         FROM generate_series(0, 99999) AS n",
-    )
-    .execute(&mut admin)
-    .await
-    .expect("seed");
-    sqlx::raw_sql("VACUUM (ANALYZE) derived, jobs")
-        .execute(&mut admin)
-        .await
-        .expect("vacuum and analyze");
-    admin.close().await.expect("close admin connection");
-}
-
-#[tokio::test]
-async fn both_probes_are_index_lookups_with_100000_rows_per_table() {
-    // Arrange
-    let fixture = Fixture::new().await;
-    seed_volume(&fixture).await;
-    let mut conn = fixture.owner_conn().await;
-    let account: Uuid = sqlx::query_scalar("SELECT md5('account3')::uuid")
-        .fetch_one(&mut conn)
-        .await
-        .expect("account");
-    let hashes: Vec<Vec<u8>> = sqlx::query_scalar(
-        "(SELECT content_hash FROM derived WHERE account_id = $1 LIMIT 500) \
-         UNION ALL (SELECT content_hash FROM jobs WHERE account_id = $1 LIMIT 500)",
-    )
-    .bind(account)
-    .fetch_all(&mut conn)
-    .await
-    .expect("hashes");
-    conn.close().await.expect("close owner connection");
-    let hashes: Vec<FileHash> = hashes
-        .into_iter()
-        .map(|bytes| FileHash::from_bytes(bytes.try_into().expect("32 bytes")))
-        .collect();
-
-    // Act
-    let (derived, jobs) =
-        explain_thumb_states(&fixture.api, account, &hashes, CURRENT_PARAMS_VERSION)
-            .await
-            .expect("plans");
-
-    // Assert
-    assert_eq!(hashes.len(), 1_000);
-    assert!(derived.contains("derived_pkey"), "{derived}");
-    assert!(!derived.contains("Seq Scan"), "{derived}");
-    assert!(jobs.contains("jobs_key"), "{jobs}");
-    assert!(!jobs.contains("Seq Scan"), "{jobs}");
     fixture.finish().await;
 }

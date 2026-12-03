@@ -87,56 +87,6 @@ async fn scope_matrix_holds_for_member_admin_and_device_principals() {
 }
 
 #[tokio::test]
-async fn refused_scope_is_forbidden() {
-    // Arrange
-    let harness = seeded().await;
-    let authenticator = authenticator(&harness);
-    let device = authenticator
-        .authenticate(device("admin-d"))
-        .await
-        .expect("device");
-
-    // Act
-    let result = authenticator.require(&device, Scope::SessionOnly);
-
-    // Assert
-    assert!(matches!(result, Err(AuthenticatorError::Forbidden)));
-    drop(authenticator);
-    assert_eq!(harness.finish().await, 0, "leaked connections");
-}
-
-#[tokio::test]
-async fn foreign_bearers_never_give_a_principal_in_either_variant() {
-    // Arrange
-    let harness = seeded().await;
-    let authenticator = authenticator(&harness);
-    let foreign = [
-        "wk_worker-bearer",
-        "member-s-refresh",
-        "login-code",
-        "device-code",
-    ];
-
-    for token in foreign {
-        // Act
-        let as_session = authenticator.authenticate(session(token)).await;
-        let as_device = authenticator.authenticate(device(token)).await;
-
-        // Assert
-        assert!(
-            matches!(as_session, Err(AuthenticatorError::Unauthenticated)),
-            "{token}"
-        );
-        assert!(
-            matches!(as_device, Err(AuthenticatorError::Unauthenticated)),
-            "{token}"
-        );
-    }
-    drop(authenticator);
-    assert_eq!(harness.finish().await, 0, "leaked connections");
-}
-
-#[tokio::test]
 async fn session_token_presented_as_a_device_credential_is_refused_even_when_cached() {
     // Arrange
     let harness = seeded().await;

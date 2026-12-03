@@ -10,44 +10,11 @@ use crate::effect_support::{
 };
 use crate::queue_support::Queue;
 
+/// Entries with the import hint are bulk; the entry planned with more than the threshold queued is bulk and other
+/// accounts are not. The threshold scenario runs first, on an account with exactly 5 queued jobs; the import-hint
+/// entries use their own content hashes, so no case sees the jobs of another.
 #[tokio::test]
-async fn entries_with_the_import_hint_are_bulk() {
-    // Arrange
-    let q = Queue::new().await;
-    let effect = current(&q);
-    let photo = PublishedEntry {
-        import_hint: true,
-        ..entry(&q, &Content::new(1, JPEG)).await
-    };
-    let video = PublishedEntry {
-        import_hint: true,
-        ..entry(&q, &Content::new(2, MP4)).await
-    };
-
-    // Act
-    for published in [&photo, &video] {
-        run(&q, &effect, published).await.expect("the effect runs");
-    }
-
-    // Assert
-    assert_eq!(
-        jobs(&q, &photo.content_hash).await,
-        [Job::new("stills", "image", 1)]
-    );
-    assert_eq!(
-        jobs(&q, &video.content_hash).await,
-        [
-            Job::new("poster", "video", 1),
-            Job::new("transcode", "video", 1)
-        ]
-    );
-    drop(effect);
-    q.finish().await;
-}
-
-#[tokio::test]
-async fn the_entry_planned_with_more_than_the_threshold_queued_is_bulk_and_other_accounts_are_not()
-{
+async fn bulk_priority_follows_the_import_hint_and_the_queued_count_of_the_account_only() {
     // Arrange
     let q = Queue::new().await;
     let (other_account, _) = q.second_account().await;
@@ -61,6 +28,15 @@ async fn the_entry_planned_with_more_than_the_threshold_queued_is_bulk_and_other
     run(&q, &other_effect, &other_queued)
         .await
         .expect("the other account's first job");
+    let hinted_effect = current(&q);
+    let photo = PublishedEntry {
+        import_hint: true,
+        ..entry(&q, &Content::new(11, JPEG)).await
+    };
+    let video = PublishedEntry {
+        import_hint: true,
+        ..entry(&q, &Content::new(12, MP4)).await
+    };
 
     // Act
     let effect = current(&q);
@@ -69,20 +45,41 @@ async fn the_entry_planned_with_more_than_the_threshold_queued_is_bulk_and_other
     run(&q, &other_effect, &other)
         .await
         .expect("other account's entry");
+    for published in [&photo, &video] {
+        run(&q, &hinted_effect, published)
+            .await
+            .expect("the effect runs");
+    }
 
     // Assert
     assert_eq!(
         jobs(&q, &sixth.content_hash).await,
-        [Job::new("stills", "image", 0)]
+        [Job::new("stills", "image", 0)],
+        "the sixth entry is interactive"
     );
     assert_eq!(
         jobs(&q, &seventh.content_hash).await,
-        [Job::new("stills", "image", 1)]
+        [Job::new("stills", "image", 1)],
+        "the seventh entry is bulk"
     );
     assert_eq!(
         jobs_of(&q, other_account, &other.content_hash).await,
-        [Job::new("stills", "image", 0)]
+        [Job::new("stills", "image", 0)],
+        "the other account is not bulk"
     );
-    drop((effect, other_effect));
+    assert_eq!(
+        jobs(&q, &photo.content_hash).await,
+        [Job::new("stills", "image", 1)],
+        "an import-hint photo is bulk"
+    );
+    assert_eq!(
+        jobs(&q, &video.content_hash).await,
+        [
+            Job::new("poster", "video", 1),
+            Job::new("transcode", "video", 1)
+        ],
+        "an import-hint video is bulk"
+    );
+    drop((effect, hinted_effect, other_effect));
     q.finish().await;
 }

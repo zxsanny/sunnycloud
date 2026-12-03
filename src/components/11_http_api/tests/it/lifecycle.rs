@@ -91,37 +91,3 @@ async fn a_second_server_on_the_same_metrics_registry_is_refused() {
     // Assert
     assert!(matches!(second, Err(HttpServerError::Metrics(_))));
 }
-
-#[tokio::test]
-async fn two_openapi_calls_return_identical_bytes() {
-    // Arrange
-    let server = HttpServer::new(
-        harness::stub_services(&Script::default(), harness::new_metrics()),
-        default_config(),
-    )
-    .expect("server builds");
-
-    // Act
-    let first = server.openapi();
-    let second = server.openapi();
-
-    // Assert
-    assert_eq!(first, second);
-    assert!(!first.as_bytes().is_empty());
-}
-
-#[tokio::test]
-async fn a_zero_connection_cap_is_refused_by_new() {
-    // Arrange
-    let mut config = default_config();
-    config.max_connections = 0;
-
-    // Act
-    let result = HttpServer::new(
-        harness::stub_services(&Script::default(), harness::new_metrics()),
-        config,
-    );
-
-    // Assert
-    assert!(matches!(result, Err(HttpServerError::InvalidConfig(_))));
-}

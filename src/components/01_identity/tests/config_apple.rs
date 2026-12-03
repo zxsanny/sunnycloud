@@ -16,32 +16,22 @@ fn apple_valid() -> IdentityConfig {
     config
 }
 
+/// The old `an_apple_provider_without_its_key_file_is_refused_naming_the_provider_entry` and
+/// `an_apple_provider_without_a_team_id_or_key_id_or_with_a_malformed_team_id_is_refused_naming_it`: each break is
+/// refused naming its key and accepted once fixed.
 #[test]
-fn an_apple_provider_with_its_key_team_id_and_key_id_is_valid() {
+fn an_apple_provider_without_its_key_file_team_id_or_key_id_or_with_a_malformed_team_id_is_refused_naming_it()
+ {
     // Arrange
-    let config = apple_valid();
-
-    // Act
-    let problems = config.validate();
-
-    // Assert
-    assert_eq!(problems, Vec::new());
-}
-
-#[test]
-fn an_apple_provider_without_its_key_file_is_refused_naming_the_provider_entry() {
     let good = apple_valid().providers;
+
+    // Act and Assert
     refused_then_accepted(
         apple_valid(),
         "providers[0].client_secret",
         |config| config.providers[0].client_secret = sc_config::Secret::new("  \n".to_owned()),
         |config| config.providers = good,
     );
-}
-
-#[test]
-fn an_apple_provider_without_a_team_id_or_key_id_or_with_a_malformed_team_id_is_refused_naming_it()
-{
     for (key, broken) in [
         ("providers[0].team_id", None),
         ("providers[0].team_id", Some("SHORT")),
@@ -80,9 +70,13 @@ fn a_key_file_that_is_not_an_ec_key_refuses_the_start_naming_the_provider_entry_
     assert!(!problems[0].to_string().contains("not-a-key-file"));
 }
 
+/// The old `an_apple_provider_with_its_key_team_id_and_key_id_is_valid` (the first step) and
+/// `the_apple_keys_of_the_settings_make_an_apple_provider_after_github`.
 #[test]
-fn the_apple_keys_of_the_settings_make_an_apple_provider_after_github() {
+fn an_apple_provider_with_its_keys_is_valid_and_the_apple_keys_of_the_settings_make_it_after_github()
+ {
     // Arrange
+    let valid_problems = apple_valid().validate();
     let team = TeamKey::generate();
     let dir = tempfile::tempdir().expect("scratch dir");
     let file = dir.path().join("apple_p8");
@@ -99,6 +93,11 @@ fn the_apple_keys_of_the_settings_make_an_apple_provider_after_github() {
     let config = IdentityConfig::from_settings(&settings);
 
     // Assert
+    assert_eq!(
+        valid_problems,
+        Vec::new(),
+        "an apple provider with its key, team id and key id is valid"
+    );
     let kinds: Vec<&str> = config.providers.iter().map(|p| p.kind.as_str()).collect();
     assert_eq!(kinds, ["github", APPLE]);
     let apple = &config.providers[1];

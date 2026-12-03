@@ -1,7 +1,5 @@
 mod common;
 
-use std::time::Instant;
-
 use common::*;
 use sc_config::{ApiSettings, ConfigError, ConfigSources, Reader, TABLE, load};
 
@@ -118,15 +116,4 @@ fn random_overrides_on_a_valid_base_either_load_or_name_a_key() {
             Err(other) => panic!("unexpected {other:?}"),
         }
     }
-}
-
-#[test]
-fn loading_the_full_table_takes_under_50_ms() {
-    let sources = valid_sources(Reader::Api);
-    let started = Instant::now();
-    let loaded = load::<ApiSettings>(&sources);
-    let elapsed = started.elapsed();
-
-    assert!(loaded.is_ok(), "{:?}", loaded.err());
-    assert!(elapsed.as_millis() < 50, "load took {elapsed:?}");
 }

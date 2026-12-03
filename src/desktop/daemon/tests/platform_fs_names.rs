@@ -208,25 +208,3 @@ fn rename_over_in_refuses_a_target_in_another_directory() {
     assert!(matches!(result, Err(FsError::Io(_))), "{result:?}");
     assert!(!tmp.path().join("d2/a.txt").exists());
 }
-
-#[test]
-fn default_resolver_is_openat2_whenever_the_kernel_allows_it() {
-    // Arrange
-    let kernel_has_openat2 = rustix::fs::openat2(
-        rustix::fs::CWD,
-        ".",
-        rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::CLOEXEC,
-        rustix::fs::Mode::empty(),
-        rustix::fs::ResolveFlags::BENEATH | rustix::fs::ResolveFlags::NO_SYMLINKS,
-    )
-    .is_ok();
-
-    // Act
-    let auto = LinuxFs::new();
-    let forced = LinuxFs::new().without_openat2();
-
-    // Assert
-    assert_eq!(auto.uses_openat2(), kernel_has_openat2);
-    assert!(!forced.uses_openat2());
-    eprintln!("openat2 available on this kernel: {kernel_has_openat2}");
-}

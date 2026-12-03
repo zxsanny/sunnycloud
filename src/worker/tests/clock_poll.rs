@@ -1,5 +1,5 @@
 //! AZ-3875 AC-1 (IT-09-18, test build): the real worker binary follows the API's clock offset. Built only with
-//! feature `test-clock`; `clock_poll_release.rs` covers the build without it.
+//! feature `test-clock`.
 #![cfg(feature = "test-clock")]
 
 mod api_support;

@@ -46,10 +46,19 @@ async fn two_accounts() -> Accounts {
     }
 }
 
+/// One world of two accounts: scoped to B the API role reads B's rows of both tables, scoped to A it reads no row of
+/// B, an unscoped read sees nothing, and scoped to B it cannot write a row of A.
 #[tokio::test]
-async fn scoped_to_b_reads_b_rows_of_both_tables() {
+async fn the_api_role_reads_only_the_scoped_accounts_rows_none_without_a_scope_and_cannot_write_another_accounts_row()
+ {
     // Arrange
     let accounts = two_accounts().await;
+    let mut unscoped_conn = accounts.fixture.db.conn_as(API).await;
+    let mut conn = accounts.fixture.owner_conn().await;
+    let blob_id = Uuid::new_v4();
+    blob(&mut conn, blob_id, accounts.a).await;
+    conn.close().await.expect("close owner connection");
+    let row = Session::new(accounts.a, blob_id, "intruder", 1);
 
     // Act
     let counts: (i64, i64) = accounts
@@ -71,19 +80,6 @@ async fn scoped_to_b_reads_b_rows_of_both_tables() {
         })
         .await
         .expect("scoped read");
-
-    // Assert
-    assert_eq!(counts, (2, 1));
-    assert_eq!(by_id, Some(accounts.b_session));
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_a_reads_no_row_of_b() {
-    // Arrange
-    let accounts = two_accounts().await;
-
-    // Act
     let foreign: (i64, i64) = accounts
         .fixture
         .api
@@ -106,42 +102,10 @@ async fn scoped_to_a_reads_no_row_of_b() {
         })
         .await
         .expect("scoped read");
-
-    // Assert
-    assert_eq!(foreign, (0, 0));
-    assert_eq!(b_session, None);
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn read_with_no_scope_set_sees_no_rows() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.fixture.db.conn_as(API).await;
-
-    // Act
-    let counts: (i64, i64) = sqlx::query_as(COUNTS)
-        .fetch_one(&mut conn)
+    let unscoped: (i64, i64) = sqlx::query_as(COUNTS)
+        .fetch_one(&mut unscoped_conn)
         .await
         .expect("unscoped read");
-
-    // Assert
-    assert_eq!(counts, (0, 0));
-    conn.close().await.expect("close api connection");
-    accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn scoped_to_b_cannot_write_a_row_of_a() {
-    // Arrange
-    let accounts = two_accounts().await;
-    let mut conn = accounts.fixture.owner_conn().await;
-    let blob_id = Uuid::new_v4();
-    blob(&mut conn, blob_id, accounts.a).await;
-    conn.close().await.expect("close owner connection");
-    let row = Session::new(accounts.a, blob_id, "intruder", 1);
-
-    // Act
     let session_result = accounts
         .fixture
         .api
@@ -160,55 +124,21 @@ async fn scoped_to_b_cannot_write_a_row_of_a() {
         .await;
 
     // Assert
+    assert_eq!(counts, (2, 1), "scoped to b reads b rows of both tables");
+    assert_eq!(
+        by_id,
+        Some(accounts.b_session),
+        "scoped to b reads b rows of both tables"
+    );
+    assert_eq!(foreign, (0, 0), "scoped to a reads no row of b");
+    assert_eq!(b_session, None, "scoped to a reads no row of b");
+    assert_eq!(unscoped, (0, 0), "read with no scope set sees no rows");
     for result in [session_result, receipt_result] {
         assert!(
             matches!(&result, Err(RunError::Closure(DbError::Other(text))) if text.starts_with("SQLSTATE 42501")),
-            "{result:?}"
+            "scoped to b cannot write a row of a: {result:?}"
         );
     }
+    unscoped_conn.close().await.expect("close api connection");
     accounts.fixture.finish().await;
-}
-
-#[tokio::test]
-async fn the_policies_have_the_text_of_the_identity_tables_and_no_force() {
-    // Arrange
-    let fixture = Fixture::new().await;
-    let mut conn = fixture.owner_conn().await;
-
-    // Act
-    let policies: Vec<(String, String)> = sqlx::query_as(
-        "SELECT tablename::text, qual FROM pg_policies \
-         WHERE tablename IN ('upload_sessions', 'commit_receipts', 'identities') ORDER BY tablename",
-    )
-    .fetch_all(&mut conn)
-    .await
-    .expect("list policies");
-    let flags: Vec<(String, bool, bool)> = sqlx::query_as(
-        "SELECT relname::text, relrowsecurity, relforcerowsecurity FROM pg_class \
-         WHERE relname IN ('upload_sessions', 'commit_receipts') ORDER BY relname",
-    )
-    .fetch_all(&mut conn)
-    .await
-    .expect("list flags");
-
-    // Assert
-    let qual = |table: &str| {
-        policies
-            .iter()
-            .find(|(name, _)| name == table)
-            .map(|(_, qual)| qual.clone())
-            .unwrap_or_else(|| panic!("no policy on {table}"))
-    };
-    assert_eq!(qual("upload_sessions"), qual("identities"));
-    assert_eq!(qual("commit_receipts"), qual("identities"));
-    assert!(qual("upload_sessions").contains("'system'"));
-    assert_eq!(
-        flags,
-        [
-            ("commit_receipts".to_owned(), true, false),
-            ("upload_sessions".to_owned(), true, false)
-        ]
-    );
-    drop(conn);
-    fixture.finish().await;
 }

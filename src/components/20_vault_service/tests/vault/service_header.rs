@@ -73,53 +73,60 @@ async fn create_then_get_returns_the_same_bytes_and_their_sha256_before_and_afte
     env.finish().await;
 }
 
+/// AC-2: a header one byte over the cap is `HeaderTooLarge` on create (nothing stored) and on replace (nothing
+/// changed).
 #[tokio::test]
-async fn create_with_one_byte_over_the_cap_is_header_too_large_and_stores_nothing() {
+async fn one_byte_over_the_cap_is_header_too_large_on_create_and_on_replace_and_stores_nothing() {
     // Arrange
     let mut env = Env::new().await;
     let (account, folder) = env.account().await;
+    let (replace_account, vault, current) = env.account_with_vault(b"H0").await;
     let over = vec![7u8; MAX_HEADER + 1];
 
     // Act
     let created = env.service.create_vault(account, &over, folder).await;
-
-    // Assert
-    assert!(
-        matches!(created, Err(VaultError::HeaderTooLarge)),
-        "{created:?}"
-    );
-    assert_eq!(env.vaults_of(account).await, 0);
-    env.finish().await;
-}
-
-#[tokio::test]
-async fn replace_with_one_byte_over_the_cap_is_header_too_large_and_changes_nothing() {
-    // Arrange
-    let mut env = Env::new().await;
-    let (account, vault, current) = env.account_with_vault(b"H0").await;
-    let over = vec![7u8; MAX_HEADER + 1];
-
-    // Act
     let replaced = env
         .service
-        .replace_header(account, vault, &over, &current)
+        .replace_header(replace_account, vault, &over, &current)
         .await;
 
     // Assert
     assert!(
-        matches!(replaced, Err(VaultError::HeaderTooLarge)),
-        "{replaced:?}"
+        matches!(created, Err(VaultError::HeaderTooLarge)),
+        "create over the cap: {created:?}"
     );
-    assert_eq!(env.stored(vault).await, Some(b"H0".to_vec()));
+    assert_eq!(
+        env.vaults_of(account).await,
+        0,
+        "create over the cap stores nothing"
+    );
+    assert!(
+        matches!(replaced, Err(VaultError::HeaderTooLarge)),
+        "replace over the cap: {replaced:?}"
+    );
+    assert_eq!(
+        env.stored(vault).await,
+        Some(b"H0".to_vec()),
+        "replace over the cap changes nothing"
+    );
     env.finish().await;
 }
 
+/// AC-4: a stale ETag fails and the current ETag stores the new header; a malformed or differently cased ETag
+/// fails and keeps the header.
 #[tokio::test]
-async fn replace_with_a_stale_etag_fails_and_with_the_current_etag_stores_the_new_header() {
+async fn replace_checks_the_etag_stale_or_malformed_fails_and_current_stores_the_new_header() {
     // Arrange
     let mut env = Env::new().await;
     let (account, vault, e0) = env.account_with_vault(b"H0").await;
+    let (malformed_account, malformed_vault, malformed_e0) = env.account_with_vault(b"H0").await;
     let stale = etag(SHA256_A);
+    let candidates = [
+        ETag(String::new()),
+        ETag("not-a-digest".to_owned()),
+        ETag(format!("\"{}\"", malformed_e0.0)),
+        ETag(malformed_e0.0.to_uppercase()),
+    ];
 
     // Act
     let refused = env
@@ -128,48 +135,42 @@ async fn replace_with_a_stale_etag_fails_and_with_the_current_etag_stores_the_ne
         .await;
     let kept = env.stored(vault).await;
     let replaced = env.service.replace_header(account, vault, b"H1", &e0).await;
-
-    // Assert
-    assert!(
-        matches!(refused, Err(VaultError::PreconditionFailed)),
-        "{refused:?}"
-    );
-    assert_eq!(kept, Some(b"H0".to_vec()));
-    assert_eq!(replaced.expect("replace with E0"), etag(SHA256_H1));
-    assert_eq!(env.stored(vault).await, Some(b"H1".to_vec()));
-    env.finish().await;
-}
-
-#[tokio::test]
-async fn replace_with_a_malformed_or_differently_cased_etag_fails_and_keeps_the_header() {
-    // Arrange
-    let mut env = Env::new().await;
-    let (account, vault, e0) = env.account_with_vault(b"H0").await;
-    let candidates = [
-        ETag(String::new()),
-        ETag("not-a-digest".to_owned()),
-        ETag(format!("\"{}\"", e0.0)),
-        ETag(e0.0.to_uppercase()),
-    ];
-
-    // Act
     let mut outcomes = Vec::new();
     for candidate in &candidates {
         outcomes.push(
             env.service
-                .replace_header(account, vault, b"H1", candidate)
+                .replace_header(malformed_account, malformed_vault, b"H1", candidate)
                 .await,
         );
     }
 
     // Assert
+    assert!(
+        matches!(refused, Err(VaultError::PreconditionFailed)),
+        "stale etag: {refused:?}"
+    );
+    assert_eq!(kept, Some(b"H0".to_vec()), "stale etag keeps the header");
+    assert_eq!(
+        replaced.expect("replace with E0"),
+        etag(SHA256_H1),
+        "current etag"
+    );
+    assert_eq!(
+        env.stored(vault).await,
+        Some(b"H1".to_vec()),
+        "current etag stores the new header"
+    );
     for (candidate, outcome) in candidates.iter().zip(outcomes) {
         assert!(
             matches!(outcome, Err(VaultError::PreconditionFailed)),
-            "{candidate:?}: {outcome:?}"
+            "malformed {candidate:?}: {outcome:?}"
         );
     }
-    assert_eq!(env.stored(vault).await, Some(b"H0".to_vec()));
+    assert_eq!(
+        env.stored(malformed_vault).await,
+        Some(b"H0".to_vec()),
+        "malformed etags keep the header"
+    );
     env.finish().await;
 }
 

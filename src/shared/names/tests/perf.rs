@@ -23,9 +23,3 @@ fn validate_and_key_take_under_five_microseconds() {
     let per_call = started.elapsed() / rounds;
     assert!(per_call.as_micros() < 5, "{per_call:?} per validate+key");
 }
-
-#[cfg(debug_assertions)]
-#[test]
-fn performance_budget_is_checked_in_release_builds() {
-    assert!(common::valid("typical name.txt").as_str().len() < 255);
-}

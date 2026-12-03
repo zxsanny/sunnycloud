@@ -56,12 +56,20 @@ fn is_unauthenticated(result: &Result<SessionTokens, SessionError>) -> bool {
     matches!(result, Err(SessionError::Unauthenticated))
 }
 
+/// One refresh of one world, every assertion of four old tests as a step:
+/// `rotation_issues_a_pair_that_authenticates_and_rotates_again`,
+/// `rotation_stores_the_old_refresh_token_as_previous_and_the_new_one_as_current`,
+/// `rotation_replaces_the_access_token_of_the_session` and
+/// `the_sealed_successor_exists_after_a_rotation_and_holds_neither_token`. The second rotation of the first one runs
+/// last, because it moves the previous and the sealed token on.
 #[tokio::test]
-async fn rotation_issues_a_pair_that_authenticates_and_rotates_again() {
+async fn rotation_issues_a_pair_stores_previous_and_current_replaces_the_access_token_and_seals_a_successor()
+ {
     // Arrange
     let mut world = world().await;
     let service = sessions(&world.harness);
     let authenticator = authenticator(&world.harness);
+    let sealed_before = sealed_successor(&mut world.conn, world.session_id).await;
 
     // Act
     let tokens = service
@@ -72,62 +80,50 @@ async fn rotation_issues_a_pair_that_authenticates_and_rotates_again() {
         .authenticate(session(tokens.access.expose()))
         .await
         .expect("new access token");
+    let old_access = authenticator.authenticate(session("a")).await;
+    let id = world.session_id;
+    let old_is_previous = is_previous_refresh(&mut world.conn, id, "a-refresh").await;
+    let new_is_current = is_current_refresh(&mut world.conn, id, tokens.refresh.expose()).await;
+    let revoked = revocation(&mut world.conn, id).await;
+    let sealed = sealed_successor(&mut world.conn, id).await;
     let second = service.refresh(&tokens.refresh).await;
+    let first_successor_is_previous =
+        is_previous_refresh(&mut world.conn, id, tokens.refresh.expose()).await;
 
     // Assert
-    assert_eq!(principal.account_id, world.account);
-    assert_eq!(principal.session_or_device_id, world.session_id);
-    assert_eq!(tokens.expires_in, world.harness.config.access_token_ttl);
+    assert_eq!(principal.account_id, world.account, "authenticates");
+    assert_eq!(principal.session_or_device_id, id, "authenticates");
+    assert_eq!(
+        tokens.expires_in, world.harness.config.access_token_ttl,
+        "authenticates"
+    );
     assert!(second.is_ok(), "the new refresh token rotates again");
     assert!(
-        is_previous_refresh(&mut world.conn, world.session_id, tokens.refresh.expose()).await,
+        first_successor_is_previous,
         "after the second rotation the first successor is the previous token"
     );
-    drop(service);
-    drop(authenticator);
-    world.finish().await;
-}
-
-#[tokio::test]
-async fn rotation_stores_the_old_refresh_token_as_previous_and_the_new_one_as_current() {
-    // Arrange
-    let mut world = world().await;
-    let service = sessions(&world.harness);
-
-    // Act
-    let tokens = service
-        .refresh(&refresh_token("a-refresh"))
-        .await
-        .expect("refresh");
-
-    // Assert
-    let id = world.session_id;
-    assert!(is_previous_refresh(&mut world.conn, id, "a-refresh").await);
-    assert!(is_current_refresh(&mut world.conn, id, tokens.refresh.expose()).await);
-    assert_eq!(revocation(&mut world.conn, id).await, (false, None));
-    drop(service);
-    world.finish().await;
-}
-
-#[tokio::test]
-async fn rotation_replaces_the_access_token_of_the_session() {
-    // Arrange
-    let world = world().await;
-    let service = sessions(&world.harness);
-    let authenticator = authenticator(&world.harness);
-
-    // Act
-    service
-        .refresh(&refresh_token("a-refresh"))
-        .await
-        .expect("refresh");
-    let old_access = authenticator.authenticate(session("a")).await;
-
-    // Assert
-    assert!(matches!(
-        old_access,
-        Err(AuthenticatorError::Unauthenticated)
-    ));
+    assert!(old_is_previous, "stores the old refresh token as previous");
+    assert!(new_is_current, "stores the new refresh token as current");
+    assert_eq!(revoked, (false, None), "stores previous and current");
+    assert!(
+        matches!(old_access, Err(AuthenticatorError::Unauthenticated)),
+        "replaces the access token of the session"
+    );
+    assert!(sealed_before.is_none(), "no sealed successor before");
+    let sealed = sealed.expect("sealed after the rotation");
+    let holds = |needle: &str| {
+        sealed
+            .windows(needle.len())
+            .any(|window| window == needle.as_bytes())
+    };
+    assert!(
+        !holds(tokens.access.expose()),
+        "the sealed successor holds neither token"
+    );
+    assert!(
+        !holds(tokens.refresh.expose()),
+        "the sealed successor holds neither token"
+    );
     drop(service);
     drop(authenticator);
     world.finish().await;
@@ -317,35 +313,6 @@ async fn a_pair_returned_by_the_retry_authenticates_and_rotates_on() {
     );
     drop(service);
     drop(authenticator);
-    world.finish().await;
-}
-
-#[tokio::test]
-async fn the_sealed_successor_exists_after_a_rotation_and_holds_neither_token() {
-    // Arrange
-    let mut world = world().await;
-    let service = sessions(&world.harness);
-    let before = sealed_successor(&mut world.conn, world.session_id).await;
-
-    // Act
-    let tokens = service
-        .refresh(&refresh_token("a-refresh"))
-        .await
-        .expect("refresh");
-    let sealed = sealed_successor(&mut world.conn, world.session_id)
-        .await
-        .expect("sealed after the rotation");
-
-    // Assert
-    assert!(before.is_none());
-    let holds = |needle: &str| {
-        sealed
-            .windows(needle.len())
-            .any(|window| window == needle.as_bytes())
-    };
-    assert!(!holds(tokens.access.expose()));
-    assert!(!holds(tokens.refresh.expose()));
-    drop(service);
     world.finish().await;
 }
 

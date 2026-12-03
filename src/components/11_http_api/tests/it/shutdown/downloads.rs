@@ -24,15 +24,16 @@ async fn short_and_long(wire: Wire) {
     let returned_after = signalled_at.elapsed();
 
     // Assert
-    assert_eq!(short.status, StatusCode::OK);
+    assert_eq!(short.status, StatusCode::OK, "{wire:?}");
     assert_eq!(
         short.body.expect("the short download completes").len(),
-        short_body_len()
+        short_body_len(),
+        "{wire:?}"
     );
     assert_eq!(
         long.status,
         StatusCode::OK,
-        "the head went out before the cut"
+        "{wire:?}: the head went out before the cut"
     );
     let failure = long
         .body
@@ -41,21 +42,19 @@ async fn short_and_long(wire: Wire) {
     let cut_after = long.body_ended_at.duration_since(signalled_at);
     assert!(
         (GRACE..GRACE + RETURN_SLACK).contains(&cut_after),
-        "the long download ended {cut_after:?} after the signal"
+        "{wire:?}: the long download ended {cut_after:?} after the signal"
     );
-    outcome.expect("run returns Ok");
+    outcome.unwrap_or_else(|error| panic!("{wire:?}: run did not return Ok: {error:?}"));
     assert!(
         returned_after < GRACE + RETURN_SLACK,
-        "run returned {returned_after:?} after the signal"
+        "{wire:?}: run returned {returned_after:?} after the signal"
     );
 }
 
+/// IT-11-16: over HTTP/1 a short download finishes and a long one is cut at the end of the grace; over HTTP/2 the
+/// long one is reset. Both wires run at the same time, each against its own server, so the two waits overlap.
 #[tokio::test]
-async fn over_http1_a_short_download_finishes_and_a_long_one_is_cut_at_the_end_of_the_grace() {
-    short_and_long(Wire::H1).await;
-}
-
-#[tokio::test]
-async fn over_http2_a_short_download_finishes_and_a_long_one_is_reset_at_the_end_of_the_grace() {
-    short_and_long(Wire::H2).await;
+async fn a_short_download_finishes_and_a_long_one_is_cut_at_the_end_of_the_grace_over_http1_and_http2()
+ {
+    tokio::join!(short_and_long(Wire::H1), short_and_long(Wire::H2));
 }

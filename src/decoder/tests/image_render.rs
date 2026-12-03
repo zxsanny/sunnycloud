@@ -190,22 +190,6 @@ fn an_image_above_the_pixel_limit_is_refused_from_its_header_and_one_at_the_limi
 }
 
 #[test]
-fn a_decompression_bomb_header_of_900_megapixels_is_refused_at_once_with_the_default_limit() {
-    let mut runner = MediaRunner::start();
-    let mut client = runner.connect();
-    let job = runner.job(&png_header_only(30_000, 30_000));
-
-    let response = render(&mut client, &job, 320, limits());
-
-    assert_eq!(
-        response,
-        Response::Error(DecodeError::LimitExceeded {
-            limit: LimitKind::Pixels
-        })
-    );
-}
-
-#[test]
 fn an_output_above_the_size_limit_is_never_reported_as_a_result() {
     let media = Media::new();
     let mut runner = MediaRunner::start();

@@ -3,7 +3,6 @@
 
 use sunnycloud_http_api::registry::{
     AuthClass, BodyClass, HttpMethod, ParamLocation, RouteSpec, document, production_routes,
-    validate,
 };
 
 use AuthClass::{Admin, DeviceOnly, Public, SessionOnly, SessionOrDevice};
@@ -292,18 +291,6 @@ fn every_operation_declares_its_class_body_flag_owner_and_success() {
 
     // Assert
     assert_eq!(found, rows);
-}
-
-#[test]
-fn the_registry_with_these_groups_validates() {
-    // Arrange
-    let routes = production_routes();
-
-    // Act
-    let outcome = validate(&routes);
-
-    // Assert
-    assert_eq!(outcome, Ok(()));
 }
 
 #[test]

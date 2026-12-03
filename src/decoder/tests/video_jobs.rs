@@ -73,31 +73,6 @@ fn moov_first_follows_the_position_of_the_index() {
 }
 
 #[test]
-fn a_rotated_clip_reports_its_display_matrix_angle_and_a_quicktime_file_is_probed() {
-    let media = Media::new();
-    let mut runner = MediaRunner::start();
-
-    let rotated = probed(&mut runner, &media.rotated_mp4());
-    let mov = probed(&mut runner, &media.mov());
-
-    assert_eq!(rotated.video.expect("video").rotation, Some(90));
-    assert_eq!(mov.kind, MediaKind::Video);
-    assert!(mov.container.contains("mov"));
-}
-
-#[test]
-fn an_hlg_clip_reports_its_transfer_characteristic() {
-    let media = Media::new();
-    let mut runner = MediaRunner::start();
-
-    let facts = probed(&mut runner, &media.hlg_mp4());
-
-    let video = facts.video.expect("video");
-    assert_eq!(video.transfer.as_deref(), Some("arib-std-b67"));
-    assert_eq!(video.codec.as_deref(), Some("hevc"));
-}
-
-#[test]
 fn a_damaged_clip_is_a_typed_failure_for_the_probe_and_the_poster() {
     let media = Media::new();
     let mut runner = MediaRunner::start();

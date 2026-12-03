@@ -33,95 +33,88 @@ fn page(items: Vec<ChangeItem>, next: Cursor) -> ChangePage {
     }
 }
 
-fn rule_of(page: &ChangePage) -> PageRule {
-    check_page(CURSOR, page)
-        .expect_err("page must be refused")
-        .rule
-}
-
 fn valid_items() -> Vec<ChangeItem> {
     (101..=150).map(|seq| item(seq, u128::from(seq))).collect()
 }
 
 #[test]
-fn valid_page_passes_unchanged() {
+fn check_page_passes_the_valid_pages_and_names_the_rule_of_each_of_the_violations_v1_to_v6() {
+    // Arrange
     let valid = page(valid_items(), Cursor::new(1, 150));
-    let before = valid.clone();
+    let valid_before = valid.clone();
+    let cases: Vec<(&str, ChangePage, Result<(), PageRule>)> = vec![
+        ("valid page passes unchanged", valid.clone(), Ok(())),
+        (
+            "empty page with the same cursor passes",
+            page(Vec::new(), CURSOR),
+            Ok(()),
+        ),
+        (
+            "many items sharing one seq ordered by node id pass",
+            page(
+                vec![item(101, 1), item(101, 2), item(101, 3)],
+                Cursor::new(1, 101),
+            ),
+            Ok(()),
+        ),
+        (
+            "v1 descending seq is p1",
+            page(vec![item(103, 3), item(102, 2)], Cursor::new(1, 150)),
+            Err(PageRule::P1),
+        ),
+        (
+            "v1 equal seq in descending node order is p1",
+            page(vec![item(101, 2), item(101, 1)], Cursor::new(1, 150)),
+            Err(PageRule::P1),
+        ),
+        (
+            "v2 item at the cursor is p2",
+            page(vec![item(100, 1), item(101, 2)], Cursor::new(1, 150)),
+            Err(PageRule::P2),
+        ),
+        (
+            "v2 item below the cursor is p2",
+            page(vec![item(99, 1)], Cursor::new(1, 150)),
+            Err(PageRule::P2),
+        ),
+        (
+            "v3 item past the next cursor is p3",
+            page(vec![item(101, 1), item(151, 2)], Cursor::new(1, 150)),
+            Err(PageRule::P3),
+        ),
+        (
+            "v4 next cursor in another epoch is p4",
+            page(valid_items(), Cursor::new(2, 150)),
+            Err(PageRule::P4),
+        ),
+        (
+            "v4 empty page, next cursor in epoch 0 is p4",
+            page(Vec::new(), Cursor::new(0, 200)),
+            Err(PageRule::P4),
+        ),
+        (
+            "v5 next cursor before the cursor is p5",
+            page(Vec::new(), Cursor::new(1, 90)),
+            Err(PageRule::P5),
+        ),
+        (
+            "v6 duplicate seq and node is p6",
+            page(vec![item(101, 1), item(101, 1)], Cursor::new(1, 150)),
+            Err(PageRule::P6),
+        ),
+    ];
 
-    assert_eq!(check_page(CURSOR, &valid), Ok(()));
-    assert_eq!(valid, before);
-}
+    // Act
+    let outcomes: Vec<Result<(), PageRule>> = cases
+        .iter()
+        .map(|(_, page, _)| check_page(CURSOR, page).map_err(|error| error.rule))
+        .collect();
 
-#[test]
-fn empty_page_with_the_same_cursor_passes() {
-    assert_eq!(check_page(CURSOR, &page(Vec::new(), CURSOR)), Ok(()));
-}
-
-#[test]
-fn many_items_sharing_one_seq_ordered_by_node_id_pass() {
-    let shared = page(
-        vec![item(101, 1), item(101, 2), item(101, 3)],
-        Cursor::new(1, 101),
-    );
-
-    assert_eq!(check_page(CURSOR, &shared), Ok(()));
-}
-
-#[test]
-fn v1_items_not_ascending_is_p1() {
-    assert_eq!(
-        rule_of(&page(vec![item(103, 3), item(102, 2)], Cursor::new(1, 150))),
-        PageRule::P1
-    );
-    assert_eq!(
-        rule_of(&page(vec![item(101, 2), item(101, 1)], Cursor::new(1, 150))),
-        PageRule::P1
-    );
-}
-
-#[test]
-fn v2_item_at_or_below_the_cursor_is_p2() {
-    assert_eq!(
-        rule_of(&page(vec![item(100, 1), item(101, 2)], Cursor::new(1, 150))),
-        PageRule::P2
-    );
-    assert_eq!(
-        rule_of(&page(vec![item(99, 1)], Cursor::new(1, 150))),
-        PageRule::P2
-    );
-}
-
-#[test]
-fn v3_item_past_next_cursor_is_p3() {
-    assert_eq!(
-        rule_of(&page(vec![item(101, 1), item(151, 2)], Cursor::new(1, 150))),
-        PageRule::P3
-    );
-}
-
-#[test]
-fn v4_next_cursor_in_another_epoch_is_p4() {
-    assert_eq!(
-        rule_of(&page(valid_items(), Cursor::new(2, 150))),
-        PageRule::P4
-    );
-    assert_eq!(
-        rule_of(&page(Vec::new(), Cursor::new(0, 200))),
-        PageRule::P4
-    );
-}
-
-#[test]
-fn v5_next_cursor_before_the_cursor_is_p5() {
-    assert_eq!(rule_of(&page(Vec::new(), Cursor::new(1, 90))), PageRule::P5);
-}
-
-#[test]
-fn v6_duplicate_seq_and_node_is_p6() {
-    assert_eq!(
-        rule_of(&page(vec![item(101, 1), item(101, 1)], Cursor::new(1, 150))),
-        PageRule::P6
-    );
+    // Assert
+    for ((label, _, expected), outcome) in cases.iter().zip(&outcomes) {
+        assert_eq!(outcome, expected, "case {label}");
+    }
+    assert_eq!(valid, valid_before, "case valid page passes unchanged");
 }
 
 #[test]

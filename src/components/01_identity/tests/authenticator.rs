@@ -236,20 +236,3 @@ async fn authenticate_after_the_ttl_reads_again() {
     drop(authenticator);
     world.finish().await;
 }
-
-#[test]
-fn credential_has_exactly_two_variants() {
-    // Arrange
-    fn variant(credential: &Credential) -> &'static str {
-        match credential {
-            Credential::Session(_) => "session",
-            Credential::Device(_) => "device",
-        }
-    }
-
-    // Act
-    let names = [variant(&session("x")), variant(&device("x"))];
-
-    // Assert
-    assert_eq!(names, ["session", "device"]);
-}

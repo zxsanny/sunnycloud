@@ -6,7 +6,7 @@
 mod common;
 
 use common::*;
-use media_shared::decoder_protocol::{Request, Response, TranscodeResult};
+use media_shared::decoder_protocol::{Request, Response};
 use media_shared::policy::{Decision, Plan, Probe};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -44,92 +44,62 @@ fn mutants(value: &Value) -> Vec<Value> {
     }
 }
 
-/// Returns the number of mutants checked.
-fn assert_strict<T: Serialize + DeserializeOwned + PartialEq + Debug>(sample: &T) -> usize {
+/// Returns the number of mutants checked; `case` names the sample group in every assert message.
+fn assert_strict<T: Serialize + DeserializeOwned + PartialEq + Debug>(
+    case: &str,
+    sample: &T,
+) -> usize {
     let value = serde_json::to_value(sample).expect("serialise");
     assert_eq!(
         &serde_json::from_value::<T>(value.clone()).expect("original parses"),
-        sample
+        sample,
+        "case {case}: the original round-trips"
     );
     let all = mutants(&value);
     for mutant in &all {
         assert!(
             serde_json::from_value::<T>(mutant.clone()).is_err(),
-            "accepted {mutant} for {value}"
+            "case {case}: accepted {mutant} for {value}"
         );
     }
     all.len()
 }
 
 #[test]
-fn every_request_rejects_an_extra_field() {
+fn every_decoder_message_and_shared_policy_type_on_the_socket_rejects_an_extra_field() {
+    // Act and Assert: one pass per sample group
     for request in requests() {
-        let checked = assert_strict(&request);
+        let checked = assert_strict("request", &request);
         if !matches!(request, Request::Cancel) {
-            assert!(checked >= 1, "no mutant for {request:?}");
+            assert!(checked >= 1, "case request: no mutant for {request:?}");
         }
     }
-}
-
-#[test]
-fn every_response_rejects_an_extra_field() {
     for response in responses() {
-        assert_strict(&response);
+        assert_strict("response", &response);
     }
-}
-
-#[test]
-fn every_event_rejects_an_extra_field() {
     for event in events() {
-        assert_strict(&event);
+        assert_strict("event", &event);
     }
-}
-
-#[test]
-fn every_decode_error_rejects_an_extra_field() {
     for error in decode_errors() {
-        assert_strict(&error);
+        assert_strict("decode error", &error);
     }
-}
-
-#[test]
-fn shared_policy_types_on_the_socket_reject_an_extra_field() {
-    assert!(assert_strict(&video_probe()) >= 3);
-    assert!(assert_strict(&photo_probe()) >= 2);
+    assert!(
+        assert_strict("shared policy type: video probe", &video_probe()) >= 3,
+        "case shared policy type: video probe has too few mutants"
+    );
+    assert!(
+        assert_strict("shared policy type: photo probe", &photo_probe()) >= 2,
+        "case shared policy type: photo probe has too few mutants"
+    );
     for plan in plans() {
-        assert_strict(&plan);
+        assert_strict("shared policy type: plan", &plan);
     }
-    assert_strict(&Decision::Transcode(transcode_plan()));
-    assert_strict(&capabilities());
-    assert_strict(&limits());
-}
-
-#[test]
-fn a_reply_with_one_extra_field_fails_to_parse() {
-    let reply = r#"{"image_result":{"width":320,"height":240,"bytes":18000,"path":"/etc/passwd"}}"#;
-
-    let parsed = serde_json::from_str::<Response>(reply);
-
-    assert!(parsed.is_err());
-}
-
-#[test]
-fn an_extra_field_inside_a_nested_probe_fails_to_parse() {
-    let mut reply = serde_json::to_value(Response::TranscodeResult(TranscodeResult {
-        probe_of_output: video_probe(),
-        bytes: 1,
-    }))
-    .expect("serialise");
-    reply["transcode_result"]["probe_of_output"]["video"]["codec_args"] = json!("-vf x");
-
-    assert!(serde_json::from_value::<Response>(reply).is_err());
-}
-
-#[test]
-fn an_extra_field_in_a_request_limits_fails_to_parse() {
-    let request = r#"{"transcode":{"job_dir":"/s/j","plan":"remux","limits":{"cpu":1,"memory_bytes":1,"wall":1,"stall_timeout":1,"max_output_bytes":1,"nice":-20}}}"#;
-
-    assert!(serde_json::from_str::<Request>(request).is_err());
+    assert_strict(
+        "shared policy type: decision",
+        &Decision::Transcode(transcode_plan()),
+    );
+    assert_strict("shared policy type: capabilities", &capabilities());
+    assert_strict("shared policy type: limits", &limits());
 }
 
 #[test]

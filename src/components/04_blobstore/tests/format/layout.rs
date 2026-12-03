@@ -1,20 +1,13 @@
 //! AC-4: file length, chunk offsets and the 4 KiB range bound over the size corpus.
 
 use contracts::ByteRange;
-use sunnycloud_blobstore::{BlobLayout, CHUNK_SIZE, HEADER_LEN, SEALED_CHUNK_LEN};
+use sunnycloud_blobstore::BlobLayout;
 
 const MIB: u64 = 1024 * 1024;
 const CORPUS: [u64; 7] = [0, 1, 65_535, 65_536, 65_537, 2 * MIB, 5 * MIB + 7];
 
 fn expected_chunks(size: u64) -> u64 {
     if size == 0 { 1 } else { size.div_ceil(65_536) }
-}
-
-#[test]
-fn the_constants_are_the_documented_format() {
-    assert_eq!(CHUNK_SIZE, 65_536);
-    assert_eq!(SEALED_CHUNK_LEN, 65_552);
-    assert_eq!(HEADER_LEN, 64);
 }
 
 #[test]

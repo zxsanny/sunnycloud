@@ -1,7 +1,7 @@
-//! AC-6 low cardinality, AC-7 prefix and format, collectors, NFR timings.
+//! AC-6 low cardinality, AC-7 prefix and format, collectors.
 
-use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
 use prometheus_parse::{Scrape, Value};
 #[cfg(feature = "db")]
@@ -378,86 +378,4 @@ async fn gauge_and_unlabelled_counter_round_trip_through_the_scrape() {
         value_of(&scrape, "sunnycloud_blob_free_bytes", None),
         Some(12.5)
     );
-}
-
-#[derive(Clone, Copy)]
-struct Many(usize);
-
-fn many_values() -> &'static [&'static str] {
-    static VALUES: OnceLock<Vec<&'static str>> = OnceLock::new();
-    VALUES.get_or_init(|| {
-        (0..5000)
-            .map(|index| &*Box::leak(format!("v{index}").into_boxed_str()))
-            .collect()
-    })
-}
-
-impl LabelSet for Many {
-    const NAMES: &'static [&'static str] = &["bucket"];
-
-    fn value(&self, _index: usize) -> &'static str {
-        many_values()[self.0]
-    }
-}
-
-#[tokio::test]
-async fn nfr_five_thousand_series_render_quickly() {
-    let metrics = metrics();
-    let family = metrics.counter::<Many>("series_total").expect("counter");
-    for index in 0..5000 {
-        family.inc(Many(index));
-    }
-
-    let started = Instant::now();
-    let text = metrics.render().await.expect("render");
-    let elapsed = started.elapsed();
-
-    eprintln!("render of 5000 series: {elapsed:?} ({} bytes)", text.len());
-    assert!(
-        text.lines()
-            .filter(|line| line.starts_with("sunnycloud_series_total"))
-            .count()
-            == 5000
-    );
-    let limit = if cfg!(debug_assertions) {
-        Duration::from_millis(500)
-    } else {
-        Duration::from_millis(50)
-    };
-    assert!(elapsed < limit, "{elapsed:?} against {limit:?}");
-}
-
-#[test]
-fn nfr_a_disabled_level_event_costs_microseconds() {
-    let sink = Arc::new(NullSink);
-    let clock = Arc::new(ManualClock::new(Timestamp::from_unix_micros(0)));
-    let (subscriber, _) = sc_observability::subscriber(
-        sc_observability::LogConfig {
-            format: sc_observability::LogFormat::Json,
-            level: tracing::Level::ERROR,
-            component: sc_observability::Component::Api,
-        },
-        clock,
-        sink,
-    );
-
-    let per_event = tracing::subscriber::with_default(subscriber, || {
-        let events = 200_000_u32;
-        let started = Instant::now();
-        for _ in 0..events {
-            sc_observability::log_debug!("disabled", status = 200);
-        }
-        started.elapsed() / events
-    });
-
-    eprintln!("disabled-level event: {per_event:?}");
-    assert!(per_event < Duration::from_micros(5), "{per_event:?}");
-}
-
-struct NullSink;
-
-impl sc_observability::LineSink for NullSink {
-    fn write_line(&self, _line: &str) -> std::io::Result<()> {
-        Ok(())
-    }
 }

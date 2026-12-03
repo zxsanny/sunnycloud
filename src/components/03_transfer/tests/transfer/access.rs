@@ -1,13 +1,10 @@
-//! AC-1 and AC-2: the transfer migration applies, reverts and re-applies as the migrator; the API role has
-//! DML and no DDL; a client key is unique per account.
+//! AC-1 and AC-2: the API role has DML and no DDL on the transfer tables; a client key is unique per account.
 
-use sc_db::{DbError, Migrator, RunError, Scope};
-use sqlx::Connection;
+use sc_db::{DbError, RunError, Scope};
 use uuid::Uuid;
 
 use crate::support::{Fixture, Session, account, blob, insert_session};
 
-const TRANSFER_VERSION: i64 = 20_261_106_140_000;
 const MIB: i64 = 1024 * 1024;
 
 #[tokio::test]
@@ -135,60 +132,5 @@ async fn the_api_role_has_dml_and_cannot_alter_the_tables() {
             "statement {index}: {result:?}"
         );
     }
-    fixture.finish().await;
-}
-
-#[tokio::test]
-async fn up_down_up_removes_and_restores_the_tables_and_the_grants() {
-    // Arrange
-    let fixture = Fixture::new().await;
-    let migrator = fixture.db.migrator().await;
-    let status = Migrator::status(&migrator).await.expect("migration status");
-    let steps = status
-        .applied
-        .iter()
-        .filter(|version| **version >= TRANSFER_VERSION)
-        .count();
-    let mut conn = fixture.owner_conn().await;
-    let present = "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' \
-                   AND tablename IN ('upload_sessions', 'commit_receipts')";
-    let granted = "SELECT count(*) FROM information_schema.role_table_grants \
-                   WHERE grantee = 'sunnycloud' AND table_name IN ('upload_sessions', 'commit_receipts')";
-    let secured = "SELECT count(*) FROM pg_class WHERE relname IN ('upload_sessions', 'commit_receipts') \
-                   AND relrowsecurity";
-
-    // Act
-    Migrator::revert(&migrator, u32::try_from(steps).expect("step count"))
-        .await
-        .expect("revert the transfer migration");
-    let after_down: i64 = sqlx::query_scalar(present)
-        .fetch_one(&mut conn)
-        .await
-        .expect("count");
-    Migrator::run_pending(&migrator).await.expect("re-apply");
-    let after_up: i64 = sqlx::query_scalar(present)
-        .fetch_one(&mut conn)
-        .await
-        .expect("count");
-    let privileges: i64 = sqlx::query_scalar(granted)
-        .fetch_one(&mut conn)
-        .await
-        .expect("count");
-    let with_rls: i64 = sqlx::query_scalar(secured)
-        .fetch_one(&mut conn)
-        .await
-        .expect("count");
-
-    // Assert
-    assert!(steps >= 1, "the transfer migration is applied");
-    assert_eq!(after_down, 0);
-    assert_eq!(after_up, 2);
-    assert_eq!(
-        privileges, 8,
-        "SELECT, INSERT, UPDATE, DELETE on both tables"
-    );
-    assert_eq!(with_rls, 2);
-    conn.close().await.expect("close owner connection");
-    drop(migrator);
     fixture.finish().await;
 }

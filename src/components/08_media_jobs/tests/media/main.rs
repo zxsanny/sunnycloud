@@ -7,7 +7,7 @@
 //! (AZ-3845), and the operator port, worker presence and media metrics (AZ-3846), and the jobs of a collected revision (AZ-4332).
 //! With the faults that land while an output or an input streams, these are the port form of the IT-08 cases of
 //! harness H1 (AZ-3847); their wire form runs on the real binary (`server/tests/pipeline_media_*.rs`). AZ-3848 adds
-//! the port form of the hostile outputs (ST-08-3); its claim load cases PT-08-1 and PT-08-2 are `tests/media_perf`.
+//! the port form of the hostile outputs (ST-08-3).
 
 mod accept_doubles;
 mod accept_faults;
@@ -34,17 +34,13 @@ mod janitors;
 mod keys;
 mod maint_support;
 mod metrics_scrape;
-mod migration;
 mod obsolete;
-mod plans;
-mod plans_support;
 mod publish_support;
 mod queue_claim;
 mod queue_enqueue;
 mod queue_fail;
 mod queue_lease;
 mod queue_maint;
-mod queue_plan;
 mod queue_support;
 mod rls;
 mod support;

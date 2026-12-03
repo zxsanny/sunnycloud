@@ -168,49 +168,57 @@ fn build(table: sc_ratelimit::LimitTable) -> Result<AbuseLimiter, ConfigError> {
     AbuseLimiter::new(clock, table)
 }
 
+/// AC-7: a zero capacity, a zero window, a zero bucket cap and an unset limit with zero capacity are rejected, the
+/// first two naming the limit.
 #[test]
-fn ac7_a_zero_capacity_is_rejected_naming_the_limit() {
-    let table = table().with_spec(
-        LimitId::DeviceApprovalAccount,
-        LimitSpec::new(0, Duration::from_secs(60)),
-    );
+fn ac7_an_invalid_table_is_rejected_naming_the_limit_where_it_has_one() {
+    // Arrange
+    let cases: Vec<(&str, sc_ratelimit::LimitTable, ConfigError, Option<&str>)> = vec![
+        (
+            "zero capacity",
+            table().with_spec(
+                LimitId::DeviceApprovalAccount,
+                LimitSpec::new(0, Duration::from_secs(60)),
+            ),
+            ConfigError::ZeroCapacity(LimitId::DeviceApprovalAccount),
+            Some("device_approval_account"),
+        ),
+        (
+            "zero window",
+            table().with_spec(LimitId::ShareTokenIp, LimitSpec::new(5, Duration::ZERO)),
+            ConfigError::ZeroWindow(LimitId::ShareTokenIp),
+            Some("share_token_ip"),
+        ),
+        (
+            "zero bucket cap",
+            table().with_max_entries(0),
+            ConfigError::ZeroMaxEntries,
+            None,
+        ),
+        (
+            "the two unset limits are validated too",
+            sc_ratelimit::LimitTable::new(
+                LimitSpec::new(0, Duration::from_secs(60)),
+                LimitSpec::new(5, Duration::from_secs(60)),
+            ),
+            ConfigError::ZeroCapacity(LimitId::DeviceGrantIp),
+            None,
+        ),
+    ];
 
-    let error = build(table).expect_err("zero capacity");
+    for (case, table, expected, named) in cases {
+        // Act
+        let error = build(table).expect_err(case);
 
-    assert_eq!(
-        error,
-        ConfigError::ZeroCapacity(LimitId::DeviceApprovalAccount)
-    );
-    assert!(error.to_string().contains("device_approval_account"));
-}
-
-#[test]
-fn ac7_a_zero_window_is_rejected_naming_the_limit() {
-    let table = table().with_spec(LimitId::ShareTokenIp, LimitSpec::new(5, Duration::ZERO));
-
-    let error = build(table).expect_err("zero window");
-
-    assert_eq!(error, ConfigError::ZeroWindow(LimitId::ShareTokenIp));
-    assert!(error.to_string().contains("share_token_ip"));
-}
-
-#[test]
-fn ac7_a_zero_bucket_cap_is_rejected() {
-    let error = build(table().with_max_entries(0)).expect_err("zero cap");
-
-    assert_eq!(error, ConfigError::ZeroMaxEntries);
-}
-
-#[test]
-fn ac7_the_two_unset_limits_are_validated_too() {
-    let table = sc_ratelimit::LimitTable::new(
-        LimitSpec::new(0, Duration::from_secs(60)),
-        LimitSpec::new(5, Duration::from_secs(60)),
-    );
-
-    let error = build(table).expect_err("zero capacity");
-
-    assert_eq!(error, ConfigError::ZeroCapacity(LimitId::DeviceGrantIp));
+        // Assert
+        assert_eq!(error, expected, "case {case}");
+        if let Some(name) = named {
+            assert!(
+                error.to_string().contains(name),
+                "case {case}: {error} does not name {name}"
+            );
+        }
+    }
 }
 
 #[test]

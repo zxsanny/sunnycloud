@@ -119,31 +119,30 @@ async fn erase_of_a_leaves_a_no_vault_and_b_unchanged() {
     accounts.finish().await;
 }
 
+/// AC-3: an erase repeated after completion, and an erase of an account that never had a vault, both report
+/// nothing remaining.
 #[tokio::test]
-async fn erase_repeated_after_completion_reports_nothing_remaining() {
+async fn erase_repeated_after_completion_or_without_a_vault_reports_nothing_remaining() {
     // Arrange
     let accounts = two_accounts_with_vaults().await;
     erase_until_done(&accounts.hook, accounts.a).await;
-
-    // Act
-    let again = accounts.hook.erase_batch(accounts.a, LIMIT).await;
-
-    // Assert
-    assert_eq!(again.expect("repeat erase"), EraseProgress { remaining: 0 });
-    accounts.finish().await;
-}
-
-#[tokio::test]
-async fn erase_of_an_account_without_a_vault_reports_nothing_remaining() {
-    // Arrange
-    let accounts = two_accounts_with_vaults().await;
     let never = Uuid::new_v4();
 
     // Act
-    let progress = accounts.hook.erase_batch(never, LIMIT).await;
+    let again = accounts.hook.erase_batch(accounts.a, LIMIT).await;
+    let without_a_vault = accounts.hook.erase_batch(never, LIMIT).await;
 
     // Assert
-    assert_eq!(progress.expect("erase"), EraseProgress { remaining: 0 });
+    assert_eq!(
+        again.expect("repeat erase"),
+        EraseProgress { remaining: 0 },
+        "erase repeated after completion"
+    );
+    assert_eq!(
+        without_a_vault.expect("erase"),
+        EraseProgress { remaining: 0 },
+        "erase of an account without a vault"
+    );
     accounts.finish().await;
 }
 

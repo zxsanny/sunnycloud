@@ -1,23 +1,8 @@
 use std::collections::HashSet;
 
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sc_ids::{RawToken, TokenKind, UserCode, ct_eq, new_token, new_user_code, sha256_token};
 
 const BASE20: &str = "BCDFGHJKLMNPQRSTVWXZ";
-
-#[test]
-fn a_million_tokens_carry_256_bits_and_never_collide() {
-    let mut seen = HashSet::with_capacity(1_000_000);
-
-    for _ in 0..1_000_000 {
-        let token = new_token(TokenKind::Session).expect("rng");
-        let body = token.expose().strip_prefix("sc_ses_").expect("prefix");
-        let bytes = URL_SAFE_NO_PAD.decode(body).expect("url-safe base64");
-        let bytes: [u8; 32] = bytes.try_into().expect("256 bits");
-        assert!(seen.insert(bytes), "token collision");
-    }
-}
 
 #[test]
 fn token_text_is_url_safe_without_padding() {

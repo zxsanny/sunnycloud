@@ -21,7 +21,7 @@ fn mismatch(what: &'static str) -> ConnectError {
 }
 
 // The release build lacks `allow-plain-http`, and so does every default test build; the feature itself is
-// refused at compile time in a release profile (`lib.rs`) and kept out of release trees by `release_isolation`.
+// refused at compile time in a release profile (`lib.rs`).
 #[cfg(not(feature = "allow-plain-http"))]
 #[tokio::test]
 async fn plain_http_is_refused_before_any_socket_is_opened() {

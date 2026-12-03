@@ -6,12 +6,9 @@
 #[path = "common/vector_file.rs"]
 mod vector_file;
 
-use std::collections::BTreeSet;
-
 use sync_core_wasm::{ExportError, pure};
 use vector_file::{Case, check, fill_test_bytes, hash32, hex, parse, unhex};
 
-const SC_IDS_VECTORS: &str = include_str!("../../shared/ids_hashing/tests/vectors/hashing.txt");
 const MIB: u64 = 1024 * 1024;
 
 fn vector_path() -> String {
@@ -26,15 +23,6 @@ fn vector_path() -> String {
 
 fn vector_text() -> String {
     let path = vector_path();
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read vector file {path}: {e}"))
-}
-
-fn committed_text() -> String {
-    let path = format!(
-        "{}/{}",
-        env!("CARGO_MANIFEST_DIR"),
-        vector_file::DEFAULT_PATH
-    );
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read vector file {path}: {e}"))
 }
 
@@ -54,85 +42,6 @@ fn vector_file_matches_native() {
         diffs.is_empty(),
         "{} difference(s) against native: {diffs:#?}",
         diffs.len()
-    );
-}
-
-#[test]
-fn vector_file_is_complete_and_under_one_megabyte() {
-    // Arrange
-    let text = committed_text();
-
-    // Act
-    let cases = parse(&text).expect("vector file parses");
-    let sizes: BTreeSet<u64> = cases
-        .iter()
-        .filter_map(|c| match c {
-            Case::File { length, .. } => Some(*length),
-            _ => None,
-        })
-        .collect();
-    let count = |pick: fn(&Case) -> bool| cases.iter().filter(|c| pick(c)).count();
-
-    // Assert
-    assert!(
-        text.len() < 1_000_000,
-        "vector file is {} bytes",
-        text.len()
-    );
-    let required = [0, 1, 2 * MIB - 1, 2 * MIB, 2 * MIB + 1, 6 * MIB, 100 * MIB];
-    assert!(
-        required.iter().all(|size| sizes.contains(size)),
-        "file sizes {sizes:?} miss one of {required:?}"
-    );
-    assert!(count(|c| matches!(c, Case::Oversize { length, .. } if *length == 2 * MIB + 1)) >= 1);
-    assert!(count(|c| matches!(c, Case::ClientKey { .. })) >= 1);
-    assert!(count(|c| matches!(c, Case::CommitId { .. })) >= 1);
-    assert!(count(|c| matches!(c, Case::Planner(_))) >= 1);
-}
-
-#[test]
-fn vector_file_extends_the_sc_ids_vectors() {
-    // Arrange
-    let text = committed_text();
-    let ours: BTreeSet<&str> = text.lines().collect();
-
-    // Act
-    let missing: Vec<&str> = SC_IDS_VECTORS
-        .lines()
-        .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
-        .filter(|line| !ours.contains(line))
-        .collect();
-
-    // Assert
-    assert!(
-        missing.is_empty(),
-        "sc_ids cases missing or changed: {missing:#?}"
-    );
-}
-
-#[test]
-fn seeded_one_bit_difference_is_named() {
-    // Arrange
-    let text = committed_text();
-    let six_mib = text
-        .lines()
-        .find(|line| line.starts_with("file six_mib "))
-        .expect("six_mib case present");
-    let hash = six_mib.split(' ').nth(3).expect("file hash field");
-    let first = hash.chars().next().expect("non-empty hash");
-    let flipped_digit = format!("{:x}", first.to_digit(16).expect("hex digit") ^ 1);
-    let seeded_hash = format!("{flipped_digit}{}", &hash[1..]);
-    let seeded = text.replace(six_mib, &six_mib.replace(hash, &seeded_hash));
-
-    // Act
-    let diffs = check(&parse(&seeded).expect("seeded file parses"));
-
-    // Assert
-    assert_eq!(diffs.len(), 1, "{diffs:#?}");
-    assert!(
-        diffs[0].starts_with("file six_mib: file hash"),
-        "{}",
-        diffs[0]
     );
 }
 

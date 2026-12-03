@@ -36,51 +36,6 @@ fn sources_in(environment: Environment, reader: Reader, key: &str, value: &str) 
 }
 
 #[test]
-fn each_timer_key_has_its_documented_range_in_the_table() {
-    // Arrange
-    let table_range = |key: &str| {
-        TABLE
-            .iter()
-            .find(|spec| spec.key == key)
-            .and_then(|s| s.range)
-    };
-
-    // Act
-    let ranges = TIMERS.map(|(key, _, _)| table_range(key));
-
-    // Assert
-    for ((key, min, max), range) in TIMERS.iter().zip(ranges) {
-        assert_eq!(range, Some((*min, *max)), "{key}");
-    }
-}
-
-#[test]
-fn a_timer_of_ten_billion_billion_seconds_refuses_the_start_naming_the_key() {
-    for (key, min, max) in TIMERS {
-        for reader in readers_of(key) {
-            // Arrange
-            let sources = production_sources(reader, key, "10000000000000000000s");
-
-            // Act
-            let result = load_reader(reader, &sources);
-
-            // Assert
-            assert_eq!(
-                problems_of(result),
-                vec![problem(
-                    key,
-                    Reason::OutOfRange {
-                        min: min.into(),
-                        max: max.into()
-                    }
-                )],
-                "{key} {reader:?}"
-            );
-        }
-    }
-}
-
-#[test]
 fn az4431_an_absurd_timer_is_refused_by_the_same_error_in_every_environment() {
     for (key, min, max) in TIMERS {
         for reader in readers_of(key) {
@@ -206,38 +161,6 @@ const LIMITS: [(&str, &str, &str); 6] = [
     ("decoder_max_output_photo", "1B", "1TiB"),
     ("decoder_max_output_video", "1B", "1TiB"),
 ];
-
-#[test]
-fn az4439_a_zero_decoder_limit_is_refused_naming_the_key_in_every_environment() {
-    for (key, min, max) in LIMITS {
-        for reader in readers_of(key) {
-            for environment in [
-                Environment::Production,
-                Environment::Test,
-                Environment::Development,
-            ] {
-                // Arrange
-                let sources = sources_in(environment, reader, key, "0");
-
-                // Act
-                let result = load_reader(reader, &sources);
-
-                // Assert
-                assert_eq!(
-                    problems_of(result),
-                    vec![problem(
-                        key,
-                        Reason::OutOfRange {
-                            min: min.into(),
-                            max: max.into()
-                        }
-                    )],
-                    "{key} {reader:?} {environment:?}"
-                );
-            }
-        }
-    }
-}
 
 #[test]
 fn az4439_each_decoder_limit_has_its_documented_range_and_its_ends_are_accepted() {

@@ -15,64 +15,49 @@ const CASES: [(MediaError, &str, u16); 8] = [
     (MediaError::OutputKindRejected, "output_kind_rejected", 422),
 ];
 
+/// Every error has its code and status, converts to a business value with no parameters, appears once in the
+/// shared table with one status, and the eight errors use eight different codes.
 #[test]
-fn every_error_has_its_code_and_status() {
+fn every_error_has_its_code_status_conversion_and_one_entry_in_the_shared_table() {
+    let mut wires = Vec::new();
     for (error, wire, status) in CASES {
-        // Arrange
-        let expected = (wire, status);
-
-        // Act
-        let code = error.code();
-
-        // Assert
-        assert_eq!((code.as_str(), code.status()), expected, "{error:?}");
-    }
-}
-
-#[test]
-fn every_error_converts_to_a_business_value_with_no_parameters() {
-    for (error, wire, _) in CASES {
         // Arrange
         let expected = ErrorCode::from_wire(wire).expect("code in the table");
 
         // Act
+        let code = error.code();
         let business = BusinessError::from(error);
         let domain = DomainError::from(error);
+        let found: Vec<&ErrorCode> = ErrorCode::ALL
+            .iter()
+            .filter(|code| code.as_str() == wire)
+            .collect();
 
         // Assert
-        assert_eq!(business.code, expected);
-        assert_eq!(business.params, Default::default());
-        assert!(matches!(domain, DomainError::Business(inner) if inner == business));
+        assert_eq!(
+            (code.as_str(), code.status()),
+            (wire, status),
+            "{error:?}: its code and status"
+        );
+        assert_eq!(business.code, expected, "{error:?}: the business code");
+        assert_eq!(
+            business.params,
+            Default::default(),
+            "{error:?}: no parameters"
+        );
+        assert!(
+            matches!(domain, DomainError::Business(inner) if inner == business),
+            "{error:?}: the domain error wraps the business value"
+        );
+        assert_eq!(found.len(), 1, "{wire}: once in the shared table");
+        assert_eq!(found[0].status(), status, "{wire}: the table status");
+        wires.push(code.as_str());
     }
-}
-
-#[test]
-fn each_code_appears_once_in_the_shared_table_with_one_status() {
-    for (_, wire, status) in CASES {
-        // Arrange
-        let matching = |code: &&ErrorCode| code.as_str() == wire;
-
-        // Act
-        let found: Vec<&ErrorCode> = ErrorCode::ALL.iter().filter(matching).collect();
-
-        // Assert
-        assert_eq!(found.len(), 1, "{wire}");
-        assert_eq!(found[0].status(), status, "{wire}");
-    }
-}
-
-#[test]
-fn the_eight_errors_use_eight_different_codes() {
-    // Arrange
-    let mut wires: Vec<&str> = CASES
-        .iter()
-        .map(|(error, ..)| error.code().as_str())
-        .collect();
 
     // Act
     wires.sort_unstable();
     wires.dedup();
 
     // Assert
-    assert_eq!(wires.len(), CASES.len());
+    assert_eq!(wires.len(), CASES.len(), "the eight errors use eight codes");
 }

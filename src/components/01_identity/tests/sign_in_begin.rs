@@ -14,25 +14,14 @@ use support::sign_in::{GITHUB, HOST, OIDC, begin_request, world};
 
 const CALLBACK: &str = "https://sunnycloud.test/api/v1/auth/providers";
 
+/// Four old tests as steps of one world, each refused and each followed by its own `oauth_states` count of zero:
+/// `begin_with_an_unknown_provider_is_unknown_provider_and_writes_nothing`,
+/// `begin_with_a_hostile_return_path_is_invalid_return_path_for_each_and_writes_nothing`,
+/// `begin_with_a_foreign_host_is_host_mismatch` and
+/// `begin_for_a_mobile_client_without_a_code_challenge_is_an_invalid_request`.
 #[tokio::test]
-async fn begin_with_an_unknown_provider_is_unknown_provider_and_writes_nothing() {
-    // Arrange
-    let mut world = world().await;
-
-    // Act
-    let result = world.service.begin(begin_request("nosuch", "/files")).await;
-
-    // Assert
-    assert!(
-        matches!(result, Err(SignInError::UnknownProvider)),
-        "{result:?}"
-    );
-    assert_eq!(world.counts().await.oauth_states, 0);
-    world.finish().await;
-}
-
-#[tokio::test]
-async fn begin_with_a_hostile_return_path_is_invalid_return_path_for_each_and_writes_nothing() {
+async fn begin_refuses_an_unknown_provider_a_hostile_return_path_a_foreign_host_and_a_mobile_client_without_a_challenge_and_writes_nothing()
+ {
     // Arrange
     let mut world = world().await;
     let hostile = [
@@ -42,51 +31,40 @@ async fn begin_with_a_hostile_return_path_is_invalid_return_path_for_each_and_wr
         "/x\r\nSet-Cookie: a=b",
         "",
     ];
-
-    for return_to in hostile {
-        // Act
-        let result = world.service.begin(begin_request(OIDC, return_to)).await;
-
-        // Assert
-        assert!(
-            matches!(result, Err(SignInError::InvalidReturnPath)),
-            "{return_to:?}: {result:?}"
-        );
-    }
-    assert_eq!(world.counts().await.oauth_states, 0);
-    world.finish().await;
-}
-
-#[tokio::test]
-async fn begin_with_a_foreign_host_is_host_mismatch() {
-    // Arrange
-    let mut world = world().await;
-    let mut request = begin_request(GITHUB, "/files");
-    request.host = "evil.test".to_owned();
+    let mut foreign_host = begin_request(GITHUB, "/files");
+    foreign_host.host = "evil.test".to_owned();
+    let mut mobile = begin_request(OIDC, "/files");
+    mobile.client_kind = ClientKind::Android;
 
     // Act
-    let result = world.service.begin(request).await;
+    let unknown = world.service.begin(begin_request("nosuch", "/files")).await;
+    let unknown_states = world.counts().await.oauth_states;
 
     // Assert
     assert!(
-        matches!(result, Err(SignInError::HostMismatch)),
-        "{result:?}"
+        matches!(unknown, Err(SignInError::UnknownProvider)),
+        "unknown provider: {unknown:?}"
     );
-    assert_eq!(world.counts().await.oauth_states, 0);
-    world.finish().await;
-}
-
-#[tokio::test]
-async fn begin_for_a_mobile_client_without_a_code_challenge_is_an_invalid_request() {
-    // Arrange
-    let mut world = world().await;
-    let mut request = begin_request(OIDC, "/files");
-    request.client_kind = ClientKind::Android;
-
-    // Act
-    let result = world.service.begin(request).await;
-
-    // Assert
+    assert_eq!(unknown_states, 0, "unknown provider");
+    for return_to in hostile {
+        let result = world.service.begin(begin_request(OIDC, return_to)).await;
+        assert!(
+            matches!(result, Err(SignInError::InvalidReturnPath)),
+            "hostile return path {return_to:?}: {result:?}"
+        );
+        assert_eq!(
+            world.counts().await.oauth_states,
+            0,
+            "hostile return path {return_to:?}"
+        );
+    }
+    let result = world.service.begin(foreign_host).await;
+    assert!(
+        matches!(result, Err(SignInError::HostMismatch)),
+        "foreign host: {result:?}"
+    );
+    assert_eq!(world.counts().await.oauth_states, 0, "foreign host");
+    let result = world.service.begin(mobile).await;
     assert!(
         matches!(
             result,
@@ -94,9 +72,13 @@ async fn begin_for_a_mobile_client_without_a_code_challenge_is_an_invalid_reques
                 code: ErrorCode::InvalidRequest
             })
         ),
-        "{result:?}"
+        "mobile client without a code challenge: {result:?}"
     );
-    assert_eq!(world.counts().await.oauth_states, 0);
+    assert_eq!(
+        world.counts().await.oauth_states,
+        0,
+        "mobile client without a code challenge"
+    );
     world.finish().await;
 }
 

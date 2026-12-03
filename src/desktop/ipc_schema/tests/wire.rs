@@ -40,30 +40,6 @@ fn add_pair_params(target: Value) -> Value {
 }
 
 #[test]
-fn ac1_method_table_has_the_18_contract_names() {
-    let names: Vec<&str> = METHODS.iter().map(|m| m.name).collect();
-
-    assert_eq!(names, CONTRACT_METHODS);
-}
-
-#[test]
-fn ac1_trait_declares_exactly_the_method_table() {
-    let source = include_str!("../src/control.rs");
-    let start = source
-        .find("pub trait DaemonControl {")
-        .expect("trait present");
-    let body = &source[start..];
-    let end = body.find("\n}\n").expect("trait ends");
-    let declared: Vec<&str> = body[..end]
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("fn "))
-        .filter_map(|rest| rest.split(['(', '<']).next())
-        .collect();
-
-    assert_eq!(declared, CONTRACT_METHODS);
-}
-
-#[test]
 fn ac1_every_method_decodes_from_its_wire_name_and_reports_it() {
     for sample in all_calls() {
         let line = request_line(1, sample.name(), sample.params_value().unwrap());
@@ -141,68 +117,78 @@ fn round_trip_every_type() {
     assert!(exercised.len() >= 30, "{exercised:?}");
 }
 
+/// AC-3: a pair spec holds exactly one target: both targets, neither and a missing member are invalid params; a
+/// node id or a path alone decodes.
 #[test]
-fn ac3_pair_spec_with_both_targets_is_invalid_params() {
-    let params = add_pair_params(json!({
-        "NodeId": {"node_id": NODE_A},
-        "Path": {"server_path": "/Docs", "create_if_missing": false}
-    }));
-
-    let error = failed(&request_line(5, "add_pair", params));
-
-    assert_eq!(error.code, INVALID_PARAMS_CODE);
-}
-
-#[test]
-fn ac3_pair_spec_with_neither_target_is_invalid_params() {
-    let error = failed(&request_line(5, "add_pair", add_pair_params(json!({}))));
-
-    assert_eq!(error.code, INVALID_PARAMS_CODE);
-}
-
-#[test]
-fn ac3_pair_spec_without_a_target_member_is_invalid_params() {
-    let error = failed(&request_line(
-        5,
-        "add_pair",
-        json!({"local_root": "/r", "rules_text": ""}),
-    ));
-
-    assert_eq!(error.code, INVALID_PARAMS_CODE);
-}
-
-#[test]
-fn ac3_pair_spec_with_one_target_decodes() {
-    let by_id = decode_call(&request_line(
+fn ac3_a_pair_spec_with_exactly_one_target_decodes_and_any_other_is_invalid_params() {
+    // Arrange
+    let invalid = [
+        (
+            "both targets",
+            request_line(
+                5,
+                "add_pair",
+                add_pair_params(json!({
+                    "NodeId": {"node_id": NODE_A},
+                    "Path": {"server_path": "/Docs", "create_if_missing": false}
+                })),
+            ),
+        ),
+        (
+            "neither target",
+            request_line(5, "add_pair", add_pair_params(json!({}))),
+        ),
+        (
+            "without a target member",
+            request_line(5, "add_pair", json!({"local_root": "/r", "rules_text": ""})),
+        ),
+    ];
+    let by_id_line = request_line(
         5,
         "add_pair",
         add_pair_params(json!({"NodeId": {"node_id": NODE_A}})),
-    ))
-    .unwrap();
-    let by_path = decode_call(&request_line(
+    );
+    let by_path_line = request_line(
         6,
         "add_pair",
         add_pair_params(json!({"Path": {"server_path": "/Docs", "create_if_missing": true}})),
-    ))
-    .unwrap();
+    );
 
-    assert!(matches!(
-        by_id.call,
-        MethodCall::AddPair(PairSpec {
-            target: PairTarget::NodeId { .. },
-            ..
-        })
-    ));
-    assert!(matches!(
-        by_path.call,
-        MethodCall::AddPair(PairSpec {
-            target: PairTarget::Path {
-                create_if_missing: true,
+    // Act
+    let refused: Vec<(&str, RpcError)> = invalid
+        .iter()
+        .map(|(case, line)| (*case, failed(line)))
+        .collect();
+    let by_id = decode_call(&by_id_line).unwrap();
+    let by_path = decode_call(&by_path_line).unwrap();
+
+    // Assert
+    for (case, error) in &refused {
+        assert_eq!(error.code, INVALID_PARAMS_CODE, "case {case}");
+    }
+    assert!(
+        matches!(
+            by_id.call,
+            MethodCall::AddPair(PairSpec {
+                target: PairTarget::NodeId { .. },
                 ..
-            },
-            ..
-        })
-    ));
+            })
+        ),
+        "case one target by node id"
+    );
+    assert!(
+        matches!(
+            by_path.call,
+            MethodCall::AddPair(PairSpec {
+                target: PairTarget::Path {
+                    create_if_missing: true,
+                    ..
+                },
+                ..
+            })
+        ),
+        "case one target by path"
+    );
 }
 
 #[test]

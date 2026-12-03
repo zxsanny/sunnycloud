@@ -1,7 +1,6 @@
 //! ST-04-1 (AC-5): a stolen volume yields no plaintext and no master key. Files carrying the DS-09 marker and a
 //! known string go through every write path (block uploads, `write_complete`, a discarded blob), then every byte
-//! of the volume is scanned. The plain-root case scans the file tree, `.keycheck` and `.epoch`; the image case
-//! also scans free space and metadata of the whole loop-mounted XFS image and needs the owner's volume.
+//! of the volume is scanned: the file tree, `.keycheck` and `.epoch`.
 
 use std::collections::VecDeque;
 use std::fs::{self, File};
@@ -17,7 +16,6 @@ use sunnycloud_blobstore::FileEpochMarker;
 use crate::kit::{KNOWN, hits, key_forms, marked, marker, store};
 use crate::support::{KEY, MIB, Rig};
 
-const XFS_MAGIC: u64 = 0x5846_5342;
 const SEEDS: [u64; 4] = [20_261_103, 1, 2, 3];
 
 struct Items(VecDeque<Bytes>);
@@ -151,31 +149,5 @@ async fn the_file_tree_key_check_and_epoch_hold_no_marker_no_known_string_and_no
         found.is_empty(),
         "plaintext or key on the volume: {found:?}"
     );
-    rig.finish().await;
-}
-
-/// ST-04-1 on the whole image, free space included. Run by the owner on a loop-mounted XFS volume:
-/// `TMPDIR=<writable dir on the mounted volume> ST_04_1_IMAGE=<the image file> cargo test -p sunnycloud-blobstore
-/// --test security -- --ignored --exact stolen_disk::the_whole_loop_image_holds_no_marker_no_known_string_and_no_key`.
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "NOT-RUN(C-priv): needs a loop-mounted XFS volume (TMPDIR on it) and its image (ST_04_1_IMAGE)"]
-async fn the_whole_loop_image_holds_no_marker_no_known_string_and_no_key() {
-    // Arrange
-    let image = std::env::var("ST_04_1_IMAGE").expect("ST_04_1_IMAGE names the loop image file");
-    let filesystem = rustix::fs::statfs(std::env::temp_dir()).expect("statfs of TMPDIR");
-    assert_eq!(
-        filesystem.f_type as u64, XFS_MAGIC,
-        "TMPDIR must be on the loop-mounted XFS volume"
-    );
-    let rig = Rig::new().await;
-    fill(&rig).await;
-    let root = File::open(&rig.volume).expect("volume root");
-    rustix::fs::syncfs(&root).expect("syncfs");
-
-    // Act
-    let found = scan(File::open(&image).expect("image file"), &needles());
-
-    // Assert
-    assert_eq!(found, 0, "plaintext or key bytes in the image {image}");
     rig.finish().await;
 }

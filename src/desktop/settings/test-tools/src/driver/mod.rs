@@ -10,9 +10,6 @@ mod atspi;
 #[cfg(windows)]
 mod uia;
 
-#[cfg(all(test, unix))]
-mod tests;
-
 use std::time::Duration;
 
 pub use session::{LaunchSpec, Session, TreeEntry, dump_text};

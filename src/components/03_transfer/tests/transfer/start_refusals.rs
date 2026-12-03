@@ -1,14 +1,21 @@
 //! AZ-3734 AC-3 and AC-5 (IT-03-1): every refusal of a start is typed and leaves the reservation, the rows and
-//! the volume as they were.
+//! the volume as they were. One rig, one refusal after the other: a file above the declared size ceiling is too
+//! large; a file above the remaining quota is quota exceeded; a start below the free space floor is refused and
+//! compensated; a name with a slash is invalid; a missing parent, a deleted parent and a parent of another account
+//! are not found; a file as parent is not a folder; a zero byte large upload is refused without a reservation; a
+//! hundred starts refused after planning leave nothing and the next start opens; a ninth open session is refused
+//! by the cap (last, it leaves eight sessions open).
 
-use contracts::UploadError;
+use contracts::{StartUpload, StartUploadOutcome, UploadError};
 use uuid::Uuid;
 
 use crate::start_ports::CreateFault;
 use crate::start_support::{GIB, MIB, Rig, close, file, hash, node, request, started};
 
+type Footprint = (i64, i64, i64, usize);
+
 /// Reserved bytes, session rows, uploading blob rows and files.
-async fn footprint(rig: &Rig) -> (i64, i64, i64, usize) {
+async fn footprint(rig: &Rig) -> Footprint {
     (
         rig.reserved().await,
         rig.sessions().await,
@@ -17,47 +24,62 @@ async fn footprint(rig: &Rig) -> (i64, i64, i64, usize) {
     )
 }
 
-#[tokio::test]
-async fn a_file_above_the_declared_size_ceiling_is_too_large() {
-    // Arrange
-    let rig = Rig::new().await;
-    let before = footprint(&rig).await;
-
-    // Act
-    let result = rig.start(request(rig.root, "big", 51 * GIB, "k1")).await;
-
-    // Assert
-    assert!(
-        matches!(result, Err(UploadError::SizeTooLarge)),
-        "{result:?}"
-    );
-    assert_eq!(footprint(&rig).await, before);
-    rig.finish().await;
+/// The answer to one start and the footprint before and after it.
+async fn refused(
+    rig: &Rig,
+    start: StartUpload,
+) -> (
+    Result<StartUploadOutcome, UploadError>,
+    Footprint,
+    Footprint,
+) {
+    let before = footprint(rig).await;
+    let result = rig.start(start).await;
+    (result, before, footprint(rig).await)
 }
 
 #[tokio::test]
-async fn a_file_above_the_remaining_quota_is_quota_exceeded() {
+async fn every_refused_start_is_typed_and_leaves_the_reservation_the_rows_and_the_volume_as_they_were()
+ {
     // Arrange
     let rig = Rig::new().await;
-    let before = footprint(&rig).await;
+    let mut owner = rig.owner().await;
+    let (parent, _) = file(&mut owner, rig.account, rig.root, "doc.txt", &hash(1)).await;
+    let folder = node(&mut owner, rig.account, Some(rig.root), "folder", "gone").await;
+    let other = Uuid::new_v4();
+    crate::support::account(&mut owner, other).await;
+    let foreign_root = node(&mut owner, other, None, "folder", "").await;
+    close(owner).await;
+    rig.exec(&format!(
+        "UPDATE nodes SET deleted_at = 'epoch'::timestamptz WHERE id = '{folder}'"
+    ))
+    .await;
+    let nothing: Footprint = (0, 0, 0, 0);
 
     // Act
-    let result = rig.start(request(rig.root, "big", 11 * GIB, "k1")).await;
-
-    // Assert
-    assert!(
-        matches!(result, Err(UploadError::QuotaExceeded)),
-        "{result:?}"
-    );
-    assert_eq!(footprint(&rig).await, before);
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn a_ninth_open_session_is_refused_by_the_cap() {
-    // Arrange
-    let rig = Rig::new().await;
-    for index in 0..8 {
+    let ceiling = refused(&rig, request(rig.root, "big", 51 * GIB, "k1")).await;
+    let quota = refused(&rig, request(rig.root, "big", 11 * GIB, "k1")).await;
+    rig.writer.set(CreateFault::FreeSpaceFloor);
+    let floor = refused(&rig, request(rig.root, "a.bin", 10 * MIB, "k1")).await;
+    rig.writer.set(CreateFault::None);
+    let slash = refused(&rig, request(rig.root, "a/b", MIB, "k1")).await;
+    let missing_parent = refused(&rig, request(Uuid::new_v4(), "a.bin", MIB, "k1")).await;
+    let file_parent = refused(&rig, request(parent, "a.bin", MIB, "k1")).await;
+    let deleted_parent = refused(&rig, request(folder, "a.bin", MIB, "k1")).await;
+    let foreign_parent = refused(&rig, request(foreign_root, "a.bin", MIB, "k1")).await;
+    let zero = refused(&rig, request(rig.root, "empty", 0, "k1")).await;
+    let before_hundred = footprint(&rig).await;
+    let mut hundred_refused = 0;
+    for index in 0..100 {
+        let result = rig
+            .start(request(rig.root, "big", 11 * GIB, &format!("k{index}")))
+            .await;
+        hundred_refused += usize::from(matches!(result, Err(UploadError::QuotaExceeded)));
+    }
+    let after_hundred = footprint(&rig).await;
+    started(rig.start(request(rig.root, "a.bin", MIB, "next")).await);
+    let after_next = footprint(&rig).await;
+    for index in 0..7 {
         started(
             rig.start(request(
                 rig.root,
@@ -68,176 +90,75 @@ async fn a_ninth_open_session_is_refused_by_the_cap() {
             .await,
         );
     }
-    let before = footprint(&rig).await;
-
-    // Act
-    let result = rig.start(request(rig.root, "ninth", MIB, "k8")).await;
+    let ninth = refused(&rig, request(rig.root, "ninth", MIB, "k8")).await;
 
     // Assert
     assert!(
-        matches!(result, Err(UploadError::SessionCapReached)),
-        "{result:?}"
+        matches!(ceiling.0, Err(UploadError::SizeTooLarge)),
+        "a file above the declared size ceiling is too large: {:?}",
+        ceiling.0
     );
-    assert_eq!(footprint(&rig).await, before);
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn a_start_below_the_free_space_floor_is_refused_and_compensated() {
-    // Arrange
-    let rig = Rig::new().await;
-    rig.writer.set(CreateFault::FreeSpaceFloor);
-    let before = footprint(&rig).await;
-
-    // Act
-    let result = rig.start(request(rig.root, "a.bin", 10 * MIB, "k1")).await;
-
-    // Assert
+    assert_eq!(ceiling.2, ceiling.1, "above the declared size ceiling");
     assert!(
-        matches!(result, Err(UploadError::FreeSpaceFloor)),
-        "{result:?}"
+        matches!(quota.0, Err(UploadError::QuotaExceeded)),
+        "a file above the remaining quota is quota exceeded: {:?}",
+        quota.0
     );
-    assert_eq!(footprint(&rig).await, before);
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn a_name_with_a_slash_is_invalid() {
-    // Arrange
-    let rig = Rig::new().await;
-
-    // Act
-    let result = rig.start(request(rig.root, "a/b", MIB, "k1")).await;
-
-    // Assert
+    assert_eq!(quota.2, quota.1, "above the remaining quota");
     assert!(
-        matches!(result, Err(UploadError::InvalidName)),
-        "{result:?}"
+        matches!(floor.0, Err(UploadError::FreeSpaceFloor)),
+        "a start below the free space floor: {:?}",
+        floor.0
     );
-    assert_eq!(footprint(&rig).await, (0, 0, 0, 0));
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn a_missing_parent_is_not_found() {
-    // Arrange
-    let rig = Rig::new().await;
-
-    // Act
-    let result = rig.start(request(Uuid::new_v4(), "a.bin", MIB, "k1")).await;
-
-    // Assert
+    assert_eq!(floor.2, floor.1, "below the free space floor");
     assert!(
-        matches!(result, Err(UploadError::ParentNotFound)),
-        "{result:?}"
+        matches!(slash.0, Err(UploadError::InvalidName)),
+        "a name with a slash is invalid: {:?}",
+        slash.0
     );
-    assert_eq!(footprint(&rig).await, (0, 0, 0, 0));
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn a_file_as_parent_is_not_a_folder() {
-    // Arrange
-    let rig = Rig::new().await;
-    let mut owner = rig.owner().await;
-    let (parent, _) = file(&mut owner, rig.account, rig.root, "doc.txt", &hash(1)).await;
-    close(owner).await;
-
-    // Act
-    let result = rig.start(request(parent, "a.bin", MIB, "k1")).await;
-
-    // Assert
-    assert!(matches!(result, Err(UploadError::NotAFolder)), "{result:?}");
-    assert_eq!(rig.reserved().await, 0);
-    assert_eq!(rig.sessions().await, 0);
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn a_deleted_parent_is_not_found() {
-    // Arrange
-    let rig = Rig::new().await;
-    let mut owner = rig.owner().await;
-    let folder = node(&mut owner, rig.account, Some(rig.root), "folder", "gone").await;
-    close(owner).await;
-    rig.exec(&format!(
-        "UPDATE nodes SET deleted_at = 'epoch'::timestamptz WHERE id = '{folder}'"
-    ))
-    .await;
-
-    // Act
-    let result = rig.start(request(folder, "a.bin", MIB, "k1")).await;
-
-    // Assert
+    assert_eq!(slash.2, nothing, "a name with a slash");
     assert!(
-        matches!(result, Err(UploadError::ParentNotFound)),
-        "{result:?}"
+        matches!(missing_parent.0, Err(UploadError::ParentNotFound)),
+        "a missing parent is not found: {:?}",
+        missing_parent.0
     );
-    assert_eq!(rig.reserved().await, 0);
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn a_parent_of_another_account_is_not_found() {
-    // Arrange
-    let rig = Rig::new().await;
-    let other = Uuid::new_v4();
-    let mut owner = rig.owner().await;
-    crate::support::account(&mut owner, other).await;
-    let foreign_root = node(&mut owner, other, None, "folder", "").await;
-    close(owner).await;
-
-    // Act
-    let result = rig.start(request(foreign_root, "a.bin", MIB, "k1")).await;
-
-    // Assert
+    assert_eq!(missing_parent.2, nothing, "a missing parent");
     assert!(
-        matches!(result, Err(UploadError::ParentNotFound)),
-        "{result:?}"
+        matches!(file_parent.0, Err(UploadError::NotAFolder)),
+        "a file as parent is not a folder: {:?}",
+        file_parent.0
     );
-    assert_eq!(rig.reserved().await, 0);
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn a_zero_byte_large_upload_is_refused_without_a_reservation() {
-    // Arrange
-    let rig = Rig::new().await;
-
-    // Act
-    let result = rig.start(request(rig.root, "empty", 0, "k1")).await;
-
-    // Assert
+    assert_eq!(file_parent.2, nothing, "a file as parent");
     assert!(
-        matches!(result, Err(UploadError::Unexpected(_))),
-        "{result:?}"
+        matches!(deleted_parent.0, Err(UploadError::ParentNotFound)),
+        "a deleted parent is not found: {:?}",
+        deleted_parent.0
     );
-    assert_eq!(footprint(&rig).await, (0, 0, 0, 0));
-    rig.finish().await;
-}
-
-/// AZ-4264 AC-3: a refused start drops its plan with nothing to release; the writer keeps no plan between
-/// `plan` and `create_file` (04's `unused_plans_leave_nothing_in_the_writer_and_another_writer_creates_a_kept_plan`).
-#[tokio::test]
-async fn a_hundred_starts_refused_after_planning_leave_nothing_and_the_next_start_opens() {
-    // Arrange
-    let rig = Rig::new().await;
-    let before = footprint(&rig).await;
-
-    // Act
-    let mut refused = 0;
-    for index in 0..100 {
-        let result = rig
-            .start(request(rig.root, "big", 11 * GIB, &format!("k{index}")))
-            .await;
-        refused += usize::from(matches!(result, Err(UploadError::QuotaExceeded)));
-    }
-    let after_refusals = footprint(&rig).await;
-    started(rig.start(request(rig.root, "a.bin", MIB, "next")).await);
-
-    // Assert
-    assert_eq!(refused, 100);
-    assert_eq!(after_refusals, before);
-    assert_eq!(footprint(&rig).await, (MIB, 1, 1, 1));
+    assert_eq!(deleted_parent.2, nothing, "a deleted parent");
+    assert!(
+        matches!(foreign_parent.0, Err(UploadError::ParentNotFound)),
+        "a parent of another account is not found: {:?}",
+        foreign_parent.0
+    );
+    assert_eq!(foreign_parent.2, nothing, "a parent of another account");
+    assert!(
+        matches!(zero.0, Err(UploadError::Unexpected(_))),
+        "a zero byte large upload is refused: {:?}",
+        zero.0
+    );
+    assert_eq!(zero.2, nothing, "a zero byte large upload");
+    assert_eq!(hundred_refused, 100, "a hundred refused starts");
+    assert_eq!(after_hundred, before_hundred, "a hundred refused starts");
+    assert_eq!(
+        after_next,
+        (MIB, 1, 1, 1),
+        "the next start opens after a hundred refused ones"
+    );
+    assert!(
+        matches!(ninth.0, Err(UploadError::SessionCapReached)),
+        "a ninth open session is refused by the cap: {:?}",
+        ninth.0
+    );
+    assert_eq!(ninth.2, ninth.1, "a ninth open session");
     rig.finish().await;
 }

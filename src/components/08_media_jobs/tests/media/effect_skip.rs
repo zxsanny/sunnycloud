@@ -5,115 +5,82 @@ use crate::effect_support::{
 };
 use crate::queue_support::Queue;
 
+/// The same entry twice and a second revision of the content leave one job; a stills job is enqueued when only the
+/// thumb exists; nothing is enqueued when every output exists; a video whose poster thumb exists gets only the
+/// transcode job; a new params version enqueues a new job for the same content. One content per case; at most 4
+/// jobs are ever queued, so no case turns bulk by count (threshold 5).
 #[tokio::test]
-async fn the_same_entry_twice_and_a_second_revision_of_the_content_leave_one_job() {
+async fn enqueue_is_idempotent_and_skips_the_outputs_that_exist_and_a_new_params_version_is_a_new_job()
+ {
     // Arrange
     let q = Queue::new().await;
-    let effect = current(&q);
-    let content = Content::new(1, JPEG);
-    let first = entry(&q, &content).await;
-    let second_revision = entry(&q, &content).await;
+    let version_1 = current(&q);
+    let once = Content::new(1, JPEG);
+    let first = entry(&q, &once).await;
+    let second_revision = entry(&q, &once).await;
+    let thumb_only = Content::new(2, JPEG);
+    add_derived(&q, &thumb_only.hash, "thumb").await;
+    let thumb_only_entry = entry(&q, &thumb_only).await;
+    let all_outputs = Content::new(3, JPEG);
+    add_derived(&q, &all_outputs.hash, "thumb").await;
+    add_derived(&q, &all_outputs.hash, "preview").await;
+    let all_outputs_entry = entry(&q, &all_outputs).await;
+    let poster_exists = Content::new(4, MP4);
+    add_derived(&q, &poster_exists.hash, "thumb").await;
+    let poster_exists_entry = entry(&q, &poster_exists).await;
+    let new_version = Content::new(5, JPEG);
+    add_derived(&q, &new_version.hash, "thumb").await;
+    add_derived(&q, &new_version.hash, "preview").await;
+    let new_version_entry = entry(&q, &new_version).await;
 
     // Act
     for published in [&first, &first, &second_revision] {
-        run(&q, &effect, published).await.expect("the effect runs");
+        run(&q, &version_1, published)
+            .await
+            .expect("the effect runs");
     }
-
-    // Assert
-    assert_eq!(
-        jobs(&q, &content.hash).await,
-        [Job::new("stills", "image", 0)]
-    );
-    assert_eq!(q.count("SELECT count(*) FROM jobs").await, 1);
-    drop(effect);
-    q.finish().await;
-}
-
-#[tokio::test]
-async fn a_stills_job_is_enqueued_when_only_the_thumb_exists() {
-    // Arrange
-    let q = Queue::new().await;
-    let content = Content::new(1, JPEG);
-    add_derived(&q, &content.hash, "thumb").await;
-    let published = entry(&q, &content).await;
-
-    // Act
-    run(&q, &current(&q), &published)
-        .await
-        .expect("the effect runs");
-
-    // Assert
-    assert_eq!(
-        jobs(&q, &content.hash).await,
-        [Job::new("stills", "image", 0)]
-    );
-    q.finish().await;
-}
-
-#[tokio::test]
-async fn nothing_is_enqueued_when_every_output_exists() {
-    // Arrange
-    let q = Queue::new().await;
-    let content = Content::new(1, JPEG);
-    add_derived(&q, &content.hash, "thumb").await;
-    add_derived(&q, &content.hash, "preview").await;
-    let published = entry(&q, &content).await;
-
-    // Act
-    run(&q, &current(&q), &published)
-        .await
-        .expect("the effect runs");
-
-    // Assert
-    assert_eq!(jobs(&q, &content.hash).await, []);
-    q.finish().await;
-}
-
-#[tokio::test]
-async fn a_video_whose_poster_thumb_exists_gets_only_the_transcode_job() {
-    // Arrange
-    let q = Queue::new().await;
-    let content = Content::new(1, MP4);
-    add_derived(&q, &content.hash, "thumb").await;
-    let published = entry(&q, &content).await;
-
-    // Act
-    run(&q, &current(&q), &published)
-        .await
-        .expect("the effect runs");
-
-    // Assert
-    assert_eq!(
-        jobs(&q, &content.hash).await,
-        [Job::new("transcode", "video", 0)]
-    );
-    q.finish().await;
-}
-
-#[tokio::test]
-async fn a_new_params_version_enqueues_a_new_job_for_the_same_content() {
-    // Arrange
-    let q = Queue::new().await;
-    let content = Content::new(1, JPEG);
-    add_derived(&q, &content.hash, "thumb").await;
-    add_derived(&q, &content.hash, "preview").await;
-    let published = entry(&q, &content).await;
-    run(&q, &current(&q), &published)
+    let jobs_after_the_same_entry_twice = q.count("SELECT count(*) FROM jobs").await;
+    for published in [&thumb_only_entry, &all_outputs_entry, &poster_exists_entry] {
+        run(&q, &version_1, published)
+            .await
+            .expect("the effect runs");
+    }
+    run(&q, &version_1, &new_version_entry)
         .await
         .expect("the effect runs at version 1");
-
-    // Act
-    run(&q, &effect(&q, 2), &published)
+    run(&q, &effect(&q, 2), &new_version_entry)
         .await
         .expect("the effect runs at version 2");
 
     // Assert
     assert_eq!(
-        jobs(&q, &content.hash).await,
+        jobs(&q, &once.hash).await,
+        [Job::new("stills", "image", 0)],
+        "the same entry twice and a second revision"
+    );
+    assert_eq!(
+        jobs_after_the_same_entry_twice, 1,
+        "the same entry twice and a second revision: one job in total"
+    );
+    assert_eq!(
+        jobs(&q, &thumb_only.hash).await,
+        [Job::new("stills", "image", 0)],
+        "only the thumb exists"
+    );
+    assert_eq!(jobs(&q, &all_outputs.hash).await, [], "every output exists");
+    assert_eq!(
+        jobs(&q, &poster_exists.hash).await,
+        [Job::new("transcode", "video", 0)],
+        "the poster thumb of a video exists"
+    );
+    assert_eq!(
+        jobs(&q, &new_version.hash).await,
         [Job {
             params_version: 2,
             ..Job::new("stills", "image", 0)
-        }]
+        }],
+        "a new params version"
     );
+    drop(version_1);
     q.finish().await;
 }

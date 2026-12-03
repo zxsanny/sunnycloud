@@ -234,78 +234,57 @@ async fn wrong_verifier_is_invalid_consumes_the_code_and_mints_nothing() {
     world.finish().await;
 }
 
+/// Four old tests as steps of one world, one account per step: `unknown_code_is_the_same_invalid_code_as_a_reused_one`,
+/// `expired_code_is_invalid_consumed_and_mints_nothing`,
+/// `code_of_an_account_disabled_after_sign_in_is_invalid_and_consumed` (each ends on `rows == (0, 0, 0)`), and last
+/// `code_is_still_good_just_before_its_expiry`, whose successful exchange mints a session.
 #[tokio::test]
-async fn expired_code_is_invalid_consumed_and_mints_nothing() {
+async fn an_unknown_expired_or_disabled_account_code_is_invalid_and_a_code_just_before_its_expiry_exchanges()
+ {
     // Arrange
     let mut world = short_lived_world().await;
-    world.known_identity(OIDC, SUBJECT).await;
-    let code = world
-        .mobile_code(ClientKind::Android, SUBJECT, CHALLENGE)
-        .await;
-    world.harness.clock.tick(CODE_TTL);
+    let unknown = RawToken::from_presented(TokenKind::MobileLoginCode, "never-issued".to_owned());
+    let unknown_result = exchange(&world, &unknown, VERIFIER).await;
+    let unknown_rows = rows(&mut world.conn).await;
 
     // Act
-    let result = exchange(&world, &code, VERIFIER).await;
+    world.known_identity(OIDC, "sub-expired").await;
+    let expired_code = world
+        .mobile_code(ClientKind::Android, "sub-expired", CHALLENGE)
+        .await;
+    world.harness.clock.tick(CODE_TTL);
+    let expired = exchange(&world, &expired_code, VERIFIER).await;
+    let expired_rows = rows(&mut world.conn).await;
 
-    // Assert
-    assert!(is_invalid_code(&result), "{result:?}");
-    assert_eq!(rows(&mut world.conn).await, (0, 0, 0));
-    world.finish().await;
-}
+    let disabled_account = world.known_identity(OIDC, "sub-disabled").await;
+    let disabled_code = world
+        .mobile_code(ClientKind::Android, "sub-disabled", CHALLENGE)
+        .await;
+    fixtures::set_account_state(&mut world.conn, disabled_account, "disabled").await;
+    let disabled = exchange(&world, &disabled_code, VERIFIER).await;
+    let disabled_rows = rows(&mut world.conn).await;
 
-#[tokio::test]
-async fn code_is_still_good_just_before_its_expiry() {
-    // Arrange
-    let mut world = short_lived_world().await;
     world.known_identity(OIDC, SUBJECT).await;
-    let code = world
+    let fresh_code = world
         .mobile_code(ClientKind::Android, SUBJECT, CHALLENGE)
         .await;
     world
         .harness
         .clock
         .tick(CODE_TTL - Duration::from_millis(1));
-
-    // Act
-    let result = exchange(&world, &code, VERIFIER).await;
+    let just_before_expiry = exchange(&world, &fresh_code, VERIFIER).await;
 
     // Assert
-    result.expect("a code inside its ttl exchanges");
-    world.finish().await;
-}
-
-#[tokio::test]
-async fn unknown_code_is_the_same_invalid_code_as_a_reused_one() {
-    // Arrange
-    let mut world = world().await;
-    world.known_identity(OIDC, SUBJECT).await;
-    let unknown = RawToken::from_presented(TokenKind::MobileLoginCode, "never-issued".to_owned());
-
-    // Act
-    let result = exchange(&world, &unknown, VERIFIER).await;
-
-    // Assert
-    assert!(is_invalid_code(&result), "{result:?}");
-    assert_eq!(rows(&mut world.conn).await, (0, 0, 0));
-    world.finish().await;
-}
-
-#[tokio::test]
-async fn code_of_an_account_disabled_after_sign_in_is_invalid_and_consumed() {
-    // Arrange
-    let mut world = world().await;
-    let account = world.known_identity(OIDC, SUBJECT).await;
-    let code = world
-        .mobile_code(ClientKind::Android, SUBJECT, CHALLENGE)
-        .await;
-    fixtures::set_account_state(&mut world.conn, account, "disabled").await;
-
-    // Act
-    let result = exchange(&world, &code, VERIFIER).await;
-
-    // Assert
-    assert!(is_invalid_code(&result), "{result:?}");
-    assert_eq!(rows(&mut world.conn).await, (0, 0, 0));
+    assert!(
+        is_invalid_code(&unknown_result),
+        "unknown code: {unknown_result:?}"
+    );
+    assert_eq!(unknown_rows, (0, 0, 0), "unknown code");
+    assert!(is_invalid_code(&expired), "expired code: {expired:?}");
+    assert_eq!(expired_rows, (0, 0, 0), "expired code");
+    assert!(is_invalid_code(&disabled), "disabled account: {disabled:?}");
+    assert_eq!(disabled_rows, (0, 0, 0), "disabled account");
+    just_before_expiry.expect("a code inside its ttl exchanges");
     world.finish().await;
 }
 

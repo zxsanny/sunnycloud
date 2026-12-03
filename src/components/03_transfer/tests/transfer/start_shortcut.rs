@@ -1,6 +1,9 @@
 //! AZ-3734 AC-6 and AC-6b (IT-03-1, `upload_service.md` 1.2.0 § `NothingToSend` rule): a start answers
 //! `NothingToSend` with 0 bytes and nothing reserved when the content is already the current revision, or when its
-//! key committed within `upload_session_ttl`; every other case of the rule starts a session.
+//! key committed within `upload_session_ttl`; every other case of the rule starts a session. Three tests: the
+//! cases that answer `NothingToSend` (one rig, one case after the other), the cases that start a session, and the
+//! two cases of the TTL and the session cap, which stay apart because the first moves the manual clock and the
+//! second counts every row of the table.
 
 use contracts::{StartUpload, StartUploadOutcome};
 use uuid::Uuid;
@@ -22,196 +25,145 @@ fn nothing_to_send(revision: Uuid) -> StartUploadOutcome {
 }
 
 #[tokio::test]
-async fn the_same_hash_at_the_name_has_nothing_to_send() {
+async fn the_same_hash_at_the_name_a_name_of_another_case_a_base_revision_and_a_committed_key_have_nothing_to_send()
+ {
     // Arrange
     let rig = Rig::new().await;
     let mut owner = rig.owner().await;
     let (_, current) = file(&mut owner, rig.account, rig.root, "photo.jpg", &hash(1)).await;
+    let (_, cased) = file(&mut owner, rig.account, rig.root, "Case.JPG", &hash(1)).await;
+    let (_, moved) = file(&mut owner, rig.account, rig.root, "moved.jpg", &hash(1)).await;
     close(owner).await;
+    let base = StartUpload {
+        base_revision: Some(moved),
+        ..with_hash(rig.root, "photo.jpg", 1)
+    };
 
     // Act
-    let outcome = rig.start(with_hash(rig.root, "photo.jpg", 1)).await;
+    let same_hash = rig.start(with_hash(rig.root, "photo.jpg", 1)).await;
+    let untouched = (rig.reserved().await, rig.sessions().await, rig.files());
+    let by_key = rig.start(with_hash(rig.root, "case.jpg", 1)).await;
+    let by_base = rig.start(base).await;
+    let mut owner = rig.owner().await;
+    let (elsewhere, committed) =
+        file(&mut owner, rig.account, rig.root, "elsewhere.jpg", &hash(1)).await;
+    committed_session(&mut owner, rig.account, "k1", committed).await;
+    file(&mut owner, rig.account, rig.root, "current.jpg", &hash(9)).await;
+    close(owner).await;
+    rig.exec(&format!(
+        "UPDATE nodes SET deleted_at = 'epoch'::timestamptz WHERE id = '{elsewhere}'"
+    ))
+    .await;
+    let by_committed_key = rig.start(request(rig.root, "current.jpg", MIB, "k1")).await;
+    let after_committed_key = (
+        rig.reserved().await,
+        rig.sessions().await,
+        rig.uploading_blobs().await,
+    );
 
     // Assert
-    assert_eq!(outcome.expect("start"), nothing_to_send(current));
-    assert_eq!(rig.reserved().await, 0);
-    assert_eq!(rig.sessions().await, 0);
-    assert_eq!(rig.files(), 0);
+    assert_eq!(
+        same_hash.expect("start"),
+        nothing_to_send(current),
+        "the same hash at the name has nothing to send"
+    );
+    assert_eq!(
+        untouched,
+        (0, 0, 0),
+        "the same hash at the name reserves nothing"
+    );
+    assert_eq!(
+        by_key.expect("start"),
+        nothing_to_send(cased),
+        "the name is matched by its key whatever the case"
+    );
+    assert_eq!(
+        by_base.expect("start"),
+        nothing_to_send(moved),
+        "a base revision matches its own node, not the name"
+    );
+    assert_eq!(
+        by_committed_key.expect("start"),
+        nothing_to_send(committed),
+        "a committed key answers its revision whatever the name holds now"
+    );
+    assert_eq!(
+        after_committed_key,
+        (0, 1, 0),
+        "a committed key answers its revision whatever the name holds now"
+    );
     rig.finish().await;
 }
 
 #[tokio::test]
-async fn the_name_is_matched_by_its_key_whatever_the_case() {
+async fn another_hash_no_hash_a_tombstone_a_folder_no_node_and_a_foreign_or_unknown_base_start_a_session()
+ {
     // Arrange
     let rig = Rig::new().await;
     let mut owner = rig.owner().await;
-    let (_, current) = file(&mut owner, rig.account, rig.root, "Photo.JPG", &hash(1)).await;
-    close(owner).await;
-
-    // Act
-    let outcome = rig.start(with_hash(rig.root, "photo.jpg", 1)).await;
-
-    // Assert
-    assert_eq!(outcome.expect("start"), nothing_to_send(current));
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn another_hash_at_the_name_starts_a_session() {
-    // Arrange
-    let rig = Rig::new().await;
-    let mut owner = rig.owner().await;
-    file(&mut owner, rig.account, rig.root, "photo.jpg", &hash(1)).await;
-    close(owner).await;
-
-    // Act
-    let outcome = rig.start(with_hash(rig.root, "photo.jpg", 2)).await;
-
-    // Assert
-    started(outcome);
-    assert_eq!(rig.reserved().await, MIB);
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn without_a_hash_an_existing_file_starts_a_session() {
-    // Arrange
-    let rig = Rig::new().await;
-    let mut owner = rig.owner().await;
-    file(&mut owner, rig.account, rig.root, "photo.jpg", &hash(1)).await;
-    close(owner).await;
-
-    // Act
-    let outcome = rig.start(request(rig.root, "photo.jpg", MIB, "k1")).await;
-
-    // Assert
-    started(outcome);
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn a_tombstoned_file_a_folder_or_no_node_at_the_name_starts_a_session() {
-    // Arrange
-    let rig = Rig::new().await;
-    let mut owner = rig.owner().await;
+    file(&mut owner, rig.account, rig.root, "another.jpg", &hash(1)).await;
+    file(&mut owner, rig.account, rig.root, "nohash.jpg", &hash(1)).await;
     let (gone, _) = file(&mut owner, rig.account, rig.root, "gone.jpg", &hash(1)).await;
     node(&mut owner, rig.account, Some(rig.root), "folder", "album").await;
+    let (node_id, current) = file(&mut owner, rig.account, rig.root, "base.jpg", &hash(1)).await;
+    let older = revision(&mut owner, rig.account, node_id, &hash(2)).await;
     close(owner).await;
     rig.exec(&format!(
         "UPDATE nodes SET deleted_at = 'epoch'::timestamptz WHERE id = '{gone}'"
     ))
     .await;
+    let keyed = |key: &str, start: StartUpload| StartUpload {
+        client_key: key.to_owned(),
+        ..start
+    };
+    let base_other_hash = StartUpload {
+        base_revision: Some(older),
+        ..with_hash(rig.root, "base.jpg", 2)
+    };
+    let base_unknown = StartUpload {
+        base_revision: Some(Uuid::new_v4()),
+        ..with_hash(rig.root, "unknown.jpg", 1)
+    };
 
     // Act
+    let another = rig
+        .start(keyed("another", with_hash(rig.root, "another.jpg", 2)))
+        .await;
+    let reserved_after_another = rig.reserved().await;
+    let no_hash = rig
+        .start(request(rig.root, "nohash.jpg", MIB, "nohash"))
+        .await;
+    let sessions_before = rig.sessions().await;
     let outcomes = [
-        rig.start(StartUpload {
-            client_key: "tomb".to_owned(),
-            ..with_hash(rig.root, "gone.jpg", 1)
-        })
-        .await,
-        rig.start(StartUpload {
-            client_key: "folder".to_owned(),
-            ..with_hash(rig.root, "album", 1)
-        })
-        .await,
-        rig.start(StartUpload {
-            client_key: "none".to_owned(),
-            ..with_hash(rig.root, "new.jpg", 1)
-        })
-        .await,
+        rig.start(keyed("tomb", with_hash(rig.root, "gone.jpg", 1)))
+            .await,
+        rig.start(keyed("folder", with_hash(rig.root, "album", 1)))
+            .await,
+        rig.start(keyed("none", with_hash(rig.root, "new.jpg", 1)))
+            .await,
     ];
+    let sessions_after = rig.sessions().await;
+    let other_hash = rig.start(keyed("base", base_other_hash)).await;
+    let unknown = rig.start(keyed("unknown", base_unknown)).await;
 
     // Assert
+    started(another);
+    assert_eq!(
+        reserved_after_another, MIB,
+        "another hash at the name starts a session"
+    );
+    started(no_hash);
     for outcome in outcomes {
         started(outcome);
     }
-    assert_eq!(rig.sessions().await, 3);
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn a_base_revision_matches_its_own_node_not_the_name() {
-    // Arrange
-    let rig = Rig::new().await;
-    let mut owner = rig.owner().await;
-    let (_, current) = file(&mut owner, rig.account, rig.root, "moved.jpg", &hash(1)).await;
-    file(&mut owner, rig.account, rig.root, "photo.jpg", &hash(1)).await;
-    close(owner).await;
-    let request = StartUpload {
-        base_revision: Some(current),
-        ..with_hash(rig.root, "photo.jpg", 1)
-    };
-
-    // Act
-    let outcome = rig.start(request).await;
-
-    // Assert
-    assert_eq!(outcome.expect("start"), nothing_to_send(current));
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn a_base_whose_node_holds_another_hash_starts_a_session() {
-    // Arrange
-    let rig = Rig::new().await;
-    let mut owner = rig.owner().await;
-    let (node_id, current) = file(&mut owner, rig.account, rig.root, "a.jpg", &hash(1)).await;
-    let older = revision(&mut owner, rig.account, node_id, &hash(2)).await;
-    close(owner).await;
-    let request = StartUpload {
-        base_revision: Some(older),
-        ..with_hash(rig.root, "a.jpg", 2)
-    };
-
-    // Act
-    let outcome = rig.start(request).await;
-
-    // Assert
+    assert_eq!(
+        sessions_after - sessions_before,
+        3,
+        "a tombstoned file, a folder or no node at the name starts a session"
+    );
     assert_ne!(older, current);
-    started(outcome);
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn an_unknown_base_revision_starts_a_session() {
-    // Arrange
-    let rig = Rig::new().await;
-    let request = StartUpload {
-        base_revision: Some(Uuid::new_v4()),
-        ..with_hash(rig.root, "a.jpg", 1)
-    };
-
-    // Act
-    let outcome = rig.start(request).await;
-
-    // Assert
-    started(outcome);
-    rig.finish().await;
-}
-
-#[tokio::test]
-async fn a_committed_key_answers_its_revision_whatever_the_name_holds_now() {
-    // Arrange
-    let rig = Rig::new().await;
-    let mut owner = rig.owner().await;
-    let (moved, committed) =
-        file(&mut owner, rig.account, rig.root, "elsewhere.jpg", &hash(1)).await;
-    committed_session(&mut owner, rig.account, "k1", committed).await;
-    file(&mut owner, rig.account, rig.root, "photo.jpg", &hash(9)).await;
-    close(owner).await;
-    rig.exec(&format!(
-        "UPDATE nodes SET deleted_at = 'epoch'::timestamptz WHERE id = '{moved}'"
-    ))
-    .await;
-
-    // Act
-    let outcome = rig.start(request(rig.root, "photo.jpg", MIB, "k1")).await;
-
-    // Assert
-    assert_eq!(outcome.expect("start"), nothing_to_send(committed));
-    assert_eq!(rig.reserved().await, 0);
-    assert_eq!(rig.sessions().await, 1);
-    assert_eq!(rig.uploading_blobs().await, 0);
+    started(other_hash);
+    started(unknown);
     rig.finish().await;
 }
 

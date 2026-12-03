@@ -108,9 +108,9 @@ async fn run_case(doc: &Document, target: &Target, case: &IdorCase) -> Result<()
         .iter()
         .filter(|p| **p != case.param)
     {
-        own.insert(param.name.clone(), target.id_b(&case.operation, param)?);
+        own.insert(param.name.clone(), target.id_b());
     }
-    let a_id = target.id_a(&case.operation, &case.param)?;
+    let a_id = target.id_a();
     let member = bearer(&target.credentials.member);
     let mark = target.mark();
     match case.category {

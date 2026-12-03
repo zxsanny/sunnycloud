@@ -46,6 +46,7 @@ async fn rig_with_deleted_folder(size: usize, not_found: bool) -> (Rig, Uuid) {
 /// `second_attempts`: how often the third asset is sent. A block upload goes alone, straight into the new folder
 /// (1); small files of one batch are all refused with the folder and sent together again (2).
 async fn assert_folder_recreated_and_asset_retried_once(
+    case: &str,
     size: usize,
     not_found: bool,
     second_attempts: usize,
@@ -59,14 +60,18 @@ async fn assert_folder_recreated_and_asset_retried_once(
 
     // Assert
     let new = device_folder(&rig).expect("the folder was made again");
-    assert_eq!(outcome, BackupOutcome::Completed);
-    assert_ne!(new, old);
-    assert_eq!(rig.db.cursor_text("camera_folder"), Some(new.to_string()));
-    assert_eq!(rig.api.record().creates - creates_before, 1);
+    assert_eq!(outcome, BackupOutcome::Completed, "case {case}");
+    assert_ne!(new, old, "case {case}");
+    assert_eq!(
+        rig.db.cursor_text("camera_folder"),
+        Some(new.to_string()),
+        "case {case}"
+    );
+    assert_eq!(rig.api.record().creates - creates_before, 1, "case {case}");
     assert_eq!(
         (attempts_of(&rig, 2), attempts_of(&rig, 3)),
         (2, second_attempts),
-        "the refused asset is sent twice, never a third time"
+        "case {case}: the refused asset is sent twice, never a third time"
     );
     let state = rig.server.state();
     let in_new = state
@@ -74,30 +79,22 @@ async fn assert_folder_recreated_and_asset_retried_once(
         .values()
         .filter(|file| file.parent == new)
         .count();
-    assert_eq!(in_new, 2);
-    assert_eq!(rig.db.count("uploaded"), 3);
+    assert_eq!(in_new, 2, "case {case}");
+    assert_eq!(rig.db.count("uploaded"), 3, "case {case}");
 }
 
 #[tokio::test]
-async fn a_deleted_folder_is_recreated_and_the_block_upload_sent_again_on_parent_gone() {
-    assert_folder_recreated_and_asset_retried_once(LARGE, false, 1).await;
-}
-
-#[tokio::test]
-async fn a_deleted_folder_is_recreated_and_the_block_upload_sent_again_on_parent_not_found() {
-    assert_folder_recreated_and_asset_retried_once(LARGE, true, 1).await;
-}
-
-#[tokio::test]
-async fn a_deleted_folder_is_recreated_and_the_refused_batch_entries_sent_again_on_parent_deleted()
-{
-    assert_folder_recreated_and_asset_retried_once(SMALL, false, 2).await;
-}
-
-#[tokio::test]
-async fn a_deleted_folder_is_recreated_and_the_refused_batch_entries_sent_again_on_parent_not_found()
+async fn a_deleted_folder_is_recreated_and_the_refused_asset_sent_again_whatever_the_size_and_the_answer()
  {
-    assert_folder_recreated_and_asset_retried_once(SMALL, true, 2).await;
+    for (case, size, not_found, second_attempts) in [
+        ("block upload, parent gone", LARGE, false, 1),
+        ("block upload, parent not found", LARGE, true, 1),
+        ("refused batch entries, parent deleted", SMALL, false, 2),
+        ("refused batch entries, parent not found", SMALL, true, 2),
+    ] {
+        assert_folder_recreated_and_asset_retried_once(case, size, not_found, second_attempts)
+            .await;
+    }
 }
 
 #[tokio::test]

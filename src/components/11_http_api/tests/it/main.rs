@@ -1,6 +1,5 @@
 //! Integration tests of the HTTP API crate over real TCP (Mode S harness). Later E-21 tasks add modules here.
 
-mod abuse;
 mod auth;
 mod cap;
 mod content;
@@ -10,9 +9,7 @@ mod doctor;
 mod errors;
 mod h2_settings;
 mod harness;
-mod harness_scripting;
 mod identity;
-mod keepalive;
 mod lifecycle;
 mod limits;
 mod matrices;

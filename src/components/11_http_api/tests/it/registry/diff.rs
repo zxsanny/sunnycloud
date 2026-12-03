@@ -45,97 +45,37 @@ fn a_document_has_no_breaking_change_against_itself() {
     assert_eq!(diff_documents(&current, &current), Vec::<Breaking>::new());
 }
 
+/// IT-11-12: each kind of breaking change is reported with its reason, and each additive change passes.
 #[test]
-fn a_removed_operation_fails() {
+fn breaking_changes_are_reported_and_additive_ones_pass() {
     // Arrange
-    let new = mutated(|d| {
+    let removed_operation = mutated(|d| {
         d["paths"]
             .as_object_mut()
             .expect("paths")
             .remove("/api/v1/nodes/{id}");
     });
-
-    // Act
-    let found = reasons(&release(), &new);
-
-    // Assert
-    assert_eq!(found, ["GET /api/v1/nodes/{id}: operation removed"]);
-}
-
-#[test]
-fn a_required_request_field_added_fails() {
-    // Arrange
-    let new = mutated(|d| {
+    let required_field = mutated(|d| {
         let create = schema(d, "NodeCreate");
         create["properties"]["mime"] = json!({"type": "string"});
         create["required"] = json!(["name", "parent_id", "mime"]);
     });
-
-    // Act
-    let found = reasons(&release(), &new);
-
-    // Assert
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(
-        has(&found, "request field mime became required"),
-        "{found:?}"
-    );
-}
-
-#[test]
-fn an_enum_value_removed_fails() {
-    // Arrange
-    let new = mutated(|d| {
+    let enum_removed = mutated(|d| {
         schema(d, "NodeView")["properties"]["kind"]["enum"] = json!(["file", "folder"])
     });
-
-    // Act
-    let found = reasons(&release(), &new);
-
-    // Assert
-    assert!(has(&found, "enum value \"symlink\" removed"), "{found:?}");
-    assert!(has(&found, "POST /api/v1/nodes"), "{found:?}");
-}
-
-#[test]
-fn a_response_field_removed_fails() {
-    // Arrange
-    let new = mutated(|d| {
+    let response_field_removed = mutated(|d| {
         schema(d, "NodeView")["properties"]
             .as_object_mut()
             .expect("properties")
             .remove("size");
     });
-
-    // Act
-    let found = reasons(&release(), &new);
-
-    // Assert
-    assert!(has(&found, "field size removed"), "{found:?}");
-    assert!(has(&found, "GET /api/v1/nodes/{id}"), "{found:?}");
-}
-
-#[test]
-fn a_new_optional_field_passes() {
-    // Arrange
-    let new = mutated(|d| {
+    let new_optional_field = mutated(|d| {
         schema(d, "NodeCreate")["properties"]["note"] = json!({"type": "string"});
         schema(d, "NodeView")["properties"]["note"] = json!({"type": "string"});
         schema(d, "NodeView")["properties"]["kind"]["enum"] =
             json!(["file", "folder", "symlink", "shortcut"]);
     });
-
-    // Act
-    let found = reasons(&release(), &new);
-
-    // Assert
-    assert_eq!(found, Vec::<String>::new());
-}
-
-#[test]
-fn a_new_operation_passes() {
-    // Arrange
-    let new = mutated(|d| {
+    let new_operation = mutated(|d| {
         d["paths"]["/api/v1/devices"] = json!({"get": {
             "operationId": "get_devices",
             "x-auth-class": "SessionOnly",
@@ -143,71 +83,28 @@ fn a_new_operation_passes() {
             "responses": {"200": {"description": "Success"}}
         }});
     });
-
-    // Act
-    let found = reasons(&release(), &new);
-
-    // Assert
-    assert_eq!(found, Vec::<String>::new());
-}
-
-#[test]
-fn a_tightened_auth_class_fails_and_a_loosened_one_passes() {
-    // Arrange
     let set_auth = |class: &'static str| {
         mutated(move |d| d["paths"]["/api/v1/nodes/{id}"]["get"]["x-auth-class"] = class.into())
     };
-    let cases = [
+    let auth_cases = [
         ("SessionOnly", true),
         ("Admin", true),
         ("Worker", true),
         ("Public", false),
         ("SessionOrDevice", false),
     ];
-
-    for (class, breaks) in cases {
-        // Act
-        let found = reasons(&release(), &set_auth(class));
-
-        // Assert
-        assert_eq!(
-            !found.is_empty(),
-            breaks,
-            "SessionOrDevice -> {class}: {found:?}"
-        );
-    }
     let session_only =
         mutated(|d| d["paths"]["/api/v1/nodes/{id}"]["get"]["x-auth-class"] = "SessionOnly".into());
-    let loosened = reasons(&session_only, &release());
-    assert_eq!(loosened, Vec::<String>::new());
-}
-
-#[test]
-fn a_tightened_body_class_fails_and_a_looser_one_passes() {
-    // Arrange
     let set_body = |class: &'static str| {
         mutated(move |d| d["paths"]["/api/v1/nodes"]["post"]["x-body-class"] = class.into())
     };
-
-    // Act
-    let tighter = reasons(&release(), &set_body("Auth"));
-    let looser = reasons(&release(), &set_body("Commit"));
-
-    // Assert
-    assert!(has(&tighter, "body class tightened"), "{tighter:?}");
-    assert_eq!(looser, Vec::<String>::new());
-}
-
-#[test]
-fn a_new_required_parameter_or_a_retyped_field_fails() {
-    // Arrange
-    let required = mutated(|d| {
+    let required_parameter = mutated(|d| {
         d["paths"]["/api/v1/changes"]["get"]["parameters"]
             .as_array_mut()
             .expect("parameters")
             .push(json!({"name": "wait", "in": "query", "required": true, "schema": {"type": "integer"}}));
     });
-    let optional = mutated(|d| {
+    let optional_parameter = mutated(|d| {
         d["paths"]["/api/v1/changes"]["get"]["parameters"]
             .as_array_mut()
             .expect("parameters")
@@ -215,36 +112,13 @@ fn a_new_required_parameter_or_a_retyped_field_fails() {
     });
     let retyped =
         mutated(|d| schema(d, "NodeView")["properties"]["size"]["type"] = "string".into());
-
-    // Act
-    let (required, optional, retyped) = (
-        reasons(&release(), &required),
-        reasons(&release(), &optional),
-        reasons(&release(), &retyped),
-    );
-
-    // Assert
-    assert!(
-        has(&required, "new required query parameter wait"),
-        "{required:?}"
-    );
-    assert_eq!(optional, Vec::<String>::new());
-    assert!(
-        has(&retyped, "type changed from integer to string"),
-        "{retyped:?}"
-    );
-}
-
-#[test]
-fn a_field_removed_inside_a_nested_array_item_or_a_removed_success_response_fails() {
-    // Arrange
-    let nested = mutated(|d| {
+    let nested_field_removed = mutated(|d| {
         schema(d, "NodeView")["properties"]["labels"]["items"]["properties"]
             .as_object_mut()
             .expect("properties")
             .remove("text");
     });
-    let no_success = mutated(|d| {
+    let no_success_response = mutated(|d| {
         d["paths"]["/api/v1/nodes"]["post"]["responses"]
             .as_object_mut()
             .expect("responses")
@@ -252,17 +126,109 @@ fn a_field_removed_inside_a_nested_array_item_or_a_removed_success_response_fail
     });
 
     // Act
-    let (nested, no_success) = (
-        reasons(&release(), &nested),
-        reasons(&release(), &no_success),
-    );
+    let removed_operation = reasons(&release(), &removed_operation);
+    let required_field = reasons(&release(), &required_field);
+    let enum_removed = reasons(&release(), &enum_removed);
+    let response_field_removed = reasons(&release(), &response_field_removed);
+    let new_optional_field = reasons(&release(), &new_optional_field);
+    let new_operation = reasons(&release(), &new_operation);
+    let auth_found: Vec<_> = auth_cases
+        .iter()
+        .map(|(class, breaks)| (*class, *breaks, reasons(&release(), &set_auth(class))))
+        .collect();
+    let loosened = reasons(&session_only, &release());
+    let tighter_body = reasons(&release(), &set_body("Auth"));
+    let looser_body = reasons(&release(), &set_body("Commit"));
+    let required_parameter = reasons(&release(), &required_parameter);
+    let optional_parameter = reasons(&release(), &optional_parameter);
+    let retyped = reasons(&release(), &retyped);
+    let nested_field_removed = reasons(&release(), &nested_field_removed);
+    let no_success_response = reasons(&release(), &no_success_response);
 
     // Assert
-    assert!(
-        has(&nested, "labels[].text") || has(&nested, "field text removed"),
-        "{nested:?}"
+    assert_eq!(
+        removed_operation,
+        ["GET /api/v1/nodes/{id}: operation removed"],
+        "a removed operation fails"
     );
-    assert!(has(&no_success, "response 201 removed"), "{no_success:?}");
+    assert_eq!(
+        required_field.len(),
+        1,
+        "a required request field added fails: {required_field:?}"
+    );
+    assert!(
+        has(&required_field, "request field mime became required"),
+        "a required request field added fails: {required_field:?}"
+    );
+    assert!(
+        has(&enum_removed, "enum value \"symlink\" removed"),
+        "an enum value removed fails: {enum_removed:?}"
+    );
+    assert!(
+        has(&enum_removed, "POST /api/v1/nodes"),
+        "an enum value removed names the operation: {enum_removed:?}"
+    );
+    assert!(
+        has(&response_field_removed, "field size removed"),
+        "a response field removed fails: {response_field_removed:?}"
+    );
+    assert!(
+        has(&response_field_removed, "GET /api/v1/nodes/{id}"),
+        "a response field removed names the operation: {response_field_removed:?}"
+    );
+    assert_eq!(
+        new_optional_field,
+        Vec::<String>::new(),
+        "a new optional field passes"
+    );
+    assert_eq!(
+        new_operation,
+        Vec::<String>::new(),
+        "a new operation passes"
+    );
+    for (class, breaks, found) in &auth_found {
+        assert_eq!(
+            !found.is_empty(),
+            *breaks,
+            "SessionOrDevice -> {class}: {found:?}"
+        );
+    }
+    assert_eq!(
+        loosened,
+        Vec::<String>::new(),
+        "a loosened auth class passes"
+    );
+    assert!(
+        has(&tighter_body, "body class tightened"),
+        "a tightened body class fails: {tighter_body:?}"
+    );
+    assert_eq!(
+        looser_body,
+        Vec::<String>::new(),
+        "a looser body class passes"
+    );
+    assert!(
+        has(&required_parameter, "new required query parameter wait"),
+        "a new required parameter fails: {required_parameter:?}"
+    );
+    assert_eq!(
+        optional_parameter,
+        Vec::<String>::new(),
+        "a new optional parameter passes"
+    );
+    assert!(
+        has(&retyped, "type changed from integer to string"),
+        "a retyped field fails: {retyped:?}"
+    );
+    assert!(
+        has(&nested_field_removed, "labels[].text")
+            || has(&nested_field_removed, "field text removed"),
+        "a field removed inside a nested array item fails: {nested_field_removed:?}"
+    );
+    assert!(
+        has(&no_success_response, "response 201 removed"),
+        "a removed success response fails: {no_success_response:?}"
+    );
 }
 
 #[test]

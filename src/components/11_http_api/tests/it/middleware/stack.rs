@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use sc_error::{BusinessError, BusinessParams, CorrelationId, DomainError, ErrorCode};
 use sc_observability::Metrics;
-use sunnycloud_http_api::{AcceptLoop, ApiProblem, ClientIp, HttpConfig, HttpMetrics, Middleware};
+use sunnycloud_http_api::{AcceptLoop, ApiProblem, HttpConfig, HttpMetrics, Middleware};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -92,7 +92,6 @@ fn probe_routes() -> Router {
         .route(SHARE_ROUTE, get(|| async { StatusCode::OK }))
         .route("/probe/panic", get(|| async { panic_now() }))
         .route("/probe/slow", get(slow))
-        .route("/probe/client-ip", get(client_ip))
         .route("/probe/status/{code}", get(status))
         .route("/probe/problem/{code}", get(problem))
         .route("/probe/private", get(private))
@@ -116,10 +115,6 @@ async fn node(Path(id): Path<String>, Extension(request_id): Extension<Correlati
 async fn slow() -> StatusCode {
     tokio::time::sleep(Duration::from_millis(300)).await;
     StatusCode::OK
-}
-
-async fn client_ip(Extension(ClientIp(address)): Extension<ClientIp>) -> String {
-    address.to_string()
 }
 
 async fn status(Path(code): Path<u16>) -> StatusCode {

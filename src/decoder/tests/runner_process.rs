@@ -190,7 +190,7 @@ fn ac2_version_mismatch_is_clean_and_repeated_hello_is_answered() {
     assert!(answers.into_iter().all(is_capabilities));
 }
 
-fn assert_violation_ends_the_runner(send: impl FnOnce(&mut Client)) {
+fn assert_violation_ends_the_runner(case: &str, send: impl FnOnce(&mut Client)) {
     let mut runner = Runner::start();
     let mut client = runner.connect();
 
@@ -198,30 +198,43 @@ fn assert_violation_ends_the_runner(send: impl FnOnce(&mut Client)) {
     let reply = client.recv(SECOND);
 
     if let Received::Reply(media_shared::decoder_protocol::Reply::Response(response)) = reply {
-        assert_eq!(response, Response::Error(DecodeError::ProtocolViolation));
+        assert_eq!(
+            response,
+            Response::Error(DecodeError::ProtocolViolation),
+            "case {case}"
+        );
     }
-    assert_eq!(runner.exit_code_within(Duration::from_secs(5)), Some(2));
+    assert_eq!(
+        runner.exit_code_within(Duration::from_secs(5)),
+        Some(2),
+        "case {case}"
+    );
 }
 
-#[test]
-fn ac6_frame_of_65537_bytes_ends_the_runner() {
-    assert_violation_ends_the_runner(|client| {
-        client.send_payload(&vec![b' '; 65_537]);
-    });
-}
+/// Case label and the bytes the client sends.
+type Case = (&'static str, fn(&mut Client));
 
+/// AC-6: a frame of 65,537 bytes, an unknown field and a four-GiB length prefix each end the runner (one runner
+/// start per case).
 #[test]
-fn ac6_unknown_field_ends_the_runner() {
-    assert_violation_ends_the_runner(|client| {
-        client.send_payload(br#"{"request":{"hello":{"protocol":2,"extra":true}}}"#);
-    });
-}
+fn ac6_an_oversized_frame_an_unknown_field_and_a_four_gib_length_prefix_end_the_runner() {
+    // Arrange
+    let cases: [Case; 3] = [
+        ("frame of 65537 bytes", |client| {
+            client.send_payload(&vec![b' '; 65_537]);
+        }),
+        ("unknown field", |client| {
+            client.send_payload(br#"{"request":{"hello":{"protocol":2,"extra":true}}}"#);
+        }),
+        ("four gib length prefix", |client| {
+            client.send_raw(&u32::MAX.to_be_bytes());
+        }),
+    ];
 
-#[test]
-fn ac6_four_gib_length_prefix_ends_the_runner() {
-    assert_violation_ends_the_runner(|client| {
-        client.send_raw(&u32::MAX.to_be_bytes());
-    });
+    for (case, send) in cases {
+        // Act and Assert
+        assert_violation_ends_the_runner(case, send);
+    }
 }
 
 fn run_to_completion(edit: impl FnOnce(&mut Command)) -> Output {

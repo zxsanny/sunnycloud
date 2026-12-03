@@ -16,6 +16,7 @@ use uuid::Uuid;
 const TIMEOUT: Duration = Duration::from_millis(300);
 
 async fn stalled_provider_leaves_nothing_behind(provider: &str, subject: &str) {
+    let case = provider;
     // Arrange
     let mut world = world_with(|config| config.provider_timeout = TIMEOUT).await;
     world.known_identity(provider, subject).await;
@@ -49,34 +50,34 @@ async fn stalled_provider_leaves_nothing_behind(provider: &str, subject: &str) {
     // Assert
     assert!(
         matches!(result, Err(SignInError::ProviderUnavailable)),
-        "{result:?}"
+        "{case}: {result:?}"
     );
     assert!(
         elapsed < TIMEOUT + Duration::from_secs(1),
-        "took {elapsed:?}"
+        "{case}: took {elapsed:?}"
     );
     let mut after = world.counts().await;
-    assert_eq!(after.oauth_states, 0, "the state is spent");
+    assert_eq!(after.oauth_states, 0, "{case}: the state is spent");
     after.oauth_states = before.oauth_states;
-    assert_eq!(after, before);
+    assert_eq!(after, before, "{case}");
     let principal = authenticator(&world.harness)
         .authenticate(session("bystander-token"))
         .await
         .expect("the existing session still authenticates");
-    assert_eq!(principal.account_id, bystander);
+    assert_eq!(principal.account_id, bystander, "{case}");
     world.finish().await;
 }
 
+/// The old `a_stalling_oidc_provider_gives_provider_unavailable_within_the_timeout_and_nothing_changes` and
+/// `a_stalling_github_provider_gives_provider_unavailable_within_the_timeout_and_nothing_changes`, one world each,
+/// run together; the case label of every message is the provider key.
 #[tokio::test]
-async fn a_stalling_oidc_provider_gives_provider_unavailable_within_the_timeout_and_nothing_changes()
+async fn a_stalling_oidc_or_github_provider_gives_provider_unavailable_within_the_timeout_and_nothing_changes()
  {
-    stalled_provider_leaves_nothing_behind(OIDC, "sub-stall").await;
-}
-
-#[tokio::test]
-async fn a_stalling_github_provider_gives_provider_unavailable_within_the_timeout_and_nothing_changes()
- {
-    stalled_provider_leaves_nothing_behind(GITHUB, "4242").await;
+    tokio::join!(
+        stalled_provider_leaves_nothing_behind(OIDC, "sub-stall"),
+        stalled_provider_leaves_nothing_behind(GITHUB, "4242"),
+    );
 }
 
 fn hostile_oidc_endpoints() -> Vec<(&'static str, Behaviour)> {

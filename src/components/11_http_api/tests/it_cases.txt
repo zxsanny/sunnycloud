@@ -18,10 +18,10 @@ IT-11-11  it  registry::parity:: registry::declarations:: registry::naming:: reg
 IT-11-12  it  registry::diff::
 IT-11-13  it  limits::
 IT-11-14  it  content::headers:: content::ranges:: content::errors::
-IT-11-15  it  middleware::client_ip:: errors::extras::rate_limited_and_service_unavailable_carry_retry_after_equal_to_the_body
+IT-11-15  it  errors::extras::rate_limited_and_service_unavailable_carry_retry_after_equal_to_the_body
 IT-11-16  it  shutdown::
 IT-11-17  it  ops:: ops_metrics:: middleware::metrics_log::
-IT-11-18  it  h2_settings:: keepalive::
-IT-11-19  it  cap:: abuse::
+IT-11-18  it  h2_settings::
+IT-11-19  it  cap::
 IT-11-19  auth_before_body  unauthenticated_block_puts_are_refused_without_reading_the_body_or_growing_memory
 IT-11-20  it  content::abort:: identity::signin::the_session_cookie_is_exactly_what_the_port_result_states_and_adds_no_attribute

@@ -34,66 +34,53 @@ fn out_of_range(key: &str, max: &str) -> KeyProblem {
     )
 }
 
+/// The old `device_code_ttl_above_ten_minutes_is_refused_naming_the_key_in_every_environment`,
+/// `session_cache_ttl_above_three_seconds_is_refused_naming_the_key_in_every_environment` and
+/// `both_ceilings_are_reported_together`.
 #[test]
-fn device_code_ttl_above_ten_minutes_is_refused_naming_the_key_in_every_environment() {
-    for environment in ENVIRONMENTS {
-        // Arrange
-        let above = [("SUNNYCLOUD_DEVICE_CODE_TTL", "601s")];
-        let at = [("SUNNYCLOUD_DEVICE_CODE_TTL", "10m")];
-
-        // Act
-        let refused = refusal_with(environment, &above);
-        let accepted = refusal_with(environment, &at);
-
-        // Assert
-        assert_eq!(
-            refused,
-            Some(vec![out_of_range("device_code_ttl", "10m")]),
-            "{environment:?}"
-        );
-        assert_eq!(accepted, None, "{environment:?}");
-    }
-}
-
-#[test]
-fn session_cache_ttl_above_three_seconds_is_refused_naming_the_key_in_every_environment() {
-    for environment in ENVIRONMENTS {
-        // Arrange
-        let above = [("SUNNYCLOUD_SESSION_CACHE_TTL", "3001ms")];
-        let at = [("SUNNYCLOUD_SESSION_CACHE_TTL", "3s")];
-
-        // Act
-        let refused = refusal_with(environment, &above);
-        let accepted = refusal_with(environment, &at);
-
-        // Assert
-        assert_eq!(
-            refused,
-            Some(vec![out_of_range("session_cache_ttl", "3s")]),
-            "{environment:?}"
-        );
-        assert_eq!(accepted, None, "{environment:?}");
-    }
-}
-
-#[test]
-fn both_ceilings_are_reported_together() {
+fn the_duration_ceilings_refuse_naming_the_key_in_every_environment_and_are_reported_together() {
     // Arrange
+    let rows = [
+        (
+            "device_code_ttl",
+            [("SUNNYCLOUD_DEVICE_CODE_TTL", "601s")],
+            [("SUNNYCLOUD_DEVICE_CODE_TTL", "10m")],
+            "10m",
+        ),
+        (
+            "session_cache_ttl",
+            [("SUNNYCLOUD_SESSION_CACHE_TTL", "3001ms")],
+            [("SUNNYCLOUD_SESSION_CACHE_TTL", "3s")],
+            "3s",
+        ),
+    ];
     let both = [
         ("SUNNYCLOUD_DEVICE_CODE_TTL", "11m"),
         ("SUNNYCLOUD_SESSION_CACHE_TTL", "4s"),
     ];
 
-    // Act
-    let mut problems = refusal_with(Environment::Test, &both).expect("refused");
+    // Act and Assert
+    for (key, above, at, max) in rows {
+        for environment in ENVIRONMENTS {
+            let refused = refusal_with(environment, &above);
+            let accepted = refusal_with(environment, &at);
 
-    // Assert
+            assert_eq!(
+                refused,
+                Some(vec![out_of_range(key, max)]),
+                "{key} above its ceiling: {environment:?}"
+            );
+            assert_eq!(accepted, None, "{key} at its ceiling: {environment:?}");
+        }
+    }
+    let mut problems = refusal_with(Environment::Test, &both).expect("both ceilings refused");
     problems.sort_by(|a, b| a.key.cmp(&b.key));
     assert_eq!(
         problems,
         vec![
             out_of_range("device_code_ttl", "10m"),
             out_of_range("session_cache_ttl", "3s")
-        ]
+        ],
+        "both ceilings are reported together"
     );
 }

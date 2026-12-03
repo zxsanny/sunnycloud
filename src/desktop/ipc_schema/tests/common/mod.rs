@@ -1,7 +1,5 @@
 #![allow(dead_code)] // each integration test binary uses a different part of this module
 
-pub mod source_walk;
-
 use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::future::Future;

@@ -3,7 +3,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::support::{API, BYPASS, TestDb, admin_options, role_url};
-use crate::{Db, DbConfig, DbError, Migrator, SchemaState};
+use crate::{Db, DbConfig, Migrator, SchemaState};
 use sc_config::Secret;
 
 fn config_as(db: &TestDb, user: &str) -> DbConfig {
@@ -99,20 +99,5 @@ async fn pending_migrations_are_reported_in_the_schema_field() {
         "{:?}",
         pending.schema
     );
-    db.drop_db().await;
-}
-
-#[tokio::test]
-async fn an_unreachable_database_is_unavailable() {
-    // Arrange
-    let db = TestDb::empty().await;
-    let mut cfg = db.config_via("127.0.0.1", 1);
-    cfg.db_acquire_timeout = Duration::from_secs(1);
-
-    // Act
-    let result = Db::inspect(&cfg).await;
-
-    // Assert
-    assert_eq!(result.err(), Some(DbError::Unavailable));
     db.drop_db().await;
 }

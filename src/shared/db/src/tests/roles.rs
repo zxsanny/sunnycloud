@@ -110,15 +110,28 @@ async fn migrator_role_without_a_migrator_url_is_a_configuration_failure() {
     db.drop_db().await;
 }
 
+/// An unreachable database is `Unavailable` through `Db::connect` and through `Db::inspect` alike.
 #[tokio::test]
-async fn unreachable_database_is_unavailable() {
+async fn an_unreachable_database_is_unavailable_through_connect_and_through_inspect() {
+    // Arrange
     let db = TestDb::empty().await;
     let mut cfg = db.config_via("127.0.0.1", 1);
     cfg.db_acquire_timeout = Duration::from_secs(1);
 
-    let result = Db::connect(&cfg, DbRole::Api).await;
+    // Act
+    let (connected, inspected) = tokio::join!(Db::connect(&cfg, DbRole::Api), Db::inspect(&cfg));
 
-    assert_eq!(result.err(), Some(DbError::Unavailable));
+    // Assert
+    assert_eq!(
+        connected.err(),
+        Some(DbError::Unavailable),
+        "case Db::connect"
+    );
+    assert_eq!(
+        inspected.err(),
+        Some(DbError::Unavailable),
+        "case Db::inspect"
+    );
     db.drop_db().await;
 }
 

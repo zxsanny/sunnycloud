@@ -1,15 +1,11 @@
-//! AC-3: the rate cap holds, and a `Due` run takes only the blobs not scrubbed within `scrub_interval`, the
-//! oldest first.
+//! AC-3: a `Due` run takes only the blobs not scrubbed within `scrub_interval`, the oldest first. The rate cap is
+//! proved by the pacer's unit tests (`src/scrub/pace.rs`); its measured rate is a performance budget (NFT-RES-LIM-05).
 
-use std::time::Instant;
-
-use contracts::{ByteRate, ScrubMode, Scrubber};
+use contracts::{ScrubMode, Scrubber};
 use sc_clock::Clock;
 use uuid::Uuid;
 
-use crate::support::{MIB, Rig, run_to_done};
-
-const RATE: u64 = 10 * MIB as u64;
+use crate::support::{Rig, run_to_done};
 
 async fn set_scrubbed_ago(rig: &Rig, id: Uuid, ago_secs: u64) {
     let at = rig
@@ -28,38 +24,6 @@ async fn set_scrubbed_ago(rig: &Rig, id: Uuid, ago_secs: u64) {
     .await
     .expect("set last_scrubbed_at");
     sqlx::Connection::close(conn).await.expect("close");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_measured_read_rate_stays_within_ten_percent_of_the_cap() {
-    // Arrange
-    let rig = Rig::new().await;
-    for seed in 0..12 {
-        rig.store(MIB, seed).await;
-    }
-    let scrub = rig.scrub(4);
-    let probe = scrub.scrubber.read_probe();
-    let run = scrub
-        .scrubber
-        .start_run(ScrubMode::Full, Some(ByteRate(RATE)))
-        .await
-        .expect("start");
-
-    // Act
-    let began = Instant::now();
-    let (total, _) = run_to_done(scrub.scrubber.as_ref(), &run, 10).await;
-    let elapsed = began.elapsed().as_secs_f64();
-
-    // Assert
-    let rate = probe.chunk_bytes() as f64 / elapsed;
-    assert_eq!(total.checked, 12);
-    assert!(
-        rate <= 1.1 * RATE as f64,
-        "{:.2} MiB/s over {elapsed:.2} s",
-        rate / MIB as f64
-    );
-    drop(scrub);
-    rig.finish().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

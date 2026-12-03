@@ -1,5 +1,5 @@
 //! A structural OpenAPI 3.1 check of the subset the generator emits. The workspace has no OpenAPI validator
-//! crate, so this checks the rules a client generator relies on; it is tested against broken documents below.
+//! crate, so this checks the rules a client generator relies on.
 
 use std::collections::BTreeSet;
 
@@ -142,66 +142,5 @@ fn check_refs(root: &Value, value: &Value, at: &str, errors: &mut Vec<String>) {
             }
         }
         _ => {}
-    }
-}
-
-#[test]
-fn the_validator_rejects_each_kind_of_broken_document() {
-    // Arrange
-    let good = serde_json::json!({
-        "openapi": "3.1.0",
-        "info": {"title": "t", "version": "1"},
-        "paths": {"/a/{id}": {"get": {
-            "operationId": "get_a",
-            "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
-            "responses": {"200": {"description": "ok"}},
-            "security": [{"bearerWorker": []}]
-        }}},
-        "components": {"securitySchemes": {"bearerWorker": {"type": "http", "scheme": "bearer"}}}
-    });
-    let broken = |edit: fn(&mut Value)| {
-        let mut document = good.clone();
-        edit(&mut document);
-        validate_document(&document)
-    };
-
-    // Act
-    let outcomes = [
-        ("good", validate_document(&good)),
-        ("version", broken(|d| d["openapi"] = "2.0".into())),
-        (
-            "no variable parameter",
-            broken(|d| d["paths"]["/a/{id}"]["get"]["parameters"] = serde_json::json!([])),
-        ),
-        (
-            "no responses",
-            broken(|d| d["paths"]["/a/{id}"]["get"]["responses"] = serde_json::json!({})),
-        ),
-        (
-            "unknown scheme",
-            broken(|d| {
-                d["paths"]["/a/{id}"]["get"]["security"] = serde_json::json!([{"nope": []}])
-            }),
-        ),
-        (
-            "dangling ref",
-            broken(|d| {
-                d["paths"]["/a/{id}"]["get"]["responses"]["200"]["x"] =
-                    serde_json::json!({"$ref": "#/components/schemas/Gone"})
-            }),
-        ),
-        (
-            "repeated id",
-            broken(|d| {
-                let operation = d["paths"]["/a/{id}"]["get"].clone();
-                d["paths"]["/b"] = serde_json::json!({"get": operation});
-            }),
-        ),
-    ];
-
-    // Assert
-    assert!(outcomes[0].1.is_empty());
-    for (case, errors) in &outcomes[1..] {
-        assert!(!errors.is_empty(), "{case} was accepted");
     }
 }

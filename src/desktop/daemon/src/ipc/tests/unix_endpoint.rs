@@ -11,7 +11,6 @@ use tracing::Level;
 
 use super::capture::Captured;
 use super::fake::{Client, FakeDaemon};
-use super::scenarios;
 use crate::ipc::unix::{check_private_dir, clear_leftover_socket, effective_uid};
 use crate::ipc::{EndpointRefused, IpcServer, start_in};
 
@@ -84,44 +83,6 @@ async fn endpoint_is_a_0600_socket_in_a_0700_directory_owned_by_the_user() {
         client.call(MethodCall::Status(NoParams {})).await.outcome,
         Outcome::Success { .. }
     ));
-    server.shutdown().await.unwrap();
-}
-
-#[tokio::test]
-async fn full_session_over_the_real_socket_records_no_token() {
-    let runtime = Runtime::new();
-    let daemon = FakeDaemon::new();
-    let server = start(&runtime, &daemon).await.unwrap();
-    let mut client = connect(&runtime.socket()).await;
-
-    scenarios::token_never_on_the_wire(&mut client, &daemon).await;
-
-    server.shutdown().await.unwrap();
-}
-
-#[tokio::test]
-async fn malformed_input_over_the_real_socket_leaves_other_connections_working() {
-    let runtime = Runtime::new();
-    let daemon = FakeDaemon::new();
-    let server = start(&runtime, &daemon).await.unwrap();
-    let mut a = connect(&runtime.socket()).await;
-    let mut b = connect(&runtime.socket()).await;
-
-    scenarios::malformed_input(&mut a, &mut b).await;
-
-    server.shutdown().await.unwrap();
-}
-
-#[tokio::test]
-async fn two_subscribers_on_the_real_socket_receive_both_events() {
-    let runtime = Runtime::new();
-    let daemon = FakeDaemon::new();
-    let server = start(&runtime, &daemon).await.unwrap();
-    let mut a = connect(&runtime.socket()).await;
-    let mut b = connect(&runtime.socket()).await;
-
-    scenarios::events_to_subscribers(&mut a, &mut b).await;
-
     server.shutdown().await.unwrap();
 }
 

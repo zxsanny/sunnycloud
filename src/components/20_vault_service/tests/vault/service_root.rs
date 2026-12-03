@@ -8,8 +8,10 @@ use uuid::Uuid;
 use crate::harness::{account_with_root, node, tombstone};
 use crate::service_support::Env;
 
+/// AC-3: a foreign, unknown, tombstoned or file root, another account's vault root and the account's own root
+/// folder are all `NotFound` and leave the account without a vault row.
 #[tokio::test]
-async fn foreign_unknown_tombstoned_and_file_roots_are_not_found_and_store_nothing() {
+async fn a_root_that_is_not_a_live_empty_folder_of_the_caller_is_not_found_and_stores_nothing() {
     // Arrange
     let mut env = Env::new().await;
     let (a, live_folder) = env.account().await;
@@ -28,12 +30,26 @@ async fn foreign_unknown_tombstoned_and_file_roots_are_not_found_and_store_nothi
         ("folder under a tombstone", under_tombstone),
         ("file", file),
     ];
+    let (owner_of_vault, root_of_vault) = env.account().await;
+    let (other, _) = env.account().await;
+    env.service
+        .create_vault(owner_of_vault, b"H0", root_of_vault)
+        .await
+        .expect("the vault of the owner");
+    let account_root_owner = Uuid::new_v4();
+    let account_root = account_with_root(&mut env.probe, account_root_owner).await;
 
     // Act
     let mut outcomes = Vec::new();
     for (_, root) in roots {
         outcomes.push(env.service.create_vault(a, b"H0", root).await);
     }
+    let on_vault_root = env.service.create_vault(other, b"H1", root_of_vault).await;
+    let on_unknown = env.service.create_vault(other, b"H1", Uuid::new_v4()).await;
+    let on_account_root = env
+        .service
+        .create_vault(account_root_owner, b"H0", account_root)
+        .await;
 
     // Assert
     for ((case, _), outcome) in roots.iter().zip(outcomes) {
@@ -42,35 +58,33 @@ async fn foreign_unknown_tombstoned_and_file_roots_are_not_found_and_store_nothi
             "{case}: {outcome:?}"
         );
     }
-    assert_eq!(env.vaults_of(a).await, 0);
-    env.finish().await;
-}
-
-#[tokio::test]
-async fn another_accounts_vault_root_is_not_found_like_an_unknown_root() {
-    // Arrange: A's folder already holds A's vault; B has no vault.
-    let mut env = Env::new().await;
-    let (a, root_of_vault_a) = env.account().await;
-    let (b, _) = env.account().await;
-    env.service
-        .create_vault(a, b"H0", root_of_vault_a)
-        .await
-        .expect("A's vault");
-
-    // Act
-    let on_vault_root = env.service.create_vault(b, b"H1", root_of_vault_a).await;
-    let on_unknown = env.service.create_vault(b, b"H1", Uuid::new_v4()).await;
-
-    // Assert
+    assert_eq!(
+        env.vaults_of(a).await,
+        0,
+        "foreign, unknown, tombstoned and file roots"
+    );
     assert!(
         matches!(on_vault_root, Err(VaultError::NotFound)),
-        "{on_vault_root:?}"
+        "another account's vault root: {on_vault_root:?}"
     );
     assert!(
         matches!(on_unknown, Err(VaultError::NotFound)),
-        "{on_unknown:?}"
+        "unknown root after another account's vault root: {on_unknown:?}"
     );
-    assert_eq!(env.vaults_of(b).await, 0);
+    assert_eq!(
+        env.vaults_of(other).await,
+        0,
+        "another account's vault root"
+    );
+    assert!(
+        matches!(on_account_root, Err(VaultError::NotFound)),
+        "the account root folder, even when empty: {on_account_root:?}"
+    );
+    assert_eq!(
+        env.vaults_of(account_root_owner).await,
+        0,
+        "the account root folder"
+    );
     env.finish().await;
 }
 
@@ -139,22 +153,6 @@ async fn a_folder_with_a_live_child_is_vault_exists_and_one_with_only_deleted_ch
     );
     let created = on_emptied.expect("create on a folder without live children");
     assert_eq!(env.stored(created.vault_id).await, Some(b"H0".to_vec()));
-    env.finish().await;
-}
-
-#[tokio::test]
-async fn the_account_root_folder_is_not_found_even_when_empty_and_stores_nothing() {
-    // Arrange
-    let mut env = Env::new().await;
-    let a = Uuid::new_v4();
-    let root = account_with_root(&mut env.probe, a).await;
-
-    // Act
-    let outcome = env.service.create_vault(a, b"H0", root).await;
-
-    // Assert
-    assert!(matches!(outcome, Err(VaultError::NotFound)), "{outcome:?}");
-    assert_eq!(env.vaults_of(a).await, 0);
     env.finish().await;
 }
 
