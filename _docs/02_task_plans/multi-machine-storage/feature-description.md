@@ -10,6 +10,23 @@ machines. Is it implemented? I have rig and zxstation. Use them as multi-machine
 
 Then, of the three offered meanings: "Pool that adds space" (files spread across machines so their disks add up).
 
+## Requirements given 2026-12-03 (operator, verbatim)
+
+"1. yes, folders you mark. So it would add redundancy. Btw if then would be possible to install server on the windows and
+mac, with syncing capabilities, that would be perfect, alternative to resilio sync. The only thing is how exactly to
+syncronise things, could use bittorrent protocol as well
+2. use that disk. Btw installator should ask from user during the installation process what to use, and how much space
+sunnydrive allow to use. It should be daemon on linux, windows and mac , and installation and asking in linux in
+terminal, windows and mac - in GUI"
+
+| # | Requirement |
+|---|-------------|
+| R1 | A folder the user marks keeps a copy on two machines; every other file keeps one copy in the pool |
+| R2 | The software runs as a daemon on Linux, Windows and macOS, with syncing (an alternative to Resilio Sync) |
+| R3 | The installer asks which disk or folder to use and how much space may be used; in the terminal on Linux, in a GUI on Windows and macOS |
+| R4 | zxstation's 1.8 TB disk joins the pool. Nothing on it has been read or changed; erasing it still needs the owner's explicit word after its contents are shown |
+| Open | What "server on Windows and Mac" covers, and the transfer protocol (BitTorrent named as a possibility) |
+
 ## Today
 
 - One API process, one PostgreSQL, one local blob volume (ADR-002). No second storage place exists.
@@ -32,11 +49,6 @@ Then, of the three offered meanings: "Pool that adds space" (files spread across
 
 AC-2 asks for 90 % of the link up to 1 Gbps. A file that lives on zxstation cannot be served faster than the link
 between the two machines allows.
-
-## Open requirements (owner)
-
-1. Which files must survive the loss of one machine? A pool that only adds space keeps one copy of each file.
-2. Which disk on zxstation joins the pool. Erasing `/dev/sda` is destructive and needs the owner's explicit word.
 
 ## To settle in the scenario walk (not yet decided)
 
