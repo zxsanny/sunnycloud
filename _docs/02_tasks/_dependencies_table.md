@@ -1,8 +1,8 @@
 # Dependencies Table
 
 **Date**: 2026-11-05
-**Total Tasks**: 394
-**Total Complexity Points**: 1349
+**Total Tasks**: 411
+**Total Complexity Points**: 1415
 
 Recommended execution order (topological; ties by key). Test-epic refs (E-31) are noted in each task and decomposed at greenfield Step 9.
 
@@ -460,3 +460,20 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4498 | daemon_feeds_per_tree | 3 | AZ-4497, AZ-4483 | AZ-4473 |
 | AZ-4499 | daemon_space_access_states | 5 | AZ-4498 | AZ-4473 |
 | AZ-4500 | settings_pair_space | 3 | AZ-4499 | AZ-4473 |
+| AZ-4509 | takeover_design_decisions | 5 | None | AZ-4508 |
+| AZ-4510 | data_server_contracts | 3 | AZ-4509 | AZ-4508 |
+| AZ-4511 | data_server_enrolment | 3 | AZ-4510 | AZ-4508 |
+| AZ-4512 | stored_file_check_and_install | 3 | AZ-4510 | AZ-4508 |
+| AZ-4513 | copy_engine | 5 | AZ-4511, AZ-4512 | AZ-4508 |
+| AZ-4514 | removal_delay_and_mass_delete_stop | 3 | AZ-4513 | AZ-4508 |
+| AZ-4515 | damaged_file_repair | 5 | AZ-4512, AZ-4513 | AZ-4508 |
+| AZ-4516 | data_server_routes | 3 | AZ-4511, AZ-4513, AZ-4515 | AZ-4508 |
+| AZ-4517 | data_server_account_and_install | 5 | AZ-4509 | AZ-4508 |
+| AZ-4518 | database_replication_and_lag_alarm | 5 | AZ-4509, AZ-4510, AZ-4517 | AZ-4508 |
+| AZ-4519 | dated_database_copies | 2 | AZ-4514, AZ-4518 | AZ-4508 |
+| AZ-4520 | copy_status_and_alarms | 3 | AZ-4513, AZ-4514, AZ-4515, AZ-4518 | AZ-4508 |
+| AZ-4521 | pipeline_second_data_server | 5 | AZ-4511, AZ-4512, AZ-4513, AZ-4514, AZ-4515, AZ-4516, AZ-4517, AZ-4518, AZ-4519, AZ-4520 | AZ-4508 |
+| AZ-4522 | pipeline_takeover_switch | 5 | AZ-4519, AZ-4521 | AZ-4508 |
+| AZ-4523 | returned_main_server_fence | 3 | AZ-4522 | AZ-4508 |
+| AZ-4524 | pipeline_catch_up_and_switch_back | 5 | AZ-4522, AZ-4523 | AZ-4508 |
+| AZ-4525 | takeover_and_restore_drill | 3 | AZ-4519, AZ-4524 | AZ-4508 |

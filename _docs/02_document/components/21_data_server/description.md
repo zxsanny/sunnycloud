@@ -20,7 +20,7 @@
 
 **Out**: file format, encryption and verification of one blob (04); database replication itself (PostgreSQL, deployment); HTTP routing (11); command parsing and wiring (12); user identity (01); trash (step 2); placement of files on a subset of machines or a pool that adds space; client apps.
 
-## 3. Internal Interfaces (behaviour; signatures belong to the contract written by task 02)
+## 3. Internal Interfaces (behaviour; signatures belong to the contract written by task AZ-4510)
 
 | Interface | Role | Does |
 |---|---|---|
@@ -44,7 +44,7 @@
 
 ## 5. Data Owned
 
-A table for enrolled data servers and their reported state on the main server, and the serving-authority state (exact shape decided in task 02 after OP-2 and OP-7). The data server's bookkeeping lives on the data server, because its replica database is read-only until a takeover. Migration domain word: `dataserver`.
+A table for enrolled data servers and their reported state on the main server, and the serving-authority state (exact shape decided in task AZ-4510 after OP-2 and OP-7). The data server's bookkeeping lives on the data server, because its replica database is read-only until a takeover. Migration domain word: `dataserver`.
 
 ## 6. Configuration
 

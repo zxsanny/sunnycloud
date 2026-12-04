@@ -61,40 +61,8 @@ beyond the 100 MB test. The live database was about 10 MB on 2026-12-03.
 
 Disk on zxstation (need N7). Taking over by itself when rig dies (out: manual). Trash itself is step 2.
 
-## Epic (to be filed)
+## Tickets
 
-**Epic id**: E-33 (next free in `_docs/02_document/epics.md`); tracker key: pending
-
-**epic_type**: feature
-
-**Name**: Second data server that can take over
-
-**Goal**: Losing the main server no longer loses the site: zxstation holds a verified copy of every stored file and a
-database copy seconds behind, shows how far behind it is, and can serve the site after the admin switches it on, with a
-restore from it tried once.
-
-**Scope**: component 21 data_server (proposed, ADR-019), stored-file operations in 04, data server routes in 11, wiring and
-commands in 12, replication and installation under `deploy/`, runbooks. An installation without a data server is unchanged.
-
-**Not in this epic**: the 30-day trash (step 2), the gallery, Mac, iPhone and Windows apps and installers, choosing folders
-per machine, a pool that adds space, takeover without the admin.
-
-**Tasks** (temporary prefixes, 17 tasks, 66 points)
-
-| Slice | Tasks | Points |
-|-------|-------|--------|
-| Decisions | 01 | 5 |
-| Copy, delay, repair | 02 to 08 | 25 |
-| zxstation, database, status, wiring | 09 to 13 | 20 |
-| Takeover, fence, return, drill | 14 to 17 | 16 |
-
-**Dependencies**: ADR-019 accepted (task 01); need N7 (disk on zxstation).
-
-## Tasks (drafts, not yet ticketed)
-
-17 specs, 66 points, in `tasks/` (temporary numbers). Size check: above the roughly 26 points last shown for a second
-copy and above 20, so nothing is ticketed or implemented before the owner's word. Causes: takeover and return (D6),
-continuous replication (D7), a new component and its isolation. Proposed cut: copy first (01-13, 50 points), takeover
-later (14-17, 16 points). When approved: tickets, move to `_docs/02_tasks/todo/`, dependency table, and the updates of
-`interaction-risks.md`, `system-flows.md` and `architecture.md`.
-
+Epic E-33 (AZ-4508, `_docs/02_document/epics/E-33_second_data_server.md`). Size check answered 2026-12-04: "Copy first".
+Copy slice AZ-4509 to AZ-4521 (13 tasks, 50 points) is in `_docs/02_tasks/todo/`; takeover AZ-4522 to AZ-4525 (4 tasks,
+16 points) waits in `backlog/` behind AZ-4521.

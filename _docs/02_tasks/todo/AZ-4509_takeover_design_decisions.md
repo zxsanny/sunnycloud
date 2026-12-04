@@ -1,13 +1,13 @@
 # Decide the link, the machine credential, the fence and the takeover switch (spike)
 
-**Task**: 01_takeover_design_decisions
+**Task**: AZ-4509_takeover_design_decisions
 **Name**: Second data server design decisions
 **Description**: Get the owner's answers to the open points of ADR-019, backed by short trials on throwaway data, before any product code of step 1 is written
 **Complexity**: 5 points
 **Dependencies**: None
 **Component**: 21 data_server (design)
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4509
+**Epic**: AZ-4508 (E-33)
 
 ## Problem
 
@@ -24,7 +24,8 @@ The owner decided what the second data server must do (D1 to D7), not how the re
 ### Included
 - Decision cards in `_docs/02_task_plans/multi-machine-storage/decisions.md` (from D8) for OP-1 to OP-10, following the design-decisions protocol (criteria, evidence, independent second opinion where a card needs attention).
 - Trials: the candidate link between rig and zxstation (replication delay when idle and during a write burst, file transfer speed on the same path, behaviour when rig's database container is recreated); the candidate public-name switch on a test name; the candidate way of running the data server on zxstation against S1-6.
-- Updating ADR-019 and the specs of tasks 02 to 17 where an answer differs from what they propose.
+- On acceptance: updating `architecture.md`, `system-flows.md` and `interaction-risks.md` for the second data server.
+- Updating ADR-019 and the specs of tasks AZ-4510 to AZ-4525 where an answer differs from what they propose.
 
 ### Excluded
 - Product code, changes to the live site, its public name or its data.

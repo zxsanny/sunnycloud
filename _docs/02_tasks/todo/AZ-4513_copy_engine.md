@@ -1,13 +1,13 @@
 # The data server pulls a verified copy of every stored file
 
-**Task**: 05_copy_engine
+**Task**: AZ-4513_copy_engine
 **Name**: Copy engine of the data server
 **Description**: The data server finds what it does not hold, pulls it, counts it only after verification, catches up after being off and stops when its space is full
 **Complexity**: 5 points
-**Dependencies**: 03_data_server_enrolment, 04_stored_file_check_and_install
+**Dependencies**: AZ-4511_data_server_enrolment, AZ-4512_stored_file_check_and_install
 **Component**: 21 data_server
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4513
+**Epic**: AZ-4508 (E-33)
 
 **Owns**: check S1-2.
 
@@ -78,19 +78,19 @@ Then it waits and retries with growing pauses, keeps everything it holds, and re
 
 ## Constraints
 
-- New files must be able to meet the 15 minutes of S1-1 (checked in task 13): the interval is configuration with short test values.
-- No timer-driven "anything new?" between a web or mobile client and the server is added; how the data server learns of new files follows the answers of task 01.
+- New files must be able to meet the 15 minutes of S1-1 (checked in task AZ-4521): the interval is configuration with short test values.
+- No timer-driven "anything new?" between a web or mobile client and the server is added; how the data server learns of new files follows the answers of task AZ-4509.
 - The data server never writes to the replica database.
 
 ## Insertion points (existing code)
 
-New component; consumes the stored-file operations of task 04; `src/components/04_blobstore/src/layout.rs` and `path.rs` fix the file layout it mirrors.
+New component; consumes the stored-file operations of task AZ-4512; `src/components/04_blobstore/src/layout.rs` and `path.rs` fix the file layout it mirrors.
 
 ## Risks & Mitigation
 
 **Risk 1: A file is collected on the main server while being copied**
 - *Risk*: an endless retry.
-- *Mitigation*: a file that no longer exists leaves the wanted list; removal rules are task 06's.
+- *Mitigation*: a file that no longer exists leaves the wanted list; removal rules are task AZ-4514's.
 
 ## Flagged concerns
 

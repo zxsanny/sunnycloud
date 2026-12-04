@@ -1,13 +1,13 @@
 # Deletions reach the data server late, and a mass deletion stops them
 
-**Task**: 06_removal_delay_and_mass_delete_stop
+**Task**: AZ-4514_removal_delay_and_mass_delete_stop
 **Name**: Removal delay and mass-delete stop
 **Description**: The data server removes a copy only after a delay measured by its own clock, and stops all removals when unusually many files disappear at once
 **Complexity**: 3 points
-**Dependencies**: 05_copy_engine
+**Dependencies**: AZ-4513_copy_engine
 **Component**: 21 data_server
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4514
+**Epic**: AZ-4508 (E-33)
 
 **Owns**: requirement T4 for step 1 (proposed): a data server keeps removed items at least as long as the main server does. The 30-day trash itself is step 2.
 
@@ -98,4 +98,4 @@ New component; the main server's own removal is `src/components/04_blobstore/src
 |---------|----------------|--------|----------|
 | revisit-security: delayed deletion against AC-27 (D1, D3) | Owner (OP-5) | open | High |
 | T3 and T4 are proposed, not confirmed | Owner | open | Medium |
-| Delayed bytes are useless without the deleted record and its wrapped key (ADR-019 C3) | task 11 | open | High |
+| Delayed bytes are useless without the deleted record and its wrapped key (ADR-019 C3) | task AZ-4519 | open | High |

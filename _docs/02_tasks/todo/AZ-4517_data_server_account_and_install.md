@@ -1,13 +1,13 @@
 # Install the data server on zxstation under its own account
 
-**Task**: 09_data_server_account_and_install
+**Task**: AZ-4517_data_server_account_and_install
 **Name**: Data server installation and isolation
 **Description**: A Linux terminal install that asks for the disk and the space, runs the data server where no other account can read its key and database, and puts there everything needed to serve the site
 **Complexity**: 5 points
-**Dependencies**: 01_takeover_design_decisions
+**Dependencies**: AZ-4509_takeover_design_decisions
 **Component**: deploy (data server)
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4517
+**Epic**: AZ-4508 (E-33)
 
 **Owns**: check S1-6; requirements E2 (zxstation holds the master key and what it needs to serve), R3 (the installer asks which disk or folder and how much space; Linux terminal) and R4 (zxstation's 1.8 TB disk is used).
 
@@ -81,7 +81,7 @@ Then it lists every missing item among key, secrets, settings and the release th
 ## Constraints
 
 - Nothing secret and no address in the repository.
-- An install without a data server needs none of this and gains no new step (checked in task 13).
+- An install without a data server needs none of this and gains no new step (checked in task AZ-4521).
 - Boot order matters on this host: storage must be mounted before anything that writes to it starts (gotcha `containerd-can-start-before-develop-is-mounted`).
 
 ## Insertion points (existing code)
@@ -96,12 +96,12 @@ Then it lists every missing item among key, secrets, settings and the release th
 
 **Risk 2: A release on zxstation older than rig's**
 - *Risk*: it cannot serve the replicated database.
-- *Mitigation*: AC-5, and task 12 raises it.
+- *Mitigation*: AC-5, and task AZ-4520 raises it.
 
 ## Flagged concerns
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | revisit-security: master key and readable database on a development machine (D6) | Owner | accepted-risk | High |
-| Development accounts on zxstation use the shared container engine, so S1-6 cannot hold on today's setup (ADR-019 OP-3); task 01 must close this | Owner | open | High |
+| Development accounts on zxstation use the shared container engine, so S1-6 cannot hold on today's setup (ADR-019 OP-3); task AZ-4509 must close this | Owner | open | High |
 | Contents of the 1.8 TB disk are unread (N7) | Owner | open | High |

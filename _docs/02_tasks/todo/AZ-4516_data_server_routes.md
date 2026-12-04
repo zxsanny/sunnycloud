@@ -1,13 +1,13 @@
 # The main server's routes for a data server
 
-**Task**: 08_data_server_routes
+**Task**: AZ-4516_data_server_routes
 **Name**: Data server routes
 **Description**: Public API routes through which an enrolled data server reads what exists, fetches stored files, reports and sends repairs, all over connections it opens
 **Complexity**: 3 points
-**Dependencies**: 03_data_server_enrolment, 05_copy_engine, 07_damaged_file_repair
+**Dependencies**: AZ-4511_data_server_enrolment, AZ-4513_copy_engine, AZ-4515_damaged_file_repair
 **Component**: 11 http_api
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4516
+**Epic**: AZ-4508 (E-33)
 
 **Owns**: requirement D3 (the data server dials out to the one main server, with the project's own protocol).
 
@@ -73,7 +73,7 @@ Then it carries stored (encrypted) bytes and ids, never plaintext, key material 
 ## Constraints
 
 - Under `/api/v1`, documented in OpenAPI, additive only (AC-64); the existing route/OpenAPI parity and generated matrices must cover the new operations (AC-58, AC-59).
-- The route set follows the contract of task 02; no handler logic.
+- The route set follows the contract of task AZ-4510; no handler logic.
 
 ## Insertion points (existing code)
 
@@ -90,4 +90,4 @@ Then it carries stored (encrypted) bytes and ids, never plaintext, key material 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | revisit-security: public routes that export every stored file to one credential | Security audit | open | High |
-| The public path goes through a proxy service with a request body limit and unmeasured speed | task 01 | open | Medium |
+| The public path goes through a proxy service with a request body limit and unmeasured speed | task AZ-4509 | open | Medium |

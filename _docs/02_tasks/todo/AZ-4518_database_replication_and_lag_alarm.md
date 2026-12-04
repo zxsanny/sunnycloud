@@ -1,13 +1,13 @@
 # The database follows on zxstation within seconds
 
-**Task**: 10_database_replication_and_lag_alarm
+**Task**: AZ-4518_database_replication_and_lag_alarm
 **Name**: Continuous database copy and its lag alarm
 **Description**: The main server's database is replicated continuously to the data server over a link the data server opens, kept readable there, and an alarm fires when it falls behind
 **Complexity**: 5 points
-**Dependencies**: 01_takeover_design_decisions, 02_data_server_contracts, 09_data_server_account_and_install
+**Dependencies**: AZ-4509_takeover_design_decisions, AZ-4510_data_server_contracts, AZ-4517_data_server_account_and_install
 **Component**: deploy (replication) and 21 data_server (lag)
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4518
+**Epic**: AZ-4508 (E-33)
 
 **Owns**: check S1-9; requirements D7 (a loss of only seconds) and E3 (proposed: the copy travels encrypted and is readable on zxstation by the data server only).
 
@@ -84,7 +84,7 @@ Then it is refused
 ## Constraints
 
 - PostgreSQL's own replication; the same major version on both sides.
-- An install without a data server enables none of this (checked in task 13).
+- An install without a data server enables none of this (checked in task AZ-4521).
 - Thresholds and caps are configuration.
 - No new infrastructure test suite (owner's testing direction).
 
@@ -100,7 +100,7 @@ Then it is refused
 
 **Risk 2: A migration on rig meets an older release on zxstation**
 - *Risk*: the copy has a schema the standing release cannot serve.
-- *Mitigation*: task 09 AC-5 and task 12 report the mismatch.
+- *Mitigation*: task AZ-4517 AC-5 and task AZ-4520 report the mismatch.
 
 ## Flagged concerns
 
@@ -108,4 +108,4 @@ Then it is refused
 |---------|----------------|--------|----------|
 | revisit-security: replication login and link into the database of a public service (ADR-019 amends ADR-014) | Security audit | open | High |
 | E3 is proposed, not confirmed | Owner | open | Low |
-| A replica repeats a wrong deletion within seconds (ADR-019 C3) | task 11 | open | High |
+| A replica repeats a wrong deletion within seconds (ADR-019 C3) | task AZ-4519 | open | High |

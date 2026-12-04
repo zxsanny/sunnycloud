@@ -1,13 +1,13 @@
 # Dated database copies outlive a wrong deletion
 
-**Task**: 11_dated_database_copies
+**Task**: AZ-4519_dated_database_copies
 **Name**: Dated database copies on the data server
 **Description**: The data server keeps dated copies of the database at least as long as it delays file removals, so a delayed file can still be opened
 **Complexity**: 2 points
-**Dependencies**: 06_removal_delay_and_mass_delete_stop, 10_database_replication_and_lag_alarm
+**Dependencies**: AZ-4514_removal_delay_and_mass_delete_stop, AZ-4518_database_replication_and_lag_alarm
 **Component**: 21 data_server
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4519
+**Epic**: AZ-4508 (E-33)
 
 **Proposed, not asked of the owner** (ADR-019 C3, OP-5). Drop this task only with the owner's word that a deletion repeated by replication may be final.
 

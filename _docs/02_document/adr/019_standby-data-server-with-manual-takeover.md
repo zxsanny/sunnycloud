@@ -59,7 +59,7 @@ Whoever controls zxstation (its administrator, or any program running with acces
 
 Proposed safeguards: the data server runs under its own system account; the key and database are readable only by it (and the administrator); the key is not kept on the disk that holds the files; development tools and agents run without access to either. These safeguards are not yet shown to be achievable on this host (open point OP-3).
 
-## Open points (not decided; owned by task `01_takeover_design_decisions`)
+## Open points (not decided; owned by task `AZ-4509_takeover_design_decisions`)
 
 | id | question | candidates seen so far (none chosen) |
 |----|----------|--------------------------------------|
@@ -67,18 +67,18 @@ Proposed safeguards: the data server runs under its own system account; the key 
 | OP-2 | How is a data server enrolled, and what credential does it hold, rotate and lose on revocation? | a secret file like the worker token; a one-time enrolment token exchanged for a revocable credential stored as a hash |
 | OP-3 | How does the data server run on zxstation so that no other account can read the key and database? Access to a shared container engine is equal to administrator access, and on a development machine the working accounts usually use the shared engine | its own rootless container engine; native system services; removing development accounts from the shared engine |
 | OP-4 | How do the master key and the other secrets reach zxstation, and how do they stay current after a rotation (AC-43)? | the administrator carries them by hand; an encrypted transfer over the link |
-| OP-5 | How long is the delete delay before step 2 brings the 30-day trash; what counts as a sudden mass deletion; does account deletion (AC-27, 15 min) skip the delay; must dated database copies be kept as long as the delay (see C3)? | proposed in tasks 06 and 11, all values configurable |
+| OP-5 | How long is the delete delay before step 2 brings the 30-day trash; what counts as a sudden mass deletion; does account deletion (AC-27, 15 min) skip the delay; must dated database copies be kept as long as the delay (see C3)? | proposed in tasks AZ-4514 and AZ-4519, all values configurable |
 | OP-6 | How does an alarm reach the owner? The product bundles no monitoring or notification channel | status and health only; a scheduled check that mails or notifies |
 | OP-7 | How is a returned main server fenced when it cannot reach zxstation's network and zxstation being off must not stop it (see C1)? | the switch requires the admin to confirm rig is stopped or fenced; rig checks who serves the public name before accepting changes; zxstation tells rig on the first contact; a combination |
 | OP-8 | How does the switch point the public name at zxstation? Public reachability of zxstation is not verified | a DNS record change at the proxy service; a tunnel to the proxy service; a relay |
-| OP-9 | How is rig brought up to date and the site switched back, and what happens to changes rig accepted that never reached zxstation? | proposed in task 16: keep rig's old data aside and list the differences |
-| OP-10 | Files are allowed 15 minutes to arrive but the database only seconds: what does the admin accept for files listed but not yet copied when rig is lost (see C2)? | proposed in task 14: shown as unavailable and counted before the switch |
+| OP-9 | How is rig brought up to date and the site switched back, and what happens to changes rig accepted that never reached zxstation? | proposed in task AZ-4524: keep rig's old data aside and list the differences |
+| OP-10 | Files are allowed 15 minutes to arrive but the database only seconds: what does the admin accept for files listed but not yet copied when rig is lost (see C2)? | proposed in task AZ-4522: shown as unavailable and counted before the switch |
 
 ## Contradictions and tensions found while decomposing
 
 - **C1** S1-2 (zxstation off for a day: rig works as before) and S1-8 (a returned rig refuses changes). A rig that restarts and hears nothing from zxstation cannot tell "zxstation is off" from "zxstation took over" without something outside the two (OP-7).
 - **C2** S1-5 asks for every file's hash equal "up to the last replicated database change", but S1-1 lets a file arrive 15 minutes after the change that lists it (S1-9: 5 seconds). The newest files can be listed and missing (OP-10).
-- **C3** Continuous replication repeats a wrong deletion within seconds, including the wrapped keys of the deleted files. Delayed file deletion alone then keeps bytes nobody can decrypt (OP-5; task 11).
+- **C3** Continuous replication repeats a wrong deletion within seconds, including the wrapped keys of the deleted files. Delayed file deletion alone then keeps bytes nobody can decrypt (OP-5; task AZ-4519).
 - **C4** E1 (everything stored on a data server is encrypted) and E2 (a readable database on zxstation): sunnycloud does not encrypt the database. E1 holds for files only unless the disk under the database is encrypted, which is not verified.
 - **C5** The restriction "Docker Compose is the install" and S1-6: on a host whose container engine is shared with development work, a Compose install cannot meet S1-6 (OP-3).
 - **C6** `environment_strategy.md` (master-key backup rule): the key is never kept with the data backups. A site that can take over holds key and data on one machine; D6 accepts this for the data server, which does not replace the offline key copies.
@@ -144,4 +144,4 @@ ADR-003 (database as source of truth, ID-named encrypted files), ADR-004 (epoch 
 
 ## Notes
 
-Accept this ADR only after the open points are answered (task 01). Re-open D6 if zxstation gains more users or leaves the owner's control. Taking over by itself needs a third machine and its own ADR.
+Accept this ADR only after the open points are answered (task AZ-4509). Re-open D6 if zxstation gains more users or leaves the owner's control. Taking over by itself needs a third machine and its own ADR.

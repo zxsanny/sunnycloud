@@ -1,13 +1,13 @@
 # The admin sees how far behind zxstation is
 
-**Task**: 12_copy_status_and_alarms
+**Task**: AZ-4520_copy_status_and_alarms
 **Name**: Copy status and alarms
 **Description**: One status for the whole site shows what the data server still misses, how far the database copy is behind, what needs attention and whether it could take over now
 **Complexity**: 3 points
-**Dependencies**: 05_copy_engine, 06_removal_delay_and_mass_delete_stop, 07_damaged_file_repair, 10_database_replication_and_lag_alarm
+**Dependencies**: AZ-4513_copy_engine, AZ-4514_removal_delay_and_mass_delete_stop, AZ-4515_damaged_file_repair, AZ-4518_database_replication_and_lag_alarm
 **Component**: 21 data_server
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4520
+**Epic**: AZ-4508 (E-33)
 
 **Owns**: check S1-4. Requirement P3 (per folder "1 of 2") is proposed and not covered: with one data server that keeps everything, step 1 shows the whole site.
 

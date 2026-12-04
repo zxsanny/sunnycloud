@@ -1,13 +1,13 @@
 # A damaged file is restored from the other machine
 
-**Task**: 07_damaged_file_repair
+**Task**: AZ-4515_damaged_file_repair
 **Name**: Repair in both directions
 **Description**: A file the main server loses or finds damaged is fetched back from the data server and verified; the data server finds its own damaged copies and copies them again
 **Complexity**: 5 points
-**Dependencies**: 04_stored_file_check_and_install, 05_copy_engine
+**Dependencies**: AZ-4512_stored_file_check_and_install, AZ-4513_copy_engine
 **Component**: 21 data_server
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4515
+**Epic**: AZ-4508 (E-33)
 
 **Owns**: check S1-3.
 

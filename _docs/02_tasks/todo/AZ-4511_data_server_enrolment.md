@@ -1,15 +1,15 @@
 # Admin marks a machine as a data server
 
-**Task**: 03_data_server_enrolment
+**Task**: AZ-4511_data_server_enrolment
 **Name**: Data server enrolment and credential
 **Description**: The admin marks a machine as a data server, which gets its own credential; the credential can be listed and revoked and is never a user's sign-in
 **Complexity**: 3 points
-**Dependencies**: 02_data_server_contracts
+**Dependencies**: AZ-4510_data_server_contracts
 **Component**: 21 data_server
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4511
+**Epic**: AZ-4508 (E-33)
 
-**Owns**: requirement P1 (the admin marks machines as data servers). That each marked machine then holds a full copy is checked by tasks 05 and 13.
+**Owns**: requirement P1 (the admin marks machines as data servers). That each marked machine then holds a full copy is checked by tasks AZ-4513 and AZ-4521.
 
 ## Problem
 
@@ -79,7 +79,7 @@ New component; precedent `src/components/08_media_jobs/src/worker_auth.rs` (dige
 
 **Risk 1: A stolen credential reads every stored file**
 - *Risk*: the bytes are encrypted, but sizes and volume leak, and repair offers could be sent.
-- *Mitigation*: revocation, last-contact visible, repairs verified (04, task 07).
+- *Mitigation*: revocation, last-contact visible, repairs verified (04, task AZ-4515).
 
 ## Flagged concerns
 

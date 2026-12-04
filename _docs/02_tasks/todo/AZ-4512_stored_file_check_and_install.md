@@ -1,13 +1,13 @@
 # Hand out, check and install a stored file in its encrypted form
 
-**Task**: 04_stored_file_check_and_install
+**Task**: AZ-4512_stored_file_check_and_install
 **Name**: Stored-form file operations
 **Description**: The blob store hands out a file exactly as stored, checks a received one against the file's record, and installs it without ever damaging a good copy
 **Complexity**: 3 points
-**Dependencies**: 02_data_server_contracts
+**Dependencies**: AZ-4510_data_server_contracts
 **Component**: 04 blobstore
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4512
+**Epic**: AZ-4508 (E-33)
 
 **Owns**: requirement E1 for stored files (they stay encrypted on a data server and on the way there). E1 does not cover the database (ADR-019 C4).
 

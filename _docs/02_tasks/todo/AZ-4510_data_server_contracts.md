@@ -1,13 +1,13 @@
 # Data server ports, component skeleton and migration
 
-**Task**: 02_data_server_contracts
+**Task**: AZ-4510_data_server_contracts
 **Name**: Data server contracts and skeleton
 **Description**: Declare the ports through which the new data server component and the stored-file operations of 04 are used, create the empty component and its table, and write the contract documents
 **Complexity**: 3 points
-**Dependencies**: 01_takeover_design_decisions
+**Dependencies**: AZ-4509_takeover_design_decisions
 **Component**: 21 data_server (shared contracts)
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4510
+**Epic**: AZ-4508 (E-33)
 
 ## Problem
 
@@ -24,7 +24,7 @@ Components call each other only through `contracts` (ADR-015). Nothing there des
 ### Included
 - Port signatures and shared types, no behaviour.
 - Crate skeleton, workspace membership, crate-graph and layering rules.
-- The table(s) for enrolled data servers and serving authority, with grants and row-level security, shaped by the answers of task 01.
+- The table(s) for enrolled data servers and serving authority, with grants and row-level security, shaped by the answers of task AZ-4509.
 - Contract documents.
 
 ### Excluded

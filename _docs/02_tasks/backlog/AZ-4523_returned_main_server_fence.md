@@ -1,13 +1,18 @@
+---
+order: 901
+origin: operator
+depends_on: [AZ-4521]
+---
 # A returned rig refuses changes
 
-**Task**: 15_returned_main_server_fence
+**Task**: AZ-4523_returned_main_server_fence
 **Name**: Fence of the returned main server
 **Description**: After a takeover the old main server accepts no change and removes nothing until it has been brought up to date
 **Complexity**: 3 points
-**Dependencies**: 14_pipeline_takeover_switch
+**Dependencies**: AZ-4522_pipeline_takeover_switch
 **Component**: 21 data_server (serving authority)
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4523
+**Epic**: AZ-4508 (E-33)
 
 **Owns**: check S1-8.
 

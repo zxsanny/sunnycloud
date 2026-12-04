@@ -1,13 +1,18 @@
+---
+order: 900
+origin: operator
+depends_on: [AZ-4521]
+---
 # Pipeline: the admin switches the site to zxstation
 
-**Task**: 14_pipeline_takeover_switch
+**Task**: AZ-4522_pipeline_takeover_switch
 **Name**: Takeover switch
 **Description**: One deliberate admin action turns the data server into the serving site under the same address, with every held file intact and devices resynchronised
 **Complexity**: 5 points
-**Dependencies**: 11_dated_database_copies, 13_pipeline_second_data_server
+**Dependencies**: AZ-4519_dated_database_copies, AZ-4521_pipeline_second_data_server
 **Component**: 12 operator_cli (composition root, with 21 data_server)
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4522
+**Epic**: AZ-4508 (E-33)
 
 **Owns**: check S1-5; decision D6 (zxstation is able to take over).
 
@@ -106,4 +111,4 @@ Then it finishes, and at no point does a half-switched site accept changes
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | S1-5 says every file up to the last database change; files may lag by up to 15 minutes (ADR-019 C2) | Owner (OP-10) | open | High |
-| zxstation's public reachability is unverified | task 01 (OP-8) | open | High |
+| zxstation's public reachability is unverified | task AZ-4509 (OP-8) | open | High |

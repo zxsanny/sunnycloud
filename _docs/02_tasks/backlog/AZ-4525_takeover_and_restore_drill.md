@@ -1,13 +1,18 @@
+---
+order: 903
+origin: operator
+depends_on: [AZ-4521]
+---
 # Try the takeover and a full restore once, on the real machines
 
-**Task**: 17_takeover_and_restore_drill
+**Task**: AZ-4525_takeover_and_restore_drill
 **Name**: Takeover and restore drill
 **Description**: Run the takeover, the return of rig and a restore of the whole site from zxstation's copies once, and write down what happened
 **Complexity**: 3 points
-**Dependencies**: 11_dated_database_copies, 16_pipeline_catch_up_and_switch_back
+**Dependencies**: AZ-4519_dated_database_copies, AZ-4524_pipeline_catch_up_and_switch_back
 **Component**: operations
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4525
+**Epic**: AZ-4508 (E-33)
 
 **Owns**: the step's outcome "a restore of the whole site from zxstation has been tried once" (requirement P4e, proposed; switching on automatic removal from phones is not part of it).
 
@@ -41,7 +46,7 @@ When the owner takes over, uses the site (sign in, upload, download), brings rig
 Then each step follows the runbook, nothing uploaded during the window is lost, and any deviation is recorded and fixed or filed
 
 **AC-3: Records**
-Given the drill and the manual checks of tasks 08, 09, 10, 11, 13, 14, 15 and 16
+Given the drill and the manual checks of tasks AZ-4516, AZ-4517, AZ-4518, AZ-4519, AZ-4521, AZ-4522, AZ-4523 and AZ-4524
 When they are done
 Then date, commit, result and duration of each are in the runbook; a check that could not run says NOT-RUN with the reason
 

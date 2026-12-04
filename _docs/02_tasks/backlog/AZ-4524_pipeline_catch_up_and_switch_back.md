@@ -1,13 +1,18 @@
+---
+order: 902
+origin: operator
+depends_on: [AZ-4521]
+---
 # Pipeline: bring rig up to date and switch back
 
-**Task**: 16_pipeline_catch_up_and_switch_back
+**Task**: AZ-4524_pipeline_catch_up_and_switch_back
 **Name**: Catch-up of the old main server and switch back
 **Description**: The fenced rig receives the database and files from zxstation, without losing what it alone has, and the admin switches the site back
 **Complexity**: 5 points
-**Dependencies**: 14_pipeline_takeover_switch, 15_returned_main_server_fence
+**Dependencies**: AZ-4522_pipeline_takeover_switch, AZ-4523_returned_main_server_fence
 **Component**: 12 operator_cli (composition root, with 21 data_server)
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4524
+**Epic**: AZ-4508 (E-33)
 
 ## Problem
 

@@ -1,13 +1,13 @@
 # Pipeline: from a commit on rig to a verified copy on zxstation
 
-**Task**: 13_pipeline_second_data_server
+**Task**: AZ-4521_pipeline_second_data_server
 **Name**: Second data server pipeline and wiring
 **Description**: Wire copy, removal delay, repair and status into the two roles of the server so they run against the real components, and keep a single-machine installation exactly as it is
 **Complexity**: 5 points
-**Dependencies**: 03_data_server_enrolment, 04_stored_file_check_and_install, 05_copy_engine, 06_removal_delay_and_mass_delete_stop, 07_damaged_file_repair, 08_data_server_routes, 09_data_server_account_and_install, 10_database_replication_and_lag_alarm, 11_dated_database_copies, 12_copy_status_and_alarms
+**Dependencies**: AZ-4511_data_server_enrolment, AZ-4512_stored_file_check_and_install, AZ-4513_copy_engine, AZ-4514_removal_delay_and_mass_delete_stop, AZ-4515_damaged_file_repair, AZ-4516_data_server_routes, AZ-4517_data_server_account_and_install, AZ-4518_database_replication_and_lag_alarm, AZ-4519_dated_database_copies, AZ-4520_copy_status_and_alarms
 **Component**: 12 operator_cli (composition root)
-**Tracker**: pending
-**Epic**: pending
+**Tracker**: AZ-4521
+**Epic**: AZ-4508 (E-33)
 
 **Owns**: checks S1-1 and S1-7.
 
