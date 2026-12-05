@@ -14,6 +14,10 @@ depends_on: [AZ-4521]
 **Tracker**: AZ-4524
 **Epic**: AZ-4508 (E-33)
 
+## Before it starts
+
+ADR-019 deferred OP-9 (switching back, and changes that never reached the copy), which blocks this task; it is asked before AZ-4522 starts. The public-name change back also uses the answer to OP-8, which AZ-4522 needs first.
+
 ## Problem
 
 A fenced rig is useless until it is up to date, and the site then runs on a development machine. Overwriting rig carelessly destroys the changes it accepted that never reached zxstation.

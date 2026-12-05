@@ -16,6 +16,10 @@ depends_on: [AZ-4521]
 
 **Owns**: check S1-8.
 
+## Before it starts
+
+ADR-019 deferred OP-7 (how a returned main server is fenced), which blocks this task; it is asked before AZ-4522 starts.
+
 ## Problem
 
 A rig that comes back after a takeover still holds the old database and would accept uploads and run its cleanups, giving two histories that cannot be merged.

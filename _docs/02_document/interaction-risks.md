@@ -1,6 +1,6 @@
 # Interaction Risks
 
-Step 2.5 of planning. Derived from the 17 flows in `system-flows.md` and the topology in `architecture.md`; names follow `canonical-names.md`. Material risks are promoted to acceptance criteria AC-68 to AC-80 in `_docs/00_problem/acceptance_criteria.md` (section "Interaction outcomes"). Tests for these ACs are added in Step 5 and appended to the system-level scenario files.
+Step 2.5 of planning. Derived from the 17 flows in `system-flows.md` (the optional data server flows F18 to F23 were added with ADR-019 on 2026-12-05) and the topology in `architecture.md`; names follow `canonical-names.md`. Material risks are promoted to acceptance criteria AC-68 to AC-80 in `_docs/00_problem/acceptance_criteria.md` (section "Interaction outcomes"). Tests for these ACs are added in Step 5 and appended to the system-level scenario files.
 
 ## Multi-component flows and seams
 
@@ -23,6 +23,12 @@ Step 2.5 of planning. Derived from the 17 flows in `system-flows.md` and the top
 | F15 Scrub | Scrub job → blob volume + DB hashes |
 | F16 Camera backup | Android WorkManager / foreground → `mobile_backup` uploader (17, with 13) → API |
 | F17 Vault (v1.2) | Client crypto core → API (ciphertext, wrapped keys); share link fragment key |
+| F18 Data server enrolment | Admin page → API: join code (hash stored); data server → API: code and public key; API → data server: token |
+| F19 Key bundle | 04 key ring → 21 (main) → sealed bundle → data server routes → 21 (data) → its own key check; confirmations → rotation gate |
+| F20 File copy | 21 (main) wanted list → data server; 04 stored bytes → byte ranges through the CDN proxy and Caddy → 04 check on the data server |
+| F21 Replication | Data server standby → WebSocket through the proxies → API tunnel → main PostgreSQL (replication login, slot) |
+| F22 Delayed removal | Replicated database (wanted list, account-deleted mark) → 21 (data) own bookkeeping and clock → 04 removal |
+| F23 Check-in | 21 status on each machine → outside watch service → owner |
 
 ## Interaction risks
 
@@ -41,6 +47,23 @@ Step 2.5 of planning. Derived from the 17 flows in `system-flows.md` and the top
 | R11 | F16 foreground vs background | Both upload the same asset and create duplicates | AC-78, AC-81 |
 | R12 | F10 worker listener | A user or device token reaches worker-only endpoints, or the public proxy exposes them | AC-79 |
 | R13 | F15 scrub vs upload/GC | The scrub reports a half-written or just-removed blob as corrupt | AC-80 |
+
+## Data server interaction risks (ADR-019, copy slice)
+
+Added 2026-12-05 with ADR-019. No new project AC yet: each risk is carried by the named task's ACs and the step checks S1-1 to S1-9. Takeover risks (two sites accepting changes, a returned main server, files listed but not copied) wait on ADR-019 OP-7 to OP-10.
+
+| # | Flow / seam | What can go wrong | Mitigation | Owner |
+|---|-------------|-------------------|------------|-------|
+| R14 | F21 tunnel on the public address | A route that leads towards database replication is reachable from the internet; a fault in our forwarding code helps whoever holds a stolen token (`revisit-security`) | Admitted only for an enrolled, unrevoked data server; forwards only to the API's own database; the replication login is still needed; revoking closes it within 5 s | AZ-4516, AZ-4518 |
+| R15 | F20 data server routes | A stolen data server token | It yields the encrypted files and their list only: the key bundle is sealed to the data server's private key, which never leaves it | AZ-4511, AZ-4516 |
+| R16 | F19 key bundle | A compromised main server | It already holds every key and every file; sealing does not help here. Accepted | ADR-019 |
+| R17 | F19 rotation | A data server offline during a key rotation reports new files as damaged, or newer files become unreadable there | Rotation gate: a new key is current only after every data server confirms it; an admin override shows "waiting for key", never damage | AZ-4517 |
+| R18 | F18 vs F14 restore | A restored older main database revives a revoked enrolment and its token | The restore procedure invalidates enrolments; data servers enrol again and rebuild | AZ-4511 |
+| R19 | F21 slot | A data server off for long makes the main server keep change history until its disk fills (shared host) | `max_slot_wal_keep_size` set before the first slot; past it the data server rebuilds from a fresh base copy; lag alarm | AZ-4518 |
+| R20 | F19, F20, F21 through the CDN proxy | The proxy in front of the public name ends TLS (trial T4) and can read whatever crosses it | Keys and secrets travel sealed; files travel encrypted as stored. Replication traffic is readable there: point the address setting at a private path where that matters (`revisit-security`) | AZ-4517, AZ-4518 |
+| R21 | F23 check-in | Whoever learns a check-in address can fake "all well"; a dead machine with a copied address stays "green" | Address per machine, in that machine's secret file, never copied or sealed into the bundle; silence alerts; an unevaluable status is never "all well" | AZ-4520 |
+| R22 | F21 vs F22 | A wrong deletion on the main server replicates within seconds, with the keys of the deleted files | Removal delay on the data server's own clock, mass-delete freeze, dated database copies kept 37 days | AZ-4514, AZ-4519 |
+| R23 | F22 vs F13 | Account deletion waits 30 days on a data server (breaks AC-27), or a missing row is read as a deletion | Erase within 15 minutes only on an explicit account-deleted mark, also during a freeze | AZ-4514 |
 
 ## Already covered by existing criteria (no new AC)
 - Echo loop between download and watcher: AC-18. Stale base revision and edit-beats-delete: AC-8. Mass deletes: AC-29. Revocation of live streams: AC-21. Database restore and resync: AC-41. Block durability: AC-38. Quota race at session start: AC-39. Hostile names: AC-37. Vault swap/header attacks: AC-60, AC-61.

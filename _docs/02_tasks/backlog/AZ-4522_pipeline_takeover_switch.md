@@ -16,6 +16,13 @@ depends_on: [AZ-4521]
 
 **Owns**: check S1-5; decision D6 (zxstation is able to take over).
 
+## Before it starts
+
+ADR-019 deferred three open points that block this task; they are asked before it starts:
+- OP-7: how a returned main server is fenced.
+- OP-8: how the public name is pointed at the promoted server. Trial T4 found a CDN proxy that ends TLS in front of the public name, then rig's own proxy, so the candidate is a record change at that CDN.
+- OP-10: what happens to files listed but not yet copied when the main server is lost.
+
 ## Problem
 
 When rig is lost, the owner has a copy but no safe way to serve from it. Doing the steps by hand risks an old database, swept files, stale devices or two sites accepting changes.
@@ -111,4 +118,4 @@ Then it finishes, and at no point does a half-switched site accept changes
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | S1-5 says every file up to the last database change; files may lag by up to 15 minutes (ADR-019 C2) | Owner (OP-10) | open | High |
-| zxstation's public reachability is unverified | task AZ-4509 (OP-8) | open | High |
+| zxstation's public reachability is unverified | Owner (OP-8, deferred) | open | High |

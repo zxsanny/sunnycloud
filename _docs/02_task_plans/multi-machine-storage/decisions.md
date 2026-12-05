@@ -147,3 +147,317 @@ everything) |. Recommendation: A. Second opinion (the D1 check): no master key o
 ### D7: loss window if rig dies
 
 Asked 2026-12-03 as a requirement (up to 15 minutes, recommended / only seconds), answer: "Only seconds".
+
+## Decisions of task AZ-4509 (open points of ADR-019)
+
+Trials and host facts they rest on: `_docs/03_implementation/spikes/AZ-4509_second_data_server_trials.md`.
+Paths below are relative to `_docs/` unless they start with `src/`, `deploy/` or `scripts/`.
+
+### D8: the link between rig and zxstation (OP-1)
+
+**Needs attention because**: authentication, a new database login, changes on a shared production host.
+**Came up in**: AZ-4509, ADR-019 OP-1; blocks AZ-4516, AZ-4517, AZ-4518.
+**Decision**: rig's database is reachable inside its own Compose network only; zxstation must follow it continuously and
+copy every stored file over connections it opens itself; the public name carries HTTP only, through a proxy with a 100 MB
+body limit; changes on rig that need root are the owner's.
+
+**Evidence**: `deploy/compose.yml:62-65` (backend network), `:163-185` (db service, no published port);
+`deploy/rig/compose.rig.yml:101-103` (db override); `deploy/rig/Caddyfile.rig` (Caddy trusts the network gateway for the
+client address); `deploy/postgres/initdb.d/10-roles.sh` (roles are created on an empty volume only);
+`02_tasks/todo/AZ-4516_data_server_routes.md` (routes on the public name), `AZ-4518_database_replication_and_lag_alarm.md`;
+`04_deploy/rig_runbook.md:5` (what may be written on rig); `00_problem/acceptance_criteria.md` AC-22, AC-43, AC-59;
+trial T2 (about 32 MB/s over ssh).
+**Not verified**: speed over the public name; two ssh streams at once; replication itself (trial after the answer).
+
+| | A: a forward-only account of its own on rig, files and database over ssh | B: a restricted key on the deploy account, files over the public name | C: a private network between the hosts (WireGuard) | D: a published database port with TLS client certificates |
+|---|---|---|---|---|
+| Reversible | yes: configuration on two hosts, no data or client change | yes | yes | yes |
+| If it is wrong | leak: a stolen ssh key reaches a database password prompt and the web server; with the passwords, the database or the encrypted files | leak and more: the account can run containers on rig, so one wrong restriction gives a zxstation key the whole host | leak: a stolen tunnel key reaches whatever the tunnel exposes | leak: the database listens to the whole internet |
+| Standard | OpenSSH forwarding, PostgreSQL streaming replication | the same | WireGuard | PostgreSQL TLS client certificates |
+| Critical resource | none named | none named | none named | none named |
+| Automation | by itself after set-up; manual: root once on rig (account, sshd block), replication role, slot and retention cap once per database volume | by itself; manual: one key line, role, slot, cap | manual: root on both hosts, open a UDP port on rig | manual: certificates and their renewal |
+
+**Simplest alternative**: B (no root on rig). It lost on what a mistake in it costs.
+**What goes wrong**: zxstation off: rig keeps change history up to a cap, then drops it and zxstation rebuilds its copy
+(today there is no cap, so it is set before the slot exists). A rig deploy restarts the database: replication reconnects.
+A wrong deletion on rig replicates within seconds whatever the link (D12). Lag measured from clocks misleads when they
+differ: measure from log positions and zxstation's own clock.
+**Recommendation**: A, decided by the only option sized that neither exposes the database nor puts a root-equivalent
+account behind the key.
+**Second opinion**: a forward-only account on rig outside `docker` and `sudo`, two ssh connections (database, files), no
+published port: agrees. The ordinary data server routes stay as AZ-4516 drafts them; only the address zxstation calls is
+configuration, so another installation may use the public name.
+**Outcome**: asked 2026-12-04, not decided. Answer: "2 main servers is just a my setup. Servers could be more, or could
+be only 1. Research what's the best way to fulfil any configuration. I can think of bittorrent protocol to sync between
+them". Research: `01_solution/solution_draft02.md`. Asked again below.
+**Flagged**: `revisit-security`: new way into rig; replication login (reads the whole database).
+
+#### D8, asked again: the link for any number of servers
+
+**Decision**: the product must work with one server, two or many. Whatever the count, one server accepts changes and the
+others open every connection to it. Open: whether the product itself carries the database replication over its web
+address, or takes addresses of a network the operator builds. BitTorrent carries files only, not the database, and gains
+nothing below several holders (research).
+
+| | A: built in, over the main server's web address (an address setting may point it at a private path) | B: the operator's own network; the product takes addresses | C: built in with iroh (direct between machines behind NAT) |
+|---|---|---|---|
+| Reversible | yes: B stays possible through the address setting | yes | costly: a second identity system on every server |
+| If it is wrong | leak: a fault in our tunnel leads a holder of a stolen credential towards replication; the replication password is still needed | outage or leak, as good as each operator's set-up | leak; relays see traffic volume |
+| Standard | ranged HTTPS; a WebSocket tunnel of our own around PostgreSQL replication | ssh, WireGuard and the like | a young library |
+| Critical resource | none named | none named | none named |
+| Automation | by itself: join code, one command | manual per server: keys, accounts, firewall, often root | by itself; relays to choose or run |
+
+**Simplest alternative**: B, no new product code. It leaves every installation to do its own networking.
+**What goes wrong**: the proxy cuts the connection: replication reconnects; the main server restarts: the same; a revoked
+server: refused and its tunnel closed within 5 s; a main server with no reachable address: A needs the operator's network
+too; a proxy's terms or speed: point the address setting at a private path.
+**Recommendation**: A, decided by the only option where adding a server needs no networking work. Its price is our own
+code on a security-sensitive route, and on the owner's hosts the traffic would use the public proxy unless a private
+path is set.
+**Second opinion**: the product carries files and replication over the main server's own HTTPS address, with a per-server
+token and the replication password, and an optional address override: agrees (the link research). The earlier second
+opinion on the two-host question chose a forward-only ssh account: it did not have the any-count requirement.
+**Outcome**: asked 2026-12-05, answer: "ok, make it built-in" (option A, the recommendation), after two explanations: how
+users could later read from any server (a separate later step; either link allows it), and why BitTorrent does not solve
+the link (it needs a path of its own, cannot pass an HTTP-only proxy, carries no database, has no peer authentication).
+**Flagged**: `revisit-security`: a route towards database replication on a public address; replication login.
+
+### D9: enrolment and credential of a data server (OP-2)
+
+**Needs attention because**: authentication of a machine that can read every stored file.
+**Came up in**: AZ-4509, ADR-019 OP-2; blocks AZ-4510, AZ-4511, AZ-4516.
+**Decision**: the product knows user sessions, device tokens and one media-worker secret file. A second machine needs its
+own credential that the admin can see, change and take away.
+
+**Evidence**: ADR-019 Decision ("its own machine credential enrolled by the admin");
+`src/components/08_media_jobs/src/worker_auth.rs` (digest and constant-time compare); `src/shared/ids_hashing/src/token.rs`
+(token kinds); `02_tasks/todo/AZ-4511_data_server_enrolment.md`, `AZ-4516_data_server_routes.md`;
+`00_problem/acceptance_criteria.md` AC-21, AC-59; `02_document/deployment/deployment_procedures.md` "Restore procedure".
+**Not verified**: the rights the replication cut-off needs.
+
+| | A: the admin enrols on rig's command line; a random token shown once, only its hash stored | B: a secret file on both hosts, like the media worker's | C: a one-time enrolment code that the machine exchanges for its credential |
+|---|---|---|---|
+| Reversible | yes: another form can be added | yes | yes |
+| If it is wrong | leak: a stolen token reads the encrypted files and their list, and can offer false repairs | leak, and revoking means editing files and restarting the site | leak, plus a public route that takes codes without sign-in |
+| Standard | hashed bearer token, as invites | the worker secret | enrolment exchange |
+| Critical resource | none named | none named | none named |
+| Automation | manual: enrol, place the token file; rotate and revoke by command | manual: edit and restart for every change | manual: carry the code; the exchange is automatic |
+
+**Simplest alternative**: B. It cannot list or revoke a machine while the site runs.
+**What goes wrong**: a restored older database revives a revoked token (the restore steps get a revoke step); revoking the
+token alone leaves the database replication running, so revoking also has to cut the replication login, its slot and the
+way in (D8); nothing recalls what the machine already holds.
+**Recommendation**: A.
+**Second opinion**: command line on the main server only, a random 256-bit token shown once, hash stored, immediate
+rotate and revoke checked on every request, revocation cuts replication too: agrees.
+**Outcome**: asked 2026-12-05, answer, in place of an option: "that should be done in an automated way, so no manual script
+running for the end users". Read as: enrolment without commands or hand-carried token files. The admin adds a data
+server on the admin page, which shows a one-time join code (long, random, single use, short expiry); the new server's
+setup takes the code and exchanges it over the link (D8) for its own token, stored only as a hash on the main server and
+kept by the data server itself. Listing, rotating and revoking are admin page actions; revoking also cuts replication.
+This is option C, with the code long enough that guessing it is not a risk, plus the admin page. The same direction applies
+to D11: its option A (a script run by the administrator) no longer fits, so D11 is re-examined.
+**Flagged**: `revisit-security`.
+
+### D10: who on zxstation can read the master key and the database (OP-3)
+
+**Needs attention because**: keys and every user's data on a development machine.
+**Came up in**: AZ-4509, ADR-019 OP-3 and C5, check S1-6; blocks AZ-4517, AZ-4518, AZ-4519.
+**Decision**: S1-6 allows only the data server's account and the administrator to read the key and database. On zxstation
+every login account is an administrator and uses one shared container engine, which reads any file without a password
+(trial T1). The working account, where coding agents run, also holds the login that deploys rig and owns rig's secret
+files.
+
+**Evidence**: trial T1; `04_deploy/rig_runbook.md:16`, `:36` (deploys from a zxstation checkout; secret files of the
+deploy account); `02_tasks/todo/AZ-4517_data_server_account_and_install.md` (AC-2, Risk 1);
+`02_task_plans/multi-machine-storage/step1-second-data-server.md` S1-6; ADR-019 C5, accepted risk D6;
+`scripts/dev/docker-host-setup.sh` (development tooling works on the shared engine).
+**Not verified**: that the project's test stacks and the other projects run under a per-user rootless engine (not
+installed; needs root); an attempt from a separate account without administrator rights.
+
+| | A: close it: working accounts leave the shared engine | B: data server in its own account, accept the gap | C: a separate machine nobody develops on |
+|---|---|---|---|
+| Reversible | costly: development moves to per-user engines | yes, but anything already read stays read | costly: a machine |
+| If it is wrong | leak through a root path left open | leak: any program in a working account reads every file and account | leak only through that machine |
+| Standard | administrator-only container engine, rootless engines for development | file ownership; the engine rule is not met | physical separation |
+| Critical resource | none named | none named | none named |
+| Automation | manual: root work once (an admin account agents never use; group and sudo changes; per-user engines; move other projects' containers; protect the engine's data folders; move rig access to the admin account) | manual: create the account and folders | manual: provide and set up the machine |
+
+**Simplest alternative**: B without even an account of its own (a protected folder). Trial T1 shows the engine reads it.
+**What goes wrong**: a leftover group membership or a session started before the change keeps the old rights; an agent's
+code that the administrator later builds runs with the key; a stolen machine yields both (the disks are not encrypted by
+sunnycloud, ADR-019 C4).
+**Recommendation**: A, decided by an option that leaks losing to one that does not. Its cost to the machine is high.
+**Second opinion**: administrator-only engine, rootless engines for development, rig access moved to the administrator; if
+the owner will not do that, record S1-6 as not met: agrees.
+**Outcome**: asked 2026-12-04, answer: "Close it" (option A, the recommendation). The option's text said: a separate
+administrator account that agents never use; working accounts leave the shared Docker engine and lxd, the working account
+loses sudo; development moves to a per-user Docker; rig deploys move to the administrator; big one-off root work, other
+projects' containers must move; not yet tried.
+**Flagged**: `revisit-security` (with D6).
+
+### D11: how the master key and secrets reach zxstation and stay current (OP-4)
+
+**Needs attention because**: keys.
+**Came up in**: AZ-4509, ADR-019 OP-4; blocks AZ-4517.
+**Decision**: rig generates its secrets; zxstation needs the master key ring, the key check file, the database URLs and
+password, the share-grant key, the sign-in client secrets and settings. A rotation on rig (AC-43) rewraps file keys, which
+replication delivers within seconds.
+
+**Evidence**: `deploy/rig/rig-secrets.sh` (secret names); `src/components/04_blobstore/src/keyring/ring.rs` (the highest
+key id wraps new files unless `master_key_current` says otherwise); `keyring/mod.rs` (`init_key_check` writes an audit row
+first, so it cannot run against a read-only copy; without the key check file a volume with rows refuses to load);
+`deploy/compose.yml` and `deploy/rig/compose.rig.yml` declare no second key file; `02_document/components/21_data_server/description.md`
+§7 (no key travels through the data server routes); `02_document/deployment/environment_strategy.md` master-key rule.
+
+| | A: the administrator runs one script that copies them from rig over their own login | B: the data server fetches the key over its link | C: encrypted copies in this public repository |
+|---|---|---|---|
+| Reversible | yes: files only | yes | no: public ciphertext stays public |
+| If it is wrong | outage: a stale key means newer files cannot be opened there | leak: one stolen machine credential yields the key and the files | leak, if the opening key is ever lost to someone |
+| Standard | secret provisioning over ssh, a script of our own | own protocol for a key | SOPS + age, as the MVP uses (D15) |
+| Critical resource | none named | none named | none named |
+| Automation | manual: run at install and at each rotation or secret change; by itself: zxstation alarms when the database names a key it lacks | by itself | manual: encrypt and commit at each change |
+
+**Simplest alternative**: copying by hand, no script. Hand copies drift silently and there are several files.
+**What goes wrong**: a rotation done in the wrong order leaves rows zxstation cannot open: the runbook order is add the new
+key on rig without using it, copy, switch, copy again, rewrap. An interrupted copy keeps the old set. A copy never
+removes an older key, which dated database copies still need.
+**Recommendation**: A, decided by the only option that neither sends the key over the data server's link nor publishes it.
+**Second opinion**: a script the administrator runs over their own login to rig, proven before it replaces the old set,
+with an alarm for an unknown key id: agrees.
+**Outcome**: not asked. Superseded by the owner's direction on D9 (2026-12-05): no manual script for operators.
+
+#### D11, asked again: keys and secrets delivered by the product
+
+**Decision**: with enrolment automatic (D9), the keys must reach a data server, and follow rotations, without any copy by
+hand. The data server already has an authenticated link (D8).
+
+**Evidence** (beyond the first card): `keyring/mod.rs:186-192` (`create_key_check` refuses when files exist, so a new data
+server cannot make its own key check file), `mod.rs:198-233` (`update_key_check` adds new ids only when a known key
+verifies: the data server's own check file can anchor what it receives), `keyring/secret.rs` (`MasterSecret` not `Clone`),
+`src/server/src/key_commands.rs` (rotation: add, set current, restart, rewrap); `src/Cargo.lock` holds no X25519 or age
+crate; `21_data_server/description.md:55` and `deployment/environment_strategy.md:90` say no key leaves the API container,
+and change with this decision.
+**Not verified**: whether a service in front of the main server's address decrypts TLS; whether the data server can restart
+itself under the isolation chosen in D10.
+
+| | A: a sealed bundle over the link: at enrolment the data server makes its own key pair; the main server seals the key ring, the key check file and the takeover secrets to it; versioned, fetched on every connect | B: the same bundle over the link, protected only by HTTPS and the machine token | C: the administrator's script of the first card |
+|---|---|---|---|
+| Reversible | yes | yes | yes |
+| If it is wrong | leak only with the data server's private key, which never leaves it; a stolen token alone yields encrypted files only | leak: whoever holds the token, and any service that decrypts the HTTPS, gets the master key | outage: a forgotten copy leaves newer files unreadable there |
+| Standard | public-key sealing (X25519, e.g. the age format); one new crate | bearer token over HTTPS | secret copy over ssh |
+| Critical resource | none named | none named | none named |
+| Automation | by itself: delivery and rotation; a new key becomes current only after every enrolled data server confirms it holds it (the admin may override with a warning) | by itself, with the same gate | manual at install and at every rotation |
+
+**Simplest alternative**: B, no new dependency. It makes the token, and any proxy in the path, enough to read every file.
+**What goes wrong**: a data server offline during a rotation: the gate holds the new key back, or the admin overrides and
+that server waits for the key, counting those files as "waiting for key", never as damaged; a restored old main
+database: enrolments are invalidated and data servers rebuild; a stolen data server: revoke, then rotate the sign-in and
+share secrets (rewrapping does not change data keys already copied); a compromised main server already has every key.
+**Recommendation**: A, decided by the only automatic option where a stolen token or a decrypting proxy does not reveal the
+master key.
+**Second opinion**: a bundle sealed to a key pair the data server made at enrolment, versioned, pulled on every connect,
+the data server's own key check file as the anchor, a key made current only when every data server confirms it: agrees;
+it also named the documentation that has to change and that a key not yet received must not read as damage.
+**Outcome**: asked 2026-12-05, answer: "Sealed to the server" (option A, the recommendation). The option's text said: keys
+locked to a key pair only the copy server holds; delivered and rotated automatically; one new crypto library.
+**Flagged**: `revisit-security`.
+
+### D12: delete delay, mass-delete stop and dated database copies (OP-5, first part)
+
+**Needs attention because**: data loss if wrong.
+**Came up in**: AZ-4509, ADR-019 OP-5 and C3; blocks AZ-4514, AZ-4519.
+**Decision**: rig removes replaced and deleted files after 7 days (AC-30). zxstation must keep them longer, stop on a mass
+deletion, and keep database copies that can still open them, because replication repeats a deletion with its keys.
+
+**Evidence**: `00_problem/acceptance_criteria.md` AC-27, AC-30; `restrictions.md:17`, `:38` (the desktop guard holds 200 or
+more deletes); `src/shared/config/src/table.rs` (`desktop_mass_delete_threshold` 200);
+`src/components/04_blobstore/src/gc_queue/mod.rs` (removal reasons `replaced`, `deleted`, `account_deleted`,
+`derived_removed`); `02_task_plans/multi-machine-storage/requirements.md` T1 (30-day trash, owner), T4.
+**Not verified**: disk use over a month of churn (the live data is still tiny).
+
+| | A: 30 days; stop at 200 user files in 24 h; daily database copies kept 37 days | B: 7 days, as rig | C: 90 days |
+|---|---|---|---|
+| Reversible | yes: settings | yes | yes |
+| If it is wrong | data loss only if a mistake goes unseen for 30 days and stays under 200 files a day | data loss: a mistake unseen for about two weeks | disk fills; copying stops |
+| Standard | retention queue and the desktop guard's number | the existing default | the same, longer |
+| Critical resource | none named | none named | none named |
+| Automation | by itself; manual: release or keep after a stop | the same | the same |
+
+**Simplest alternative**: no dated database copies. The delayed bytes would then be unreadable.
+**What goes wrong**: zxstation's clock ahead removes early, so removals also wait while the clocks differ by more than an
+hour or the database copy is behind; an empty or partial view is never a removal; an honest large cleanup trips the stop;
+slow damage under 200 files a day passes the stop and is recoverable for the delay.
+**Recommendation**: A, it matches the 30-day trash the owner asked for.
+**Second opinion**: 30 days on zxstation's own clock (release floor 7), stop at 200 distinct user files in a rolling 24 h
+(previews and transcodes not counted), a daily dump from the copy kept delay + 7 days: agrees. It adds the clock and lag
+holds above, and found two defects in the drafts (AZ-4514 AC-3 against AC-6; AZ-4519 AC-1 read literally never expires a
+copy).
+**Outcome**: asked 2026-12-04, answer: "30 days" (option A, the recommendation). The question's text said: removals freeze
+if 200 or more files vanish within 24 hours; a daily database copy is kept 37 days; all are settings.
+**Flagged**: `revisit-security`: dated copies hold names and wrapped keys of deleted files and accounts for up to 37 days.
+
+### D13: does deleting an account skip the delay on zxstation (OP-5, second part)
+
+**Needs attention because**: irreversible erasure, against AC-27.
+**Came up in**: AZ-4509, ADR-019 OP-5; blocks AZ-4514.
+**Decision**: AC-27 asks that a deleted account's files are gone from the server within 15 minutes. A second server did not
+exist when it was written; its delay would keep them 30 days.
+
+**Evidence**: `00_problem/acceptance_criteria.md` AC-27; `restrictions.md:17` ("Account deletion is immediate");
+`src/components/04_blobstore/src/gc_queue/mod.rs` (`account_deleted`); `02_tasks/todo/AZ-4514_removal_delay_and_mass_delete_stop.md`
+AC-6; requirements T3 (proposed).
+
+| | A: erased on zxstation within 15 minutes too | B: waits the delay like any deletion |
+|---|---|---|
+| Reversible | no: erased files are gone | yes during the delay |
+| If it is wrong | data loss: a wrong or forged account deletion erases both copies | a deleted account's files stay readable on zxstation for 30 days |
+| Standard | AC-27 as written | an exception to AC-27 |
+| Critical resource | none named | none named |
+| Automation | by itself; an offline zxstation erases when it returns | by itself |
+
+**Simplest alternative**: B (one rule for every removal). It breaks AC-27.
+**What goes wrong**: under A the erasure acts only on a positive sign on the copy (the account marked as being deleted, or
+its audit event), never on rows merely missing, and also during a mass-delete stop. Under both, dated database copies keep
+the account's names and wrapped keys until they expire.
+**Recommendation**: A.
+**Second opinion**: erase at once, even during a stop, on positive evidence only; an offline data server erases on
+reconnect: agrees.
+**Outcome**: asked 2026-12-05, answer: "Erase within 15 min" (option A, the recommendation). The option's text said: keeps
+the 15-minute promise on every server; acts only on an explicit account-deleted mark; no undo for a mistaken account
+deletion.
+**Flagged**: `revisit-security`.
+
+### D14: how an alarm reaches the owner (OP-6)
+
+**Needs attention because**: an unseen alarm ends in lost data; a new connection to an outside service.
+**Came up in**: AZ-4509, ADR-019 OP-6; blocks AZ-4520, AZ-4521.
+**Decision**: the product bundles no monitoring or notification channel, the owner is often away, and either machine can be
+off, so a machine cannot always report its own failure.
+
+**Evidence**: `02_document/deployment/observability.md` (no monitoring stack shipped; suggested alerts);
+`02_tasks/todo/AZ-4520_copy_status_and_alarms.md` (alarm list, Risk 1); `AZ-4518_database_replication_and_lag_alarm.md`
+AC-2, AC-4; `src/components/07_admin/src/health.rs`, `src/server/src/root/lists.rs` (health contributors);
+`00_problem/acceptance_criteria.md` AC-22.
+**Not verified**: the time zxstation may be away before rig's history cap is reached; the outside service's behaviour.
+
+| | A: optional check-in with an outside watch service | B: status page and commands only | C: a timer on zxstation that mails or notifies |
+|---|---|---|---|
+| Reversible | yes: configuration | yes | yes |
+| If it is wrong | the service learns alarm codes, counts and timing; whoever holds the address can fake "all well" | data loss: the copy stops for weeks unseen | data loss when zxstation is off: nothing speaks |
+| Standard | dead man's switch (check-in services, hosted or self-hosted) | health report | a host scheduled job of our own |
+| Critical resource | none named | none named | none named |
+| Automation | by itself; manual: create the checks, put each address in a secret file, send a test | manual: the owner looks | manual: set up the job and a mail account on each install |
+
+**Simplest alternative**: B. An absent owner learns nothing, and a dead rig says nothing.
+**What goes wrong**: the watch service or mail is down: nobody is told, so status shows the last successful check-in; one
+address copied to the other machine would keep a dead one "green", so addresses stay per machine and outside the secret
+copy of D11; a status that cannot be evaluated never reports "all well".
+**Recommendation**: A.
+**Second opinion**: an optional address per machine, called every minute: "all well", or a failure with alarm codes and
+counts; the outside service notifies on failure or silence; unset means nothing is sent: differs from the session's first
+lean (a message only when an alarm starts) in that silence also alerts. The session now recommends it for that reason.
+**Outcome**: asked 2026-12-05, answer: "Outside check-in" (option A, the recommendation). The option's text said: an
+optional address per machine, called every minute; the outside service alerts on alarm or silence; the owner creates the
+checks once and puts each address in that machine's secret file.
+**Flagged**: `revisit-security`: outbound calls from both machines to an outside service.

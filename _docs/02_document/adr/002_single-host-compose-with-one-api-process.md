@@ -5,6 +5,7 @@
 - **Deciders**: the project owner
 - **Supersedes**: —
 - **Superseded by**: —
+- **Amended by**: ADR-019 (2026-12-05): optional data servers on other hosts; see its table "What this changes in accepted ADRs"
 
 ## Context
 

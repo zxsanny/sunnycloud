@@ -1,29 +1,30 @@
-# Deletions reach the data server late, and a mass deletion stops them
+# Deletions reach a data server late, a mass deletion stops them, and a deleted account is erased everywhere
 
 **Task**: AZ-4514_removal_delay_and_mass_delete_stop
 **Name**: Removal delay and mass-delete stop
-**Description**: The data server removes a copy only after a delay measured by its own clock, and stops all removals when unusually many files disappear at once
+**Description**: Each data server removes a copy only after a delay measured by its own clock, stops all removals when unusually many user files disappear at once, and still erases a deleted account within 15 minutes
 **Complexity**: 3 points
 **Dependencies**: AZ-4513_copy_engine
 **Component**: 21 data_server
 **Tracker**: AZ-4514
 **Epic**: AZ-4508 (E-33)
 
-**Owns**: requirement T4 for step 1 (proposed): a data server keeps removed items at least as long as the main server does. The 30-day trash itself is step 2.
+**Owns**: requirement T4 for step 1: a data server keeps removed items at least as long as the main server does, settled by D12 (30 days, release floor 7). Requirement T3 for data servers: account deletion is not delayed, settled by D13 (AC-27 holds on every data server). The 30-day trash for users is step 2.
 
 ## Problem
 
-If the copy follows the main server's deletions at once, a bug, a wrong clock or a wrong setting on rig destroys both.
+If a copy follows the main server's deletions at once, a bug, a wrong clock or a wrong setting on the main server destroys both. But a deleted account must still be gone from every machine within 15 minutes (AC-27).
 
 ## Outcome
 
-- A copy outlives its original by a configured delay.
-- A sudden mass deletion freezes removals until the admin looks.
+- A copy outlives its original by a configured delay (default 30 days) on each data server.
+- A sudden mass deletion freezes removals on that data server until the admin looks.
+- A deleted account is erased on every data server within 15 minutes, also during a freeze.
 
 ## Scope
 
 ### Included
-- Noticing that the main server no longer keeps a file, the delay, the stop and its release, the account-deletion rule of OP-5.
+- Per data server: noticing that the main server no longer keeps a file, the delay, the clock and lag holds, the stop and its release, the account erasure of D13.
 
 ### Excluded
 - The 30-day trash and any restore by a user; dated database copies (11); alarm delivery (12).
@@ -32,8 +33,8 @@ If the copy follows the main server's deletions at once, a bug, a wrong clock or
 
 **AC-1: Delayed by its own clock**
 Given a file the main server has removed after its retention
-When the data server first sees it gone
-Then the copy is removed no earlier than the configured delay after that moment on the data server's clock, whatever the main server's clock or retention says
+When a data server first sees it gone
+Then that data server records the moment on its own clock and removes its copy no earlier than the configured delay (default 30 days) after it, whatever the main server's clock or retention says
 
 **AC-2: Back again**
 Given a file waiting for removal that the main server lists again
@@ -41,24 +42,39 @@ When the data server sees it
 Then it stays, without being transferred again
 
 **AC-3: Mass deletion**
-Given more removals than the configured threshold inside the configured window
+Given 200 or more distinct user files (the configured threshold) seen gone within a rolling 24 hours (the configured window); previews and transcodes are not counted, nor are files erased under AC-6
 When the data server sees them
-Then no copy is removed, not even one already due, an alarm state is set, copying of new files continues, and this survives a restart until the admin releases it or keeps the files
+Then no copy is removed, not even one already due, except the account erasure of AC-6; an alarm state is set, copying of new files continues, and this survives a restart until the admin releases it or keeps the files
 
 **AC-4: Release**
-Given a stop
-When the admin releases it
-Then removals resume, each still honouring its own delay
+Given a stop on one data server
+When the admin releases it for that data server
+Then removals there resume, each still honouring its own delay; other data servers are not affected
 
 **AC-5: No view is not a deletion**
 Given the main server's list is empty, partial, unreadable, or the replica is being rebuilt
 When the data server evaluates removals
 Then nothing is treated as removed
 
-**AC-6: Account deletion (proposed, per OP-5)**
-Given a deleted account while both machines are linked
-When the answer of OP-5 is "no delay for account deletion"
-Then its copies are gone from the data server within 15 minutes (AC-27) and do not count toward the mass-deletion threshold; otherwise the recorded answer is applied and tested instead
+**AC-6: Account deletion erases within 15 minutes (D13, AC-27)**
+Given an account carrying the explicit account-deleted mark in the replicated database (the account marked as being deleted, or its audit event)
+When a data server sees the mark, including while a mass-deletion stop is in force
+Then that account's copies are gone from it within 15 minutes, without the delay and without counting toward the threshold; a data server that is offline erases them when it reconnects, the 15 minutes counted from reconnection
+
+**AC-7: No mark, no erasure**
+Given an account's rows or files that are merely missing, without the account-deleted mark
+When the data server evaluates removals
+Then they are treated as ordinary removals: delayed by AC-1, counted by AC-3, held by AC-5
+
+**AC-8: Clock and lag holds (D12)**
+Given the data server's clock differs from the main server's by more than an hour, or its database copy is behind (as AZ-4518 measures it)
+When removals are due
+Then they wait until both hold again; account erasure under AC-6 is not held
+
+**AC-9: Delay floor**
+Given the admin sets a delay below 7 days
+When the setting is applied
+Then it is refused with the reason (a data server keeps removed items at least as long as the main server, AC-30)
 
 ## Unit Tests
 
@@ -66,10 +82,14 @@ Then its copies are gone from the data server within 15 minutes (AC-27) and do n
 |--------|-------------|-----------------|
 | AC-1 | delay with the injectable clock and a skewed main-server time | removed only when its own delay passed |
 | AC-2 | file reappears | kept, not transferred |
-| AC-3 | threshold exceeded, then restart | nothing removed, state kept |
-| AC-4 | release | due files removed, others wait |
+| AC-3 | 199 and 200 distinct user files in a rolling window, previews and transcodes on top, then restart | stop at 200 only, previews not counted, state kept |
+| AC-3, AC-6 | account erasure during a stop | erased, stop stays, not counted |
+| AC-4 | release on one of two data servers | due files removed there, others wait, other server unchanged |
 | AC-5 | empty, partial and failed views | nothing marked |
-| AC-6 | account deletion per the recorded answer | as recorded |
+| AC-6 | mark seen online, and mark seen after reconnect | erased within 15 minutes of seeing it |
+| AC-7 | account rows missing without the mark | delayed and counted, not erased |
+| AC-8 | clocks an hour and a minute apart; copy behind | removals held; erasure not held |
+| AC-9 | delay of 6 days | refused |
 
 ## Blackbox Tests
 
@@ -79,12 +99,14 @@ Then its copies are gone from the data server within 15 minutes (AC-27) and do n
 
 ## Constraints
 
-- Delay, threshold and window are configuration; their defaults come from OP-5, none is hard-coded.
+- Everything here is per data server, keyed by its id: its own clock, waiting list, counts, stop and release. Nothing assumes exactly one data server; with none enrolled, nothing runs.
+- The bookkeeping (what waits for removal, since when, the stop) is kept on the data server, never only in the replicated database (ADR-019).
+- Delay, threshold and window are configuration with the defaults of D12 (30 days, 200 user files, 24 hours); none is hard-coded.
 - The copies waiting for removal still count against the space limit and are not evicted early.
 
 ## Insertion points (existing code)
 
-New component; the main server's own removal is `src/components/04_blobstore/src/gc_sweeper/` after `SUNNYCLOUD_RETENTION`; account erasure is `07_admin` with `Due::Now`.
+New component; the main server's own removal is `src/components/04_blobstore/src/gc_sweeper/` after `SUNNYCLOUD_RETENTION`, with removal reasons in `gc_queue/mod.rs` (`account_deleted`; `derived_removed` covers previews and transcodes); account erasure on the main server is `07_admin` with `Due::Now`; the desktop guard's number is `desktop_mass_delete_threshold` in `src/shared/config/src/table.rs`.
 
 ## Risks & Mitigation
 
@@ -92,10 +114,14 @@ New component; the main server's own removal is `src/components/04_blobstore/src
 - *Risk*: removals stay frozen and fill the disk.
 - *Mitigation*: the alarm names the count; release is one admin step.
 
+**Risk 2: A wrong or forged account deletion erases every copy**
+- *Risk*: no undo once the data servers have erased (D13).
+- *Mitigation*: erasure acts only on the explicit account-deleted mark (AC-6, AC-7); accepted by the owner with D13.
+
 ## Flagged concerns
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| revisit-security: delayed deletion against AC-27 (D1, D3) | Owner (OP-5) | open | High |
-| T3 and T4 are proposed, not confirmed | Owner | open | Medium |
-| Delayed bytes are useless without the deleted record and its wrapped key (ADR-019 C3) | task AZ-4519 | open | High |
+| revisit-security: account erasure on every data server is irreversible; a wrong or forged deletion erases both copies (D13) | Owner | accepted (D13) | High |
+| Delayed bytes are useless without the deleted record and its wrapped key (ADR-019 C3) | task AZ-4519 | resolved by D12 (dated copies kept 37 days) | High |
+| Dated database copies keep a deleted account's names and wrapped keys until they expire (D12, D13) | task AZ-4519 | accepted | Medium |

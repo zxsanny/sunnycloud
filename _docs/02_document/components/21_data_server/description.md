@@ -1,73 +1,86 @@
 # 21 Data server
 
-**Status**: proposed with ADR-019 (not accepted; open points OP-1 to OP-10 there). Optional: an installation without a data server never uses it.
+**Status**: accepted with ADR-019 (2026-12-05). This description covers the copy slice (tasks AZ-4510 to AZ-4521). Takeover waits on the deferred points OP-7 to OP-10 (tasks AZ-4522 to AZ-4525). Optional: an installation without a data server never uses it.
 
 ## 1. High-Level Overview
 
-**Purpose**: Owns the rules that exist only when a second machine keeps a full copy: which machines are data servers, what each still has to copy, when a copy may be removed, how much space may be used, how a damaged file is restored from the other side, how far behind the copy is, and which site may accept changes.
+**Purpose**: Owns the rules that exist only when other machines keep full copies: which machines are data servers, how one enrols, how keys reach it, what each still has to copy, when a copy may be removed, how much space may be used, how a damaged file is restored from the other side, how far behind each copy is, and how an alarm reaches the owner. An installation has one main server and zero or more data servers (D8).
 
-**Architectural Pattern**: Server component behind `contracts` ports (ADR-015), used in two roles of the same `sunnycloud` release: the **main server** role (answers an enrolled data server, accepts repairs, reports status, honours a fence) and the **data server** role (pulls, verifies, delays deletions, reports, can be switched to serve).
+**Architectural Pattern**: Server component behind `contracts` ports (ADR-015), used in two roles of the same `sunnycloud` release: the **main server** role (issues join codes, answers enrolled data servers, seals key bundles, accepts repairs, collects reports) and the **data server** role (enrols, pulls, verifies, delays removals, reports, checks in).
 
-**Single responsibility**: "Keep a second, verified, complete copy and control which of the two sites may change data."
+**Single responsibility**: "Keep verified, complete copies on other machines." Later also "control which site may change data" (takeover, deferred).
 
-**Upstream dependencies**: helpers config, error, clock, audit, ids_hashing, db; `contracts` ports of 04 (stored-file operations), 05 (epoch bump, used by the switch). It imports no component crate.
+**Upstream dependencies**: helpers config, error, clock, audit, ids_hashing, db; `contracts` ports of 04 (stored-file operations, key ring export and key check), 05 (epoch bump, later for the switch). One new crypto dependency for public-key sealing (X25519, for example the age format, D11). It imports no component crate.
 
-**Downstream consumers**: 11 (data-server routes), 12 (composition, commands, run loop, switch), 07 (health aggregation).
+**Downstream consumers**: 11 (data server routes and the replication tunnel route), 12 (composition, commands, run loop), 07 (health aggregation), 16 web_app (admin page, through 11).
 
 ## 2. Scope
 
-**In**: enrolment, authentication and revocation of data servers; the list of files still to copy; copy bookkeeping on the data server; delete delay and mass-delete stop; space limit; repair in both directions; self-check of copies on the data server; copy and database lag, alarms, readiness to take over; takeover, fence and switch-back state.
+**In**: join codes, enrolment, data server tokens (list, rotate, revoke; revoking also cuts replication); the data server's key pair and the sealed key bundle; the key rotation gate; who may open the replication tunnel; the list of files still to copy; copy bookkeeping on the data server; removal delay, mass-delete freeze and the account-deletion exception; dated database copies; space limit; repair in both directions; self-check of copies on the data server; copy and database lag, alarms and the outside check-in.
 
-**Out**: file format, encryption and verification of one blob (04); database replication itself (PostgreSQL, deployment); HTTP routing (11); command parsing and wiring (12); user identity (01); trash (step 2); placement of files on a subset of machines or a pool that adds space; client apps.
+**Later** (deferred, ADR-019 OP-7 to OP-10): readiness to take over, takeover, fencing a returned main server, switching back.
+
+**Out**: file format, encryption and verification of one blob (04); database replication itself (PostgreSQL); HTTP routing and byte forwarding (11); command parsing and wiring (12); user identity (01); trash (step 2); placing files on a subset of machines or a pool that adds space; client apps.
 
 ## 3. Internal Interfaces (behaviour; signatures belong to the contract written by task AZ-4510)
 
 | Interface | Role | Does |
 |---|---|---|
-| Enrolment | main | admin adds, lists and revokes data servers; a credential is shown once |
-| Authenticator | main | accepts only an enrolled, unrevoked data server credential |
-| Copy source | main | tells an authenticated data server what exists and hands out stored bytes through 04 |
-| Copy engine | data | pulls what is missing, counts a file only after verification, stops when full |
-| Removal keeper | data | delays removals by its own clock; stops all removals on a mass deletion |
+| Enrolment | main | the admin adds a data server on the admin page and gets a one-time join code (long, random, single use, short expiry); the data server exchanges it with its public key for its own token; list, rotate, revoke |
+| Join | data | at setup, makes its own key pair, exchanges the join code, keeps its token and private key readable by its own account only |
+| Authenticator | main | accepts only an enrolled, unrevoked data server token, checked on every request; a revoked server's tunnel closes within 5 s |
+| Key delivery | both | main seals the key ring, the key check file and the takeover secrets to the data server's public key, versioned; the data server fetches the bundle on every connect, checks it against its own key check file and confirms the versions it holds |
+| Rotation gate | main | a new master key becomes current only after every enrolled data server confirms it; the admin may override with a warning |
+| Tunnel admission | main | admits the replication WebSocket only for an enrolled, unrevoked data server; the tunnel forwards only to the API's own database, where that server's replication login applies |
+| Copy source | main | tells an authenticated data server what exists (the wanted list) and hands out stored bytes through 04, by byte ranges |
+| Copy engine | data | pulls what is missing, counts a file only after 04 verified it, resumes after being off, stops when full |
+| Removal keeper | data | delays removals by its own clock; freezes all removals on a mass deletion; erases a deleted account at once |
+| Dated copies | data | keeps a daily database copy for the removal delay plus 7 days |
 | Repair | both | offers and accepts a verified replacement for a damaged or missing file |
-| Status | both | files and bytes missing, database lag, alarms, ready to take over |
-| Serving authority | both | takeover by the admin, fence of the other site, switch back |
+| Status and check-in | both | files and bytes missing, database lag, alarms; every minute calls the machine's own check-in address with "all well" or alarm codes and counts |
 
 ## 4. Rules
 
 - A file counts as held only after 04 has verified it against its record and it is durable.
 - A verified copy is never overwritten; it is replaced only after it fails its own check.
+- A file whose key the data server does not hold yet counts as "waiting for key", never as damaged.
 - An empty, failed or partial view of the main server's files is no information, never a removal.
-- The delete delay and the mass-delete stop use the data server's own clock and its own bookkeeping.
-- At most one site accepts changes. Nothing switches by itself.
-- No transaction is held across a transfer or file work.
+- Removals wait 30 days on the data server's own clock (floor 7 days). They also wait while its clock and the main server's differ by more than an hour, or while its database copy is behind (D12).
+- 200 or more distinct user files removed within a rolling 24 hours freezes every removal and raises an alarm; previews and transcodes do not count. The admin releases or keeps (D12).
+- A deleted account is erased on every data server within 15 minutes (AC-27), also during a freeze, and only on an explicit account-deleted mark, never on rows merely missing (D13). An offline data server erases when it returns.
+- Exactly one site accepts changes. Nothing switches by itself.
+- A status that cannot be evaluated never reports "all well". The check-in address of one machine is never copied to another.
+- No transaction is held across a transfer, a tunnel or file work.
 
 ## 5. Data Owned
 
-A table for enrolled data servers and their reported state on the main server, and the serving-authority state (exact shape decided in task AZ-4510 after OP-2 and OP-7). The data server's bookkeeping lives on the data server, because its replica database is read-only until a takeover. Migration domain word: `dataserver`.
+On the main server: a table of enrolled data servers (name, token hash, public key, key versions confirmed, replication login and slot, last report) and a table of join codes (hash, expiry, used). On each data server: its own bookkeeping (what it holds, what waits for removal and since when, freeze state, dated copies), timed by its own clock, because its replica database is read-only and replicated. Exact shape is decided in task AZ-4510. The serving-authority state arrives with takeover. Migration domain word: `dataserver`.
 
 ## 6. Configuration
 
-Delete delay, mass-delete threshold and window, space limit, free-space floor, self-check interval, copy and database lag alarm thresholds, transfer concurrency. All typed through helper 01; defaults wait for OP-5. Secrets by file only.
+All typed through helper 01; secrets by file only. Removal delay (`30d`, floor `7d`), mass-delete threshold (`200`) and window (`24h`), dated copy keep (`37d`), join code expiry, space limit and free-space floor (asked at install), self-check interval, copy and database lag alarm thresholds (database: alarm past one minute, S1-9), transfer concurrency, the main server's address on a data server (default its public web address; may point at a private path), the check-in address (a secret file per machine, optional).
 
 ## 7. Security Notes
 
-The data server credential is separate from every user and worker credential and opens only the data-server routes. Stored bytes travel encrypted as stored; no plaintext and no key travels through this component's routes. The data server holds the master key (ADR-019, accepted risk, `revisit-security`). Logs carry ids only.
+The data server token is separate from every user and worker credential and opens only the data server routes and the replication tunnel. The main server stores only its hash. Stored bytes travel encrypted as stored, and no plaintext file travels through this component's routes. The key ring, the key check file and the takeover secrets travel only inside a bundle sealed to the data server's own key pair (D11): its private key never leaves the data server, so a stolen token yields encrypted files only, and a proxy that ends TLS (trial T4) sees nothing readable. The data server holds the master key and a readable database (ADR-019, accepted risk, `revisit-security`); its key, private key and database are readable only by its own system account and the administrator (D10). A compromised main server already has every key. Logs carry ids only.
 
 ## 8. Tests
 
-Tests of this component's own rules (owner's testing direction, 2026-12-02): authentication and revocation, copy planning and resume, space limit, delete delay and mass-delete stop, repair decisions, lag and alarm computation, takeover and fence rules. Replication, installation and the switch on real machines are checked once by hand and recorded; no infrastructure or integration-layer suite.
+Tests of this component's own rules (owner's testing direction, 2026-12-02): join code single use and expiry, authentication and revocation, the rotation gate and its override, "waiting for key" versus damaged, copy planning and resume, space limit, removal delay, clock and lag holds, mass-delete freeze, the account-deletion exception, repair decisions, lag, alarm and check-in computation. Replication, the tunnel, installation and sealing on real machines are checked once by hand and recorded; no infrastructure or integration-layer suite.
 
 ## 9. ACs and checks
 
-S1-1 to S1-9 of `step1-second-data-server.md`, owned one each by the tasks of the step (`_docs/02_task_plans/multi-machine-storage/scenarios.md`). Project criteria touched: AC-21, AC-22, AC-27, AC-41, AC-59, AC-73, AC-80.
+S1-1 to S1-4, S1-6, S1-7 and S1-9 of `step1-second-data-server.md` in the copy slice; S1-5 and S1-8 wait for takeover. Owned one each by the tasks of the step (`_docs/02_task_plans/multi-machine-storage/scenarios.md`). Project criteria touched: AC-21, AC-22, AC-27, AC-41, AC-43, AC-59, AC-73, AC-80.
 
 ## 10. Risks
 
 | Risk | Mitigation |
 |---|---|
-| Two sites accept changes | serving authority is one rule in one place; fence (OP-7); no automatic switch |
-| A bug or clock on the main server removes good copies | own clock, delay, mass-delete stop, empty view is no information |
+| A bug or clock on the main server removes good copies | own clock, delay, clock and lag holds, mass-delete freeze, empty view is no information |
 | A replica being rebuilt looks like "everything deleted" | same rule; covered by a test |
-| zxstation compromise exposes everything | accepted (D6); safeguards of ADR-019; re-checked by the next security audit |
-| The component grows into a general cluster manager | one data server role, no election, no placement in step 1 |
+| A data server offline during a key rotation | rotation gate; after an override it counts "waiting for key", never damage |
+| A restored main database revives a revoked enrolment | the restore procedure invalidates enrolments; data servers enrol again and rebuild |
+| A stolen token | encrypted files and their list only; revoke cuts the routes and replication |
+| A data server compromise exposes everything | accepted (D6); safeguards of ADR-019 and D10; re-checked by the next security audit |
+| Two sites accept changes | no automatic switch; one serving-authority rule and the fence arrive with takeover (OP-7) |
+| The component grows into a general cluster manager | one main server, copies only, no election, no placement |

@@ -2,7 +2,7 @@
 
 **Status**: draft (planning, no code yet)
 **Date**: 2026-11-04
-**Sources**: `architecture.md` §3 (environments, per-environment configuration); `restrictions.md`; `tests/environment.md`; AC-22, AC-30, AC-41, AC-43, AC-63.
+**Sources**: `architecture.md` §3 (environments, per-environment configuration); `restrictions.md`; `tests/environment.md`; AC-22, AC-30, AC-41, AC-43, AC-63; ADR-019 (optional data servers, 2026-12-05).
 
 Setting names use the prefix `SUNNYCLOUD_`; the key-to-variable rule is in `common-helpers/01_helper_config.md` and each component spec lists its keys. The shape is not provisional: typed config, validated at start, every secret readable from a file, every duration configurable.
 
@@ -38,6 +38,8 @@ Plain configuration comes from environment variables (a `.env` file next to `com
 | `SUNNYCLOUD_ALLOWLIST_EMAILS` | empty | Optional verified emails allowed to redeem an invite |
 
 Optional: `WORKER_CPUS` (default 2; at most half the host cores) and `WORKER_MEM` (default 4g) for the `decoder-general` container (`decoder-interactive` is fixed at 2 CPU and 2 GiB), `SUNNYCLOUD_INTERNAL_ADDR` (the worker listener; the install sets it to the API's `backend` address, `172.29.0.2:8081`, so the listener is not reachable from `proxy`; the key's default `0.0.0.0:8081` is for dev), `SUNNYCLOUD_SHARE_MAX_TTL` (default `365d`), `SUNNYCLOUD_NVENC` (v1.1, default `off`), `SUNNYCLOUD_LOG_LEVEL` (default `info`), `SUNNYCLOUD_AUDIT_RETENTION` (default `365d`, `0` = keep), `SUNNYCLOUD_SCRUB_INTERVAL`, `SUNNYCLOUD_SCRUB_MAX_RATE`.
+
+On a data server only (ADR-019, component 21 §6; names are set by its tasks): the main server's address (default its public web address; may point at a private path), the disk or folder and the space limit asked at install, the removal delay (`30d`), the mass-delete threshold (`200` in `24h`) and the dated copy keep (`37d`). The optional check-in address is a secret setting on every machine, main server included (Secrets below). An installation without a data server sets none of these.
 
 ### Durations: production default versus test value
 
@@ -87,12 +89,18 @@ WORKER_MEM=4g
 
 | Secret | Created by | Stored | Read by | Rotation |
 |--------|-----------|--------|---------|----------|
-| Master key (32 bytes) | Operator, once, at install | `secrets/master_key` mode 0400, **and** the backup copies below | api only | `sunnycloud admin rewrap` (AC-43); old key kept while any backup still uses it |
+| Master key (32 bytes) | Operator, once, at install | `secrets/master_key` mode 0400, **and** the backup copies below; on each data server, the copy it received sealed (below) | api; on each data server, the data server's own system account only (and the administrator) | `sunnycloud admin rewrap` (AC-43); old key kept while any backup or dated copy still uses it. With data servers, a new key becomes current only after every enrolled data server confirms it holds it (the admin may override with a warning; that server then shows files as "waiting for key") |
 | Postgres password, `db_api_url`, `db_migrator_url` | Operator at install | `secrets/` | db (password); api (`db_api_url`); the `migrate` service (`db_migrator_url`). The worker reads none | Change and restart; no application impact |
 | `worker_api_token` | Operator at install | `secrets/` | api, worker | Two-secret rotation without a refusal window: `deployment_procedures.md` section "Worker secret rotation" (`worker_api_token_next` on the API first) |
 | `share_grant_key` | Operator at install (`openssl rand -out secrets/share_grant_key 32`) | `secrets/` | api only | Change and restart; outstanding share access grants stop working, links and passwords are unaffected |
 | Provider client secrets | Provider console | `secrets/` | api | Per provider policy |
 | Apple `.p8` (v1.1) | Apple developer console | `secrets/apple_p8` as a file (`SUNNYCLOUD_APPLE_P8_FILE`); with `SUNNYCLOUD_APPLE_CLIENT_ID`, `SUNNYCLOUD_APPLE_TEAM_ID` and `SUNNYCLOUD_APPLE_KEY_ID` | api | Apple key lifetime; the server regenerates the ES256 client secret itself, so no six-month manual step |
+| Data server join code (optional) | The main server, when the admin adds a data server on the admin page | Shown once; only its hash is stored; single use, short expiry | the data server's setup, once | Unused codes expire; a new code per enrolment |
+| Data server token (optional) | The main server, in exchange for a join code | Hash on the main server; the token in the data server's own secret file | the data server | Rotate or revoke on the admin page; revoking also cuts its replication within 5 s |
+| Data server key pair (optional) | The data server itself, at enrolment | Private key in its own secret file, never sent anywhere; public key on the main server | the data server's account only | Re-enrolment |
+| Sealed key bundle (optional) | The main server, per data server and version | Sent on every connect over the data server routes; opened on the data server only | the data server | Follows every key or secret change on the main server. Holds the master key ring, the key check file and the secrets needed to take over (database settings, `share_grant_key`, provider client secrets); a proxy that ends TLS sees nothing readable (ADR-019 trial T4) |
+| Replication login (optional) | The main server, one per data server (when and how its password is made and delivered: task AZ-4518) | One login and one replication slot per data server on the main database | that data server, only through the API's tunnel | Dropped with its slot on revoke; `max_slot_wal_keep_size` is set before the first slot |
+| Check-in address (optional) | Owner, at an outside watch service, one per machine | That machine's own secret file; never copied to another machine and never in the sealed bundle | that machine's server | Replace at the service; a copied address would keep a dead machine "green" |
 | Setup token | Operator (optional) or the server at first start | `secrets/setup_token` or printed once | api until the first admin exists | Voided at use (AC-23) |
 | Updater keys (active and recovery Ed25519) | Owner, offline | Never in CI: the manifest is signed offline or in a manual job; the recovery key stays in cold storage | the owner only | Active key rotated through a manifest signed by the recovery key; see `ci_cd_pipeline.md` |
 | CI: image signing (keyless OIDC), store keys | Owner | GitHub Environment `release`; the Woodpecker fallback holds no signing secret | `release` jobs only | Per key; see `ci_cd_pipeline.md` |
@@ -107,6 +115,7 @@ Handling rules: secrets never enter git in plain text, nor images, env files, lo
 4. A **restore drill** proves the key: the restore procedure fails closed if the key does not match the installation's key-check value, and `sunnycloud doctor` verifies the mounted key against that value.
 5. After a rotation, keep every key that a retained backup still depends on. A dump from before the rotation holds blob keys wrapped under the old key.
 6. The key never goes into the CI test stack except as a throw-away generated per run.
+7. A data server holds the key next to a full copy of the data (ADR-019, accepted risk). It is a running copy, not a backup: rules 2 and 3 still apply, and the offline copies are still needed.
 
 The server refuses to start with a key that does not match the installation: a key-check value is stored at first start (`.keycheck` on the blob volume, owned by 04). For a restored volume the operator confirms the key and runs `sunnycloud admin keycheck-init`.
 
@@ -143,6 +152,6 @@ The server refuses to start with a key that does not match the installation: a k
 | AC-22 | Short required-variable list, `.env.example`, `doctor` validation, file secrets |
 | AC-30 | `SUNNYCLOUD_RETENTION` range and test clock |
 | AC-41 | Tombstone horizon, epoch bump on restore (see procedures) |
-| AC-43 | Master-key rule, file secret, api-only mount, `keycheck-init`, `rewrap` |
+| AC-43 | Master-key rule, file secret, mounted in the api and, delivered sealed, on each optional data server (its own account only), rotation gate, `keycheck-init`, `rewrap` |
 | AC-63 | Pinned images, secret scanning, signing keys in a protected Environment |
 | AC-64 | `SUNNYCLOUD_MIN_CLIENT_VERSION` is set by the release, overridable by the operator |

@@ -13,12 +13,14 @@ sunnycloud is one self-hosted installation per operator. Users sync files, photo
 - **Shared Rust core** — the sync-protocol client, hashing, and the vault crypto (v1.2).
 - **Operator tools** — `sunnycloud admin` command line, scrub, restore and doctor commands.
 - **Caddy** — TLS and request routing.
+- **Data servers (optional, zero or more)** — other hosts that each keep a verified copy of every stored file and a continuously replicated database, holding the master key so the admin could later switch the site to one (ADR-019). They open every connection to the main server's web address.
 
 **Data flows**
 - **Upload** — a client sends the block list; the server names the missing blocks; the client sends them over up to 4 lanes; a commit publishes the file.
 - **Sync** — devices long-poll the per-account change feed (`epoch.seq` cursor) and download what changed.
 - **Media** — a commit queues jobs; the supervisor fetches decrypted input from an internal API endpoint; the decoder processes it with no credentials or network; results return through the API.
 - **Sign-in** — the browser authenticates with the provider; the API issues its own session; desktop daemons get theirs through the server's own device-code grant.
+- **Copy (optional)** — each data server pulls stored files as stored (encrypted) by HTTPS byte ranges, verifies them before they count, and follows the database by PostgreSQL replication inside one authenticated WebSocket to the API.
 
 **Principles**
 - The database is the source of truth for the tree; blobs are opaque and immutable.
@@ -28,6 +30,7 @@ sunnycloud is one self-hosted installation per operator. Users sync files, photo
 - One upload implementation per client family.
 - Every duration is configuration, so tests use short values.
 - Decoders are untrusted and never hold the master key or database credentials.
+- Exactly one server accepts changes. A data server never takes over by itself.
 
 **Confirmed decisions on open questions**
 - Monorepo with a Rust workspace (server, worker, daemon, settings, shared core); the Svelte app and the Flutter app in separate top-level folders.
@@ -63,6 +66,7 @@ Final list, confirmed 2026-11-04 (`component-decisions.md`) and updated by the S
 | 18 | ios_app | v1.1 stub | Reuses `mobile_backup` |
 | 19 | vault_core | client library, v1.2 | Vault cryptography |
 | 20 | vault_service | server library, v1.2 stub | Server side of the vault. `vaults` (the wrapped file key travels in `revisions.client_meta`) |
+| 21 | data_server | server library, `sunnycloud` binary in two roles (main server, data server) | Optional, ADR-019. Enrolment by join code, data server tokens, sealed key delivery and the key rotation gate, what each data server still has to copy, delayed removal and the mass-delete freeze, space limit, repair, copy status and check-in alarms. Its table of enrolled data servers lives on the main server; each data server keeps its own bookkeeping. Takeover is later (ADR-019 OP-7 to OP-10) |
 
 Common helpers (server crates, `sc_*`): 01 config, 02 error, 03 clock, 04 audit (owns `audit_log`), 05 ids_hashing, 06 names, 07 db (pool, short transactions, row-level-security scope), 08 ratelimit.
 
@@ -84,7 +88,7 @@ Shared crates: `contracts` (server-only: the port traits that server components 
 
 **Problem being solved**: Operators want a fast, self-hosted alternative to Dropbox that syncs files, photos and videos across web, mobile and desktop folders, with automatic camera backup, media processing, share links and an optional end-to-end encrypted vault, installed on their own infrastructure.
 
-**System boundaries**: Inside: the Caddy proxy, API server, worker processes, PostgreSQL, the blob volume, and all first-party clients. Outside: identity providers, the operator's host, backups and DNS, app stores, and the CI system.
+**System boundaries**: Inside: the Caddy proxy, API server, worker processes, PostgreSQL, the blob volume, optional data servers on other hosts, and all first-party clients. Outside: identity providers, the operator's host, backups and DNS, app stores, and the CI system.
 
 **External systems**:
 
@@ -97,8 +101,9 @@ Shared crates: `contracts` (server-only: the port traits that server components 
 | GitHub Releases | HTTPS, offline-signed Ed25519 update manifest (two pinned keys) | Inbound | Desktop updater (source fixed at build time) |
 | GitHub Actions (fallback git.azaion.com / ci.azaion.com) | CI | Outbound | Build, test, sign |
 | Operator backup target | Files / dumps | Outbound | Backups of DB, blobs, master key |
+| Outside check-in service (optional) | HTTPS call every minute | Outbound | "All well" or alarm codes and counts from each machine; the service alerts on an alarm or on silence (ADR-019, D14) |
 
-> See ADR 002 (Single-host Compose with one API process).
+> See ADR 002 (Single-host Compose with one API process), ADR 019 (Optional data servers).
 
 ## 2. Technology Stack
 
@@ -136,6 +141,7 @@ Shared crates: `contracts` (server-only: the port traits that server components 
 - On-premises or any VM with Docker Compose; no orchestrator in v1.0.
 - Scaling: vertical for the API and database; horizontal for workers by adding supervisor containers on the same Compose host. Remote workers on other hosts are out of v1.0: the worker listener `:8081` is plaintext on the internal `backend` network (section 9 answer 7).
 - v1.0 runs one API process: upload progress is held in memory, so API replicas are unsupported for uploads. The janitor loops and the scheduler run inside that process (the `sunnycloud` binary).
+- Optional data servers (ADR-019): zero or more other hosts run the same `sunnycloud` release in the data-server role, each with its own blob volume, a read-only replica database and the master key, under a system account of its own. The main server still runs the only API process that accepts changes. An installation without a data server installs and runs as before (AC-22).
 
 **Runtime units**:
 
@@ -147,6 +153,7 @@ Shared crates: `contracts` (server-only: the port traits that server components 
 | worker | `sunnycloud-worker` | Supervisor on `backend`; claims, heartbeats, reads input, writes output and fails jobs over the API on `:8081`; no database login, no blob mount, no master key; `mem_limit` set |
 | decoder | `sunnycloud-decoder` (`decoder-runner`) | Two containers per supervisor: `decoder-interactive` (tmpfs scratch with a numeric size cap) and `decoder-general` (disk scratch on a dedicated mount or quota); both `network_mode: none`, reached only through the decoder socket volume. Hardened runner: see section 7 |
 | db | PostgreSQL 18 | On `backend`. Two roles: `sunnycloud_migrator` (schema owner, migrations, bypasses row-level security as owner) and `sunnycloud` (API runtime: DML only, no DDL, no `BYPASSRLS`, row-level security enabled, no `FORCE`). The worker and the decoder have no database login |
+| data server (optional) | the same `sunnycloud` release in the data-server role, plus PostgreSQL 18 as a streaming standby | On another host. Opens every connection to the main server's web address (an address setting may point it at a private path); serves no users in the copy slice |
 | operator commands | `sunnycloud` (`docker compose exec|run api sunnycloud ...`) | `serve`, `healthcheck`, `openapi`, `version`, `migrate`, `doctor`, `key-check`, `admin ...` (create, reset, promote, demote, setup-token, invite, user list, user set-quota, user delete, restore, epoch-bump, keycheck-init, rewrap, media-requeue, media-stats, gc-run, audit export, dev-seed), `scrub run [--full]`, `scrub status` |
 
 **Networks**: `proxy` (caddy, api) and `backend` (api, db, worker). Caddy is not on `backend`. The decoders have no network. The test compose uses the same service names.
@@ -181,6 +188,7 @@ Shared crates: `contracts` (server-only: the port traits that server components 
 | Job, Derived | Media tasks and thumbnail/transcode outputs | 08 media_jobs |
 | WorkerStatus | Last seen, image age and decoder probe result per supervisor | 08 media_jobs |
 | Vault (v1.2) | Vault header; the wrapped file key of a vault file is in `revisions.client_meta` | 20 vault_service |
+| DataServer, JoinCode (optional) | Enrolled data servers (token hash, public key, confirmed key versions, replication login and slot, reported state) and one-time join codes; on the main server only | 21 data_server |
 | AuditLog | Append-only security and admin events (also scrub summaries); the runtime role can only insert and select | helper 04 audit |
 | LocalIndex | Desktop SQLite index of local files | 14 desktop_daemon |
 
@@ -211,6 +219,8 @@ Shared crates: `contracts` (server-only: the port traits that server components 
 | Supervisor | API | worker listener `:8081` (`/api/v1/worker-jobs/**`, `backend` network, no TLS, worker bearer) | Claim (5 min lease, 3 attempts), heartbeat, fetch decrypted input, post output, fail; test image reads the shared clock offset from `GET /internal/v1/test/clock-offset` | No database login, no blob mount, no master key; the queue SQL runs in the API (08) |
 | Supervisor | Decoder | Unix socket + scratch dir | Command | Interactive and general decoder containers, both `network_mode: none`; limits per job type |
 | Desktop daemon | Settings window | JSON-RPC over user-only socket / ACL'd pipe | Request-Response | No token-returning method |
+| Data server | Caddy → API, data server routes under `/api/v1` | HTTPS, data server token | Request-Response; HTTPS byte ranges for stored files | Wanted list, stored bytes (encrypted as stored), sealed key bundle, reports, repairs; the token opens nothing else |
+| Data server | API → PostgreSQL | PostgreSQL streaming replication inside one WebSocket; data server token, then that server's replication login | Long-lived stream | The API forwards only to its own database; one replication login and slot per data server; revoking closes the tunnel within 5 s |
 
 ### External Integrations
 
@@ -218,6 +228,7 @@ Shared crates: `contracts` (server-only: the port traits that server components 
 |----------------|----------|------|-------------|--------------|
 | OIDC/GitHub/Apple providers | HTTPS | Client secret, PKCE where supported | Provider-defined | 10 s timeout; sign-in fails clearly; existing sessions keep working |
 | Operator-configured issuers only | HTTPS | n/a | n/a | No redirects; link-local and metadata ranges blocked |
+| Outside check-in service | HTTPS | Secret address per machine | One call a minute | Unset sends nothing; the service alerts on silence, so a dead machine is still noticed |
 | GitHub Releases (desktop updater) | HTTPS | Offline-signed Ed25519 update manifest; two public keys (active and recovery) pinned in the build; manifest carries `version`, per-OS SHA-256, a monotonic `serial` and an `expires` time (exact layout is an ADR) | n/a | Update skipped, daemon keeps running |
 
 > See ADR 004 (Blocklist sync), ADR 008 (OIDC sign-in), ADR 009 (Media pipeline), ADR 015 (Ports-only dependencies).
@@ -241,12 +252,13 @@ Shared crates: `contracts` (server-only: the port traits that server components 
 
 **Authentication**: social login through OIDC/OAuth; server-issued opaque sessions (SHA-256 hashed at rest) with refresh rotation and 30 s reuse grace; sync-only device tokens through the server's device grant; mobile apps exchange a one-time login code (stored hashed in `login_codes`, PKCE-bound) for a session.
 
-**Authorization**: every query scoped by account; generated two-account IDOR matrix over the OpenAPI (AC-59); Postgres row-level security only as defence in depth; admin role for operator functions; the last admin cannot be demoted, disabled or deleted. Two database roles: `sunnycloud_migrator` (schema owner, migrations, bypasses row-level security as owner) and `sunnycloud` (API runtime: DML only, no DDL, no `BYPASSRLS`, policies enabled without `FORCE`). The worker and the decoder have no database login; workers authenticate to the API with a worker bearer checked only by 08 (`WorkerAuthenticator`).
+**Authorization**: every query scoped by account; generated two-account IDOR matrix over the OpenAPI (AC-59); Postgres row-level security only as defence in depth; admin role for operator functions; the last admin cannot be demoted, disabled or deleted. Two database roles: `sunnycloud_migrator` (schema owner, migrations, bypasses row-level security as owner) and `sunnycloud` (API runtime: DML only, no DDL, no `BYPASSRLS`, policies enabled without `FORCE`). The worker and the decoder have no database login; workers authenticate to the API with a worker bearer checked only by 08 (`WorkerAuthenticator`). An optional data server enrols with a one-time join code from the admin page and gets its own token (hash stored; list, rotate and revoke on the admin page); it reaches only the data server routes and the replication tunnel. Each data server has its own replication login, which is not an application role (ADR-014 as amended by ADR-019).
 
 **Data protection**:
 - At rest: per-blob keys wrapped by an operator master key (XChaCha20-Poly1305 STREAM, 64 KiB chunks); thumbnails and transcodes included; volume encryption recommended in addition.
 - In transit: TLS 1.3 at Caddy, HSTS one year.
 - Secrets management: Docker secrets or files; never in git; master key backed up separately.
+- Data servers: the master key ring, the key check file and the secrets needed to take over reach a data server sealed to a key pair it made at enrolment (D11), so neither a stolen token nor a proxy that ends TLS reveals them. A new master key becomes current only after every enrolled data server confirms it holds it (admin override with a warning). Whoever controls a data server can read everything (accepted risk, `revisit-security`).
 - Updates: the manifest is signed offline (or in a manual job), never by an automatic CI secret. The desktop daemon pins two Ed25519 public keys (active and recovery) and accepts only a manifest from the GitHub Releases source fixed at build time that verifies against one of them, has a `serial` above the last accepted one, has not passed its `expires` time and matches the per-OS SHA-256; unsigned, other-key, lower-serial and expired manifests are rejected. Releases are signed only from the GitHub release workflow; the Forgejo/Woodpecker fallback builds and tests only.
 - Decoder isolation: libvips and ffmpeg run in containers with `network_mode: none`, no credentials, no blob mount and no master key. The runner is hardened: `PR_SET_DUMPABLE=0`, child subreaper, SIGKILL of all descendants after every job, seccomp denying `ptrace` and `process_vm_*`. The runner exits after any hostile-class outcome and Compose restarts it. No gVisor in v1.0.
 - Epoch: `serve` refuses to start when the database epoch is below the `.epoch` marker, so a restore without `admin epoch-bump` cannot serve stale cursors.
@@ -256,14 +268,14 @@ Shared crates: `contracts` (server-only: the port traits that server components 
 
 **Audit logging**: sign-ins, device approvals and revocations, share create/revoke/access, vault failures, admin actions, account deletion, scrub mismatches and scrub run summaries (summaries are audit events plus metrics, not a table); append-only (the runtime role `sunnycloud` has INSERT and SELECT only and owns nothing, so a compromised API process cannot update, delete or re-grant; retention purge is a `SECURITY DEFINER` function owned by `sunnycloud_migrator`; a CI test checks it), IDs only, retention set by the operator.
 
-> See ADR 006 (Blob encryption), ADR 007 (Vault), ADR 008 (OIDC sign-in), ADR 009 (Media pipeline), ADR 014 (Database roles), ADR 017 (Release signing).
+> See ADR 006 (Blob encryption), ADR 007 (Vault), ADR 008 (OIDC sign-in), ADR 009 (Media pipeline), ADR 014 (Database roles), ADR 017 (Release signing), ADR 019 (Optional data servers).
 
 ## 8. Key Architectural Decisions
 
 Full records are captured in `adr/` (Step 4.5).
 
 - **ADR-001 Rust for server, workers and desktop** — maximum performance, one shared core for Svelte (WASM) and Flutter (UniFFI).
-- **ADR-002 Single-host Compose with one API process** — workers reach only the API; remote workers are out of v1.0.
+- **ADR-002 Single-host Compose with one API process** — workers reach only the API; remote workers are out of v1.0. Amended by ADR-019.
 - **ADR-003 PostgreSQL metadata with plain-file content** — ID-named blobs, `jobs` queue in Postgres, no extra service.
 - **ADR-004 Blocklist sync over HTTP/2 with a server-ordered feed** — 2 MiB blocks, `epoch.seq` cursor, long-poll.
 - **ADR-005 Last-write-wins with conflict copies** — edit beats delete, 7-day operator-only retention, no user trash.
@@ -279,6 +291,7 @@ Full records are captured in `adr/` (Step 4.5).
 - **ADR-015 Ports-only component dependencies** — `contracts` traits; the tree owns the commit transaction.
 - **ADR-016 Staged releases v1.0 / v1.1 / v1.2** — contains schedule risk; vault after audit.
 - **ADR-017 Release signing and offline updater keys** — GitHub Actions signs; the fallback CI only builds.
+- **ADR-019 Optional data servers that keep everything and can take over by hand** — built-in link over the main server's web address, automatic enrolment, keys sealed to each data server; amends ADR-002, ADR-006 and ADR-014. Takeover itself is deferred.
 
 ## 9. Confirmed Design Answers (2026-11-04)
 

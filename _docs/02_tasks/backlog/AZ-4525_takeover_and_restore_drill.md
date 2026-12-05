@@ -16,6 +16,10 @@ depends_on: [AZ-4521]
 
 **Owns**: the step's outcome "a restore of the whole site from zxstation has been tried once" (requirement P4e, proposed; switching on automatic removal from phones is not part of it).
 
+## Before it starts
+
+ADR-019 deferred OP-8 (how the public name is pointed at the promoted server), which blocks this task; it is asked before AZ-4522 starts. Trial T4 found a CDN proxy that ends TLS in front of the public name, then rig's own proxy, so the candidate is a record change at that CDN.
+
 ## Problem
 
 A copy and a switch that were never tried are a hope. The first real use would be during a loss.

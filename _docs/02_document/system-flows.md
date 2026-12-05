@@ -1,6 +1,6 @@
 # sunnycloud — System Flows
 
-Companion to `architecture.md` (the Architecture Vision is not changed here). Every flow has a Mermaid diagram in `diagrams/flows/flow_<name>.md`; this file holds preconditions, steps, error scenarios and the ACs each flow satisfies.
+Companion to `architecture.md` (the Architecture Vision is not changed here). Every flow F1 to F17 has a Mermaid diagram in `diagrams/flows/flow_<name>.md` (the optional data server flows F18 to F23 have none yet); this file holds preconditions, steps, error scenarios and the ACs each flow satisfies.
 
 **Conventions**
 - Endpoint paths are indicative (all under `/api/v1`); the OpenAPI document is authoritative. Only `commits:batch` and `changes` are fixed by the solution.
@@ -30,6 +30,12 @@ Companion to `architecture.md` (the Architecture Vision is not changed here). Ev
 | F15 | Scrub | Schedule or operator command | 04 blobstore (scheduler in 12), blob volume, PostgreSQL | Medium | v1.0 |
 | F16 | Android camera backup | New photo, periodic job, app open, first sync | MediaStore, WorkManager, 17 android_app (`mobile_backup`), 13 sync_core, 11 http_api | High | v1.0 |
 | F17 | Vault | User creates or opens a vault | Web/mobile/desktop client with 19 vault_core, 20 vault_service, 11 http_api | High | v1.2 |
+| F18 | Data server enrolment | Admin adds a data server | 16 web_app, 11 http_api, 21 data_server (both roles), PostgreSQL | High | ADR-019, copy slice |
+| F19 | Key bundle delivery and rotation gate | Data server connects; master key rotation | 21 data_server, 04 blobstore, 12 operator_cli | High | ADR-019, copy slice |
+| F20 | File copy to a data server | New stored file; data server reconnects | 21 data_server (both roles), 04 blobstore, 11 http_api, Caddy | High | ADR-019, copy slice |
+| F21 | Database replication over the tunnel | Data server starts | data server's PostgreSQL standby, 11 http_api (tunnel), 21 data_server, main PostgreSQL | High | ADR-019, copy slice |
+| F22 | Delayed removal on a data server | A copy is no longer wanted; account deletion | 21 data_server (data role), 04 blobstore | High | ADR-019, copy slice |
+| F23 | Alarm check-in | Every minute, on each machine | 21 data_server, 07 admin (health), outside check-in service | Medium | ADR-019, copy slice |
 
 ## Flow Dependencies
 
@@ -52,6 +58,12 @@ Companion to `architecture.md` (the Architecture Vision is not changed here). Ev
 | F15 | F4 (blobs exist) | F6, F14 |
 | F16 | F2 (mobile sign-in yields a session), F4, F5 | F7, F10 |
 | F17 | F2, F4, F11 | none |
+| F18 | F2 (admin session) | F19 (public key), F20, F21 (token), F14 (a restore invalidates enrolments) |
+| F19 | F18 | F20 (keys to verify copies), F14 |
+| F20 | F18, F19, F4/F5 (stored files) | F12 (main server's removals), F15 (repair), F22 |
+| F21 | F18 | F20 (records to verify against), F22 (account-deleted mark, lag hold) |
+| F22 | F20, F21 | F13 (account deletion), F12 |
+| F23 | none (unset address sends nothing) | F20, F21, F22 (alarms) |
 
 ---
 
@@ -633,6 +645,154 @@ AC-13, AC-14, AC-60, AC-61, AC-62. Tests: FT-P-44 to FT-P-47, FT-N-13 to FT-N-16
 
 ---
 
+## Data server flows (ADR-019, copy slice)
+
+Optional. Common preconditions: an installation with one main server and zero or more data servers (D8); each data server runs the same `sunnycloud` release in the data-server role and opens every connection to the main server's web address, or to a private path set in its address setting. Takeover is not here: readiness, the switch, fencing a returned main server and switching back wait on ADR-019 OP-7 to OP-10 (tasks AZ-4522 to AZ-4525). Durations are configuration, as above.
+
+## Flow F18: Data server enrolment
+
+### Description
+The admin adds a data server on the admin page; the new server's setup exchanges a one-time join code for its own token. No command or copied file (D9).
+
+### Steps
+1. Admin page: "add data server". The main server makes a long, random, single-use join code with a short expiry, stores its hash and shows the code once.
+2. The data server's setup (installer, AZ-4517) asks for the main server's address and the code, makes its own key pair, and sends the code with its public key over the data server routes.
+3. The main server consumes the code atomically, stores the public key, creates the token (hash stored) and returns it; the data server's replication login and slot belong to it from here (F21). The data server keeps token and private key readable by its own account only.
+4. The admin page lists data servers with their state; rotate gives a new token; revoke refuses the token at once, closes the tunnel within 5 s, and drops the replication login and slot. Every step is audited (ids only).
+
+### Error Scenarios
+| Error | Where | Detection | Recovery |
+|-------|-------|-----------|----------|
+| Code expired, reused or guessed | Step 3 | Hash missing, used or expired | Refused; the admin makes a new code |
+| Two setups race with one code | Step 3 | Atomic consume | One wins |
+| A restored older main database revives a revoked enrolment | F14 | Restore procedure | Enrolments are invalidated; data servers enrol again and rebuild |
+| A stolen data server | Step 4 | Owner report | Revoke; nothing recalls what it holds; rotate the sign-in and share secrets (D11) |
+
+### ACs and Targets
+AC-21 (revocation within 5 s), AC-59, S1-7. Tasks AZ-4511, AZ-4516, AZ-4517.
+
+---
+
+## Flow F19: Key bundle delivery and rotation gate
+
+### Description
+The keys reach a data server sealed to its own key pair, follow every rotation, and a new key is used only when every data server holds it (D11).
+
+### Steps
+1. On every connect the data server asks for the current bundle version. The main server seals the key ring, the key check file and the takeover secrets to that server's public key, versioned.
+2. The data server opens the bundle, accepts new key ids only where its own key check file verifies them (04's `update_key_check`), installs it under its own account, and confirms the versions it holds.
+3. Rotation (AC-43): the operator adds the new key without using it; bundles carry it; it becomes current only after every enrolled data server confirmed it. Then the rewrap runs as today; replication brings the rewrapped rows within seconds.
+4. The admin may override the gate with a warning. A data server without the key then counts those files as "waiting for key", never damaged, until its next bundle.
+
+### Error Scenarios
+| Error | Where | Detection | Recovery |
+|-------|-------|-----------|----------|
+| Data server offline during a rotation | Step 3 | Missing confirmation | The new key waits; or the override, then "waiting for key" |
+| Interrupted bundle install | Step 2 | Version not confirmed | The old set stays; next connect retries |
+| Bundle not opening, or failing the key check | Step 2 | Data server's own check | Refused; alarm (F23) |
+| Token stolen | Step 1 | — | The bundle is unreadable without the private key; revoke (F18) |
+
+### ACs and Targets
+AC-43, S1-6. Task AZ-4517.
+
+---
+
+## Flow F20: File copy to a data server
+
+### Description
+The data server pulls every stored file exactly as stored (encrypted) and counts it only after verification.
+
+### Steps
+1. The data server asks the main server for the wanted list (what exists) and compares it with its own bookkeeping.
+2. It pulls each missing file by HTTPS byte ranges through the data server routes, resuming a cut transfer from the last range.
+3. 04 checks the candidate against the file's record from the replicated database (chunk authentication) and installs it durably; only then it counts as held. A file whose record is not replicated yet waits.
+4. When the space limit or free-space floor is reached it stops, says so and drops no copy it holds.
+5. After being off it catches up without re-copying files it holds. Repair in both directions uses the same check (AZ-4515).
+
+### Error Scenarios
+| Error | Where | Detection | Recovery |
+|-------|-------|-----------|----------|
+| Damaged or truncated transfer | Step 3 | Verification fails | Discarded and pulled again; a held copy is never overwritten |
+| Key not held yet | Step 3 | Unknown key id | "Waiting for key" (F19), not damage |
+| Empty or failed list | Step 1 | Error or empty answer | No information: nothing is removed |
+| Space full | Step 4 | Space limit | Copying stops, alarm (F23) |
+
+### ACs and Targets
+S1-1, S1-2, S1-3, AC-73, AC-80. Tasks AZ-4512, AZ-4513, AZ-4515, AZ-4516.
+
+---
+
+## Flow F21: Database replication over the tunnel
+
+### Description
+The data server's PostgreSQL follows the main database continuously, inside one authenticated WebSocket to the API (D8).
+
+### Steps
+1. On the data server a local end listens on a port for its standby. Each standby connection becomes one WebSocket to the main server's address, carrying the data server token.
+2. The API admits it only for an enrolled, unrevoked data server and forwards bytes only to its own database; there the data server's own replication login and slot apply.
+3. The first base copy asks for a fast checkpoint. Then PostgreSQL streams asynchronously; the API's end keeps no state, so a restart of the database or API resumes from the standby's own position.
+4. Lag is measured from log positions and the data server's own clock; an alarm fires when it is more than a minute behind (S1-9).
+
+### Error Scenarios
+| Error | Where | Detection | Recovery |
+|-------|-------|-----------|----------|
+| Proxy, API or database restart | Step 3 | Lost connection | Standby reconnects and resumes (trial T3: 5 to 9 s) |
+| Data server off long | Step 3 | Slot history grows | Capped by `max_slot_wal_keep_size`; past it the data server rebuilds from a fresh base copy |
+| Revoked during streaming | Step 2 | Token check | Tunnel closed within 5 s; login and slot dropped |
+| A wrong deletion on the main server | Step 3 | — | Replicated in seconds; delayed removal (F22) and dated copies kept 37 days protect the bytes and their keys |
+
+### ACs and Targets
+S1-4, S1-9, AC-21. Tasks AZ-4518, AZ-4519 (daily dated copies).
+
+---
+
+## Flow F22: Delayed removal on a data server
+
+### Description
+A copy the main server no longer wants is removed on the data server only after a delay on its own clock; a mass deletion freezes removals; a deleted account is the one exception (D12, D13).
+
+### Steps
+1. A file leaves the wanted list. The data server records "waiting for removal since" in its own bookkeeping.
+2. After 30 days (floor 7) it removes the copy, but only while its clock and the main server's differ by less than an hour and its database copy is current.
+3. If 200 or more distinct user files leave within a rolling 24 hours (previews and transcodes not counted), every removal freezes and an alarm is raised. The admin releases or keeps.
+4. Account deletion (F13): on an explicit account-deleted mark in the replicated database, the data server erases that account's copies within 15 minutes, also during a freeze. An offline data server erases when it returns. Missing rows alone never erase.
+5. A daily dated database copy is kept for the delay plus 7 days (37 days), so a delayed file can still be opened.
+
+### Error Scenarios
+| Error | Where | Detection | Recovery |
+|-------|-------|-----------|----------|
+| Clock ahead or database copy behind | Step 2 | Clock and lag holds | Removals wait |
+| Honest large cleanup | Step 3 | Freeze | The admin releases |
+| Slow damage under 200 files a day | Steps 1-2 | — | Recoverable for the delay |
+| Mistaken account deletion | Step 4 | — | No undo on any server (D13) |
+
+### ACs and Targets
+AC-27, S1-2. Tasks AZ-4514, AZ-4519.
+
+---
+
+## Flow F23: Alarm check-in
+
+### Description
+Each machine reports to an outside watch service, so an alarm, or a machine that went silent, reaches the absent owner (D14).
+
+### Steps
+1. Every minute each machine with a check-in address calls it: "all well", or a failure with alarm codes and counts (copy behind, database lag, freeze, space full, waiting for key, bundle refused). No file data.
+2. The outside service alerts the owner on a failure, or on silence.
+3. The admin status page shows the same alarms and the time of the last successful check-in. Unset address: nothing is sent.
+
+### Error Scenarios
+| Error | Where | Detection | Recovery |
+|-------|-------|-----------|----------|
+| Status cannot be evaluated | Step 1 | Internal error | Never "all well"; reported as a failure |
+| Watch service down | Step 2 | Call fails | Status shows the last successful check-in |
+| Address copied to another machine | Step 1 | — | Not allowed: addresses stay per machine, outside the sealed bundle |
+
+### ACs and Targets
+S1-4, S1-9. Tasks AZ-4520, AZ-4521.
+
+---
+
 ## Flow-to-AC Table
 
 | AC | Flows | AC | Flows |
@@ -645,7 +805,7 @@ AC-13, AC-14, AC-60, AC-61, AC-62. Tests: FT-P-44 to FT-P-47, FT-N-13 to FT-N-16
 | AC-6 | F7, F14 | AC-40 | F5 |
 | AC-7 | F4, F6, F15 | AC-41 | F7, F12, F14 |
 | AC-8 | F8, F12 | AC-42 | F4, F5, F8 |
-| AC-9 | F16 | AC-43 | F4, F6, F10, F14, F15 |
+| AC-9 | F16 | AC-43 | F4, F6, F10, F14, F15, F19 |
 | AC-10 | F10 | AC-44 | F10 |
 | AC-11 | F10 | AC-45 | F10 |
 | AC-12 | F11 | AC-46 | F16 |
@@ -657,13 +817,13 @@ AC-13, AC-14, AC-60, AC-61, AC-62. Tests: FT-P-44 to FT-P-47, FT-N-13 to FT-N-16
 | AC-18 | F9 | AC-52 | F16 |
 | AC-19 | F1, F2 | AC-53 | F16 |
 | AC-20 | F2, F3, F11 | AC-54 | F2, F3, F16 |
-| AC-21 | F2, F3, F7, F13 | AC-55 | F2 |
+| AC-21 | F2, F3, F7, F13, F18, F21 | AC-55 | F2 |
 | AC-22 | F1 | AC-56 | F2 |
 | AC-23 | F1, F2 | AC-57 | F3, F11 |
 | AC-24 | F15 | AC-58 | F2 |
 | AC-25 | F10 | AC-59 | All flows (account scoping), F4 (stalled connections) |
 | AC-26 | F3, F9 | AC-60 | F17 |
-| AC-27 | F13 | AC-61 | F17 |
+| AC-27 | F13, F22 | AC-61 | F17 |
 | AC-28 | F10 [v1.1] | AC-62 | F17 |
 | AC-29 | F9 | AC-63 | Build and supply chain, no runtime flow |
 | AC-30 | F12, F13 | AC-64 | All flows (client version check) |

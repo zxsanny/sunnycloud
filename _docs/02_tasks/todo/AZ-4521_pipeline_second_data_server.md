@@ -1,10 +1,10 @@
-# Pipeline: from a commit on rig to a verified copy on zxstation
+# Pipeline: from a commit on the main server to a verified copy on each data server
 
 **Task**: AZ-4521_pipeline_second_data_server
-**Name**: Second data server pipeline and wiring
-**Description**: Wire copy, removal delay, repair and status into the two roles of the server so they run against the real components, and keep a single-machine installation exactly as it is
+**Name**: Data server pipeline and wiring
+**Description**: Wire enrolment, key delivery, copy, removal delay, repair, status and check-in into the two roles of the server so they run against the real components for zero or more data servers, and keep a single-machine installation exactly as it is
 **Complexity**: 5 points
-**Dependencies**: AZ-4511_data_server_enrolment, AZ-4512_stored_file_check_and_install, AZ-4513_copy_engine, AZ-4514_removal_delay_and_mass_delete_stop, AZ-4515_damaged_file_repair, AZ-4516_data_server_routes, AZ-4517_data_server_account_and_install, AZ-4518_database_replication_and_lag_alarm, AZ-4519_dated_database_copies, AZ-4520_copy_status_and_alarms
+**Dependencies**: AZ-4511_data_server_enrolment, AZ-4512_stored_file_check_and_install, AZ-4513_copy_engine, AZ-4514_removal_delay_and_mass_delete_stop, AZ-4515_damaged_file_repair, AZ-4516_data_server_routes, AZ-4517_data_server_account_and_install, AZ-4518_database_replication_and_lag_alarm, AZ-4519_dated_database_copies, AZ-4520_copy_status_and_alarms, AZ-4530_data_server_admin_page
 **Component**: 12 operator_cli (composition root)
 **Tracker**: AZ-4521
 **Epic**: AZ-4508 (E-33)
@@ -13,27 +13,27 @@
 
 ## Problem
 
-Each part works alone. Nothing yet runs the data server role, connects it to rig, or offers the admin its commands, and the new parts must not reach installations that have one machine.
+Each part works alone. Nothing yet runs the data server role, enrols it with the main server, delivers its keys, or offers the admin its actions, and the new parts must not reach installations that have one machine.
 
 ## Outcome
 
-- The data server runs from the same release in its own role and keeps copying without being asked.
-- The admin can enrol, revoke, read status, release a stop and keep files from the command line.
-- Installations without a data server are unchanged.
+- A data server runs from the same release in its own role, enrols itself with a join code, receives its keys sealed to it and keeps copying without being asked.
+- The admin adds, lists, rotates and revokes data servers on the admin page (D9), and reads status, releases a stop and keeps files from the admin health report and operator commands.
+- Any number of data servers works the same way, one or many; installations without a data server are unchanged.
 
 ## Scope
 
 ### Included
-- Composition of both roles, the run loop of the data server, the operator commands, the janitors (self-check, removals, dated database copies), typed configuration, install and operations documentation for the step.
+- Composition of both roles, the run loop of the data server, its first-start enrolment with a join code (D9) and key delivery on every connect (D11), wiring the admin page's data server actions to 21, the operator commands, the janitors (self-check, removals, dated database copies), the check-in sender (D14), typed configuration, install and operations documentation for the step.
 
 ### Excluded
-- Business rules (03 to 07, 11, 12), replication setup (10), takeover and return (14, 16).
+- Business rules (03 to 07, 11, 12), replication setup (10), takeover and return (14, 16), building the admin page itself (task AZ-4530), the root work on zxstation (D10, the owner's).
 
 ## Acceptance Criteria
 
 **AC-1: New file arrives (S1-1)**
-Given both machines up and the link idle
-When a file is added on rig
+Given the main server and zxstation up, zxstation after the account changes of D10 with the data server installed under its own account (AZ-4517), and the link idle
+When a file is added on the main server
 Then it appears on zxstation, verified and counted, within 15 minutes
 
 **AC-2: One machine is unchanged (S1-7, AC-22)**
@@ -44,14 +44,29 @@ Then it needs no new step, setting, service, port or database login, runs no dat
 **AC-3: Driven in production**
 Given the two roles as released
 When each is started
-Then copy, removal delay, repair, self-check, dated database copies and status are each driven by a production entry point against the real components, with no stand-in
+Then enrolment, key delivery, copy, removal delay, repair, self-check, dated database copies, status and check-in are each driven by a production entry point against the real components, with no stand-in
 
-**AC-4: End to end**
+**AC-4: Automatic enrolment and keys (D9, D11)**
+Given the admin added a data server on the admin page and a fresh data server install given its one-time join code
+When the data server starts
+Then it exchanges the code over the link for its own token, makes its own key pair, receives the key ring, the key check file and the takeover secrets sealed to that key pair, and starts copying; no command runs on the main server and no file is carried by hand; a used or expired code is refused
+
+**AC-5: Keys follow rotation (D11)**
+Given an enrolled data server and a new master key added on the main server
+When the data server next connects
+Then it receives the new sealed bundle version and confirms it, and the new key becomes current only after every enrolled data server has confirmed it, unless the admin overrides with a warning
+
+**AC-6: End to end**
 Given a main server and a data server with their own file folders on a real database
 When a file is committed, then damaged on the main side
 Then it is copied and verified, status shows nothing missing, and it is repaired
 
-**AC-5: Restarts**
+**AC-7: More than one**
+Given two data servers enrolled against one main server
+When a file is committed and one of them is then revoked on the admin page
+Then each copies and verifies it on its own with its own figures, and only the revoked one is refused from then on, with its replication cut
+
+**AC-8: Restarts**
 Given either side restarted in the middle of a copy
 When both are up again
 Then the file ends up held exactly once and the figures are right
@@ -60,36 +75,50 @@ Then the file ends up held exactly once and the figures are right
 
 | AC Ref | What to Test | Required Outcome |
 |--------|-------------|-----------------|
-| AC-2 | start with no data server settings: services, janitors, health items | same lists as before |
+| AC-2 | start with no data server settings: services, janitors, health items, check-in | same lists as before, nothing sent |
 | AC-3 | composition lists per role | every part registered |
 
 ## Blackbox Tests
 
 | AC Ref | Initial Data/Conditions | What to Test | Expected Behavior | NFR References |
 |--------|------------------------|-------------|-------------------|----------------|
-| AC-4, AC-5 | one component test in the server crate, real database, two folders | commit, copy, damage, repair, restart | as stated | S1-1, S1-3 |
-| AC-1 | real hosts, manual, recorded once | time from commit to verified copy | at most 15 min | S1-1 |
+| AC-4, AC-6, AC-7, AC-8 | one component test in the server crate, real database, one main and two data server folders | join, commit, copy, damage, repair, revoke one, restart | as stated | S1-1, S1-3 |
+| AC-1, AC-4, AC-5 | real hosts, manual, recorded once, after D10's changes on zxstation | join with a code, time from commit to verified copy, one key rotation | at most 15 min; no hand step | S1-1 |
 | AC-2 | review of the release files and a start without a data server | no difference in required steps | unchanged | AC-22 |
+
+## Human and root steps
+
+- The owner's root work on zxstation from D10 is done before the real-host checks: a separate administrator account that agents never use; the working accounts leave the shared Docker engine and lxd; the working account loses sudo; development moves to per-user Docker; rig deploys move to the administrator.
+- The admin adds the data server on the admin page and gives its join code to the install; nothing else is carried by hand.
+- The owner creates the outside checks and puts each machine's check-in address in that machine's own secret file (D14), if wanted.
 
 ## Constraints
 
-- No SQL, file work or business rule in 12; one business call per command.
+- No SQL, file work or business rule in 12; one business call per command or admin action.
+- Every data server is keyed by its id; nothing assumes exactly one.
 - No new container or network test suite (owner's testing direction); the end-to-end check is one component test.
 - Defaults for the interval must leave room inside the 15 minutes.
+- The data server reaches the main server at its own web address; an address setting may point it at a private path (D8).
 
 ## Insertion points (existing code)
 
-`src/server/src/root/` (builders and late lists), `src/server/src/commands/`, `dispatch.rs`, `serve/start.rs`, `janitor/`, `src/server/tests/pipeline_*.rs` (pattern), `_docs/02_document/deployment/deployment_procedures.md`, `_docs/04_deploy/rig_runbook.md`.
+`src/server/src/root/` (builders and late lists), `src/server/src/commands/`, `dispatch.rs`, `serve/start.rs`, `janitor/`, `src/server/tests/pipeline_*.rs` (pattern), `src/server/src/key_commands.rs` (rotation), `_docs/02_document/deployment/deployment_procedures.md`, `_docs/04_deploy/rig_runbook.md`.
 
 ## Risks & Mitigation
 
 **Risk 1: A part built and never called**
 - *Risk*: tests pass while nothing runs.
-- *Mitigation*: AC-3 and AC-4.
+- *Mitigation*: AC-3, AC-6 and AC-7.
+
+**Risk 2: The real-host check waits on root work**
+- *Risk*: AC-1 cannot run on zxstation until D10's changes are made.
+- *Mitigation*: the component test covers the logic; AC-1 is recorded NOT-RUN with the reason until then.
 
 ## Flagged concerns
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | The pipeline step of decompose asks for an integration test; the owner wants no integration-layer suites. One component test is specified | Owner | open | Low |
-| The feature adds a component, a stored record and a long-running role (complexity budget) | Owner accepts with ADR-019 | open | Medium |
+| The feature adds a component, a stored record and a long-running role (complexity budget) | Owner | accepted with ADR-019 | Medium |
+| revisit-security: a public route that takes join codes without sign-in (D9), a route towards database replication (D8), outbound check-in calls (D14) | Owner | accepted with ADR-019 | High |
+| D10's root work on zxstation is not done yet; isolation (S1-6) is unmet until then | Owner | open | High |
