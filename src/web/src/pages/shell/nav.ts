@@ -1,6 +1,7 @@
 import Activity from '@lucide/svelte/icons/activity';
 import Database from '@lucide/svelte/icons/database';
 import Folder from '@lucide/svelte/icons/folder';
+import HardDrive from '@lucide/svelte/icons/hard-drive';
 import Mail from '@lucide/svelte/icons/mail';
 import User from '@lucide/svelte/icons/user';
 import Users from '@lucide/svelte/icons/users';
@@ -42,6 +43,7 @@ export const ADMIN: NavItem[] = [
   adminItem('invites', 'Invites', Mail),
   adminItem('quotas', 'Quotas', Database),
   adminItem('health', 'Health', Activity),
+  adminItem('data-servers', 'Data servers', HardDrive),
 ];
 
 /** Up to two initials of a display name for the avatar; an empty name has none. */

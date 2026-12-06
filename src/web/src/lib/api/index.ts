@@ -2,6 +2,7 @@ export { api, createApi } from './client';
 export type {
   Account,
   AccountDeletionAccepted,
+  AddedDataServer,
   AdminHealth,
   AdminUserList,
   AdminUserUpdate,
@@ -12,6 +13,8 @@ export type {
   Committed,
   CreatedInvite,
   CreatedShare,
+  DataServerKeyGate,
+  DataServerList,
   DeviceGrantApproval,
   DeviceGrantDecision,
   DeviceList,

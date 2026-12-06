@@ -34,6 +34,9 @@ export type AdminUserUpdate = components['schemas']['AdminUserUpdate'];
 export type AdminHealth = components['schemas']['AdminHealth'];
 export type InviteList = components['schemas']['InviteList'];
 export type CreatedInvite = components['schemas']['CreatedInvite'];
+export type DataServerList = components['schemas']['DataServerList'];
+export type AddedDataServer = components['schemas']['AddedDataServer'];
+export type DataServerKeyGate = components['schemas']['DataServerKeyGate'];
 export type ShareList = components['schemas']['ShareList'];
 export type ShareCreateRequest = components['schemas']['ShareCreateRequest'];
 export type CreatedShare = components['schemas']['CreatedShare'];
@@ -167,6 +170,32 @@ export function createApi(options: ApiOptions = {}) {
     deleteAdminInvite: (id: string) =>
       send(() => client.DELETE('/api/v1/admin/invites/{id}', { params: { path: { id } } })),
     getAdminHealth: () => send(() => client.GET('/api/v1/admin/health')),
+    getAdminDataServers: () => send(() => client.GET('/api/v1/admin/data-servers')),
+    /** The answer carries the join code, the only time any answer does. */
+    postAdminDataServer: (name: string) =>
+      send(() => client.POST('/api/v1/admin/data-servers', { body: { name } })),
+    postAdminDataServerTokenRotation: (id: string) =>
+      send(() =>
+        client.POST('/api/v1/admin/data-servers/{id}/token-rotations', {
+          params: { path: { id } },
+          body: {},
+        }),
+      ),
+    deleteAdminDataServer: (id: string) =>
+      send(() => client.DELETE('/api/v1/admin/data-servers/{id}', { params: { path: { id } } })),
+    getAdminDataServerGate: (key: number) =>
+      send(() =>
+        client.GET('/api/v1/admin/master-keys/{key}/data-server-gate', {
+          params: { path: { key } },
+        }),
+      ),
+    putAdminDataServerGateOverride: (key: number) =>
+      send(() =>
+        client.PUT('/api/v1/admin/master-keys/{key}/data-server-gate-override', {
+          params: { path: { key } },
+          body: {},
+        }),
+      ),
     getServerLimits: async (): Promise<Result<ServerLimits>> => {
       const result = await send(() => client.GET('/api/v1/server-info'));
       return result.ok ? { ok: true, value: serverLimitsOf(result.value) } : result;

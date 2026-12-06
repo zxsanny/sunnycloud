@@ -73,7 +73,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('visibility (AC-1)', () => {
-  it('shows the admin navigation and all four tabs to an admin', async () => {
+  it('shows the admin navigation and all five tabs to an admin', async () => {
     // Arrange
     serve();
 
@@ -92,10 +92,11 @@ describe('visibility (AC-1)', () => {
       'Invites',
       'Quotas',
       'Health',
+      'Data servers',
     ]);
   });
 
-  it.each(['users', 'invites', 'quotas', 'health'])(
+  it.each(['users', 'invites', 'quotas', 'health', 'data-servers'])(
     'shows not found on the %s tab to a plain user and calls no admin operation',
     async (tab) => {
       // Arrange

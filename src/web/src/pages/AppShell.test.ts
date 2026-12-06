@@ -33,7 +33,7 @@ afterEach(() => {
 const sidebar = () => screen.getByRole('complementary', { name: 'Main' });
 
 describe('the app shell: role (AC-7)', () => {
-  it('shows the admin group with its four sections to an admin', async () => {
+  it('shows the admin group with its five sections to an admin', async () => {
     // Arrange
     serve('admin');
 
@@ -46,7 +46,13 @@ describe('the app shell: role (AC-7)', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.getAttribute('href')),
-    ).toEqual(['/admin?tab=users', '/admin?tab=invites', '/admin?tab=quotas', '/admin?tab=health']);
+    ).toEqual([
+      '/admin?tab=users',
+      '/admin?tab=invites',
+      '/admin?tab=quotas',
+      '/admin?tab=health',
+      '/admin?tab=data-servers',
+    ]);
   });
 
   it('shows no admin group to a plain user', async () => {
