@@ -28,7 +28,7 @@ Every file exists once, on rig. A copy is only worth something if it is complete
 - Dialling the main server's web address, or the address setting when it points at a private path (D8).
 
 ### Excluded
-- Removing copies (06), repair (07), routes (08), asking for the limit at install (09), key delivery (D11, task AZ-4511), status, alarms and the outside check-in (12), run loop wiring (13), copying only chosen folders (P2), other holders as sources and a swarm (later, `solution_draft02.md`).
+- Removing copies (06), repair (07), routes (08), asking for the limit at install (09), key delivery (D11, task AZ-4540), status, alarms and the outside check-in (12), run loop wiring (13), copying only chosen folders (P2), other holders as sources and a swarm (later, `solution_draft02.md`).
 
 ## Acceptance Criteria
 

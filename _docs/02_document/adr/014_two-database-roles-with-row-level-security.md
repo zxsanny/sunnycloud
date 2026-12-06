@@ -39,7 +39,7 @@ Tenant scope is set per short transaction by the db helper (`sc_db`): `Db::run(S
 
 ### Positive
 
-- A compromised API process cannot alter the schema, re-grant privileges, switch off RLS or rewrite the audit log; an SQL injection is limited to DML under the current scope's policy.
+- A compromised API process cannot alter the schema, re-grant privileges, switch off RLS or rewrite the audit log. Scope is not a limit on an SQL injection: the scope settings are plain session settings any role may set (`set_config`), so an injection reaches every row the API role may read or write, in any scope (corrected 2026-12-06, decision D18 of `multi-machine-storage/decisions.md`). Row policies stop a forgotten `WHERE`; injections are stopped at the source by CI gate 5 of `check-db-gates.sh` (no SQL text built at run time outside a reviewed allowlist).
 - A forgotten scope fails closed (no rows), and the AC-59 matrix runs against the real `sunnycloud` role with RLS on, so the test exercises the production privilege set.
 - Migration and runtime failures separate cleanly: a failed migration exits non-zero before the API starts, and the API's version check blocks start on a database newer than the binary.
 

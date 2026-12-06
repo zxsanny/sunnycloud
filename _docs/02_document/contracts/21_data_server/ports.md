@@ -5,7 +5,7 @@
 **Consumer tasks**: AZ-4516 (11: data server routes, the replication tunnel route), AZ-4521 (12: composition, commands, run loop), AZ-4520 (07: health), AZ-4530 (16 web: admin page, through 11)
 **Version**: 1.0.0
 **Status**: draft (each port frozen when its producer task is accepted)
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-06
 
 ## Purpose
 
@@ -49,7 +49,7 @@ Every port error also has `Unexpected(Fault)` (tier 3).
 ## Invariants
 
 - Join codes and tokens are returned once and stored only as SHA-256 hashes; a `DataServerView` never carries a hash, a token or a key. Tokens and join codes are `RawToken`, whose `Debug` prints a placeholder; `ReplicationLogin` and `SealedBundle` print placeholders for the password and the sealed bytes.
-- The key ring, the key check file, the takeover secrets, the replication password and the database certificate's fingerprint reach a data server only inside a `SealedBundle` sealed to its own public key (D11, ADR-019). The ring part is 04's `SealedRing` (`contracts/04_blobstore/keyring-transfer.md`); key bytes never pass through 21 unsealed.
+- The key ring, the key check file, the takeover secrets, the replication password and the database certificate's fingerprint reach a data server only inside a `SealedBundle` sealed to its own public key (D11, ADR-019). The ring part is 04's `SealedRing` (`contracts/04_blobstore/keyring-transfer.md`); key bytes never pass through 21 unsealed. `DataServerPublicKey` holds `RECIPIENT_PUBLIC_KEY_LEN` (1,216) bytes: an X-Wing (ML-KEM-768 + X25519) encapsulation key (D17); the private half is the 32-byte seed in `RecipientSecret`. A fixed-size array can still be a key the KEM refuses: `join` should check it (AZ-4511), or `seal_ring` fails with `Unexpected`.
 - The replication password is made fresh (`ReplicationAccess::create`) each time a bundle is sealed again, so it is never stored on the main server.
 - `KeyGate::may_become_current` is true only when every enrolled data server confirmed the key (servers waiting for their join code and revoked ones do not count), or the admin overrode the gate for that key.
 - No raw token is ever stored: `rotate` records a request, and `authenticate` mints the new token and stores only its hash.
@@ -62,7 +62,7 @@ Every port error also has `Unexpected(Fault)` (tier 3).
 
 ## Storage
 
-`data_servers` (migration `20261205100000_create_dataserver_table`): one row per data server on the main server, states `waiting_for_join`, `enrolled`, `revoked`, with a check that each state has exactly its credentials; join code, token and pending token hashes (32 bytes), `rotation_requested_at`, the public key (32 bytes), the bundle version and confirmed key ids, the replication login and slot names (unique, `^[a-z0-9_]{1,63}$`), `epoch_at_enrol` (binds the enrolment to the database it was made in), last contact. `data_server_key_overrides`: the admin's gate override per master key id. Row-level security admits system scope only; the API role has SELECT, INSERT and UPDATE (rows are kept after revocation). The data server's own bookkeeping lives on the data server (AZ-4513, AZ-4514).
+`data_servers` (migration `20261205100000_create_dataserver_table`): one row per data server on the main server, states `waiting_for_join`, `enrolled`, `revoked`, with a check that each state has exactly its credentials; join code, token and pending token hashes (32 bytes), `rotation_requested_at`, the public key (1,216 bytes, an X-Wing encapsulation key, D17; migration `20261206100000_resize_dataserver_public_key`), the bundle version and confirmed key ids, the replication login and slot names (unique, `^[a-z0-9_]{1,63}$`), `epoch_at_enrol` (binds the enrolment to the database it was made in), last contact. `data_server_key_overrides`: the admin's gate override per master key id. Row-level security admits system scope only; the API role has SELECT, INSERT and UPDATE (rows are kept after revocation). The data server's own bookkeeping lives on the data server (AZ-4513, AZ-4514).
 
 ## Non-Goals
 

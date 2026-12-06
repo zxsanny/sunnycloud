@@ -10,7 +10,7 @@ use std::fmt;
 use std::io::{self, ErrorKind};
 
 use chacha20poly1305::aead;
-use contracts::{BlobError, Fault, KeyError};
+use contracts::{BlobError, Fault, KeyError, KeyTransferError};
 use sc_audit::AuditError;
 use sc_db::{DbError, RunError};
 use uuid::Uuid;
@@ -172,6 +172,21 @@ pub(crate) fn key_error_from_audit(error: AuditError) -> KeyError {
         AuditError::Store(error) => key_error_from_db(RunError::Db(error), BlobIds::default()),
         AuditError::Rejected(_) => key_error_from_volume(io::Error::from(ErrorKind::InvalidInput)),
     }
+}
+
+/// A key check failure during a ring transfer: another key under a known id stays `KeyCheckMismatch`; every other
+/// failure is `Unexpected`.
+pub(crate) fn transfer_error_from_key(error: KeyError) -> KeyTransferError {
+    match error {
+        KeyError::KeyCheckMismatch => KeyTransferError::KeyCheckMismatch,
+        KeyError::Unexpected(fault) => KeyTransferError::Unexpected(fault),
+        _ => KeyTransferError::Unexpected(event_fault("key failure", BlobIds::default())),
+    }
+}
+
+/// An I/O failure on the key folder during a ring install.
+pub(crate) fn transfer_error_from_io(error: &io::Error) -> KeyTransferError {
+    KeyTransferError::Unexpected(io_fault(error, BlobIds::default()))
 }
 
 /// The sentence an operator reads next to a refusal to start; the typed errors of `contracts` do not carry it.

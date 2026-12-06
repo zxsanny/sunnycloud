@@ -13,7 +13,7 @@ Split from AZ-4512 in batch 162 (2026-12-06). Contract: `_docs/02_document/contr
 
 ## Problem
 
-D11: a data server needs the master keys to verify copies and to serve after a takeover, and they must reach it sealed to its own key pair. Only 04 holds key material (the `MasterKeyring` contract: key ids only), so 04 must seal and install the ring; 21 only carries the sealed bytes inside its bundle (AZ-4511).
+D11: a data server needs the master keys to verify copies and to serve after a takeover, and they must reach it sealed to its own key pair. Only 04 holds key material (the `MasterKeyring` contract: key ids only), so 04 must seal and install the ring; 21 only carries the sealed bytes inside its bundle (AZ-4540, split from AZ-4511).
 
 ## Scope
 
@@ -25,7 +25,7 @@ D11: a data server needs the master keys to verify copies and to serve after a t
 - The contract change it needs (module layout rule 6: run alone in its batch): the recipient public key becomes 1,216 bytes in `KeyringTransfer::seal_ring`, `DataServerPublicKey` and the `data_servers.public_key` check (a new migration; `20261205100000` is applied on the dev database only); `RecipientSecret` stays a 32-byte seed. Contract documents updated with it.
 
 ### Excluded
-- The rest of the bundle (takeover secrets, replication password, certificate fingerprint), the rotation gate (AZ-4511); wiring (AZ-4521).
+- The rest of the bundle (takeover secrets, replication password, certificate fingerprint), the rotation gate (AZ-4540); wiring (AZ-4521).
 
 ## Acceptance Criteria
 
@@ -70,3 +70,12 @@ Then no key material appears; only key ids are logged
 | revisit-security: master key material leaves the main server (D11) | Security audit | open | High |
 | Sealing construction | Owner, D17 | settled 2026-12-06: HPKE with X-Wing (Scope) | High |
 | An active attacker at the TLS-ending proxy can swap the public key at join and, since HPKE base mode does not authenticate the sender, seal a forged bundle (new key ids, replication password, certificate fingerprint); candidate fix: the main server signs each bundle (ed25519-dalek, already in the tree), trusted on first use at join. D11 asked for protection against a passive proxy only | Security audit, `revisit-security` | open | Medium |
+
+## Precise behaviour (implementation, batch 163)
+
+- `hpke =0.15.2` needs the `x25519` feature as well as `alloc, mlkem, chacha, hkdfsha2, getrandom`: the crate exports `XWingRejectNonContrib` only with both `mlkem` and `x25519`. 12 crates added to `Cargo.lock`.
+- Key sizes: public key 1,216 bytes, private key the 32-byte seed (`hpke`'s X-Wing private key is built from the 32-byte seed), encapsulated key 1,120 bytes.
+- The key folder is handed to `MasterKeyring::with_key_folder` (the configuration shape is unchanged: `BlobstoreConfig` is built by literal in other components' tests, and `sc_config` is not 04's). With it, the ring is the `<id>.key` files whose id the volume's `.keycheck` holds; the configured key settings are not read.
+- The current id travels in the ring and is kept in a `current` file in the key folder, written after `.keycheck`. A cut between the two loads the new key set with the previous current id; the key set itself is all or nothing (AC-3).
+- A ring that shares no id with the data server's `.keycheck` is `KeyCheckMismatch` (as the start's rotation rule). The first install (no `.keycheck` yet) takes every id; the received key check file is used to verify the received keys (`Rejected` otherwise), and the data server's own `.keycheck` gets fresh entries for them.
+- Logs carry no key ids: the `sc_observability` field schema has no key id field.

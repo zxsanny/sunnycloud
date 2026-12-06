@@ -6,6 +6,8 @@ use sc_clock::Timestamp;
 use sc_ids::RawToken;
 use uuid::Uuid;
 
+use crate::blobstore::RECIPIENT_PUBLIC_KEY_LEN;
+
 /// Where a data server stands. A revoked row is kept for the audit trail; its token and replication login are gone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DataServerState {
@@ -38,10 +40,10 @@ pub struct AddedDataServer {
     pub join_code_expires_at: Timestamp,
 }
 
-/// The public half of the key pair a data server makes at setup (X25519, D11). Its private half never
-/// leaves the data server.
+/// The public half of the key pair a data server makes at setup: an X-Wing encapsulation key of
+/// [`RECIPIENT_PUBLIC_KEY_LEN`] bytes (D11, D17). Its private half never leaves the data server.
 #[derive(Clone, PartialEq, Eq)]
-pub struct DataServerPublicKey(pub [u8; 32]);
+pub struct DataServerPublicKey(pub [u8; RECIPIENT_PUBLIC_KEY_LEN]);
 
 impl fmt::Debug for DataServerPublicKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

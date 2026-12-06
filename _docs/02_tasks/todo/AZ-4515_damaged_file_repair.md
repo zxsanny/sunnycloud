@@ -27,7 +27,7 @@ Today a damaged file on rig is reported and stays damaged until the operator res
 - Telling the data servers what the main server needs; offering and accepting a repair from any data server, keyed by data server; the data server's periodic self-check; re-fetching a damaged copy from any holder in its source list (today the main server); reporting what cannot be repaired.
 
 ### Excluded
-- Verification and install of one file (04), routes (08), key delivery (D11, task AZ-4511), repair of database damage, sources outside the source list, verification by a holder without the key (a stored digest for that is later, `solution_draft02.md`).
+- Verification and install of one file (04), routes (08), key delivery (D11, task AZ-4540), repair of database damage, sources outside the source list, verification by a holder without the key (a stored digest for that is later, `solution_draft02.md`).
 
 ## Acceptance Criteria
 

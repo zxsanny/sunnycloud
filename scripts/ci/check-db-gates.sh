@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Four gates that keep tenant scope and SQL text in their place (sc_db contract, ADR-014, AZ-3782 AC-10, AZ-3815 AC-7):
+# Five gates that keep tenant scope and SQL text in their place (sc_db contract, ADR-014, AZ-3782 AC-10, AZ-3815 AC-7,
+# decision D18):
 #   1. scope-names:  the tenant and system scope setting names appear in Rust files only under src/shared/db/.
 #   2. run-system:   every file calling run_system is a repository module listed in the reviewed allowlist, and
 #                    every listed file still calls it.
@@ -7,10 +8,16 @@
 #                    src/shared/testdb/ (dev-only), a tests/ directory or a repository module.
 #   4. cli-boundary: the operator CLI's own source (src/server/src/) has no sqlx use and no `blobs/` path text: every
 #                    query and every blob file belongs to the owner components behind their ports (ST-12-3).
+#   5. dynamic-sql:  SQL text built at run time (`AssertSqlSafe`, sqlx `QueryBuilder`) only in src/shared/db/,
+#                    src/shared/testdb/, a tests/ directory or a file on the reviewed allowlist; every listed file
+#                    still uses it, and sc_db's own use is still found (a renamed marker would pass on zero hits).
+#                    With sqlx 0.9 these are the only ways to run SQL that is not a compile-time constant, so an
+#                    injection cannot be written without one (D18: row policies do not stop an injection).
 # A repository module is a Rust file or directory named repo, repository or repositories, or a file ending in
 # _repo.rs or _repository.rs.
 # usage: check-db-gates.sh [ROOT]   (default: repository root; scans ROOT/src/**/*.rs)
 # RUN_SYSTEM_ALLOWLIST   default scripts/ci/run-system-allowlist.txt
+# DYNAMIC_SQL_ALLOWLIST  default scripts/ci/dynamic-sql-allowlist.txt
 # Exit code: 0 clean, 1 any violation, 2 usage or grep error.
 set -euo pipefail
 
@@ -20,6 +27,8 @@ allowlist="${RUN_SYSTEM_ALLOWLIST:-$ci_dir/run-system-allowlist.txt}"
 tag="[check-db-gates]"
 [ -d "$root/src" ] || { echo "$tag FAILED: $root/src is not a directory" >&2; exit 2; }
 [ -f "$allowlist" ] || { echo "$tag FAILED: allowlist $allowlist not found" >&2; exit 2; }
+dynamic_allowlist="${DYNAMIC_SQL_ALLOWLIST:-$ci_dir/dynamic-sql-allowlist.txt}"
+[ -f "$dynamic_allowlist" ] || { echo "$tag FAILED: allowlist $dynamic_allowlist not found" >&2; exit 2; }
 
 failures=0
 
@@ -70,7 +79,7 @@ report() {
   failures=$((failures + 1))
 }
 
-echo "$tag step 1/4: scope setting names only under src/shared/db/"
+echo "$tag step 1/5: scope setting names only under src/shared/db/"
 raw="$(rust_matches 'sunnycloud\.(scope|account_id)' keep-comments)" || exit 2
 scope_hits=""
 while IFS= read -r hit; do
@@ -79,7 +88,7 @@ while IFS= read -r hit; do
 done <<<"$raw"
 report "scope-names" "the scope settings belong to sc_db; call Db::run or Db::run_system instead" "${scope_hits%$'\n'}"
 
-echo "$tag step 2/4: run_system call sites against $allowlist"
+echo "$tag step 2/5: run_system call sites against $allowlist"
 raw="$(rust_matches '(^|[^[:alnum:]_])run_system([^[:alnum:]_]|$)' skip-comments)" || exit 2
 call_files=""
 while IFS= read -r hit; do
@@ -101,7 +110,7 @@ while IFS= read -r entry; do
 done <<<"$listed"
 report "run-system" "add the repository module to $(basename "$allowlist") in review, or drop the entry" "${system_hits%$'\n'}"
 
-echo "$tag step 3/4: SQL text only in sc_db, sc_testdb, tests/ and repository modules"
+echo "$tag step 3/5: SQL text only in sc_db, sc_testdb, tests/ and repository modules"
 # Three shapes: a sqlx query entry point, a string literal that opens with a SQL verb, a line that starts with one
 # (the body of a multi-line literal). Verbs are upper case, so prose such as "Select a file" does not match.
 verbs='SELECT[[:space:]]|INSERT[[:space:]]+INTO[[:space:]]|DELETE[[:space:]]+FROM[[:space:]]|UPDATE[[:space:]]+[A-Za-z_."]+[[:space:]]+SET[[:space:]]|TRUNCATE[[:space:]]|CREATE[[:space:]]+TABLE[[:space:]]|ALTER[[:space:]]+TABLE[[:space:]]|DROP[[:space:]]+TABLE[[:space:]]'
@@ -121,7 +130,7 @@ while IFS= read -r hit; do
 done < <(sort -u <<<"$raw_entry"$'\n'"$raw_literal"$'\n'"$raw_start")
 report "sql-text" "move the query into a repository module (a repo/ or repository/ directory, repo.rs, *_repo.rs)" "${sql_hits%$'\n'}"
 
-echo "$tag step 4/4: no sqlx and no blobs/ path in the operator CLI (src/server/src/)"
+echo "$tag step 4/5: no sqlx and no blobs/ path in the operator CLI (src/server/src/)"
 raw="$(rust_matches '(^|[^[:alnum:]_])sqlx([^[:alnum:]_]|$)|blobs/' skip-comments)" || exit 2
 cli_hits=""
 while IFS= read -r hit; do
@@ -130,8 +139,37 @@ while IFS= read -r hit; do
 done <<<"$raw"
 report "cli-boundary" "the CLI calls owner ports; queries and blob paths belong to the components" "${cli_hits%$'\n'}"
 
+echo "$tag step 5/5: SQL text built at run time only in sc_db, sc_testdb, tests/ and $(basename "$dynamic_allowlist")"
+raw="$(rust_matches '(^|[^[:alnum:]_])(AssertSqlSafe|QueryBuilder)([^[:alnum:]_]|$)' skip-comments)" || exit 2
+dynamic_files=""
+sc_db_marker=0
+while IFS= read -r hit; do
+  [ -n "$hit" ] || continue
+  file="$(file_of "$hit")"
+  if in_sc_db "$file"; then
+    sc_db_marker=1
+    continue
+  fi
+  in_testdb "$file" && continue
+  case "$file" in */tests/*) continue ;; esac
+  dynamic_files+="$file"$'\n'
+done <<<"$raw"
+dynamic_files="$(sort -u <<<"$dynamic_files" | sed '/^$/d')"
+dynamic_listed="$(sed -e 's/[[:space:]]*#.*$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$dynamic_allowlist" | sed '/^$/d' | sort -u)"
+dynamic_hits=""
+while IFS= read -r file; do
+  [ -n "$file" ] || continue
+  grep -qxF -- "$file" <<<"$dynamic_listed" || dynamic_hits+="$file: builds SQL text at run time but is not on the allowlist"$'\n'
+done <<<"$dynamic_files"
+while IFS= read -r entry; do
+  [ -n "$entry" ] || continue
+  grep -qxF -- "$entry" <<<"$dynamic_files" || dynamic_hits+="$entry: allowlist entry builds no SQL text (stale)"$'\n'
+done <<<"$dynamic_listed"
+[ "$sc_db_marker" -eq 1 ] || dynamic_hits+="src/shared/db/: no AssertSqlSafe found; the marker was renamed, so this gate sees nothing"$'\n'
+report "dynamic-sql" "use a constant query with bound parameters, or add the file to $(basename "$dynamic_allowlist") in review" "${dynamic_hits%$'\n'}"
+
 if [ "$failures" -gt 0 ]; then
-  echo "$tag FAILED: $failures of 4 gates failed" >&2
+  echo "$tag FAILED: $failures of 5 gates failed" >&2
   exit 1
 fi
-echo "$tag OK: 4 of 4 gates passed"
+echo "$tag OK: 5 of 5 gates passed"

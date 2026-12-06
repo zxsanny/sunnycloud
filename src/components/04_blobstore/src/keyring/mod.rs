@@ -4,14 +4,17 @@
 //!
 //! The inherent methods have the signatures of the `MasterKeyring` port of `contracts`, which this type
 //! implements by calling them. `rewrap_batch` is in its own module, the read-only key check of `doctor` in
-//! another.
+//! another, `KeyringTransfer` (seal on the main server, install on a data server) in `transfer`.
 
 mod doctor;
+mod key_folder;
 mod keycheck;
 mod keyring_repo;
 mod rewrap;
 mod ring;
+mod sealed;
 mod secret;
+mod transfer;
 mod volume;
 
 use std::path::PathBuf;
@@ -34,6 +37,7 @@ use ring::KeyRing;
 use secret::MasterSecret;
 
 pub use doctor::KeyDoctorCheck;
+pub use sealed::generate_recipient_key_pair;
 
 const SAMPLE_SIZE: i64 = 100;
 
@@ -42,6 +46,9 @@ pub struct MasterKeyring {
     db: Db,
     audit: AuditWriter,
     ring: OnceLock<KeyRing>,
+    /// A data server's key folder: the ring is loaded from it and a sealed ring is installed into it.
+    key_folder: Option<PathBuf>,
+    install_lock: tokio::sync::Mutex<()>,
 }
 
 impl MasterKeyring {
@@ -52,20 +59,52 @@ impl MasterKeyring {
             db,
             audit,
             ring: OnceLock::new(),
+            key_folder: None,
+            install_lock: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    /// A data server's keyring: the ring is the key files of `key_folder` that the volume's `.keycheck` holds, so
+    /// `master_key_file`, `master_key_ring` and `master_key_current` are not read; a sealed ring is installed there.
+    pub fn with_key_folder(
+        config: BlobstoreConfig,
+        key_folder: PathBuf,
+        db: Db,
+        audit: AuditWriter,
+    ) -> Self {
+        MasterKeyring {
+            key_folder: Some(key_folder),
+            ..MasterKeyring::new(config, db, audit)
         }
     }
 
     /// Reads the key files and checks each key against `.keycheck`. On a start without the file the check is
     /// created only when the `blobs` table and the volume are both empty. A ring id the file does not know yet is
     /// added when at least one other ring key verified (a rotation). Any error leaves the keyring empty, so no
-    /// data key can be wrapped or unwrapped. A loaded keyring is returned as it is.
+    /// data key can be wrapped or unwrapped. A loaded keyring is returned as it is. With a key folder the ring is
+    /// what the key check commits there ([`MasterKeyring::with_key_folder`]).
     pub async fn load_and_verify(&self) -> Result<Keyring, KeyError> {
         if let Some(ring) = self.ring.get() {
             return Ok(ring.view());
         }
-        let ring = KeyRing::load(&self.config).await?;
-        let root = self.volume_root().await?;
-        match volume::read_key_check(&root).await? {
+        let (ring, root, check) = match &self.key_folder {
+            None => {
+                let ring = KeyRing::load(&self.config).await?;
+                let root = self.volume_root().await?;
+                let check = volume::read_key_check(&root).await?;
+                (ring, root, check)
+            }
+            Some(folder) => {
+                let root = self.volume_root().await?;
+                let check = volume::read_key_check(&root).await?;
+                (
+                    KeyRing::load_folder(folder, check.as_ref()).await?,
+                    root,
+                    check,
+                )
+            }
+        };
+        match check {
             Some(check) => update_key_check(&root, check, &ring).await?,
             None => create_key_check(&self.db, &root, &ring).await?,
         }

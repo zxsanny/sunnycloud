@@ -53,6 +53,11 @@ impl KeyCheck {
         bytes
     }
 
+    /// The key ids the file holds an entry for, ascending.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = i16> + '_ {
+        self.entries.keys().copied()
+    }
+
     /// `None` when the file holds no entry for `id`; `Some(false)` when the entry does not open under `secret`.
     pub(crate) fn verify(&self, id: i16, secret: &MasterSecret) -> Option<bool> {
         let sealed = self.entries.get(&id)?;

@@ -70,9 +70,12 @@ pub trait BlobInventory: Send + Sync {
     async fn find_missing(&self, batch: u32) -> Result<Vec<Uuid>, InventoryError>;
 }
 
-/// The key ring sealed to one data server's X25519 public key (ADR-019 D11): every master key with its id, the
-/// current id and the key check file. 04 seals and opens it, so key bytes never leave 04 unsealed. `Debug` prints
-/// a placeholder.
+/// The length of a data server's public key: an X-Wing encapsulation key (ML-KEM-768 + X25519, D17).
+pub const RECIPIENT_PUBLIC_KEY_LEN: usize = 1_216;
+
+/// The key ring sealed to one data server's public key (ADR-019 D11, HPKE with X-Wing per D17): every master key
+/// with its id, the current id and the key check file. 04 seals and opens it, so key bytes never leave 04 unsealed.
+/// `Debug` prints a placeholder.
 pub struct SealedRing(pub Vec<u8>);
 
 impl fmt::Debug for SealedRing {
@@ -81,8 +84,8 @@ impl fmt::Debug for SealedRing {
     }
 }
 
-/// A data server's X25519 private key, as 21 holds it, lent to 04 to open a sealed ring; wiped when dropped.
-/// `Debug` prints a placeholder.
+/// A data server's private key as 21 holds it: the 32-byte X-Wing seed the whole private key is derived from (D17),
+/// lent to 04 to open a sealed ring; wiped when dropped. `Debug` prints a placeholder.
 pub struct RecipientSecret(pub Zeroizing<[u8; 32]>);
 
 impl fmt::Debug for RecipientSecret {
@@ -108,7 +111,10 @@ pub enum KeyTransferError {
 #[async_trait]
 pub trait KeyringTransfer: Send + Sync {
     /// Main server: the loaded ring and the key check file, sealed to `recipient`.
-    async fn seal_ring(&self, recipient: &[u8; 32]) -> Result<SealedRing, KeyTransferError>;
+    async fn seal_ring(
+        &self,
+        recipient: &[u8; RECIPIENT_PUBLIC_KEY_LEN],
+    ) -> Result<SealedRing, KeyTransferError>;
 
     /// Data server: opens `sealed`, checks every key id it already holds against its own key check file (the
     /// anchor), adds the new ids and writes the key files and the key check file atomically; old ids are kept.

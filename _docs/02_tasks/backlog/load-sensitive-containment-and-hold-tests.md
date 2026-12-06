@@ -26,3 +26,11 @@ other projects; both passed in the full run before and alone afterwards at the s
 Fix as the project does for wall-clock-bound tests: make the bound relative to a measured baseline, or run the binary
 alone (`nextest.toml`), never by loosening the product's own limit. Find first why the hold read answers "Unavailable"
 under load (a pool or acquire timeout) before choosing.
+
+Batch 163 (2026-12-06, load average about 80): `hold_exhaustion` failed again, and a third test joined:
+
+- `decoder-runner::video_kills an_unknown_params_version_is_a_protocol_mismatch_for_a_still_and_a_plan_and_the_runner_keeps_serving`:
+  panicked at `src/decoder/tests/common/mod.rs:370` with "expected a response, got Reply(Event(Alive))". The test
+  helper takes the next message as the response; under load the runner's heartbeat (`Alive`) can come first. Fix in the
+  helper: skip `Alive` events while waiting for a response (a test-side race, not a product bug, unless the protocol
+  says no heartbeat may precede a reply: check that first).

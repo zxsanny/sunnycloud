@@ -3,9 +3,9 @@
 **Component**: shared/db (crate `sc_db`)
 **Producer task**: E-06/c01a — `_docs/02_tasks/todo/B01-16_sc_db_access.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: E-06/c01b, E-07/c01; E-00/c03..c05 (`DbTx` only); other batches: 01-08, 07a, 12, 20
-**Version**: 1.0.0
+**Version**: 1.0.1
 **Status**: draft
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-06
 
 ## Purpose
 
@@ -39,7 +39,7 @@ Scope settings (data_model §12.3): `run` sets the tenant setting `sunnycloud.ac
 
 ## Invariants
 
-- These setting names appear in no other crate (grep gate). `run_system` call sites match a reviewed allowlist (CI test). No SQL query text outside repository modules (grep gate).
+- These setting names appear in no other crate (grep gate). `run_system` call sites match a reviewed allowlist (CI test). No SQL query text outside repository modules (grep gate). No SQL text built at run time (`AssertSqlSafe`, sqlx `QueryBuilder`) outside `sc_db`, `sc_testdb`, tests and a reviewed allowlist (`scripts/ci/dynamic-sql-allowlist.txt`, grep gate 5, decision D18): with sqlx 0.9 every other query is a compile-time constant with bound parameters, so an SQL injection needs one of these.
 - A transaction never outlives its closure: commit on `Ok`, rollback on `Err` or panic; the connection returns to the pool with the scope cleared.
 - No closure awaits a non-database call (review rule, backed by the idle-in-transaction timeout).
 - The pool recovers within `db_recovery_budget` after the database returns.

@@ -12,7 +12,8 @@ mod writer;
 pub use error::{BlobError, KeyError};
 pub use keys::{
     BlobInventory, EpochMarker, EpochMarkerError, InventoryError, KeyTransferError, Keyring,
-    KeyringTransfer, MasterKey, MasterKeyring, RecipientSecret, SealedRing,
+    KeyringTransfer, MasterKey, MasterKeyring, RECIPIENT_PUBLIC_KEY_LEN, RecipientSecret,
+    SealedRing,
 };
 pub use model::{BlobHandle, BlobPlan, DurableToken, WrittenBlob};
 pub use reader::BlobReader;

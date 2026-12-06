@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "2026-12-06: batch 162 done = AZ-4512 stored-form operations and the D15 test-harness guard; KeyringTransfer split into AZ-4538; D17 (hybrid post-quantum HPKE sealing) answered. Next: batch 163 = AZ-4538 (alone: contract change), then AZ-4511. Copy slice only: no rig, zxstation account or disk change, no takeover task."
+  detail: "2026-12-06: batch 163 done = AZ-4538 key ring sealed to a data server (HPKE X-Wing, 1,216-byte public key); D18 answered (CI gate on dynamic SQL, built); AZ-4511 split: key delivery and the rotation gate are AZ-4540. Next: batch 164 = AZ-4540, then AZ-4511 (enrolment). Cumulative review of batches 161-163 due before batch 165. Copy slice only: no rig, zxstation account or disk change, no takeover task."
 retry_count: 0
 tracker: jira
 loop: 1

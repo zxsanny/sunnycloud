@@ -18,6 +18,11 @@ impl MasterSecret {
         Ok(MasterSecret(*bytes))
     }
 
+    /// The key bytes, for the sealed ring and the key files of a data server only.
+    pub(crate) fn as_bytes(&self) -> &[u8; MASTER_KEY_LEN] {
+        &self.0
+    }
+
     fn cipher(&self) -> XChaCha20Poly1305 {
         XChaCha20Poly1305::new(<&Key>::from(&self.0))
     }

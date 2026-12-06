@@ -57,7 +57,7 @@ pub use gc_sweeper::{GcStats, GcSweeper};
 pub use header::{FORMAT_VERSION, HEADER_LEN, Header, NONCE_PREFIX_LEN, NoncePrefix};
 pub use health::{BlobHealth, BlobHealthContributor, BlobHealthState};
 pub use inventory::{BlobInventory, MissingPage};
-pub use keyring::{KeyDoctorCheck, MasterKeyring};
+pub use keyring::{KeyDoctorCheck, MasterKeyring, generate_recipient_key_pair};
 pub use layout::{BlobLayout, CHUNK_SIZE, COUNTER_LIMIT, RangeSpan, SEALED_CHUNK_LEN, TAG_LEN};
 pub use metrics::BlobMetrics;
 #[cfg(feature = "sync-hook")]

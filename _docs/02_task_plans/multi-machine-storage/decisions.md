@@ -581,3 +581,45 @@ AZ-4538 (`revisit-security`): a signature of the main server on each bundle (ed2
 version) so an older bundle cannot be replayed; agrees with the session's lean between A and C.
 **Outcome**: asked 2026-12-06, answer: "Hybrid post-quantum" (option A, the recommendation). Built in AZ-4538 (with the contract change to a 1,216-byte public key) and used by AZ-4511.
 **Flagged**: `revisit-security`.
+
+## Decisions of task AZ-4511
+
+### D18: what stops an SQL injection in the API from enrolling a data server of its own (AZ-4511 flagged row)
+
+**Needs attention because**: database roles and grants, and tagged `revisit-security`: a wrong choice hands the master
+key ring and a replication password to an attacker, which cannot be undone.
+**Came up in**: the second opinion on D16 (an injection takes system scope with `set_config` and inserts an "enrolled"
+`data_servers` row); recorded open, High, in `AZ-4511_data_server_enrolment.md` Flagged concerns.
+**Decision**: whether AZ-4511 adds a guard specific to `data_servers` (no direct write grant, SECURITY DEFINER functions),
+or the risk is handled for SQL injection as a whole.
+
+**Evidence**: the scope settings are custom variables any role may set (`src/shared/db/src/scope.rs:19,22`), so row
+policies stop a forgotten `WHERE`, not an injection. `invites` has no row policy and the API role may insert it
+(`20261105110000_create_identity_tables.up.sql:106-126,163-166,185`; `grants_role` may be `admin`), and `sessions` and
+`accounts` are writable (`:185`, `20261105090000…up.sql:12`). So an injection can already forge an administrator and
+then add and join a data server through the real admin page and join route; a SECURITY DEFINER `add`/`join` stays
+callable by the API role. ADR-014 `:42` says "an SQL injection is limited to DML under the current scope's policy":
+true of DDL, but scope is not a limit. With sqlx 0.9 (`src/Cargo.toml:59`) the only way to run SQL text that is not a
+compile-time constant is `AssertSqlSafe`; production uses: `src/shared/db/src/tx.rs:89` (savepoint names from a
+counter) and `src/components/08_media_jobs/src/derived_access_repo.rs:160,166` (constant EXPLAIN probes); no production
+`raw_sql`. Gate pattern: `scripts/ci/check-db-gates.sh`, `scripts/ci/run-system-allowlist.txt`.
+**Not verified**: whether a route in component 11 builds SQL text by another path (a grep found none).
+
+| | A: a CI gate on dynamic SQL, class-wide | B: SECURITY DEFINER enrolment functions, no write grant on `data_servers` | C: no change |
+|---|---|---|---|
+| What it does | `check-db-gates.sh` fails on `AssertSqlSafe` outside `sc_db`, the test harness, tests and a short reviewed allowlist; ADR-014 `:42` corrected; the AZ-4511 row closed as superseded | `data_servers` rows written only through functions owned by another role that check the join code and the state machine | the row stays open |
+| Reversible | yes (a script and doc text; no schema) | costly (migration, functions, down migration, Rust through functions) | yes |
+| If it is wrong | a reviewed exception lets an injection in: everything the API role reaches, as today | the forged-administrator path stays open: the same loss | an injection anywhere is a full compromise, including the key ring |
+| Standard | static SQL with bound parameters; sqlx's own safe-SQL typing; this project's grep gates | the `audit_log_purge` pattern of this codebase | - |
+| Cost | about 15 lines of script, one allowlist file, doc text | an owner role or migrator-owned functions, migration pair, tests | 0 |
+| Automation | by itself, in CI | by itself | - |
+
+**Simplest alternative**: B was the candidate fix in the spec; it does not close the hole (forged administrator).
+**What goes wrong → what happens**: a future `AssertSqlSafe(format!(…input…))` fails CI until a reviewer allowlists it;
+a sqlx rename of `AssertSqlSafe` would make the gate pass on zero hits, so the gate also fails when the known `sc_db`
+site is not found. Code execution in the API container is unchanged by any option (it holds the master key file).
+**Recommendation**: A, decided by safety: it blocks the cause for every table; B costs more and leaves the same path.
+**Second opinion**: proposed A independently (the session's earlier lean was B, from the spec's candidate fix); it
+found the forged-administrator path that makes B insufficient. Citations checked.
+**Outcome**: asked 2026-12-06, answer: "CI gate on dynamic SQL" (option A, the recommendation). The gate, the ADR-014 correction and the closing of AZ-4511's row are built in batch 164; AZ-4511 keeps today's grants.
+**Flagged**: `revisit-security`.

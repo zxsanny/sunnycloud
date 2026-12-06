@@ -4,7 +4,7 @@
 **Name**: Data server pipeline and wiring
 **Description**: Wire enrolment, key delivery, copy, removal delay, repair, status and check-in into the two roles of the server so they run against the real components for zero or more data servers, and keep a single-machine installation exactly as it is
 **Complexity**: 5 points
-**Dependencies**: AZ-4511_data_server_enrolment, AZ-4512_stored_file_check_and_install, AZ-4513_copy_engine, AZ-4514_removal_delay_and_mass_delete_stop, AZ-4515_damaged_file_repair, AZ-4516_data_server_routes, AZ-4517_data_server_account_and_install, AZ-4518_database_replication_and_lag_alarm, AZ-4519_dated_database_copies, AZ-4520_copy_status_and_alarms, AZ-4530_data_server_admin_page
+**Dependencies**: AZ-4511_data_server_enrolment, AZ-4540_key_delivery_and_rotation_gate, AZ-4512_stored_file_check_and_install, AZ-4513_copy_engine, AZ-4514_removal_delay_and_mass_delete_stop, AZ-4515_damaged_file_repair, AZ-4516_data_server_routes, AZ-4517_data_server_account_and_install, AZ-4518_database_replication_and_lag_alarm, AZ-4519_dated_database_copies, AZ-4520_copy_status_and_alarms, AZ-4530_data_server_admin_page
 **Component**: 12 operator_cli (composition root)
 **Tracker**: AZ-4521
 **Epic**: AZ-4508 (E-33)
@@ -103,6 +103,8 @@ Then the file ends up held exactly once and the figures are right
 ## Insertion points (existing code)
 
 `src/server/src/root/` (builders and late lists), `src/server/src/commands/`, `dispatch.rs`, `serve/start.rs`, `janitor/`, `src/server/tests/pipeline_*.rs` (pattern), `src/server/src/key_commands.rs` (rotation), `_docs/02_document/deployment/deployment_procedures.md`, `_docs/04_deploy/rig_runbook.md`.
+
+From AZ-4538: a data server's keyring is `MasterKeyring::with_key_folder` (no key folder setting exists yet: this task adds it to the typed configuration); its key pair comes from `sunnycloud_blobstore::generate_recipient_key_pair` unless AZ-4511 makes it in 21; `KeyDoctorCheck` still reads only the configured key files and needs the key folder on a data server. From AZ-4540: the main server's start calls 21's rotation-gate check with the loaded current key id, and this task adds the operator command for `override_gate`; the run loop's `refresh_keys` fetches the bundle, hands it to 21's receiver and sends the confirmation.
 
 ## Risks & Mitigation
 

@@ -54,9 +54,10 @@ pub use blobstore::{
     BlobCatalog, BlobCatalogError, BlobError, BlobHandle, BlobInventory, BlobPlan, BlobReader,
     BlobRegistry, BlobRegistryError, BlobWriter, ByteRate, Due, DurableToken, EpochMarker,
     EpochMarkerError, GcQueue, GcQueueError, GcReason, InventoryError, KeyError, KeyTransferError,
-    Keyring, KeyringTransfer, MasterKey, MasterKeyring, OfferOutcome, RecipientSecret,
-    RegisterState, ReinstateOutcome, ScrubError, ScrubMode, ScrubRun, ScrubStatus, ScrubSummary,
-    Scrubber, SealedRing, StepResult, StoredBlobs, StoredCheck, WrittenBlob, WrittenOrPlanned,
+    Keyring, KeyringTransfer, MasterKey, MasterKeyring, OfferOutcome, RECIPIENT_PUBLIC_KEY_LEN,
+    RecipientSecret, RegisterState, ReinstateOutcome, ScrubError, ScrubMode, ScrubRun, ScrubStatus,
+    ScrubSummary, Scrubber, SealedRing, StepResult, StoredBlobs, StoredCheck, WrittenBlob,
+    WrittenOrPlanned,
 };
 pub use common::{Fault, Page};
 pub use data_server::{

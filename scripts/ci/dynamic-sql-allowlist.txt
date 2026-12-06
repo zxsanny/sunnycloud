@@ -1,0 +1,4 @@
+# Files outside src/shared/db/, src/shared/testdb/ and tests/ that build SQL text at run time (`AssertSqlSafe` or
+# sqlx `QueryBuilder`), each reviewed: the text must come from constants or values the code owns, never from input.
+# Gate 5 of check-db-gates.sh (decision D18). One repository-relative path per line; `#` starts a comment.
+src/components/08_media_jobs/src/derived_access_repo.rs  # EXPLAIN of two constant queries (plan probes, #[doc(hidden)])
