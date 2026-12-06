@@ -66,8 +66,9 @@ pub use data_server::{
     DataServerEnrolment, DataServerIdentity, DataServerPublicKey, DataServerRun,
     DataServerRunError, DataServerState, DataServerView, Enrolled, EnrolmentError, Holder,
     KeyDelivery, KeyDeliveryError, KeyGate, KeyRefresh, RemovalStepSummary, RepairIntake,
-    RepairIntakeError, RepairOutcome, RepairStepSummary, ReplicationAccess, ReplicationAccessError,
-    ReplicationLogin, ScramVerifier, SealedBundle, SelfCheckSummary, WantedBlob, WantedPage,
+    RepairIntakeError, RepairNeed, RepairOutcome, RepairPage, RepairStepSummary, ReplicationAccess,
+    ReplicationAccessError, ReplicationLogin, ScramVerifier, SealedBundle, SelfCheckSummary,
+    WantedBlob, WantedPage,
 };
 pub use feed::{
     ChangeFeed, ChangeFeedError, ChangeItem, ChangePage, Cursor, EpochAdmin, EpochAdminError,

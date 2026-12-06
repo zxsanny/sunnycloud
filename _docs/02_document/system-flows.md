@@ -559,7 +559,7 @@ A throttled background job re-verifies stored blobs and reports corruption at re
 2. For each blob (originals and derived) the task reads the ciphertext under a byte-rate cap and pauses while transfer load is high, so transfers keep at least 90% of baseline.
 3. It decrypts and verifies every chunk's AEAD tag and recomputes block hashes against the blocklist.
 4. A mismatch flags the blob corrupt, records a finding, logs IDs, raises a metric and shows degraded on the health endpoint; downloads of that blob fail cleanly (F6).
-5. The run summary is written as a `scrub_summary` audit event and metrics (no table); `scrub run` exits 2 on any mismatch or missing blob. The operator restores the blob file from backup (blob files are immutable and named by ID). Automatic repair is not part of v1.0 (open question 9).
+5. The run summary is written as a `scrub_summary` audit event and metrics (no table); `scrub run` exits 2 on any mismatch or missing blob. When a data server holds a good copy, the file is repaired from it automatically (AZ-4515: the data server's repair step offers its verified copy, 04 installs it only if it passes and clears the mark, a `blob_repaired` audit row names the data server). Without one, the operator restores the blob file from backup (blob files are immutable and named by ID).
 
 ### Error Scenarios
 | Error | Where | Detection | Recovery |
@@ -874,7 +874,7 @@ Each case is rejected with a non-2xx response, no session, no account and no off
 6. **Client metadata field.** F16 needs per-revision client metadata (device, MediaStore asset id, link to original) so reinstall sends 0 bytes and edits are linked; this is an API and data-model addition.
 7. **Operator restore when the parent folder is gone** (recreate under a `Restored` folder?), and whether share links may target folders in v1.0 (F11 assumes files only).
 8. **Last-admin protection** on account deletion and demotion, and whether deletion requires a recent sign-in.
-9. **Scrub repair.** v1.0 reports only; is automatic repair from a device copy wanted later?
+9. **Scrub repair.** Repair from a data server's copy is AZ-4515; repair from a device copy is still open.
 10. **Vault failure audit.** Architecture audits "vault failures", but wrong-passphrase attempts are only visible to the client; should the client report them to a server endpoint?
 11. **Internal endpoint authentication** between supervisor and API (shared secret, per-job token, mTLS) is not specified.
 12. **Remaining gaps from the test spec that touch these flows:** NFC vs NFD names (G-1), GC interval/trigger (G-21), password-required response shape (G-9), client-version mechanism (G-19).

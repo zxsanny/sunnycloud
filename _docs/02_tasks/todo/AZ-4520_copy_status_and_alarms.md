@@ -138,3 +138,4 @@ Then the next minute's check-in is made as usual, status shows the time of the l
 
 - `RemovalKeeper::stop()` gives the mass-delete stop's start time and count for the freeze alarm; `RemovalStepSummary::held` says removals are waiting (stop, clock or lag hold).
 - Owners files (`<book root>/<id>/owners/<account>`) keep lines for copies removed in the ordinary way; they are compacted only when the account is erased. Compact them when a step finds stale lines, or report their size in the status (review of batch 167).
+- From batch 168 (AZ-4515): the damaged-copy alarm comes from the self-check, `SelfCheckSummary::damaged - refetched`; a copy that could not be repaired is logged `damaged copy not repaired` with ids and found again on every pass. "Waiting for key" stays a count, never an alarm. The main server's needs query reads `blobs` without an index on `unavailable_at`; measure it before adding a partial index (04).

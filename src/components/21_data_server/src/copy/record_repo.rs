@@ -3,7 +3,8 @@
 //! whether it is a preview, thumbnail or transcode (a `derived` row names it, or it is queued `derived_removed`) for
 //! the owners files of the removals (D23). It only reads; the
 //! data server never writes to its replica. `blobs` spans every account, so the read runs in system scope, in one
-//! short transaction held across nothing else.
+//! short transaction held across nothing else. The self-check and the repair step (AZ-4515) read the same record,
+//! but only of a file the main server keeps: a file being collected at once is never checked or offered (AC-6).
 
 use contracts::BlobRef;
 use sc_db::{Db, DbError, RunError};
@@ -17,6 +18,15 @@ const RECORD: &str = "SELECT b.size, b.wrapped_key, b.master_key_id, b.account_i
      OR EXISTS (SELECT 1 FROM blob_gc g WHERE g.blob_id = b.id AND g.reason = 'derived_removed')) \
      FROM blobs b WHERE b.id = $1 AND b.size IS NOT NULL AND b.state IN ('committed', 'gc_pending')";
 
+/// The same record, only while the main server keeps the file: committed, or kept for its retention time after a
+/// replacement or a deletion.
+const KEPT: &str = "SELECT b.size, b.wrapped_key, b.master_key_id, b.account_id, \
+     (EXISTS (SELECT 1 FROM derived d WHERE d.blob_id = b.id) \
+     OR EXISTS (SELECT 1 FROM blob_gc g WHERE g.blob_id = b.id AND g.reason = 'derived_removed')) \
+     FROM blobs b WHERE b.id = $1 AND b.size IS NOT NULL AND (b.state = 'committed' \
+     OR (b.state = 'gc_pending' AND EXISTS (SELECT 1 FROM blob_gc g \
+     WHERE g.blob_id = b.id AND g.reason IN ('replaced', 'deleted'))))";
+
 /// A file's record with the account that owns it and its kind.
 pub(super) struct Record {
     pub blob: BlobRef,
@@ -29,9 +39,25 @@ pub(super) async fn record(
     replica: &Db,
     blob_id: Uuid,
 ) -> Result<Option<Record>, RunError<DbError>> {
+    read(replica, RECORD, blob_id).await
+}
+
+/// `None` when the replica has no record, or the file is not kept (being collected at once).
+pub(super) async fn kept_record(
+    replica: &Db,
+    blob_id: Uuid,
+) -> Result<Option<Record>, RunError<DbError>> {
+    read(replica, KEPT, blob_id).await
+}
+
+async fn read(
+    replica: &Db,
+    statement: &'static str,
+    blob_id: Uuid,
+) -> Result<Option<Record>, RunError<DbError>> {
     let row: Option<(i64, Vec<u8>, i16, Uuid, bool)> = replica
         .run_system("data_server_copy_record", async |tx| {
-            sqlx::query_as(RECORD)
+            sqlx::query_as(statement)
                 .bind(blob_id)
                 .fetch_optional(tx.conn())
                 .await

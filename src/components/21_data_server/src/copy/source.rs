@@ -2,13 +2,14 @@
 //! each file's stored length from 04 (`stored_len`); a file the main server cannot hand out (its file absent, or
 //! marked unavailable as damaged or missing) is listed with no holder (and length 0 when absent). The stored bytes come from 04's `StoredBlobs` exactly as stored (encrypted), after one statement checks that this
 //! data server may have them. An unknown, waiting or revoked data server gets an empty last page (no information,
-//! never a removal) and `NotAvailable` for every file; the route authenticates it first (AZ-4516).
+//! never a removal) and `NotAvailable` for every file; the route authenticates it first (AZ-4516). The repair needs
+//! (AZ-4515) are the committed files marked unavailable, one system-scope statement per page.
 
 use std::sync::Arc;
 
 use contracts::{
-    BlobError, ByteRange, ByteStream, CopySource, CopySourceError, Holder, StoredBlobs, WantedBlob,
-    WantedPage, async_trait,
+    BlobError, ByteRange, ByteStream, CopySource, CopySourceError, Holder, RepairNeed, RepairPage,
+    StoredBlobs, WantedBlob, WantedPage, async_trait,
 };
 use sc_db::{Db, DbError, RunError};
 use uuid::Uuid;
@@ -103,9 +104,34 @@ impl CopySource for MainCopySource {
                 )),
             })
     }
+
+    async fn needs_repair(
+        &self,
+        data_server_id: Uuid,
+        after: Option<Uuid>,
+        limit: u32,
+    ) -> Result<RepairPage, CopySourceError> {
+        let limit = limit.clamp(1, MAX_WANTED_PAGE);
+        let rows = source_repo::needs(&self.db, data_server_id, after, i64::from(limit))
+            .await
+            .map_err(|error| db_failure("repair needs not read", data_server_id, error))?;
+        let next = if rows.len() == limit as usize {
+            rows.last().map(|(blob_id, _)| *blob_id)
+        } else {
+            None
+        };
+        let items = rows
+            .into_iter()
+            .map(|(blob_id, master_key_id)| RepairNeed {
+                blob_id,
+                master_key_id,
+            })
+            .collect();
+        Ok(RepairPage { items, next })
+    }
 }
 
-fn db_failure(
+pub(super) fn db_failure(
     what: &'static str,
     data_server_id: Uuid,
     error: RunError<DbError>,

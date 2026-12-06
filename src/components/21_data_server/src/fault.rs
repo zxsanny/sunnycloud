@@ -10,14 +10,17 @@ use uuid::Uuid;
 pub(crate) struct DataServerFault {
     what: &'static str,
     data_server_id: Option<Uuid>,
+    blob_id: Option<Uuid>,
     source: Option<Fault>,
 }
 
 impl fmt::Display for DataServerFault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.data_server_id {
-            Some(id) => write!(f, "{} (data server {id})", self.what),
-            None => f.write_str(self.what),
+        match (self.data_server_id, self.blob_id) {
+            (Some(id), Some(blob)) => write!(f, "{} (data server {id}, blob {blob})", self.what),
+            (Some(id), None) => write!(f, "{} (data server {id})", self.what),
+            (None, Some(blob)) => write!(f, "{} (blob {blob})", self.what),
+            (None, None) => f.write_str(self.what),
         }
     }
 }
@@ -35,6 +38,17 @@ pub(crate) fn event(what: &'static str, data_server_id: Option<Uuid>) -> Fault {
     Box::new(DataServerFault {
         what,
         data_server_id,
+        blob_id: None,
+        source: None,
+    })
+}
+
+/// A finding about one file of one data server, with no cause of its own (a log line with ids only).
+pub(crate) fn blob_event(what: &'static str, data_server_id: Uuid, blob_id: Uuid) -> Fault {
+    Box::new(DataServerFault {
+        what,
+        data_server_id: Some(data_server_id),
+        blob_id: Some(blob_id),
         source: None,
     })
 }
@@ -47,6 +61,7 @@ where
     Box::new(DataServerFault {
         what,
         data_server_id,
+        blob_id: None,
         source: Some(Box::new(source)),
     })
 }

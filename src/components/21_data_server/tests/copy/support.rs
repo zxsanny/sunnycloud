@@ -23,7 +23,9 @@ use sunnycloud_blobstore::{
     BlobRegistry, BlobstoreConfig, FileBlobWriter, FileStoredBlobs, GcQueue, MasterKeyring,
     SyncBarrier,
 };
-use sunnycloud_data_server::{CopyEngine, CopyPorts, CopySettings, MainCopySource};
+use sunnycloud_data_server::{
+    CopyEngine, CopyPorts, CopySettings, MainCopySource, MainRepairIntake,
+};
 use uuid::Uuid;
 
 use crate::link::{FakeLink, TestGauge, read_all};
@@ -42,6 +44,7 @@ pub fn settings() -> CopySettings {
         free_floor: 0,
         backoff_base: Duration::from_secs(10),
         backoff_max: Duration::from_secs(40),
+        check_budget: 1 << 30,
     }
 }
 
@@ -67,13 +70,15 @@ pub struct Env {
     pub main: Main,
 }
 
-/// The main server: its volume, keyring (key 1, later key 2), writer, registry, GC queue and copy source.
+/// The main server: its volume, keyring (key 1, later key 2), writer, registry, GC queue, copy source and repair
+/// intake.
 pub struct Main {
     pub config: BlobstoreConfig,
     pub keyring: Arc<MasterKeyring>,
     pub writer: FileBlobWriter,
     pub stored: Arc<FileStoredBlobs>,
     pub source: Arc<MainCopySource>,
+    pub intake: Arc<MainRepairIntake>,
 }
 
 impl Env {
@@ -275,7 +280,11 @@ impl Env {
             public,
             stored,
             gauge: TestGauge::new(&volume),
-            link: FakeLink::new(Arc::clone(&self.main.source), id),
+            link: FakeLink::new(
+                Arc::clone(&self.main.source),
+                Arc::clone(&self.main.intake),
+                id,
+            ),
             version: std::sync::atomic::AtomicI64::new(0),
         };
         self.deliver_keys(&server).await;
@@ -391,12 +400,18 @@ async fn main_on(api: &Db, config: &BlobstoreConfig) -> Main {
             .with_unavailable_marks(api.clone()),
     );
     let source = Arc::new(MainCopySource::new(api.clone(), stored.clone()));
+    let intake = Arc::new(MainRepairIntake::new(
+        api.clone(),
+        stored.clone(),
+        AuditWriter::new(api.clone(), clock_at_start()),
+    ));
     Main {
         config: config.clone(),
         keyring,
         writer,
         stored,
         source,
+        intake,
     }
 }
 

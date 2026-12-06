@@ -1,11 +1,13 @@
 //! What the copy engine needs from the other machines, and from its own volume's free space. Both are 21's own
 //! traits: the link is implemented over HTTPS by the composition (AZ-4516 routes, AZ-4521 wiring), the space gauge
-//! over 04's volume ([`StoredSpace`]).
+//! over 04's volume ([`StoredSpace`]). The link also carries the repair exchange (AZ-4515): the main server's repair
+//! needs, and this data server's verified copy offered as a repair.
 
 use std::sync::Arc;
 
 use contracts::{
-    ByteRange, ByteStream, Fault, Holder, StoredBlobs, VolumeUsage, WantedPage, async_trait,
+    ByteRange, ByteStream, Fault, Holder, RepairOutcome, RepairPage, StoredBlobs, VolumeUsage,
+    WantedPage, async_trait,
 };
 use thiserror::Error;
 use uuid::Uuid;
@@ -28,6 +30,10 @@ pub enum LinkError {
     /// This link cannot reach that holder at all.
     #[error("unknown holder")]
     UnknownHolder,
+    /// The main server does not take this repair: it does not consider the file damaged (also when another data
+    /// server repaired it first), or the file is being uploaded or collected (`RepairIntakeError::NotEligible`).
+    #[error("not eligible")]
+    NotEligible,
     #[error("unexpected failure")]
     Unexpected(#[source] Fault),
 }
@@ -46,6 +52,17 @@ pub trait CopyLink: Send + Sync {
         blob_id: Uuid,
         range: ByteRange,
     ) -> Result<ByteStream, LinkError>;
+
+    /// One page of the files the main server needs repaired after `after`, at most `limit` (`CopySource::needs_repair`).
+    async fn repair_needs(&self, after: Option<Uuid>, limit: u32) -> Result<RepairPage, LinkError>;
+
+    /// Offers this data server's stored bytes of `blob_id` (`stored_len` bytes) as a repair (`RepairIntake::offer`).
+    async fn offer_repair(
+        &self,
+        blob_id: Uuid,
+        stored_len: u64,
+        body: ByteStream,
+    ) -> Result<RepairOutcome, LinkError>;
 }
 
 /// Reads the data server volume's usage (held copies, copies waiting for removal included, and free bytes). The

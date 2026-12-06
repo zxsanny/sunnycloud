@@ -9,11 +9,18 @@
 //! When the main server is unreachable or refuses the credential the step fails with `MainUnreachable` or `Revoked`
 //! and the next steps fail the same way without a call until a pause has passed; the pause doubles from
 //! `backoff_base` up to `backoff_max` and ends with the first step that reaches the main server.
+//!
+//! The same engine runs the repair step (`repair.rs`: this server's verified copies offered for the files the main
+//! server needs repaired) and the self-check (`self_check.rs`: held copies checked against their records at a paced
+//! rate, a damaged one fetched again through the same transfers) (AZ-4515). The three steps share the pause and run
+//! one at a time; each keeps its own position in memory.
 
 use std::path::Path;
 use std::sync::Arc;
 
-use contracts::{CopyStepSummary, DataServerRunError, Fault, StoredBlobs};
+use contracts::{
+    CopyStepSummary, DataServerRunError, Fault, RepairStepSummary, SelfCheckSummary, StoredBlobs,
+};
 use sc_clock::{Clock, MonotonicInstant};
 use sc_db::Db;
 use tokio::sync::Mutex;
@@ -23,6 +30,7 @@ use super::link::{CopyLink, LinkError, SpaceGauge};
 use super::settings::CopySettings;
 use super::staging::Staging;
 use super::walk::Walk;
+use super::{repair, self_check};
 use crate::fault;
 use crate::removal::owners::Owners;
 
@@ -60,15 +68,11 @@ pub(super) enum StepError {
 
 impl StepError {
     /// A failure of the link that ends the step: unreachable and refused pause it, anything else is unexpected.
-    pub(super) fn from_link(error: LinkError, data_server_id: Uuid) -> Self {
+    pub(super) fn from_link(what: &'static str, error: LinkError, data_server_id: Uuid) -> Self {
         match error {
             LinkError::Unreachable => StepError::Halt(Halt::Unreachable),
             LinkError::Refused => StepError::Halt(Halt::Refused),
-            other => StepError::Unexpected(fault::caused(
-                "wanted list not read",
-                Some(data_server_id),
-                other,
-            )),
+            other => StepError::Unexpected(fault::caused(what, Some(data_server_id), other)),
         }
     }
 }
@@ -86,6 +90,20 @@ struct StepState {
     /// The file the cursor was held before because it was not fetched; tried once more first.
     held_back: Option<Uuid>,
     pause: Option<Pause>,
+    /// The repair step continues after this id of the main server's repair needs.
+    repair_cursor: Option<Uuid>,
+    /// The self-check continues after this held id.
+    check_cursor: Option<Uuid>,
+}
+
+impl StepState {
+    /// The error of a pause still in force at `now`.
+    fn paused(&self, now: MonotonicInstant) -> Result<(), DataServerRunError> {
+        match &self.pause {
+            Some(pause) if now < pause.until => Err(pause.halt.error()),
+            _ => Ok(()),
+        }
+    }
 }
 
 pub(super) struct Shared {
@@ -95,6 +113,17 @@ pub(super) struct Shared {
     pub staging: Staging,
     /// The owners files the removals read (D23).
     pub owners: Owners,
+}
+
+impl Shared {
+    /// Makes the owner-only staging folder the transfers write to.
+    pub async fn create_staging(&self) -> Result<(), Fault> {
+        let (staging, id) = (self.staging.clone(), self.data_server_id);
+        tokio::task::spawn_blocking(move || staging.create())
+            .await
+            .map_err(|error| fault::caused("staging task failed", Some(id), error))?
+            .map_err(|error| fault::caused("staging folder not made", Some(id), error))
+    }
 }
 
 /// The copy engine of one data server. Everything it keeps (the staging folder, the position in the list, the
@@ -135,11 +164,7 @@ impl CopyEngine {
     pub async fn copy_step(&self, limit: u32) -> Result<CopyStepSummary, DataServerRunError> {
         let mut state = self.state.lock().await;
         let now = self.shared.ports.clock.monotonic();
-        if let Some(pause) = &state.pause
-            && now < pause.until
-        {
-            return Err(pause.halt.error());
-        }
+        state.paused(now)?;
         let walk = Walk::new(
             Arc::clone(&self.shared),
             limit,
@@ -153,18 +178,74 @@ impl CopyEngine {
                 state.pause = None;
                 Ok(reached.summary)
             }
-            Err(StepError::Halt(halt)) => {
-                let failures = state.pause.as_ref().map_or(1, |pause| pause.failures + 1);
-                let pause = self.pause_after(failures);
-                state.pause = Some(Pause {
-                    halt,
-                    failures,
-                    until: now.checked_add(pause).unwrap_or(now),
-                });
-                Err(halt.error())
-            }
-            Err(StepError::Unexpected(fault)) => Err(DataServerRunError::Unexpected(fault)),
+            Err(error) => Err(self.failed(&mut state, now, error)),
         }
+    }
+
+    /// Offers this server's verified copies of up to `limit` files the main server needs repaired (AZ-4515). The
+    /// needs are paged from where the last step stopped (in memory; the end of the list starts the next step at the
+    /// beginning). A file this server does not hold, whose record the replica lacks or names a key it does not hold
+    /// (AC-7), or whose copy fails its own check is not offered.
+    pub async fn repair_step(&self, limit: u32) -> Result<RepairStepSummary, DataServerRunError> {
+        let mut state = self.state.lock().await;
+        let now = self.shared.ports.clock.monotonic();
+        state.paused(now)?;
+        match repair::run(&self.shared, limit, state.repair_cursor).await {
+            Ok(reached) => {
+                state.repair_cursor = reached.cursor;
+                state.pause = None;
+                Ok(reached.summary)
+            }
+            Err(error) => Err(self.failed(&mut state, now, error)),
+        }
+    }
+
+    /// Checks up to `limit` held copies, and at most `check_budget` stored bytes, against their records from where
+    /// the last step stopped (AZ-4515). A damaged copy is fetched again from a listed holder; while the main server is
+    /// paused, or once it stops answering in this step, the copies are still checked and the damaged ones wait.
+    pub async fn self_check_step(
+        &self,
+        limit: u32,
+    ) -> Result<SelfCheckSummary, DataServerRunError> {
+        let mut state = self.state.lock().await;
+        let now = self.shared.ports.clock.monotonic();
+        let may_fetch = state.paused(now).is_ok();
+        let checked = self_check::run(&self.shared, limit, state.check_cursor, may_fetch)
+            .await
+            .map_err(DataServerRunError::Unexpected)?;
+        state.check_cursor = checked.cursor;
+        if let Some(halt) = checked.halt {
+            self.pause(&mut state, now, halt);
+        } else if checked.reached_main {
+            state.pause = None;
+        }
+        Ok(checked.summary)
+    }
+
+    /// The step's error; a halt starts or lengthens the pause.
+    fn failed(
+        &self,
+        state: &mut StepState,
+        now: MonotonicInstant,
+        error: StepError,
+    ) -> DataServerRunError {
+        match error {
+            StepError::Halt(halt) => {
+                self.pause(state, now, halt);
+                halt.error()
+            }
+            StepError::Unexpected(fault) => DataServerRunError::Unexpected(fault),
+        }
+    }
+
+    fn pause(&self, state: &mut StepState, now: MonotonicInstant, halt: Halt) {
+        let failures = state.pause.as_ref().map_or(1, |pause| pause.failures + 1);
+        let pause = self.pause_after(failures);
+        state.pause = Some(Pause {
+            halt,
+            failures,
+            until: now.checked_add(pause).unwrap_or(now),
+        });
     }
 
     /// `backoff_base` doubled for each failure after the first, at most `backoff_max`.

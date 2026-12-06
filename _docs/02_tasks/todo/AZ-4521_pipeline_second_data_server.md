@@ -141,3 +141,5 @@ Batch 167 (AZ-4514) adds to the wiring (`ports.md` 1.3.0):
 - After a join: `clear_old_enrolments(new_id, &[state root, staging root, book root])`.
 - The operator commands call `RemovalKeeper::release()` and `keep_files()`.
 - `MainClockSkew` is implemented from the main server's time as the link last saw it; `None` (unknown) holds removals.
+
+Batch 168 (AZ-4515) adds: `MainRepairIntake::new(db, the main server's stored-form port with unavailable marks, audit)`; `CopyEngine::repair_step` and `self_check_step` into `DataServerRun` (they share the copy step's pause, never run at the same time as another step); `CopySettings::check_budget` (default 512 MiB per step) in the configuration, with self-check steps spaced to read at about 04's `scrub_max_rate`.

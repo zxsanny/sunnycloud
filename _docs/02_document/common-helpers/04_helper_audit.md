@@ -1,6 +1,6 @@
 # Helper: Audit (append-only event writer, IDs only)
 
-**Crate**: `sc_audit` (server only). **Used by**: 01_identity (sign-in, device approve/revoke, session revoke, refresh reuse), 06_sharing (create, revoke, access), 07_admin and 07a_quota (admin actions, account deletion), 04_blobstore (`scrub_mismatch`, `scrub_summary`), 12_operator_cli (`audit export`; admin actions run from the CLI are written by the owning services), 11_http_api (vault failure report, v1.2).
+**Crate**: `sc_audit` (server only). **Used by**: 01_identity (sign-in, device approve/revoke, session revoke, refresh reuse), 06_sharing (create, revoke, access), 07_admin and 07a_quota (admin actions, account deletion), 04_blobstore (`scrub_mismatch`, `scrub_summary`), 21_data_server (`blob_repaired`, AZ-4515), 12_operator_cli (`audit export`; admin actions run from the CLI are written by the owning services), 11_http_api (vault failure report, v1.2).
 
 ## Purpose
 One typed way to write the `audit_log` table (data model 10.1). It makes it impossible to write a name, email or path into the log and makes a failed security write visible instead of swallowed.
@@ -19,7 +19,7 @@ One typed way to write the `audit_log` table (data model 10.1). It makes it impo
 AuditEvent:
   event: enum (sign_in, device_approved, device_revoked, session_revoked, refresh_reuse,
                share_created, share_revoked, share_accessed, admin_action, account_deleted,
-               abuse_trip, vault_failure, scrub_mismatch, scrub_summary)
+               abuse_trip, vault_failure, scrub_mismatch, scrub_summary, blob_repaired)
   actor_account_id: Uuid (optional)
   actor_session_id: Uuid (optional)
   subject: SubjectRef { type: enum, id: Uuid } (optional)

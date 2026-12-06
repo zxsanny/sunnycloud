@@ -23,6 +23,9 @@ pub struct CopySettings {
     /// The first pause after the main server was unreachable or refused the credential; it doubles up to `backoff_max`.
     pub backoff_base: Duration,
     pub backoff_max: Duration,
+    /// Stored bytes one self-check step reads at most (at least one copy per step), so the self-check is paced like
+    /// 04's scrub (`scrub_max_rate`): a step checks this much, the run loop spaces the steps.
+    pub check_budget: u64,
 }
 
 impl Default for CopySettings {
@@ -36,13 +39,15 @@ impl Default for CopySettings {
             free_floor: 10 << 30,
             backoff_base: Duration::from_secs(30),
             backoff_max: Duration::from_secs(30 * 60),
+            check_budget: 512 << 20,
         }
     }
 }
 
 impl CopySettings {
     /// The settings with every value inside its bounds: at least one lane, a range of 1 to [`MAX_RANGE_SIZE`] bytes,
-    /// a page and a scan budget of at least one file, a maximum pause not below the first one.
+    /// a page and a scan budget of at least one file, a maximum pause not below the first one, a check budget of at
+    /// least one byte.
     pub fn bounded(self) -> Self {
         CopySettings {
             lanes: self.lanes.max(1),
@@ -50,6 +55,7 @@ impl CopySettings {
             page_size: self.page_size.max(1),
             scan_budget: self.scan_budget.max(1),
             backoff_max: self.backoff_max.max(self.backoff_base),
+            check_budget: self.check_budget.max(1),
             ..self
         }
     }

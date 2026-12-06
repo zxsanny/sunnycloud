@@ -5,7 +5,8 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use super::model::{
-    AddedDataServer, DataServerIdentity, DataServerPublicKey, DataServerView, Enrolled, WantedPage,
+    AddedDataServer, DataServerIdentity, DataServerPublicKey, DataServerView, Enrolled, RepairPage,
+    WantedPage,
 };
 use crate::admin::Actor;
 use crate::blob::{ByteRange, ByteStream};
@@ -103,6 +104,16 @@ pub trait CopySource: Send + Sync {
         blob_id: Uuid,
         range: Option<ByteRange>,
     ) -> Result<ByteStream, CopySourceError>;
+
+    /// The files the main server needs repaired after `after` in blob id order: committed files marked unavailable.
+    /// Uploads and files being collected are never listed; an unknown, waiting or revoked data server gets an empty
+    /// last page.
+    async fn needs_repair(
+        &self,
+        data_server_id: Uuid,
+        after: Option<Uuid>,
+        limit: u32,
+    ) -> Result<RepairPage, CopySourceError>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,14 +128,16 @@ pub enum RepairOutcome {
 
 #[derive(Debug, Error)]
 pub enum RepairIntakeError {
-    /// The file is unknown, being uploaded or being collected.
+    /// The main server does not consider the file damaged: unknown, being uploaded or collected, not marked
+    /// unavailable (also when another data server repaired it first), or the data server is not enrolled.
     #[error("not eligible")]
     NotEligible,
     #[error("unexpected failure")]
     Unexpected(#[source] Fault),
 }
 
-/// A data server offers a verified copy of a file the main server lacks or found damaged.
+/// A data server offers a verified copy of a file the main server lacks or found damaged. The main server checks the
+/// candidate against its own record (04) and installs it only when it passes and the held file does not.
 #[async_trait]
 pub trait RepairIntake: Send + Sync {
     async fn offer(

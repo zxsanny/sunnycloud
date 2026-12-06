@@ -93,3 +93,19 @@ pub struct WantedPage {
     pub items: Vec<WantedBlob>,
     pub next: Option<Uuid>,
 }
+
+/// One file the main server needs repaired: committed, and marked unavailable (damaged or missing) by its reader or
+/// scrub. The key id lets a data server pass over a file whose key it does not hold without reading its copy. No
+/// length: a repair offers the data server's own verified copy, whose length 04 checks against the record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepairNeed {
+    pub blob_id: Uuid,
+    pub master_key_id: i16,
+}
+
+/// One page of the repair needs in blob id order; `next` is the id to continue after, `None` at the end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepairPage {
+    pub items: Vec<RepairNeed>,
+    pub next: Option<Uuid>,
+}

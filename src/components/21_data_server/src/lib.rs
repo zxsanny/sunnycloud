@@ -16,6 +16,10 @@
 //! [`CopyEngine`] the data server's copy step over a [`CopyLink`], its space rules read through [`StoredSpace`]. Statements: `copy/source_repo.rs`,
 //! `copy/record_repo.rs`.
 //!
+//! Repair (AZ-4515): [`MainRepairIntake`] is the main server's `RepairIntake` (a data server's verified copy replaces a
+//! damaged or missing file, audited `blob_repaired`); `MainCopySource::needs_repair` lists what the main server needs;
+//! [`CopyEngine`] runs the data server's `repair_step` and `self_check_step`.
+//!
 //! Removals (AZ-4514, D12, D13, D23): [`RemovalKeeper`] removes a held copy a delay after its file is gone, stops on a
 //! mass deletion until released or kept, and erases a deleted account's copies at once; its holds are read through
 //! [`ReplicaLag`] and [`MainClockSkew`]. [`clear_old_enrolments`] clears the folders of earlier enrolments. Statements:
@@ -39,7 +43,7 @@ mod start_check;
 
 pub use copy::{
     CopyEngine, CopyLink, CopyPorts, CopySettings, LinkError, MAX_RANGE_SIZE, MAX_WANTED_PAGE,
-    MainCopySource, SpaceGauge, StoredSpace,
+    MainCopySource, MainRepairIntake, SpaceGauge, StoredSpace,
 };
 pub use credential::{JOIN_CODE_PREFIX, TOKEN_PREFIX};
 pub use credentials::DataServerCredentials;

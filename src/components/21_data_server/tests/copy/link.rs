@@ -1,6 +1,6 @@
 //! The data server's side of the wire for the copy tests: a link that serves the real main server's `CopySource`
-//! (04 volume, PostgreSQL rows) with failures the test turns on, and a space gauge over the data server's real
-//! volume with a free figure the test sets.
+//! and `RepairIntake` (04 volume, PostgreSQL rows) with failures the test turns on, and a space gauge over the data
+//! server's real volume with a free figure the test sets.
 
 use std::collections::VecDeque;
 use std::fs;
@@ -13,11 +13,12 @@ use std::task::{Context, Poll};
 
 use bytes::Bytes;
 use contracts::{
-    ByteRange, ByteStream, CopySource, CopySourceError, Fault, Holder, StreamError, VolumeUsage,
-    WantedPage, async_trait,
+    ByteRange, ByteStream, CopySource, CopySourceError, Fault, Holder, RepairIntake,
+    RepairIntakeError, RepairOutcome, RepairPage, StreamError, VolumeUsage, WantedPage,
+    async_trait,
 };
 use futures_core::Stream;
-use sunnycloud_data_server::{CopyLink, LinkError, MainCopySource, SpaceGauge};
+use sunnycloud_data_server::{CopyLink, LinkError, MainCopySource, MainRepairIntake, SpaceGauge};
 use uuid::Uuid;
 
 /// A machine that is down, refuses this data server, or fails in an unexpected way.
@@ -40,7 +41,7 @@ impl Down {
 
 #[derive(Default)]
 pub struct LinkState {
-    /// The main server's wanted list fails this way.
+    /// The main server's wanted list, repair needs and repair intake fail this way.
     pub main_down: Option<Down>,
     /// Holders that fail every range request this way.
     pub holder_down: Vec<(Holder, Down)>,
@@ -55,22 +56,37 @@ pub struct LinkState {
     pub wanted_calls: u32,
     /// Every range asked for, in order.
     pub ranges: Vec<(Holder, Uuid, ByteRange)>,
+    /// Every repair offered, in order.
+    pub offers: Vec<Uuid>,
 }
 
 /// The link of the data server `data_server_id`, served by the real main server source.
 pub struct FakeLink {
     source: Arc<MainCopySource>,
+    intake: Arc<MainRepairIntake>,
     data_server_id: Uuid,
     state: Mutex<LinkState>,
 }
 
 impl FakeLink {
-    pub fn new(source: Arc<MainCopySource>, data_server_id: Uuid) -> Arc<Self> {
+    pub fn new(
+        source: Arc<MainCopySource>,
+        intake: Arc<MainRepairIntake>,
+        data_server_id: Uuid,
+    ) -> Arc<Self> {
         Arc::new(FakeLink {
             source,
+            intake,
             data_server_id,
             state: Mutex::new(LinkState::default()),
         })
+    }
+
+    fn main_down(&self) -> Result<(), LinkError> {
+        match self.state().main_down {
+            Some(down) => Err(down.error()),
+            None => Ok(()),
+        }
     }
 
     pub fn state(&self) -> MutexGuard<'_, LinkState> {
@@ -170,6 +186,31 @@ impl CopyLink for FakeLink {
             }
         }
         Ok(Box::pin(Pieces(pieces)))
+    }
+
+    async fn repair_needs(&self, after: Option<Uuid>, limit: u32) -> Result<RepairPage, LinkError> {
+        self.main_down()?;
+        self.source
+            .needs_repair(self.data_server_id, after, limit)
+            .await
+            .map_err(source_error)
+    }
+
+    async fn offer_repair(
+        &self,
+        blob_id: Uuid,
+        stored_len: u64,
+        body: ByteStream,
+    ) -> Result<RepairOutcome, LinkError> {
+        self.main_down()?;
+        self.state().offers.push(blob_id);
+        self.intake
+            .offer(self.data_server_id, blob_id, stored_len, body)
+            .await
+            .map_err(|error| match error {
+                RepairIntakeError::NotEligible => LinkError::NotEligible,
+                RepairIntakeError::Unexpected(fault) => LinkError::Unexpected(fault),
+            })
     }
 }
 

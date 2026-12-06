@@ -27,7 +27,7 @@ Sources: `common-helpers/04_helper_audit.md`, `epics/E-07_cross-cutting-audit-lo
 | Type | Shape |
 |---|---|
 | `AuditEvent` | `event: AuditEventKind, actor_account_id: Option<Uuid>, actor_session_id: Option<Uuid>, subject: Option<SubjectRef{type, id: Uuid}>, ip: Option<IpAddr>, detail: AuditDetail` |
-| `AuditEventKind` | `sign_in`, `device_approved`, `device_revoked`, `session_revoked`, `refresh_reuse`, `share_created`, `share_revoked`, `share_accessed`, `admin_action`, `account_deleted`, `abuse_trip`, `vault_failure`, `scrub_mismatch`, `scrub_summary` |
+| `AuditEventKind` | `sign_in`, `device_approved`, `device_revoked`, `session_revoked`, `refresh_reuse`, `share_created`, `share_revoked`, `share_accessed`, `admin_action`, `account_deleted`, `abuse_trip`, `vault_failure`, `scrub_mismatch`, `scrub_summary`, `blob_repaired` |
 | `AuditDetail` | typed values of `Uuid`, enumeration and integer kinds only; no `String` field; serialised to `jsonb`, at most 2,048 bytes |
 | `AuditRow` | the stored row: `id, at, event, actor_account_id?, actor_session_id?, subject_type?, subject_id?, ip?, detail?` |
 

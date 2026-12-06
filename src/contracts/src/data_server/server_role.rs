@@ -68,9 +68,15 @@ pub struct KeyRefresh {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SelfCheckSummary {
+    /// Copies checked against their records (passed or failed).
     pub checked: u64,
-    /// Failed their own check; fetched again and offered as a repair only after passing.
+    /// Copies that failed their check. Each is fetched again from a listed holder and counts again only once 04
+    /// installed a passing copy; one never offered as a repair.
     pub damaged: u64,
+    /// Damaged copies replaced in this step by a verified copy; `damaged - refetched` could not be repaired now
+    /// (no listed holder, or every holder failed) and stay as they are.
+    pub refetched: u64,
+    /// Copies whose record names a key this server does not hold yet: not checked, never damage (AC-80).
     pub waiting_for_key: u64,
 }
 

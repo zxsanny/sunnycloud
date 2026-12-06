@@ -89,15 +89,10 @@ impl Walk {
     /// When every file handed to the transfers failed at every holder in an unexpected way, the step fails.
     pub async fn run(self) -> Result<Reached, StepError> {
         let id = self.shared.data_server_id;
-        let staging = self.shared.staging.clone();
-        tokio::task::spawn_blocking(move || staging.create())
+        self.shared
+            .create_staging()
             .await
-            .map_err(|error| {
-                StepError::Unexpected(fault::caused("staging task failed", Some(id), error))
-            })?
-            .map_err(|error| {
-                StepError::Unexpected(fault::caused("staging folder not made", Some(id), error))
-            })?;
+            .map_err(StepError::Unexpected)?;
         let settings = self.shared.settings;
         let mut report = CopyStepSummary::default();
         let (mut handled, mut scanned) = (0_u32, 0_u32);
@@ -119,7 +114,7 @@ impl Walk {
                 .link
                 .wanted(after, settings.page_size)
                 .await
-                .map_err(|error| StepError::from_link(error, id))?;
+                .map_err(|error| StepError::from_link("wanted list not read", error, id))?;
             let mut batch = Vec::new();
             // Each queued file with the cursor before it.
             let mut queued = Vec::new();

@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::detail::{AuditDetail, is_token};
 use crate::error::Rejection;
 
-/// The 14 event kinds of `audit_log.event` (named check `audit_log_event_check`).
+/// The 15 event kinds of `audit_log.event` (named check `audit_log_event_check`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AuditEventKind {
     SignIn,
@@ -22,10 +22,12 @@ pub enum AuditEventKind {
     VaultFailure,
     ScrubMismatch,
     ScrubSummary,
+    /// A damaged or missing file of the main server replaced by a data server's verified copy (AZ-4515).
+    BlobRepaired,
 }
 
 impl AuditEventKind {
-    pub const ALL: [AuditEventKind; 14] = [
+    pub const ALL: [AuditEventKind; 15] = [
         AuditEventKind::SignIn,
         AuditEventKind::DeviceApproved,
         AuditEventKind::DeviceRevoked,
@@ -40,6 +42,7 @@ impl AuditEventKind {
         AuditEventKind::VaultFailure,
         AuditEventKind::ScrubMismatch,
         AuditEventKind::ScrubSummary,
+        AuditEventKind::BlobRepaired,
     ];
 
     /// The value stored in `audit_log.event`.
@@ -59,6 +62,7 @@ impl AuditEventKind {
             AuditEventKind::VaultFailure => "vault_failure",
             AuditEventKind::ScrubMismatch => "scrub_mismatch",
             AuditEventKind::ScrubSummary => "scrub_summary",
+            AuditEventKind::BlobRepaired => "blob_repaired",
         }
     }
 
@@ -125,13 +129,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_codes_round_trip_and_are_the_fourteen_stored_values() {
+    fn the_codes_round_trip_and_are_the_fifteen_stored_values() {
         let codes: Vec<&str> = AuditEventKind::ALL
             .iter()
             .map(|kind| kind.as_str())
             .collect();
 
-        assert_eq!(codes.len(), 14);
+        assert_eq!(codes.len(), 15);
         for kind in AuditEventKind::ALL {
             assert_eq!(AuditEventKind::from_code(kind.as_str()), Some(kind));
         }

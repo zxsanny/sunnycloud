@@ -18,7 +18,7 @@ pub use main_role::{
 };
 pub use model::{
     AddedDataServer, DataServerIdentity, DataServerPublicKey, DataServerState, DataServerView,
-    Enrolled, Holder, WantedBlob, WantedPage,
+    Enrolled, Holder, RepairNeed, RepairPage, WantedBlob, WantedPage,
 };
 pub use replication::{ReplicationAccess, ReplicationAccessError, ReplicationLogin, ScramVerifier};
 pub use server_role::{

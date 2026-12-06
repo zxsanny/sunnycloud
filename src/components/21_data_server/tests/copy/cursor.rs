@@ -108,7 +108,10 @@ async fn a_step_stops_after_its_scan_budget_and_the_next_one_continues_from_ther
     for _ in 0..3 {
         ds.link.clear_ranges();
         let step = engine.copy_step(100).await.expect("copy step");
-        steps.push((step.verified, ds.link.fetched_ids()));
+        // Two lanes fetch at once, so the order within a step is not fixed.
+        let mut fetched = ds.link.fetched_ids();
+        fetched.sort();
+        steps.push((step.verified, fetched));
     }
     let calls_before = ds.link.state().wanted_calls;
     let over_held = engine.copy_step(100).await.expect("a step over held files");
