@@ -66,4 +66,13 @@ pub trait StoredBlobs: Send + Sync {
 
     /// The volume's held and free bytes. An unreadable blob root is an error.
     async fn volume_usage(&self) -> Result<VolumeUsage, BlobError>;
+
+    /// At most `limit` ids of the held files (installed blob files only: no staged, parked or temporary file) after
+    /// `after`, in id order; fewer than `limit` means the end. An unreadable blob root or folder is an error, never a
+    /// short page.
+    async fn held_ids(&self, after: Option<Uuid>, limit: u32) -> Result<Vec<Uuid>, BlobError>;
+
+    /// Removes the held copy of `blob_id` durably (removed, then its folder synced); `BlobMissing` when absent. Only
+    /// for a data server's own volume, where its removals decide (AZ-4514); the main server removes through its GC.
+    async fn remove_held(&self, blob_id: Uuid) -> Result<(), BlobError>;
 }

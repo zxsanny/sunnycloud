@@ -64,6 +64,14 @@ impl StoredBlobs for RefusingSpace {
     async fn volume_usage(&self) -> Result<VolumeUsage, BlobError> {
         self.inner.volume_usage().await
     }
+
+    async fn held_ids(&self, after: Option<Uuid>, limit: u32) -> Result<Vec<Uuid>, BlobError> {
+        self.inner.held_ids(after, limit).await
+    }
+
+    async fn remove_held(&self, blob_id: Uuid) -> Result<(), BlobError> {
+        self.inner.remove_held(blob_id).await
+    }
 }
 
 fn engine_over(env: &Env, ds: &DataServer, stored: Arc<dyn StoredBlobs>) -> CopyEngine {
@@ -74,7 +82,7 @@ fn engine_over(env: &Env, ds: &DataServer, stored: Arc<dyn StoredBlobs>) -> Copy
         space: ds.gauge.clone(),
         clock: env.clock.clone(),
     };
-    CopyEngine::new(ds.id, &ds.staging, ports, settings())
+    CopyEngine::new(ds.id, &ds.staging, &ds.book, ports, settings())
 }
 
 #[tokio::test]

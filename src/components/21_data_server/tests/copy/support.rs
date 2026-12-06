@@ -115,15 +115,24 @@ impl Env {
 
     /// A committed file of `bytes`, written by the main server's writer.
     pub async fn committed(&self, bytes: &[u8]) -> Uuid {
+        self.committed_for(self.account, bytes).await
+    }
+
+    /// A committed file of `bytes` owned by `account`.
+    pub async fn committed_for(&self, account: Uuid, bytes: &[u8]) -> Uuid {
         let written = self
             .main
             .writer
-            .write_complete(self.account, bytes.len() as i64, crate::link::body(bytes))
+            .write_complete(account, bytes.len() as i64, crate::link::body(bytes))
             .await
             .expect("blob is written");
         let blob_id = written.plan.blob_id;
-        self.register(WrittenOrPlanned::Written(written), RegisterState::Committed)
-            .await;
+        self.register(
+            account,
+            WrittenOrPlanned::Written(written),
+            RegisterState::Committed,
+        )
+        .await;
         blob_id
     }
 
@@ -136,16 +145,20 @@ impl Env {
             .create_file(plan.clone(), size, false)
             .await
             .expect("upload file");
-        self.register(WrittenOrPlanned::Planned(plan), RegisterState::Uploading)
-            .await;
+        self.register(
+            self.account,
+            WrittenOrPlanned::Planned(plan),
+            RegisterState::Uploading,
+        )
+        .await;
         blob_id
     }
 
-    async fn register(&self, blob: WrittenOrPlanned, state: RegisterState) {
+    async fn register(&self, account: Uuid, blob: WrittenOrPlanned, state: RegisterState) {
         let registry = BlobRegistry::new(&self.main.config, self.clock.clone()).expect("registry");
         self.api
-            .run(Scope::Account(self.account), async |tx| {
-                registry.register_in_tx(tx, self.account, blob, state).await
+            .run(Scope::Account(account), async |tx| {
+                registry.register_in_tx(tx, account, blob, state).await
             })
             .await
             .expect("blob row");
@@ -256,6 +269,7 @@ impl Env {
         let server = DataServer {
             id,
             staging: root.join("staging"),
+            book: root.join("book"),
             keyring,
             secret,
             public,
@@ -300,7 +314,7 @@ impl Env {
             space: server.gauge.clone(),
             clock: self.clock.clone(),
         };
-        CopyEngine::new(server.id, &server.staging, ports, settings)
+        CopyEngine::new(server.id, &server.staging, &server.book, ports, settings)
     }
 
     pub async fn finish(self) {
@@ -319,10 +333,12 @@ impl Env {
     }
 }
 
-/// One data server: its id, volume, staging root, keyring, key pair, 04 stored-form port, gauge and link.
+/// One data server: its id, volume, staging and book roots, keyring, key pair, 04 stored-form port, gauge and link.
 pub struct DataServer {
     pub id: Uuid,
     pub staging: PathBuf,
+    /// The root of the owners files and the removal keeper's files (AZ-4514).
+    pub book: PathBuf,
     pub keyring: Arc<MasterKeyring>,
     pub secret: RecipientSecret,
     pub public: [u8; RECIPIENT_PUBLIC_KEY_LEN],
@@ -416,7 +432,8 @@ fn config(
     }
 }
 
-async fn account(db: &TestDb) -> Uuid {
+/// A new active account, inserted as the schema owner.
+pub async fn account(db: &TestDb) -> Uuid {
     let id = Uuid::new_v4();
     let mut conn = db.conn_as(MIGRATOR).await;
     sqlx::query(

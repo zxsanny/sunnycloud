@@ -133,3 +133,8 @@ Then the next minute's check-in is made as usual, status shows the time of the l
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | revisit-security: outbound calls from every machine to an outside service; it learns alarm codes, counts and timing (D14) | Owner | accepted (D14) | Medium |
+
+## Notes from batch 167 (AZ-4514, 2026-12-06)
+
+- `RemovalKeeper::stop()` gives the mass-delete stop's start time and count for the freeze alarm; `RemovalStepSummary::held` says removals are waiting (stop, clock or lag hold).
+- Owners files (`<book root>/<id>/owners/<account>`) keep lines for copies removed in the ordinary way; they are compacted only when the account is erased. Compact them when a step finds stale lines, or report their size in the status (review of batch 167).

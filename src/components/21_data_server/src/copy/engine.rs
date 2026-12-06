@@ -4,6 +4,7 @@
 //! without fetching them, and pulls the missing ones by id in byte ranges from the holders the list names, at most
 //! `lanes` at a time. A file counts once 04's `offer` installs it or keeps a passing held copy. The volume is the
 //! only record of what is held; nothing is written to the replica database and nothing held is ever removed here.
+//! Before a candidate is offered, its account and kind are appended to the owners files the removals read (D23).
 //!
 //! When the main server is unreachable or refuses the credential the step fails with `MainUnreachable` or `Revoked`
 //! and the next steps fail the same way without a call until a pause has passed; the pause doubles from
@@ -23,6 +24,7 @@ use super::settings::CopySettings;
 use super::staging::Staging;
 use super::walk::Walk;
 use crate::fault;
+use crate::removal::owners::Owners;
 
 /// What the run loop wires in (AZ-4521).
 pub struct CopyPorts {
@@ -91,6 +93,8 @@ pub(super) struct Shared {
     pub ports: CopyPorts,
     pub settings: CopySettings,
     pub staging: Staging,
+    /// The owners files the removals read (D23).
+    pub owners: Owners,
 }
 
 /// The copy engine of one data server. Everything it keeps (the staging folder, the position in the list, the
@@ -101,11 +105,13 @@ pub struct CopyEngine {
 }
 
 impl CopyEngine {
-    /// `staging_root` holds the staging folder `<staging_root>/<data_server_id>`; it belongs on the data server's
-    /// volume, outside 04's blob root.
+    /// `staging_root` holds the staging folder `<staging_root>/<data_server_id>`, and `book_root` the owners folder
+    /// `<book_root>/<data_server_id>/owners` the removal keeper reads; both belong on the data server's volume,
+    /// outside 04's blob root.
     pub fn new(
         data_server_id: Uuid,
         staging_root: &Path,
+        book_root: &Path,
         ports: CopyPorts,
         settings: CopySettings,
     ) -> Self {
@@ -115,6 +121,7 @@ impl CopyEngine {
                 ports,
                 settings: settings.bounded(),
                 staging: Staging::new(staging_root, data_server_id),
+                owners: Owners::new(book_root, data_server_id),
             }),
             state: Mutex::new(StepState::default()),
         }

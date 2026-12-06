@@ -7,8 +7,11 @@
 //! only the main server, whose database is writable, clears the unavailable mark (`with_unavailable_marks`). Which
 //! files may be offered at all (not uploading, not being collected) is the caller's rule; 04 reads no such state.
 //! `volume_usage` sums the installed blob files and reads the free space, for a data server's space rules (`usage.rs`).
+//! `held_ids` pages the installed blob files' ids in id order and `remove_held` removes one held copy (`held.rs`); both
+//! serve a data server's removals on its own volume (AZ-4514).
 
 mod check;
+mod held;
 mod mark_repo;
 mod stage;
 mod stream;
@@ -278,5 +281,25 @@ impl contracts::StoredBlobs for FileStoredBlobs {
             .await
             .map_err(|_| blob_io_failure(ErrorKind::Other, BlobIds::default()))?
             .map_err(|error| blob_io_failure(error.kind(), BlobIds::default()))
+    }
+
+    async fn held_ids(&self, after: Option<Uuid>, limit: u32) -> Result<Vec<Uuid>, BlobError> {
+        let root = self.root.clone();
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        tokio::task::spawn_blocking(move || held::held_ids(&root, after, limit))
+            .await
+            .map_err(|_| blob_io_failure(ErrorKind::Other, BlobIds::default()))?
+            .map_err(|error| blob_io_failure(error.kind(), BlobIds::default()))
+    }
+
+    async fn remove_held(&self, blob_id: Uuid) -> Result<(), BlobError> {
+        let root = self.root.clone();
+        self.blocking(blob_id, move || {
+            held::remove_held(&root, blob_id).map_err(|error| match error.kind() {
+                ErrorKind::NotFound => BlobError::BlobMissing,
+                kind => blob_io_failure(kind, blob_ids(blob_id)),
+            })
+        })
+        .await
     }
 }

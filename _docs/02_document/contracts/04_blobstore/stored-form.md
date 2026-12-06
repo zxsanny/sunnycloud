@@ -2,10 +2,10 @@
 
 **Component**: 04_blobstore
 **Producer task**: AZ-4512 (stored-form file operations); port declared by AZ-4510
-**Consumer tasks**: AZ-4513 copy engine (data server), AZ-4515 repair (both roles), AZ-4516 data server routes (main server hands out stored bytes)
-**Version**: 1.0.0
+**Consumer tasks**: AZ-4513 copy engine (data server), AZ-4514 removal keeper (data server), AZ-4515 repair (both roles), AZ-4516 data server routes (main server hands out stored bytes)
+**Version**: 1.1.0 (AZ-4514: `held_ids`, `remove_held`)
 **Status**: draft (frozen when AZ-4512 is accepted)
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-06
 
 ## Purpose
 
@@ -20,6 +20,8 @@
 | `check_held` | `&BlobRef` -> `StoredCheck` (`Passed`, `Failed`, `KeyNotHeld`) | `BlobMissing`, `Io`; `OutOfRange` (record size the format cannot hold), `KeyUnavailable` (a held key id whose wrapped key does not open: the record is wrong, not the file) | async |
 | `offer` | `&BlobRef, stored_len, body: ByteStream` -> `OfferOutcome` (`Installed`, `KeptHeld`, `Rejected`, `KeyNotHeld`) | `NoSpace`, `FreeSpaceFloor`, `Io`, `SizeMismatch`; `OutOfRange`, `KeyUnavailable` as for `check_held` | async |
 | `volume_usage` | -> `VolumeUsage { held_bytes, free_bytes }` | `Io` (the blob root or a folder below it cannot be read) | async (walks the volume on the blocking pool) |
+| `held_ids` | `after: Option<Uuid>, limit` -> `Vec<Uuid>` (id order; fewer than `limit` is the end) | `Io` (the blob root or a folder below it cannot be read) | async (walks the volume on the blocking pool) |
+| `remove_held` | `blob_id` -> `()` | `BlobMissing`, `Io` | async |
 
 ## Invariants
 
@@ -41,6 +43,8 @@
 - Files being uploaded or collected are refused by the callers (21's routes and engine), which own that eligibility; 04 does not read upload or collection state.
 - The operations behave the same on the main server and on every data server, and do not depend on where a candidate came from.
 - `volume_usage` (AZ-4513, the data server's space rules): `held_bytes` sums the lengths of the regular files under `blobs/<aa>/<bb>/` whose name is a blob id in its own prefix folder; staged candidates (`<id>.stage-*`), parked files (`<id>.gc`) and foreign names are left out, and an absent `blobs` folder holds 0. `free_bytes` is the bytes an unprivileged writer can still allocate (`statvfs` `f_bavail`), as the writer's floor check sees them. A failure anywhere in the walk is `Io`, never a partial sum; a file removed during the walk no longer counts.
+- `held_ids` (AZ-4514): the ids of the files `volume_usage` counts (a blob id in its own prefix folder; no staged, parked or foreign name), after `after`, in id order (the lowercase hyphenated spelling sorts as the id), at most `limit`. An absent `blobs` folder holds none; an unreadable blob root or folder is `Io`, never a short page.
+- `remove_held` (AZ-4514): removes the blob file and syncs its folder before returning; absent is `BlobMissing`. It is for a data server's own volume, where 21's removal keeper decides; the main server removes through its GC sweeper only.
 - Errors and logs carry blob ids only.
 
 ## Non-Goals

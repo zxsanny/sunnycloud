@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "2026-12-06: batch 166 done = AZ-4513 copy engine (D22: the volume is the record); cumulative review of batches 164-166 done (8 fixes in 21, 3 spec notes); D23 settled for AZ-4514. Next: batch 167 = AZ-4514, then AZ-4515, AZ-4516, AZ-4530. AZ-4518, 4519, 4520, 4521 wait for AZ-4517, which needs owner need N8 (not approved). Copy slice only: no rig, zxstation account or disk change, no takeover task."
+  detail: "2026-12-06: batch 166 done = AZ-4513 copy engine (D22: the volume is the record); cumulative review of batches 164-166 done (8 fixes in 21, 3 spec notes); D23 settled for AZ-4514; batch 167 done = AZ-4514 removal keeper. Next: batch 168 = AZ-4515, then AZ-4516, AZ-4530. AZ-4518, 4519, 4520, 4521 wait for AZ-4517, which needs owner need N8 (not approved). Copy slice only: no rig, zxstation account or disk change, no takeover task."
 retry_count: 0
 tracker: jira
 loop: 1

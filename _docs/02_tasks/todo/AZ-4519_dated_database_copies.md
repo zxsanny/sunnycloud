@@ -93,3 +93,7 @@ Then an alarm state is set (one of the codes the outside check-in of D14 carries
 | revisit-security: dated copies hold names and wrapped keys of deleted files and accounts for up to 37 days (D12) | Owner | accepted-risk | High |
 | During a mass-delete stop expiry is frozen (AC-2), so a deleted account's names and wrapped keys can outlive 37 days; D13 erases files during a stop but says nothing about dated copies | Owner | open | Medium |
 | D12 holds file removals while the clocks differ by more than an hour; whether expiry of dated copies takes the same hold is not stated | task AZ-4514 | open | Low |
+
+## Notes from batch 167 (AZ-4514, 2026-12-06)
+
+- Removals are timed on the data server's own clock from the moment it first saw a file gone (`RemovalSettings::delay`, default 30 days). Dated copies must be kept at least that delay plus 7 days, measured on the same clock.

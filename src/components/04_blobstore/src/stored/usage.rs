@@ -37,7 +37,7 @@ fn held_bytes(root: &Path) -> io::Result<u64> {
 }
 
 /// The names of the sub-folders of `dir` that are two lowercase hex digits, the spelling of a prefix folder.
-fn hex_folders(dir: &Path) -> io::Result<Vec<String>> {
+pub(super) fn hex_folders(dir: &Path) -> io::Result<Vec<String>> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),

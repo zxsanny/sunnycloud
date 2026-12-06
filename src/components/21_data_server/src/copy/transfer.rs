@@ -7,19 +7,20 @@
 use std::future::poll_fn;
 use std::sync::Arc;
 
-use contracts::{BlobError, BlobRef, ByteRange, Fault, Holder, OfferOutcome, WantedBlob};
+use contracts::{BlobError, ByteRange, Fault, Holder, OfferOutcome, WantedBlob};
 use sc_observability::log_warn;
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use super::engine::{Halt, Shared, StepError};
 use super::link::LinkError;
+use super::record_repo::Record;
 use super::staging::Staging;
 use crate::fault;
 
 pub(super) struct Planned {
     pub item: WantedBlob,
-    pub record: BlobRef,
+    pub record: Record,
 }
 
 /// Why a file handed to the transfers was not counted.
@@ -131,6 +132,11 @@ pub(super) async fn run(shared: &Arc<Shared>, batch: Vec<Planned>) -> Result<Fet
 
 async fn copy_file(shared: &Shared, planned: Planned) -> Result<FileOutcome, StepError> {
     let Planned { item, record } = planned;
+    let Record {
+        blob: record,
+        account_id,
+        kind,
+    } = record;
     let (id, blob_id, len) = (shared.data_server_id, item.blob_id, item.stored_len);
     let mut staged = staging(shared, move |staging| staging.len(blob_id)).await?;
     if staged > len {
@@ -179,6 +185,17 @@ async fn copy_file(shared: &Shared, planned: Planned) -> Result<FileOutcome, Ste
             };
         }
     }
+    // The owners line goes first, so a copy 04 installs is never left without one (D23); a line for a copy that
+    // then fails is harmless.
+    let owners = shared.owners.clone();
+    tokio::task::spawn_blocking(move || owners.append(account_id, blob_id, kind))
+        .await
+        .map_err(|error| {
+            StepError::Unexpected(fault::caused("owners task failed", Some(id), error))
+        })?
+        .map_err(|error| {
+            StepError::Unexpected(fault::caused("owners line not written", Some(id), error))
+        })?;
     let body = staging(shared, move |staging| staging.body(blob_id)).await?;
     match shared.ports.stored.offer(&record, len, body).await {
         Ok(OfferOutcome::Installed | OfferOutcome::KeptHeld) => {

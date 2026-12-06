@@ -16,6 +16,11 @@
 //! [`CopyEngine`] the data server's copy step over a [`CopyLink`], its space rules read through [`StoredSpace`]. Statements: `copy/source_repo.rs`,
 //! `copy/record_repo.rs`.
 //!
+//! Removals (AZ-4514, D12, D13, D23): [`RemovalKeeper`] removes a held copy a delay after its file is gone, stops on a
+//! mass deletion until released or kept, and erases a deleted account's copies at once; its holds are read through
+//! [`ReplicaLag`] and [`MainClockSkew`]. [`clear_old_enrolments`] clears the folders of earlier enrolments. Statements:
+//! `removal/replica_repo.rs`.
+//!
 //! Contracts: `_docs/02_document/contracts/21_data_server/`.
 
 mod admin;
@@ -28,6 +33,7 @@ mod extra;
 mod fault;
 mod owner_files;
 mod receiver;
+mod removal;
 mod scram;
 mod start_check;
 
@@ -42,5 +48,9 @@ pub use enrolment::{
     DEFAULT_JOIN_CODE_TTL, EnrolmentMetrics, EnrolmentPorts, MainAuthenticator, MainEnrolment,
 };
 pub use receiver::{KeyBundleReceiver, ReceivedBundle};
+pub use removal::{
+    DELAY_FLOOR, MainClockSkew, MassDeleteStop, RemovalKeeper, RemovalPorts, RemovalSettings,
+    RemovalSettingsError, ReplicaLag, clear_old_enrolments,
+};
 pub use scram::{ScramFailure, verifier as scram_verifier};
 pub use start_check::{MissingKey, OVERRIDE_COMMAND, RotationGateError, check_current_key};

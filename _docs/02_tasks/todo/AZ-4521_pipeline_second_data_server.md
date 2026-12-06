@@ -133,3 +133,11 @@ The fixes for that review changed what this task wires (`ports.md` 1.2.0):
 - `KeyBundleReceiver::new(id, secret, transfer, &state_root)` keeps its files in `<state_root>/<data_server_id>/`. The replication connection reads the password and the fingerprint from `state_folder()`.
 - `CopySettings::scan_budget` (default 10,000 listed files per step) goes into the typed configuration with the other copy settings.
 - Token rotation in the run loop: a rotated token from a response (AZ-4516's header) is stored with `DataServerCredentials::keep_rotated`. `enrolment()` returns the tokens to offer, the current one first. After a request with the current token is accepted, the loop calls `rotation_accepted`. The link retries once with the previous token on 401 or 403 before it reports `Refused`.
+
+Batch 167 (AZ-4514) adds to the wiring (`ports.md` 1.3.0):
+
+- `CopyEngine::new` takes a `book_root`; `RemovalKeeper::new(id, book_root, RemovalPorts, RemovalSettings)` must get the same one (the owners files the copy engine writes, `<book root>/<id>/owners/`). It refuses a delay under 7 days with `RemovalSettingsError` at start.
+- `removal_step` runs well inside every 15 minutes (AC-27) and never at the same time as a copy step.
+- After a join: `clear_old_enrolments(new_id, &[state root, staging root, book root])`.
+- The operator commands call `RemovalKeeper::release()` and `keep_files()`.
+- `MainClockSkew` is implemented from the main server's time as the link last saw it; `None` (unknown) holds removals.

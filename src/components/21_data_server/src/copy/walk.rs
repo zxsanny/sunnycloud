@@ -3,11 +3,11 @@
 
 use std::sync::Arc;
 
-use contracts::{BlobError, BlobRef, CopyStepSummary, StoredCheck, VolumeUsage, WantedBlob};
+use contracts::{BlobError, CopyStepSummary, StoredCheck, VolumeUsage, WantedBlob};
 use uuid::Uuid;
 
 use super::engine::{Shared, StepError};
-use super::record_repo;
+use super::record_repo::{self, Record};
 use super::settings::CopySettings;
 use super::transfer::{self, NotCounted, Planned};
 use crate::fault;
@@ -16,7 +16,7 @@ enum Plan {
     /// Held already, no listed holder, or no record in the replica yet: nothing to do in this step.
     Skip,
     WaitingForKey,
-    Fetch(BlobRef),
+    Fetch(Record),
 }
 
 /// The space the files planned in this step will take, against the volume's usage read at the step's first fetch. Files of
@@ -224,7 +224,7 @@ impl Walk {
         };
         // 04 looks the key id up before it reads any file, so for an absent file this answers "key not held" or
         // "missing" without fetching anything (D22).
-        match stored.check_held(&record).await {
+        match stored.check_held(&record.blob).await {
             Ok(StoredCheck::KeyNotHeld) => Ok(Plan::WaitingForKey),
             Ok(StoredCheck::Passed) => Ok(Plan::Skip),
             Ok(StoredCheck::Failed) | Err(BlobError::BlobMissing) => Ok(Plan::Fetch(record)),
