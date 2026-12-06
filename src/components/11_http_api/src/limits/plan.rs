@@ -44,8 +44,11 @@ impl Settings {
         kind: Option<&str>,
         wait: Option<Duration>,
     ) -> Plan {
-        let idle =
-            matches!(class, BodyClass::Block | BodyClass::Staged).then_some(self.body_idle_timeout);
+        let idle = matches!(
+            class,
+            BodyClass::Block | BodyClass::Staged | BodyClass::Piece
+        )
+        .then_some(self.body_idle_timeout);
         let request = match timing {
             Timing::Download => None,
             Timing::LongPoll => Some(wait.map_or(self.request_timeout, |wait| {
@@ -109,6 +112,7 @@ mod tests {
             (BodyClass::Batch, 4 * MIB),
             (BodyClass::Block, 2 * MIB),
             (BodyClass::Staged, 2 * MIB),
+            (BodyClass::Piece, contracts::MAX_COPY_PIECE),
             (BodyClass::Query, 128 * KIB),
             (BodyClass::Auth, 16 * KIB),
             (BodyClass::None, 0),
@@ -145,12 +149,12 @@ mod tests {
     }
 
     #[test]
-    fn block_and_staged_have_an_idle_timer_and_no_total_cap() {
+    fn block_staged_and_piece_have_an_idle_timer_and_no_total_cap() {
         // Arrange
         let settings = settings();
 
         // Act
-        let plans = [BodyClass::Block, BodyClass::Staged]
+        let plans = [BodyClass::Block, BodyClass::Staged, BodyClass::Piece]
             .map(|class| settings.plan(class, Timing::Request, None, None));
 
         // Assert

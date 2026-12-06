@@ -105,7 +105,7 @@ Default Mode S config: `SUNNYCLOUD_PUBLIC_URL=https://sunnycloud.test`, `SUNNYCL
 ### IT-11-10: Auth classes
 **Summary**: every `AuthClass` accepts and rejects the right principals.
 **Traces to**: AC-57, AC-59, AC-21
-**Input data**: routes from the registry grouped by `AuthClass` (`Public`, `Session`, `SessionOrDevice`, `DeviceOnly`, `SessionOnly`, `Admin`, `ShareGrant`, `Worker`); principals: none, session, device, admin session, non-admin session, revoked session, revoked device, expired session.
+**Input data**: routes from the registry grouped by `AuthClass` (`Public`, `Session`, `SessionOrDevice`, `DeviceOnly`, `SessionOnly`, `Admin`, `ShareGrant`, `Worker`, `DataServer`); principals: none, session, device, admin session, non-admin session, revoked session, revoked device, expired session.
 **Expected result**: no credential on a protected route 401; revoked or unknown 401; wrong kind 403 (device token on approve-device, create-share, delete-account, link-provider, device revoke by id; session on `DELETE /devices/me`; non-admin on admin); `Public` accepts everyone; auth runs before the body is read; the principal reaches the stub as `Principal{account_id, kind, session_id}` with the right kind.
 **Max execution time**: 30 s
 **Dependencies**: Mode S

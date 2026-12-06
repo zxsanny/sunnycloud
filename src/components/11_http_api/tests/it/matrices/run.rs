@@ -237,7 +237,7 @@ pub async fn reads(doc: &Document, target: &Target, plan: &CsrfPlan) -> Outcome 
                 format!("{} state changes: {:?}", seen.state_changes, seen.log),
             );
         }
-        if !operation.is_internal() && reply.status >= 400 {
+        if !operation.is_machine() && reply.status >= 400 {
             outcome.fail(
                 operation,
                 format!("the read did not run: {} {}", reply.status, code(&reply)),

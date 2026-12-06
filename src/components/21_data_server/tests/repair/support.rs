@@ -106,3 +106,18 @@ pub async fn repaired_rows(env: &Env) -> Vec<(Uuid, String)> {
 pub async fn main_whole(env: &Env, blob_id: Uuid, before: &[u8]) -> bool {
     env.main.stored.stored_len(blob_id).await.is_ok() && on_disk(&main_file(env, blob_id)) == before
 }
+
+/// The bytes of `data_server_id`'s offer of `blob_id` that the main server holds staged, 0 when none.
+pub fn main_staged(env: &Env, data_server_id: Uuid, blob_id: Uuid) -> u64 {
+    let path = env
+        .scratch
+        .join("main")
+        .join("offers")
+        .join(data_server_id.to_string())
+        .join(format!("{blob_id}.part"));
+    match fs::metadata(path) {
+        Ok(meta) => meta.len(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(error) => panic!("main staged file: {error}"),
+    }
+}

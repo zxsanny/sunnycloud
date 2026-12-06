@@ -5,7 +5,15 @@
 //! `KeptHeld` and `Rejected` change nothing here, `NotEligible` (already repaired, not damaged, in motion) counts as
 //! not repaired.
 
-use contracts::{BlobError, RepairNeed, RepairOutcome, RepairStepSummary, StoredCheck};
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
+use bytes::Bytes;
+use contracts::{
+    BlobError, ByteRange, ByteStream, PieceOutcome, RepairNeed, RepairOutcome, RepairStepSummary,
+    StoredCheck, StreamError,
+};
+use futures_core::Stream;
 use sc_observability::log_warn;
 use uuid::Uuid;
 
@@ -58,7 +66,7 @@ pub(super) async fn run(
     }
 }
 
-/// Offers this server's copy of `need` when it holds one that passes its check.
+/// Offers this server's copy of `need` when it holds one that passes its check, in pieces of `piece_size`.
 async fn offer(
     shared: &Shared,
     need: &RepairNeed,
@@ -68,21 +76,11 @@ async fn offer(
     let Some(stored_len) = verified_len(shared, blob_id).await? else {
         return Ok(());
     };
-    let body = match shared.ports.stored.open_stored(blob_id, None).await {
-        Ok(body) => body,
-        Err(BlobError::BlobMissing) => return Ok(()),
-        Err(error) => return Err(unexpected("held copy not opened", id, error)),
-    };
     summary.offered += 1;
-    match shared
-        .ports
-        .link
-        .offer_repair(blob_id, stored_len, body)
-        .await
-    {
-        Ok(RepairOutcome::Repaired) => summary.repaired += 1,
-        Ok(RepairOutcome::KeptHeld) | Err(LinkError::NotEligible) => {}
-        Ok(RepairOutcome::Rejected) => {
+    match send(shared, blob_id, stored_len).await {
+        Ok(Some(RepairOutcome::Repaired)) => summary.repaired += 1,
+        Ok(Some(RepairOutcome::KeptHeld) | None) | Err(LinkError::NotEligible) => {}
+        Ok(Some(RepairOutcome::Rejected)) => {
             log_warn!(
                 "repair offer rejected",
                 err = &*fault::blob_event("repair offer rejected", id, blob_id)
@@ -98,6 +96,91 @@ async fn offer(
         }
     }
     Ok(())
+}
+
+/// Sends the copy as pieces. The first call carries no bytes: the main server checks the file needs repair and says how
+/// much of an earlier offer it still holds, so an offer cut before resumes where it stopped and an ineligible file
+/// costs no transfer. Each answer names the length the main server holds, and the next piece starts there. `None`: the
+/// copy is gone from the volume.
+async fn send(
+    shared: &Shared,
+    blob_id: Uuid,
+    stored_len: u64,
+) -> Result<Option<RepairOutcome>, LinkError> {
+    let (link, piece_size) = (&shared.ports.link, shared.settings.piece_size);
+    let mut offset = 0_u64;
+    let mut probing = true;
+    let mut stalled = 0_u8;
+    loop {
+        let body = if probing {
+            empty_body()
+        } else {
+            let end = offset.saturating_add(piece_size).min(stored_len) - 1;
+            match shared
+                .ports
+                .stored
+                .open_stored(blob_id, Some(ByteRange { start: offset, end }))
+                .await
+            {
+                Ok(body) => body,
+                Err(BlobError::BlobMissing) => return Ok(None),
+                Err(error) => {
+                    return Err(LinkError::Unexpected(fault::caused(
+                        "held copy not opened",
+                        Some(shared.data_server_id),
+                        error,
+                    )));
+                }
+            }
+        };
+        match link
+            .offer_repair_piece(blob_id, stored_len, offset, body)
+            .await?
+        {
+            PieceOutcome::Finished(outcome) => return Ok(Some(outcome)),
+            PieceOutcome::Staged { received } => {
+                if received >= stored_len {
+                    return Err(LinkError::Unexpected(fault::blob_event(
+                        "repair offer answered past its end",
+                        shared.data_server_id,
+                        blob_id,
+                    )));
+                }
+                // A piece that moved nothing means another sender holds the offer; give up until the next pass.
+                stalled = if !probing && received <= offset {
+                    stalled + 1
+                } else {
+                    0
+                };
+                if stalled >= MAX_STALLED {
+                    return Err(LinkError::Unexpected(fault::blob_event(
+                        "repair offer not moving",
+                        shared.data_server_id,
+                        blob_id,
+                    )));
+                }
+                offset = received;
+                probing = false;
+            }
+        }
+    }
+}
+
+/// Consecutive pieces the main server may answer without taking a byte before the offer is given up for this pass.
+const MAX_STALLED: u8 = 3;
+
+fn empty_body() -> ByteStream {
+    Box::pin(NoBytes)
+}
+
+struct NoBytes;
+
+impl Stream for NoBytes {
+    type Item = Result<Bytes, StreamError>;
+
+    fn poll_next(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        Poll::Ready(None)
+    }
 }
 
 /// The stored length of this server's copy of `blob_id` when it holds one that passes its check against the record

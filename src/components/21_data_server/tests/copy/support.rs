@@ -33,7 +33,7 @@ use crate::link::{FakeLink, TestGauge, read_all};
 pub const KEY_ONE: [u8; 32] = [0x11; 32];
 pub const KEY_TWO: [u8; 32] = [0x22; 32];
 
-/// Short ranges, two lanes, pages of 3, no space rule, pauses of 10 s doubling to 40 s on the manual clock.
+/// Short ranges and repair pieces, two lanes, pages of 3, no space rule, pauses of 10 s doubling to 40 s on the manual clock.
 pub fn settings() -> CopySettings {
     CopySettings {
         lanes: 2,
@@ -44,6 +44,7 @@ pub fn settings() -> CopySettings {
         free_floor: 0,
         backoff_base: Duration::from_secs(10),
         backoff_max: Duration::from_secs(40),
+        piece_size: 20_000,
         check_budget: 1 << 30,
     }
 }
@@ -400,10 +401,12 @@ async fn main_on(api: &Db, config: &BlobstoreConfig) -> Main {
             .with_unavailable_marks(api.clone()),
     );
     let source = Arc::new(MainCopySource::new(api.clone(), stored.clone()));
+    let offers = volume_root(config).join("offers");
     let intake = Arc::new(MainRepairIntake::new(
         api.clone(),
         stored.clone(),
         AuditWriter::new(api.clone(), clock_at_start()),
+        &offers,
     ));
     Main {
         config: config.clone(),
@@ -413,6 +416,15 @@ async fn main_on(api: &Db, config: &BlobstoreConfig) -> Main {
         source,
         intake,
     }
+}
+
+/// The folder beside the main volume, where the main server's own folders live.
+fn volume_root(config: &BlobstoreConfig) -> PathBuf {
+    let volume = config.blob_root.as_deref().expect("blob root");
+    Path::new(volume)
+        .parent()
+        .expect("main folder")
+        .to_path_buf()
 }
 
 fn config(

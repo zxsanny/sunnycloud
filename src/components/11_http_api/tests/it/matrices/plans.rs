@@ -69,7 +69,7 @@ pub fn csrf_plan(
                 }
                 continue;
             }
-            if !operation.is_internal() && !case_data(&operation.owner) {
+            if !operation.is_machine() && !case_data(&operation.owner) {
                 problems.push(format!(
                     "{label} has no case: no case data for {}",
                     operation.owner
@@ -114,6 +114,8 @@ pub enum Category {
     Admin,
     /// Internal listener: a session is no worker, 403 before any port call, whatever the id.
     Worker,
+    /// A session is no data server (AZ-4516): 403 before any port call, whatever the id.
+    DataServer,
     /// A share token is a capability, not an account's id: B's credential must change nothing.
     Capability,
 }
@@ -130,6 +132,7 @@ fn category(auth: &str) -> Option<Category> {
         "Session" | "SessionOrDevice" | "SessionOnly" => Some(Category::Account),
         "Admin" => Some(Category::Admin),
         "Worker" => Some(Category::Worker),
+        "DataServer" => Some(Category::DataServer),
         "Public" | "ShareGrant" => Some(Category::Capability),
         _ => None,
     }

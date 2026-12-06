@@ -72,7 +72,9 @@ mod version;
 mod write_idle;
 
 pub use accept::AcceptLoop;
-pub use auth::{Authenticated, CredentialFormat, CredentialSource};
+pub use auth::{
+    Authenticated, CredentialFormat, CredentialSource, DataServerCaller, ROTATED_TOKEN_HEADER,
+};
 pub use config::{HttpConfig, WorkerOutputLimits};
 pub use content::content_response;
 pub use csrf::CsrfGuard;
@@ -91,6 +93,6 @@ pub use realtime::RealtimeLimits;
 pub use registry::OpenApiDocument;
 pub use server::{BoundServer, HttpServer, current_document, vault_document};
 pub use server_info::ServerInfo;
-pub use services::ApiServices;
+pub use services::{ApiServices, DataServerServices};
 pub use spa::SpaBundle;
 pub use version::{CLIENT_HEADER, ClientFamily, VersionGate};

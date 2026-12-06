@@ -132,6 +132,7 @@ impl Gated {
             body_limits,
             realtime: sunnycloud_http_api::RealtimeLimits::default(),
             thumb_events: None,
+            data_servers: None,
         };
         let Routers { public, internal } = mount(&defs, &context, None);
         Gated {

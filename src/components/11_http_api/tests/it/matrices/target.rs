@@ -24,6 +24,7 @@ use crate::auth::support::{
     ADMIN_TOKEN, MEMBER_ACCOUNT, MEMBER_SESSION, MEMBER_TOKEN, ScriptedAuthenticator,
     ScriptedWorkerAuth,
 };
+use crate::harness::data_servers::{ScriptedDataServerAuth, data_server_services};
 use crate::harness::recording::*;
 use crate::harness::recording_identity::*;
 use crate::harness::recording_stream::{RecordingFeed, RecordingUploads};
@@ -105,7 +106,12 @@ impl Target {
         };
         let config = default_config();
         let public_url = config.public_url.clone();
-        let server = HttpServer::new(services, config).expect("server builds");
+        let server = HttpServer::new(services, config)
+            .expect("server builds")
+            .with_data_servers(data_server_services(
+                &script,
+                Arc::new(ScriptedDataServerAuth::default()),
+            ));
         let served =
             Document::parse(server.openapi().as_bytes()).expect("the served document parses");
         let bound = server.bind().await.expect("listeners bind");

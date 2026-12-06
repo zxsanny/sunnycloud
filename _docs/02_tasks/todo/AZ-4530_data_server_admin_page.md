@@ -79,3 +79,8 @@ Then the Data servers tab is absent, as the other admin tabs are
 ## Insertion points (existing code)
 
 `src/web/src/pages/AdminPage.svelte`, `src/web/src/pages/admin/view.ts` (tabs), `src/web/src/pages/admin/InvitesTab.svelte` (a code shown once, the nearest pattern), `src/web/src/pages/admin/HealthTab.svelte`.
+
+## Notes from batch 169 (AZ-4516, 2026-12-06)
+
+- Routes (all under `/api/v1`, admin class): `POST /admin/data-servers` (add; the join code is only in this answer), `GET /admin/data-servers` (list; carries `needs_new_enrolment`), `POST /admin/data-servers/{id}/token-rotations` (204), `DELETE /admin/data-servers/{id}` (204), `GET /admin/master-keys/{key}/data-server-gate`, `PUT /admin/master-keys/{key}/data-server-gate-override`. The gate is read and overridden by master key id.
+- `InvalidName` on add is 422 `invalid_name`. The typed client is already generated (`src/web/src/lib/api/generated/schema.d.ts`).

@@ -44,6 +44,11 @@ pub trait DataServerEnrolment: Send + Sync {
         public_key: DataServerPublicKey,
     ) -> Result<Enrolled, EnrolmentError>;
 
+    /// Counts one join the route refused before it called `join` (a body larger than an exchange needs, or one that is
+    /// no exchange), in the same counter and log line as a refused `join`, so every refusal of the public route is
+    /// counted once and answered alike.
+    fn note_refused_join(&self);
+
     /// Zero or more data servers, revoked ones included.
     async fn list(&self, actor: &Actor) -> Result<Vec<DataServerView>, EnrolmentError>;
 
@@ -136,15 +141,39 @@ pub enum RepairIntakeError {
     Unexpected(#[source] Fault),
 }
 
-/// A data server offers a verified copy of a file the main server lacks or found damaged. The main server checks the
+/// The largest body one piece of a repair offer, or one range of a copy, may carry: well inside the public proxy's
+/// 100 MB request body limit (D8). The data server asks for ranges and sends pieces of at most this size; the main
+/// server's routes refuse a larger body.
+pub const MAX_COPY_PIECE: u64 = 64 << 20;
+
+/// What one piece of a repair offer did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PieceOutcome {
+    /// The main server holds `received` bytes of the offer: the next piece starts there. Also the answer to a piece
+    /// whose offset is not that length (the sender resumes, never starts over) and to a piece with an empty body (the
+    /// sender asks where to start).
+    Staged { received: u64 },
+    /// The last piece arrived and the offer was decided; the staged bytes are gone.
+    Finished(RepairOutcome),
+}
+
+/// A data server offers a verified copy of a file the main server lacks or found damaged, in pieces that fit the public
+/// proxy's request body limit. The main server stages the pieces, and when the last one arrived checks the complete
 /// candidate against its own record (04) and installs it only when it passes and the held file does not.
 #[async_trait]
 pub trait RepairIntake: Send + Sync {
-    async fn offer(
+    /// One piece of the offer of `blob_id`, `stored_len` bytes in all, whose first byte is at `offset`.
+    ///
+    /// The eligibility check (`NotEligible`) runs on the first piece, when nothing is staged yet, and again before the
+    /// install; an ineligible offer's staged bytes are dropped. An `offset` that is not the staged length answers
+    /// `Staged` with the staged length and reads nothing of the body. More bytes than `stored_len` is `Rejected`
+    /// (nothing staged stays). A piece cut by the connection keeps the bytes that arrived before the cut.
+    async fn offer_piece(
         &self,
         data_server_id: Uuid,
         blob_id: Uuid,
         stored_len: u64,
+        offset: u64,
         body: ByteStream,
-    ) -> Result<RepairOutcome, RepairIntakeError>;
+    ) -> Result<PieceOutcome, RepairIntakeError>;
 }

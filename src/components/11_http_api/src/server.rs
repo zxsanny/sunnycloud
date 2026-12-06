@@ -21,7 +21,7 @@ use crate::registry::{
     OpenApiDocument, RouteContext, RouteDef, document, mount, production_routes, served_routes,
     validate, vault_routes,
 };
-use crate::services::ApiServices;
+use crate::services::{ApiServices, DataServerServices};
 use crate::spa::SpaBundle;
 #[cfg(feature = "test-clock")]
 use crate::test_clock::{self, TestClockListener};
@@ -55,6 +55,7 @@ pub struct HttpServer {
     spa: Option<Arc<SpaBundle>>,
     realtime: RealtimeLimits,
     thumb_events: Option<Arc<dyn ThumbNotifier>>,
+    data_servers: Option<Arc<DataServerServices>>,
 }
 
 /// A server whose listeners are bound, with their local addresses known.
@@ -114,6 +115,7 @@ impl HttpServer {
             spa: None,
             realtime: RealtimeLimits::default(),
             thumb_events: None,
+            data_servers: None,
         })
     }
 
@@ -132,6 +134,13 @@ impl HttpServer {
     /// The process-wide preview events the realtime sockets push as `ThumbState` frames (08 announces them).
     pub fn with_thumb_events(mut self, events: Arc<dyn ThumbNotifier>) -> Self {
         self.thumb_events = Some(events);
+        self
+    }
+
+    /// The ports of the data server routes. Without them every data server route, the join exchange and the admin
+    /// data server routes refuse every caller with the same 403.
+    pub fn with_data_servers(mut self, ports: DataServerServices) -> Self {
+        self.data_servers = Some(Arc::new(ports));
         self
     }
 
@@ -175,6 +184,7 @@ impl HttpServer {
             body_limits: Arc::clone(&self.body_limits),
             realtime: self.realtime,
             thumb_events: self.thumb_events.clone(),
+            data_servers: self.data_servers.clone(),
         };
         let routers = mount(&self.routes, &context, self.spa.clone());
         Ok(BoundServer {

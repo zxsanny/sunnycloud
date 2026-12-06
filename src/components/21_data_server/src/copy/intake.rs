@@ -1,57 +1,111 @@
-//! `MainRepairIntake`: the main server's `RepairIntake` (AZ-4515). A data server offers its verified copy of a file
-//! the main server needs repaired; one system-scope statement reads the record while the file is still committed and
-//! marked unavailable and the data server enrolled (else `NotEligible`: not damaged, already repaired, uploading,
-//! being collected, unknown sender), then 04's `offer` checks the candidate against that record and installs it only
-//! when it passes and the held file does not, clearing the unavailable mark. An installed repair writes one
-//! `blob_repaired` audit row with ids only: the blob and the data server it came from.
+//! `MainRepairIntake`: the main server's `RepairIntake` (AZ-4515, pieces AZ-4516). A data server offers its verified copy
+//! of a file the main server needs repaired, in pieces that fit the public proxy's request body limit. The first piece
+//! (nothing staged yet) reads the record while the file is still committed and marked unavailable and the data server
+//! enrolled (else `NotEligible`: not damaged, already repaired, uploading, being collected, unknown sender). The pieces
+//! are staged under the main server's own staging root, `<root>/<data server id>/<blob id>.part` (owner-only, synced
+//! before the length counts), so a cut offer resumes from the staged length, also after a restart. When the staged
+//! length reaches the stated one, the record is read again and 04's `offer` checks the complete candidate against it and
+//! installs it only when it passes and the held file does not, clearing the unavailable mark. An installed repair writes
+//! one `blob_repaired` audit row with ids only: the blob and the data server it came from.
 //!
-//! Offers run one at a time in the main server's process (ADR-002: one API process), from the eligibility read to the
-//! audit row, so two data servers offering the same file at once give one repair and one `NotEligible`.
+//! Offers run one at a time in the main server's process (ADR-002: one API process) from the second eligibility read to
+//! the audit row, so two data servers offering the same file at once give one repair and one `NotEligible`. Receiving a
+//! piece holds no such lock: a slow sender holds back no other. One piece of one offer is received at a time; a piece
+//! that arrives while another of the same offer is being received is answered with the staged length and reads nothing.
 
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::future::poll_fn;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 
 use contracts::{
-    BlobError, ByteStream, OfferOutcome, RepairIntake, RepairIntakeError, RepairOutcome,
-    StoredBlobs, async_trait,
+    BlobError, ByteStream, OfferOutcome, PieceOutcome, RepairIntake, RepairIntakeError,
+    RepairOutcome, StoredBlobs, async_trait,
 };
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter, SubjectRef};
 use sc_db::Db;
+use sc_observability::log_warn;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use super::source_repo;
+use super::staging::Staging;
 use crate::fault;
+
+/// Received bytes are written in pieces of this size, one blocking job each.
+const FLUSH_AT: usize = 1 << 20;
 
 pub struct MainRepairIntake {
     db: Db,
     stored: Arc<dyn StoredBlobs>,
     audit: AuditWriter,
+    staging_root: PathBuf,
     one_offer: Mutex<()>,
+    receiving: StdMutex<HashSet<(Uuid, Uuid)>>,
 }
 
 impl MainRepairIntake {
     /// `stored` is the main server's own volume: 04's `FileStoredBlobs` with its unavailable marks, so an installed
-    /// or passing file is no longer marked.
-    pub fn new(db: Db, stored: Arc<dyn StoredBlobs>, audit: AuditWriter) -> Self {
+    /// or passing file is no longer marked. `staging_root` is a folder of the main server's own, apart from every blob
+    /// volume; the pieces of an offer wait there, owner-only.
+    pub fn new(
+        db: Db,
+        stored: Arc<dyn StoredBlobs>,
+        audit: AuditWriter,
+        staging_root: &Path,
+    ) -> Self {
         MainRepairIntake {
             db,
             stored,
             audit,
+            staging_root: staging_root.to_path_buf(),
             one_offer: Mutex::new(()),
+            receiving: StdMutex::new(HashSet::new()),
         }
     }
-}
 
-#[async_trait]
-impl RepairIntake for MainRepairIntake {
-    async fn offer(
+    /// The staged length of the offer, 0 when nothing is staged. A staged file longer than the stated length is of
+    /// another offer and is dropped.
+    async fn staged_len(
         &self,
+        staging: &Staging,
         data_server_id: Uuid,
         blob_id: Uuid,
         stored_len: u64,
-        body: ByteStream,
-    ) -> Result<RepairOutcome, RepairIntakeError> {
-        let _one = self.one_offer.lock().await;
+    ) -> Result<u64, RepairIntakeError> {
+        let held = staging.clone();
+        let len = blocking(data_server_id, "staged offer not read", move || {
+            held.len(blob_id)
+        })
+        .await?;
+        if len > stored_len {
+            self.drop_staged(staging, data_server_id, blob_id).await?;
+            return Ok(0);
+        }
+        Ok(len)
+    }
+
+    async fn drop_staged(
+        &self,
+        staging: &Staging,
+        data_server_id: Uuid,
+        blob_id: Uuid,
+    ) -> Result<(), RepairIntakeError> {
+        let held = staging.clone();
+        blocking(data_server_id, "staged offer not removed", move || {
+            held.remove(blob_id)
+        })
+        .await
+    }
+
+    /// The record of `blob_id` while the offer is eligible; `NotEligible` otherwise, with the staged bytes dropped.
+    async fn eligible(
+        &self,
+        staging: &Staging,
+        data_server_id: Uuid,
+        blob_id: Uuid,
+    ) -> Result<contracts::BlobRef, RepairIntakeError> {
         let record = source_repo::repairable(&self.db, data_server_id, blob_id)
             .await
             .map_err(|error| {
@@ -59,8 +113,122 @@ impl RepairIntake for MainRepairIntake {
                     sc_db::RunError::Closure(error) | sc_db::RunError::Db(error) => error,
                 };
                 unexpected("repair record not read", data_server_id, error)
-            })?
-            .ok_or(RepairIntakeError::NotEligible)?;
+            })?;
+        match record {
+            Some(record) => Ok(record),
+            None => {
+                self.drop_staged(staging, data_server_id, blob_id).await?;
+                Err(RepairIntakeError::NotEligible)
+            }
+        }
+    }
+
+    /// Marks the offer as being received; `None` when a piece of it is already being received.
+    fn begin(&self, data_server_id: Uuid, blob_id: Uuid) -> Option<Receiving<'_>> {
+        let key = (data_server_id, blob_id);
+        let mut busy = self
+            .receiving
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        busy.insert(key).then_some(Receiving {
+            busy: &self.receiving,
+            key,
+        })
+    }
+
+    /// Writes the body after the staged bytes, at most up to `stored_len`; returns the staged length, or `None` when
+    /// the body is longer than the offer says (the staged bytes are then dropped). A body cut by the connection keeps
+    /// the bytes that arrived.
+    async fn receive(
+        &self,
+        staging: &Staging,
+        ids: (Uuid, Uuid),
+        stored_len: u64,
+        staged: u64,
+        mut body: ByteStream,
+    ) -> Result<Option<u64>, RepairIntakeError> {
+        let (data_server_id, blob_id) = ids;
+        let mut flushed = staged;
+        let mut pending: Vec<u8> = Vec::new();
+        let mut total = staged;
+        let mut cut = false;
+        if staged == 0 {
+            // The file exists from the first piece on, also for an offer that is empty.
+            flushed = self
+                .flush(
+                    staging,
+                    ids,
+                    flushed,
+                    Vec::new(),
+                    "staged offer not created",
+                )
+                .await?;
+        }
+        while let Some(item) = poll_fn(|cx| body.as_mut().poll_next(cx)).await {
+            let Ok(piece) = item else {
+                cut = true;
+                break;
+            };
+            total += piece.len() as u64;
+            if total > stored_len {
+                self.drop_staged(staging, data_server_id, blob_id).await?;
+                return Ok(None);
+            }
+            pending.extend_from_slice(&piece);
+            if pending.len() >= FLUSH_AT {
+                let bytes = std::mem::take(&mut pending);
+                flushed = self
+                    .flush(staging, ids, flushed, bytes, "staged offer not written")
+                    .await?;
+            }
+        }
+        flushed = self
+            .flush(staging, ids, flushed, pending, "staged offer not written")
+            .await?;
+        if cut {
+            log_warn!(
+                "repair piece cut",
+                err = &*fault::blob_event("repair piece cut", data_server_id, blob_id)
+            );
+        }
+        Ok(Some(flushed))
+    }
+
+    async fn flush(
+        &self,
+        staging: &Staging,
+        ids: (Uuid, Uuid),
+        at: u64,
+        bytes: Vec<u8>,
+        what: &'static str,
+    ) -> Result<u64, RepairIntakeError> {
+        let (data_server_id, blob_id) = ids;
+        if bytes.is_empty() && at > 0 {
+            return Ok(at);
+        }
+        let held = staging.clone();
+        blocking(data_server_id, what, move || {
+            held.create()?;
+            held.append(blob_id, at, &bytes)
+        })
+        .await
+    }
+
+    /// The complete candidate: the record is read again, 04 checks the staged file against it and installs it, and an
+    /// installed repair is audited. Decided offers drop the staged file; a failure keeps it, so the sender's next piece
+    /// (empty, at the staged length) asks for the decision again.
+    async fn complete(
+        &self,
+        staging: &Staging,
+        data_server_id: Uuid,
+        blob_id: Uuid,
+        stored_len: u64,
+    ) -> Result<RepairOutcome, RepairIntakeError> {
+        let _one = self.one_offer.lock().await;
+        let record = self.eligible(staging, data_server_id, blob_id).await?;
+        let body = staging
+            .body(blob_id)
+            .map_err(|error| unexpected("staged offer not opened", data_server_id, error))?;
         let outcome = match self.stored.offer(&record, stored_len, body).await {
             Ok(OfferOutcome::Installed) => RepairOutcome::Repaired,
             Ok(OfferOutcome::KeptHeld) => RepairOutcome::KeptHeld,
@@ -74,6 +242,7 @@ impl RepairIntake for MainRepairIntake {
             }
             Err(error) => return Err(unexpected("repair not offered", data_server_id, error)),
         };
+        self.drop_staged(staging, data_server_id, blob_id).await?;
         if outcome == RepairOutcome::Repaired {
             let event = AuditEvent {
                 subject: Some(SubjectRef {
@@ -91,6 +260,88 @@ impl RepairIntake for MainRepairIntake {
                 .map_err(|error| unexpected("repair not audited", data_server_id, error))?;
         }
         Ok(outcome)
+    }
+}
+
+/// The offer is being received while this lives.
+struct Receiving<'a> {
+    busy: &'a StdMutex<HashSet<(Uuid, Uuid)>>,
+    key: (Uuid, Uuid),
+}
+
+impl Drop for Receiving<'_> {
+    fn drop(&mut self) {
+        self.busy
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.key);
+    }
+}
+
+#[async_trait]
+impl RepairIntake for MainRepairIntake {
+    async fn offer_piece(
+        &self,
+        data_server_id: Uuid,
+        blob_id: Uuid,
+        stored_len: u64,
+        offset: u64,
+        body: ByteStream,
+    ) -> Result<PieceOutcome, RepairIntakeError> {
+        let staging = Staging::new(&self.staging_root, data_server_id);
+        let staged = self
+            .staged_len(&staging, data_server_id, blob_id, stored_len)
+            .await?;
+        if staged == 0 {
+            self.eligible(&staging, data_server_id, blob_id).await?;
+        }
+        if offset != staged {
+            return Ok(PieceOutcome::Staged { received: staged });
+        }
+        let Some(_receiving) = self.begin(data_server_id, blob_id) else {
+            return Ok(PieceOutcome::Staged { received: staged });
+        };
+        // Another piece may have ended between the length read and the claim.
+        let staged = self
+            .staged_len(&staging, data_server_id, blob_id, stored_len)
+            .await?;
+        if offset != staged {
+            return Ok(PieceOutcome::Staged { received: staged });
+        }
+        let ids = (data_server_id, blob_id);
+        let Some(received) = self
+            .receive(&staging, ids, stored_len, staged, body)
+            .await?
+        else {
+            return Ok(PieceOutcome::Finished(RepairOutcome::Rejected));
+        };
+        if received < stored_len {
+            return Ok(PieceOutcome::Staged { received });
+        }
+        let outcome = self
+            .complete(&staging, data_server_id, blob_id, stored_len)
+            .await?;
+        Ok(PieceOutcome::Finished(outcome))
+    }
+}
+
+/// Runs a blocking staging call on the blocking pool.
+async fn blocking<T, F>(
+    data_server_id: Uuid,
+    what: &'static str,
+    job: F,
+) -> Result<T, RepairIntakeError>
+where
+    T: Send + 'static,
+    F: FnOnce() -> io::Result<T> + Send + 'static,
+{
+    match tokio::task::spawn_blocking(job).await {
+        Ok(Ok(value)) => Ok(value),
+        Ok(Err(error)) => Err(unexpected(what, data_server_id, error)),
+        Err(_) => Err(RepairIntakeError::Unexpected(fault::event(
+            what,
+            Some(data_server_id),
+        ))),
     }
 }
 

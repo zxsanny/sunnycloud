@@ -1,11 +1,11 @@
 //! AC-6: uploads and files being collected are never listed as needing repair, never taken as a repair, and a data
 //! server's copy of a file being collected is never checked or reported damaged.
 
-use contracts::{CopySource as _, GcReason, RepairIntake as _, RepairIntakeError};
+use contracts::{CopySource as _, GcReason, RepairIntakeError};
 use uuid::Uuid;
 
 use crate::copy_support::{Env, data};
-use crate::link::body;
+use crate::link::offer_all;
 use crate::support::{copy_all, copy_file, engine, flip, on_disk, self_check};
 
 #[tokio::test]
@@ -40,11 +40,7 @@ async fn uploads_and_collected_files_are_not_repair_needs_and_offers_for_them_ar
         .expect("needs of an unknown data server");
     let mut refused = Vec::new();
     for blob_id in [uploading, retained, collected] {
-        let offer = env
-            .main
-            .intake
-            .offer(ds.id, blob_id, copy.len() as u64, body(&copy))
-            .await;
+        let offer = offer_all(&env.main.intake, ds.id, blob_id, &copy, 25_000).await;
         refused.push(matches!(offer, Err(RepairIntakeError::NotEligible)));
     }
 

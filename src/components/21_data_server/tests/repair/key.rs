@@ -43,7 +43,7 @@ async fn a_copy_under_a_key_not_held_waits_for_key_and_is_offered_only_after_the
     // Act
     let checked = self_check(&engine).await;
     let waiting = repair(&engine).await;
-    let offers_while_waiting = link.state().offers.clone();
+    let offers_while_waiting = link.state().pieces.clone();
     env.deliver_keys(&ds).await;
     let with_key = repair(&engine).await;
 

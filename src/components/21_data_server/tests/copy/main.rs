@@ -7,6 +7,7 @@
 mod catch_up;
 mod cursor;
 mod kinds;
+#[allow(dead_code)]
 mod link;
 mod outages;
 mod several;

@@ -98,9 +98,13 @@ impl MainEnrolment {
 
     /// The one answer of every refused join, counted.
     fn refused(&self) -> EnrolmentError {
+        self.count_refusal();
+        EnrolmentError::JoinRefused
+    }
+
+    fn count_refusal(&self) {
         self.metrics.join_refusals.inc(NoLabels);
         log_warn!("data server join refused");
-        EnrolmentError::JoinRefused
     }
 }
 
@@ -140,6 +144,10 @@ impl DataServerEnrolment for MainEnrolment {
             join_code,
             join_code_expires_at: expires_at,
         })
+    }
+
+    fn note_refused_join(&self) {
+        self.count_refusal();
     }
 
     async fn join(

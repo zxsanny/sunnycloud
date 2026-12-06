@@ -2,6 +2,7 @@
 //! code, so a handler binds, calls and maps. Every `match` here is exhaustive: a new variant fails the build
 //! until it has a code.
 
+mod data_server;
 mod files;
 mod identity;
 mod services;

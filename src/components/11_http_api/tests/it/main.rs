@@ -5,6 +5,7 @@ mod cap;
 mod content;
 mod csrf;
 mod datapath;
+mod dataserver;
 mod doctor;
 mod errors;
 mod h2_settings;

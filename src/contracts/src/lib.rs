@@ -65,10 +65,10 @@ pub use data_server::{
     CopyStatusItem, CopyStepSummary, DataServerAuthError, DataServerAuthenticator,
     DataServerEnrolment, DataServerIdentity, DataServerPublicKey, DataServerRun,
     DataServerRunError, DataServerState, DataServerView, Enrolled, EnrolmentError, Holder,
-    KeyDelivery, KeyDeliveryError, KeyGate, KeyRefresh, RemovalStepSummary, RepairIntake,
-    RepairIntakeError, RepairNeed, RepairOutcome, RepairPage, RepairStepSummary, ReplicationAccess,
-    ReplicationAccessError, ReplicationLogin, ScramVerifier, SealedBundle, SelfCheckSummary,
-    WantedBlob, WantedPage,
+    KeyDelivery, KeyDeliveryError, KeyGate, KeyRefresh, MAX_COPY_PIECE, PieceOutcome,
+    RemovalStepSummary, RepairIntake, RepairIntakeError, RepairNeed, RepairOutcome, RepairPage,
+    RepairStepSummary, ReplicationAccess, ReplicationAccessError, ReplicationLogin, ScramVerifier,
+    SealedBundle, SelfCheckSummary, WantedBlob, WantedPage,
 };
 pub use feed::{
     ChangeFeed, ChangeFeedError, ChangeItem, ChangePage, Cursor, EpochAdmin, EpochAdminError,

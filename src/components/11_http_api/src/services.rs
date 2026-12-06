@@ -2,14 +2,27 @@ use std::sync::Arc;
 
 use contracts::{
     AccountDeletionService, AccountService, AdminService, Authenticator, ChangeFeed, CommitService,
-    DerivedOpener, DeviceGrantService, DownloadService, InviteService, PrincipalRevalidator,
-    PublicShareService, ReadinessCheck, SessionService, ShareService, SignInService,
+    CopySource, DataServerAuthenticator, DataServerEnrolment, DerivedOpener, DeviceGrantService,
+    DownloadService, InviteService, KeyDelivery, PrincipalRevalidator, PublicShareService,
+    ReadinessCheck, RepairIntake, SessionService, ShareService, SignInService,
     ThumbnailStateSource, TreeReader, TreeService, UploadService, VaultService,
     WorkerAuthenticator, WorkerJobs,
 };
 use sc_clock::Clock;
 use sc_observability::Metrics;
 use tokio_util::sync::CancellationToken;
+
+/// The ports of the data server routes (AZ-4516): the join exchange, the data server bearer check, the sealed key
+/// bundle, the copy source and the repair intake, and the admin side of enrolment. Kept apart from [`ApiServices`] and
+/// handed to the server with `HttpServer::with_data_servers` (12 does that when a data server is configured, AZ-4521).
+/// A server without them answers every one of these routes with the same 403, so no caller learns anything.
+pub struct DataServerServices {
+    pub enrolment: Arc<dyn DataServerEnrolment>,
+    pub authenticator: Arc<dyn DataServerAuthenticator>,
+    pub key_delivery: Arc<dyn KeyDelivery>,
+    pub copy_source: Arc<dyn CopySource>,
+    pub repair_intake: Arc<dyn RepairIntake>,
+}
 
 /// Everything 11 calls, built by 12. 11 constructs none of it.
 pub struct ApiServices {

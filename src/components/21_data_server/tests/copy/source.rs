@@ -133,3 +133,32 @@ async fn stored_bytes_go_to_enrolled_data_servers_only_and_never_for_an_upload_i
     drop((ds, revoked));
     env.finish().await;
 }
+
+#[tokio::test]
+async fn files_of_an_account_being_deleted_are_neither_listed_nor_handed_out() {
+    // Arrange
+    let env = Env::new().await;
+    let ds = env.data_server("ds").await;
+    let kept = env.committed(&data(84, 6_000)).await;
+    let leaving = crate::support::account(&env.db).await;
+    let removed = env.committed_for(leaving, &data(85, 6_000)).await;
+    env.db
+        .admin_exec(&format!(
+            "UPDATE accounts SET state = 'deleting' WHERE id = '{leaving}'"
+        ))
+        .await;
+    let source = &env.main.source;
+
+    // Act
+    let page = source.wanted(ds.id, None, 10).await.expect("wanted page");
+    let handed_kept = source.open_stored(ds.id, kept, None).await;
+    let handed_removed = source.open_stored(ds.id, removed, None).await;
+
+    // Assert
+    let listed: Vec<Uuid> = page.items.iter().map(|item| item.blob_id).collect();
+    assert_eq!(listed, vec![kept]);
+    assert!(handed_kept.is_ok());
+    assert!(matches!(handed_removed, Err(CopySourceError::NotAvailable)));
+    drop(ds);
+    env.finish().await;
+}

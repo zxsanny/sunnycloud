@@ -143,3 +143,9 @@ Batch 167 (AZ-4514) adds to the wiring (`ports.md` 1.3.0):
 - `MainClockSkew` is implemented from the main server's time as the link last saw it; `None` (unknown) holds removals.
 
 Batch 168 (AZ-4515) adds: `MainRepairIntake::new(db, the main server's stored-form port with unavailable marks, audit)`; `CopyEngine::repair_step` and `self_check_step` into `DataServerRun` (they share the copy step's pause, never run at the same time as another step); `CopySettings::check_budget` (default 512 MiB per step) in the configuration, with self-check steps spaced to read at about 04's `scrub_max_rate`.
+
+Batch 169 (AZ-4516) adds to the wiring (`ports.md` 1.5.0):
+
+- Call `HttpServer::with_data_servers(DataServerServices { … })` with the real ports. Without it every data server route, the join route and the admin data server routes answer the same 403 and call nothing.
+- `MainRepairIntake::new` takes its own owner-only staging root (apart from every blob volume). An enrolled data server can stage up to the length it claims for an eligible file there before 04 checks it, so give the root a size limit (or a free-space check) and sweep stale `<data server id>/<blob id>.part` files.
+- The web OpenAPI snapshot and client are regenerated whenever 11's document changes (`openapi_diff print`, `bun run gen:api`); the web CI job fails on drift.

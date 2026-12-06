@@ -67,6 +67,7 @@ fn router_for(defs: &[RouteDef], context: &RouteContext, listener: ListenerKind)
             handler,
             def.spec.auth,
             &context.services,
+            context.data_servers.as_deref(),
             &context.credentials,
         );
         let handler = context.version_gate.guard(handler, def.spec.auth);

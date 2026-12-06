@@ -345,7 +345,9 @@ fn prepare_shares(script: &Script, owner: &str) -> bool {
             "VaultService::report_unlock_failure",
             Ok::<(), VaultError>(()),
         ),
-        _ => return PORTLESS.contains(&owner),
+        _ => {
+            return PORTLESS.contains(&owner) || super::samples_data_server::prepare(script, owner);
+        }
     }
     true
 }

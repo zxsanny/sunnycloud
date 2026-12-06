@@ -65,6 +65,11 @@ fn security_schemes() -> Value {
             "scheme": "bearer",
             "description": "Device token of the desktop client."
         },
+        "bearerDataServer": {
+            "type": "http",
+            "scheme": "bearer",
+            "description": "A data server's own token (sc_dsv_...), issued when it joined; a rotated one is sent back in the Sunnycloud-Rotated-Token response header."
+        },
         "bearerSession": {
             "type": "http",
             "scheme": "bearer",

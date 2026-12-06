@@ -35,7 +35,7 @@ enum Refusal {
 }
 
 /// Layer 7 of the stack of 11 section 5: the client version gate (AC-64), applied to every route whose auth
-/// class is not `Public`, in front of that route's auth.
+/// class is not `Public` or `DataServer`, in front of that route's auth.
 pub struct VersionGate {
     minimum: Option<Minimum>,
     update_url: Option<String>,
@@ -89,10 +89,12 @@ impl VersionGate {
         }))
     }
 
-    /// Puts the gate in front of `handler` (and so in front of its auth) unless the route is `Public`. Like
-    /// auth, it runs only for a request that matched the route and before any body byte is read.
+    /// Puts the gate in front of `handler` (and so in front of its auth) unless the route is `Public` or a data
+    /// server route: the data server is not a client family with a version, and its refusals must all look the same
+    /// (an upgrade or header problem would tell a prober apart from a bad token). Like auth, it runs only for a
+    /// request that matched the route and before any body byte is read.
     pub(crate) fn guard(self: &Arc<Self>, handler: MethodRouter, class: AuthClass) -> MethodRouter {
-        if class == AuthClass::Public {
+        if matches!(class, AuthClass::Public | AuthClass::DataServer) {
             return handler;
         }
         handler.route_layer(from_fn_with_state(Arc::clone(self), check))

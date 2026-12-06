@@ -13,7 +13,7 @@ use std::task::{Context, Poll};
 
 use bytes::Bytes;
 use contracts::{
-    ByteRange, ByteStream, CopySource, CopySourceError, Fault, Holder, RepairIntake,
+    ByteRange, ByteStream, CopySource, CopySourceError, Fault, Holder, PieceOutcome, RepairIntake,
     RepairIntakeError, RepairOutcome, RepairPage, StreamError, VolumeUsage, WantedPage,
     async_trait,
 };
@@ -56,8 +56,11 @@ pub struct LinkState {
     pub wanted_calls: u32,
     /// Every range asked for, in order.
     pub ranges: Vec<(Holder, Uuid, ByteRange)>,
-    /// Every repair offered, in order.
-    pub offers: Vec<Uuid>,
+    /// Every repair piece sent, in order: blob id, offset and length of the body.
+    pub pieces: Vec<(Uuid, u64, usize)>,
+    /// The next piece with bytes arrives at the main server cut after this many bytes, and the sender sees the
+    /// connection lost.
+    pub cut_piece_after: Option<usize>,
 }
 
 /// The link of the data server `data_server_id`, served by the real main server source.
@@ -196,22 +199,80 @@ impl CopyLink for FakeLink {
             .map_err(source_error)
     }
 
-    async fn offer_repair(
+    async fn offer_repair_piece(
         &self,
         blob_id: Uuid,
         stored_len: u64,
+        offset: u64,
         body: ByteStream,
-    ) -> Result<RepairOutcome, LinkError> {
+    ) -> Result<PieceOutcome, LinkError> {
         self.main_down()?;
-        self.state().offers.push(blob_id);
-        self.intake
-            .offer(self.data_server_id, blob_id, stored_len, body)
+        let mut bytes = read_all(body).await;
+        let cut = {
+            let mut state = self.state();
+            state.pieces.push((blob_id, offset, bytes.len()));
+            if bytes.is_empty() {
+                None
+            } else {
+                state.cut_piece_after.take()
+            }
+        };
+        let mut pieces: VecDeque<Result<Bytes, StreamError>> = VecDeque::new();
+        if let Some(after) = cut {
+            bytes.truncate(after);
+            pieces.push_back(Ok(Bytes::from(bytes)));
+            pieces.push_back(Err(StreamError::Source("link lost".into())));
+        } else {
+            pieces.push_back(Ok(Bytes::from(bytes)));
+        }
+        let outcome = self
+            .intake
+            .offer_piece(
+                self.data_server_id,
+                blob_id,
+                stored_len,
+                offset,
+                Box::pin(Pieces(pieces)),
+            )
             .await
             .map_err(|error| match error {
                 RepairIntakeError::NotEligible => LinkError::NotEligible,
                 RepairIntakeError::Unexpected(fault) => LinkError::Unexpected(fault),
-            })
+            });
+        if cut.is_some() {
+            return Err(LinkError::Unreachable);
+        }
+        outcome
     }
+}
+
+/// Offers `bytes` straight to `intake` in pieces of `piece` bytes, as a link would, following the main server's
+/// answers; the decision, or the error of the first piece the main server refuses.
+pub async fn offer_all(
+    intake: &MainRepairIntake,
+    data_server_id: Uuid,
+    blob_id: Uuid,
+    bytes: &[u8],
+    piece: usize,
+) -> Result<RepairOutcome, RepairIntakeError> {
+    let mut offset = 0_usize;
+    for _ in 0..1_000 {
+        let end = (offset + piece).min(bytes.len());
+        let answer = intake
+            .offer_piece(
+                data_server_id,
+                blob_id,
+                bytes.len() as u64,
+                offset as u64,
+                body(&bytes[offset..end]),
+            )
+            .await?;
+        match answer {
+            PieceOutcome::Finished(outcome) => return Ok(outcome),
+            PieceOutcome::Staged { received } => offset = received as usize,
+        }
+    }
+    panic!("the offer never ended");
 }
 
 fn source_error(error: CopySourceError) -> LinkError {

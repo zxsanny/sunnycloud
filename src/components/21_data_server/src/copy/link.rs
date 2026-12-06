@@ -1,12 +1,12 @@
 //! What the copy engine needs from the other machines, and from its own volume's free space. Both are 21's own
 //! traits: the link is implemented over HTTPS by the composition (AZ-4516 routes, AZ-4521 wiring), the space gauge
 //! over 04's volume ([`StoredSpace`]). The link also carries the repair exchange (AZ-4515): the main server's repair
-//! needs, and this data server's verified copy offered as a repair.
+//! needs, and this data server's verified copy offered as a repair in pieces (AZ-4516).
 
 use std::sync::Arc;
 
 use contracts::{
-    ByteRange, ByteStream, Fault, Holder, RepairOutcome, RepairPage, StoredBlobs, VolumeUsage,
+    ByteRange, ByteStream, Fault, Holder, PieceOutcome, RepairPage, StoredBlobs, VolumeUsage,
     WantedPage, async_trait,
 };
 use thiserror::Error;
@@ -56,13 +56,16 @@ pub trait CopyLink: Send + Sync {
     /// One page of the files the main server needs repaired after `after`, at most `limit` (`CopySource::needs_repair`).
     async fn repair_needs(&self, after: Option<Uuid>, limit: u32) -> Result<RepairPage, LinkError>;
 
-    /// Offers this data server's stored bytes of `blob_id` (`stored_len` bytes) as a repair (`RepairIntake::offer`).
-    async fn offer_repair(
+    /// Sends one piece of this data server's stored bytes of `blob_id` (`stored_len` bytes in all) as a repair, whose
+    /// first byte is at `offset` (`RepairIntake::offer_piece`). The main server answers how many bytes it holds, or the
+    /// decision once the last piece arrived; a piece is at most `CopySettings::piece_size` bytes.
+    async fn offer_repair_piece(
         &self,
         blob_id: Uuid,
         stored_len: u64,
+        offset: u64,
         body: ByteStream,
-    ) -> Result<RepairOutcome, LinkError>;
+    ) -> Result<PieceOutcome, LinkError>;
 }
 
 /// Reads the data server volume's usage (held copies, copies waiting for removal included, and free bytes). The

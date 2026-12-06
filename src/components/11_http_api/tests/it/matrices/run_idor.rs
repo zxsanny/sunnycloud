@@ -114,7 +114,7 @@ async fn run_case(doc: &Document, target: &Target, case: &IdorCase) -> Result<()
     let member = bearer(&target.credentials.member);
     let mark = target.mark();
     match case.category {
-        Category::Account | Category::Admin | Category::Worker => {
+        Category::Account | Category::Admin | Category::Worker | Category::DataServer => {
             let random = target.random_id();
             let with_a = call(doc, target, case, &own, &a_id, &vec![member.clone()]).await?;
             let with_random = call(doc, target, case, &own, &random, &vec![member]).await?;

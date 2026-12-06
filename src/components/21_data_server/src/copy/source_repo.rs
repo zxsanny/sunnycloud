@@ -18,6 +18,7 @@ use uuid::Uuid;
 const WANTED: &str = "SELECT b.id, b.master_key_id, b.unavailable_at IS NULL FROM blobs b \
      WHERE EXISTS (SELECT 1 FROM data_servers d WHERE d.id = $1 AND d.state = 'enrolled') \
      AND ($2::uuid IS NULL OR b.id > $2) AND b.size IS NOT NULL \
+     AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = b.account_id AND a.state = 'deleting') \
      AND (b.state = 'committed' OR (b.state = 'gc_pending' AND EXISTS (SELECT 1 FROM blob_gc g \
      WHERE g.blob_id = b.id AND g.reason IN ('replaced', 'deleted')))) \
      ORDER BY b.id LIMIT $3";
@@ -27,6 +28,7 @@ const WANTED: &str = "SELECT b.id, b.master_key_id, b.unavailable_at IS NULL FRO
 const HANDOUT: &str = "SELECT EXISTS (SELECT 1 FROM blobs b \
      WHERE b.id = $2 AND b.size IS NOT NULL AND b.unavailable_at IS NULL \
      AND EXISTS (SELECT 1 FROM data_servers d WHERE d.id = $1 AND d.state = 'enrolled') \
+     AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = b.account_id AND a.state = 'deleting') \
      AND (b.state = 'committed' OR (b.state = 'gc_pending' AND EXISTS (SELECT 1 FROM blob_gc g \
      WHERE g.blob_id = b.id AND g.reason IN ('replaced', 'deleted')))))";
 

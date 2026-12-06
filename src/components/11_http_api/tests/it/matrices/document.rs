@@ -73,6 +73,12 @@ impl Operation {
         self.listener == "internal"
     }
 
+    /// A caller of the bearer-only classes (worker, data server) is not the member or admin of the Mode S target:
+    /// a read of these needs no case data and is refused before its handler runs.
+    pub fn is_machine(&self) -> bool {
+        self.is_internal() || self.auth == "DataServer"
+    }
+
     pub fn param(&self, name: &str, location: &str) -> Option<&ParamDecl> {
         self.params
             .iter()

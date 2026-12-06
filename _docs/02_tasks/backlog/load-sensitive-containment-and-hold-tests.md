@@ -50,3 +50,9 @@ Batch 165 (2026-12-06, load average about 74): a fifth test, passed alone in 1.4
   deadline. It counts every `sunnycloud_migrator` backend in `pg_stat_activity` of the shared test cluster, so another
   test migrating its own database at the same time keeps the count above zero. Fix: filter on the test's database
   (`datname`) as well as the role.
+
+Batches 168 and 169 (2026-12-06, load average 35 to 96 from other projects on the host): `hold_exhaustion` failed in the
+coverage run of both batches with the same `Err(Unexpected(Unavailable))` after about 80 seconds; run alone it passes in
+under 4 seconds, also at load 33. In batch 168's first run 23 other timing-sensitive tests in unrelated components failed
+too; its re-run at lower load passed. The pool in this test starves when the instrumented run keeps many database tests
+going at once, so a fix belongs to the test (its own pool and timeout) rather than a re-run.

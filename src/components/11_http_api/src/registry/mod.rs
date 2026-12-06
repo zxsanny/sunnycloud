@@ -4,6 +4,7 @@
 mod account;
 mod admin;
 mod classes;
+mod data_server;
 mod devices;
 mod document;
 mod feed;
@@ -35,7 +36,7 @@ use crate::auth::CredentialFormat;
 use crate::csrf::CsrfGuard;
 use crate::limits::BodyLimits;
 use crate::server_info::ServerInfo;
-use crate::services::ApiServices;
+use crate::services::{ApiServices, DataServerServices};
 use crate::version::VersionGate;
 
 /// What a handler is built from.
@@ -52,6 +53,8 @@ pub struct RouteContext {
     pub realtime: crate::realtime::RealtimeLimits,
     /// The preview events the realtime sockets push as `ThumbState`; `None` pushes none.
     pub thumb_events: Option<Arc<dyn contracts::ThumbNotifier>>,
+    /// The data server ports; `None` makes every data server route refuse every caller alike.
+    pub data_servers: Option<Arc<DataServerServices>>,
 }
 
 /// Every operation of a server without the vault slot (v1.0 and v1.1 builds). Each group of E-21 adds its own
@@ -70,6 +73,7 @@ pub fn production_routes() -> Vec<RouteDef> {
     routes.extend(feed::routes());
     routes.extend(crate::realtime::routes());
     routes.extend(worker::routes());
+    routes.extend(data_server::routes());
     #[cfg(feature = "test-clock")]
     routes.extend(crate::test_clock::routes());
     routes

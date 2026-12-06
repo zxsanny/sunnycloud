@@ -350,11 +350,12 @@ fn security_follows_the_auth_class_and_the_worker_scheme_marks_internal_operatio
     let security = |path: &str, method: &str| parsed["paths"][path][method]["security"].clone();
 
     // Act
-    let (public, device_or_session, worker, admin) = (
+    let (public, device_or_session, worker, admin, data_server) = (
         security("/api/v1/server-info", "get"),
         security("/api/v1/nodes/{id}", "get"),
         security("/api/v1/worker-jobs/claims", "post"),
         security("/api/v1/admin/invites/{id}", "delete"),
+        security("/api/v1/data-server/wanted-blobs", "get"),
     );
 
     // Assert
@@ -364,6 +365,7 @@ fn security_follows_the_auth_class_and_the_worker_scheme_marks_internal_operatio
         serde_json::json!([{"cookieSession": []}, {"bearerSession": []}, {"bearerDevice": []}])
     );
     assert_eq!(worker, serde_json::json!([{"bearerWorker": []}]));
+    assert_eq!(data_server, serde_json::json!([{"bearerDataServer": []}]));
     assert_eq!(
         admin,
         serde_json::json!([{"cookieSession": []}, {"bearerSession": []}])
@@ -376,6 +378,7 @@ fn security_follows_the_auth_class_and_the_worker_scheme_marks_internal_operatio
     assert_eq!(
         schemes,
         [
+            "bearerDataServer",
             "bearerDevice",
             "bearerSession",
             "bearerWorker",

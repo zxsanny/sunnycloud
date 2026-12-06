@@ -77,6 +77,7 @@ const USER_SESSION: u8 = 2;
 const DEVICE: u8 = 4;
 const GRANT: u8 = 8;
 const WORKER: u8 = 16;
+const DATA_SERVER: u8 = 32;
 
 /// The credential an operation demands (`api_v1_surface.md`, auth classes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -89,10 +90,12 @@ pub enum AuthClass {
     Admin,
     ShareGrant,
     Worker,
+    /// A data server's own bearer token (`sc_dsv_`), checked by 21 alone (AZ-4516); no other credential matches.
+    DataServer,
 }
 
 impl AuthClass {
-    pub const ALL: [AuthClass; 8] = [
+    pub const ALL: [AuthClass; 9] = [
         AuthClass::Public,
         AuthClass::Session,
         AuthClass::SessionOrDevice,
@@ -101,6 +104,7 @@ impl AuthClass {
         AuthClass::Admin,
         AuthClass::ShareGrant,
         AuthClass::Worker,
+        AuthClass::DataServer,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -113,6 +117,7 @@ impl AuthClass {
             AuthClass::Admin => "Admin",
             AuthClass::ShareGrant => "ShareGrant",
             AuthClass::Worker => "Worker",
+            AuthClass::DataServer => "DataServer",
         }
     }
 
@@ -133,6 +138,7 @@ impl AuthClass {
             AuthClass::Admin => ADMIN_SESSION,
             AuthClass::ShareGrant => GRANT,
             AuthClass::Worker => WORKER,
+            AuthClass::DataServer => DATA_SERVER,
         }
     }
 
@@ -151,6 +157,7 @@ impl AuthClass {
             AuthClass::SessionOrDevice => &["cookieSession", "bearerSession", "bearerDevice"],
             AuthClass::DeviceOnly => &["bearerDevice"],
             AuthClass::Worker => &["bearerWorker"],
+            AuthClass::DataServer => &["bearerDataServer"],
         }
     }
 
@@ -159,7 +166,9 @@ impl AuthClass {
         match self {
             AuthClass::Public => &[],
             AuthClass::ShareGrant => &[ErrorCode::PasswordRequired, ErrorCode::UpgradeRequired],
-            AuthClass::Worker => &[ErrorCode::Forbidden, ErrorCode::UpgradeRequired],
+            AuthClass::Worker | AuthClass::DataServer => {
+                &[ErrorCode::Forbidden, ErrorCode::UpgradeRequired]
+            }
             AuthClass::Session
             | AuthClass::SessionOrDevice
             | AuthClass::DeviceOnly
@@ -184,6 +193,8 @@ pub enum BodyClass {
     Query,
     Auth,
     WorkerOutput,
+    /// One piece of a repair offer: octet-stream, at most `MAX_COPY_PIECE`, idle timer, no total time cap.
+    Piece,
     None,
 }
 
@@ -200,7 +211,7 @@ const KIB: u64 = 1024;
 const MIB: u64 = 1024 * KIB;
 
 impl BodyClass {
-    pub const ALL: [BodyClass; 9] = [
+    pub const ALL: [BodyClass; 10] = [
         BodyClass::Small,
         BodyClass::Commit,
         BodyClass::Batch,
@@ -209,6 +220,7 @@ impl BodyClass {
         BodyClass::Query,
         BodyClass::Auth,
         BodyClass::WorkerOutput,
+        BodyClass::Piece,
         BodyClass::None,
     ];
 
@@ -222,6 +234,7 @@ impl BodyClass {
             BodyClass::Query => "Query",
             BodyClass::Auth => "Auth",
             BodyClass::WorkerOutput => "WorkerOutput",
+            BodyClass::Piece => "Piece",
             BodyClass::None => "None",
         }
     }
@@ -243,12 +256,13 @@ impl BodyClass {
             BodyClass::Block | BodyClass::Staged => 2 * MIB,
             BodyClass::Commit | BodyClass::Batch => 4 * MIB,
             BodyClass::WorkerOutput => u64::MAX,
+            BodyClass::Piece => contracts::MAX_COPY_PIECE,
         }
     }
 
     pub(crate) const fn media_type(self) -> &'static str {
         match self {
-            BodyClass::Block | BodyClass::Staged | BodyClass::WorkerOutput => {
+            BodyClass::Block | BodyClass::Staged | BodyClass::WorkerOutput | BodyClass::Piece => {
                 "application/octet-stream"
             }
             _ => "application/json",

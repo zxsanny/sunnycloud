@@ -13,7 +13,7 @@ IT-11-6   it  csrf:: matrices::csrf:: matrices::coverage::
 IT-11-7   it  version::gate:: version::config::
 IT-11-8   it  version::server_info::
 IT-11-9   it  worker:: auth::worker:: registry::placement:: ops::ops_paths_answer_404_on_the_public_and_internal_listeners_and_api_paths_404_on_ops
-IT-11-10  it  auth::classes:: auth::credentials:: auth::dead:: matrices::idor::
+IT-11-10  it  auth::classes:: auth::credentials:: auth::dead:: matrices::idor:: dataserver::
 IT-11-11  it  registry::parity:: registry::declarations:: registry::naming:: registry::spa::
 IT-11-12  it  registry::diff::
 IT-11-13  it  limits::

@@ -44,6 +44,7 @@ pub fn path_of(class: BodyClass) -> &'static str {
         BodyClass::Batch => "/api/v1/limits/batch",
         BodyClass::Block => "/api/v1/limits/block",
         BodyClass::Staged => "/api/v1/limits/staged",
+        BodyClass::Piece => "/api/v1/limits/piece",
         BodyClass::Query => "/api/v1/limits/query",
         BodyClass::Auth => "/api/v1/limits/auth",
         BodyClass::WorkerOutput => WORKER_PATH,
@@ -193,6 +194,7 @@ pub fn specs() -> Vec<(RouteSpec, Mounter)> {
         BodyClass::Batch,
         BodyClass::Block,
         BodyClass::Staged,
+        BodyClass::Piece,
         BodyClass::Query,
         BodyClass::Auth,
     ]

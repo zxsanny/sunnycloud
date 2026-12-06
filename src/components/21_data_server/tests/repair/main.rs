@@ -15,6 +15,7 @@ mod key;
 mod link;
 mod main_repaired;
 mod offers;
+mod pieces;
 mod self_check;
 mod support;
 mod unrepairable;

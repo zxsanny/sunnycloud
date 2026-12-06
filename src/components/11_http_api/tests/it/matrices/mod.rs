@@ -13,6 +13,7 @@ mod plans;
 mod run;
 mod run_idor;
 mod samples;
+mod samples_data_server;
 mod synth;
 mod target;
 mod vault;
