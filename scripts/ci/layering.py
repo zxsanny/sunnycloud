@@ -33,6 +33,7 @@ COMPONENTS = {
     "media-api": "components/08_media_jobs",
     "sunnycloud-http-api": "components/11_http_api",
     "sunnycloud-vault-service": "components/20_vault_service",
+    "sunnycloud-data-server": "components/21_data_server",
     "sunnycloud-testkit": "components/testkit",
 }
 SERVER_CRATES = ["contracts", "sunnycloud-server", *COMPONENTS]
@@ -52,10 +53,10 @@ SC_DB_USERS = [
     "sunnycloud-tree", "sunnycloud-vault-service",
 ]
 CONTRACTS_USERS = [
-    "media-api", "sunnycloud-admin", "sunnycloud-blobstore", "sunnycloud-http-api",
-    "sunnycloud-identity", "sunnycloud-quota", "sunnycloud-server", "sunnycloud-sharing",
-    "sunnycloud-sync-feed", "sunnycloud-testkit", "sunnycloud-transfer", "sunnycloud-tree",
-    "sunnycloud-vault-service",
+    "media-api", "sunnycloud-admin", "sunnycloud-blobstore", "sunnycloud-data-server",
+    "sunnycloud-http-api", "sunnycloud-identity", "sunnycloud-quota", "sunnycloud-server",
+    "sunnycloud-sharing", "sunnycloud-sync-feed", "sunnycloud-testkit", "sunnycloud-transfer",
+    "sunnycloud-tree", "sunnycloud-vault-service",
 ]
 RATELIMIT_USERS = ["sc_observability", "sunnycloud-identity", "sunnycloud-server", "sunnycloud-sharing"]
 # `contracts` holds no HTTP type: the web framework is for the delivery layer, the ops listener and the worker.

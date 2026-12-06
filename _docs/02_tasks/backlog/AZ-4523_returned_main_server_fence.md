@@ -1,7 +1,7 @@
 ---
 order: 901
 origin: operator
-depends_on: [AZ-4521]
+depends_on: [AZ-4522]
 ---
 # A returned rig refuses changes
 

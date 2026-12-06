@@ -141,9 +141,10 @@ async fn a_failing_migration_exits_2_naming_its_version_and_the_next_run_retries
 
 #[tokio::test(flavor = "multi_thread")]
 async fn migrate_killed_while_a_migration_waits_leaves_it_unapplied_and_serve_refuses() {
-    // Arrange: the newest migration is made pending by the real `revert`; then an ACCESS SHARE lock held on every
-    // application table (sqlx's bookkeeping table excepted) keeps the next `migrate` waiting inside it, whatever
-    // table the newest migration alters.
+    // Arrange: the newest migration is made pending by the real `revert`; then a SHARE lock held on sqlx's bookkeeping
+    // table keeps the next `migrate` waiting inside it, whatever the newest migration does: sqlx runs the migration's
+    // body and then inserts its bookkeeping row in the same transaction, and the insert waits on the holder while
+    // sqlx's reads of that table do not.
     let stack = Stack::new().await;
     let db = &stack.root.db;
     let setup = migrator(db);
@@ -156,22 +157,10 @@ async fn migrate_killed_while_a_migration_waits_leaves_it_unapplied_and_serve_re
         .execute(&mut holder)
         .await
         .expect("begin");
-    let tables: String = sqlx::query_scalar(APPLICATION_TABLES)
-        .fetch_one(&mut holder)
-        .await
-        .expect("list the application tables");
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "LOCK TABLE {tables} IN ACCESS SHARE MODE"
-    )))
-    .execute(&mut holder)
-    .await
-    .expect("lock the application tables");
-    // A migration that only replaces a function (the audit purge clamp) takes no table lock: the function rows are
-    // locked too, so `CREATE OR REPLACE FUNCTION` waits on the holder as an ALTER TABLE does.
-    sqlx::query("SELECT oid FROM pg_proc WHERE pronamespace = 'public'::regnamespace FOR UPDATE")
+    sqlx::query("LOCK TABLE public._sqlx_migrations IN SHARE MODE")
         .execute(&mut holder)
         .await
-        .expect("lock the application functions");
+        .expect("lock the bookkeeping table");
     let mut child = spawn(&setup, &["migrate"]);
     let started = Instant::now();
     while db
@@ -237,14 +226,8 @@ async fn migrate_killed_while_a_migration_waits_leaves_it_unapplied_and_serve_re
     stack.finish().await;
 }
 
-/// Every application table of the public schema, comma-separated and quoted, for one `LOCK TABLE`.
-const APPLICATION_TABLES: &str = "SELECT string_agg(format('%I.%I', schemaname, tablename), ', ' \
-     ORDER BY tablename) FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_sqlx_migrations'";
-
 /// The columns, constraints, indexes, row-level policies and triggers of the public schema as one text: equal
-/// before and after means a migration left nothing of itself behind. (The lock the test holds blocks only
-/// migrations that need a stronger lock than ACCESS SHARE; a newest migration that only creates objects never
-/// waits, and the test then fails at its "never started waiting" deadline, not silently.)
+/// before and after means a migration left nothing of itself behind.
 async fn schema_fingerprint(db: &TestDb) -> String {
     let mut conn = db.admin().await;
     let fingerprint: String = sqlx::query_scalar(

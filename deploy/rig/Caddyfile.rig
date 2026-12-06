@@ -6,8 +6,9 @@
 # Same as the release file (deploy/compose/Caddyfile, whose comments give the reasons): the realtime WebSocket over HTTP/1.1
 # and every other request over h2c to the API's public listener api:8080; the two /api matchers read the raw request URI,
 # case-sensitively, as the API's router does; the web app's Content-Security-Policy of deploy/compose/csp.txt on the web
-# route only (checked equal to csp.txt); `encode zstd gzip` on the web route only, never on /api; HSTS, nosniff and
-# Referrer-Policy stay the API's; request bodies up to 64 GiB; a 60 s wait for the API's answer headers; the admin API off.
+# route only (it must equal csp.txt; no CI check compares them, waived 2026-12-02); `encode zstd gzip` on the web route
+# only, never on /api; HSTS, nosniff and Referrer-Policy stay the API's; request bodies up to 64 GiB; a 60 s wait for the
+# API's answer headers; the admin API off.
 #
 # The one difference is the client address. The request arrives from nginx through Docker's published port, so the TCP peer
 # is the gateway of the `proxy` network (172.29.1.1: the first address of the fixed subnet 172.29.1.0/24 of deploy/compose.yml;

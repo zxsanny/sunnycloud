@@ -22,3 +22,5 @@ bytes = { workspace = true }
 futures-core = { version = "0.3", default-features = false, features = ["alloc"] }
 thiserror = { workspace = true }
 uuid = { workspace = true }
+# The replication password is wiped from memory when dropped.
+zeroize = { workspace = true }

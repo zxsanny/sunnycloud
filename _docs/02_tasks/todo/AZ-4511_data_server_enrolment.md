@@ -21,7 +21,7 @@ The main server has no notion of another machine that may read every stored file
 - A new data server enrols itself: it exchanges a one-time join code for its own token over the link (D8).
 - At enrolment the data server makes its own X25519 key pair; the private half never leaves it.
 - The main server seals a versioned bundle to that key pair (key ring with key ids, current key id, the key check file, the secrets needed to take over); the data server fetches it on every connect and accepts only what its own key check file anchors.
-- A new master key becomes current only after every non-revoked data server confirms it holds it, unless the admin overrides with a warning.
+- A new master key becomes current only after every enrolled data server (waiting and revoked ones do not count) confirms it holds it, unless the admin overrides with a warning.
 - Revoking stops the token and the database replication (login, slot, tunnel) within 5 seconds.
 
 ## Scope
@@ -146,9 +146,10 @@ New component; precedent `src/components/08_media_jobs/src/worker_auth.rs` (dige
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | revisit-security: data server enrolment, tokens, a public join route and keys sealed to a machine (D9, D11) | Security audit | open | High |
-| Which database role may create and drop replication logins and slots; the API role cannot today (ADR-014; D9 "Not verified") | Security audit | open | High |
-| How the replication login's password reaches the data server: settled in AZ-4509 (2026-12-05): task AZ-4518 generates it at enrolment, this task puts it in the sealed bundle (D11) with the database certificate's fingerprint; it is never stored on the main server or logged | Parent, AZ-4509 | settled | Medium |
+| Which database role may create and drop replication logins and slots; the API role cannot today (ADR-014; D9 "Not verified") | Security audit | settled 2026-12-05 by D16: a new narrow role `sunnycloud_replication_admin` owns SECURITY DEFINER functions, built in AZ-4518 | High |
+| How the replication login's password reaches the data server: settled in AZ-4509 (2026-12-05) and the cumulative review of batches 158-160: a fresh password is made through `ReplicationAccess::create` each time the bundle is sealed again, so it is never stored on the main server; it travels in the sealed bundle with the database certificate's fingerprint. The key ring part of the bundle comes from 04's `KeyringTransfer` (AZ-4512) | Parent, AZ-4509 | settled | Medium |
 | D9 says "rotate" on the admin page without saying how the new token reaches the server; read here as "over the link at its next contact" (AC-4) | Owner | open | Low |
 | A stolen data server: revoke, then rotate the sign-in and share secrets; rewrapping does not change data keys already copied (D11) | Owner | accepted-risk | Medium |
 | "Waiting for key" counting (AC-10) lives in the copy engine and status (tasks AZ-4513, AZ-4520) | Parent | open | Low |
 | Estimate grew from 3 to 5 points; the dependencies table and the tracker still say 3. Key delivery could be split into its own task | Parent | open | Low |
+| An SQL injection in the API could set system scope (`set_config`) and insert an "enrolled" `data_servers` row with its own token hash and public key; the running API would then seal the key ring and a replication password to it. ADR-014's "limited to DML under the current scope's policy" does not stop this for a row of this value. Candidate fix: enrolment rows written only through a SECURITY DEFINER function that checks the join code, and no INSERT or UPDATE grant on `data_servers` for the API role. Found by the second opinion on D16 (`multi-machine-storage/decisions.md`) | Security audit, `revisit-security` | open | High |

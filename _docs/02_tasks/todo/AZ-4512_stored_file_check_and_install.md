@@ -25,10 +25,11 @@ Only the decrypting reader and the upload writer touch stored files. A copy need
 
 ### Included
 - Reading stored bytes by file id, whole or as a byte range; checking a candidate against the record (every chunk, the last-chunk mark, the length); a distinct "key not held" result when the record names a key id the local key ring does not hold; durable, atomic install on either side; clearing the "unavailable" mark after a good repair on the main server.
+- `KeyringTransfer` (`contracts/04_blobstore/keyring-transfer.md`): sealing the ring and the key check file to a data server's public key, and installing a sealed ring on a data server with its own key check file as the anchor (D11). Key bytes leave 04 only sealed.
 - The operations work the same on the main server and on any number of data servers, and do not depend on where a candidate came from (ADR-019 D8: today the only source is the main server; later other holders).
 
 ### Excluded
-- Deciding what to copy or repair and from which source (05, 07), transport and the HTTPS range routes (08), key delivery (D11, task AZ-4511), key or format changes, writing to a read-only replica database.
+- Deciding what to copy or repair and from which source (05, 07), transport and the HTTPS range routes (08), the bundle and the rotation gate (D11, task AZ-4511), key or format changes, writing to a read-only replica database.
 
 ## Acceptance Criteria
 

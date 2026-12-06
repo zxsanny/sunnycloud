@@ -24,6 +24,7 @@ members = [
     "components/08_media_jobs",
     "components/11_http_api",
     "components/20_vault_service",
+    "components/21_data_server",
     "components/testkit",
     "server",
     "worker",

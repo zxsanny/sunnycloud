@@ -2,7 +2,7 @@
 
 **Task**: AZ-4520_copy_status_and_alarms
 **Name**: Copy status and alarms
-**Description**: One status for the whole site shows, for each data server, what it still misses, how far its database copy is behind, what needs attention and whether it could take over now; each machine reports to an optional outside check-in
+**Description**: One status for the whole site shows, for each data server, what it still misses, how far its database copy is behind and what needs attention; each machine reports to an optional outside check-in
 **Complexity**: 3 points
 **Dependencies**: AZ-4513_copy_engine, AZ-4514_removal_delay_and_mass_delete_stop, AZ-4515_damaged_file_repair, AZ-4518_database_replication_and_lag_alarm
 **Component**: 21 data_server
@@ -24,9 +24,10 @@ A copy nobody can see is trusted without reason. The owner is often away and nee
 ## Scope
 
 ### Included
-- Computing status per data server, alarm conditions with their start time and advised action, readiness to take over, offering both to the admin health report and operator commands, the check-in of D14.
+- Computing status per data server, alarm conditions with their start time and advised action, offering both to the admin health report (the Health tab of the admin page, where a mass-delete freeze shows as an alarm) and operator commands, the check-in of D14.
 
 ### Excluded
+- Readiness to take over (whether a data server could take over now): AZ-4522 owns it with the deferred takeover (ADR-019 OP-7 to OP-10).
 - Command parsing and wiring (13), new web pages, per-folder indicators, a monitoring stack, the outside service itself and creating its checks (the owner's).
 
 ## Acceptance Criteria
@@ -56,10 +57,8 @@ Given any alarm of any data server
 When the main server's readiness is asked
 Then it does not become unready or restart because of it
 
-**AC-6: Ready to take over**
-Given the current state
-When the admin asks whether a given data server could take over
-Then the answer is yes or no with every reason, including the number of listed files it does not yet hold and the number waiting for key
+**AC-6: (moved)**
+Readiness to take over moved to AZ-4522 (deferred takeover); this task does not build it.
 
 **AC-7: Admins only**
 Given a non-administrator or a data server credential
@@ -95,7 +94,7 @@ Then the next minute's check-in is made as usual, status shows the time of the l
 | AC-3 | each condition on and off with the injectable clock | listed with id, cleared |
 | AC-4 | files under a key not held, then the key arriving | "waiting for key", no damage alarm, cleared |
 | AC-5 | health items versus readiness | readiness unchanged |
-| AC-6 | each blocking reason | no, with reason |
+| AC-6 | moved to AZ-4522 | - |
 | AC-7 | non-admin | refused |
 | AC-8 | message built from no alarm and from two alarms | "all well"; codes and counts only |
 | AC-9 | evaluation error | no "all well" |
@@ -110,7 +109,7 @@ Then the next minute's check-in is made as usual, status shows the time of the l
 
 ## Constraints
 
-- Every figure, alarm and readiness answer is keyed by data server id; nothing assumes exactly one.
+- Every figure and alarm is keyed by data server id; nothing assumes exactly one.
 - With no data server enrolled, no status item and no alarm appears.
 - Figures carry ids and counts only, no file names. The check-in carries alarm codes and counts only: no ids, names, file data, addresses or secrets.
 - The check-in address is optional and per machine: each machine's own address in that machine's own secret file. It is never part of the sealed bundle the main server sends to data servers (D11), so one machine can never report for another.

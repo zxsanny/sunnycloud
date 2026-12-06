@@ -37,7 +37,8 @@ An installation has zero, one or more data servers (ADR-019, D8: "Servers could 
   - the names of its own replication login and slot (D8);
   - last contact.
 - Ports for the per-server replication access: create and remove one replication login and one slot for a given data server id; the cap on history kept for an absent server (`max_slot_wal_keep_size`) must be set before the first slot exists (called by task AZ-4511, implemented by task AZ-4518).
-- Ports for key delivery (D11): seal the current bundle for a data server id, record its confirmation, and answer whether a new master key may become current (every non-revoked data server has confirmed it, or the admin overrode with a warning).
+- 04's `KeyringTransfer` (found missing by the cumulative review of batches 158-160): 04 seals its ring and key check file to a data server's public key on the main server and installs a sealed ring on a data server, so key bytes never leave 04 unsealed (`contracts/04_blobstore/keyring-transfer.md`).
+- Ports for key delivery (D11): seal the current bundle for a data server id, record its confirmation, and answer whether a new master key may become current (every enrolled data server (waiting and revoked ones do not count) has confirmed it, or the admin overrode with a warning).
 - Contract documents.
 
 ### Excluded
@@ -120,5 +121,5 @@ This task produces the contracts under `_docs/02_document/contracts/21_data_serv
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | Module layout rule 6 asks a contracts task to edit one provider's part; this one touches two | Parent may split it | open | Low |
-| Creating and removing replication logins and slots needs database rights the API role does not have today (ADR-014; D9 "Not verified: the rights the replication cut-off needs"). The port is declared here; which role carries it is decided in task AZ-4518 | Security audit | open | High |
+| Creating and removing replication logins and slots needs database rights the API role does not have today (ADR-014; D9 "Not verified: the rights the replication cut-off needs"). The port is declared here; which role carries it is decided in task AZ-4518 | Security audit | settled 2026-12-05 by D16: a new narrow role `sunnycloud_replication_admin` owns SECURITY DEFINER functions, built in AZ-4518 | High |
 | `components/21_data_server/description.md` listed the serving authority in § 3 and § 5 | Parent, AZ-4509 | settled: the description was updated on 2026-12-05 (serving authority arrives with takeover) | Low |

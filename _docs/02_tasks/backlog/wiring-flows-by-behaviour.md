@@ -5,12 +5,14 @@ source: batch 159 (AZ-4451 report, review F8)
 origin: agent
 severity: low
 depends_on: []
-status: ready
+status: done
 blocked_on:
 created: 2026-12-02
 scanned:
 ---
 # `wiring_flows.rs` and the two kept scrub rows stop matching source text
+
+Status: closed. Commit b9f6321 (AZ-4466) deleted `src/server/tests/wiring_flows.rs` (`pipeline_support/wiring.rs` and the two scrub rows are gone too); its flows are proved by behaviour in the pipeline and component tests (`_docs/02_document/tests/gap-decisions.md`, the `wiring_flows` row).
 
 ## Problem
 `src/server/tests/wiring_flows.rs` (its own `missing_callers` use, lines about 243-299: first run, sign-in, share links, deletion, media)

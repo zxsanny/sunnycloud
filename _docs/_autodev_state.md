@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "2026-12-05: batch 160 = AZ-4509 done (ADR-019 accepted; D8-D14 answered; OP-7..10 deferred to takeover; AZ-4530 admin page added). Next: cumulative review of batches 158-160, then batch 161 = AZ-4510 data server contracts."
+  detail: "2026-12-06: cumulative review 158-160 done (FAIL, all fixed or decided; D15 test-harness guard and D16 replication role answered by the owner); batch 161 = AZ-4510 done (contracts, KeyringTransfer, tables). Next: batch 162 = AZ-4512 (stored-form operations and KeyringTransfer) with the D15 harness guard; then AZ-4511. Copy slice only: no rig, zxstation account or disk change, no takeover task."
 retry_count: 0
 tracker: jira
 loop: 1

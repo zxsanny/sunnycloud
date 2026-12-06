@@ -8,7 +8,7 @@
 **Component**: deploy and edge checks
 **Tracker**: AZ-4435
 **Epic**: AZ-3621 (E-00)
-**Note**: REMOVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): `deploy/tests/check-caddyfile.sh` and the `edgekit.py` copy were deleted; one assertion in `src/web/tests/e2e/harness.spec.ts` compares the served header with `csp.txt`.
+**Note**: REMOVED 2026-12-02 (AZ-4457, owner decision 2026-12-02; `_docs/02_document/tests/gap-decisions.md` row 38): `deploy/tests/check-caddyfile.sh` and the `edgekit.py` copy were deleted; one assertion in `src/web/tests/e2e/web-session.spec.ts` (test "IT-16-9 header half") compares the served header with `csp.txt`.
 **Ref**: backlog `csp-policy-one-source`
 
 The Problem, Outcome, Code sections and Acceptance checks below are the backlog item's own; the acceptance checks are this task's ACs.

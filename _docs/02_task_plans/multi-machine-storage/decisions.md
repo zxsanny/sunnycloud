@@ -461,3 +461,84 @@ lean (a message only when an alarm starts) in that silence also alerts. The sess
 optional address per machine, called every minute; the outside service alerts on alarm or silence; the owner creates the
 checks once and puts each address in that machine's secret file.
 **Flagged**: `revisit-security`: outbound calls from both machines to an outside service.
+
+## Decisions of task AZ-4510 and the cumulative review of batches 158-160
+
+### D15: the test harness changes whatever database server it is pointed at (review finding 5)
+
+**Needs attention because**: a security finding of the cumulative review (always escalated); it touches database roles and
+a developer's data.
+**Came up in**: cumulative review of batches 158-160, finding 5 (`_docs/03_implementation/cumulative_review_batches_158-160_loop1_report.md`).
+**Decision**: the shared test harness turns `fsync` and `full_page_writes` off with `ALTER SYSTEM` (persistent) and resets the
+two application roles' passwords to a value published in the repository, on whatever server `DATABASE_URL` names. Nothing
+checks that it is a throwaway test server. Pointed at a development or shared server by mistake, it silently weakens that
+server's crash safety and its role passwords.
+
+**Evidence**: `src/shared/testdb/src/cluster.rs:17` (the test password), `:105-118` (roles, `relax_durability`), `:124-155`;
+`src/shared/db/src/tests/support.rs:125-131` (the same role reset for the sc_db tests); `.github/workflows/ci.yml:30-43` and
+four more jobs (service containers, database `postgres` only, no server flags possible); `scripts/ci/README.md:18-19` (local
+test container on host port 5432) against `deploy/compose/compose.dev.yml:87-98` (the dev stack's database, same host port);
+`_docs/02_document/tests/test_time_analysis.md:63-72` (why the switch lives in the harness: about 0.9 s per checkpoint, 1,700
+per run). The local test server holds, besides test databases, only `postgres` and a leftover `sunnycloud_lint`.
+**Not verified**: the cost of the guard's query (estimated well under 1 ms per test process).
+
+| | A: refuse a server that holds other databases | B: an opt-in variable | C: server flags instead of `ALTER SYSTEM` |
+|---|---|---|---|
+| Reversible | yes: test code only | yes | yes |
+| If it is wrong | as today (a server with no other database is still changed) | the variable left in a shell profile protects nothing | the role reset and the database sweep stay unguarded |
+| Standard | common harness practice (refuse a non-test database) | common | the documented PostgreSQL way |
+| Test time | about 1 ms more per test process | 0 | 0 locally; a `psql` step in five CI jobs |
+| Automation | by itself: setup reads `pg_database` and refuses, naming the other databases | manual: the variable in five CI jobs, every developer's shell, the docs | manual: a flag on every local container, five CI steps |
+
+**Simplest alternative**: B. It records the developer's intent, not what the server is, and adds a manual step everywhere.
+**What goes wrong → what happens**: a misconfigured `DATABASE_URL` (the dev stack and the README test container share host
+port 5432): today the server is changed with no message; with A the tests fail at setup and nothing is changed. CI: passes
+unchanged. A server switched before the fix keeps `fsync` off until `ALTER SYSTEM RESET fsync, full_page_writes` is run once.
+**Recommendation**: A, decided by automation (no manual step) and because it also covers the password reset.
+**Second opinion**: A (it proposed it): differs from the session's first drafts (B or C) in mechanism; the session now
+recommends A for that reason.
+**Outcome**: asked 2026-12-05, answer: "Refuse non-test servers" (option A, the recommendation). Implemented in the next batch with AZ-4512 (`src/shared/testdb`, `src/shared/db` test support).
+
+### D16: which database role creates and removes the data servers' replication logins and slots (review finding 2)
+
+**Needs attention because**: database roles and grants (always asked); a wrong choice can hand the API process the right to
+change the schema or switch off row-level security, which ADR-014 promises it never has.
+**Came up in**: cumulative review of batches 158-160, finding 2; flagged open and High in AZ-4510 (`:124`) and AZ-4511 (`:149`);
+blocks AZ-4511 and AZ-4518.
+**Decision**: enrolment is automatic (D9), so the running API must create a replication login with a fresh password and a
+slot for each data server, and drop both on revoke. Today both application roles are `NOCREATEROLE NOREPLICATION`
+(`deploy/postgres/initdb.d/10-roles.sh:51,54`); the API role has DML only (ADR-014 `:23`).
+
+**Evidence**: ADR-014 `:23`, `:42`; ADR-019 `:60-61`, `:102`; port `src/contracts/src/data_server/replication.rs:29-38`;
+AZ-4511 AC-5, AZ-4518 AC-3, AC-7, AC-9; the precedent `src/migrations/20261105100000_create_audit_log_table.up.sql:30-49`
+(SECURITY DEFINER, fixed `search_path`, `GRANT EXECUTE` to `sunnycloud`); the start check `src/shared/db/src/roles.rs:41-56`;
+role creation `10-roles.sh`, `scripts/ci/ensure-db-roles.sh`, `src/shared/testdb/src/cluster.rs:106`; Compose `deploy/compose.yml:113-120`.
+**Not verified**: the exact PostgreSQL 18 rules (believed: since PG 16 a CREATEROLE role may alter or drop only roles it has
+ADMIN OPTION on; creating a REPLICATION role needs REPLICATION itself; slot functions need REPLICATION). The first test against
+the real roles proves them. How `pg_hba` admits replication on an existing volume (AZ-4518).
+
+| | A: the migrator gets the rights and owns the functions | B: a new role with only these rights owns the functions | C: the API role gets the rights |
+|---|---|---|---|
+| Reversible | yes: roles and functions on the server | yes | yes |
+| If it is wrong | a bug in a function (dynamic `CREATE ROLE` SQL) runs as the schema owner: full DDL, row-level security off, audit log editable | a bug reaches only the replication logins and slots this role made: a data server must rebuild, or a stray login usable only through an enrolled tunnel | an SQL injection creates logins and drops any slot at will; breaks ADR-014 |
+| Standard | the `audit_log_purge` pattern | the same pattern, narrower owner; PostgreSQL 16+ ADMIN OPTION containment | none |
+| Critical resource | none named | none named | none named |
+| Automation | by itself after a one-shot superuser step at deploy (a Compose service before `migrate`) | the same one-shot step (also creates the role) | the same one-shot step |
+
+**Simplest alternative**: A (no new role, the existing precedent). It lost because its functions would run as the schema owner.
+**What goes wrong → what happens**
+
+| who or what is wrong | A | B | C |
+|---|---|---|---|
+| a bug in a function's dynamic SQL | full DDL for the API (ADR-014 broken) | only replication logins and slots | not applicable: the API holds the rights anyway |
+| an SQL injection in the API | can call the functions; with a bug, DDL | can call the functions for any id: a data server rebuilds | creates logins at will: a full database copy can leak |
+| the deploy step is skipped on an existing volume | enrolment refused cleanly, nothing leaks | the same | the same |
+| a restore into a fresh volume | functions keep their owner | the role must be in `10-roles.sh`, or the restore leaves the functions without it | — |
+
+**Recommendation**: B, decided by safety: a wrong A or C can leak or forge data; B cannot.
+**Second opinion**: B (it proposed it): differs from the session's first lean (A) in the owner of the functions; the session
+now recommends B for that reason. It also found, independent of this choice, that the API role's INSERT on `data_servers`
+lets an SQL injection set system scope and insert an "enrolled" row with its own token hash and public key; the running API
+would then seal the key ring to it. Recorded as a flagged concern in AZ-4511 (`revisit-security`).
+**Outcome**: asked 2026-12-05, answer: "New narrow role" (option B, the recommendation). Built by AZ-4518; ADR-019's amendment of ADR-014 names the role.
+**Flagged**: `revisit-security`.

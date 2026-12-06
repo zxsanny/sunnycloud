@@ -1,7 +1,7 @@
 ---
 order: 903
 origin: operator
-depends_on: [AZ-4521]
+depends_on: [AZ-4519, AZ-4524]
 ---
 # Try the takeover and a full restore once, on the real machines
 

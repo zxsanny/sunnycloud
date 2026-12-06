@@ -12,7 +12,6 @@ use media_shared::types::{ClaimedJob, JobKind, Lane, SkipOutcome};
 use sc_clock::Timestamp;
 use sc_db::{Db, DbError, RunError};
 use sc_ids::FileHash;
-use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 
 use crate::admin_repo::{self, JobCountRow, WorkerFacts};
@@ -467,28 +466,6 @@ pub(crate) async fn worker_facts(
 ) -> Result<WorkerFacts, RunError<DbError>> {
     db.run_system("worker_facts", async |tx| {
         admin_repo::worker_facts(tx, since).await
-    })
-    .await
-}
-
-/// `EXPLAIN` of the claim as the queue runs it, for the plan test.
-#[doc(hidden)]
-pub async fn explain_claim(
-    db: &Db,
-    lane: Lane,
-    now: Timestamp,
-    max_attempts: i64,
-) -> Result<String, RunError<DbError>> {
-    db.run_system("job_claim_plan", async |tx| {
-        let lines: Vec<String> = sqlx::query_scalar(AssertSqlSafe(format!("EXPLAIN {CLAIM}")))
-            .bind(lane_name(lane))
-            .bind(micros(now))
-            .bind(max_attempts)
-            .bind("plan-probe")
-            .bind(micros(now))
-            .fetch_all(tx.conn())
-            .await?;
-        Ok::<_, DbError>(lines.join("\n"))
     })
     .await
 }

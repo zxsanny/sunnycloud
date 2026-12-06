@@ -24,4 +24,4 @@ back, and the original ADR's `Superseded by` field is updated.
 | 016 | [Staged releases v1.0, v1.1 and v1.2](016_staged-releases-v1-0-v1-1-v1-2.md) | Accepted | 2026-11-04 | — |
 | 017 | [Release signing and offline updater keys](017_release-signing-and-offline-updater-keys.md) | Accepted | 2026-11-04 | — |
 | 018 | [Shared folders are separate spaces, each owning its own tree](018_team-spaces-as-accounts.md) | Accepted | 2026-12-03 | — |
-| 019 | [Optional second data server that keeps everything and can take over by hand](019_standby-data-server-with-manual-takeover.md) | Proposed | 2026-12-03 | amends 002, 006, 014 on acceptance |
+| 019 | [Optional data servers that keep everything and can take over by hand](019_standby-data-server-with-manual-takeover.md) | Accepted | 2026-12-05 | amends 002, 006, 014 |

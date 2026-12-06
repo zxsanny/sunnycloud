@@ -1,7 +1,7 @@
 ---
 order: 902
 origin: operator
-depends_on: [AZ-4521]
+depends_on: [AZ-4522, AZ-4523]
 ---
 # Pipeline: bring rig up to date and switch back
 

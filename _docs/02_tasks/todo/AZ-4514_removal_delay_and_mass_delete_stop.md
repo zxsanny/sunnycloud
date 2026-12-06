@@ -18,7 +18,7 @@ If a copy follows the main server's deletions at once, a bug, a wrong clock or a
 ## Outcome
 
 - A copy outlives its original by a configured delay (default 30 days) on each data server.
-- A sudden mass deletion freezes removals on that data server until the admin looks.
+- A sudden mass deletion freezes removals on that data server until the admin looks. The admin sees the freeze through the status (AZ-4520) on the admin page's Health tab; releasing it or keeping the files is an operator command only in the copy slice (wired by AZ-4521), with no route or admin-page action.
 - A deleted account is erased on every data server within 15 minutes, also during a freeze.
 
 ## Scope
@@ -112,7 +112,7 @@ New component; the main server's own removal is `src/components/04_blobstore/src
 
 **Risk 1: A large honest cleanup trips the stop**
 - *Risk*: removals stay frozen and fill the disk.
-- *Mitigation*: the alarm names the count; release is one admin step.
+- *Mitigation*: the alarm names the count; release is one operator command (command line only in the copy slice).
 
 **Risk 2: A wrong or forged account deletion erases every copy**
 - *Risk*: no undo once the data servers have erased (D13).

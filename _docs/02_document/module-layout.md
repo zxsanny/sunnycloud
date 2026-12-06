@@ -218,13 +218,13 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 - **Consumed by** (ports): 11 (`VaultService`), 07 (`AccountLifecycleHook`)
 > See ADR 007_opt-in-client-side-vault, ADR 016_staged-releases-v1-0-v1-1-v1-2, ADR 015_ports-only-component-dependencies
 
-### Component: 21_data_server (proposed, ADR-019)
-- **Epic**: pending (E-33) · **Directory**: `src/components/21_data_server/` (library `sunnycloud-data-server`, proposed)
+### Component: 21_data_server (ADR-019)
+- **Epic**: AZ-4508 (E-33) · **Directory**: `src/components/21_data_server/` (library `sunnycloud-data-server`, skeleton since AZ-4510)
 - **Public API**: `src/components/21_data_server/src/lib.rs` · **Internal**: every other file in the directory
 - **Owns**: `src/components/21_data_server/**`, `src/migrations/*_dataserver_*.sql`
-- **Imports from**: `contracts`; helpers config, error, clock, audit, ids_hashing, db. Ports used: 04's stored-file operations, `EpochAdmin` (05)
-- **Consumed by** (ports): 11 (data-server routes), 12 (composition, commands, run loop, takeover), 07 (`HealthContributor`)
-> See ADR 019_standby-data-server-with-manual-takeover (Proposed), ADR 015_ports-only-component-dependencies
+- **Imports from**: `contracts`; helpers config, error, clock, audit, ids_hashing, db. Ports used: 04's `StoredBlobs`, `EpochAdmin` (05)
+- **Consumed by** (ports `contracts::data_server`): 11 (data-server routes, replication tunnel route), 12 (composition, commands, run loop), 07 (`HealthContributor`)
+> See ADR 019_standby-data-server-with-manual-takeover (Accepted), ADR 015_ports-only-component-dependencies; contracts `contracts/21_data_server/ports.md`, `contracts/04_blobstore/stored-form.md`
 
 ### Crate: contracts (server ports)
 - **Epic**: AZ-3621 (E-00) · **Directory**: `src/contracts/`
@@ -309,7 +309,7 @@ The directory, the committed `src/.sqlx/` data and the `cargo sqlx prepare --che
 | `job` | 08 | AZ-3629 | jobs, derived, worker_status |
 | `audit` | helper audit | AZ-3642 | audit_log and its `SECURITY DEFINER` purge function |
 | `vault` | 20 | AZ-3648 | vaults (v1.2, additive) |
-| `dataserver` | 21 (proposed, ADR-019) | pending (E-33) | enrolled data servers and serving authority (shape set by the contracts task) |
+| `dataserver` | 21 (ADR-019) | AZ-4508 (E-33) | data_servers, data_server_key_overrides (`20261205100000_create_dataserver_table`); no serving authority yet (takeover, later) |
 
 > See ADR 003_postgresql-metadata-with-plain-file-content, ADR 014_two-database-roles-with-row-level-security
 

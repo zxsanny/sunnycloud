@@ -18,13 +18,13 @@ Each part works alone. Nothing yet runs the data server role, enrols it with the
 ## Outcome
 
 - A data server runs from the same release in its own role, enrols itself with a join code, receives its keys sealed to it and keeps copying without being asked.
-- The admin adds, lists, rotates and revokes data servers on the admin page (D9), and reads status, releases a stop and keeps files from the admin health report and operator commands.
+- The admin adds, lists, rotates and revokes data servers on the admin page (D9), and reads status (AZ-4520) on the Health tab of the admin page and through operator commands; a mass-delete freeze shows there as an alarm. Releasing a freeze or keeping its files is an operator command only in the copy slice: no route or admin-page action exists for it.
 - Any number of data servers works the same way, one or many; installations without a data server are unchanged.
 
 ## Scope
 
 ### Included
-- Composition of both roles, the run loop of the data server, its first-start enrolment with a join code (D9) and key delivery on every connect (D11), wiring the admin page's data server actions to 21, the operator commands, the janitors (self-check, removals, dated database copies), the check-in sender (D14), typed configuration, install and operations documentation for the step.
+- Composition of both roles, the run loop of the data server, its first-start enrolment with a join code (D9) and key delivery on every connect (D11), wiring the admin page's data server actions to 21, the operator commands (status, release a freeze, keep its files: command line only in this slice), the janitors (self-check, removals, dated database copies), the check-in sender (D14), typed configuration, install and operations documentation for the step.
 
 ### Excluded
 - Business rules (03 to 07, 11, 12), replication setup (10), takeover and return (14, 16), building the admin page itself (task AZ-4530), the root work on zxstation (D10, the owner's).

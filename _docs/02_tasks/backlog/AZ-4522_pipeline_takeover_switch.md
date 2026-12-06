@@ -1,7 +1,7 @@
 ---
 order: 900
 origin: operator
-depends_on: [AZ-4521]
+depends_on: [AZ-4519, AZ-4521]
 ---
 # Pipeline: the admin switches the site to zxstation
 
@@ -35,6 +35,7 @@ When rig is lost, the owner has a copy but no safe way to serve from it. Doing t
 ## Scope
 
 ### Included
+- Readiness to take over: whether a given data server could take over now, yes or no with every reason (including the files listed but not yet held and those waiting for key); this task owns it, AZ-4520 does not build it.
 - Preconditions and confirmation, making the replica writable, the epoch bump, the safety settings after a switch, starting the serving stack, pointing the public name as answered for OP-8, the runbook.
 
 ### Excluded

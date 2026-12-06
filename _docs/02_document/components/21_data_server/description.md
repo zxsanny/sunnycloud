@@ -54,7 +54,7 @@
 
 ## 5. Data Owned
 
-On the main server: a table of enrolled data servers (name, token hash, public key, key versions confirmed, replication login and slot, last report) and a table of join codes (hash, expiry, used). On each data server: its own bookkeeping (what it holds, what waits for removal and since when, freeze state, dated copies), timed by its own clock, because its replica database is read-only and replicated. Exact shape is decided in task AZ-4510. The serving-authority state arrives with takeover. Migration domain word: `dataserver`.
+On the main server: one table, `data_servers`, with one row per data server from "added" to "revoked" (name, state, join code hash and expiry while waiting, token hash and a pending token hash during a rotation, public key, bundle version and key ids confirmed, replication login and slot, last contact; AZ-4510). On each data server: its own bookkeeping (what it holds, what waits for removal and since when, freeze state, dated copies), timed by its own clock, because its replica database is read-only and replicated. Shape: `contracts/21_data_server/ports.md` § Storage. The serving-authority state arrives with takeover. Migration domain word: `dataserver`.
 
 ## 6. Configuration
 

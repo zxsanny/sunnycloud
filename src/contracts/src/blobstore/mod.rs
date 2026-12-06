@@ -6,11 +6,13 @@ mod model;
 mod reader;
 mod registry;
 mod scrub;
+mod stored;
 mod writer;
 
 pub use error::{BlobError, KeyError};
 pub use keys::{
-    BlobInventory, EpochMarker, EpochMarkerError, InventoryError, Keyring, MasterKey, MasterKeyring,
+    BlobInventory, EpochMarker, EpochMarkerError, InventoryError, KeyTransferError, Keyring,
+    KeyringTransfer, MasterKey, MasterKeyring, RecipientSecret, SealedRing,
 };
 pub use model::{BlobHandle, BlobPlan, DurableToken, WrittenBlob};
 pub use reader::BlobReader;
@@ -21,4 +23,5 @@ pub use registry::{
 pub use scrub::{
     ByteRate, ScrubError, ScrubMode, ScrubRun, ScrubStatus, ScrubSummary, Scrubber, StepResult,
 };
+pub use stored::{OfferOutcome, StoredBlobs, StoredCheck};
 pub use writer::BlobWriter;

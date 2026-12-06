@@ -782,6 +782,7 @@ dependencies = [
  "sc_observability",
  "thiserror 2.0.21",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -4190,6 +4191,13 @@ dependencies = [
  "uuid",
  "windows-sys 0.61.2",
  "zeroize",
+]
+
+[[package]]
+name = "sunnycloud-data-server"
+version = "0.1.0"
+dependencies = [
+ "contracts",
 ]
 
 [[package]]

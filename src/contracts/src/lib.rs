@@ -5,7 +5,8 @@
 //! Contracts: `_docs/02_document/contracts/contracts/part1_registries_identity_admin_quota.md` (registries and
 //! lifecycle, 01 identity, 07 admin, 07a quota) and `part2_tree_transfer_feed.md` (02 tree and the
 //! `CommitEffect` protocol, 03 transfer, 05 sync feed, the blob data-plane value types) and
-//! `part3_blob_share_media_vault.md` (04 blobstore, 06 sharing, 08 media jobs, 20 vault).
+//! `part3_blob_share_media_vault.md` (04 blobstore, 06 sharing, 08 media jobs, 20 vault), and
+//! `../21_data_server/` (21 data server, ADR-019).
 //!
 //! # Conventions
 //!
@@ -30,6 +31,7 @@ mod admin;
 mod blob;
 mod blobstore;
 mod common;
+mod data_server;
 mod feed;
 mod identity;
 mod media;
@@ -51,11 +53,21 @@ pub use blob::{BlobRef, ByteRange, ByteStream, PlaintextStream, StreamError};
 pub use blobstore::{
     BlobCatalog, BlobCatalogError, BlobError, BlobHandle, BlobInventory, BlobPlan, BlobReader,
     BlobRegistry, BlobRegistryError, BlobWriter, ByteRate, Due, DurableToken, EpochMarker,
-    EpochMarkerError, GcQueue, GcQueueError, GcReason, InventoryError, KeyError, Keyring,
-    MasterKey, MasterKeyring, RegisterState, ReinstateOutcome, ScrubError, ScrubMode, ScrubRun,
-    ScrubStatus, ScrubSummary, Scrubber, StepResult, WrittenBlob, WrittenOrPlanned,
+    EpochMarkerError, GcQueue, GcQueueError, GcReason, InventoryError, KeyError, KeyTransferError,
+    Keyring, KeyringTransfer, MasterKey, MasterKeyring, OfferOutcome, RecipientSecret,
+    RegisterState, ReinstateOutcome, ScrubError, ScrubMode, ScrubRun, ScrubStatus, ScrubSummary,
+    Scrubber, SealedRing, StepResult, StoredBlobs, StoredCheck, WrittenBlob, WrittenOrPlanned,
 };
 pub use common::{Fault, Page};
+pub use data_server::{
+    AddedDataServer, AlarmCode, CheckInOutcome, CopySource, CopySourceError, CopyStatusItem,
+    CopyStepSummary, DataServerAuthError, DataServerAuthenticator, DataServerEnrolment,
+    DataServerIdentity, DataServerPublicKey, DataServerRun, DataServerRunError, DataServerState,
+    DataServerView, Enrolled, EnrolmentError, Holder, KeyDelivery, KeyDeliveryError, KeyGate,
+    KeyRefresh, RemovalStepSummary, RepairIntake, RepairIntakeError, RepairOutcome,
+    RepairStepSummary, ReplicationAccess, ReplicationAccessError, ReplicationLogin, SealedBundle,
+    SelfCheckSummary, WantedBlob, WantedPage,
+};
 pub use feed::{
     ChangeFeed, ChangeFeedError, ChangeItem, ChangePage, Cursor, EpochAdmin, EpochAdminError,
     FeedHorizon, FeedHorizonError, FeedNotifier, FeedStamp, FeedStampError, HeadReport, Marker,
