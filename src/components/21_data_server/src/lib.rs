@@ -12,9 +12,14 @@
 //! code, join, list, rotate, revoke), [`MainAuthenticator`] its `DataServerAuthenticator`, and
 //! [`DataServerCredentials`] keeps a data server's key pair seed, id and token. Statements: `enrolment/repo.rs`.
 //!
+//! Copy (AZ-4513, D22): [`MainCopySource`] is the main server's `CopySource` (the wanted list and stored bytes), and
+//! [`CopyEngine`] the data server's copy step over a [`CopyLink`], its space rules read through [`StoredSpace`]. Statements: `copy/source_repo.rs`,
+//! `copy/record_repo.rs`.
+//!
 //! Contracts: `_docs/02_document/contracts/21_data_server/`.
 
 mod admin;
+mod copy;
 mod credential;
 mod credentials;
 mod delivery;
@@ -26,6 +31,10 @@ mod receiver;
 mod scram;
 mod start_check;
 
+pub use copy::{
+    CopyEngine, CopyLink, CopyPorts, CopySettings, LinkError, MAX_RANGE_SIZE, MAX_WANTED_PAGE,
+    MainCopySource, SpaceGauge, StoredSpace,
+};
 pub use credential::{JOIN_CODE_PREFIX, TOKEN_PREFIX};
 pub use credentials::DataServerCredentials;
 pub use delivery::MainKeyDelivery;

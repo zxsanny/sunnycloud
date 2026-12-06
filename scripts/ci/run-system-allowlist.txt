@@ -25,3 +25,5 @@ src/components/03_transfer/src/janitor_repo.rs
 src/components/03_transfer/tests/transfer/real_account_repo.rs
 src/components/21_data_server/src/delivery/key_repo.rs
 src/components/21_data_server/src/enrolment/repo.rs
+src/components/21_data_server/src/copy/source_repo.rs
+src/components/21_data_server/src/copy/record_repo.rs

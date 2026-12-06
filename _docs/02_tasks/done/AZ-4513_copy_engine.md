@@ -125,3 +125,20 @@ New component; consumes the stored-file operations of task AZ-4512; `src/compone
 | Free space needed on zxstation beyond today's data and growth is not estimated (need N7) | Owner | open | Medium |
 | The CDN proxy's terms may limit bulk file transfer on free plans (interpretation not verified, `solution_draft02.md`) | Owner | open | Medium |
 | How a data server learns of new files (its replica, an interval, or a notice over the link) is not settled by D8 or named in task AZ-4510 or AZ-4516 | Parent | settled 2026-12-06 by D22: `copy_step` runs on a configured interval of the run loop (AZ-4521); the held set is the volume itself (04's `stored_len`), cut transfers keep their ranges in a staging folder, "waiting for key" comes from the wanted list's key id | Low |
+
+## Precise behaviour (implementation, batch 166)
+
+Code: `src/components/21_data_server/src/copy/`. Contract detail: `_docs/02_document/contracts/21_data_server/ports.md` § Copy (AZ-4513).
+
+- **Wanted list** (`MainCopySource::wanted`): `blobs` rows `committed`, or `gc_pending` for a `replaced` or `deleted` file (kept for the retention time), with a size, in id order, only for an enrolled data server (others get an empty last page). An upload in progress and a blob collected at once (`account_deleted`, `derived_removed`) are not listed. `stored_len` is the main server's file length from 04; the main server is the only holder, and is left out while its own file is marked unavailable or absent (nothing could be fetched from it).
+- **Hand-out** (`open_stored`): enrolled data server, wanted file, not marked unavailable; else `NotAvailable`. Bytes exactly as stored, whole or by inclusive range.
+- **Held** = 04's `stored_len` finds the file on the data server's volume. Held files are never fetched again, also after a restart (AC-1).
+- **Waiting for key** = 04's `check_held` on the replica's record answers `KeyNotHeld` (it looks the key id up before reading any file). Counted in `waiting_for_key`, never fetched, never `rejected`; fetched in the first step after the key is loaded (AC-6).
+- **Record**: read from the data server's read-only replica in one system-scope statement; a file whose record has not arrived yet is skipped in that step.
+- **Transfer**: byte ranges of `range_size` (default 16 MiB, at most 64 MiB) from the listed holders in order; each range written and synced to `<staging root>/<data server id>/<blob id>.part` before the next; a cut keeps what arrived and the next holder, or the next step, continues from that byte (AC-2, AC-7). The full file goes to 04's `offer`: `Installed`/`KeptHeld` = `verified`; `Rejected` = `rejected`, staged bytes dropped, fetched again from the start in the next pass.
+- **Space** (AC-4): before each file, held bytes + planned bytes must stay within `space_limit`, and free bytes must stay at least `free_floor` + twice the planned bytes; otherwise `stopped_full`, and the step's remaining files to fetch count in `CopyStepSummary::waiting_for_space` (the contract field); the next step starts at the first file left waiting. Nothing held is removed.
+- **Outages** (AC-5): `MainUnreachable` or `Revoked` (credential refused), then no call until a pause of 30 s doubling to 30 min (settings) has passed.
+- **Steps**: one at a time per engine; up to `limit` files to fetch, from the position the last step reached (in memory), wrapping at the end of the list. `lanes` (default 2) files move at once.
+
+- **Volume usage**: 04's `StoredBlobs::volume_usage` gives `VolumeUsage { held_bytes, free_bytes }` (installed blob files only; free bytes as the writer's floor check sees them). The engine reads it through 21's `SpaceGauge` trait; the production gauge is `StoredSpace(Arc<dyn StoredBlobs>)`, which AZ-4521 wires in. Tests use a gauge with a settable free figure.
+- **Result**: `copy_step` returns `CopyStepSummary` directly, including `waiting_for_space`.

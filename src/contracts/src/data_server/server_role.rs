@@ -43,6 +43,9 @@ pub struct CopyStepSummary {
     pub waiting_for_key: u64,
     /// The space limit stopped the step.
     pub stopped_full: bool,
+    /// Missing files the step reached but did not fetch because the next one would cross the space limit or the
+    /// free-space floor, or that 04 refused for space.
+    pub waiting_for_space: u64,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

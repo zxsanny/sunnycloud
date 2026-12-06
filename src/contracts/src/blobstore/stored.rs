@@ -30,6 +30,15 @@ pub enum OfferOutcome {
     KeyNotHeld,
 }
 
+/// The blob volume's usage, as the copy engine's space rules read it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VolumeUsage {
+    /// The stored bytes of the files on this volume: installed blob files only, not staging or temporary files.
+    pub held_bytes: u64,
+    /// Bytes an unprivileged writer can still allocate on the volume, as 04's writer floor check sees them.
+    pub free_bytes: u64,
+}
+
 #[async_trait]
 pub trait StoredBlobs: Send + Sync {
     /// The stored length of a file; `BlobMissing` when absent.
@@ -54,4 +63,7 @@ pub trait StoredBlobs: Send + Sync {
         stored_len: u64,
         body: ByteStream,
     ) -> Result<OfferOutcome, BlobError>;
+
+    /// The volume's held and free bytes. An unreadable blob root is an error.
+    async fn volume_usage(&self) -> Result<VolumeUsage, BlobError>;
 }

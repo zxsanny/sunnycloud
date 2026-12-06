@@ -5,7 +5,7 @@
 **Consumer tasks**: AZ-4516 (11: data server routes, the replication tunnel route), AZ-4521 (12: composition, commands, run loop), AZ-4520 (07: health), AZ-4530 (16 web: admin page, through 11)
 **Version**: 1.1.0 (D19 to D21, 2026-12-06: `ReplicationAccess` split into `create` without password and `set_verifier`; `confirm` answers `Confirmed`; `KeyRefresh::password_live`)
 **Status**: draft (each port frozen when its producer task is accepted)
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-06 (copy, AZ-4513)
 
 ## Purpose
 
@@ -28,8 +28,8 @@ The ports through which 11, 12 and 07 use component 21. An installation has one 
 | `ReplicationAccess` | `create` | `data_server_id` -> `ReplicationLogin` (login, slot); the login has no usable password yet; idempotent | `HistoryCapNotSet` |
 | | `set_verifier` | `data_server_id, &ScramVerifier` -> `()`; re-password only (D21) | `LoginAbsent` |
 | | `remove` | `data_server_id` -> `()`; removing an absent one is not an error | |
-| `CopySource` | `wanted` | `data_server_id, after, limit` -> `WantedPage` (blob id order, `next`) | |
-| | `open_stored` | `data_server_id, blob_id, range` -> `ByteStream` of stored bytes | `NotAvailable`, `RangeNotSatisfiable` |
+| `CopySource` | `wanted` | `data_server_id, after, limit` -> `WantedPage` (blob id order, `next`; an unknown, waiting or revoked data server gets an empty last page) | |
+| | `open_stored` | `data_server_id, blob_id, range` -> `ByteStream` of stored bytes | `NotAvailable` (also for an unknown, waiting or revoked data server), `RangeNotSatisfiable` |
 | `RepairIntake` | `offer` | `data_server_id, blob_id, stored_len, body` -> `RepairOutcome` (`Repaired`, `KeptHeld`, `Rejected`) | `NotEligible` |
 
 Every port error also has `Unexpected(Fault)` (tier 3).
@@ -40,7 +40,7 @@ Every port error also has `Unexpected(Fault)` (tier 3).
 |------|-----------|-----------------|--------|
 | `DataServerRun` | `join` | `join_code` -> data server id; makes the key pair, keeps token and private key readable by its own account only | `JoinRefused`, `MainUnreachable` |
 | | `refresh_keys` | -> `KeyRefresh` (bundle version, loaded key ids, `password_live`); at start before keys are needed, and on every connect; a pending password is confirmed again first | `BundleRejected`, `MainUnreachable`, `Revoked` |
-| | `copy_step` | `limit` -> `CopyStepSummary` (verified, rejected, waiting for key, stopped full) | `MainUnreachable`, `Revoked` |
+| | `copy_step` | `limit` -> `CopyStepSummary` (verified, rejected, waiting for key, stopped full, waiting for space) | `MainUnreachable`, `Revoked` |
 | | `self_check_step` | `limit` -> `SelfCheckSummary` (checked, damaged, waiting for key) | |
 | | `repair_step` | `limit` -> `RepairStepSummary` (offered, repaired) | `MainUnreachable`, `Revoked` |
 | | `removal_step` | -> `RemovalStepSummary` (removed, accounts erased, held) | `MainUnreachable` |
@@ -77,6 +77,24 @@ Implemented in 21 as `MainEnrolment` (`DataServerEnrolment`), `MainAuthenticator
 | `authenticate` | Reads the database epoch, then one transaction locks the enrolled row whose token or pending token hash matches, compares both in constant time, and refuses when `epoch_at_enrol` is absent or below the database epoch (AC-6). Current token: with a rotation asked or a pending token unused, a new token's hash replaces the pending one, the request is cleared and the token is returned once; otherwise only the contact. Pending token: becomes the token, the old one stops. `last_contact_at` is written by an accepted call when it is 30 seconds old or more. Every refusal is `Forbidden`, logged `data server authentication refused`. |
 | Audit | `admin_action`, subject `data_server` and its id, detail `action` = `data_server_added`, `data_server_joined` (no actor), `data_server_token_rotation_requested`, `data_server_revoked`; the actor's account and session ids, none for the operator. |
 | Data server role | `DataServerCredentials::make_key_pair` (04's `new_recipient`; the seed is kept as `recipient_seed` before the join, and an earlier `data_server_id` and `token` are removed), `keep_enrolment` (`data_server_id`, `token`), `secret`, `enrolment`. Folder 0700, files 0600, written to a temporary name, synced and renamed. |
+
+## Copy (AZ-4513)
+
+Implemented in 21 as `MainCopySource` (main server, `CopySource`) and `CopyEngine` (data server, the `copy_step` that AZ-4521 wires into `DataServerRun` and its run loop). The engine reaches other machines through 21's own `CopyLink` trait and reads its volume's usage through 21's own `SpaceGauge` trait. The link is implemented by the composition (AZ-4516, AZ-4521); the production gauge is 21's `StoredSpace`, over 04's `StoredBlobs::volume_usage`, and AZ-4521 wires it in. Decision D22: the volume is the record of what a data server holds; nothing is written to its replica database.
+
+| Item | Behaviour |
+|---|---|
+| Wanted list | One system-scope statement per page (`copy/source_repo.rs`): rows `committed`, or `gc_pending` with reason `replaced` or `deleted` (kept for the retention time), with a size, after `after` in id order, at most `limit` (1 to `MAX_WANTED_PAGE` = 1,000); only when the data server is enrolled, else an empty page with `next = None`. Excluded: an upload in progress, a blob collected at once (`account_deleted`, `derived_removed`). Previews and transcodes are ordinary committed blobs. `stored_len` is 04's `stored_len` of the main server's file; `holders` is `[Main]`, or empty while the main server's file is marked unavailable or absent (length 0 when absent). `next` is the last id of a full page, `None` after a short one. |
+| `open_stored` | One system-scope statement checks the data server is enrolled and the file is wanted and not marked unavailable, else `NotAvailable`; then 04's `open_stored` (bytes exactly as stored): `BlobMissing` is `NotAvailable`, `RangeNotSatisfiable` passes through, anything else `Unexpected`. |
+| `CopyLink` | `wanted(after, limit) -> WantedPage` and `open_range(holder, blob_id, ByteRange) -> ByteStream`; errors `Unreachable`, `Refused` (the credential), `NotAvailable`, `RangeNotSatisfiable`, `UnknownHolder`, `Unexpected`. The data server id and token travel inside the link. |
+| `SpaceGauge` | `usage() -> VolumeUsage { held_bytes, free_bytes }` (the contract type of 04's stored-form port) of the data server's volume, copies waiting for removal included. `StoredSpace(Arc<dyn StoredBlobs>)` reads it from 04's `volume_usage` (held bytes: the installed blob files; free bytes: what 04's writer floor check sees); a 04 error is `Unexpected`. Tests use their own gauge with a settable free figure. |
+| `copy_step(limit)` | Returns `CopyStepSummary { verified, rejected, waiting_for_key, stopped_full, waiting_for_space }`. One step at a time per engine. Pages the wanted list (`page_size`) from the position the last step reached (in memory; a restart begins at the start; the end of the list starts the next step at the beginning). Per file: no holder: skipped; held (04 `stored_len` finds it): skipped, never fetched again; no record in the replica yet: skipped; record's key id not in the ring (04's `check_held` answers `KeyNotHeld` before reading any file): `waiting_for_key`, not fetched; else fetched. The step ends after `limit` files to fetch (fetched or left waiting for space) or at the end of the list. |
+| Space rules | Read once per page: a file is fetched only if the held bytes plus the files planned in this page stay within `space_limit`, and the free bytes stay at least `free_floor` plus twice those files (staged bytes and 04's installed copy). The first file that does not fit sets `stopped_full`; it and every later file to fetch in the step count in `waiting_for_space`; the position stays before it, so the next step with room starts there. 04 refusing an offer with `NoSpace` or `FreeSpaceFloor` also counts as waiting for space and sets `stopped_full` (staged bytes kept). Nothing held is ever removed. |
+| Transfers | At most `lanes` files at a time. Each pulls ranges of `range_size` (at most `MAX_RANGE_SIZE` = 64 MiB, inside the proxy's 100 MB body limit) from the listed holders in their order, starting at the staged length; a range is written and synced before the next. A cut, a failed piece or an overlong range keeps the bytes received before it and hands over to the next listed holder at that byte; a holder never listed is never asked. The complete file is offered to 04: `Installed` or `KeptHeld` counts `verified` and drops the staged file; `Rejected` counts `rejected`, drops the staged file, and the next pass fetches it from the start; `KeyNotHeld` counts `waiting_for_key`, staged bytes kept. |
+| Staging | `<staging root>/<data server id>/<blob id>.part`, folder 0700, files 0600; a staged file longer than the stored length is dropped. Never read as a held copy. |
+| Outages | The wanted list `Unreachable`, or every listed holder of a file `Unreachable` or `Refused`, ends the step with `MainUnreachable`, or `Revoked` when the credential was refused (`Refused` wins when both occur); running transfers finish, no new one starts. Later steps return the same error without any call until a pause has passed: `backoff_base`, doubled at each failure up to `backoff_max`, on the injected clock's monotonic time; the first step that reaches the main server clears it. |
+| Settings | `CopySettings` (constructor values until AZ-4521 types them): `lanes` 2, `range_size` 16 MiB, `page_size` 500, `space_limit` none, `free_floor` 10 GiB, `backoff_base` 30 s, `backoff_max` 30 min; `bounded()` keeps each inside its range. |
+| Several data servers | Each engine has its own data server id, volume, staging folder, position and pause; nothing is shared (AC-8). |
 
 ## Invariants
 

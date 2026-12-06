@@ -57,7 +57,7 @@ pub use blobstore::{
     KeyTransferError, Keyring, KeyringTransfer, MasterKey, MasterKeyring, OfferOutcome,
     RECIPIENT_PUBLIC_KEY_LEN, RecipientSecret, RegisterState, ReinstateOutcome, ScrubError,
     ScrubMode, ScrubRun, ScrubStatus, ScrubSummary, Scrubber, SealContext, SealedRing, StepResult,
-    StoredBlobs, StoredCheck, WrittenBlob, WrittenOrPlanned,
+    StoredBlobs, StoredCheck, VolumeUsage, WrittenBlob, WrittenOrPlanned,
 };
 pub use common::{Fault, Page};
 pub use data_server::{

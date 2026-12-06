@@ -6,11 +6,13 @@
 //! file does not, through a staged file and one rename. The same type serves the main server and every data server;
 //! only the main server, whose database is writable, clears the unavailable mark (`with_unavailable_marks`). Which
 //! files may be offered at all (not uploading, not being collected) is the caller's rule; 04 reads no such state.
+//! `volume_usage` sums the installed blob files and reads the free space, for a data server's space rules (`usage.rs`).
 
 mod check;
 mod mark_repo;
 mod stage;
 mod stream;
+mod usage;
 
 use std::fs::File;
 use std::io::{self, ErrorKind, Seek, SeekFrom};
@@ -18,7 +20,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use contracts::{
-    BlobError, BlobRef, ByteRange, ByteStream, OfferOutcome, StoredCheck, async_trait,
+    BlobError, BlobRef, ByteRange, ByteStream, OfferOutcome, StoredCheck, VolumeUsage, async_trait,
 };
 use sc_db::Db;
 use uuid::Uuid;
@@ -268,5 +270,13 @@ impl contracts::StoredBlobs for FileStoredBlobs {
         }
         self.admit(blob.blob_id, stored_len).await?;
         self.stage_and_install(blob, layout, body).await
+    }
+
+    async fn volume_usage(&self) -> Result<VolumeUsage, BlobError> {
+        let root = self.root.clone();
+        tokio::task::spawn_blocking(move || usage::volume_usage(&root))
+            .await
+            .map_err(|_| blob_io_failure(ErrorKind::Other, BlobIds::default()))?
+            .map_err(|error| blob_io_failure(error.kind(), BlobIds::default()))
     }
 }

@@ -24,5 +24,5 @@ pub use registry::{
 pub use scrub::{
     ByteRate, ScrubError, ScrubMode, ScrubRun, ScrubStatus, ScrubSummary, Scrubber, StepResult,
 };
-pub use stored::{OfferOutcome, StoredBlobs, StoredCheck};
+pub use stored::{OfferOutcome, StoredBlobs, StoredCheck, VolumeUsage};
 pub use writer::BlobWriter;

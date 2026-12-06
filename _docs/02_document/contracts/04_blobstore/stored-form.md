@@ -9,7 +9,7 @@
 
 ## Purpose
 
-`StoredBlobs` handles one file in its stored (encrypted) form, so a copy on another server is byte for byte what the main server stores (ADR-019, requirement E1 for files). It is the only way a stored file leaves or enters a server outside the upload path. Signatures: `contracts::StoredBlobs`, `StoredCheck`, `OfferOutcome`; errors are `BlobError`.
+`StoredBlobs` handles one file in its stored (encrypted) form, so a copy on another server is byte for byte what the main server stores (ADR-019, requirement E1 for files). It is the only way a stored file leaves or enters a server outside the upload path. Signatures: `contracts::StoredBlobs`, `StoredCheck`, `OfferOutcome`, `VolumeUsage`; errors are `BlobError`.
 
 ## Shape
 
@@ -19,6 +19,7 @@
 | `open_stored` | `blob_id, range: Option<ByteRange>` -> `ByteStream` of stored bytes | `BlobMissing`, `RangeNotSatisfiable`, `Io` | async |
 | `check_held` | `&BlobRef` -> `StoredCheck` (`Passed`, `Failed`, `KeyNotHeld`) | `BlobMissing`, `Io`; `OutOfRange` (record size the format cannot hold), `KeyUnavailable` (a held key id whose wrapped key does not open: the record is wrong, not the file) | async |
 | `offer` | `&BlobRef, stored_len, body: ByteStream` -> `OfferOutcome` (`Installed`, `KeptHeld`, `Rejected`, `KeyNotHeld`) | `NoSpace`, `FreeSpaceFloor`, `Io`, `SizeMismatch`; `OutOfRange`, `KeyUnavailable` as for `check_held` | async |
+| `volume_usage` | -> `VolumeUsage { held_bytes, free_bytes }` | `Io` (the blob root or a folder below it cannot be read) | async (walks the volume on the blocking pool) |
 
 ## Invariants
 
@@ -39,6 +40,7 @@
   read as the blob; nothing removes it automatically (the orphan sweeper treats it as a foreign name).
 - Files being uploaded or collected are refused by the callers (21's routes and engine), which own that eligibility; 04 does not read upload or collection state.
 - The operations behave the same on the main server and on every data server, and do not depend on where a candidate came from.
+- `volume_usage` (AZ-4513, the data server's space rules): `held_bytes` sums the lengths of the regular files under `blobs/<aa>/<bb>/` whose name is a blob id in its own prefix folder; staged candidates (`<id>.stage-*`), parked files (`<id>.gc`) and foreign names are left out, and an absent `blobs` folder holds 0. `free_bytes` is the bytes an unprivileged writer can still allocate (`statvfs` `f_bavail`), as the writer's floor check sees them. A failure anywhere in the walk is `Io`, never a partial sum; a file removed during the walk no longer counts.
 - Errors and logs carry blob ids only.
 
 ## Non-Goals
