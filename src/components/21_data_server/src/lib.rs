@@ -8,16 +8,30 @@
 //! on a data server and switches its replication password on "live". [`scram_verifier`] makes the SCRAM-SHA-256
 //! verifier the main server stores while a password waits. Statements: `delivery/key_repo.rs`.
 //!
+//! Enrolment (AZ-4511, D9): [`MainEnrolment`] is the main server's `DataServerEnrolment` (add with a one-time join
+//! code, join, list, rotate, revoke), [`MainAuthenticator`] its `DataServerAuthenticator`, and
+//! [`DataServerCredentials`] keeps a data server's key pair seed, id and token. Statements: `enrolment/repo.rs`.
+//!
 //! Contracts: `_docs/02_document/contracts/21_data_server/`.
 
+mod admin;
+mod credential;
+mod credentials;
 mod delivery;
+mod enrolment;
 mod extra;
 mod fault;
+mod owner_files;
 mod receiver;
 mod scram;
 mod start_check;
 
+pub use credential::{JOIN_CODE_PREFIX, TOKEN_PREFIX};
+pub use credentials::DataServerCredentials;
 pub use delivery::MainKeyDelivery;
+pub use enrolment::{
+    DEFAULT_JOIN_CODE_TTL, EnrolmentMetrics, EnrolmentPorts, MainAuthenticator, MainEnrolment,
+};
 pub use receiver::{KeyBundleReceiver, ReceivedBundle};
 pub use scram::{ScramFailure, verifier as scram_verifier};
 pub use start_check::{MissingKey, OVERRIDE_COMMAND, RotationGateError, check_current_key};

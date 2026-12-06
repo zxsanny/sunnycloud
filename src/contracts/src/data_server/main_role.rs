@@ -22,6 +22,9 @@ pub enum EnrolmentError {
     /// The caller may not administer data servers.
     #[error("forbidden")]
     Forbidden,
+    /// `add` with a name that is empty or longer than 100 characters after trimming.
+    #[error("invalid name")]
+    InvalidName,
     #[error("unexpected failure")]
     Unexpected(#[source] Fault),
 }

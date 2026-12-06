@@ -4311,6 +4311,7 @@ dependencies = [
  "sc_clock",
  "sc_config",
  "sc_db",
+ "sc_ids",
  "sc_observability",
  "sc_testdb",
  "sha2 0.11.1",

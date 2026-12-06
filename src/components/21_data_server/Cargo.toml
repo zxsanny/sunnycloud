@@ -16,6 +16,8 @@ sc_audit = { path = "../../shared/audit" }
 # `confirm` and `override_gate` stamp their rows with the application's clock (SQL never reads the clock).
 sc_clock = { path = "../../shared/clock" }
 sc_db = { path = "../../shared/db" }
+# Join codes and tokens: random text, SHA-256 of the full text, constant-time compare (D9).
+sc_ids = { path = "../../shared/ids_hashing" }
 # "key bundle installed" and "key bundle rejected" on the data server, through the typed log macros.
 sc_observability = { path = "../../shared/observability" }
 # The fresh replication password and the salt of its SCRAM verifier (D21).

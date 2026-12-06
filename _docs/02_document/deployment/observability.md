@@ -85,6 +85,7 @@ All names below are written without their prefix; the exported names carry the p
 | `derived_bytes_total`, `original_bytes_total` | counter | `kind` (job kind) | Ratio for AC-44 |
 | `worker_selfcheck_ok` | gauge | | 1 when the decoder proved isolation at start (AC-25) |
 | `worker_decoder_build_timestamp_seconds` | gauge | | Age of the decoder image (AC-63) |
+| `data_server_join_refusals_total` | counter | | Refused data server joins: unknown, used, expired or revoked join codes and refused public keys (AZ-4511 AC-2); a rise means guessing on the public join route |
 
 ### Scrub (AC-24)
 

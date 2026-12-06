@@ -7,14 +7,15 @@ mod key_repo;
 use std::sync::Arc;
 
 use contracts::{
-    Actor, Confirmed, KeyDelivery, KeyDeliveryError, KeyGate, KeyringTransfer, PrincipalKind,
-    RECIPIENT_PUBLIC_KEY_LEN, ReplicationAccess, Role, SealContext, SealedBundle, async_trait,
+    Actor, Confirmed, KeyDelivery, KeyDeliveryError, KeyGate, KeyringTransfer,
+    RECIPIENT_PUBLIC_KEY_LEN, ReplicationAccess, SealContext, SealedBundle, async_trait,
 };
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter};
 use sc_clock::Clock;
 use sc_db::Db;
 use uuid::Uuid;
 
+use crate::admin;
 use crate::extra::BundleExtra;
 use crate::fault;
 use crate::scram;
@@ -169,15 +170,11 @@ impl KeyDelivery for MainKeyDelivery {
     }
 
     async fn override_gate(&self, actor: &Actor, key_id: i16) -> Result<KeyGate, KeyDeliveryError> {
-        authorize(actor)?;
+        if !admin::may_administer(actor) {
+            return Err(KeyDeliveryError::Forbidden);
+        }
         check_key_id(key_id)?;
-        let (account, session) = match actor {
-            Actor::Admin(principal) => (
-                Some(principal.account_id),
-                Some(principal.session_or_device_id),
-            ),
-            Actor::Operator => (None, None),
-        };
+        let (account, session) = admin::audit_actor(actor);
         let event = AuditEvent {
             actor_account_id: account,
             actor_session_id: session,
@@ -204,22 +201,6 @@ impl KeyDelivery for MainKeyDelivery {
     }
 }
 
-/// The rule of 07's admin services: a signed-in admin passes only with a session principal of role admin (a device
-/// token never does, whatever its account's role); the operator is the trusted command line.
-fn authorize(actor: &Actor) -> Result<(), KeyDeliveryError> {
-    let permitted = match actor {
-        Actor::Operator => true,
-        Actor::Admin(principal) => {
-            principal.kind == PrincipalKind::Session && principal.role == Role::Admin
-        }
-    };
-    if permitted {
-        Ok(())
-    } else {
-        Err(KeyDeliveryError::Forbidden)
-    }
-}
-
 /// Master key ids are positive (04 refuses any other id in a ring); any other id names no key.
 fn check_key_id(key_id: i16) -> Result<(), KeyDeliveryError> {
     if key_id > 0 {
@@ -231,44 +212,4 @@ fn check_key_id(key_id: i16) -> Result<(), KeyDeliveryError> {
 
 fn unexpected(fault: contracts::Fault) -> KeyDeliveryError {
     KeyDeliveryError::Unexpected(fault)
-}
-
-#[cfg(test)]
-mod tests {
-    use contracts::Principal;
-
-    use super::*;
-
-    fn admin(kind: PrincipalKind, role: Role) -> Actor {
-        Actor::Admin(Principal {
-            account_id: Uuid::nil(),
-            kind,
-            session_or_device_id: Uuid::nil(),
-            role,
-            label: String::new(),
-        })
-    }
-
-    #[test]
-    fn only_an_admin_session_or_the_operator_may_override() {
-        // Arrange
-        let cases = [
-            (admin(PrincipalKind::Session, Role::Admin), true),
-            (admin(PrincipalKind::Session, Role::User), false),
-            (admin(PrincipalKind::Device, Role::Admin), false),
-            (admin(PrincipalKind::Device, Role::User), false),
-            (Actor::Operator, true),
-        ];
-
-        for (actor, expected) in cases {
-            // Act
-            let result = authorize(&actor);
-
-            // Assert
-            assert_eq!(result.is_ok(), expected, "{actor:?}");
-            if !expected {
-                assert!(matches!(result, Err(KeyDeliveryError::Forbidden)));
-            }
-        }
-    }
 }

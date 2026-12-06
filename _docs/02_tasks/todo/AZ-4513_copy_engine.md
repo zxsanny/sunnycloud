@@ -124,4 +124,4 @@ New component; consumes the stored-file operations of task AZ-4512; `src/compone
 |---------|----------------|--------|----------|
 | Free space needed on zxstation beyond today's data and growth is not estimated (need N7) | Owner | open | Medium |
 | The CDN proxy's terms may limit bulk file transfer on free plans (interpretation not verified, `solution_draft02.md`) | Owner | open | Medium |
-| How a data server learns of new files (its replica, an interval, or a notice over the link) is not settled by D8 or named in task AZ-4510 or AZ-4516 | Parent | open | Low |
+| How a data server learns of new files (its replica, an interval, or a notice over the link) is not settled by D8 or named in task AZ-4510 or AZ-4516 | Parent | settled 2026-12-06 by D22: `copy_step` runs on a configured interval of the run loop (AZ-4521); the held set is the volume itself (04's `stored_len`), cut transfers keep their ranges in a staging folder, "waiting for key" comes from the wanted list's key id | Low |

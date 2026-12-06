@@ -10,19 +10,19 @@
 //! promotion: the pending password is renamed over the live one, then `pending_version` is removed; a cut between
 //! the two leaves a pending version without its file, which the next promotion of that version only clears.
 
-use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{self, ErrorKind, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::fs;
+use std::io::{self, ErrorKind};
 use std::path::Path;
 
 use zeroize::Zeroizing;
+
+use crate::owner_files::{create_folder, remove, sync_folder, write_file};
 
 const VERSION: &str = "bundle_version";
 const PASSWORD: &str = "replication_password";
 const PENDING_PASSWORD: &str = "replication_password.pending";
 const PENDING_VERSION: &str = "pending_version";
 const FINGERPRINT: &str = "db_cert_fingerprint";
-const TEMP_SUFFIX: &str = ".tmp";
 
 /// What a newly installed bundle leaves on disk.
 pub(super) struct Received {
@@ -44,10 +44,7 @@ pub(super) fn read_pending_version(folder: &Path) -> io::Result<Option<i64>> {
 /// Keeps a received bundle's password as pending and its fingerprint (removed when the bundle has none), then its
 /// version. The live password is not touched.
 pub(super) fn write_received(folder: &Path, received: &Received) -> io::Result<()> {
-    DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(folder)?;
+    create_folder(folder)?;
     remove(folder, PENDING_VERSION)?;
     write_file(
         folder,
@@ -89,37 +86,4 @@ fn read_number(folder: &Path, name: &str) -> io::Result<Option<i64>> {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
-}
-
-/// Removes `name` and syncs the folder; an absent file is not an error.
-fn remove(folder: &Path, name: &str) -> io::Result<()> {
-    match fs::remove_file(folder.join(name)) {
-        Ok(()) => sync_folder(folder),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error),
-    }
-}
-
-fn write_file(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
-    let temp = folder.join(format!("{name}{TEMP_SUFFIX}"));
-    // A temporary file left by a cut write is removed, so the new one is created with the owner-only mode.
-    match fs::remove_file(&temp) {
-        Ok(()) => {}
-        Err(error) if error.kind() == ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&temp)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&temp, folder.join(name))?;
-    sync_folder(folder)
-}
-
-fn sync_folder(folder: &Path) -> io::Result<()> {
-    File::open(folder)?.sync_all()
 }

@@ -30,6 +30,9 @@ pub struct DataServerView {
     /// The sealed key bundle version it last confirmed, and the master key ids it confirmed holding.
     pub bundle_version: Option<i64>,
     pub confirmed_key_ids: Vec<i16>,
+    /// Enrolled before a restore of an older main database (its enrolment predates the database epoch): its token
+    /// is refused and it must enrol again (AC-6 of AZ-4511).
+    pub needs_new_enrolment: bool,
 }
 
 /// A data server just added: its id and the one-time join code, shown once and stored only as a hash.

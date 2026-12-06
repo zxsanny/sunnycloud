@@ -26,6 +26,10 @@ pub enum TokenKind {
     Setup,
     Share,
     MobileLoginCode,
+    /// The one-time code a new data server exchanges for its token (D9, AZ-4511).
+    DataServerJoinCode,
+    /// A data server's own bearer token (D9, AZ-4511).
+    DataServerToken,
 }
 
 impl TokenKind {
@@ -41,6 +45,8 @@ impl TokenKind {
             TokenKind::Setup => "sc_set_",
             TokenKind::Share => "sc_shr_",
             TokenKind::MobileLoginCode => "sc_lgc_",
+            TokenKind::DataServerJoinCode => "sc_dsj_",
+            TokenKind::DataServerToken => "sc_dsv_",
         }
     }
 }

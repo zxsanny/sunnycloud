@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "2026-12-06: batch 164 done = AZ-4540 key delivery and rotation gate; cumulative review 161-163 done (8 fixed, 3 escalated); owner decisions D19 (one seal in 04), D20 (reload in place), D21 (apply replication password on confirm) built. Next: batch 165 = AZ-4511 (enrolment, tokens), then AZ-4513, 4514, 4515, 4516, 4518, 4519, 4520, 4530, 4521. Next cumulative review after batch 166 (batches 164-166). Copy slice only: no rig, zxstation account or disk change, no takeover task."
+  detail: "2026-12-06: batch 165 done = AZ-4511 data server enrolment and tokens. Next: batch 166 = AZ-4513 (copy engine; D22 settled: the volume is the record), then cumulative review of batches 164-166, then AZ-4514, AZ-4515, AZ-4516, AZ-4530. AZ-4518, 4519, 4520, 4521 wait for AZ-4517, which needs owner need N8 (not approved). Copy slice only: no rig, zxstation account or disk change, no takeover task."
 retry_count: 0
 tracker: jira
 loop: 1

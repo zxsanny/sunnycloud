@@ -42,3 +42,11 @@ joined; both passed alone at load 10:
   panicked at `src/decoder/tests/probe_bounds.rs:123` ("jpeg 12 MP: 479 ms against 289 ms for 640x480"). It compares
   the wall time of a 12 MP probe with a 640x480 probe, so host load landing on one of them fails it. Fix: compare
   bytes read or CPU time instead of wall time, or take the best of several runs for both sides.
+
+Batch 165 (2026-12-06, load average about 74): a fifth test, passed alone in 1.4 s:
+
+- `sunnycloud-server::migrate_interrupted migrate_killed_while_a_migration_waits_leaves_it_unapplied_and_serve_refuses`:
+  panicked at `src/server/tests/migrate_interrupted.rs:193` ("the killed migration's backend never ended") after its
+  deadline. It counts every `sunnycloud_migrator` backend in `pg_stat_activity` of the shared test cluster, so another
+  test migrating its own database at the same time keeps the count above zero. Fix: filter on the test's database
+  (`datname`) as well as the role.

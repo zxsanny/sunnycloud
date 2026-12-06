@@ -15,9 +15,9 @@ The ports through which 11, 12 and 07 use component 21. An installation has one 
 
 | Port | Operation | Input -> Output | Errors |
 |------|-----------|-----------------|--------|
-| `DataServerEnrolment` | `add` | `&Actor, name` -> `AddedDataServer` (id, join code once, expiry) | `Forbidden` |
-| | `join` | `join_code, DataServerPublicKey` -> `Enrolled` (id, token once) | `JoinRefused` (unknown, expired or used: one answer) |
-| | `list` | `&Actor` -> `Vec<DataServerView>` (zero or more, revoked included) | `Forbidden` |
+| `DataServerEnrolment` | `add` | `&Actor, name` -> `AddedDataServer` (id, join code once, expiry) | `Forbidden`, `InvalidName` |
+| | `join` | `join_code, DataServerPublicKey` -> `Enrolled` (id, token once) | `JoinRefused` (unknown, expired, used or revoked code, or a public key the KEM refuses: one answer) |
+| | `list` | `&Actor` -> `Vec<DataServerView>` (zero or more, revoked included; `needs_new_enrolment` after a restore) | `Forbidden` |
 | | `rotate` | `&Actor, data_server_id` -> `()`; only records the request: the next `authenticate` mints the token, keeps its hash as pending and returns it once | `NotFound`, `Forbidden` |
 | | `revoke` | `&Actor, data_server_id` -> `()`; token refused within 5 s (AC-21), replication login and slot removed | `NotFound`, `Forbidden` |
 | `DataServerAuthenticator` | `authenticate` | bearer -> `DataServerIdentity` (id, `rotated_token` when a rotation was requested; minted again if the last one was never used) | `Forbidden` (one answer for every cause) |
@@ -62,6 +62,22 @@ Implemented in 21 as `MainKeyDelivery` (main server), `check_current_key` (the s
 | Receiver | `KeyBundleReceiver`; `receive(&SealedBundle) -> ReceivedBundle { version, key_ids }` then, after the main server's answer, `confirmed(version, Confirmed) -> bool`; `pending_version()` reports a password left waiting by an earlier run, which the start confirms again (AZ-4521). One bundle at a time. A version lower than the one held is refused (an equal one is accepted); `install_sealed_ring(sealed, secret, SealContext { own id, clear version })` opens, anchors, installs and reloads the running ring (D20) and returns the loaded ids and the extra bytes; the extra bytes are parsed before anything is written. `Rejected`, `KeyCheckMismatch`: `BundleRejected`, nothing changes. Malformed extra bytes: `BundleRejected` and the state folder does not change; the genuine, anchored keys 04 already installed stay. Then the state folder (0700) gets `pending_version` removed, `replication_password.pending` and `db_cert_fingerprint` (removed when the bundle has none), then `pending_version`, and `bundle_version` last, each 0600, written to a temporary name, synced and renamed. On `password_live` for the pending version the pending password is renamed to `replication_password`, then `pending_version` is removed; otherwise the live one stays. Log lines: `key bundle installed`, `key bundle rejected: <reason>`, no ids or secrets. |
 | `AlarmCode::KeyBundleRejected` | Added for status (AZ-4520) to raise after a `BundleRejected`. |
 
+## Enrolment (AZ-4511)
+
+Implemented in 21 as `MainEnrolment` (`DataServerEnrolment`), `MainAuthenticator` (`DataServerAuthenticator`) and, on the data server, `DataServerCredentials` (its credentials folder). Statements: `enrolment/repo.rs`, one short system-scope transaction each.
+
+| Item | Behaviour |
+|---|---|
+| Credentials | Join code `sc_dsj_` and token `sc_dsv_`, each followed by 256 random bits as URL-safe base64 (43 characters); only SHA-256 of the full text is stored. A value without its own prefix (empty, any other credential) is refused without a lookup. |
+| `add` | Admin session or operator, else `Forbidden` before anything is read. Name trimmed, 1 to 100 characters, else `InvalidName`. Row `waiting_for_join` with the code hash and its expiry (constructor setting, default `DEFAULT_JOIN_CODE_TTL` = 15 minutes) and its audit row in one transaction. |
+| `join` | In this order, so a failure leaves no half-enrolled row and no transaction spans a port: `check_recipient` on the public key; one read of the waiting row whose code is unexpired; the database epoch (`EpochAdmin::marker_status().db_epoch`, 05); `ReplicationAccess::create` (idempotent); then one statement enrols the row only if the code is still unused and unexpired (token hash, public key, `enrolled_at`, `epoch_at_enrol`, login and slot names; code hash and expiry cleared) with its audit row. A refused key, an unknown, used, expired or revoked code, and a code that lost a race are `JoinRefused`, counted in `data_server_join_refusals_total` and logged `data server join refused`. A failed `create` (or epoch read) is `Unexpected` and the code stays usable; a login made for a code that then expired or lost a race has no enrolled row (AZ-4518's sweep). |
+| `list` | Admin only. Every row, ordered by added time; `bundle_version` is the last confirmed version (`confirmed_bundle_version`); `needs_new_enrolment` marks an enrolled row whose enrolment predates the database epoch (AC-6). |
+| `rotate` | Admin only. Sets `rotation_requested_at` on an enrolled row, audited; a waiting, revoked or unknown row is `NotFound`. |
+| `revoke` | Admin only. One statement on a waiting or enrolled row: state `revoked`, `revoked_at`, every credential hash, the rotation request and the pending replication verifier cleared, audited; then `ReplicationAccess::remove`. A revoked or unknown row is `NotFound`. A failed `remove` is `Unexpected` after the revoke (the token is already refused). |
+| `authenticate` | Reads the database epoch, then one transaction locks the enrolled row whose token or pending token hash matches, compares both in constant time, and refuses when `epoch_at_enrol` is absent or below the database epoch (AC-6). Current token: with a rotation asked or a pending token unused, a new token's hash replaces the pending one, the request is cleared and the token is returned once; otherwise only the contact. Pending token: becomes the token, the old one stops. `last_contact_at` is written by an accepted call when it is 30 seconds old or more. Every refusal is `Forbidden`, logged `data server authentication refused`. |
+| Audit | `admin_action`, subject `data_server` and its id, detail `action` = `data_server_added`, `data_server_joined` (no actor), `data_server_token_rotation_requested`, `data_server_revoked`; the actor's account and session ids, none for the operator. |
+| Data server role | `DataServerCredentials::make_key_pair` (04's `new_recipient`; the seed is kept as `recipient_seed` before the join, and an earlier `data_server_id` and `token` are removed), `keep_enrolment` (`data_server_id`, `token`), `secret`, `enrolment`. Folder 0700, files 0600, written to a temporary name, synced and renamed. |
+
 ## Invariants
 
 - Join codes and tokens are returned once and stored only as SHA-256 hashes; a `DataServerView` never carries a hash, a token or a key. Tokens and join codes are `RawToken`, whose `Debug` prints a placeholder; `ScramVerifier` and `SealedBundle` print placeholders for the verifier and the sealed bytes.
@@ -70,6 +86,7 @@ Implemented in 21 as `MainKeyDelivery` (main server), `check_current_key` (the s
 - The key ids a data server confirms are the ones its running keyring has loaded (D20).
 - `KeyGate::may_become_current` is true only when every enrolled data server that has confirmed keys before confirmed the key (servers waiting for their join code, revoked ones and ones that never confirmed do not count), or the admin overrode the gate for that key.
 - No raw token is ever stored: `rotate` records a request, and `authenticate` mints the new token and stores only its hash.
+- An enrolment is accepted only under the database epoch it was made in (`epoch_at_enrol` not below 05's database epoch): the epoch bump that follows a restore of an older database refuses every earlier enrolment, a revoked one revived by the restore included, and those data servers enrol again (AC-6). The epoch also rises when the first account of an empty installation is created (05 then sets it from the clock), so an enrolment made before any account exists is refused after that.
 - A bundle that does not open, or names a known key id with other material than the data server's own key check file, is rejected and replaces nothing.
 - `ReplicationAccess::create` refuses while the history cap (`max_slot_wal_keep_size`) is unbounded; `set_verifier` never creates a login, so a revoked data server is not revived. Revoke clears the pending verifier.
 - A `WantedPage` is never a removal: a file absent from a page, an empty page or a failed call is no information about any file.

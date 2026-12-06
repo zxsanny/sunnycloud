@@ -722,3 +722,24 @@ password is stored.
 **Second opinion**: proposed A independently (the session leaned between A and "re-password on demand"; the second
 opinion showed the latter keeps the gap). Citations checked.
 **Outcome**: asked 2026-12-06, answer: "Apply on confirm" (option A, the recommendation). Built in batch 164 with AZ-4540 (21 side, migration, port split); AZ-4518 implements the re-password function.
+
+### D22: where a data server keeps what it holds, and how it learns of new files (AZ-4513 planning)
+
+**Needs attention because**: not by the criteria (no cryptography, secret or irreversible step; the simplest option
+adds nothing new). Settled by the parent and recorded so it can be revisited.
+**Came up in**: batch 166 planning. ADR-019 `:62` keeps the data server's bookkeeping on the data server, never only
+in the replicated database, but names no medium; its replica is read-only (a physical replica cannot hold a writable
+database). AZ-4513's flagged row asks how a data server learns of new files.
+**Evidence**: `contracts::StoredBlobs` (`stored_len`, `offer` installs atomically and durably, `KeyNotHeld`);
+`WantedBlob::master_key_id`; `KeyringTransfer` reload (D20, `holds_key` after an install); AZ-4513 Constraints ("the
+interval is configuration"), `coderule.md` (no polling between a server and its web or mobile clients).
+
+| | A: the volume is the record | B: a second writable database on the data server | C: an embedded file database |
+|---|---|---|---|
+| What it does | a file is held when 04's `stored_len` finds it (only a verified `offer` installs it); a cut transfer keeps its received ranges in a staging folder keyed by blob id; "waiting for key" is the wanted list's key id missing from the loaded ring, so it is never fetched until the key arrives; the copy step runs on a configured interval of the run loop (AZ-4521) | a second PostgreSQL cluster holds the held set and progress | SQLite (or similar) beside the volume |
+| If it is wrong | a held list that disagrees with the disk cannot happen (one source of truth) | two truths to reconcile; a new service to run | a new dependency and file format |
+| Cost | none new | a cluster, its setup and backups | a crate, its schema and migrations |
+
+**Outcome**: A, settled by the parent 2026-12-06 (simplest, one canonical path: 04's stored-form operations). AZ-4514
+keeps its removal bookkeeping (since when a removal waits, freeze state) as files in the same owner-only manner. A
+notice over the link instead of an interval can come later without changing A.

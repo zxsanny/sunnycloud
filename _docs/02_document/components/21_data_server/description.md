@@ -26,9 +26,9 @@
 
 | Interface | Role | Does |
 |---|---|---|
-| Enrolment | main | the admin adds a data server on the admin page and gets a one-time join code (long, random, single use, short expiry); the data server exchanges it with its public key for its own token; list, rotate, revoke |
-| Join | data | at setup, makes its own key pair, exchanges the join code, keeps its token and private key readable by its own account only |
-| Authenticator | main | accepts only an enrolled, unrevoked data server token, checked on every request; a revoked server's tunnel closes within 5 s |
+| Enrolment | main | the admin adds a data server on the admin page and gets a one-time join code (`sc_dsj_` + 256 random bits, single use, 15 minutes by default); the data server exchanges it with its public key (checked by 04's `check_recipient`) for its own token (`sc_dsv_` + 256 random bits); only hashes are stored; the join creates its replication login and slot first, then enrols the row in one statement, so a failure leaves the code usable and no half-enrolled row; refused joins look alike and are counted; list, rotate (recorded only), revoke (row first, then the replication login and slot removed); audited with ids only (AZ-4511, `MainEnrolment`) |
+| Join | data | at setup, makes its own key pair (04's `new_recipient`; the seed is kept before the exchange), exchanges the join code, keeps its id and token; folder 0700, files 0600 (`DataServerCredentials`; the HTTP call is AZ-4516/AZ-4521) |
+| Authenticator | main | accepts only an enrolled, unrevoked data server token made under the database epoch in force, checked against the row on every request (so a revoke is refused from its commit on); hands out a rotated token once and stops the old one at the new one's first use; records the last contact; a revoked server's tunnel closes within 5 s (`MainAuthenticator`) |
 | Key delivery | both | 04 seals the key ring, the key check file and 21's extra bytes (a fresh replication password, the database certificate fingerprint, the takeover secrets) to the data server's public key, bound to its id and the bundle version (D19); the main server keeps only the password's SCRAM verifier as pending. The data server fetches the bundle on every connect, refuses an older or unanchored one, installs through 04, which reloads its running ring (D20), keeps the password as pending and confirms the version and the loaded key ids; the confirmation applies the verifier to the replication login and answers "live", and only then does the data server switch to the new password (D21) (AZ-4540) |
 | Rotation gate | main | a new master key becomes current only after every enrolled data server confirms it; the admin may override with a warning |
 | Tunnel admission | main | admits the replication WebSocket only for an enrolled, unrevoked data server; the tunnel forwards only to the API's own database, where that server's replication login applies |
@@ -58,7 +58,7 @@ On the main server: one table, `data_servers`, with one row per data server from
 
 ## 6. Configuration
 
-All typed through helper 01; secrets by file only. Removal delay (`30d`, floor `7d`), mass-delete threshold (`200`) and window (`24h`), dated copy keep (`37d`), join code expiry, space limit and free-space floor (asked at install), self-check interval, copy and database lag alarm thresholds (database: alarm past one minute, S1-9), transfer concurrency, the main server's address on a data server (default its public web address; may point at a private path), the check-in address (a secret file per machine, optional).
+All typed through helper 01; secrets by file only. Removal delay (`30d`, floor `7d`), mass-delete threshold (`200`) and window (`24h`), dated copy keep (`37d`), join code expiry (`15m`; a constructor setting until AZ-4521 types it), space limit and free-space floor (asked at install), self-check interval, copy and database lag alarm thresholds (database: alarm past one minute, S1-9), transfer concurrency, the main server's address on a data server (default its public web address; may point at a private path), the check-in address (a secret file per machine, optional).
 
 ## 7. Security Notes
 
@@ -79,7 +79,7 @@ S1-1 to S1-4, S1-6, S1-7 and S1-9 of `step1-second-data-server.md` in the copy s
 | A bug or clock on the main server removes good copies | own clock, delay, clock and lag holds, mass-delete freeze, empty view is no information |
 | A replica being rebuilt looks like "everything deleted" | same rule; covered by a test |
 | A data server offline during a key rotation | rotation gate; after an override it counts "waiting for key", never damage |
-| A restored main database revives a revoked enrolment | the restore procedure invalidates enrolments; data servers enrol again and rebuild |
+| A restored main database revives a revoked enrolment | every enrolment records the database epoch; the epoch bump of the restore procedure makes all earlier enrolments refused; data servers enrol again and rebuild |
 | A stolen token | encrypted files and their list only; revoke cuts the routes and replication |
 | A data server compromise exposes everything | accepted (D6); safeguards of ADR-019 and D10; re-checked by the next security audit |
 | Two sites accept changes | no automatic switch; one serving-authority rule and the fence arrive with takeover (OP-7) |

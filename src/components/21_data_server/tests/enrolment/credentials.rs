@@ -1,0 +1,99 @@
+//! The data server's credentials folder: the seed of a key pair made by 04, then the id and the token the join
+//! answered, readable by its own account only (folder 0700, files 0600); a new key pair forgets an old enrolment.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::sync::Arc;
+
+use contracts::{Actor, DataServerEnrolment};
+use sunnycloud_data_server::DataServerCredentials;
+
+use crate::support::{DataServer, Env, Main};
+
+fn mode(path: &std::path::Path) -> u32 {
+    fs::metadata(path).expect("metadata").permissions().mode() & 0o777
+}
+
+#[tokio::test]
+async fn the_seed_id_and_token_are_kept_owner_only_and_a_new_pair_forgets_the_old_enrolment() {
+    // Arrange
+    let env = Env::new().await;
+    let main = Main::new(&env);
+    let server = DataServer::new(&env, "ds");
+    let folder = env.scratch.join("ds").join("credentials");
+    let credentials = DataServerCredentials::new(folder.clone(), Arc::new(server.keyring(&env)));
+    let added = main
+        .enrolment
+        .add(&Actor::Operator, "ds")
+        .await
+        .expect("add");
+
+    // Act
+    let before = credentials.enrolment().await.expect("read before join");
+    let public = credentials.make_key_pair().await.expect("key pair");
+    let enrolled = main
+        .enrolment
+        .join(added.join_code.expose(), public)
+        .await
+        .expect("join");
+    credentials.keep_enrolment(&enrolled).await.expect("keep");
+    let kept = credentials
+        .enrolment()
+        .await
+        .expect("read")
+        .expect("enrolment");
+    let seed = credentials
+        .secret()
+        .await
+        .expect("read seed")
+        .expect("seed");
+    credentials.make_key_pair().await.expect("second key pair");
+    let forgotten = credentials.enrolment().await.expect("read after new pair");
+
+    // Assert
+    assert!(before.is_none());
+    assert_eq!(kept.0, enrolled.id);
+    assert_eq!(kept.1.expose(), enrolled.token.expose());
+    assert_eq!(seed.0.len(), 32);
+    assert!(forgotten.is_none());
+    assert_eq!(mode(&folder), 0o700);
+    assert_eq!(mode(&folder.join("recipient_seed")), 0o600);
+    let names: Vec<_> = fs::read_dir(&folder)
+        .expect("folder")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert_eq!(names, vec![std::ffi::OsString::from("recipient_seed")]);
+    drop((main, credentials));
+    env.finish().await;
+}
+
+#[tokio::test]
+async fn the_id_and_token_files_are_owner_only() {
+    // Arrange
+    let env = Env::new().await;
+    let main = Main::new(&env);
+    let server = DataServer::new(&env, "ds");
+    let folder = env.scratch.join("ds").join("credentials");
+    let credentials = DataServerCredentials::new(folder.clone(), Arc::new(server.keyring(&env)));
+    let added = main
+        .enrolment
+        .add(&Actor::Operator, "ds")
+        .await
+        .expect("add");
+    let public = credentials.make_key_pair().await.expect("key pair");
+    let enrolled = main
+        .enrolment
+        .join(added.join_code.expose(), public)
+        .await
+        .expect("join");
+
+    // Act
+    credentials.keep_enrolment(&enrolled).await.expect("keep");
+
+    // Assert
+    for name in ["recipient_seed", "data_server_id", "token"] {
+        assert_eq!(mode(&folder.join(name)), 0o600, "{name}");
+    }
+    drop((main, credentials));
+    env.finish().await;
+}

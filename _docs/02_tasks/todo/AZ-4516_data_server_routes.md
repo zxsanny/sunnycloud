@@ -28,7 +28,7 @@ The media worker routes are on an internal listener of one host. A machine on an
 - Sealed key bundle: fetch on every connect and confirm the key ids held (D11).
 - Copy: what exists and what is wanted, with the sources it may be fetched from (today the main server only); stored files by HTTPS byte ranges, resumable.
 - Reports and repair offers in pieces within the public proxy's request body limit.
-- Admin routes: add a data server (returns the join code once), list, rotate, revoke, and the override of the key rotation gate; admin rights only.
+- Admin routes: add a data server (returns the join code once), list, rotate, revoke, and the override of the key rotation gate; admin rights only. From AZ-4511 (batch 165): `EnrolmentError::InvalidName` on add is a client error; `JoinRefused` (bad code or a public key the KEM refuses) is one answer; the list carries `needs_new_enrolment`.
 
 ### Excluded
 - Business rules (21, task AZ-4511); the replication tunnel route, its closing on revoke, replication setup on both hosts, the history cap and the first base copy (task AZ-4518); TLS and proxy setup; any route on the worker listener.
