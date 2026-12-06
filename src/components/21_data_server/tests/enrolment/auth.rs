@@ -315,3 +315,80 @@ async fn last_contact(main: &Main, id: Uuid) -> Option<sc_clock::Timestamp> {
         .find(|view| view.id == id)
         .and_then(|view| view.last_contact_at)
 }
+
+/// The row's `xmin` and `xmax`: an update changes the first, a row lock the second.
+async fn row_versions(env: &Env, id: Uuid) -> (String, String) {
+    let mut conn = env.db.admin().await;
+    let versions = sqlx::query_as("SELECT xmin::text, xmax::text FROM data_servers WHERE id = $1")
+        .bind(id)
+        .fetch_one(&mut conn)
+        .await
+        .expect("row versions");
+    conn.close().await.expect("close admin connection");
+    versions
+}
+
+#[tokio::test]
+async fn a_plain_contact_within_thirty_seconds_neither_writes_nor_locks_the_row() {
+    // Arrange
+    let env = Env::new().await;
+    let main = Main::new(&env);
+    let enrolled = enrol(&main, "quiet").await;
+    main.auth
+        .authenticate(enrolled.token.expose())
+        .await
+        .expect("first contact");
+    let before = row_versions(&env, enrolled.id).await;
+
+    // Act
+    main.clock.tick(std::time::Duration::from_secs(10));
+    let mut accepted = Vec::new();
+    for _ in 0..3 {
+        accepted.push(
+            main.auth
+                .authenticate(enrolled.token.expose())
+                .await
+                .is_ok(),
+        );
+    }
+    let after = row_versions(&env, enrolled.id).await;
+
+    // Assert
+    assert_eq!(accepted, vec![true; 3]);
+    assert_eq!(after, before, "no write and no row lock");
+    drop(main);
+    env.finish().await;
+}
+
+#[tokio::test]
+async fn two_concurrent_requests_during_a_rotation_are_both_accepted_and_a_handed_out_token_works()
+{
+    // Arrange
+    let env = Env::new().await;
+    let main = Main::new(&env);
+    let enrolled = enrol(&main, "race").await;
+    main.enrolment
+        .rotate(&Actor::Operator, enrolled.id)
+        .await
+        .expect("rotate");
+
+    // Act
+    let (first, second) = tokio::join!(
+        main.auth.authenticate(enrolled.token.expose()),
+        main.auth.authenticate(enrolled.token.expose())
+    );
+
+    // Assert
+    let tokens: Vec<_> = [first, second]
+        .into_iter()
+        .map(|result| result.expect("accepted").rotated_token)
+        .collect();
+    assert!(tokens.iter().any(Option::is_some), "a token is handed out");
+    let mut works = false;
+    for token in tokens.into_iter().flatten() {
+        works |= main.auth.authenticate(token.expose()).await.is_ok();
+    }
+    assert!(works, "the token minted last works");
+    drop(main);
+    env.finish().await;
+}

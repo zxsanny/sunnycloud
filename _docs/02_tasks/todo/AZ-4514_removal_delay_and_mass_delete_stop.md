@@ -125,3 +125,17 @@ New component; the main server's own removal is `src/components/04_blobstore/src
 | revisit-security: account erasure on every data server is irreversible; a wrong or forged deletion erases both copies (D13) | Owner | accepted (D13) | High |
 | Delayed bytes are useless without the deleted record and its wrapped key (ADR-019 C3) | task AZ-4519 | resolved by D12 (dated copies kept 37 days) | High |
 | Dated database copies keep a deleted account's names and wrapped keys until they expire (D12, D13) | task AZ-4519 | accepted | Medium |
+
+## Notes from the cumulative review of batches 164-166 (2026-12-06)
+
+- **Copies waiting for removal must count as held space** (review finding 10). The copy engine's space rules read 04's `volume_usage`. A copy this task keeps back for the removal delay must stay counted in `held_bytes`: either it keeps its installed name while it waits, or 04's volume walk also counts the parked `.gc` files. Otherwise a data server near its space limit fills its disk with new copies while old ones wait.
+- **Clear what an old enrolment left behind.** After a revoke or a restore the data server enrols under a new id. The receiver state folder and the copy staging folder of the old id are left on disk (`<state>/<old id>/`, `<staging>/<old id>/`). This task removes them when it removes the old id's copies.
+
+## Design (D23, settled 2026-12-06)
+
+- **Account and kind are recorded at install.** `copy/record_repo.rs` also returns the file's `account_id` and whether it is a preview or transcode (a `derived` row names it, or its `blob_gc` reason is `derived_removed`). After 04's `offer` answers `Installed` (or `KeptHeld` for a copy not yet recorded), the data server appends one line (blob id, kind) to `<state root>/<data server id>/owners/<account id>`, owner-only, appended and synced. A held copy with no line is filled in from the replica while its row exists; one whose row is already gone counts as a user file of unknown account.
+- **Gone is decided from batched replica lookups by blob id**, walking the held ids in pages with a per-step budget, never from the wanted list (a revoked or unknown data server gets an empty last page). Hold everything (AC-5) when the replica is unreadable, behind (the lag port AZ-4518 implements), or shows no `blobs` rows while the volume holds copies.
+- **The waiting list** keeps, per waiting copy, its first-seen time on the data server's own clock and its kind, as owner-only files. The rolling 24-hour count of AC-3 is the waiting user files first seen in the last 24 hours. The stop is one file (start time, count) and survives a restart; release and keep are methods the operator command calls (AZ-4521). Keep drops the waiting entries seen until the stop and records them as kept, so they are not counted again.
+- **Account erasure** (AC-6, AC-7): each step reads which recorded accounts are marked (`deleting`, or the row gone and an `account_deleted` audit row names it; an audit row naming a live account that is not `deleting` is ignored), removes their copies and their owners file, also during a stop and without the clock and lag holds.
+- **Clock and lag holds** (AC-8) are ports of 21: the main server's time as the link last saw it (AZ-4516, AZ-4521) and the replica lag (AZ-4518); tests use doubles.
+- **04 gains two stored-form operations**: list the held blob ids in pages, and remove one held copy. A waiting copy keeps its installed name, so it stays counted in `held_bytes` (review finding 10).

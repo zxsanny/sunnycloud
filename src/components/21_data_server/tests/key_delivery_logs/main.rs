@@ -66,7 +66,7 @@ async fn seal_install_refusal_and_override_log_no_secret() {
     let receiver = ds.receiver(&env, id, &ds.secret);
     let received = receiver.receive(&bundle).await.expect("install");
     let password = ds
-        .state_file("replication_password.pending")
+        .state_file(id, "replication_password.pending")
         .expect("password pending");
     let answer = delivery
         .confirm(id, received.version, &received.key_ids)

@@ -3,13 +3,12 @@
 //! database epoch standing for 05's (a restore is followed by an epoch bump) and a recording replication double
 //! (AZ-4518 owns the real one).
 
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use contracts::{
-    DataServerPublicKey, EpochAdmin, EpochAdminError, HeadReport, KeyringTransfer, Marker,
-    MarkerStatus, ReplicationAccess, ReplicationAccessError, ReplicationLogin, ScramVerifier,
-    async_trait,
+    DataServerPublicKey, KeyringTransfer, ReplicationAccess, ReplicationAccessError,
+    ReplicationLogin, ScramVerifier, async_trait,
 };
 use sc_clock::{Clock, ManualClock, Timestamp};
 use sc_observability::{BuildInfo, Metrics};
@@ -19,7 +18,7 @@ use sunnycloud_data_server::{
 };
 use uuid::Uuid;
 
-pub use crate::kd::{DataServer, Env};
+pub use crate::kd::{DataServer, EPOCH, Env, Epoch};
 
 /// What the replication port was asked, in order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,34 +74,6 @@ impl ReplicationAccess for RecordingReplication {
     }
 }
 
-/// The database epoch as 05 reports it; `restore` stands for a restore followed by `admin epoch-bump`.
-pub struct Epoch(AtomicI64);
-
-impl Epoch {
-    pub fn restore(&self) {
-        self.0.fetch_add(1, Ordering::SeqCst);
-    }
-}
-
-#[async_trait]
-impl EpochAdmin for Epoch {
-    async fn bump_epoch(&self, _: Timestamp) -> Result<i64, EpochAdminError> {
-        panic!("enrolment must not bump the epoch");
-    }
-
-    async fn marker_status(&self) -> Result<MarkerStatus, EpochAdminError> {
-        let db_epoch = self.0.load(Ordering::SeqCst);
-        Ok(MarkerStatus {
-            db_epoch,
-            marker: Marker::Present(db_epoch),
-        })
-    }
-
-    async fn head_report(&self) -> Result<HeadReport, EpochAdminError> {
-        panic!("enrolment must not read the feed heads");
-    }
-}
-
 /// The main server's enrolment and authenticator over one environment, and what they were wired to.
 pub struct Main {
     pub enrolment: MainEnrolment,
@@ -118,7 +89,7 @@ impl Main {
     pub fn new(env: &Env) -> Main {
         let clock = clock_at_start();
         let replication = Arc::new(RecordingReplication::default());
-        let epoch = Arc::new(Epoch(AtomicI64::new(1_794_052_800)));
+        let epoch = Arc::new(Epoch::new(EPOCH));
         let metrics = Metrics::new(BuildInfo {
             version: "test",
             commit: "test",

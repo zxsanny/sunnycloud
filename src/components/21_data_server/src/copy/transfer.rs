@@ -1,12 +1,14 @@
 //! The transfers of one page: each missing file is pulled by id in byte ranges from the holders the wanted list
 //! names, in their order, continuing from the bytes already staged; a holder that fails hands over to the next one at
 //! the same offset. The complete file is offered to 04, which checks it against its record and installs it. At most
-//! `lanes` files move at a time.
+//! `lanes` files move at a time. A holder that fails in an unexpected way (or that the link does not know) and a range
+//! piece that fails are logged with ids only.
 
 use std::future::poll_fn;
 use std::sync::Arc;
 
 use contracts::{BlobError, BlobRef, ByteRange, Fault, Holder, OfferOutcome, WantedBlob};
+use sc_observability::log_warn;
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
@@ -20,12 +22,28 @@ pub(super) struct Planned {
     pub record: BlobRef,
 }
 
+/// Why a file handed to the transfers was not counted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NotCounted {
+    /// 04 refused it for space.
+    NoSpace,
+    /// No listed holder delivered it (cut, not available, failed).
+    NotFetched,
+}
+
 #[derive(Debug, Default)]
 pub(super) struct Fetched {
     pub verified: u64,
     pub rejected: u64,
     pub waiting_for_key: u64,
     pub refused_for_space: u64,
+    /// The files not counted, by blob id, in the order they finished.
+    pub not_counted: Vec<(Uuid, NotCounted)>,
+    /// Files handed to the transfers.
+    pub attempted: u64,
+    /// Files every listed holder failed in an unexpected way, and the first such failure.
+    pub broken: u64,
+    pub fault: Option<Fault>,
 }
 
 enum FileOutcome {
@@ -38,6 +56,8 @@ enum FileOutcome {
     NoSpace,
     /// No listed holder delivered it this time; the staged bytes stay for the next pass.
     NotFetched,
+    /// Every listed holder failed in an unexpected way (the first failure); the staged bytes stay.
+    Broken(Fault),
 }
 
 /// Why one holder did not deliver the rest of a file.
@@ -61,7 +81,9 @@ pub(super) async fn run(shared: &Arc<Shared>, batch: Vec<Planned>) -> Result<Fet
                 break;
             };
             let shared = Arc::clone(shared);
-            running.spawn(async move { copy_file(&shared, planned).await });
+            fetched.attempted += 1;
+            let blob_id = planned.item.blob_id;
+            running.spawn(async move { (blob_id, copy_file(&shared, planned).await) });
         }
         let Some(joined) = running.join_next().await else {
             break;
@@ -73,12 +95,29 @@ pub(super) async fn run(shared: &Arc<Shared>, batch: Vec<Planned>) -> Result<Fet
                 error,
             ))
         });
-        match outcome.and_then(|result| result) {
+        let (blob_id, result) = match outcome {
+            Ok(joined) => joined,
+            Err(error) => {
+                failure.get_or_insert(error);
+                continue;
+            }
+        };
+        match result {
             Ok(FileOutcome::Verified) => fetched.verified += 1,
             Ok(FileOutcome::Rejected) => fetched.rejected += 1,
             Ok(FileOutcome::WaitingForKey) => fetched.waiting_for_key += 1,
-            Ok(FileOutcome::NoSpace) => fetched.refused_for_space += 1,
-            Ok(FileOutcome::NotFetched) => {}
+            Ok(FileOutcome::NoSpace) => {
+                fetched.refused_for_space += 1;
+                fetched.not_counted.push((blob_id, NotCounted::NoSpace));
+            }
+            Ok(FileOutcome::NotFetched) => {
+                fetched.not_counted.push((blob_id, NotCounted::NotFetched));
+            }
+            Ok(FileOutcome::Broken(fault)) => {
+                fetched.broken += 1;
+                fetched.fault.get_or_insert(fault);
+                fetched.not_counted.push((blob_id, NotCounted::NotFetched));
+            }
             Err(error) => {
                 failure.get_or_insert(error);
             }
@@ -99,8 +138,10 @@ async fn copy_file(shared: &Shared, planned: Planned) -> Result<FileOutcome, Ste
         staged = 0;
     }
     if staged < len {
-        // Every listed holder unreachable or refusing means the main server cannot be reached for this file.
+        // Every listed holder unreachable or refusing means the main server cannot be reached for this file; every
+        // one failing in an unexpected way makes the file broken.
         let (mut halted, mut refused) = (true, false);
+        let (mut broken, mut only_broken) = (None, true);
         let mut complete = false;
         for holder in &item.holders {
             match pull(shared, *holder, blob_id, len, &mut staged).await {
@@ -109,16 +150,32 @@ async fn copy_file(shared: &Shared, planned: Planned) -> Result<FileOutcome, Ste
                     break;
                 }
                 Err(PullFailure::Local(fault)) => return Err(StepError::Unexpected(fault)),
-                Err(PullFailure::Link(LinkError::Unreachable)) => {}
-                Err(PullFailure::Link(LinkError::Refused)) => refused = true,
-                Err(PullFailure::Link(_) | PullFailure::Cut) => halted = false,
+                Err(PullFailure::Link(LinkError::Unreachable)) => only_broken = false,
+                Err(PullFailure::Link(LinkError::Refused)) => {
+                    (refused, only_broken) = (true, false)
+                }
+                Err(PullFailure::Link(error @ LinkError::Unexpected(_))) => {
+                    let fault = fault::caused("copy holder failed", Some(id), error);
+                    log_warn!("copy holder failed", err = &*fault);
+                    broken.get_or_insert(fault);
+                    halted = false;
+                }
+                Err(PullFailure::Link(error @ LinkError::UnknownHolder)) => {
+                    let fault = fault::caused("copy holder unknown to the link", Some(id), error);
+                    log_warn!("copy holder unknown to the link", err = &*fault);
+                    (halted, only_broken) = (false, false);
+                }
+                Err(PullFailure::Link(_) | PullFailure::Cut) => {
+                    (halted, only_broken) = (false, false)
+                }
             }
         }
         if !complete {
-            return match (halted, refused) {
-                (true, true) => Err(StepError::Halt(Halt::Refused)),
-                (true, false) => Err(StepError::Halt(Halt::Unreachable)),
-                (false, _) => Ok(FileOutcome::NotFetched),
+            return match (halted, refused, broken) {
+                (true, true, _) => Err(StepError::Halt(Halt::Refused)),
+                (true, false, _) => Err(StepError::Halt(Halt::Unreachable)),
+                (false, _, Some(fault)) if only_broken => Ok(FileOutcome::Broken(fault)),
+                (false, _, _) => Ok(FileOutcome::NotFetched),
             };
         }
     }
@@ -171,7 +228,9 @@ async fn pull(
                     break;
                 }
                 // A failed piece is a cut transfer: the bytes before it are kept and the next holder or pass resumes.
-                Err(_cut) => {
+                Err(error) => {
+                    let fault = fault::caused("copy range cut", Some(shared.data_server_id), error);
+                    log_warn!("copy range cut", err = &*fault);
                     cut = true;
                     break;
                 }

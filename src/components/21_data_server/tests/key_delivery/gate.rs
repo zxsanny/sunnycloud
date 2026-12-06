@@ -5,7 +5,7 @@ use contracts::{Actor, KeyDelivery, KeyDeliveryError, Principal, PrincipalKind, 
 use sunnycloud_data_server::{RotationGateError, check_current_key};
 use uuid::Uuid;
 
-use crate::support::{Env, KEY_ONE};
+use crate::support::{EPOCH, Env, KEY_ONE};
 
 const PUBLIC: [u8; 1216] = [7; 1216];
 const OVERRIDE_ROWS: &str = "SELECT count(*) FROM audit_log WHERE event = 'admin_action' \
@@ -147,6 +147,42 @@ async fn the_admin_override_lets_the_key_pass_is_audited_and_repeatable() {
         principal.account_id
     );
     assert_eq!(env.count(&by_admin).await, 1, "the first override is kept");
+    drop(delivery);
+    env.finish().await;
+}
+
+#[tokio::test]
+async fn after_a_restore_a_server_enrolled_before_it_no_longer_holds_the_gate() {
+    // Arrange
+    let env = Env::new().await;
+    let delivery = env.delivery(env.main_keyring("main", &[&KEY_ONE]).await);
+    let before_restore = env.data_server_row("enrolled", &PUBLIC, &[1]).await;
+    let no_epoch = env.data_server_row("enrolled", &PUBLIC, &[1]).await;
+    env.db
+        .admin_exec(&format!(
+            "UPDATE data_servers SET epoch_at_enrol = NULL WHERE id = '{no_epoch}'"
+        ))
+        .await;
+    env.epoch.restore();
+    let after_restore = env.data_server_row("enrolled", &PUBLIC, &[1]).await;
+    env.db
+        .admin_exec(&format!(
+            "UPDATE data_servers SET epoch_at_enrol = {} WHERE id = '{after_restore}'",
+            EPOCH + 1
+        ))
+        .await;
+
+    // Act
+    let gate = delivery.gate(2).await.expect("gate");
+    let overridden = delivery
+        .override_gate(&Actor::Operator, 3)
+        .await
+        .expect("override");
+
+    // Assert
+    assert_eq!(gate.missing, vec![after_restore]);
+    assert!(!gate.missing.contains(&before_restore));
+    assert_eq!(overridden.missing, vec![after_restore]);
     drop(delivery);
     env.finish().await;
 }

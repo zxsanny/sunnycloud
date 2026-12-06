@@ -181,3 +181,45 @@ async fn malformed_extra_bytes_are_rejected_and_the_state_does_not_change() {
     drop((delivery, sealer, receiver));
     env.finish().await;
 }
+
+#[tokio::test]
+async fn after_a_new_enrolment_the_first_bundle_is_accepted_although_an_older_id_held_a_higher_version()
+ {
+    // Arrange
+    let env = Env::new().await;
+    let delivery = env.delivery(env.main_keyring("main", &[&KEY_ONE]).await);
+    let ds = DataServer::new(&env, "ds");
+    let old_id = env.data_server_row("enrolled", &ds.public, &[]).await;
+    let old = ds.receiver(&env, old_id, &ds.secret);
+    for _ in 0..2 {
+        old.receive(&delivery.sealed_bundle(old_id).await.expect("seal"))
+            .await
+            .expect("install under the old id");
+    }
+    env.revoke(old_id).await;
+    let new_id = env.data_server_row("enrolled", &ds.public, &[]).await;
+    let first = delivery
+        .sealed_bundle(new_id)
+        .await
+        .expect("seal 1 of the new id");
+    let receiver = ds.receiver(&env, new_id, &ds.secret);
+
+    // Act
+    let received = receiver.receive(&first).await;
+
+    // Assert
+    assert_eq!(first.version, 1);
+    assert_eq!(received.expect("first bundle of the new id").version, 1);
+    assert_eq!(
+        ds.state_file(new_id, "bundle_version").as_deref(),
+        Some("1")
+    );
+    assert_eq!(
+        ds.state_file(old_id, "bundle_version").as_deref(),
+        Some("2"),
+        "the old id's folder is left as it was"
+    );
+    assert_eq!(receiver.state_folder(), ds.state_of(new_id));
+    drop((delivery, old, receiver));
+    env.finish().await;
+}

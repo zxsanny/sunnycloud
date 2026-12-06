@@ -13,6 +13,9 @@ pub struct CopySettings {
     pub range_size: u64,
     /// Files asked for in one page of the wanted list.
     pub page_size: u32,
+    /// Listed files one step looks at, held ones included; a step that reaches it stops and the next one continues
+    /// from there, so a pass over a long list spans several steps.
+    pub scan_budget: u32,
     /// Bytes the held copies may take; `None` is no limit.
     pub space_limit: Option<u64>,
     /// Bytes that must stay free on the volume.
@@ -28,6 +31,7 @@ impl Default for CopySettings {
             lanes: 2,
             range_size: 16 << 20,
             page_size: 500,
+            scan_budget: 10_000,
             space_limit: None,
             free_floor: 10 << 30,
             backoff_base: Duration::from_secs(30),
@@ -38,12 +42,13 @@ impl Default for CopySettings {
 
 impl CopySettings {
     /// The settings with every value inside its bounds: at least one lane, a range of 1 to [`MAX_RANGE_SIZE`] bytes,
-    /// a page of at least one file, a maximum pause not below the first one.
+    /// a page and a scan budget of at least one file, a maximum pause not below the first one.
     pub fn bounded(self) -> Self {
         CopySettings {
             lanes: self.lanes.max(1),
             range_size: self.range_size.clamp(1, MAX_RANGE_SIZE),
             page_size: self.page_size.max(1),
+            scan_budget: self.scan_budget.max(1),
             backoff_max: self.backoff_max.max(self.backoff_base),
             ..self
         }

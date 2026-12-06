@@ -3,7 +3,9 @@
 //! again answers "live" and applies nothing; a revoked server's confirmation applies nothing. Also the ids and version
 //! a confirmation records (D20).
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use contracts::{Confirmed, KeyDelivery, KeyDeliveryError};
 
@@ -66,7 +68,7 @@ async fn only_the_pending_version_applies_its_verifier_and_only_once() {
     let newer = delivery.sealed_bundle(id).await.expect("seal 2");
     receiver.receive(&newer).await.expect("install 2");
     let password = ds
-        .state_file("replication_password.pending")
+        .state_file(id, "replication_password.pending")
         .expect("password 2 pending");
 
     // Act
@@ -157,6 +159,96 @@ async fn an_absent_login_is_unexpected_and_nothing_becomes_live() {
         (Some(1), Vec::new(), false),
         "nothing recorded"
     );
+    drop(delivery);
+    env.finish().await;
+}
+
+#[tokio::test]
+async fn interleaved_confirmations_never_put_an_older_password_back() {
+    // Arrange
+    let env = Env::new().await;
+    let (delivery, replication) =
+        env.recorded_delivery(env.main_keyring("main", &[&KEY_ONE]).await);
+    let delivery = Arc::new(delivery);
+    let ds = DataServer::new(&env, "ds");
+    let id = env.data_server_row("enrolled", &ds.public, &[]).await;
+    delivery.sealed_bundle(id).await.expect("seal 1");
+    let first_verifier = env.passwords(id).await.0.expect("verifier 1 pending");
+    replication.hold_next.store(true, Ordering::SeqCst);
+    let first = tokio::spawn({
+        let delivery = Arc::clone(&delivery);
+        async move { delivery.confirm(id, 1, &[1]).await }
+    });
+    // Confirmation 1 has read its pending verifier and is applying it.
+    replication.entered.notified().await;
+
+    // Act
+    delivery.sealed_bundle(id).await.expect("seal 2");
+    let second_verifier = env.passwords(id).await.0.expect("verifier 2 pending");
+    let mut second = tokio::spawn({
+        let delivery = Arc::clone(&delivery);
+        async move { delivery.confirm(id, 2, &[1]).await }
+    });
+    // Confirmation 2 may overtake confirmation 1 only if confirmations are not ordered: give it the time to.
+    let early = tokio::time::timeout(Duration::from_secs(1), &mut second)
+        .await
+        .ok();
+    let overtook = early.is_some();
+    replication.release.notify_one();
+    let first = first.await.expect("confirmation 1 task");
+    let second = match early {
+        Some(done) => done,
+        None => second.await,
+    }
+    .expect("confirmation 2 task");
+
+    // Assert
+    assert!(!overtook, "confirmation 2 waited for confirmation 1");
+    assert_eq!(first.expect("confirm 1"), LIVE);
+    assert_eq!(second.expect("confirm 2"), LIVE);
+    let applied: Vec<String> = replication
+        .applied()
+        .into_iter()
+        .map(|(_, verifier)| verifier)
+        .collect();
+    assert_eq!(
+        applied,
+        vec![first_verifier, second_verifier],
+        "no verifier of version 1 after version 2's"
+    );
+    let (pending, pending_version, live, confirmed) = env.passwords(id).await;
+    assert_eq!(
+        (pending, pending_version, live, confirmed),
+        (None, None, Some(2), Some(2))
+    );
+    drop((delivery, replication));
+    env.finish().await;
+}
+
+#[tokio::test]
+async fn a_late_confirmation_of_an_older_version_lowers_nothing_and_applies_nothing() {
+    // Arrange
+    let env = Env::new().await;
+    let (delivery, replication) =
+        env.recorded_delivery(env.main_keyring("main", &[&KEY_ONE, &KEY_TWO]).await);
+    let ds = DataServer::new(&env, "ds");
+    let id = env.data_server_row("enrolled", &ds.public, &[]).await;
+    let older = delivery.sealed_bundle(id).await.expect("seal 1");
+    let newer = delivery.sealed_bundle(id).await.expect("seal 2");
+    delivery
+        .confirm(id, newer.version, &[1, 2])
+        .await
+        .expect("confirm 2");
+
+    // Act
+    let late = delivery.confirm(id, older.version, &[1]).await;
+
+    // Assert
+    assert_eq!(late.expect("confirm 1 late"), NOT_LIVE);
+    assert_eq!(replication.applied().len(), 1, "only version 2 applied");
+    let (_, _, live, confirmed) = env.passwords(id).await;
+    assert_eq!((live, confirmed), (Some(2), Some(2)));
+    assert_eq!(env.row(id).await.1, vec![1, 2], "version 2's key ids stay");
     drop(delivery);
     env.finish().await;
 }

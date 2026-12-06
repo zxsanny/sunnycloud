@@ -110,3 +110,33 @@ async fn a_refused_credential_is_reported_apart_from_an_unreachable_main_server(
     drop((engine, ds));
     env.finish().await;
 }
+
+#[tokio::test]
+async fn a_holder_failing_unexpectedly_for_every_file_makes_the_step_an_error_and_counts_nothing() {
+    // Arrange
+    let env = Env::new().await;
+    let ds = env.data_server("ds").await;
+    let files = [
+        env.committed(&data(34, 20_000)).await,
+        env.committed(&data(35, 20_000)).await,
+    ];
+    let engine = env.engine(&ds, settings());
+    ds.link.state().holder_down = vec![(Holder::Main, Down::Broken)];
+
+    // Act
+    let broken = engine.copy_step(10).await;
+    ds.link.state().holder_down.clear();
+    let mended = engine.copy_step(10).await.expect("holder mended");
+
+    // Assert
+    assert!(
+        matches!(broken, Err(DataServerRunError::Unexpected(_))),
+        "{broken:?}"
+    );
+    assert_eq!(mended.verified, 2);
+    for blob_id in files {
+        assert!(ds.holds(&env, blob_id).await);
+    }
+    drop((engine, ds));
+    env.finish().await;
+}

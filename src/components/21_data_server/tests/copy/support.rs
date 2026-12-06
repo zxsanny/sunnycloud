@@ -31,12 +31,13 @@ use crate::link::{FakeLink, TestGauge, read_all};
 pub const KEY_ONE: [u8; 32] = [0x11; 32];
 pub const KEY_TWO: [u8; 32] = [0x22; 32];
 
-/// Short ranges, two lanes, no space rule, pauses of 10 s doubling to 40 s on the manual clock.
+/// Short ranges, two lanes, pages of 3, no space rule, pauses of 10 s doubling to 40 s on the manual clock.
 pub fn settings() -> CopySettings {
     CopySettings {
         lanes: 2,
         range_size: 64 << 10,
         page_size: 3,
+        scan_budget: 10_000,
         space_limit: None,
         free_floor: 0,
         backoff_base: Duration::from_secs(10),

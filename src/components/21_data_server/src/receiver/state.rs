@@ -1,8 +1,8 @@
-//! The data server's key state folder: the bundle version it holds (`bundle_version`), the replication password it
-//! uses (`replication_password`), the password of a received bundle waiting for the main server's "live"
-//! (`replication_password.pending` with `pending_version`, D21) and the database certificate fingerprint
-//! (`db_cert_fingerprint`). The folder is owner-only (0700 when created here), every file 0600; each file is written
-//! to a temporary name, synced and renamed, then the folder is synced.
+//! The data server's key state folder, one per enrolment (`<state root>/<data server id>`): the bundle version it
+//! holds (`bundle_version`), the replication password it uses (`replication_password`), the password of a received
+//! bundle waiting for the main server's "live" (`replication_password.pending` with `pending_version`, D21) and the
+//! database certificate fingerprint (`db_cert_fingerprint`). The folder is owner-only (0700 when created here), every
+//! file 0600; each file is written to a temporary name, synced and renamed, then the folder is synced.
 //!
 //! Order on receive: `pending_version` is removed first, then the pending password and the fingerprint are written,
 //! then `pending_version`, and `bundle_version` last. A cut before `pending_version` leaves no pending password to

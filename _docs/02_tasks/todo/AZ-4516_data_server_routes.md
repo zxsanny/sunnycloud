@@ -116,3 +116,8 @@ Then 0 calls succeed and nothing changes
 | File speed between the two hosts through the proxy is not measured; carried by task AZ-4518 (AC-10) | task AZ-4518 | open | Medium |
 | The admin page itself (web client) that shows the join code and the list, rotate and revoke actions (D9) | Parent | settled: task AZ-4530 (created 2026-12-05) | Medium |
 | The enrolment, key and admin routes were added within the same 3 points; the estimate may be low | Parent | open | Low |
+
+## Notes from the cumulative review of batches 164-166 (2026-12-06)
+
+- **How a rotated token reaches the data server** (review finding 3). `MainEnrolment::authenticate` can hand back a newly minted token. Every data server route (the wanted list, stored bytes, key fetch and confirm, check-in) sets it in one response header, `Sunnycloud-Rotated-Token`, on the answer to the request that minted it. The header is never logged, and the route adds it to no other answer. The previous token stays valid until a request with the new one is accepted, so a lost answer does not lock the data server out.
+- **How `password_live` reaches the data server.** The confirm route returns `Confirmed { password_live }` as its JSON body. The data server's `refresh_keys` reports it in `KeyRefresh.password_live` and keeps the pending password until it is `true`.

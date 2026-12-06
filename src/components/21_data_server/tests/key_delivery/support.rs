@@ -1,27 +1,31 @@
 //! A main server and data servers for the key delivery tests: a real PostgreSQL 18 (`DATABASE_URL`, a superuser
 //! URL), real 04 keyrings on temporary volume folders, real X-Wing key pairs from 04's `new_recipient`, and a
-//! recording replication double (AZ-4518 owns the real one). Data server rows come from the factory below, inserted
-//! as the schema owner; enrolment itself is AZ-4511.
+//! recording replication double (AZ-4518 owns the real one), and a settable database epoch standing for 05's (a
+//! restore is followed by an epoch bump). Data server rows come from the factory below, inserted as the schema owner;
+//! enrolment itself is AZ-4511.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use contracts::{
-    RECIPIENT_PUBLIC_KEY_LEN, RecipientSecret, ReplicationAccess, ReplicationAccessError,
-    ReplicationLogin, ScramVerifier, async_trait,
+    EpochAdmin, EpochAdminError, HeadReport, Marker, MarkerStatus, RECIPIENT_PUBLIC_KEY_LEN,
+    RecipientSecret, ReplicationAccess, ReplicationAccessError, ReplicationLogin, ScramVerifier,
+    async_trait,
 };
 use sc_audit::AuditWriter;
+use sc_clock::Timestamp;
 use sc_config::Secret;
 use sc_db::Db;
 use sc_testdb::{MIGRATOR, TestDb, clock_at_start};
 use sqlx::Connection;
 use sunnycloud_blobstore::{BlobstoreConfig, MasterKeyring};
 use sunnycloud_data_server::{KeyBundleReceiver, MainKeyDelivery};
+use tokio::sync::Notify;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -30,12 +34,51 @@ pub const KEY_TWO: [u8; 32] = [0x22; 32];
 pub const OTHER_KEY: [u8; 32] = [0x99; 32];
 pub const KEY_THREE: [u8; 32] = [0x33; 32];
 
+/// The database epoch at the start of every test.
+pub const EPOCH: i64 = 1_794_052_800;
+
+/// The database epoch as 05 reports it; `restore` stands for a restore followed by `admin epoch-bump`.
+pub struct Epoch(AtomicI64);
+
+impl Epoch {
+    pub fn new(db_epoch: i64) -> Self {
+        Epoch(AtomicI64::new(db_epoch))
+    }
+
+    pub fn restore(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+#[async_trait]
+impl EpochAdmin for Epoch {
+    async fn bump_epoch(&self, _: Timestamp) -> Result<i64, EpochAdminError> {
+        panic!("21 must not bump the epoch");
+    }
+
+    async fn marker_status(&self) -> Result<MarkerStatus, EpochAdminError> {
+        let db_epoch = self.0.load(Ordering::SeqCst);
+        Ok(MarkerStatus {
+            db_epoch,
+            marker: Marker::Present(db_epoch),
+        })
+    }
+
+    async fn head_report(&self) -> Result<HeadReport, EpochAdminError> {
+        panic!("21 must not read the feed heads");
+    }
+}
+
 /// The replication double: records every verifier `set_verifier` applies, in order; with `login_absent` set it
-/// answers `LoginAbsent` and records nothing. Key delivery never calls `create` or `remove`.
+/// answers `LoginAbsent` and records nothing. With `hold_next` set, the next `set_verifier` signals `entered` and
+/// waits for `release` before it records. Key delivery never calls `create` or `remove`.
 #[derive(Default)]
 pub struct RecordingReplication {
     applied: Mutex<Vec<(Uuid, String)>>,
     pub login_absent: AtomicBool,
+    pub hold_next: AtomicBool,
+    pub entered: Notify,
+    pub release: Notify,
 }
 
 impl RecordingReplication {
@@ -60,6 +103,10 @@ impl ReplicationAccess for RecordingReplication {
     ) -> Result<(), ReplicationAccessError> {
         if self.login_absent.load(Ordering::SeqCst) {
             return Err(ReplicationAccessError::LoginAbsent);
+        }
+        if self.hold_next.swap(false, Ordering::SeqCst) {
+            self.entered.notify_one();
+            self.release.notified().await;
         }
         self.applied
             .lock()
@@ -93,6 +140,7 @@ pub struct Env {
     pub db: TestDb,
     pub api: Db,
     pub scratch: PathBuf,
+    pub epoch: Arc<Epoch>,
 }
 
 impl Env {
@@ -101,7 +149,12 @@ impl Env {
         let api = db.api().await;
         let scratch = std::env::temp_dir().join(format!("sc-key-delivery-{}", Uuid::new_v4()));
         fs::create_dir_all(&scratch).expect("scratch folder");
-        Env { db, api, scratch }
+        Env {
+            db,
+            api,
+            scratch,
+            epoch: Arc::new(Epoch::new(EPOCH)),
+        }
     }
 
     pub fn audit(&self) -> AuditWriter {
@@ -125,6 +178,7 @@ impl Env {
             clock_at_start(),
             Arc::new(keyring),
             replication.clone(),
+            self.epoch.clone(),
             None,
         );
         (delivery, replication)
@@ -147,8 +201,8 @@ impl Env {
         keyring
     }
 
-    /// Inserts a data server row as the schema owner: `enrolled` (with `public_key`), `waiting_for_join` or
-    /// `revoked`, holding `confirmed` key ids.
+    /// Inserts a data server row as the schema owner: `enrolled` (with `public_key`, under the epoch `EPOCH`),
+    /// `waiting_for_join` or `revoked`, holding `confirmed` key ids.
     pub async fn data_server_row(&self, state: &str, public_key: &[u8], confirmed: &[i16]) -> Uuid {
         let id = Uuid::new_v4();
         let secret_hash = [Uuid::new_v4().into_bytes(), Uuid::new_v4().into_bytes()].concat();
@@ -160,11 +214,12 @@ impl Env {
         let mut conn = self.db.conn_as(MIGRATOR).await;
         sqlx::query(
             "INSERT INTO data_servers (id, name, state, added_at, join_code_hash, join_code_expires_at, \
-             enrolled_at, token_hash, public_key, confirmed_key_ids, revoked_at) \
+             enrolled_at, token_hash, public_key, confirmed_key_ids, revoked_at, epoch_at_enrol) \
              VALUES ($1, 'fixture', $2, '2026-11-05T12:00:00Z', $3, \
              CASE WHEN $3::bytea IS NULL THEN NULL ELSE '2026-11-06T12:00:00Z'::timestamptz END, \
              CASE WHEN $2 = 'enrolled' THEN '2026-11-05T12:00:00Z'::timestamptz END, $4, $5, $6, \
-             CASE WHEN $7 THEN '2026-11-05T13:00:00Z'::timestamptz END)",
+             CASE WHEN $7 THEN '2026-11-05T13:00:00Z'::timestamptz END, \
+             CASE WHEN $2 = 'enrolled' THEN $8::bigint END)",
         )
         .bind(id)
         .bind(state)
@@ -173,6 +228,7 @@ impl Env {
         .bind(key)
         .bind(confirmed)
         .bind(revoked)
+        .bind(EPOCH)
         .execute(&mut conn)
         .await
         .expect("insert data server row");
@@ -232,7 +288,9 @@ impl Env {
     }
 
     pub async fn finish(self) {
-        let Env { db, api, scratch } = self;
+        let Env {
+            db, api, scratch, ..
+        } = self;
         drop(api);
         if let Err(error) = fs::remove_dir_all(&scratch) {
             eprintln!("scratch {} not removed: {error}", scratch.display());
@@ -294,20 +352,25 @@ impl DataServer {
             id,
             RecipientSecret(Zeroizing::new(*secret.0)),
             keyring,
-            self.state.clone(),
+            &self.state,
         )
     }
 
-    /// A text file of the state folder, `None` when absent.
-    pub fn state_file(&self, name: &str) -> Option<String> {
-        match fs::read_to_string(self.state.join(name)) {
+    /// The state folder of this server's enrolment as `id`.
+    pub fn state_of(&self, id: Uuid) -> PathBuf {
+        self.state.join(id.to_string())
+    }
+
+    /// A text file of the state folder of the enrolment `id`, `None` when absent.
+    pub fn state_file(&self, id: Uuid, name: &str) -> Option<String> {
+        match fs::read_to_string(self.state_of(id).join(name)) {
             Ok(text) => Some(text),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => panic!("read {name}: {error}"),
         }
     }
 
-    /// Every file of the key folder, the key check and the state folder, by path: bytes.
+    /// Every file of the key folder, the key check and the state folders, by path: bytes.
     pub fn files(&self) -> BTreeMap<PathBuf, Vec<u8>> {
         let mut files = BTreeMap::new();
         let check = self.volume.join(".keycheck");
@@ -315,14 +378,23 @@ impl DataServer {
             files.insert(check.clone(), fs::read(&check).expect("read key check"));
         }
         for folder in [&self.folder, &self.state] {
-            if folder.exists() {
-                for entry in fs::read_dir(folder).expect("folder") {
-                    let path = entry.expect("folder entry").path();
-                    files.insert(path.clone(), fs::read(&path).expect("read"));
-                }
-            }
+            add_files(folder, &mut files);
         }
         files
+    }
+}
+
+fn add_files(folder: &Path, files: &mut BTreeMap<PathBuf, Vec<u8>>) {
+    if !folder.exists() {
+        return;
+    }
+    for entry in fs::read_dir(folder).expect("folder") {
+        let path = entry.expect("folder entry").path();
+        if path.is_dir() {
+            add_files(&path, files);
+        } else {
+            files.insert(path.clone(), fs::read(&path).expect("read"));
+        }
     }
 }
 

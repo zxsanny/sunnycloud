@@ -743,3 +743,33 @@ interval is configuration"), `coderule.md` (no polling between a server and its 
 **Outcome**: A, settled by the parent 2026-12-06 (simplest, one canonical path: 04's stored-form operations). AZ-4514
 keeps its removal bookkeeping (since when a removal waits, freeze state) as files in the same owner-only manner. A
 notice over the link instead of an interval can come later without changing A.
+
+### D23: how a data server knows a removed file's account and kind (AZ-4514 planning)
+
+**Needs attention because**: not by the criteria. Every failure mode of the chosen option errs towards keeping a copy
+longer (a privacy delay, or a false mass-delete stop), never towards erasing one; the erasure rule itself is D13.
+Settled by the parent session and recorded so it can be revisited.
+**Came up in**: batch 167 planning. AZ-4514 AC-3 (previews and transcodes not counted) and AC-6 (a deleted account's
+copies erased within 15 minutes, also by a data server that reconnects later) need, for a file the main server no longer
+keeps, its account and whether it was a preview or transcode.
+**Evidence**: once the main server sweeps a file nothing in the replica links it to an account or a kind: the sweeper
+deletes the `blobs` row with its `account_id` and the `blob_gc` reason (`04_blobstore/src/gc_sweeper/sweep_repo.rs`,
+cascade in `20261106120000_create_blob_tables.up.sql`), every 5 minutes (`gc_interval`); a preview's `derived` row goes in
+the transaction that queues its file (`08_media_jobs/src/job_repo.rs` `remove_orphan_derived`); finalizing an account
+deletion deletes the `accounts` row (`01_identity/src/accounts.rs` `finalize_deletion`), leaving the `account_deleted`
+audit row (kept at least 90 days, `20261130100000_clamp_audit_log_purge.up.sql`); the stored file's header carries neither
+(`04_blobstore/src/header.rs`).
+
+| | A: the data server records account and kind when it installs a copy | B: a removal record table on the main server | C: classify from the replica when a file is first seen gone |
+|---|---|---|---|
+| What it does | the copy engine's record query also returns `account_id` and whether the file is a preview or transcode; after `offer` installs, one line (blob id, kind) is appended to an owner-only file per account on the data server; copies installed earlier are filled in from the replica while their row exists | the sweeper writes (blob id, account, reason, time) as it removes rows, kept N days; data servers read it from the replica | no new state |
+| If it is wrong | a missing line turns an erasure into the 30-day delay; a wrong kind miscounts the stop | a data server offline longer than N loses both facts | works only while a row lingers (about one sweep): an offline or slow data server cannot erase on reconnect, and previews count, so media cleanups trip false stops |
+| Cost | 21 only, plus two 04 stored-form operations (list held ids, remove a held copy); about 40 bytes per held file | a migration, a sweeper change and a retention janitor in 04; data server bookkeeping in the replicated database (against ADR-019) | none, but AC-3 and AC-6 are not met |
+
+**Simplest alternative**: C, rejected because it does not meet AC-3 and AC-6 as the owner decided them (D12, D13).
+**Second opinion**: an independent agent, given the situation, code and docs but not these options, proposed A and
+rejected B and C for the reasons above.
+**Outcome**: A, settled by the parent session 2026-12-06. An account counts as marked when its row is `deleting`, or when
+its row is gone and an `account_deleted` audit row names it; an audit row naming a live account that is not `deleting`
+is ignored (the API role can insert audit rows). Nothing is ever erased because rows are merely missing. A data server
+offline longer than the audit retention falls back to AC-7: the account's copies wait the delay.

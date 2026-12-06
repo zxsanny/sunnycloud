@@ -20,11 +20,12 @@ use futures_core::Stream;
 use sunnycloud_data_server::{CopyLink, LinkError, MainCopySource, SpaceGauge};
 use uuid::Uuid;
 
-/// A machine that is down or refuses this data server.
+/// A machine that is down, refuses this data server, or fails in an unexpected way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Down {
     Unreachable,
     Refused,
+    Broken,
 }
 
 impl Down {
@@ -32,6 +33,7 @@ impl Down {
         match self {
             Down::Unreachable => LinkError::Unreachable,
             Down::Refused => LinkError::Refused,
+            Down::Broken => LinkError::Unexpected("holder failed".into()),
         }
     }
 }

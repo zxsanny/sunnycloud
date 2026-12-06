@@ -29,7 +29,7 @@ async fn the_pending_password_becomes_live_only_on_live() {
         .await
         .expect("install");
     let password = ds
-        .state_file("replication_password.pending")
+        .state_file(id, "replication_password.pending")
         .expect("password pending");
 
     // Act
@@ -38,8 +38,8 @@ async fn the_pending_password_becomes_live_only_on_live() {
         .await
         .expect("not live");
     let after_not_live = (
-        ds.state_file("replication_password"),
-        ds.state_file("pending_version"),
+        ds.state_file(id, "replication_password"),
+        ds.state_file(id, "pending_version"),
     );
     let answer = delivery
         .confirm(id, received.version, &received.key_ids)
@@ -55,11 +55,11 @@ async fn the_pending_password_becomes_live_only_on_live() {
     assert_eq!(after_not_live, (None, Some("1".to_owned())), "pending kept");
     assert!(answer.password_live && on_live);
     assert_eq!(
-        ds.state_file("replication_password"),
+        ds.state_file(id, "replication_password"),
         Some(password.clone())
     );
-    assert_eq!(ds.state_file("replication_password.pending"), None);
-    assert_eq!(ds.state_file("pending_version"), None);
+    assert_eq!(ds.state_file(id, "replication_password.pending"), None);
+    assert_eq!(ds.state_file(id, "pending_version"), None);
     assert!(same_password(&replication.applied()[0].1, &password));
     drop((delivery, receiver));
     env.finish().await;
@@ -86,7 +86,7 @@ async fn a_not_live_answer_keeps_the_live_password_and_the_pending_one() {
         .await
         .expect("switch to 1");
     let live = ds
-        .state_file("replication_password")
+        .state_file(id, "replication_password")
         .expect("password 1 live");
     let second = receiver
         .receive(&delivery.sealed_bundle(id).await.expect("seal 2"))
@@ -97,7 +97,7 @@ async fn a_not_live_answer_keeps_the_live_password_and_the_pending_one() {
         .await
         .expect("seal 3 overtakes 2");
     let pending = ds
-        .state_file("replication_password.pending")
+        .state_file(id, "replication_password.pending")
         .expect("password 2 pending");
 
     // Act
@@ -112,9 +112,12 @@ async fn a_not_live_answer_keeps_the_live_password_and_the_pending_one() {
 
     // Assert
     assert_eq!((answer, switched), (NOT_LIVE, false));
-    assert_eq!(ds.state_file("replication_password"), Some(live));
-    assert_eq!(ds.state_file("replication_password.pending"), Some(pending));
-    assert_eq!(ds.state_file("pending_version").as_deref(), Some("2"));
+    assert_eq!(ds.state_file(id, "replication_password"), Some(live));
+    assert_eq!(
+        ds.state_file(id, "replication_password.pending"),
+        Some(pending)
+    );
+    assert_eq!(ds.state_file(id, "pending_version").as_deref(), Some("2"));
     drop((delivery, receiver));
     env.finish().await;
 }
@@ -133,7 +136,7 @@ async fn a_pending_password_left_by_an_earlier_run_is_reported_and_confirmed_aga
         .expect("install");
     drop(earlier);
     let password = ds
-        .state_file("replication_password.pending")
+        .state_file(id, "replication_password.pending")
         .expect("password pending");
     let restarted = ds.receiver(&env, id, &ds.secret);
 
@@ -152,7 +155,7 @@ async fn a_pending_password_left_by_an_earlier_run_is_reported_and_confirmed_aga
     // Assert
     assert_eq!(left, Some(1));
     assert!(answer.password_live && switched);
-    assert_eq!(ds.state_file("replication_password"), Some(password));
+    assert_eq!(ds.state_file(id, "replication_password"), Some(password));
     assert_eq!(left_after, None);
     drop((delivery, restarted));
     env.finish().await;

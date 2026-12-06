@@ -1,18 +1,23 @@
 //! `KeyDelivery` on the main server (D11): the sealed key bundle of one data server (04 seals it, D19), its
 //! confirmation, which makes the bundle's replication password the login's (D21), and the rotation gate with the
 //! admin's override.
+//!
+//! Confirmations are applied one at a time (one API process, ADR-002): a confirmation reads the row, applies its
+//! verifier to the login and records it before the next one reads, so an older version's verifier can never reach the
+//! login after a newer one's. The statements also never lower the live or the confirmed version.
 
 mod key_repo;
 
 use std::sync::Arc;
 
 use contracts::{
-    Actor, Confirmed, KeyDelivery, KeyDeliveryError, KeyGate, KeyringTransfer,
+    Actor, Confirmed, EpochAdmin, KeyDelivery, KeyDeliveryError, KeyGate, KeyringTransfer,
     RECIPIENT_PUBLIC_KEY_LEN, ReplicationAccess, SealContext, SealedBundle, async_trait,
 };
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter};
 use sc_clock::Clock;
 use sc_db::Db;
+use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::admin;
@@ -28,19 +33,24 @@ pub struct MainKeyDelivery {
     clock: Arc<dyn Clock>,
     transfer: Arc<dyn KeyringTransfer>,
     replication: Arc<dyn ReplicationAccess>,
+    epoch: Arc<dyn EpochAdmin>,
     db_cert_fingerprint: Option<Vec<u8>>,
+    /// Held from a confirmation's read to its record, across `set_verifier`.
+    one_confirmation: Mutex<()>,
 }
 
 impl MainKeyDelivery {
     /// `transfer` is the main server's loaded keyring; `replication` re-passwords the data servers' replication
-    /// logins (AZ-4518); `db_cert_fingerprint` is the database certificate's fingerprint the data servers pin (`None`
-    /// until AZ-4518 provides it).
+    /// logins (AZ-4518); `epoch` gives the database epoch an enrolment must have been made under to count at the
+    /// rotation gate (05); `db_cert_fingerprint` is the database certificate's fingerprint the data servers pin
+    /// (`None` until AZ-4518 provides it).
     pub fn new(
         db: Db,
         audit: AuditWriter,
         clock: Arc<dyn Clock>,
         transfer: Arc<dyn KeyringTransfer>,
         replication: Arc<dyn ReplicationAccess>,
+        epoch: Arc<dyn EpochAdmin>,
         db_cert_fingerprint: Option<Vec<u8>>,
     ) -> Self {
         MainKeyDelivery {
@@ -49,8 +59,19 @@ impl MainKeyDelivery {
             clock,
             transfer,
             replication,
+            epoch,
             db_cert_fingerprint,
+            one_confirmation: Mutex::new(()),
         }
+    }
+
+    /// The database epoch an enrolment counts under at the gate (05).
+    async fn db_epoch(&self) -> Result<i64, KeyDeliveryError> {
+        self.epoch
+            .marker_status()
+            .await
+            .map(|status| status.db_epoch)
+            .map_err(|error| unexpected(fault::caused("database epoch not read", None, error)))
     }
 }
 
@@ -105,9 +126,10 @@ impl KeyDelivery for MainKeyDelivery {
         })
     }
 
-    /// Reads the row (short), applies the pending verifier when `version` is the pending one (outside any
-    /// transaction), then records the loaded ids, the version, the contact and, when applied, the live version in one
-    /// statement (D20, D21).
+    /// Reads the row (short), applies the pending verifier when `version` is the pending one and not below the live
+    /// one (outside any transaction), then records the loaded ids, the version, the contact and, when applied, the
+    /// live version in one statement (D20, D21). One confirmation at a time; a version below the confirmed or the
+    /// live one never lowers them.
     async fn confirm(
         &self,
         data_server_id: Uuid,
@@ -115,6 +137,7 @@ impl KeyDelivery for MainKeyDelivery {
         key_ids: &[i16],
     ) -> Result<Confirmed, KeyDeliveryError> {
         let id = Some(data_server_id);
+        let _one = self.one_confirmation.lock().await;
         let state = key_repo::password_state(&self.db, data_server_id)
             .await
             .map_err(|error| unexpected(fault::caused("password state not read", id, error)))?
@@ -122,9 +145,9 @@ impl KeyDelivery for MainKeyDelivery {
         if version < 1 || state.bundle_version.is_none_or(|sealed| version > sealed) {
             return Err(KeyDeliveryError::NotFound);
         }
-        let pending = state
-            .pending
-            .filter(|(pending_version, _)| *pending_version == version);
+        let pending = state.pending.filter(|(pending_version, _)| {
+            *pending_version == version && state.live_version.is_none_or(|live| live < version)
+        });
         let applied = match pending {
             Some((_, verifier)) => {
                 self.replication
@@ -159,7 +182,8 @@ impl KeyDelivery for MainKeyDelivery {
 
     async fn gate(&self, key_id: i16) -> Result<KeyGate, KeyDeliveryError> {
         check_key_id(key_id)?;
-        let (missing, overridden) = key_repo::gate(&self.db, key_id)
+        let db_epoch = self.db_epoch().await?;
+        let (missing, overridden) = key_repo::gate(&self.db, key_id, db_epoch)
             .await
             .map_err(|error| unexpected(fault::caused("key gate not read", None, error)))?;
         Ok(KeyGate {
@@ -174,6 +198,7 @@ impl KeyDelivery for MainKeyDelivery {
             return Err(KeyDeliveryError::Forbidden);
         }
         check_key_id(key_id)?;
+        let db_epoch = self.db_epoch().await?;
         let (account, session) = admin::audit_actor(actor);
         let event = AuditEvent {
             actor_account_id: account,
@@ -186,7 +211,7 @@ impl KeyDelivery for MainKeyDelivery {
         let missing = key_repo::override_gate(
             &self.db,
             &self.audit,
-            key_id,
+            (key_id, db_epoch),
             account,
             self.clock.now_utc(),
             event,

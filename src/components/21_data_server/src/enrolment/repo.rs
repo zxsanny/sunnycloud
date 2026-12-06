@@ -5,7 +5,7 @@
 
 use sc_audit::{AuditError, AuditEvent, AuditWriter};
 use sc_clock::Timestamp;
-use sc_db::{Db, DbError, DbTx, RunError};
+use sc_db::{Db, DbError, RunError};
 use uuid::Uuid;
 
 const ADD: &str = "INSERT INTO data_servers (id, name, state, added_at, join_code_hash, join_code_expires_at, \
@@ -43,10 +43,12 @@ const REVOKE: &str = "UPDATE data_servers SET state = 'revoked', join_code_hash 
      pending_password_version = NULL, revoked_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' \
      WHERE id = $1 AND state <> 'revoked'";
 
-/// The enrolled data server whose token or pending token is `$1`, locked until the authentication's statement.
+/// The enrolled data server whose token or pending token is `$1`, and whether its last contact is 30 seconds old or
+/// more at `$2`. A plain read: no lock, no write.
 const AUTH_LOOKUP: &str = "SELECT id, token_hash, pending_token_hash, rotation_requested_at IS NOT NULL, \
-     epoch_at_enrol FROM data_servers \
-     WHERE state = 'enrolled' AND (token_hash = $1 OR pending_token_hash = $1) FOR UPDATE";
+     epoch_at_enrol, (last_contact_at IS NULL \
+     OR last_contact_at <= 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' - interval '30 seconds') \
+     FROM data_servers WHERE state = 'enrolled' AND (token_hash = $1 OR pending_token_hash = $1)";
 
 /// Last contact moves only when it is 30 seconds old or more: a data server makes a request per file while it
 /// copies, and a write per request would add a row update (and its WAL, replicated to the data servers) to each.
@@ -55,13 +57,17 @@ const CONTACT: &str = "UPDATE data_servers \
      AND (last_contact_at IS NULL \
      OR last_contact_at <= 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' - interval '30 seconds')";
 
-/// A new pending token replaces an unused one; the request is answered.
+/// A new pending token `$3` replaces an unused one, only while the row still holds the token `$4` and the pending
+/// token `$5` it was read with (of two concurrent mints, one matches).
 const MINT: &str = "UPDATE data_servers SET pending_token_hash = $3, rotation_requested_at = NULL, \
-     last_contact_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' WHERE id = $1";
+     last_contact_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' \
+     WHERE id = $1 AND state = 'enrolled' AND token_hash = $4 AND pending_token_hash IS NOT DISTINCT FROM $5";
 
-/// The first use of the pending token: it becomes the token and the old one stops.
+/// The first use of the pending token `$3`: it becomes the token and the old one stops; only while it is still
+/// pending.
 const PROMOTE: &str = "UPDATE data_servers SET token_hash = pending_token_hash, pending_token_hash = NULL, \
-     last_contact_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' WHERE id = $1";
+     last_contact_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' \
+     WHERE id = $1 AND state = 'enrolled' AND pending_token_hash = $3";
 
 /// A new data server waiting for its join, and its audit row, in one transaction.
 pub(super) struct NewDataServer<'a> {
@@ -222,94 +228,108 @@ async fn changed_and_audited(
     .await
 }
 
-/// The enrolled row a presented hash matched: its stored hashes, whether a rotation was asked, its epoch.
+/// The enrolled row a presented hash matched: its stored hashes, whether a rotation was asked, its epoch, and
+/// whether its last contact is old enough to be written again.
 pub(super) struct Matched {
     pub id: Uuid,
     pub token_hash: Vec<u8>,
     pub pending_token_hash: Option<Vec<u8>>,
     pub rotation_requested: bool,
     pub epoch_at_enrol: Option<i64>,
+    pub contact_stale: bool,
 }
 
-/// What the authentication writes once it has decided.
-pub(super) enum Write {
-    /// Nothing but the contact.
-    Contact,
-    /// A new pending token's hash.
-    Mint(Vec<u8>),
-    /// The pending token becomes the token.
-    Promote,
-}
+/// `id`, `token_hash`, `pending_token_hash`, rotation asked, `epoch_at_enrol`, contact stale.
+type LookupRow = (
+    Uuid,
+    Option<Vec<u8>>,
+    Option<Vec<u8>>,
+    bool,
+    Option<i64>,
+    bool,
+);
 
-/// Looks the presented hash up (locked), lets `decide` choose, and writes its choice and the contact in the same
-/// short transaction. `decide` answers `None` to refuse (nothing is written) or the write and its result.
-pub(super) async fn authenticate<T, F>(
+/// The enrolled row whose token or pending token hashes to `presented`; one short read-only transaction.
+pub(super) async fn lookup(
     db: &Db,
     presented: &[u8],
     at: Timestamp,
-    decide: F,
-) -> Result<Option<T>, RunError<DbError>>
-where
-    T: Send,
-    F: FnOnce(&Matched) -> Option<(Write, T)> + Send,
-{
+) -> Result<Option<Matched>, RunError<DbError>> {
     db.run_system("data_server_authenticate", async |tx| {
-        let Some(matched) = lookup(tx, presented).await? else {
-            return Ok(None);
-        };
-        let Some((write, answer)) = decide(&matched) else {
-            return Ok(None);
-        };
-        let (id, micros) = (matched.id, at.as_unix_micros());
-        let conn = tx.conn();
-        match write {
-            Write::Contact => {
-                sqlx::query(CONTACT)
-                    .bind(id)
-                    .bind(micros)
-                    .execute(conn)
-                    .await
-            }
-            Write::Mint(hash) => {
-                sqlx::query(MINT)
-                    .bind(id)
-                    .bind(micros)
-                    .bind(hash)
-                    .execute(conn)
-                    .await
-            }
-            Write::Promote => {
-                sqlx::query(PROMOTE)
-                    .bind(id)
-                    .bind(micros)
-                    .execute(conn)
-                    .await
-            }
-        }
-        .map_err(DbError::from)?;
-        Ok::<_, DbError>(Some(answer))
+        let row: Option<LookupRow> = sqlx::query_as(AUTH_LOOKUP)
+            .bind(presented)
+            .bind(at.as_unix_micros())
+            .fetch_optional(tx.conn())
+            .await
+            .map_err(DbError::from)?;
+        Ok::<_, DbError>(row.and_then(
+            |(id, token, pending, rotation_requested, epoch, contact_stale)| {
+                token.map(|token_hash| Matched {
+                    id,
+                    token_hash,
+                    pending_token_hash: pending,
+                    rotation_requested,
+                    epoch_at_enrol: epoch,
+                    contact_stale,
+                })
+            },
+        ))
     })
     .await
 }
 
-/// `id`, `token_hash`, `pending_token_hash`, rotation asked, `epoch_at_enrol`.
-type LookupRow = (Uuid, Option<Vec<u8>>, Option<Vec<u8>>, bool, Option<i64>);
+/// Records the contact at `at` when the last one is 30 seconds old or more.
+pub(super) async fn contact(db: &Db, id: Uuid, at: Timestamp) -> Result<(), RunError<DbError>> {
+    db.run_system("data_server_contact", async |tx| {
+        sqlx::query(CONTACT)
+            .bind(id)
+            .bind(at.as_unix_micros())
+            .execute(tx.conn())
+            .await
+            .map(|_| ())
+            .map_err(DbError::from)
+    })
+    .await
+}
 
-async fn lookup(tx: &mut DbTx, presented: &[u8]) -> Result<Option<Matched>, DbError> {
-    let row: Option<LookupRow> = sqlx::query_as(AUTH_LOOKUP)
-        .bind(presented)
-        .fetch_optional(tx.conn())
-        .await
-        .map_err(DbError::from)?;
-    Ok(
-        row.and_then(|(id, token, pending, rotation_requested, epoch)| {
-            token.map(|token_hash| Matched {
-                id,
-                token_hash,
-                pending_token_hash: pending,
-                rotation_requested,
-                epoch_at_enrol: epoch,
-            })
-        }),
-    )
+/// Keeps `new_hash` as the pending token of the row as `seen`; false when the row changed since (nothing written).
+pub(super) async fn mint(
+    db: &Db,
+    seen: &Matched,
+    new_hash: &[u8],
+    at: Timestamp,
+) -> Result<bool, RunError<DbError>> {
+    db.run_system("data_server_token_mint", async |tx| {
+        let done = sqlx::query(MINT)
+            .bind(seen.id)
+            .bind(at.as_unix_micros())
+            .bind(new_hash)
+            .bind(seen.token_hash.as_slice())
+            .bind(seen.pending_token_hash.as_deref())
+            .execute(tx.conn())
+            .await
+            .map_err(DbError::from)?;
+        Ok::<_, DbError>(done.rows_affected() == 1)
+    })
+    .await
+}
+
+/// Makes the pending token `presented` the token; false when it is no longer pending (nothing written).
+pub(super) async fn promote(
+    db: &Db,
+    id: Uuid,
+    presented: &[u8],
+    at: Timestamp,
+) -> Result<bool, RunError<DbError>> {
+    db.run_system("data_server_token_promote", async |tx| {
+        let done = sqlx::query(PROMOTE)
+            .bind(id)
+            .bind(at.as_unix_micros())
+            .bind(presented)
+            .execute(tx.conn())
+            .await
+            .map_err(DbError::from)?;
+        Ok::<_, DbError>(done.rows_affected() == 1)
+    })
+    .await
 }

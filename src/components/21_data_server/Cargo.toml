@@ -46,7 +46,8 @@ sunnycloud-blobstore = { path = "../04_blobstore" }
 sc_config = { path = "../../shared/config" }
 # Per-test PostgreSQL databases.
 sc_testdb = { path = "../../shared/testdb" }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+# The interleaved confirmation test gives a racing confirmation a bounded time to overtake.
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 # The log test installs the capturing subscriber of sc_observability on its thread.
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 uuid = { workspace = true, features = ["v4"] }

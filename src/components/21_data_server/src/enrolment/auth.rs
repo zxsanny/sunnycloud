@@ -4,6 +4,12 @@
 //! enrols again). Every refusal is the one `Forbidden`. The row is read on every call, so a revoke is refused from
 //! its commit on.
 //!
+//! The read takes no lock and a plain contact writes nothing unless the last contact is 30 seconds old: a data server
+//! makes a request per file while it copies. Writes are conditional on the row as it was read: minting only while the
+//! token and the pending token are unchanged, promoting only while the presented token is still pending. When the row
+//! moved on in between (a concurrent request minted or promoted), it is read again: a presented token that is now the
+//! current one is accepted without minting, anything else is refused.
+//!
 //! Rotation (contract `DataServerEnrolment::rotate`): with a rotation asked, or a minted token not used yet, a
 //! contact with the current token mints a new token, keeps only its hash as pending and returns it once; the first
 //! contact with the pending token makes it the token, and the old one stops.
@@ -18,7 +24,7 @@ use sc_db::Db;
 use sc_ids::{RawToken, ct_eq, sha256_token};
 use sc_observability::log_warn;
 
-use super::repo::{self, Matched, Write};
+use super::repo::{self, Matched};
 use crate::{credential, fault};
 
 pub struct MainAuthenticator {
@@ -81,40 +87,76 @@ impl DataServerAuthenticator for MainAuthenticator {
             .await
             .map_err(|error| unexpected(fault::caused("database epoch not read", None, error)))?
             .db_epoch;
-        // Made before the transaction, used only if a rotation mints: the transaction does no work but SQL.
-        let candidate = credential::new_token()
-            .map_err(|error| unexpected(fault::caused("token not made", None, error)))?;
         let presented = presented.as_bytes().to_vec();
-        let decided = repo::authenticate(&self.db, &presented, self.clock.now_utc(), |matched| {
-            answer(matched, &presented, db_epoch, candidate)
-        })
-        .await
-        .map_err(|error| unexpected(fault::caused("data server not authenticated", None, error)))?;
-        decided.ok_or_else(refused)
+        let at = self.clock.now_utc();
+        let Some(matched) = self.lookup(&presented, at).await? else {
+            return Err(refused());
+        };
+        let identity = |rotated_token: Option<RawToken>| DataServerIdentity {
+            id: matched.id,
+            rotated_token,
+        };
+        let written = match decide(&matched, &presented, db_epoch) {
+            Decision::Refuse => return Err(refused()),
+            Decision::Accept => {
+                if matched.contact_stale {
+                    repo::contact(&self.db, matched.id, at)
+                        .await
+                        .map_err(|error| failed("contact not recorded", error))?;
+                }
+                return Ok(identity(None));
+            }
+            Decision::Promote => repo::promote(&self.db, matched.id, &presented, at)
+                .await
+                .map_err(|error| failed("token not promoted", error))?,
+            Decision::AcceptAndMint => {
+                let candidate = credential::new_token()
+                    .map_err(|error| unexpected(fault::caused("token not made", None, error)))?;
+                let hash = sha256_token(candidate.expose()).into_bytes().to_vec();
+                if repo::mint(&self.db, &matched, &hash, at)
+                    .await
+                    .map_err(|error| failed("token not minted", error))?
+                {
+                    return Ok(identity(Some(candidate)));
+                }
+                false
+            }
+        };
+        if written {
+            return Ok(identity(None));
+        }
+        // The row moved on since the read: a token that is now the current one is accepted, without minting.
+        match self.lookup(&presented, at).await? {
+            Some(again)
+                if matches!(
+                    decide(&again, &presented, db_epoch),
+                    Decision::Accept | Decision::AcceptAndMint
+                ) =>
+            {
+                Ok(identity(None))
+            }
+            _ => Err(refused()),
+        }
     }
 }
 
-/// The write and the identity of a decision; `None` refuses and writes nothing. A rotation hands out `candidate`
-/// and stores only its hash.
-fn answer(
-    matched: &Matched,
-    presented: &[u8],
-    db_epoch: i64,
-    candidate: RawToken,
-) -> Option<(Write, DataServerIdentity)> {
-    let identity = |rotated_token: Option<RawToken>| DataServerIdentity {
-        id: matched.id,
-        rotated_token,
-    };
-    match decide(matched, presented, db_epoch) {
-        Decision::Refuse => None,
-        Decision::Accept => Some((Write::Contact, identity(None))),
-        Decision::Promote => Some((Write::Promote, identity(None))),
-        Decision::AcceptAndMint => {
-            let hash = sha256_token(candidate.expose()).into_bytes().to_vec();
-            Some((Write::Mint(hash), identity(Some(candidate))))
-        }
+impl MainAuthenticator {
+    async fn lookup(
+        &self,
+        presented: &[u8],
+        at: sc_clock::Timestamp,
+    ) -> Result<Option<Matched>, DataServerAuthError> {
+        repo::lookup(&self.db, presented, at)
+            .await
+            .map_err(|error| failed("data server not authenticated", error))
     }
+}
+
+fn failed<E>(what: &'static str, error: E) -> DataServerAuthError
+where
+    E: std::error::Error + Send + Sync + 'static,
+{
+    unexpected(fault::caused(what, None, error))
 }
 
 fn refused() -> DataServerAuthError {
@@ -143,6 +185,7 @@ mod tests {
             pending_token_hash: pending.then(|| PENDING.to_vec()),
             rotation_requested,
             epoch_at_enrol: epoch,
+            contact_stale: false,
         }
     }
 

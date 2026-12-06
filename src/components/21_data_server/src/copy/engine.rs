@@ -1,9 +1,9 @@
 //! `CopyEngine`: the data server's copy step (D22). Each step pages the main server's wanted list from where the last
-//! step stopped (in memory; a restart starts at the beginning), skips files the volume holds (04's `stored_len`),
-//! counts files whose master key the ring lacks as waiting for key without fetching them, and pulls the missing
-//! ones by id in byte ranges from the holders the list names, at most `lanes` at a time. A file counts once 04's
-//! `offer` installs it or keeps a passing held copy. The volume is the only record of what is held; nothing is
-//! written to the replica database and nothing held is ever removed here.
+//! step stopped (in memory; a restart starts at the beginning), at most `scan_budget` listed files per step, skips
+//! files the volume holds (04's `stored_len`), counts files whose master key the ring lacks as waiting for key
+//! without fetching them, and pulls the missing ones by id in byte ranges from the holders the list names, at most
+//! `lanes` at a time. A file counts once 04's `offer` installs it or keeps a passing held copy. The volume is the
+//! only record of what is held; nothing is written to the replica database and nothing held is ever removed here.
 //!
 //! When the main server is unreachable or refuses the credential the step fails with `MainUnreachable` or `Revoked`
 //! and the next steps fail the same way without a call until a pause has passed; the pause doubles from
@@ -81,6 +81,8 @@ struct Pause {
 struct StepState {
     /// The step continues after this blob id; `None` starts at the beginning of the list.
     cursor: Option<Uuid>,
+    /// The file the cursor was held before because it was not fetched; tried once more first.
+    held_back: Option<Uuid>,
     pause: Option<Pause>,
 }
 
@@ -131,12 +133,18 @@ impl CopyEngine {
         {
             return Err(pause.halt.error());
         }
-        let walk = Walk::new(Arc::clone(&self.shared), limit, state.cursor);
+        let walk = Walk::new(
+            Arc::clone(&self.shared),
+            limit,
+            state.cursor,
+            state.held_back,
+        );
         match walk.run().await {
-            Ok((report, cursor)) => {
-                state.cursor = cursor;
+            Ok(reached) => {
+                state.cursor = reached.cursor;
+                state.held_back = reached.held_back;
                 state.pause = None;
-                Ok(report)
+                Ok(reached.summary)
             }
             Err(StepError::Halt(halt)) => {
                 let failures = state.pause.as_ref().map_or(1, |pause| pause.failures + 1);

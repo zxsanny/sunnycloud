@@ -88,10 +88,10 @@ async fn the_bundle_carries_ring_current_id_key_check_and_a_fresh_password() {
     // Act
     let first = delivery.sealed_bundle(id).await.expect("first seal");
     receiver.receive(&first).await.expect("open first");
-    let first_password = ds.state_file("replication_password.pending");
+    let first_password = ds.state_file(id, "replication_password.pending");
     let second = delivery.sealed_bundle(id).await.expect("second seal");
     let received = receiver.receive(&second).await.expect("open second");
-    let password = ds.state_file("replication_password.pending");
+    let password = ds.state_file(id, "replication_password.pending");
 
     // Assert
     assert_eq!(
@@ -133,25 +133,25 @@ async fn the_bundle_carries_ring_current_id_key_check_and_a_fresh_password() {
         replication.applied().is_empty(),
         "the login's password does not change at the seal"
     );
-    assert_eq!(ds.state_file("pending_version").as_deref(), Some("2"));
+    assert_eq!(ds.state_file(id, "pending_version").as_deref(), Some("2"));
     assert_eq!(
-        ds.state_file("replication_password"),
+        ds.state_file(id, "replication_password"),
         None,
         "nothing live yet"
     );
-    assert_eq!(ds.state_file("bundle_version").as_deref(), Some("2"));
+    assert_eq!(ds.state_file(id, "bundle_version").as_deref(), Some("2"));
     assert!(
-        !ds.state.join("db_cert_fingerprint").exists(),
+        !ds.state_of(id).join("db_cert_fingerprint").exists(),
         "no fingerprint until AZ-4518"
     );
     let mode = |path| fs::metadata(path).expect("metadata").permissions().mode() & 0o777;
-    assert_eq!(mode(ds.state.clone()), 0o700);
+    assert_eq!(mode(ds.state_of(id)), 0o700);
     for name in [
         "replication_password.pending",
         "pending_version",
         "bundle_version",
     ] {
-        assert_eq!(mode(ds.state.join(name)), 0o600, "{name}");
+        assert_eq!(mode(ds.state_of(id).join(name)), 0o600, "{name}");
     }
     for bundle in [&first, &second] {
         assert!(!contains(&bundle.sealed, &KEY_ONE) && !contains(&bundle.sealed, &KEY_TWO));
@@ -210,7 +210,7 @@ async fn debug_of_a_bundle_and_of_the_errors_shows_no_secret() {
     let refused = ds.receiver(&env, id, &other.secret).receive(&bundle).await;
     let received = ds.receiver(&env, id, &ds.secret).receive(&bundle).await;
     let password = ds
-        .state_file("replication_password.pending")
+        .state_file(id, "replication_password.pending")
         .expect("password pending");
     let printed = format!("{bundle:?} {refused:?} {received:?} {:?}", ds.secret);
 

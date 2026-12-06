@@ -152,3 +152,7 @@ Then the record holds the replication delay idle and under a burst of writes, th
 | A replica repeats a wrong deletion within seconds (ADR-019 C3) | settled by D12, task AZ-4519 | closed | High |
 | New dependencies on AZ-4511 (logins, slots, revoke) and AZ-4516 (file route for AC-10); the tunnel route itself is this task (Scope). The dependencies table lists both | Parent | settled | Low |
 | Which database role creates and removes replication logins and slots (ADR-014 gives the API role DML only) | Owner, D16 | settled 2026-12-05: a new narrow role owns SECURITY DEFINER functions (Scope) | High |
+
+## Notes from the cumulative review of batches 164-166 (2026-12-06)
+
+- **Certificate rotation needs two fingerprints in one bundle** (review finding 8). Bundle extra format 1 (`21_data_server/src/extra.rs`) carries at most one database certificate fingerprint, set once in the `MainKeyDelivery` constructor. While the database certificate changes, a data server has to accept both the old and the new certificate. This task therefore: adds extra format 2 with a list of fingerprints (the reader keeps accepting format 1); reads the fingerprints from a provider port when each bundle is sealed, not from a constructor value; and records per bundle version which fingerprints were delivered, so the old certificate is retired only after every enrolled data server confirmed a version that carries the new one.

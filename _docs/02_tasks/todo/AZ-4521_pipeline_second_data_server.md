@@ -124,3 +124,12 @@ From AZ-4538: a data server's keyring is `MasterKeyring::with_key_folder` (no ke
 | The feature adds a component, a stored record and a long-running role (complexity budget) | Owner | accepted with ADR-019 | Medium |
 | revisit-security: a public route that takes join codes without sign-in (D9), a route towards database replication (D8), outbound check-in calls (D14) | Owner | accepted with ADR-019 | High |
 | D10's root work on zxstation is not done yet; isolation (S1-6) is unmet until then | Owner | open | High |
+
+## Notes from the cumulative review of batches 164-166 (2026-12-06)
+
+The fixes for that review changed what this task wires (`ports.md` 1.2.0):
+
+- `MainKeyDelivery::new(db, audit, clock, transfer, replication, epoch, db_cert_fingerprint)` takes 05's `PgEpochAdmin` as `epoch`: the rotation gate leaves out data servers enrolled before a restore.
+- `KeyBundleReceiver::new(id, secret, transfer, &state_root)` keeps its files in `<state_root>/<data_server_id>/`. The replication connection reads the password and the fingerprint from `state_folder()`.
+- `CopySettings::scan_budget` (default 10,000 listed files per step) goes into the typed configuration with the other copy settings.
+- Token rotation in the run loop: a rotated token from a response (AZ-4516's header) is stored with `DataServerCredentials::keep_rotated`. `enrolment()` returns the tokens to offer, the current one first. After a request with the current token is accepted, the loop calls `rotation_accepted`. The link retries once with the previous token on 401 or 403 before it reports `Refused`.

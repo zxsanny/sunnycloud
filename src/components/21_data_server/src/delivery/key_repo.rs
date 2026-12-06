@@ -26,13 +26,18 @@ const STAGE_PASSWORD: &str = "UPDATE data_servers SET pending_password_verifier 
 const CONFIRM_READ: &str = "SELECT bundle_version, pending_password_version, pending_password_verifier, \
      live_password_version FROM data_servers WHERE id = $1 AND state = 'enrolled'";
 
-/// Records what an enrolled data server holds and the version it confirmed; when `$5` (the pending verifier of
-/// version `$2` was applied) also the live version, and clears the pending verifier only if it is still version
-/// `$2`'s (a newer seal's stays). A version newer than the last one sealed matches no row. Every SET expression reads
-/// the row as it was, so both pending columns clear together.
-const CONFIRM: &str = "UPDATE data_servers SET confirmed_key_ids = $3, confirmed_bundle_version = $2, \
+/// Records what an enrolled data server holds and the version it confirmed, unless a newer version is already
+/// confirmed (then only the contact); when `$5` (the pending verifier of version `$2` was applied) also the live
+/// version, never lowering it, and clears the pending verifier only if it is still version `$2`'s (a newer seal's
+/// stays). A version newer than the last one sealed matches no row. Every SET expression reads the row as it was, so
+/// both pending columns clear together and the ids follow the version they belong to.
+const CONFIRM: &str = "UPDATE data_servers SET \
+     confirmed_key_ids = CASE WHEN confirmed_bundle_version IS NULL OR confirmed_bundle_version <= $2 THEN $3 \
+     ELSE confirmed_key_ids END, \
+     confirmed_bundle_version = GREATEST(confirmed_bundle_version, $2), \
      last_contact_at = 'epoch'::timestamptz + $4::bigint * interval '1 microsecond', \
-     live_password_version = CASE WHEN $5 THEN $2 ELSE live_password_version END, \
+     live_password_version = CASE WHEN $5 AND (live_password_version IS NULL OR live_password_version < $2) \
+     THEN $2 ELSE live_password_version END, \
      pending_password_verifier = CASE WHEN $5 AND pending_password_version = $2 THEN NULL \
      ELSE pending_password_verifier END, \
      pending_password_version = CASE WHEN $5 AND pending_password_version = $2 THEN NULL \
@@ -40,9 +45,11 @@ const CONFIRM: &str = "UPDATE data_servers SET confirmed_key_ids = $3, confirmed
      WHERE id = $1 AND state = 'enrolled' AND bundle_version IS NOT NULL AND $2 <= bundle_version";
 
 /// Enrolled data servers that confirmed keys at least once and lack key `$1`. Waiting and revoked rows never count;
-/// a row that never confirmed gets the whole ring with its first bundle.
+/// a row that never confirmed gets the whole ring with its first bundle; a row enrolled before the database epoch
+/// `$2` (a restore) is refused at authentication, so it can never confirm again and does not count either.
 const MISSING: &str = "SELECT id FROM data_servers \
      WHERE state = 'enrolled' AND cardinality(confirmed_key_ids) > 0 \
+     AND epoch_at_enrol IS NOT NULL AND epoch_at_enrol >= $2 \
      AND NOT ($1 = ANY (confirmed_key_ids)) ORDER BY id";
 
 const OVERRIDDEN: &str =
@@ -152,10 +159,15 @@ pub(super) async fn confirm(
     .await
 }
 
-/// The data servers lacking `key_id` and whether the gate was overridden for it, read in one transaction.
-pub(super) async fn gate(db: &Db, key_id: i16) -> Result<(Vec<Uuid>, bool), RunError<DbError>> {
+/// The data servers enrolled under `db_epoch` or later lacking `key_id`, and whether the gate was overridden for it,
+/// read in one transaction.
+pub(super) async fn gate(
+    db: &Db,
+    key_id: i16,
+    db_epoch: i64,
+) -> Result<(Vec<Uuid>, bool), RunError<DbError>> {
     db.run_system("data_server_key_gate", async |tx| {
-        let missing = missing(tx, key_id).await?;
+        let missing = missing(tx, key_id, db_epoch).await?;
         let overridden = overridden(tx, key_id).await?;
         Ok::<_, DbError>((missing, overridden))
     })
@@ -167,7 +179,7 @@ pub(super) async fn gate(db: &Db, key_id: i16) -> Result<(Vec<Uuid>, bool), RunE
 pub(super) async fn override_gate(
     db: &Db,
     audit: &AuditWriter,
-    key_id: i16,
+    (key_id, db_epoch): (i16, i64),
     by: Option<Uuid>,
     at: Timestamp,
     event: AuditEvent,
@@ -180,16 +192,17 @@ pub(super) async fn override_gate(
             .execute(tx.conn())
             .await
             .map_err(DbError::from)?;
-        let missing = missing(tx, key_id).await?;
+        let missing = missing(tx, key_id, db_epoch).await?;
         audit.record_in(tx, event).await?;
         Ok::<_, AuditError>(missing)
     })
     .await
 }
 
-async fn missing(tx: &mut sc_db::DbTx, key_id: i16) -> Result<Vec<Uuid>, DbError> {
+async fn missing(tx: &mut sc_db::DbTx, key_id: i16, db_epoch: i64) -> Result<Vec<Uuid>, DbError> {
     let rows: Vec<(Uuid,)> = sqlx::query_as(MISSING)
         .bind(key_id)
+        .bind(db_epoch)
         .fetch_all(tx.conn())
         .await
         .map_err(DbError::from)?;
