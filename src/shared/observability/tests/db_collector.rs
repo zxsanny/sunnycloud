@@ -38,6 +38,7 @@ async fn api_db() -> Db {
         .execute(&mut conn)
         .await
         .expect("lock");
+    sc_db::test_server::refuse_unless_test_server(&mut conn).await;
     let attributes = "LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION";
     sqlx::raw_sql(AssertSqlSafe(format!(
         "DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'sunnycloud') \

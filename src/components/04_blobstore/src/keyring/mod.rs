@@ -124,6 +124,11 @@ impl MasterKeyring {
         Ok((wrapped, id))
     }
 
+    /// Whether the loaded ring holds master key `id`; false before [`MasterKeyring::load_and_verify`] succeeded.
+    pub(crate) fn holds_key(&self, id: i16) -> bool {
+        self.ring.get().is_some_and(|ring| ring.get(id).is_some())
+    }
+
     /// One AEAD call. A key id the ring does not hold, a wrap made for another blob or under another key, and
     /// damaged bytes are all `KeyUnavailable`; no data key is produced.
     pub fn unwrap_data_key(

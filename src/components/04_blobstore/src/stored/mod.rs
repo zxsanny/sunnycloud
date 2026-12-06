@@ -1,0 +1,260 @@
+//! The `StoredBlobs` port: a file in its stored (encrypted) form, for copies and repairs between servers (ADR-019).
+//!
+//! Stored bytes leave as they lie on the volume; nothing is decrypted to hand them out. A check runs the reader's
+//! own chunk verification, so it needs the record's master key: a key id the ring does not hold is looked up before
+//! any file is read and is `KeyNotHeld`, never damage. An offer installs a candidate only when it passes and the held
+//! file does not, through a staged file and one rename. The same type serves the main server and every data server;
+//! only the main server, whose database is writable, clears the unavailable mark (`with_unavailable_marks`). Which
+//! files may be offered at all (not uploading, not being collected) is the caller's rule; 04 reads no such state.
+
+mod check;
+mod mark_repo;
+mod stage;
+mod stream;
+
+use std::fs::File;
+use std::io::{self, ErrorKind, Seek, SeekFrom};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use contracts::{
+    BlobError, BlobRef, ByteRange, ByteStream, OfferOutcome, StoredCheck, async_trait,
+};
+use sc_db::Db;
+use uuid::Uuid;
+
+use crate::config::BlobstoreConfig;
+use crate::error::{BlobIds, blob_error_from_db, blob_error_from_io, blob_io_failure};
+use crate::keyring::MasterKeyring;
+use crate::layout::BlobLayout;
+use crate::path::blob_path;
+use crate::reader::ReadProbe;
+use crate::reader::file::blob_ids;
+use crate::writer::{admit, free_floor, volume_space};
+use check::{check_file, layout_of};
+use stage::Stage;
+use stream::StoredStream;
+
+pub struct FileStoredBlobs {
+    root: PathBuf,
+    keyring: Arc<MasterKeyring>,
+    reserve: u64,
+    reserve_percent: u64,
+    probe: Arc<ReadProbe>,
+    /// The main server's database, where an installed or passing file's unavailable mark is cleared; absent on a
+    /// data server.
+    marks: Option<Db>,
+}
+
+impl FileStoredBlobs {
+    /// `config.blob_root` is required. Staging a candidate respects the same free-space floor as an upload.
+    pub fn new(config: &BlobstoreConfig, keyring: Arc<MasterKeyring>) -> Result<Self, BlobError> {
+        let root = config
+            .blob_root
+            .as_deref()
+            .filter(|root| !root.is_empty())
+            .ok_or_else(|| blob_io_failure(ErrorKind::InvalidInput, BlobIds::default()))?;
+        Ok(FileStoredBlobs {
+            root: PathBuf::from(root),
+            keyring,
+            reserve: config.blob_free_reserve,
+            reserve_percent: config.blob_free_reserve_percent,
+            probe: Arc::default(),
+            marks: None,
+        })
+    }
+
+    /// Main server role: an offer that installs a candidate, or finds the held file passing, clears the file's
+    /// unavailable mark in `db`.
+    pub fn with_unavailable_marks(mut self, db: Db) -> Self {
+        self.marks = Some(db);
+        self
+    }
+
+    async fn blocking<T: Send + 'static>(
+        &self,
+        blob_id: Uuid,
+        job: impl FnOnce() -> Result<T, BlobError> + Send + 'static,
+    ) -> Result<T, BlobError> {
+        tokio::task::spawn_blocking(job)
+            .await
+            .map_err(|_| blob_io_failure(ErrorKind::Other, blob_ids(blob_id)))?
+    }
+
+    /// The held file against its record; the caller has checked that the ring holds the key id.
+    async fn check_held_file(
+        &self,
+        blob: &BlobRef,
+        layout: BlobLayout,
+    ) -> Result<StoredCheck, BlobError> {
+        let (path, keyring, probe) = (
+            blob_path(&self.root, blob.blob_id),
+            Arc::clone(&self.keyring),
+            Arc::clone(&self.probe),
+        );
+        let record = blob.clone();
+        self.blocking(blob.blob_id, move || {
+            let file = File::open(path).map_err(|error| io_error(error, record.blob_id))?;
+            check_file(file, &keyring, probe, &record, layout)
+        })
+        .await
+    }
+
+    async fn clear_mark(&self, blob_id: Uuid) -> Result<(), BlobError> {
+        let Some(db) = &self.marks else {
+            return Ok(());
+        };
+        mark_repo::clear_unavailable(db, blob_id)
+            .await
+            .map_err(|error| blob_error_from_db(error, blob_ids(blob_id)))
+    }
+
+    /// A candidate of `stored_len` bytes fits above the free-space floor.
+    async fn admit(&self, blob_id: Uuid, stored_len: u64) -> Result<(), BlobError> {
+        let (root, reserve, percent) = (self.root.clone(), self.reserve, self.reserve_percent);
+        self.blocking(blob_id, move || {
+            let space = volume_space(&root).map_err(|error| io_error(error, blob_id))?;
+            admit(
+                space.available,
+                stored_len,
+                free_floor(reserve, percent, space.total),
+            )
+        })
+        .await
+    }
+
+    /// Stages, checks and installs; the staged file is removed whenever nothing was installed, also when this future
+    /// is dropped mid-transfer.
+    async fn stage_and_install(
+        &self,
+        blob: &BlobRef,
+        layout: BlobLayout,
+        body: ByteStream,
+    ) -> Result<OfferOutcome, BlobError> {
+        let blob_id = blob.blob_id;
+        let root = self.root.clone();
+        let (stage, file) = self
+            .blocking(blob_id, move || Stage::create(&root, blob_id))
+            .await?;
+        let mut cleanup = stage.cleanup();
+        let outcome = self.fill_and_check(&stage, file, blob, layout, body).await;
+        if matches!(outcome, Ok(OfferOutcome::Installed)) {
+            cleanup.disarm();
+        }
+        outcome
+    }
+
+    async fn fill_and_check(
+        &self,
+        stage: &Stage,
+        file: File,
+        blob: &BlobRef,
+        layout: BlobLayout,
+        body: ByteStream,
+    ) -> Result<OfferOutcome, BlobError> {
+        let blob_id = blob.blob_id;
+        let file = stage::receive(file, body, layout.file_len(), blob_id).await?;
+        let (keyring, probe, record) = (
+            Arc::clone(&self.keyring),
+            Arc::clone(&self.probe),
+            blob.clone(),
+        );
+        let verdict = self
+            .blocking(blob_id, move || {
+                check_file(file, &keyring, probe, &record, layout)
+            })
+            .await?;
+        if verdict != StoredCheck::Passed {
+            return Ok(OfferOutcome::Rejected);
+        }
+        let installing = stage.clone();
+        self.blocking(blob_id, move || {
+            installing
+                .install()
+                .map_err(|error| io_error(error, blob_id))
+        })
+        .await?;
+        self.clear_mark(blob_id).await?;
+        Ok(OfferOutcome::Installed)
+    }
+}
+
+/// A failure on a file of `blob_id`: an absent file is `BlobMissing`, a full volume `NoSpace`, anything else `Io`.
+fn io_error(error: io::Error, blob_id: Uuid) -> BlobError {
+    blob_error_from_io(error, blob_ids(blob_id))
+}
+
+#[async_trait]
+impl contracts::StoredBlobs for FileStoredBlobs {
+    async fn stored_len(&self, blob_id: Uuid) -> Result<u64, BlobError> {
+        let path = blob_path(&self.root, blob_id);
+        tokio::fs::metadata(path)
+            .await
+            .map(|meta| meta.len())
+            .map_err(|error| io_error(error, blob_id))
+    }
+
+    async fn open_stored(
+        &self,
+        blob_id: Uuid,
+        range: Option<ByteRange>,
+    ) -> Result<ByteStream, BlobError> {
+        let path = blob_path(&self.root, blob_id);
+        let (file, len) = self
+            .blocking(blob_id, move || {
+                let mut file = File::open(path).map_err(|error| io_error(error, blob_id))?;
+                let stored = file
+                    .metadata()
+                    .map_err(|error| io_error(error, blob_id))?
+                    .len();
+                let (start, len) = match range {
+                    None => (0, stored),
+                    Some(ByteRange { start, end }) if start <= end && end < stored => {
+                        (start, end - start + 1)
+                    }
+                    Some(_) => return Err(BlobError::RangeNotSatisfiable),
+                };
+                file.seek(SeekFrom::Start(start))
+                    .map_err(|error| io_error(error, blob_id))?;
+                Ok((file, len))
+            })
+            .await?;
+        Ok(Box::pin(StoredStream::new(file, len, blob_id)))
+    }
+
+    async fn check_held(&self, blob: &BlobRef) -> Result<StoredCheck, BlobError> {
+        let layout = layout_of(blob)?;
+        if !self.keyring.holds_key(blob.master_key_id) {
+            return Ok(StoredCheck::KeyNotHeld);
+        }
+        self.check_held_file(blob, layout).await
+    }
+
+    async fn offer(
+        &self,
+        blob: &BlobRef,
+        stored_len: u64,
+        body: ByteStream,
+    ) -> Result<OfferOutcome, BlobError> {
+        let layout = layout_of(blob)?;
+        if !self.keyring.holds_key(blob.master_key_id) {
+            return Ok(OfferOutcome::KeyNotHeld);
+        }
+        match self.check_held_file(blob, layout).await {
+            Ok(StoredCheck::Passed) => {
+                self.clear_mark(blob.blob_id).await?;
+                return Ok(OfferOutcome::KeptHeld);
+            }
+            Ok(StoredCheck::KeyNotHeld) => return Ok(OfferOutcome::KeyNotHeld),
+            // A held file that fails its check, is absent or cannot be read (a bad sector) is replaced by a candidate
+            // that passes the full check; a held key that does not open the record's wrapped key is an error.
+            Ok(StoredCheck::Failed) | Err(BlobError::BlobMissing | BlobError::Io(_)) => {}
+            Err(error) => return Err(error),
+        }
+        if stored_len != layout.file_len() {
+            return Ok(OfferOutcome::Rejected);
+        }
+        self.admit(blob.blob_id, stored_len).await?;
+        self.stage_and_install(blob, layout, body).await
+    }
+}

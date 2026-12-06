@@ -4,7 +4,7 @@
 **Name**: Data server enrolment, credential and sealed keys
 **Description**: The admin adds a data server on the admin page; the new server enrols itself with a one-time join code, gets its own token and receives the master keys sealed to its own key pair; tokens can be listed, rotated and revoked, and revoking also cuts its database replication
 **Complexity**: 5 points (was 3 before D9 and D11)
-**Dependencies**: AZ-4510_data_server_contracts
+**Dependencies**: AZ-4510_data_server_contracts, AZ-4538_keyring_transfer (the sealed ring, split from AZ-4512)
 **Component**: 21 data_server
 **Tracker**: AZ-4511
 **Epic**: AZ-4508 (E-33)
@@ -19,7 +19,7 @@ The main server has no notion of another machine that may read every stored file
 
 - The admin adds, lists, rotates and revokes data servers; an installation may have zero, one or more.
 - A new data server enrols itself: it exchanges a one-time join code for its own token over the link (D8).
-- At enrolment the data server makes its own X25519 key pair; the private half never leaves it.
+- At enrolment the data server makes its own key pair for HPKE with X-Wing (ML-KEM-768 + X25519; D17, owner 2026-12-06: "Hybrid post-quantum"): a 32-byte private seed that never leaves it, a 1,216-byte public key.
 - The main server seals a versioned bundle to that key pair (key ring with key ids, current key id, the key check file, the secrets needed to take over); the data server fetches it on every connect and accepts only what its own key check file anchors.
 - A new master key becomes current only after every enrolled data server (waiting and revoked ones do not count) confirms it holds it, unless the admin overrides with a warning.
 - Revoking stops the token and the database replication (login, slot, tunnel) within 5 seconds.
@@ -32,7 +32,7 @@ The main server has no notion of another machine that may read every stored file
 - Invalidation of every enrolment after a restore of an older database (D9, D11), so a revoked token cannot come back with old rows; the data servers then re-enrol and rebuild.
 - Key delivery (D11), both roles: key pair generation and bundle opening on the data server role; sealing, versioning, confirmations and the "may become current" gate on the main server role; the data server's own key check file as the anchor (a new key id is accepted only when a key it already holds verifies it, as `update_key_check` does).
 - The rotation gate in the existing set-current step of a master-key rotation, with the admin override and its warning.
-- One new dependency: the `age` crate (X25519 sealing, the age format named in D11), version pinned at implementation and recorded in `deny.toml` review.
+- Sealing: HPKE (RFC 9180) base mode with X-Wing, HKDF-SHA256 and ChaCha20Poly1305 through the `hpke` crate pinned exactly (D17), the same dependency AZ-4538 adds; the bundle version and the data server id are bound inside the seal (`info`), so an older bundle cannot be replayed (AC-9).
 
 ### Excluded
 - Routes and the admin page (task AZ-4516, see Flagged concerns for the page), the data server's install and where its files live (task AZ-4517), replication setup on both hosts, the tunnel route and the creation and removal of replication logins and slots (task AZ-4518), wiring, first-start enrolment and key fetch on every connect in the run loop (task AZ-4521), choosing which folders a machine keeps (P2).

@@ -3,7 +3,7 @@
 //! This crate holds the typed configuration section, the conversions of I/O, database and cipher failures
 //! into the `BlobError` and `KeyError` of `contracts`, and the blob file format: path, header, layout
 //! arithmetic, the per-blob data key and the per-chunk sealing, the group-commit `fdatasync` barrier, and the master
-//! keyring (key check, data-key wrap), and the `BlobWriter` port, the blob rows (`BlobRegistry`, `BlobCatalog`) the GC queue writer (`GcQueue`) and the GC sweeper (`GcSweeper`) the orphan sweeper (`OrphanSweeper`) and the scrubber (`BlobScrubber`, `ScrubJanitor`). The reader (`FileBlobReader`) is the only decrypt path. The maintenance ports close the crate: rewrap (`MasterKeyring::rewrap_batch`), the `.epoch` marker (`FileEpochMarker`), the missing-blob inventory (`BlobInventory`), the volume health probe (`BlobHealth`, `BlobHealthContributor`) and the blobstore `DoctorCheck`s. The
+//! keyring (key check, data-key wrap), and the `BlobWriter` port, the blob rows (`BlobRegistry`, `BlobCatalog`) the GC queue writer (`GcQueue`) and the GC sweeper (`GcSweeper`) the orphan sweeper (`OrphanSweeper`) and the scrubber (`BlobScrubber`, `ScrubJanitor`). The reader (`FileBlobReader`) is the only decrypt path; the stored-form port (`FileStoredBlobs`) hands out, checks and installs files as stored, through the reader's chunk verification. The maintenance ports close the crate: rewrap (`MasterKeyring::rewrap_batch`), the `.epoch` marker (`FileEpochMarker`), the missing-blob inventory (`BlobInventory`), the volume health probe (`BlobHealth`, `BlobHealthContributor`) and the blobstore `DoctorCheck`s. The
 //! schema is `src/migrations/*_create_blob_tables.*.sql`.
 
 mod activity;
@@ -29,6 +29,7 @@ mod path;
 mod reader;
 mod registry;
 mod scrub;
+mod stored;
 mod volume_facts;
 mod volume_file;
 mod writer;
@@ -70,4 +71,5 @@ pub use registry::BlobRegistry;
 pub use scrub::{BlobScrubber, ScrubCycle, ScrubJanitor, ScrubMetrics};
 #[cfg(feature = "sync-hook")]
 pub use scrub::{ScrubHook, ScrubPoint};
+pub use stored::FileStoredBlobs;
 pub use writer::FileBlobWriter;

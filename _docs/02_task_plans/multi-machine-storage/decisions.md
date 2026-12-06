@@ -497,7 +497,7 @@ unchanged. A server switched before the fix keeps `fsync` off until `ALTER SYSTE
 **Recommendation**: A, decided by automation (no manual step) and because it also covers the password reset.
 **Second opinion**: A (it proposed it): differs from the session's first drafts (B or C) in mechanism; the session now
 recommends A for that reason.
-**Outcome**: asked 2026-12-05, answer: "Refuse non-test servers" (option A, the recommendation). Implemented in the next batch with AZ-4512 (`src/shared/testdb`, `src/shared/db` test support).
+**Outcome**: asked 2026-12-05, answer: "Refuse non-test servers" (option A, the recommendation). Implemented in batch 162: `src/shared/db/src/test_server.rs` (feature `test-server-guard`), called by `sc_testdb`, the `sc_db` tests and the observability db test before they change anything. The local test server's leftover `sunnycloud_lint` (an empty migrated schema) was dropped with the owner's OK (2026-12-06).
 
 ### D16: which database role creates and removes the data servers' replication logins and slots (review finding 2)
 
@@ -541,4 +541,43 @@ now recommends B for that reason. It also found, independent of this choice, tha
 lets an SQL injection set system scope and insert an "enrolled" row with its own token hash and public key; the running API
 would then seal the key ring to it. Recorded as a flagged concern in AZ-4511 (`revisit-security`).
 **Outcome**: asked 2026-12-05, answer: "New narrow role" (option B, the recommendation). Built by AZ-4518; ADR-019's amendment of ADR-014 names the role.
+**Flagged**: `revisit-security`.
+
+### D17: the sealing construction for the key ring and secrets sent to a data server (AZ-4538)
+
+**Needs attention because**: keys and cryptography (always asked); a weak choice leaks the master key ring, and through it
+every stored file whose bytes crossed the TLS-ending proxy, and that leak cannot be undone.
+**Came up in**: batch 162, AZ-4512 worker stop: the `age` crate named as an example in D11 deprecates X25519 sealing in
+0.13.0 (2026-12-01, its CHANGELOG "Deprecated") in favour of its post-quantum `age::pq`; 0.12.1 costs about 80 crates.
+**Decision**: D11 fixed that the ring is sealed to the data server's own key pair; the card's option text said "X25519, e.g.
+the age format" (`:348`). Which construction, and whether it resists a future quantum computer, was not chosen.
+
+**Evidence**: D11 card `:299-365`; `src/contracts/src/blobstore/keys.rs:86,111` and `src/contracts/src/data_server/model.rs:41-44`
+(32-byte shapes, no implementation yet); migration `20261205100000` `:51` (`octet_length(public_key) = 32`);
+`_docs/02_tasks/todo/AZ-4511_data_server_enrolment.md:22,35`; `AZ-4517:32`; trial T4 (a CDN proxy ends TLS, so sealed
+bundles and stored file bytes cross it); `_docs/05_security/security_report.md:71` (harvest now, decrypt later named as the
+real long-term crypto risk); age 0.13 `src/native/pq.rs:30` uses `hpke::kem::XWingRejectNonContrib`; `hpke` 0.15.2
+README `:129-134` (no paid audit; reviewed by Cloudflare at 0.8).
+**Not verified**: new crate counts are read from registry manifests, not from a resolved Cargo.lock.
+
+| | A: HPKE with X-Wing (ML-KEM-768 + X25519) | B: HPKE with X25519 only | C: the `age` crate, `age::pq` |
+|---|---|---|---|
+| Reversible | the key exchange needs a new key pair on every data server; cipher and layout change in a release | the same; moving to post-quantum later needs a new key pair everywhere | the same as A |
+| If it is wrong | a bug in one half is covered by the other | a recorded bundle opened by a future quantum computer leaks the ring and every file that crossed the proxy | as A |
+| Standard | RFC 9180 HPKE; X-Wing per draft-ietf-hpke-pq-03; the suite `age::pq` uses | RFC 9180 HPKE | the age format, same suite as A |
+| New crates | about 11 (`hpke` 0.15.2 and the ML-KEM chain) | 2 | about 50 (i18n, fluent, rust-embed, toml 0.5, nom 8, scrypt, p521) |
+| Contract change | public key 1,216 bytes instead of 32 (contracts, migration, docs; nothing built on it yet) | none | as A, keys as Bech32 text |
+| Automation | by itself: key pair at join, sealed on every connect | the same | the same |
+
+**Simplest alternative**: B. It keeps the 32-byte shapes but leaves the record-now, decrypt-later risk on the ring, which
+cannot be undone later (old key ids are never removed; recorded bundles stay recorded).
+**What goes wrong → what happens**: a library or draft change: an exact pin and one release on both roles keep them in step;
+a mismatch rejects bundles and the data server keeps its keys ("waiting for key"), a delay, never a leak. A passive
+attacker at the proxy sees only sealed bytes (all options). An active attacker at the proxy is not stopped by any of them:
+it can swap the public key at join, and HPKE base mode does not prove the bundle came from the main server; flagged in
+AZ-4538 (`revisit-security`): a signature of the main server on each bundle (ed25519-dalek, already in the tree).
+**Recommendation**: A, decided by safety: B can leak irreversibly; A and C protect the same way and A is far smaller.
+**Second opinion**: A (it proposed it), with the version bound inside the seal (`info`: label, data server id, bundle
+version) so an older bundle cannot be replayed; agrees with the session's lean between A and C.
+**Outcome**: asked 2026-12-06, answer: "Hybrid post-quantum" (option A, the recommendation). Built in AZ-4538 (with the contract change to a 1,216-byte public key) and used by AZ-4511.
 **Flagged**: `revisit-security`.

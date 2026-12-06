@@ -19,6 +19,12 @@ docker run -d --name sunnycloud-pg18 -e POSTGRES_PASSWORD=dev -p 127.0.0.1:5432:
 export DATABASE_URL=postgres://postgres:dev@127.0.0.1:5432/postgres
 ```
 
+The server must be a throwaway one: the test setups reset the application roles' passwords, switch `fsync` off with
+`ALTER SYSTEM` and drop databases by name. They refuse, changing nothing, a server that holds any database other than
+`postgres`, `template0`, `template1` and their own `sc_testdb_*` and `sc_db_*` (`src/shared/db/src/test_server.rs`, owner
+decision D15). The dev stack's database (`deploy/compose/compose.dev.yml`) also listens on host port 5432: give this
+container another host port when both run.
+
 ## PostgreSQL 18 client for the restore tests: `SC_PG_TOOLS`
 
 `src/server/tests/pipeline_db_restore.rs` (AZ-3666) runs a real `pg_dump` and `pg_restore` of its test database. The tools come from the directory named by `SC_PG_TOOLS`, or from `PATH` when it is unset; they must be major version 18, and a missing tool fails the test (it is never skipped). They connect through `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`, which the tests set from `DATABASE_URL`; the dump goes to stdout and the restore reads stdin.

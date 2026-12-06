@@ -38,7 +38,7 @@ pub(crate) fn free_floor(cap: u64, percent: u64, total: u64) -> u64 {
 
 /// With a floor configured, a file that fits but would leave less than `reserve` free is `FreeSpaceFloor`; a
 /// file that does not fit at all is `NoSpace`, as is the operating system's own refusal later.
-pub(super) fn admit(available: u64, needed: u64, reserve: u64) -> Result<(), BlobError> {
+pub(crate) fn admit(available: u64, needed: u64, reserve: u64) -> Result<(), BlobError> {
     if available < needed {
         Err(BlobError::NoSpace)
     } else if available - needed < reserve {
@@ -95,7 +95,7 @@ fn prepare(file: &File, header: &Header, len: u64, preallocate: bool) -> io::Res
 
 /// `blobs/<xx>/<yy>` below `root`; a folder this call creates is made durable in its parent, so the file's own
 /// directory sync covers a chain that survives a crash.
-fn create_folders(root: &Path, folder: &Path) -> io::Result<()> {
+pub(crate) fn create_folders(root: &Path, folder: &Path) -> io::Result<()> {
     let relative = folder
         .strip_prefix(root)
         .map_err(|_| ErrorKind::InvalidInput)?;
@@ -112,7 +112,7 @@ fn create_folders(root: &Path, folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn sync_folder(folder: &Path) -> io::Result<()> {
+pub(crate) fn sync_folder(folder: &Path) -> io::Result<()> {
     File::open(folder)?.sync_all()
 }
 

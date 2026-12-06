@@ -23,6 +23,8 @@ mod migrate;
 mod roles;
 mod scope;
 mod stats;
+#[cfg(any(test, feature = "test-server-guard"))]
+pub mod test_server;
 mod tx;
 
 #[cfg(test)]

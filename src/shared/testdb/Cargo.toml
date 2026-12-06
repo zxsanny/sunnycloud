@@ -13,7 +13,7 @@ workspace = true
 [dependencies]
 sc_clock = { path = "../clock" }
 sc_config = { path = "../config" }
-sc_db = { path = "../db" }
+sc_db = { path = "../db", features = ["test-server-guard"] }
 # Same features as sc_db.
 sqlx = { workspace = true, features = ["postgres", "runtime-tokio", "tls-none", "uuid"] }
 tokio = { workspace = true, features = ["sync", "time"] }

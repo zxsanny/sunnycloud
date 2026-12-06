@@ -9,7 +9,7 @@ mod block;
 mod complete;
 mod volume;
 
-pub(crate) use volume::{free_floor, volume_space};
+pub(crate) use volume::{admit, create_folders, free_floor, sync_folder, volume_space};
 
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;

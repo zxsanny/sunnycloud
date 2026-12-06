@@ -25,7 +25,7 @@ Only the decrypting reader and the upload writer touch stored files. A copy need
 
 ### Included
 - Reading stored bytes by file id, whole or as a byte range; checking a candidate against the record (every chunk, the last-chunk mark, the length); a distinct "key not held" result when the record names a key id the local key ring does not hold; durable, atomic install on either side; clearing the "unavailable" mark after a good repair on the main server.
-- `KeyringTransfer` (`contracts/04_blobstore/keyring-transfer.md`): sealing the ring and the key check file to a data server's public key, and installing a sealed ring on a data server with its own key check file as the anchor (D11). Key bytes leave 04 only sealed.
+- `KeyringTransfer` moved to its own task AZ-4538 in batch 162 (the sealing construction waits for owner decision D17).
 - The operations work the same on the main server and on any number of data servers, and do not depend on where a candidate came from (ADR-019 D8: today the only source is the main server; later other holders).
 
 ### Excluded
@@ -61,7 +61,7 @@ Then it reads back with the original content hash and the mark is cleared
 **AC-6: Not for files in motion**
 Given a file still being uploaded or being removed by garbage collection
 When a candidate is offered for it
-Then it is refused and nothing is reported as damaged (AC-80)
+Then nothing is reported as damaged (AC-80). Refusing the offer is the callers' rule (AZ-4515 AC-6, AZ-4513), checked just before they offer: 04 reads no upload or collection state (`contracts/04_blobstore/stored-form.md`). A collection that races an install leaves at most a file with no row, which the orphan sweeper finds (and removes in its `delete` mode). (Settled in batch 162 after the review; the contract of AZ-4510 already placed the rule with the callers.)
 
 **AC-7: Key not held yet (D11, AC-80)**
 Given a candidate, or a held file, whose record names a key id the local key ring does not hold yet
@@ -77,7 +77,7 @@ Then the result is "key not held", distinct from a failed check: nothing is repo
 | AC-3 | install cut before and after the durable step | nothing partial counts |
 | AC-4 | offer over a good file | unchanged |
 | AC-5 | damaged and missing file repaired on a real volume and database | hash equal, mark cleared |
-| AC-6 | uploading and collected rows | refused, no finding |
+| AC-6 | uploading and collected rows | no finding, no mark |
 | AC-7 | record naming a key id missing from the ring, then the key added | "key not held", no finding; passes after the key arrives |
 
 ## Blackbox Tests

@@ -91,6 +91,8 @@ The internal worker fetch uses this same reader (08 calls `open` with no range);
 | Provides | `Scrubber` (`start_run`, `run_step`, `finish_run`, `status`), `BlobInventory` (`find_missing`), `MasterKeyring` (`load_and_verify`, `init_key_check`, `rewrap_batch`), `GcSweeper::run_cycle` | 12 | `scrub run [--full] [--rate]`, `scrub status`, `admin rewrap`, `admin keycheck-init`, `key-check`, `admin gc-run`, doctor |
 | Provides | `EpochMarker` (`write`, `read`) | 05, 12 | `.epoch` marker (05 writes it; 12 `serve` refuses to start when the database epoch is below it) |
 | Provides | `DoctorCheck` impls, `HealthContributor` impl | 12, 07 | doctor and health aggregation |
+| Provides | `StoredBlobs` (`stored_len`, `open_stored`, `check_held`, `offer`; `FileStoredBlobs`, main server role adds `with_unavailable_marks`) | 21 (copy, repair, routes) | a file in its stored (encrypted) form, checked through the reader's chunk verification (AZ-4512, `contracts/04_blobstore/stored-form.md`) |
+| Provides | `KeyringTransfer` (`seal_ring`, `install_sealed_ring`) | 21 | not implemented yet: waits on the choice of the sealing crate (AZ-4512 worker notes) |
 | Requires | `BlobOwnerCleanup` | 02, 08 | remove rows that point at a collected blob |
 
 ## 4. File Format and Encryption
@@ -115,7 +117,7 @@ The internal worker fetch uses this same reader (08 calls `open` with no range);
 
 | Table | Columns owned | Notes |
 |---|---|---|
-| `blobs` | all, including nullable `unavailable_at` (first time a read or scrub found the file missing or corrupt; cleared by a clean re-read or `reinstate`; decision 11) | rows inserted by registry methods from the caller's tx |
+| `blobs` | all, including nullable `unavailable_at` (first time a read or scrub found the file missing or corrupt; cleared on the main server by `StoredBlobs::offer` when a passing candidate is installed or the held file passes its check (AZ-4512), not by a plain read or by `reinstate`; decision 11) | rows inserted by registry methods from the caller's tx |
 | `blob_gc` | all | only `GcQueue` writes it |
 | Volume files | `blobs/**`, `.keycheck`, `.epoch` | no other process mounts the volume (worker and decoder never do) |
 

@@ -44,9 +44,22 @@ impl OpenedBlob {
         blob_id: Uuid,
         layout: BlobLayout,
     ) -> Result<Self, BlobError> {
+        let file = File::open(blob_path(root, blob_id))
+            .map_err(|error| blob_error_from_io(error, blob_ids(blob_id)))?;
+        OpenedBlob::from_file(file, keyring, probe, key_material, blob_id, layout)
+    }
+
+    /// [`OpenedBlob::open`] of a file already open, wherever it lies: a staged candidate is checked through the same
+    /// header, key and chunk verification as the blob file itself.
+    pub fn from_file(
+        file: File,
+        keyring: &MasterKeyring,
+        probe: Arc<ReadProbe>,
+        key_material: (&[u8], i16),
+        blob_id: Uuid,
+        layout: BlobLayout,
+    ) -> Result<Self, BlobError> {
         let ids = blob_ids(blob_id);
-        let file =
-            File::open(blob_path(root, blob_id)).map_err(|error| blob_error_from_io(error, ids))?;
         let mut bytes = [0; HEADER_LEN];
         read_at(&file, &mut bytes, 0, ids)?;
         let header = Header::decode(&bytes)?;

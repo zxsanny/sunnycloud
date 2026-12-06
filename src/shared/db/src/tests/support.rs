@@ -86,6 +86,7 @@ async fn ensure_cluster() {
 async fn setup_cluster() {
     let mut conn = admin_conn("postgres").await;
     lock(&mut conn).await;
+    crate::test_server::refuse_unless_test_server(&mut conn).await;
     create_roles(&mut conn).await;
     drop_stale_databases(&mut conn).await;
     ensure_template(&mut conn).await;

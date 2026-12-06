@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "2026-12-06: cumulative review 158-160 done (FAIL, all fixed or decided; D15 test-harness guard and D16 replication role answered by the owner); batch 161 = AZ-4510 done (contracts, KeyringTransfer, tables). Next: batch 162 = AZ-4512 (stored-form operations and KeyringTransfer) with the D15 harness guard; then AZ-4511. Copy slice only: no rig, zxstation account or disk change, no takeover task."
+  detail: "2026-12-06: batch 162 done = AZ-4512 stored-form operations and the D15 test-harness guard; KeyringTransfer split into AZ-4538; D17 (hybrid post-quantum HPKE sealing) answered. Next: batch 163 = AZ-4538 (alone: contract change), then AZ-4511. Copy slice only: no rig, zxstation account or disk change, no takeover task."
 retry_count: 0
 tracker: jira
 loop: 1

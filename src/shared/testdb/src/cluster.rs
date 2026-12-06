@@ -103,6 +103,7 @@ pub(crate) async fn ensure_cluster() {
 async fn setup_cluster() {
     let mut conn = admin_conn("postgres").await;
     advisory(&mut conn, "pg_advisory_lock").await;
+    sc_db::test_server::refuse_unless_test_server(&mut conn).await;
     let app = "LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION";
     for role in [MIGRATOR, API] {
         exec(
@@ -121,7 +122,7 @@ async fn setup_cluster() {
     advisory(&mut conn, "pg_advisory_unlock").await;
 }
 
-/// `DATABASE_URL` is a throwaway test server (this crate creates roles on it and drops databases by name), so its
+/// `DATABASE_URL` is a throwaway test server (checked by `refuse_unless_test_server` first), so its
 /// durability settings are switched off once: every test ends with `DROP DATABASE`, which forces a checkpoint, and
 /// with `fsync` on each of those waits for the disk to flush the files of every clone made since the last one
 /// (about a second each on a loaded host, 1,700 times per run). A crashed server loses its test databases only.

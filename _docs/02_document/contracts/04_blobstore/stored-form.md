@@ -17,16 +17,26 @@
 |------|-----------------|--------|-----------|
 | `stored_len` | `blob_id` -> `u64` | `BlobMissing`, `Io` | async |
 | `open_stored` | `blob_id, range: Option<ByteRange>` -> `ByteStream` of stored bytes | `BlobMissing`, `RangeNotSatisfiable`, `Io` | async |
-| `check_held` | `&BlobRef` -> `StoredCheck` (`Passed`, `Failed`, `KeyNotHeld`) | `BlobMissing`, `Io` | async |
-| `offer` | `&BlobRef, stored_len, body: ByteStream` -> `OfferOutcome` (`Installed`, `KeptHeld`, `Rejected`, `KeyNotHeld`) | `NoSpace`, `FreeSpaceFloor`, `Io`, `SizeMismatch` | async |
+| `check_held` | `&BlobRef` -> `StoredCheck` (`Passed`, `Failed`, `KeyNotHeld`) | `BlobMissing`, `Io`; `OutOfRange` (record size the format cannot hold), `KeyUnavailable` (a held key id whose wrapped key does not open: the record is wrong, not the file) | async |
+| `offer` | `&BlobRef, stored_len, body: ByteStream` -> `OfferOutcome` (`Installed`, `KeptHeld`, `Rejected`, `KeyNotHeld`) | `NoSpace`, `FreeSpaceFloor`, `Io`, `SizeMismatch`; `OutOfRange`, `KeyUnavailable` as for `check_held` | async |
 
 ## Invariants
 
 - `open_stored` returns the stored bytes unchanged; nothing is decrypted, on disk or in memory beyond the stream's chunks. A range past the end is `RangeNotSatisfiable`.
-- A check runs the same chunk authentication as a normal read (every chunk, the last-chunk mark, the length). Only `Failed` is damage.
+- A check runs the same chunk authentication as a normal read (every chunk, the last-chunk mark, the length). Only `Failed` is damage. An offer replaces a held file that fails its check, is absent, or cannot be read (an I/O error such as a bad sector) with a candidate that passes; a staged candidate is removed when the offer installs nothing, also when the offer is cancelled.
 - A record whose master key id the local ring does not hold gives `KeyNotHeld`: no verdict, never damage (AC-80), nothing installed as counted, nothing held removed. The same check passes once the key arrives.
 - `offer` stages the candidate, checks it, and installs it atomically and durably only if it passes and no held copy passes; a held copy that passes is never overwritten (`KeptHeld`). A cut offer leaves nothing that counts as present.
-- On the main server an `Installed` offer clears the file's unavailable mark.
+- On the main server an `Installed` offer clears the file's unavailable mark, and so does a `KeptHeld` one (the held
+  file passed its full check, so a stale mark cannot keep a repair loop offering). Only a committed row's mark is
+  cleared. If clearing fails after the install, the offer returns `Io`; the file is installed and durable, and the next
+  offer returns `KeptHeld` and clears the mark. A data server writes nothing to its database (implementation:
+  `FileStoredBlobs::with_unavailable_marks` is set on the main server only).
+- The key id is looked up before any file is read: `KeyNotHeld` also for a held file that is damaged or missing.
+- An offer whose `stored_len` is not the length the record's size gives is `Rejected` before the body is read; a body
+  longer or shorter than `stored_len` is `SizeMismatch`. A failing body is `Io`. Nothing changes in either case.
+- A candidate is staged beside the blob file as `<id>.stage-<16 hex digits>` (its own name per offer), synced, checked,
+  then renamed over `<id>` and the folder synced before `Installed` is returned. A staged file left by a crash is never
+  read as the blob; nothing removes it automatically (the orphan sweeper treats it as a foreign name).
 - Files being uploaded or collected are refused by the callers (21's routes and engine), which own that eligibility; 04 does not read upload or collection state.
 - The operations behave the same on the main server and on every data server, and do not depend on where a candidate came from.
 - Errors and logs carry blob ids only.
