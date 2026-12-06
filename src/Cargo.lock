@@ -4303,7 +4303,24 @@ dependencies = [
 name = "sunnycloud-data-server"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "contracts",
+ "getrandom 0.4.3",
+ "hmac 0.13.0",
+ "sc_audit",
+ "sc_clock",
+ "sc_config",
+ "sc_db",
+ "sc_observability",
+ "sc_testdb",
+ "sha2 0.11.1",
+ "sqlx",
+ "sunnycloud-blobstore",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]

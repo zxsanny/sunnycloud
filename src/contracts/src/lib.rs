@@ -53,21 +53,21 @@ pub use blob::{BlobRef, ByteRange, ByteStream, PlaintextStream, StreamError};
 pub use blobstore::{
     BlobCatalog, BlobCatalogError, BlobError, BlobHandle, BlobInventory, BlobPlan, BlobReader,
     BlobRegistry, BlobRegistryError, BlobWriter, ByteRate, Due, DurableToken, EpochMarker,
-    EpochMarkerError, GcQueue, GcQueueError, GcReason, InventoryError, KeyError, KeyTransferError,
-    Keyring, KeyringTransfer, MasterKey, MasterKeyring, OfferOutcome, RECIPIENT_PUBLIC_KEY_LEN,
-    RecipientSecret, RegisterState, ReinstateOutcome, ScrubError, ScrubMode, ScrubRun, ScrubStatus,
-    ScrubSummary, Scrubber, SealedRing, StepResult, StoredBlobs, StoredCheck, WrittenBlob,
-    WrittenOrPlanned,
+    EpochMarkerError, GcQueue, GcQueueError, GcReason, InstalledRing, InventoryError, KeyError,
+    KeyTransferError, Keyring, KeyringTransfer, MasterKey, MasterKeyring, OfferOutcome,
+    RECIPIENT_PUBLIC_KEY_LEN, RecipientSecret, RegisterState, ReinstateOutcome, ScrubError,
+    ScrubMode, ScrubRun, ScrubStatus, ScrubSummary, Scrubber, SealContext, SealedRing, StepResult,
+    StoredBlobs, StoredCheck, WrittenBlob, WrittenOrPlanned,
 };
 pub use common::{Fault, Page};
 pub use data_server::{
-    AddedDataServer, AlarmCode, CheckInOutcome, CopySource, CopySourceError, CopyStatusItem,
-    CopyStepSummary, DataServerAuthError, DataServerAuthenticator, DataServerEnrolment,
-    DataServerIdentity, DataServerPublicKey, DataServerRun, DataServerRunError, DataServerState,
-    DataServerView, Enrolled, EnrolmentError, Holder, KeyDelivery, KeyDeliveryError, KeyGate,
-    KeyRefresh, RemovalStepSummary, RepairIntake, RepairIntakeError, RepairOutcome,
-    RepairStepSummary, ReplicationAccess, ReplicationAccessError, ReplicationLogin, SealedBundle,
-    SelfCheckSummary, WantedBlob, WantedPage,
+    AddedDataServer, AlarmCode, CheckInOutcome, Confirmed, CopySource, CopySourceError,
+    CopyStatusItem, CopyStepSummary, DataServerAuthError, DataServerAuthenticator,
+    DataServerEnrolment, DataServerIdentity, DataServerPublicKey, DataServerRun,
+    DataServerRunError, DataServerState, DataServerView, Enrolled, EnrolmentError, Holder,
+    KeyDelivery, KeyDeliveryError, KeyGate, KeyRefresh, RemovalStepSummary, RepairIntake,
+    RepairIntakeError, RepairOutcome, RepairStepSummary, ReplicationAccess, ReplicationAccessError,
+    ReplicationLogin, ScramVerifier, SealedBundle, SelfCheckSummary, WantedBlob, WantedPage,
 };
 pub use feed::{
     ChangeFeed, ChangeFeedError, ChangeItem, ChangePage, Cursor, EpochAdmin, EpochAdminError,

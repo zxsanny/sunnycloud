@@ -2,7 +2,7 @@
 
 **Date**: 2026-11-05
 **Total Tasks**: 412
-**Total Complexity Points**: 1416
+**Total Complexity Points**: 1418
 
 Recommended execution order (topological; ties by key). Test-epic refs (E-31) are noted in each task and decomposed at greenfield Step 9.
 
@@ -465,7 +465,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4511 | data_server_enrolment | 3 | AZ-4510 | AZ-4508 |
 | AZ-4512 | stored_file_check_and_install | 3 | AZ-4510 | AZ-4508 |
 | AZ-4538 | keyring_transfer | 3 | AZ-4510, AZ-4512 | AZ-4508 |
-| AZ-4540 | key_delivery_and_rotation_gate | 3 | AZ-4510, AZ-4538 | AZ-4508 |
+| AZ-4540 | key_delivery_and_rotation_gate | 5 | AZ-4510, AZ-4538 | AZ-4508 |
 | AZ-4513 | copy_engine | 5 | AZ-4511, AZ-4512 | AZ-4508 |
 | AZ-4514 | removal_delay_and_mass_delete_stop | 3 | AZ-4513 | AZ-4508 |
 | AZ-4515 | damaged_file_repair | 5 | AZ-4512, AZ-4513 | AZ-4508 |

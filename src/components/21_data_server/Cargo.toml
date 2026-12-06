@@ -11,3 +11,36 @@ workspace = true
 
 [dependencies]
 contracts = { path = "../../contracts" }
+# `override_gate` writes its `admin_action` row inside the override's transaction.
+sc_audit = { path = "../../shared/audit" }
+# `confirm` and `override_gate` stamp their rows with the application's clock (SQL never reads the clock).
+sc_clock = { path = "../../shared/clock" }
+sc_db = { path = "../../shared/db" }
+# "key bundle installed" and "key bundle rejected" on the data server, through the typed log macros.
+sc_observability = { path = "../../shared/observability" }
+# The fresh replication password and the salt of its SCRAM verifier (D21).
+getrandom = { workspace = true }
+# The SCRAM-SHA-256 verifier of the replication password, made in Rust (D21): PBKDF2 and the keys over HMAC-SHA-256,
+# in standard base64; the text PostgreSQL stores.
+base64 = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+# The repository module runs its statements on the transaction's connection; same features as sc_db.
+sqlx = { workspace = true, features = ["postgres", "runtime-tokio", "tls-none", "uuid"] }
+thiserror = { workspace = true }
+# The state folder is written on the blocking pool; one bundle is received at a time.
+tokio = { workspace = true, features = ["rt", "sync"] }
+uuid = { workspace = true }
+# The bundle plaintext and the replication password are wiped on drop.
+zeroize = { workspace = true }
+
+[dev-dependencies]
+# A real main server keyring seals the ring; a real data server keyring with a key folder installs it.
+sunnycloud-blobstore = { path = "../04_blobstore" }
+sc_config = { path = "../../shared/config" }
+# Per-test PostgreSQL databases.
+sc_testdb = { path = "../../shared/testdb" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+# The log test installs the capturing subscriber of sc_observability on its thread.
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+uuid = { workspace = true, features = ["v4"] }

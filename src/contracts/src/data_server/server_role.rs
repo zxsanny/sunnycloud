@@ -17,6 +17,9 @@ pub enum AlarmCode {
     DamagedCopy,
     ClockSkew,
     DatedCopyFailed,
+    /// The last sealed key bundle was rejected (it did not open, was older than the one held, or its ring did not
+    /// match this server's key check file); the keys held before stay in use.
+    KeyBundleRejected,
     /// The status could not be evaluated; never reported as "all well".
     StatusUnknown,
 }
@@ -50,11 +53,14 @@ pub struct RemovalStepSummary {
     pub held: bool,
 }
 
-/// The keys this data server holds after opening its latest sealed bundle.
+/// The keys this data server holds after opening its latest sealed bundle: the ids its running keyring has loaded
+/// (D20). `password_live`: the main server answered that the bundle's replication password is live, and this server
+/// now uses it; otherwise it keeps the password it had (D21).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyRefresh {
     pub bundle_version: i64,
     pub key_ids: Vec<i16>,
+    pub password_live: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -107,8 +113,10 @@ pub trait DataServerRun: Send + Sync {
     /// own account only. Returns its data server id.
     async fn join(&self, join_code: &str) -> Result<Uuid, DataServerRunError>;
 
-    /// Fetches the sealed bundle, checks it against this server's key check file, installs new keys and confirms
-    /// the version and key ids to the main server. Run on every connect.
+    /// Fetches the sealed bundle, checks it against this server's key check file, installs and loads new keys
+    /// (D20) and confirms the version and the loaded key ids to the main server; switches to the bundle's replication
+    /// password only when the main server answers it is live (D21). Run at start, before keys are needed, and on
+    /// every connect; a password still pending from an earlier run is confirmed again first.
     async fn refresh_keys(&self) -> Result<KeyRefresh, DataServerRunError>;
 
     /// Pulls and verifies up to `limit` missing files.

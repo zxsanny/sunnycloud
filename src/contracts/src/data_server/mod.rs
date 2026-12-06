@@ -11,7 +11,7 @@ mod model;
 mod replication;
 mod server_role;
 
-pub use keys::{KeyDelivery, KeyDeliveryError, KeyGate, SealedBundle};
+pub use keys::{Confirmed, KeyDelivery, KeyDeliveryError, KeyGate, SealedBundle};
 pub use main_role::{
     CopySource, CopySourceError, DataServerAuthError, DataServerAuthenticator, DataServerEnrolment,
     EnrolmentError, RepairIntake, RepairIntakeError, RepairOutcome,
@@ -20,7 +20,7 @@ pub use model::{
     AddedDataServer, DataServerIdentity, DataServerPublicKey, DataServerState, DataServerView,
     Enrolled, Holder, WantedBlob, WantedPage,
 };
-pub use replication::{ReplicationAccess, ReplicationAccessError, ReplicationLogin};
+pub use replication::{ReplicationAccess, ReplicationAccessError, ReplicationLogin, ScramVerifier};
 pub use server_role::{
     AlarmCode, CheckInOutcome, CopyStatusItem, CopyStepSummary, DataServerRun, DataServerRunError,
     KeyRefresh, RemovalStepSummary, RepairStepSummary, SelfCheckSummary,

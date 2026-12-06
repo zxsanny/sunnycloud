@@ -23,3 +23,4 @@ src/components/06_sharing/src/lookup_repo.rs
 src/components/02_tree/tests/tree/real_account_repo.rs
 src/components/03_transfer/src/janitor_repo.rs
 src/components/03_transfer/tests/transfer/real_account_repo.rs
+src/components/21_data_server/src/delivery/key_repo.rs

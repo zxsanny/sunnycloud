@@ -34,3 +34,11 @@ Batch 163 (2026-12-06, load average about 80): `hold_exhaustion` failed again, a
   helper takes the next message as the response; under load the runner's heartbeat (`Alive`) can come first. Fix in the
   helper: skip `Alive` events while waiting for a response (a test-side race, not a product bug, unless the protocol
   says no heartbeat may precede a reply: check that first).
+
+Batch 164 (2026-12-06, load average about 45): `containment` failed again (1.05 s against 1 s), and a fourth test
+joined; both passed alone at load 10:
+
+- `decoder-runner::probe_bounds a_photo_probe_is_a_header_read_that_matches_the_file_is_fast_and_does_not_grow_the_runner`:
+  panicked at `src/decoder/tests/probe_bounds.rs:123` ("jpeg 12 MP: 479 ms against 289 ms for 640x480"). It compares
+  the wall time of a 12 MP probe with a 640x480 probe, so host load landing on one of them fails it. Fix: compare
+  bytes read or CPU time instead of wall time, or take the best of several runs for both sides.

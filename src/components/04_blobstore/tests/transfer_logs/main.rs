@@ -63,13 +63,16 @@ async fn seal_install_and_refusal_log_no_key_material() {
     let other = DataServer::new(&env, "other");
 
     // Act
-    let sealed = main.seal_ring(&ds.public).await.expect("seal");
+    let sealed = main
+        .seal_ring(&ds.public, &ds.context(), &[])
+        .await
+        .expect("seal");
     let refused = ds
         .keyring(&env)
-        .install_sealed_ring(&sealed, &other.secret)
+        .install_sealed_ring(&sealed, &other.secret, &ds.context())
         .await;
     ds.keyring(&env)
-        .install_sealed_ring(&sealed, &ds.secret)
+        .install_sealed_ring(&sealed, &ds.secret, &ds.context())
         .await
         .expect("install");
 

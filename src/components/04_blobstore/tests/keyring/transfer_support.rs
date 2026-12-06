@@ -3,16 +3,20 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use contracts::{RECIPIENT_PUBLIC_KEY_LEN, RecipientSecret};
+use contracts::{RECIPIENT_PUBLIC_KEY_LEN, RecipientSecret, SealContext};
 use sc_audit::AuditWriter;
 use sc_testdb::clock_at_start;
-use sunnycloud_blobstore::{MasterKeyring, generate_recipient_key_pair};
+use sunnycloud_blobstore::MasterKeyring;
+use uuid::Uuid;
 
 use crate::support::Env;
 
 pub const KEY_THREE: [u8; 32] = [0x33; 32];
+
+/// The bundle version the transfer tests seal with, unless a test is about the version.
+pub const VERSION: i64 = 7;
 
 /// A main server on its own volume folder `name`, with key `i + 1` read from `keys[i]`, loaded and verified.
 pub async fn main_server(
@@ -39,6 +43,7 @@ pub async fn main_server(
 }
 
 pub struct DataServer {
+    pub id: Uuid,
     pub volume: PathBuf,
     pub folder: PathBuf,
     pub secret: RecipientSecret,
@@ -46,14 +51,18 @@ pub struct DataServer {
 }
 
 impl DataServer {
-    /// An empty volume folder and a key folder that does not exist yet.
+    /// An empty volume folder, a key folder that does not exist yet and a key pair made by the port.
     pub fn new(env: &Env, name: &str) -> Self {
         let volume = env.scratch.0.join(name).join("volume");
         fs::create_dir_all(&volume).expect("data server volume");
-        let (secret, public) = generate_recipient_key_pair().expect("key pair");
+        let folder = env.scratch.0.join(name).join("keys");
+        let (secret, public) = folder_keyring(env, &volume, &folder)
+            .new_recipient()
+            .expect("key pair");
         DataServer {
+            id: Uuid::new_v4(),
             volume,
-            folder: env.scratch.0.join(name).join("keys"),
+            folder,
             secret,
             public,
         }
@@ -61,11 +70,15 @@ impl DataServer {
 
     /// A fresh process of this data server: its ring is what its key folder and key check hold.
     pub fn keyring(&self, env: &Env) -> MasterKeyring {
-        let unused = env.scratch.0.join("not-read.key");
-        let mut config = env.config(&unused, None, None);
-        config.blob_root = Some(self.volume.to_string_lossy().into_owned());
-        let audit = AuditWriter::new(env.api.clone(), clock_at_start());
-        MasterKeyring::with_key_folder(config, self.folder.clone(), env.api.clone(), audit)
+        folder_keyring(env, &self.volume, &self.folder)
+    }
+
+    /// This data server's id with [`VERSION`].
+    pub fn context(&self) -> SealContext {
+        SealContext {
+            data_server_id: self.id,
+            version: VERSION,
+        }
     }
 
     pub fn key_check(&self) -> PathBuf {
@@ -91,4 +104,12 @@ impl DataServer {
         }
         files
     }
+}
+
+fn folder_keyring(env: &Env, volume: &Path, folder: &Path) -> MasterKeyring {
+    let unused = env.scratch.0.join("not-read.key");
+    let mut config = env.config(&unused, None, None);
+    config.blob_root = Some(volume.to_string_lossy().into_owned());
+    let audit = AuditWriter::new(env.api.clone(), clock_at_start());
+    MasterKeyring::with_key_folder(config, folder.to_path_buf(), env.api.clone(), audit)
 }

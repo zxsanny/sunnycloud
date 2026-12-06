@@ -20,7 +20,8 @@ impl MasterKeyring {
     /// not yet.
     pub async fn rewrap_batch(&self, from_id: i16, to_id: i16, n: u32) -> Result<u64, KeyError> {
         self.load_and_verify().await?;
-        let held = self.ring.get().and_then(|ring| {
+        let ring = self.loaded();
+        let held = ring.as_deref().and_then(|ring| {
             let from = ring.get(from_id)?;
             let to = ring.get(to_id)?;
             Some((from, to))

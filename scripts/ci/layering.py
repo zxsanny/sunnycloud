@@ -42,13 +42,13 @@ SERVER_CRATES = ["contracts", "sunnycloud-server", *COMPONENTS]
 NOBODY = ["no-crate-may"]
 
 SQLX_USERS = [
-    "media-api", "sc_audit", "sc_db", "sc_testdb", "sunnycloud-blobstore", "sunnycloud-identity",
-    "sunnycloud-quota", "sunnycloud-sharing", "sunnycloud-sync-feed", "sunnycloud-testkit",
-    "sunnycloud-transfer", "sunnycloud-tree", "sunnycloud-vault-service",
+    "media-api", "sc_audit", "sc_db", "sc_testdb", "sunnycloud-blobstore", "sunnycloud-data-server",
+    "sunnycloud-identity", "sunnycloud-quota", "sunnycloud-sharing", "sunnycloud-sync-feed",
+    "sunnycloud-testkit", "sunnycloud-transfer", "sunnycloud-tree", "sunnycloud-vault-service",
 ]
 SC_DB_USERS = [
     "contracts", "media-api", "sc_audit", "sc_observability", "sc_testdb", "sunnycloud-admin",
-    "sunnycloud-blobstore", "sunnycloud-identity", "sunnycloud-quota", "sunnycloud-server",
+    "sunnycloud-blobstore", "sunnycloud-data-server", "sunnycloud-identity", "sunnycloud-quota", "sunnycloud-server",
     "sunnycloud-sharing", "sunnycloud-sync-feed", "sunnycloud-testkit", "sunnycloud-transfer",
     "sunnycloud-tree", "sunnycloud-vault-service",
 ]
@@ -120,6 +120,8 @@ def workspace_rule():
             "sc_ratelimit": RATELIMIT_USERS,
             "axum": AXUM_USERS,
             "sync-core": SYNC_CORE_USERS,
+            # One implementation of the D17 sealing suite: 04 seals and opens every data server bundle (D19).
+            "hpke": ["sunnycloud-blobstore"],
         }
     )
     return Rule(

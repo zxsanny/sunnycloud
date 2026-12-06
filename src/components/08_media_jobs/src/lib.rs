@@ -46,7 +46,6 @@ pub use error::{JobQueueError, MediaError};
 pub use janitors::{DerivedJanitor, JobReaper};
 pub use job_metrics::{JobMetrics, KindLabel};
 pub use job_queue::{EnqueueOutcome, JobQueue, Priority, ReapStats};
-#[doc(hidden)]
 pub use maintenance::MediaLifecycle;
 pub use media_admin::MediaAdminService;
 pub use planner::JobPlanner;

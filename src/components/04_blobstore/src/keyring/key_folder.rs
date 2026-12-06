@@ -22,7 +22,8 @@ use crate::volume_file::replace_file;
 const KEY_SUFFIX: &str = ".key";
 const CURRENT_FILE: &str = "current";
 
-/// The paths of the key files in `folder` whose id `check` knows, by id. A folder that does not exist is
+/// The paths of the key files in `folder` whose id `check` knows, by id; only the plain decimal name counts (`1.key`,
+/// not `01.key` or `+1.key`), so a stray file never stands in for a key. A folder that does not exist is
 /// `FileMissing`.
 pub(crate) async fn committed_key_paths(
     folder: &Path,
@@ -40,7 +41,11 @@ pub(crate) async fn committed_key_paths(
         let id = name
             .to_str()
             .and_then(|name| name.strip_suffix(KEY_SUFFIX))
-            .and_then(|id| id.parse::<i16>().ok());
+            .and_then(|id| {
+                id.parse::<i16>()
+                    .ok()
+                    .filter(|parsed| parsed.to_string() == id)
+            });
         if let Some(id) = id.filter(|id| known.contains(id)) {
             paths.insert(id, entry.path());
         }

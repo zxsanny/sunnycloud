@@ -1,15 +1,15 @@
 # Contract: data server ports
 
 **Component**: 21_data_server (ADR-019, accepted 2026-12-05)
-**Producer tasks**: AZ-4511 (enrolment, authentication, key delivery), AZ-4513 (copy engine, copy source), AZ-4514 (removal keeper), AZ-4515 (repair), AZ-4518 (replication access), AZ-4520 (status and check-in); ports declared by AZ-4510
+**Producer tasks**: AZ-4511 (enrolment, authentication), AZ-4540 (key delivery, the rotation gate, the data server's bundle receiver), AZ-4513 (copy engine, copy source), AZ-4514 (removal keeper), AZ-4515 (repair), AZ-4518 (replication access), AZ-4520 (status and check-in); ports declared by AZ-4510
 **Consumer tasks**: AZ-4516 (11: data server routes, the replication tunnel route), AZ-4521 (12: composition, commands, run loop), AZ-4520 (07: health), AZ-4530 (16 web: admin page, through 11)
-**Version**: 1.0.0
+**Version**: 1.1.0 (D19 to D21, 2026-12-06: `ReplicationAccess` split into `create` without password and `set_verifier`; `confirm` answers `Confirmed`; `KeyRefresh::password_live`)
 **Status**: draft (each port frozen when its producer task is accepted)
 **Last Updated**: 2026-12-06
 
 ## Purpose
 
-The ports through which 11, 12 and 07 use component 21. An installation has one main server and zero or more data servers (D8); every operation that concerns one data server takes its id, and every list returns zero or more. Signatures: `contracts::data_server` (re-exported at the crate root). Decisions: `_docs/02_task_plans/multi-machine-storage/decisions.md` D8 to D14.
+The ports through which 11, 12 and 07 use component 21. An installation has one main server and zero or more data servers (D8); every operation that concerns one data server takes its id, and every list returns zero or more. Signatures: `contracts::data_server` (re-exported at the crate root). Decisions: `_docs/02_task_plans/multi-machine-storage/decisions.md` D8 to D21.
 
 ## Main server role
 
@@ -22,10 +22,11 @@ The ports through which 11, 12 and 07 use component 21. An installation has one 
 | | `revoke` | `&Actor, data_server_id` -> `()`; token refused within 5 s (AC-21), replication login and slot removed | `NotFound`, `Forbidden` |
 | `DataServerAuthenticator` | `authenticate` | bearer -> `DataServerIdentity` (id, `rotated_token` when a rotation was requested; minted again if the last one was never used) | `Forbidden` (one answer for every cause) |
 | `KeyDelivery` | `sealed_bundle` | `data_server_id` -> `SealedBundle` (version, sealed bytes) | `NotFound` |
-| | `confirm` | `data_server_id, version, key_ids` -> `()` | `NotFound` |
+| | `confirm` | `data_server_id, version, loaded key_ids` -> `Confirmed { password_live }`; applies the bundle's pending replication password when `version` is the pending one (D21) | `NotFound` |
 | | `gate` | `key_id` -> `KeyGate` (missing servers, overridden) | `NotFound` |
 | | `override_gate` | `&Actor, key_id` -> `KeyGate`; stored per key id, audited, repeatable | `NotFound`, `Forbidden` |
-| `ReplicationAccess` | `create` | `data_server_id` -> `ReplicationLogin` (login, slot, password) | `HistoryCapNotSet` |
+| `ReplicationAccess` | `create` | `data_server_id` -> `ReplicationLogin` (login, slot); the login has no usable password yet; idempotent | `HistoryCapNotSet` |
+| | `set_verifier` | `data_server_id, &ScramVerifier` -> `()`; re-password only (D21) | `LoginAbsent` |
 | | `remove` | `data_server_id` -> `()`; removing an absent one is not an error | |
 | `CopySource` | `wanted` | `data_server_id, after, limit` -> `WantedPage` (blob id order, `next`) | |
 | | `open_stored` | `data_server_id, blob_id, range` -> `ByteStream` of stored bytes | `NotAvailable`, `RangeNotSatisfiable` |
@@ -38,7 +39,7 @@ Every port error also has `Unexpected(Fault)` (tier 3).
 | Port | Operation | Input -> Output | Errors |
 |------|-----------|-----------------|--------|
 | `DataServerRun` | `join` | `join_code` -> data server id; makes the key pair, keeps token and private key readable by its own account only | `JoinRefused`, `MainUnreachable` |
-| | `refresh_keys` | -> `KeyRefresh` (bundle version, key ids); on every connect | `BundleRejected`, `MainUnreachable`, `Revoked` |
+| | `refresh_keys` | -> `KeyRefresh` (bundle version, loaded key ids, `password_live`); at start before keys are needed, and on every connect; a pending password is confirmed again first | `BundleRejected`, `MainUnreachable`, `Revoked` |
 | | `copy_step` | `limit` -> `CopyStepSummary` (verified, rejected, waiting for key, stopped full) | `MainUnreachable`, `Revoked` |
 | | `self_check_step` | `limit` -> `SelfCheckSummary` (checked, damaged, waiting for key) | |
 | | `repair_step` | `limit` -> `RepairStepSummary` (offered, repaired) | `MainUnreachable`, `Revoked` |
@@ -46,15 +47,31 @@ Every port error also has `Unexpected(Fault)` (tier 3).
 | | `check_in` | -> `CheckInOutcome` (`NotConfigured`, `Sent`, `Failed`) | |
 | | `status` | -> `Vec<CopyStatusItem>` (per data server: missing files and bytes, waiting for key, database lag, last contact, `AlarmCode`s) | |
 
+## Key delivery (AZ-4540)
+
+Implemented in 21 as `MainKeyDelivery` (main server), `check_current_key` (the start check) and `KeyBundleReceiver` (data server); none is a new port. The seal is 04's (`KeyringTransfer` v2, D19, `contracts/04_blobstore/keyring-transfer.md`); 21 has no `hpke` dependency.
+
+| Item | Behaviour |
+|---|---|
+| `sealed_bundle` | One statement in system scope raises the enrolled row's `bundle_version` by one (from 1 on the first bundle) and returns its public key; then, outside any transaction: a fresh replication password, its SCRAM-SHA-256 verifier stored as pending with that version (a newer seal overwrites it), and `KeyringTransfer::seal_ring(recipient, SealContext { data_server_id, version }, extra)`. Unknown, waiting or revoked: `NotFound`; also when the verifier statement matches no row (revoked since the raise, or a newer version already pending or live), and nothing is sealed. A seal that fails after the raise leaves a gap in the versions. |
+| Extra bytes | Sealed inside 04's bundle: `SCKB`, format `1`, the replication password (u16 length, UTF-8), the database certificate fingerprint (flag byte, then u16 length when present; `None` until AZ-4518), the named takeover secrets (u16 count; per entry u8 name length, name, u16 value length, value; empty today). Trailing bytes refuse the bundle. |
+| `confirm` | A version newer than the row's `bundle_version`, below 1, or for a row never sealed for, or an unknown, waiting or revoked server, is `NotFound` and changes nothing. Otherwise stores the loaded key ids (sorted, without duplicates), the confirmed version and the last contact time. The pending version: `set_verifier` applies its verifier (outside any transaction), then one statement records it as the live version and clears the pending verifier if it is still that version's: `password_live = true`. The live version again: `true`, nothing applied. Any other: `false`. `LoginAbsent` or `HistoryCapNotSet` from `set_verifier` is `Unexpected` and nothing is recorded (ids, version and contact included). |
+| `gate` | `missing` = enrolled rows with at least one confirmed id that lack `key_id`, in id order; waiting, revoked and never-confirmed rows never count. `overridden` = a `data_server_key_overrides` row exists for `key_id`. A key id of 0 or less is `NotFound` (04 refuses such ids in a ring). |
+| `override_gate` | An admin session principal (`PrincipalKind::Session`, `Role::Admin`) or the operator; anything else is `Forbidden` before anything is read or written. One transaction stores the override (the first one is kept: `overridden_by` is the admin's account, `NULL` for the operator), reads `missing` and writes the `admin_action` audit row (detail `action = data_server_key_gate_override`, `master_key_id`; actor account and session ids; nothing else). Every call is audited; repeating it is not an error. |
+| Start check | `check_current_key(&dyn KeyDelivery, current_key_id)`: `Ok` when `gate` allows; otherwise `RotationGateError::Missing` whose text names every missing data server id and the override command `sunnycloud admin key-gate-override --key-id <id>` (`OVERRIDE_COMMAND`; the command itself is AZ-4521's). |
+| Receiver | `KeyBundleReceiver`; `receive(&SealedBundle) -> ReceivedBundle { version, key_ids }` then, after the main server's answer, `confirmed(version, Confirmed) -> bool`; `pending_version()` reports a password left waiting by an earlier run, which the start confirms again (AZ-4521). One bundle at a time. A version lower than the one held is refused (an equal one is accepted); `install_sealed_ring(sealed, secret, SealContext { own id, clear version })` opens, anchors, installs and reloads the running ring (D20) and returns the loaded ids and the extra bytes; the extra bytes are parsed before anything is written. `Rejected`, `KeyCheckMismatch`: `BundleRejected`, nothing changes. Malformed extra bytes: `BundleRejected` and the state folder does not change; the genuine, anchored keys 04 already installed stay. Then the state folder (0700) gets `pending_version` removed, `replication_password.pending` and `db_cert_fingerprint` (removed when the bundle has none), then `pending_version`, and `bundle_version` last, each 0600, written to a temporary name, synced and renamed. On `password_live` for the pending version the pending password is renamed to `replication_password`, then `pending_version` is removed; otherwise the live one stays. Log lines: `key bundle installed`, `key bundle rejected: <reason>`, no ids or secrets. |
+| `AlarmCode::KeyBundleRejected` | Added for status (AZ-4520) to raise after a `BundleRejected`. |
+
 ## Invariants
 
-- Join codes and tokens are returned once and stored only as SHA-256 hashes; a `DataServerView` never carries a hash, a token or a key. Tokens and join codes are `RawToken`, whose `Debug` prints a placeholder; `ReplicationLogin` and `SealedBundle` print placeholders for the password and the sealed bytes.
-- The key ring, the key check file, the takeover secrets, the replication password and the database certificate's fingerprint reach a data server only inside a `SealedBundle` sealed to its own public key (D11, ADR-019). The ring part is 04's `SealedRing` (`contracts/04_blobstore/keyring-transfer.md`); key bytes never pass through 21 unsealed. `DataServerPublicKey` holds `RECIPIENT_PUBLIC_KEY_LEN` (1,216) bytes: an X-Wing (ML-KEM-768 + X25519) encapsulation key (D17); the private half is the 32-byte seed in `RecipientSecret`. A fixed-size array can still be a key the KEM refuses: `join` should check it (AZ-4511), or `seal_ring` fails with `Unexpected`.
-- The replication password is made fresh (`ReplicationAccess::create`) each time a bundle is sealed again, so it is never stored on the main server.
-- `KeyGate::may_become_current` is true only when every enrolled data server confirmed the key (servers waiting for their join code and revoked ones do not count), or the admin overrode the gate for that key.
+- Join codes and tokens are returned once and stored only as SHA-256 hashes; a `DataServerView` never carries a hash, a token or a key. Tokens and join codes are `RawToken`, whose `Debug` prints a placeholder; `ScramVerifier` and `SealedBundle` print placeholders for the verifier and the sealed bytes.
+- The key ring, the key check file, the takeover secrets, the replication password and the database certificate's fingerprint reach a data server only inside a `SealedBundle` sealed to its own public key (D11, ADR-019). The bundle is 04's `SealedRing` with 21's extra bytes inside, bound to the data server id and version (D19, `contracts/04_blobstore/keyring-transfer.md`); key bytes never pass through 21 unsealed, and only 04 depends on `hpke`. `DataServerPublicKey` holds `RECIPIENT_PUBLIC_KEY_LEN` (1,216) bytes: an X-Wing (ML-KEM-768 + X25519) encapsulation key (D17); the private half is the 32-byte seed in `RecipientSecret`. A fixed-size array can still be a key the KEM refuses: `join` checks it with `KeyringTransfer::check_recipient` (AZ-4511), and the data server makes its pair with `new_recipient`.
+- The replication password is made fresh each time a bundle is sealed again and is never stored on the main server; only its SCRAM verifier waits as pending, and it becomes the login's password when the data server confirms that version (D21). A refused bundle or a lost reply never changes the password the data server uses.
+- The key ids a data server confirms are the ones its running keyring has loaded (D20).
+- `KeyGate::may_become_current` is true only when every enrolled data server that has confirmed keys before confirmed the key (servers waiting for their join code, revoked ones and ones that never confirmed do not count), or the admin overrode the gate for that key.
 - No raw token is ever stored: `rotate` records a request, and `authenticate` mints the new token and stores only its hash.
 - A bundle that does not open, or names a known key id with other material than the data server's own key check file, is rejected and replaces nothing.
-- `ReplicationAccess::create` refuses while the history cap (`max_slot_wal_keep_size`) is unbounded.
+- `ReplicationAccess::create` refuses while the history cap (`max_slot_wal_keep_size`) is unbounded; `set_verifier` never creates a login, so a revoked data server is not revived. Revoke clears the pending verifier.
 - A `WantedPage` is never a removal: a file absent from a page, an empty page or a failed call is no information about any file.
 - "Waiting for key" is a count, never an `AlarmCode` and never damage (AC-80). `StatusUnknown` is raised when the status cannot be evaluated; a check-in never says "all well" then.
 - With no data server, every list is empty and nothing else changes (AC-22).
@@ -62,7 +79,7 @@ Every port error also has `Unexpected(Fault)` (tier 3).
 
 ## Storage
 
-`data_servers` (migration `20261205100000_create_dataserver_table`): one row per data server on the main server, states `waiting_for_join`, `enrolled`, `revoked`, with a check that each state has exactly its credentials; join code, token and pending token hashes (32 bytes), `rotation_requested_at`, the public key (1,216 bytes, an X-Wing encapsulation key, D17; migration `20261206100000_resize_dataserver_public_key`), the bundle version and confirmed key ids, the replication login and slot names (unique, `^[a-z0-9_]{1,63}$`), `epoch_at_enrol` (binds the enrolment to the database it was made in), last contact. `data_server_key_overrides`: the admin's gate override per master key id. Row-level security admits system scope only; the API role has SELECT, INSERT and UPDATE (rows are kept after revocation). The data server's own bookkeeping lives on the data server (AZ-4513, AZ-4514).
+`data_servers` (migration `20261205100000_create_dataserver_table`): one row per data server on the main server, states `waiting_for_join`, `enrolled`, `revoked`, with a check that each state has exactly its credentials; join code, token and pending token hashes (32 bytes), `rotation_requested_at`, the public key (1,216 bytes, an X-Wing encapsulation key, D17; migration `20261206100000_resize_dataserver_public_key`), the bundle version (last sealed), the confirmed bundle version and key ids, the pending replication verifier and its version, the live password version (migration of batch 164, D21), the replication login and slot names (unique, `^[a-z0-9_]{1,63}$`), `epoch_at_enrol` (binds the enrolment to the database it was made in), last contact. `data_server_key_overrides`: the admin's gate override per master key id. Row-level security admits system scope only; the API role has SELECT, INSERT and UPDATE (rows are kept after revocation). The data server's own bookkeeping lives on the data server (AZ-4513, AZ-4514).
 
 ## Non-Goals
 

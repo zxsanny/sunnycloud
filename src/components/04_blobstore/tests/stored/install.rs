@@ -168,17 +168,24 @@ async fn an_offer_cancelled_mid_transfer_leaves_no_staged_file() {
     let good = fs::read(rig.path(blob.blob_id)).expect("stored file");
     fs::remove_file(rig.path(blob.blob_id)).expect("held file removed");
 
+    let (offered, len) = (blob.clone(), good.len() as u64);
+    let offer = tokio::spawn(async move { stored.offer(&offered, len, stalled_body(&good)).await });
+    let started = std::time::Instant::now();
+    while folder_names(&rig, blob.blob_id).is_empty() {
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "no staged file appeared"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
     // Act
-    let waited = tokio::time::timeout(
-        Duration::from_millis(300),
-        stored.offer(&blob, good.len() as u64, stalled_body(&good)),
-    )
-    .await;
+    offer.abort();
+    let cancelled = offer.await;
 
     // Assert
-    assert!(waited.is_err(), "the stalled offer is still waiting");
+    assert!(cancelled.is_err_and(|error| error.is_cancelled()));
     assert!(folder_names(&rig, blob.blob_id).is_empty());
-    drop(stored);
     rig.finish().await;
 }
 
@@ -192,6 +199,12 @@ async fn a_held_file_that_cannot_be_read_is_replaced_by_a_passing_candidate() {
     let path = rig.path(blob.blob_id);
     let good = fs::read(&path).expect("stored file");
     fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).expect("unreadable");
+    if fs::File::open(&path).is_ok() {
+        // Run as root: a mode-000 file stays readable, so there is no read error to repair.
+        drop(stored);
+        rig.finish().await;
+        return;
+    }
 
     // Act
     let outcome = offer(&stored, &blob, &good).await.expect("offered");

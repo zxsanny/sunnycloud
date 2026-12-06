@@ -621,5 +621,104 @@ site is not found. Code execution in the API container is unchanged by any optio
 **Recommendation**: A, decided by safety: it blocks the cause for every table; B costs more and leaves the same path.
 **Second opinion**: proposed A independently (the session's earlier lean was B, from the spec's candidate fix); it
 found the forged-administrator path that makes B insufficient. Citations checked.
-**Outcome**: asked 2026-12-06, answer: "CI gate on dynamic SQL" (option A, the recommendation). The gate, the ADR-014 correction and the closing of AZ-4511's row are built in batch 164; AZ-4511 keeps today's grants.
+**Outcome**: asked 2026-12-06, answer: "CI gate on dynamic SQL" (option A, the recommendation). The gate, the ADR-014 correction and the closing of AZ-4511's row are built in batch 163 (commit bb72bd0), `.leak()` added after the cumulative review; AZ-4511 keeps today's grants.
 **Flagged**: `revisit-security`.
+
+## Decisions of the cumulative review of batches 161-163
+
+### D19: who seals the data server's bundle, makes its key pair and checks its public key (review finding 2)
+
+**Needs attention because**: cryptography and an architecture finding (always asked); a contract change of
+`KeyringTransfer` (AZ-4538, still `draft`).
+**Came up in**: cumulative review of batches 161-163. 21 may not depend on 04 in shipped code
+(`scripts/ci/layering.py:108`), yet AZ-4511 has 21 call `generate_recipient_key_pair` and validate a public key (no port
+offers either), and AZ-4540 has 21 seal an outer bundle with the same D17 suite around 04's `SealedRing`.
+**Evidence**: `src/contracts/src/blobstore/keys.rs:112-128` (port); `src/components/04_blobstore/src/keyring/sealed.rs:30`
+(fixed `info`, so the inner ring alone is replayable), `:46` (key pair); `AZ-4538:16` (04 seals the ring, 21 carries
+bytes); `AZ-4540` Scope "Bundle"; `AZ-4511:22,32`; D17 second opinion (`info` binds data server id and version).
+Nothing is deployed and AZ-4521 (wiring) is not built, so the format is free to change.
+
+| | A: one seal in 04 | B: a second seal in 21 | C: a shared sealing crate |
+|---|---|---|---|
+| What it does | `seal_ring` takes a context (data server id, bundle version, bound in `info`) and 21's opaque extra bytes (password, fingerprint, later takeover secrets); `install_sealed_ring` returns the held key ids and the extra bytes; two stateless port methods make a key pair and check a public key; `hpke` banned outside 04 by `layering.py` | 21 adds `hpke` and seals an outer bundle around 04's `SealedRing`, makes and checks key pairs itself | a new crate used by 04 and 21 |
+| Reversible | yes (nothing deployed) | yes | yes |
+| If it is wrong | one seal to fix; replay stopped by the construction | two implementations must match byte for byte; a drift shows only as rejected bundles; the inner ring stays replayable on its own | as A, one more crate |
+| Standard | RFC 9180 HPKE with application context in `info` | same suite twice | as A |
+| Cost | port change, about 40 lines in 04, test call sites; one `layering.py` line | two seals per bundle, duplicated key handling | a crate, a layering entry, the double seal |
+| Automation | by itself; CI keeps a second implementation out | by itself | by itself |
+
+**Simplest alternative**: B needs no contract change, but it is a parallel implementation on the master-key path.
+**What goes wrong → what happens**: a bug in 21's handling of its extra bytes after 04 installed: keys stay (genuine,
+anchored), the version is not stored, the next connect retries; 21 parses its bytes before persisting anything. A format
+mismatch between releases: rejected, the data server keeps its keys (a delay, never a leak). An active proxy swapping the
+public key at join: not stopped by any option (`revisit-security` row of AZ-4538; a signature would land in the one seal).
+**Recommendation**: A, decided by safety and "one canonical path".
+**Second opinion**: proposed A independently, including the `layering.py` ban. Citations checked.
+**Outcome**: asked 2026-12-06, answer: "One seal in 04" (option A, the recommendation). Built in batch 164 with AZ-4540: `KeyringTransfer` v2.
+**Flagged**: `revisit-security`.
+
+### D20: when keys installed on a data server take effect, and what it confirms (review finding 3)
+
+**Needs attention because**: key handling (always asked); it changes a `KeyringTransfer` invariant ("new keys are
+loaded at the next start").
+**Came up in**: cumulative review of batches 161-163. 04 loads its ring once (`OnceLock`, `keyring/mod.rs:48`); a
+data server confirms key ids right after an install (AZ-4540), which opens the rotation gate although the running
+process cannot use them until a restart; a fresh data server's first start has no key check, so loading fails before
+its first install; AZ-4521 AC-4 expects a new server to start copying with nothing done by hand; whether the data
+server can restart itself is open (`AZ-4517:137`); AZ-4513 AC-6 counts a file "as soon as the key arrives".
+**Evidence**: `keyring-transfer.md:41`, `src/contracts/src/blobstore/keys.rs:121` (load at next start);
+`keyring/ring.rs` `load_folder` (`FileMissing` without key check); `src/contracts/src/data_server/keys.rs:60` (confirm).
+
+| | A: reload in place after an install | B: restart after an install | C: confirm loaded ids, wait for a restart |
+|---|---|---|---|
+| What it does | after its commit, the install re-reads the committed key folder with the start's own loader and swaps the ring (a swappable `Arc` instead of `OnceLock`); it returns, and 21 confirms, the ids now loaded; a data server's start fetches its bundle before needing keys; with the main server unreachable on a fresh server, `FileMissing` means "retry" | confirm loaded ids; after an install that added ids the process exits and the service manager restarts it | confirm loaded ids only; the gate stays closed until someone restarts the data server or overrides |
+| Reversible | yes (no disk format change) | yes | yes |
+| If it is wrong | a reload failure keeps the old verified ring and confirms nothing: the gate holds the rotation | a restart loop if the key still does not load; depends on an open question (`AZ-4517:137`) | a manual step on every rotation, against AZ-4521 AC-4/AC-5 |
+| Standard | hot reload of a read-mostly value after an atomic commit (as daemons reload certificates) | process restart | - |
+| Cost | 04: the ring field and about six reads, one reload step under the install lock, two tests; 21/12: confirm the returned ids, fetch before copying | a restart path in 12 and the install | none in code; operator work |
+| Automation | by itself | by itself if self-restart works | manual |
+
+**Simplest alternative**: C, which leaves a manual step on every rotation.
+**What goes wrong → what happens**: a crash after the key check, before the swap: the next start loads the new set and
+the next connect confirms it. A lost confirmation: the gate stays closed, the next connect confirms again. A bug
+that confirms the disk view instead of the loaded one: today's gap (files "waiting for key" until restart, never damage);
+a test pins `holds_key(new id)` right after the install.
+**Recommendation**: A, decided by automation (no manual step, no restart dependency) at small cost.
+**Second opinion**: proposed A independently; it named the reload-failure rule (keep the old ring) as an explicit
+choice, which A adopts. Citations checked.
+**Outcome**: asked 2026-12-06, answer: "Reload in place" (option A, the recommendation). Built in batch 164 with AZ-4540.
+
+### D21: when a data server's replication password changes (review finding 4)
+
+**Needs attention because**: a secret and the database replication path (always asked); it changes a settled rule
+(cumulative review 158-160, finding 3: "a fresh password at each re-seal").
+**Came up in**: cumulative review of batches 161-163. Each bundle fetch calls `ReplicationAccess::create`, which sets a
+new password on the login at once; the data server may then refuse the bundle (older version, unanchored key, damaged
+bytes, failed write) or the reply may be lost, and it keeps the old password: replication fails, on every retry in the
+refusal case.
+**Evidence**: `ports.md:53`, `src/contracts/src/data_server/replication.rs:41-42` ("a second call replaces the
+password"), ADR-019 `:61`, `AZ-4540` Scope "Bundle" and AC-2; `keys.rs:61-66` (confirm carries no password state);
+AZ-4518 `:30-31` (the D16 functions take a SCRAM verifier made in Rust), AC-3, AC-9; AZ-4511 AC-5.
+
+| | A: stage, apply on confirm | B: a password derived from a main-server secret | C: as planned |
+|---|---|---|---|
+| What it does | the seal makes a fresh password and keeps only its SCRAM verifier as pending with the bundle version (no password stored); `confirm(version)` applies that verifier to the login through a re-password-only D16 function (refuses an absent login, so a revoked server is not revived) and answers "live"; the data server switches to the new password only on "live" | every seal yields the same password from HKDF over a main-server secret and the data server id | re-password at every seal |
+| Reversible | yes (one additive migration: pending verifier, live version) | costly (a new secret to keep) | - |
+| If it is wrong | worst case a stale version applied: a replication delay the lag alarm reports, never a leak; a verifier cannot log in | the main server can rebuild every password: a stored secret in practice | a refused bundle or lost reply is a replication outage |
+| Standard | two-phase credential rotation (stage, commit on acknowledgement) | own derivation scheme | - |
+| Cost | migration, the port split (create without password; set verifier), confirm returns live, a pending password file on the data server, the switch in the run loop | a secret, its storage and rotation | 0 |
+| Automation | by itself | by itself | by itself, but fails |
+
+**Simplest alternative**: re-password only when the data server holds no confirmed password: smaller window, same gap.
+**What goes wrong → what happens**: a lost confirm request: nothing applied, old password still valid. A lost confirm
+reply: new password live, data server still on the old one; the running connection survives (PostgreSQL), a reconnect
+fails until the data server re-confirms (it re-confirms a pending version at start and on retry); the lag alarm reports
+a long gap. Two seals race: the pending version is overwritten, `confirm` of the older one answers "not live" and the
+data server keeps its password. Revoke during confirm: the re-password-only function refuses an absent login; revoke
+clears the pending verifier. Side note for AZ-4518: the certificate fingerprint in the bundle has the same ordering
+problem at a certificate renewal (carry both during a renewal).
+**Recommendation**: A, decided by safety: a key-bundle problem must not become a database-replication outage, and no
+password is stored.
+**Second opinion**: proposed A independently (the session leaned between A and "re-password on demand"; the second
+opinion showed the latter keeps the gap). Citations checked.
+**Outcome**: asked 2026-12-06, answer: "Apply on confirm" (option A, the recommendation). Built in batch 164 with AZ-4540 (21 side, migration, port split); AZ-4518 implements the re-password function.

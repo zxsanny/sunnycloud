@@ -1,5 +1,7 @@
 //! AZ-4538 `KeyringTransfer`: the ring sealed on a main server with HPKE and X-Wing (D17), installed into a data
-//! server's key folder, anchored by its own key check, and loaded from that folder at the next start.
+//! server's key folder, anchored by its own key check, and loaded from that folder at the next start. The binding to
+//! a data server id and version, the caller's bytes and the reload in place are in `transfer_context` and
+//! `transfer_reload`.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -21,49 +23,80 @@ async fn a_ring_opens_only_with_its_own_server_key_and_undamaged() {
     let env = Env::new().await;
     let main = main_server(&env, "main", &[&KEY_ONE, &KEY_TWO], None).await;
     let (a, b) = (DataServer::new(&env, "a"), DataServer::new(&env, "b"));
-    let sealed = main.seal_ring(&a.public).await.expect("seal to a");
+    let sealed = main
+        .seal_ring(&a.public, &a.context(), &[])
+        .await
+        .expect("seal to a");
     let damage = |index: usize| {
         let mut bytes = sealed.0.clone();
         bytes[index] ^= 0x01;
         SealedRing(bytes)
     };
     let last = sealed.0.len() - 1;
+    let (a_context, b_context) = (a.context(), b.context());
     let candidates = [
         (
             "another server",
             b.keyring(&env),
             SealedRing(sealed.0.clone()),
             &b.secret,
+            &b_context,
         ),
         (
             "wrong private key",
             a.keyring(&env),
             SealedRing(sealed.0.clone()),
             &b.secret,
+            &a_context,
         ),
-        ("suite id", a.keyring(&env), damage(0), &a.secret),
-        ("encapsulated key", a.keyring(&env), damage(500), &a.secret),
-        ("ciphertext", a.keyring(&env), damage(last - 40), &a.secret),
-        ("tag", a.keyring(&env), damage(last), &a.secret),
+        (
+            "suite id",
+            a.keyring(&env),
+            damage(0),
+            &a.secret,
+            &a_context,
+        ),
+        (
+            "encapsulated key",
+            a.keyring(&env),
+            damage(500),
+            &a.secret,
+            &a_context,
+        ),
+        (
+            "ciphertext",
+            a.keyring(&env),
+            damage(last - 40),
+            &a.secret,
+            &a_context,
+        ),
+        ("tag", a.keyring(&env), damage(last), &a.secret, &a_context),
         (
             "truncated",
             a.keyring(&env),
             SealedRing(sealed.0[..last].to_vec()),
             &a.secret,
+            &a_context,
         ),
-        ("empty", a.keyring(&env), SealedRing(Vec::new()), &a.secret),
+        (
+            "empty",
+            a.keyring(&env),
+            SealedRing(Vec::new()),
+            &a.secret,
+            &a_context,
+        ),
     ];
 
     // Act
     let mut outcomes = Vec::new();
-    for (case, keyring, sealed, secret) in &candidates {
-        let result = keyring.install_sealed_ring(sealed, secret).await;
+    for (case, keyring, sealed, secret, context) in &candidates {
+        let result = keyring.install_sealed_ring(sealed, secret, context).await;
         outcomes.push((*case, matches!(result, Err(KeyTransferError::Rejected))));
     }
     let untouched = (a.files().is_empty(), b.files().is_empty());
     let installed = a
         .keyring(&env)
-        .install_sealed_ring(&sealed, &a.secret)
+        .install_sealed_ring(&sealed, &a.secret, &a.context())
         .await;
 
     // Assert
@@ -72,7 +105,10 @@ async fn a_ring_opens_only_with_its_own_server_key_and_undamaged() {
         "{outcomes:?}"
     );
     assert_eq!(untouched, (true, true), "a refused install wrote a file");
-    assert_eq!(ids(&installed.expect("own key opens")), (2, vec![1, 2]));
+    assert_eq!(
+        ids(&installed.expect("own key opens").keyring),
+        (2, vec![1, 2])
+    );
     drop((main, candidates));
     env.finish().await;
 }
@@ -83,9 +119,12 @@ async fn a_new_id_is_added_known_ids_are_kept_and_the_folder_loads_at_start() {
     let env = Env::new().await;
     let ds = DataServer::new(&env, "ds");
     let first = main_server(&env, "main", &[&KEY_ONE, &KEY_TWO], None).await;
-    let sealed = first.seal_ring(&ds.public).await.expect("seal 1, 2");
+    let sealed = first
+        .seal_ring(&ds.public, &ds.context(), &[])
+        .await
+        .expect("seal 1, 2");
     ds.keyring(&env)
-        .install_sealed_ring(&sealed, &ds.secret)
+        .install_sealed_ring(&sealed, &ds.secret, &ds.context())
         .await
         .expect("first install");
     let before = ds.files();
@@ -95,19 +134,22 @@ async fn a_new_id_is_added_known_ids_are_kept_and_the_folder_loads_at_start() {
     let wrapped = rotated
         .wrap_data_key(blob, &data_key)
         .expect("wrap under 2");
-    let sealed = rotated.seal_ring(&ds.public).await.expect("seal 1, 2, 3");
+    let sealed = rotated
+        .seal_ring(&ds.public, &ds.context(), &[])
+        .await
+        .expect("seal 1, 2, 3");
 
     // Act
     let held = ds
         .keyring(&env)
-        .install_sealed_ring(&sealed, &ds.secret)
+        .install_sealed_ring(&sealed, &ds.secret, &ds.context())
         .await;
     let after = ds.files();
     let started = ds.keyring(&env);
     let view = started.load_and_verify().await;
 
     // Assert
-    assert_eq!(ids(&held.expect("install")), (2, vec![1, 2, 3]));
+    assert_eq!(ids(&held.expect("install").keyring), (2, vec![1, 2, 3]));
     for name in ["1.key", "2.key"] {
         assert_eq!(after.get(name), before.get(name), "{name} was rewritten");
     }
@@ -145,22 +187,25 @@ async fn a_known_id_with_other_material_is_key_check_mismatch_and_changes_nothin
     let env = Env::new().await;
     let ds = DataServer::new(&env, "ds");
     let ours = main_server(&env, "ours", &[&KEY_ONE, &KEY_TWO], None).await;
-    let sealed = ours.seal_ring(&ds.public).await.expect("seal");
+    let sealed = ours
+        .seal_ring(&ds.public, &ds.context(), &[])
+        .await
+        .expect("seal");
     ds.keyring(&env)
-        .install_sealed_ring(&sealed, &ds.secret)
+        .install_sealed_ring(&sealed, &ds.secret, &ds.context())
         .await
         .expect("first install");
     let before = ds.files();
     let other = main_server(&env, "other", &[&KEY_ONE, &OTHER_KEY, &KEY_THREE], None).await;
     let changed = other
-        .seal_ring(&ds.public)
+        .seal_ring(&ds.public, &ds.context(), &[])
         .await
         .expect("seal changed id 2");
 
     // Act
     let result = ds
         .keyring(&env)
-        .install_sealed_ring(&changed, &ds.secret)
+        .install_sealed_ring(&changed, &ds.secret, &ds.context())
         .await;
 
     // Assert
@@ -177,9 +222,12 @@ async fn a_known_id_with_other_material_is_key_check_mismatch_and_changes_nothin
 /// those writes: here the files of the earlier state are put back over a finished install.
 async fn installed_twice(env: &Env, ds: &DataServer) -> (Vec<u8>, Vec<u8>, (Uuid, Vec<u8>, i16)) {
     let first = main_server(env, "main", &[&KEY_ONE, &KEY_TWO], None).await;
-    let sealed = first.seal_ring(&ds.public).await.expect("seal 1, 2");
+    let sealed = first
+        .seal_ring(&ds.public, &ds.context(), &[])
+        .await
+        .expect("seal 1, 2");
     ds.keyring(env)
-        .install_sealed_ring(&sealed, &ds.secret)
+        .install_sealed_ring(&sealed, &ds.secret, &ds.context())
         .await
         .expect("first install");
     let old_check = fs::read(ds.key_check()).expect("key check");
@@ -188,9 +236,12 @@ async fn installed_twice(env: &Env, ds: &DataServer) -> (Vec<u8>, Vec<u8>, (Uuid
     let blob = Uuid::new_v4();
     let key = DataKey::generate().expect("data key");
     let (wrapped, key_id) = rotated.wrap_data_key(blob, &key).expect("wrap under 3");
-    let sealed = rotated.seal_ring(&ds.public).await.expect("seal 1, 2, 3");
+    let sealed = rotated
+        .seal_ring(&ds.public, &ds.context(), &[])
+        .await
+        .expect("seal 1, 2, 3");
     ds.keyring(env)
-        .install_sealed_ring(&sealed, &ds.secret)
+        .install_sealed_ring(&sealed, &ds.secret, &ds.context())
         .await
         .expect("second install");
     (old_check, old_current, (blob, wrapped, key_id))
@@ -259,6 +310,42 @@ async fn a_committed_key_file_that_is_gone_refuses_the_start() {
 }
 
 #[tokio::test]
+async fn the_next_install_restores_a_lost_key_file_of_a_known_id() {
+    // Arrange
+    let env = Env::new().await;
+    let ds = DataServer::new(&env, "ds");
+    let main = main_server(&env, "main", &[&KEY_ONE, &KEY_TWO], None).await;
+    let sealed = main
+        .seal_ring(&ds.public, &ds.context(), &[])
+        .await
+        .expect("seal 1, 2");
+    ds.keyring(&env)
+        .install_sealed_ring(&sealed, &ds.secret, &ds.context())
+        .await
+        .expect("first install");
+    let check_before = fs::read(ds.key_check()).expect("key check");
+    fs::remove_file(ds.folder.join("1.key")).expect("a key file lost after the install");
+
+    // Act
+    let held = ds
+        .keyring(&env)
+        .install_sealed_ring(&sealed, &ds.secret, &ds.context())
+        .await;
+    let view = ds.keyring(&env).load_and_verify().await;
+
+    // Assert
+    assert_eq!(ids(&held.expect("install").keyring), (2, vec![1, 2]));
+    assert_eq!(
+        fs::read(ds.folder.join("1.key")).expect("1.key back"),
+        KEY_ONE.to_vec()
+    );
+    assert_eq!(fs::read(ds.key_check()).expect("key check"), check_before);
+    assert_eq!(ids(&view.expect("start")), (2, vec![1, 2]));
+    drop(main);
+    env.finish().await;
+}
+
+#[tokio::test]
 async fn sealed_bytes_secrets_and_errors_show_no_key_material() {
     // Arrange
     let env = Env::new().await;
@@ -266,7 +353,10 @@ async fn sealed_bytes_secrets_and_errors_show_no_key_material() {
     let ds = DataServer::new(&env, "ds");
 
     // Act
-    let sealed = main.seal_ring(&ds.public).await.expect("seal");
+    let sealed = main
+        .seal_ring(&ds.public, &ds.context(), &[])
+        .await
+        .expect("seal");
     let printed = format!(
         "{sealed:?} {:?} {:?} {}",
         ds.secret,

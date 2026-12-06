@@ -73,9 +73,11 @@ pub trait BlobInventory: Send + Sync {
 /// The length of a data server's public key: an X-Wing encapsulation key (ML-KEM-768 + X25519, D17).
 pub const RECIPIENT_PUBLIC_KEY_LEN: usize = 1_216;
 
-/// The key ring sealed to one data server's public key (ADR-019 D11, HPKE with X-Wing per D17): every master key
-/// with its id, the current id and the key check file. 04 seals and opens it, so key bytes never leave 04 unsealed.
-/// `Debug` prints a placeholder.
+/// One data server's sealed bundle (ADR-019 D11, D17, D19): every master key with its id, the current id, the key
+/// check file and the bytes the caller added (21's replication password, certificate fingerprint and takeover
+/// secrets), in one HPKE X-Wing seal to that server's public key whose `info` binds the data server id and the bundle
+/// version. 04 is the only component that seals and opens it, so key bytes never leave 04 unsealed. `Debug` prints a
+/// placeholder.
 pub struct SealedRing(pub Vec<u8>);
 
 impl fmt::Debug for SealedRing {
@@ -96,7 +98,7 @@ impl fmt::Debug for RecipientSecret {
 
 #[derive(Debug, Error)]
 pub enum KeyTransferError {
-    /// The sealed ring does not open with this secret, or is malformed; nothing was written.
+    /// The bundle does not open with this secret and context, or is malformed; nothing was written.
     #[error("sealed ring rejected")]
     Rejected,
     /// The sealed ring holds other key material for a key id this server already holds, as its own key check file
@@ -107,21 +109,60 @@ pub enum KeyTransferError {
     Unexpected(#[source] Fault),
 }
 
-/// Moving the master key ring to a data server without key bytes ever leaving 04 unsealed (ADR-019 D11).
+/// What a bundle is bound to: a bundle opens only with the same data server id and version it was sealed with, so a
+/// bundle for another server, or one whose clear version was changed, is `Rejected` (D19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SealContext {
+    pub data_server_id: Uuid,
+    pub version: i64,
+}
+
+/// An installed bundle: the key ids the running keyring now holds (loaded in place, D20), and the caller's own bytes
+/// from the bundle, wiped when dropped. `Debug` prints the key ids only.
+pub struct InstalledRing {
+    pub keyring: Keyring,
+    pub extra: Zeroizing<Vec<u8>>,
+}
+
+impl fmt::Debug for InstalledRing {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("InstalledRing")
+            .field("keyring", &self.keyring)
+            .field("extra", &"<redacted>")
+            .finish()
+    }
+}
+
+/// Moving the master key ring and a data server's other secrets to it without key bytes ever leaving 04 unsealed
+/// (ADR-019 D11). 04 holds the only implementation of the sealing suite (D17, D19; `layering.py` bans `hpke`
+/// elsewhere).
 #[async_trait]
 pub trait KeyringTransfer: Send + Sync {
-    /// Main server: the loaded ring and the key check file, sealed to `recipient`.
+    /// A new data server key pair: the 32-byte X-Wing seed and its public key. Stateless.
+    fn new_recipient(
+        &self,
+    ) -> Result<(RecipientSecret, [u8; RECIPIENT_PUBLIC_KEY_LEN]), KeyTransferError>;
+
+    /// Whether `public` is a public key the sealing suite accepts (checked at enrolment). Stateless.
+    fn check_recipient(&self, public: &[u8; RECIPIENT_PUBLIC_KEY_LEN]) -> bool;
+
+    /// Main server: the loaded ring, the key check file and `extra`, sealed to `recipient` and bound to `context`.
     async fn seal_ring(
         &self,
         recipient: &[u8; RECIPIENT_PUBLIC_KEY_LEN],
+        context: &SealContext,
+        extra: &[u8],
     ) -> Result<SealedRing, KeyTransferError>;
 
-    /// Data server: opens `sealed`, checks every key id it already holds against its own key check file (the
-    /// anchor), adds the new ids and writes the key files and the key check file atomically; old ids are kept.
-    /// Returns the ring as held afterwards; the new keys are loaded at the next start.
+    /// Data server: opens `sealed` for `context`, checks every key id it already holds against its own key check file
+    /// (the anchor), adds the new ids and writes the key files and the key check file atomically (old ids are kept;
+    /// a known id's lost key file is restored), then reloads the running ring from the committed folder (D20).
+    /// Returns the ids now loaded and the caller's bytes. Any refusal writes nothing; a reload failure keeps the ring
+    /// that was loaded and is `Unexpected`.
     async fn install_sealed_ring(
         &self,
         sealed: &SealedRing,
         recipient: &RecipientSecret,
-    ) -> Result<Keyring, KeyTransferError>;
+        context: &SealContext,
+    ) -> Result<InstalledRing, KeyTransferError>;
 }

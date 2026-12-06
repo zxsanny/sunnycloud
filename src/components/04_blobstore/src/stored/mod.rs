@@ -132,16 +132,28 @@ impl FileStoredBlobs {
         body: ByteStream,
     ) -> Result<OfferOutcome, BlobError> {
         let blob_id = blob.blob_id;
-        let root = self.root.clone();
-        let (stage, file) = self
-            .blocking(blob_id, move || Stage::create(&root, blob_id))
-            .await?;
+        let (stage, file) = self.create_stage(blob_id).await?;
         let mut cleanup = stage.cleanup();
         let outcome = self.fill_and_check(&stage, file, blob, layout, body).await;
         if matches!(outcome, Ok(OfferOutcome::Installed)) {
             cleanup.disarm();
         }
         outcome
+    }
+
+    /// A new staging file. When this future is dropped while the blocking job runs, the job removes the file it
+    /// made, since nothing else would.
+    async fn create_stage(&self, blob_id: Uuid) -> Result<(Stage, File), BlobError> {
+        let root = self.root.clone();
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        tokio::task::spawn_blocking(move || {
+            if let Err(Ok((stage, _file))) = sender.send(Stage::create(&root, blob_id)) {
+                drop(stage.cleanup());
+            }
+        });
+        receiver
+            .await
+            .map_err(|_| blob_io_failure(ErrorKind::Other, blob_ids(blob_id)))?
     }
 
     async fn fill_and_check(

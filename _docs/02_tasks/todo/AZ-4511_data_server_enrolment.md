@@ -19,7 +19,7 @@ The main server has no notion of another machine that may read every stored file
 
 - The admin adds, lists, rotates and revokes data servers; an installation may have zero, one or more.
 - A new data server enrols itself: it exchanges a one-time join code for its own token over the link (D8).
-- At enrolment the data server sends the public half of its own key pair for HPKE with X-Wing (ML-KEM-768 + X25519; D17, owner 2026-12-06: "Hybrid post-quantum"): a 1,216-byte public key, checked to be one the KEM accepts; the 32-byte private seed never leaves it.
+- At enrolment the data server sends the public half of its own key pair for HPKE with X-Wing (ML-KEM-768 + X25519; D17, owner 2026-12-06: "Hybrid post-quantum"): a 1,216-byte public key, checked at `join` to be one the KEM accepts (`KeyringTransfer::check_recipient`, D19); the 32-byte private seed never leaves it.
 - Key delivery to that key pair and the rotation gate: AZ-4540.
 - Revoking stops the token and the database replication (login, slot, tunnel) within 5 seconds.
 
@@ -27,9 +27,11 @@ The main server has no notion of another machine that may read every stored file
 
 ### Included
 - Main server role: create a data server record with a join code; exchange code and public key for a token; authenticate; list; rotate; revoke; last contact; audit events with ids only.
-- The rule that enrolment gives a data server its own replication login and slot, and that revoking removes them and closes its tunnel (D8, D9): this task calls the replication port of task AZ-4510 at those moments; task AZ-4518 implements the port (login, slot, history cap set before the first slot, tunnel close).
+- The rule that enrolment gives a data server its own replication login and slot, and that revoking removes them and closes its tunnel (D8, D9): this task calls the replication port of task AZ-4510 at those moments (`create` makes the login without a usable password; its password comes with the first confirmed key bundle, AZ-4540, D21); task AZ-4518 implements the port (login, slot, history cap set before the first slot, tunnel close).
 - Invalidation of every enrolment after a restore of an older database (D9, D11), so a revoked token cannot come back with old rows; the data servers then re-enrol and rebuild.
-- Key pair generation on the data server role for `join` (`sunnycloud_blobstore::generate_recipient_key_pair`, AZ-4538).
+- Key pair generation on the data server role for `join` through the port (`KeyringTransfer::new_recipient`, D19; 21 does not depend on 04 or `hpke`).
+- Revoke also clears the row's pending replication verifier (D21), so a confirmation racing the revoke applies nothing.
+- `DataServerView::bundle_version` reads `confirmed_bundle_version` (the last version the data server confirmed; `bundle_version` is the last one sealed, migration `20261206110000`).
 - Key delivery, the bundle, its anchoring and the rotation gate (former AC-8 to AC-11): AZ-4540.
 
 ### Excluded

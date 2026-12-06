@@ -8,9 +8,11 @@
 #                    src/shared/testdb/ (dev-only), a tests/ directory or a repository module.
 #   4. cli-boundary: the operator CLI's own source (src/server/src/) has no sqlx use and no `blobs/` path text: every
 #                    query and every blob file belongs to the owner components behind their ports (ST-12-3).
-#   5. dynamic-sql:  SQL text built at run time (`AssertSqlSafe`, sqlx `QueryBuilder`) only in src/shared/db/,
-#                    src/shared/testdb/, a tests/ directory or a file on the reviewed allowlist; every listed file
-#                    still uses it, and sc_db's own use is still found (a renamed marker would pass on zero hits).
+#   5. dynamic-sql:  SQL text built at run time (`AssertSqlSafe`, sqlx `QueryBuilder`, or a `.leak()` that turns
+#                    a built string into the `&'static str` sqlx accepts as safe) only in src/shared/db/,
+#                    src/shared/testdb/, test code (a tests/ directory, a tests.rs module) or a file on the reviewed
+#                    allowlist; every listed file still uses it, and sc_db's own use is still found (a renamed
+#                    marker would pass on zero hits).
 #                    With sqlx 0.9 these are the only ways to run SQL that is not a compile-time constant, so an
 #                    injection cannot be written without one (D18: row policies do not stop an injection).
 # A repository module is a Rust file or directory named repo, repository or repositories, or a file ending in
@@ -140,7 +142,7 @@ done <<<"$raw"
 report "cli-boundary" "the CLI calls owner ports; queries and blob paths belong to the components" "${cli_hits%$'\n'}"
 
 echo "$tag step 5/5: SQL text built at run time only in sc_db, sc_testdb, tests/ and $(basename "$dynamic_allowlist")"
-raw="$(rust_matches '(^|[^[:alnum:]_])(AssertSqlSafe|QueryBuilder)([^[:alnum:]_]|$)' skip-comments)" || exit 2
+raw="$(rust_matches '(^|[^[:alnum:]_])(AssertSqlSafe|QueryBuilder)([^[:alnum:]_]|$)|\.leak\(|Box::leak' skip-comments)" || exit 2
 dynamic_files=""
 sc_db_marker=0
 while IFS= read -r hit; do
@@ -151,7 +153,8 @@ while IFS= read -r hit; do
     continue
   fi
   in_testdb "$file" && continue
-  case "$file" in */tests/*) continue ;; esac
+  # A tests/ directory or a test module file (`mod tests;` in `tests.rs`) is test code.
+  case "$file" in */tests/* | */tests.rs) continue ;; esac
   dynamic_files+="$file"$'\n'
 done <<<"$raw"
 dynamic_files="$(sort -u <<<"$dynamic_files" | sed '/^$/d')"

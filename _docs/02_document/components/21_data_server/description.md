@@ -10,7 +10,7 @@
 
 **Single responsibility**: "Keep verified, complete copies on other machines." Later also "control which site may change data" (takeover, deferred).
 
-**Upstream dependencies**: helpers config, error, clock, audit, ids_hashing, db; `contracts` ports of 04 (stored-file operations, key ring export and key check), 05 (epoch bump, later for the switch). One new crypto dependency for public-key sealing (X25519, for example the age format, D11). It imports no component crate.
+**Upstream dependencies**: helpers config, error, clock, audit, ids_hashing, db; `contracts` ports of 04 (stored-file operations, key ring export and key check), 05 (epoch bump, later for the switch). Public-key sealing only through 04's `KeyringTransfer` port (`seal_ring`, `install_sealed_ring`, `new_recipient`, `check_recipient`; D19): 21 has no `hpke` dependency (`scripts/ci/layering.py` allows it in 04 only). The SCRAM-SHA-256 verifier of the replication password is made in 21 with the workspace `hmac`, `sha2`, `base64` and `getrandom` (D21). It imports no component crate.
 
 **Downstream consumers**: 11 (data server routes and the replication tunnel route), 12 (composition, commands, run loop), 07 (health aggregation), 16 web_app (admin page, through 11).
 
@@ -29,7 +29,7 @@
 | Enrolment | main | the admin adds a data server on the admin page and gets a one-time join code (long, random, single use, short expiry); the data server exchanges it with its public key for its own token; list, rotate, revoke |
 | Join | data | at setup, makes its own key pair, exchanges the join code, keeps its token and private key readable by its own account only |
 | Authenticator | main | accepts only an enrolled, unrevoked data server token, checked on every request; a revoked server's tunnel closes within 5 s |
-| Key delivery | both | main seals the key ring, the key check file and the takeover secrets to the data server's public key, versioned; the data server fetches the bundle on every connect, checks it against its own key check file and confirms the versions it holds |
+| Key delivery | both | 04 seals the key ring, the key check file and 21's extra bytes (a fresh replication password, the database certificate fingerprint, the takeover secrets) to the data server's public key, bound to its id and the bundle version (D19); the main server keeps only the password's SCRAM verifier as pending. The data server fetches the bundle on every connect, refuses an older or unanchored one, installs through 04, which reloads its running ring (D20), keeps the password as pending and confirms the version and the loaded key ids; the confirmation applies the verifier to the replication login and answers "live", and only then does the data server switch to the new password (D21) (AZ-4540) |
 | Rotation gate | main | a new master key becomes current only after every enrolled data server confirms it; the admin may override with a warning |
 | Tunnel admission | main | admits the replication WebSocket only for an enrolled, unrevoked data server; the tunnel forwards only to the API's own database, where that server's replication login applies |
 | Copy source | main | tells an authenticated data server what exists (the wanted list) and hands out stored bytes through 04, by byte ranges |
@@ -54,7 +54,7 @@
 
 ## 5. Data Owned
 
-On the main server: one table, `data_servers`, with one row per data server from "added" to "revoked" (name, state, join code hash and expiry while waiting, token hash and a pending token hash during a rotation, public key, bundle version and key ids confirmed, replication login and slot, last contact; AZ-4510). On each data server: its own bookkeeping (what it holds, what waits for removal and since when, freeze state, dated copies), timed by its own clock, because its replica database is read-only and replicated. Shape: `contracts/21_data_server/ports.md` § Storage. The serving-authority state arrives with takeover. Migration domain word: `dataserver`.
+On the main server: one table, `data_servers`, with one row per data server from "added" to "revoked" (name, state, join code hash and expiry while waiting, token hash and a pending token hash during a rotation, public key, last sealed and last confirmed bundle versions and key ids confirmed, the pending replication verifier with its version and the live password version (D21), replication login and slot, last contact; AZ-4510, AZ-4540). On each data server: its own bookkeeping (what it holds, what waits for removal and since when, freeze state, dated copies), timed by its own clock, because its replica database is read-only and replicated. Shape: `contracts/21_data_server/ports.md` § Storage. The serving-authority state arrives with takeover. Migration domain word: `dataserver`.
 
 ## 6. Configuration
 
@@ -62,7 +62,7 @@ All typed through helper 01; secrets by file only. Removal delay (`30d`, floor `
 
 ## 7. Security Notes
 
-The data server token is separate from every user and worker credential and opens only the data server routes and the replication tunnel. The main server stores only its hash. Stored bytes travel encrypted as stored, and no plaintext file travels through this component's routes. The key ring, the key check file and the takeover secrets travel only inside a bundle sealed to the data server's own key pair (D11): its private key never leaves the data server, so a stolen token yields encrypted files only, and a proxy that ends TLS (trial T4) sees nothing readable. The data server holds the master key and a readable database (ADR-019, accepted risk, `revisit-security`); its key, private key and database are readable only by its own system account and the administrator (D10). A compromised main server already has every key. Logs carry ids only.
+The data server token is separate from every user and worker credential and opens only the data server routes and the replication tunnel. The main server stores only its hash. Stored bytes travel encrypted as stored, and no plaintext file travels through this component's routes. The key ring, the key check file, the replication password and the takeover secrets travel only inside a bundle sealed to the data server's own key pair (D11, D19); the main server never stores the replication password, only its SCRAM verifier while the bundle waits for its confirmation (D21): its private key never leaves the data server, so a stolen token yields encrypted files only, and a proxy that ends TLS (trial T4) sees nothing readable. The data server holds the master key and a readable database (ADR-019, accepted risk, `revisit-security`); its key, private key and database are readable only by its own system account and the administrator (D10). A compromised main server already has every key. Logs carry ids only.
 
 ## 8. Tests
 

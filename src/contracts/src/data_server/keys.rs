@@ -7,9 +7,10 @@ use uuid::Uuid;
 use crate::admin::Actor;
 use crate::common::Fault;
 
-/// The key ring with ids, the current id, the key check file and the takeover secrets, sealed to one data
-/// server's public key. Only that data server's private key opens it, so `sealed` may cross a proxy that ends
-/// TLS. `Debug` prints the version only.
+/// The key ring with ids, the current id, the key check file, the replication password, the certificate fingerprint
+/// and the takeover secrets, sealed by 04 (`KeyringTransfer`, D19) to one data server's public key and bound to its id
+/// and `version`. Only that data server's private key opens it, so `sealed` may cross a proxy that ends TLS. `Debug`
+/// prints the version only.
 pub struct SealedBundle {
     pub version: i64,
     pub sealed: Vec<u8>,
@@ -24,8 +25,16 @@ impl std::fmt::Debug for SealedBundle {
     }
 }
 
-/// Whether master key `key_id` may become current: every enrolled data server (waiting and revoked ones do not
-/// count) confirmed holding it (`missing` empty), or the admin overrode the gate for this key. The override is kept
+/// What a confirmation did. `password_live`: the replication password of the confirmed bundle is now the login's, so
+/// the data server switches to it; when false (an older or overtaken version) it keeps the password it uses (D21).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Confirmed {
+    pub password_live: bool,
+}
+
+/// Whether master key `key_id` may become current: every enrolled data server that has confirmed keys before
+/// confirmed holding it (`missing` empty; waiting and revoked servers, and one that never confirmed, do not count:
+/// its first bundle brings the whole ring), or the admin overrode the gate for this key. The override is kept
 /// per key id (`data_server_key_overrides`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyGate {
@@ -57,13 +66,15 @@ pub trait KeyDelivery: Send + Sync {
     /// The current bundle sealed to this data server; fetched on every connect.
     async fn sealed_bundle(&self, data_server_id: Uuid) -> Result<SealedBundle, KeyDeliveryError>;
 
-    /// Records the bundle version the data server opened and the key ids it now holds.
+    /// Records the key ids the data server now holds (loaded, D20) for the bundle `version` it opened. When `version`
+    /// is the bundle whose replication password is waiting, that password becomes the login's (D21); confirming the
+    /// version already live again says so too (a lost reply).
     async fn confirm(
         &self,
         data_server_id: Uuid,
         version: i64,
         key_ids: &[i16],
-    ) -> Result<(), KeyDeliveryError>;
+    ) -> Result<Confirmed, KeyDeliveryError>;
 
     async fn gate(&self, key_id: i16) -> Result<KeyGate, KeyDeliveryError>;
 

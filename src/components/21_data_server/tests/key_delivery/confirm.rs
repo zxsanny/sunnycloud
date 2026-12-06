@@ -1,0 +1,162 @@
+//! AC-5 on the main server (D21): a confirmation applies the pending replication verifier only for the pending
+//! version and answers "live"; an older or overtaken version answers "not live" and applies nothing; the live version
+//! again answers "live" and applies nothing; a revoked server's confirmation applies nothing. Also the ids and version
+//! a confirmation records (D20).
+
+use std::sync::atomic::Ordering;
+
+use contracts::{Confirmed, KeyDelivery, KeyDeliveryError};
+
+use crate::support::{DataServer, Env, KEY_ONE, KEY_TWO, same_password};
+
+const LIVE: Confirmed = Confirmed {
+    password_live: true,
+};
+const NOT_LIVE: Confirmed = Confirmed {
+    password_live: false,
+};
+
+#[tokio::test]
+async fn confirm_records_loaded_ids_and_refuses_a_version_never_sealed() {
+    // Arrange
+    let env = Env::new().await;
+    let delivery = env.delivery(env.main_keyring("main", &[&KEY_ONE, &KEY_TWO]).await);
+    let ds = DataServer::new(&env, "ds");
+    let id = env.data_server_row("enrolled", &ds.public, &[]).await;
+    let revoked = env.data_server_row("revoked", &ds.public, &[]).await;
+    let bundle = delivery.sealed_bundle(id).await.expect("seal");
+
+    // Act
+    let newer = delivery.confirm(id, bundle.version + 1, &[1, 2]).await;
+    let zero = delivery.confirm(id, 0, &[1, 2]).await;
+    let after_refusals = env.row(id).await;
+    let of_revoked = delivery.confirm(revoked, 1, &[1]).await;
+    let confirmed = delivery.confirm(id, bundle.version, &[2, 1, 2]).await;
+
+    // Assert
+    assert!(matches!(newer, Err(KeyDeliveryError::NotFound)));
+    assert!(matches!(zero, Err(KeyDeliveryError::NotFound)));
+    assert_eq!(
+        after_refusals,
+        (Some(1), Vec::new(), false),
+        "a refused confirm changed the row"
+    );
+    assert!(matches!(of_revoked, Err(KeyDeliveryError::NotFound)));
+    assert_eq!(confirmed.expect("confirm the sealed version"), LIVE);
+    assert_eq!(env.row(id).await, (Some(1), vec![1, 2], true));
+    assert_eq!(
+        env.passwords(id).await.3,
+        Some(1),
+        "confirmed bundle version"
+    );
+    drop(delivery);
+    env.finish().await;
+}
+
+#[tokio::test]
+async fn only_the_pending_version_applies_its_verifier_and_only_once() {
+    // Arrange
+    let env = Env::new().await;
+    let (delivery, replication) =
+        env.recorded_delivery(env.main_keyring("main", &[&KEY_ONE, &KEY_TWO]).await);
+    let ds = DataServer::new(&env, "ds");
+    let id = env.data_server_row("enrolled", &ds.public, &[]).await;
+    let receiver = ds.receiver(&env, id, &ds.secret);
+    let older = delivery.sealed_bundle(id).await.expect("seal 1");
+    let newer = delivery.sealed_bundle(id).await.expect("seal 2");
+    receiver.receive(&newer).await.expect("install 2");
+    let password = ds
+        .state_file("replication_password.pending")
+        .expect("password 2 pending");
+
+    // Act
+    let overtaken = delivery.confirm(id, older.version, &[1, 2]).await;
+    let after_overtaken = (replication.applied(), env.passwords(id).await);
+    let pending = delivery.confirm(id, newer.version, &[1, 2]).await;
+    let after_pending = (replication.applied(), env.passwords(id).await);
+    let again = delivery.confirm(id, newer.version, &[1, 2]).await;
+    let older_again = delivery.confirm(id, older.version, &[1, 2]).await;
+
+    // Assert
+    assert_eq!(overtaken.expect("confirm 1"), NOT_LIVE);
+    let (applied, (verifier, pending_version, live, confirmed)) = after_overtaken;
+    assert!(
+        applied.is_empty(),
+        "an overtaken version applied a verifier"
+    );
+    assert!(verifier.is_some());
+    assert_eq!((pending_version, live, confirmed), (Some(2), None, Some(1)));
+    assert_eq!(pending.expect("confirm 2"), LIVE);
+    let (applied, (verifier, pending_version, live, confirmed)) = after_pending;
+    assert_eq!(applied.len(), 1);
+    assert_eq!(applied[0].0, id);
+    assert!(
+        same_password(&applied[0].1, &password),
+        "the verifier applied is the one of bundle 2's password"
+    );
+    assert_eq!(
+        (verifier, pending_version, live, confirmed),
+        (None, None, Some(2), Some(2))
+    );
+    assert_eq!(again.expect("confirm 2 again"), LIVE, "a lost reply");
+    assert_eq!(older_again.expect("confirm 1 again"), NOT_LIVE);
+    assert_eq!(replication.applied().len(), 1, "applied once");
+    drop((delivery, receiver));
+    env.finish().await;
+}
+
+#[tokio::test]
+async fn a_revoked_server_confirmation_is_not_found_and_applies_nothing() {
+    // Arrange
+    let env = Env::new().await;
+    let (delivery, replication) =
+        env.recorded_delivery(env.main_keyring("main", &[&KEY_ONE]).await);
+    let ds = DataServer::new(&env, "ds");
+    let id = env.data_server_row("enrolled", &ds.public, &[]).await;
+    let bundle = delivery.sealed_bundle(id).await.expect("seal");
+    env.revoke(id).await;
+
+    // Act
+    let result = delivery.confirm(id, bundle.version, &[1]).await;
+
+    // Assert
+    assert!(
+        matches!(result, Err(KeyDeliveryError::NotFound)),
+        "{result:?}"
+    );
+    assert!(replication.applied().is_empty());
+    assert_eq!(env.passwords(id).await, (None, None, None, None));
+    drop(delivery);
+    env.finish().await;
+}
+
+#[tokio::test]
+async fn an_absent_login_is_unexpected_and_nothing_becomes_live() {
+    // Arrange
+    let env = Env::new().await;
+    let (delivery, replication) =
+        env.recorded_delivery(env.main_keyring("main", &[&KEY_ONE]).await);
+    let ds = DataServer::new(&env, "ds");
+    let id = env.data_server_row("enrolled", &ds.public, &[]).await;
+    let bundle = delivery.sealed_bundle(id).await.expect("seal");
+    replication.login_absent.store(true, Ordering::SeqCst);
+
+    // Act
+    let result = delivery.confirm(id, bundle.version, &[1]).await;
+
+    // Assert
+    assert!(
+        matches!(result, Err(KeyDeliveryError::Unexpected(_))),
+        "{result:?}"
+    );
+    let (verifier, pending_version, live, confirmed) = env.passwords(id).await;
+    assert!(verifier.is_some(), "the pending verifier stays");
+    assert_eq!((pending_version, live, confirmed), (Some(1), None, None));
+    assert_eq!(
+        env.row(id).await,
+        (Some(1), Vec::new(), false),
+        "nothing recorded"
+    );
+    drop(delivery);
+    env.finish().await;
+}
