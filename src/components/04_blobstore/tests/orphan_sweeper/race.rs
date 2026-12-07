@@ -25,7 +25,8 @@ async fn a_row_inserted_after_the_listing_keeps_the_file() {
         stats,
         OrphanStats {
             found: 2,
-            removed: 1
+            removed: 1,
+            stale_stages: 0
         }
     );
     assert!(scene.has_file(racing));

@@ -43,14 +43,16 @@ async fn a_parked_file_without_a_row_is_neither_reported_nor_deleted() {
         reported,
         OrphanStats {
             found: 1,
-            removed: 0
+            removed: 0,
+            stale_stages: 0
         }
     );
     assert_eq!(
         deleted,
         OrphanStats {
             found: 1,
-            removed: 1
+            removed: 1,
+            stale_stages: 0
         }
     );
     assert!(only_parked.exists());
@@ -111,7 +113,8 @@ async fn names_that_are_not_blob_ids_are_left_alone_and_do_not_abort_the_scan() 
         stats,
         OrphanStats {
             found: 1,
-            removed: 1
+            removed: 1,
+            stale_stages: 0
         }
     );
     assert!(!scene.has_file(orphan));

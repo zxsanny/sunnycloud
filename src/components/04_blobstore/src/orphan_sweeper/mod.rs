@@ -6,8 +6,11 @@
 //! reaches the second phase: `report` logs each orphan, `delete` re-checks its row once more and then removes the
 //! file. No state is kept between runs and no transaction is open while a directory is read or a file is removed.
 //!
-//! The scan sees three kinds of names besides blob ids and never touches them: `<id>.gc` files, which belong to the
-//! GC sweeper while it works, and any other name or directory, which is counted and reported once per run.
+//! The scan sees three kinds of names besides blob ids. `<id>.gc` files belong to the GC sweeper while it works and
+//! are never touched. `<id>.stage-<16 hex>` files are offers' staging files (`stored::stage`): a cut offer removes
+//! its own, but a killed process leaves it, and no step ever reads it as the blob. One older than the sweep age is
+//! stale whatever the blob's row says (a running offer writes to it at least every MiB); `report` logs it and
+//! `delete` re-checks its age and removes it. Any other name or directory is counted and reported once per run.
 
 mod orphan_repo;
 mod probe;
@@ -24,8 +27,9 @@ use sc_observability::{log_error, log_info, log_warn};
 use uuid::Uuid;
 
 use crate::config::BlobstoreConfig;
-use crate::error::{BlobIds, blob_error_from_io, io_fault, row_fault, run_fault};
+use crate::error::{BlobIds, blob_error_from_io, event_fault, io_fault, row_fault, run_fault};
 use probe::{OrphanPoint, Probe};
+use scan::Stage;
 
 #[cfg(feature = "sync-hook")]
 pub use probe::{OrphanHook, OrphanPoint as OrphanHookPoint};
@@ -48,11 +52,13 @@ impl OrphanMode {
     }
 }
 
-/// What one run did: `found` orphans (nothing in `off` mode), of which `removed` were deleted.
+/// What one run did: `found` orphans and `stale_stages` stale staging files (nothing in `off` mode), of which
+/// `removed` files were deleted.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct OrphanStats {
     pub found: u64,
     pub removed: u64,
+    pub stale_stages: u64,
 }
 
 pub struct OrphanSweeper {
@@ -66,6 +72,7 @@ pub struct OrphanSweeper {
 
 struct Scanned {
     orphans: Vec<Uuid>,
+    stale: Vec<Stage>,
     foreign: u64,
 }
 
@@ -147,21 +154,36 @@ impl OrphanSweeper {
             log_warn!("blob folders hold files that are not blob ids");
         }
         let found = u64::try_from(scanned.orphans.len()).unwrap_or(u64::MAX);
+        let stale_stages = u64::try_from(scanned.stale.len()).unwrap_or(u64::MAX);
         let removed = match self.mode {
-            OrphanMode::Delete => self.delete(&scanned.orphans).await?,
+            OrphanMode::Delete => {
+                let stages = self.delete_stages(&scanned.stale, now).await;
+                self.delete(&scanned.orphans).await? + stages
+            }
             OrphanMode::Report | OrphanMode::Off => {
                 for &id in &scanned.orphans {
                     log_warn!("orphan blob file", err = &*row_fault("orphan", ids(id)));
                 }
+                for stage in &scanned.stale {
+                    log_warn!(
+                        "stale staged blob file",
+                        err = &*event_fault("stale stage", ids(stage.id))
+                    );
+                }
                 0
             }
         };
-        Ok(OrphanStats { found, removed })
+        Ok(OrphanStats {
+            found,
+            removed,
+            stale_stages,
+        })
     }
 
     async fn scan(&self, now: Timestamp) -> Result<Scanned, JanitorError> {
         let mut scanned = Scanned {
             orphans: Vec::new(),
+            stale: Vec::new(),
             foreign: 0,
         };
         for prefix in 0..=u16::MAX {
@@ -170,6 +192,11 @@ impl OrphanSweeper {
                 .map_err(|error| scan_fault(&error))?;
             self.probe.at(OrphanPoint::Listed(prefix)).await;
             scanned.foreign += listing.foreign;
+            for stage in listing.staged {
+                if self.stage_is_stale(stage, now).await? {
+                    scanned.stale.push(stage);
+                }
+            }
             if listing.blobs.is_empty() {
                 continue;
             }
@@ -187,6 +214,46 @@ impl OrphanSweeper {
             }
         }
         Ok(scanned)
+    }
+
+    async fn stage_is_stale(&self, stage: Stage, now: Timestamp) -> Result<bool, JanitorError> {
+        let modified = scan::stage_modified(&self.root, stage)
+            .await
+            .map_err(|error| scan_fault(&error))?;
+        Ok(modified.is_some_and(|modified| is_older(now, modified, self.age)))
+    }
+
+    /// Returns how many staging files were removed. Each one's age is read again first: a file written to since
+    /// the scan belongs to a running offer and is kept. A file that cannot be read or removed is logged and does
+    /// not stop the others.
+    async fn delete_stages(&self, stale: &[Stage], now: Timestamp) -> u64 {
+        let mut removed = 0;
+        for &stage in stale {
+            self.probe
+                .at(OrphanPoint::BeforeStageRecheck(stage.id))
+                .await;
+            match self.stage_is_stale(stage, now).await {
+                Ok(true) => {}
+                Ok(false) => continue,
+                Err(error) => {
+                    log_error!("stale staged blob file not deleted", err = &error);
+                    continue;
+                }
+            }
+            log_warn!(
+                "stale staged blob file",
+                err = &*event_fault("stale stage", ids(stage.id))
+            );
+            match scan::remove_stage(&self.root, stage).await {
+                Ok(true) => removed += 1,
+                Ok(false) => {}
+                Err(error) => log_error!(
+                    "stale staged blob file not deleted",
+                    err = &*io_fault(&error, ids(stage.id))
+                ),
+            }
+        }
+        removed
     }
 
     /// Returns how many files were removed. A candidate whose row has appeared since the scan is kept. A file

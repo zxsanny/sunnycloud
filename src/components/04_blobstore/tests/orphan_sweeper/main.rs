@@ -12,4 +12,5 @@ mod names;
 mod partial;
 mod race;
 mod setup;
+mod stages;
 mod support;

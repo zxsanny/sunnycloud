@@ -174,7 +174,11 @@ fn nvenc_accepts_on_and_off_and_refuses_every_other_value() {
         let error = load_settings(env).expect_err("an invalid nvenc value");
 
         // Assert
-        assert!(matches!(error, WorkerError::Nvenc), "{value}: {error:?}");
+        assert!(
+            matches!(error, WorkerError::Config(_)),
+            "{value}: {error:?}"
+        );
+        assert!(error.to_string().contains("nvenc"), "{value}: {error}");
         assert_eq!(error.exit_code(), 3);
     }
 }

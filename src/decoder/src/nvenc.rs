@@ -21,7 +21,6 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use media_shared::policy::CURRENT_PARAMS_VERSION;
 use sc_observability::{log_error, log_info, log_warn};
 
 use crate::config::RunnerConfig;
@@ -29,7 +28,7 @@ use crate::containment::{Sweep, kill_all_descendants};
 use crate::exec::Work;
 use crate::job::JobContext;
 use crate::limits::JobLimits;
-use crate::params;
+use crate::params::{self, VideoParams};
 use crate::process::{self, Finished, Outcome, Spec};
 use crate::video_args::nvenc_probe_args;
 
@@ -82,25 +81,33 @@ struct ProbeFailed {
     stderr_tail: String,
 }
 
-/// The start-up probe: `OFF` without running anything when `nvenc = off`, else the outcome of one
-/// test encode by `ffmpeg`. Every failure (no encoder in this ffmpeg, no GPU, a driver error, a
-/// timeout) is a logged `OFF`: a missing GPU never stops the runner and never fails a job.
+/// The start-up probe: `OFF` without running anything when `nvenc = off`, else one test encode by
+/// `ffmpeg` with the NVENC flags of each `params_version` the decoder has a table for, each under
+/// its own deadline; the encoder is proven only when every one passes (a job may name any of them).
+/// Every failure (no encoder in this ffmpeg, no GPU, a driver error, a timeout) is a logged `OFF`:
+/// a missing GPU never stops the runner and never fails a job.
 pub fn probe(ffmpeg: &Path, config: &RunnerConfig) -> NvencStatus {
     if !config.nvenc {
         return NvencStatus::OFF;
     }
-    let deadline = match Deadline::arm(PROBE_DEADLINE, end_hung_runner) {
-        Ok(deadline) => deadline,
-        Err(error) => {
-            log_warn!(
-                "nvenc probe deadline could not start: the GPU encoder is not used",
-                err = &error
-            );
+    let mut status = NvencStatus::OFF;
+    for (_, params) in params::all() {
+        let deadline = match Deadline::arm(PROBE_DEADLINE, end_hung_runner) {
+            Ok(deadline) => deadline,
+            Err(error) => {
+                log_warn!(
+                    "nvenc probe deadline could not start: the GPU encoder is not used",
+                    err = &error
+                );
+                return NvencStatus::OFF;
+            }
+        };
+        status = probe_once(ffmpeg, &params.video, config);
+        deadline.disarm();
+        if !status.probe_ok {
             return NvencStatus::OFF;
         }
-    };
-    let status = probe_once(ffmpeg, config);
-    deadline.disarm();
+    }
     status
 }
 
@@ -115,8 +122,8 @@ fn end_hung_runner() {
     std::process::exit(EXIT_PROBE_HUNG);
 }
 
-fn probe_once(ffmpeg: &Path, config: &RunnerConfig) -> NvencStatus {
-    match run_test_encode(ffmpeg, config) {
+fn probe_once(ffmpeg: &Path, video: &VideoParams, config: &RunnerConfig) -> NvencStatus {
+    match run_test_encode(ffmpeg, video, config) {
         Ok(finished) => {
             let status = NvencStatus::of(&finished);
             if status.probe_ok {
@@ -171,10 +178,11 @@ impl Deadline {
     }
 }
 
-fn run_test_encode(ffmpeg: &Path, config: &RunnerConfig) -> io::Result<Finished> {
-    let video = &params::for_version(CURRENT_PARAMS_VERSION)
-        .map_err(|_| io::Error::other("no params table for the current version"))?
-        .video;
+fn run_test_encode(
+    ffmpeg: &Path,
+    video: &VideoParams,
+    config: &RunnerConfig,
+) -> io::Result<Finished> {
     let socket_dir = config
         .socket_path
         .parent()

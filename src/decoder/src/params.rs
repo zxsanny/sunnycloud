@@ -79,11 +79,20 @@ const NVENC_1: NvencParams = NvencParams {
     bufsize: "2M",
 };
 
+/// Every version this decoder has a table for, oldest first.
+static VERSIONS: [(u32, &Params); 1] = [(1, &VERSION_1)];
+
 pub(crate) fn for_version(params_version: u32) -> Result<&'static Params, DecodeError> {
-    match params_version {
-        1 => Ok(&VERSION_1),
-        _ => Err(DecodeError::ProtocolMismatch),
-    }
+    VERSIONS
+        .iter()
+        .find(|(version, _)| *version == params_version)
+        .map(|(_, params)| *params)
+        .ok_or(DecodeError::ProtocolMismatch)
+}
+
+/// Every version's table, oldest first: what the start-up NVENC probe proves.
+pub(crate) fn all() -> impl Iterator<Item = (u32, &'static Params)> {
+    VERSIONS.iter().copied()
 }
 
 #[cfg(test)]

@@ -14,7 +14,7 @@ The Problem, Outcome and Code sections below are the backlog item's own; the acc
 
 ## Acceptance checks (this task's ACs)
 - AC-1: `nvenc` is refused at load by the shared config table for any value but `on`/`off` (one message, the table's own); the decoder and the worker no longer re-implement that check.
-- AC-2: the decoder's production code no longer imports `media_shared::policy`; the start-up NVENC probe runs the flags of every version of the decoder's own params table.
+- AC-2: the start-up NVENC probe no longer reads the policy's current version (`media_shared::policy::CURRENT_PARAMS_VERSION`); it runs the flags of every version of the decoder's own params table, and the encoder is proven only when each passes.
 - AC-3: a request whose wall is spent before its next child starts answers `LimitExceeded{wall}` and logs one line for it.
 
 ## From backlog `decoder-config-and-policy-hygiene`

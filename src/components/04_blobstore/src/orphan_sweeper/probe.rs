@@ -19,6 +19,7 @@ mod idle {
     pub enum OrphanPoint {
         Listed(u16),
         BeforeRecheck(Uuid),
+        BeforeStageRecheck(Uuid),
     }
 
     impl Probe {
@@ -44,6 +45,8 @@ mod hooked {
         Listed(u16),
         /// The scan is complete; the row of this orphan candidate has not been re-checked.
         BeforeRecheck(Uuid),
+        /// The scan is complete; the age of this blob's stale staging file has not been read again.
+        BeforeStageRecheck(Uuid),
     }
 
     #[async_trait]

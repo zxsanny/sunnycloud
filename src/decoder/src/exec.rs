@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use media_shared::decoder_protocol::{DecodeError, LimitKind};
-use sc_observability::log_error;
+use sc_observability::{log_error, log_warn};
 
 use crate::failure::{Failure, check};
 use crate::job::JobContext;
@@ -93,9 +93,17 @@ impl Exec<'_> {
     }
 
     /// The job's limits for the next child: the wall is what is left of the job's wall. A job
-    /// whose wall is spent starts no further child and ends as a wall kill would.
+    /// whose wall is spent starts no further child and ends as a wall kill would, with one log
+    /// line (no child ran, so `check` logs nothing for it).
     pub(crate) fn child_limits(&self) -> Result<JobLimits, Failure> {
-        remaining(self.limits, self.started.elapsed()).ok_or(Failure::limit(LimitKind::Wall))
+        let elapsed = self.started.elapsed();
+        remaining(self.limits, elapsed).ok_or_else(|| {
+            log_warn!(
+                "media tool not started: the job's wall is spent",
+                duration_ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+            );
+            Failure::limit(LimitKind::Wall)
+        })
     }
 
     /// Runs one child with `input` as its `/proc/self/fd/9` and returns it when it ended with

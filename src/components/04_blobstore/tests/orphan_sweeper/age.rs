@@ -37,7 +37,8 @@ async fn only_the_rowless_file_is_removed_and_only_after_the_age() {
         past,
         OrphanStats {
             found: 1,
-            removed: 1
+            removed: 1,
+            stale_stages: 0
         }
     );
     assert!(!scene.has_file(rowless));

@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 171: AZ-4564, AZ-4565 (intake of two backlog items); rest of todo waits for N5-N9 or devices"
+  detail: "batch 171 done (AZ-4564, AZ-4565); nothing buildable: rest of todo waits for N5, N7, N8, N9 or devices"
 retry_count: 0
 tracker: jira
 loop: 1

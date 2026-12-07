@@ -11,9 +11,8 @@ use crate::limits::{Ceilings, JobLimits};
 
 /// How long a stopping job may take to return after its cancel flag is set.
 const CANCEL_WAIT: Duration = Duration::from_secs(4);
-/// The only values of `nvenc` (10 section 6, the same two the supervisor accepts).
+/// The `nvenc` value that enables the GPU test encode; the config table refuses anything but `on` and `off`.
 const NVENC_ON: &str = "on";
-const NVENC_OFF: &str = "off";
 
 #[derive(Debug, Clone)]
 pub struct RunnerConfig {
@@ -115,9 +114,6 @@ impl RunnerConfig {
             &mut problems,
         );
         let nvenc = settings.nvenc == NVENC_ON;
-        if !nvenc && settings.nvenc != NVENC_OFF {
-            problems.push(KeyProblem::new("nvenc", Reason::WrongType));
-        }
         if !problems.is_empty() {
             return Err(ConfigError::Invalid(problems));
         }

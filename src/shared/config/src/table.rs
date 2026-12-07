@@ -268,7 +268,7 @@ settings_table! {
     video_memory: Size = dflt("4GiB", WR).range("1B", "1TiB");
     video_job_timeout: Dur = dflt("40m", WR).range("1s", "7d");
     decoder_stall_kill: Dur = dflt("90s", WR);
-    nvenc: Text = dflt("off", WR);
+    nvenc: Text = dflt("off", WR).one_of(&["on", "off"]);
 
     // Decoder (10)
     decoder_socket_path: Text = dflt("/run/decoder/decoder.sock", R);

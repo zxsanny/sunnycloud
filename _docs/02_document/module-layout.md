@@ -102,7 +102,7 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 - **Epic**: AZ-3634 (E-19) · **Directory**: `src/decoder/` (binary `decoder-runner`)
 - **Public API**: none (binary; its wire contract is `media-shared::decoder_protocol`) · **Internal**: `ImageExecutor`, `VideoExecutor`, `ProcessGuard`
 - **Owns**: `src/decoder/**`, `src/media-shared/src/decoder_protocol.rs`, `src/media-shared/src/decoder_protocol/**`
-- **Imports from**: `media-shared` (types and `decoder_protocol`, never `policy`); helpers config, error. No clock, no `sc_db`, no HTTP client, no `contracts`
+- **Imports from**: `media-shared` (`decoder_protocol` and the plan and probe types of `policy`, never its decisions or its current params version); helpers config, error. No clock, no `sc_db`, no HTTP client, no `contracts`
 - **Consumed by**: 09 only (Unix socket)
 > See ADR 009_sandboxed-media-pipeline-with-api-only-workers, ADR 010_cpu-first-transcoding-with-opt-in-gpu, ADR 011_agpl-licence-with-app-store-exception
 

@@ -18,13 +18,27 @@ pub(super) enum Name {
     Blob(Uuid),
     /// `<id>.gc`: a file the GC sweeper has parked. It belongs to that sweeper until it is deleted or restored.
     Parked,
+    /// `<id>.stage-<16 lowercase hex>`: an offer's staging file (`stored::stage`). One left behind by a killed
+    /// process is never read; once it is older than the sweep age it is removed.
+    Staged(Stage),
     /// Anything else: not a blob file, so neither reported nor removed.
     Foreign,
 }
 
+/// A staging file, named by the blob id and the offer's random suffix parsed from its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Stage {
+    pub id: Uuid,
+    pub suffix: u64,
+}
+
+/// The digits of a staging suffix (`stored::stage` writes 8 random bytes as lowercase hex).
+const STAGE_DIGITS: usize = 16;
+
 #[derive(Debug, Default)]
 pub(super) struct Listing {
     pub blobs: Vec<Uuid>,
+    pub staged: Vec<Stage>,
     pub foreign: u64,
 }
 
@@ -53,12 +67,34 @@ pub(super) fn classify(prefix: u16, name: &OsStr, is_file: bool) -> Name {
     let Some(text) = name.to_str().filter(|_| is_file) else {
         return Name::Foreign;
     };
+    if let Some((stem, suffix)) = text.split_once(".stage-") {
+        return match (in_prefix(stem), parse_blob_id(stem), parse_suffix(suffix)) {
+            (true, Ok(id), Some(suffix)) => Name::Staged(Stage { id, suffix }),
+            _ => Name::Foreign,
+        };
+    }
     match text.strip_suffix(".gc") {
         Some(stem) if in_prefix(stem) && parse_blob_id(stem).is_ok() => Name::Parked,
         Some(_) => Name::Foreign,
         None if in_prefix(text) => parse_blob_id(text).map_or(Name::Foreign, Name::Blob),
         None => Name::Foreign,
     }
+}
+
+/// Exactly 16 lowercase hex digits, the only spelling `stored::stage` writes.
+fn parse_suffix(text: &str) -> Option<u64> {
+    let lower_hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+    if text.len() != STAGE_DIGITS || !text.bytes().all(lower_hex) {
+        return None;
+    }
+    u64::from_str_radix(text, 16).ok()
+}
+
+/// The staging file's path, rebuilt from the parsed id and suffix (never from the listed name).
+fn stage_path(root: &Path, stage: Stage) -> PathBuf {
+    let mut name = blob_path(root, stage.id).into_os_string();
+    name.push(format!(".stage-{:016x}", stage.suffix));
+    name.into()
 }
 
 /// The names in one prefix directory. A directory that does not exist is empty; any other failure, including one
@@ -79,6 +115,7 @@ pub(super) async fn list(root: &Path, prefix: u16) -> io::Result<Listing> {
         match classify(prefix, &entry.file_name(), is_file) {
             Name::Blob(id) => listing.blobs.push(id),
             Name::Parked => {}
+            Name::Staged(stage) => listing.staged.push(stage),
             Name::Foreign => listing.foreign += 1,
         }
     }
@@ -88,7 +125,16 @@ pub(super) async fn list(root: &Path, prefix: u16) -> io::Result<Listing> {
 /// The modification time of the blob's file; `None` when it is gone (the GC sweeper or a writer got there first)
 /// or is not a regular file.
 pub(super) async fn modified(root: &Path, id: Uuid) -> io::Result<Option<Timestamp>> {
-    let meta = match tokio::fs::symlink_metadata(blob_path(root, id)).await {
+    modified_at(&blob_path(root, id)).await
+}
+
+/// The modification time of the staging file; `None` when it is gone (its offer installed or removed it).
+pub(super) async fn stage_modified(root: &Path, stage: Stage) -> io::Result<Option<Timestamp>> {
+    modified_at(&stage_path(root, stage)).await
+}
+
+async fn modified_at(path: &Path) -> io::Result<Option<Timestamp>> {
+    let meta = match tokio::fs::symlink_metadata(path).await {
         Ok(meta) => meta,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
@@ -113,7 +159,16 @@ fn timestamp_of(time: SystemTime) -> io::Result<Timestamp> {
 
 /// Removes the file; `false` when it was not there any more.
 pub(super) async fn remove(root: &Path, id: Uuid) -> io::Result<bool> {
-    match tokio::fs::remove_file(blob_path(root, id)).await {
+    remove_at(&blob_path(root, id)).await
+}
+
+/// Removes the staging file; `false` when it was not there any more.
+pub(super) async fn remove_stage(root: &Path, stage: Stage) -> io::Result<bool> {
+    remove_at(&stage_path(root, stage)).await
+}
+
+async fn remove_at(path: &Path) -> io::Result<bool> {
+    match tokio::fs::remove_file(path).await {
         Ok(()) => Ok(true),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error),
@@ -173,6 +228,60 @@ mod tests {
 
         // Assert
         assert!(kinds.iter().all(|kind| *kind == Name::Foreign), "{kinds:?}");
+    }
+
+    #[test]
+    fn a_staging_name_of_a_blob_in_its_own_prefix_directory_is_staged() {
+        // Act
+        let found = name(&format!("{ID}.stage-00ff10a0b0c0d0e0"));
+
+        // Assert
+        let id = parse_blob_id(ID).expect("id");
+        assert_eq!(
+            found,
+            Name::Staged(Stage {
+                id,
+                suffix: 0x00ff_10a0_b0c0_d0e0
+            })
+        );
+    }
+
+    #[test]
+    fn a_staging_name_in_any_other_spelling_is_foreign() {
+        // Arrange
+        let other_prefix = ID.replacen("0a1b", "0a1c", 1);
+        let names = [
+            format!("{ID}.stage-00FF10A0B0C0D0E0"),
+            format!("{ID}.stage-00ff10a0b0c0d0e"),
+            format!("{ID}.stage-00ff10a0b0c0d0e00"),
+            format!("{ID}.stage-00ff10a0b0c0d0eg"),
+            format!("{ID}.stage-"),
+            format!("{other_prefix}.stage-00ff10a0b0c0d0e0"),
+            format!("{}.stage-00ff10a0b0c0d0e0", ID.to_uppercase()),
+            format!("{ID}.stage-00ff10a0b0c0d0e0.gc"),
+        ];
+
+        // Act
+        let kinds: Vec<Name> = names.iter().map(|text| name(text)).collect();
+
+        // Assert
+        assert!(kinds.iter().all(|kind| *kind == Name::Foreign), "{kinds:?}");
+    }
+
+    #[test]
+    fn a_staging_path_is_rebuilt_in_the_spelling_the_offer_wrote() {
+        // Arrange
+        let id = parse_blob_id(ID).expect("id");
+        let stage = Stage { id, suffix: 0xab };
+
+        // Act
+        let path = stage_path(Path::new("/v"), stage);
+
+        // Assert
+        assert_eq!(
+            path,
+            PathBuf::from(format!("/v/blobs/0a/1b/{ID}.stage-00000000000000ab"))
+        );
     }
 
     #[test]

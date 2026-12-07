@@ -45,7 +45,8 @@ async fn off_report_and_delete_modes_act_on_one_volume_as_specified_and_a_file_i
         report_stats,
         OrphanStats {
             found: 20,
-            removed: 0
+            removed: 0,
+            stale_stages: 0
         },
         "report mode finds the old orphans and deletes nothing"
     );
@@ -57,7 +58,8 @@ async fn off_report_and_delete_modes_act_on_one_volume_as_specified_and_a_file_i
         delete_stats,
         OrphanStats {
             found: 20,
-            removed: 20
+            removed: 20,
+            stale_stages: 0
         },
         "delete mode removes only the old orphans, none of the files with a row in any state"
     );
