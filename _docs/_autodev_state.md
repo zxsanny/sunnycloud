@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "cumulative review 167-170 done and fixed (AZ-4554 split off); nothing buildable: AZ-4517+ wait for N8, other todo tasks for N5 or devices"
+  detail: "batch 171: AZ-4564, AZ-4565 (intake of two backlog items); rest of todo waits for N5-N9 or devices"
 retry_count: 0
 tracker: jira
 loop: 1

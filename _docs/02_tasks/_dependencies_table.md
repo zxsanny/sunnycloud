@@ -480,3 +480,5 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4523 | returned_main_server_fence | 3 | AZ-4522 | AZ-4508 |
 | AZ-4524 | pipeline_catch_up_and_switch_back | 5 | AZ-4522, AZ-4523 | AZ-4508 |
 | AZ-4525 | takeover_and_restore_drill | 3 | AZ-4519, AZ-4524 | AZ-4508 |
+| AZ-4564 | stale_staged_blob_files_swept | 3 | AZ-4513, AZ-4515 | AZ-3627 |
+| AZ-4565 | decoder_config_and_policy_hygiene | 3 | AZ-3862 | AZ-3634 |
