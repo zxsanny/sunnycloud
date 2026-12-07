@@ -3,7 +3,7 @@
 **Batch**: 171
 **Tasks**: AZ-4564_stale_staged_blob_files_swept, AZ-4565_decoder_config_and_policy_hygiene (parent, sequential)
 **Date**: 2026-12-07
-**Tracker**: AZ-4564, AZ-4565 → In Testing after the commit
+**Tracker**: AZ-4564, AZ-4565 → In Testing after the commit (read back 2026-12-07: both In Testing)
 **Why this batch**: every other task in `todo/` waits for an owner need (N5 Windows host, N7 disk, N8 zxstation
 isolation, N9 check-in service) or a device (Mac, iPhone, phones); these two low backlog items needed nothing and were
 taken in as tasks (intake commit `daf8509`).
