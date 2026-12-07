@@ -1,3 +1,15 @@
+---
+kind: queue-item
+order: 500
+source: batch 169 review (AZ-4530); tracker AZ-4554
+origin: agent
+severity: medium
+depends_on: [AZ-4520]
+status: ready
+blocked_on:
+created: 2026-12-06
+scanned: 2026-12-07
+---
 # Live data server state on the admin page needs a realtime frame (not planned yet)
 
 **Found**: 2026-12-06, batch 169 review, while preparing AZ-4530 (the admin page for data servers).

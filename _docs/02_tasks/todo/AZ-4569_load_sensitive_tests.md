@@ -1,15 +1,26 @@
----
-kind: queue-item
-order: 500
-source: found in batch 161 (AZ-4510 CI parity, host load average 50-60 from other work)
-origin: agent
-severity: low
-depends_on: []
-status: ready
-blocked_on:
-created: 2026-12-06
-scanned:
----
+# Five tests that fail only on a heavily loaded host
+
+**Task**: AZ-4569_load_sensitive_tests
+**Name**: Five tests that fail only on a heavily loaded host
+**Description**: Make five wall-clock or shared-state sensitive tests robust under host load, without loosening product limits
+**Complexity**: 3 points
+**Dependencies**: none
+**Component**: 10 decoder (tests), 05 sync_feed (tests), server (tests)
+**Tracker**: AZ-4569
+**Epic**: AZ-3621
+**Ref**: backlog `load-sensitive-containment-and-hold-tests`
+
+The Problem and Code sections below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## Acceptance checks
+- AC-1: `containment::an_escaped_descendant_is_dead_within_a_second...` no longer fails from host load: its binary runs alone (nextest group) or its bound is relative to a measured baseline; the product's own kill bound is unchanged.
+- AC-2: `hold_exhaustion::thousand_reads_of_one_principal...`: the cause of `Unavailable` under load is named in the report, and the test no longer starves (its own pool size or acquire timeout, or a run-alone group); the hold cap it proves is unchanged.
+- AC-3: the decoder test helper skips heartbeat `Alive` events while it waits for a reply, after checking that the protocol allows a heartbeat before a reply (cite it); `video_kills` passes.
+- AC-4: `probe_bounds::a_photo_probe_is_a_header_read...` compares a measure host load cannot skew (best of several runs of each side, CPU time, or bytes read) and still fails if the 12 MP probe decodes the image.
+- AC-5: `migrate_interrupted::migrate_killed_while...` counts migrator backends of its own database only (`datname` and role).
+- AC-6: the five tests pass; the crates' other tests stay green.
+
+## From backlog `load-sensitive-containment-and-hold-tests`
 
 # Two tests fail under a heavily loaded host
 

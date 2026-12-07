@@ -8,7 +8,7 @@ depends_on: []
 status: ready
 blocked_on:
 created: 2026-11-28
-scanned:
+scanned: 2026-12-07
 ---
 # Spike: compile only the whitelisted decoders into the decoder image's ffmpeg
 

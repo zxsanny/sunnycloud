@@ -1,3 +1,15 @@
+---
+kind: queue-item
+order: 500
+source: batch 166 review (AZ-4513)
+origin: agent
+severity: low
+depends_on: [AZ-4521]
+status: ready
+blocked_on:
+created: 2026-12-06
+scanned: 2026-12-07
+---
 # Data server volume usage at scale
 
 **Origin**: batch 166 review (AZ-4513), 2026-12-06. Not ticketed.

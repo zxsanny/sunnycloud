@@ -5,10 +5,10 @@ source: found in the cumulative review of batches 146-148
 origin: agent
 severity: low
 depends_on: []
-status: ready
-blocked_on:
+status: blocked
+blocked_on: D20 (owner 2026-12-02: no infra or integration-layer test work; parked, not deleted)
 created: 2026-11-29
-scanned:
+scanned: 2026-12-07
 ---
 # One Playwright project, or a written role for the MVP acceptance one
 

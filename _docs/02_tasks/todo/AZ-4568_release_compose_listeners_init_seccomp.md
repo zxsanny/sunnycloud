@@ -1,19 +1,37 @@
----
-kind: queue-item
-order: 400
-source: batch 158 (AZ-4447 worker report and review F1-F3)
-origin: agent
-severity: medium
-depends_on: []
-status: ready
-blocked_on: owner decisions (seccomp, listeners, decoder tag, initdb) and a release stack run
-created: 2026-12-02
-scanned:
----
+# Release compose file: internal listeners on the backend address, volumes-init and seccomp in the base file
+
+**Task**: AZ-4568_release_compose_listeners_init_seccomp
+**Name**: Release compose file: internal listeners on the backend address, volumes-init and seccomp in the base file
+**Description**: The open points of the release compose file that the docs already settle, built into `deploy/compose.yml`
+**Complexity**: 3 points
+**Dependencies**: AZ-4447, AZ-4448
+**Component**: deploy (release)
+**Tracker**: AZ-4568
+**Epic**: AZ-3621
+**Ref**: backlog `release-compose-open-decisions`
+
+The Problem, Outcome and Code sections below are the backlog item's own; the acceptance checks are this task's ACs.
+
+## Acceptance checks
+- AC-1: in `deploy/compose.yml` the api sets `SUNNYCLOUD_INTERNAL_ADDR=172.29.0.2:8081` and `SUNNYCLOUD_OPS_ADDR=172.29.0.2:9090` (containerization.md:39, :150); `sunnycloud healthcheck` probes the ops address it reads, so the healthcheck keeps working.
+- AC-2: the `volumes-init` one-shot and the decoders' `seccomp=./seccomp/decoder.json` live in `deploy/compose.yml`; api, worker and both decoders wait for `volumes-init`; `deploy/rig/compose.rig.yml` no longer repeats them.
+- AC-3: `docker compose config` parses the base file alone and base + rig overlay with dummy values; the merged rig config differs from the one before this task only by the two listener settings.
+- AC-4: `_docs/04_deploy/ci_cd_pipeline.md`'s release bundle list names `initdb.d/` and `seccomp/`; `containerization.md` records the points as settled.
+- Not run here: a start of the plain release stack with Caddy on 80/443 (needs a host where those ports are free); the next rig deploy runs the listener change.
+
+## From backlog `release-compose-open-decisions`
 # The release compose file: the points the outline leaves open
 
 ## Update 2026-12-02 (rig deploy, AZ-4448)
 Points 1 and 2 are decided and proven for the rig variant (`deploy/rig/compose.rig.yml`): the `volumes-init` one-shot lets the decoders create their sockets (`doctor`: media worker and decoder ok) and the decoders run under `deploy/seccomp/decoder.json`. `doctor` on rig shows every finding Ok, including `public_url` (https, TLS 1.3, HTTP/2 through Cloudflare and nginx) and `proxy` (a 3 MiB body passed): that closes AZ-4447 acceptance check 3 for a stack behind a host nginx. Still open for the plain release file (`deploy/compose.yml`, Caddy on 80/443): points 3 to 6, and the same `volumes-init` and seccomp lines still have to move into it.
+
+## Scan 2026-12-07 (questions ahead)
+No owner decision is left; the doc settles the points the item called open:
+- Point 3 (listeners): settled by `_docs/02_document/deployment/containerization.md:39` and `:150` ("8081 ... and 9090 ops: both bound to the API's fixed address on the `backend` network only"). Build it; the healthcheck then probes that address instead of `127.0.0.1:9090`.
+- Point 4 (decoder tag): settled by `containerization.md:199` ("every image is pinned by digest except the decoder (a version tag)"); no change.
+- Point 5 (bundle list): a doc omission, not a decision: add `initdb.d/` and `seccomp/` to the bundle list of `_docs/04_deploy/ci_cd_pipeline.md`.
+- Point 6 (digests at release): belongs to the release workflow task, not this item.
+Still needed for the acceptance check: one run of the plain release stack (Caddy on 80/443) on a host where those ports are free.
 
 ## Problem
 `deploy/compose.yml` (AZ-4447) follows the outline of `containerization.md`; the points where the outline is silent or conflicts

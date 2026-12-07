@@ -5,10 +5,10 @@ source: found in batch 155 (AZ-4427 worker)
 origin: agent
 severity: low
 depends_on: []
-status: ready
-blocked_on:
+status: blocked
+blocked_on: D20 (owner 2026-12-02: no infra or integration-layer test work; parked, not deleted)
 created: 2026-12-01
-scanned:
+scanned: 2026-12-07
 ---
 # The e2e hostile-class decoder restart case has no way to make the runner exit
 
