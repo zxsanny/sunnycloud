@@ -164,7 +164,10 @@ async fn migrate_killed_while_a_migration_waits_leaves_it_unapplied_and_serve_re
     let mut child = spawn(&setup, &["migrate"]);
     let started = Instant::now();
     while db
-        .admin_count("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
+        .admin_count(
+            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' \
+             AND datname = current_database() AND usename = 'sunnycloud_migrator'",
+        )
         .await
         == 0
     {
@@ -182,10 +185,11 @@ async fn migrate_killed_while_a_migration_waits_leaves_it_unapplied_and_serve_re
         .execute(&mut holder)
         .await
         .expect("release the lock");
+    // Only this test's database: other tests on the shared cluster run migrators of their own meanwhile.
     while db
         .admin_count(
             "SELECT count(*) FROM pg_stat_activity WHERE usename = 'sunnycloud_migrator' \
-             AND pid <> pg_backend_pid()",
+             AND datname = current_database() AND pid <> pg_backend_pid()",
         )
         .await
         > 0

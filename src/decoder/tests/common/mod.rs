@@ -20,8 +20,8 @@ use decoder_runner::{
     Watchdog, serve,
 };
 use media_shared::decoder_protocol::{
-    Capabilities, FrameReader, ImageResult, Limits, Message, Polled, Reply, Request, Response,
-    SelfCheckReport, write_message,
+    Capabilities, Event, FrameReader, ImageResult, Limits, Message, Polled, Reply, Request,
+    Response, SelfCheckReport, write_message,
 };
 use tempfile::TempDir;
 
@@ -364,10 +364,17 @@ impl Client {
         }
     }
 
+    /// The response to the request in flight. The protocol lets the runner send `Alive` while a job request is in
+    /// flight (decoder_protocol.md, Messages: Events), so a job that outlasts the alive interval on a loaded host
+    /// answers after one; `Alive` is skipped. Any other event still fails here.
     pub fn expect_response(&mut self, within: Duration) -> Response {
-        match self.recv(within) {
-            Received::Reply(Reply::Response(response)) => response,
-            other => panic!("expected a response, got {other:?}"),
+        let deadline = Instant::now() + within;
+        loop {
+            match self.recv(deadline.saturating_duration_since(Instant::now())) {
+                Received::Reply(Reply::Response(response)) => return response,
+                Received::Reply(Reply::Event(Event::Alive)) => {}
+                other => panic!("expected a response, got {other:?}"),
+            }
         }
     }
 

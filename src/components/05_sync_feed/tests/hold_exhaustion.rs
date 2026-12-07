@@ -4,9 +4,12 @@
 //! parked reads plus a constant, and the resident set grows by at most 32 MB. This binary holds this one test, so
 //! the resident-set reading is not disturbed by other suites' allocations in the process.
 //!
-//! Reads open in waves of 500 so the 5 s pool acquire timeout is not what is measured. A refused read has already
-//! made its one short first-page query (a read that finds items must not be refused), so connections are bounded
-//! by the pool: it is configured with 2 connections and the baseline is taken with both open.
+//! A refused read has already made its one short first-page query (a read that finds items must not be refused), so
+//! connections are bounded by the pool: it is configured with 2 connections and the baseline is taken with both open.
+//! Reads open in waves of 500, so up to 500 first-page queries queue on those 2 connections. On a loaded host (an
+//! instrumented run with many database suites at once) a wave's queue outlasted the 5 s acquire timeout of the test
+//! config, and the reads at its end answered `Unavailable` (`PoolTimedOut`). How long the queue waits is not what is
+//! measured, so this pool waits up to `HANG_GUARD` for a connection.
 
 use std::fs;
 use std::sync::Arc;
@@ -98,6 +101,7 @@ impl Env {
         let api = Db::connect(
             &DbConfig {
                 db_pool_max: 2,
+                db_acquire_timeout: HANG_GUARD,
                 ..db.config()
             },
             DbRole::Api,

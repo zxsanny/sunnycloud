@@ -1,17 +1,21 @@
 //! AZ-3858 AC-1 and AC-2 through the real runner binary: a photo probe is a header read. The
 //! dimensions equal what the harness's own `vipsheader` reads from the file. The latency bounds
 //! of the spec (50 ms for 12 MP, 100 ms for the 900 MP header) are asserted on the container as
-//! deployed (IT-10-4 in the container suite). Here the runner shares the host's process table:
-//! every process-group check of the guard reads all of it (about 20 ms for a thousand processes),
-//! which adds the same fixed cost to every probe. So this case records the times and asserts what
-//! a decode would break: a 12 MP or 900 MP probe is no slower than the probe of a 640x480 picture
-//! by more than 150 ms (best of five each). The memory bound is the spec's: the runner grows by
-//! under 50 MiB.
+//! deployed (IT-10-4 in the container suite). Here the runner shares the host's CPUs and process
+//! table: every process-group check of the guard reads all of it (about 20 ms for a thousand
+//! processes), and the guard checks on a timer while a job runs, so a loaded host stretches the
+//! wall time and the runner's own CPU time of a probe unevenly. A decode would happen in the
+//! runner's tools, so this case records the wall times and asserts on the CPU time of the tools
+//! the runner reaped, which load does not stretch: a 12 MP or 900 MP probe costs its tools no more
+//! CPU than the probe of a 640x480 picture plus `DECODE_COST` (best of five each). The memory
+//! bound is the spec's: the runner grows by under 50 MiB.
 mod common;
 
 use std::fs;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
+use common::Client;
 use common::media::{MediaRunner, header_of, png_header_only, probe, run_tool};
 use common::reference::{pattern_png, record, text};
 use media_shared::decoder_protocol::{DecodeError, Response};
@@ -20,8 +24,51 @@ use tempfile::TempDir;
 
 const MIB: u64 = 1 << 20;
 const PROBES: usize = 5;
-/// What reading the pixels of a 12 MP picture would add to a header read, with margin.
-const DECODE_COST: Duration = Duration::from_millis(150);
+/// Less than the CPU time one decode of these 12 MP pictures adds to a probe (measured with a
+/// `vipsheader` that decodes first: about 155 ms for the PNG, 185 ms for the WebP, 340 ms for the
+/// HEIC, 45 ms for the JPEG, whose pattern decodes fast), so a decoding probe fails on three
+/// formats; above what load and the 10 ms tick of the kernel's CPU accounting add to a 60 ms
+/// header read.
+const DECODE_COST: Duration = Duration::from_millis(80);
+
+/// The CPU time of the children a process has reaped (`cutime + cstime`). The runner waits for
+/// every tool it runs before it answers, so after a probe its tools are in it.
+fn reaped_cpu_time(pid: u32) -> Duration {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).expect("read the stat");
+    let (_, after_name) = stat.rsplit_once(')').expect("the command name in the stat");
+    // Fields 16 and 17 of proc_pid_stat(5); `after_name` starts at field 3.
+    let ticks: u64 = after_name
+        .split_whitespace()
+        .skip(13)
+        .take(2)
+        .map(|field| field.parse::<u64>().expect("a tick count"))
+        .sum();
+    // SAFETY: `sysconf` reads a constant of the system and touches no memory of ours.
+    let per_second = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+    let per_second = u64::try_from(per_second).expect("a positive clock tick rate");
+    Duration::from_micros(ticks * 1_000_000 / per_second)
+}
+
+/// Probes `job` `PROBES` times: the wall times and the tools' CPU times, each sorted, and the
+/// last answer.
+fn probe_times(
+    client: &mut Client,
+    runner: &MediaRunner,
+    job: &Path,
+) -> (Vec<Duration>, Vec<Duration>, Response) {
+    let (mut wall, mut cpu, mut last) = (Vec::new(), Vec::new(), None);
+    for _ in 0..PROBES {
+        let cpu_before = reaped_cpu_time(runner.pid());
+        let started = Instant::now();
+        let answer = probe(client, job);
+        wall.push(started.elapsed());
+        cpu.push(reaped_cpu_time(runner.pid()).saturating_sub(cpu_before));
+        last = Some(answer);
+    }
+    wall.sort();
+    cpu.sort();
+    (wall, cpu, last.expect("at least one probe"))
+}
 
 /// The peak resident size of one process (`VmHWM`), in bytes.
 fn peak_resident(pid: u32) -> u64 {
@@ -67,16 +114,9 @@ fn a_photo_probe_is_a_header_read_that_matches_the_file_is_fast_and_does_not_gro
     ] {
         let manifest = header_of(&path);
         let job = runner.job(&fs::read(&path).expect("read the photo"));
-        let mut times = Vec::new();
-        let mut last = None;
-        for _ in 0..PROBES {
-            let started = Instant::now();
-            last = Some(probe(&mut client, &job));
-            times.push(started.elapsed());
-        }
-        times.sort();
-        let Some(Response::Probe(facts)) = last else {
-            panic!("{name}: no probe answer");
+        let (times, cpu, last) = probe_times(&mut client, &runner, &job);
+        let Response::Probe(facts) = last else {
+            panic!("{name}: {last:?}");
         };
 
         assert_eq!(facts.kind, MediaKind::Photo, "{name}");
@@ -85,15 +125,16 @@ fn a_photo_probe_is_a_header_read_that_matches_the_file_is_fast_and_does_not_gro
             manifest,
             "{name}: the dimensions of the file"
         );
-        best.push((name, times[0]));
+        best.push((name, cpu[0]));
         record(
             "AZ-3858 AC-1 host",
             &format!(
-                "{name}: {}x{}, probe best {:?}, median {:?}{}",
+                "{name}: {}x{}, probe best {:?}, median {:?}, CPU best {:?}{}",
                 manifest.0,
                 manifest.1,
                 times[0],
                 times[PROBES / 2],
+                cpu[0],
                 if twelve_mp {
                     " (product bound 50 ms)"
                 } else {
@@ -103,33 +144,27 @@ fn a_photo_probe_is_a_header_read_that_matches_the_file_is_fast_and_does_not_gro
         );
     }
     let huge = runner.job(&png_header_only(30_000, 30_000));
-    let mut times = Vec::new();
-    for _ in 0..PROBES {
-        let started = Instant::now();
-        let answer = probe(&mut client, &huge);
-        times.push(started.elapsed());
-        let Response::Probe(facts) = answer else {
-            panic!("30000x30000 png: {answer:?}");
-        };
-        assert_eq!(dimensions(&facts), (30_000, 30_000));
-    }
-    times.sort();
+    let (times, huge_cpu, answer) = probe_times(&mut client, &runner, &huge);
+    let Response::Probe(facts) = answer else {
+        panic!("30000x30000 png: {answer:?}");
+    };
+    assert_eq!(dimensions(&facts), (30_000, 30_000));
     let small = best
         .iter()
         .find(|(name, _)| name.starts_with("gif"))
         .expect("the small case")
         .1;
-    for (name, took) in best.iter().chain([&("png 30000x30000", times[0])]) {
+    for (name, took) in best.iter().chain([&("png 30000x30000", huge_cpu[0])]) {
         assert!(
             *took < small + DECODE_COST,
-            "{name}: {took:?} against {small:?} for 640x480"
+            "{name}: {took:?} of CPU against {small:?} for 640x480"
         );
     }
     record(
         "AZ-3858 AC-1 host",
         &format!(
-            "png 30000x30000 header only: probe best {:?} (product bound 100 ms)",
-            times[0]
+            "png 30000x30000 header only: probe best {:?}, CPU best {:?} (product bound 100 ms)",
+            times[0], huge_cpu[0]
         ),
     );
     let growth = peak_resident(runner.pid()).saturating_sub(baseline);

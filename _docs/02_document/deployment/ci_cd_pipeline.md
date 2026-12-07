@@ -111,7 +111,7 @@ Results from any host other than the one the tier names are `NOT-RUN(HW-REF)` or
 | Artefact | Built by | Signing / integrity | Status |
 |----------|----------|---------------------|--------|
 | Server images (api, worker, decoder) | `release.yml` | cosign keyless, SBOM, provenance; digests in `images.lock` and release notes | v1.0 |
-| `sunnycloud-deploy-<ver>.tar.gz` (`compose.yml` pinning caddy, db, api, migrate and worker by digest from `images.lock`; the decoder is referenced by its moving `:<semver>` tag, see weekly rebuild; `Caddyfile`, `.env.example`, `secrets/README`, `backup.sh`, `restore.sh`) | `release.yml` | SHA-256 file, cosign blob signature | v1.0 |
+| `sunnycloud-deploy-<ver>.tar.gz` (`compose.yml` pinning caddy, db, api, migrate and worker by digest from `images.lock`; the decoder is referenced by its moving `:<semver>` tag, see weekly rebuild; `Caddyfile`, `initdb.d/` (the roles script), `seccomp/decoder.json`, `.env.example`, `secrets/README`, `backup.sh`, `restore.sh`) | `release.yml` | SHA-256 file, cosign blob signature | v1.0 |
 | `decoder-sources-<ver>-<yyyymmdd>.tar.zst` (GPL source offer; one per decoder build, release and weekly) | `release.yml`, `weekly-rebuild.yml` | SHA-256 | v1.0 |
 | `openapi.json` | `release.yml` | SHA-256 | v1.0 |
 | Linux desktop: `.deb` (+ tar.gz) | `desktop-release` (ubuntu) | Listed in the offline-signed update manifest with its SHA-256 (AC-49); package signature optional | v1.0 |

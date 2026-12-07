@@ -10,10 +10,6 @@
 #   caddy        published on 127.0.0.1:${RIG_EDGE_PORT} only, container port 8088 (plain HTTP: nginx owns 80/443 and the
 #                certificate); no network alias for PUBLIC_HOST (Caddy serves no TLS here, so the api's public-URL probe goes out
 #                to Cloudflare and back through nginx); Caddyfile.rig mounted in place of the release Caddyfile.
-#   volumes-init one-shot of tests/compose.test.yml: a named volume or a bind folder is root-owned, the services run as
-#                10001 (api), 10002 (worker), 10003 (decoders), and rig gives the agent no sudo (open point F1 of
-#                backlog/release-compose-open-decisions.md, decided here for rig).
-#   seccomp      both decoders load deploy/seccomp/decoder.json, as the dev and test stacks do (open point F2, decided here).
 #   secrets      the secret files live in ${RIG_SHARED_DIR}/secrets (outside the release folder, kept across releases).
 #   db           the init script folder is deploy/postgres/initdb.d (the release bundle has it at ./initdb.d).
 # Build-time variables come from the deploy script (rig-deploy.sh), not from rig.env: RIG_TAG (the first 12 characters of the
@@ -55,22 +51,6 @@ secrets:
   provider_oidc_client_secret: { file: "${RIG_SHARED_DIR}/secrets/provider_oidc_client_secret" }
 
 services:
-  volumes-init:
-    image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
-    user: "0:0"
-    restart: "no"
-    entrypoint: ["sh", "-c", "chown 10001:10001 /v/blobs && chmod 1777 /v/sock-interactive /v/sock-general /v/scratch-general"]
-    network_mode: none
-    read_only: true
-    cap_drop: [ALL]
-    cap_add: [CHOWN, FOWNER]
-    security_opt: ["no-new-privileges:true"]
-    volumes:
-      - ${BLOB_PATH:?set BLOB_PATH in rig.env}:/v/blobs
-      - sock_interactive:/v/sock-interactive
-      - sock_general:/v/sock-general
-      - scratch_general:/v/scratch-general
-
   caddy:
     ports: !override
       - "127.0.0.1:${RIG_EDGE_PORT:?set RIG_EDGE_PORT in rig.env}:8088"
@@ -95,8 +75,6 @@ services:
     build: *api-build
     env_file: !override
       - { path: "${RIG_SHARED_DIR}/.env", required: false }
-    depends_on:
-      volumes-init: { condition: service_completed_successfully }
 
   db:
     volumes:
@@ -107,19 +85,11 @@ services:
     build: *worker-build
     env_file: !override
       - { path: "${RIG_SHARED_DIR}/.env", required: false }
-    depends_on:
-      volumes-init: { condition: service_completed_successfully }
 
   decoder-interactive:
     image: sunnycloud-decoder:${RIG_TAG:?set by rig-deploy.sh}
     build: *decoder-build
-    security_opt: !override ["no-new-privileges:true", "seccomp=./seccomp/decoder.json"]
-    depends_on:
-      volumes-init: { condition: service_completed_successfully }
 
   decoder-general:
     image: sunnycloud-decoder:${RIG_TAG:?set by rig-deploy.sh}
     build: *decoder-build
-    security_opt: !override ["no-new-privileges:true", "seccomp=./seccomp/decoder.json"]
-    depends_on:
-      volumes-init: { condition: service_completed_successfully }

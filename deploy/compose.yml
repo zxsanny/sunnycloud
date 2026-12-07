@@ -1,5 +1,5 @@
 # Operator install: the release compose file (containerization.md, "Docker Compose - Operator install"; AZ-4447).
-# One file, no overlays. Install layout: /opt/sunnycloud/{compose.yml,Caddyfile,initdb.d/,.env,secrets/}; the paths
+# One file, no overlays. Install layout: /opt/sunnycloud/{compose.yml,Caddyfile,initdb.d/,seccomp/,.env,secrets/}; the paths
 # below that start with ./ are relative to this file in that folder, not to the repository.
 #
 # Variables (.env next to this file; .env.example lists them, environment_strategy.md "Required for an operator install"):
@@ -79,6 +79,25 @@ volumes:
       device: ${SCRATCH_PATH:?set SCRATCH_PATH in .env}
 
 services:
+  # One-shot: a named volume or a bind folder is root-owned, and the services run as 10001 (api), 10002 (worker) and
+  # 10003 (decoders) with no capability to chown; this hands the blob folder to the api and opens the socket and scratch
+  # volumes (sticky, so one service cannot remove another's files). The test stack does the same.
+  volumes-init:
+    image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+    user: "0:0"
+    restart: "no"
+    entrypoint: ["sh", "-c", "chown 10001:10001 /v/blobs && chmod 1777 /v/sock-interactive /v/sock-general /v/scratch-general"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ${BLOB_PATH:?set BLOB_PATH in .env}:/v/blobs
+      - sock_interactive:/v/sock-interactive
+      - sock_general:/v/sock-general
+      - scratch_general:/v/scratch-general
+
   caddy:
     image: caddy:2@sha256:4fcafa98afd1c2e642e353e3c5cf9ddbe892fcee14bc990e7ba2c5b78e51f9cf
     <<: *hardened
@@ -129,6 +148,10 @@ services:
     env_file: *env-file
     environment:
       SUNNYCLOUD_BLOB_ROOT: /var/lib/sunnycloud/blobs
+      # The internal (worker) and ops listeners answer only on the api's backend address, never on `proxy`
+      # (containerization.md, "Ports"); `sunnycloud healthcheck` probes the ops address it reads here.
+      SUNNYCLOUD_INTERNAL_ADDR: 172.29.0.2:8081
+      SUNNYCLOUD_OPS_ADDR: 172.29.0.2:9090
     secrets:
       - master_key
       - master_key_file
@@ -151,6 +174,7 @@ services:
       nofile: 1048576
     stop_grace_period: 120s
     depends_on:
+      volumes-init: { condition: service_completed_successfully }
       db: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
     healthcheck:
@@ -205,6 +229,7 @@ services:
     networks: [backend]
     mem_limit: 512m
     depends_on:
+      volumes-init: { condition: service_completed_successfully }
       api: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "sunnycloud-worker", "healthcheck"]
@@ -214,6 +239,9 @@ services:
 
   decoder-interactive:
     <<: [*decoder-image, *hardened]
+    security_opt: ["no-new-privileges:true", "seccomp=./seccomp/decoder.json"]
+    depends_on:
+      volumes-init: { condition: service_completed_successfully }
     # The worker names a job's folder by its own path, so the decoder mounts the volume at the same path (a job_dir
     # outside the decoder's scratch root is refused).
     environment:
@@ -238,6 +266,9 @@ services:
 
   decoder-general:
     <<: [*decoder-image, *hardened]
+    security_opt: ["no-new-privileges:true", "seccomp=./seccomp/decoder.json"]
+    depends_on:
+      volumes-init: { condition: service_completed_successfully }
     environment:
       SUNNYCLOUD_DECODER_SCRATCH_ROOT: /scratch-general
     network_mode: none
