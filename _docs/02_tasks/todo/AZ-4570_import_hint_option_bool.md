@@ -1,15 +1,23 @@
----
-kind: queue-item
-order: 500
-source: found in the cumulative review of batches 140-142 (finding 7)
-origin: agent
-severity: low
-depends_on: []
-status: blocked
-blocked_on: D21 (a shared contract type changes)
-created: 2026-11-28
-scanned: 2026-12-07
----
+# Sync client: `BatchEntry.import_hint` becomes `Option<bool>`
+
+**Task**: AZ-4570_import_hint_option_bool
+**Name**: Sync client: BatchEntry.import_hint becomes Option<bool>
+**Description**: One type for `import_hint` in the sync client, per owner decision D21
+**Complexity**: 2 points
+**Dependencies**: none
+**Component**: 13_sync_core (sync-core-proto, sync-core; bindings)
+**Tracker**: AZ-4570
+**Epic**: AZ-3650
+**Ref**: backlog `sync-import-hint-proto-type`, decision D21 (option A)
+
+## Acceptance checks
+- AC-1: `BatchEntry.import_hint` is `Option<bool>` in `src/sync-core-proto/src/transfer.rs`; a non-boolean hint cannot be built.
+- AC-2: the batch body sends `import_hint` only for `Some(b)` (as the boolean) and leaves it out for `None`; the runtime refusal in `src/sync-core/src/small/wire.rs` and its call in `small/run.rs` are gone.
+- AC-3: a saved batch entry whose JSON holds `"import_hint":null`, `true`, `false` or no member at all still loads (mobile_backup and desktop checkpoint stores).
+- AC-4: the committed Kotlin bindings are regenerated and `scripts/ci/mobile-check-bindings.sh` passes.
+- AC-5: `sync_core_proto.md` records the retype as a major version with a change-log line; `uniffi_surface.md` keeps the `JsonValue` converter for `client_meta` only; `api_v1_surface.md` no longer describes the client's runtime check.
+
+## From backlog `sync-import-hint-proto-type`
 # `import_hint` has one type in the sync client API
 
 ## Problem
@@ -50,3 +58,4 @@ already has `bool` (`src/sync-core/src/upload/mod.rs:48`). Retype it?
 Recommendation: A (priority: the simpler option, and the cheapest moment is before a mobile build ships, as for D11).
 Second opinion (independent, Opus): agrees, A; it found the saved-`null` rows that rule out B, and that web never sees the
 field (`src/web/src/lib/transfer/protocol.ts:5-10`). Correction found: `mobile_backup` passes Rust `false`/`None`, not JSON text.
+Answer 2026-12-07: A, `Option<bool>` (operator, "Yes, Option<bool>").

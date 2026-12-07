@@ -484,3 +484,4 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4565 | decoder_config_and_policy_hygiene | 3 | AZ-3862 | AZ-3634 |
 | AZ-4568 | release_compose_listeners_init_seccomp | 3 | AZ-4447, AZ-4448 | AZ-3621 |
 | AZ-4569 | load_sensitive_tests | 3 | — | AZ-3621 |
+| AZ-4570 | import_hint_option_bool | 2 | — | AZ-3650 |
