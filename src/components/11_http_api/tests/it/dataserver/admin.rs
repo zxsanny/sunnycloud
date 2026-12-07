@@ -19,6 +19,7 @@ use crate::auth::support::{
 use crate::harness::data_servers::DATA_SERVER_TOKEN;
 
 const SERVERS: &str = "/api/v1/admin/data-servers";
+const NEWEST_GATE: &str = "/api/v1/admin/master-keys/newest/data-server-gate";
 const WHEN: Timestamp = Timestamp::from_unix_micros(1_793_956_272_123_456);
 
 fn view() -> DataServerView {
@@ -68,6 +69,7 @@ fn operations() -> Vec<(&'static str, String, &'static [u8])> {
             "/api/v1/admin/master-keys/3/data-server-gate".to_owned(),
             b"",
         ),
+        ("GET", NEWEST_GATE.to_owned(), b""),
         (
             "PUT",
             "/api/v1/admin/master-keys/3/data-server-gate-override".to_owned(),
@@ -343,6 +345,44 @@ async fn the_key_gate_is_read_and_overridden_by_key_id() {
             "KeyDelivery::gate (3)".to_owned(),
             format!("KeyDelivery::override_gate ({}, 3)", as_admin()),
             "KeyDelivery::gate (9)".to_owned(),
+        ]
+    );
+    stack.stop().await;
+}
+
+#[tokio::test]
+async fn the_newest_key_gate_is_read_without_naming_a_key_and_never_taken_for_a_key_id() {
+    // Arrange
+    let stack = Stack::start().await;
+    stack.script.push(
+        "KeyDelivery::newest_gate",
+        Ok::<_, KeyDeliveryError>(gate(false)),
+    );
+    stack.script.push(
+        "KeyDelivery::newest_gate",
+        Err::<KeyGate, _>(KeyDeliveryError::Unexpected("ring not loaded".into())),
+    );
+
+    // Act
+    let read = stack
+        .as_token(ADMIN_TOKEN, "GET", NEWEST_GATE, &[], b"")
+        .await;
+    let failed = stack
+        .as_token(ADMIN_TOKEN, "GET", NEWEST_GATE, &[], b"")
+        .await;
+
+    // Assert
+    assert_eq!(read.status, 200);
+    assert_eq!(
+        read.json(),
+        json!({"key_id": 3, "missing": [DATA_SERVER_ID], "overridden": false, "may_become_current": false})
+    );
+    assert_eq!(failed.status, 500);
+    assert_eq!(
+        stack.log(),
+        [
+            "KeyDelivery::newest_gate".to_owned(),
+            "KeyDelivery::newest_gate".to_owned(),
         ]
     );
     stack.stop().await;

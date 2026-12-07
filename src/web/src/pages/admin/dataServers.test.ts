@@ -4,7 +4,6 @@ import {
   canRotate,
   confirmedKeysText,
   formatWhen,
-  highestConfirmedKey,
   missingNames,
   parseKeyId,
   type DataServer,
@@ -62,19 +61,6 @@ describe('data server view rules (AC-2, AC-3)', () => {
 });
 
 describe('master key gate rules (AC-4)', () => {
-  it('starts at the newest key a live server confirmed, ignoring revoked servers', () => {
-    // Arrange
-    const servers = [
-      server('a', 'A', { confirmed_key_ids: [1, 2] }),
-      server('b', 'B', { confirmed_key_ids: [9], state: 'revoked' }),
-      server('c', 'C', { confirmed_key_ids: [] }),
-    ];
-
-    // Act / Assert
-    expect(highestConfirmedKey(servers)).toBe(2);
-    expect(highestConfirmedKey([server('c', 'C')])).toBeNull();
-  });
-
   it('names the missing servers, and shows an id the list does not know as the id', () => {
     // Arrange
     const servers = [server('a', 'Garage'), server('b', 'Office')];

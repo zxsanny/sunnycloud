@@ -12,6 +12,10 @@
 //! the audit row, so two data servers offering the same file at once give one repair and one `NotEligible`. Receiving a
 //! piece holds no such lock: a slow sender holds back no other. One piece of one offer is received at a time; a piece
 //! that arrives while another of the same offer is being received is answered with the staged length and reads nothing.
+//!
+//! The decision runs in a task of its own that the request awaits, so a request dropped mid-decision (the sender gone)
+//! never leaves a file installed without its audit row. A decision that failed keeps the complete candidate staged;
+//! the next piece of that offer, at any offset (the sender's opening empty piece too), asks for the decision again.
 
 use std::collections::HashSet;
 use std::future::poll_fn;
@@ -25,7 +29,7 @@ use contracts::{
 };
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter, SubjectRef};
 use sc_db::Db;
-use sc_observability::log_warn;
+use sc_observability::{log_error, log_warn};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
@@ -37,12 +41,17 @@ use crate::fault;
 const FLUSH_AT: usize = 1 << 20;
 
 pub struct MainRepairIntake {
+    decider: Arc<Decider>,
+    staging_root: PathBuf,
+    receiving: StdMutex<HashSet<(Uuid, Uuid)>>,
+}
+
+/// What reads the record and decides a complete candidate; shared with the decision's own task.
+struct Decider {
     db: Db,
     stored: Arc<dyn StoredBlobs>,
     audit: AuditWriter,
-    staging_root: PathBuf,
     one_offer: Mutex<()>,
-    receiving: StdMutex<HashSet<(Uuid, Uuid)>>,
 }
 
 impl MainRepairIntake {
@@ -56,11 +65,13 @@ impl MainRepairIntake {
         staging_root: &Path,
     ) -> Self {
         MainRepairIntake {
-            db,
-            stored,
-            audit,
+            decider: Arc::new(Decider {
+                db,
+                stored,
+                audit,
+                one_offer: Mutex::new(()),
+            }),
             staging_root: staging_root.to_path_buf(),
-            one_offer: Mutex::new(()),
             receiving: StdMutex::new(HashSet::new()),
         }
     }
@@ -80,47 +91,10 @@ impl MainRepairIntake {
         })
         .await?;
         if len > stored_len {
-            self.drop_staged(staging, data_server_id, blob_id).await?;
+            drop_staged(staging, data_server_id, blob_id).await?;
             return Ok(0);
         }
         Ok(len)
-    }
-
-    async fn drop_staged(
-        &self,
-        staging: &Staging,
-        data_server_id: Uuid,
-        blob_id: Uuid,
-    ) -> Result<(), RepairIntakeError> {
-        let held = staging.clone();
-        blocking(data_server_id, "staged offer not removed", move || {
-            held.remove(blob_id)
-        })
-        .await
-    }
-
-    /// The record of `blob_id` while the offer is eligible; `NotEligible` otherwise, with the staged bytes dropped.
-    async fn eligible(
-        &self,
-        staging: &Staging,
-        data_server_id: Uuid,
-        blob_id: Uuid,
-    ) -> Result<contracts::BlobRef, RepairIntakeError> {
-        let record = source_repo::repairable(&self.db, data_server_id, blob_id)
-            .await
-            .map_err(|error| {
-                let error = match error {
-                    sc_db::RunError::Closure(error) | sc_db::RunError::Db(error) => error,
-                };
-                unexpected("repair record not read", data_server_id, error)
-            })?;
-        match record {
-            Some(record) => Ok(record),
-            None => {
-                self.drop_staged(staging, data_server_id, blob_id).await?;
-                Err(RepairIntakeError::NotEligible)
-            }
-        }
     }
 
     /// Marks the offer as being received; `None` when a piece of it is already being received.
@@ -171,7 +145,7 @@ impl MainRepairIntake {
             };
             total += piece.len() as u64;
             if total > stored_len {
-                self.drop_staged(staging, data_server_id, blob_id).await?;
+                drop_staged(staging, data_server_id, blob_id).await?;
                 return Ok(None);
             }
             pending.extend_from_slice(&piece);
@@ -214,9 +188,67 @@ impl MainRepairIntake {
         .await
     }
 
+    /// Decides the complete candidate in a task of its own, awaited here: the decision runs to its end, audit row
+    /// included, even when this request is dropped.
+    async fn decide(
+        &self,
+        staging: Staging,
+        data_server_id: Uuid,
+        blob_id: Uuid,
+        stored_len: u64,
+    ) -> Result<PieceOutcome, RepairIntakeError> {
+        let decider = Arc::clone(&self.decider);
+        let task = tokio::spawn(async move {
+            decider
+                .complete(&staging, data_server_id, blob_id, stored_len)
+                .await
+        });
+        match task.await {
+            Ok(outcome) => outcome.map(PieceOutcome::Finished),
+            Err(error) => {
+                log_error!(
+                    "repair decision task failed",
+                    err =
+                        &*fault::caused("repair decision task failed", Some(data_server_id), error)
+                );
+                Err(RepairIntakeError::Unexpected(fault::blob_event(
+                    "repair decision task failed",
+                    data_server_id,
+                    blob_id,
+                )))
+            }
+        }
+    }
+}
+
+impl Decider {
+    /// The record of `blob_id` while the offer is eligible; `NotEligible` otherwise, with the staged bytes dropped.
+    async fn eligible(
+        &self,
+        staging: &Staging,
+        data_server_id: Uuid,
+        blob_id: Uuid,
+    ) -> Result<contracts::BlobRef, RepairIntakeError> {
+        let record = source_repo::repairable(&self.db, data_server_id, blob_id)
+            .await
+            .map_err(|error| {
+                let error = match error {
+                    sc_db::RunError::Closure(error) | sc_db::RunError::Db(error) => error,
+                };
+                unexpected("repair record not read", data_server_id, error)
+            })?;
+        match record {
+            Some(record) => Ok(record),
+            None => {
+                drop_staged(staging, data_server_id, blob_id).await?;
+                Err(RepairIntakeError::NotEligible)
+            }
+        }
+    }
+
     /// The complete candidate: the record is read again, 04 checks the staged file against it and installs it, and an
     /// installed repair is audited. Decided offers drop the staged file; a failure keeps it, so the sender's next piece
-    /// (empty, at the staged length) asks for the decision again.
+    /// (at any offset) asks for the decision again.
     async fn complete(
         &self,
         staging: &Staging,
@@ -242,7 +274,7 @@ impl MainRepairIntake {
             }
             Err(error) => return Err(unexpected("repair not offered", data_server_id, error)),
         };
-        self.drop_staged(staging, data_server_id, blob_id).await?;
+        drop_staged(staging, data_server_id, blob_id).await?;
         if outcome == RepairOutcome::Repaired {
             let event = AuditEvent {
                 subject: Some(SubjectRef {
@@ -293,9 +325,11 @@ impl RepairIntake for MainRepairIntake {
             .staged_len(&staging, data_server_id, blob_id, stored_len)
             .await?;
         if staged == 0 {
-            self.eligible(&staging, data_server_id, blob_id).await?;
+            self.decider
+                .eligible(&staging, data_server_id, blob_id)
+                .await?;
         }
-        if offset != staged {
+        if offset != staged && !whole(staged, stored_len) {
             return Ok(PieceOutcome::Staged { received: staged });
         }
         let Some(_receiving) = self.begin(data_server_id, blob_id) else {
@@ -305,6 +339,12 @@ impl RepairIntake for MainRepairIntake {
         let staged = self
             .staged_len(&staging, data_server_id, blob_id, stored_len)
             .await?;
+        // A complete candidate whose decision failed before is decided again, whatever this piece carries.
+        if whole(staged, stored_len) {
+            return self
+                .decide(staging, data_server_id, blob_id, stored_len)
+                .await;
+        }
         if offset != staged {
             return Ok(PieceOutcome::Staged { received: staged });
         }
@@ -318,11 +358,26 @@ impl RepairIntake for MainRepairIntake {
         if received < stored_len {
             return Ok(PieceOutcome::Staged { received });
         }
-        let outcome = self
-            .complete(&staging, data_server_id, blob_id, stored_len)
-            .await?;
-        Ok(PieceOutcome::Finished(outcome))
+        self.decide(staging, data_server_id, blob_id, stored_len)
+            .await
     }
+}
+
+/// Every byte of a non-empty offer is staged. An empty offer is never whole before its first piece made the file.
+fn whole(staged: u64, stored_len: u64) -> bool {
+    stored_len > 0 && staged == stored_len
+}
+
+async fn drop_staged(
+    staging: &Staging,
+    data_server_id: Uuid,
+    blob_id: Uuid,
+) -> Result<(), RepairIntakeError> {
+    let held = staging.clone();
+    blocking(data_server_id, "staged offer not removed", move || {
+        held.remove(blob_id)
+    })
+    .await
 }
 
 /// Runs a blocking staging call on the blocking pool.

@@ -1,9 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { api, type ApiError, type DataServerKeyGate } from '$lib/api';
+  import { api, type ApiError, type DataServerKeyGate, type Result } from '$lib/api';
   import { Banner, Button, Field, Modal } from '$lib/ui';
   import SectionError from '../account/SectionError.svelte';
-  import { highestConfirmedKey, missingNames, parseKeyId, type DataServer } from './dataServers';
+  import { missingNames, parseKeyId, type DataServer } from './dataServers';
 
   let { servers }: { servers: DataServer[] } = $props();
 
@@ -15,49 +15,61 @@
   let confirming = $state(false);
   let overriding = $state(false);
   let overrideError = $state<ApiError | null>(null);
+  /** The key id the admin asked for; until then (and after an empty check) the main server names the newest key. */
+  let chosen: number | null = null;
   /** Only the newest read may set the view: an older answer arriving late is dropped. */
   let latest = 0;
 
   const names = $derived(gate ? missingNames(gate, servers) : []);
   const waiting = $derived(gate !== null && gate.missing.length > 0);
 
-  async function read() {
-    keyError = undefined;
+  /** Reads the gate the main server answers: of the key asked for, or of its newest key. Never a guessed key. */
+  async function refresh() {
     gateError = null;
-    const parsed = parseKeyId(keyText);
-    if (!parsed.ok) {
-      gate = null;
-      if (keyText.trim() !== '') keyError = 'Enter a whole number, such as 3.';
-      return;
-    }
     const mine = ++latest;
     checking = true;
-    const result = await api.getAdminDataServerGate(parsed.key);
+    const key = chosen;
+    const result: Result<DataServerKeyGate> =
+      key === null
+        ? await api.getAdminNewestDataServerGate()
+        : await api.getAdminDataServerGate(key);
     if (mine !== latest) return;
     checking = false;
-    if (result.ok) gate = result.value;
-    else {
+    if (result.ok) {
+      gate = result.value;
+      if (key === null) keyText = String(result.value.key_id);
+    } else {
       gate = null;
       gateError = result.error;
     }
   }
 
+  function check() {
+    keyError = undefined;
+    if (keyText.trim() === '') chosen = null;
+    else {
+      const parsed = parseKeyId(keyText);
+      if (!parsed.ok) {
+        gate = null;
+        keyError = 'Enter a whole number, such as 3.';
+        return;
+      }
+      chosen = parsed.key;
+    }
+    void refresh();
+  }
+
   // Reads when the tab opens and again after the admin's own action changed the list; no timer.
   $effect(() => {
-    const list = servers;
-    untrack(() => {
-      const known = highestConfirmedKey(list);
-      if (keyText === '' && known !== null) keyText = String(known);
-      void read();
-    });
+    void servers;
+    untrack(() => void refresh());
   });
 
   async function override() {
-    const parsed = parseKeyId(keyText);
-    if (!parsed.ok) return;
+    if (!gate) return;
     overriding = true;
     overrideError = null;
-    const result = await api.putAdminDataServerGateOverride(parsed.key);
+    const result = await api.putAdminDataServerGateOverride(gate.key_id);
     overriding = false;
     confirming = false;
     if (result.ok) {
@@ -73,14 +85,14 @@
 >
   <h2 id="gate-h" class="text-h3">Master key</h2>
   <p class="text-small text-ink-2">
-    A new master key becomes the current one when every active data server has confirmed it. Pick a
-    key to see who is still missing.
+    A new master key becomes the current one when every active data server has confirmed it. The
+    newest key of the main server is shown; enter another key id to check it.
   </p>
   <form
     class="flex flex-col gap-3 sm:flex-row sm:items-start"
     onsubmit={(event) => {
       event.preventDefault();
-      void read();
+      check();
     }}
   >
     <div class="sm:w-56">
@@ -98,7 +110,7 @@
   </form>
 
   {#if gateError}
-    <SectionError what="The key gate could not be read." error={gateError} onretry={read} />
+    <SectionError what="The key gate could not be read." error={gateError} onretry={refresh} />
   {/if}
   {#if overrideError}
     <SectionError what="The key was not overridden." error={overrideError} />

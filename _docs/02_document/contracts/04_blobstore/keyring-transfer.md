@@ -3,9 +3,9 @@
 **Component**: 04_blobstore
 **Producer task**: AZ-4538 (split from AZ-4512); port declared by AZ-4510
 **Consumer tasks**: AZ-4540 (21: sealed key bundle and rotation gate, split from AZ-4511; built v2), AZ-4511 (21: the key pair at join), AZ-4521 (12: wiring)
-**Version**: 2.0.0 (one seal for the whole bundle bound to data server id and version, key pair on the port: D19; reload in place: D20)
+**Version**: 2.1.0 (cumulative review of batches 167 to 170, 2026-12-07: `loaded_ring`, the ids of the ring loaded now). 2.0.0 (one seal for the whole bundle bound to data server id and version, key pair on the port: D19; reload in place: D20)
 **Status**: draft (frozen when AZ-4538 is accepted)
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-07
 
 ## Purpose
 
@@ -17,6 +17,7 @@
 |------|------|-----------------|--------|
 | `new_recipient` | data (any) | none -> `(RecipientSecret, [u8; RECIPIENT_PUBLIC_KEY_LEN])`: a 32-byte X-Wing seed from the system generator and its public key; stateless | `Unexpected` (system randomness unavailable) |
 | `check_recipient` | main (enrolment) | `&[u8; RECIPIENT_PUBLIC_KEY_LEN]` -> `bool`: whether the KEM accepts the bytes as a public key (the ML-KEM-768 part passes the FIPS 203 modulus check); stateless | none |
+| `loaded_ring` | main (21's rotation gate) | none -> `Option<Keyring>`: the key ids and current id of the ring loaded at this moment, never key material; `None` before a load succeeded; no I/O | none |
 | `seal_ring` | main | recipient public key (1,216 bytes, X-Wing), `&SealContext { data_server_id, version }`, `extra: &[u8]` -> `SealedRing` (every key with its id, the current id, the key check file, `extra`) | `Unexpected` (ring not loaded, no key check file, a public key the KEM refuses) |
 | `install_sealed_ring` | data | `&SealedRing, &RecipientSecret, &SealContext` -> `InstalledRing { keyring, extra }`: the ids now loaded in the running keyring and the caller's bytes (`Zeroizing`) | `Rejected` (also another data server id or version), `KeyCheckMismatch`, `Unexpected` (I/O, reload failure) |
 

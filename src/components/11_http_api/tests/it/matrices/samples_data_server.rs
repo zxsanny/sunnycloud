@@ -55,6 +55,10 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
             script.push("DataServerEnrolment::revoke", Ok::<(), EnrolmentError>(()))
         }
         "KeyDelivery::gate" => script.push("KeyDelivery::gate", Ok::<_, KeyDeliveryError>(gate())),
+        "KeyDelivery::newest_gate" => script.push(
+            "KeyDelivery::newest_gate",
+            Ok::<_, KeyDeliveryError>(gate()),
+        ),
         "KeyDelivery::override_gate" => script.push(
             "KeyDelivery::override_gate",
             Ok::<_, KeyDeliveryError>(KeyGate {

@@ -35,6 +35,8 @@ const SERVERS: &str = "/api/v1/admin/data-servers";
 const SERVER: &str = "/api/v1/admin/data-servers/{id}";
 const ROTATIONS: &str = "/api/v1/admin/data-servers/{id}/token-rotations";
 const GATE: &str = "/api/v1/admin/master-keys/{key}/data-server-gate";
+/// A literal segment: the router takes it before `{key}`, which is a whole number.
+const NEWEST_GATE: &str = "/api/v1/admin/master-keys/newest/data-server-gate";
 const OVERRIDE: &str = "/api/v1/admin/master-keys/{key}/data-server-gate-override";
 
 const BLOB_ID: Param = Param::id(ParamLocation::Path, "blob_id", ParamType::Uuid);
@@ -216,6 +218,16 @@ const KEY_GATE: RouteSpec = RouteSpec::new(
 .errors(TARGET_ERRORS)
 .response(wire::KEY_GATE);
 
+const NEWEST_KEY_GATE: RouteSpec = RouteSpec::new(
+    HttpMethod::Get,
+    NEWEST_GATE,
+    "KeyDelivery::newest_gate",
+    AuthClass::Admin,
+    BodyClass::None,
+)
+.summary("The gate of the newest master key of the main server's ring (the key that becomes current next), with the data servers that have not confirmed holding it")
+.response(wire::KEY_GATE);
+
 const KEY_GATE_OVERRIDE: RouteSpec = RouteSpec::new(
     HttpMethod::Put,
     OVERRIDE,
@@ -273,6 +285,9 @@ pub(super) fn routes() -> Vec<RouteDef> {
         }),
         RouteDef::new(KEY_GATE, |context, filter| {
             on(filter, admin::gate).with_state(hub(context))
+        }),
+        RouteDef::new(NEWEST_KEY_GATE, |context, filter| {
+            on(filter, admin::newest_gate).with_state(hub(context))
         }),
         RouteDef::new(KEY_GATE_OVERRIDE, |context, filter| {
             on(filter, admin::override_gate).with_state(hub(context))

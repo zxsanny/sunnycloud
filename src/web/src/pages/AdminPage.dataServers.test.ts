@@ -10,7 +10,7 @@ import {
   OLD,
   dataServer,
   gate,
-  gateUrl,
+  NEWEST_URL,
   serve,
   useAdminSession,
 } from './adminDataServersKit';
@@ -148,7 +148,7 @@ describe('data servers: the list (AC-2)', () => {
           dataServer(OLD, 'Old disk', { state: 'revoked', confirmed_key_ids: [1] }),
         ],
       }),
-      [gateUrl(2)]: json(gate(2, [])),
+      [NEWEST_URL]: json(gate(2, [])),
     });
 
     // Act
@@ -170,7 +170,7 @@ describe('data servers: the list (AC-2)', () => {
     // Arrange
     serve({
       [LIST_URL]: json({ items: [dataServer(GARAGE, 'Garage', { needs_new_enrolment: true })] }),
-      [gateUrl(2)]: json(gate(2, [])),
+      [NEWEST_URL]: json(gate(2, [])),
     });
 
     // Act

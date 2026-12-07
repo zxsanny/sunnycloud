@@ -78,6 +78,11 @@ pub trait KeyDelivery: Send + Sync {
 
     async fn gate(&self, key_id: i16) -> Result<KeyGate, KeyDeliveryError>;
 
+    /// The gate of the newest master key id in the main server's loaded ring: the key that becomes current next (the
+    /// current key when no newer one waits), so the admin sees which key waits for which data servers without naming
+    /// it. A ring not loaded is `Unexpected`.
+    async fn newest_gate(&self) -> Result<KeyGate, KeyDeliveryError>;
+
     /// Lets `key_id` become current although `missing` data servers do not hold it; they count files under it
     /// as waiting for the key, never as damaged. Stored per key id and audited; overriding twice is not an error.
     async fn override_gate(&self, actor: &Actor, key_id: i16) -> Result<KeyGate, KeyDeliveryError>;

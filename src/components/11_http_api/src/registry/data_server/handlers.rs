@@ -13,7 +13,7 @@ use sc_error::{CorrelationId, ErrorCode};
 use super::hub::{Caller, Hub};
 use super::{range, wire};
 use crate::content;
-use crate::json_body::{self, malformed};
+use crate::json_body;
 use crate::problem::ApiProblem;
 use crate::registry::request::{
     Answer, BODY_LIMIT, byte_stream, query_number, query_uuid, refused, uuid_param,
@@ -155,9 +155,4 @@ pub(super) fn integer_param<T: std::str::FromStr>(
         .find(|(key, _)| *key == name)
         .and_then(|(_, value)| value.parse().ok())
         .ok_or_else(|| ApiProblem::validation(name, "malformed", request_id))
-}
-
-#[allow(dead_code)]
-fn unused(request_id: CorrelationId) -> ApiProblem {
-    malformed(request_id)
 }

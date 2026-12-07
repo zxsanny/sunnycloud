@@ -9,6 +9,7 @@ import {
   OLD,
   dataServer,
   gate,
+  NEWEST_URL,
   gateUrl,
   overrideUrl,
   serve,
@@ -28,7 +29,7 @@ describe('data servers: revoke and rotate (AC-3)', () => {
         json({
           items: [dataServer(GARAGE, 'Garage', revoked ? { state: 'revoked' } : {})],
         }),
-      [gateUrl(2)]: json(gate(2, [])),
+      [NEWEST_URL]: json(gate(2, [])),
       [`DELETE /api/v1/admin/data-servers/${GARAGE}`]: () => {
         revoked = true;
         return new Response(null, { status: 204 });
@@ -140,7 +141,7 @@ describe('data servers: revoke and rotate (AC-3)', () => {
           dataServer(OFFICE, 'Office', { state: 'waiting_for_join' }),
         ],
       }),
-      [gateUrl(2)]: json(gate(2, [])),
+      [NEWEST_URL]: json(gate(2, [])),
     });
 
     // Act
@@ -163,9 +164,9 @@ describe('data servers: the master key gate (AC-4)', () => {
       ],
     });
 
-  it('names the data servers that have not confirmed the newest known key', async () => {
+  it('names the data servers that have not confirmed the newest key of the main server', async () => {
     // Arrange
-    serve({ [LIST_URL]: twoServers(), [gateUrl(2)]: json(gate(2, [OFFICE])) });
+    serve({ [LIST_URL]: twoServers(), [NEWEST_URL]: json(gate(2, [OFFICE])) });
 
     // Act
     render(AdminPage);
@@ -175,11 +176,36 @@ describe('data servers: the master key gate (AC-4)', () => {
     expect(screen.getByText(/Not confirmed yet by: Office\./)).toBeInTheDocument();
   });
 
+  it('names every server missing a new key that no data server has confirmed yet', async () => {
+    // Arrange
+    serve({ [LIST_URL]: twoServers(), [NEWEST_URL]: json(gate(3, [GARAGE, OFFICE])) });
+
+    // Act
+    render(AdminPage);
+
+    // Assert
+    expect(await screen.findByText('Key 3 is waiting for data servers.')).toBeInTheDocument();
+    expect(screen.getByText(/Not confirmed yet by: Garage, Office\./)).toBeInTheDocument();
+    expect(screen.getByLabelText('Master key id')).toHaveValue('3');
+  });
+
+  it('says no key is confirmed when the gate of the newest key could not be read', async () => {
+    // Arrange
+    serve({ [LIST_URL]: twoServers(), [NEWEST_URL]: problem(500, 'internal') });
+
+    // Act
+    render(AdminPage);
+
+    // Assert
+    expect(await screen.findByText('The key gate could not be read.')).toBeInTheDocument();
+    expect(screen.queryByText(/is confirmed\./)).not.toBeInTheDocument();
+  });
+
   it('makes no override call until the admin confirms the warning that names the servers', async () => {
     // Arrange
     const { calls } = serve({
       [LIST_URL]: twoServers(),
-      [gateUrl(2)]: json(gate(2, [OFFICE])),
+      [NEWEST_URL]: json(gate(2, [OFFICE])),
       [overrideUrl(2)]: json(gate(2, [OFFICE], true)),
     });
     render(AdminPage);
@@ -205,7 +231,7 @@ describe('data servers: the master key gate (AC-4)', () => {
 
   it('offers no override for a key every data server has confirmed', async () => {
     // Arrange
-    serve({ [LIST_URL]: twoServers(), [gateUrl(2)]: json(gate(2, [])) });
+    serve({ [LIST_URL]: twoServers(), [NEWEST_URL]: json(gate(2, [])) });
 
     // Act
     render(AdminPage);
@@ -219,7 +245,7 @@ describe('data servers: the master key gate (AC-4)', () => {
     // Arrange
     serve({
       [LIST_URL]: twoServers(),
-      [gateUrl(2)]: json(gate(2, [])),
+      [NEWEST_URL]: json(gate(2, [])),
       [gateUrl(3)]: json(gate(3, [GARAGE, OFFICE])),
     });
     render(AdminPage);
@@ -239,7 +265,7 @@ describe('data servers: the master key gate (AC-4)', () => {
     // Arrange
     serve({
       [LIST_URL]: twoServers(),
-      [gateUrl(2)]: json(gate(2, [OFFICE])),
+      [NEWEST_URL]: json(gate(2, [OFFICE])),
       [overrideUrl(2)]: problem(409, 'conflict'),
     });
     render(AdminPage);

@@ -1,7 +1,7 @@
 # Live data server state on the admin page needs a realtime frame (not planned yet)
 
 **Found**: 2026-12-06, batch 169 review, while preparing AZ-4530 (the admin page for data servers).
-**Component**: 11 http_api (realtime), 16 web, contract `realtime.md`. No tracker task yet.
+**Component**: 11 http_api (realtime), 16 web, contract `realtime.md`. **Tracker**: AZ-4554 (split from AZ-4530 in the cumulative review of batches 167-170; build it together with AZ-4520's status view).
 
 AZ-4530's scope asks that the Data servers tab shows state and last contact "through the existing realtime channel,
 not by polling". The channel carries only the account sync feed today (changes, thumbnail states, reset;

@@ -1,0 +1,32 @@
+---
+title: On zxstation, psql, bun and wasm-bindgen are not on the default PATH; set them up before the CI-parity legs
+applies_when: running scripts/ci/rust-lint.sh (step 8 needs psql), src/web/ci/web-ci.sh, or any local pre-push check from _docs/04_deploy/ci_cd_pipeline.md
+source: 2026-12-07, loop 1, cumulative review 167-170 commit point (lint failed with "psql not found", web with "bun is not on PATH")
+---
+
+The host has no PostgreSQL client. `scripts/ci/rust-lint.sh` step 8 (roles, migrations, the sqlx offline data check)
+stops with `[ensure-db-roles] FAILED: psql not found`. Earlier sessions put three small wrappers in their scratchpad,
+`pgbin/psql`, `pgbin/pg_dump` and `pgbin/pg_restore`, each one `docker exec`'ing the same tool inside the dev database
+container `sunnycloud-pg18`. They map `127.0.0.1:57432` and `PGPORT=57432` to 5432 inside and pass the `PG*` variables
+through:
+
+```bash
+#!/usr/bin/env bash
+args=(); for a in "$@"; do args+=("${a//127.0.0.1:57432/127.0.0.1:5432}"); done
+envs=(); while IFS='=' read -r k v; do [[ "$k" == PG* ]] || continue
+  [[ "$k" == PGPORT && "$v" == 57432 ]] && v=5432; envs+=(-e "$k=$v"); done < <(env)
+exec docker exec -i "${envs[@]}" sunnycloud-pg18 psql "${args[@]}"   # pg_dump / pg_restore alike
+```
+
+Put them in your own scratchpad (a session's scratchpad can be wiped) and prepend that folder to `PATH`. The server's
+restore tests (`pipeline_db_restore`, in the vault leg and in coverage) look for `pg_dump` and `pg_restore` through
+`SC_PG_TOOLS`: set it to the same folder, or they panic with "pg_dump cannot start".
+
+`bun` lives in `~/.bun/bin`, and the `wasm-bindgen` CLI only in wasm-pack's cache
+(`~/.cache/.wasm-pack/wasm-bindgen-<hash>/`). Prepend both to `PATH` for `web-ci.sh`.
+
+`web-ci.sh` also ends with `git diff --exit-code -- openapi src/lib/api/generated`. It compares the working tree with
+the index, so stage a regenerated snapshot and client (`git add` those paths) before running it, or that step fails on
+your own uncommitted change.
+
+Run these legs one after another, never beside another cargo job of the same packages (FRICTION 2026-12-06).

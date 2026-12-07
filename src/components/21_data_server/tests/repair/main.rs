@@ -8,6 +8,7 @@ mod away;
 #[allow(dead_code)]
 #[path = "../copy/support.rs"]
 mod copy_support;
+mod decision;
 mod in_motion;
 mod key;
 #[allow(dead_code)]

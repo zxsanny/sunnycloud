@@ -1,11 +1,13 @@
 //! AC-3 and AC-4: the rotation gate counts only enrolled data servers that confirmed keys at least once; the
 //! admin's override lets the key pass, is audited with ids only and may be repeated; a non-admin changes nothing.
+//! The newest gate reads the newest key id of the main server's loaded ring, also one no data server confirmed yet
+//! (cumulative review of batches 167 to 170).
 
 use contracts::{Actor, KeyDelivery, KeyDeliveryError, Principal, PrincipalKind, Role};
 use sunnycloud_data_server::{RotationGateError, check_current_key};
 use uuid::Uuid;
 
-use crate::support::{EPOCH, Env, KEY_ONE};
+use crate::support::{EPOCH, Env, KEY_ONE, KEY_TWO};
 
 const PUBLIC: [u8; 1216] = [7; 1216];
 const OVERRIDE_ROWS: &str = "SELECT count(*) FROM audit_log WHERE event = 'admin_action' \
@@ -184,5 +186,34 @@ async fn after_a_restore_a_server_enrolled_before_it_no_longer_holds_the_gate() 
     assert!(!gate.missing.contains(&before_restore));
     assert_eq!(overridden.missing, vec![after_restore]);
     drop(delivery);
+    env.finish().await;
+}
+
+#[tokio::test]
+async fn the_newest_gate_names_the_servers_missing_the_newest_key_of_the_main_ring_although_none_confirmed_it()
+ {
+    // Arrange
+    let env = Env::new().await;
+    let delivery = env.delivery(env.main_keyring("main", &[&KEY_ONE, &KEY_TWO]).await);
+    let garage = env.data_server_row("enrolled", &PUBLIC, &[1]).await;
+    let office = env.data_server_row("enrolled", &PUBLIC, &[1]).await;
+    let only_key = env.delivery(env.main_keyring("single", &[&KEY_ONE]).await);
+
+    // Act
+    let newest = delivery.newest_gate().await.expect("newest gate");
+    let current = only_key
+        .newest_gate()
+        .await
+        .expect("newest gate of one key");
+
+    // Assert
+    let mut both = vec![garage, office];
+    both.sort_unstable();
+    assert_eq!(
+        (newest.key_id, newest.missing, newest.overridden),
+        (2, both, false)
+    );
+    assert_eq!((current.key_id, current.missing), (1, Vec::new()));
+    drop((delivery, only_key));
     env.finish().await;
 }

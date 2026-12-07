@@ -33,6 +33,8 @@ export const dataServer = (id: string, name: string, over: Record<string, unknow
 });
 
 export const LIST_URL = 'GET /api/v1/admin/data-servers';
+/** The gate the tab reads when it opens: of the newest key of the main server's ring. */
+export const NEWEST_URL = 'GET /api/v1/admin/master-keys/newest/data-server-gate';
 export const gateUrl = (key: number) => `GET /api/v1/admin/master-keys/${key}/data-server-gate`;
 export const overrideUrl = (key: number) =>
   `PUT /api/v1/admin/master-keys/${key}/data-server-gate-override`;

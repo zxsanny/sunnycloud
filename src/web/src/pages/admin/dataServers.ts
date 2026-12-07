@@ -34,18 +34,6 @@ export function canRevoke(server: Pick<DataServer, 'state'>): boolean {
   return server.state !== 'revoked';
 }
 
-/** The newest master key any live data server confirmed: where the key gate starts; none when no server confirmed one. */
-export function highestConfirmedKey(servers: readonly DataServer[]): number | null {
-  let highest: number | null = null;
-  for (const server of servers) {
-    if (server.state === 'revoked') continue;
-    for (const id of server.confirmed_key_ids) {
-      if (highest === null || id > highest) highest = id;
-    }
-  }
-  return highest;
-}
-
 /** The names of the data servers the gate says have not confirmed the key; an id the list does not know is shown as the id. */
 export function missingNames(
   gate: Pick<DataServerKeyGate, 'missing'>,

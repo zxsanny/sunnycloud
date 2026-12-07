@@ -183,6 +183,9 @@ export function createApi(options: ApiOptions = {}) {
       ),
     deleteAdminDataServer: (id: string) =>
       send(() => client.DELETE('/api/v1/admin/data-servers/{id}', { params: { path: { id } } })),
+    /** The gate of the newest master key of the main server's ring: the key that becomes current next. */
+    getAdminNewestDataServerGate: () =>
+      send(() => client.GET('/api/v1/admin/master-keys/newest/data-server-gate')),
     getAdminDataServerGate: (key: number) =>
       send(() =>
         client.GET('/api/v1/admin/master-keys/{key}/data-server-gate', {

@@ -173,6 +173,11 @@ impl KeyDelivery for Stub {
         self.next("KeyDelivery::gate", KeyDeliveryError::Unexpected)
     }
 
+    async fn newest_gate(&self) -> Result<KeyGate, KeyDeliveryError> {
+        self.0.record("KeyDelivery::newest_gate".to_owned());
+        self.next("KeyDelivery::newest_gate", KeyDeliveryError::Unexpected)
+    }
+
     async fn override_gate(&self, actor: &Actor, key_id: i16) -> Result<KeyGate, KeyDeliveryError> {
         self.0
             .record(format!("KeyDelivery::override_gate ({actor:?}, {key_id})"));

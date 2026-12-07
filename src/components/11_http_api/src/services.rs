@@ -14,8 +14,10 @@ use tokio_util::sync::CancellationToken;
 
 /// The ports of the data server routes (AZ-4516): the join exchange, the data server bearer check, the sealed key
 /// bundle, the copy source and the repair intake, and the admin side of enrolment. Kept apart from [`ApiServices`] and
-/// handed to the server with `HttpServer::with_data_servers` (12 does that when a data server is configured, AZ-4521).
-/// A server without them answers every one of these routes with the same 403, so no caller learns anything.
+/// handed to the server with `HttpServer::with_data_servers`. 12 always wires them on the main server: the admin routes
+/// and the join exchange must work before the first data server exists; only the data server role of a machine is
+/// optional (AZ-4521). A server without them answers every one of these routes with the same 403, so no caller learns
+/// anything.
 pub struct DataServerServices {
     pub enrolment: Arc<dyn DataServerEnrolment>,
     pub authenticator: Arc<dyn DataServerAuthenticator>,

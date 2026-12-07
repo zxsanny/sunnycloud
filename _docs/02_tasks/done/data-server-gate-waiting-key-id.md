@@ -1,3 +1,5 @@
+**Fixed** in the cumulative review of batches 167 to 170 (2026-12-07): `KeyDelivery::newest_gate`, `GET /api/v1/admin/master-keys/newest/data-server-gate`, and the Data servers tab opens on it.
+
 # The Data servers tab cannot learn which master key is waiting for data servers
 
 **Found**: 2026-12-06, batch 170 review (AZ-4530).

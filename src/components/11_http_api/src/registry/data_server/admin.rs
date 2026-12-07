@@ -88,6 +88,17 @@ pub(super) async fn gate(
     Ok(Json(wire::gate(&gate)).into_response())
 }
 
+pub(super) async fn newest_gate(State(hub): State<Arc<Hub>>, operator: Operator) -> Answer {
+    let id = operator.request_id;
+    let gate = hub
+        .ports(id)?
+        .key_delivery
+        .newest_gate()
+        .await
+        .map_err(refused(id))?;
+    Ok(Json(wire::gate(&gate)).into_response())
+}
+
 pub(super) async fn override_gate(
     State(hub): State<Arc<Hub>>,
     operator: Operator,

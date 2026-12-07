@@ -193,6 +193,16 @@ impl KeyDelivery for MainKeyDelivery {
         })
     }
 
+    /// The newest id of the ring 04 has loaded; the main server loads it before it serves anything.
+    async fn newest_gate(&self) -> Result<KeyGate, KeyDeliveryError> {
+        let newest = self
+            .transfer
+            .loaded_ring()
+            .and_then(|ring| ring.key_ids.into_iter().max())
+            .ok_or_else(|| unexpected(fault::event("main key ring not loaded", None)))?;
+        self.gate(newest).await
+    }
+
     async fn override_gate(&self, actor: &Actor, key_id: i16) -> Result<KeyGate, KeyDeliveryError> {
         if !admin::may_administer(actor) {
             return Err(KeyDeliveryError::Forbidden);

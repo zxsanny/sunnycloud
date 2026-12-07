@@ -149,6 +149,10 @@ impl contracts::KeyringTransfer for MasterKeyring {
         MasterKeyring::check_recipient(self, public)
     }
 
+    fn loaded_ring(&self) -> Option<contracts::Keyring> {
+        self.loaded().map(|ring| ring.view())
+    }
+
     async fn seal_ring(
         &self,
         recipient: &[u8; RECIPIENT_PUBLIC_KEY_LEN],

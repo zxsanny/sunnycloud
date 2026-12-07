@@ -146,6 +146,10 @@ pub trait KeyringTransfer: Send + Sync {
     /// Whether `public` is a public key the sealing suite accepts (checked at enrolment). Stateless.
     fn check_recipient(&self, public: &[u8; RECIPIENT_PUBLIC_KEY_LEN]) -> bool;
 
+    /// The key ids of the ring loaded at this moment, never key material; `None` before a load succeeded. On the main
+    /// server the newest id is the key that becomes current next (21's rotation gate on the admin page reads it).
+    fn loaded_ring(&self) -> Option<Keyring>;
+
     /// Main server: the loaded ring, the key check file and `extra`, sealed to `recipient` and bound to `context`.
     async fn seal_ring(
         &self,

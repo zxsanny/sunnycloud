@@ -431,3 +431,28 @@ fn error_responses_come_from_the_registry_declarations() {
     );
     assert!(responses.get("200").is_some());
 }
+
+#[test]
+fn a_data_server_operation_advertises_no_upgrade_required_and_a_worker_operation_does() {
+    // Arrange
+    let parsed: Value =
+        serde_json::from_slice(document(&production_routes()).as_bytes()).expect("document");
+    let responses = |path: &str, method: &str| parsed["paths"][path][method]["responses"].clone();
+
+    // Act
+    let (data_server, worker) = (
+        responses("/api/v1/data-server/wanted-blobs", "get"),
+        responses("/api/v1/worker-jobs/claims", "post"),
+    );
+
+    // Assert
+    assert_eq!(
+        data_server["403"]["x-error-codes"],
+        serde_json::json!(["forbidden"])
+    );
+    assert!(data_server.get("426").is_none(), "{data_server}");
+    assert_eq!(
+        worker["426"]["x-error-codes"],
+        serde_json::json!(["upgrade_required"])
+    );
+}

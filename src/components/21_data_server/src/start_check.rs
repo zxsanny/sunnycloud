@@ -93,6 +93,10 @@ mod tests {
             Ok(self.0.clone())
         }
 
+        async fn newest_gate(&self) -> Result<KeyGate, KeyDeliveryError> {
+            Ok(self.0.clone())
+        }
+
         async fn override_gate(&self, _: &Actor, _: i16) -> Result<KeyGate, KeyDeliveryError> {
             Err(KeyDeliveryError::Forbidden)
         }

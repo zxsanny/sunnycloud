@@ -166,9 +166,9 @@ impl AuthClass {
         match self {
             AuthClass::Public => &[],
             AuthClass::ShareGrant => &[ErrorCode::PasswordRequired, ErrorCode::UpgradeRequired],
-            AuthClass::Worker | AuthClass::DataServer => {
-                &[ErrorCode::Forbidden, ErrorCode::UpgradeRequired]
-            }
+            AuthClass::Worker => &[ErrorCode::Forbidden, ErrorCode::UpgradeRequired],
+            // The version gate skips data server routes (`VersionGate::guard`): one refusal, never an upgrade.
+            AuthClass::DataServer => &[ErrorCode::Forbidden],
             AuthClass::Session
             | AuthClass::SessionOrDevice
             | AuthClass::DeviceOnly

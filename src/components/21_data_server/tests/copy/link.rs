@@ -61,6 +61,9 @@ pub struct LinkState {
     /// The next piece with bytes arrives at the main server cut after this many bytes, and the sender sees the
     /// connection lost.
     pub cut_piece_after: Option<usize>,
+    /// The next opening empty piece is answered with this staged length by the link itself, as a main server that
+    /// does not decide on the opening piece answers it.
+    pub probe_answered_staged: Option<u64>,
 }
 
 /// The link of the data server `data_server_id`, served by the real main server source.
@@ -211,6 +214,12 @@ impl CopyLink for FakeLink {
         let cut = {
             let mut state = self.state();
             state.pieces.push((blob_id, offset, bytes.len()));
+            if offset == 0
+                && bytes.is_empty()
+                && let Some(received) = state.probe_answered_staged.take()
+            {
+                return Ok(PieceOutcome::Staged { received });
+            }
             if bytes.is_empty() {
                 None
             } else {

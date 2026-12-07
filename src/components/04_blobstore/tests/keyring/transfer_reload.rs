@@ -1,9 +1,10 @@
 //! AZ-4540 D20: after an install commits, the running keyring reloads from the committed key folder and serves the
 //! new keys at once; a reload failure keeps the ring that was loaded.
+//! `loaded_ring` names the ids of the ring loaded at that moment (cumulative review of batches 167 to 170).
 
 use std::fs;
 
-use contracts::{BlobError, KeyError, KeyTransferError};
+use contracts::{BlobError, KeyError, KeyTransferError, KeyringTransfer};
 use sunnycloud_blobstore::DataKey;
 use uuid::Uuid;
 
@@ -160,5 +161,23 @@ async fn a_reload_failure_keeps_the_loaded_ring_and_is_unexpected() {
         "{next_start:?}"
     );
     drop((first, rotated, running));
+    env.finish().await;
+}
+
+#[tokio::test]
+async fn the_loaded_ring_names_the_ids_of_the_running_ring_and_nothing_before_a_load() {
+    // Arrange
+    let env = Env::new().await;
+    let main = main_server(&env, "main", &[&KEY_ONE, &KEY_TWO], None).await;
+    let not_loaded = env.keyring_with_key(&KEY_ONE);
+
+    // Act
+    let loaded = KeyringTransfer::loaded_ring(&main);
+    let before = KeyringTransfer::loaded_ring(&not_loaded);
+
+    // Assert
+    assert_eq!(loaded.map(|ring| ring.key_ids), Some(vec![1, 2]));
+    assert_eq!(before, None);
+    drop((main, not_loaded));
     env.finish().await;
 }

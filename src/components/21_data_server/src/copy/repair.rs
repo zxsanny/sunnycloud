@@ -100,8 +100,9 @@ async fn offer(
 
 /// Sends the copy as pieces. The first call carries no bytes: the main server checks the file needs repair and says how
 /// much of an earlier offer it still holds, so an offer cut before resumes where it stopped and an ineligible file
-/// costs no transfer. Each answer names the length the main server holds, and the next piece starts there. `None`: the
-/// copy is gone from the volume.
+/// costs no transfer. Each answer names the length the main server holds, and the next piece starts there; when it
+/// holds every byte (a decision that failed before kept them), the next piece is empty, at the end, and asks for the
+/// decision again. `None`: the copy is gone from the volume.
 async fn send(
     shared: &Shared,
     blob_id: Uuid,
@@ -112,7 +113,8 @@ async fn send(
     let mut probing = true;
     let mut stalled = 0_u8;
     loop {
-        let body = if probing {
+        // At the end, an empty piece asks for the decision on what the main server holds whole.
+        let body = if probing || offset == stored_len {
             empty_body()
         } else {
             let end = offset.saturating_add(piece_size).min(stored_len) - 1;
@@ -139,7 +141,7 @@ async fn send(
         {
             PieceOutcome::Finished(outcome) => return Ok(Some(outcome)),
             PieceOutcome::Staged { received } => {
-                if received >= stored_len {
+                if received > stored_len {
                     return Err(LinkError::Unexpected(fault::blob_event(
                         "repair offer answered past its end",
                         shared.data_server_id,
