@@ -3,7 +3,7 @@
 **Component**: 13_sync_core (crate `sync-core-proto`; builds native and `wasm32-unknown-unknown`)
 **Producer task**: E-23/c04 — `_docs/02_tasks/todo/B09-04_sync_core_proto.md` (contributor: E-23/c05 `UploadPlanner`, `_docs/02_tasks/todo/B09-05_upload_planner.md`); keys assigned at Step 4
 **Consumer tasks**: this batch: E-23/c05..c18 (every `sync-core` and `sync-core-wasm` task); other batches through `sync-core`, `sync-core-wasm` or `mobile_backup`: E-24 (14 daemon), E-26 (16 web Worker, through the WASM exports), E-27 and E-28 (`mobile_backup`); resolved at Step 4
-**Version**: 2.0.0
+**Version**: 3.0.0
 **Status**: draft
 **Last Updated**: 2026-11-29
 
@@ -41,7 +41,7 @@ Sources: `components/13_sync_core/description.md` §1, §2, §3, §7; `module-la
 | `StartOutcome` | `Session(UploadSession)` \| `NothingToSend{revision}` | |
 | `CommitOutcome` | `Published{node, revision}` \| `ConflictCopy{node, copy}` \| `NothingToSend{revision}` | built from 03's `Committed{node_id, revision_id, conflict_copy?}`; exact field use follows the G-03-3 decision (E-14/c01) |
 | `Staged` | `staged_key: Uuid`, `size: u64` | answer of `stage_small`; added by AZ-3963 (owner approved 2026-11-06); the server-side `contracts::Staged` carries `size: i64` |
-| `BatchEntry` | `staged_key`, `parent`, `name`, `base_revision?`, `file_hash`, `client_meta?`, `import_hint?` | |
+| `BatchEntry` | `staged_key`, `parent`, `name`, `base_revision?`, `file_hash`, `client_meta?`, `import_hint?` | `import_hint` is `Option<bool>`; absent (`None`, or a saved `null`) is false (D21) |
 | `BatchCommit` | `commit_id: Uuid`, `entries: [BatchEntry]` (<= `batch_max_entries`) | |
 | `BatchResult` | per entry `Committed{node, revision, conflict_copy?}` \| `EntryError{code}` | |
 | `DeviceAuthorization` | `device_code`, `user_code`, `verification_uri`, `interval`, `expires_in` (seconds) | as `POST /api/v1/device-grants` answers (AZ-4231) |
@@ -126,3 +126,4 @@ Sources: `components/13_sync_core/description.md` §1, §2, §3, §7; `module-la
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B09) |
 | 1.1.0 | 2026-11-12 | `SessionTokens` field names follow the server (`access_token`, `refresh_token`, AZ-4236); `DeviceAuthorization.expires_in`; `DevicePoll` decoded from the server's 200 token or 400 code; `DeviceToken`, `DeviceRefusal` | AZ-4231 |
 | 2.0.0 | 2026-11-29 | `RevisionRef` drops `size` (breaking for the UniFFI record; Kotlin bindings regenerated): the lookup answer carries none (owner decision D11); the lookup membership rules; the name pairing with the server's `RevisionMatch` | AZ-3971 (batch 145) |
+| 3.0.0 | 2026-12-07 | `BatchEntry.import_hint` is `Option<bool>`, no longer a JSON value (breaking for the UniFFI record; Kotlin bindings regenerated); the client's runtime refusal of a non-boolean hint is gone, the type forbids it; saved entries with `null` still read (owner decision D21) | AZ-4570 |

@@ -7,9 +7,10 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sync_core_proto::{
-    BatchResult, ChangePage, ChangeState, CommitOutcome, Cursor, DeviceAuthorization, DevicePoll,
-    DeviceRefusal, DeviceToken, EntryResult, ListingPage, NodeKind, RevisionRef, RevisionView,
-    ServerInfo, SessionTokens, Staged, StartOutcome, TokenType, UploadSession, effective_lanes,
+    BatchEntry, BatchResult, ChangePage, ChangeState, CommitOutcome, Cursor, DeviceAuthorization,
+    DevicePoll, DeviceRefusal, DeviceToken, EntryResult, ListingPage, NodeKind, RevisionRef,
+    RevisionView, ServerInfo, SessionTokens, Staged, StartOutcome, TokenType, UploadSession,
+    effective_lanes,
 };
 
 const H1: &str = "2d3adedff11b61f14c886e35afa036736dcd87a74d27b5c1510225d0f592e213";
@@ -197,6 +198,41 @@ fn bad_digest_text_is_refused() {
             "{hash:?}"
         );
     }
+}
+
+/// A batch entry saved by an earlier version holds `"import_hint": null`; it, a boolean and a missing member all
+/// read back, so a saved batch still resumes.
+#[test]
+fn a_saved_batch_entry_reads_its_import_hint_from_null_a_boolean_or_no_member() {
+    // Arrange
+    let saved = |hint: Option<Value>| {
+        let mut entry = json!({
+            "staged_key": NODE, "parent": PARENT, "name": "a.jpg", "base_revision": null,
+            "file_hash": H1, "client_meta": null,
+        });
+        if let Some(hint) = hint {
+            entry["import_hint"] = hint;
+        }
+        entry
+    };
+
+    // Act
+    let hints: Vec<Option<bool>> = [
+        Some(json!(null)),
+        Some(json!(true)),
+        Some(json!(false)),
+        None,
+    ]
+    .into_iter()
+    .map(|hint| {
+        serde_json::from_value::<BatchEntry>(saved(hint))
+            .expect("a saved entry reads")
+            .import_hint
+    })
+    .collect();
+
+    // Assert
+    assert_eq!(hints, [None, Some(true), Some(false), None]);
 }
 
 #[test]

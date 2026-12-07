@@ -8,7 +8,7 @@ mod tree_support;
 
 use batch_support::{RecordingSink, SpyStore, Timeline, files, id};
 use sc_error::ErrorCode;
-use serde_json::json;
+use serde_json::{Value, json};
 use support::{Answer, LoggedRequest, Route, Script};
 use sync_core::{BatchOutcome, BatchRunError, CheckpointStore, SyncApi, SyncError};
 use sync_core_proto::{BatchCommit, BatchEntry, BatchResult, EntryResult};
@@ -90,7 +90,7 @@ async fn batch_commit_sends_only_the_entry_members_the_server_reads() {
     let mut edit = entry(2);
     edit.base_revision = Some(id(0xB2));
     edit.client_meta = Some(json!({"asset": "a-2"}));
-    edit.import_hint = Some(json!(true));
+    edit.import_hint = Some(true);
     let commit = BatchCommit {
         commit_id: id(0xC1),
         entries: vec![entry(1), edit],
@@ -121,95 +121,37 @@ async fn batch_commit_sends_only_the_entry_members_the_server_reads() {
     );
 }
 
-/// The server reads `import_hint` as a boolean only (any other value makes it refuse the whole batch): `null` is
-/// left out, and a value of another type is refused before anything is sent.
+/// The batch body carries `import_hint` as the boolean the entry holds, and leaves it out when the entry has none
+/// (the server reads an absent hint as false).
 #[tokio::test]
-async fn batch_commit_sends_import_hint_only_as_a_boolean() {
+async fn batch_commit_sends_a_set_import_hint_as_a_boolean_and_leaves_an_unset_one_out() {
     // Arrange
     let answer = BatchResult {
-        entries: vec![committed(1)],
+        entries: vec![committed(1), committed(2), committed(3)],
     };
     let script = Script::new().on(Route::BatchCommit, Answer::json(200, &answer));
     let (api, fixture) = connected(script).await;
-    let mut absent = entry(1);
-    absent.import_hint = Some(json!(null));
-    let refused: Vec<_> = [json!("yes"), json!(1), json!({"hint": true})]
-        .into_iter()
-        .map(|hint| {
-            let mut bad = entry(2);
-            bad.import_hint = Some(hint);
-            BatchCommit {
-                commit_id: id(0xC2),
-                entries: vec![bad],
-            }
-        })
-        .collect();
+    let unset = entry(1);
+    let mut set_true = entry(2);
+    set_true.import_hint = Some(true);
+    let mut set_false = entry(3);
+    set_false.import_hint = Some(false);
 
     // Act
     let sent = api
         .batch_commit(BatchCommit {
             commit_id: id(0xC1),
-            entries: vec![absent],
+            entries: vec![unset, set_true, set_false],
         })
         .await;
-    let mut results = Vec::new();
-    for commit in refused {
-        results.push(api.batch_commit(commit).await);
-    }
 
     // Assert
     assert_eq!(sent, Ok(answer));
-    let requests = seen(&fixture, Route::BatchCommit);
-    assert_eq!(
-        requests.len(),
-        1,
-        "a non-boolean hint never reaches the wire"
-    );
-    assert!(
-        body_json(&requests[0])["entries"][0]
-            .get("import_hint")
-            .is_none()
-    );
-    for result in results {
-        assert_eq!(
-            result,
-            Err(SyncError::ProtocolViolation {
-                detail: "import_hint is not a boolean"
-            })
-        );
-    }
-}
-
-/// A run whose member carries a non-boolean `import_hint` is refused before its batch is saved or staged.
-#[tokio::test]
-async fn upload_small_refuses_a_non_boolean_import_hint_before_staging() {
-    // Arrange
-    let script = Script::new().always(Route::StagedUpload, Answer::status(500));
-    let (api, fixture) = connected(script).await;
-    let timeline = Timeline::default();
-    let store = SpyStore::new(&timeline);
-    let sink = RecordingSink::new(&timeline);
-    let mut members = files(1, 3, 64);
-    members[1].entry.import_hint = Some(json!("yes"));
-
-    // Act
-    let result = api.upload_small(members, store.clone(), sink).await;
-
-    // Assert
-    assert_eq!(
-        result,
-        Err(BatchRunError::Sync(SyncError::ProtocolViolation {
-            detail: "import_hint is not a boolean"
-        }))
-    );
-    assert!(
-        store.load_batches().expect("store reads").is_empty(),
-        "no record saved"
-    );
-    assert!(
-        seen(&fixture, Route::StagedUpload).is_empty(),
-        "nothing staged"
-    );
+    let body = body_json(&seen(&fixture, Route::BatchCommit)[0]);
+    let hints: Vec<Option<&Value>> = (0..3)
+        .map(|n| body["entries"][n].get("import_hint"))
+        .collect();
+    assert_eq!(hints, [None, Some(&json!(true)), Some(&json!(false))]);
 }
 
 #[tokio::test]

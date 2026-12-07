@@ -51,7 +51,8 @@ pub struct BatchEntry {
     #[serde(with = "digest_serde")]
     pub file_hash: FileHash,
     pub client_meta: Option<Value>,
-    pub import_hint: Option<Value>,
+    /// The server's import hint (`api_v1_surface.md` § Commits); `None` is absent, which the server reads as false.
+    pub import_hint: Option<bool>,
 }
 
 /// `commit_id` is a UUIDv7 that equals no member key (see [`crate::check_batch_ids`]); `entries` holds at

@@ -1125,7 +1125,10 @@ data class BatchEntry (
     , 
     var `clientMeta`: JsonValue?
     , 
-    var `importHint`: JsonValue?
+    /**
+     * The server's import hint (`api_v1_surface.md` § Commits); `None` is absent, which the server reads as false.
+     */
+    var `importHint`: kotlin.Boolean?
     
 ){
     
@@ -1148,7 +1151,7 @@ public object FfiConverterTypeBatchEntry: FfiConverterRustBuffer<BatchEntry> {
             FfiConverterOptionalTypeUuid.read(buf),
             FfiConverterTypeFileHash.read(buf),
             FfiConverterOptionalTypeJsonValue.read(buf),
-            FfiConverterOptionalTypeJsonValue.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
         )
     }
 
@@ -1159,7 +1162,7 @@ public object FfiConverterTypeBatchEntry: FfiConverterRustBuffer<BatchEntry> {
             FfiConverterOptionalTypeUuid.allocationSize(value.`baseRevision`) +
             FfiConverterTypeFileHash.allocationSize(value.`fileHash`) +
             FfiConverterOptionalTypeJsonValue.allocationSize(value.`clientMeta`) +
-            FfiConverterOptionalTypeJsonValue.allocationSize(value.`importHint`)
+            FfiConverterOptionalBoolean.allocationSize(value.`importHint`)
     )
 
     override fun write(value: BatchEntry, buf: ByteBuffer) {
@@ -1169,7 +1172,7 @@ public object FfiConverterTypeBatchEntry: FfiConverterRustBuffer<BatchEntry> {
             FfiConverterOptionalTypeUuid.write(value.`baseRevision`, buf)
             FfiConverterTypeFileHash.write(value.`fileHash`, buf)
             FfiConverterOptionalTypeJsonValue.write(value.`clientMeta`, buf)
-            FfiConverterOptionalTypeJsonValue.write(value.`importHint`, buf)
+            FfiConverterOptionalBoolean.write(value.`importHint`, buf)
     }
 }
 
@@ -3364,6 +3367,38 @@ public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
         } else {
             buf.put(1)
             FfiConverterULong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalBoolean: FfiConverterRustBuffer<kotlin.Boolean?> {
+    override fun read(buf: ByteBuffer): kotlin.Boolean? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterBoolean.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Boolean?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterBoolean.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Boolean?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterBoolean.write(value, buf)
         }
     }
 }

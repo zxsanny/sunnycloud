@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::digest_serde::decode_hex;
 use crate::tree::PageToken;
 
-/// `client_meta` and `import_hint` cross the boundary as JSON text.
+/// `client_meta` crosses the boundary as JSON text.
 pub type JsonValue = serde_json::Value;
 
 uniffi::custom_type!(Uuid, String, {

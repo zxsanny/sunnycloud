@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::member::{Member, blocking, joined, stage_member};
 use super::plan::chunk_len;
-use super::wire::{batch_commit, import_hint};
+use super::wire::batch_commit;
 use super::{
     BatchOutcome, BatchReport, BatchRunError, BatchSink, SMALL_FILE_MAX, SkippedFile, SmallFile,
     SourceResolver, new_batch,
@@ -150,9 +150,6 @@ impl Runner {
                 .iter()
                 .map(|member| member.file.entry.clone())
                 .collect();
-            for entry in &entries {
-                import_hint(entry)?;
-            }
             let record = new_batch(self.clock.as_ref(), entries).map_err(|_| {
                 SyncError::ProtocolViolation {
                     detail: "batch commit id equals a member key",
