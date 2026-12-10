@@ -111,6 +111,8 @@ Then all 200 files are back locally with hashes equal to the server's
 - IT tier: the module runs in-process with the real platform layer, the real LocalIndex and the real `HttpSyncClient` against the server container (profile `desktop`); runs of the whole daemon binary belong to E-24/p01..p03.
 - Unit coverage target 90% on the dirty-path rule (E-24 Testing Strategy).
 - No paths of user files above DEBUG in logs (14 §9).
+- A remote folder delete trashes the folder's files first and the empty folder last: `trash` refuses a non-empty folder on Windows (`DirectoryNotEmpty`), where the shell may destroy what does not fit the recycle bin (14 §2, AZ-3893).
+- On Windows `trash` keeps a second name of the file under the temp prefix while the shell works. The stale-temp cleanup at start must not remove such a file when it is the only copy: a temp that matches a `synced` entry's `file_id` whose path is missing is renamed back to that path, not removed.
 
 ## Risks & Mitigation
 

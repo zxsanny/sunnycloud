@@ -67,7 +67,16 @@ windows-sys = { version = "0.61", features = [
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_System_Threading",
+    "Wdk_Foundation",
+    "Wdk_Storage_FileSystem",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_WindowsProgramming",
 ] }
+# COM with a callback object (the recycle bin), which windows-sys does not offer.
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Shell"] }
+# The `implement` macro of `windows` names this crate by path.
+windows-core = "0.62"
 
 [dev-dependencies]
 sunnycloud-daemon = { path = ".", features = ["test-update-trust"] }

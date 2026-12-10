@@ -5,6 +5,8 @@ mod attacks;
 mod host;
 mod matrix;
 mod redirects;
+#[cfg(unix)]
+mod sign_files;
 mod sign_tool;
 mod verify_unit;
 

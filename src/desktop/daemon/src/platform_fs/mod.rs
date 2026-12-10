@@ -2,7 +2,7 @@
 //!
 //! Every `name` is a [`RelPath`]-shaped string (relative, `/`-separated, no `.`/`..`) resolved beneath a
 //! directory handle; no path string ever reaches a write. Implementations: `linux::LinuxFs` (Linux),
-//! and `fake::FakeFs` for unit tests of other modules.
+//! `windows::WindowsFs` (Windows) and `fake::FakeFs` for unit tests of other modules.
 
 mod error;
 #[cfg(test)]
@@ -10,6 +10,8 @@ pub mod fake;
 #[cfg(target_os = "linux")]
 pub mod linux;
 mod rel;
+#[cfg(windows)]
+pub mod windows;
 
 use std::io;
 use std::path::Path;
@@ -96,7 +98,8 @@ pub trait PlatformFs: Send + Sync {
     fn discard_temp(&self, dir: &Self::Dir, temp: Self::Temp) -> Result<(), FsError>;
 
     /// Moves `name` to the OS trash. Never unlinks: with no usable trash it returns `TrashUnavailable`
-    /// and the file stays.
+    /// and the file stays. A directory goes after its content: a non-empty one may be refused with
+    /// `DirectoryNotEmpty`, because Windows cannot guarantee the content would be kept.
     fn trash(&self, dir: &Self::Dir, name: &str) -> Result<(), FsError>;
 
     fn stat_no_follow(&self, dir: &Self::Dir, name: &str) -> Result<FileStat, FsError>;
