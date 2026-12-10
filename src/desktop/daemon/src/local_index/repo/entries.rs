@@ -29,6 +29,7 @@ pub(in crate::local_index) const NOT_SYNCED: &str = select_entry!(
     "INDEXED BY entry_not_synced WHERE pair_id = ?1 AND state <> 'synced' AND state = ?2"
 );
 pub(in crate::local_index) const SYNCED: &str = select_entry!("WHERE pair_id = ?1 AND state = ?2");
+pub(in crate::local_index) const OF_PAIR: &str = select_entry!("WHERE pair_id = ?1");
 /// Lookup keys that start with `<dir>/` are exactly `[<dir>/, <dir>0)`: `0` is the byte after `/`.
 pub(in crate::local_index) const UNDER: &str =
     select_entry!("WHERE pair_id = ?1 AND rel_path >= ?2 AND rel_path < ?3");

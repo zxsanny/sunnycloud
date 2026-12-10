@@ -86,6 +86,9 @@ pub trait PlatformFs: Send + Sync {
     /// Probe: create a lower-case random temp file in `root`, open it by its upper-cased name, delete it.
     fn is_case_insensitive(&self, root: &Self::Dir) -> Result<bool, FsError>;
 
+    /// A network share reports no changes that other computers make.
+    fn is_network(&self, root: &Self::Dir) -> Result<bool, FsError>;
+
     /// Creates, exclusively, a temp file named `TEMP_PREFIX` + random in the directory of `name`
     /// (the future target). Never truncates or reuses an existing file.
     fn create_new_in(&self, dir: &Self::Dir, name: &str) -> Result<Self::Temp, FsError>;

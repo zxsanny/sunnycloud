@@ -1,0 +1,121 @@
+//! Finds what differs between the disk and the index: one directory listing per folder, no file opened and no
+//! symlink followed.
+
+use std::collections::HashMap;
+
+use super::rules::Rules;
+use super::settler::Observed;
+use crate::local_index::{Entry, EntryState};
+use crate::platform_fs::{EntryKind, FileStat, FsError, PlatformFs};
+
+#[derive(Debug, Default)]
+pub struct ScanReport {
+    pub changed: Vec<(String, Observed)>,
+    /// Symlinks, sockets, devices and the like.
+    pub skipped: u64,
+    /// Names that are not valid UTF-8.
+    pub unrepresentable: u64,
+}
+
+/// Scans the directory `below` (empty: the whole pair). `indexed` holds the entries below it. Fails only when
+/// `below` itself cannot be listed: then nothing is known, least of all that files are gone.
+pub fn scan<F: PlatformFs>(
+    fs: &F,
+    root: &F::Dir,
+    rules: &Rules,
+    below: &str,
+    indexed: Vec<Entry>,
+) -> Result<ScanReport, FsError> {
+    let mut report = ScanReport::default();
+    let mut unseen: HashMap<String, Entry> = indexed
+        .into_iter()
+        .map(|e| (e.rel_path.clone(), e))
+        .collect();
+    let mut unreadable: Vec<String> = Vec::new();
+    let mut folders = vec![below.to_owned()];
+    while let Some(folder) = folders.pop() {
+        let listing = if folder.is_empty() {
+            fs.walk(root)
+        } else {
+            fs.open_dir(root, &folder).and_then(|dir| fs.walk(&dir))
+        };
+        let listing = match listing {
+            Ok(listing) => listing,
+            Err(error) if folder == below => return Err(error),
+            // Removed or replaced by a link since its parent was listed: what was in it is gone.
+            Err(error) if error.is_not_found() || matches!(error, FsError::EscapesRoot) => continue,
+            Err(error) => {
+                tracing::warn!(%error, "a folder cannot be listed; its files keep their state");
+                unreadable.push(format!("{folder}/"));
+                continue;
+            }
+        };
+        report.unrepresentable += listing.unrepresentable;
+        for entry in listing.entries {
+            let path = if folder.is_empty() {
+                entry.name
+            } else {
+                format!("{folder}/{}", entry.name)
+            };
+            let known = unseen.remove(&path);
+            let is_dir = entry.stat.kind == EntryKind::Dir;
+            if rules.excludes(&path, is_dir) {
+                continue;
+            }
+            let seen = observed(&entry.stat);
+            if seen == Observed::Special {
+                report.skipped += 1;
+                if known.is_none() {
+                    continue;
+                }
+            }
+            if known.is_none_or(|known| differs(&known, &entry.stat)) {
+                report.changed.push((path.clone(), seen));
+            }
+            if is_dir {
+                folders.push(path);
+            }
+        }
+    }
+    let gone = unseen.into_values().filter(|e| {
+        !rules.excludes(&e.rel_path, is_folder(e))
+            && !unreadable.iter().any(|u| e.rel_path.starts_with(u))
+    });
+    report
+        .changed
+        .extend(gone.map(|e| (e.rel_path, Observed::Gone)));
+    Ok(report)
+}
+
+pub(super) fn observed(stat: &FileStat) -> Observed {
+    match stat.kind {
+        EntryKind::File => Observed::File {
+            size: stat.size,
+            mtime_ns: stat.mtime_ns,
+        },
+        EntryKind::Dir => Observed::Dir,
+        _ => Observed::Special,
+    }
+}
+
+/// Only files have a content hash.
+pub(super) fn is_folder(entry: &Entry) -> bool {
+    entry.content_hash.is_none()
+}
+
+fn differs(known: &Entry, stat: &FileStat) -> bool {
+    // Unfinished work from before a restart, and a placeholder that may be on disk by now.
+    if matches!(
+        known.state,
+        EntryState::Dirty | EntryState::SkippedPlaceholder
+    ) {
+        return true;
+    }
+    known.file_id != stat.id
+        || match stat.kind {
+            EntryKind::File => known.size != stat.size || known.mtime_ns != stat.mtime_ns,
+            // A folder's own size and time say nothing: its content is compared entry by entry.
+            EntryKind::Dir => !is_folder(known),
+            _ => true,
+        }
+}

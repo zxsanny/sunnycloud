@@ -11,7 +11,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use rustix::fs::{AtFlags, CWD, FileType, Mode, OFlags, Stat, renameat, statat, unlinkat};
+use rustix::fs::{AtFlags, CWD, FileType, Mode, OFlags, Stat, fstatfs, renameat, statat, unlinkat};
 use rustix::rand::{GetRandomFlags, getrandom};
 use sc_names::FsProfile;
 
@@ -23,6 +23,8 @@ use super::{
 
 const PROFILE: FsProfile = FsProfile::PosixCaseSensitive;
 const FILE_MODE: u32 = 0o666;
+/// NFS, SMB, CIFS and SMB2 super block magics (`linux/magic.h`).
+const NETWORK_FILE_SYSTEMS: [u32; 4] = [0x6969, 0x517B, 0xFF53_4D42, 0xFE53_4D42];
 const PROBE_PREFIX: &str = "sc-probe-";
 const NAME_ATTEMPTS: u32 = 8;
 
@@ -111,6 +113,12 @@ impl PlatformFs for LinuxFs {
             fd,
             path: dir.path.join(rel.as_string()),
         })
+    }
+
+    fn is_network(&self, root: &LinuxDir) -> Result<bool, FsError> {
+        let kind = fstatfs(&root.fd).map_err(map_errno)?.f_type;
+        // The field is signed and 32 bits wide on some targets.
+        Ok(NETWORK_FILE_SYSTEMS.contains(&(kind as u32)))
     }
 
     fn is_case_insensitive(&self, root: &LinuxDir) -> Result<bool, FsError> {

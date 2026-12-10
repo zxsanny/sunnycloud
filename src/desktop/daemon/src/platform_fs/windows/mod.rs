@@ -73,6 +73,12 @@ impl PlatformFs for WindowsFs {
         found
     }
 
+    fn is_network(&self, root: &WindowsDir) -> Result<bool, FsError> {
+        // As text: `Path` takes the whole share name for one prefix.
+        let path = nt::final_path(root.handle.as_handle())?;
+        Ok(path.as_os_str().to_string_lossy().starts_with(r"\\?\UNC\"))
+    }
+
     fn create_new_in(&self, dir: &WindowsDir, name: &str) -> Result<WindowsTemp, FsError> {
         let target_dir = RelPath::parse(name, PROFILE)?.parent();
         let parent = open_dirs(dir, &target_dir, SHARE_ALL)?;

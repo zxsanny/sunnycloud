@@ -128,7 +128,7 @@ Then the watcher emits no hint
 - Suspend runs on LIN-VM (`dompmsuspend`) and Windows sleep; a paused VM is weaker evidence and is labelled.
 - No paths of user files above DEBUG in logs (14 §9).
 - inotify open events (`EventKind::Access(AccessKind::Open(_))`) are dropped before they become hints: notify 8.2.1 always subscribes to them, and the daemon's own walk causes three per folder (AZ-3881). An open changes nothing on disk, so this does not trust an event kind about a change; every other event stays a hint, close-after-write included.
-- The watch limit shows only in the return value of `watch()` (`ErrorKind::MaxFilesWatch`), never as an event. The watches already made stay active and the other folders are silent, so the watcher is dropped when the pair goes rescan-only (AZ-3881).
+- The watch limit shows in the return value of `watch()` (`ErrorKind::MaxFilesWatch`), and as an error event when a folder is created later (corrected during implementation; AZ-3881 had said never as an event). The watches already made stay active and the other folders are silent, so the watcher is dropped when the pair goes rescan-only (AZ-3881).
 
 ## Risks & Mitigation
 
@@ -145,5 +145,5 @@ Then the watcher emits no hint
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | A "shorter rescan for such pairs" (R28 mitigation) has no interval value; NFT-RES-40 sets 60 s by config | E-24 | open | Low |
-| `desktop.wake_gap` is not in helper 01's table and not flat snake case (sc_config open point 1); this task adds the row | E-01 | open | Low |
+| `desktop.wake_gap` is not in helper 01's table and not flat snake case (sc_config open point 1); this task adds the row | E-01 | closed: `desktop_wake_gap` | Low |
 | Gate S2 (E-24/c01) may change the watcher approach before this task starts | E-24 | closed 2026-12-10: approach kept, with the two watcher constraints above (AZ-3881) | Medium |

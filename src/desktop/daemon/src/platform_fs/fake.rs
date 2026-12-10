@@ -21,12 +21,14 @@ const PROFILE: FsProfile = FsProfile::PosixCaseSensitive;
 #[derive(Default)]
 struct State {
     files: BTreeMap<String, FakeFile>,
-    dirs: BTreeSet<String>,
+    /// Path to file id.
+    dirs: BTreeMap<String, u64>,
     trashed: Vec<String>,
     locked: BTreeSet<String>,
     placeholders: BTreeSet<String>,
     trash_unavailable: bool,
     case_insensitive: bool,
+    network: bool,
     next_id: u64,
 }
 
@@ -67,7 +69,10 @@ impl FakeFs {
     }
 
     pub fn add_dir(&self, path: &str) {
-        self.state().dirs.insert(path.to_owned());
+        let mut st = self.state();
+        st.next_id += 1;
+        let id = st.next_id;
+        st.dirs.entry(path.to_owned()).or_insert(id);
     }
 
     pub fn add_file(&self, path: &str, data: &[u8]) {
@@ -109,6 +114,10 @@ impl FakeFs {
         self.state().case_insensitive = case_insensitive;
     }
 
+    pub fn set_network(&self, network: bool) {
+        self.state().network = network;
+    }
+
     pub fn lock_file(&self, path: &str) {
         self.state().locked.insert(path.to_owned());
     }
@@ -124,7 +133,7 @@ impl FakeFs {
     }
 
     fn require_dir(&self, path: &str) -> Result<(), FsError> {
-        if path.is_empty() || self.state().dirs.contains(path) {
+        if path.is_empty() || self.state().dirs.contains_key(path) {
             Ok(())
         } else {
             Err(not_found())
@@ -138,6 +147,18 @@ fn not_found() -> FsError {
 
 fn parent_of(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(parent, _)| parent)
+}
+
+fn dir_stat(id: u64) -> FileStat {
+    FileStat {
+        kind: EntryKind::Dir,
+        size: 0,
+        mtime_ns: 0,
+        id: FileId {
+            volume: 1,
+            index: id,
+        },
+    }
 }
 
 fn stat_of(file: &FakeFile) -> FileStat {
@@ -169,6 +190,10 @@ impl PlatformFs for FakeFs {
 
     fn is_case_insensitive(&self, _root: &FakeDir) -> Result<bool, FsError> {
         Ok(self.state().case_insensitive)
+    }
+
+    fn is_network(&self, _root: &FakeDir) -> Result<bool, FsError> {
+        Ok(self.state().network)
     }
 
     fn create_new_in(&self, dir: &FakeDir, name: &str) -> Result<FakeTemp, FsError> {
@@ -231,10 +256,11 @@ impl PlatformFs for FakeFs {
 
     fn stat_no_follow(&self, dir: &FakeDir, name: &str) -> Result<FileStat, FsError> {
         let path = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
-        self.state()
-            .files
+        let st = self.state();
+        st.files
             .get(&path)
             .map(stat_of)
+            .or_else(|| st.dirs.get(&path).map(|id| dir_stat(*id)))
             .ok_or_else(not_found)
     }
 
@@ -262,13 +288,14 @@ impl PlatformFs for FakeFs {
     fn walk(&self, dir: &FakeDir) -> Result<DirListing, FsError> {
         self.require_dir(&dir.0)?;
         let st = self.state();
-        let entries = st
-            .files
-            .iter()
+        let files = st.files.iter().map(|(path, file)| (path, stat_of(file)));
+        let dirs = st.dirs.iter().map(|(path, id)| (path, dir_stat(*id)));
+        let entries = files
+            .chain(dirs)
             .filter(|(path, _)| parent_of(path) == dir.0)
-            .map(|(path, file)| DirEntry {
+            .map(|(path, stat)| DirEntry {
                 name: path.rsplit('/').next().unwrap_or(path).to_owned(),
-                stat: stat_of(file),
+                stat,
             })
             .collect();
         Ok(DirListing {

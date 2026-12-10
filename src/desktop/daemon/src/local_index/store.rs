@@ -117,6 +117,10 @@ impl LocalIndexStore {
         self.read(|conn| Ok(entries::query(conn, sql, &[&pair_id, &state.as_str()])?))
     }
 
+    pub fn entries(&self, pair_id: i64) -> Result<Vec<Entry>, IndexError> {
+        self.read(|conn| Ok(entries::query(conn, entries::OF_PAIR, &[&pair_id])?))
+    }
+
     /// The entries strictly below the directory `rel_path`, at any depth. The directory's own entry is not included.
     pub fn entries_under(&self, pair_id: i64, rel_path: &str) -> Result<Vec<Entry>, IndexError> {
         self.read(|conn| {

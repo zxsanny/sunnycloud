@@ -64,6 +64,7 @@ openidconnect = { version = "=4.1.0", default-features = false }
 oauth2 = { version = "=5.0.0", default-features = false }
 uniffi = "=0.32.2"
 notify = "=8.2.1"
+ignore = "=0.4.35"
 tray-icon = "=0.26.1"
 slint = "=1.18.1"
 rfd = "=0.17.2"

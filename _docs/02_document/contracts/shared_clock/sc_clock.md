@@ -62,7 +62,7 @@ Sources: `common-helpers/03_helper_clock.md`, `epics/E-03_cross-cutting-clock.md
 ## Open points (flagged in the producer task)
 
 1. How `sleep_until_monotonic` learns about shutdown is not specified (a cancellation token passed in, or one held by the clock).
-2. The `desktop.wake_gap` key is not in the config table; `wake_gap_exceeded` takes the gap as an argument and E-24 supplies it.
+2. Closed by AZ-3894: the key is `desktop_wake_gap` (60s); the daemon passes it to `wake_gap_exceeded`. Windows lets the monotonic clock run during sleep, so the daemon also counts a tick that comes later than the gap as a wake.
 
 ## Change Log
 

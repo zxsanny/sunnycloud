@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 175 done (AZ-3893, Windows file layer); next: AZ-3894 (code), AZ-3883/3884/3886 (Windows spikes, ssh alias win); cumulative review after batch 176"
+  detail: "batch 176 done (AZ-3894, local changes), reviewed 174-176; next: AZ-3883/3884/3886 (Windows spikes, ssh alias win), then AZ-3901; cumulative review after batch 179"
 retry_count: 0
 tracker: jira
 loop: 1

@@ -65,7 +65,7 @@ Rules carried by the contract:
 
 ## Open points (flagged in the producer task)
 
-1. Keys used by components but missing from the helper 01 table: `desktop.wake_gap` (helper 03; also not flat snake case), the sign-in and device-approval limit numbers (compiled AC-20 defaults), `max_inflight_blocks_per_account` (03).
+1. Keys used by components but missing from the helper 01 table: the sign-in and device-approval limit numbers (compiled AC-20 defaults), `max_inflight_blocks_per_account` (03).
 2. Spelling drift against the authoritative table: data_model §1 uses `retention_days`, `tombstone_days`, `job_max_attempts`, `device_user_code_ttl`, `orphan_age`, `max_staged_per_account`; the table has `retention`, `tombstone_horizon`, `job_attempts`, `device_code_ttl`, `orphan_sweep_age`, `max_staged`. The table wins; the docs need a fix by their owners.
 
 ## Change Log
