@@ -120,6 +120,7 @@ Emulator against the real v1.2 stack (harness E-27/c19); the timing and memory l
 
 ## Constraints
 
+- A vault commit sends no `client_mtime`: it would be plain text beside encrypted content (owner decision D24, `data_model.md`, revisions).
 - Block-sized calls only; the native wrapper owns the vault handle (ADR-013, 19 §5).
 - Upload through F4 and download through F6, the same paths as other files; no second transfer implementation.
 

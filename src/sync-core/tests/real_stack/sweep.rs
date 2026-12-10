@@ -80,6 +80,7 @@ fn small_file(parent: Uuid, seed: u64) -> SmallFile {
             name: format!("sweep-{seed:x}.bin"),
             base_revision: None,
             file_hash: hashed_seeded(seed, SMALL).file_hash,
+            client_mtime: None,
             client_meta: None,
             import_hint: None,
         },

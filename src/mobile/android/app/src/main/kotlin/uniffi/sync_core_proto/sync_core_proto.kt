@@ -1123,6 +1123,11 @@ data class BatchEntry (
     , 
     var `fileHash`: FileHash
     , 
+    /**
+     * The file's own modification time as the wire text, `YYYY-MM-DDTHH:MM:SS[.ffffff]Z`; `None` is not sent.
+     */
+    var `clientMtime`: kotlin.String?
+    , 
     var `clientMeta`: JsonValue?
     , 
     /**
@@ -1150,6 +1155,7 @@ public object FfiConverterTypeBatchEntry: FfiConverterRustBuffer<BatchEntry> {
             FfiConverterString.read(buf),
             FfiConverterOptionalTypeUuid.read(buf),
             FfiConverterTypeFileHash.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterOptionalTypeJsonValue.read(buf),
             FfiConverterOptionalBoolean.read(buf),
         )
@@ -1161,6 +1167,7 @@ public object FfiConverterTypeBatchEntry: FfiConverterRustBuffer<BatchEntry> {
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterOptionalTypeUuid.allocationSize(value.`baseRevision`) +
             FfiConverterTypeFileHash.allocationSize(value.`fileHash`) +
+            FfiConverterOptionalString.allocationSize(value.`clientMtime`) +
             FfiConverterOptionalTypeJsonValue.allocationSize(value.`clientMeta`) +
             FfiConverterOptionalBoolean.allocationSize(value.`importHint`)
     )
@@ -1171,6 +1178,7 @@ public object FfiConverterTypeBatchEntry: FfiConverterRustBuffer<BatchEntry> {
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalTypeUuid.write(value.`baseRevision`, buf)
             FfiConverterTypeFileHash.write(value.`fileHash`, buf)
+            FfiConverterOptionalString.write(value.`clientMtime`, buf)
             FfiConverterOptionalTypeJsonValue.write(value.`clientMeta`, buf)
             FfiConverterOptionalBoolean.write(value.`importHint`, buf)
     }
@@ -1822,6 +1830,11 @@ data class RevisionView (
     , 
     var `size`: kotlin.ULong
     , 
+    /**
+     * The modification time the uploading client sent, as the wire text; display and local file time only.
+     */
+    var `clientMtime`: kotlin.String?
+    , 
     var `clientMeta`: JsonValue?
     
 ){
@@ -1843,6 +1856,7 @@ public object FfiConverterTypeRevisionView: FfiConverterRustBuffer<RevisionView>
             FfiConverterSequenceTypeHash32.read(buf),
             FfiConverterTypeFileHash.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterOptionalTypeJsonValue.read(buf),
         )
     }
@@ -1852,6 +1866,7 @@ public object FfiConverterTypeRevisionView: FfiConverterRustBuffer<RevisionView>
             FfiConverterSequenceTypeHash32.allocationSize(value.`blocklist`) +
             FfiConverterTypeFileHash.allocationSize(value.`contentHash`) +
             FfiConverterULong.allocationSize(value.`size`) +
+            FfiConverterOptionalString.allocationSize(value.`clientMtime`) +
             FfiConverterOptionalTypeJsonValue.allocationSize(value.`clientMeta`)
     )
 
@@ -1860,6 +1875,7 @@ public object FfiConverterTypeRevisionView: FfiConverterRustBuffer<RevisionView>
             FfiConverterSequenceTypeHash32.write(value.`blocklist`, buf)
             FfiConverterTypeFileHash.write(value.`contentHash`, buf)
             FfiConverterULong.write(value.`size`, buf)
+            FfiConverterOptionalString.write(value.`clientMtime`, buf)
             FfiConverterOptionalTypeJsonValue.write(value.`clientMeta`, buf)
     }
 }
@@ -2544,8 +2560,12 @@ sealed class CommitOutcome {
         companion object
     }
     
+    /**
+     * `revision_id` is the revision this commit gave `node_id`: the base of its next edit.
+     */
     data class ConflictCopy(
         val `nodeId`: uniffi.sync_core_proto.Uuid, 
+        val `revisionId`: uniffi.sync_core_proto.Uuid, 
         val `copyNodeId`: uniffi.sync_core_proto.Uuid) : CommitOutcome()
         
     {
@@ -2586,6 +2606,7 @@ public object FfiConverterTypeCommitOutcome : FfiConverterRustBuffer<CommitOutco
             2 -> CommitOutcome.ConflictCopy(
                 FfiConverterTypeUuid.read(buf),
                 FfiConverterTypeUuid.read(buf),
+                FfiConverterTypeUuid.read(buf),
                 )
             3 -> CommitOutcome.NothingToSend(
                 FfiConverterTypeUuid.read(buf),
@@ -2608,6 +2629,7 @@ public object FfiConverterTypeCommitOutcome : FfiConverterRustBuffer<CommitOutco
             (
                 4UL
                 + FfiConverterTypeUuid.allocationSize(value.`nodeId`)
+                + FfiConverterTypeUuid.allocationSize(value.`revisionId`)
                 + FfiConverterTypeUuid.allocationSize(value.`copyNodeId`)
             )
         }
@@ -2631,6 +2653,7 @@ public object FfiConverterTypeCommitOutcome : FfiConverterRustBuffer<CommitOutco
             is CommitOutcome.ConflictCopy -> {
                 buf.putInt(2)
                 FfiConverterTypeUuid.write(value.`nodeId`, buf)
+                FfiConverterTypeUuid.write(value.`revisionId`, buf)
                 FfiConverterTypeUuid.write(value.`copyNodeId`, buf)
                 Unit
             }
@@ -3399,6 +3422,38 @@ public object FfiConverterOptionalBoolean: FfiConverterRustBuffer<kotlin.Boolean
         } else {
             buf.put(1)
             FfiConverterBoolean.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
         }
     }
 }

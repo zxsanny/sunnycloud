@@ -3,9 +3,9 @@
 **Component**: shared/clock (crate `sc_clock`; feature `test-clock` on the API and worker crates only)
 **Producer task**: E-03/c01 — `_docs/02_tasks/todo/B01-09_sc_clock.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: E-04/c01, E-05/c01, E-06/c01a, E-07/c01, E-08/c01, E-09/c01, E-00/c03..c05 (`Timestamp` in port signatures); other batches: every server component, 09, 13, 14
-**Version**: 1.0.0
+**Version**: 1.1.0
 **Status**: draft
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-10
 
 ## Purpose
 
@@ -25,6 +25,7 @@ Sources: `common-helpers/03_helper_clock.md`, `epics/E-03_cross-cutting-clock.md
 | `OffsetClock::offset` (feature `test-clock`) | `fn offset(&self) -> Duration` | none | sync |
 | `ManualClock::tick` | `fn tick(&self, by: Duration)` (moves wall and monotonic together) | none | sync |
 | `wake_gap_exceeded` | `fn wake_gap_exceeded(prev_wall, prev_mono, now_wall, now_mono, gap: Duration) -> bool` | none | sync, pure |
+| `rfc3339`, `parse_rfc3339` | `fn rfc3339(at: Timestamp) -> String` (`YYYY-MM-DDTHH:MM:SS.ffffffZ`), `fn parse_rfc3339(text: &str) -> Option<Timestamp>` (UTC only, four-digit year, at most six fractional digits) | `None` | sync, pure |
 
 | Type | Shape |
 |---|---|
@@ -69,3 +70,4 @@ Sources: `common-helpers/03_helper_clock.md`, `epics/E-03_cross-cutting-clock.md
 | Version | Date | Change | Author |
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B01) |
+| 1.1.0 | 2026-12-10 | `rfc3339` and `parse_rfc3339`, the wire text of a `Timestamp`, moved here from 11 so the sync client uses the same code | AZ-4610 |

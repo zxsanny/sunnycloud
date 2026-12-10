@@ -67,6 +67,7 @@ async fn it_13_7_killed_batches_replay_to_300_files_without_duplicates() {
                     name: name.clone(),
                     base_revision: None,
                     file_hash: hash,
+                    client_mtime: None,
                     client_meta: None,
                     import_hint: None,
                 },

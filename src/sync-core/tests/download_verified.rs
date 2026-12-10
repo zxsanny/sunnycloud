@@ -67,7 +67,8 @@ async fn resuming_at_block_7_requests_from_block_7_and_returns_the_content_hash(
     assert_eq!(
         result,
         Ok(Verified {
-            file_hash: view.content_hash
+            file_hash: view.content_hash,
+            mtime_ns: None,
         })
     );
     assert_eq!(range_start(&ranges(&fixture)[0]), (7 * BLOCK) as u64);
@@ -125,7 +126,8 @@ async fn files_of_every_shape_arrive_whole_and_verified() {
         assert_eq!(
             result,
             Ok(Verified {
-                file_hash: view.content_hash
+                file_hash: view.content_hash,
+                mtime_ns: None,
             }),
             "length {len}"
         );
@@ -140,10 +142,12 @@ async fn files_of_every_shape_arrive_whole_and_verified() {
 }
 
 #[tokio::test]
-async fn resuming_at_the_end_of_a_block_aligned_file_fetches_nothing() {
+async fn resuming_at_the_end_of_a_block_aligned_file_fetches_nothing_and_still_tells_the_file_time()
+{
     // Arrange
     let data = seeded_bytes(8, 2 * BLOCK);
-    let view = view_of(&data);
+    let mut view = view_of(&data);
+    view.client_mtime = Some("2026-11-06T09:11:12.123456Z".to_owned());
     let (api, fixture) = connected(revision_script(&view)).await;
     let sink = SpySink::new();
 
@@ -156,7 +160,8 @@ async fn resuming_at_the_end_of_a_block_aligned_file_fetches_nothing() {
     assert_eq!(
         result,
         Ok(Verified {
-            file_hash: view.content_hash
+            file_hash: view.content_hash,
+            mtime_ns: Some(1_793_956_272_123_456_000),
         })
     );
     assert!(seen(&fixture, Route::RevisionContent).is_empty());

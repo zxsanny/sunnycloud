@@ -110,3 +110,5 @@ Then local-only files upload, server-only files download, and deletions happen o
 |---------|----------------|--------|----------|
 | NFC versus NFD names (G-1) decide whether two such names collide | Owner | open | Low |
 | What the merger does with a server file listed without `content_hash` is not stated | E-24 / E-21 | open | Low |
+| FT-P-14 (`blackbox-tests.md`) expects files deleted on another device to disappear from a device that was offline 91 days; AC-4 here and `system-flows.md` (restore and resync, steps 5 and 6) upload local-only files and delete nothing, so the deleted files come back. Both cannot hold (found 2026-12-10, design of AZ-3905) | Owner, before this task starts | open | High |
+| A folder deleted and revived between two reads of the feed shows only as "live" (`change-feed.md`), so a client that was behind does not learn that it has to list it again | Design of AZ-3904 and AZ-3906 | open | Medium |

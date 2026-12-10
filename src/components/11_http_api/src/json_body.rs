@@ -2,13 +2,12 @@
 //! few fixed fields.
 
 use axum::body::{Body, to_bytes};
-use sc_clock::Timestamp;
+use sc_clock::{Timestamp, parse_rfc3339};
 use sc_error::CorrelationId;
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use crate::problem::ApiProblem;
-use crate::timestamp::parse_rfc3339;
 
 const FIELD: &str = "body";
 

@@ -209,7 +209,7 @@ Indexes:
 | `content_hash` | bytea(32) NOT NULL | whole-file hash from the ordered block hashes |
 | `blocklist` | bytea NOT NULL | 32 bytes per 2 MiB block, `CHECK (octet_length(blocklist) % 32 = 0)`; `STORAGE EXTERNAL` and `toast_tuple_target = 256` keep listing joins on narrow rows; a 50 GiB file is about 800 KiB |
 | `media_type` | text NULL | sniffed by the server at commit; NULL is served as an attachment (AC-47) |
-| `client_mtime` | timestamptz NULL | as reported by the client; display only |
+| `client_mtime` | timestamptz NULL | as reported by the client; display and local file time (a synced file keeps its original date on every device), never ordering. Equal content makes no revision, so a changed time alone is not synced. A vault client (v1.2) must not send it: it would be plain text beside encrypted content |
 | `client_meta` | jsonb NULL | per-revision client metadata: camera backup (`device`, MediaStore asset id, link to the original revision) and, in v1.2, the envelope of a vault revision; `CHECK (octet_length(client_meta::text) <= 4096)`, measured on the stored jsonb text (largest known values: camera backup 188 bytes with a link and a time key, vault envelope 161 bytes, 182 with a `file_id`; margin over 3,900 bytes); the server reads only `device` (reinstall rebuild, `revisions_client_device_idx`). Key rule (AZ-4006, owner decision D9): a vault revision carries only `vault_envelope` (`contracts/19_vault_core/vault_format.md`), every key starting `vault_` is reserved for the vault, and a vault revision carries no camera-backup key, so it never has `device` |
 | `created_at` | timestamptz | commit time on the server clock; the "later commit wins" order is `account_feeds.seq`, never a client clock |
 
@@ -357,6 +357,7 @@ An index and cache, never the source of truth: if lost, the daemon rescans and r
 
 - `batch (commit_id TEXT PK, pair_id INTEGER, entries TEXT)`: unfinished small-file batches (`entries` is the JSON list of staged key, parent, name, base revision, file hash); saved before the first stage, removed after the per-entry results are stored. After a stop or a lost answer it is sent again unchanged, before anything else of the pair.
 - `upload_checkpoint (pair_id INTEGER, rel_path TEXT, session_id TEXT, commit_id TEXT, file_hash BLOB, hash_state BLOB, blocklist BLOB, PRIMARY KEY (pair_id, rel_path))`: resume state of an in-flight upload of the file at that path (the server upload session id, the batch commit id, the whole-file hash, the incremental hash state and the blocklist built so far); deleted in the transaction that stores the result in `entry`. It is the daemon's `CheckpointStore`.
+- `kept_row (pair_id INTEGER, node_id BLOB, item TEXT, PRIMARY KEY (pair_id, node_id))`: the newest feed row of a node that is not applied yet (`item` is the `ChangeItem` as JSON), written in one transaction with the feed cursor and deleted when applied, so one file that has to wait never holds back the cursor (decision D23, AZ-3905).
 
 Echo suppression compares a watcher event with the `synced` entry's `(file_id, size, mtime_ns, content_hash)`; no extra column. The Android uploader keeps its own checkpoint database (media asset id to node id, hash cache); it is outside architecture section 4 and specified with the mobile component.
 

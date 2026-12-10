@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 178 done (AZ-3902, folder moves and case rules); next: AZ-3904; cumulative review after batch 179"
+  detail: "batch 179 done (AZ-4610, shared types for D22 and D24); next: cumulative review 177-179, then AZ-3905 (design.md in az-3905-change-applier)"
 retry_count: 0
 tracker: jira
 loop: 1

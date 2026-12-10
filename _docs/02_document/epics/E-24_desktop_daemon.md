@@ -110,7 +110,7 @@ flowchart TD
   FEED[FeedLoop poll_changes] --> D2{entry dirty / conflict / in flight?}
   D2 -- yes --> UPL
   D2 -- no --> APPLY[download to temp, verify hash, mark synced, rename_over_in]
-  APPLY --> CUR[save cursor after apply]
+  APPLY --> CUR[save cursor after apply or keep]
   APPLY -- remote delete --> TR[OS trash]
 ```
 
@@ -135,7 +135,7 @@ flowchart TD
 - Upload only after `(size, mtime)` unchanged for `desktop.settle`; a downloaded file is never re-uploaded (echo record written before rename).
 - Save-in-place (rename-over) yields one revision on the same file ID; directory rename is one `move_node`; case-only change is a rename on case-insensitive roots.
 - Feed rows never overwrite `dirty`, `conflict`, `delete_held` or in-flight entries; the local change uploads first with its base revision.
-- Cursor saved only after apply; `ResyncRequired` runs `head_cursor` then the first-sync merge; nothing deleted except via the guard.
+- Cursor saved only after every row was applied or stored as a kept row (D23); `ResyncRequired` runs `head_cursor` then the first-sync merge; nothing deleted except via the guard.
 
 **Non-functional**:
 - See Non-Functional Requirements below.

@@ -29,6 +29,8 @@ struct Upload {
     hashed: HashedFile,
     /// The file as it was when it was hashed.
     seen: FileStat,
+    /// The modification time of the content that was hashed.
+    client_mtime: String,
 }
 
 impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
@@ -82,6 +84,10 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             Err(SyncError::SourceChanged | SyncError::Io { .. }) => return Ok(None),
             Err(error) => return Err(error.into()),
         };
+        let client_mtime = match source.identity() {
+            Ok(identity) => identity.client_mtime(),
+            Err(_) => return Ok(None),
+        };
         let known = self.entry(path)?;
         if let Some(entry) = &known
             && entry.node_id.is_some()
@@ -116,6 +122,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             source,
             hashed,
             seen,
+            client_mtime,
         }))
     }
 
@@ -127,6 +134,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             source,
             hashed,
             seen,
+            client_mtime,
         } = upload;
         if seen.size > self.ctx.setup.sparse_warn_bytes {
             tracing::warn!(
@@ -144,6 +152,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             hashed,
             base_revision: entry.revision_id,
             client_key: self.new_id(),
+            client_mtime: Some(client_mtime),
             client_meta: None,
             import_hint: false,
         };
@@ -161,9 +170,15 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             }
         };
         let (node, revision) = match outcome {
+            // After a conflict the node is the one this content went to; the copy arrives with the change feed.
             CommitOutcome::Published {
                 node_id,
                 revision_id,
+            }
+            | CommitOutcome::ConflictCopy {
+                node_id,
+                revision_id,
+                ..
             } => (Some(node_id), Some(revision_id)),
             // The answer names only the revision. It may be of another node than the entry's, when the answer to
             // the commit of a new file was lost.
@@ -172,13 +187,6 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 let node = found.iter().find(|r| r.revision_id == revision_id);
                 let node = node.map(|r| r.node_id).or(entry.node_id);
                 (node, Some(revision_id))
-            }
-            // The answer's revision is not in the type (decision D22), so it is asked for. None is found when
-            // another device changed the file since; the next edit then makes one more conflict copy.
-            CommitOutcome::ConflictCopy { node_id, .. } => {
-                let found = self.ctx.server.lookup_revisions(hash).await?;
-                let current = found.iter().find(|r| r.node_id == node_id);
-                (Some(node_id), current.map(|r| r.revision_id))
             }
         };
         let now = match self.look(&entry.rel_path) {
@@ -213,6 +221,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                     name: upload.name,
                     base_revision: entry.revision_id,
                     file_hash: upload.hashed.file_hash,
+                    client_mtime: Some(upload.client_mtime),
                     client_meta: None,
                     import_hint: None,
                 },

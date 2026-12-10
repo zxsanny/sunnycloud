@@ -179,6 +179,7 @@ fn batch(commit_id: u128) -> BatchRecord {
             name: "a.jpg".to_owned(),
             base_revision: None,
             file_hash: FileHash::from([4; 32]),
+            client_mtime: None,
             client_meta: Some(serde_json::json!({"taken": 1})),
             import_hint: None,
         }],

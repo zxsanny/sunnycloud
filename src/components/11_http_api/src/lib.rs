@@ -67,7 +67,6 @@ mod spa;
 mod test_clock;
 #[cfg(feature = "test-clock")]
 pub mod test_hold;
-mod timestamp;
 mod version;
 mod write_idle;
 

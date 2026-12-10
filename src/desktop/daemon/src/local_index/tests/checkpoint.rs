@@ -33,6 +33,7 @@ fn batch(id: u128) -> BatchRecord {
             name: "entry ü".to_owned(),
             base_revision: Some(Uuid::from_u128(9)),
             file_hash: FileHash::from_bytes([7; 32]),
+            client_mtime: Some("2026-11-06T09:11:12.123456Z".to_owned()),
             client_meta: Some(serde_json::json!({"mode": 420})),
             import_hint: None,
         }],

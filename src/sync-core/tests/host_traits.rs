@@ -28,6 +28,7 @@ fn batch(id: u128) -> BatchRecord {
             name: "entry".to_owned(),
             base_revision: None,
             file_hash: FileHash::from_bytes([7; 32]),
+            client_mtime: None,
             client_meta: None,
             import_hint: None,
         }],

@@ -9,7 +9,7 @@ use crate::support::{DEVICE, Rig};
 const BLOCK: usize = 2 * 1024 * 1024;
 
 #[tokio::test]
-async fn sizes_route_to_the_staged_or_block_path_small_files_batch_by_the_server_limit_and_commits_carry_client_meta()
+async fn sizes_route_to_the_staged_or_block_path_small_files_batch_by_the_server_limit_and_commits_carry_client_meta_and_the_file_time()
  {
     // Arrange: ids 1..=3 are 0 bytes, 2 MiB and 2 MiB + 1; 120 small assets follow.
     let rig = Rig::new(200, 50);
@@ -58,20 +58,23 @@ async fn sizes_route_to_the_staged_or_block_path_small_files_batch_by_the_server
         large.meta,
         Some(json!({ "device": DEVICE.to_string(), "asset_id": "3" }))
     );
+    let taken = Some("2026-11-06T09:11:12.123456Z".to_owned());
+    assert_eq!(large.client_mtime, taken);
     let keys = rig.db.keys();
     let mut checked = 0;
     for commit in &record.commits {
-        for (key, parent, meta) in &commit.entries {
+        for entry in &commit.entries {
             let asset = keys
                 .iter()
-                .find(|(_, found)| *found == key)
+                .find(|(_, found)| **found == entry.staged_key)
                 .map(|(id, _)| *id)
                 .expect("a stored key");
             assert_eq!(
-                meta,
-                &Some(json!({ "device": DEVICE.to_string(), "asset_id": asset.to_string() }))
+                entry.client_meta,
+                Some(json!({ "device": DEVICE.to_string(), "asset_id": asset.to_string() }))
             );
-            assert_eq!(parent.to_string(), folder);
+            assert_eq!(entry.client_mtime, taken);
+            assert_eq!(entry.parent.to_string(), folder);
             checked += 1;
         }
     }

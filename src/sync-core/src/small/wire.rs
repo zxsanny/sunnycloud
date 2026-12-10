@@ -36,8 +36,7 @@ pub(crate) async fn stage_small(
 /// The body of `POST /api/v1/commits:batch` (`api_v1_surface.md` § Commits): `{commit_id, entries:
 /// [{staged_key, parent_id, name, base_revision?, client_mtime?, client_meta?, import_hint?}]}`. The server takes
 /// no other member (an unknown one makes the body malformed): the entry's `file_hash` stays local, as the staged
-/// row already carries the checked hash, and a member the host left `None` is left out. `BatchEntry` has no
-/// `client_mtime`, so it is never sent.
+/// row already carries the checked hash, and a member the host left `None` is left out.
 fn batch_body(commit: &BatchCommit) -> Value {
     let mut entries = Vec::with_capacity(commit.entries.len());
     for entry in &commit.entries {
@@ -47,6 +46,9 @@ fn batch_body(commit: &BatchCommit) -> Value {
         member.insert("name".to_owned(), json!(entry.name));
         if let Some(base) = entry.base_revision {
             member.insert("base_revision".to_owned(), json!(base));
+        }
+        if let Some(mtime) = &entry.client_mtime {
+            member.insert("client_mtime".to_owned(), json!(mtime));
         }
         if let Some(meta) = &entry.client_meta {
             member.insert("client_meta".to_owned(), meta.clone());

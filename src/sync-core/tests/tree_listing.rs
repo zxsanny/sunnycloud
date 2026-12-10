@@ -158,6 +158,7 @@ async fn root_node_and_get_revision_return_the_scripted_views() {
         blocklist: vec![sc_ids_hash(1), sc_ids_hash(2)],
         content_hash: file_hash(9),
         size: 4_194_304,
+        client_mtime: Some("2026-11-06T09:11:12.123456Z".to_owned()),
         client_meta: Some(json!({ "device": "pc" })),
     };
     let script = Script::new()

@@ -56,6 +56,8 @@ pub struct RevisionView {
     #[serde(with = "digest_serde")]
     pub content_hash: FileHash,
     pub size: u64,
+    /// The modification time the uploading client sent, as the wire text; display and local file time only.
+    pub client_mtime: Option<String>,
     pub client_meta: Option<Value>,
 }
 

@@ -68,7 +68,7 @@ Then it reads the head and lists the tree, merges with the same rule, sends no d
 **AC-6: Crash during apply**
 Given a batch of 100 remote changes being applied
 When the daemon is killed mid-batch and restarted
-Then each change is applied exactly once and the cursor is only past changes that were applied
+Then each change is applied exactly once and the cursor is only past changes that were applied or are stored as kept rows
 
 **AC-7: Every flow operation has a production caller**
 Given the source tree

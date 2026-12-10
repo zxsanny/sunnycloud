@@ -140,6 +140,7 @@ Playwright against the v1.2 stack (harness E-26/c19a); phones per environment.md
 
 ## Constraints
 
+- A vault commit sends no `client_mtime`: it would be plain text beside encrypted content (owner decision D24, `data_model.md`, revisions).
 - No vault code in v1.0 or v1.1 builds (ADR-016, E-26/c18).
 - Randomness only from `crypto.getRandomValues`, passed to the vault core (19 §1).
 - WASM memory cannot be guaranteed wiped, so lock ends the Worker (19 §6).

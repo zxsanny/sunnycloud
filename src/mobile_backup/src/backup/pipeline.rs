@@ -316,6 +316,7 @@ impl<'a> Run<'a> {
             hashed: hashed.clone(),
             base_revision: None,
             client_key: item.key,
+            client_mtime: file_time(item),
             client_meta: Some(self.client_meta(item.asset_id)),
             import_hint: false,
         };
@@ -359,6 +360,7 @@ impl<'a> Run<'a> {
                     name: item.name.clone(),
                     base_revision: None,
                     file_hash: item.file_hash,
+                    client_mtime: file_time(item),
                     client_meta: Some(self.client_meta(item.asset_id)),
                     import_hint: None,
                 },
@@ -384,13 +386,26 @@ impl<'a> Run<'a> {
     }
 }
 
+/// The asset's own time; a source that cannot be asked is sent without one.
+fn file_time(item: &Ready) -> Option<String> {
+    let identity = item.source.identity();
+    if let Err(error) = &identity {
+        tracing::warn!(asset_id = item.asset_id, %error, "an asset is sent without its file time");
+    }
+    identity.ok().map(|identity| identity.client_mtime())
+}
+
 fn acknowledged(client_key: Uuid, outcome: CommitOutcome) -> Acknowledged {
     let (node_id, revision_id) = match outcome {
         CommitOutcome::Published {
             node_id,
             revision_id,
         } => (Some(node_id), Some(revision_id)),
-        CommitOutcome::ConflictCopy { copy_node_id, .. } => (Some(copy_node_id), None),
+        CommitOutcome::ConflictCopy {
+            copy_node_id,
+            revision_id,
+            ..
+        } => (Some(copy_node_id), Some(revision_id)),
         CommitOutcome::NothingToSend { revision_id } => (None, Some(revision_id)),
     };
     Acknowledged {

@@ -207,6 +207,7 @@ fn sample_batch(seed: u8, members: u8) -> BatchRecord {
                 name: format!("IMG_{seed}_{i}.jpg"),
                 base_revision: (i % 2 == 0).then(|| Uuid::from_bytes([7; 16])),
                 file_hash: FileHash::from([seed; 32]),
+                client_mtime: None,
                 client_meta: None,
                 import_hint: None,
             })

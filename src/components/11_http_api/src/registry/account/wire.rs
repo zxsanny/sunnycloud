@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::json_body;
 use crate::registry::SchemaRef;
-use crate::timestamp::rfc3339;
+use sc_clock::rfc3339;
 
 /// `{confirmation}` of an account deletion request.
 pub(super) fn deletion_request(body: &Value) -> Option<String> {

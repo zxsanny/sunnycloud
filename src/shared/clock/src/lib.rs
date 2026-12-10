@@ -28,6 +28,7 @@ mod error;
 mod manual;
 #[cfg(feature = "test-clock")]
 mod offset;
+mod rfc3339;
 #[cfg(feature = "runtime")]
 mod system;
 mod time;
@@ -43,6 +44,7 @@ pub use error::{Cancelled, ClockError};
 pub use manual::ManualClock;
 #[cfg(feature = "test-clock")]
 pub use offset::OffsetClock;
+pub use rfc3339::{parse_rfc3339, rfc3339};
 #[cfg(feature = "runtime")]
 pub use system::SystemClock;
 pub use time::{MonotonicInstant, Timestamp};

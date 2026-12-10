@@ -81,6 +81,7 @@ pub fn request(
         hashed,
         base_revision,
         client_key,
+        client_mtime: None,
         client_meta: None,
         import_hint: false,
     }

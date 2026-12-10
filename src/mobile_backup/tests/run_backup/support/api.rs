@@ -351,6 +351,7 @@ impl BackupApi for FakeApi {
                 key: request.client_key,
                 name: request.name,
                 parent: request.parent,
+                client_mtime: request.client_mtime,
                 meta: request.client_meta,
                 session,
                 bytes_sent,
@@ -417,13 +418,9 @@ impl BackupApi for FakeApi {
                 let result = self.server.commit_batch(batch.commit_id, &entries);
                 self.record().commits.push(CommitSeen {
                     commit_id: batch.commit_id,
-                    entries: Vec::new(),
+                    entries: entries.clone(),
                     stored_before_staging: stored,
                 });
-                self.record().commits.last_mut().expect("commit").entries = entries
-                    .iter()
-                    .map(|entry| (entry.staged_key, entry.parent, entry.client_meta.clone()))
-                    .collect();
                 self.acknowledged(entries.len());
                 sink.on_batch(BatchReport {
                     commit_id: batch.commit_id,

@@ -1,9 +1,11 @@
 //! The wire form of a [`Timestamp`]: `2026-11-06T10:11:12.123456Z`, UTC with microseconds, always `Z`. A client
 //! may send up to six fractional digits, or none.
 
-use sc_clock::Timestamp;
+use crate::Timestamp;
 
-pub(crate) fn rfc3339(at: Timestamp) -> String {
+/// `at` as `YYYY-MM-DDTHH:MM:SS.ffffffZ`. A year outside 0..=9999 prints with a sign or more digits, which
+/// [`parse_rfc3339`] refuses.
+pub fn rfc3339(at: Timestamp) -> String {
     let micros = at.as_unix_micros();
     let secs = micros.div_euclid(1_000_000);
     let sub = micros.rem_euclid(1_000_000);
@@ -19,7 +21,7 @@ pub(crate) fn rfc3339(at: Timestamp) -> String {
 }
 
 /// The instant of `YYYY-MM-DDTHH:MM:SS[.f]Z` (one to six fractional digits, UTC only); `None` for anything else.
-pub(crate) fn parse_rfc3339(text: &str) -> Option<Timestamp> {
+pub fn parse_rfc3339(text: &str) -> Option<Timestamp> {
     let (date, time) = text.strip_suffix('Z')?.split_once('T')?;
     let (clock, fraction) = match time.split_once('.') {
         Some((clock, fraction)) => (clock, Some(fraction)),

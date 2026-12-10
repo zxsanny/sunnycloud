@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::json_body::{self, malformed};
 use crate::problem::ApiProblem;
 use crate::registry::SchemaRef;
-use crate::timestamp::rfc3339;
+use sc_clock::rfc3339;
 
 /// The most key ids one confirmation may list; a ring holds a handful.
 const MAX_KEY_IDS: usize = 256;

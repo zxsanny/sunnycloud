@@ -3,9 +3,9 @@
 **Component**: 13_sync_core (crate `sync-core`)
 **Producer task**: E-23/c07 — `_docs/02_tasks/todo/B09-07_http_sync_client_connect.md` (trait, construction, negotiation, transport); contributors: E-23/c06 typed errors and wire table (`B09-06`), E-23/c08 tree operations (`B09-08`), E-23/c09a `hash_file` (`B09-09`), E-23/c09b `upload` (`B09-10`), E-23/c10 `stage_small`/`batch_commit` (`B09-11`), E-23/c11 `download` (`B09-12`), E-23/c12 feed (`B09-13`), E-23/c13 token lifecycle (`B09-14`), E-23/c14 `cancel`, rate limits, `SyncConfig` (`B09-15`); keys assigned at Step 4
 **Consumer tasks**: this batch: E-23/c15, c18a, c18b; other batches: E-24 (14 daemon: device login, uploads, downloads, feed loop, first-sync merge), E-27 (`mobile_backup`: sign-in, refresh, uploads, reinstall rebuild), E-28 through `mobile_backup`; pipelines AZ-3668, AZ-3669, AZ-3670, AZ-3672, AZ-3673, AZ-3674; resolved at Step 4
-**Version**: 1.5.0
+**Version**: 1.6.0
 **Status**: draft
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-10
 
 ## Purpose
 
@@ -50,7 +50,7 @@ No lane key: the upload lane count is negotiated only, `min(4, ServerInfo.max_la
 | `upload(request, checkpoints, progress)` | `POST /api/v1/uploads`, `GET /api/v1/uploads/{id}`, `PUT /api/v1/uploads/{id}/blocks/{index}` (`X-Blake3`, 204), `POST /api/v1/commits` | `CommitOutcome` | `QuotaExceeded`, `SizeTooLarge`, `SessionCapReached`, `FreeSpaceFloor`, `InvalidName`, `NotAFolder`, `ParentNotFound`, `ParentGone`, `BlocklistMismatch`, `SourceChanged`, `Io` | c09b |
 | `stage_small(staged_key, bytes, hash)` | `PUT /api/v1/staged-uploads/{staged_key}` (`X-Blake3`) | `Staged{staged_key, size}` | `QuotaExceeded`, `StagedCapReached`, `FreeSpaceFloor` | c10 |
 | `batch_commit(BatchCommit)` | `POST /api/v1/commits:batch` | `BatchResult` (stored response on a repeated id) | `BatchTooLarge`, `CommitIdReused` | c10 |
-| `download(revision, sink, resume_from)` | `GET /api/v1/revisions/{id}/content` with `Range` | `Verified{file_hash}` | `HashMismatch{block}`, `NotFound`, `BlobUnavailable`, `Io` | c11 |
+| `download(revision, sink, resume_from)` | `GET /api/v1/revisions/{id}/content` with `Range` | `Verified{file_hash, mtime_ns?}` | `HashMismatch{block}`, `NotFound`, `BlobUnavailable`, `Io` | c11 |
 | `poll_changes(cursor, wait, limit)`, `head_cursor()` | `GET /api/v1/changes?cursor=&wait=&limit=`, `GET /api/v1/changes/head` | `ChangePage` or `ResyncRequired{reason}`; `Cursor` | `ProtocolViolation{detail}` | c12 |
 | `device_grant_request`, `device_grant_poll` | `POST /api/v1/device-grants`, `POST /api/v1/device-tokens` | `DeviceAuthorization`; `DevicePoll` | none | c13 |
 | `exchange_mobile_code(code, code_verifier)` | `POST /api/v1/auth/mobile-code-exchanges` | `SessionTokens` | `InvalidCode` (the server's 400 `invalid_request` naming the field `code`; read by the route before the wire table, AZ-4238) | c13 |
@@ -67,7 +67,7 @@ Trigger: the checkpoint is `Committing` and the commit answer was not received (
 | `start_upload` answer | `upload` result |
 |---|---|
 | `NothingToSend{revision}` (live file at the name or the base node with the same hash, or a session of this `client_key` committed within `upload_session_ttl`) | `CommitOutcome::NothingToSend{revision}`, 0 block bytes, checkpoint cleared. A brand-new file whose response was lost ends with 1 revision and no conflict copy (IT-13-16 B, C) |
-| `Started` with the stored `upload_id` (the commit never applied) | send `need_blocks`, commit again; result = the commit's answer (`Published`, or `ConflictCopy{node, copy}` with `copy == node` for a taken name) |
+| `Started` with the stored `upload_id` (the commit never applied) | send `need_blocks`, commit again; result = the commit's answer (`Published`, or `ConflictCopy{node, revision, copy}` with `copy == node` for a taken name) |
 | `Started` with another `upload_id` (only once the key's commit is older than `upload_session_ttl`) | continues with that session |
 | typed error (`ParentNotFound`, `NotAFolder`, `QuotaExceeded`, `FreeSpaceFloor`, `SessionCapReached`) | returned; checkpoint kept |
 
@@ -154,3 +154,4 @@ A session left open when `NothingToSend` answers a commit that never applied is 
 | 1.3.0 | 2026-11-13 | `ConnectError::TrustStoreUninitialized` (Android init not run) and the existing `InvalidConfig{field}` listed | AZ-3968 |
 | 1.4.0 | 2026-11-28 | `EditedSince{current}` filled from the body's `current_revision`; the hint-only rule; open point 2 closed | AZ-4400 |
 | 1.5.0 | 2026-11-29 | `lookup_revisions` returns `RevisionRef` without `size` (D11) and refuses an answer outside its request with `ProtocolViolation{detail}` (backlog `sync-lookup-answer-membership-check`) | AZ-3971 (batch 145) |
+| 1.6.0 | 2026-12-10 | `UploadRequest.client_mtime` and `BatchEntry.client_mtime` go out with `POST /commits` and `POST /commits:batch`, never with `POST /uploads`; `Verified.mtime_ns` is the revision's `client_mtime`, absent when no local file can carry it (D24); `ConflictCopy` carries the revision (D22) | AZ-4610 |

@@ -65,7 +65,8 @@ async fn a_reset_in_the_middle_of_a_block_rereads_that_block_only() {
     assert_eq!(
         result,
         Ok(Verified {
-            file_hash: view.content_hash
+            file_hash: view.content_hash,
+            mtime_ns: None,
         })
     );
     let sent = ranges(&fixture);
@@ -116,7 +117,8 @@ async fn a_download_that_dies_in_block_8_continues_from_the_last_verified_block(
     assert_eq!(
         resumed,
         Ok(Verified {
-            file_hash: view.content_hash
+            file_hash: view.content_hash,
+            mtime_ns: None,
         })
     );
     let sent = ranges(&fixture);

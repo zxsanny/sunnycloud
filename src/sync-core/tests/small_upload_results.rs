@@ -21,6 +21,7 @@ fn entry(n: u128) -> BatchEntry {
         name: format!("f{n}"),
         base_revision: None,
         file_hash: file_hash(n as u64),
+        client_mtime: None,
         client_meta: None,
         import_hint: None,
     }
@@ -89,6 +90,7 @@ async fn batch_commit_sends_only_the_entry_members_the_server_reads() {
     let (api, fixture) = connected(script).await;
     let mut edit = entry(2);
     edit.base_revision = Some(id(0xB2));
+    edit.client_mtime = Some("2026-11-06T09:11:12.123456Z".to_owned());
     edit.client_meta = Some(json!({"asset": "a-2"}));
     edit.import_hint = Some(true);
     let commit = BatchCommit {
@@ -113,6 +115,7 @@ async fn batch_commit_sends_only_the_entry_members_the_server_reads() {
                     "parent_id": id(1),
                     "name": "f2",
                     "base_revision": id(0xB2),
+                    "client_mtime": "2026-11-06T09:11:12.123456Z",
                     "client_meta": {"asset": "a-2"},
                     "import_hint": true,
                 },

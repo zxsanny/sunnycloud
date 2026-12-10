@@ -148,7 +148,7 @@ fn listing_page_round_trips_with_hash_for_files_only() {
 fn revision_round_trips_with_client_meta_object() {
     let wire = json!({
         "revision_id": REVISION, "blocklist": [H1, H2], "content_hash": H2, "size": 2097153,
-        "client_meta": {"mtime_ns": 7}
+        "client_mtime": "2026-11-06T09:11:12.123456Z", "client_meta": {"mtime_ns": 7}
     });
 
     let revision: RevisionView = serde_json::from_value(wire.clone()).expect("parse");
@@ -235,6 +235,22 @@ fn a_saved_batch_entry_reads_its_import_hint_from_null_a_boolean_or_no_member() 
     assert_eq!(hints, [None, Some(true), Some(false), None]);
 }
 
+/// Batches saved before `client_mtime` existed have no such member; they replay as they were saved, without one.
+#[test]
+fn a_batch_entry_saved_before_client_mtime_existed_reads_without_one() {
+    // Arrange
+    let saved = json!({
+        "staged_key": NODE, "parent": PARENT, "name": "a.jpg", "base_revision": null,
+        "file_hash": H1, "client_meta": null, "import_hint": null,
+    });
+
+    // Act
+    let entry: BatchEntry = serde_json::from_value(saved).expect("a saved entry reads");
+
+    // Assert
+    assert_eq!(entry.client_mtime, None);
+}
+
 #[test]
 fn staged_round_trips_and_ignores_unknown_fields() {
     let wire = json!({"staged_key": NODE, "size": 1048576});
@@ -274,8 +290,10 @@ fn commit_outcome_round_trips() {
         round_trip(json!({"outcome": "published", "node_id": NODE, "revision_id": REVISION}));
     assert!(matches!(published, CommitOutcome::Published { .. }));
 
-    let copy: CommitOutcome =
-        round_trip(json!({"outcome": "conflict_copy", "node_id": NODE, "copy_node_id": PARENT}));
+    let copy: CommitOutcome = round_trip(
+        json!({"outcome": "conflict_copy", "node_id": NODE, "revision_id": REVISION,
+        "copy_node_id": PARENT}),
+    );
     assert!(matches!(copy, CommitOutcome::ConflictCopy { .. }));
 }
 

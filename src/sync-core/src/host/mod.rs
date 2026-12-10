@@ -8,5 +8,6 @@ mod memory_store;
 
 pub use checkpoint::{BatchRecord, CheckpointStore, StoreError, UploadCheckpoint, UploadState};
 pub use credential::{Credential, CredentialProvider, CredentialUnavailable, PersistFailed};
+pub(crate) use io::mtime_ns_of;
 pub use io::{DownloadSink, FileIdentity, FileSource, ProgressSink};
 pub use memory_store::MemoryCheckpointStore;

@@ -81,6 +81,7 @@ pub fn files(first: u128, count: usize, size: usize) -> Vec<SmallFile> {
                     name: format!("file-{number}.bin"),
                     base_revision: None,
                     file_hash: file_hash_of(&bytes),
+                    client_mtime: None,
                     client_meta: None,
                     import_hint: None,
                 },

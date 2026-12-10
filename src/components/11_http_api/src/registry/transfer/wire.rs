@@ -14,7 +14,7 @@ use crate::json_body::{self, meta_text, optional, required, text, timestamp, uui
 use crate::port_error::entry_error_code;
 use crate::registry::SchemaRef;
 use crate::registry::request::digest;
-use crate::timestamp::rfc3339;
+use sc_clock::rfc3339;
 
 fn hash32(value: &Value) -> Option<Hash32> {
     digest(value.as_str()?).map(Hash32::from_bytes)

@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 use sync_core::UploadCheckpoint;
+use sync_core_proto::BatchEntry;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
@@ -18,6 +19,7 @@ pub struct LargeCall {
     pub key: Uuid,
     pub name: String,
     pub parent: Uuid,
+    pub client_mtime: Option<String>,
     pub meta: Option<Value>,
     pub session: Option<UploadCheckpoint>,
     pub bytes_sent: u64,
@@ -26,7 +28,7 @@ pub struct LargeCall {
 #[derive(Clone, Debug)]
 pub struct CommitSeen {
     pub commit_id: Uuid,
-    pub entries: Vec<(Uuid, Uuid, Option<Value>)>,
+    pub entries: Vec<BatchEntry>,
     pub stored_before_staging: bool,
 }
 

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::json_body::{self, optional, required, text};
 use crate::registry::SchemaRef;
 use crate::registry::account::role;
-use crate::timestamp::rfc3339;
+use sc_clock::rfc3339;
 
 fn parse_role(value: &Value) -> Option<Role> {
     match value.as_str()? {

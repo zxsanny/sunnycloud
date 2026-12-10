@@ -3,9 +3,9 @@
 **Component**: 13_sync_core (crate `sync-core`)
 **Producer task**: E-23/c14 — `_docs/02_tasks/todo/B09-15_sync_host_traits_foundation.md`; keys assigned at Step 4
 **Consumer tasks**: this batch: E-23/c07, c09a, c09b, c10, c11, c13, c15, c18a; E-28/c05 (Keychain store); other batches: E-24 (14 token store, `PlatformFs` file source, LocalIndex checkpoint store, download sink, progress), E-27 (`mobile_backup`: `TokenVault` bridge, `AssetSource::open_read`, checkpoint DB, progress); resolved at Step 4
-**Version**: 1.1.0
+**Version**: 1.2.0
 **Status**: draft
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-10
 
 ## Purpose
 
@@ -82,3 +82,4 @@ All traits are object-safe and `Send + Sync`, so hosts pass `Arc<dyn Trait>` and
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B09) |
 | 1.1.0 | 2026-11-12 | `bearer()` is fallible (`CredentialUnavailable`); open point 4 closed | AZ-4231 |
+| 1.2.0 | 2026-12-10 | `FileIdentity::client_mtime`: the file time as wire text, floored to the microsecond | AZ-4610 |

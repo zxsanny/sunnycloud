@@ -17,7 +17,7 @@ use serde_json::Value;
 use support::{Answer, Fault, LoggedRequest, Route, Script};
 use sync_core::{CheckpointStore, FileIdentity, SyncError, UploadState};
 use sync_core_proto::CommitOutcome;
-use tree_support::seen;
+use tree_support::{body_json, seen};
 use upload_support::{
     block_indexes, client_keys, conflict_copy, connected, every_block, file, hashed, key, node,
     nothing_to_send, published, request, session, start_bodies, store,
@@ -158,7 +158,7 @@ async fn a_typed_error_from_the_recovery_is_returned_and_the_checkpoint_kept() {
 }
 
 #[tokio::test]
-async fn a_stale_base_commit_returns_the_server_conflict_copy() {
+async fn a_stale_base_commit_sends_the_file_time_and_returns_the_server_conflict_copy() {
     // Arrange
     let (source, hashed) = file(1, Content::Pattern);
     let script = Script::new()
@@ -170,24 +170,32 @@ async fn a_stale_base_commit_returns_the_server_conflict_copy() {
         );
     let (api, fixture) = connected(script).await;
 
+    let mut edit = request(source, hashed, key(1), Some(node(0x200)));
+    edit.client_mtime = Some("2026-11-06T09:11:12.123456Z".to_owned());
+
     // Act
-    let outcome = api
-        .upload(
-            request(source, hashed, key(1), Some(node(0x200))),
-            store(),
-            Progress::new(),
-        )
-        .await;
+    let outcome = api.upload(edit, store(), Progress::new()).await;
 
     // Assert
     assert_eq!(
         outcome,
         Ok(CommitOutcome::ConflictCopy {
             node_id: node(0x100),
+            revision_id: node(0x202),
             copy_node_id: node(0x101)
         })
     );
-    assert_eq!(seen(&fixture, Route::Commit).len(), 1);
+    let commits = seen(&fixture, Route::Commit);
+    assert_eq!(commits.len(), 1);
+    assert_eq!(
+        body_json(&commits[0])["client_mtime"],
+        "2026-11-06T09:11:12.123456Z"
+    );
+    assert_eq!(
+        start_bodies(&fixture)[0].get("client_mtime"),
+        None,
+        "a start with a member the server does not know is refused"
+    );
 }
 
 #[tokio::test]
@@ -217,6 +225,7 @@ async fn a_taken_name_returns_the_server_named_copy_after_exactly_one_commit_req
         outcome,
         Ok(CommitOutcome::ConflictCopy {
             node_id: node(0x100),
+            revision_id: node(0x202),
             copy_node_id: node(0x100)
         })
     );

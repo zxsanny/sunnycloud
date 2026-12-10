@@ -189,6 +189,7 @@ impl Run<'_> {
             name: &self.request.name,
             blocklist: &self.request.hashed.block_hashes,
             base_revision: self.request.base_revision,
+            client_mtime: self.request.client_mtime.as_deref(),
             client_meta: self.request.client_meta.as_ref(),
             import_hint: self.request.import_hint,
         };

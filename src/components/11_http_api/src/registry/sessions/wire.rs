@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::registry::SchemaRef;
-use crate::timestamp::rfc3339;
+use sc_clock::rfc3339;
 
 /// `{items: [{id, label, client_kind, ip, current, created_at, last_seen_at}]}`; `ip` is `null` for a session
 /// signed in before the address was recorded, `current` marks the caller's own session.

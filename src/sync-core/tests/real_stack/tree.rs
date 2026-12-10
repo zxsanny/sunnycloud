@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 use sync_core::{
-    BatchReport, BatchSink, HttpSyncClient, SmallFile, StoreError, SyncApi, SyncError,
+    BatchReport, BatchSink, FileSource, HttpSyncClient, SmallFile, StoreError, SyncApi, SyncError,
 };
 use sync_core_proto::{BatchEntry, CommitOutcome, FileHash, NodeKind};
 use uuid::Uuid;
@@ -147,6 +147,7 @@ async fn it_13_6_base_revisions_give_typed_outcomes_with_two_clients() {
         .collect();
     let Ok(CommitOutcome::ConflictCopy {
         node_id: edit_node,
+        revision_id: edit_revision,
         copy_node_id: edit_copy,
     }) = edit
     else {
@@ -154,6 +155,17 @@ async fn it_13_6_base_revisions_give_typed_outcomes_with_two_clients() {
     };
     assert_eq!(edit_node, t.file, "the conflict names the edited node");
     assert_ne!(edit_copy, t.file, "the copy is a node of its own");
+    let current = items.iter().find(|item| item.node_id == t.file);
+    assert_eq!(
+        current.and_then(|item| item.current_revision),
+        Some(edit_revision),
+        "the answer names the revision the next edit is based on"
+    );
+    let stored = t.a.get_revision(edit_revision).await.expect("the revision");
+    let sent = SeededSource::new(0x0603, 3_200)
+        .identity()
+        .expect("identity");
+    assert_eq!(stored.client_mtime, Some(sent.client_mtime()));
     let copy_name = names.get(&edit_copy).expect("the copy is listed");
     assert_ne!(copy_name, "f.txt", "the copy carries a server-chosen name");
     let held: BTreeSet<String> = items
@@ -214,6 +226,7 @@ async fn it_13_6_base_revisions_give_typed_outcomes_with_two_clients() {
     let Ok(CommitOutcome::ConflictCopy {
         node_id: collided,
         copy_node_id: collided_copy,
+        ..
     }) = collision
     else {
         panic!("a new file at a taken name is ConflictCopy, got {collision:?}");
@@ -354,6 +367,7 @@ async fn it_13_14_listings_carry_hashes_and_lookups_go_in_chunks_of_1000() {
                     name,
                     base_revision: None,
                     file_hash: hash,
+                    client_mtime: None,
                     client_meta: Some(meta),
                     import_hint: None,
                 },

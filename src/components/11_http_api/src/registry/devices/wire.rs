@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::json_body;
 use crate::registry::SchemaRef;
 use crate::registry::request::seconds;
-use crate::timestamp::rfc3339;
+use sc_clock::rfc3339;
 
 /// `{device_name, platform}`.
 pub(super) fn grant_request(body: &Value) -> Option<(String, String)> {

@@ -24,8 +24,8 @@ This is the second half of the split E-24/c12 row (see E-24/c12a).
 
 ## Outcome
 
-- The dirty-path rule: a row for a path whose entry is `dirty`, `conflict`, `delete_held` or has an `upload_checkpoint` row is deferred; the local change uploads first with its `base_revision` (through E-24/c10a); after its result is stored the row is applied from the re-read cursor (E-24/c12a).
-- Downloads: `SyncApi::download` into a `DownloadSink` that writes only verified blocks to a temp file created inside the root through directory handles; mtime set from the revision; entry written `synced` with `(file_id, size, mtime_ns, content_hash)` of the temp file; then `rename_over_in`.
+- The dirty-path rule: a row for a path whose entry is `dirty`, `conflict`, `delete_held` or has an `upload_checkpoint` row is kept in the local index (decision D23); the local change uploads first with its `base_revision` (through E-24/c10a); after its result is stored and the feed was read to its end again, the newest row of that node is applied. The cursor does not wait for it.
+- Downloads: `SyncApi::download` into a `DownloadSink` that writes only verified blocks to a temp file created inside the root through directory handles; mtime set from the revision's `client_mtime` (`Verified.mtime_ns`, decision D24; best effort: a disk that refuses the time keeps the content); entry written `synced` with `(file_id, size, mtime_ns, content_hash)` of the temp file; then `rename_over_in`.
 - A hash mismatch or a kill before the rename leaves the destination unchanged and the entry not `synced`; stale temp files with the daemon prefix are removed at start.
 - Moves and renames applied as moves of the local entry, keeping the node ids from the feed.
 - A remote delete of a clean path goes through the guard (E-24/c11) and then `PlatformFs::trash`; on `TrashUnavailable` the file stays, the entry is marked and reported, nothing is unlinked.
@@ -82,6 +82,16 @@ Given a pair whose 200 local deletes were held and resolved with `RestoreFromSer
 When the applier processes the held paths
 Then all 200 files are back locally with hashes equal to the server's
 
+**AC-7: A row that cannot be applied holds nothing else back (D23)**
+Given a file the server refuses for good and a newer server row for it, followed by rows of other files
+When the rows are taken and the daemon is restarted
+Then the cursor is past all of them, the other rows are applied, the kept row is still there, and it is applied once the local change is settled; a kept row older than the uploaded content never puts that content back
+
+**AC-8: The original date (D24)**
+Given a file uploaded by device A with a known modification time
+When device B applies its row
+Then the file on B has that time, equal to the microsecond, and B sends nothing back
+
 ## Non-Functional Requirements
 
 **Reliability**
@@ -99,6 +109,8 @@ Then all 200 files are back locally with hashes equal to the server's
 | AC-3 | `HashMismatch`; kill before rename | Destination unchanged; temp removed |
 | AC-4 | Spy on index write and rename order | `synced` written before `rename_over_in` |
 | AC-6 | Held paths handed back | 200 downloads through the verified path |
+| AC-7 | Refused file, newer row, restart, then settled | Other rows applied; kept row survives and is applied last |
+| AC-8 | Download of a revision with a time | File time equal to the microsecond; no upload follows |
 
 ## Blackbox Tests
 
@@ -117,6 +129,7 @@ Then all 200 files are back locally with hashes equal to the server's
 
 ## Constraints
 
+- Working design: `_docs/02_task_plans/az-3905-change-applier/design.md`.
 - IT tier: the module runs in-process with the real platform layer, the real LocalIndex and the real `HttpSyncClient` against the server container (profile `desktop`); runs of the whole daemon binary belong to E-24/p01..p03.
 - Unit coverage target 90% on the dirty-path rule (E-24 Testing Strategy).
 - No paths of user files above DEBUG in logs (14 §9).
@@ -137,4 +150,4 @@ Then all 200 files are back locally with hashes equal to the server's
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | Where a `TrashUnavailable` entry is "reported" (which IPC list) is not named | E-24 | open | Low |
-| `RestoreFromServer` for a hold of remote deletes is undefined (see E-24/c11) | E-24 with owner | open | Medium |
+| `RestoreFromServer` for a hold of remote deletes is undefined (see E-24/c11) | Design of AZ-3905: the files stay, lose their entries and upload as new | settled | Medium |

@@ -111,6 +111,7 @@ pub fn view_of(data: &[u8]) -> RevisionView {
         content_hash: rollup(&hashes),
         blocklist: hashes,
         size: data.len() as u64,
+        client_mtime: None,
         client_meta: None,
     }
 }

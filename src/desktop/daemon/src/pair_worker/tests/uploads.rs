@@ -35,6 +35,29 @@ async fn size_picks_the_way_and_both_edits_go_on_their_base_revision() {
 }
 
 #[tokio::test]
+async fn every_file_is_sent_with_the_time_of_the_content_that_was_hashed() {
+    // Arrange
+    let fx = fixture();
+    fx.fs.add_file("big", LARGE);
+    fx.fs.add_file("small", SMALL);
+    fx.fs.edit_file("big", LARGE, 1_793_956_272_123_456_789);
+    fx.fs.edit_file("small", SMALL, -1);
+
+    // Act
+    fx.changes(&["big", "small"]).await;
+
+    // Assert
+    let time = |text: &str| Some(text.to_owned());
+    assert_eq!(
+        fx.server.file_times(),
+        [
+            ("big".to_owned(), time("2026-11-06T09:11:12.123456Z")),
+            ("small".to_owned(), time("1969-12-31T23:59:59.999999Z")),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn after_a_conflict_the_next_edit_makes_no_second_copy() {
     for (first, second) in [
         (&b"here"[..], &b"here again"[..]),
@@ -152,6 +175,7 @@ async fn a_batch_of_forgotten_files_does_not_stop_the_others() {
             name: "forgotten".into(),
             base_revision: None,
             file_hash: hash_of(SMALL).file_hash,
+            client_mtime: None,
             client_meta: None,
             import_hint: None,
         }],

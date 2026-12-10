@@ -44,6 +44,8 @@ pub struct UploadRequest {
     /// The key of this content when the store holds none for it: a fresh UUIDv7 on desktop, the derived key
     /// on mobile. A key stored for the same file hash wins, so every retry and resume sends one key.
     pub client_key: Uuid,
+    /// [`FileIdentity::client_mtime`] of the source; `None` sends no file time.
+    pub client_mtime: Option<String>,
     pub client_meta: Option<Value>,
     pub import_hint: bool,
 }

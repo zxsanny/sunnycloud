@@ -2,7 +2,7 @@
 
 **Task**: AZ-3904_feed_loop
 **Name**: Feed loop
-**Description**: One feed loop per account long-polls the change feed through sync-core, hands each row to every pair it touches by ancestry, saves the single cursor only after the rows up to it were applied, re-reads deferred rows, and on `ResyncRequired` reads the head cursor and runs the first-sync merge before moving on
+**Description**: One feed loop per account long-polls the change feed through sync-core, hands each row to every pair it touches by ancestry, saves the single cursor only after the rows up to it were applied or stored as kept rows, and on `ResyncRequired` reads the head cursor and runs the first-sync merge before moving on
 **Complexity**: 3 points
 **Dependencies**: AZ-3891_local_index_store, AZ-3905_change_applier, AZ-3906_first_sync_merger, AZ-3965_feed_client, AZ-3763_sc_config
 **Component**: 14 desktop_daemon
@@ -25,7 +25,7 @@ This is the first half of the split E-24/c12 row: the planned row (feed loop, ch
 
 - At most one `poll_changes` in flight per account, with `wait` from `desktop.longpoll_wait` (30 s, capped by the server) and the cursor from `meta`.
 - Each row goes to every pair it belongs to: its `node_id` is an entry of the pair, or its `parent_id` is an entry or the root node of the pair; a node moved between pairs is a delete in one and a download in the other.
-- The cursor is saved with `set_cursor` only after every row before it was applied or settled by its pair; a row the applier defers (dirty-path rule) holds the cursor back until its upload result is stored, then is re-read from the cursor and applied.
+- The cursor is saved with `set_cursor` only after every row before it was applied or stored as a kept row of its pair, in one transaction with those rows (decision D23). Kept rows are worked on only after the feed was read to its end.
 - `ResyncRequired` (410, or `invalid_cursor` mapped by 13) runs `head_cursor`, then the first-sync merge (E-24/c13) for every pair, and only then stores the new cursor.
 - `Unauthorized` ends the loop within 5 s and signals signed-out to the login state (E-24/c15); transport errors back off and retry.
 - The `desktop.longpoll_wait` row added to helper 01's key table.
@@ -33,7 +33,7 @@ This is the first half of the split E-24/c12 row: the planned row (feed loop, ch
 ## Scope
 
 ### Included
-- The per-account loop, fan-out, cursor rule, deferred-row re-read, resync order, error handling.
+- The per-account loop, fan-out, cursor rule, resync order, error handling.
 
 ### Excluded
 - Applying one row to one pair (E-24/c12b); the merge itself (E-24/c13); long-poll mechanics and page invariants (E-23/c12); starting the loop in the running daemon (E-24/p03).
@@ -55,10 +55,10 @@ Given the loop killed after page 3 was applied and before `set_cursor`
 When it restarts
 Then page 3 is applied again with no duplicate file, no extra upload and identical final trees
 
-**AC-4: Deferred row holds the cursor**
-Given a row for a dirty path that the applier defers
-When the local upload result is stored
-Then the cursor never passed that row before, and the row is re-read from the cursor and applied after the result
+**AC-4: A kept row survives the cursor (D23)**
+Given a row for a dirty path
+When the page is taken and the daemon is killed before or after the transaction
+Then either neither the row nor the cursor is stored, or both are; after the upload result and a poll that reads to the end, the newest row of the node is applied
 
 **AC-5: Resync order (AC-41)**
 Given a fake `SyncApi` answering `ResyncRequired` (410, and 422 `invalid_cursor` mapped by 13)
@@ -81,7 +81,7 @@ Then it ends within 5 s, signals signed-out, and keeps the pairs and the index
 |--------|-------------|-----------------|
 | AC-1 | Two pairs, fake `SyncApi` counting in-flight polls | <= 1 in flight; one cursor row |
 | AC-2 | 500 rows, 40 on both pairs, moves between pairs | Exact pair sets; delete plus download |
-| AC-4 | Deferred row, then upload result | Cursor held; row re-applied after |
+| AC-4 | Kept row, kill, upload result | Row and cursor together or not at all; applied after the next poll |
 | AC-5 | 410 and 422 variants | `head_cursor`, then listing; cursor after merge; 0 deletes |
 | AC-6 | `Unauthorized` from `poll_changes` | Loop ends <= 5 s; signed-out signalled; index kept |
 
@@ -100,13 +100,14 @@ Then it ends within 5 s, signals signed-out, and keeps the pairs and the index
 
 ## Risks & Mitigation
 
-**Risk 1: A deferred row blocks the feed for long**
-- *Risk*: a large dirty upload delays every later row.
-- *Mitigation*: rows of other pairs and other paths still apply; only the cursor waits.
+**Risk 1: A kept row older than the upload that released it**
+- *Risk*: it would put older content back.
+- *Mitigation*: kept rows are worked on only after a poll that read to the end of the feed.
 
 ## Flagged concerns
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| A `dirty` file the server refuses for good (entry `problem`: `size_too_large`, `invalid_name`, `quota_exceeded`) never uploads, so a feed row deferred behind it by the dirty-path rule would hold the one account cursor, and with it every other change, for as long as the file stays (AZ-3901, 2026-12-10) | Design of AZ-3904 and AZ-3905: decide before writing how such a row is kept aside | open | High |
+| A `dirty` file the server refuses for good (entry `problem`: `size_too_large`, `invalid_name`, `quota_exceeded`) never uploads, so a feed row deferred behind it by the dirty-path rule would hold the one account cursor, and with it every other change, for as long as the file stays (AZ-3901, 2026-12-10) | Decision D23: the row is kept in the local index and the cursor moves on | settled | High |
+| A folder deleted and revived between two reads shows only as "live" (`change-feed.md`), so a client that was behind does not learn that it has to list the folder again | Design of AZ-3904 and AZ-3906 | open | Medium |
 | E-24/c12 was split into c12a and c12b; E-24/p03 depends on "E-24/c12" and must resolve to both | Parent (Step 4) | open | Low |

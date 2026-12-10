@@ -4228,6 +4228,12 @@ public object FfiConverterTypeUploadCheckpoint: FfiConverterRustBuffer<UploadChe
  */
 data class Verified (
     var `fileHash`: FileHash
+    , 
+    /**
+     * The modification time the file had where it was uploaded (nanoseconds since the Unix epoch, whole
+     * microseconds); `None` when the revision has none, or one no local file can carry.
+     */
+    var `mtimeNs`: kotlin.Long?
     
 ){
     
@@ -4245,15 +4251,18 @@ public object FfiConverterTypeVerified: FfiConverterRustBuffer<Verified> {
     override fun read(buf: ByteBuffer): Verified {
         return Verified(
             FfiConverterTypeFileHash.read(buf),
+            FfiConverterOptionalLong.read(buf),
         )
     }
 
     override fun allocationSize(value: Verified) = (
-            FfiConverterTypeFileHash.allocationSize(value.`fileHash`)
+            FfiConverterTypeFileHash.allocationSize(value.`fileHash`) +
+            FfiConverterOptionalLong.allocationSize(value.`mtimeNs`)
     )
 
     override fun write(value: Verified, buf: ByteBuffer) {
             FfiConverterTypeFileHash.write(value.`fileHash`, buf)
+            FfiConverterOptionalLong.write(value.`mtimeNs`, buf)
     }
 }
 
@@ -5031,6 +5040,38 @@ public object FfiConverterTypeUploadState: FfiConverterRustBuffer<UploadState> {
 }
 
 
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
+        }
+    }
+}
 
 
 

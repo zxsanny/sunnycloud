@@ -49,4 +49,4 @@ CI-parity: PASS. Linux: `check-pinning`, `check-licence`, `check-no-sql-now`, `c
 
 `[AZ-3902] Folder renames as one move, case-only renames`
 
-## Next: AZ-3904 (feed loop)
+## Next: AZ-3905 (change applier); AZ-3904 needs it and AZ-3906

@@ -10,7 +10,7 @@ use sync_core_proto::{BLOCK_SIZE, FileHash, Hash32, RevisionRef, RevisionView, r
 use uuid::Uuid;
 
 use crate::error::SyncError;
-use crate::host::DownloadSink;
+use crate::host::{DownloadSink, mtime_ns_of};
 use crate::request::{Method, Request, RequestPath};
 use crate::small::blocking;
 use crate::tree_ops::{get_revision, send};
@@ -23,6 +23,9 @@ const ACCEPT: &str = "application/octet-stream, application/problem+json";
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Verified {
     pub file_hash: FileHash,
+    /// The modification time the file had where it was uploaded (nanoseconds since the Unix epoch, whole
+    /// microseconds); `None` when the revision has none, or one no local file can carry.
+    pub mtime_ns: Option<i64>,
 }
 
 /// Fetches `revision` into `sink`, continuing at the block that holds `resume_from` (aligned down to a block
@@ -52,7 +55,10 @@ pub(crate) async fn download(
     blocking(move || closing.finish(true))
         .await?
         .map_err(io_error)?;
-    Ok(Verified { file_hash })
+    Ok(Verified {
+        file_hash,
+        mtime_ns: view.client_mtime.as_deref().and_then(mtime_ns_of),
+    })
 }
 
 /// The block boundary at or below `offset`.

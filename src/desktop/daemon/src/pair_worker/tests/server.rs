@@ -28,6 +28,8 @@ pub struct Node {
 struct State {
     nodes: BTreeMap<Uuid, Node>,
     calls: Vec<String>,
+    /// The `client_mtime` of every committed file.
+    file_times: Vec<(String, Option<String>)>,
     commits: HashMap<Uuid, BatchResult>,
     offline: bool,
     panics: u32,
@@ -53,6 +55,10 @@ impl FakeServer {
     /// The state-changing calls so far, and forgets them.
     pub fn calls(&self) -> Vec<String> {
         std::mem::take(&mut self.state().calls)
+    }
+
+    pub fn file_times(&self) -> Vec<(String, Option<String>)> {
+        self.state().file_times.clone()
     }
 
     pub fn set_offline(&self, offline: bool) {
@@ -337,12 +343,16 @@ impl PairServer for FakeServer {
         {
             return Ok(CommitOutcome::NothingToSend { revision_id });
         }
+        state
+            .file_times
+            .push((request.name.clone(), request.client_mtime.clone()));
         let (node_id, revision_id, copy) =
             state.commit(request.parent, &request.name, request.base_revision, hash);
         state.lose_answer()?;
         Ok(match copy {
             Some(copy_node_id) => CommitOutcome::ConflictCopy {
                 node_id,
+                revision_id,
                 copy_node_id,
             },
             None => CommitOutcome::Published {
@@ -403,6 +413,9 @@ impl PairServer for FakeServer {
             entries.push(match code {
                 Some(code) => EntryResult::EntryError { code: code.into() },
                 None => {
+                    state
+                        .file_times
+                        .push((entry.name.clone(), entry.client_mtime.clone()));
                     let (node_id, revision_id, conflict_copy) = state.commit(
                         entry.parent,
                         &entry.name,

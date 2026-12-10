@@ -36,6 +36,9 @@ pub fn content(asset_id: i64, edit: u32, size: usize) -> Vec<u8> {
         .collect()
 }
 
+/// When every asset of the fake gallery was taken: 2026-11-06T09:11:12.123456Z.
+const MTIME_NS: i64 = 1_793_956_272_123_456_789;
+
 pub struct MemFile(Bytes);
 
 impl FileSource for MemFile {
@@ -52,7 +55,7 @@ impl FileSource for MemFile {
     fn identity(&self) -> io::Result<FileIdentity> {
         Ok(FileIdentity {
             size: self.0.len() as u64,
-            mtime_ns: 0,
+            mtime_ns: MTIME_NS,
         })
     }
 }

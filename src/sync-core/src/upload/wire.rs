@@ -70,6 +70,7 @@ pub(super) struct CommitBody<'a> {
     pub(super) name: &'a str,
     pub(super) blocklist: &'a [Hash32],
     pub(super) base_revision: Option<Uuid>,
+    pub(super) client_mtime: Option<&'a str>,
     pub(super) client_meta: Option<&'a Value>,
     pub(super) import_hint: bool,
 }
@@ -87,6 +88,7 @@ pub(super) async fn commit(
         "name": body.name,
         "blocklist": blocklist,
         "base_revision": body.base_revision,
+        "client_mtime": body.client_mtime,
         "client_meta": body.client_meta,
         "import_hint": body.import_hint,
     });

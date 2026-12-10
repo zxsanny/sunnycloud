@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::json_body::{self, meta_value, optional, required, text, uuid};
 use crate::registry::SchemaRef;
-use crate::timestamp::rfc3339;
+use sc_clock::rfc3339;
 
 /// `listing_default_limit` of 02 (`tree_reader.md`): `TreeReader::list_children` takes a number, so 11 names
 /// the default for a request without `limit`. A page of `find_revisions` has the same default.

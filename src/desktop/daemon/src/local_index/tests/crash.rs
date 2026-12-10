@@ -37,6 +37,7 @@ fn a_batch_record_saved_before_the_first_stage_survives_a_kill_and_is_cleared_af
                 name: format!("file-{n}.txt"),
                 base_revision: None,
                 file_hash: FileHash::from_bytes([n as u8; 32]),
+                client_mtime: None,
                 client_meta: None,
                 import_hint: None,
             })

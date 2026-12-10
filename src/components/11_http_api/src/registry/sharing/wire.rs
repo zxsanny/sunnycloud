@@ -4,13 +4,12 @@
 use std::time::Duration;
 
 use contracts::{CreatedShare, ShareInfo};
-use sc_clock::Timestamp;
+use sc_clock::{Timestamp, rfc3339};
 use sc_ids::FileHash;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::registry::SchemaRef;
-use crate::timestamp::rfc3339;
 
 /// The body of `POST /shares`.
 pub(super) struct CreateShare {

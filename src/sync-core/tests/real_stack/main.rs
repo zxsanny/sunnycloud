@@ -102,6 +102,7 @@ pub fn upload_request(
         local_key: format!("{name}#{client_key}"),
         parent,
         name: name.to_owned(),
+        client_mtime: source.identity().ok().map(|found| found.client_mtime()),
         source,
         hashed,
         base_revision,
