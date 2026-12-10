@@ -88,3 +88,7 @@ Then the record names what IT-15-3 observes: the `org.freedesktop.portal.FileCho
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | The 5 s hang threshold is chosen by this spike; no spec sets one | E-25 | open | Low |
+
+## State (2026-12-10, batch 184)
+
+Done and recorded in 15 section 7: the matrix of the four setups, cancel against no backend, 20 rounds per call, what IT-15-3 observes. Left: the keyboard focus after a dialog on Windows (the laptop was locked; N11). `e2e-results/spikes/settings-window/j4.ps1` runs it and prints `foreground is ours`.

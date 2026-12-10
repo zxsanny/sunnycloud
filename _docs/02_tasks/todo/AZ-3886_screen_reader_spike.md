@@ -83,3 +83,7 @@ Then each of the four controls appears with a name and a role that a test can se
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | "Change" is not tied to a named control in 15 §5 or the mockup (no "Change" button is drawn); the spike uses a generic push button for it | E-25 / doc owner | open | Low |
+
+## State (2026-12-10, batch 184)
+
+Done and recorded in 15 section 15 risk 2: Orca, both accessibility trees, the properties the screens need. Left: NVDA and Narrator on Windows (the laptop was locked; N11). `e2e-results/spikes/settings-window/`: `proto-drive walk` presses the keys; NVDA portable with the voice `silence` and its input/output log gives the text.

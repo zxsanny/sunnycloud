@@ -72,9 +72,21 @@ Owns no data. Window geometry and last-selected tab are not persisted (nothing t
 `ipc_schema` crate (request/response types, owned by 14, consumed here): single source for method names and errors, so a test can walk it for forbidden result types.
 
 ## 7. Caveats and Edge Cases
-- Dialog runtime behaviour per OS is unverified (GNOME without zenity, wlroots without portal): spike per OS before release.
+- **Native dialogs** (spike AZ-3884, 2026-12-10, rfd 0.17.2 from the Slint loop, 20 open-and-cancel rounds per call and setup; no call hung and the Slint loop kept running behind every open dialog, so fallback trigger 4 has not fired):
+
+  | Setup | `pick_folder`, `pick_file` | `confirm` |
+  |-------|----------------------------|-----------|
+  | Windows 11 (26300) | common dialog (window class `#32770`), owned by our window, which is disabled meanwhile; cancel gives `None` | message box, the same; cancel gives `Cancel` |
+  | GNOME 50 with the portal and zenity | the portal's dialog, a modal child of our window; cancel gives `None`, a choice gives the path; focus returns to our window | a zenity window, **not** a child and not modal; focus returns |
+  | GNOME 50 with neither | no dialog; `None` after 2 ms | no dialog; `Cancel` at once |
+  | Sway 1.11 with neither | the same | the same |
+
+  Focus after a dialog on Windows is not checked yet (the screen was locked; operator need N11).
+- **No backend looks exactly like a cancel**, and rfd only writes it to the `log` crate. So the window looks before it asks: `org.freedesktop.portal.Desktop` answers for the property `version` of `org.freedesktop.portal.FileChooser` (the portal service alone is not enough: with a wlroots backend it runs without a file chooser), or `zenity` is in `PATH`. Neither: show the message, do not call rfd. rfd also loads `libdbus-1.so.3` at run time and uses zenity without it: the Linux package depends on `libdbus-1-3`.
+- **`confirm` on Linux is zenity only**, also with a portal. KDE has no zenity by default: there a question would be answered "no" without being shown. The Linux window cannot rely on it (AZ-3909).
+- What IT-15-3 observes: on Linux a call `org.freedesktop.portal.FileChooser.OpenFile` on the session bus, whose first argument starts with `wayland:` (our window) and whose second is the title; on Windows a visible top-level window of our process with class `#32770` whose owner is our window.
 - Software renderer has no transforms/layer opacity; the UI avoids them.
-- Fractional scaling (125/150/175%) and Windows per-monitor DPI are unmeasured.
+- Fractional scaling (spike AZ-3882, 2026-12-10): 100, 125, 150 and 175 % on Windows 11 and on Wayland (Sway) show every control in place, nothing clipped; the window grows with the scale (860x560 becomes 1290x840 at 150 %). Moved between two displays of 100 and 150 % on Windows, twice there and back: scale and size follow each time. At 175 % on Sway the picture is slightly soft, not on Windows. Pictures, the test window and its scripts are on zxstation in `e2e-results/spikes/settings-window/` (not in git).
 - Daemon not running: the window shows "daemon not running" with a start button that runs the autostart command; it never starts a second daemon itself.
 - Pipe/socket squatting: the client checks that the endpoint is owned by the current user before sending anything (Windows: pipe server SID; Unix: socket owner and mode) and refuses an untrusted endpoint (NFT-SEC-32 step 3).
 
@@ -106,7 +118,25 @@ FT-P-48, FT-P-49, FT-P-50, FT-P-60 (UI part), FT-P-59 (prompt UI), FT-P-75 [v1.1
 
 ## 15. Risks
 0. Default chosen at Step 5 gap pass: `DaemonStatus` has `access_denied` (AC-67, v1.1) and `watcher_degraded` (rescan-only fallback), shown in settings; `DaemonClient` table includes `subscribe` and `list_pairs`.
-1. Windows cold start and fractional-DPI behaviour not measured (gate S3); fallback triggers above.
-2. Screen-reader support of Slint widgets unverified.
+1. **Gate S3: `NOT-RUN(HW-REF)`**, neither reference machine exists (operator need N12). Informational (spike AZ-3882, 2026-12-10): a window with the frame and the Folders screen, release profile of section 5, software renderer, no variable set.
+
+   | Machine | Cold: median / p95 / max | Warm: median / p95 | Memory after 5 s |
+   |---------|--------------------------|--------------------|------------------|
+   | WIN-LAP (2019 laptop, i7-8665U, **NVMe**, Windows 11 build 26300, Defender on), 40 runs, whole file cache emptied before each | 330 / 797 / 851 ms | 142 / 150 ms | 22 MB |
+   | Container on zxstation: Ubuntu 26.04, GNOME 50 Wayland, no GPU, 40 runs, the program's and its libraries' and fonts' pages dropped | 77 / 107 / 108 ms | 70 / 74 ms | 20 MB |
+
+   Under the limit of 1 s on both. On Windows the targets of PT-15-1 (p95 300 ms, max 600 ms) are missed. The first 6 runs of a new program file took 689-851 ms, the other 34 took 259-429 ms: about 0.5 s of the first starts is spent before Windows hands over the process (most likely Defender checking a new, unsigned file). The window's own part is 160-220 ms. An HDD is slower than this NVMe, so nothing follows for REF-WIN-WEAK.
+   How it is measured matters: the driver of the test kit, which finds controls through UI Automation, gave p95 1,087 ms and max 1,133 ms for the same runs, because it makes Windows load UI Automation from the emptied cache. That is the time with a screen reader running; without one nobody pays it. The numbers above are from the launch until the window's content is on the screen and the window answers a message. Windows program 8.4 MB.
+2. Screen readers (spike AZ-3886, 2026-12-10, Slint 1.18.1, standard widgets). Orca 50.3 on GNOME 50: all four kinds pass.
+
+   | Control | Tab reaches it | Orca says | AT-SPI role | UI Automation type |
+   |---------|----------------|-----------|-------------|--------------------|
+   | Button ("Change folder…", "Remove …") | yes | name, "button" | button | button |
+   | Check box | yes | name, "check box checked"; after Space "not checked" | check box | check box |
+   | Number field, `SpinBox` | yes | name, "spin button", "250"; after Up "251" | spin button | spin button |
+   | Number field, `LineEdit` (`input-type: number`) | yes | name, "entry", "8" | entry | edit |
+
+   Needed on every screen: `accessible-label` on each `SpinBox` and `LineEdit` (a text next to it does not name it: the field is announced without a name), and on buttons that repeat per row ("Remove C:\Users\…" instead of "Remove"). Buttons and check boxes take their name from `text`.
+   NVDA and Narrator: the names, roles and values are in the UI Automation tree; the readers themselves are not run yet (the screen was locked; operator need N11). Fallback trigger 3 is open until then.
 3. rfd/portal availability on minimal Linux desktops.
 4. Slint GPL-3.0-only route constrains any future proprietary build.

@@ -103,3 +103,11 @@ Then it states that a portal backend or zenity is required for folder selection
 |---------|----------------|--------|----------|
 | No screen of 15 §5 uses `pick_file`; FT-P-50 names an "exclude-rules import" that no spec defines. The wrapper provides `pick_file` per 15 §2 but no entry point is invented | E-25 / doc owner | open | Low |
 | IT-15-3 says "0 widgets list directory contents"; the server-folder picker lists server folders and must be exempt in the test wording | Doc owner | open | Low |
+
+## Handover from the dialog spike (AZ-3884, 2026-12-10)
+
+Facts in `components/15_desktop_settings/description.md` section 7. What they change here:
+
+- The result of rfd cannot tell "cancelled" from "no backend". Check for a backend first (the `version` property of the portal's `FileChooser`, else `zenity` in `PATH`), show the message of AC-3 when there is none, and do not call rfd then.
+- `confirm` (AC-4) cannot be rfd on Linux: it needs zenity even with a portal, is not attached to the window, and answers "no" unseen without zenity (KDE). Recommended: a question drawn in our own window on Linux, the message box on Windows. AC-17 is about file and folder choices, so it allows this; it differs from "native confirmation" in this task and E-25/c11, so decide it when the task starts (`design-decisions.md`).
+- The package note (AC-5) also names `libdbus-1-3`.
