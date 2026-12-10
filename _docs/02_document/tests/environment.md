@@ -173,6 +173,7 @@ REF-SRV, REF-LOAD and REF-CPU4 serve only the perf tier, which is deleted (budge
 | REF-WIN-WEAK | The weak 2019 Windows laptop with an HDD-class disk, current Windows 11, Defender on, power-plugged, cold boot per sample | AC-16 | v1.0 |
 | REF-LIN-WAYLAND-NV | Physical machine with the current Ubuntu LTS, Wayland GNOME session, NVIDIA proprietary driver, **no** environment-variable workarounds | AC-16, tray-less check of AC-26 | v1.0 |
 | WIN-VM | Windows 11 VM (4 vCPU, 8 GB, NTFS, Defender on) with snapshots | Windows desktop functional tests | v1.0 |
+| WIN-LAP | The owner's physical laptop, ssh alias `win` (on zxstation): Dell Latitude 5500 (2019), i7-8665U (4 cores, 8 threads), 16 GB RAM, NVMe SSD, NTFS, Windows 11 Pro build 26300, Defender on. Stands in for WIN-VM (2026-12-10). No snapshots: a test that changes the machine undoes its own change. Not REF-WIN-WEAK: its disk is an NVMe SSD, not HDD-class. No Windows 10 host exists | Windows desktop functional tests, gate S2 Windows half | v1.0 |
 | LIN-VM | Ubuntu LTS VM (stock GNOME on Wayland, no AppIndicator extension, systemd user session) with snapshots | Linux desktop session tests | v1.0 |
 | MAC | A Mac (Apple silicon) with an iCloud account; Safari; Xcode | Safari, macOS daemon, iOS | v1.0 (Safari), v1.1 |
 | DEV-PIXEL, DEV-SAMSUNG, DEV-XIAOMI | Physical Android devices, Wi-Fi, battery optimisation exempted, one of each vendor (models and OS versions: owner to state) | AC-9, AC-52 (RSS), AC-53 | v1.0 |
@@ -226,7 +227,7 @@ Codes used by every test spec in an `Env:` field. A test with a code other than 
 | EMU | Android emulator (KVM host). Functional only; latency claims need the devices | emulator runner |
 | H-ANDROID | Physical Pixel, Samsung, Xiaomi | device lab, release |
 | H-LIN | Real Linux desktop session (LIN-VM; REF-LIN-WAYLAND-NV where stated) | desktop lab |
-| H-WIN | Real Windows (WIN-VM; REF-WIN-WEAK where stated) | desktop lab |
+| H-WIN | Real Windows (WIN-LAP in place of WIN-VM; REF-WIN-WEAK where stated) | desktop lab |
 | H-MAC | Real Mac (Safari, macOS daemon, iCloud) | owner Mac, v1.1 except Safari |
 | H-IOS | Real iPhone | v1.1 |
 | H-GPU | NVIDIA GPU worker (REF-NV) | v1.1 |
@@ -347,6 +348,7 @@ AC-36 does not exist in the criteria file (79 numbered criteria: AC-1 to AC-35 a
 | `C` black-box (Compose, `tests/run.sh --profile core`) | a developer machine with Docker (CI does not run it) | n/a (functional only) |
 | `C-REF`, perf, resource-limit | none: WAIVED 2026-12-02 (perf tier deleted; `performance-tests.md` and `resource-limit-tests.md` are the waived record) | n/a |
 | `C-LARGE` (`pipelines-large`, 1 GiB cases) | the nightly CI job | the PR gate |
+| `H-WIN` functional and gate S2 (Windows half) | WIN-LAP, `ssh win` from zxstation (since 2026-12-10), run by hand by the agent; check: `ssh -o BatchMode=yes win 'cmd /c ver'` | AC-16 timing (needs REF-WIN-WEAK) |
 | `H-*` desktop, device, GPU, Mac | the lab hosts in Reference hardware classes (design history; no profile) | CI-hosted runners, VMs standing in for physical AC-16 machines |
 
 Configurable product durations (retention, link expiry, device-code TTL, settle time, watchdog, lease and purge windows) are set to short values through the SUT config in the test stack, and tests assert against those values. The server test clock (injectable clock) is used only where the AC asserts the production default itself (7-day retention and share expiry, 10-minute code TTL, 90-day tombstone horizon); those tests are group `X`.
