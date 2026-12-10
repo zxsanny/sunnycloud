@@ -4,6 +4,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
     FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_REPARSE_POINT,
 };
+use windows_sys::Win32::System::SystemServices::IO_REPARSE_TAG_MOUNT_POINT;
 
 use super::super::{EntryKind, FileId, FileStat};
 use super::nt::Info;
@@ -39,7 +40,13 @@ impl Info {
 
     pub(super) fn kind(&self) -> EntryKind {
         if self.is_link() {
-            return EntryKind::Symlink;
+            return match self.reparse_tag {
+                IO_REPARSE_TAG_MOUNT_POINT => EntryKind::Junction,
+                _ => EntryKind::Symlink,
+            };
+        }
+        if self.is_placeholder() {
+            return EntryKind::Placeholder;
         }
         if self.is_reparse_point() {
             match self.reparse_tag {
@@ -80,7 +87,6 @@ mod tests {
 
     const REPARSE: u32 = FILE_ATTRIBUTE_REPARSE_POINT;
     const DIR: u32 = FILE_ATTRIBUTE_DIRECTORY;
-    const TAG_JUNCTION: u32 = 0xA000_0003;
     const TAG_SYMLINK: u32 = 0xA000_000C;
     const TAG_LX_SYMLINK: u32 = 0xA000_001D;
     const TAG_CLOUD: u32 = 0x9000_001A;
@@ -102,7 +108,11 @@ mod tests {
         for (attributes, tag, expected) in [
             (FILE_ATTRIBUTE_ARCHIVE, 0, EntryKind::File),
             (DIR, 0, EntryKind::Dir),
-            (DIR | REPARSE, TAG_JUNCTION, EntryKind::Symlink),
+            (
+                DIR | REPARSE,
+                IO_REPARSE_TAG_MOUNT_POINT,
+                EntryKind::Junction,
+            ),
             (DIR | REPARSE, TAG_SYMLINK, EntryKind::Symlink),
             (REPARSE, TAG_SYMLINK, EntryKind::Symlink),
             (REPARSE, TAG_LX_SYMLINK, EntryKind::Symlink),
@@ -113,7 +123,11 @@ mod tests {
             (REPARSE, TAG_LX_CHR, EntryKind::Device),
             (REPARSE, TAG_APP_EXEC_LINK, EntryKind::Other),
             // A tag without the attribute is the extended-attribute size of an ordinary file.
-            (FILE_ATTRIBUTE_ARCHIVE, TAG_JUNCTION, EntryKind::File),
+            (
+                FILE_ATTRIBUTE_ARCHIVE,
+                IO_REPARSE_TAG_MOUNT_POINT,
+                EntryKind::File,
+            ),
         ] {
             // Act
             let kind = info(attributes, tag).kind();
@@ -134,7 +148,7 @@ mod tests {
             (FILE_ATTRIBUTE_ARCHIVE, false),
         ] {
             // Act
-            let placeholder = info(attributes, TAG_CLOUD).is_placeholder();
+            let placeholder = info(attributes, TAG_CLOUD).kind() == EntryKind::Placeholder;
 
             // Assert
             assert_eq!(placeholder, expected, "attributes {attributes:#x}");

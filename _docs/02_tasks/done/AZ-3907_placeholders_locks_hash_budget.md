@@ -22,12 +22,12 @@ Opening an evicted OneDrive file hydrates it, downloading gigabytes the user did
 
 ## Outcome
 
-- `is_placeholder` checked before any open; placeholder entries are `skipped_placeholder`, counted, listed by `list_skipped` with reason `Placeholder`, and never read, hydrated or deleted (also not deleted on the server when absent locally).
+- The kind `Placeholder` is read from the attributes before any open; placeholder entries are `skipped_placeholder`, counted, listed by `list_skipped` with reason `Placeholder`, and never read, hydrated or deleted (also not deleted on the server when absent locally).
 - Symlinks, junctions, sockets and FIFOs are skipped and counted with their reason; hard links are independent files.
 - `add_pair` inside a detected cloud-managed folder is refused with `CloudManagedRoot` (check offered to E-24/c19).
 - `Locked` reads retry with exponential backoff from `desktop.lock_retry_initial` (500 ms) to `desktop.lock_retry_max` (4 s) on timers, not loops; the entry is never `delete_held` or reported deleted because of a lock; antivirus stalls use the same path.
-- Initial hashing runs at low process priority with `desktop.hash_cpu_share` (0.25) passed to sync-core's throttled `hash_file`; the idle loop has no periodic work faster than the rescan timer.
-- The `desktop.lock_retry_initial`, `desktop.lock_retry_max` and `desktop.hash_cpu_share` rows added to helper 01's key table.
+- Hashing runs on threads with low priority (D28) with `sync_hash_cpu_share` (25 %, always: D27) passed to sync-core's throttled `hash_file`; the idle loop has no periodic work faster than the rescan timer.
+- The `desktop_lock_retry_initial` and `desktop_lock_retry_max` rows added to helper 01's key table; the share is the existing `sync_hash_cpu_share`.
 
 ## Scope
 
@@ -72,7 +72,7 @@ Then daemon CPU stays at or below 1%, the file uploads within 10 s after the rel
 **AC-7: Hashing budget (AC-15)**
 Given 20 GiB of small files to hash while a UI-activity simulator runs
 When initial hashing runs
-Then daemon thread CPU is at or below 25% of one core (failure above 30%) and the process runs at low priority (PT-14-2)
+Then daemon thread CPU is at or below 25% of one core (failure above 30%) and the hashing threads run at low priority (PT-14-2)
 
 ## Non-Functional Requirements
 
@@ -112,6 +112,6 @@ Then daemon thread CPU is at or below 25% of one core (failure above 30%) and th
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| How the daemon detects "user active" for the 25% share is not specified (PT-14-2 uses a UI-activity simulator) | E-24 | open | Medium |
-| How a "cloud-managed folder" is detected (which providers, which markers) is not specified | E-24 | open | Low |
-| The data model has no stored state for skipped symlinks and special files (see E-24/c06) | E-24 | open | Low |
+| How the daemon detects "user active" for the 25% share is not specified (PT-14-2 uses a UI-activity simulator) | E-24 | settled by D27: the share applies always | Medium |
+| How a "cloud-managed folder" is detected (which providers, which markers) is not specified | E-24 | settled by D26: Windows is asked for a registered Cloud Files root | Low |
+| The data model has no stored state for skipped symlinks and special files (see E-24/c06) | E-24 | settled: the list is rebuilt by every rescan and held in memory (`FrontStatus::skipped`) | Low |

@@ -5,6 +5,7 @@ use std::os::windows::io::AsHandle;
 
 use bytes::Bytes;
 use sync_core::{FileIdentity, FileSource};
+use windows_sys::Win32::Foundation::ERROR_LOCK_VIOLATION;
 
 use super::super::{FileStat, FsError, RelPath, TempFile, set_time};
 use super::nt;
@@ -32,7 +33,8 @@ impl FileSource for WindowsSource {
         while filled < buf.len() {
             let n = self
                 .file
-                .seek_read(&mut buf[filled..], offset + filled as u64)?;
+                .seek_read(&mut buf[filled..], offset + filled as u64)
+                .map_err(name_a_lock)?;
             if n == 0 {
                 break;
             }
@@ -48,6 +50,15 @@ impl FileSource for WindowsSource {
             size: info.size,
             mtime_ns: info.mtime_ns,
         })
+    }
+}
+
+/// A part of the file is locked by another program. The standard library has no kind for this code.
+fn name_a_lock(error: io::Error) -> io::Error {
+    if error.raw_os_error() == Some(ERROR_LOCK_VIOLATION as i32) {
+        io::Error::new(io::ErrorKind::ResourceBusy, error)
+    } else {
+        error
     }
 }
 

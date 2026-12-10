@@ -1,4 +1,5 @@
 use std::collections::{BTreeSet, HashMap};
+use std::io::ErrorKind;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use sync_core::{
@@ -8,12 +9,12 @@ use sync_core::{
 use sync_core_proto::{BatchCommit, BatchEntry, CommitOutcome, EntryResult, FileHash};
 use uuid::Uuid;
 
-use super::changes::{Pass, Seen, split};
+use super::changes::{Pass, Report, Seen, split};
 use super::link::PairLink;
 use super::outcome::{Refusal, Stop, batch_problem, refusal};
 use super::server::PairServer;
 use crate::local_index::{Entry, EntryState, LocalIndexStore, Problem};
-use crate::platform_fs::{FileStat, PlatformFs};
+use crate::platform_fs::{FileStat, FsError, PlatformFs};
 
 /// Each file of a run is held open until its batch is committed.
 const SMALL_FILES_PER_RUN: usize = 200;
@@ -34,39 +35,54 @@ struct Upload {
     client_mtime: String,
 }
 
+enum Prepared {
+    Upload(Box<Upload>),
+    /// The content is the synced one (the echo of a download, or a touched file), or the file cannot be read.
+    Nothing,
+    /// Another program holds the file open.
+    Locked,
+}
+
 impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
-    /// Returns the paths that need another look at once.
-    pub(super) async fn send_files(&self, paths: Vec<String>) -> Result<BTreeSet<String>, Stop> {
-        let mut again = BTreeSet::new();
+    pub(super) async fn send_files(
+        &self,
+        paths: Vec<String>,
+        report: &mut Report,
+    ) -> Result<(), Stop> {
         for run in paths.chunks(SMALL_FILES_PER_RUN) {
             let mut small = Vec::new();
             for path in run {
                 match self.prepare(path).await? {
-                    Some(upload) if upload.seen.size > self.ctx.setup.small_file_max => {
-                        self.send_large(upload).await?;
+                    Prepared::Upload(upload)
+                        if upload.seen.size > self.ctx.setup.small_file_max =>
+                    {
+                        self.send_large(*upload).await?;
                     }
-                    Some(upload) => small.push(upload),
-                    None => {}
+                    Prepared::Upload(upload) => small.push(*upload),
+                    Prepared::Locked => {
+                        report.locked.insert(path.clone());
+                    }
+                    Prepared::Nothing => {}
                 }
             }
-            again.append(&mut self.send_small(small).await?);
+            report.again.append(&mut self.send_small(small).await?);
         }
-        Ok(again)
+        Ok(())
     }
 
-    /// Hashes the file. `None` when there is nothing to send: the content is the synced one (the echo of a
-    /// download, or a touched file), or the file cannot be read now.
-    async fn prepare(&self, path: &str) -> Result<Option<Upload>, Stop> {
+    /// Hashes the file.
+    async fn prepare(&self, path: &str) -> Result<Prepared, Stop> {
         let Seen::There(seen) = self.look(path) else {
-            return Ok(None);
+            return Ok(Prepared::Nothing);
         };
         let source: Arc<dyn FileSource> = match self.ctx.fs.open_for_read(&self.root, path) {
             Ok(source) => Arc::new(source),
+            Err(FsError::Locked) => return Ok(Prepared::Locked),
             Err(error) => {
                 if !error.is_not_found() {
                     tracing::warn!(pair_id = self.pair.id, %error, "a changed file cannot be read now");
                 }
-                return Ok(None);
+                return Ok(Prepared::Nothing);
             }
         };
         let checkpoint = HashCheckpoint {
@@ -81,24 +97,27 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             .await
         {
             Ok(hashed) => hashed,
+            Err(SyncError::Io {
+                kind: ErrorKind::ResourceBusy,
+            }) => return Ok(Prepared::Locked),
             // Changed or gone while it was read: its next hint brings it back.
-            Err(SyncError::SourceChanged | SyncError::Io { .. }) => return Ok(None),
+            Err(SyncError::SourceChanged | SyncError::Io { .. }) => return Ok(Prepared::Nothing),
             Err(error) => return Err(error.into()),
         };
         let client_mtime = match source.identity() {
             Ok(identity) => identity.client_mtime(),
-            Err(_) => return Ok(None),
+            Err(_) => return Ok(Prepared::Nothing),
         };
         let entry = {
             // The change applier may have put another file in this place meanwhile. Then this content is not what
             // the entry is about, and there is a hint for the new one.
             let _link = self.ctx.link.lock();
             if !matches!(self.look(path), Seen::There(now) if now == seen) {
-                return Ok(None);
+                return Ok(Prepared::Nothing);
             }
             match self.claim(path, hashed.file_hash, &seen)? {
                 Some(entry) => entry,
-                None => return Ok(None),
+                None => return Ok(Prepared::Nothing),
             }
         };
         let (parent_path, name) = split(path);
@@ -107,9 +126,9 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 problem: Some(Problem::ParentGone),
                 ..entry
             })?;
-            return Ok(None);
+            return Ok(Prepared::Nothing);
         };
-        Ok(Some(Upload {
+        Ok(Prepared::Upload(Box::new(Upload {
             entry,
             parent,
             name: name.to_owned(),
@@ -117,7 +136,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             hashed,
             seen,
             client_mtime,
-        }))
+        })))
     }
 
     /// Marks the file `dirty` in the index; from then on no server change touches it. `None` when the content is the

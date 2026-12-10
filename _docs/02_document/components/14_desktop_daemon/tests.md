@@ -93,7 +93,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 ### IT-14-9: Placeholders and cloud-managed roots
 - **Summary**: Placeholder entries are skipped, never opened, hydrated or deleted.
 - **Traces to**: AC-32
-- **Input**: unit with fake `is_placeholder`; IT (H-WIN) DS-14 (400 hydrated, 100 dehydrated).
+- **Input**: unit with fake placeholders; IT (H-WIN) DS-14 (400 hydrated, 100 dehydrated).
 - **Expected**: 100 `skipped_placeholder` entries in `list_skipped` with reason; 0 `open_for_read` on them; Cloud Files callback log 0 hydrated bytes; 0 delete requests; `add_pair` inside a cloud-managed folder -> `CloudManagedRoot`.
 - **Max time / Deps**: 60 s; cfapi test provider (H-WIN).
 

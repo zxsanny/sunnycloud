@@ -3,6 +3,7 @@
 //! instead of followed. Deletes go to the recycle bin (see `trash`).
 
 mod classify;
+mod cloud;
 mod nt;
 mod recycle;
 mod source;
@@ -183,8 +184,8 @@ impl PlatformFs for WindowsFs {
         Ok(inspect_name(dir, name)?.stat())
     }
 
-    fn is_placeholder(&self, dir: &WindowsDir, name: &str) -> Result<bool, FsError> {
-        Ok(inspect_name(dir, name)?.is_placeholder())
+    fn is_cloud_managed(&self, path: &Path) -> Result<bool, FsError> {
+        cloud::is_in_sync_root(path)
     }
 
     fn open_for_read(&self, dir: &WindowsDir, name: &str) -> Result<WindowsSource, FsError> {
@@ -195,14 +196,14 @@ impl PlatformFs for WindowsFs {
         if info.is_link() {
             return Err(FsError::EscapesRoot);
         }
+        if info.is_placeholder() {
+            return Err(FsError::Placeholder);
+        }
         if info.kind() != EntryKind::File {
             return Err(FsError::Io(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "not a regular file",
             )));
-        }
-        if info.is_placeholder() {
-            return Err(FsError::Placeholder);
         }
         // The same object again, not the name again: what was checked above is what is read.
         let readable = open_at(

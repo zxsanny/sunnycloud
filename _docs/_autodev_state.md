@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 180 done (AZ-3905 change applier), cumulative review 177-179 done; AZ-3906 waits for D25; next: AZ-3907"
+  detail: "batch 181 done (AZ-3907 placeholders, locks); AZ-3906 waits for D25; next: AZ-3918, AZ-3915"
 retry_count: 0
 tracker: jira
 loop: 1

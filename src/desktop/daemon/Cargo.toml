@@ -73,7 +73,10 @@ windows-sys = { version = "0.61", features = [
     "Wdk_Foundation",
     "Wdk_Storage_FileSystem",
     "Win32_Storage_FileSystem",
+    "Win32_Storage_CloudFilters",
+    "Win32_System_CorrelationVector",
     "Win32_System_IO",
+    "Win32_System_SystemServices",
     "Win32_System_WindowsProgramming",
 ] }
 # COM with a callback object (the recycle bin), which windows-sys does not offer.

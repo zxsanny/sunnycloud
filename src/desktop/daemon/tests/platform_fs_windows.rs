@@ -286,7 +286,7 @@ fn walk_agrees_with_stat_follows_nothing_and_lists_a_file_locked_against_every_o
     assert_eq!(by_name.len(), 1505);
     assert_eq!(listing.entries, again.entries);
     assert_eq!(listing.unrepresentable, 0);
-    assert_eq!(by_name["link"].kind, EntryKind::Symlink);
+    assert_eq!(by_name["link"].kind, EntryKind::Junction);
     assert_eq!(by_name["real"].kind, EntryKind::Dir);
     assert_eq!(by_name["one.txt"].kind, EntryKind::File);
     assert_eq!(by_name["one.txt"].size, 7);
@@ -322,4 +322,30 @@ fn ids_survive_a_rename_and_the_case_probe_answers_true_and_leaves_nothing() {
     assert_eq!(WindowsFs.file_id(&t.dir, "moved").expect("dir id"), dir);
     assert!(insensitive);
     assert_eq!(names_in(&t.root), ["b.txt", "link", "moved"]);
+}
+
+#[test]
+fn a_file_locked_by_a_program_that_shares_it_reads_as_busy() {
+    // Arrange
+    let t = tree();
+    fs::write(t.root.join("doc"), b"content").expect("file");
+    let holder = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(t.root.join("doc"))
+        .expect("open");
+    holder.lock().expect("lock");
+    let source = WindowsFs.open_for_read(&t.dir, "doc").expect("shared");
+
+    // Act
+    let locked = source.read_at(0, 7);
+    holder.unlock().expect("unlock");
+    let released = source.read_at(0, 7).expect("read");
+
+    // Assert
+    assert_eq!(
+        locked.expect_err("locked").kind(),
+        std::io::ErrorKind::ResourceBusy
+    );
+    assert_eq!(released.as_ref(), b"content");
 }

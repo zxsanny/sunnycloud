@@ -116,3 +116,8 @@ Integration through the real daemon binary and the real server stack; the system
 |---------|----------------|--------|----------|
 | The settings window (15) changes settings over IPC; this task drives IPC directly, the window against the real daemon is E-25/c14's UI suite (confirm it does not use only the stub daemon) | E-25 | open | Low |
 | Gate S2 (100k-file watcher and RSS) is still a spike (E-24/c01) | E-24 | open | Medium |
+
+## Handover from placeholders and locks (AZ-3907, 2026-12-10)
+
+- The daemon's runtime is single-threaded (`new_current_thread`) with `on_thread_start(thread_priority::lower)`: hashing runs on its blocking threads, and the browser is started from the main thread at normal priority.
+- AC-5 covers what AZ-3907 could only check piece by piece: IT-14-9 (0 bytes downloaded in a folder of real placeholders) and IT-14-10 (a 60 s lock: CPU at most 1 %, upload within 10 s after the release) with the whole daemon on Windows. The hashing budget PT-14-2 needs the whole daemon too.

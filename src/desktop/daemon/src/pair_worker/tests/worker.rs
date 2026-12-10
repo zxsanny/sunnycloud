@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sc_clock::{Clock, SystemClock};
+use sc_clock::{Clock, ManualClock, SystemClock, Timestamp};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -28,6 +28,27 @@ impl Fixture {
         server: &Arc<super::FakeServer>,
         setup: WorkerSetup,
     ) -> Running {
+        let (worker, settled, confirmed) =
+            self.worker(fs, server, Arc::new(SystemClock::new()), setup);
+        Running {
+            settled,
+            confirmed,
+            task: tokio::spawn(worker.run()),
+        }
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn worker(
+        &self,
+        fs: &FakeFs,
+        server: &Arc<super::FakeServer>,
+        clock: Arc<dyn Clock>,
+        setup: WorkerSetup,
+    ) -> (
+        PairWorker<FakeFs, super::FakeServer>,
+        mpsc::Sender<String>,
+        mpsc::Sender<Vec<String>>,
+    ) {
         let (settled, settled_rx) = mpsc::channel(16);
         let (confirmed, confirmed_rx) = mpsc::channel(1);
         let worker = PairWorker::new(
@@ -35,7 +56,7 @@ impl Fixture {
             Arc::clone(server),
             Arc::clone(&self.index),
             Arc::clone(&self.guard),
-            Arc::new(SystemClock::new()),
+            clock,
             setup,
             WorkerInputs {
                 settled: settled_rx,
@@ -43,11 +64,7 @@ impl Fixture {
                 link: Arc::clone(&self.link),
             },
         );
-        Running {
-            settled,
-            confirmed,
-            task: tokio::spawn(worker.run()),
-        }
+        (worker, settled, confirmed)
     }
 }
 
@@ -88,6 +105,57 @@ fn a_delete_that_is_due_does_not_wake_the_worker_while_changes_wait_for_a_retry(
     assert_eq!(idle, None);
     assert_eq!(deletes_only, at(1));
     assert_eq!(waiting.due(), at(30));
+}
+
+#[tokio::test]
+async fn a_locked_file_is_tried_again_at_growing_intervals_and_is_never_a_delete() {
+    // Arrange
+    let fx = fixture();
+    let node = fx.synced_file("doc", SMALL);
+    fx.fs.edit_file("doc", LARGE, 7);
+    fx.fs.lock_file("doc");
+    fx.fs.add_file("other", SMALL);
+    let clock = Arc::new(ManualClock::new(Timestamp::from_unix_micros(0)));
+    let (worker, _settled, _confirmed) = fx.worker(
+        &fx.fs,
+        &fx.server,
+        Arc::clone(&clock) as Arc<dyn Clock>,
+        setup(fx.pair_id),
+    );
+    let mut waiting = Waiting::default();
+    waiting.changes = ["doc", "other"].map(str::to_owned).into();
+
+    // Act
+    let mut gaps = Vec::new();
+    worker.changes_pass(&mut waiting).await;
+    let first_calls = fx.server.calls();
+    while let Some(at) = waiting.locked_at {
+        assert_eq!(waiting.due(), Some(at), "nothing else wakes the worker");
+        let gap = at.saturating_duration_since(clock.monotonic());
+        gaps.push(gap.as_millis());
+        if gaps.len() == 5 {
+            fx.fs.unlock_file("doc");
+        }
+        clock.tick(gap);
+        worker.try_locked(&mut waiting);
+        worker.changes_pass(&mut waiting).await;
+    }
+
+    // Assert
+    assert_eq!(
+        first_calls,
+        ["stage other", "commit 1"],
+        "nothing else waits"
+    );
+    assert_eq!(gaps, [50, 100, 200, 200, 200]);
+    assert_eq!(fx.fs.opened().iter().filter(|p| *p == "doc").count(), 6);
+    let calls = fx.server.calls();
+    assert!(
+        calls.iter().all(|call| !call.starts_with("delete")),
+        "{calls:?}"
+    );
+    assert!(fx.server.node(node).is_some());
+    fx.assert_synced("doc");
 }
 
 #[tokio::test]

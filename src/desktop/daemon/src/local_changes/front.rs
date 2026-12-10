@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ipc_schema::SkipReason;
 use sc_clock::{Clock, MonotonicInstant};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinError;
@@ -26,12 +27,12 @@ pub enum Degraded {
     WatcherFailed,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FrontStatus {
     pub degraded: Option<Degraded>,
     pub rescans: u64,
-    /// Symlinks, sockets and devices seen by the last rescan.
-    pub skipped: u64,
+    /// What is on disk and never synced, by path.
+    pub skipped: Arc<BTreeMap<String, SkipReason>>,
     /// Names that are not valid UTF-8, seen by the last rescan.
     pub unrepresentable: u64,
 }
@@ -64,6 +65,8 @@ pub struct LocalChanges<F: PlatformFs> {
     settler: Settler,
     /// Folders that appeared: files put into one before its watch existed sent no event.
     new_folders: BTreeMap<String, MonotonicInstant>,
+    /// Files that are only in a cloud, as last logged.
+    evicted: usize,
 }
 
 /// Why `run` ended.
@@ -97,6 +100,7 @@ impl<F: PlatformFs + 'static> LocalChanges<F> {
             root: None,
             settler,
             new_folders: BTreeMap::new(),
+            evicted: 0,
         }
     }
 
@@ -250,7 +254,7 @@ impl<F: PlatformFs + 'static> LocalChanges<F> {
                 Ok((Arc::new(root), report))
             })
             .await;
-        let report = match scanned {
+        let mut report = match scanned {
             Some((root, report)) => {
                 self.root = Some(root);
                 report
@@ -258,9 +262,22 @@ impl<F: PlatformFs + 'static> LocalChanges<F> {
             // Nothing is known about the files then, least of all that they are gone.
             None => ScanReport::default(),
         };
+        let evicted = report
+            .skipped
+            .values()
+            .filter(|reason| **reason == SkipReason::Placeholder)
+            .count();
+        if evicted != self.evicted {
+            self.evicted = evicted;
+            tracing::warn!(
+                pair_id,
+                evicted,
+                "files that are only in a cloud are skipped"
+            );
+        }
         self.status.send_modify(|status| {
             status.rescans += 1;
-            status.skipped = report.skipped;
+            status.skipped = Arc::new(std::mem::take(&mut report.skipped));
             status.unrepresentable = report.unrepresentable;
         });
         // New folders are part of the scan.
@@ -316,11 +333,28 @@ impl<F: PlatformFs + 'static> LocalChanges<F> {
             .await;
         let now = self.clock.monotonic();
         for (path, seen, scan_after) in looked.into_iter().flatten() {
+            self.list_skipped(&path, seen);
             if let Some(due) = scan_after.and_then(|after| now.checked_add(after)) {
                 self.new_folders.entry(path.clone()).or_insert(due);
             }
             self.settler.hint(path, seen, now);
         }
+    }
+
+    fn list_skipped(&self, path: &str, seen: Observed) {
+        self.status.send_if_modified(|status| {
+            let known = status.skipped.get(path).copied();
+            match seen {
+                Observed::Skipped(reason) if known != Some(reason) => {
+                    Arc::make_mut(&mut status.skipped).insert(path.to_owned(), reason);
+                }
+                Observed::File { .. } | Observed::Dir | Observed::Gone if known.is_some() => {
+                    Arc::make_mut(&mut status.skipped).remove(path);
+                }
+                _ => return false,
+            }
+            true
+        });
     }
 
     async fn scan_new_folders(&mut self) {
@@ -350,6 +384,9 @@ impl<F: PlatformFs + 'static> LocalChanges<F> {
             })
             .await;
         for report in reports.into_iter().flatten() {
+            for (path, reason) in &report.skipped {
+                self.list_skipped(path, Observed::Skipped(*reason));
+            }
             self.hint_all(report);
         }
     }

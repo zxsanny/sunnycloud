@@ -28,7 +28,8 @@ struct State {
     dirs: BTreeMap<String, u64>,
     trashed: Vec<String>,
     locked: BTreeSet<String>,
-    placeholders: BTreeSet<String>,
+    /// Every `open_for_read`, also a refused one.
+    opened: Vec<String>,
     trash_unavailable: bool,
     case_insensitive: bool,
     network: bool,
@@ -43,6 +44,7 @@ struct FakeFile {
     id: u64,
     data: Vec<u8>,
     mtime_ns: i64,
+    kind: EntryKind,
 }
 
 #[derive(Clone, Default)]
@@ -100,6 +102,7 @@ impl FakeFs {
                 id,
                 data: data.to_vec(),
                 mtime_ns: 0,
+                kind: EntryKind::File,
             },
         );
     }
@@ -214,8 +217,20 @@ impl FakeFs {
         }
     }
 
-    pub fn mark_placeholder(&self, path: &str) {
-        self.state().placeholders.insert(path.to_owned());
+    /// Makes the file a placeholder, a link, a socket and so on, or a file again.
+    pub fn hard_link(&self, from: &str, to: &str) {
+        let mut st = self.state();
+        let file = st.files.get(from).expect("file").clone();
+        st.files.insert(to.to_owned(), file);
+    }
+
+    pub fn set_kind(&self, path: &str, kind: EntryKind) {
+        let mut st = self.state();
+        st.files.get_mut(path).expect("file").kind = kind;
+    }
+
+    pub fn opened(&self) -> Vec<String> {
+        self.state().opened.clone()
     }
 
     fn resolve(dir: &FakeDir, rel: &RelPath) -> String {
@@ -259,7 +274,7 @@ fn dir_stat(id: u64) -> FileStat {
 
 fn stat_of(file: &FakeFile) -> FileStat {
     FileStat {
-        kind: EntryKind::File,
+        kind: file.kind,
         size: file.data.len() as u64,
         mtime_ns: file.mtime_ns,
         id: FileId {
@@ -312,6 +327,7 @@ impl PlatformFs for FakeFs {
                 id,
                 data: Vec::new(),
                 mtime_ns: 0,
+                kind: EntryKind::File,
             },
         );
         Ok(FakeTemp {
@@ -421,22 +437,22 @@ impl PlatformFs for FakeFs {
             .ok_or_else(not_found)
     }
 
-    fn is_placeholder(&self, dir: &FakeDir, name: &str) -> Result<bool, FsError> {
-        let path = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
-        Ok(self.state().placeholders.contains(&path))
+    fn is_cloud_managed(&self, _path: &Path) -> Result<bool, FsError> {
+        Ok(false)
     }
 
     fn open_for_read(&self, dir: &FakeDir, name: &str) -> Result<FakeSource, FsError> {
         let path = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
-        let st = self.state();
+        let mut st = self.state();
         let path = st.spelled(path);
-        if st.placeholders.contains(&path) {
-            return Err(FsError::Placeholder);
-        }
+        st.opened.push(path.clone());
         if st.locked.contains(&path) {
             return Err(FsError::Locked);
         }
         let file = st.files.get(&path).ok_or_else(not_found)?;
+        if file.kind == EntryKind::Placeholder {
+            return Err(FsError::Placeholder);
+        }
         Ok(FakeSource {
             data: file.data.clone(),
             mtime_ns: file.mtime_ns,

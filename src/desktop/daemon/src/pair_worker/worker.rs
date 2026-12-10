@@ -29,6 +29,9 @@ pub struct WorkerSetup {
     pub delete_quiet: Duration,
     pub retry_base: Duration,
     pub retry_max: Duration,
+    /// The waits between two tries of a file another program holds open.
+    pub lock_retry_initial: Duration,
+    pub lock_retry_max: Duration,
 }
 
 pub struct WorkerInputs {
@@ -49,7 +52,7 @@ pub struct PairWorker<F, S> {
 /// What waits, and until when.
 #[derive(Default)]
 pub(super) struct Waiting {
-    changes: BTreeSet<String>,
+    pub(super) changes: BTreeSet<String>,
     /// Held deletes the user released.
     confirmed: BTreeSet<String>,
     pub(super) changes_at: Option<MonotonicInstant>,
@@ -57,12 +60,17 @@ pub(super) struct Waiting {
     gone_since: Option<MonotonicInstant>,
     pub(super) gone_at: Option<MonotonicInstant>,
     failures: u32,
+    /// Files another program holds open. They hold nothing else back.
+    locked: BTreeSet<String>,
+    pub(super) locked_at: Option<MonotonicInstant>,
+    lock_tries: u32,
 }
 
 impl Waiting {
     /// Deletes go after the changes, so a delete that is due does not wake the worker while changes wait.
     pub(super) fn due(&self) -> Option<MonotonicInstant> {
-        self.changes_at.or(self.gone_at)
+        let first = self.changes_at.or(self.gone_at);
+        first.into_iter().chain(self.locked_at).min()
     }
 }
 
@@ -114,6 +122,9 @@ impl<F: PlatformFs + 'static, S: PairServer> PairWorker<F, S> {
                 slept = sleep_until(clock.as_ref(), due) => if !slept { return },
             }
             let now = self.now();
+            if waiting.locked_at.is_some_and(|at| at <= now) {
+                self.try_locked(&mut waiting);
+            }
             if waiting.changes_at.is_some_and(|at| at <= now) {
                 self.changes_pass(&mut waiting).await;
             }
@@ -138,7 +149,28 @@ impl<F: PlatformFs + 'static, S: PairServer> PairWorker<F, S> {
         }
     }
 
-    async fn changes_pass(&self, waiting: &mut Waiting) {
+    /// The locked files are looked at again. While the server is away they wait with the other changes.
+    pub(super) fn try_locked(&self, waiting: &mut Waiting) {
+        waiting.locked_at = None;
+        waiting.changes.append(&mut waiting.locked);
+        if waiting.failures == 0 || waiting.changes_at.is_none() {
+            waiting.changes_at = Some(self.now());
+        }
+    }
+
+    fn wait_for_locks(&self, waiting: &mut Waiting, locked: BTreeSet<String>) {
+        waiting.locked.extend(locked);
+        if waiting.locked.is_empty() {
+            waiting.lock_tries = 0;
+        } else if waiting.locked_at.is_none() {
+            let setup = &self.ctx.setup;
+            let wait = doubled(setup.lock_retry_initial, waiting.lock_tries);
+            waiting.lock_tries = waiting.lock_tries.saturating_add(1);
+            waiting.locked_at = Some(self.later(wait.min(setup.lock_retry_max)));
+        }
+    }
+
+    pub(super) async fn changes_pass(&self, waiting: &mut Waiting) {
         let changes = waiting.changes.clone();
         let confirmed = waiting.confirmed.clone();
         let gone = waiting.gone.clone();
@@ -154,6 +186,7 @@ impl<F: PlatformFs + 'static, S: PairServer> PairWorker<F, S> {
             Ok(report) => {
                 waiting.confirmed.clear();
                 waiting.changes = report.again;
+                self.wait_for_locks(waiting, report.locked);
                 if waiting.changes.is_empty() {
                     waiting.failures = 0;
                 } else {
@@ -235,9 +268,9 @@ impl<F: PlatformFs + 'static, S: PairServer> PairWorker<F, S> {
 
     fn backoff(&self, waiting: &mut Waiting, asked: Option<Duration>) -> MonotonicInstant {
         let setup = &self.ctx.setup;
-        let doubled = setup.retry_base * 2u32.saturating_pow(waiting.failures.min(16));
+        let wait = doubled(setup.retry_base, waiting.failures);
         waiting.failures = waiting.failures.saturating_add(1);
-        self.later(doubled.min(setup.retry_max).max(asked.unwrap_or_default()))
+        self.later(wait.min(setup.retry_max).max(asked.unwrap_or_default()))
     }
 
     fn now(&self) -> MonotonicInstant {
@@ -248,6 +281,10 @@ impl<F: PlatformFs + 'static, S: PairServer> PairWorker<F, S> {
         let now = self.now();
         now.checked_add(by).unwrap_or(now)
     }
+}
+
+fn doubled(base: Duration, times: u32) -> Duration {
+    base.saturating_mul(2u32.saturating_pow(times.min(16)))
 }
 
 /// False when the clock shuts down. Without a time it never ends.

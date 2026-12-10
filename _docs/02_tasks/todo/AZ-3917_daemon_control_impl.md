@@ -138,3 +138,9 @@ Consumers MUST read that file — not this task spec — to discover the interfa
 - The status view can read refused files from `entry.problem`.
 - From AZ-3902: on a case-insensitive pair (Windows) a name the index cannot fold (over 255 bytes of UTF-8, about 128 Cyrillic letters; control or bidi characters) has no entry, so `entry.problem` cannot hold it and the user is not told. `list_skipped` needs a reason for it.
 - From AZ-3902: when a folder with held deletes is renamed, the hold still names the old paths. Nothing wrong is deleted and the next rescan holds the files again, but the counts shown until then can be too high.
+
+## Handover from placeholders and locks (AZ-3907, 2026-12-10)
+
+- `add_pair` calls `PlatformFs::is_cloud_managed(path)` and answers `CloudManagedRoot` when it is true.
+- `list_skipped` pages over `FrontStatus::skipped` (path and `SkipReason`, in path order); `skipped_count` is its length.
+- `WorkerSetup::lock_retry_initial` and `lock_retry_max` come from `desktop_lock_retry_initial` and `desktop_lock_retry_max`.

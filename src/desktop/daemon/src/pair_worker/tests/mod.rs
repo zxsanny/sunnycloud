@@ -90,6 +90,8 @@ fn setup(pair_id: i64) -> WorkerSetup {
         delete_quiet: Duration::from_millis(20),
         retry_base: Duration::from_millis(5),
         retry_max: Duration::from_millis(20),
+        lock_retry_initial: Duration::from_millis(50),
+        lock_retry_max: Duration::from_millis(200),
     }
 }
 

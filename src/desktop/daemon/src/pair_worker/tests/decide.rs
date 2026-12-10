@@ -178,3 +178,20 @@ async fn a_file_that_cannot_be_read_now_changes_nothing() {
     assert!(fx.server.calls().is_empty());
     assert_eq!(fx.entry("locked"), before);
 }
+
+#[tokio::test]
+async fn a_hard_link_is_a_file_of_its_own() {
+    // Arrange
+    let fx = fixture();
+    let node = fx.synced_file("a", SMALL);
+    fx.fs.hard_link("a", "b");
+
+    // Act
+    fx.changes(&["b"]).await;
+
+    // Assert
+    fx.assert_synced("a");
+    fx.assert_synced("b");
+    assert_eq!(fx.entry("a").expect("entry").node_id, Some(node));
+    assert_ne!(fx.entry("b").expect("entry").node_id, Some(node));
+}

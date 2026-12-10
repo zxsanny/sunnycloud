@@ -287,7 +287,9 @@ pub(super) fn rename(
                 | FILE_RENAME_POSIX_SEMANTICS
                 | FILE_RENAME_IGNORE_READONLY_ATTRIBUTE
         }
-        Existing::Keep => FILE_RENAME_POSIX_SEMANTICS,
+        // POSIX semantics are about replacing. Without it they only do harm: once a cloud client's filter is on the
+        // volume, a file or folder cannot get its own name in another spelling.
+        Existing::Keep => 0,
     };
     match give_name(file, dir, name, FileRenameInformationEx, flags) {
         // The older request reads the replace flag as its boolean and ignores the rest.

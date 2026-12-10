@@ -44,6 +44,8 @@ pub(crate) struct Report {
     pub gone: BTreeSet<String>,
     /// To be looked at again at once.
     pub again: BTreeSet<String>,
+    /// Another program holds them open; to be tried again soon.
+    pub locked: BTreeSet<String>,
 }
 
 /// What is at a path. Only `Gone` is ever taken for a delete.
@@ -98,6 +100,9 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 }
                 Seen::Unknown => continue,
             };
+            if stat.kind == EntryKind::Placeholder {
+                self.keep_evicted(&path)?;
+            }
             // Links, sockets and devices are never synced.
             if !matches!(stat.kind, EntryKind::Dir | EntryKind::File) {
                 continue;
@@ -121,8 +126,21 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 files.push(path);
             }
         }
-        report.again = self.send_files(files).await?;
+        self.send_files(files, &mut report).await?;
         Ok(report)
+    }
+
+    /// The content of a synced file went to somebody's cloud. From now on the file is neither read nor deleted,
+    /// here or on the server, until its content is back.
+    fn keep_evicted(&self, path: &str) -> Result<(), Stop> {
+        let _link = self.ctx.link.lock();
+        match self.entry(path)? {
+            Some(entry) if entry.state != EntryState::SkippedPlaceholder => self.store(&Entry {
+                state: EntryState::SkippedPlaceholder,
+                ..entry
+            }),
+            _ => Ok(()),
+        }
     }
 
     /// The node of the folder at `path`: moved when it is a known one, created on the server (with its parents)

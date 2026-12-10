@@ -122,7 +122,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                     Seen::Gone => true,
                     Seen::Unknown => false,
                 };
-                if gone_now {
+                if gone_now && entry.state != EntryState::SkippedPlaceholder {
                     gone.insert(entry.rel_path.clone(), entry);
                 }
             }

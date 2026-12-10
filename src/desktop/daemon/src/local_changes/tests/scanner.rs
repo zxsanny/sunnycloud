@@ -1,8 +1,10 @@
+use ipc_schema::SkipReason;
+
 use super::{Fixture, fixture};
 use crate::local_changes::Rules;
 use crate::local_changes::scanner::{ScanReport, scan};
 use crate::local_index::EntryState;
-use crate::platform_fs::PlatformFs;
+use crate::platform_fs::{EntryKind, PlatformFs};
 
 fn changed(f: &Fixture, rules: &str) -> (Vec<String>, ScanReport) {
     let root = f.fs.open_root("/pair".as_ref()).expect("root");
@@ -39,6 +41,78 @@ fn only_what_differs_from_the_index_is_reported() {
 
     // Assert
     assert_eq!(paths, ["d/new", "edited", "evicted", "gone", "unfinished"]);
+}
+
+#[test]
+fn files_that_are_only_in_a_cloud_are_listed_and_never_opened() {
+    // Arrange
+    let f = fixture();
+    for path in ["known", "evicted now", "unknown"] {
+        f.fs.add_file(path, b"one");
+        f.fs.set_kind(path, EntryKind::Placeholder);
+    }
+    f.index_path("known", EntryState::SkippedPlaceholder);
+    f.index_path("evicted now", EntryState::Synced);
+
+    // Act
+    let (paths, report) = changed(&f, "");
+
+    // Assert
+    assert_eq!(paths, ["evicted now"], "once, so that its entry is marked");
+    let listed: Vec<_> = report.skipped.into_iter().collect();
+    let expected = ["evicted now", "known", "unknown"];
+    assert_eq!(
+        listed,
+        expected.map(|path| (path.to_owned(), SkipReason::Placeholder))
+    );
+    assert!(f.fs.opened().is_empty());
+}
+
+#[test]
+fn what_is_in_a_folder_that_is_only_in_a_cloud_is_not_gone() {
+    // Arrange
+    let f = fixture();
+    f.fs.add_dir("box");
+    f.fs.add_file("box/in", b"one");
+    f.index_path("box/in", EntryState::Synced);
+    f.fs.remove("box");
+    f.fs.add_file("box", b"");
+    f.fs.set_kind("box", EntryKind::Placeholder);
+
+    // Act
+    let (paths, _) = changed(&f, "");
+
+    // Assert
+    assert!(paths.is_empty(), "{paths:?}");
+}
+
+#[test]
+fn what_is_not_a_file_or_folder_is_listed_with_its_reason() {
+    // Arrange
+    let f = fixture();
+    let kinds = [
+        ("fifo", EntryKind::Fifo, SkipReason::SpecialFile),
+        ("junction", EntryKind::Junction, SkipReason::Junction),
+        ("socket", EntryKind::Socket, SkipReason::SpecialFile),
+        ("symlink", EntryKind::Symlink, SkipReason::Symlink),
+    ];
+    for (path, kind, _) in kinds {
+        f.fs.add_file(path, b"");
+        f.fs.set_kind(path, kind);
+    }
+    f.fs.add_file("file", b"x");
+
+    // Act
+    let (paths, report) = changed(&f, "");
+
+    // Assert
+    assert_eq!(paths, ["file"]);
+    let listed: Vec<_> = report.skipped.into_iter().collect();
+    assert_eq!(
+        listed,
+        kinds.map(|(path, _, reason)| (path.to_owned(), reason))
+    );
+    assert!(f.fs.opened().is_empty());
 }
 
 #[test]

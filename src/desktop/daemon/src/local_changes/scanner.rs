@@ -1,7 +1,9 @@
 //! Finds what differs between the disk and the index: one directory listing per folder, no file opened and no
 //! symlink followed.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+
+use ipc_schema::SkipReason;
 
 use super::rules::Rules;
 use super::settler::Observed;
@@ -11,8 +13,8 @@ use crate::platform_fs::{EntryKind, FileStat, FsError, PlatformFs};
 #[derive(Debug, Default)]
 pub struct ScanReport {
     pub changed: Vec<(String, Observed)>,
-    /// Symlinks, sockets, devices and the like.
-    pub skipped: u64,
+    /// What is never synced, by path.
+    pub skipped: BTreeMap<String, SkipReason>,
     /// Names that are not valid UTF-8.
     pub unrepresentable: u64,
 }
@@ -63,9 +65,17 @@ pub fn scan<F: PlatformFs>(
                 continue;
             }
             let seen = observed(&entry.stat);
-            if seen == Observed::Special {
-                report.skipped += 1;
-                if known.is_none() {
+            if let Observed::Skipped(reason) = seen {
+                report.skipped.insert(path.clone(), reason);
+                let is_news = known.as_ref().is_some_and(|known| {
+                    reason != SkipReason::Placeholder
+                        || known.state != EntryState::SkippedPlaceholder
+                });
+                if reason == SkipReason::Placeholder {
+                    // It may be a folder, and what is in it cannot be listed without its cloud.
+                    unreadable.push(format!("{path}/"));
+                }
+                if !is_news {
                     continue;
                 }
             }
@@ -94,7 +104,12 @@ pub(super) fn observed(stat: &FileStat) -> Observed {
             mtime_ns: stat.mtime_ns,
         },
         EntryKind::Dir => Observed::Dir,
-        _ => Observed::Special,
+        EntryKind::Symlink => Observed::Skipped(SkipReason::Symlink),
+        EntryKind::Junction => Observed::Skipped(SkipReason::Junction),
+        EntryKind::Placeholder => Observed::Skipped(SkipReason::Placeholder),
+        EntryKind::Fifo | EntryKind::Socket | EntryKind::Device | EntryKind::Other => {
+            Observed::Skipped(SkipReason::SpecialFile)
+        }
     }
 }
 

@@ -36,6 +36,11 @@ pub enum EntryKind {
     File,
     Dir,
     Symlink,
+    /// Windows: a folder that leads to another folder.
+    Junction,
+    /// A file or folder whose content is only in somebody's cloud. Opening it would download it, so nothing but
+    /// its name and attributes is ever read.
+    Placeholder,
     Fifo,
     Socket,
     Device,
@@ -152,13 +157,14 @@ pub trait PlatformFs: Send + Sync {
     /// `DirectoryNotEmpty`, because Windows cannot guarantee the content would be kept.
     fn trash(&self, dir: &Self::Dir, name: &str) -> Result<(), FsError>;
 
+    /// Whether a cloud client (OneDrive, iCloud, ...) already keeps this folder in step with its own cloud.
+    fn is_cloud_managed(&self, path: &Path) -> Result<bool, FsError>;
+
     fn stat_no_follow(&self, dir: &Self::Dir, name: &str) -> Result<FileStat, FsError>;
 
     fn file_id(&self, dir: &Self::Dir, name: &str) -> Result<FileId, FsError> {
         Ok(self.stat_no_follow(dir, name)?.id)
     }
-
-    fn is_placeholder(&self, dir: &Self::Dir, name: &str) -> Result<bool, FsError>;
 
     /// Opens a regular file for shared read. Anything else (symlink, FIFO, directory) is refused.
     fn open_for_read(&self, dir: &Self::Dir, name: &str) -> Result<Self::Source, FsError>;

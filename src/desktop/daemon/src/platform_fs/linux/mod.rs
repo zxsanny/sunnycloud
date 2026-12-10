@@ -235,7 +235,8 @@ impl PlatformFs for LinuxFs {
         Ok(file_stat(&stat))
     }
 
-    fn is_placeholder(&self, _dir: &LinuxDir, _name: &str) -> Result<bool, FsError> {
+    /// Linux has no cloud files of the system.
+    fn is_cloud_managed(&self, _path: &Path) -> Result<bool, FsError> {
         Ok(false)
     }
 

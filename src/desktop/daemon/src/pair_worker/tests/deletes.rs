@@ -1,6 +1,7 @@
 use super::{SMALL, fixture, set};
 use crate::delete_guard::{Resolution, SENTINEL_NAME};
 use crate::local_index::EntryState;
+use crate::platform_fs::EntryKind;
 use ipc_schema::HoldDecision;
 
 #[tokio::test]
@@ -85,6 +86,38 @@ async fn an_edit_on_another_device_beats_the_delete_and_keeps_its_folder() {
     assert_eq!(fx.entry("d/edited"), None, "the feed brings it back");
     assert_eq!(fx.entry("d").expect("entry").node_id, Some(folder));
     assert!(fx.fs.paths().contains(&"d".to_owned()), "into its folder");
+}
+
+#[tokio::test]
+async fn a_file_that_is_only_in_a_cloud_is_neither_read_nor_deleted() {
+    // Arrange
+    let fx = fixture();
+    let node = fx.synced_file("doc", SMALL);
+    fx.fs.set_kind("doc", EntryKind::Placeholder);
+    fx.fs.add_file("new", SMALL);
+    fx.fs.set_kind("new", EntryKind::Placeholder);
+
+    // Act
+    fx.changes(&["doc", "new"]).await;
+    let marked = fx.entry("doc").expect("entry");
+    fx.fs.remove("doc");
+    fx.deletes(&["doc"]).await;
+
+    // Assert
+    assert_eq!(marked.state, EntryState::SkippedPlaceholder);
+    assert!(fx.server.node(node).is_some());
+    assert_eq!(fx.server.calls(), Vec::<String>::new());
+    let opened = fx.fs.opened();
+    let read: Vec<_> = opened.iter().filter(|p| *p != SENTINEL_NAME).collect();
+    assert!(read.is_empty(), "{read:?}");
+
+    // Act: its content is back.
+    fx.fs.add_file("doc", SMALL);
+    fx.changes(&["doc"]).await;
+
+    // Assert
+    fx.assert_synced("doc");
+    assert_eq!(fx.entry("doc").expect("entry").node_id, Some(node));
 }
 
 #[tokio::test]

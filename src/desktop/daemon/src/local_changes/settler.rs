@@ -4,6 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
 
+use ipc_schema::SkipReason;
 use sc_clock::MonotonicInstant;
 
 /// What a path is on disk, as far as "did it change again" needs to know.
@@ -15,8 +16,8 @@ pub enum Observed {
         mtime_ns: i64,
     },
     Dir,
-    /// A symlink, socket, device and the like: never synced.
-    Special,
+    /// Never synced: a link, a socket, a file that is only in a cloud.
+    Skipped(SkipReason),
     /// The stat itself failed, so it is not known to be gone.
     Unreadable,
 }

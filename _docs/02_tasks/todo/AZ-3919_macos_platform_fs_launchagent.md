@@ -21,7 +21,7 @@ macOS arrives in v1.1. Its file system needs its own safe-write implementation, 
 
 ## Outcome
 
-- `PlatformFs` for macOS: per-component `openat` with `O_NOFOLLOW`, `is_placeholder` by the `SF_DATALESS` flag without opening data, `trash` to the Finder trash, file ids, case-insensitivity probe (APFS default is case-insensitive).
+- `PlatformFs` for macOS: per-component `openat` with `O_NOFOLLOW`, the kind `Placeholder` by the `SF_DATALESS` flag without opening data, `trash` to the Finder trash, file ids, case-insensitivity probe (APFS default is case-insensitive).
 - Autostart through a LaunchAgent registered with `SMAppService` from the signed bundle, installed and removed by the autostart setting.
 - A permission probe every `desktop.macos_permission_probe` (10 s) for each pair: a denial puts the pair in `DaemonStatus.access_denied`; the other pairs continue; a later successful probe resumes the pair.
 - The `desktop.macos_permission_probe` row added to helper 01's key table.

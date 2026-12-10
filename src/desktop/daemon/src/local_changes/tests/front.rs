@@ -10,8 +10,8 @@ use crate::local_changes::front::StartWatch;
 use crate::local_changes::watcher::{Mailbox, WatchFault};
 use crate::local_changes::{Degraded, FrontSetup, FrontStatus, LocalChanges, Rules, notice_wakes};
 use crate::local_index::{Entry, EntryState};
-use crate::platform_fs::PlatformFs;
 use crate::platform_fs::fake::FakeFs;
+use crate::platform_fs::{EntryKind, PlatformFs};
 
 const SECOND: Duration = Duration::from_secs(1);
 const INTERVAL: Duration = Duration::from_secs(900);
@@ -159,6 +159,29 @@ async fn a_hint_is_released_after_the_settle_time_and_an_excluded_one_never() {
     assert!(early.is_empty(), "{early:?}");
     assert_eq!(after, ["a.txt"]);
     assert_eq!(run.settled(), ["kept.log"], "new rules apply at once");
+}
+
+#[tokio::test]
+async fn the_list_of_skipped_files_follows_the_disk_between_rescans() {
+    // Arrange
+    let f = fixture();
+    f.fs.add_file("a.txt", b"1");
+    f.index_path("a.txt", EntryState::Synced);
+    let mut run = start(&f, silent_watch);
+    run.rescans(1).await;
+
+    // Act
+    let mut listed = Vec::new();
+    for kind in [EntryKind::Placeholder, EntryKind::File] {
+        f.fs.set_kind("a.txt", kind);
+        run.mailbox.hint("a.txt".into());
+        run.idle().await;
+        let skipped = Arc::clone(&run.status.borrow().skipped);
+        listed.push(skipped.keys().cloned().collect::<Vec<_>>());
+    }
+
+    // Assert
+    assert_eq!(listed, [vec!["a.txt".to_owned()], vec![]]);
 }
 
 #[tokio::test]
