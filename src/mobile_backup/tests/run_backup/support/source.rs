@@ -152,6 +152,20 @@ impl FakeSource {
             .visible = true;
     }
 
+    /// A new token over the same bytes: the photo became a favourite, or the host rebuilt its photo database.
+    pub fn touch(&self, asset_id: i64) {
+        self.finalize(asset_id);
+    }
+
+    /// The user no longer shares the photo: not listed, and it cannot be opened.
+    pub fn withdraw(&self, asset_id: i64) {
+        self.state()
+            .items
+            .get_mut(&asset_id)
+            .expect("a known asset")
+            .visible = false;
+    }
+
     pub fn edit(&self, asset_id: i64) {
         let mut state = self.state();
         state.generation += 1;
@@ -274,7 +288,11 @@ impl AssetSource for FakeSource {
             return Err(OpenError::Gone);
         }
         let state = self.state();
-        let item = state.items.get(&asset_id).ok_or(OpenError::Gone)?;
+        let item = state
+            .items
+            .get(&asset_id)
+            .filter(|item| item.visible)
+            .ok_or(OpenError::Gone)?;
         Ok(OpenedAsset {
             file: std::sync::Arc::new(MemFile(Bytes::from(content(
                 asset_id, item.edit, item.size,

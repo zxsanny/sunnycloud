@@ -88,7 +88,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Summary**: The original is opened with `setRequireOriginal` so Exif location is not redacted.
 - **Traces to**: AC-46
 - **Input**: a JPEG with Exif GPS in MediaStore; run 1 with `ACCESS_MEDIA_LOCATION` granted together with the photo permission; run 2 with it denied.
-- **Expected**: run 1: server file BLAKE3 equals the device original and Exif GPS is present when downloaded through the API; run 2: the upload still succeeds with the location-redacted copy; the app "says so in status" — BLOCKED for that assertion: `BackupStatus` has no field for it (`{visible, uploaded, pending, paused, skipped, last_error, access_level}`).
+- **Expected**: run 1: server file BLAKE3 equals the device original and Exif GPS is present when downloaded through the API; run 2: the upload still succeeds with the location-redacted copy; `status.location_redacted` is true.
 - **Max time / Deps**: 5 min; emulator.
 
 ### IT-17-11: Camera folder and collision suffix

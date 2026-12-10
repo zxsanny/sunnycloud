@@ -9,12 +9,8 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import uniffi.mobile_backup.AccessLevel
-import uniffi.mobile_backup.AssetDescriptor
 import uniffi.mobile_backup.AssetSourceException
 import uniffi.mobile_backup.BackupCore
-import uniffi.mobile_backup.ChangeToken
-import uniffi.mobile_backup.ForeignAssetSource
 import uniffi.mobile_backup.NetworkPolicy
 import uniffi.mobile_backup.NetworkState
 import uniffi.mobile_backup.RunContext
@@ -23,21 +19,24 @@ import uniffi.mobile_backup.StoredSession
 import uniffi.mobile_backup.Trigger
 
 /**
- * One step of a session test per app process, chosen with `-e step` by tests/consumer/android/test_session.py, over the
- * app's own core and vault. Each step reports its outcome and the stored tokens, which the test looks for elsewhere.
+ * One step of a phone test per app process, chosen with `-e step` by tests/consumer/android/session.py, over the app's
+ * own core, vault and photo source. Each step reports its outcome, the status and the stored tokens.
  */
 @RunWith(AndroidJUnit4::class)
-class SessionSteps {
+class AppSteps {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val arguments = InstrumentationRegistry.getArguments()
     private val app = instrumentation.targetContext.applicationContext as BackupApplication
 
     @Test
     fun step() {
-        val step = InstrumentationRegistry.getArguments().getString("step")
+        val step = arguments.getString("step")
         assumeTrue("no step argument", step != null)
+        arguments.getString("albums")?.let { app.settings.write(Settings(buckets = it.split(","))) }
         when (step) {
             "sign-in" -> signIn()
-            "run" -> outcomeOf { app.core.runBackup(anyNetwork(), NoPhotos) }
+            "run" -> outcomeOf { app.core.runBackup(anyNetwork(), app.photos) }
+            "open" -> report("outcome" to arguments.getString("photos")!!.split(",").joinToString(",") { opened(it.toLong()) })
             "refresh" -> outcomeOf { app.core.refresh() }
             "refresh-killed-before-the-store" -> outcomeOf { coreOver(KilledBeforeSave(app.vault)).refresh() }
             "sign-out" -> outcomeOf { app.core.signOut() }
@@ -48,7 +47,7 @@ class SessionSteps {
 
     /** Waits for the browser's return, which the test sends to [AuthReturn] as the system would. */
     private fun signIn() {
-        val server = InstrumentationRegistry.getArguments().getString("serverUrl")!!
+        val server = arguments.getString("serverUrl")!!
         val request = app.signIn.begin(server, "Pixel 9")
         instrumentation.sendStatus(1, bundle("state" to request.state, "challenge" to request.challenge))
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
@@ -57,6 +56,13 @@ class SessionSteps {
             Thread.sleep(50)
         }
         report("outcome" to "signed in")
+    }
+
+    private fun opened(photo: Long) = try {
+        app.photos.openRead(photo)
+        "opened"
+    } catch (e: AssetSourceException) {
+        e::class.simpleName!!
     }
 
     private fun <T> outcomeOf(call: suspend () -> T) {
@@ -68,10 +74,15 @@ class SessionSteps {
 
     private fun report(outcome: Pair<String, String>) {
         val session = app.vault.load()
+        val status = app.core.status()
         instrumentation.sendStatus(
             1,
             bundle(
                 outcome,
+                "visible" to "${status.visible}",
+                "uploaded" to "${status.uploaded}",
+                "level" to status.accessLevel.name,
+                "redacted" to "${status.locationRedacted}",
                 "access" to (session?.credential?.access ?: "none"),
                 "refresh" to (session?.credential?.refresh ?: "none"),
             ),
@@ -87,15 +98,5 @@ class SessionSteps {
     /** The app dies after the server rotated the tokens and before the vault has the new ones. */
     private class KilledBeforeSave(private val vault: TokenVault) : SessionStore by vault {
         override fun save(session: StoredSession) = Process.killProcess(Process.myPid())
-    }
-
-    private object NoPhotos : ForeignAssetSource {
-        override fun assetsAfter(token: ChangeToken, limit: UInt) = emptyList<AssetDescriptor>()
-        override fun currentToken() = byteArrayOf(1)
-        override fun listVisibleIds(page: UInt) = emptyList<Long>()
-        override fun visibleCount() = 0UL
-        override fun describe(assetIds: List<Long>) = emptyList<AssetDescriptor>()
-        override fun openRead(assetId: Long) = throw AssetSourceException.NotFound()
-        override fun accessLevel() = AccessLevel.FULL
     }
 }

@@ -34,6 +34,11 @@ class Phone:
     def api(self):
         return int(self.shell("getprop ro.build.version.sdk"))
 
+    def photo_permissions(self):
+        """What the app asks for, for access to the whole library with locations."""
+        kinds = ["READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO"] if self.api() >= 33 else ["READ_EXTERNAL_STORAGE"]
+        return [*kinds, "ACCESS_MEDIA_LOCATION"]
+
     def reset(self):
         """Back to the snapshot `clean`: the release app installed and never started, no photos."""
         self._emulator("avd", "snapshot", "load", "clean")
@@ -83,6 +88,33 @@ class Phone:
         self.shell(f"mkdir -p {PHOTOS} && tar -xf /data/local/tmp/photos.tar -C {PHOTOS} && rm /data/local/tmp/photos.tar",
                    timeout=900)
         self.shell("content call --uri content://media --method scan_volume --arg external_primary", timeout=1800)
+
+    def put_photo(self, path, data):
+        """One photo at `path` under /sdcard, as a camera or another app leaves it; its MediaStore id."""
+        local = OUT / "one-photo.jpg"
+        local.write_bytes(data)
+        self.shell(f"mkdir -p '/sdcard/{Path(path).parent}'")
+        self.adb("push", str(local), f"/sdcard/{path}")
+        local.unlink()
+        self.shell(f"content call --uri content://media --method scan_file --arg '/storage/emulated/0/{path}'")
+        return self.photo_ids(f"_display_name='{Path(path).name}'")[0]
+
+    def photo_ids(self, where):
+        rows = self.shell(f'content query --uri {MEDIA_URI} --projection _id --where "{where}"', timeout=300)
+        return [int(line.split("_id=")[1]) for line in rows.splitlines() if line.startswith("Row:")]
+
+    def share_photos(self, photo_ids):
+        """The user's pick in the system's photo picker (Android 14), through the call the picker makes itself. Never
+        write into the provider's database: the shell's sqlite3 deletes the write-ahead log the provider has open."""
+        picked = r"content\://media/picker/0/com.android.providers.media.photopicker/media"
+        for photo_id in photo_ids:
+            answer = self.shell("content call --uri content://media --method grant_media_read_for_package "
+                                f"--extra 'uri:s:{picked}/{photo_id}' --extra android.intent.extra.PACKAGE_NAME:s:{PACKAGE} 2>&1")
+            assert answer.strip() == "Result: null", answer
+
+    def set_photo(self, photo_id, column, value):
+        """Changes a flag of a photo the way its owner app does, for example `is_trashed`."""
+        self.shell(f"content update --uri {MEDIA_URI}/{photo_id} --bind {column}:i:{value}")
 
     def photo_count(self):
         rows = self.shell(f"content query --uri {MEDIA_URI} --projection _id", timeout=300)

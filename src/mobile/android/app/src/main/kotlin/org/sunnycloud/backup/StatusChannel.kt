@@ -26,8 +26,11 @@ class StatusChannel(
     private var sink: EventChannel.EventSink? = null
     private var server: Pair<String, ServerTrust>? = null
     private var channels: Pair<MethodChannel, EventChannel>? = null
+    private var askForPhotos: (() -> Unit)? = null
 
-    fun register(messenger: BinaryMessenger) {
+    /** [askForPhotos] shows the system's permission dialog, which only an activity can do. */
+    fun register(messenger: BinaryMessenger, askForPhotos: () -> Unit) {
+        this.askForPhotos = askForPhotos
         val methods = MethodChannel(messenger, Channels.COMMANDS).also { it.setMethodCallHandler(this) }
         val events = EventChannel(messenger, Channels.STATUS).also { it.setStreamHandler(this) }
         channels = methods to events
@@ -40,6 +43,7 @@ class StatusChannel(
         }
         channels = null
         sink = null
+        askForPhotos = null
     }
 
     /** Sends one full snapshot to the subscriber, if there is one. Safe from any thread. */
@@ -67,6 +71,10 @@ class StatusChannel(
             Channels.SET_SERVER -> setServer(call.arguments, result)
             Channels.SIGN_OUT -> signOut(result)
             Channels.UPDATE_SETTINGS -> updateSettings(call.arguments, result)
+            Channels.REQUEST_PHOTO_ACCESS -> {
+                askForPhotos?.invoke()
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
     }

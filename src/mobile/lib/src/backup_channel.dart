@@ -90,18 +90,24 @@ class BackupChannel {
   }
 
   /// Signs out, also when the server cannot be reached; the next status has `signedIn` false.
-  Future<void> signOut() async {
-    try {
-      await _commands.invokeMethod<void>('signOut');
-    } on PlatformException catch (e) {
-      throw _typed(e);
-    }
-  }
+  Future<void> signOut() => _call('signOut');
+
+  /// Opens the system's permission dialog, or its photo picker while only selected photos are shared. The answer is in
+  /// the status after the next run.
+  Future<void> requestPhotoAccess() => _call('requestPhotoAccess');
 
   /// Stores the settings natively and resolves with what was stored.
   Future<BackupSettings> updateSettings(BackupSettings settings) async {
     final result = await _invoke<Map<Object?, Object?>>('updateSettings', settings.toMap());
     return BackupSettings.fromMap(result);
+  }
+
+  Future<void> _call(String method) async {
+    try {
+      await _commands.invokeMethod<void>(method);
+    } on PlatformException catch (e) {
+      throw _typed(e);
+    }
   }
 
   Future<T> _invoke<T>(String method, Object? arguments) async {

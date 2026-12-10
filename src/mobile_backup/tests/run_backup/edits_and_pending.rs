@@ -1,6 +1,7 @@
 //! AC-6: edits within one change-token tick, and pending or trashed rows that become final later.
 
 use mobile_backup::Trigger;
+use sync_core::SyncError;
 use sync_core_proto::FileHash;
 
 use crate::support::Rig;
@@ -58,6 +59,46 @@ async fn an_uploaded_asset_that_is_edited_again_is_uploaded_again_with_the_lates
     assert_eq!(row.state, "uploaded");
     assert_eq!(row.content_hash, Some(latest.as_bytes().to_vec()));
     assert_ne!(row.client_key, first_key, "new content has a new key");
+}
+
+#[tokio::test]
+async fn an_uploaded_asset_listed_again_with_the_same_bytes_sends_nothing() {
+    // Arrange: a small and a large photo, which the user then removed from the server.
+    let rig = Rig::new(8, 50);
+    rig.source.add_named(1, 3000, "small.jpg");
+    rig.source.add_named(2, 3 * 1024 * 1024, "large.jpg");
+    rig.run(Trigger::MediaChange).await;
+    let before = [1, 2].map(|id| rig.db.asset(id).expect("row"));
+    rig.server.lose_staged();
+
+    // Act: listed again, unshared before they could be hashed and shared again; then listed again twice.
+    for id in [1, 2] {
+        rig.source.touch(id);
+    }
+    rig.api.fail_hash(1, SyncError::Cancelled);
+    rig.run(Trigger::MediaChange).await;
+    rig.api.clear_faults();
+    rig.source.withdraw(2);
+    rig.run(Trigger::MediaChange).await;
+    let unshared = rig.db.asset(2).expect("row").state;
+    rig.source.grant_keeping_token(2);
+    rig.run(Trigger::MediaChange).await;
+    for id in [1, 2, 1, 2] {
+        rig.source.touch(id);
+    }
+    let outcome = rig.run(Trigger::MediaChange).await;
+
+    // Assert
+    assert_eq!(outcome, mobile_backup::BackupOutcome::Completed);
+    assert_eq!(unshared, "skipped_gone");
+    assert_eq!(rig.server.file_count(), 0);
+    for (id, old) in (1..).zip(before) {
+        let row = rig.db.asset(id).expect("row");
+        assert_eq!(
+            (row.state.as_str(), row.content_hash, row.client_key),
+            ("uploaded", old.content_hash, old.client_key)
+        );
+    }
 }
 
 #[tokio::test]

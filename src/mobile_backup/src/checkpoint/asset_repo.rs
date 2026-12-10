@@ -24,12 +24,19 @@ const NAME_TAKEN: &str =
 const ID_LEN: usize = 16;
 const HASH_LEN: usize = 32;
 
-/// A pending asset. `hashed` is the content hash and `client_key` stored before its upload began.
+/// This stored row has the content hash, the name and the ids of an upload that was acknowledged. Once such an asset is
+/// listed again it has no `client_key`, while a hash of an upload not yet acknowledged always has one.
+const ON_THE_SERVER: &str =
+    "asset.state = 'uploaded' OR (asset.content_hash IS NOT NULL AND asset.client_key IS NULL)";
+
+/// A pending asset. `hashed` is the content hash and `client_key` stored before its upload began; `uploaded` is the
+/// content the server got before the asset was listed again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingAsset {
     pub asset_id: i64,
     pub upload_name: String,
     pub hashed: Option<(FileHash, Uuid)>,
+    pub uploaded: Option<FileHash>,
 }
 
 /// The commit acknowledgement of one asset. `NothingToSend` knows no node, a conflict copy no revision.
@@ -154,18 +161,23 @@ impl AssetStore {
         })
     }
 
-    /// Stores listed assets as `new`, each under its chosen upload name. An asset already stored under another token was edited: its hash and upload
-    /// ids are dropped and it is `new` again. The same token again changes nothing.
+    /// Stores listed assets as `new`, each under its chosen upload name. An asset already stored under another token
+    /// may have been edited, so it is `new` again. An uploaded one keeps its name, hash and ids: the token also moves
+    /// without an edit, and the next hashing tells ([`Self::mark_unchanged`]). The same token again changes nothing.
     pub fn store_listed(&self, descriptors: &[AssetDescriptor]) -> Result<(), DbError> {
         self.db.write(|transaction| {
-            let mut upsert = transaction.prepare(
+            let mut upsert = transaction.prepare(&format!(
                 "INSERT INTO asset (asset_id, change_token, size, date_taken, upload_name) \
                  VALUES (?1, ?2, ?3, ?4, ?5) \
                  ON CONFLICT (asset_id) DO UPDATE SET change_token = excluded.change_token, \
-                 size = excluded.size, date_taken = excluded.date_taken, upload_name = excluded.upload_name, \
-                 content_hash = NULL, client_key = NULL, node_id = NULL, revision_id = NULL, state = 'new' \
-                 WHERE asset.change_token IS NOT excluded.change_token",
-            )?;
+                 size = excluded.size, date_taken = excluded.date_taken, \
+                 upload_name = CASE WHEN {ON_THE_SERVER} THEN asset.upload_name ELSE excluded.upload_name END, \
+                 content_hash = CASE WHEN {ON_THE_SERVER} THEN asset.content_hash END, \
+                 node_id = CASE WHEN {ON_THE_SERVER} THEN asset.node_id END, \
+                 revision_id = CASE WHEN {ON_THE_SERVER} THEN asset.revision_id END, \
+                 client_key = NULL, state = 'new' \
+                 WHERE asset.change_token IS NOT excluded.change_token"
+            ))?;
             let mut taken = transaction.prepare(NAME_TAKEN)?;
             for descriptor in descriptors {
                 upsert.execute(params![
@@ -180,12 +192,16 @@ impl AssetStore {
         })
     }
 
-    /// Stores assets of a visible-id diff as `new`; a stored asset is left as it is.
+    /// Stores assets of a visible-id diff as `new`. A stored asset is left as it is, unless it had ended as gone: it
+    /// is visible again (shared again, or its album chosen again), so it waits for its upload again.
     pub fn store_unknown(&self, descriptors: &[AssetDescriptor]) -> Result<(), DbError> {
         self.db.write(|transaction| {
             let mut insert = transaction.prepare(
-                "INSERT OR IGNORE INTO asset (asset_id, change_token, size, date_taken, upload_name) \
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT INTO asset (asset_id, change_token, size, date_taken, upload_name) \
+                 VALUES (?1, ?2, ?3, ?4, ?5) \
+                 ON CONFLICT (asset_id) DO UPDATE SET client_key = NULL, state = 'new', \
+                 content_hash = CASE WHEN asset.client_key IS NULL THEN asset.content_hash END \
+                 WHERE asset.state = 'skipped_gone'",
             )?;
             let mut taken = transaction.prepare(NAME_TAKEN)?;
             for descriptor in descriptors {
@@ -201,10 +217,11 @@ impl AssetStore {
         })
     }
 
-    /// The ids of `ids` that have no row.
+    /// The ids of `ids` that have no row, or one that ended as gone.
     pub fn unknown_ids(&self, ids: &[i64]) -> Result<Vec<i64>, DbError> {
         self.db.read(|connection| {
-            let mut lookup = connection.prepare("SELECT 1 FROM asset WHERE asset_id = ?1")?;
+            let mut lookup = connection
+                .prepare("SELECT 1 FROM asset WHERE asset_id = ?1 AND state <> 'skipped_gone'")?;
             let mut unknown = Vec::new();
             for id in ids {
                 if !lookup.exists([id])? {
@@ -257,8 +274,21 @@ impl AssetStore {
     ) -> Result<(), DbError> {
         self.db.write(|transaction| {
             transaction.execute(
-                "UPDATE asset SET content_hash = ?2, client_key = ?3, state = 'uploading' WHERE asset_id = ?1",
+                "UPDATE asset SET content_hash = ?2, client_key = ?3, node_id = NULL, revision_id = NULL, \
+                 state = 'uploading' WHERE asset_id = ?1",
                 params![asset_id, file_hash.as_bytes().to_vec(), client_key.as_bytes().to_vec()],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// The asset was listed again with the content the server already got: it is `uploaded` again, and nothing is
+    /// sent. The user may have moved or deleted that file since.
+    pub fn mark_unchanged(&self, asset_id: i64, client_key: Uuid) -> Result<(), DbError> {
+        self.db.write(|transaction| {
+            transaction.execute(
+                "UPDATE asset SET client_key = ?2, state = 'uploaded' WHERE asset_id = ?1",
+                params![asset_id, client_key.as_bytes().to_vec()],
             )?;
             Ok(())
         })
@@ -421,19 +451,26 @@ type PendingColumns = (
 fn pending_of(
     (asset_id, upload_name, state, hash, key): PendingColumns,
 ) -> Result<PendingAsset, DbError> {
-    let hashed = match (state.as_str(), hash, key) {
+    let hash = hash
+        .map(|hash| {
+            <[u8; HASH_LEN]>::try_from(hash.as_slice())
+                .map(FileHash::from)
+                .map_err(|_| DbError::Malformed("content hash"))
+        })
+        .transpose()?;
+    let (hashed, uploaded) = match (state.as_str(), hash, key) {
         ("uploading", Some(hash), Some(key)) => {
-            let hash = <[u8; HASH_LEN]>::try_from(hash.as_slice())
-                .map_err(|_| DbError::Malformed("content hash"))?;
             let key = <[u8; ID_LEN]>::try_from(key.as_slice())
                 .map_err(|_| DbError::Malformed("client key"))?;
-            Some((FileHash::from(hash), Uuid::from_bytes(key)))
+            (Some((hash, Uuid::from_bytes(key))), None)
         }
-        _ => None,
+        ("new", uploaded, _) => (None, uploaded),
+        _ => (None, None),
     };
     Ok(PendingAsset {
         asset_id,
         upload_name: upload_name.ok_or(DbError::Malformed("upload name"))?,
         hashed,
+        uploaded,
     })
 }

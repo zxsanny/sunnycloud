@@ -22,6 +22,8 @@ class BackupApplication : Application() {
 
     val settings: SettingsStore by lazy { SettingsStore(File(filesDir, "settings.properties")) }
 
+    val photos: PhotoSource by lazy { PhotoSource(this, settings) }
+
     val statusChannel: StatusChannel by lazy { StatusChannel(core, settings, AndroidNativeState(this, vault), AndroidPlatform()) }
 
     val signIn: SignIn by lazy { SignIn(core) }

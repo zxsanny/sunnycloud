@@ -8,11 +8,17 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        statusChannel.register(flutterEngine.dartExecutor.binaryMessenger)
+        statusChannel.register(flutterEngine.dartExecutor.binaryMessenger) {
+            requestPermissions(PhotoAccess.permissions(), PHOTO_REQUEST)
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         statusChannel.unregister()
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    private companion object {
+        const val PHOTO_REQUEST = 1
     }
 }

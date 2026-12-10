@@ -121,5 +121,5 @@ Instrumented runs on the emulator (harness E-27/c19) calling `run_backup` with t
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| The default bucket selection is not stated (the mockup shows "Camera, Screenshots") | E-27 owner | open | Low |
-| Whether assets in unselected buckets count in `visible` is not stated | E-27 owner | open | Low |
+| The default bucket selection is not stated (the mockup shows "Camera, Screenshots") | Owner, moved to AZ-3999 | every album until then | Medium |
+| Whether assets in unselected buckets count in `visible` is not stated | AZ-3993 | no: they are never listed (`status_channel.md`) | Low |

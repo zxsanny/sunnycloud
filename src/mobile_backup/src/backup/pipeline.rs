@@ -177,7 +177,7 @@ impl<'a> Run<'a> {
         };
         let (file_hash, key, blocks) = match stored {
             Some(stored) => stored,
-            None => match self.hash(row.asset_id, &source, staged).await? {
+            None => match self.hash(&row, &source, staged).await? {
                 Some(hashed) => hashed,
                 None => return Ok(None),
             },
@@ -207,14 +207,15 @@ impl<'a> Run<'a> {
             }))
     }
 
-    /// Hashing is not resumed across a kill, so its progress goes to a store that is dropped; the finished hash is
+    /// `None` also when the server already got this content. Hashing is not resumed across a kill, so its progress goes to a store that is dropped; the finished hash is
     /// what is stored, on the row and, for a large file, as the resume record the block path starts from.
     async fn hash(
         &self,
-        asset_id: i64,
+        row: &PendingAsset,
         source: &ReadableFd,
         staged: bool,
     ) -> Result<Option<(FileHash, Uuid, Option<HashedFile>)>, Halt> {
+        let asset_id = row.asset_id;
         let local_key = asset_id.to_string();
         let hashed = self
             .backup
@@ -233,6 +234,10 @@ impl<'a> Run<'a> {
             return Ok(None);
         };
         let key = client_key_for_mobile(self.backup.device_id, &local_key, &hashed.file_hash);
+        if row.uploaded == Some(hashed.file_hash) {
+            self.backup.assets.mark_unchanged(asset_id, key)?;
+            return Ok(None);
+        }
         if !staged {
             self.backup.store.save(
                 &local_key,

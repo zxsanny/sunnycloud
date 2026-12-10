@@ -3,6 +3,7 @@
 use std::sync::atomic::Ordering;
 
 use mobile_backup::Trigger;
+use sync_core::SyncError;
 
 use crate::support::Rig;
 
@@ -107,4 +108,28 @@ async fn a_changed_access_level_triggers_the_diff_even_when_the_count_is_the_sam
 
     // Assert
     assert!(id_pages(&rig) > pages_before);
+}
+
+#[tokio::test]
+async fn a_waiting_photo_that_was_unshared_is_backed_up_once_it_is_shared_again() {
+    // Arrange: the first run lists two photos and pauses before any upload.
+    let rig = Rig::new(8, 50);
+    rig.source.set_limited(true);
+    rig.source.add(1, 1024);
+    rig.source.add(2, 1024);
+    rig.api.fail_upload("IMG_1.jpg", SyncError::QuotaExceeded);
+    rig.run(Trigger::FirstSync).await;
+    rig.api.clear_faults();
+
+    // Act
+    rig.source.withdraw(2);
+    rig.run(Trigger::AppOpen).await;
+    let unshared = rig.core.status().expect("status");
+    rig.source.grant_keeping_token(2);
+    rig.run(Trigger::MediaChange).await;
+
+    // Assert
+    assert_eq!((unshared.uploaded, unshared.skipped.gone), (1, 1));
+    assert_eq!(rig.db.count("uploaded"), 2);
+    assert_eq!(rig.server.file_count(), 2);
 }

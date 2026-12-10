@@ -119,3 +119,5 @@ Flutter integration tests and Appium on the emulator with the real Kotlin layer 
 |---------|----------------|--------|----------|
 | The approved frames show last backup time, a time-left estimate, the account name and storage used/total, none of which is in `BackupStatus` (`status_channel.md` open point 1); 18 §1 also needs the time-left estimate | Owner / E-27 | open | Medium |
 | module-layout's 18 entry calls 17's `lib/` read-only for 18, while E-28/c08 adds iOS screens in this shell; the layout entry needs the owner's update | Owner | open | Low |
+| The albums backed up before the user chose any: today every album (`Settings.buckets` is null), while the approved frame shows "Camera, Screenshots". Decide it with the album list of the settings screen (`status_channel.md` open point 5); it needs the owner | Owner | open | Medium |
+| After two refusals Android shows no photo dialog any more, and `requestPhotoAccess` then does nothing visible: the screen has to lead to the system settings | AZ-3999 | open | Medium |

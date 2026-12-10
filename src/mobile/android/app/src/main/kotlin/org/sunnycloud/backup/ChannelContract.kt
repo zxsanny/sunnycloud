@@ -7,6 +7,7 @@ object Channels {
     const val SET_SERVER = "setServer"
     const val SIGN_OUT = "signOut"
     const val UPDATE_SETTINGS = "updateSettings"
+    const val REQUEST_PHOTO_ACCESS = "requestPhotoAccess"
 }
 
 /**

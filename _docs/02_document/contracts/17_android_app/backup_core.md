@@ -50,7 +50,7 @@ Sources: `components/17_android_app/description.md` §2, §2a, §4, §5, §10, �
 | `assets_after` | `(token: ChangeToken, limit) -> [AssetDescriptor]` | none | visible assets only; pending and trashed rows filtered |
 | `current_token` | `() -> ChangeToken` | none | |
 | `list_visible_ids` | `(page) -> [asset_id]` | none | every asset visible now, same filters |
-| `open_read` | `(asset_id) -> ReadableFd` | `AssetGone` | opens the original (Android: `setRequireOriginal`); reports whether the copy is location-redacted |
+| `open_read` | `(asset_id) -> ReadableFd` | `AssetGone` | opens the original (Android: `setRequireOriginal`); reports whether the copy is location-redacted; an asset the filters no longer list (trashed, album deselected, no longer shared) is `AssetGone` |
 | `access_level` | `() -> AccessLevel` | none | read at the start of every run |
 
 ### Wire errors to checkpoint states and pauses (applied inside `run_backup`)
@@ -62,7 +62,7 @@ Sources: `components/17_android_app/description.md` §2, §2a, §4, §5, §10, �
 | `UpgradeRequired{message}` (426) | `Paused(UpgradeRequired)`; server text in `last_error` | no |
 | `SizeTooLarge`; batch entry `size_too_large` | asset `skipped_size` | yes |
 | `InvalidName`; batch entry `invalid_name` | asset `skipped_name` | yes |
-| host `OpenError::Gone` (host `NotFound`/`PermissionDenied`), or `Io{NotFound\|PermissionDenied}` | asset `skipped_gone` | yes |
+| host `OpenError::Gone` (host `NotFound`/`PermissionDenied`), or `Io{NotFound\|PermissionDenied}` | asset `skipped_gone`; `new` again when a visible-id diff finds it visible (shared again, its album chosen again) | yes |
 | `SourceChanged`, other `Io`, host `OpenError::Failed`, `BlocklistMismatch`, `Unexpected{code, request_id}`, batch entry with any other code | asset `failed`, `last_error` with a correlation id; final until the change token moves | yes |
 | batch entry `upload_session_gone` | asset stays pending (next run) | yes |
 | `ParentNotFound`, `ParentGone` (block upload, or `parent_not_found` / `parent_deleted` batch entry) | the camera folder is found or created again from the root, its id replaced in `cursor` key `camera_folder`, and that asset (or the refused entries of the batch) sent once more, later assets going into the new folder; a second refusal in the same run ends it with `Err(RunError::Sync(ParentNotFound or ParentGone))`, `last_error` stored with a correlation id, the asset stays pending for the next run | yes after a successful retry, no after a second refusal |
@@ -73,6 +73,8 @@ Sources: `components/17_android_app/description.md` §2, §2a, §4, §5, §10, �
 | `access_level() = Denied` | `Paused(PermissionDenied)` | no |
 
 Checkpoint asset states: `new, hashing, uploading, uploaded, skipped_gone, skipped_name, skipped_size, failed`.
+
+An asset listed again under another token is `new` and is hashed again. When its content is what the server already got, it is `uploaded` again and nothing is sent: the token also moves without an edit (a favourite, a rebuilt photo database), and the user may have moved or deleted the file on the server. An uploaded asset keeps its upload name for as long as it is stored.
 
 ### Run loop as built (E-27/c06, AZ-3990)
 
@@ -176,3 +178,4 @@ All 1.1.0 additions are optional for hosts: an Android host that never sets them
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B13) |
 | 1.0.0 | 2026-12-10 | `SessionStore` in the constructor, `server_url` in `exchange_code`, two new errors, `run_backup` exported | AZ-3992 |
+| 1.0.0 | 2026-12-10 | A gone asset that is visible again waits for its upload again; `open_read` applies the listing filters; an asset listed again with the same content sends nothing | AZ-3993 |
