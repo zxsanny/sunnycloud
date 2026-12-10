@@ -3,14 +3,14 @@ use rusqlite::{Connection, Row, ToSql, params};
 use sync_core_proto::FileHash;
 use uuid::Uuid;
 
-use super::super::{Entry, EntryState};
+use super::super::{Entry, EntryState, Problem};
 use crate::platform_fs::FileId;
 
 macro_rules! select_entry {
     ($($clause:literal),+) => {
         concat!(
             "SELECT pair_id, COALESCE(disk_path, rel_path), node_id, revision_id, content_hash, size, mtime_ns, \
-             file_id, state, settle_until, escaped_from FROM entry ",
+             file_id, state, settle_until, escaped_from, staged_key, problem FROM entry ",
             $($clause),+
         )
     };
@@ -35,12 +35,13 @@ pub(in crate::local_index) const UNDER: &str =
     select_entry!("WHERE pair_id = ?1 AND rel_path >= ?2 AND rel_path < ?3");
 
 const UPSERT: &str = "INSERT INTO entry (pair_id, rel_path, disk_path, node_id, revision_id, content_hash, size, \
-    mtime_ns, file_id, state, settle_until, escaped_from) \
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) \
+    mtime_ns, file_id, state, settle_until, escaped_from, staged_key, problem) \
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) \
     ON CONFLICT (pair_id, rel_path) DO UPDATE SET disk_path = excluded.disk_path, node_id = excluded.node_id, \
     revision_id = excluded.revision_id, content_hash = excluded.content_hash, size = excluded.size, \
     mtime_ns = excluded.mtime_ns, file_id = excluded.file_id, state = excluded.state, \
-    settle_until = excluded.settle_until, escaped_from = excluded.escaped_from";
+    settle_until = excluded.settle_until, escaped_from = excluded.escaped_from, staged_key = excluded.staged_key, \
+    problem = excluded.problem";
 
 /// `key` is the lookup form of the entry's path (see `path_key`).
 pub(in crate::local_index) fn upsert(
@@ -68,7 +69,19 @@ pub(in crate::local_index) fn upsert(
         entry.state.as_str(),
         entry.settle_until,
         entry.escaped_from,
+        entry.staged_key.as_ref().map(|id| id.as_bytes().as_slice()),
+        entry.problem.map(Problem::as_str),
     ])?;
+    Ok(())
+}
+
+pub(in crate::local_index) fn delete(
+    conn: &Connection,
+    pair_id: i64,
+    key: &str,
+) -> rusqlite::Result<()> {
+    conn.prepare_cached("DELETE FROM entry WHERE pair_id = ?1 AND rel_path = ?2")?
+        .execute(params![pair_id, key])?;
     Ok(())
 }
 
@@ -114,6 +127,11 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Entry> {
         state: EntryState::parse(&state).ok_or_else(|| conversion_failure(8, "entry state"))?,
         settle_until: row.get(9)?,
         escaped_from: row.get(10)?,
+        staged_key: optional_uuid(row, 11)?,
+        problem: row
+            .get::<_, Option<String>>(12)?
+            .map(|text| Problem::parse(&text).ok_or_else(|| conversion_failure(12, "problem")))
+            .transpose()?,
     })
 }
 

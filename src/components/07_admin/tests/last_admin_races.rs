@@ -136,12 +136,13 @@ impl Pair {
     }
 }
 
-/// A demotes B and B demotes A, released together; each call's outcome and duration.
+/// A demotes B and B demotes A, released together; each call's outcome and when it ended. Both times count from
+/// one start: a call that measured itself could begin when the other already held the lock.
 async fn demote_each_other(world: &World, pair: &Pair) -> [(Outcome, Duration); 2] {
     let barrier = Arc::new(Barrier::new(2));
+    let started = Instant::now();
     let call = async |caller: Uuid, target: Uuid| {
         barrier.wait().await;
-        let started = Instant::now();
         let result = world
             .admin
             .update_user(&admin_actor(caller), target, Some(Role::User), None)

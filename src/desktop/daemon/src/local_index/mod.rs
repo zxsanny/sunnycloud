@@ -11,7 +11,8 @@ mod store;
 #[cfg(test)]
 mod tests;
 
+pub use checkpoint::PairCheckpoints;
 pub use error::IndexError;
-pub use model::{Entry, EntryState, NewPair, Pair, PairState};
+pub use model::{Entry, EntryState, NewPair, Pair, PairState, Problem};
 pub use repo::migrate::SCHEMA_VERSION;
 pub use store::{INDEX_FILE_NAME, LocalIndexStore};

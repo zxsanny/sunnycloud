@@ -39,6 +39,46 @@ impl EntryState {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Problem {
+    QuotaExceeded,
+    SizeTooLarge,
+    SessionCapReached,
+    NameConflict,
+    InvalidName,
+    ParentGone,
+    /// Any other refusal; the log has its code.
+    Refused,
+}
+
+impl Problem {
+    const ALL: [Self; 7] = [
+        Self::QuotaExceeded,
+        Self::SizeTooLarge,
+        Self::SessionCapReached,
+        Self::NameConflict,
+        Self::InvalidName,
+        Self::ParentGone,
+        Self::Refused,
+    ];
+
+    pub(super) const fn as_str(self) -> &'static str {
+        match self {
+            Self::QuotaExceeded => "quota_exceeded",
+            Self::SizeTooLarge => "size_too_large",
+            Self::SessionCapReached => "session_cap_reached",
+            Self::NameConflict => "name_conflict",
+            Self::InvalidName => "invalid_name",
+            Self::ParentGone => "parent_gone",
+            Self::Refused => "refused",
+        }
+    }
+
+    pub(super) fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.as_str() == text)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairState {
     Active,
     Paused,
@@ -104,4 +144,8 @@ pub struct Entry {
     pub state: EntryState,
     pub settle_until: Option<i64>,
     pub escaped_from: Option<String>,
+    /// Names this file in a small-file batch that has no stored result yet.
+    pub staged_key: Option<Uuid>,
+    /// Why the server refused this change for good. Tried again when the file changes and at every rescan.
+    pub problem: Option<Problem>,
 }

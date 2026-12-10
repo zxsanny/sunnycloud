@@ -61,6 +61,8 @@ impl Fixture {
                 state,
                 settle_until: None,
                 escaped_from: None,
+                staged_key: None,
+                problem: None,
             }])
             .expect("entry");
     }

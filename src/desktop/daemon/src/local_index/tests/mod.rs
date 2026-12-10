@@ -5,22 +5,35 @@ mod damaged;
 mod scale;
 mod schema;
 
+use std::sync::Arc;
+
 use sync_core_proto::FileHash;
 use tempfile::TempDir;
 use uuid::Uuid;
 
-use super::{Entry, EntryState, LocalIndexStore, NewPair};
+use super::{Entry, EntryState, LocalIndexStore, NewPair, PairCheckpoints};
 use crate::platform_fs::FileId;
 
 pub(super) struct Fixture {
     pub dir: TempDir,
-    pub store: LocalIndexStore,
+    pub store: Arc<LocalIndexStore>,
 }
 
 pub(super) fn open() -> Fixture {
     let dir = tempfile::tempdir().expect("temp dir");
     let store = LocalIndexStore::open(dir.path()).expect("open index");
-    Fixture { dir, store }
+    Fixture {
+        dir,
+        store: Arc::new(store),
+    }
+}
+
+/// An index with one pair and the resume state of that pair.
+pub(super) fn resumable() -> (Fixture, i64, PairCheckpoints) {
+    let fixture = open();
+    let pair = fixture.store.add_pair(&new_pair(false)).expect("pair");
+    let checkpoints = PairCheckpoints::new(Arc::clone(&fixture.store), pair);
+    (fixture, pair, checkpoints)
 }
 
 pub(super) fn new_pair(case_insensitive: bool) -> NewPair {
@@ -49,5 +62,7 @@ pub(super) fn entry(pair_id: i64, rel_path: &str, n: u64) -> Entry {
         state: EntryState::Synced,
         settle_until: None,
         escaped_from: None,
+        staged_key: None,
+        problem: None,
     }
 }

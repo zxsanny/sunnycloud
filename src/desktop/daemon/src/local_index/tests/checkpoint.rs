@@ -1,13 +1,15 @@
 //! The behavioural cases of sync-core's `MemoryCheckpointStore` (tests/host_traits.rs), run against the SQLite store.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::thread;
 
 use sync_core::{BatchRecord, CheckpointStore, UploadCheckpoint, UploadState};
 use sync_core_proto::{BatchEntry, FileHash, Hash32};
 use uuid::Uuid;
 
-use super::open;
+use super::{entry, new_pair, resumable};
+use crate::local_index::PairCheckpoints;
 
 fn checkpoint(seed: u8, state: UploadState) -> UploadCheckpoint {
     UploadCheckpoint {
@@ -40,7 +42,7 @@ fn batch(id: u128) -> BatchRecord {
 #[test]
 fn a_checkpoint_round_trips_in_every_state_with_and_without_session_and_hash() {
     // Arrange
-    let fixture = open();
+    let (_fixture, _, store) = resumable();
     let hashing = UploadCheckpoint {
         session_id: None,
         block_hashes: Vec::new(),
@@ -50,88 +52,110 @@ fn a_checkpoint_round_trips_in_every_state_with_and_without_session_and_hash() {
     };
 
     // Act
-    fixture
-        .store
-        .save("hashing", hashing.clone())
-        .expect("save");
-    fixture
-        .store
+    store.save("hashing", hashing.clone()).expect("save");
+    store
         .save("uploading", checkpoint(2, UploadState::Uploading))
         .expect("save");
-    fixture
-        .store
+    store
         .save("committing", checkpoint(3, UploadState::Committing))
         .expect("save");
 
     // Assert
-    assert_eq!(fixture.store.load("hashing").expect("load"), Some(hashing));
+    assert_eq!(store.load("hashing").expect("load"), Some(hashing));
     assert_eq!(
-        fixture.store.load("uploading").expect("load"),
+        store.load("uploading").expect("load"),
         Some(checkpoint(2, UploadState::Uploading))
     );
     assert_eq!(
-        fixture.store.load("committing").expect("load"),
+        store.load("committing").expect("load"),
         Some(checkpoint(3, UploadState::Committing))
     );
-    assert_eq!(fixture.store.load("unknown").expect("load"), None);
+    assert_eq!(store.load("unknown").expect("load"), None);
 }
 
 #[test]
-fn saving_again_replaces_the_checkpoint_and_clear_removes_only_that_key() {
+fn a_checkpoint_ends_with_the_stored_result_and_not_with_the_cores_own_clear() {
     // Arrange
-    let fixture = open();
-    fixture
-        .store
-        .save("a", checkpoint(1, UploadState::Hashing))
-        .expect("save");
-    fixture
-        .store
-        .save("b", checkpoint(2, UploadState::Hashing))
+    let (fixture, pair, store) = resumable();
+    for key in ["a", "b", "c"] {
+        store
+            .save(key, checkpoint(1, UploadState::Hashing))
+            .expect("save");
+    }
+    store
+        .save("a", checkpoint(3, UploadState::Committing))
         .expect("save");
 
     // Act
+    store.clear("a").expect("clear");
+    let after_clear = store.load("a").expect("load");
     fixture
         .store
-        .save("a", checkpoint(3, UploadState::Uploading))
-        .expect("save");
-    fixture.store.clear("b").expect("clear");
+        .finish_upload(&entry(pair, "a", 1))
+        .expect("finish");
+    let moved = entry(pair, "moved", 2);
     fixture
         .store
-        .clear("never-saved")
-        .expect("clear of a missing key");
+        .replace_entry(pair, "b", Some(&moved))
+        .expect("move");
 
     // Assert
-    assert_eq!(
-        fixture.store.load("a").expect("load"),
-        Some(checkpoint(3, UploadState::Uploading))
-    );
-    assert_eq!(fixture.store.load("b").expect("load"), None);
+    assert_eq!(after_clear, Some(checkpoint(3, UploadState::Committing)));
+    assert_eq!(store.load("a").expect("load"), None);
+    assert_eq!(store.load("b").expect("load"), None);
+    assert!(store.load("c").expect("load").is_some());
+    let mut paths: Vec<String> = fixture
+        .store
+        .entries(pair)
+        .expect("entries")
+        .into_iter()
+        .map(|e| e.rel_path)
+        .collect();
+    paths.sort();
+    assert_eq!(paths, ["a", "moved"]);
+}
+
+#[test]
+fn a_pair_does_not_see_the_resume_state_of_another_one() {
+    // Arrange
+    let (fixture, _, first) = resumable();
+    let other = fixture.store.add_pair(&new_pair(true)).expect("pair");
+    let second = PairCheckpoints::new(Arc::clone(&fixture.store), other);
+
+    // Act
+    first.save_batch(batch(10)).expect("save");
+    second.save_batch(batch(20)).expect("save");
+    second
+        .save("Dir/A.txt", checkpoint(1, UploadState::Uploading))
+        .expect("save");
+
+    // Assert
+    assert_eq!(first.load_batches().expect("load"), [batch(10)]);
+    assert_eq!(second.load_batches().expect("load"), [batch(20)]);
+    assert_eq!(first.load("Dir/A.txt").expect("load"), None);
+    assert!(second.load("dir/a.TXT").expect("load").is_some());
 }
 
 #[test]
 fn batches_come_back_in_commit_id_order_and_saving_the_same_id_replaces_it() {
     // Arrange
-    let fixture = open();
-    fixture.store.save_batch(batch(30)).expect("save");
-    fixture.store.save_batch(batch(10)).expect("save");
-    fixture.store.save_batch(batch(20)).expect("save");
+    let (_fixture, _, store) = resumable();
+    store.save_batch(batch(30)).expect("save");
+    store.save_batch(batch(10)).expect("save");
+    store.save_batch(batch(20)).expect("save");
     let mut replacement = batch(20);
     replacement.entries[0].name = "renamed".to_owned();
 
     // Act
-    fixture.store.save_batch(replacement.clone()).expect("save");
-    fixture
-        .store
-        .clear_batch(Uuid::from_u128(30))
-        .expect("clear");
-    fixture
-        .store
+    store.save_batch(replacement.clone()).expect("save");
+    store.clear_batch(Uuid::from_u128(30)).expect("clear");
+    store
         .clear_batch(Uuid::from_u128(99))
         .expect("clear of a missing batch");
 
     // Assert
     assert_eq!(
-        fixture.store.load_batches().expect("load"),
+        store.load_batches().expect("load"),
         vec![batch(10), replacement]
     );
 }
@@ -139,8 +163,8 @@ fn batches_come_back_in_commit_id_order_and_saving_the_same_id_replaces_it() {
 #[test]
 fn eight_threads_see_their_own_last_saved_values_and_exactly_the_uncleared_batches() {
     // Arrange
-    let fixture = open();
-    let store = &fixture.store;
+    let (_fixture, _, store) = resumable();
+    let store = &store;
     const PER_THREAD: u128 = 50;
 
     // Act
@@ -170,10 +194,6 @@ fn eight_threads_see_their_own_last_saved_values_and_exactly_the_uncleared_batch
                     if i % 2 == 0 {
                         store.clear_batch(Uuid::from_u128(id)).expect("clear batch");
                     }
-                    if i % 10 == 9 {
-                        store.clear(&key).expect("clear");
-                        assert_eq!(store.load(&key).expect("load"), None);
-                    }
                 }
             });
         }
@@ -197,17 +217,13 @@ fn eight_threads_see_their_own_last_saved_values_and_exactly_the_uncleared_batch
     assert!((0..8u8).any(
         |t| store.load("shared").expect("load") == Some(checkpoint(t, UploadState::Committing))
     ));
-    for t in 0..8u8 {
-        assert_eq!(store.load(&format!("file-{t}")).expect("load"), None);
-    }
 }
 
 #[test]
 fn a_blocklist_that_is_not_whole_hashes_is_reported_as_a_store_failure() {
     // Arrange
-    let fixture = open();
-    fixture
-        .store
+    let (fixture, _, store) = resumable();
+    store
         .save("k", checkpoint(1, UploadState::Hashing))
         .expect("save");
     fixture
@@ -216,7 +232,7 @@ fn a_blocklist_that_is_not_whole_hashes_is_reported_as_a_store_failure() {
         .expect("damage");
 
     // Act
-    let result = fixture.store.load("k");
+    let result = store.load("k");
 
     // Assert
     assert!(result.is_err());

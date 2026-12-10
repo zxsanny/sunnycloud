@@ -9,7 +9,7 @@ use sync_core_proto::Cursor;
 use uuid::Uuid;
 
 use super::path_key::path_key;
-use super::repo::{entries, meta, migrate, pairs};
+use super::repo::{checkpoints, entries, meta, migrate, pairs};
 use super::{Entry, EntryState, IndexError, NewPair, Pair, PairState};
 use crate::platform_fs::FileId;
 
@@ -98,6 +98,40 @@ impl LocalIndexStore {
                         fold
                     }
                 };
+                entries::upsert(&tx, entry, &path_key(&entry.rel_path, fold)?)?;
+            }
+            Ok(tx.commit()?)
+        })
+    }
+
+    /// Stores the result of an upload and ends its resume state, together: a stop in between would send the
+    /// file again under a new key, and a new file would get a conflict copy of itself.
+    pub fn finish_upload(&self, entry: &Entry) -> Result<(), IndexError> {
+        self.write(|conn| {
+            let tx = conn.transaction()?;
+            let fold = is_case_insensitive(&tx, entry.pair_id)?;
+            let key = path_key(&entry.rel_path, fold)?;
+            entries::upsert(&tx, entry, &key)?;
+            checkpoints::clear(&tx, entry.pair_id, &key)?;
+            Ok(tx.commit()?)
+        })
+    }
+
+    /// Forgets `from` and what was stored to resume its upload, and inserts `to` in the same transaction: the
+    /// same file at another path, or `None` for a file that is gone.
+    pub fn replace_entry(
+        &self,
+        pair_id: i64,
+        from: &str,
+        to: Option<&Entry>,
+    ) -> Result<(), IndexError> {
+        self.write(|conn| {
+            let tx = conn.transaction()?;
+            let fold = is_case_insensitive(&tx, pair_id)?;
+            let key = path_key(from, fold)?;
+            entries::delete(&tx, pair_id, &key)?;
+            checkpoints::clear(&tx, pair_id, &key)?;
+            if let Some(entry) = to {
                 entries::upsert(&tx, entry, &path_key(&entry.rel_path, fold)?)?;
             }
             Ok(tx.commit()?)
@@ -193,7 +227,7 @@ impl LocalIndexStore {
     }
 }
 
-fn is_case_insensitive(conn: &Connection, pair_id: i64) -> Result<bool, IndexError> {
+pub(super) fn is_case_insensitive(conn: &Connection, pair_id: i64) -> Result<bool, IndexError> {
     Ok(pairs::case_insensitive(conn, pair_id)?.unwrap_or(false))
 }
 

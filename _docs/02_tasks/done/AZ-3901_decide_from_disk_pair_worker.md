@@ -24,10 +24,10 @@ This row grew in decomposition: the planned title had no owner for the pair work
 
 ## Outcome
 
-- Decide from disk: path exists and mapped means update of that node (also after rename-over with a new file id); unmapped path means create; a known `file_id` at a new path with the old path gone means `move_node`; a path gone after settle is a delete candidate handed to the delete guard (E-24/c11).
+- Decide from disk: path exists and mapped means update of that node (also after rename-over with a new file id); unmapped path means create; a known `file_id` (with the indexed size and time, since ids are reused) at a new path with the old path gone means `move_node`; a path gone after settle is a delete candidate handed to the delete guard (E-24/c11).
 - Echo suppression: a hint whose `(file_id, size, mtime_ns, content_hash)` matches the `synced` record is dropped; a mismatch is a real change, uploaded with the downloaded revision as base.
 - The pair worker executes actions through `SyncApi`: `hash_file` then `upload` (or `stage_small` plus `batch_commit` for small files, with batch records saved first) with `base_revision` from the index, `move_node`, `create_folder`, and `delete_node` with base revision for deletes the guard released; the index-backed `CheckpointStore` is passed to sync-core.
-- Each outcome is stored: `Published` and `NothingToSend` mark the entry `synced` with the new revision; `ConflictCopy` records the server-named copy (the daemon never names a copy); network errors keep the work queued in the index with backoff; an unexpected error restarts that pair's worker with backoff while other pairs continue.
+- Each outcome is stored: `Published` and `NothingToSend` mark the entry `synced` with the new revision; `ConflictCopy` marks the entry `synced` with the node and revision that hold the local content; the copy the server named arrives through the feed (the daemon never names a copy); network errors keep the work queued in the index with backoff; an unexpected error restarts that pair's worker with backoff while other pairs continue.
 - `ConfirmDeletes` from a resolved hold sends the held local deletes with their base revisions.
 
 ## Scope

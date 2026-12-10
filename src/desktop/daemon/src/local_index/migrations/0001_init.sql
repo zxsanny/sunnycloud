@@ -30,6 +30,8 @@ CREATE TABLE entry (
     state TEXT NOT NULL,
     settle_until INTEGER,
     escaped_from TEXT,
+    staged_key BLOB,
+    problem TEXT,
     PRIMARY KEY (pair_id, rel_path)
 ) WITHOUT ROWID;
 
@@ -40,16 +42,19 @@ CREATE INDEX entry_not_synced ON entry (pair_id, state) WHERE state <> 'synced';
 -- Small-file batches staged but not yet resolved (sync-core BatchRecord); entries is the JSON list.
 CREATE TABLE batch (
     commit_id TEXT PRIMARY KEY,
+    pair_id INTEGER NOT NULL REFERENCES pair (id) ON DELETE CASCADE,
     entries TEXT NOT NULL
 ) WITHOUT ROWID;
 
--- Resume state of one large upload (sync-core UploadCheckpoint); local_key is the opaque key the core passes.
+-- Resume state of one large upload (sync-core UploadCheckpoint); rel_path is the lookup form, as in entry.
 -- blocklist is the 32-byte block hashes in order and doubles as the incremental hash state.
 CREATE TABLE upload_checkpoint (
-    local_key TEXT PRIMARY KEY,
+    pair_id INTEGER NOT NULL REFERENCES pair (id) ON DELETE CASCADE,
+    rel_path TEXT NOT NULL,
     session_id TEXT,
     commit_id TEXT NOT NULL,
     file_hash BLOB,
     state TEXT NOT NULL,
-    blocklist BLOB NOT NULL
+    blocklist BLOB NOT NULL,
+    PRIMARY KEY (pair_id, rel_path)
 ) WITHOUT ROWID;

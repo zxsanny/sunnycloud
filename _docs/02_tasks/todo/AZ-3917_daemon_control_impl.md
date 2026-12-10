@@ -128,3 +128,10 @@ Then the response p95 is at most 200 ms (failure above 1 s) and each value is ef
 
 This task produces/implements the contract at `_docs/02_document/contracts/14_desktop_daemon/daemon_control.md`.
 Consumers MUST read that file — not this task spec — to discover the interface.
+
+## Handover from the pair worker (AZ-3901, 2026-12-10)
+
+- `PairWorker::new` takes its collaborators, `WorkerSetup` and `WorkerInputs`: `settled` is the channel of `LocalChanges`, `confirmed` gets the `local` list of `Resolution::Release`.
+- `small_file_max` comes from `ServerInfo`, `sparse_warn_bytes` from `desktop_sparse_warn_bytes`. `delete_quiet` must be longer than `desktop_settle`: a renamed file leaves its old path at once and settles at the new one later, and a delete sent in between turns the move into a delete and an upload.
+- A worker drops its waiting paths while the pair is paused or its root is missing. Resuming needs a rescan of the pair.
+- The status view can read refused files from `entry.problem`.

@@ -7,7 +7,8 @@ use super::entries::conversion_failure;
 
 pub(in crate::local_index) fn save(
     conn: &Connection,
-    local_key: &str,
+    pair_id: i64,
+    key: &str,
     checkpoint: &UploadCheckpoint,
 ) -> rusqlite::Result<()> {
     let blocklist: Vec<u8> = checkpoint
@@ -16,13 +17,14 @@ pub(in crate::local_index) fn save(
         .flat_map(|hash| *hash.as_bytes())
         .collect();
     conn.prepare_cached(
-        "INSERT INTO upload_checkpoint (local_key, session_id, commit_id, file_hash, state, blocklist) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
-         ON CONFLICT (local_key) DO UPDATE SET session_id = excluded.session_id, commit_id = excluded.commit_id, \
+        "INSERT INTO upload_checkpoint (pair_id, rel_path, session_id, commit_id, file_hash, state, blocklist) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+         ON CONFLICT (pair_id, rel_path) DO UPDATE SET session_id = excluded.session_id, commit_id = excluded.commit_id, \
          file_hash = excluded.file_hash, state = excluded.state, blocklist = excluded.blocklist",
     )?
     .execute(rusqlite::params![
-        local_key,
+        pair_id,
+        key,
         checkpoint.session_id.map(|id| id.to_string()),
         checkpoint.commit_id.to_string(),
         checkpoint.file_hash.as_ref().map(|hash| hash.as_bytes().as_slice()),
@@ -34,41 +36,55 @@ pub(in crate::local_index) fn save(
 
 pub(in crate::local_index) fn load(
     conn: &Connection,
-    local_key: &str,
+    pair_id: i64,
+    key: &str,
 ) -> rusqlite::Result<Option<UploadCheckpoint>> {
     conn.prepare_cached(
-        "SELECT session_id, commit_id, file_hash, state, blocklist FROM upload_checkpoint WHERE local_key = ?1",
+        "SELECT session_id, commit_id, file_hash, state, blocklist FROM upload_checkpoint \
+         WHERE pair_id = ?1 AND rel_path = ?2",
     )?
-    .query_row([local_key], checkpoint_from_row)
+    .query_row(rusqlite::params![pair_id, key], checkpoint_from_row)
     .optional()
 }
 
-pub(in crate::local_index) fn clear(conn: &Connection, local_key: &str) -> rusqlite::Result<()> {
-    conn.prepare_cached("DELETE FROM upload_checkpoint WHERE local_key = ?1")?
-        .execute([local_key])?;
+pub(in crate::local_index) fn clear(
+    conn: &Connection,
+    pair_id: i64,
+    key: &str,
+) -> rusqlite::Result<()> {
+    conn.prepare_cached("DELETE FROM upload_checkpoint WHERE pair_id = ?1 AND rel_path = ?2")?
+        .execute(rusqlite::params![pair_id, key])?;
     Ok(())
 }
 
 pub(in crate::local_index) fn save_batch(
     conn: &Connection,
+    pair_id: i64,
     record: &BatchRecord,
 ) -> rusqlite::Result<()> {
     let entries = serde_json::to_string(&record.entries)
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
     conn.prepare_cached(
-        "INSERT INTO batch (commit_id, entries) VALUES (?1, ?2) \
+        "INSERT INTO batch (commit_id, pair_id, entries) VALUES (?1, ?2, ?3) \
          ON CONFLICT (commit_id) DO UPDATE SET entries = excluded.entries",
     )?
-    .execute(rusqlite::params![record.commit_id.to_string(), entries])?;
+    .execute(rusqlite::params![
+        record.commit_id.to_string(),
+        pair_id,
+        entries
+    ])?;
     Ok(())
 }
 
 pub(in crate::local_index) fn load_batches(
     conn: &Connection,
+    pair_id: i64,
 ) -> rusqlite::Result<Vec<BatchRecord>> {
-    conn.prepare_cached("SELECT commit_id, entries FROM batch ORDER BY commit_id")?
-        .query_map([], batch_from_row)?
-        .collect()
+    conn.prepare_cached(
+        "SELECT commit_id, entries FROM batch WHERE pair_id = ?1 ORDER BY commit_id",
+    )?
+    .query_map([pair_id], batch_from_row)?
+    .collect()
 }
 
 pub(in crate::local_index) fn clear_batch(

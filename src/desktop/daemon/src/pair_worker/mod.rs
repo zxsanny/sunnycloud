@@ -1,0 +1,19 @@
+//! Sends the local changes of one pair to the server (14 §5 steps 4 to 6).
+//!
+//! What a settled path means is decided from disk and index, never from an event ([`changes`]): a mapped path
+//! that exists is an update of its node, also when an editor replaced the file. Content is compared by hash, so
+//! the echo of the daemon's own download sends nothing ([`uploads`]). A path that is gone is a delete
+//! candidate and passes the delete guard ([`deletes`]). Whatever does not get through stays in the index and
+//! is tried again; a failure or a panic delays only this pair ([`worker`]).
+
+mod changes;
+mod deletes;
+mod outcome;
+mod server;
+#[cfg(test)]
+mod tests;
+mod uploads;
+mod worker;
+
+pub use server::PairServer;
+pub use worker::{PairWorker, WorkerInputs, WorkerSetup};

@@ -85,3 +85,20 @@ Then one owner question lists the alternatives with their costs, and IT-14-20's 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | If a standard user cannot register the task, AC-26's Windows half needs an owner decision | Owner | open | Medium |
+
+## Progress (2026-12-10)
+
+Windows 11 Pro build 26300, a fresh local standard account at medium integrity, not elevated.
+
+| Way | Trigger for the own user | Trigger for any user |
+|-----|--------------------------|----------------------|
+| COM `RegisterTask` | ok; delete and register again ok | `E_ACCESSDENIED` |
+| `schtasks /Create /XML` | ok; delete and create again ok | Access is denied |
+| `Register-ScheduledTask -Xml` | ok; unregister ok | not run |
+| `schtasks /SC ONLOGON` | cannot name the user | Access is denied |
+
+Event log: 106 (registered), 140 (updated), 141 (deleted) under the account's name.
+
+AC-1 and AC-2 pass for Windows 11; AC-4 does not apply. AC-3 waits for one sign-in (N10). Windows 10: `NOT-RUN(H-WIN)`.
+
+To remove afterwards, agreed with the operator: the account `sctest` with its profile, `C:\sc-work\sctest`, and the Task Scheduler operational log back to off (it was off before).

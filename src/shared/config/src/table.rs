@@ -321,6 +321,8 @@ settings_table! {
     desktop_settle: Dur = dflt("2s", C).range("200ms", "30s");
     desktop_rescan_interval: Dur = dflt("15m", C).range("10s", "24h");
     desktop_wake_gap: Dur = dflt("60s", C).range("2s", "1h");
+    // A file above this logical size is uploaded with a warning: it may be sparse (14 §7).
+    desktop_sparse_warn_bytes: Size = dflt("10GiB", C).range("1MiB", "1024GiB");
     // Release value of the delete guard (14): a batch of this many deletions in one direction holds the pair.
     desktop_mass_delete_threshold: Count = dflt("200", C).range("1", "1000000");
 

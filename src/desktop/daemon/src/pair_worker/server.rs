@@ -1,0 +1,128 @@
+use std::future::Future;
+use std::sync::Arc;
+
+use sync_core::{
+    BatchRunError, BatchSink, CheckpointStore, FileSource, HashCheckpoint, HashedFile,
+    HttpSyncClient, ProgressSink, SkippedFile, SmallFile, SyncApi, SyncError, UploadRequest,
+};
+use sync_core_proto::{
+    BatchCommit, BatchResult, CommitOutcome, FileHash, ListingPage, NodeView, PageToken,
+    RevisionRef,
+};
+use uuid::Uuid;
+
+type Answer<T> = Result<T, SyncError>;
+
+/// The calls of sync-core the pair worker makes. `upload` and `upload_small` are not part of [`SyncApi`], so
+/// the worker names its own set and tests fake just that.
+pub trait PairServer: Send + Sync + 'static {
+    fn list_children(
+        &self,
+        node: Uuid,
+        after: Option<PageToken>,
+    ) -> impl Future<Output = Answer<ListingPage>> + Send;
+
+    fn create_folder(
+        &self,
+        parent: Uuid,
+        name: &str,
+    ) -> impl Future<Output = Answer<NodeView>> + Send;
+
+    fn move_node(
+        &self,
+        node: Uuid,
+        parent: Uuid,
+        name: &str,
+    ) -> impl Future<Output = Answer<NodeView>> + Send;
+
+    fn delete_node(
+        &self,
+        node: Uuid,
+        base_revision: Option<Uuid>,
+    ) -> impl Future<Output = Answer<()>> + Send;
+
+    fn lookup_revisions(
+        &self,
+        hash: FileHash,
+    ) -> impl Future<Output = Answer<Vec<RevisionRef>>> + Send;
+
+    fn hash_file(
+        &self,
+        source: Arc<dyn FileSource>,
+        checkpoint: HashCheckpoint,
+    ) -> impl Future<Output = Answer<HashedFile>> + Send;
+
+    fn upload(
+        &self,
+        request: UploadRequest,
+        checkpoints: Arc<dyn CheckpointStore>,
+    ) -> impl Future<Output = Answer<CommitOutcome>> + Send;
+
+    fn upload_small(
+        &self,
+        files: Vec<SmallFile>,
+        checkpoints: Arc<dyn CheckpointStore>,
+        sink: Arc<dyn BatchSink>,
+    ) -> impl Future<Output = Result<Vec<SkippedFile>, BatchRunError>> + Send;
+
+    fn batch_commit(&self, commit: BatchCommit)
+    -> impl Future<Output = Answer<BatchResult>> + Send;
+}
+
+impl PairServer for HttpSyncClient {
+    async fn list_children(&self, node: Uuid, after: Option<PageToken>) -> Answer<ListingPage> {
+        SyncApi::list_children(self, node, after.as_ref()).await
+    }
+
+    async fn create_folder(&self, parent: Uuid, name: &str) -> Answer<NodeView> {
+        SyncApi::create_folder(self, parent, name).await
+    }
+
+    async fn move_node(&self, node: Uuid, parent: Uuid, name: &str) -> Answer<NodeView> {
+        SyncApi::move_node(self, node, parent, name).await
+    }
+
+    async fn delete_node(&self, node: Uuid, base_revision: Option<Uuid>) -> Answer<()> {
+        SyncApi::delete_node(self, node, base_revision).await
+    }
+
+    async fn lookup_revisions(&self, hash: FileHash) -> Answer<Vec<RevisionRef>> {
+        SyncApi::lookup_revisions(self, &[hash]).await
+    }
+
+    async fn hash_file(
+        &self,
+        source: Arc<dyn FileSource>,
+        checkpoint: HashCheckpoint,
+    ) -> Answer<HashedFile> {
+        SyncApi::hash_file(self, source, None, Arc::new(NoProgress), checkpoint).await
+    }
+
+    async fn upload(
+        &self,
+        request: UploadRequest,
+        checkpoints: Arc<dyn CheckpointStore>,
+    ) -> Answer<CommitOutcome> {
+        Self::upload(self, request, checkpoints, Arc::new(NoProgress)).await
+    }
+
+    async fn upload_small(
+        &self,
+        files: Vec<SmallFile>,
+        checkpoints: Arc<dyn CheckpointStore>,
+        sink: Arc<dyn BatchSink>,
+    ) -> Result<Vec<SkippedFile>, BatchRunError> {
+        Self::upload_small(self, files, checkpoints, sink).await
+    }
+
+    async fn batch_commit(&self, commit: BatchCommit) -> Answer<BatchResult> {
+        SyncApi::batch_commit(self, commit).await
+    }
+}
+
+/// Progress reaches the status view with AZ-3917.
+struct NoProgress;
+
+impl ProgressSink for NoProgress {
+    fn on_progress(&self, _done: u64, _total: u64) {}
+}

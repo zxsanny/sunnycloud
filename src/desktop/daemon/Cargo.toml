@@ -36,6 +36,7 @@ sync-core-proto = { path = "../../sync-core-proto" }
 sc_names = { path = "../../shared/names" }
 sc_clock = { path = "../../shared/clock" }
 sc_config = { path = "../../shared/config" }
+sc_ids = { path = "../../shared/ids_hashing" }
 bytes = { workspace = true }
 rusqlite = { workspace = true, features = ["bundled"] }
 serde = { workspace = true, features = ["std"] }

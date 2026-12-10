@@ -32,5 +32,5 @@
 
 **Recommendation**: A, decided by the simpler option (the value is already in the answer)
 **Second opinion**: A: agrees
-**Outcome**: waiting: OPERATOR_TODO D22
+**Outcome**: waiting: OPERATOR_TODO D22. Until then the worker does B, which needs no contract change (`src/desktop/daemon/src/pair_worker/uploads.rs`, `send_large`). When the file changed in between, the worker knows no revision: the next edit makes one more conflict copy, and a local delete is not sent. A removes that request and that gap
 **Flagged**: no

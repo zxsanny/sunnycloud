@@ -7,5 +7,6 @@ pub mod delete_guard;
 pub mod ipc;
 pub mod local_changes;
 pub mod local_index;
+pub mod pair_worker;
 pub mod platform_fs;
 pub mod updater;

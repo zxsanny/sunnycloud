@@ -97,6 +97,20 @@ impl FakeFs {
         file.mtime_ns = mtime_ns;
     }
 
+    pub fn remove(&self, path: &str) {
+        let mut st = self.state();
+        if st.files.remove(path).is_none() {
+            st.dirs.remove(path).expect("remove: nothing there");
+        }
+    }
+
+    /// Moves a file with its id, over whatever is at `to` (what `rename(2)` does).
+    pub fn rename(&self, from: &str, to: &str) {
+        let mut st = self.state();
+        let file = st.files.remove(from).expect("rename: no such file");
+        st.files.insert(to.to_owned(), file);
+    }
+
     pub fn read(&self, path: &str) -> Option<Vec<u8>> {
         self.state().files.get(path).map(|f| f.data.clone())
     }

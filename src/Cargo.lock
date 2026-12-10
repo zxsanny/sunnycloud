@@ -4422,6 +4422,7 @@ dependencies = [
  "sc_clock",
  "sc_config",
  "sc_error",
+ "sc_ids",
  "sc_names",
  "serde",
  "serde_json",

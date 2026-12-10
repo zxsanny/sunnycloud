@@ -108,4 +108,5 @@ Then it ends within 5 s, signals signed-out, and keeps the pairs and the index
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
+| A `dirty` file the server refuses for good (entry `problem`: `size_too_large`, `invalid_name`, `quota_exceeded`) never uploads, so a feed row deferred behind it by the dirty-path rule would hold the one account cursor, and with it every other change, for as long as the file stays (AZ-3901, 2026-12-10) | Design of AZ-3904 and AZ-3905: decide before writing how such a row is kept aside | open | High |
 | E-24/c12 was split into c12a and c12b; E-24/p03 depends on "E-24/c12" and must resolve to both | Parent (Step 4) | open | Low |
