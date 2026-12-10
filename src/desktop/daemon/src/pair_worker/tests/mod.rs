@@ -1,8 +1,9 @@
 mod decide;
 mod deletes;
 mod disk;
+pub(crate) mod feed;
 mod moves;
-mod server;
+pub(crate) mod server;
 mod uploads;
 mod worker;
 
@@ -15,6 +16,7 @@ use sc_clock::SystemClock;
 use tempfile::TempDir;
 use uuid::Uuid;
 
+use super::PairLink;
 use super::changes::{Context, Pass, Report};
 use super::outcome::Stop;
 use super::worker::WorkerSetup;
@@ -25,23 +27,24 @@ use crate::platform_fs::fake::FakeFs;
 use server::{FakeServer, ROOT, hash_of};
 
 const SMALL_FILE_MAX: u64 = 16;
-const SMALL: &[u8] = b"small";
-const LARGE: &[u8] = b"a file above the small file limit";
+pub(crate) const SMALL: &[u8] = b"small";
+pub(crate) const LARGE: &[u8] = b"a file above the small file limit";
 
-struct Fixture {
+pub(crate) struct Fixture {
     _dir: TempDir,
-    fs: FakeFs,
-    server: Arc<FakeServer>,
-    index: Arc<LocalIndexStore>,
-    guard: Arc<DeleteGuard>,
-    pair_id: i64,
+    pub fs: FakeFs,
+    pub server: Arc<FakeServer>,
+    pub index: Arc<LocalIndexStore>,
+    pub guard: Arc<DeleteGuard>,
+    pub link: Arc<PairLink>,
+    pub pair_id: i64,
 }
 
-fn fixture() -> Fixture {
+pub(crate) fn fixture() -> Fixture {
     fixture_on(false)
 }
 
-fn fixture_on(case_insensitive: bool) -> Fixture {
+pub(crate) fn fixture_on(case_insensitive: bool) -> Fixture {
     let dir = TempDir::new().expect("data dir");
     let index = Arc::new(LocalIndexStore::open(dir.path()).expect("index"));
     let guard = Arc::new(DeleteGuard::new(
@@ -55,6 +58,7 @@ fn fixture_on(case_insensitive: bool) -> Fixture {
         server: Arc::default(),
         index,
         guard,
+        link: Arc::default(),
         pair_id,
     }
 }
@@ -96,6 +100,7 @@ impl Fixture {
             server: Arc::clone(&self.server),
             index: Arc::clone(&self.index),
             guard: Arc::clone(&self.guard),
+            link: Arc::clone(&self.link),
             clock: Arc::new(SystemClock::new()),
             setup: setup(self.pair_id),
         }))
@@ -103,32 +108,32 @@ impl Fixture {
         .expect("the pair sends changes")
     }
 
-    async fn try_changes(&self, paths: &[&str]) -> Result<Report, Stop> {
+    pub async fn try_changes(&self, paths: &[&str]) -> Result<Report, Stop> {
         self.pass()
             .send_changes(&set(paths), &BTreeSet::new())
             .await
     }
 
     /// Hands over settled paths; returns the paths that are gone.
-    async fn changes(&self, paths: &[&str]) -> BTreeSet<String> {
+    pub async fn changes(&self, paths: &[&str]) -> BTreeSet<String> {
         let report = self.try_changes(paths).await.expect("changes");
         assert!(report.again.is_empty(), "{:?}", report.again);
         report.gone
     }
 
-    async fn deletes(&self, paths: &[&str]) {
+    pub async fn deletes(&self, paths: &[&str]) {
         self.pass()
             .send_deletes(&set(paths), false)
             .await
             .expect("deletes");
     }
 
-    fn entry(&self, path: &str) -> Option<Entry> {
+    pub fn entry(&self, path: &str) -> Option<Entry> {
         self.index.get_entry(self.pair_id, path).expect("entry")
     }
 
     /// A file that is the same here and on the server, as a download leaves it. Returns its node.
-    fn synced_file(&self, path: &str, data: &[u8]) -> Uuid {
+    pub fn synced_file(&self, path: &str, data: &[u8]) -> Uuid {
         self.fs.add_file(path, data);
         let (parent_path, name) = super::changes::split(path);
         let parent = match parent_path {
@@ -151,7 +156,7 @@ impl Fixture {
         node
     }
 
-    fn synced_folder(&self, path: &str) -> Uuid {
+    pub fn synced_folder(&self, path: &str) -> Uuid {
         self.fs.add_dir(path);
         let (parent_path, name) = super::changes::split(path);
         let parent = match parent_path {
@@ -177,7 +182,7 @@ impl Fixture {
     }
 
     /// Index, disk and server agree about the file.
-    fn assert_synced(&self, path: &str) {
+    pub fn assert_synced(&self, path: &str) {
         let entry = self.entry(path).expect("entry");
         assert_eq!(entry.state, EntryState::Synced);
         assert_eq!(entry.problem, None);

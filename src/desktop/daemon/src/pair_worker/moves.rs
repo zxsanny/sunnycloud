@@ -135,6 +135,8 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 return Ok(false);
             }
         }
+        let mut sent = self.ctx.link.lock();
+        sent.extend(origin.node_id);
         self.ctx.index.move_entry(&origin.rel_path, moved)?;
         Ok(true)
     }

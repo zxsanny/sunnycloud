@@ -2,8 +2,9 @@ use std::future::Future;
 use std::sync::Arc;
 
 use sync_core::{
-    BatchRunError, BatchSink, CheckpointStore, FileSource, HashCheckpoint, HashedFile,
-    HttpSyncClient, ProgressSink, SkippedFile, SmallFile, SyncApi, SyncError, UploadRequest,
+    BatchRunError, BatchSink, CheckpointStore, DownloadSink, FileSource, HashCheckpoint,
+    HashedFile, HttpSyncClient, ProgressSink, SkippedFile, SmallFile, SyncApi, SyncError,
+    UploadRequest, Verified,
 };
 use sync_core_proto::{
     BatchCommit, BatchResult, CommitOutcome, FileHash, ListingPage, NodeView, PageToken,
@@ -13,8 +14,8 @@ use uuid::Uuid;
 
 type Answer<T> = Result<T, SyncError>;
 
-/// The calls of sync-core the pair worker makes. `upload` and `upload_small` are not part of [`SyncApi`], so
-/// the worker names its own set and tests fake just that.
+/// The calls of sync-core the pair worker and the change applier make. `upload` and `upload_small` are not part of
+/// [`SyncApi`], so they name their own set and tests fake just that.
 pub trait PairServer: Send + Sync + 'static {
     fn list_children(
         &self,
@@ -51,6 +52,12 @@ pub trait PairServer: Send + Sync + 'static {
         source: Arc<dyn FileSource>,
         checkpoint: HashCheckpoint,
     ) -> impl Future<Output = Answer<HashedFile>> + Send;
+
+    fn download(
+        &self,
+        revision: RevisionRef,
+        sink: Arc<dyn DownloadSink>,
+    ) -> impl Future<Output = Answer<Verified>> + Send;
 
     fn upload(
         &self,
@@ -96,6 +103,14 @@ impl PairServer for HttpSyncClient {
         checkpoint: HashCheckpoint,
     ) -> Answer<HashedFile> {
         SyncApi::hash_file(self, source, None, Arc::new(NoProgress), checkpoint).await
+    }
+
+    async fn download(
+        &self,
+        revision: RevisionRef,
+        sink: Arc<dyn DownloadSink>,
+    ) -> Answer<Verified> {
+        SyncApi::download(self, &revision, sink, 0).await
     }
 
     async fn upload(

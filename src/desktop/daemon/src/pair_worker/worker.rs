@@ -7,6 +7,7 @@ use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 
 use super::changes::{Context, Pass, Report, Seen};
+use super::link::PairLink;
 use super::outcome::Stop;
 use super::server::PairServer;
 use crate::delete_guard::DeleteGuard;
@@ -35,6 +36,8 @@ pub struct WorkerInputs {
     pub settled: mpsc::Receiver<String>,
     /// The local deletes of a hold resolved with `ConfirmDeletes`.
     pub confirmed: mpsc::Receiver<Vec<String>>,
+    /// The one the change applier has.
+    pub link: Arc<PairLink>,
 }
 
 /// Sends the local changes of one pair. [`Self::run`] ends when one of its senders is gone.
@@ -79,6 +82,7 @@ impl<F: PlatformFs + 'static, S: PairServer> PairWorker<F, S> {
                 server,
                 index,
                 guard,
+                link: Arc::clone(&inputs.link),
                 clock,
                 setup,
             }),

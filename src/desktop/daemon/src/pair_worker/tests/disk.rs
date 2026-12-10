@@ -48,6 +48,7 @@ fn disk() -> Disk {
         server: Arc::default(),
         index: Arc::clone(&index),
         guard: Arc::new(DeleteGuard::new(index, threshold)),
+        link: Arc::default(),
         clock: Arc::new(SystemClock::new()),
         setup: setup(pair_id),
     };

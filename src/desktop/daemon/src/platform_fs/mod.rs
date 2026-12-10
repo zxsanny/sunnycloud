@@ -15,6 +15,7 @@ pub mod windows;
 
 use std::io;
 use std::path::Path;
+use std::time::{Duration, SystemTime};
 
 pub use error::FsError;
 pub use rel::RelPath;
@@ -64,11 +65,47 @@ pub struct DirListing {
     pub unrepresentable: u64,
 }
 
+/// Refuses to let a path that is not a temp file be unlinked.
+fn require_temp(name: &RelPath) -> Result<(), FsError> {
+    if name.leaf().starts_with(TEMP_PREFIX) {
+        Ok(())
+    } else {
+        Err(FsError::Io(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "not a temp file of the daemon",
+        )))
+    }
+}
+
+/// `mtime_ns` as the standard library wants it.
+fn system_time(mtime_ns: i64) -> SystemTime {
+    let distance = Duration::from_nanos(mtime_ns.unsigned_abs());
+    let time = if mtime_ns < 0 {
+        SystemTime::UNIX_EPOCH.checked_sub(distance)
+    } else {
+        SystemTime::UNIX_EPOCH.checked_add(distance)
+    };
+    time.unwrap_or(SystemTime::UNIX_EPOCH)
+}
+
+fn set_time(file: &std::fs::File, mtime_ns: Option<i64>) {
+    if let Some(mtime_ns) = mtime_ns
+        && let Err(error) = file.set_modified(system_time(mtime_ns))
+    {
+        tracing::warn!(%error, "the time of a downloaded file cannot be set");
+    }
+}
+
 /// A freshly created, exclusively owned temp file next to its future target.
 pub trait TempFile: Send + Sync {
     fn name(&self) -> &str;
 
     fn write_all_at(&self, offset: u64, bytes: &[u8]) -> io::Result<()>;
+
+    /// Flushes the content and sets the modification time, if there is one. The answer is what the file looks like
+    /// from now on, also under its final name. A file system may round the time, and one that refuses it does not
+    /// fail the call: the content is worth more than its date.
+    fn seal(&self, mtime_ns: Option<i64>) -> io::Result<FileStat>;
 }
 
 pub trait PlatformFs: Send + Sync {
@@ -97,8 +134,18 @@ pub trait PlatformFs: Send + Sync {
     /// The target shows the old or the new content at every moment.
     fn rename_over_in(&self, dir: &Self::Dir, temp: Self::Temp, name: &str) -> Result<(), FsError>;
 
-    /// Removes a temp file that will not be renamed (the only unlink this trait performs).
+    /// Removes a temp file that will not be renamed. This and `remove_stale_temp` are the only unlinks.
     fn discard_temp(&self, dir: &Self::Dir, temp: Self::Temp) -> Result<(), FsError>;
+
+    /// Removes the file `name`, which a stopped daemon left. Any name without `TEMP_PREFIX` is refused.
+    fn remove_stale_temp(&self, dir: &Self::Dir, name: &str) -> Result<(), FsError>;
+
+    /// Creates the directory `name`; `AlreadyExists` when anything is there.
+    fn create_dir(&self, dir: &Self::Dir, name: &str) -> Result<FileStat, FsError>;
+
+    /// Gives the file or directory `from` the name `to`. Nothing is ever replaced: `AlreadyExists` when
+    /// something else is there. On a case-insensitive directory `to` may be another spelling of `from`.
+    fn rename_new(&self, dir: &Self::Dir, from: &str, to: &str) -> Result<(), FsError>;
 
     /// Moves `name` to the OS trash. Never unlinks: with no usable trash it returns `TrashUnavailable`
     /// and the file stays. A directory goes after its content: a non-empty one may be refused with

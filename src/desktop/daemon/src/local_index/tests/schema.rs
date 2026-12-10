@@ -2,7 +2,7 @@ use super::open;
 use crate::local_index::SCHEMA_VERSION;
 
 #[test]
-fn fresh_directory_gets_wal_normal_sync_foreign_keys_five_tables_four_indexes_and_the_schema_version()
+fn fresh_directory_gets_wal_normal_sync_foreign_keys_six_tables_four_indexes_and_the_schema_version()
  {
     // Arrange
     let fixture = open();
@@ -36,7 +36,14 @@ fn fresh_directory_gets_wal_normal_sync_foreign_keys_five_tables_four_indexes_an
     assert_eq!(version, i64::from(SCHEMA_VERSION));
     assert_eq!(
         tables,
-        ["batch", "entry", "meta", "pair", "upload_checkpoint"]
+        [
+            "batch",
+            "entry",
+            "kept_row",
+            "meta",
+            "pair",
+            "upload_checkpoint"
+        ]
     );
     assert_eq!(indexes.len(), 4, "{indexes:?}");
     for expected in ["entry_file_id", "entry_node_id", "entry_not_synced"] {

@@ -107,6 +107,7 @@ Then the response p95 is at most 200 ms (failure above 1 s) and each value is ef
 
 - IT tier: the implementation runs in-process behind the real IPC server with the real `HttpSyncClient` against the server container (profile `desktop`); runs of the whole daemon binary belong to E-24/p01..p03.
 - Settings live in `meta`; the settings window keeps no state.
+- From AZ-3905: `ConfirmDeletes` goes to the worker (`local` paths) and to `ChangeApplier::apply` (`remote` paths); `RestoreFromServer` goes to `ChangeApplier::restore`, followed by a rescan of the pair and an `apply`. An entry with the problem `trash_unavailable` is a file that was deleted on the server and could not go to the trash here: it belongs in the list of problems.
 
 ## Risks & Mitigation
 

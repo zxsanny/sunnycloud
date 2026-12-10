@@ -15,7 +15,7 @@ use crate::platform_fs::FileId;
 
 pub const INDEX_FILE_NAME: &str = "local-index.sqlite3";
 
-const CURSOR_KEY: &str = "cursor";
+pub(super) const CURSOR_KEY: &str = "cursor";
 
 /// One writer connection (writes are serialised by its lock) and one read-only connection, so lookups never
 /// wait for a write transaction. Every method is synchronous; async callers use a blocking task.

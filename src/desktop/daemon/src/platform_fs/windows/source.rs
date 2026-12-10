@@ -6,7 +6,7 @@ use std::os::windows::io::AsHandle;
 use bytes::Bytes;
 use sync_core::{FileIdentity, FileSource};
 
-use super::super::{FsError, RelPath, TempFile};
+use super::super::{FileStat, FsError, RelPath, TempFile, set_time};
 use super::nt;
 
 /// A file opened by `open_for_read`; sync-core hashes and uploads from it.
@@ -82,5 +82,11 @@ impl TempFile for WindowsTemp {
             written += n;
         }
         Ok(())
+    }
+
+    fn seal(&self, mtime_ns: Option<i64>) -> io::Result<FileStat> {
+        set_time(&self.file, mtime_ns);
+        self.file.sync_all()?;
+        Ok(nt::info(self.file.as_handle()).map_err(into_io)?.stat())
     }
 }

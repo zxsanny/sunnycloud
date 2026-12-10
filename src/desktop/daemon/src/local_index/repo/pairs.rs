@@ -27,6 +27,12 @@ pub(in crate::local_index) fn get(conn: &Connection, id: i64) -> rusqlite::Resul
     .optional()
 }
 
+pub(in crate::local_index) fn ids(conn: &Connection) -> rusqlite::Result<Vec<i64>> {
+    conn.prepare_cached("SELECT id FROM pair")?
+        .query_map([], |row| row.get(0))?
+        .collect()
+}
+
 pub(in crate::local_index) fn case_insensitive(
     conn: &Connection,
     id: i64,

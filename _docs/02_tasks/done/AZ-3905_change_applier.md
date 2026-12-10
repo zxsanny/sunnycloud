@@ -26,7 +26,7 @@ This is the second half of the split E-24/c12 row (see E-24/c12a).
 
 - The dirty-path rule: a row for a path whose entry is `dirty`, `conflict`, `delete_held` or has an `upload_checkpoint` row is kept in the local index (decision D23); the local change uploads first with its `base_revision` (through E-24/c10a); after its result is stored and the feed was read to its end again, the newest row of that node is applied. The cursor does not wait for it.
 - Downloads: `SyncApi::download` into a `DownloadSink` that writes only verified blocks to a temp file created inside the root through directory handles; mtime set from the revision's `client_mtime` (`Verified.mtime_ns`, decision D24; best effort: a disk that refuses the time keeps the content); entry written `synced` with `(file_id, size, mtime_ns, content_hash)` of the temp file; then `rename_over_in`.
-- A hash mismatch or a kill before the rename leaves the destination unchanged and the entry not `synced`; stale temp files with the daemon prefix are removed at start.
+- A hash mismatch or a kill before the rename leaves the destination unchanged and, after the next start, the entry as it was; stale temp files with the daemon prefix are removed at start.
 - Moves and renames applied as moves of the local entry, keeping the node ids from the feed.
 - A remote delete of a clean path goes through the guard (E-24/c11) and then `PlatformFs::trash`; on `TrashUnavailable` the file stays, the entry is marked and reported, nothing is unlinked.
 - Rows for excluded paths are ignored (rule matcher of E-24/c09).
@@ -65,7 +65,7 @@ Then p5 is in the OS trash with 0 unlink calls, and the second file stays on dis
 **AC-3: Unverified download never lands (AC-7)**
 Given a fake `SyncApi.download` returning `HashMismatch`, and separately a kill after the temp write and before the rename
 When the applier handles each
-Then the destination's hash is unchanged, the entry is not `synced`, and the temp file is removed (stale temp files with the daemon prefix are removed at the next start) (ST-14-4)
+Then the destination's hash is unchanged, the entry says what is on disk (the old content and revision, or no entry for a new file; its row stays), and the temp file is removed (stale temp files with the daemon prefix are removed at the next start) (ST-14-4)
 
 **AC-4: Echo record before rename**
 Given a remote change downloaded to a temp file

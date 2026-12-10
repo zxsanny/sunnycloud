@@ -5,7 +5,8 @@ use std::os::unix::fs::{FileExt, MetadataExt};
 use bytes::Bytes;
 use sync_core::{FileIdentity, FileSource};
 
-use super::super::{RelPath, TempFile};
+use super::super::{FileStat, RelPath, TempFile, set_time};
+use super::file_stat;
 
 /// A file opened by `open_for_read`; sync-core hashes and uploads from it.
 #[derive(Debug)]
@@ -69,5 +70,11 @@ impl TempFile for LinuxTemp {
 
     fn write_all_at(&self, offset: u64, bytes: &[u8]) -> io::Result<()> {
         self.file.write_all_at(bytes, offset)
+    }
+
+    fn seal(&self, mtime_ns: Option<i64>) -> io::Result<FileStat> {
+        set_time(&self.file, mtime_ns);
+        self.file.sync_all()?;
+        Ok(file_stat(&rustix::fs::fstat(&self.file)?))
     }
 }

@@ -9,6 +9,7 @@ use sync_core_proto::{BatchCommit, BatchEntry, CommitOutcome, EntryResult, FileH
 use uuid::Uuid;
 
 use super::changes::{Pass, Seen, split};
+use super::link::PairLink;
 use super::outcome::{Refusal, Stop, batch_problem, refusal};
 use super::server::PairServer;
 use crate::local_index::{Entry, EntryState, LocalIndexStore, Problem};
@@ -88,31 +89,24 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             Ok(identity) => identity.client_mtime(),
             Err(_) => return Ok(None),
         };
-        let known = self.entry(path)?;
-        if let Some(entry) = &known
-            && entry.node_id.is_some()
-            && entry.content_hash == Some(hashed.file_hash)
-        {
-            self.ctx.index.finish_upload(&synced(
-                entry.clone(),
-                hashed.file_hash,
-                &seen,
-                Some(seen),
-            ))?;
-            return Ok(None);
-        }
-        let mut entry = known.unwrap_or_else(|| self.new_entry(path, &seen));
-        // Without a node the hash is not that of synced content; it only tells a file from a folder.
-        if entry.node_id.is_none() {
-            entry.content_hash = Some(hashed.file_hash);
-        }
-        entry.state = EntryState::Dirty;
-        entry.problem = None;
-        self.store(&entry)?;
+        let entry = {
+            // The change applier may have put another file in this place meanwhile. Then this content is not what
+            // the entry is about, and there is a hint for the new one.
+            let _link = self.ctx.link.lock();
+            if !matches!(self.look(path), Seen::There(now) if now == seen) {
+                return Ok(None);
+            }
+            match self.claim(path, hashed.file_hash, &seen)? {
+                Some(entry) => entry,
+                None => return Ok(None),
+            }
+        };
         let (parent_path, name) = split(path);
         let Some(parent) = self.folder(parent_path).await? else {
-            entry.problem = Some(Problem::ParentGone);
-            self.store(&entry)?;
+            self.store(&Entry {
+                problem: Some(Problem::ParentGone),
+                ..entry
+            })?;
             return Ok(None);
         };
         Ok(Some(Upload {
@@ -124,6 +118,30 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             seen,
             client_mtime,
         }))
+    }
+
+    /// Marks the file `dirty` in the index; from then on no server change touches it. `None` when the content is the
+    /// synced one.
+    fn claim(&self, path: &str, hash: FileHash, seen: &FileStat) -> Result<Option<Entry>, Stop> {
+        let known = self.entry(path)?;
+        if let Some(entry) = &known
+            && entry.node_id.is_some()
+            && entry.content_hash == Some(hash)
+        {
+            self.ctx
+                .index
+                .finish_upload(&synced(entry.clone(), hash, seen, Some(*seen)))?;
+            return Ok(None);
+        }
+        let mut entry = known.unwrap_or_else(|| self.new_entry(path, seen));
+        // Without a node the hash is not that of synced content; it only tells a file from a folder.
+        if entry.node_id.is_none() {
+            entry.content_hash = Some(hash);
+        }
+        entry.state = EntryState::Dirty;
+        entry.problem = None;
+        self.store(&entry)?;
+        Ok(Some(entry))
     }
 
     async fn send_large(&self, upload: Upload) -> Result<(), Stop> {
@@ -189,6 +207,8 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 (node, Some(revision_id))
             }
         };
+        let mut sent = self.ctx.link.lock();
+        sent.extend(node);
         let now = match self.look(&entry.rel_path) {
             Seen::There(stat) => Some(stat),
             Seen::Gone | Seen::Unknown => None,
@@ -236,6 +256,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             fs: Arc::clone(&self.ctx.fs),
             root: Arc::clone(&self.root),
             index: Arc::clone(&self.ctx.index),
+            link: Arc::clone(&self.ctx.link),
             sent,
             again: Mutex::default(),
         });
@@ -280,6 +301,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             fs: Arc::clone(&self.ctx.fs),
             root: Arc::clone(&self.root),
             index: Arc::clone(&self.ctx.index),
+            link: Arc::clone(&self.ctx.link),
             sent,
             again: Mutex::default(),
         };
@@ -331,6 +353,7 @@ struct Results<F: PlatformFs> {
     fs: Arc<F>,
     root: Arc<F::Dir>,
     index: Arc<LocalIndexStore>,
+    link: Arc<PairLink>,
     /// By staged key; the stat is missing in a replay, where it is not known what was sent.
     sent: HashMap<Uuid, (Entry, Option<FileStat>)>,
     again: Mutex<BTreeSet<String>>,
@@ -401,9 +424,13 @@ impl<F: PlatformFs> Results<F> {
 impl<F: PlatformFs> BatchSink for Results<F> {
     fn on_batch(&self, report: BatchReport) -> Result<(), StoreError> {
         let mut entries = Vec::with_capacity(report.entries.len());
+        let mut sent = self.link.lock();
         match report.outcome {
             BatchOutcome::Committed(result) => {
                 for (item, result) in report.entries.iter().zip(result.entries) {
+                    if let EntryResult::Committed { node_id, .. } = &result {
+                        sent.insert(*node_id);
+                    }
                     if let Some((entry, seen)) = self.sent.get(&item.staged_key) {
                         entries.push(self.stored(entry, seen.as_ref(), item.file_hash, result));
                     }

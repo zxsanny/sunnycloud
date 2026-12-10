@@ -106,6 +106,7 @@ Integration through the real daemon binary and the real server stack; the system
 
 - Owner: component 14 (`src/desktop/daemon/`): feed-loop spawning and this half's end-to-end tests among the daemon's integration tests.
 - No fake of sync-core or the server; the OS layer is real in the desktop-linux containers (Windows on WIN-VM).
+- Start order per pair (AZ-3905): `ChangeApplier::recover` first; the watcher, the pair worker and the applier start only after it answered true (false: the root is missing, ask again when it is back). The worker and the applier of one pair share one `PairLink`.
 - Downstream: E-31/c24 (FT-P-13, FT-P-14 device side), E-31/c29 (FT-P-48..60) and E-31/c40 should depend on this task.
 
 ## Risks & Mitigation

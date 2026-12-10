@@ -29,7 +29,10 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         if root != RootCheck::Healthy {
             return Ok(());
         }
-        let gone = self.still_gone(paths)?;
+        let gone = {
+            let _link = self.ctx.link.lock();
+            self.still_gone(paths)?
+        };
         if gone.is_empty() {
             return Ok(());
         }
@@ -52,6 +55,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         for file in &files {
             self.delete(file).await?;
         }
+        let mut still_used = Vec::new();
         // What is in a folder sorts after it.
         for folder in folders.iter().rev() {
             if self.shares_node(folder)? {
@@ -66,14 +70,45 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 // keeps its folder.
                 match self.ctx.server.list_children(node, None).await {
                     Ok(page) if page.items.is_empty() => {}
-                    Ok(_) => continue,
+                    Ok(_) => {
+                        still_used.push(folder);
+                        continue;
+                    }
                     Err(SyncError::NotFound) => {}
                     Err(error) => return Err(error.into()),
                 }
             }
             self.delete(folder).await?;
         }
+        for folder in still_used.into_iter().rev() {
+            self.bring_back(folder)?;
+        }
         Ok(())
+    }
+
+    /// The server's folder has something another device put there, so it is needed here as well. What is in it
+    /// comes with the feed.
+    fn bring_back(&self, folder: &Entry) -> Result<(), Stop> {
+        let _link = self.ctx.link.lock();
+        // The change applier may have moved or removed it meanwhile.
+        let is_known = self
+            .entry(&folder.rel_path)?
+            .is_some_and(|now| now.node_id == folder.node_id);
+        if !is_known || !matches!(self.look(&folder.rel_path), Seen::Gone) {
+            return Ok(());
+        }
+        match self.ctx.fs.create_dir(&self.root, &folder.rel_path) {
+            Ok(stat) => self.store(&Entry {
+                file_id: stat.id,
+                mtime_ns: stat.mtime_ns,
+                state: EntryState::Synced,
+                ..folder.clone()
+            }),
+            Err(error) => {
+                tracing::warn!(pair_id = self.pair.id, %error, "a folder the server still has cannot be made again");
+                Ok(())
+            }
+        }
     }
 
     /// The entries of `paths` and of everything below them that are not on disk.
@@ -114,7 +149,10 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             let base = entry.revision_id.filter(|_| is_file);
             match self.ctx.server.delete_node(node, base).await {
                 // `EditedSince`: the edit wins. Without an entry here the feed brings the file back.
-                Ok(()) | Err(SyncError::NotFound | SyncError::EditedSince { .. }) => {}
+                Err(SyncError::EditedSince { .. }) => {}
+                Ok(()) | Err(SyncError::NotFound) => {
+                    self.ctx.link.lock().insert(node);
+                }
                 Err(error) => {
                     if let Refusal::Final(problem) = refusal(error)? {
                         return self.store(&Entry {

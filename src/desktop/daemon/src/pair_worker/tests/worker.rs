@@ -40,6 +40,7 @@ impl Fixture {
             WorkerInputs {
                 settled: settled_rx,
                 confirmed: confirmed_rx,
+                link: Arc::clone(&self.link),
             },
         );
         Running {

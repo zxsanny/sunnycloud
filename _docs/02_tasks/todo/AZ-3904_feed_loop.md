@@ -97,6 +97,9 @@ Then it ends within 5 s, signals signed-out, and keeps the pairs and the index
 
 - IT tier: the module runs in-process with the real platform layer, the real LocalIndex and the real `HttpSyncClient` against the server container (profile `desktop`); runs of the whole daemon binary belong to E-24/p01..p03.
 - Test-clock cases are group `X`.
+- From AZ-3905: per pair `PairLink::poll_starts()` right before the feed is read, then `take_rows` per page, then `ChangeApplier::apply` only after the page with `has_more = false`; storing a page and applying never overlap. `Applied::poll_again` asks for another poll soon; `waiting` rows are tried again by the next `apply`, also when the feed brought nothing.
+- From AZ-3905: `take_rows` gives every row to every pair; a pair finishes a row about a node it does not know. AC-2 holds by that.
+- From AZ-3905: the resync deletes the kept rows of a pair together with the write of the new cursor.
 
 ## Risks & Mitigation
 

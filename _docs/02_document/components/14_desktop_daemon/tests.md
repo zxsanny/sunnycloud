@@ -52,7 +52,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Summary**: A feed row never overwrites, moves or deletes a dirty, conflict, delete-held or in-flight path; a clean remote delete goes to the trash.
 - **Traces to**: AC-5, AC-8
 - **Input**: entries p1 dirty, p2 conflict, p3 delete_held, p4 upload in flight (`upload_checkpoint` row), p5 clean; feed updates for p1 to p4, deletes for p5 and p1; a second p5 delete with `trash` failing (`TrashUnavailable`).
-- **Expected**: p1 to p4 untouched on disk; the upload carries the entry's `base_revision` and only after its result is stored and the feed was read to its end again is the kept row applied (the cursor does not wait for it, D23); p5 appears in the freedesktop trash (info file plus data) with 0 unlink calls; on `TrashUnavailable` the file stays, the entry is marked and reported, 0 unlink calls; the cursor does not pass a pending row until its upload result is stored.
+- **Expected**: p1 to p4 untouched on disk; the upload carries the entry's `base_revision` and only after its result is stored and the feed was read to its end again is the kept row applied (the cursor does not wait for it, D23); p5 appears in the freedesktop trash (info file plus data) with 0 unlink calls; on `TrashUnavailable` the file stays, the entry is marked and reported, 0 unlink calls.
 - **Max time / Deps**: 20 s; LocalIndex, fake `SyncApi`; Windows recycle bin on WIN-VM (H-WIN).
 
 ### IT-14-4: Include and exclude rules

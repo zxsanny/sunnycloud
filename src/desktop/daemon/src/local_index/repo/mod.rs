@@ -2,6 +2,7 @@
 
 pub(super) mod checkpoints;
 pub(super) mod entries;
+pub(super) mod kept_rows;
 pub(super) mod meta;
 pub(super) mod migrate;
 pub(super) mod pairs;

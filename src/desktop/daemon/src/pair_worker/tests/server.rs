@@ -3,8 +3,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use sc_error::TransportKind;
 use sync_core::{
-    BatchOutcome, BatchRecord, BatchReport, BatchRunError, BatchSink, CheckpointStore, FileSource,
-    HashCheckpoint, HashedFile, SkippedFile, SmallFile, SyncError, UploadRequest,
+    BatchOutcome, BatchRecord, BatchReport, BatchRunError, BatchSink, CheckpointStore,
+    DownloadSink, FileSource, HashCheckpoint, HashedFile, SkippedFile, SmallFile, SyncError,
+    UploadRequest, Verified,
 };
 use sync_core_proto::{
     BatchCommit, BatchResult, CommitOutcome, EntryResult, FileHash, ListingItem, ListingPage,
@@ -25,9 +26,9 @@ pub struct Node {
 }
 
 #[derive(Default)]
-struct State {
-    nodes: BTreeMap<Uuid, Node>,
-    calls: Vec<String>,
+pub(super) struct State {
+    pub(super) nodes: BTreeMap<Uuid, Node>,
+    pub(super) calls: Vec<String>,
     /// The `client_mtime` of every committed file.
     file_times: Vec<(String, Option<String>)>,
     commits: HashMap<Uuid, BatchResult>,
@@ -37,6 +38,12 @@ struct State {
     refuse: Option<SyncError>,
     refuse_entry: Option<&'static str>,
     during_commit: Option<Box<dyn FnOnce() + Send>>,
+    /// What the files of every revision hold, and the `client_mtime` of the revisions that have one.
+    pub(super) contents: HashMap<FileHash, Vec<u8>>,
+    pub(super) times: HashMap<Uuid, String>,
+    pub(super) refuse_download: Option<SyncError>,
+    pub(super) during_download: Option<Box<dyn FnOnce() + Send>>,
+    pub(super) seq: u64,
 }
 
 /// An in-memory server with the rules the worker relies on: base revisions, taken names, commit receipts.
@@ -46,7 +53,7 @@ pub struct FakeServer {
 }
 
 impl FakeServer {
-    fn state(&self) -> MutexGuard<'_, State> {
+    pub(super) fn state(&self) -> MutexGuard<'_, State> {
         self.state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -110,18 +117,20 @@ impl FakeServer {
 
     pub fn add_file(&self, parent: Uuid, name: &str, data: &[u8]) -> (Uuid, Uuid) {
         let revision = Uuid::new_v4();
-        let file = Some((revision, hash_of(data).file_hash));
-        (self.state().add(parent, name, file), revision)
+        let mut state = self.state();
+        let file = Some((revision, state.keep(data)));
+        (state.add(parent, name, file), revision)
     }
 
     /// Another device changes the file.
     pub fn edit(&self, node: Uuid, data: &[u8]) {
-        let file = Some((Uuid::new_v4(), hash_of(data).file_hash));
-        self.state().nodes.get_mut(&node).expect("node").file = file;
+        let mut state = self.state();
+        let file = Some((Uuid::new_v4(), state.keep(data)));
+        state.nodes.get_mut(&node).expect("node").file = file;
     }
 
     /// The state for one call: fails while offline, panics when told to.
-    fn call(&self) -> Result<MutexGuard<'_, State>, SyncError> {
+    pub(super) fn call(&self) -> Result<MutexGuard<'_, State>, SyncError> {
         let mut state = self.state();
         if state.panics > 0 {
             state.panics -= 1;
@@ -136,6 +145,12 @@ impl FakeServer {
 }
 
 impl State {
+    fn keep(&mut self, data: &[u8]) -> FileHash {
+        let hash = hash_of(data).file_hash;
+        self.contents.insert(hash, data.to_vec());
+        hash
+    }
+
     fn add(&mut self, parent: Uuid, name: &str, file: Option<(Uuid, FileHash)>) -> Uuid {
         let id = Uuid::new_v4();
         let name = name.to_owned();
@@ -323,6 +338,14 @@ impl PairServer for FakeServer {
         Ok(hash_of(&read(source.as_ref())))
     }
 
+    async fn download(
+        &self,
+        revision: RevisionRef,
+        sink: Arc<dyn DownloadSink>,
+    ) -> Result<Verified, SyncError> {
+        self.send_content(&revision, sink.as_ref())
+    }
+
     async fn upload(
         &self,
         request: UploadRequest,
@@ -343,11 +366,15 @@ impl PairServer for FakeServer {
         {
             return Ok(CommitOutcome::NothingToSend { revision_id });
         }
+        state.keep(&read(request.source.as_ref()));
         state
             .file_times
             .push((request.name.clone(), request.client_mtime.clone()));
         let (node_id, revision_id, copy) =
             state.commit(request.parent, &request.name, request.base_revision, hash);
+        state
+            .times
+            .extend(request.client_mtime.map(|time| (revision_id, time)));
         state.lose_answer()?;
         Ok(match copy {
             Some(copy_node_id) => CommitOutcome::ConflictCopy {
@@ -376,11 +403,10 @@ impl PairServer for FakeServer {
             entries: entries.clone(),
         })?;
         for file in &files {
-            let hash = hash_of(&read(file.source.as_ref())).file_hash;
+            let mut state = self.call()?;
+            let hash = state.keep(&read(file.source.as_ref()));
             assert_eq!(hash, file.entry.file_hash, "staged bytes match the entry");
-            self.call()?
-                .calls
-                .push(format!("stage {}", file.entry.name));
+            state.calls.push(format!("stage {}", file.entry.name));
         }
         let commit = BatchCommit {
             commit_id,
@@ -422,6 +448,8 @@ impl PairServer for FakeServer {
                         entry.base_revision,
                         entry.file_hash,
                     );
+                    let time = entry.client_mtime.clone();
+                    state.times.extend(time.map(|time| (revision_id, time)));
                     EntryResult::Committed {
                         node_id,
                         revision_id,

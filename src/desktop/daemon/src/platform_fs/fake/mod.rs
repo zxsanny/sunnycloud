@@ -2,19 +2,22 @@
 //! One `FakeFs` is one tree; `Clone` shares it. It checks names with the same rules as the real
 //! implementations, and lets a test make the trash unavailable, lock a file or mark a placeholder.
 
+mod files;
+mod tests;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use bytes::Bytes;
 use sc_names::FsProfile;
-use sync_core::{FileIdentity, FileSource};
 
 use super::{
     DirEntry, DirListing, EntryKind, FileId, FileStat, FsError, PlatformFs, RelPath, TEMP_PREFIX,
-    TempFile,
+    require_temp,
 };
+
+use files::{FakeSource, FakeTemp};
 
 const PROFILE: FsProfile = FsProfile::PosixCaseSensitive;
 
@@ -30,7 +33,10 @@ struct State {
     case_insensitive: bool,
     network: bool,
     next_id: u64,
+    before_rename: Option<Hook>,
 }
+
+type Hook = Arc<dyn Fn(&str) + Send + Sync>;
 
 #[derive(Clone)]
 struct FakeFile {
@@ -48,17 +54,6 @@ pub struct FakeFs {
 #[derive(Clone, Debug)]
 pub struct FakeDir(String);
 
-pub struct FakeTemp {
-    fs: FakeFs,
-    path: String,
-    name: String,
-}
-
-pub struct FakeSource {
-    data: Vec<u8>,
-    mtime_ns: i64,
-}
-
 impl State {
     /// The spelling under which `path` is stored.
     fn spelled(&self, path: String) -> String {
@@ -71,6 +66,11 @@ impl State {
             Some(stored) => stored.clone(),
             None => path,
         }
+    }
+
+    fn is_taken(&self, path: &str) -> bool {
+        let path = self.spelled(path.to_owned());
+        self.files.contains_key(&path) || self.dirs.contains_key(&path)
     }
 }
 
@@ -169,6 +169,14 @@ impl FakeFs {
         self.state().files.get(path).map(|f| f.data.clone())
     }
 
+    /// Every file and folder there is.
+    pub fn paths(&self) -> Vec<String> {
+        let st = self.state();
+        let mut paths: Vec<_> = st.files.keys().chain(st.dirs.keys()).cloned().collect();
+        paths.sort();
+        paths
+    }
+
     /// Paths moved to the trash, in order.
     pub fn trashed(&self) -> Vec<String> {
         self.state().trashed.clone()
@@ -188,6 +196,22 @@ impl FakeFs {
 
     pub fn lock_file(&self, path: &str) {
         self.state().locked.insert(path.to_owned());
+    }
+
+    pub fn unlock_file(&self, path: &str) {
+        self.state().locked.remove(path);
+    }
+
+    /// Runs before the daemon gives a file the name it is called with; a panic there is a stop at that moment.
+    pub fn before_rename(&self, hook: Option<Hook>) {
+        self.state().before_rename = hook;
+    }
+
+    fn announce(&self, target: &str) {
+        let hook = self.state().before_rename.clone();
+        if let Some(hook) = hook {
+            hook(target);
+        }
     }
 
     pub fn mark_placeholder(&self, path: &str) {
@@ -211,6 +235,10 @@ impl FakeFs {
 
 fn not_found() -> FsError {
     FsError::Io(io::Error::from(io::ErrorKind::NotFound))
+}
+
+fn already_exists() -> FsError {
+    FsError::Io(io::Error::from(io::ErrorKind::AlreadyExists))
 }
 
 fn parent_of(path: &str) -> &str {
@@ -298,7 +326,11 @@ impl PlatformFs for FakeFs {
         if parent_of(&target) != parent_of(&temp.path) {
             return Err(FsError::Io(io::Error::from(io::ErrorKind::InvalidInput)));
         }
+        self.announce(&target);
         let mut st = self.state();
+        if st.locked.contains(&target) {
+            return Err(FsError::Locked);
+        }
         let file = st.files.remove(&temp.path).ok_or_else(not_found)?;
         st.files.insert(target, file);
         Ok(())
@@ -312,13 +344,68 @@ impl PlatformFs for FakeFs {
             .ok_or_else(not_found)
     }
 
+    fn remove_stale_temp(&self, dir: &FakeDir, name: &str) -> Result<(), FsError> {
+        let rel = RelPath::parse(name, PROFILE)?;
+        require_temp(&rel)?;
+        let removed = self.state().files.remove(&Self::resolve(dir, &rel));
+        removed.map(drop).ok_or_else(not_found)
+    }
+
+    fn create_dir(&self, dir: &FakeDir, name: &str) -> Result<FileStat, FsError> {
+        let path = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
+        self.require_dir(parent_of(&path))?;
+        let mut st = self.state();
+        if st.is_taken(&path) {
+            return Err(already_exists());
+        }
+        st.next_id += 1;
+        let id = st.next_id;
+        st.dirs.insert(path, id);
+        Ok(dir_stat(id))
+    }
+
+    fn rename_new(&self, dir: &FakeDir, from: &str, to: &str) -> Result<(), FsError> {
+        let from = Self::resolve(dir, &RelPath::parse(from, PROFILE)?);
+        let to = Self::resolve(dir, &RelPath::parse(to, PROFILE)?);
+        self.require_dir(parent_of(&to))?;
+        {
+            let st = self.state();
+            if !st.is_taken(&from) {
+                return Err(not_found());
+            }
+            if st.locked.contains(&from) {
+                return Err(FsError::Locked);
+            }
+            if st.is_taken(&to) && st.spelled(to.clone()) != st.spelled(from.clone()) {
+                return Err(already_exists());
+            }
+        }
+        self.announce(&to);
+        self.rename(&from, &to);
+        Ok(())
+    }
+
     fn trash(&self, dir: &FakeDir, name: &str) -> Result<(), FsError> {
         let path = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
         let mut st = self.state();
         if st.trash_unavailable {
             return Err(FsError::TrashUnavailable);
         }
-        st.files.remove(&path).ok_or_else(not_found)?;
+        if st.locked.contains(&path) {
+            return Err(FsError::Locked);
+        }
+        if st.files.remove(&path).is_none() {
+            let below = format!("{path}/");
+            if st
+                .files
+                .keys()
+                .chain(st.dirs.keys())
+                .any(|p| p.starts_with(&below))
+            {
+                return Err(FsError::Io(io::ErrorKind::DirectoryNotEmpty.into()));
+            }
+            st.dirs.remove(&path).ok_or_else(not_found)?;
+        }
         st.trashed.push(path);
         Ok(())
     }
@@ -373,104 +460,5 @@ impl PlatformFs for FakeFs {
             entries,
             unrepresentable: 0,
         })
-    }
-}
-
-impl TempFile for FakeTemp {
-    fn name(&self) -> &str {
-        &self.name
-    }
-
-    fn write_all_at(&self, offset: u64, bytes: &[u8]) -> io::Result<()> {
-        let mut st = self.fs.state();
-        let file = st
-            .files
-            .get_mut(&self.path)
-            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
-        let end = offset as usize + bytes.len();
-        if file.data.len() < end {
-            file.data.resize(end, 0);
-        }
-        file.data[offset as usize..end].copy_from_slice(bytes);
-        Ok(())
-    }
-}
-
-impl FileSource for FakeSource {
-    fn len(&self) -> io::Result<u64> {
-        Ok(self.data.len() as u64)
-    }
-
-    fn read_at(&self, offset: u64, len: u32) -> io::Result<Bytes> {
-        let start = (offset as usize).min(self.data.len());
-        let end = (start + len as usize).min(self.data.len());
-        Ok(Bytes::copy_from_slice(&self.data[start..end]))
-    }
-
-    fn identity(&self) -> io::Result<FileIdentity> {
-        Ok(FileIdentity {
-            size: self.data.len() as u64,
-            mtime_ns: self.mtime_ns,
-        })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn replaced_file_has_the_temp_content_and_no_temp_is_left() {
-        // Arrange
-        let fs = FakeFs::new();
-        fs.add_dir("d");
-        fs.add_file("d/a.txt", b"old");
-        let root = fs.open_root(Path::new("/any")).expect("root");
-
-        // Act
-        let temp = fs.create_new_in(&root, "d/a.txt").expect("temp");
-        temp.write_all_at(0, b"new content").expect("write");
-        fs.rename_over_in(&root, temp, "d/a.txt").expect("rename");
-
-        // Assert
-        assert_eq!(fs.read("d/a.txt").expect("file"), b"new content");
-        let dir = fs.open_dir(&root, "d").expect("dir");
-        assert_eq!(fs.walk(&dir).expect("walk").entries.len(), 1);
-    }
-
-    #[test]
-    fn trash_records_the_path_or_reports_unavailable_and_keeps_the_file() {
-        // Arrange
-        let fs = FakeFs::new();
-        fs.add_file("a.txt", b"x");
-        fs.add_file("b.txt", b"y");
-        let root = fs.open_root(Path::new("/any")).expect("root");
-
-        // Act
-        fs.trash(&root, "a.txt").expect("trash");
-        fs.set_trash_unavailable(true);
-        let refused = fs.trash(&root, "b.txt");
-
-        // Assert
-        assert_eq!(fs.trashed(), vec!["a.txt".to_owned()]);
-        assert!(matches!(refused, Err(FsError::TrashUnavailable)));
-        assert_eq!(fs.read("b.txt").expect("kept"), b"y");
-    }
-
-    #[test]
-    fn locked_file_and_hostile_names_are_refused_like_the_real_implementation() {
-        // Arrange
-        let fs = FakeFs::new();
-        fs.add_file("a.txt", b"x");
-        fs.lock_file("a.txt");
-        let root = fs.open_root(Path::new("/any")).expect("root");
-
-        // Act
-        let locked = fs.open_for_read(&root, "a.txt");
-        let escape = fs.create_new_in(&root, "../x");
-
-        // Assert
-        assert!(matches!(locked, Err(FsError::Locked)));
-        assert!(matches!(escape, Err(FsError::EscapesRoot)));
     }
 }

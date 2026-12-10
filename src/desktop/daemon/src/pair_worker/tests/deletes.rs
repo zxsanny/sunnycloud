@@ -83,6 +83,8 @@ async fn an_edit_on_another_device_beats_the_delete_and_keeps_its_folder() {
     assert!(fx.server.node(folder).is_some());
     assert_eq!(fx.server.names(), ["d", "edited"]);
     assert_eq!(fx.entry("d/edited"), None, "the feed brings it back");
+    assert_eq!(fx.entry("d").expect("entry").node_id, Some(folder));
+    assert!(fx.fs.paths().contains(&"d".to_owned()), "into its folder");
 }
 
 #[tokio::test]

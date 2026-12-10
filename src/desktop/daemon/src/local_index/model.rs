@@ -1,4 +1,4 @@
-use sync_core_proto::FileHash;
+use sync_core_proto::{ChangeItem, FileHash};
 use uuid::Uuid;
 
 use crate::platform_fs::FileId;
@@ -48,10 +48,12 @@ pub enum Problem {
     ParentGone,
     /// Any other refusal; the log has its code.
     Refused,
+    /// Deleted on the server, but this disk has no trash to move it to, so it stays.
+    TrashUnavailable,
 }
 
 impl Problem {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::QuotaExceeded,
         Self::SizeTooLarge,
         Self::SessionCapReached,
@@ -59,6 +61,7 @@ impl Problem {
         Self::InvalidName,
         Self::ParentGone,
         Self::Refused,
+        Self::TrashUnavailable,
     ];
 
     pub(super) const fn as_str(self) -> &'static str {
@@ -70,6 +73,7 @@ impl Problem {
             Self::InvalidName => "invalid_name",
             Self::ParentGone => "parent_gone",
             Self::Refused => "refused",
+            Self::TrashUnavailable => "trash_unavailable",
         }
     }
 
@@ -146,6 +150,15 @@ pub struct Entry {
     pub escaped_from: Option<String>,
     /// Names this file in a small-file batch that has no stored result yet.
     pub staged_key: Option<Uuid>,
-    /// Why the server refused this change for good. Tried again when the file changes and at every rescan.
+    /// Why this file is not the same here and on the server, for good. A refused change is tried again when the
+    /// file changes and at every rescan.
     pub problem: Option<Problem>,
+}
+
+/// A feed row that is not applied yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptRow {
+    pub item: ChangeItem,
+    /// The folder was deleted and came back: what is in it has to be listed again.
+    pub relist: bool,
 }

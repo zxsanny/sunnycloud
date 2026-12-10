@@ -8,6 +8,7 @@ use sync_core::SyncError;
 use sync_core_proto::NodeKind;
 use uuid::Uuid;
 
+use super::link::PairLink;
 use super::outcome::{Refusal, Stop, refusal};
 use super::server::PairServer;
 use super::worker::WorkerSetup;
@@ -21,6 +22,7 @@ pub(super) struct Context<F, S> {
     pub server: Arc<S>,
     pub index: Arc<LocalIndexStore>,
     pub guard: Arc<DeleteGuard>,
+    pub link: Arc<PairLink>,
     pub clock: Arc<dyn Clock>,
     pub setup: WorkerSetup,
 }
@@ -37,7 +39,7 @@ pub(super) struct Pass<F: PlatformFs, S> {
 
 /// What a pass leaves for later.
 #[derive(Debug, Default)]
-pub(super) struct Report {
+pub(crate) struct Report {
     /// Mapped paths that are not on disk.
     pub gone: BTreeSet<String>,
     /// To be looked at again at once.
@@ -45,7 +47,7 @@ pub(super) struct Report {
 }
 
 /// What is at a path. Only `Gone` is ever taken for a delete.
-pub(super) enum Seen {
+pub(crate) enum Seen {
     There(FileStat),
     Gone,
     /// Not readable now, or reached through a link.
@@ -192,6 +194,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
 
     /// The node of the folder that is mapped at exactly this path.
     fn mapped_folder(&self, path: &str, stat: &FileStat) -> Result<Option<Uuid>, Stop> {
+        let _link = self.ctx.link.lock();
         let Some(mut entry) = self.entry(path)? else {
             return Ok(None);
         };
@@ -228,16 +231,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
     }
 
     pub(super) fn look(&self, path: &str) -> Seen {
-        match self.ctx.fs.stat_no_follow(&self.root, path) {
-            Ok(stat) => Seen::There(stat),
-            Err(error) if error.is_not_found() => Seen::Gone,
-            // A parent folder was replaced by a file.
-            Err(FsError::Io(error)) if error.kind() == ErrorKind::NotADirectory => Seen::Gone,
-            Err(error) => {
-                tracing::debug!(pair_id = self.pair.id, %error, "a path cannot be looked at; it keeps its state");
-                Seen::Unknown
-            }
-        }
+        look(self.ctx.fs.as_ref(), &self.root, path)
     }
 
     pub(super) fn entry(&self, path: &str) -> Result<Option<Entry>, Stop> {
@@ -267,6 +261,19 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
     }
 }
 
+pub(crate) fn look<F: PlatformFs>(fs: &F, root: &F::Dir, path: &str) -> Seen {
+    match fs.stat_no_follow(root, path) {
+        Ok(stat) => Seen::There(stat),
+        Err(error) if error.is_not_found() => Seen::Gone,
+        // A parent folder was replaced by a file.
+        Err(FsError::Io(error)) if error.kind() == ErrorKind::NotADirectory => Seen::Gone,
+        Err(error) => {
+            tracing::debug!(%error, "a path cannot be looked at; it keeps its state");
+            Seen::Unknown
+        }
+    }
+}
+
 /// A file is where the folder of `entry` was, or the other way round.
 pub(super) fn replaced(entry: &Entry, stat: &FileStat) -> bool {
     match stat.kind {
@@ -277,6 +284,6 @@ pub(super) fn replaced(entry: &Entry, stat: &FileStat) -> bool {
 }
 
 /// The parent's path (empty for the pair root) and the name.
-pub(super) fn split(path: &str) -> (&str, &str) {
+pub(crate) fn split(path: &str) -> (&str, &str) {
     path.rsplit_once('/').unwrap_or(("", path))
 }

@@ -8,7 +8,7 @@ use crate::platform_fs::FsError;
 
 /// Ends a pass; everything it did not finish is tried again after a wait.
 #[derive(Debug, thiserror::Error)]
-pub(super) enum Stop {
+pub enum Stop {
     #[error(transparent)]
     Server(#[from] SyncError),
     #[error(transparent)]
@@ -23,11 +23,13 @@ pub(super) enum Stop {
     Store(#[from] sync_core::StoreError),
     #[error("the pair is gone")]
     NoPair,
+    #[error("the pass ended in a panic")]
+    Panicked(#[from] tokio::task::JoinError),
 }
 
 impl Stop {
     /// The wait the server asked for.
-    pub(super) fn retry_after(&self) -> Option<Duration> {
+    pub fn retry_after(&self) -> Option<Duration> {
         match self {
             Self::Server(SyncError::RateLimited { retry_after })
             | Self::Batch(BatchRunError::Sync(SyncError::RateLimited { retry_after })) => {

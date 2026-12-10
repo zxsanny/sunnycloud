@@ -1,6 +1,7 @@
 //! Linux [`PlatformFs`]: handle-relative system calls only (see `resolve`), freedesktop trash (see `trash`).
 
 mod local_time;
+mod rename;
 mod resolve;
 mod source;
 mod trash;
@@ -11,7 +12,9 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use rustix::fs::{AtFlags, CWD, FileType, Mode, OFlags, Stat, fstatfs, renameat, statat, unlinkat};
+use rustix::fs::{
+    AtFlags, CWD, FileType, Mode, OFlags, Stat, fstatfs, mkdirat, renameat, statat, unlinkat,
+};
 use rustix::rand::{GetRandomFlags, getrandom};
 use sc_names::FsProfile;
 
@@ -19,10 +22,12 @@ use self::resolve::{Resolver, map_errno};
 pub use self::source::{LinuxSource, LinuxTemp};
 use super::{
     DirEntry, DirListing, EntryKind, FileId, FileStat, FsError, PlatformFs, RelPath, TEMP_PREFIX,
+    require_temp,
 };
 
 const PROFILE: FsProfile = FsProfile::PosixCaseSensitive;
 const FILE_MODE: u32 = 0o666;
+const DIR_MODE: u32 = 0o777;
 /// NFS, SMB, CIFS and SMB2 super block magics (`linux/magic.h`).
 const NETWORK_FILE_SYSTEMS: [u32; 4] = [0x6969, 0x517B, 0xFF53_4D42, 0xFE53_4D42];
 const PROBE_PREFIX: &str = "sc-probe-";
@@ -188,6 +193,28 @@ impl PlatformFs for LinuxFs {
         let path = temp.dir.join(&temp.name);
         let parent = self.resolver.open_parent(dir.fd.as_fd(), &path)?;
         unlinkat(&parent, temp.name.as_str(), AtFlags::empty()).map_err(map_errno)
+    }
+
+    fn remove_stale_temp(&self, dir: &LinuxDir, name: &str) -> Result<(), FsError> {
+        let rel = RelPath::parse(name, PROFILE)?;
+        require_temp(&rel)?;
+        let parent = self.resolver.open_parent(dir.fd.as_fd(), &rel)?;
+        unlinkat(&parent, rel.leaf(), AtFlags::empty()).map_err(map_errno)
+    }
+
+    fn create_dir(&self, dir: &LinuxDir, name: &str) -> Result<FileStat, FsError> {
+        let rel = RelPath::parse(name, PROFILE)?;
+        let parent = self.resolver.open_parent(dir.fd.as_fd(), &rel)?;
+        mkdirat(&parent, rel.leaf(), Mode::from_raw_mode(DIR_MODE)).map_err(map_errno)?;
+        let stat = statat(&parent, rel.leaf(), AtFlags::SYMLINK_NOFOLLOW).map_err(map_errno)?;
+        Ok(file_stat(&stat))
+    }
+
+    fn rename_new(&self, dir: &LinuxDir, from: &str, to: &str) -> Result<(), FsError> {
+        let (from, to) = (RelPath::parse(from, PROFILE)?, RelPath::parse(to, PROFILE)?);
+        let old = self.resolver.open_parent(dir.fd.as_fd(), &from)?;
+        let new = self.resolver.open_parent(dir.fd.as_fd(), &to)?;
+        rename::rename_new(old.as_fd(), from.leaf(), new.as_fd(), to.leaf())
     }
 
     fn trash(&self, dir: &LinuxDir, name: &str) -> Result<(), FsError> {

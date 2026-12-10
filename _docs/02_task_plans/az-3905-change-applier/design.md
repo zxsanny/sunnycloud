@@ -5,8 +5,10 @@ Decisions D23 and D24: `decisions.md`. This file is the working design; the spec
 ## Parts
 
 - Module `change_applier/`, apart from the pair worker, so a long upload never holds back server changes.
-- A short lock per pair (`Arc<Mutex<()>>`), shared with the worker, never held during a network call. It covers "is the file still what the entry says" together with the index write and the rename that follow from the answer.
+- `PairLink`: a short lock per pair, shared with the worker, never held during a network call. It covers "is the file still what the entry says" together with the index write and the rename that follow from the answer.
 - Inside that lock the worker's `prepare` (`pair_worker/uploads.rs`) looks at the file again (`look(path) == seen`) before it reads the entry and stores `dirty`. Without this it could send old content on top of a revision the applier has just written.
+
+- The lock holds the set of nodes the worker changed on the server since the last poll began (`sent`). A row of one of them may be older than that change, so it waits for the next poll (`Applied::poll_again`). `PairLink::poll_starts` empties the set right before the feed is read.
 
 ## Kept rows (D23)
 
@@ -27,7 +29,8 @@ It is applied only when the entry is clean and the file on disk matches the entr
 | Other revision, same hash | Only the revision is updated |
 | Other content | Verified download to a temp file → `seal` (original time) → lock → look again → entry `synced` → `rename_over_in` |
 | Unknown node, a new local file with the same hash whose commit may be out | Blocked |
-| Name taken by a clean entry of another node | That file waits under a temp name until its own row comes |
+| Name taken by a clean entry of another node that has a row itself | Tried again after that row. In a circle of names one file waits under a temp name |
+| Name taken by a clean entry without a row | Blocked: the row that frees the name comes with the next poll |
 | Name taken by something that is not in the index | File: blocked. Folder on folder: adopted |
 | New folder | Created; its content is listed and stored as kept rows in the same transaction as the folder's entry |
 | Folder move | Blocked while an upload below it is in flight; a file refused for good does not block it |
@@ -43,10 +46,12 @@ It is applied only when the entry is clean and the file on disk matches the entr
 ## Holds
 
 - `ConfirmDeletes`: the held remote paths are looked at again and trashed.
-- `RestoreFromServer`, held local deletes: downloaded again. A revision that is gone: the entry is dropped.
+- `RestoreFromServer`, held local deletes: their entries are dropped and they get kept rows, so the next run downloads them; a newer row of the feed wins.
 - `RestoreFromServer`, held remote deletes: the files stay and lose their entries, so they are uploaded as new.
 
 ## Start
+
+An entry is written before its file gets the name (the watcher's hint must find it), so a stop in between would leave an index that says more than the disk: a new file would look deleted by the user, an old one edited. `begin_write` keeps the old entry in the kept row (`undo`). `recover` keeps the new entry when the file has its name, else it puts the old one back. It answers false while the pair has no root; the watcher, the worker and the applier of the pair may start only after it answered true.
 
 Stale temp files are removed, except one that waits under a temp name for its own row, and one that is the only copy of a `synced` entry whose path is missing: that one is renamed back.
 

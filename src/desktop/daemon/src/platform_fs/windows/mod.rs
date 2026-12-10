@@ -15,7 +15,7 @@ use std::path::Path;
 
 use sc_names::FsProfile;
 use uuid::Uuid;
-use windows_sys::Wdk::Storage::FileSystem::FILE_NON_DIRECTORY_FILE;
+use windows_sys::Wdk::Storage::FileSystem::{FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE};
 use windows_sys::Win32::Storage::FileSystem::{
     DELETE, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_DELETE, FILE_SHARE_MODE,
     FILE_SHARE_READ,
@@ -23,7 +23,10 @@ use windows_sys::Win32::Storage::FileSystem::{
 
 use self::nt::{DIR_ACCESS, INSPECT_ACCESS, Info, Opening, SHARE_ALL, open_at};
 pub use self::source::{WindowsSource, WindowsTemp};
-use super::{DirEntry, DirListing, EntryKind, FileStat, FsError, PlatformFs, RelPath, TEMP_PREFIX};
+use super::{
+    DirEntry, DirListing, EntryKind, FileStat, FsError, PlatformFs, RelPath, TEMP_PREFIX,
+    require_temp,
+};
 
 const PROFILE: FsProfile = FsProfile::WindowsNtfs;
 const PROBE_PREFIX: &str = "sc-probe-";
@@ -135,6 +138,42 @@ impl PlatformFs for WindowsFs {
         nt::delete(temp.file.as_handle())
     }
 
+    fn remove_stale_temp(&self, dir: &WindowsDir, name: &str) -> Result<(), FsError> {
+        let rel = RelPath::parse(name, PROFILE)?;
+        require_temp(&rel)?;
+        let parent = open_dirs(dir, &rel.parent(), SHARE_ALL)?;
+        nt::delete(open_at(parent.as_handle(), rel.leaf(), removable())?.as_handle())
+    }
+
+    fn create_dir(&self, dir: &WindowsDir, name: &str) -> Result<FileStat, FsError> {
+        let rel = RelPath::parse(name, PROFILE)?;
+        let parent = open_dirs(dir, &rel.parent(), SHARE_ALL)?;
+        let made = open_at(
+            parent.as_handle(),
+            rel.leaf(),
+            Opening {
+                access: DIR_ACCESS,
+                share: SHARE_ALL,
+                create_new: true,
+                options: FILE_DIRECTORY_FILE,
+            },
+        )?;
+        Ok(nt::info(made.as_handle())?.stat())
+    }
+
+    fn rename_new(&self, dir: &WindowsDir, from: &str, to: &str) -> Result<(), FsError> {
+        let (from, to) = (RelPath::parse(from, PROFILE)?, RelPath::parse(to, PROFILE)?);
+        let old = open_dirs(dir, &from.parent(), SHARE_ALL)?;
+        let new = open_dirs(dir, &to.parent(), SHARE_ALL)?;
+        let moved = open_at(old.as_handle(), from.leaf(), removable())?;
+        nt::rename(
+            moved.as_handle(),
+            new.as_handle(),
+            to.leaf(),
+            nt::Existing::Keep,
+        )
+    }
+
     fn trash(&self, dir: &WindowsDir, name: &str) -> Result<(), FsError> {
         let rel = RelPath::parse(name, PROFILE)?;
         trash::trash(dir, &rel)
@@ -204,6 +243,11 @@ fn inspect() -> Opening {
     Opening::existing(INSPECT_ACCESS, SHARE_ALL)
 }
 
+/// Opens what the name is, to rename or remove it.
+fn removable() -> Opening {
+    Opening::existing(DELETE | INSPECT_ACCESS, SHARE_ALL)
+}
+
 /// An exclusive create; the handle may rename and delete its file.
 fn new_file() -> Opening {
     Opening {
@@ -262,14 +306,7 @@ fn require_dir(info: &Info) -> Result<(), FsError> {
 }
 
 fn is_held(dir: BorrowedHandle<'_>, name: &str) -> bool {
-    matches!(
-        open_at(
-            dir,
-            name,
-            Opening::existing(DELETE | INSPECT_ACCESS, SHARE_ALL)
-        ),
-        Err(FsError::Locked)
-    )
+    matches!(open_at(dir, name, removable()), Err(FsError::Locked))
 }
 
 fn random_hex() -> String {

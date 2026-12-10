@@ -9,13 +9,17 @@
 
 mod changes;
 mod deletes;
+mod link;
 mod moves;
 mod outcome;
 mod server;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod uploads;
 mod worker;
 
+pub(crate) use changes::{Seen, look, split};
+pub use link::PairLink;
+pub use outcome::Stop;
 pub use server::PairServer;
 pub use worker::{PairWorker, WorkerInputs, WorkerSetup};

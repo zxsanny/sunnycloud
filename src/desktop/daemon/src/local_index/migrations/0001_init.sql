@@ -58,3 +58,15 @@ CREATE TABLE upload_checkpoint (
     blocklist BLOB NOT NULL,
     PRIMARY KEY (pair_id, rel_path)
 ) WITHOUT ROWID;
+
+-- The newest feed row of a node that is not applied yet; item is the ChangeItem as JSON. relist: the folder was
+-- deleted and came back, so its content has to be listed again. undo: the entry as it was before a download that
+-- is being put in place; it is there only between the write of the entry and the end of the rename.
+CREATE TABLE kept_row (
+    pair_id INTEGER NOT NULL REFERENCES pair (id) ON DELETE CASCADE,
+    node_id BLOB NOT NULL,
+    item TEXT NOT NULL,
+    relist INTEGER NOT NULL DEFAULT 0,
+    undo TEXT,
+    PRIMARY KEY (pair_id, node_id)
+) WITHOUT ROWID;
