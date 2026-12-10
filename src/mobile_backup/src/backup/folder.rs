@@ -6,16 +6,15 @@ use sync_core_proto::{NodeKind, PageToken};
 use uuid::Uuid;
 
 use super::Backup;
-use crate::checkpoint::DbError;
+use crate::checkpoint::{CAMERA_FOLDER_KEY, DbError};
 use crate::outcome::RunError;
 
-const FOLDER_KEY: &str = "camera_folder";
 const CAMERA_UPLOADS: &str = "Camera Uploads";
 
 impl Backup {
     /// The stored folder, or the folder made now. Later runs reuse the stored id without a call.
     pub(super) async fn camera_folder(&self) -> Result<Uuid, RunError> {
-        if let Some(text) = self.assets.cursor_text(FOLDER_KEY)? {
+        if let Some(text) = self.assets.cursor_text(CAMERA_FOLDER_KEY)? {
             return Uuid::parse_str(&text)
                 .map_err(|_| RunError::from(DbError::Malformed("camera folder")));
         }
@@ -29,7 +28,7 @@ impl Backup {
         let camera = self.folder_in(root, CAMERA_UPLOADS).await?;
         let device = self.folder_in(camera, &self.device_label).await?;
         self.assets
-            .set_cursor_text(FOLDER_KEY, &device.to_string())?;
+            .set_cursor_text(CAMERA_FOLDER_KEY, &device.to_string())?;
         Ok(device)
     }
 

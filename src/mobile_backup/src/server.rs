@@ -11,6 +11,7 @@ use sync_core::{
 };
 use tracing::{error, warn};
 
+use crate::api::SessionApi;
 use crate::error::BackupError;
 
 /// Who vouches for the server's certificate. `UserAdded` is filled by E-27/c12 (`TlsTrustBridge`); until then every
@@ -28,14 +29,19 @@ pub struct ServerCheck {
     pub trust: ServerTrust,
 }
 
-/// `HttpSyncClient::connect` is an associated function, so the one-shot check goes through this seam, as the run
-/// loop's calls go through `BackupApi`. `HttpProbe` is the one production implementation.
-pub trait ServerProbe: Send + Sync {
-    fn check(&self, config: SyncConfig) -> BoxFuture<'_, Result<(), ConnectError>>;
+/// `HttpSyncClient::connect` is an associated function, so connecting goes through this seam, as the run loop's calls
+/// go through `BackupApi`. `HttpConnector` is the one production implementation.
+pub trait Connector: Send + Sync {
+    /// Checks the server and answers a client that sends its requests with `credentials`.
+    fn connect(
+        &self,
+        config: SyncConfig,
+        credentials: Arc<dyn CredentialProvider>,
+    ) -> BoxFuture<'_, Result<Arc<dyn SessionApi>, ConnectError>>;
 }
 
-/// `server-info` is public, so the client that checks it holds no credential.
-struct NoCredential;
+/// `server-info` and the code exchange are public, so the client for them holds no credential.
+pub(crate) struct NoCredential;
 
 impl CredentialProvider for NoCredential {
     fn bearer(&self) -> Result<Credential, CredentialUnavailable> {
@@ -51,20 +57,23 @@ impl CredentialProvider for NoCredential {
     }
 }
 
-pub struct HttpProbe;
+pub struct HttpConnector;
 
-impl ServerProbe for HttpProbe {
-    fn check(&self, config: SyncConfig) -> BoxFuture<'_, Result<(), ConnectError>> {
+impl Connector for HttpConnector {
+    fn connect(
+        &self,
+        config: SyncConfig,
+        credentials: Arc<dyn CredentialProvider>,
+    ) -> BoxFuture<'_, Result<Arc<dyn SessionApi>, ConnectError>> {
         Box::pin(async move {
-            HttpSyncClient::connect(config, Arc::new(NoCredential))
-                .await
-                .map(|_| ())
+            let (client, _) = HttpSyncClient::connect(config, credentials).await?;
+            Ok(Arc::new(client) as Arc<dyn SessionApi>)
         })
     }
 }
 
-/// The `sync` section for `url`: the defaults of the shared key table with the three keys the build injects.
-pub(crate) fn sync_config(url: &str, client_version: &str) -> Option<SyncConfig> {
+/// The client settings: the defaults of the shared key table with the three `sync` keys the build injects.
+pub(crate) fn client_settings(url: &str, client_version: &str) -> Option<Arc<ClientSettings>> {
     let mut sources = ConfigSources::default();
     for (name, value) in [
         ("SUNNYCLOUD_SYNC_SERVER_URL", url),
@@ -73,15 +82,17 @@ pub(crate) fn sync_config(url: &str, client_version: &str) -> Option<SyncConfig>
     ] {
         sources.env.insert(name.to_owned(), value.to_owned());
     }
-    let config =
-        load::<ClientSettings>(&sources).and_then(|settings| SyncConfig::from_settings(&settings));
-    match config {
-        Ok(config) => Some(config),
-        Err(failure) => {
-            error!(error = %failure, "the sync settings of set_server did not load");
-            None
-        }
-    }
+    load::<ClientSettings>(&sources)
+        .inspect_err(|failure| error!(error = %failure, "the client settings did not load"))
+        .ok()
+}
+
+/// The `sync` section for `url`.
+pub(crate) fn sync_config(url: &str, client_version: &str) -> Option<SyncConfig> {
+    let settings = client_settings(url, client_version)?;
+    SyncConfig::from_settings(&settings)
+        .inspect_err(|failure| error!(error = %failure, "the sync settings did not load"))
+        .ok()
 }
 
 /// Every refusal of `connect` and the typed error the host gets. Errors the host cannot act on differently (the

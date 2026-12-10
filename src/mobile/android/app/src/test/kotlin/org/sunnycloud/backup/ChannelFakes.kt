@@ -7,7 +7,10 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import uniffi.mobile_backup.AccessLevel
 import uniffi.mobile_backup.BackupCoreInterface
+import uniffi.mobile_backup.BackupOutcome
 import uniffi.mobile_backup.BackupStatus
+import uniffi.mobile_backup.ForeignAssetSource
+import uniffi.mobile_backup.RunContext
 import uniffi.mobile_backup.ServerCheck
 import uniffi.mobile_backup.ServerTrust
 import uniffi.mobile_backup.SkippedCounts
@@ -23,10 +26,21 @@ class FakeCore(
     var status: BackupStatus = emptyStatus(),
     var onSetServer: suspend (String) -> ServerCheck = { ServerCheck(ServerTrust.SYSTEM) },
     var onStatus: (() -> Unit)? = null,
+    var onSignOut: suspend () -> Unit = {},
+    var onExchange: suspend (List<String>) -> Unit = {},
 ) : BackupCoreInterface {
     override fun cancel() = Unit
 
     override suspend fun setServer(url: String): ServerCheck = onSetServer(url)
+
+    override suspend fun exchangeCode(serverUrl: String, code: String, codeVerifier: String, deviceLabel: String) =
+        onExchange(listOf(serverUrl, code, codeVerifier, deviceLabel))
+
+    override suspend fun refresh() = Unit
+
+    override suspend fun signOut() = onSignOut()
+
+    override suspend fun runBackup(ctx: RunContext, source: ForeignAssetSource): BackupOutcome = BackupOutcome.Completed
 
     override fun status(): BackupStatus {
         onStatus?.invoke()
@@ -37,6 +51,7 @@ class FakeCore(
 open class FakeState(
     override val signedIn: Boolean = false,
     override val deviceLabel: String? = null,
+    override val serverUrl: String? = null,
     override val running: Boolean = false,
     override val batteryExempt: Boolean = false,
 ) : NativeState

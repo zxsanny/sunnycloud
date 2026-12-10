@@ -6,6 +6,7 @@ pub mod db;
 pub mod log;
 pub mod record;
 pub mod server;
+pub mod session;
 pub mod source;
 
 use std::path::PathBuf;
@@ -13,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mobile_backup::{
-    AndroidConfig, Backup, BackupCore, BackupOutcome, CheckpointDb, HttpProbe, NetworkPolicy,
+    AndroidConfig, Backup, BackupCore, BackupOutcome, CheckpointDb, HttpConnector, NetworkPolicy,
     RunContext, RunError, Trigger,
 };
 use tempfile::TempDir;
@@ -22,6 +23,7 @@ use uuid::Uuid;
 use api::FakeApi;
 use db::Db;
 use server::Server;
+use session::MemoryStore;
 use source::FakeSource;
 
 pub const DEVICE: Uuid = Uuid::from_u128(0xDE71_CE00_0000_4000_8000_0000_0000_0001);
@@ -66,7 +68,12 @@ fn backup_over(
         DEVICE,
         LABEL.to_owned(),
     ));
-    let core = BackupCore::with_probe(Arc::clone(db), "1.0.0".to_owned(), Arc::new(HttpProbe));
+    let core = BackupCore::with_connector(
+        Arc::clone(db),
+        "1.0.0".to_owned(),
+        Arc::new(MemoryStore::default()),
+        Arc::new(HttpConnector),
+    );
     core.attach(Arc::clone(&backup));
     (backup, core)
 }

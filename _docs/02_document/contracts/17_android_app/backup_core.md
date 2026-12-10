@@ -5,7 +5,7 @@
 **Consumer tasks**: E-27/c09 (Kotlin `AssetSource`), c10 (entry points), c11 (first sync), c12, c15, c16 (channel bridge), c18 (binding drift check); E-28/c03 (Swift package, AZ-3975), E-28/c04 (PhotoKit `AssetSource`, AZ-3976), E-28/c05 (Keychain credentials, AZ-3977), E-28/c06..c10 (AZ-3978..AZ-3982); pipelines AZ-3672, AZ-3673, AZ-3674
 **Version**: 1.0.0
 **Status**: draft
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-10
 
 ## Purpose
 
@@ -19,12 +19,12 @@ Sources: `components/17_android_app/description.md` §2, §2a, §4, §5, §10, �
 
 | Method | Input | Output | Errors (`BackupError`) | Blocking? |
 |---|---|---|---|---|
-| construction | host-supplied app-private directory, client version (the device label is an input of `Backup::new`, built with the session, c08) | handle | none; the checkpoint DB opens lazily on first use | sync |
+| construction | host-supplied app-private directory, client version, the host's `SessionStore` | handle | none; the checkpoint DB opens lazily on first use | sync |
 | `set_server` | `url` | `ServerCheck{trust}` (open point 2 for other fields) | `HttpsRequired`, `ServerUnreachable`, `UpgradeRequired{message}` | async |
-| `exchange_code` | `code`, `code_verifier`, device label | `()`; tokens stored through the host credential store | `InvalidCode`, `ServerUnreachable`, `UpgradeRequired{message}` | async |
-| `refresh` | none | `()` (single flight in 13) | `NotSignedIn`, `TokenRejected`, `ServerUnreachable` | async |
-| `sign_out` | none | `()`; server revoke attempted, then the host store is cleared even if the server is unreachable | none | async |
-| `run_backup` | `RunContext{trigger, deadline, network_policy}`, `AssetSource` | `BackupOutcome` | `NotSignedIn`, `ServerUnreachable`, `UpgradeRequired{message}`, `TokenRejected` | async |
+| `exchange_code` | `server_url`, `code`, `code_verifier`, device label | `()`; tokens stored through the host credential store with the address that issued them | `InvalidCode`, `ServerUnreachable`, `UpgradeRequired{message}`, `HttpsRequired`, `InvalidServerUrl`, `SessionStoreUnavailable` | async |
+| `refresh` | none | `()` (single flight in 13) | `NotSignedIn`, `TokenRejected`, `ServerUnreachable`, `SessionStoreUnavailable` | async |
+| `sign_out` | none | `()`; the run in progress ends, the server revoke is attempted, then the host store is cleared even if the server is unreachable | `SessionStoreUnavailable`: the store could not be cleared, the phone is still signed in | async |
+| `run_backup` | `RunContext{trigger, deadline, network_policy}`, `AssetSource` | `BackupOutcome` | `NotSignedIn`, `ServerUnreachable`, `UpgradeRequired{message}`, `TokenRejected`, `CheckpointUnavailable`, `SessionStoreUnavailable`, `RunFailed` | async |
 | `status` | none | `BackupStatus` | `CheckpointUnavailable` | sync (reads the checkpoint) |
 | `rebuild_checkpoint` | listing page callback | `RebuildReport` (open point 3) | `ServerUnreachable` | async |
 | `cancel` | none | `()`; sets a flag the run checks between blocks; in-flight 13 operations end `Cancelled` within 1 s | none | sync |
@@ -39,7 +39,7 @@ Sources: `components/17_android_app/description.md` §2, §2a, §4, §5, §10, �
 | `BackupStatus` | `{visible, uploaded, pending, paused: Option<PauseReason>, skipped{gone, name, size, failed}, last_error: Option<{message, correlation_id}>, access_level, location_redacted: bool}` |
 | `AccessLevel` | `Full` \| `Limited` \| `Denied` |
 | `ServerCheck` | `{trust: System \| UserAdded, ...}` |
-| `BackupError` | `NotSignedIn`, `ServerUnreachable`, `UpgradeRequired{message}`, `TokenRejected`, `InvalidCode`, `HttpsRequired` |
+| `BackupError` | `NotSignedIn`, `ServerUnreachable`, `UpgradeRequired{message}`, `TokenRejected`, `InvalidCode`, `HttpsRequired`, `InvalidServerUrl`, `CheckpointUnavailable`, `SessionStoreUnavailable`, `RunFailed` |
 | `ChangeToken` | opaque bytes; the core stores and returns them, never interprets them |
 | `AssetDescriptor` | `{asset_id, change_token, display_name, mime, size, date_taken, relative_path}` |
 
@@ -94,6 +94,19 @@ Exported through UniFFI (feature `uniffi`; async methods use `async_runtime = "t
 
 Open points: 5 is answered as "`failed` is final until the change token moves"; 7 (`FreeSpaceFloor`) maps to `QuotaExceeded` with its own `last_error` text ("free space floor reached").
 
+### Sign-in and runs as built (E-27/c08, AZ-3992)
+
+Changes to the AZ-3991 section above: the constructor is `BackupCore::new(directory, client_version, sessions: Arc<dyn SessionStore>)`; `with_probe` became `with_connector(db, client_version, sessions, connector)`, where `Connector` gives the core its connected client (`HttpConnector` is the one production implementation); `exchange_code`, `refresh`, `sign_out` and `run_backup` are exported, and so is `is_valid_device_label(label)`, the check before the browser opens.
+
+- `SessionStore` is the host's credential store (Android `TokenVault`, iOS Keychain), a foreign trait: `load() -> Option<StoredSession>`, `save(StoredSession)`, `clear()`, each failing with `SessionStoreError::Failed`. `save` returns only after the record is durably stored. `StoredSession{server_url, device_label, credential}` is one value, so a token never goes to another server than the one that issued it. It has no `expires_at`: the rotation does not report it and nothing uses it.
+- The core implements sync-core's `CredentialProvider` over the store and ties it to one sign-in: a rotation or a refusal that arrives after a sign-out, or after a new sign-in, changes nothing.
+- One connected client per process, made on the first `run_backup` or `refresh`, because single flight of the refresh belongs to the client. A cancelled client is dropped after its run.
+- `exchange_code` and `sign_out` first end the run in progress and wait for it; no run outlives its sign-in.
+- `TokenRejected` clears the store. `ServerUnreachable` never does.
+- `run_backup` checks in this order: another run (`Skipped(AlreadyRunning)`), the session (`NotSignedIn`), the network policy (`Paused`, stored, nothing connects), the connection. A `cancel` while it connects ends it `Partial`.
+- The checkpoint belongs to one account, known by the id of its root folder (cursor key `account_root`). Signing in to another account empties the checkpoint: its rows say what the other server account has. The same account keeps it, so nothing uploads twice. Another device label only gives up `camera_folder`. `device_id` is a UUIDv7 made at the first connection and kept in `cursor`.
+- `RunFailed` covers a run that ended early for a reason the host cannot act on (a source call without an answer); the cause is logged.
+
 ### Library form and checkpoint store (E-27/c05, AZ-3989)
 
 `mobile_backup` builds as `lib`, `cdylib` (one `.so` per Android ABI) and `staticlib` (iOS), with the UniFFI scaffolding behind feature `uniffi` (a `library_version()` probe until E-27/c07). The checkpoint database opens on first use (`CheckpointDb::write` and `read`), at schema version 2 (`SCHEMA_VERSION`); `SqliteCheckpointStore` is the `CheckpointStore` of sync-core over its `session` and `batch` tables (`session` keyed by the host's `local_key`; `batch.entries` is the JSON of the member `BatchEntry` list; `load_batches` answers in `commit_id` order, as `MemoryCheckpointStore` does). `AndroidConfig` reads the `android_*` rows of the shared key table (`android_catchup_interval` 15m, `android_unmetered_only` true, `android_charging_only` false, `android_hash_ahead` 8).
@@ -140,7 +153,7 @@ Open points: 5 is answered as "`failed` is final until the change token moves"; 
 5. When an asset moves to `failed`, and whether a `failed` asset is retried, is not stated.
 6. `PauseReason` values with no stated trigger: `LimitedAccess`, `ServerRejectedName`, `SignedOut` (versus the `NotSignedIn` error).
 7. 13's `FreeSpaceFloor` (507) has no `PauseReason`.
-8. `sign_out` uses `DELETE /api/v1/devices/me`, which is `DeviceOnly` (`sync_api.md` open point 4); the mobile route needs an owner answer.
+8. Answered: `sign_out` of a session is `DELETE /api/v1/sessions/current` (`sync-core/src/token_ops.rs`).
 9. The meaning and filling rule of the v1.1 fields `group_id` and `content_identifier` is decided by E-28/c02 (AZ-3974); E-27/c06b records it here before the 1.1.0 rows below are frozen.
 10. The shared config keys are named `android.*`; 18 §10 expects `mobile.*` when iOS is built.
 11. The approved Android mockup and 18 §1 both show a time-left estimate; `BackupStatus` has no field for it (see `status_channel.md` open point 1).
@@ -162,3 +175,4 @@ All 1.1.0 additions are optional for hosts: an Android host that never sets them
 | Version | Date | Change | Author |
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B13) |
+| 1.0.0 | 2026-12-10 | `SessionStore` in the constructor, `server_url` in `exchange_code`, two new errors, `run_backup` exported | AZ-3992 |

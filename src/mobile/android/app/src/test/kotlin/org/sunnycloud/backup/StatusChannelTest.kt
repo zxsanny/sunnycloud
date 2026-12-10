@@ -198,7 +198,7 @@ class StatusChannelTest {
     fun the_real_core_refuses_a_plain_http_address_with_https_required() {
         // Arrange
         val directory = folder.newFolder("core")
-        val core = BackupCore(directory.path, "1.0.0")
+        val core = BackupCore(directory.path, "1.0.0", TokenVault(File(directory, "session")))
         val h = harness(core)
 
         // Act
@@ -276,5 +276,34 @@ class StatusChannelTest {
         // Assert
         assertTrue(result.notImplemented)
         assertEquals(0, h.capture.errors.size)
+    }
+
+    @Test
+    fun a_sign_out_answers_nothing_and_a_store_that_cannot_be_cleared_is_named() {
+        // Arrange
+        val core = FakeCore()
+        val h = harness(core)
+
+        // Act
+        h.send(Channels.SIGN_OUT, null)
+        core.onSignOut = { throw BackupException.SessionStoreUnavailable() }
+        h.send(Channels.SIGN_OUT, null)
+
+        // Assert
+        assertEquals(listOf<Any?>(null), h.capture.results)
+        assertEquals(listOf("SessionStoreUnavailable"), h.capture.errors.map { it.first })
+    }
+
+    @Test
+    fun the_server_of_the_session_is_shown_after_a_restart() {
+        // Arrange
+        val h = harness(state = FakeState(signedIn = true, deviceLabel = "Pixel", serverUrl = "https://cloud.example.org"))
+
+        // Act
+        h.subscribe()
+
+        // Assert
+        val event = h.capture.events.single() as Map<*, *>
+        assertEquals("https://cloud.example.org", event[Fields.SERVER_URL])
     }
 }

@@ -2,20 +2,25 @@
 
 use std::sync::Arc;
 
-use mobile_backup::{BackupCore, BackupError, CheckpointDb, ServerProbe, Trigger};
+use mobile_backup::{BackupCore, BackupError, CheckpointDb, Connector, SessionApi, Trigger};
 use sc_config::Secret;
-use sync_core::{BoxFuture, ConnectError, Credential, SyncConfig, SyncError};
+use sync_core::{BoxFuture, ConnectError, Credential, CredentialProvider, SyncConfig, SyncError};
 
 use crate::support::Rig;
 use crate::support::log::Capture;
+use crate::support::session::MemoryStore;
 
 const ACCESS: &str = "sentinel-access-5d1c9e";
 const REFRESH: &str = "sentinel-refresh-b84f02";
 
 struct Refusing(ConnectError);
 
-impl ServerProbe for Refusing {
-    fn check(&self, _config: SyncConfig) -> BoxFuture<'_, Result<(), ConnectError>> {
+impl Connector for Refusing {
+    fn connect(
+        &self,
+        _config: SyncConfig,
+        _credentials: Arc<dyn CredentialProvider>,
+    ) -> BoxFuture<'_, Result<Arc<dyn SessionApi>, ConnectError>> {
         let error = self.0.clone();
         Box::pin(async move { Err(error) })
     }
@@ -64,7 +69,12 @@ async fn sentinel_tokens_of_a_signed_in_session_appear_in_no_output_of_runs_stat
         },
     ] {
         let db = Arc::new(CheckpointDb::new(rig.path.with_file_name("other.db")));
-        let core = BackupCore::with_probe(db, "1.0.0".to_owned(), Arc::new(Refusing(error)));
+        let core = BackupCore::with_connector(
+            db,
+            "1.0.0".to_owned(),
+            Arc::new(MemoryStore::default()),
+            Arc::new(Refusing(error)),
+        );
         let refused = core.set_server("https://sunnycloud.test".to_owned()).await;
         let error: BackupError = refused.expect_err("the probe refuses");
         outputs.push(format!("{error:?} {error}"));

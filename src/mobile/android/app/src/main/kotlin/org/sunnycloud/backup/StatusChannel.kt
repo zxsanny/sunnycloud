@@ -8,6 +8,7 @@ import uniffi.mobile_backup.BackupCoreInterface
 import uniffi.mobile_backup.BackupException
 import uniffi.mobile_backup.BackupStatus
 import uniffi.mobile_backup.ServerTrust
+import uniffi.mobile_backup.SessionStoreException
 
 /**
  * The Kotlin half of `contracts/17_android_app/status_channel.md`: the one holder of the `BackupCore` handle that
@@ -64,6 +65,7 @@ class StatusChannel(
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             Channels.SET_SERVER -> setServer(call.arguments, result)
+            Channels.SIGN_OUT -> signOut(result)
             Channels.UPDATE_SETTINGS -> updateSettings(call.arguments, result)
             else -> result.notImplemented()
         }
@@ -89,6 +91,13 @@ class StatusChannel(
         }
     }
 
+    /** The vault publishes the change itself, as for a session the server refused. */
+    private fun signOut(result: MethodChannel.Result) = callCore({ core.signOut() }) { outcome ->
+        platform.runOnMain {
+            outcome.fold(onSuccess = { result.success(null) }, onFailure = { reply(result, failureOf(it)) })
+        }
+    }
+
     private fun updateSettings(arguments: Any?, result: MethodChannel.Result) {
         when (val parsed = Settings.parse(arguments)) {
             is Settings.Parsed.Invalid -> reply(result, Failure("Invalid", details = mapOf(Fields.FIELD to parsed.field)))
@@ -104,10 +113,11 @@ class StatusChannel(
 
     private fun snapshot(): Map<String, Any?> {
         val status = core.status()
+        val serverUrl = state.serverUrl ?: server?.first
         return mapOf(
             Fields.SIGNED_IN to state.signedIn,
-            Fields.SERVER_URL to server?.first,
-            Fields.SERVER_TRUST to server?.second?.toWire(),
+            Fields.SERVER_URL to serverUrl,
+            Fields.SERVER_TRUST to server?.takeIf { it.first == serverUrl }?.second?.toWire(),
             Fields.DEVICE_LABEL to state.deviceLabel,
             Fields.RUNNING to state.running,
             Fields.PAUSED to status.paused?.name?.toPascalCase(),
@@ -149,7 +159,10 @@ class StatusChannel(
             is BackupException.HttpsRequired -> Failure("HttpsRequired")
             is BackupException.InvalidServerUrl -> Failure("InvalidServerUrl")
             is BackupException.CheckpointUnavailable -> Failure("CheckpointUnavailable")
+            is BackupException.SessionStoreUnavailable -> Failure("SessionStoreUnavailable")
+            is BackupException.RunFailed -> Failure("RunFailed")
         }
+        is SessionStoreException -> Failure("SessionStoreUnavailable")
         else -> {
             platform.logError("unexpected failure on the status channel", e)
             Failure("Unexpected")

@@ -38,8 +38,11 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import uniffi.sync_core.Credential
+import uniffi.sync_core.FfiConverterTypeCredential
 import uniffi.sync_core.FfiConverterTypeForeignFileSource
 import uniffi.sync_core.ForeignFileSource
+import uniffi.sync_core.RustBuffer as RustBufferCredential
 import uniffi.sync_core.RustBuffer as RustBufferForeignFileSource
 
 // This is a helper for safely working with byte buffers returned from the Rust code.
@@ -681,6 +684,15 @@ internal interface UniffiCallbackInterfaceForeignAssetSourceMethod5 : com.sun.jn
 internal interface UniffiCallbackInterfaceForeignAssetSourceMethod6 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceSessionStoreMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceSessionStoreMethod1 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`session`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceSessionStoreMethod2 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 @Structure.FieldOrder("uniffiFree", "uniffiClone", "assetsAfter", "currentToken", "listVisibleIds", "visibleCount", "describe", "openRead", "accessLevel")
 internal open class UniffiVTableCallbackInterfaceForeignAssetSource(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -718,6 +730,31 @@ internal open class UniffiVTableCallbackInterfaceForeignAssetSource(
     }
 
 }
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "load", "save", "clear")
+internal open class UniffiVTableCallbackInterfaceSessionStore(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `load`: UniffiCallbackInterfaceSessionStoreMethod0? = null,
+    @JvmField internal var `save`: UniffiCallbackInterfaceSessionStoreMethod1? = null,
+    @JvmField internal var `clear`: UniffiCallbackInterfaceSessionStoreMethod2? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `load`: UniffiCallbackInterfaceSessionStoreMethod0? = null,
+        `save`: UniffiCallbackInterfaceSessionStoreMethod1? = null,
+        `clear`: UniffiCallbackInterfaceSessionStoreMethod2? = null,
+    ): UniffiVTableCallbackInterfaceSessionStore(`uniffiFree`,`uniffiClone`,`load`,`save`,`clear`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceSessionStore) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `load` = other.`load`
+        `save` = other.`save`
+        `clear` = other.`clear`
+    }
+
+}
 
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
@@ -745,9 +782,19 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_mobile_backup_checksum_func_library_version(
     ): Int
+    external fun uniffi_mobile_backup_checksum_func_is_valid_device_label(
+    ): Int
     external fun uniffi_mobile_backup_checksum_method_backupcore_cancel(
     ): Int
+    external fun uniffi_mobile_backup_checksum_method_backupcore_exchange_code(
+    ): Int
+    external fun uniffi_mobile_backup_checksum_method_backupcore_refresh(
+    ): Int
+    external fun uniffi_mobile_backup_checksum_method_backupcore_run_backup(
+    ): Int
     external fun uniffi_mobile_backup_checksum_method_backupcore_set_server(
+    ): Int
+    external fun uniffi_mobile_backup_checksum_method_backupcore_sign_out(
     ): Int
     external fun uniffi_mobile_backup_checksum_method_backupcore_status(
     ): Int
@@ -764,6 +811,12 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_mobile_backup_checksum_method_foreignassetsource_open_read(
     ): Int
     external fun uniffi_mobile_backup_checksum_method_foreignassetsource_access_level(
+    ): Int
+    external fun uniffi_mobile_backup_checksum_method_sessionstore_load(
+    ): Int
+    external fun uniffi_mobile_backup_checksum_method_sessionstore_save(
+    ): Int
+    external fun uniffi_mobile_backup_checksum_method_sessionstore_clear(
     ): Int
     external fun uniffi_mobile_backup_checksum_constructor_backupcore_new(
     ): Int
@@ -784,6 +837,7 @@ internal object UniffiLib {
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "mobile_backup"))
         uniffiCallbackInterfaceForeignAssetSource.register(this)
+        uniffiCallbackInterfaceSessionStore.register(this)
         uniffi.sync_core.uniffiEnsureInitialized()
         
     }
@@ -793,11 +847,19 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_mobile_backup_fn_free_backupcore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_mobile_backup_fn_constructor_backupcore_new(`directory`: RustBuffer.ByValue,`clientVersion`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_mobile_backup_fn_constructor_backupcore_new(`directory`: RustBuffer.ByValue,`clientVersion`: RustBuffer.ByValue,`sessions`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_mobile_backup_fn_method_backupcore_cancel(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_mobile_backup_fn_method_backupcore_exchange_code(`ptr`: Long,`serverUrl`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`codeVerifier`: RustBuffer.ByValue,`deviceLabel`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_mobile_backup_fn_method_backupcore_refresh(`ptr`: Long,
+    ): Long
+    external fun uniffi_mobile_backup_fn_method_backupcore_run_backup(`ptr`: Long,`ctx`: RustBuffer.ByValue,`source`: Long,
+    ): Long
     external fun uniffi_mobile_backup_fn_method_backupcore_set_server(`ptr`: Long,`url`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_mobile_backup_fn_method_backupcore_sign_out(`ptr`: Long,
     ): Long
     external fun uniffi_mobile_backup_fn_method_backupcore_status(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -821,8 +883,22 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_mobile_backup_fn_method_foreignassetsource_access_level(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_mobile_backup_fn_clone_sessionstore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_mobile_backup_fn_free_sessionstore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_mobile_backup_fn_init_callback_vtable_sessionstore(`vtable`: UniffiVTableCallbackInterfaceSessionStore,
+    ): Unit
+    external fun uniffi_mobile_backup_fn_method_sessionstore_load(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_mobile_backup_fn_method_sessionstore_save(`ptr`: Long,`session`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_mobile_backup_fn_method_sessionstore_clear(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_mobile_backup_fn_func_library_version(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_mobile_backup_fn_func_is_valid_device_label(`label`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     external fun ffi_mobile_backup_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_mobile_backup_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -945,10 +1021,25 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_mobile_backup_checksum_func_library_version() and 0xFFFF) != 49437) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_mobile_backup_checksum_func_is_valid_device_label() and 0xFFFF) != 45806) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_mobile_backup_checksum_method_backupcore_cancel() and 0xFFFF) != 49009) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_mobile_backup_checksum_method_backupcore_exchange_code() and 0xFFFF) != 18523) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mobile_backup_checksum_method_backupcore_refresh() and 0xFFFF) != 50101) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mobile_backup_checksum_method_backupcore_run_backup() and 0xFFFF) != 32517) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_mobile_backup_checksum_method_backupcore_set_server() and 0xFFFF) != 30865) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mobile_backup_checksum_method_backupcore_sign_out() and 0xFFFF) != 26525) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mobile_backup_checksum_method_backupcore_status() and 0xFFFF) != 22727) {
@@ -975,7 +1066,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_mobile_backup_checksum_method_foreignassetsource_access_level() and 0xFFFF) != 63607) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_mobile_backup_checksum_constructor_backupcore_new() and 0xFFFF) != 35181) {
+    if ((lib.uniffi_mobile_backup_checksum_method_sessionstore_load() and 0xFFFF) != 55623) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mobile_backup_checksum_method_sessionstore_save() and 0xFFFF) != 25441) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mobile_backup_checksum_method_sessionstore_clear() and 0xFFFF) != 3361) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mobile_backup_checksum_constructor_backupcore_new() and 0xFFFF) != 301) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1519,10 +1619,29 @@ public interface BackupCoreInterface {
     fun `cancel`()
     
     /**
+     * Ends a browser sign-in that began at `server_url`: the one-time code and its PKCE verifier become a session in
+     * the host's store. The tokens are never returned.
+     */
+    suspend fun `exchangeCode`(`serverUrl`: kotlin.String, `code`: kotlin.String, `codeVerifier`: kotlin.String, `deviceLabel`: kotlin.String)
+    
+    /**
+     * Rotates the tokens now, for a run after a long idle time; otherwise a 401 does it.
+     */
+    suspend fun `refresh`()
+    
+    suspend fun `runBackup`(`ctx`: RunContext, `source`: ForeignAssetSource): BackupOutcome
+    
+    /**
      * Checks `url` before it is used: `https` only (refused before any socket is opened), reachable, and a
      * `server-info` this client accepts.
      */
     suspend fun `setServer`(`url`: kotlin.String): ServerCheck
+    
+    /**
+     * Asks the server to revoke the session and clears the host's store, also when the server cannot be reached. The
+     * only error is a store that could not be cleared: the phone is then still signed in.
+     */
+    suspend fun `signOut`()
     
     fun `status`(): BackupStatus
     
@@ -1557,14 +1676,15 @@ open class BackupCore: Disposable, AutoCloseable, BackupCoreInterface
      * `directory` is the app-private directory; `client_version` is `MAJOR.MINOR.PATCH`, as the server's minimum
      * client version is compared with it.
      */
-    constructor(`directory`: kotlin.String, `clientVersion`: kotlin.String) :
+    constructor(`directory`: kotlin.String, `clientVersion`: kotlin.String, `sessions`: SessionStore) :
         this(UniffiWithHandle, 
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_mobile_backup_fn_constructor_backupcore_new(
     
         
         FfiConverterString.lower(`directory`),
-        FfiConverterString.lower(`clientVersion`),_status)
+        FfiConverterString.lower(`clientVersion`),
+        FfiConverterTypeSessionStore.lower(`sessions`),_status)
 }
     )
 
@@ -1661,6 +1781,84 @@ open class BackupCore: Disposable, AutoCloseable, BackupCoreInterface
 
     
     /**
+     * Ends a browser sign-in that began at `server_url`: the one-time code and its PKCE verifier become a session in
+     * the host's store. The tokens are never returned.
+     */
+    @Throws(BackupException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `exchangeCode`(`serverUrl`: kotlin.String, `code`: kotlin.String, `codeVerifier`: kotlin.String, `deviceLabel`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_mobile_backup_fn_method_backupcore_exchange_code(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`serverUrl`),
+        FfiConverterString.lower(`code`),
+        FfiConverterString.lower(`codeVerifier`),
+        FfiConverterString.lower(`deviceLabel`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_mobile_backup_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_mobile_backup_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_mobile_backup_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        BackupException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Rotates the tokens now, for a run after a long idle time; otherwise a 401 does it.
+     */
+    @Throws(BackupException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `refresh`() {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_mobile_backup_fn_method_backupcore_refresh(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_mobile_backup_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_mobile_backup_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_mobile_backup_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        BackupException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BackupException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `runBackup`(`ctx`: RunContext, `source`: ForeignAssetSource) : BackupOutcome {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_mobile_backup_fn_method_backupcore_run_backup(
+                uniffiHandle,
+                
+        FfiConverterTypeRunContext.lower(`ctx`),
+        FfiConverterTypeForeignAssetSource.lower(`source`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_mobile_backup_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_mobile_backup_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_mobile_backup_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeBackupOutcome.lift(it) },
+        // Error FFI converter
+        BackupException.ErrorHandler,
+    )
+    }
+
+    
+    /**
      * Checks `url` before it is used: `https` only (refused before any socket is opened), reachable, and a
      * `server-info` this client accepts.
      */
@@ -1680,6 +1878,32 @@ open class BackupCore: Disposable, AutoCloseable, BackupCoreInterface
         { future -> UniffiLib.ffi_mobile_backup_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeServerCheck.lift(it) },
+        // Error FFI converter
+        BackupException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Asks the server to revoke the session and clears the host's store, also when the server cannot be reached. The
+     * only error is a store that could not be cleared: the phone is then still signed in.
+     */
+    @Throws(BackupException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `signOut`() {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_mobile_backup_fn_method_backupcore_sign_out(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_mobile_backup_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_mobile_backup_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_mobile_backup_rust_future_free_void(future) },
+        // lift function
+        { },
+        
         // Error FFI converter
         BackupException.ErrorHandler,
     )
@@ -2270,6 +2494,406 @@ public object FfiConverterTypeForeignAssetSource: FfiConverter<ForeignAssetSourc
 }
 
 
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * The host's credential store (Android `TokenVault`, iOS Keychain).
+ */
+public interface SessionStore {
+    
+    /**
+     * `None` when nobody is signed in. Called before every request, so it must be cheap.
+     */
+    fun `load`(): StoredSession?
+    
+    /**
+     * Replaces the record and returns only after it is durably stored: the new access token is used right after.
+     */
+    fun `save`(`session`: StoredSession)
+    
+    fun `clear`()
+    
+    companion object
+}
+
+/**
+ * The host's credential store (Android `TokenVault`, iOS Keychain).
+ */
+open class SessionStoreImpl: Disposable, AutoCloseable, SessionStore
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_mobile_backup_fn_free_sessionstore(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_mobile_backup_fn_clone_sessionstore(handle, status)
+        }
+    }
+
+    
+    /**
+     * `None` when nobody is signed in. Called before every request, so it must be cheap.
+     */
+    @Throws(SessionStoreException::class)override fun `load`(): StoredSession? {
+            return FfiConverterOptionalTypeStoredSession.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SessionStoreException) { _status ->
+    UniffiLib.uniffi_mobile_backup_fn_method_sessionstore_load(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Replaces the record and returns only after it is durably stored: the new access token is used right after.
+     */
+    @Throws(SessionStoreException::class)override fun `save`(`session`: StoredSession)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SessionStoreException) { _status ->
+    UniffiLib.uniffi_mobile_backup_fn_method_sessionstore_save(
+        it,
+        
+        FfiConverterTypeStoredSession.lower(`session`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(SessionStoreException::class)override fun `clear`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SessionStoreException) { _status ->
+    UniffiLib.uniffi_mobile_backup_fn_method_sessionstore_clear(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceSessionStore {
+    internal object `load`: UniffiCallbackInterfaceSessionStoreMethod0 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeSessionStore.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`load`(
+                )
+            }
+            val writeReturn = { value: StoredSession? -> uniffiOutReturn.setValue(FfiConverterOptionalTypeStoredSession.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: SessionStoreException -> FfiConverterTypeSessionStoreError.lower(e) }
+            )
+        }
+    }
+    internal object `save`: UniffiCallbackInterfaceSessionStoreMethod1 {
+        override fun callback(`uniffiHandle`: Long,`session`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeSessionStore.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`save`(
+                    FfiConverterTypeStoredSession.lift(`session`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: SessionStoreException -> FfiConverterTypeSessionStoreError.lower(e) }
+            )
+        }
+    }
+    internal object `clear`: UniffiCallbackInterfaceSessionStoreMethod2 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeSessionStore.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`clear`(
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: SessionStoreException -> FfiConverterTypeSessionStoreError.lower(e) }
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeSessionStore.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeSessionStore.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceSessionStore.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `load`,
+        `save`,
+        `clear`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_mobile_backup_fn_init_callback_vtable_sessionstore(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSessionStore: FfiConverter<SessionStore, Long> {
+    internal val handleMap = UniffiHandleMap<SessionStore>()
+
+    override fun lower(value: SessionStore): Long {
+        if (value is SessionStoreImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): SessionStore {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return SessionStoreImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): SessionStore {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: SessionStore) = 8UL
+
+    override fun write(value: SessionStore, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
 
 data class AssetDescriptor (
     var `assetId`: kotlin.Long
@@ -2673,6 +3297,58 @@ public object FfiConverterTypeSkippedCounts: FfiConverterRustBuffer<SkippedCount
 
 
 
+/**
+ * What the host stores for the signed-in user, always as one value.
+ */
+data class StoredSession (
+    /**
+     * The address the tokens belong to.
+     */
+    var `serverUrl`: kotlin.String
+    , 
+    /**
+     * The folder of this phone under `Camera Uploads`, chosen at sign-in.
+     */
+    var `deviceLabel`: kotlin.String
+    , 
+    var `credential`: Credential
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStoredSession: FfiConverterRustBuffer<StoredSession> {
+    override fun read(buf: ByteBuffer): StoredSession {
+        return StoredSession(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeCredential.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StoredSession) = (
+            FfiConverterString.allocationSize(value.`serverUrl`) +
+            FfiConverterString.allocationSize(value.`deviceLabel`) +
+            FfiConverterTypeCredential.allocationSize(value.`credential`)
+    )
+
+    override fun write(value: StoredSession, buf: ByteBuffer) {
+            FfiConverterString.write(value.`serverUrl`, buf)
+            FfiConverterString.write(value.`deviceLabel`, buf)
+            FfiConverterTypeCredential.write(value.`credential`, buf)
+    }
+}
+
+
+
 
 enum class AccessLevel {
     
@@ -2863,6 +3539,24 @@ sealed class BackupException: kotlin.Exception() {
             get() = ""
     }
     
+    /**
+     * The host's credential store could not be read or written (E-27/c08); nobody is signed out for it.
+     */
+    class SessionStoreUnavailable(
+        ) : BackupException() {
+        override val message
+            get() = ""
+    }
+    
+    /**
+     * The run ended early for a reason the host cannot act on; the cause is logged and the next run continues.
+     */
+    class RunFailed(
+        ) : BackupException() {
+        override val message
+            get() = ""
+    }
+    
 
     
 
@@ -2892,6 +3586,8 @@ public object FfiConverterTypeBackupError : FfiConverterRustBuffer<BackupExcepti
             6 -> BackupException.HttpsRequired()
             7 -> BackupException.InvalidServerUrl()
             8 -> BackupException.CheckpointUnavailable()
+            9 -> BackupException.SessionStoreUnavailable()
+            10 -> BackupException.RunFailed()
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -2931,6 +3627,14 @@ public object FfiConverterTypeBackupError : FfiConverterRustBuffer<BackupExcepti
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
             )
+            is BackupException.SessionStoreUnavailable -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is BackupException.RunFailed -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
         }
     }
 
@@ -2967,6 +3671,14 @@ public object FfiConverterTypeBackupError : FfiConverterRustBuffer<BackupExcepti
             }
             is BackupException.CheckpointUnavailable -> {
                 buf.putInt(8)
+                Unit
+            }
+            is BackupException.SessionStoreUnavailable -> {
+                buf.putInt(9)
+                Unit
+            }
+            is BackupException.RunFailed -> {
+                buf.putInt(10)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -3218,6 +3930,65 @@ public object FfiConverterTypeServerTrust: FfiConverterRustBuffer<ServerTrust> {
 
 
 
+
+/**
+ * The host could not read, write or remove the record. An exception of Kotlin or Swift arrives as this value.
+ */
+sealed class SessionStoreException: kotlin.Exception() {
+    
+    class Failed(
+        ) : SessionStoreException() {
+        override val message
+            get() = ""
+    }
+    
+
+    
+
+
+    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<SessionStoreException> {
+        override fun lift(error_buf: RustBuffer.ByValue): SessionStoreException = FfiConverterTypeSessionStoreError.lift(error_buf)
+    }
+
+    
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSessionStoreError : FfiConverterRustBuffer<SessionStoreException> {
+    override fun read(buf: ByteBuffer): SessionStoreException {
+        
+
+        return when(buf.getInt()) {
+            1 -> SessionStoreException.Failed()
+            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: SessionStoreException): ULong {
+        return when(value) {
+            is SessionStoreException.Failed -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: SessionStoreException, buf: ByteBuffer) {
+        when(value) {
+            is SessionStoreException.Failed -> {
+                buf.putInt(1)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+
+}
+
+
+
+
 enum class SkipReason {
     
     ALREADY_RUNNING;
@@ -3357,6 +4128,38 @@ public object FfiConverterOptionalTypeLastError: FfiConverterRustBuffer<LastErro
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeStoredSession: FfiConverterRustBuffer<StoredSession?> {
+    override fun read(buf: ByteBuffer): StoredSession? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeStoredSession.read(buf)
+    }
+
+    override fun allocationSize(value: StoredSession?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeStoredSession.allocationSize(value)
+        }
+    }
+
+    override fun write(value: StoredSession?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeStoredSession.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypePauseReason: FfiConverterRustBuffer<PauseReason?> {
     override fun read(buf: ByteBuffer): PauseReason? {
         if (buf.get().toInt() == 0) {
@@ -3453,6 +4256,8 @@ public typealias FfiConverterTypeChangeToken = FfiConverterByteArray
 
 
 
+
+
         /**
          * The crate version, the one export the host calls to prove the library loaded.
          */ fun `libraryVersion`(): kotlin.String {
@@ -3461,6 +4266,20 @@ public typealias FfiConverterTypeChangeToken = FfiConverterByteArray
     UniffiLib.uniffi_mobile_backup_fn_func_library_version(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether the server accepts `label` as a folder name, as it must: the phone's photos go into that folder.
+         */ fun `isValidDeviceLabel`(`label`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_mobile_backup_fn_func_is_valid_device_label(
+    
+        
+        FfiConverterString.lower(`label`),_status)
 }
     )
     }

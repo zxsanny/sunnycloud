@@ -137,7 +137,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Summary**: `sign_out` clears the vault even offline; TLS uses the platform verifier.
 - **Traces to**: AC-21
 - **Input**: `sign_out` with the server unreachable; `TlsTrustBridge` against a publicly trusted certificate; private-CA server.
-- **Expected**: `DELETE /api/v1/devices/me` attempted, `TokenVault` cleared regardless, sign-in screen shown; the public cert connects in every process (worker and UI); a private-CA server (CA installed on the emulator as a user CA) connects, `ServerCheck.trust = UserAdded` and the persistent server-screen warning is shown; with the CA removed the connection is refused.
+- **Expected**: `DELETE /api/v1/sessions/current` attempted, `TokenVault` cleared regardless, sign-in screen shown; the public cert connects in every process (worker and UI); a private-CA server (CA installed on the emulator as a user CA) connects, `ServerCheck.trust = UserAdded` and the persistent server-screen warning is shown; with the CA removed the connection is refused.
 - **Max time / Deps**: 5 min; emulator.
 
 ### IT-17-18: Background start latency and memory

@@ -33,6 +33,7 @@ bytes = { workspace = true }
 rusqlite = { workspace = true, features = ["bundled"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 uuid = { workspace = true }
 uniffi = { workspace = true, features = ["tokio"], optional = true }

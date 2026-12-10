@@ -40,6 +40,11 @@ class CheckpointUnavailable extends BackupChannelError {
   const CheckpointUnavailable();
 }
 
+/// The phone's secure store could not be read or changed; after a failed sign-out the phone is still signed in.
+class SessionStoreUnavailable extends BackupChannelError {
+  const SessionStoreUnavailable();
+}
+
 /// Native code failed in a way the contract does not name; the cause is in the device log, never in this object.
 class UnexpectedNativeError extends BackupChannelError {
   const UnexpectedNativeError(this.code);
@@ -84,6 +89,15 @@ class BackupChannel {
     return ServerTrust.fromMap(result);
   }
 
+  /// Signs out, also when the server cannot be reached; the next status has `signedIn` false.
+  Future<void> signOut() async {
+    try {
+      await _commands.invokeMethod<void>('signOut');
+    } on PlatformException catch (e) {
+      throw _typed(e);
+    }
+  }
+
   /// Stores the settings natively and resolves with what was stored.
   Future<BackupSettings> updateSettings(BackupSettings settings) async {
     final result = await _invoke<Map<Object?, Object?>>('updateSettings', settings.toMap());
@@ -114,6 +128,7 @@ BackupChannelError _typed(PlatformException error) {
     'ServerUnreachable' => const ServerUnreachable(),
     'InvalidServerUrl' => const InvalidServerUrl(),
     'CheckpointUnavailable' => const CheckpointUnavailable(),
+    'SessionStoreUnavailable' => const SessionStoreUnavailable(),
     'UpgradeRequired' when message != null => UpgradeRequired(message),
     'Invalid' when field != null => InvalidField(field),
     _ => UnexpectedNativeError(error.code),

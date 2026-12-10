@@ -1,6 +1,7 @@
 //! The checkpoint database (17 §4): app-private SQLite in WAL mode with one connection, so the crate is its only
 //! writer. The file is created and migrated on first use, never at construction. Every write is one transaction.
 
+mod account_repo;
 mod asset_repo;
 mod repo;
 mod upload_name;
@@ -11,6 +12,7 @@ use std::sync::{Mutex, PoisonError};
 use rusqlite::{Connection, OpenFlags};
 use thiserror::Error;
 
+pub(crate) use account_repo::CAMERA_FOLDER_KEY;
 pub(crate) use asset_repo::{
     ACCESS_LEVEL_KEY, Acknowledged, AssetEnd, AssetStore, PendingAsset, StoredError,
 };

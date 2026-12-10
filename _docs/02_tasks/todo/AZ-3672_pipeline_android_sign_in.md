@@ -4,7 +4,7 @@
 **Name**: Android sign-in pipeline
 **Description**: The Android app signs in through the system browser and a one-time code, keeps its rotating tokens in the token vault and refreshes them single-flight, end to end from Flutter through Kotlin and the shared Rust core to the real server
 **Complexity**: 3 points
-**Dependencies**: AZ-3985_android_uniffi_device_spike, AZ-3989_mobile_backup_checkpoint_db, AZ-3991_backup_core_surface, AZ-3992_android_auth_token_vault, AZ-3996_tls_trust_bridge, AZ-3999_flutter_backup_ui, AZ-4000_flutter_channel_bridge, AZ-4002_native_library_ci, AZ-4003_android_emulator_harness, AZ-3966_token_lifecycle, AZ-3968_sync_uniffi_surface, AZ-3689_mobile_code_identity_janitor, AZ-3664_pipeline_sign_in, AZ-3652_initial_structure
+**Dependencies**: AZ-3985_android_uniffi_device_spike, AZ-3989_mobile_backup_checkpoint_db, AZ-3991_backup_core_surface, AZ-3992_android_auth_token_vault, AZ-3996_tls_trust_bridge, AZ-3999_flutter_backup_ui, AZ-4000_flutter_channel_bridge, AZ-4002_native_library_ci, AZ-4003_android_emulator_harness, AZ-3966_token_lifecycle, AZ-3968_sync_uniffi_surface, AZ-3689_mobile_code_identity_janitor, AZ-3664_pipeline_sign_in, AZ-3652_initial_structure, AZ-4612_phone_sign_in_browser_leg
 **Component**: 17 android_app (Flutter + Kotlin app, `mobile_backup` crate)
 **Tracker**: AZ-3672
 **Epic**: AZ-3637 (E-27)

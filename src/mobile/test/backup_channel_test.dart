@@ -252,6 +252,27 @@ void main() {
       await expectLater(result, throwsA(isA<UnexpectedNativeError>()));
     });
 
+    test('signOut sends nothing and a phone that stays signed in is an error', () async {
+      // Arrange
+      final calls = <MethodCall>[];
+      PlatformException? failure;
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel(_commandsName), (call) async {
+        calls.add(call);
+        if (failure != null) throw failure;
+        return null;
+      });
+      final channel = BackupChannel();
+
+      // Act
+      await channel.signOut();
+      failure = PlatformException(code: 'SessionStoreUnavailable');
+      final refused = channel.signOut();
+
+      // Assert
+      await expectLater(refused, throwsA(isA<SessionStoreUnavailable>()));
+      expect(calls.map((c) => (c.method, c.arguments)), [('signOut', null), ('signOut', null)]);
+    });
+
     test('updateSettings sends the settings and returns what native stored', () async {
       // Arrange
       MethodCall? seen;

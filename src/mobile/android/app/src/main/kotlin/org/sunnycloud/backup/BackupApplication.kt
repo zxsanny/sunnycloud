@@ -12,15 +12,26 @@ import uniffi.mobile_backup.libraryVersion
  * The process also owns the one `BackupCore` handle (ADR-013) and the status channel that Flutter talks to.
  */
 class BackupApplication : Application() {
+    val vault: TokenVault by lazy { TokenVault(File(noBackupFilesDir, "session"), changed = { statusChannel.publish() }) }
+
     val core: BackupCore by lazy {
         val directory = Files.createDirectories(File(filesDir, "backup").toPath())
         val version = checkNotNull(packageManager.getPackageInfo(packageName, 0).versionName) { "versionName is not set" }
-        BackupCore(directory.toString(), version)
+        BackupCore(directory.toString(), version, vault)
     }
 
     val settings: SettingsStore by lazy { SettingsStore(File(filesDir, "settings.properties")) }
 
-    val statusChannel: StatusChannel by lazy { StatusChannel(core, settings, AndroidNativeState(this), AndroidPlatform()) }
+    val statusChannel: StatusChannel by lazy { StatusChannel(core, settings, AndroidNativeState(this, vault), AndroidPlatform()) }
+
+    val signIn: SignIn by lazy { SignIn(core) }
+
+    fun signInReturned(address: String?) {
+        val expected = signIn.returned(address) { outcome ->
+            outcome.onFailure { Log.e(TAG, "the sign-in failed", it) }
+        }
+        if (!expected) Log.w(TAG, "ignored a sign-in return that answers no attempt")
+    }
 
     override fun onCreate() {
         super.onCreate()

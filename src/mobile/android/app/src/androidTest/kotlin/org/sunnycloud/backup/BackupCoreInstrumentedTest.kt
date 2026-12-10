@@ -22,7 +22,7 @@ class BackupCoreInstrumentedTest {
         // Arrange
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = context.cacheDir.resolve("backup-core-instrumented").apply { mkdirs() }
-        val core = BackupCore(directory.path, "1.0.0")
+        val core = BackupCore(directory.path, "1.0.0", TokenVault(directory.resolve("session")))
 
         // Act
         val status = core.status()
@@ -52,7 +52,7 @@ class BackupCoreInstrumentedTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertTrue(TlsTrustBridge.nativeInit(context))
         val directory = context.cacheDir.resolve("backup-core-server").apply { mkdirs() }
-        val core = BackupCore(directory.path, "1.0.0")
+        val core = BackupCore(directory.path, "1.0.0", TokenVault(directory.resolve("session")))
         val answered = CompletableFuture<ServerCheck>()
 
         // Act

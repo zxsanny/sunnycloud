@@ -8,7 +8,7 @@ use sync_core::{
     BatchRunError, BatchSink, BoxFuture, CheckpointStore, FileSource, HashCheckpoint, HashedFile,
     HttpSyncClient, ProgressSink, SkippedFile, SmallFile, SyncApi, SyncError, UploadRequest,
 };
-use sync_core_proto::{CommitOutcome, ListingPage, NodeView, PageToken};
+use sync_core_proto::{CommitOutcome, ListingPage, NodeView, PageToken, SessionTokens};
 use uuid::Uuid;
 
 pub trait BackupApi: Send + Sync {
@@ -59,6 +59,40 @@ pub trait BackupApi: Send + Sync {
         store: Arc<dyn CheckpointStore>,
         sink: Arc<dyn BatchSink>,
     ) -> BoxFuture<'_, Result<(), BatchRunError>>;
+}
+
+/// The sign-in calls of a connected client, beside those of the loop. `HttpSyncClient` is its one production
+/// implementation.
+pub trait SessionApi: BackupApi {
+    /// Needs no credential.
+    fn exchange_code<'a>(
+        &'a self,
+        code: &'a str,
+        code_verifier: &'a str,
+    ) -> BoxFuture<'a, Result<SessionTokens, SyncError>>;
+
+    fn refresh(&self) -> BoxFuture<'_, Result<(), SyncError>>;
+
+    /// Revokes the session on the server.
+    fn sign_out(&self) -> BoxFuture<'_, Result<(), SyncError>>;
+}
+
+impl SessionApi for HttpSyncClient {
+    fn exchange_code<'a>(
+        &'a self,
+        code: &'a str,
+        code_verifier: &'a str,
+    ) -> BoxFuture<'a, Result<SessionTokens, SyncError>> {
+        SyncApi::exchange_mobile_code(self, code, code_verifier)
+    }
+
+    fn refresh(&self) -> BoxFuture<'_, Result<(), SyncError>> {
+        SyncApi::refresh(self)
+    }
+
+    fn sign_out(&self) -> BoxFuture<'_, Result<(), SyncError>> {
+        SyncApi::sign_out(self)
+    }
 }
 
 impl BackupApi for HttpSyncClient {

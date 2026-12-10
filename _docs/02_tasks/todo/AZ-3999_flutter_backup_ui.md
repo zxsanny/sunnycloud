@@ -4,7 +4,7 @@
 **Name**: Flutter backup UI
 **Description**: The shared Flutter screens of the approved Android mockup: server address and sign-in with the https error, backup status (backing up, up to date, needs attention with the exact AC-53 banner, quota pause, permission denied) and settings, inside an app shell the iOS app extends
 **Complexity**: 5 points
-**Dependencies**: AZ-3992_android_auth_token_vault, AZ-3993_kotlin_asset_source, AZ-4000_flutter_channel_bridge, AZ-4002_native_library_ci, AZ-4003_android_emulator_harness
+**Dependencies**: AZ-3992_android_auth_token_vault, AZ-3993_kotlin_asset_source, AZ-4000_flutter_channel_bridge, AZ-4002_native_library_ci, AZ-4003_android_emulator_harness, AZ-4612_phone_sign_in_browser_leg
 **Component**: 17 android_app (Flutter UI in the shared Dart app)
 **Tracker**: AZ-3999
 **Epic**: AZ-3637 (E-27)

@@ -4,7 +4,7 @@
 **Name**: iOS sign-in and provider rule
 **Description**: Sign in on iOS through `ASWebAuthenticationSession` with a PKCE one-time code handed to `BackupCore::exchange_code`, show Google and GitHub only when the server reports Sign in with Apple enabled, and refuse plain HTTP
 **Complexity**: 3 points
-**Dependencies**: AZ-3975_ios_uniffi_static_library, AZ-3977_ios_keychain_credentials, AZ-3991_backup_core_surface, AZ-3992_android_auth_token_vault, AZ-3689_mobile_code_identity_janitor, AZ-3694_provider_linking_and_list, AZ-4024_sign_in_with_apple_provider
+**Dependencies**: AZ-3975_ios_uniffi_static_library, AZ-3977_ios_keychain_credentials, AZ-3991_backup_core_surface, AZ-3992_android_auth_token_vault, AZ-3689_mobile_code_identity_janitor, AZ-3694_provider_linking_and_list, AZ-4024_sign_in_with_apple_provider, AZ-4612_phone_sign_in_browser_leg
 **Component**: 18 ios_app [v1.1] (Swift platform layer)
 **Tracker**: AZ-3978
 **Epic**: AZ-3641 (E-28)

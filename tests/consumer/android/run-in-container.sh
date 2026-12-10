@@ -68,6 +68,13 @@ guest "mkdir -p $store && mv /data/local/tmp/$name $store/ && chown -R system:sy
 log "the stack's root certificate is a user certificate ($name)"
 
 timeout 180 adb install "$out/app-release.apk"
+# A snapshot of a phone that has not joined its Wi-Fi yet stays without a network after every load.
+started=$SECONDS
+until guest ping -c 1 -W 1 sunnycloud.test >/dev/null; do
+  (( SECONDS - started < 60 )) || die "the phone does not reach the server 60 s after its boot"
+  sleep 1
+done
+log "the phone reaches the server"
 timeout 120 adb emu avd snapshot save clean
 log "snapshot 'clean' saved"
 

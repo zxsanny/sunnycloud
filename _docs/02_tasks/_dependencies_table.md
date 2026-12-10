@@ -1,8 +1,8 @@
 # Dependencies Table
 
 **Date**: 2026-11-05
-**Total Tasks**: 413
-**Total Complexity Points**: 1420
+**Total Tasks**: 414
+**Total Complexity Points**: 1425
 
 Recommended execution order (topological; ties by key). Test-epic refs (E-31) are noted in each task and decomposed at greenfield Step 9.
 
@@ -325,9 +325,9 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-3994 | kotlin_entry_points | 5 | AZ-3991, AZ-3993, AZ-4000, AZ-4002, AZ-4003 | AZ-3637 |
 | AZ-3995 | first_sync_job | 5 | AZ-3990, AZ-3994, AZ-4002, AZ-4003 | AZ-3637 |
 | AZ-3998 | reinstall_rebuild | 5 | AZ-3990, AZ-3992, AZ-3993, AZ-3994, AZ-3997, AZ-4003, AZ-3960, AZ-3716 | AZ-3637 |
-| AZ-3999 | flutter_backup_ui | 5 | AZ-3992, AZ-3993, AZ-4000, AZ-4002, AZ-4003 | AZ-3637 |
+| AZ-3999 | flutter_backup_ui | 5 | AZ-3992, AZ-3993, AZ-4000, AZ-4002, AZ-4003, AZ-4612 | AZ-3637 |
 | AZ-3996 | tls_trust_bridge | 3 | AZ-3991, AZ-3992, AZ-3999, AZ-4000, AZ-4003, AZ-3968 | AZ-3637 |
-| AZ-3672 | pipeline_android_sign_in | 3 | AZ-3985, AZ-3989, AZ-3991, AZ-3992, AZ-3996, AZ-3999, AZ-4000, AZ-4002, AZ-4003, AZ-3966, AZ-3968, AZ-3689, AZ-3664, AZ-3652 | AZ-3637 |
+| AZ-3672 | pipeline_android_sign_in | 3 | AZ-3985, AZ-3989, AZ-3991, AZ-3992, AZ-3996, AZ-3999, AZ-4000, AZ-4002, AZ-4003, AZ-3966, AZ-3968, AZ-3689, AZ-3664, AZ-3652, AZ-4612 | AZ-3637 |
 | AZ-3673 | pipeline_android_camera_backup | 5 | AZ-3987, AZ-3988, AZ-3990, AZ-3991, AZ-3993, AZ-3994, AZ-3995, AZ-3997, AZ-3998, AZ-4000, AZ-4003, AZ-3960, AZ-3961, AZ-3962, AZ-3963, AZ-3655, AZ-3656, AZ-3672, AZ-3652 | AZ-3637 |
 | AZ-4001 | battery_help_diagnostics | 2 | AZ-3988, AZ-3999, AZ-4000 | AZ-3637 |
 | AZ-4004 | vault_review_plan_spike | 3 | None | AZ-3645 |
@@ -382,7 +382,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4023 | http_doctor_checks | 3 | AZ-4021, AZ-3768, AZ-3801, AZ-3802, AZ-3803, AZ-3807 | AZ-3644 |
 | AZ-4350 | share_open_content_hash | 3 | AZ-3698, AZ-3699, AZ-3942, AZ-3943 | AZ-3632 |
 | AZ-4024 | sign_in_with_apple_provider | 5 | AZ-3684, AZ-3682, AZ-3685, AZ-3689, AZ-3694, AZ-3691 | AZ-3646 |
-| AZ-3978 | ios_auth_session_provider_rule | 3 | AZ-3975, AZ-3977, AZ-3991, AZ-3992, AZ-3689, AZ-3694, AZ-4024 | AZ-3641 |
+| AZ-3978 | ios_auth_session_provider_rule | 3 | AZ-3975, AZ-3977, AZ-3991, AZ-3992, AZ-3689, AZ-3694, AZ-4024, AZ-4612 | AZ-3641 |
 | AZ-3982 | ios_reinstall_rebuild | 2 | AZ-3976, AZ-3978, AZ-3998, AZ-4019 | AZ-3641 |
 | AZ-3984 | ios_memory_acceptance | 3 | AZ-3983, AZ-3976, AZ-3978, AZ-3979, AZ-3980 | AZ-3641 |
 | AZ-3674 | pipeline_ios_photo_backup | 5 | AZ-3973, AZ-3974, AZ-3975, AZ-3976, AZ-3977, AZ-3978, AZ-3979, AZ-3980, AZ-3981, AZ-3982, AZ-3983, AZ-3984, AZ-3990, AZ-3991, AZ-3966, AZ-3968, AZ-3664, AZ-3655, AZ-3656, AZ-3652, AZ-4024 | AZ-3641 |
@@ -487,3 +487,4 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4570 | import_hint_option_bool | 2 | — | AZ-3650 |
 | AZ-4610 | conflict_revision_and_file_time | 3 | — | AZ-3650 |
 | AZ-4611 | sync_batch_replay_unchanged | 2 | — | AZ-3650 |
+| AZ-4612 | phone_sign_in_browser_leg | 5 | AZ-3992 | AZ-3637 |

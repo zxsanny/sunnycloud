@@ -13,6 +13,7 @@ mod new_assets;
 mod no_token;
 mod one_run;
 mod routing;
+mod session;
 mod status;
 mod support;
 mod two_processes;

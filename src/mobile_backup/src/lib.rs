@@ -1,6 +1,6 @@
 //! `mobile_backup`: the one Rust library of the Android and iOS backup apps (ADR-013), on top of `sync-core`.
 //! It owns the checkpoint database (17 §4) and is its only writer, and the backup loop (`Backup::run_backup`); the
-//! UniFFI object `BackupCore` (`set_server`, `status`, `cancel`) with the typed errors of the wire table.
+//! UniFFI object `BackupCore` (server check, sign-in, runs, status) with the typed errors of the wire table.
 
 mod api;
 mod backup;
@@ -12,12 +12,13 @@ mod error;
 mod ffi;
 mod outcome;
 mod server;
+mod session;
 mod source;
 mod status;
 
-pub use api::BackupApi;
+pub use api::{BackupApi, SessionApi};
 pub use backup::Backup;
-pub use backup_core::BackupCore;
+pub use backup_core::{BackupCore, is_valid_device_label};
 pub use checkpoint::{CheckpointDb, DbError, SCHEMA_VERSION, SqliteCheckpointStore};
 pub use config::AndroidConfig;
 pub use error::BackupError;
@@ -27,7 +28,8 @@ pub use outcome::{
     BackupOutcome, NetworkPolicy, NetworkState, PauseReason, RunContext, RunError, SkipReason,
     Trigger,
 };
-pub use server::{HttpProbe, ServerCheck, ServerProbe, ServerTrust};
+pub use server::{Connector, HttpConnector, ServerCheck, ServerTrust};
+pub use session::{SessionStore, SessionStoreError, StoredSession};
 pub use source::{
     AccessLevel, AssetDescriptor, AssetSource, ChangeToken, OpenError, OpenedAsset, ReadableFd,
     SourceError,

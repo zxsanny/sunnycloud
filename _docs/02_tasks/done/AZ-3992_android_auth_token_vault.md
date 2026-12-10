@@ -18,6 +18,12 @@
 - `_docs/02_document/contracts/17_android_app/backup_core.md` — `exchange_code`, `refresh`, `sign_out` (this task contributes them).
 - ADR-008 (sign-in design); `components/17_android_app/description.md` §2 (`TokenVault`, `AuthReturn`), §5 (Token lifecycle), §11.
 
+## As built (batch 187)
+
+The browser half (who opens the browser, the server's page for it and the way back to the app) is AZ-4612: no document named
+it, and it waits for D31 and D32. Built here: the attempt with its state and challenge, the check of the return, the
+exchange, the vault, refresh, sign-out and the backup rules. AC-1 and AC-7 hold up to the screens (AZ-3999).
+
 ## Problem
 
 A mobile session has a 15-minute access token and a rotating refresh token (ADR-008). If the new refresh token is used before it is stored and the process dies, the user is signed out (R05). Tokens must never reach Dart, logs, intents or platform backups (RESTRICT-33, FT-N-36). The one-time code must be used once and its PKCE verifier discarded (AC-76, client side); a hostile deep link must not start a sign-in. The row was planned at 3 points; it also has to carry the backup-exclusion tests IT-17-5 and ST-17-1, which no other row owns, so it is re-estimated at 5.
@@ -138,5 +144,5 @@ Appium and `adb` on the API 34+ emulator against the real server with mock-idp a
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| `sign_out` uses `DELETE /api/v1/devices/me`, which is `DeviceOnly`; a mobile session would get 403 (`sync_api.md` open point 4); the mobile revoke route needs an owner answer | Owner / E-15, E-21, E-27 | open | Medium |
-| The code size limit for the deep-link check is not stated | E-27 / E-15 owners | open | Low |
+| `sign_out` route for a session | E-15, E-21, E-27 | settled: `DELETE /api/v1/sessions/current` | Medium |
+| The code size limit for the deep-link check | E-27 | settled: 1 to 256 unreserved characters (the server sends 50) | Low |

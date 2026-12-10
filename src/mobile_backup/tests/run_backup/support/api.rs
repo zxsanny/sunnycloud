@@ -24,6 +24,7 @@ use uuid::Uuid;
 use super::db::Db;
 pub use super::record::{CommitSeen, Gate, LargeCall, Record};
 use super::server::{ROOT, Server};
+use super::session::TokenCalls;
 
 type Hook = Box<dyn FnMut(usize) + Send>;
 
@@ -46,10 +47,16 @@ pub struct FakeApi {
     quota_after: Mutex<Option<usize>>,
     /// The signed-in session the sync layer holds; the surface under test never sees it.
     credential: Mutex<Option<Credential>>,
+    root: Uuid,
+    pub tokens: TokenCalls,
 }
 
 impl FakeApi {
     pub fn new(server: Arc<Server>, batch_max: usize) -> Arc<Self> {
+        Self::with_root(server, batch_max, ROOT)
+    }
+
+    pub fn with_root(server: Arc<Server>, batch_max: usize, root: Uuid) -> Arc<Self> {
         Arc::new(Self {
             server,
             batch_max,
@@ -65,6 +72,8 @@ impl FakeApi {
             hash_faults: Mutex::default(),
             quota_after: Mutex::new(None),
             credential: Mutex::new(None),
+            root,
+            tokens: TokenCalls::default(),
         })
     }
 
@@ -252,7 +261,7 @@ impl BackupApi for FakeApi {
         Box::pin(async move {
             self.enter().await?;
             Ok(NodeView {
-                node_id: ROOT,
+                node_id: self.root,
                 parent_id: None,
                 kind: NodeKind::Folder,
                 name: String::new(),

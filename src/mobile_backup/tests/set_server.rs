@@ -3,29 +3,62 @@
 use std::net::TcpListener;
 use std::sync::Arc;
 
-use mobile_backup::{BackupCore, BackupError, CheckpointDb, ServerCheck, ServerProbe, ServerTrust};
-use sync_core::{BoxFuture, ConnectError, SyncConfig};
+use mobile_backup::{
+    BackupCore, BackupError, CheckpointDb, Connector, SessionApi, SessionStore, SessionStoreError,
+    StoredSession,
+};
+use sync_core::{BoxFuture, ConnectError, CredentialProvider, SyncConfig};
 use tempfile::TempDir;
 
-struct Answering(Result<(), ConnectError>);
+struct Refusing(ConnectError);
 
-impl ServerProbe for Answering {
-    fn check(&self, _config: SyncConfig) -> BoxFuture<'_, Result<(), ConnectError>> {
-        let answer = self.0.clone();
-        Box::pin(async move { answer })
+impl Connector for Refusing {
+    fn connect(
+        &self,
+        _config: SyncConfig,
+        _credentials: Arc<dyn CredentialProvider>,
+    ) -> BoxFuture<'_, Result<Arc<dyn SessionApi>, ConnectError>> {
+        let error = self.0.clone();
+        Box::pin(async move { Err(error) })
     }
 }
 
-fn core_answering(answer: Result<(), ConnectError>) -> (TempDir, Arc<BackupCore>) {
+/// Nobody is signed in: the address check needs no session.
+struct Empty;
+
+impl SessionStore for Empty {
+    fn load(&self) -> Result<Option<StoredSession>, SessionStoreError> {
+        Ok(None)
+    }
+
+    fn save(&self, _session: StoredSession) -> Result<(), SessionStoreError> {
+        Err(SessionStoreError::Failed)
+    }
+
+    fn clear(&self) -> Result<(), SessionStoreError> {
+        Ok(())
+    }
+}
+
+fn core_refusing(error: ConnectError) -> (TempDir, Arc<BackupCore>) {
     let dir = TempDir::new().expect("temp dir");
     let db = Arc::new(CheckpointDb::new(dir.path().join("checkpoint.db")));
-    let core = BackupCore::with_probe(db, "1.0.0".to_owned(), Arc::new(Answering(answer)));
+    let core = BackupCore::with_connector(
+        db,
+        "1.0.0".to_owned(),
+        Arc::new(Empty),
+        Arc::new(Refusing(error)),
+    );
     (dir, core)
 }
 
 fn real_core() -> (TempDir, Arc<BackupCore>) {
     let dir = TempDir::new().expect("temp dir");
-    let core = BackupCore::new(dir.path().display().to_string(), "1.0.0".to_owned());
+    let core = BackupCore::new(
+        dir.path().display().to_string(),
+        "1.0.0".to_owned(),
+        Arc::new(Empty),
+    );
     (dir, core)
 }
 
@@ -69,23 +102,6 @@ async fn a_build_with_the_plain_http_feature_gets_past_the_scheme_check_and_conn
 }
 
 #[tokio::test]
-async fn an_https_server_that_answers_server_info_gives_a_server_check() {
-    // Arrange
-    let (_dir, core) = core_answering(Ok(()));
-
-    // Act
-    let checked = core.set_server("https://sunnycloud.test".to_owned()).await;
-
-    // Assert
-    assert_eq!(
-        checked,
-        Ok(ServerCheck {
-            trust: ServerTrust::System
-        })
-    );
-}
-
-#[tokio::test]
 async fn an_unreachable_server_is_server_unreachable() {
     // Arrange
     let closed = {
@@ -104,11 +120,11 @@ async fn an_unreachable_server_is_server_unreachable() {
 #[tokio::test]
 async fn a_server_that_needs_a_newer_client_is_upgrade_required_with_the_server_text() {
     // Arrange
-    let (_dir, core) = core_answering(Err(ConnectError::UpgradeRequired {
+    let (_dir, core) = core_refusing(ConnectError::UpgradeRequired {
         message: "this client (1.0.0) is older than the minimum supported version (2.0.0)"
             .to_owned(),
         update_url: None,
-    }));
+    });
 
     // Act
     let refused = core.set_server("https://sunnycloud.test".to_owned()).await;
@@ -141,7 +157,11 @@ fn constructing_the_core_creates_no_file_and_the_first_status_creates_the_checkp
     let dir = TempDir::new().expect("temp dir");
 
     // Act
-    let core = BackupCore::new(dir.path().display().to_string(), "1.0.0".to_owned());
+    let core = BackupCore::new(
+        dir.path().display().to_string(),
+        "1.0.0".to_owned(),
+        Arc::new(Empty),
+    );
     let before = std::fs::read_dir(dir.path()).expect("dir").count();
     let status = core.status().expect("status");
     let after = dir.path().join("checkpoint.db").exists();

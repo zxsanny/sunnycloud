@@ -18,7 +18,7 @@ def test_the_library_in_the_app_process_reaches_the_server_over_tls(phone):
                          f"{PACKAGE}.test/androidx.test.runner.AndroidJUnitRunner", timeout=180)
 
     # Assert
-    assert "\nOK (3 tests)" in report, report + phone.shell("logcat -d -b crash")
+    assert "\nOK (4 tests)" in report, report + phone.shell("logcat -d -b crash")
 
 
 def test_the_app_starts_again_after_each_of_ten_kills(phone, record_property):

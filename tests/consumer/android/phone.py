@@ -31,6 +31,9 @@ class Phone:
     def shell(self, command, timeout=60):
         return self.adb("shell", command, timeout=timeout)
 
+    def api(self):
+        return int(self.shell("getprop ro.build.version.sdk"))
+
     def reset(self):
         """Back to the snapshot `clean`: the release app installed and never started, no photos."""
         self._emulator("avd", "snapshot", "load", "clean")

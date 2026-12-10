@@ -15,12 +15,15 @@ interface Platform {
 }
 
 /**
- * The native state that is not in the checkpoint. Later tasks fill it: the credential store (AZ-3992) answers
- * `signedIn` and `deviceLabel`, the run entry points (AZ-3994) answer `running`. It never carries a token.
+ * The native state that is not in the checkpoint: the token vault answers the first three, the run entry points
+ * (AZ-3994) `running`. It never carries a token.
  */
 interface NativeState {
     val signedIn: Boolean
     val deviceLabel: String?
+
+    /** The server of the session; null when signed out. */
+    val serverUrl: String?
     val running: Boolean
     val batteryExempt: Boolean
 }
@@ -41,13 +44,14 @@ class AndroidPlatform : Platform {
     }
 }
 
-/** No sign-in and no run exist in the app yet (AZ-3992, AZ-3994), so those three answers are fixed until they land. */
-class AndroidNativeState(context: Context) : NativeState {
+/** No run exists in the app yet (AZ-3994), so `running` is fixed until it lands. */
+class AndroidNativeState(context: Context, private val vault: TokenVault) : NativeState {
     private val power = context.getSystemService(PowerManager::class.java)
     private val packageName = context.packageName
 
-    override val signedIn = false
-    override val deviceLabel: String? = null
+    override val signedIn get() = vault.load() != null
+    override val deviceLabel get() = vault.load()?.deviceLabel
+    override val serverUrl get() = vault.load()?.serverUrl
     override val running = false
     override val batteryExempt get() = power.isIgnoringBatteryOptimizations(packageName)
 }
