@@ -84,9 +84,9 @@ Then one owner question lists the alternatives with their costs, and IT-14-20's 
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| If a standard user cannot register the task, AC-26's Windows half needs an owner decision | Owner | open | Medium |
+| If a standard user cannot register the task, AC-26's Windows half needs an owner decision | Owner | closed 2026-12-10: it can | Medium |
 
-## Progress (2026-12-10)
+## Result (2026-12-10)
 
 Windows 11 Pro build 26300, a fresh local standard account at medium integrity, not elevated.
 
@@ -99,6 +99,13 @@ Windows 11 Pro build 26300, a fresh local standard account at medium integrity, 
 
 Event log: 106 (registered), 140 (updated), 141 (deleted) under the account's name.
 
-AC-1 and AC-2 pass for Windows 11; AC-4 does not apply. AC-3 waits for one sign-in (N10). Windows 10: `NOT-RUN(H-WIN)`.
+**Start at a real sign-in (AC-3).** The operator signed in as the test account. Event log, all within 30 ms: 119 (launched because the user logged on), 129 (process created), 100 (task started), 200 (action launched). The test program's first line came 1.9 s after event 119: own user, the new session, interactive. The operator saw the tray icon.
 
-To remove afterwards, agreed with the operator: the account `sctest` with its profile, `C:\sc-work\sctest`, and the Task Scheduler operational log back to off (it was off before).
+| AC | Windows 11 build 26300 | Windows 10 |
+|----|------------------------|------------|
+| AC-1 registration path | pass: COM `RegisterTask`, own-user trigger (14 section 5) | `NOT-RUN(H-WIN)` |
+| AC-2 remove and register again | pass | `NOT-RUN(H-WIN)` |
+| AC-3 start at sign-in | pass | `NOT-RUN(H-WIN)` |
+| AC-4 fallback question | does not apply: a prompt-free path exists | - |
+
+Removed afterwards and checked: the test account with its profile and tasks, the test folder. The Task Scheduler operational log is off again, as before.

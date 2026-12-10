@@ -48,6 +48,6 @@ CI-parity: PASS. Linux: `check-pinning`, `check-licence`, `check-no-sql-now`, `c
 
 ## With this commit: AZ-3883 (Windows autostart spike)
 
-A standard user registers the logon task with no prompt when the trigger names that user. Recorded in 14 §5 and in the task. One real sign-in is left (N10), so the task stays In Progress.
+A standard user registers the logon task with no prompt when the trigger names that user. Recorded in 14 §5 and in the task. One real sign-in was left (N10); it passed later the same day, the task is closed, and the test account is removed from the laptop.
 
 ## Next: AZ-3902 (directory moves and case rules)

@@ -107,5 +107,5 @@ IT-14-20's "a new file reaches the server within 10 s with no tray" is a whole-d
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| AC-4 depends on the E-24/c02 result (standard-user registration unverified) | E-24 / owner | open | Medium |
+| AC-4 depends on the E-24/c02 result (standard-user registration unverified) | E-24 / owner | closed 2026-12-10 (AZ-3883): COM `RegisterTask` with the own user in the logon trigger, no prompt; settings in 14 section 5. Windows 10 not run | Medium |
 | The binary path the unit and task point to depends on the package layout (deb, MSI), which no E-24 task defines | E-24 / CI | open | Low |
