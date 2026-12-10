@@ -1,6 +1,6 @@
 pub(crate) mod capture;
 mod connection;
-mod fake;
+pub(crate) mod fake;
 mod lines;
 mod scenarios;
 #[cfg(unix)]

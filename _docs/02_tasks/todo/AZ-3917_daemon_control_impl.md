@@ -150,3 +150,10 @@ Consumers MUST read that file — not this task spec — to discover the interfa
 - `list_escaped` and `escaped_count` come from `LocalIndexStore::escaped_entries`: `original_name` is `Entry::server_name()`, `saved_name` the last part of `rel_path`.
 - Files that cannot be synced are in two places: `FrontStatus.rejected` (names no server accepts, live, without an entry) and the entries with a `problem`. Which method carries them is D30. Whatever it is: one list without doubles; several counter changes in a short time become one event; a page is limited by its size as well as by its count, because a control character takes 6 bytes in JSON and a frame ends at 1 MiB.
 - Names that are not valid UTF-8 are only counted (`FrontStatus.unrepresentable`).
+
+## Handover from tray and autostart (AZ-3915, 2026-12-10)
+
+- `set_settings(autostart)` calls `autostart::SystemAutostart::new(<path of the daemon>)`: `is_on`, `set(on)`. The system is the only place where the setting is kept. The calls wait for `systemctl` or COM: run them on a blocking thread. `set(true)` again after an update of the program writes the new path.
+- `set_settings(tray)` takes effect at the next start (approved screen), so it is only stored.
+- `subscribe` gets a sink from the tray whose other end goes away when there is no icon; a sink cannot say so. It costs one small call per change.
+- The tray pauses and resumes pair by pair; "Pause sync" skips pairs that are already paused.

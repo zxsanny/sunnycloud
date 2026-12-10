@@ -125,3 +125,10 @@ Integration through the real daemon binary and the real server stack; the system
 ## Handover from hostile names (AZ-3918, 2026-12-10)
 
 - With the whole daemon: FT-N-51 (a rejected name is listed, 0 upload attempts in 10 minutes, synced after a rename) and the DS-12 names created by the real server (IT-14-14, ST-14-5). AZ-3918 checked both against a fake server, and the names on the real disks of Linux and Windows.
+
+## Handover from tray and autostart (AZ-3915, 2026-12-10)
+
+- `main` starts `tray::Tray { control, settings }.run()` when the setting `tray` is on, as a task of its own, and ends the daemon in order on `Ended::Quit`. `Ended::NoTray` changes nothing: keep running.
+- On a quit the daemon must exit with 0: the unit has `Restart=on-failure`. The process must also end when the tray's thread is still there.
+- The path of the settings program: next to the daemon's own (`current_exe`), `sunnycloud-settings`. The packages (deb, MSI) must put both in one folder.
+- With the whole daemon: IT-14-20, a new file reaches the server within 10 s on a desktop without a tray host, and the daemon's start at a real sign-in from the unit and the logon task.

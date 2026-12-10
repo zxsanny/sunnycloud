@@ -30,4 +30,6 @@ pub use server::IpcServer;
 #[cfg(unix)]
 pub use unix::{start, start_in};
 #[cfg(windows)]
+pub(crate) use windows::current_user_sid;
+#[cfg(windows)]
 pub use windows::start;

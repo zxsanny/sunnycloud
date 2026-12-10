@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 182 done (AZ-3918 hostile names), cumulative review 180-182 done; AZ-3906 waits for D25; next: AZ-3915"
+  detail: "batch 183 done (AZ-3915 tray, autostart); AZ-3906 waits for D25; next: AZ-3882, AZ-3884"
 retry_count: 0
 tracker: jira
 loop: 1

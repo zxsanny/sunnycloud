@@ -9,10 +9,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use windows::Win32::Foundation::{E_ABORT, HWND};
-use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
-    CoInitializeEx, CoUninitialize,
-};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::Shell::{
     COPYENGINE_E_ACCESS_DENIED_SRC, COPYENGINE_E_SHARING_VIOLATION_SRC, FOF_NO_CONNECTED_ELEMENTS,
     FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FOFX_EARLYFAILURE, FOFX_RECYCLEONDELETE,
@@ -22,6 +19,7 @@ use windows::Win32::UI::Shell::{
 use windows::core::{HRESULT, HSTRING, PCWSTR, Ref, Result, implement};
 
 use super::super::FsError;
+use crate::windows_com::in_apartment;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Fate {
@@ -41,28 +39,11 @@ enum Outcome {
 /// `path` must stay valid for the whole call: the caller holds its directories open without delete sharing.
 pub(super) fn recycle(path: &Path) -> std::result::Result<Fate, FsError> {
     let path = HSTRING::from(path);
-    // The shell needs a single-threaded apartment; the caller's thread may belong to a runtime.
-    let outcome = std::thread::scope(|scope| {
-        scope
-            .spawn(|| {
-                // SAFETY: paired with CoUninitialize on this thread, after every COM object is dropped.
-                unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }
-                    .ok()?;
-                let outcome = run(&path);
-                // SAFETY: balances the successful initialisation above.
-                unsafe { CoUninitialize() };
-                outcome
-            })
-            .join()
-    });
-    match outcome {
-        Ok(Ok(Outcome::Done(fate))) => Ok(fate),
-        Ok(Ok(Outcome::Refused | Outcome::NotReached)) => Err(FsError::TrashUnavailable),
-        Ok(Ok(Outcome::Failed(code))) => Err(failure(code)),
-        Ok(Err(e)) => Err(failure(e.code())),
-        Err(_) => Err(FsError::Io(std::io::Error::other(
-            "the recycle bin thread panicked",
-        ))),
+    match in_apartment(|| run(&path)) {
+        Ok(Outcome::Done(fate)) => Ok(fate),
+        Ok(Outcome::Refused | Outcome::NotReached) => Err(FsError::TrashUnavailable),
+        Ok(Outcome::Failed(code)) => Err(failure(code)),
+        Err(e) => Err(failure(e.code())),
     }
 }
 
