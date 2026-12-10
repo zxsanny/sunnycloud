@@ -6,6 +6,7 @@
 //! edit, move, delete) is decided by the receiver, from disk.
 
 mod front;
+mod rejected;
 mod rules;
 mod scanner;
 mod settler;

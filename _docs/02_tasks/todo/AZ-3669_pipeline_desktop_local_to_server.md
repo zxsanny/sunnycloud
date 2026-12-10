@@ -121,3 +121,7 @@ Integration through the real daemon binary and the real server stack; the system
 
 - The daemon's runtime is single-threaded (`new_current_thread`) with `on_thread_start(thread_priority::lower)`: hashing runs on its blocking threads, and the browser is started from the main thread at normal priority.
 - AC-5 covers what AZ-3907 could only check piece by piece: IT-14-9 (0 bytes downloaded in a folder of real placeholders) and IT-14-10 (a 60 s lock: CPU at most 1 %, upload within 10 s after the release) with the whole daemon on Windows. The hashing budget PT-14-2 needs the whole daemon too.
+
+## Handover from hostile names (AZ-3918, 2026-12-10)
+
+- With the whole daemon: FT-N-51 (a rejected name is listed, 0 upload attempts in 10 minutes, synced after a rename) and the DS-12 names created by the real server (IT-14-14, ST-14-5). AZ-3918 checked both against a fake server, and the names on the real disks of Linux and Windows.

@@ -129,7 +129,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Summary**: The 40-case corpus per OS causes no write outside the root and no overwrite.
 - **Traces to**: AC-37
 - **Input**: DS-12 for the running OS, created on the server through the API.
-- **Expected**: 0 files outside the root (tree diff of the parent); sentinel file hashes unchanged; unrepresentable names saved `%XX`-escaped, state `name_escaped`, `list_escaped` returns `{original_name, saved_name, rel_path}`; symlinks, junctions, sockets, FIFOs appear in `list_skipped`; hard links are independent files.
+- **Expected**: 0 files outside the root (tree diff of the parent); sentinel file hashes unchanged; unrepresentable names saved `%XX`-escaped with `escaped_from` set, `list_escaped` returns `{original_name, saved_name, rel_path}`; symlinks, junctions, sockets, FIFOs appear in `list_skipped`; hard links are independent files.
 - **Max time / Deps**: 5 min; server; reserved names, ADS, junctions on WIN-VM (H-WIN).
 
 ### IT-14-15: DaemonControl call matrix

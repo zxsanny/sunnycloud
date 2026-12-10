@@ -184,6 +184,10 @@ impl PlatformFs for WindowsFs {
         Ok(inspect_name(dir, name)?.stat())
     }
 
+    fn name_profile(&self) -> FsProfile {
+        PROFILE
+    }
+
     fn is_cloud_managed(&self, path: &Path) -> Result<bool, FsError> {
         cloud::is_in_sync_root(path)
     }

@@ -8,7 +8,8 @@ use sync_core_proto::{ChangeItem, ChangeState, NodeKind};
 use uuid::Uuid;
 
 use super::downloads::Download;
-use super::pass::{Open, Pass, Why, aside, join, matches};
+use super::names::{LocalName, Name, escaped_from, note_escaped};
+use super::pass::{Open, Pass, Why, aside, join};
 use crate::local_index::{Entry, EntryState, KeptRow};
 use crate::pair_worker::{PairServer, Seen, Stop, split};
 use crate::platform_fs::{EntryKind, PlatformFs};
@@ -21,13 +22,6 @@ pub(super) enum Placed {
     /// A local change or the disk stands in the way: not in this run.
     Waits,
     Download(Download),
-}
-
-/// Who has a name.
-enum Name {
-    Free,
-    Waits,
-    Taken(Uuid),
 }
 
 impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
@@ -76,11 +70,22 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         };
         // On a case-sensitive disk `D` and `d` can be one folder of the server, so there may be two of each.
         let here = |e: &&Entry| folders.iter().any(|f| *f == split(&e.rel_path).0);
-        let named = |e: &&Entry| here(e) && split(&e.rel_path).1 == item.name;
-        let entry = entries.iter().find(named);
-        let entry = entry.or_else(|| entries.iter().find(here));
+        let named = entries
+            .iter()
+            .find(|e| here(e) && e.server_name() == item.name);
+        let entry = named.or_else(|| entries.iter().find(here));
         let folder = entry.map_or(first.as_str(), |e| split(&e.rel_path).0);
-        let target = join(folder, &item.name);
+        let target = match named {
+            Some(entry) => entry.rel_path.clone(),
+            None => match self.local_name(folder, &item.name, &entries)? {
+                LocalName::Is(name) => join(folder, &name),
+                LocalName::Waits => return Ok(Placed::Waits),
+                LocalName::Never => return Ok(Placed::Done),
+            },
+        };
+        if named.is_none() && entry.is_some_and(|e| e.rel_path == target) {
+            self.remember_name(&target, item)?;
+        }
         let entry = entry.or_else(|| entries.first());
         let is_folder = item.kind == NodeKind::Folder;
         if self.rules.excludes(&target, is_folder) {
@@ -125,7 +130,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             return Ok(Placed::Waits);
         }
         if !in_place {
-            if let Some(not_moved) = self.move_to(entry, target)? {
+            if let Some(not_moved) = self.move_to(entry, target, &row.item.name)? {
                 return Ok(not_moved);
             }
             // The other spellings of this folder get its content one by one: what is listed below moves over.
@@ -165,7 +170,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         if self.may_be_old(item.node_id) {
             return Ok(Placed::Waits);
         }
-        if !in_place && let Some(not_moved) = self.move_to(entry, &target)? {
+        if !in_place && let Some(not_moved) = self.move_to(entry, &target, &item.name)? {
             return Ok(not_moved);
         }
         if same_revision {
@@ -178,6 +183,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             }
             return Ok(Placed::Download(Download {
                 node: item.node_id,
+                escaped_from: escaped_from(&target, &item.name),
                 path: target,
                 revision,
                 hash,
@@ -210,6 +216,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         Ok(match self.name(&target, item.node_id)? {
             Name::Free => Placed::Download(Download {
                 node: item.node_id,
+                escaped_from: escaped_from(&target, &item.name),
                 path: target,
                 revision,
                 hash,
@@ -256,7 +263,11 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                     return Ok(Placed::Waits);
                 }
             };
-            let entry = self.new_entry(target, node, None, &stat);
+            let entry = Entry {
+                escaped_from: escaped_from(target, &row.item.name),
+                ..self.new_entry(target, node, None, &stat)
+            };
+            note_escaped(&entry);
             let index = &self.setup.index;
             index.keep_listing(self.pair.id, Some(&entry), &rows)?;
         }
@@ -327,7 +338,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 } else {
                     NodeKind::File
                 },
-                name: split(&entry.rel_path).1.to_owned(),
+                name: entry.server_name().to_owned(),
                 state: ChangeState::Tombstone,
                 revision_id: None,
                 size: None,
@@ -340,60 +351,9 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         Ok(gone.into_values().collect())
     }
 
-    /// Whether `node` can have the name `target`.
-    fn name(&self, target: &str, node: Uuid) -> Result<Name, Stop> {
-        let on_disk = self.look(target);
-        Ok(match (self.entry(target)?, on_disk) {
-            (None, Seen::Gone) => Name::Free,
-            // Another spelling of its own name on a case-insensitive disk.
-            (Some(entry), Seen::There(_)) if entry.node_id == Some(node) => Name::Free,
-            (Some(entry), Seen::There(stat))
-                if entry.state == EntryState::Synced && matches(&entry, &stat) =>
-            {
-                let has_row =
-                    |id: &Uuid| self.open.contains_key(id) || self.tombstones.contains_key(id);
-                match entry.node_id.filter(has_row) {
-                    Some(other) => Name::Taken(other),
-                    None => Name::Waits,
-                }
-            }
-            _ => Name::Waits,
-        })
-    }
-
-    /// Moves the file or folder of `entry`, with everything below it. `Some` when it did not happen. The disk goes
-    /// first: after a stop in between the pair worker finds the file by its id, at the place the server has.
-    fn move_to(&self, entry: &Entry, target: &str) -> Result<Option<Placed>, Stop> {
-        let from = &entry.rel_path;
-        if target.starts_with(&format!("{from}/")) {
-            // What it moves into has to leave it first.
-            return Ok(Some(Placed::Later(Why::NoParent)));
-        }
-        let node = entry.node_id.unwrap_or_default();
-        match self.name(target, node)? {
-            Name::Free => {}
-            Name::Waits => return Ok(Some(Placed::Waits)),
-            Name::Taken(other) => return Ok(Some(Placed::Later(Why::Taken(other)))),
-        }
-        let _link = self.setup.link.lock();
-        if !self.is_clean(entry) || !self.is_settled_below(entry)? {
-            return Ok(Some(Placed::Waits));
-        }
-        if let Err(error) = self.setup.fs.rename_new(&self.root, from, target) {
-            self.refused("a move", &error);
-            return Ok(Some(Placed::Waits));
-        }
-        let moved = Entry {
-            rel_path: target.to_owned(),
-            ..entry.clone()
-        };
-        self.setup.index.move_entry(from, &moved)?;
-        Ok(None)
-    }
-
     /// Nothing below the folder is being sent or was changed a moment ago: its hints and its upload name the old
     /// path. A file the server refused for good does not hold its folder back.
-    fn is_settled_below(&self, folder: &Entry) -> Result<bool, Stop> {
+    pub(super) fn is_settled_below(&self, folder: &Entry) -> Result<bool, Stop> {
         if folder.content_hash.is_some() {
             return Ok(true);
         }
@@ -414,7 +374,8 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             return Ok(false);
         };
         let target = aside(split(&entry.rel_path).0, node);
-        Ok(self.move_to(&entry, &target)?.is_none())
+        let temp_name = split(&target).1;
+        Ok(self.move_to(&entry, &target, temp_name)?.is_none())
     }
 
     fn in_a_circle(&self) -> Option<Uuid> {

@@ -126,7 +126,7 @@ JSON-RPC mapping (proposed, open point 4):
 ## Open points (flagged in the producer task)
 
 1. Endpoint names: the socket file and directory names and the pipe name are not fixed. 15 §1 says the path rule comes from helper 01, but helper 01's table and `sc_config` contract have none. Proposed: the rule lives in this crate as a pure function of the OS and the user's directories, and the names are written here before the contract is frozen.
-2. Per-file errors have no carrier: FT-N-51 (a name the server rejects is "listed with the server's reason"), the mockup's Status "Errors" list and 15 §5 "errors" need a field or a list method. Needs a decision before freeze (E-24 with the owner).
+2. Per-file errors have no carrier: FT-N-51 (a name the server rejects is "listed with the server's reason"), the mockup's Status "Errors" list and 15 §5 "errors" need a field or a list method. Needs a decision before freeze (E-24 with the owner): D30, `_docs/02_task_plans/az-3918-hostile-names/decisions.md`.
 3. Field types the specs leave open, proposed above: `account`, `update_available` (IT-14-17 says "true", the mockup shows the version), `access_denied` and `watcher_degraded` as lists of pairs (NFT-RES-40 and the mockup report per pair), `HoldView` counts per direction, `LogoutOutcome`.
 4. JSON-RPC error codes and the notification method name for `StatusEvent` are proposed here, not taken from a spec.
 5. `LoginPrompt.expires_at` needs the grant's lifetime, but 13's `DeviceAuthorization{user_code, verification_uri, interval}` has no expiry field (E-23/c13).

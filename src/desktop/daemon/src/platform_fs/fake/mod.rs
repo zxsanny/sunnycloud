@@ -19,8 +19,6 @@ use super::{
 
 use files::{FakeSource, FakeTemp};
 
-const PROFILE: FsProfile = FsProfile::PosixCaseSensitive;
-
 #[derive(Default)]
 struct State {
     files: BTreeMap<String, FakeFile>,
@@ -294,7 +292,7 @@ impl PlatformFs for FakeFs {
     }
 
     fn open_dir(&self, dir: &FakeDir, name: &str) -> Result<FakeDir, FsError> {
-        let path = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
+        let path = Self::resolve(dir, &RelPath::parse(name, self.name_profile())?);
         let path = self.state().spelled(path);
         self.require_dir(&path)?;
         Ok(FakeDir(path))
@@ -309,7 +307,7 @@ impl PlatformFs for FakeFs {
     }
 
     fn create_new_in(&self, dir: &FakeDir, name: &str) -> Result<FakeTemp, FsError> {
-        let target = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
+        let target = Self::resolve(dir, &RelPath::parse(name, self.name_profile())?);
         let parent = parent_of(&target);
         self.require_dir(parent)?;
         let mut st = self.state();
@@ -338,7 +336,7 @@ impl PlatformFs for FakeFs {
     }
 
     fn rename_over_in(&self, dir: &FakeDir, temp: FakeTemp, name: &str) -> Result<(), FsError> {
-        let target = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
+        let target = Self::resolve(dir, &RelPath::parse(name, self.name_profile())?);
         if parent_of(&target) != parent_of(&temp.path) {
             return Err(FsError::Io(io::Error::from(io::ErrorKind::InvalidInput)));
         }
@@ -361,14 +359,14 @@ impl PlatformFs for FakeFs {
     }
 
     fn remove_stale_temp(&self, dir: &FakeDir, name: &str) -> Result<(), FsError> {
-        let rel = RelPath::parse(name, PROFILE)?;
+        let rel = RelPath::parse(name, self.name_profile())?;
         require_temp(&rel)?;
         let removed = self.state().files.remove(&Self::resolve(dir, &rel));
         removed.map(drop).ok_or_else(not_found)
     }
 
     fn create_dir(&self, dir: &FakeDir, name: &str) -> Result<FileStat, FsError> {
-        let path = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
+        let path = Self::resolve(dir, &RelPath::parse(name, self.name_profile())?);
         self.require_dir(parent_of(&path))?;
         let mut st = self.state();
         if st.is_taken(&path) {
@@ -381,8 +379,8 @@ impl PlatformFs for FakeFs {
     }
 
     fn rename_new(&self, dir: &FakeDir, from: &str, to: &str) -> Result<(), FsError> {
-        let from = Self::resolve(dir, &RelPath::parse(from, PROFILE)?);
-        let to = Self::resolve(dir, &RelPath::parse(to, PROFILE)?);
+        let from = Self::resolve(dir, &RelPath::parse(from, self.name_profile())?);
+        let to = Self::resolve(dir, &RelPath::parse(to, self.name_profile())?);
         self.require_dir(parent_of(&to))?;
         {
             let st = self.state();
@@ -402,7 +400,7 @@ impl PlatformFs for FakeFs {
     }
 
     fn trash(&self, dir: &FakeDir, name: &str) -> Result<(), FsError> {
-        let path = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
+        let path = Self::resolve(dir, &RelPath::parse(name, self.name_profile())?);
         let mut st = self.state();
         if st.trash_unavailable {
             return Err(FsError::TrashUnavailable);
@@ -427,7 +425,7 @@ impl PlatformFs for FakeFs {
     }
 
     fn stat_no_follow(&self, dir: &FakeDir, name: &str) -> Result<FileStat, FsError> {
-        let path = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
+        let path = Self::resolve(dir, &RelPath::parse(name, self.name_profile())?);
         let st = self.state();
         let path = st.spelled(path);
         st.files
@@ -437,12 +435,21 @@ impl PlatformFs for FakeFs {
             .ok_or_else(not_found)
     }
 
+    /// A disk that ignores case is a Windows one here.
+    fn name_profile(&self) -> FsProfile {
+        if self.state().case_insensitive {
+            FsProfile::WindowsNtfs
+        } else {
+            FsProfile::PosixCaseSensitive
+        }
+    }
+
     fn is_cloud_managed(&self, _path: &Path) -> Result<bool, FsError> {
         Ok(false)
     }
 
     fn open_for_read(&self, dir: &FakeDir, name: &str) -> Result<FakeSource, FsError> {
-        let path = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
+        let path = Self::resolve(dir, &RelPath::parse(name, self.name_profile())?);
         let mut st = self.state();
         let path = st.spelled(path);
         st.opened.push(path.clone());

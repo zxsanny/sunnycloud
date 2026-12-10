@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -9,6 +9,7 @@ use sc_clock::{Clock, MonotonicInstant};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinError;
 
+use super::rejected;
 use super::rules::Rules;
 use super::scanner::{self, ScanReport, is_folder, observed};
 use super::settler::{Observed, Settler};
@@ -33,6 +34,8 @@ pub struct FrontStatus {
     pub rescans: u64,
     /// What is on disk and never synced, by path.
     pub skipped: Arc<BTreeMap<String, SkipReason>>,
+    /// What is on disk under a name the server does not accept. It is synced once it has another name.
+    pub rejected: Arc<BTreeSet<String>>,
     /// Names that are not valid UTF-8, seen by the last rescan.
     pub unrepresentable: u64,
 }
@@ -278,6 +281,7 @@ impl<F: PlatformFs + 'static> LocalChanges<F> {
         self.status.send_modify(|status| {
             status.rescans += 1;
             status.skipped = Arc::new(std::mem::take(&mut report.skipped));
+            status.rejected = Arc::new(std::mem::take(&mut report.rejected));
             status.unrepresentable = report.unrepresentable;
         });
         // New folders are part of the scan.
@@ -294,6 +298,8 @@ impl<F: PlatformFs + 'static> LocalChanges<F> {
     }
 
     async fn on_hints(&mut self, paths: Vec<String>) {
+        let (paths, rejected) = rejected::split_off(paths);
+        self.list_rejected(rejected).await;
         if paths.is_empty() {
             return;
         }
@@ -341,6 +347,19 @@ impl<F: PlatformFs + 'static> LocalChanges<F> {
         }
     }
 
+    /// The file layer does not touch such names, so a listing of the folder tells whether they are there.
+    async fn list_rejected(&mut self, paths: BTreeSet<String>) {
+        let Some(root) = self.root.clone().filter(|_| !paths.is_empty()) else {
+            return;
+        };
+        let looked = self
+            .blocking(move |fs, _, rules| Ok(rejected::are_there(fs, &root, rules, paths)))
+            .await;
+        self.status.send_if_modified(|status| {
+            rejected::update(&mut status.rejected, looked.unwrap_or_default())
+        });
+    }
+
     fn list_skipped(&self, path: &str, seen: Observed) {
         self.status.send_if_modified(|status| {
             let known = status.skipped.get(path).copied();
@@ -386,6 +405,11 @@ impl<F: PlatformFs + 'static> LocalChanges<F> {
         for report in reports.into_iter().flatten() {
             for (path, reason) in &report.skipped {
                 self.list_skipped(path, Observed::Skipped(*reason));
+            }
+            if !report.rejected.is_empty() {
+                self.status.send_modify(|status| {
+                    Arc::make_mut(&mut status.rejected).extend(report.rejected.iter().cloned());
+                });
             }
             self.hint_all(report);
         }

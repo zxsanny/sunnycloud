@@ -185,6 +185,39 @@ async fn the_list_of_skipped_files_follows_the_disk_between_rescans() {
 }
 
 #[tokio::test]
+async fn names_no_server_accepts_are_listed_until_they_are_renamed() {
+    // Arrange
+    let f = fixture();
+    f.fs.add_file("a\u{7}b", b"1");
+    let mut run = start(&f, silent_watch);
+    run.rescans(1).await;
+    let rejected = |run: &Running| {
+        run.status
+            .borrow()
+            .rejected
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let by_rescan = rejected(&run);
+
+    // Act
+    f.fs.add_file("c\u{202E}d", b"1");
+    f.fs.rename("a\u{7}b", "ab");
+    for path in ["c\u{202E}d", "a\u{7}b", "ab"] {
+        run.mailbox.hint(path.into());
+    }
+    run.idle().await;
+    let by_hint = rejected(&run);
+    run.tick(2 * SECOND).await;
+
+    // Assert
+    assert_eq!(by_rescan, ["a\u{7}b"]);
+    assert_eq!(by_hint, ["c\u{202E}d"]);
+    assert_eq!(run.settled(), ["ab"]);
+}
+
+#[tokio::test]
 async fn a_hint_about_a_known_folder_is_dropped() {
     // Arrange
     let f = fixture();

@@ -30,6 +30,8 @@ pub(in crate::local_index) const NOT_SYNCED: &str = select_entry!(
 );
 pub(in crate::local_index) const SYNCED: &str = select_entry!("WHERE pair_id = ?1 AND state = ?2");
 pub(in crate::local_index) const OF_PAIR: &str = select_entry!("WHERE pair_id = ?1");
+pub(in crate::local_index) const ESCAPED: &str =
+    select_entry!("WHERE pair_id = ?1 AND escaped_from IS NOT NULL ORDER BY rel_path");
 /// The range of [`under_range`].
 const UNDER: &str = select_entry!("WHERE pair_id = ?1 AND rel_path >= ?2 AND rel_path < ?3");
 

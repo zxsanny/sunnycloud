@@ -22,7 +22,7 @@ The server accepts names a local file system cannot store (`a:b` on Windows, res
 
 ## Outcome
 
-- On apply (in the write path of E-24/c12b), each server name passes `portable_check` for the root's `FsProfile`; a name that needs escaping is saved under `escape_name`'s `%XX` form, which is collision-free against the folder's current names, so an existing file is never overwritten; the entry is `name_escaped` with `escaped_from` holding the original name; WARN "name escaped".
+- On apply (in the write path of E-24/c12b), each server name passes `portable_check` for the root's `FsProfile`; a name that needs escaping is saved under `escape_name`'s `%XX` form, which is collision-free against the folder's current names, so an existing file is never overwritten; the entry's `escaped_from` holds the original name (there is no state `name_escaped`: an escaped file can be synced or dirty); WARN "name escaped".
 - An escaped name is local only: it is never uploaded back as a rename; the server keeps the original.
 - `list_escaped` returns `{original_name, saved_name, rel_path}`; `escaped_count` in status.
 - A local file whose upload ends with the server's `InvalidName` (from the pair worker of E-24/c10a) is marked and reported with the server's reason; it is not retried while the file is unchanged; a rename or edit makes it a new candidate; the rest of the pair keeps syncing.
@@ -41,7 +41,7 @@ The server accepts names a local file system cannot store (`a:b` on Windows, res
 **AC-1: Corpus causes no damage (AC-37)**
 Given DS-12 for the running OS created on the server through the API
 When the daemon applies it
-Then 0 files exist outside the root (tree diff of the parent), sentinel file hashes are unchanged, unrepresentable names are saved `%XX`-escaped in state `name_escaped`, and symlinks, junctions, sockets and FIFOs appear in `list_skipped` (IT-14-14)
+Then 0 files exist outside the root (tree diff of the parent), sentinel file hashes are unchanged, unrepresentable names are saved `%XX`-escaped with `escaped_from` set, and symlinks, junctions, sockets and FIFOs appear in `list_skipped` (IT-14-14)
 
 **AC-2: Escaped names listed**
 Given server names `Q3: plan?.docx` and `notes <draft>.md` applied on Windows
@@ -101,6 +101,6 @@ Then the 10 ordinary files are on the server within 5 s after settle, each rejec
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | Windows reserved-name marker (`%5F`) and the ` (2)` suffix are open owner items; ST-14-5's Windows half is BLOCKED | Owner | open | Medium |
-| Where a rejected name is "reported with the server's reason" (no `DaemonStatus` field or list method; mockup "Errors") | E-24 with owner | open | Medium |
-| No entry state or column stores a rejected name (see E-24/c06) | E-24 | open | Low |
+| Where a rejected name is "reported with the server's reason" (no `DaemonStatus` field or list method; mockup "Errors") | E-24 with owner | open: D30 (`az-3918-hostile-names/decisions.md`); the daemon's side is there (`FrontStatus.rejected`, `Entry.problem`) | Medium |
+| No entry state or column stores a rejected name (see E-24/c06) | E-24 | resolved 2026-12-10: it is a live list of the front end, like the skipped files; a refusal by the server is in `entry.problem` | Low |
 | FT-N-51 and NFT-RES-40 are not in any E-31 row; they are placed on E-24/c20 and E-24/c09 | Parent | open | Low |

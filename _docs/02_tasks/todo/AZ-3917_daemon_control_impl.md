@@ -121,7 +121,7 @@ Then the response p95 is at most 200 ms (failure above 1 s) and each value is ef
 |---------|----------------|--------|----------|
 | Row re-estimated from 3 to 5 points: the server and pair methods had no other owner | E-24 | accepted-risk | Low |
 | Who enforces the bandwidth limit during transfers is not stated (13 has no bandwidth setting); unit open (G-AS-2) | E-24 / E-23 / owner | open | Medium |
-| Per-file errors (FT-N-51, mockup "Errors") have no field in `DaemonStatus` (`ipc_schema.md` open point 2) | E-24 with owner | open | Medium |
+| Per-file errors (FT-N-51, mockup "Errors") have no field in `DaemonStatus` (`ipc_schema.md` open point 2) | E-24 with owner | open: D30 (`az-3918-hostile-names/decisions.md`) | Medium |
 | Which `DaemonStatus` field shows transfer progress fed by `ProgressSink` is not named | E-24 | open | Low |
 | `remove_pair` keeping all files is derived, not stated (`daemon_control.md` open point 1) | E-24 | open | Low |
 
@@ -136,7 +136,7 @@ Consumers MUST read that file — not this task spec — to discover the interfa
 - `small_file_max` comes from `ServerInfo`, `sparse_warn_bytes` from `desktop_sparse_warn_bytes`. `delete_quiet` must be longer than `desktop_settle`: a renamed file leaves its old path at once and settles at the new one later, and a delete sent in between turns the move into a delete and an upload.
 - A worker drops its waiting paths while the pair is paused or its root is missing. Resuming needs a rescan of the pair.
 - The status view can read refused files from `entry.problem`.
-- From AZ-3902: on a case-insensitive pair (Windows) a name the index cannot fold (over 255 bytes of UTF-8, about 128 Cyrillic letters; control or bidi characters) has no entry, so `entry.problem` cannot hold it and the user is not told. `list_skipped` needs a reason for it.
+- From AZ-3902: on a case-insensitive pair (Windows) a name the index cannot fold (over 255 bytes of UTF-8, about 128 Cyrillic letters; control or bidi characters) has no entry, so `entry.problem` cannot hold it. It is in `FrontStatus.rejected` (AZ-3918).
 - From AZ-3902: when a folder with held deletes is renamed, the hold still names the old paths. Nothing wrong is deleted and the next rescan holds the files again, but the counts shown until then can be too high.
 
 ## Handover from placeholders and locks (AZ-3907, 2026-12-10)
@@ -144,3 +144,9 @@ Consumers MUST read that file — not this task spec — to discover the interfa
 - `add_pair` calls `PlatformFs::is_cloud_managed(path)` and answers `CloudManagedRoot` when it is true.
 - `list_skipped` pages over `FrontStatus::skipped` (path and `SkipReason`, in path order); `skipped_count` is its length.
 - `WorkerSetup::lock_retry_initial` and `lock_retry_max` come from `desktop_lock_retry_initial` and `desktop_lock_retry_max`.
+
+## Handover from hostile names (AZ-3918, 2026-12-10)
+
+- `list_escaped` and `escaped_count` come from `LocalIndexStore::escaped_entries`: `original_name` is `Entry::server_name()`, `saved_name` the last part of `rel_path`.
+- Files that cannot be synced are in two places: `FrontStatus.rejected` (names no server accepts, live, without an entry) and the entries with a `problem`. Which method carries them is D30. Whatever it is: one list without doubles; several counter changes in a short time become one event; a page is limited by its size as well as by its count, because a control character takes 6 bytes in JSON and a frame ends at 1 MiB.
+- Names that are not valid UTF-8 are only counted (`FrontStatus.unrepresentable`).

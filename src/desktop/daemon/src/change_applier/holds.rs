@@ -36,8 +36,7 @@ pub(super) fn restore<F: PlatformFs, S: PairServer>(
                 continue;
             }
         }
-        let (folder, name) = split(&entry.rel_path);
-        let parent = match folder {
+        let parent = match split(&entry.rel_path).0 {
             "" => Some(pair.server_node_id),
             folder => index.get_entry(pair_id, folder)?.and_then(|e| e.node_id),
         };
@@ -52,7 +51,7 @@ pub(super) fn restore<F: PlatformFs, S: PairServer>(
                     } else {
                         NodeKind::File
                     },
-                    name: name.to_owned(),
+                    name: entry.server_name().to_owned(),
                     state: ChangeState::Live,
                     revision_id: entry.revision_id,
                     size: None,

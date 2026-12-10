@@ -220,8 +220,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
 
     fn is_empty(&self, folder: &str) -> bool {
         let fs = &self.setup.fs;
-        fs.open_dir(&self.root, folder)
-            .and_then(|dir| fs.walk(&dir))
+        fs.walk_folder(&self.root, folder)
             .is_ok_and(|listing| listing.entries.is_empty() && listing.unrepresentable == 0)
     }
 }

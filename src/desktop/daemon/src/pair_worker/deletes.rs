@@ -1,14 +1,17 @@
-use std::collections::BTreeMap;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use sc_names::validate_name;
 use sync_core::SyncError;
 
-use super::changes::{Pass, Seen, replaced};
+use super::changes::{Pass, Seen, replaced, split};
 use super::outcome::{Refusal, Stop, refusal};
 use super::server::PairServer;
 use crate::delete_guard::{DeleteBatch, GuardError, RootCheck, Verdict};
 use crate::local_index::{Entry, EntryState};
-use crate::platform_fs::PlatformFs;
+use crate::platform_fs::{EntryKind, FileStat, FsError, PlatformFs};
+
+/// What has a name the server does not accept, by folder. `None`: the folder cannot be listed.
+type RefusedNames = HashMap<String, Option<Vec<FileStat>>>;
 
 impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
     /// Deletes on the server what is gone here. Without `confirmed` the guard decides first; with it the user
@@ -127,7 +130,61 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 }
             }
         }
+        let mut refused = RefusedNames::new();
+        let mut still_here = Vec::new();
+        for path in gone.keys() {
+            if self.has_refused_name_now(path, &mut refused)? {
+                still_here.push(path.clone());
+            }
+        }
+        for path in still_here {
+            gone.remove(&path);
+        }
         Ok(gone)
+    }
+
+    /// The user gave the file, or a folder it is in, a name the server does not accept. The server keeps its copy
+    /// under the old name until there is one it accepts. The id tells, also after an edit.
+    fn has_refused_name_now(&self, path: &str, listings: &mut RefusedNames) -> Result<bool, Stop> {
+        let mut path = path;
+        while !path.is_empty() {
+            let folder = split(path).0;
+            if let Some(entry) = self.entry(path)? {
+                let refused = listings
+                    .entry(folder.to_owned())
+                    .or_insert_with(|| self.refused_names_in(folder));
+                let is_folder = entry.content_hash.is_none();
+                // A folder that cannot be listed says nothing about its files.
+                if refused.as_ref().is_none_or(|refused| {
+                    refused.iter().any(|stat| {
+                        stat.id == entry.file_id && (stat.kind == EntryKind::Dir) == is_folder
+                    })
+                }) {
+                    return Ok(true);
+                }
+            }
+            path = folder;
+        }
+        Ok(false)
+    }
+
+    fn refused_names_in(&self, folder: &str) -> Option<Vec<FileStat>> {
+        let fs = &self.ctx.fs;
+        let listing = fs.walk_folder(&self.root, folder);
+        match listing {
+            Ok(listing) => {
+                let entries = listing.entries.into_iter();
+                let refused = entries.filter(|e| validate_name(&e.name).is_err());
+                Some(refused.map(|e| e.stat).collect())
+            }
+            Err(error) if error.is_not_found() || matches!(error, FsError::EscapesRoot) => {
+                Some(Vec::new())
+            }
+            Err(error) => {
+                tracing::warn!(pair_id = self.pair.id, %error, "a folder cannot be listed; its deletes wait");
+                None
+            }
+        }
     }
 
     fn hold(&self, entries: impl Iterator<Item = Entry>) -> Result<(), Stop> {

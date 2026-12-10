@@ -1,10 +1,11 @@
 //! Finds what differs between the disk and the index: one directory listing per folder, no file opened and no
 //! symlink followed.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ipc_schema::SkipReason;
 
+use super::rejected::rejected_part;
 use super::rules::Rules;
 use super::settler::Observed;
 use crate::local_index::{Entry, EntryState};
@@ -15,6 +16,8 @@ pub struct ScanReport {
     pub changed: Vec<(String, Observed)>,
     /// What is never synced, by path.
     pub skipped: BTreeMap<String, SkipReason>,
+    /// Files and folders whose name no server accepts. What is in such a folder is not looked at.
+    pub rejected: BTreeSet<String>,
     /// Names that are not valid UTF-8.
     pub unrepresentable: u64,
 }
@@ -36,11 +39,7 @@ pub fn scan<F: PlatformFs>(
     let mut unreadable: Vec<String> = Vec::new();
     let mut folders = vec![below.to_owned()];
     while let Some(folder) = folders.pop() {
-        let listing = if folder.is_empty() {
-            fs.walk(root)
-        } else {
-            fs.open_dir(root, &folder).and_then(|dir| fs.walk(&dir))
-        };
+        let listing = fs.walk_folder(root, &folder);
         let listing = match listing {
             Ok(listing) => listing,
             Err(error) if folder == below => return Err(error),
@@ -62,6 +61,10 @@ pub fn scan<F: PlatformFs>(
             let known = unseen.remove(&path);
             let is_dir = entry.stat.kind == EntryKind::Dir;
             if rules.excludes(&path, is_dir) {
+                continue;
+            }
+            if rejected_part(&path).is_some() {
+                report.rejected.insert(path);
                 continue;
             }
             let seen = observed(&entry.stat);

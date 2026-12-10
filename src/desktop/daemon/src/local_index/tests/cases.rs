@@ -112,9 +112,9 @@ fn an_entry_round_trips_every_field() {
     let fixture = open();
     let pair = fixture.store.add_pair(&new_pair(false)).expect("pair");
     let mut stored = entry(pair, "a/b.txt", 7);
-    stored.state = EntryState::NameEscaped;
+    stored.state = EntryState::Conflict;
     stored.settle_until = Some(1_700_000_000);
-    stored.escaped_from = Some("a/b?.txt".to_owned());
+    stored.escaped_from = Some("b?.txt".to_owned());
     let bare = {
         let mut e = entry(pair, "c", 8);
         e.node_id = None;

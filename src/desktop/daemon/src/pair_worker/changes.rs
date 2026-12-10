@@ -11,6 +11,7 @@ use uuid::Uuid;
 use super::link::PairLink;
 use super::outcome::{Refusal, Stop, refusal};
 use super::server::PairServer;
+use super::uploads::has_refused_name;
 use super::worker::WorkerSetup;
 use crate::delete_guard::{DeleteGuard, uploads_allowed};
 use crate::local_index::{Entry, EntryState, LocalIndexStore, Pair, PairCheckpoints};
@@ -168,7 +169,10 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         }
         let known = self.entry(path)?;
         // A file was here; its node has to go first.
-        if known.as_ref().is_some_and(|e| replaced(e, &stat)) {
+        if known
+            .as_ref()
+            .is_some_and(|e| replaced(e, &stat) || has_refused_name(e, &stat))
+        {
             return Ok(None);
         }
         let mut entry = self.new_entry(path, &stat);

@@ -19,6 +19,7 @@ use std::time::{Duration, SystemTime};
 
 pub use error::FsError;
 pub use rel::RelPath;
+use sc_names::FsProfile;
 use sync_core::FileSource;
 
 /// Prefix of every temp file made by `create_new_in`, so scans and cleanup can recognise them.
@@ -157,6 +158,9 @@ pub trait PlatformFs: Send + Sync {
     /// `DirectoryNotEmpty`, because Windows cannot guarantee the content would be kept.
     fn trash(&self, dir: &Self::Dir, name: &str) -> Result<(), FsError>;
 
+    /// Which names this file system can hold.
+    fn name_profile(&self) -> FsProfile;
+
     /// Whether a cloud client (OneDrive, iCloud, ...) already keeps this folder in step with its own cloud.
     fn is_cloud_managed(&self, path: &Path) -> Result<bool, FsError>;
 
@@ -170,4 +174,12 @@ pub trait PlatformFs: Send + Sync {
     fn open_for_read(&self, dir: &Self::Dir, name: &str) -> Result<Self::Source, FsError>;
 
     fn walk(&self, dir: &Self::Dir) -> Result<DirListing, FsError>;
+
+    /// What is in `folder` (empty: `root` itself).
+    fn walk_folder(&self, root: &Self::Dir, folder: &str) -> Result<DirListing, FsError> {
+        if folder.is_empty() {
+            return self.walk(root);
+        }
+        self.walk(&self.open_dir(root, folder)?)
+    }
 }

@@ -158,3 +158,32 @@ async fn a_file_with_an_unknown_revision_is_not_deleted_on_the_server() {
     assert!(fx.server.node(node).is_some());
     assert_eq!(fx.entry("doc"), None);
 }
+
+#[tokio::test]
+async fn a_name_the_server_does_not_accept_deletes_nothing_there() {
+    // Arrange
+    let fx = fixture();
+    fx.synced_folder("d");
+    fx.synced_file("d/in", SMALL);
+    fx.synced_file("f", SMALL);
+    fx.synced_file("gone", SMALL);
+    let node = fx.entry("f").expect("entry").node_id;
+    fx.fs.rename("d", "d\n");
+    fx.fs.rename("f", "f\u{202E}");
+    fx.fs.edit_file("f\u{202E}", b"edited", 5);
+    fx.fs.remove("gone");
+
+    // Act
+    fx.deletes(&["d", "d/in", "f", "gone"]).await;
+    let kept = fx.server.names();
+    fx.fs.remove("f\u{202E}");
+    fx.deletes(&["f"]).await;
+    fx.fs.rename("d\n", "e");
+    fx.changes(&["d", "e", "e/in"]).await;
+
+    // Assert
+    assert_eq!(kept, ["d", "f", "in"]);
+    assert!(fx.server.node(node.expect("node")).is_none());
+    assert_eq!(fx.server.names(), ["e", "in"]);
+    fx.assert_synced("e/in");
+}

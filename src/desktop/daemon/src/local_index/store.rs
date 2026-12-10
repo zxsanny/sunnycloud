@@ -194,6 +194,11 @@ impl LocalIndexStore {
         })
     }
 
+    /// The files and folders whose name on the server this disk cannot hold.
+    pub fn escaped_entries(&self, pair_id: i64) -> Result<Vec<Entry>, IndexError> {
+        self.read(|conn| Ok(entries::query(conn, entries::ESCAPED, &[&pair_id])?))
+    }
+
     pub fn has_entries(&self, pair_id: i64) -> Result<bool, IndexError> {
         self.read(|conn| Ok(entries::any(conn, pair_id)?))
     }

@@ -9,6 +9,7 @@
 mod deletes;
 mod downloads;
 mod holds;
+mod names;
 mod pass;
 mod place;
 mod start;

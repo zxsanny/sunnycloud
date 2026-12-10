@@ -111,7 +111,7 @@ Then the view says the daemon is not running, the spy records the autostart star
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| The Status "Errors" list of 15 §5 and the mockup has no carrier in `DaemonStatus` or any method (`ipc_schema.md` open point 2); it is not built until E-24 adds one | E-24 / owner | open | Medium |
+| The Status "Errors" list of 15 §5 and the mockup has no carrier in `DaemonStatus` or any method (`ipc_schema.md` open point 2); it is not built until E-24 adds one. With D30 (`az-3918-hostile-names/decisions.md`) it comes into this task's scope. Such a list shows control and bidi characters in a visible form, or the line reads differently from the real name | E-24 / owner | open: D30 | Medium |
 | The autostart start command per OS (systemd user unit, logon task) is defined by E-24/c17, but how the window learns it while the daemon is down is not stated | E-24 / E-25 owners | open | Medium |
 | `RestoreFromServer` for a hold caused by 200 or more remote deletes is undefined (`daemon_control.md` open point 2) | E-24 / owner | open | Low |
 | Estimate raised from 3 to 5 points (four views plus the refresh policy) | E-25 | open | Low |

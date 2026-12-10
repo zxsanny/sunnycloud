@@ -81,7 +81,7 @@ impl FakeServer {
         self.state().lose_answers = times;
     }
 
-    /// Every upload of a large file is refused like this.
+    /// Every upload of a large file and every new folder is refused like this.
     pub fn refuse(&self, error: Option<SyncError>) {
         self.state().refuse = error;
     }
@@ -273,6 +273,9 @@ impl PairServer for FakeServer {
     async fn create_folder(&self, parent: Uuid, name: &str) -> Result<NodeView, SyncError> {
         let mut state = self.call()?;
         state.calls.push(format!("create_folder {name}"));
+        if let Some(error) = state.refuse.clone() {
+            return Err(error);
+        }
         if state.child(parent, name).is_some() {
             return Err(SyncError::NameConflict);
         }

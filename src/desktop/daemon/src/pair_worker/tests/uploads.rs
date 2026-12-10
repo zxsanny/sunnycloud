@@ -255,3 +255,33 @@ async fn a_file_edited_while_it_is_sent_stays_dirty_and_its_next_version_goes_on
         fx.assert_synced("doc");
     }
 }
+
+#[tokio::test]
+async fn a_refused_name_is_not_tried_again_until_the_file_changes() {
+    // Arrange
+    let fx = fixture();
+    fx.fs.add_file("odd", SMALL);
+    fx.fs.add_file("large", LARGE);
+    fx.fs.add_dir("folder");
+    fx.server.refuse(Some(SyncError::InvalidName));
+    fx.server.refuse_entry(Some("invalid_name"));
+    let paths = ["folder", "large", "odd"];
+    fx.changes(&paths).await;
+    let problems = paths.map(|path| fx.entry(path).expect("entry").problem);
+    fx.server.calls();
+    fx.server.refuse(None);
+    fx.server.refuse_entry(None);
+
+    // Act
+    fx.changes(&paths).await;
+    let unchanged = fx.server.calls();
+    fx.fs.edit_file("odd", b"edited", 5);
+    fx.fs.rename("large", "renamed");
+    fx.changes(&["large", "odd", "renamed"]).await;
+
+    // Assert
+    assert_eq!(problems, [Some(Problem::InvalidName); 3]);
+    assert_eq!(unchanged, Vec::<String>::new());
+    assert_eq!(fx.server.names(), ["odd", "renamed"]);
+    fx.assert_synced("odd");
+}

@@ -10,7 +10,6 @@ pub enum EntryState {
     DeleteHeld,
     Conflict,
     SkippedPlaceholder,
-    NameEscaped,
 }
 
 impl EntryState {
@@ -21,7 +20,6 @@ impl EntryState {
             Self::DeleteHeld => "delete_held",
             Self::Conflict => "conflict",
             Self::SkippedPlaceholder => "skipped_placeholder",
-            Self::NameEscaped => "name_escaped",
         }
     }
 
@@ -32,7 +30,6 @@ impl EntryState {
             "delete_held" => Self::DeleteHeld,
             "conflict" => Self::Conflict,
             "skipped_placeholder" => Self::SkippedPlaceholder,
-            "name_escaped" => Self::NameEscaped,
             _ => return None,
         })
     }
@@ -147,12 +144,24 @@ pub struct Entry {
     pub file_id: FileId,
     pub state: EntryState,
     pub settle_until: Option<i64>,
+    /// The name on the server, when this disk cannot hold it and the file has an escaped one.
     pub escaped_from: Option<String>,
     /// Names this file in a small-file batch that has no stored result yet.
     pub staged_key: Option<Uuid>,
     /// Why this file is not the same here and on the server, for good. A refused change is tried again when the
     /// file changes and at every rescan.
     pub problem: Option<Problem>,
+}
+
+impl Entry {
+    /// The name on the server.
+    pub fn server_name(&self) -> &str {
+        let (_, on_disk) = self
+            .rel_path
+            .rsplit_once('/')
+            .unwrap_or(("", &self.rel_path));
+        self.escaped_from.as_deref().unwrap_or(on_disk)
+    }
 }
 
 /// A feed row that is not applied yet.

@@ -75,6 +75,12 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         let Seen::There(seen) = self.look(path) else {
             return Ok(Prepared::Nothing);
         };
+        if self
+            .entry(path)?
+            .is_some_and(|e| has_refused_name(&e, &seen))
+        {
+            return Ok(Prepared::Nothing);
+        }
         let source: Arc<dyn FileSource> = match self.ctx.fs.open_for_read(&self.root, path) {
             Ok(source) => Arc::new(source),
             Err(FsError::Locked) => return Ok(Prepared::Locked),
@@ -120,8 +126,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 None => return Ok(Prepared::Nothing),
             }
         };
-        let (parent_path, name) = split(path);
-        let Some(parent) = self.folder(parent_path).await? else {
+        let Some(parent) = self.folder(split(path).0).await? else {
             self.store(&Entry {
                 problem: Some(Problem::ParentGone),
                 ..entry
@@ -129,9 +134,9 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             return Ok(Prepared::Nothing);
         };
         Ok(Prepared::Upload(Box::new(Upload {
+            name: entry.server_name().to_owned(),
             entry,
             parent,
-            name: name.to_owned(),
             source,
             hashed,
             seen,
@@ -156,6 +161,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         // Without a node the hash is not that of synced content; it only tells a file from a folder.
         if entry.node_id.is_none() {
             entry.content_hash = Some(hash);
+            (entry.size, entry.mtime_ns, entry.file_id) = (seen.size, seen.mtime_ns, seen.id);
         }
         entry.state = EntryState::Dirty;
         entry.problem = None;
@@ -347,6 +353,14 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
     pub(super) fn new_id(&self) -> Uuid {
         sc_ids::new_id(self.ctx.clock.as_ref())
     }
+}
+
+/// The server refused the name for good, and nothing changed since. Another try could only fail again.
+pub(super) fn has_refused_name(entry: &Entry, stat: &FileStat) -> bool {
+    entry.problem == Some(Problem::InvalidName)
+        && entry.file_id == stat.id
+        && (entry.content_hash.is_none()
+            || (entry.size, entry.mtime_ns) == (stat.size, stat.mtime_ns))
 }
 
 /// The entry for `hash` as the file was when it was hashed; `dirty` when it looks different `now`.

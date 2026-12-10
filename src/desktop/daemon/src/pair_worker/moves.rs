@@ -128,8 +128,14 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         parent: Uuid,
         moved: &Entry,
     ) -> Result<bool, Stop> {
+        // An escaped name is only of this disk. A name the user gave is the new name everywhere.
+        let has_its_name = split(&origin.rel_path).1 == split(&moved.rel_path).1;
+        let moved = &Entry {
+            escaped_from: origin.escaped_from.clone().filter(|_| has_its_name),
+            ..moved.clone()
+        };
         if let Some(node) = origin.node_id {
-            let name = split(&moved.rel_path).1;
+            let name = moved.server_name();
             if let Err(error) = self.ctx.server.move_node(node, parent, name).await {
                 refusal(error)?;
                 return Ok(false);
@@ -186,12 +192,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
     /// `None` when the folder cannot be listed.
     fn names_in(&self, folder: &str) -> Option<HashMap<NameKey, String>> {
         let fs = &self.ctx.fs;
-        let listing = if folder.is_empty() {
-            fs.walk(&self.root)
-        } else {
-            fs.open_dir(&self.root, folder)
-                .and_then(|dir| fs.walk(&dir))
-        };
+        let listing = fs.walk_folder(&self.root, folder);
         match listing {
             Ok(listing) => Some(
                 listing

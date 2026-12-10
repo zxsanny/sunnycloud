@@ -19,11 +19,7 @@ pub(super) fn recover<F: PlatformFs, S: PairServer>(
     settle_writes(setup, &root)?;
     let mut folders = vec![String::new()];
     while let Some(folder) = folders.pop() {
-        let listing = if folder.is_empty() {
-            fs.walk(&root)
-        } else {
-            fs.open_dir(&root, &folder).and_then(|dir| fs.walk(&dir))
-        };
+        let listing = fs.walk_folder(&root, &folder);
         let listing = match listing {
             Ok(listing) => listing,
             Err(error) => {

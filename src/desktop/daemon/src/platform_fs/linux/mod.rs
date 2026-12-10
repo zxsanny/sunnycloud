@@ -235,6 +235,10 @@ impl PlatformFs for LinuxFs {
         Ok(file_stat(&stat))
     }
 
+    fn name_profile(&self) -> FsProfile {
+        PROFILE
+    }
+
     /// Linux has no cloud files of the system.
     fn is_cloud_managed(&self, _path: &Path) -> Result<bool, FsError> {
         Ok(false)

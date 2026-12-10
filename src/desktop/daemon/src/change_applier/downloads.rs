@@ -10,9 +10,10 @@ use sync_core_proto::{FileHash, RevisionRef};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
+use super::names::note_escaped;
 use super::pass::{Pass, join};
 use super::place::Placed;
-use crate::local_index::KeptRow;
+use crate::local_index::{Entry, KeptRow};
 use crate::pair_worker::{PairServer, Seen, Stop, split};
 use crate::platform_fs::{FsError, PlatformFs, TempFile};
 
@@ -23,6 +24,8 @@ const AT_ONCE: usize = 4;
 pub(super) struct Download {
     pub node: Uuid,
     pub path: String,
+    /// The name on the server, when `path` has an escaped one.
+    pub escaped_from: Option<String>,
     pub revision: Uuid,
     pub hash: FileHash,
     /// The node has a file here already.
@@ -169,7 +172,10 @@ where
             return Ok(false);
         }
         let content = Some((download.revision, download.hash));
-        let entry = self.new_entry(path, download.node, content, &sealed);
+        let entry = Entry {
+            escaped_from: download.escaped_from.clone(),
+            ..self.new_entry(path, download.node, content, &sealed)
+        };
         setup.index.begin_write(&entry, download.node)?;
         let temp_path = join(split(path).0, temp.name());
         let named = if download.replaces {
@@ -186,6 +192,9 @@ where
                 self.refused("the removal of a temp file", &error);
             }
             return Ok(false);
+        }
+        if !download.replaces {
+            note_escaped(&entry);
         }
         Ok(true)
     }
