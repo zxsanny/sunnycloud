@@ -83,10 +83,15 @@ Given a pair with 100,000 files and no changes
 When the daemon idles
 Then no periodic work runs faster than the rescan timer, so idle CPU stays within AC-15 (measured in PT-14-1)
 
+**AC-9: A rescan causes no hints of its own (gate S2)**
+Given a watched pair on Linux with no changes
+When a rescan walks it, and a file in it is opened and read
+Then the watcher emits no hint
+
 ## Non-Functional Requirements
 
 **Performance**
-- A warm rescan of 100,000 files takes about 0.3 s on Linux (14 §5); the first scan finishes within 60 s (AC-15, PT-14-1).
+- A warm rescan of 100,000 files takes about 0.6 s of CPU on Linux and 2 to 3 s on Windows (AZ-3881); the first scan finishes within 60 s (AC-15, PT-14-1).
 
 **Reliability**
 - Watcher loss of events never loses a change: every change is found by the next rescan.
@@ -99,6 +104,7 @@ Then no periodic work runs faster than the rescan timer, so idle CPU stays withi
 | AC-3 | Rule matrix of IT-14-4 and the default excludes | Excluded and kept sets exact |
 | AC-5 | Invalid line 3 | `RulesInvalid{line: 3}`; old rules kept |
 | AC-6 | `ManualClock` triggers: start, interval, 30 min jump, watcher error (IT-14-12 unit) | One rescan per trigger |
+| AC-9 | Real watcher on a temp tree: walk it, open and read a file, then change one | No hint from the walk and the read; one path hinted by the change |
 
 ## Blackbox Tests
 
@@ -121,6 +127,8 @@ Then no periodic work runs faster than the rescan timer, so idle CPU stays withi
 - IT tier: the module runs in-process with the real platform layer, the real LocalIndex and the real `HttpSyncClient` against the server container (profile `desktop`); runs of the whole daemon binary belong to E-24/p01..p03.
 - Suspend runs on LIN-VM (`dompmsuspend`) and Windows sleep; a paused VM is weaker evidence and is labelled.
 - No paths of user files above DEBUG in logs (14 §9).
+- inotify open events (`EventKind::Access(AccessKind::Open(_))`) are dropped before they become hints: notify 8.2.1 always subscribes to them, and the daemon's own walk causes three per folder (AZ-3881). An open changes nothing on disk, so this does not trust an event kind about a change; every other event stays a hint, close-after-write included.
+- The watch limit shows only in the return value of `watch()` (`ErrorKind::MaxFilesWatch`), never as an event. The watches already made stay active and the other folders are silent, so the watcher is dropped when the pair goes rescan-only (AZ-3881).
 
 ## Risks & Mitigation
 
@@ -128,10 +136,14 @@ Then no periodic work runs faster than the rescan timer, so idle CPU stays withi
 - *Risk*: rescan-only pairs miss AC-5 and AC-35 timing.
 - *Mitigation*: status shows `watcher_degraded`; the `max_user_watches` runbook (E-24 Definition of Done) tells the user how to raise the limit.
 
+**Risk 2: Idle CPU of a rescan-only pair (AC-7)**
+- *Risk*: a Linux rescan of 100,000 files costs 0.55 to 0.62 s of CPU (AZ-3881), so one every 60 s averages 0.9 to 1.0 % of one core, at the 1 % limit itself.
+- *Mitigation*: measure AC-7 early; if it fails, a longer interval for such pairs is the first lever (the 60 s is a test setting, the default is 15 min).
+
 ## Flagged concerns
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | A "shorter rescan for such pairs" (R28 mitigation) has no interval value; NFT-RES-40 sets 60 s by config | E-24 | open | Low |
 | `desktop.wake_gap` is not in helper 01's table and not flat snake case (sc_config open point 1); this task adds the row | E-01 | open | Low |
-| Gate S2 (E-24/c01) may change the watcher approach before this task starts | E-24 | open | Medium |
+| Gate S2 (E-24/c01) may change the watcher approach before this task starts | E-24 | closed 2026-12-10: approach kept, with the two watcher constraints above (AZ-3881) | Medium |

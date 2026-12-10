@@ -12,3 +12,4 @@ source: 2026-12-10, loop 1, operator need N5
   laptop open port 22 and ping to the home network on every profile.
 - The ssh account is an administrator. A check that a spec asks for as a standard user needs a separate account.
 - It is a personal machine without snapshots: undo every change a test makes.
+- It is always plugged in (owner, 2026-12-10) and never sleeps when idle: long runs need no reminder about power.

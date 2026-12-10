@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 173 done (AZ-4570); N5 closed (ssh alias win): Windows tasks are next, AZ-3881 first"
+  detail: "batch 174 done (AZ-3881, gate S2 passed); next: AZ-3893 and AZ-3894 (code), AZ-3883/3884/3886 (Windows spikes, ssh alias win)"
 retry_count: 0
 tracker: jira
 loop: 1

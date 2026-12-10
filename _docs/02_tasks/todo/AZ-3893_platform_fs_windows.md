@@ -70,6 +70,11 @@ Given NTFS files, directories, a junction, a symlink and a hard-link pair
 When `walk`, `file_id` and `is_case_insensitive` run
 Then ids are stable across renames, the junction and symlink are reported as their kinds without being followed, hard links are two files, and the probe answers true
 
+**AC-7: Listing opens no file (gate S2, AC-15)**
+Given a folder with files, a junction and a symlink
+When `walk` lists it
+Then every entry's `FileStat.id`, size and mtime equal those of `stat_no_follow`, and `walk` opened only the folder itself
+
 ## Non-Functional Requirements
 
 **Compatibility**
@@ -81,6 +86,7 @@ Then ids are stable across renames, the junction and symlink are reported as the
 |--------|-------------|-----------------|
 | AC-2 | Reserved, trailing dot, trailing space, stream and long names | `NameNotRepresentable`; nothing created |
 | AC-6 | Attribute and reparse-tag classification of walk results (recorded attribute sets) | Correct kinds; nothing followed |
+| AC-7 | `walk` against `stat_no_follow` on an NTFS folder that holds a file locked against every open | Ids, sizes and mtimes equal; the locked file is listed |
 
 ## Blackbox Tests
 
@@ -102,6 +108,7 @@ Then ids are stable across renames, the junction and symlink are reported as the
 ## Constraints
 
 - Runs as a standard user; no elevation, no service.
+- `walk` reads name, size, mtime, attributes and file id from the folder handle (`GetFileInformationByHandleEx`, `FileIdExtdDirectoryInfo` or `FileIdBothDirectoryInfo`), never by opening each file. Measured at 100,000 files (AZ-3881): 17 s against 48 s for a cold first scan, and per-file opens make rescans cost up to 2.4 % of one core (AC-15 allows 1 %).
 - Lab-only cases run on WIN-VM through the lab controller (E-31/c16).
 
 ## Risks & Mitigation

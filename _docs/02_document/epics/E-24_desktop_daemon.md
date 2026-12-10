@@ -193,7 +193,7 @@ flowchart TD
 
 | # | Risk | Mitigation | Owner |
 |---|------|------------|-------|
-| 1 | R27: 100 MB budget vs buffers, hashing, SQLite (gate S2) | Lower in-flight cap, measure under load per OS | 14 |
+| 1 | R27: 100 MB budget vs buffers, hashing, SQLite (gate S2) | Gate S2 passed 2026-12-10 (AZ-3881): at most 28 MB with the 16 MiB cap on Linux and Windows; PT-14-1 repeats it on the real daemon | 14 |
 | 2 | R28: inotify limit forces rescan-only | `watcher_degraded` in status, `max_user_watches` guide, shorter rescan | 14 |
 | 3 | R24/R26: irreversible deletes; no stable dir IDs | OS trash, mass-delete guard, multiset `(size, mtime, hash)` fallback | 14 |
 | 4 | R17: updater key theft | Offline signing, two pinned keys, expiry and serial; ADR for layout | 14, CI |

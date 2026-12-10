@@ -43,7 +43,7 @@ Probability and impact use the template matrix (Low / Medium / High). `H*` marks
 | R24 | Remote delete irreversibly removes local files (no user trash) | Technical | M | H | High | Desktop deletes go to the OS trash/recycle bin; mass-delete guard | 14 | Mitigated |
 | R25 | Linux fallback token is a 0600 plaintext file (owner accepted); no Secret Service on headless hosts | Technical | M | M | Medium | Warn once; use the keyring when present | 14 | Accepted |
 | R26 | Rename or move on file systems without stable IDs, or a lost index, causes a mass-delete hold and full re-upload (no cross-node dedupe) | Technical | M | M | Medium | Directory-level move detection, (size, mtime, hash) fallback; case-sensitivity detection | 14 | Mitigated |
-| R27 | 100 MB daemon budget (AC-15) versus in-flight upload buffers, hashing and SQLite | Technical | M | M | Medium | Lower in-flight cap (16 MiB); measure under load in S2 | 13, 14 | Open (gate S2) |
+| R27 | 100 MB daemon budget (AC-15) versus in-flight upload buffers, hashing and SQLite | Technical | M | M | Medium | Lower in-flight cap (16 MiB); measure under load in S2 | 13, 14 | Gate S2 passed 2026-12-10 (AZ-3881): 28 MB on Linux and 26 MB on Windows with 16 MiB in flight, cap unchanged; probe only, re-measured on the real daemon by PT-14-1 |
 | R28 | inotify watch limit forces rescan-only pairs (AC-5, AC-35 not met there) | Technical | M | M | Medium | Show in status; ship the `max_user_watches` guide; shorter rescan for such pairs | 14 | Open |
 | R29 | Staged-file cap (1000 per account, all devices) throttles bulk imports | Technical | M | M | Medium | Client pacing, `max_staged_per_account` in `ServerInfo`, release staged rows on abort | 03, 13 | Mitigated |
 | R30 | Firefox/Safari verified download over 2 GiB with bounded memory unproven (spike S12) | Technical | M | M | Medium | Labelled fallback; gate the release on S12 | 16 | Open (gate S12) |
@@ -128,6 +128,6 @@ About 70 defects (26 server data path, 24 media and operations, 21 clients) were
 **Total risks identified**: 35
 **Critical**: 3 | **High**: 13 | **Medium**: 17 | **Low**: 2
 **Risks mitigated in the docs this iteration**: 16
-**Open and needing an owner action or a gate**: R02, R03, R04, R07, R08, R11, R14, R18, R19, R23, R27, R28, R30, R32, R35
+**Open and needing an owner action or a gate**: R02, R03, R04, R07, R08, R11, R14, R18, R19, R23, R28, R30, R32, R35
 **Owner answers applied this iteration**: workers API-only; migrator role split; offline two-key updater; UniFFI only
 **Remaining owner choices**: decoder image tag versus digest pinning (weekly rebuilds),  Windows reserved-name marker and collision suffix, poster-frame tolerance, external review of blob encryption before v1.0, Windows signing and store accounts, hardware for performance gates
