@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Entry command of the black-box harness. See tests/README.md.
-#   tests/run.sh --profile <core|h2|web|desktop|android-emu> [--keep]
+#   tests/run.sh --profile <core|h2|web|desktop|android-emu> [--keep] [--image <30|33|34>]
 #   tests/run.sh reset      restore the database volume to the golden snapshot (stack kept with --keep)
 #   tests/run.sh down       tear down a stack left up by --keep
 set -euo pipefail
@@ -20,9 +20,10 @@ CTL_PORT="${E2E_CTL_PORT:-8088}"
 READY_TIMEOUT_SECONDS=120
 RESET_BUDGET_SECONDS=60
 KNOWN_PROFILES="core h2 web desktop android-emu"
-SERVICES_YET="core h2 web"
+SERVICES_YET="core h2 web android-emu"
 # The harness profile of the stack that is up: `core`, `h2` (the core services with compose.h2.yml merged over them) or
-# `web` (the core services plus the `browsers` container, which runs the web app's Playwright suites instead of pytest).
+# `web` (the core services plus the `browsers` container, which runs the web app's Playwright suites instead of pytest)
+# or `android-emu` (the core services plus the `android-emulator` container, which runs tests/consumer/android).
 # Written to the state file at start, so reset, rerun, down and the e2e-ctl stub use the same compose files.
 HARNESS_PROFILE="core"
 
@@ -31,7 +32,7 @@ die() { printf '[run.sh %s] ERROR: %s\n' "$(date +%T)" "$*" >&2; exit 1; }
 
 usage() {
   cat <<USAGE
-usage: tests/run.sh --profile <name> [--keep]
+usage: tests/run.sh --profile <name> [--keep] [--image <30|33|34>]
        tests/run.sh reset
        tests/run.sh rerun <pytest arguments>
        tests/run.sh down
@@ -44,6 +45,8 @@ profiles: ${KNOWN_PROFILES// /, }
          100 ms, status 1 s, decoder silence 1 s, cancel grace 500 ms, photo timeout 5 s, shutdown grace 3 s)
   web    the core stack plus the browsers container (Playwright 1.65.0): the web app's suites (src/web/tests/e2e) in
          Chromium and Firefox (WebKit for the inline checks), then the Safari runner (NOT-RUN(HW-DEVICE) off a Mac)
+  android-emu  the core stack plus a virtual Android phone (KVM; --image: API 30, 33 or 34, default 34) with the release
+         app, driven through Appium and adb: tests/consumer/android. Needs ANDROID_HOME with the emulator and the image
   the others have no services yet and refuse to run ("not available yet"): they never report a pass
 
   --keep   leave the stack up after the run (needed for 'reset'); remove it with 'down'
@@ -51,7 +54,7 @@ profiles: ${KNOWN_PROFILES// /, }
   reset    stop api, worker and the database, restore the database and blob volumes from the golden snapshot taken after 'up', start them (< ${RESET_BUDGET_SECONDS} s)
   down     tear down the stack, the ctl stub and the generated secrets
 
-environment: E2E_PYTEST_ARGS narrows the consumer run (e.g. "suites/media"); E2E_PLAYWRIGHT_ARGS narrows the web run (e.g. "--project=chromium smoke"); E2E_API_VARIANT=release runs the release api image (with E2E_PYTEST_ARGS="suites/http_api"); E2E_KEEP_ON_FAILURE=1 leaves the stack up when the run fails (read the logs, then 'down'); SEED_FAIL=1 adds one failing self-test (proves that a FAIL fails the run); E2E_CTL_PORT (default 8088)
+environment: E2E_PYTEST_ARGS narrows the consumer run (e.g. "suites/media"); E2E_PLAYWRIGHT_ARGS narrows the web run (e.g. "--project=chromium smoke"); E2E_ANDROID_ARGS narrows the android-emu run (e.g. "android/test_app.py"); E2E_API_VARIANT=release runs the release api image (with E2E_PYTEST_ARGS="suites/http_api"); E2E_KEEP_ON_FAILURE=1 leaves the stack up when the run fails (read the logs, then 'down'); SEED_FAIL=1 adds one failing self-test (proves that a FAIL fails the run); E2E_CTL_PORT (default 8088)
 results: e2e-results/report.csv, metrics.json, not-run.csv, ctl-audit.log
 USAGE
 }
@@ -65,6 +68,7 @@ case "$E2E_API_VARIANT" in
   *) printf 'E2E_API_VARIANT is test or release, not %s\n' "$E2E_API_VARIANT" >&2; exit 2 ;;
 esac
 export E2E_API_VARIANT
+export E2E_ANDROID_IMAGE="${E2E_ANDROID_IMAGE:-34}"
 
 compose_files() { # the -f arguments of the harness profile
   printf -- '-f\n%s\n' "$COMPOSE_FILE"
@@ -77,6 +81,7 @@ dc() { # h2 also enables compose profiles `fd` (the fake decoder services) and `
   while IFS= read -r line; do files+=("$line"); done < <(compose_files)
   if [[ "$HARNESS_PROFILE" == h2 ]]; then profiles+=(--profile fd --profile pair2); fi
   if [[ "$HARNESS_PROFILE" == web ]]; then profiles+=(--profile web); fi
+  if [[ "$HARNESS_PROFILE" == android-emu ]]; then profiles+=(--profile android); fi
   docker compose -p "$PROJECT" "${files[@]}" "${profiles[@]}" "$@"
 }
 
@@ -177,6 +182,13 @@ cmd_rerun() {
     [[ -f "$RESULTS/report.csv" ]] && cat "$RESULTS/report.csv"
     return "$rc"
   fi
+  if [[ "$HARNESS_PROFILE" == android-emu ]]; then
+    export_android_env
+    dc build android-emulator
+    run_android_suites "$gateway" "$@" || rc=$?
+    [[ -f "$RESULTS/report.csv" ]] && cat "$RESULTS/report.csv"
+    return "$rc"
+  fi
   dc build consumer
   db_addr="$(docker inspect -f "{{(index .NetworkSettings.Networks \"${PROJECT}_backend\").IPAddress}}" "$(db_container)")"
   dc rm --force consumer
@@ -230,6 +242,29 @@ run_web_suites() { # run_web_suites <ctl-net gateway> [playwright arguments...]
   return "$rc"
 }
 
+# The tests of profile `android-emu` in the android-emulator container (tests/consumer/android/run-in-container.sh): a
+# fresh virtual phone for the run, gone with the container.
+run_android_suites() { # run_android_suites <ctl-net gateway> [pytest arguments...]
+  local gateway="$1" rc=0
+  shift
+  dc rm --force android-emulator
+  log "running the Android tests on a virtual phone, API $E2E_ANDROID_IMAGE ($*)"
+  dc run --rm --no-deps -T -e "E2E_CTL_URL=http://$gateway:$CTL_PORT" android-emulator "$@" || rc=$?
+  log "Android tests exit code: $rc"
+  return "$rc"
+}
+
+export_android_env() { # what the android-emulator service needs of the host
+  local sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+  [[ -x "$sdk/emulator/emulator" ]] || die "ANDROID_HOME does not name an Android SDK with the emulator"
+  [[ -d "$sdk/system-images/android-$E2E_ANDROID_IMAGE/google_apis/x86_64" ]] \
+    || die "no system image: sdkmanager 'system-images;android-$E2E_ANDROID_IMAGE;google_apis;x86_64'"
+  [[ -w /dev/kvm ]] || die "/dev/kvm is not writable for $(id -un)"
+  E2E_ANDROID_SDK="$(realpath "$sdk")"
+  E2E_KVM_GID="$(stat -c %g /dev/kvm)"
+  export E2E_ANDROID_SDK E2E_KVM_GID
+}
+
 # AZ-3950 AC-1, negative half: with Caddy stopped the smoke run must fail (a FAIL row, exit non-zero). Its own report
 # goes to $RESULTS/web/no-server; the outcome is one row of the main report. Caddy is started again afterwards.
 web_no_server_selftest() { # web_no_server_selftest <ctl-net gateway>
@@ -274,6 +309,11 @@ run_core() {
   chmod 0755 "$RESULTS/certs"
   if command -v getfacl >/dev/null && grep -q '^default:' < <(getfacl -p "$RESULTS/certs"); then setfacl -k -b "$RESULTS/certs"; fi
 
+  if [[ "$HARNESS_PROFILE" == android-emu ]]; then
+    export_android_env
+    "$ROOT/tests/tools/build-android-apks.sh" "$RESULTS/android"
+  fi
+
   log "host unit tests of the e2e-ctl stub"
   ( cd "$ROOT/tests/tools/e2e-ctl" && python3 -B -m unittest -v )
 
@@ -290,6 +330,7 @@ run_core() {
 
   log "building the images (api and worker test images, decoder, mock identity provider, consumer)"
   dc build api worker decoder-interactive mock-idp consumer
+  if [[ "$HARNESS_PROFILE" == android-emu ]]; then dc build android-emulator; fi
   if [[ "$HARNESS_PROFILE" == h2 ]]; then
     log "h2: building the fake decoder FD; its script and record folders are $RESULTS/fd/<lane> (written by uid 10003)"
     dc build fd-interactive
@@ -348,6 +389,11 @@ run_core() {
     read -r -a playwright_args <<< "${E2E_PLAYWRIGHT_ARGS:-}"
     run_web_suites "$gateway" "${playwright_args[@]}" || rc=$?
     web_no_server_selftest "$gateway" || rc=1
+  elif [[ "$HARNESS_PROFILE" == android-emu ]]; then
+    # E2E_ANDROID_ARGS narrows a run (for example "android/test_app.py -k kills"); empty runs every Android test.
+    local android_args=()
+    read -r -a android_args <<< "${E2E_ANDROID_ARGS:-}"
+    run_android_suites "$gateway" "${android_args[@]}" || rc=$?
   else
     log "running the consumer: pytest -v --tb=short -p e2e_report (SEED_FAIL=${SEED_FAIL:-0})"
     dc rm --force consumer
@@ -375,8 +421,17 @@ main() {
       [[ $# -ge 2 ]] || { usage >&2; exit 2; }
       local profile="$2" keep=0
       shift 2
-      if [[ "${1:-}" == "--keep" ]]; then keep=1; shift; fi
-      [[ $# -eq 0 ]] || { usage >&2; exit 2; }
+      while (( $# )); do
+        case "$1" in
+          --keep) keep=1; shift ;;
+          --image)
+            [[ "$profile" == android-emu && "${2:-}" =~ ^(30|33|34)$ ]] || { usage >&2; exit 2; }
+            E2E_ANDROID_IMAGE="$2"
+            shift 2
+            ;;
+          *) usage >&2; exit 2 ;;
+        esac
+      done
       if ! [[ " $KNOWN_PROFILES " == *" $profile "* ]]; then
         printf 'unknown profile: %s\n\n' "$profile" >&2
         usage >&2

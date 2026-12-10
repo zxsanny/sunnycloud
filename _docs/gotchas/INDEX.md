@@ -19,3 +19,4 @@
 - [The Windows host is `ssh win`; its ssh shell is PowerShell 5.1, and a firewall drop looks like a dead host](windows-laptop-over-ssh.md) — when running anything on the Windows laptop (WIN-LAP), or ssh to it times out
 - [On Windows, backup intent ignores file locks for an administrator, and the shell destroys files it promised to recycle](windows-backup-intent-and-recycle-bin.md) — when opening or deleting files on Windows, or a lock test passes only for a standard user
 - [On a Windows disk with the cloud filter (OneDrive), a rename that changes only the case of a name fails under POSIX semantics](windows-cloud-filter-breaks-case-renames.md) — when renaming files on Windows, or a case-only rename test starts to fail with error 183
+- [On zxstation the default java is JDK 26 and breaks the Android release build; use the JDK 21 beside it](android-build-needs-jdk-21-on-zxstation.md) — when running flutter, gradlew, mobile-*.sh or run.sh --profile android-emu

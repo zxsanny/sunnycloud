@@ -5,3 +5,5 @@
 -keep class uniffi.** { *; }
 # sync-core exports Java_org_sunnycloud_backup_TlsTrustBridge_nativeInit; renaming the class would unlink it.
 -keep class org.sunnycloud.backup.TlsTrustBridge { *; }
+# Called from Rust only (JNI), so it looks unused.
+-keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }

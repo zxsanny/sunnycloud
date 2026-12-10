@@ -22,6 +22,14 @@
 
 Self-hosted servers often use a private CA. The owner decided at Step 5 that Android accepts user-added CAs, with a warning (spec-gaps IT-17-17). Rust's TLS must therefore use the Android trust store through `rustls-platform-verifier`'s Kotlin component, initialised before the first request in every process (worker or UI). The user must see, persistently, that the server is trusted only through a CA they added. Downgrade must stay impossible: no plaintext, no TLS 1.2-only server (ST-17-3).
 
+**As built, AZ-4003 (2026-12-10)**: the Kotlin component is in the APK (it was missing and no server could be reached), and
+`network_security_config.xml` lets the app accept user-added certificates. The emulator's phone reaches the test server that
+way, so its root is a user certificate. `set_server` still answers `System` for it: **until the classification and the
+warning of this task exist, the app accepts a user-added CA silently; do not release before.** Left here: `UserAdded`, the
+warning, the removed certificate, a system certificate, the worker process, ST-17-3. For a root in the system store the
+verifier also checks revocation (`isKnownRoot` in its source), and Caddy's certificates carry no OCSP or CRL address: look
+at that first when the system certificate is refused.
+
 ## Outcome
 
 - The platform verifier initialised once per process before any request, in workers and in the UI process.

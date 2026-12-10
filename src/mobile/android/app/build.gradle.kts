@@ -17,6 +17,13 @@ val keyProperties = Properties().apply {
 }
 val hasReleaseKey = keyProperties.containsKey("storeFile")
 
+// The Rust library checks server certificates through this Kotlin component; both halves must be the same release, so
+// the version is the one of the Rust lock file.
+val verifierVersion = checkNotNull(
+    Regex("name = \"rustls-platform-verifier-android\"\\s+version = \"([^\"]+)\"")
+        .find(providers.fileContents(rootProject.layout.projectDirectory.file("../../Cargo.lock")).asText.get()),
+) { "rustls-platform-verifier-android is not in Cargo.lock" }.groupValues[1]
+
 android {
     namespace = "org.sunnycloud.backup"
     compileSdk = 35
@@ -79,6 +86,7 @@ flutter {
 
 dependencies {
     implementation("net.java.dev.jna:jna:5.17.0@aar")
+    implementation("org.rustls:rustls-platform-verifier:$verifierVersion")
     testImplementation("net.java.dev.jna:jna:5.17.0")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

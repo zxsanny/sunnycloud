@@ -130,6 +130,8 @@ Follow-ups: E-27/c05 and c18 take the recipe above (targets, linker wrappers at 
 
 **Status channel (AZ-4000, E-27/c16)**: `StatusChannel` (Kotlin) holds the one `BackupCore` handle owned by `BackupApplication`; whoever changes status calls `StatusChannel.publish()`; `NativeState` supplies `signed_in`, `device_label`, `running` (credential store AZ-3992, run entry points AZ-3994) and `battery_exempt`. Details in `contracts/17_android_app/status_channel.md` section 'As built'.
 
+**Calls into the core from Kotlin (AZ-4003, 2026-12-10, found on the first emulator run)**: every `suspend` call of `BackupCore` goes through `callCore` (`CoreCalls.kt`), which resumes on `Dispatchers.Default`. Resumed on the library's own callback thread, the generated code calls the library again from inside the callback; JNA then detaches a thread that still runs Java code and ART aborts the process (`attempting to detach while still running code`). The JVM tests do not show it. The TLS check needs the Kotlin half of `rustls-platform-verifier` in the APK (`org.rustls:rustls-platform-verifier`, version read from `src/Cargo.lock`, kept by a ProGuard rule); without it every connection ends in `ServerUnreachable`.
+
 **Key dependencies**: Flutter, UniFFI 0.32.2, AndroidX WorkManager, rustls-platform-verifier, rusqlite (bundled), `photo_manager` is not used for background work.
 
 **Error handling**: typed `BackupOutcome` and `PauseReason`; transient network errors back off inside the run; `TokenRejected` clears the token and shows sign-in. No empty catch in Kotlin or Dart; failures reach the status screen with a correlation id.

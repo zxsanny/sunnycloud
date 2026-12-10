@@ -20,6 +20,10 @@
 
 Backup must start from the system, not from the Flutter UI: a WorkManager worker runs without a Flutter engine, and must start uploading within 10 s of a trigger (AC-52). OEM task killers drop triggers, so a periodic catch-up must heal missed ones (R32). The foreground app and the background worker must not run two loops (AC-78 layer 1): the app-open kick enqueues the same unique work and only raises a "rerun after" flag.
 
+**From the harness (AZ-4003, 2026-12-10)**: start the suspend calls with `callCore` (an empty coroutine context aborts the
+app). The harness has no control of WorkManager time: the app has no worker yet. Add `androidx.work:work-testing` here, or
+use `cmd jobscheduler run -f org.sunnycloud.backup <job>` through `phone.shell`.
+
 ## Outcome
 
 - `BackupWorker` as the unique work `backup` (policy keep), calling `run_backup` once per execution and reporting the outcome.

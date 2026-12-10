@@ -5,7 +5,7 @@
 # identity provider and the consumer. One-shot steps (`migrate`, `keycheck`) are run by tests/run.sh between the
 # database and the rest, so the golden snapshot holds a migrated, key-checked database. Not declared yet: the WAN
 # shaper (needs NET_ADMIN; timing tests run on the reference host), mock-update-server and the profiles other than
-# core, h2 (tests/compose.h2.yml) and web (the browsers service).
+# core, h2 (tests/compose.h2.yml), web (the browsers service) and android-emu (the android-emulator service).
 # Canonical service and network names are used (proxy, backend, worker), not the worker-supervisor /
 # proxy-net / backend-net spelling of tests/environment.md. The names `sunnycloud.test` and `idp.test` resolve on
 # client-net (Caddy and the mock identity provider); the API reaches `idp.test` on backend.
@@ -133,7 +133,7 @@ services:
       start_period: 5s
 
   consumer:
-    build: ./consumer
+    build: { context: ./consumer, target: consumer }
     image: sunnycloud-e2e-consumer:local
     profiles: [core]
     user: "${E2E_UID:-1000}:${E2E_GID:-1000}"
@@ -199,6 +199,41 @@ services:
       - ../e2e-results:/results
       - ../e2e-results/certs:/certs:ro
       - ../e2e-results/certs/root.pem:/etc/ssl/certs/ca-certificates.crt:ro
+    networks: [client-net, ctl-net]
+    depends_on:
+      caddy: { condition: service_healthy }
+      mock-idp: { condition: service_healthy }
+
+  # The Android emulator of profile `android-emu` (AZ-4003), with Appium, adb and the tests of tests/consumer/android in
+  # one container, so nothing listens on the host and the container's end is the teardown. The guest resolves
+  # sunnycloud.test and idp.test through the container's resolver. The SDK (emulator, system images) is the host's.
+  android-emulator:
+    build: { context: ./consumer, target: android, args: { RUN_UID: "${E2E_UID:-1000}" } }
+    image: sunnycloud-e2e-android:local
+    profiles: [android]
+    user: "${E2E_UID:-1000}:${E2E_GID:-1000}"
+    group_add: ["${E2E_KVM_GID:-0}"]
+    devices: ["/dev/kvm"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+    shm_size: 1g
+    tmpfs: ["/tmp:size=2g"]
+    secrets: [ctl_token]
+    environment:
+      HOME: /tmp/home
+      ANDROID_HOME: /opt/android-sdk
+      E2E_RESULTS_DIR: /results
+      E2E_PROFILE: android-emu
+      E2E_ANDROID_IMAGE: ${E2E_ANDROID_IMAGE:-34}
+      E2E_BASE_URL: https://sunnycloud.test
+      E2E_IDP_URL: http://idp.test:9000
+      SSL_CERT_FILE: /certs/root.pem
+    volumes:
+      - ${E2E_ANDROID_SDK:-/nonexistent}:/opt/android-sdk:ro
+      - ../e2e-results:/results
+      - ../e2e-results/certs:/certs:ro
     networks: [client-net, ctl-net]
     depends_on:
       caddy: { condition: service_healthy }

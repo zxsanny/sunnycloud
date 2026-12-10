@@ -9,6 +9,7 @@ Python consumer with its CSV reporter, and the `e2e-ctl` stub. Pipeline tasks an
     tests/run.sh --profile core --keep     # same, but leave the stack up
     tests/run.sh --profile h2              # the core stack with the worker-suite timings (harness H2)
     tests/run.sh --profile web             # the core stack plus the browsers container: the web app's Playwright suites
+    tests/run.sh --profile android-emu     # the core stack plus the Android app on a virtual phone (API 34; --image 30 or 33)
     tests/run.sh reset                     # restore the database and blob volumes to the golden snapshot (stack must be up)
     tests/run.sh down                      # tear down a kept stack
     SEED_FAIL=1 tests/run.sh --profile core   # adds one failing self-test; the run must exit non-zero
@@ -16,8 +17,8 @@ Python consumer with its CSV reporter, and the `e2e-ctl` stub. Pipeline tasks an
 
 Needs on the host: Docker with Compose, `openssl`, `python3`. The `core` run takes about 30 s.
 
-Profiles: `core`, `h2`, `web`, `desktop`, `android-emu`. `core`, `h2` and `web` have services; the others exit 3
-with "not available yet" (never a pass). An unknown name prints the usage and exits 2. `h2` is harness H2 of the worker
+Profiles: `core`, `h2`, `web`, `desktop`, `android-emu`. `core`, `h2`, `web` and `android-emu` have services; `desktop`
+exits 3 with "not available yet" (never a pass). An unknown name prints the usage and exits 2. `h2` is harness H2 of the worker
 tests (`_docs/02_document/components/09_worker_supervisor/tests.md`): the `core` services with `tests/compose.h2.yml` merged
 over them (job lease 6 s, claim poll 100 ms, status 1 s, decoder silence 1 s, cancel grace 500 ms, photo timeout 5 s, shutdown
 grace 3 s). The profile of a kept stack is in `e2e-results/.stack-state`, so `reset`, `rerun` and `down` use its files.
@@ -43,6 +44,22 @@ discarded).
 hardening, limits and H2 timings) on their own socket and scratch volumes, and FD for its lanes (`fd-*-b`, lanes
 `interactive-b` and `general-b` in `fdkit`). The stack never starts it: e2e-ctl `process-kill` op `up` of `worker-b`
 (`StackCtl.second_pair`, the suite's `two_pairs` fixture) starts it and op `down` removes its containers.
+
+### `android-emu`
+
+The container `android-emulator` (target `android` of `tests/consumer/Dockerfile`) holds the emulator, adb, Appium and the
+tests of `tests/consumer/android`. `run-in-container.sh` boots a fresh phone, adds the stack's root as a user certificate,
+installs the release app and saves the snapshot `clean`. The fixtures `phone` (adb) and `screen` (Appium) start every test
+from that snapshot, so a test cleans nothing up. The phone resolves `sunnycloud.test` and `idp.test`.
+
+`phone.Phone` has what the app's tests need: photos seen by MediaStore, kills at seeded moments, memory, a packet capture.
+Accounts, the test clock and bytes per route are the consumer's (`stackkit`, e2e-ctl `proxy-bytes`). Tests inside the app
+process are the app's instrumented tests, started with `am instrument`.
+
+Needs `/dev/kvm`, `ANDROID_HOME` with `emulator`, `platform-tools`, NDK and `system-images;android-<30|33|34>;google_apis;x86_64`,
+Flutter, and a JDK 17 to 21 in `JAVA_HOME`. The APKs are built first (`tests/tools/build-android-apks.sh`).
+`tests/run.sh rerun android/test_app.py -k kills` repeats a part on a kept stack with the APKs already in
+`e2e-results/android`; `E2E_ANDROID_IMAGE=30` chooses the phone there. Logs: `emulator.log` and `appium.log` in that folder.
 
 Exit codes: 0 all good, 1 a FAIL or a setup error, 2 usage, 3 profile not available yet.
 

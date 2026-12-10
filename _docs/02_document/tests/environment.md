@@ -1,6 +1,6 @@
 # Test Environment
 
-> **Status 2026-12-02 (owner decision, AZ-4457; decision entry `gap-decisions.md` row 38):** the tests of infrastructure are removed and the tiers shrink to what tests our own logic. `tests/run.sh` has the profiles `core`, `h2`, `web` (kept), `desktop` and `android-emu` (stubs that exit 3, "not available yet"); the `perf`, `lan` and `gpu` profile names are gone, and with them the perf tier (`C-REF`, `shape-perf`, `load-gen`, REF-SRV/REF-LOAD runs) and the lab/LAN profile. `core` is the set of business-logic black-box suites (API, CLI, media, worker, quota, share links, sign-in, first run) on the Docker stack; Caddy stays in the stack only as the TLS and secure-context provider (`https://sunnycloud.test`), and nothing tests Caddy's configuration. Sections below that still describe the removed tiers are kept as design history and are marked REMOVED or WAIVED. **CI does not run `tests/run.sh`** (`.github/workflows/ci.yml` has no such step): the Docker consumer suites and the web Playwright profile run by hand; CI runs the Rust, web unit, decoder and gate jobs. `pipelines-large` (4 cases at 1 GiB) runs as a nightly job, not on the PR gate.
+> **Status 2026-12-02 (owner decision, AZ-4457; decision entry `gap-decisions.md` row 38):** the tests of infrastructure are removed and the tiers shrink to what tests our own logic. `tests/run.sh` has the profiles `core`, `h2`, `web` (kept), `android-emu` (since AZ-4003, 2026-12-10) and `desktop` (a stub that exits 3, "not available yet"); the `perf`, `lan` and `gpu` profile names are gone, and with them the perf tier (`C-REF`, `shape-perf`, `load-gen`, REF-SRV/REF-LOAD runs) and the lab/LAN profile. `core` is the set of business-logic black-box suites (API, CLI, media, worker, quota, share links, sign-in, first run) on the Docker stack; Caddy stays in the stack only as the TLS and secure-context provider (`https://sunnycloud.test`), and nothing tests Caddy's configuration. Sections below that still describe the removed tiers are kept as design history and are marked REMOVED or WAIVED. **CI does not run `tests/run.sh`** (`.github/workflows/ci.yml` has no such step): the Docker consumer suites and the web Playwright profile run by hand; CI runs the Rust, web unit, decoder and gate jobs. `pipelines-large` (4 cases at 1 GiB) runs as a nightly job, not on the PR gate.
 
 ## Overview
 
@@ -43,7 +43,7 @@ Compose project `sunnycloud-e2e`, file `tests/compose.test.yml` (to be created i
 | e2e-consumer-b | same image, second IP and subnet | Second client address for device-approval IP/location tests (AC-57) and multi-device sync | none | core |
 | browsers | `mcr.microsoft.com/playwright:v1.65.0-noble@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe` (Chromium, Firefox, WebKit of Playwright 1.65.0, the `@playwright/test` version of `src/web/package.json`) | Web client automation: runs the web app's Playwright project (`src/web/playwright.config.ts`, `src/web/tests/e2e/`, mounted read-only) as the host uid, read-only rootfs, no capabilities (AZ-3950) | none | web |
 | desktop-linux-a / -b | `tests/desktop/linux` (Ubuntu LTS userland + product daemon .deb) | Two headless Linux devices for sync, conflict, echo, mass-delete, hostile-name and IPC tests | none | desktop |
-| android-emulator | Android emulator on a KVM host (userdebug image for `adb root`), Appium server | Functional Android tests | adb, 4723 | android-emu |
+| android-emulator | Android emulator (KVM; userdebug image for `adb root`), adb, Appium and the tests in one container | Functional Android tests | none published | android-emu |
 | ctl (host process, not a container) | `tests/tools/e2e-ctl` (root-capable through a narrow sudoers rule) | Fault injection and host-side observation (see Fault injectors) | bound to the ctl-net gateway only, bearer token | all |
 | load-gen (separate host) | `tests/tools/perf-client` (Rust) + `iperf3` | 1 Gbps load for AC-1, AC-2, AC-40, AC-59. **REMOVED 2026-12-02**: the perf tier is deleted (budgets WAIVED) | none | none (was perf) |
 
@@ -113,7 +113,7 @@ Baseline and reset: after `up`, run migrations and bootstrap (`SETUP_TOKEN`, `su
 ## Consumer Application
 
 **Tech stack**: Python 3.13, `pytest` + `pytest-asyncio`, `httpx[http2]`, `blake3`, `hypothesis` (seeded) for generated matrices. Browser tests: Playwright Test (TypeScript), the web app's own Playwright project (`src/web/tests/e2e/`, AZ-3950), run by the `browsers` container; it writes the same CSV report. Fault rules of the web tests are Playwright routes on the page (status, headers, problem body; drop after the server answered), not a proxy container. Android: Appium (UiAutomator2) + `adb`. Desktop VMs: SSH (OpenSSH on Windows too) plus a small harness agent per VM. Performance clients (AC-1, AC-2, AC-40, AC-59) use the Rust `perf-client` so the client is never the bottleneck; it is built from the OpenAPI document, not from SUT source.
-**Entry point**: `tests/run.sh --profile <core|h2|web|desktop|android-emu> [--release 1.0]` (`desktop` and `android-emu` exit 3, "not available yet"; `perf`, `lan` and `gpu` were removed 2026-12-02); inside the container `pytest -v --tb=short -p e2e_report` (verbose, never quiet).
+**Entry point**: `tests/run.sh --profile <core|h2|web|desktop|android-emu> [--release 1.0]` (`desktop` exits 3, "not available yet"; `android-emu` takes `--image <30|33|34>`; `perf`, `lan` and `gpu` were removed 2026-12-02); inside the container `pytest -v --tb=short -p e2e_report` (verbose, never quiet).
 
 ### Communication with system under test
 
@@ -329,7 +329,7 @@ AC-36 does not exist in the criteria file (79 numbered criteria: AC-1 to AC-35 a
 **Decision**: both - Docker Compose for `C` and `EMU` and a hardware lab for `H-*`, `MAN`, `EXT`. `C-REF` and `C-LARGE` are no longer Compose tiers (2026-12-02, see the status note at the top).
 
 **Docker mode**
-- Command: `tests/run.sh --profile core` (the business-logic black-box suites; run by hand, **not a PR gate: CI does not run it**), `--profile h2`, `--profile web`; `--profile desktop` and `--profile android-emu` are stubs (exit 3). The `perf`, `lan` and `gpu` profiles were removed 2026-12-02.
+- Command: `tests/run.sh --profile core` (the business-logic black-box suites; run by hand, **not a PR gate: CI does not run it**), `--profile h2`, `--profile web`; `--profile android-emu` (the Android app on a virtual phone, by hand too); `--profile desktop` is a stub (exit 3). The `perf`, `lan` and `gpu` profiles were removed 2026-12-02.
 - Required: Docker with Compose, `/dev/kvm` for `android-emu`, `xfsprogs`, root for `e2e-ctl` (loop mounts, `tc`, `umount`), `fs.inotify.max_user_watches` >= 524288, SUT images by digest.
 - Results: `./e2e-results/report.csv` plus `metrics.json` and `not-run.csv`.
 

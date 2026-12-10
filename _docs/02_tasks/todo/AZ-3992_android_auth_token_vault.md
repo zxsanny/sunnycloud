@@ -22,6 +22,11 @@
 
 A mobile session has a 15-minute access token and a rotating refresh token (ADR-008). If the new refresh token is used before it is stored and the process dies, the user is signed out (R05). Tokens must never reach Dart, logs, intents or platform backups (RESTRICT-33, FT-N-36). The one-time code must be used once and its PKCE verifier discarded (AC-76, client side); a hostile deep link must not start a sign-in. The row was planned at 3 points; it also has to carry the backup-exclusion tests IT-17-5 and ST-17-1, which no other row owns, so it is re-estimated at 5.
 
+**From the harness (AZ-4003, 2026-12-10)**: start the suspend calls with `callCore`, never with an empty coroutine context
+(it aborts the app). `stackkit.advance_clock(ctl, 901)` expires the 15-minute access token; "the next request of the app
+gets a 401 and refreshes" (AC-5 of AZ-4003) is shown here, with the first signed-in request. The test stack's reuse grace
+is 5 s (`SUNNYCLOUD_REFRESH_REUSE_GRACE`), so the 10 s and 40 s restarts of AC-3 need the clock or their own setting.
+
 ## Outcome
 
 - `BackupCore::{exchange_code, refresh, sign_out}` over sync-core's token calls; `TokenRejected` clears the store and shows sign-in.

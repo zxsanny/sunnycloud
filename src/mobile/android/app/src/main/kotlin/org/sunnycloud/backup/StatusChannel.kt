@@ -4,9 +4,6 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.EmptyCoroutineContext
-import kotlin.coroutines.startCoroutine
 import uniffi.mobile_backup.BackupCoreInterface
 import uniffi.mobile_backup.BackupException
 import uniffi.mobile_backup.BackupStatus
@@ -78,19 +75,18 @@ class StatusChannel(
             reply(result, Failure("Invalid", details = mapOf(Fields.FIELD to Fields.URL)))
             return
         }
-        // setServer is async; its continuation resumes on a Rust thread, so the reply goes back through the main thread.
-        suspend { core.setServer(url) }.startCoroutine(Continuation(EmptyCoroutineContext) { outcome ->
+        callCore({ core.setServer(url) }) { outcome ->
             platform.runOnMain {
                 outcome.fold(
                     onSuccess = { check ->
                         server = url to check.trust
-                        result.success(mapOf(Fields.TRUST to check.trust.toWire()))
                         publish()
+                        result.success(mapOf(Fields.TRUST to check.trust.toWire()))
                     },
                     onFailure = { reply(result, failureOf(it)) },
                 )
             }
-        })
+        }
     }
 
     private fun updateSettings(arguments: Any?, result: MethodChannel.Result) {
