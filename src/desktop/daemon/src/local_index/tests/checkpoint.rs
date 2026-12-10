@@ -94,10 +94,7 @@ fn a_checkpoint_ends_with_the_stored_result_and_not_with_the_cores_own_clear() {
         .finish_upload(&entry(pair, "a", 1))
         .expect("finish");
     let moved = entry(pair, "moved", 2);
-    fixture
-        .store
-        .replace_entry(pair, "b", Some(&moved))
-        .expect("move");
+    fixture.store.move_entry("b", &moved).expect("move");
 
     // Assert
     assert_eq!(after_clear, Some(checkpoint(3, UploadState::Committing)));

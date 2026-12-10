@@ -31,6 +31,8 @@ pub(super) struct Pass<F: PlatformFs, S> {
     pub pair: Pair,
     pub root: Arc<F::Dir>,
     pub checkpoints: PairCheckpoints,
+    /// Mapped folders that are gone. A new folder may be one of them.
+    pub vanished: Vec<String>,
 }
 
 /// What a pass leaves for later.
@@ -65,51 +67,64 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             pair,
             root,
             checkpoints,
+            vanished: Vec::new(),
         }))
     }
 
-    /// Sends creates, edits and moves. Parents sort before what is in them.
-    pub(super) async fn send_changes(&self, paths: &BTreeSet<String>) -> Result<Report, Stop> {
-        let replayed = self.replay_batches().await?;
+    /// Sends creates, edits and moves. Parents sort before what is in them. `gone_before` are paths an earlier
+    /// pass reported as gone whose deletes still wait.
+    pub(super) async fn send_changes(
+        &mut self,
+        paths: &BTreeSet<String>,
+        gone_before: &BTreeSet<String>,
+    ) -> Result<Report, Stop> {
+        let mut paths: BTreeSet<String> = &self.replay_batches().await? | paths;
+        if self.pair.case_insensitive {
+            paths = self.spelled(&paths);
+        }
+        self.vanished = self.vanished_folders(paths.union(gone_before))?;
         let mut report = Report::default();
         let mut files = Vec::new();
-        for path in paths.union(&replayed) {
-            let known = self.entry(path)?;
-            let stat = match self.look(path) {
+        for path in paths {
+            let stat = match self.look(&path) {
                 Seen::There(stat) => stat,
                 Seen::Gone => {
-                    if known.is_some() {
-                        report.gone.insert(path.clone());
+                    if self.entry(&path)?.is_some() {
+                        report.gone.insert(path);
                     }
                     continue;
                 }
                 Seen::Unknown => continue,
             };
-            // A file and a folder took each other's place: the old one has to go first.
-            if known.as_ref().is_some_and(|e| replaced(e, &stat)) {
-                report.gone.insert(path.clone());
+            // Links, sockets and devices are never synced.
+            if !matches!(stat.kind, EntryKind::Dir | EntryKind::File) {
                 continue;
             }
-            match stat.kind {
-                EntryKind::Dir => {
-                    self.folder(path).await?;
+            let is_mapped = |e: &Entry| e.rel_path == path;
+            let mut known = self.entry(&path)?;
+            if !known.as_ref().is_some_and(is_mapped) {
+                // A folder that was renamed brings the entries of what is in it along.
+                self.folder(split(&path).0).await?;
+                known = self.entry(&path)?;
+            }
+            // A file and a folder took each other's place: the old one has to go first.
+            if known.as_ref().is_some_and(|e| replaced(e, &stat)) {
+                report.gone.insert(path);
+            } else if stat.kind == EntryKind::Dir {
+                self.folder(&path).await?;
+            } else {
+                if !known.as_ref().is_some_and(is_mapped) {
+                    self.follow_file(known, &path, &stat).await?;
                 }
-                EntryKind::File => {
-                    if known.is_none() {
-                        self.follow_move(path, &stat).await?;
-                    }
-                    files.push(path.clone());
-                }
-                // Links, sockets and devices are never synced.
-                _ => {}
+                files.push(path);
             }
         }
         report.again = self.send_files(files).await?;
         Ok(report)
     }
 
-    /// The node of the folder at `path`, created on the server (with its parents) when it is new. `None` when
-    /// the server refused; the reason is on the entry.
+    /// The node of the folder at `path`: moved when it is a known one, created on the server (with its parents)
+    /// when it is new. `None` when the server refused; the reason is on the entry.
     pub(super) async fn folder(&self, path: &str) -> Result<Option<Uuid>, Stop> {
         if path.is_empty() {
             return Ok(Some(self.pair.server_node_id));
@@ -120,25 +135,38 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         if stat.kind != EntryKind::Dir {
             return Ok(None);
         }
-        if let Some(mut entry) = self.entry(path)? {
-            // A file was here; its node has to go first.
-            if entry.content_hash.is_some() {
-                return Ok(None);
-            }
-            if entry.node_id.is_some() {
-                if entry.file_id != stat.id || entry.state != EntryState::Synced {
-                    entry.file_id = stat.id;
-                    entry.state = EntryState::Synced;
-                    self.store(&entry)?;
-                }
-                return Ok(entry.node_id);
-            }
+        if let Some(node) = self.mapped_folder(path, &stat)? {
+            return Ok(Some(node));
         }
         let (parent_path, name) = split(path);
         let Some(parent) = Box::pin(self.folder(parent_path)).await? else {
             return Ok(None);
         };
+        // It may have come along with its parent.
+        if let Some(node) = self.mapped_folder(path, &stat)? {
+            return Ok(Some(node));
+        }
+        let known = self.entry(path)?;
+        // A file was here; its node has to go first.
+        if known.as_ref().is_some_and(|e| replaced(e, &stat)) {
+            return Ok(None);
+        }
         let mut entry = self.new_entry(path, &stat);
+        // Mapped already: only the spelling is another one.
+        let origin = match known.filter(|e| e.node_id.is_some()) {
+            Some(known) => Some(known),
+            None => self.folder_origin(path, &stat).await?,
+        };
+        if let Some(origin) = origin {
+            let moved = Entry {
+                node_id: origin.node_id,
+                state: EntryState::Synced,
+                ..entry.clone()
+            };
+            if self.relocate(&origin, parent, &moved).await? {
+                return Ok(moved.node_id);
+            }
+        }
         let made = match self.ctx.server.create_folder(parent, name).await {
             Ok(node) => Ok(node.node_id),
             // Created by another device, or by this one with the answer lost.
@@ -162,6 +190,22 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         Ok(entry.node_id)
     }
 
+    /// The node of the folder that is mapped at exactly this path.
+    fn mapped_folder(&self, path: &str, stat: &FileStat) -> Result<Option<Uuid>, Stop> {
+        let Some(mut entry) = self.entry(path)? else {
+            return Ok(None);
+        };
+        if entry.rel_path != path || entry.content_hash.is_some() || entry.node_id.is_none() {
+            return Ok(None);
+        }
+        if entry.file_id != stat.id || entry.state != EntryState::Synced {
+            entry.file_id = stat.id;
+            entry.state = EntryState::Synced;
+            self.store(&entry)?;
+        }
+        Ok(entry.node_id)
+    }
+
     async fn find_folder(&self, parent: Uuid, name: &str) -> Result<Option<Uuid>, Stop> {
         let key = |name: &str| validate_name(name).ok().map(|name| name_key(&name));
         let Some(wanted) = key(name) else {
@@ -181,56 +225,6 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 None => return Ok(None),
             }
         }
-    }
-
-    /// A known file that is at `path` now and no longer where it was is moved on the server, with no upload.
-    /// Its content is compared afterwards like that of any other file. Linux gives the id of a deleted file to the
-    /// next new one, so size and time have to match as well: a share link must not end at another file.
-    async fn follow_move(&self, path: &str, stat: &FileStat) -> Result<(), Stop> {
-        let mut origin = None;
-        for entry in self.ctx.index.find_by_file_id(self.pair.id, stat.id)? {
-            if entry.node_id.is_some()
-                && entry.content_hash.is_some()
-                && (entry.size, entry.mtime_ns) == (stat.size, stat.mtime_ns)
-                && matches!(self.look(&entry.rel_path), Seen::Gone)
-            {
-                origin = Some(entry);
-                break;
-            }
-        }
-        let Some(origin) = origin else {
-            return Ok(());
-        };
-        let Some(node) = origin.node_id else {
-            return Ok(());
-        };
-        let (parent_path, name) = split(path);
-        let Some(parent) = self.folder(parent_path).await? else {
-            return Ok(());
-        };
-        let mut moved = Entry {
-            rel_path: path.to_owned(),
-            problem: None,
-            ..origin.clone()
-        };
-        match self.ctx.server.move_node(node, parent, name).await {
-            Ok(_) => {}
-            // Gone on the server as well: the file is sent as a new one.
-            Err(SyncError::NotFound) => {
-                moved.node_id = None;
-                moved.revision_id = None;
-                moved.state = EntryState::Dirty;
-            }
-            // The path stays unmapped and is sent as a new file; the old one becomes a delete.
-            Err(error) => {
-                refusal(error)?;
-                return Ok(());
-            }
-        }
-        self.ctx
-            .index
-            .replace_entry(self.pair.id, &origin.rel_path, Some(&moved))?;
-        Ok(())
     }
 
     pub(super) fn look(&self, path: &str) -> Seen {

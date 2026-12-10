@@ -8,7 +8,7 @@ use tokio::task::JoinHandle;
 use super::{Fixture, LARGE, SMALL, add_pair, fixture, setup};
 use crate::local_index::EntryState;
 use crate::pair_worker::worker::Waiting;
-use crate::pair_worker::{PairWorker, WorkerInputs};
+use crate::pair_worker::{PairWorker, WorkerInputs, WorkerSetup};
 use crate::platform_fs::fake::FakeFs;
 
 struct Running {
@@ -19,10 +19,15 @@ struct Running {
 
 impl Fixture {
     fn start(&self) -> Running {
-        self.start_pair(&self.fs, self.pair_id, &self.server)
+        self.start_with(&self.fs, &self.server, setup(self.pair_id))
     }
 
-    fn start_pair(&self, fs: &FakeFs, pair_id: i64, server: &Arc<super::FakeServer>) -> Running {
+    fn start_with(
+        &self,
+        fs: &FakeFs,
+        server: &Arc<super::FakeServer>,
+        setup: WorkerSetup,
+    ) -> Running {
         let (settled, settled_rx) = mpsc::channel(16);
         let (confirmed, confirmed_rx) = mpsc::channel(1);
         let worker = PairWorker::new(
@@ -31,7 +36,7 @@ impl Fixture {
             Arc::clone(&self.index),
             Arc::clone(&self.guard),
             Arc::new(SystemClock::new()),
-            setup(pair_id),
+            setup,
             WorkerInputs {
                 settled: settled_rx,
                 confirmed: confirmed_rx,
@@ -137,11 +142,11 @@ async fn unfinished_work_continues_after_a_restart_without_a_hint() {
 async fn a_panic_delays_only_its_own_pair() {
     // Arrange
     let fx = fixture();
-    let (other_fs, other_pair) = add_pair(&fx.index);
+    let (other_fs, other_pair) = add_pair(&fx.index, false);
     let other_server = Arc::new(super::FakeServer::default());
     fx.server.panic_times(u32::MAX);
     let failing = fx.start();
-    let healthy = fx.start_pair(&other_fs, other_pair, &other_server);
+    let healthy = fx.start_with(&other_fs, &other_server, setup(other_pair));
 
     // Act
     fx.fs.add_file("doc", LARGE);
@@ -197,4 +202,37 @@ async fn deletes_are_collected_and_confirmed_ones_are_sent() {
             "delete held with base"
         ]
     );
+}
+
+#[tokio::test]
+async fn a_folder_that_was_gone_in_one_pass_is_recognised_in_the_next() {
+    // Arrange: a disk that does not keep ids
+    let fx = fixture();
+    let node = fx.synced_folder("d");
+    fx.synced_file("d/x", SMALL);
+    fx.fs.rename("d", "e");
+    fx.fs.forget_ids("e");
+    fx.fs.add_file("first", SMALL);
+    let setup = WorkerSetup {
+        delete_quiet: Duration::from_secs(60),
+        ..setup(fx.pair_id)
+    };
+    let running = fx.start_with(&fx.fs, &fx.server, setup);
+
+    // Act
+    for path in ["d", "first"] {
+        running.settle(path).await;
+    }
+    let is_synced = |path| {
+        fx.entry(path)
+            .is_some_and(|e| e.state == EntryState::Synced)
+    };
+    until("the first pass", || is_synced("first")).await;
+    running.settle("e").await;
+    until("the move", || is_synced("e")).await;
+
+    // Assert
+    assert_eq!(fx.entry("e").expect("entry").node_id, Some(node));
+    assert_eq!(fx.entry("d"), None);
+    running.task.abort();
 }

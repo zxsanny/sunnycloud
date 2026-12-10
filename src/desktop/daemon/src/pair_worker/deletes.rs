@@ -54,6 +54,13 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         }
         // What is in a folder sorts after it.
         for folder in folders.iter().rev() {
+            if self.shares_node(folder)? {
+                // The other folder still needs the node.
+                self.ctx
+                    .index
+                    .remove_entry(self.pair.id, &folder.rel_path)?;
+                continue;
+            }
             if let Some(node) = folder.node_id {
                 // Deleting a folder takes everything in it, so a file that another device changed or added
                 // keeps its folder.
@@ -119,9 +126,6 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 }
             }
         }
-        Ok(self
-            .ctx
-            .index
-            .replace_entry(self.pair.id, &entry.rel_path, None)?)
+        Ok(self.ctx.index.remove_entry(self.pair.id, &entry.rel_path)?)
     }
 }

@@ -137,9 +137,10 @@ impl<F: PlatformFs + 'static, S: PairServer> PairWorker<F, S> {
     async fn changes_pass(&self, waiting: &mut Waiting) {
         let changes = waiting.changes.clone();
         let confirmed = waiting.confirmed.clone();
+        let gone = waiting.gone.clone();
         let done = self
-            .pass(move |pass| async move {
-                let report = pass.send_changes(&changes).await?;
+            .pass(move |mut pass| async move {
+                let report = pass.send_changes(&changes, &gone).await?;
                 pass.send_deletes(&confirmed, true).await?;
                 Ok(report)
             })

@@ -76,7 +76,9 @@ impl LocalIndexStore {
 
     pub fn get_entry(&self, pair_id: i64, rel_path: &str) -> Result<Option<Entry>, IndexError> {
         self.read(|conn| {
-            let key = path_key(rel_path, is_case_insensitive(conn, pair_id)?)?;
+            let Some(key) = lookup_key(conn, pair_id, rel_path)? else {
+                return Ok(None);
+            };
             Ok(entries::query(conn, entries::BY_PATH, &[&pair_id, &key])?
                 .into_iter()
                 .next())
@@ -117,22 +119,49 @@ impl LocalIndexStore {
         })
     }
 
-    /// Forgets `from` and what was stored to resume its upload, and inserts `to` in the same transaction: the
-    /// same file at another path, or `None` for a file that is gone.
-    pub fn replace_entry(
-        &self,
-        pair_id: i64,
-        from: &str,
-        to: Option<&Entry>,
-    ) -> Result<(), IndexError> {
+    /// Forgets the entry and what was stored to resume its upload.
+    pub fn remove_entry(&self, pair_id: i64, rel_path: &str) -> Result<(), IndexError> {
+        self.write(|conn| {
+            let tx = conn.transaction()?;
+            let key = path_key(rel_path, is_case_insensitive(&tx, pair_id)?)?;
+            entries::delete(&tx, pair_id, &key)?;
+            checkpoints::clear(&tx, pair_id, &key)?;
+            Ok(tx.commit()?)
+        })
+    }
+
+    /// Stores `to` in the place of the entry at `from`, in one transaction with everything below it. An upload
+    /// that was under way below it goes on, because the server's folder is the same. The upload of the moved
+    /// file itself starts again.
+    pub fn move_entry(&self, from: &str, to: &Entry) -> Result<(), IndexError> {
+        let pair_id = to.pair_id;
         self.write(|conn| {
             let tx = conn.transaction()?;
             let fold = is_case_insensitive(&tx, pair_id)?;
-            let key = path_key(from, fold)?;
-            entries::delete(&tx, pair_id, &key)?;
-            checkpoints::clear(&tx, pair_id, &key)?;
-            if let Some(entry) = to {
-                entries::upsert(&tx, entry, &path_key(&entry.rel_path, fold)?)?;
+            let (from_key, to_key) = (path_key(from, fold)?, path_key(&to.rel_path, fold)?);
+            let below = entries::under(&tx, pair_id, &from_key)?;
+            entries::delete(&tx, pair_id, &from_key)?;
+            entries::delete_under(&tx, pair_id, &from_key)?;
+            checkpoints::clear(&tx, pair_id, &from_key)?;
+            checkpoints::move_under(&tx, pair_id, &from_key, &to_key)?;
+            entries::upsert(&tx, to, &to_key)?;
+            let depth = from.split('/').count();
+            for entry in below {
+                let Some(rest) = entry.rel_path.splitn(depth + 1, '/').nth(depth) else {
+                    continue;
+                };
+                let rel_path = format!("{}/{rest}", to.rel_path);
+                let state = match entry.state {
+                    // The hold names the old path. If the file is gone, the next rescan holds it again.
+                    EntryState::DeleteHeld => EntryState::Dirty,
+                    state => state,
+                };
+                let moved = Entry {
+                    rel_path,
+                    state,
+                    ..entry
+                };
+                entries::upsert(&tx, &moved, &path_key(&moved.rel_path, fold)?)?;
             }
             Ok(tx.commit()?)
         })
@@ -158,13 +187,10 @@ impl LocalIndexStore {
     /// The entries strictly below the directory `rel_path`, at any depth. The directory's own entry is not included.
     pub fn entries_under(&self, pair_id: i64, rel_path: &str) -> Result<Vec<Entry>, IndexError> {
         self.read(|conn| {
-            let key = path_key(rel_path, is_case_insensitive(conn, pair_id)?)?;
-            let (from, to) = (format!("{key}/"), format!("{key}0"));
-            Ok(entries::query(
-                conn,
-                entries::UNDER,
-                &[&pair_id, &from, &to],
-            )?)
+            let Some(key) = lookup_key(conn, pair_id, rel_path)? else {
+                return Ok(Vec::new());
+            };
+            Ok(entries::under(conn, pair_id, &key)?)
         })
     }
 
@@ -229,6 +255,19 @@ impl LocalIndexStore {
 
 pub(super) fn is_case_insensitive(conn: &Connection, pair_id: i64) -> Result<bool, IndexError> {
     Ok(pairs::case_insensitive(conn, pair_id)?.unwrap_or(false))
+}
+
+/// `None` for a path the index cannot hold (a name over 255 bytes, a control character), so it has no entry.
+fn lookup_key(
+    conn: &Connection,
+    pair_id: i64,
+    rel_path: &str,
+) -> Result<Option<String>, IndexError> {
+    match path_key(rel_path, is_case_insensitive(conn, pair_id)?) {
+        Ok(key) => Ok(Some(key)),
+        Err(IndexError::InvalidPath(_)) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// Every operation is one statement or one transaction, so a panic elsewhere cannot leave a half-written state.

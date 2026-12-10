@@ -283,7 +283,7 @@ impl<F: PlatformFs + 'static> LocalChanges<F> {
         let Some(root) = self.root.clone() else {
             return;
         };
-        let pair_id = self.setup.pair_id;
+        let (pair_id, settle) = (self.setup.pair_id, self.setup.settle);
         let looked = self
             .blocking(move |fs, index, rules| {
                 let mut out = Vec::new();
@@ -295,19 +295,28 @@ impl<F: PlatformFs + 'static> LocalChanges<F> {
                     if rules.excludes(&path, is_dir) {
                         continue;
                     }
-                    let is_new = known.is_none_or(|known| Some(known.file_id) != id);
+                    let is_new = known.is_none_or(|e| Some(e.file_id) != id || e.rel_path != path);
                     // Its files send hints of their own, and on Windows a mere scan touches a folder.
                     if seen == Observed::Dir && !is_new {
                         continue;
                     }
-                    out.push((path, seen, seen == Observed::Dir));
+                    let mut scan_after = None;
+                    if seen == Observed::Dir {
+                        let is_renamed = match id {
+                            Some(id) => !index.find_by_file_id(pair_id, id)?.is_empty(),
+                            None => false,
+                        };
+                        // By then the pair worker has moved its entries, and only what is new in it is found.
+                        scan_after = Some(if is_renamed { settle * 2 } else { settle });
+                    }
+                    out.push((path, seen, scan_after));
                 }
                 Ok(out)
             })
             .await;
         let now = self.clock.monotonic();
-        for (path, seen, is_new_folder) in looked.into_iter().flatten() {
-            if is_new_folder && let Some(due) = now.checked_add(self.setup.settle) {
+        for (path, seen, scan_after) in looked.into_iter().flatten() {
+            if let Some(due) = scan_after.and_then(|after| now.checked_add(after)) {
                 self.new_folders.entry(path.clone()).or_insert(due);
             }
             self.settler.hint(path, seen, now);

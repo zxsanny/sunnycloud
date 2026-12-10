@@ -59,6 +59,21 @@ pub struct FakeSource {
     mtime_ns: i64,
 }
 
+impl State {
+    /// The spelling under which `path` is stored.
+    fn spelled(&self, path: String) -> String {
+        if !self.case_insensitive {
+            return path;
+        }
+        let wanted = path.to_lowercase();
+        let mut stored = self.files.keys().chain(self.dirs.keys());
+        match stored.find(|stored| stored.to_lowercase() == wanted) {
+            Some(stored) => stored.clone(),
+            None => path,
+        }
+    }
+}
+
 impl FakeFs {
     pub fn new() -> Self {
         Self::default()
@@ -104,11 +119,50 @@ impl FakeFs {
         }
     }
 
-    /// Moves a file with its id, over whatever is at `to` (what `rename(2)` does).
+    /// Moves a file, or a folder with everything in it. All keep their ids. A file goes over whatever is at `to`
+    /// (what `rename(2)` does).
     pub fn rename(&self, from: &str, to: &str) {
         let mut st = self.state();
-        let file = st.files.remove(from).expect("rename: no such file");
-        st.files.insert(to.to_owned(), file);
+        if let Some(file) = st.files.remove(from) {
+            st.files.insert(to.to_owned(), file);
+            return;
+        }
+        let id = st.dirs.remove(from).expect("rename: nothing there");
+        let below = format!("{from}/");
+        let moved = |path: &String| Some(format!("{to}/{}", path.strip_prefix(&below)?));
+        let files: Vec<_> = st
+            .files
+            .iter()
+            .filter_map(|(path, file)| Some((path.clone(), moved(path)?, file.clone())))
+            .collect();
+        let dirs: Vec<_> = st
+            .dirs
+            .iter()
+            .filter_map(|(path, id)| Some((path.clone(), moved(path)?, *id)))
+            .collect();
+        for (old, new, file) in files {
+            st.files.remove(&old);
+            st.files.insert(new, file);
+        }
+        for (old, new, id) in dirs {
+            st.dirs.remove(&old);
+            st.dirs.insert(new, id);
+        }
+        st.dirs.insert(to.to_owned(), id);
+    }
+
+    /// What a file system without stable ids does to `path` and everything in it when they are renamed.
+    pub fn forget_ids(&self, path: &str) {
+        let mut guard = self.state();
+        let st = &mut *guard;
+        let below = format!("{path}/");
+        let files = st.files.iter_mut().map(|(path, file)| (path, &mut file.id));
+        for (found, id) in files.chain(st.dirs.iter_mut()) {
+            if found == path || found.starts_with(&below) {
+                st.next_id += 1;
+                *id = st.next_id;
+            }
+        }
     }
 
     pub fn read(&self, path: &str) -> Option<Vec<u8>> {
@@ -198,6 +252,7 @@ impl PlatformFs for FakeFs {
 
     fn open_dir(&self, dir: &FakeDir, name: &str) -> Result<FakeDir, FsError> {
         let path = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
+        let path = self.state().spelled(path);
         self.require_dir(&path)?;
         Ok(FakeDir(path))
     }
@@ -271,6 +326,7 @@ impl PlatformFs for FakeFs {
     fn stat_no_follow(&self, dir: &FakeDir, name: &str) -> Result<FileStat, FsError> {
         let path = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
         let st = self.state();
+        let path = st.spelled(path);
         st.files
             .get(&path)
             .map(stat_of)
@@ -286,6 +342,7 @@ impl PlatformFs for FakeFs {
     fn open_for_read(&self, dir: &FakeDir, name: &str) -> Result<FakeSource, FsError> {
         let path = Self::resolve(dir, &RelPath::parse(name, PROFILE)?);
         let st = self.state();
+        let path = st.spelled(path);
         if st.placeholders.contains(&path) {
             return Err(FsError::Placeholder);
         }

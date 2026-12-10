@@ -1,5 +1,7 @@
 mod decide;
 mod deletes;
+mod disk;
+mod moves;
 mod server;
 mod uploads;
 mod worker;
@@ -36,13 +38,17 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_on(false)
+}
+
+fn fixture_on(case_insensitive: bool) -> Fixture {
     let dir = TempDir::new().expect("data dir");
     let index = Arc::new(LocalIndexStore::open(dir.path()).expect("index"));
     let guard = Arc::new(DeleteGuard::new(
         Arc::clone(&index),
         NonZeroU32::new(200).expect("not zero"),
     ));
-    let (fs, pair_id) = add_pair(&index);
+    let (fs, pair_id) = add_pair(&index, case_insensitive);
     Fixture {
         _dir: dir,
         fs,
@@ -54,8 +60,9 @@ fn fixture() -> Fixture {
 }
 
 /// A pair with its own fake tree. One unrelated synced file keeps the root from looking emptied.
-fn add_pair(index: &LocalIndexStore) -> (FakeFs, i64) {
+fn add_pair(index: &LocalIndexStore, case_insensitive: bool) -> (FakeFs, i64) {
     let fs = FakeFs::new();
+    fs.set_case_insensitive(case_insensitive);
     let root = fs.open_root("/pair".as_ref()).expect("root");
     let pair_id = index
         .add_pair(&NewPair {
@@ -63,7 +70,7 @@ fn add_pair(index: &LocalIndexStore) -> (FakeFs, i64) {
             local_root: "/pair".into(),
             rules: String::new(),
             root_sentinel: create_sentinel(&fs, &root).expect("sentinel"),
-            case_insensitive: false,
+            case_insensitive,
         })
         .expect("pair");
     fs.add_file("unrelated", b"");
@@ -97,7 +104,9 @@ impl Fixture {
     }
 
     async fn try_changes(&self, paths: &[&str]) -> Result<Report, Stop> {
-        self.pass().send_changes(&set(paths)).await
+        self.pass()
+            .send_changes(&set(paths), &BTreeSet::new())
+            .await
     }
 
     /// Hands over settled paths; returns the paths that are gone.
@@ -144,7 +153,12 @@ impl Fixture {
 
     fn synced_folder(&self, path: &str) -> Uuid {
         self.fs.add_dir(path);
-        let node = self.server.add_folder(ROOT, path);
+        let (parent_path, name) = super::changes::split(path);
+        let parent = match parent_path {
+            "" => ROOT,
+            folder => self.entry(folder).and_then(|e| e.node_id).expect("parent"),
+        };
+        let node = self.server.add_folder(parent, name);
         let pass = self.pass();
         let super::changes::Seen::There(stat) = pass.look(path) else {
             panic!("the folder is there")

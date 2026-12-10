@@ -16,5 +16,6 @@ mod watcher;
 
 pub use front::{Degraded, FrontSetup, FrontStatus, LocalChanges};
 pub use rules::{Rules, RulesInvalid};
+pub use scanner::scan;
 pub use settler::Observed;
 pub use wake::notice_wakes;

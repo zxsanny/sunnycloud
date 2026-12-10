@@ -294,7 +294,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         Ok(results.again())
     }
 
-    fn new_id(&self) -> Uuid {
+    pub(super) fn new_id(&self) -> Uuid {
         sc_ids::new_id(self.ctx.clock.as_ref())
     }
 }

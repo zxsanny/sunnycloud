@@ -5,11 +5,11 @@ use sc_clock::{ManualClock, MonotonicInstant, Timestamp};
 use tokio::sync::{mpsc, watch};
 use tokio::time::{sleep, timeout};
 
-use super::{Fixture, fixture};
+use super::{Fixture, fixture, fixture_on};
 use crate::local_changes::front::StartWatch;
 use crate::local_changes::watcher::{Mailbox, WatchFault};
 use crate::local_changes::{Degraded, FrontSetup, FrontStatus, LocalChanges, Rules, notice_wakes};
-use crate::local_index::EntryState;
+use crate::local_index::{Entry, EntryState};
 use crate::platform_fs::PlatformFs;
 use crate::platform_fs::fake::FakeFs;
 
@@ -199,6 +199,41 @@ async fn files_already_in_a_new_folder_are_found_without_events_of_their_own() {
     // Assert
     assert_eq!(run.settled(), ["new", "new/sub", "new/sub/a.txt"]);
     assert_eq!(run.status.borrow().rescans, 1);
+}
+
+#[tokio::test]
+async fn a_renamed_folder_is_reported_and_its_known_files_are_not() {
+    for (case_insensitive, to) in [(false, "e"), (true, "D")] {
+        // Arrange
+        let f = fixture_on(case_insensitive);
+        f.fs.add_dir("d");
+        f.fs.add_file("d/known", b"x");
+        for path in ["d", "d/known"] {
+            f.index_path(path, EntryState::Synced);
+        }
+        let mut run = start(&f, silent_watch);
+        run.rescans(1).await;
+
+        // Act: the second file came without an event
+        f.fs.rename("d", to);
+        f.fs.add_file(&format!("{to}/new"), b"x");
+        run.mailbox.hint(to.into());
+        run.idle().await;
+        run.tick(2 * SECOND).await;
+        let first = run.settled();
+        let entry = f.index.get_entry(f.pair_id, "d").expect("entry");
+        let moved = Entry {
+            rel_path: to.into(),
+            ..entry.expect("entry")
+        };
+        f.index.move_entry("d", &moved).expect("the pair worker");
+        run.tick(2 * SECOND).await;
+        run.tick(2 * SECOND).await;
+
+        // Assert
+        assert_eq!(first, [to]);
+        assert_eq!(run.settled(), [format!("{to}/new")]);
+    }
 }
 
 #[tokio::test]

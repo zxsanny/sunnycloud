@@ -3,7 +3,7 @@ use sync_core::{BatchRecord, UploadCheckpoint, UploadState};
 use sync_core_proto::{FileHash, Hash32};
 use uuid::Uuid;
 
-use super::entries::conversion_failure;
+use super::entries::{conversion_failure, under_range};
 
 pub(in crate::local_index) fn save(
     conn: &Connection,
@@ -54,6 +54,22 @@ pub(in crate::local_index) fn clear(
 ) -> rusqlite::Result<()> {
     conn.prepare_cached("DELETE FROM upload_checkpoint WHERE pair_id = ?1 AND rel_path = ?2")?
         .execute(rusqlite::params![pair_id, key])?;
+    Ok(())
+}
+
+/// Everything below the folder `from` is below `to` now.
+pub(in crate::local_index) fn move_under(
+    conn: &Connection,
+    pair_id: i64,
+    from: &str,
+    to: &str,
+) -> rusqlite::Result<()> {
+    let (first, end) = under_range(from);
+    conn.prepare_cached(
+        "UPDATE OR REPLACE upload_checkpoint SET rel_path = ?4 || substr(rel_path, length(?5) + 1) \
+         WHERE pair_id = ?1 AND rel_path >= ?2 AND rel_path < ?3",
+    )?
+    .execute(rusqlite::params![pair_id, first, end, to, from])?;
     Ok(())
 }
 

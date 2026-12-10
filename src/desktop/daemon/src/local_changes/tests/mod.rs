@@ -23,6 +23,10 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_on(false)
+}
+
+fn fixture_on(case_insensitive: bool) -> Fixture {
     let dir = TempDir::new().expect("data dir");
     let index = LocalIndexStore::open(dir.path()).expect("index");
     let pair_id = index
@@ -31,12 +35,14 @@ fn fixture() -> Fixture {
             local_root: "/pair".into(),
             rules: String::new(),
             root_sentinel: "sentinel".into(),
-            case_insensitive: false,
+            case_insensitive,
         })
         .expect("pair");
+    let fs = FakeFs::new();
+    fs.set_case_insensitive(case_insensitive);
     Fixture {
         _dir: dir,
-        fs: FakeFs::new(),
+        fs,
         index: Arc::new(index),
         pair_id,
     }

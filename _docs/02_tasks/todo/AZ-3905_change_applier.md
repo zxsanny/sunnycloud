@@ -123,6 +123,9 @@ Then all 200 files are back locally with hashes equal to the server's
 - A remote folder delete trashes the folder's files first and the empty folder last: `trash` refuses a non-empty folder on Windows (`DirectoryNotEmpty`), where the shell may destroy what does not fit the recycle bin (14 §2, AZ-3893).
 - On Windows `trash` keeps a second name of the file under the temp prefix while the shell works. The stale-temp cleanup at start must not remove such a file when it is the only copy: a temp that matches a `synced` entry's `file_id` whose path is missing is renamed back to that path, not removed.
 
+- From AZ-3902: on a case-sensitive root two local folders can map to one node (`D` and `d`). `find_by_node` then returns two entries, and a row about the node (rename, delete) must handle both.
+- From AZ-3902: of two local files whose names differ only in case, the second one is a conflict copy on the server and has another name there. Its row renames the local file; the entry is `synced` until then, and an edit still reaches the right node through its base revision.
+
 ## Risks & Mitigation
 
 **Risk 1: Edit lands during a download**

@@ -30,9 +30,8 @@ pub(in crate::local_index) const NOT_SYNCED: &str = select_entry!(
 );
 pub(in crate::local_index) const SYNCED: &str = select_entry!("WHERE pair_id = ?1 AND state = ?2");
 pub(in crate::local_index) const OF_PAIR: &str = select_entry!("WHERE pair_id = ?1");
-/// Lookup keys that start with `<dir>/` are exactly `[<dir>/, <dir>0)`: `0` is the byte after `/`.
-pub(in crate::local_index) const UNDER: &str =
-    select_entry!("WHERE pair_id = ?1 AND rel_path >= ?2 AND rel_path < ?3");
+/// The range of [`under_range`].
+const UNDER: &str = select_entry!("WHERE pair_id = ?1 AND rel_path >= ?2 AND rel_path < ?3");
 
 const UPSERT: &str = "INSERT INTO entry (pair_id, rel_path, disk_path, node_id, revision_id, content_hash, size, \
     mtime_ns, file_id, state, settle_until, escaped_from, staged_key, problem) \
@@ -83,6 +82,33 @@ pub(in crate::local_index) fn delete(
     conn.prepare_cached("DELETE FROM entry WHERE pair_id = ?1 AND rel_path = ?2")?
         .execute(params![pair_id, key])?;
     Ok(())
+}
+
+pub(in crate::local_index) fn under(
+    conn: &Connection,
+    pair_id: i64,
+    key: &str,
+) -> rusqlite::Result<Vec<Entry>> {
+    let (from, to) = under_range(key);
+    query(conn, UNDER, &[&pair_id, &from, &to])
+}
+
+pub(in crate::local_index) fn delete_under(
+    conn: &Connection,
+    pair_id: i64,
+    key: &str,
+) -> rusqlite::Result<()> {
+    let (from, to) = under_range(key);
+    conn.prepare_cached(
+        "DELETE FROM entry WHERE pair_id = ?1 AND rel_path >= ?2 AND rel_path < ?3",
+    )?
+    .execute(params![pair_id, from, to])?;
+    Ok(())
+}
+
+/// Lookup keys that start with `<dir>/` are exactly `[<dir>/, <dir>0)`: `0` is the byte after `/`.
+pub(super) fn under_range(key: &str) -> (String, String) {
+    (format!("{key}/"), format!("{key}0"))
 }
 
 pub(in crate::local_index) fn query(

@@ -140,7 +140,7 @@ impl State {
     fn child(&self, parent: Uuid, name: &str) -> Option<Uuid> {
         self.nodes
             .iter()
-            .find(|(_, n)| n.parent == parent && n.name == name)
+            .find(|(_, n)| n.parent == parent && key(&n.name) == key(name))
             .map(|(id, _)| *id)
     }
 
@@ -156,7 +156,13 @@ impl State {
             action();
         }
         let revision = Uuid::new_v4();
-        let Some(node) = self.child(parent, name) else {
+        // An existing file is found by its base revision, whatever it is called.
+        let based = self.nodes.iter().find(|(_, n)| {
+            let current = n.file.map(|(revision, _)| revision);
+            base.is_some() && current == base
+        });
+        let based = based.map(|(id, _)| *id);
+        let Some(node) = based.or_else(|| self.child(parent, name)) else {
             return (
                 self.add(parent, name, Some((revision, hash))),
                 revision,
@@ -185,6 +191,11 @@ impl State {
         }
         Ok(())
     }
+}
+
+/// As on the real server, names that differ only in case are the same name.
+fn key(name: &str) -> sc_names::NameKey {
+    sc_names::name_key(&sc_names::validate_name(name).expect("a name"))
 }
 
 fn view(id: Uuid, node: &Node) -> NodeView {

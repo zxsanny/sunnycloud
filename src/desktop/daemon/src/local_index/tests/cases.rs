@@ -1,8 +1,11 @@
+use std::sync::Arc;
+
+use sync_core::{CheckpointStore, UploadCheckpoint, UploadState};
 use sync_core_proto::Cursor;
 use uuid::Uuid;
 
 use super::{entry, new_pair, open};
-use crate::local_index::{EntryState, PairState};
+use crate::local_index::{EntryState, PairCheckpoints, PairState};
 use crate::platform_fs::FileId;
 
 #[test]
@@ -325,4 +328,59 @@ fn no_column_of_the_schema_can_hold_a_token_and_the_files_hold_none_of_the_store
             assert!(!column.contains(word), "{column}");
         }
     }
+}
+
+#[test]
+fn a_moved_folder_takes_its_entries_and_unfinished_uploads_along_and_leaves_its_neighbours() {
+    // Arrange
+    let fixture = open();
+    let store = &fixture.store;
+    let pair = store.add_pair(&new_pair(true)).expect("pair");
+    let mut held = entry(pair, "Old/sub/held", 3);
+    held.state = EntryState::DeleteHeld;
+    let neighbour = entry(pair, "Old0/x", 4);
+    store
+        .upsert_entries(&[
+            entry(pair, "Old", 1),
+            entry(pair, "Old/Big.bin", 2),
+            held,
+            neighbour.clone(),
+        ])
+        .expect("insert");
+    let checkpoints = PairCheckpoints::new(Arc::clone(store), pair);
+    let unfinished = UploadCheckpoint {
+        session_id: Some(Uuid::from_u128(7)),
+        block_hashes: Vec::new(),
+        file_hash: None,
+        commit_id: Uuid::from_u128(8),
+        state: UploadState::Uploading,
+    };
+    checkpoints
+        .save("Old/Big.bin", unfinished.clone())
+        .expect("save");
+
+    // Act
+    store
+        .move_entry("Old", &entry(pair, "New/Place", 1))
+        .expect("move");
+
+    // Assert
+    let mut found = store.entries(pair).expect("entries");
+    found.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
+    let paths: Vec<&str> = found.iter().map(|e| e.rel_path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "New/Place",
+            "New/Place/Big.bin",
+            "New/Place/sub/held",
+            "Old0/x"
+        ]
+    );
+    assert_eq!(found[1].node_id, entry(pair, "", 2).node_id);
+    assert_eq!(found[2].state, EntryState::Dirty, "to be looked at again");
+    assert_eq!(found[3], neighbour);
+    let load = |path| checkpoints.load(path).expect("load");
+    assert_eq!(load("new/place/big.bin"), Some(unfinished));
+    assert_eq!(load("Old/Big.bin"), None);
 }

@@ -135,3 +135,5 @@ Consumers MUST read that file — not this task spec — to discover the interfa
 - `small_file_max` comes from `ServerInfo`, `sparse_warn_bytes` from `desktop_sparse_warn_bytes`. `delete_quiet` must be longer than `desktop_settle`: a renamed file leaves its old path at once and settles at the new one later, and a delete sent in between turns the move into a delete and an upload.
 - A worker drops its waiting paths while the pair is paused or its root is missing. Resuming needs a rescan of the pair.
 - The status view can read refused files from `entry.problem`.
+- From AZ-3902: on a case-insensitive pair (Windows) a name the index cannot fold (over 255 bytes of UTF-8, about 128 Cyrillic letters; control or bidi characters) has no entry, so `entry.problem` cannot hold it and the user is not told. `list_skipped` needs a reason for it.
+- From AZ-3902: when a folder with held deletes is renamed, the hold still names the old paths. Nothing wrong is deleted and the next rescan holds the files again, but the counts shown until then can be too high.

@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 177 done (AZ-3901, pair worker); AZ-3883 done; next: AZ-3902; cumulative review after batch 179"
+  detail: "batch 178 done (AZ-3902, folder moves and case rules); next: AZ-3904; cumulative review after batch 179"
 retry_count: 0
 tracker: jira
 loop: 1
