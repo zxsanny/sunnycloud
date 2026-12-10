@@ -29,9 +29,10 @@ threads-required = "num-test-threads"
 # The writer floor test (04 blobstore AC-3 under concurrency, owner decision 2026-11-14) sets the floor from the free
 # bytes of the temp filesystem minus 100 MiB and expects exactly three of ten 30 MiB creations to pass it, so any other
 # test writing to that filesystem meanwhile moves the free bytes and the count. Like `volume_floor`, it runs with
-# nothing else.
+# nothing else. So does the blobstore health test: its floor is the free bytes plus 64 MiB, and other tests that delete
+# their files freed more than that within its two seconds.
 [[profile.default.overrides]]
-filter = "binary(writer_floor)"
+filter = "binary(writer_floor) | test(the_probe_and_the_contributor_report_unavailable_rows)"
 threads-required = "num-test-threads"
 
 # The decoder pixel-limit tests (AZ-3857 AC-2, IT-10-6) assert that an oversized image is refused in under 1 s and a
@@ -56,7 +57,7 @@ slow-timeout = { period = "60s", terminate-after = 30 }
 #   one-minute minimum, `a_30_second_job...` waits 30 s of product time, the scrub, the 100-round races), then
 # - 50: the other tests above ~12 s, so none of them starts last and stretches the end of the run.
 [[profile.default.overrides]]
-filter = "binary(volume_floor) | binary(writer_floor) | binary(image_bounds) | binary(container) | test(a_token_that_is_not_a_live_password_link) | test(it_07_13_cycles_with_no_deleting_account_write_nothing_and_return_quickly) | test(a_move_racing_an_edit_inside_always_leaves_the_edit_in_the_moved_folder) | test(an_uncontended_write_is_acknowledged_within_twenty_milliseconds) | test(at_07_1_a_deleted_account_leaves_nothing_behind_after_a_purger_restart_mid_cycle) | test(twenty_concurrent_claimers_take_500_jobs_exactly_once) | test(an_escaped_descendant_is_dead_within_a_second_of_the_tool_ending) | test(a_real_ffmpeg_under_the_file_whitelist_writes_progress_blocks_every_half_second)"
+filter = "binary(volume_floor) | binary(writer_floor) | test(the_probe_and_the_contributor_report_unavailable_rows) | binary(image_bounds) | binary(container) | test(a_token_that_is_not_a_live_password_link) | test(it_07_13_cycles_with_no_deleting_account_write_nothing_and_return_quickly) | test(a_move_racing_an_edit_inside_always_leaves_the_edit_in_the_moved_folder) | test(an_uncontended_write_is_acknowledged_within_twenty_milliseconds) | test(at_07_1_a_deleted_account_leaves_nothing_behind_after_a_purger_restart_mid_cycle) | test(twenty_concurrent_claimers_take_500_jobs_exactly_once) | test(an_escaped_descendant_is_dead_within_a_second_of_the_tool_ending) | test(a_real_ffmpeg_under_the_file_whitelist_writes_progress_blocks_every_half_second)"
 priority = 100
 
 [[profile.default.overrides]]

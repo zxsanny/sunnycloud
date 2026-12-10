@@ -3,7 +3,7 @@
 **Component**: 13_sync_core (crate `sync-core`)
 **Producer task**: E-23/c07 — `_docs/02_tasks/todo/B09-07_http_sync_client_connect.md` (trait, construction, negotiation, transport); contributors: E-23/c06 typed errors and wire table (`B09-06`), E-23/c08 tree operations (`B09-08`), E-23/c09a `hash_file` (`B09-09`), E-23/c09b `upload` (`B09-10`), E-23/c10 `stage_small`/`batch_commit` (`B09-11`), E-23/c11 `download` (`B09-12`), E-23/c12 feed (`B09-13`), E-23/c13 token lifecycle (`B09-14`), E-23/c14 `cancel`, rate limits, `SyncConfig` (`B09-15`); keys assigned at Step 4
 **Consumer tasks**: this batch: E-23/c15, c18a, c18b; other batches: E-24 (14 daemon: device login, uploads, downloads, feed loop, first-sync merge), E-27 (`mobile_backup`: sign-in, refresh, uploads, reinstall rebuild), E-28 through `mobile_backup`; pipelines AZ-3668, AZ-3669, AZ-3670, AZ-3672, AZ-3673, AZ-3674; resolved at Step 4
-**Version**: 1.6.0
+**Version**: 1.7.0
 **Status**: draft
 **Last Updated**: 2026-12-10
 
@@ -104,6 +104,7 @@ A session left open when `NothingToSend` answers a commit that never applied is 
 - Exactly one mapping table; no operation turns a status or code into an error elsewhere.
 - A block counts as done only on the server's 204; any other status, a reset or a body after a non-204 leaves it needed (AC-38, AC-68 client share).
 - Stored `client_key` and batch `commit_id` are reused on every retry; a lost commit response is recovered by `start_upload` with the same key (`NothingToSend`), never by a new name (AC-78 contribution, ADR-005).
+- `HttpSyncClient::resume_batches(store, sink)` sends every saved batch again with its id and entries unchanged and reads no file. Members the server does not have are reported as `upload_session_gone`; the host uploads them again in a new batch.
 - Mutations carry the caller's `base_revision` (upload of an existing file, delete of a file); `move_node` carries none (AC-8, AC-70).
 - The core never persists anything and never stores the feed cursor; hosts persist after applying.
 - Tokens are absent from logs, error text and URLs; requests never go to a host other than `sync.server_url`.
@@ -155,3 +156,4 @@ A session left open when `NothingToSend` answers a commit that never applied is 
 | 1.4.0 | 2026-11-28 | `EditedSince{current}` filled from the body's `current_revision`; the hint-only rule; open point 2 closed | AZ-4400 |
 | 1.5.0 | 2026-11-29 | `lookup_revisions` returns `RevisionRef` without `size` (D11) and refuses an answer outside its request with `ProtocolViolation{detail}` (backlog `sync-lookup-answer-membership-check`) | AZ-3971 (batch 145) |
 | 1.6.0 | 2026-12-10 | `UploadRequest.client_mtime` and `BatchEntry.client_mtime` go out with `POST /commits` and `POST /commits:batch`, never with `POST /uploads`; `Verified.mtime_ns` is the revision's `client_mtime`, absent when no local file can carry it (D24); `ConflictCopy` carries the revision (D22) | AZ-4610 |
+| 1.7.0 | 2026-12-10 | `resume_batches` takes no file resolver and returns nothing: a saved batch is never shortened or staged again under its id | AZ-4611 |

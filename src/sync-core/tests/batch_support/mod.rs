@@ -7,7 +7,7 @@ mod fake;
 mod host;
 
 pub use fake::{Fake, FakeConfig};
-pub use host::{Gate, MemSource, RecordingSink, SpyStore, files, resolver, restart};
+pub use host::{Gate, MemSource, RecordingSink, SpyStore, files, restart};
 
 use std::sync::{Arc, Mutex, PoisonError};
 

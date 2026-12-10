@@ -7,10 +7,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use sync_core::{
-    BatchRecord, BatchReport, BatchRunError, BatchSink, CheckpointStore, FileSource,
+    BatchOutcome, BatchRecord, BatchReport, BatchRunError, BatchSink, CheckpointStore,
     HttpSyncClient, MemoryCheckpointStore, SkippedFile, SmallFile, StoreError, UploadCheckpoint,
 };
-use sync_core_proto::BatchEntry;
+use sync_core_proto::EntryResult;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
@@ -134,48 +134,36 @@ impl BatchSink for Sink {
 }
 
 impl Sink {
-    pub(crate) fn reported(&self) -> BTreeSet<Uuid> {
-        self.reports
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .iter()
-            .flat_map(|report| report.entries.iter().map(|entry| entry.staged_key))
-            .collect()
+    pub(crate) fn committed(&self) -> BTreeSet<Uuid> {
+        let reports = self.reports.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut keys = BTreeSet::new();
+        for report in reports.iter() {
+            if let BatchOutcome::Committed(result) = &report.outcome {
+                let pairs = report.entries.iter().zip(&result.entries);
+                keys.extend(
+                    pairs
+                        .filter(|(_, result)| matches!(result, EntryResult::Committed { .. }))
+                        .map(|(entry, _)| entry.staged_key),
+                );
+            }
+        }
+        keys
     }
 }
 
-/// What a restarted host does: replay the stored batches, then send the files no batch holds yet.
+/// What a restarted host does: replay the stored batches, then send the files the server does not have.
 pub(crate) async fn restart(
     client: &HttpSyncClient,
     store: &Arc<SpyStore>,
     sink: &Arc<Sink>,
     files: &[SmallFile],
 ) -> Result<Vec<SkippedFile>, BatchRunError> {
-    let recorded: BTreeSet<Uuid> = store
-        .load_batches()
-        .expect("memory store reads")
-        .iter()
-        .flat_map(|record| record.entries.iter().map(|entry| entry.staged_key))
-        .collect();
-    let table: Vec<(Uuid, Arc<dyn FileSource>)> = files
-        .iter()
-        .map(|file| (file.entry.staged_key, Arc::clone(&file.source)))
-        .collect();
-    let resolve = move |entry: &BatchEntry| {
-        table
-            .iter()
-            .find(|(key, _)| *key == entry.staged_key)
-            .map(|(_, source)| Arc::clone(source))
-    };
-    let mut skipped = client
-        .resume_batches(store.clone(), sink.clone(), &resolve)
-        .await?;
-    let done = sink.reported();
+    client.resume_batches(store.clone(), sink.clone()).await?;
+    let mut skipped = Vec::new();
+    let done = sink.committed();
     let remaining: Vec<SmallFile> = files
         .iter()
-        .filter(|file| {
-            !recorded.contains(&file.entry.staged_key) && !done.contains(&file.entry.staged_key)
-        })
+        .filter(|file| !done.contains(&file.entry.staged_key))
         .cloned()
         .collect();
     if !remaining.is_empty() {

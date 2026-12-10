@@ -6,8 +6,7 @@ use std::sync::Arc;
 
 use sync_core::{
     BatchRunError, BatchSink, BoxFuture, CheckpointStore, FileSource, HashCheckpoint, HashedFile,
-    HttpSyncClient, ProgressSink, SkippedFile, SmallFile, SourceResolver, SyncApi, SyncError,
-    UploadRequest,
+    HttpSyncClient, ProgressSink, SkippedFile, SmallFile, SyncApi, SyncError, UploadRequest,
 };
 use sync_core_proto::{CommitOutcome, ListingPage, NodeView, PageToken};
 use uuid::Uuid;
@@ -55,12 +54,11 @@ pub trait BackupApi: Send + Sync {
         sink: Arc<dyn BatchSink>,
     ) -> BoxFuture<'_, Result<Vec<SkippedFile>, BatchRunError>>;
 
-    fn resume_batches<'a>(
-        &'a self,
+    fn resume_batches(
+        &self,
         store: Arc<dyn CheckpointStore>,
         sink: Arc<dyn BatchSink>,
-        resolve: SourceResolver<'a>,
-    ) -> BoxFuture<'a, Result<Vec<SkippedFile>, BatchRunError>>;
+    ) -> BoxFuture<'_, Result<(), BatchRunError>>;
 }
 
 impl BackupApi for HttpSyncClient {
@@ -119,12 +117,11 @@ impl BackupApi for HttpSyncClient {
         Box::pin(HttpSyncClient::upload_small(self, files, store, sink))
     }
 
-    fn resume_batches<'a>(
-        &'a self,
+    fn resume_batches(
+        &self,
         store: Arc<dyn CheckpointStore>,
         sink: Arc<dyn BatchSink>,
-        resolve: SourceResolver<'a>,
-    ) -> BoxFuture<'a, Result<Vec<SkippedFile>, BatchRunError>> {
-        Box::pin(HttpSyncClient::resume_batches(self, store, sink, resolve))
+    ) -> BoxFuture<'_, Result<(), BatchRunError>> {
+        Box::pin(HttpSyncClient::resume_batches(self, store, sink))
     }
 }

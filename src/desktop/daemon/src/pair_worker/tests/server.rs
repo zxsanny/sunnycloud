@@ -415,7 +415,7 @@ impl PairServer for FakeServer {
             commit_id,
             entries: entries.clone(),
         };
-        let result = self.batch_commit(commit).await?;
+        let result = self.commit_batch(commit)?;
         sink.on_batch(BatchReport {
             commit_id,
             entries,
@@ -425,7 +425,30 @@ impl PairServer for FakeServer {
         Ok(Vec::new())
     }
 
-    async fn batch_commit(&self, commit: BatchCommit) -> Result<BatchResult, SyncError> {
+    async fn resume_batches(
+        &self,
+        checkpoints: Arc<dyn CheckpointStore>,
+        sink: Arc<dyn BatchSink>,
+    ) -> Result<(), BatchRunError> {
+        for BatchRecord { commit_id, entries } in checkpoints.load_batches()? {
+            let commit = BatchCommit {
+                commit_id,
+                entries: entries.clone(),
+            };
+            let result = self.commit_batch(commit)?;
+            sink.on_batch(BatchReport {
+                commit_id,
+                entries,
+                outcome: BatchOutcome::Committed(result),
+            })?;
+            checkpoints.clear_batch(commit_id)?;
+        }
+        Ok(())
+    }
+}
+
+impl FakeServer {
+    fn commit_batch(&self, commit: BatchCommit) -> Result<BatchResult, SyncError> {
         let mut state = self.call()?;
         if let Some(known) = state.commits.get(&commit.commit_id) {
             return Ok(known.clone());

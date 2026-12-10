@@ -14,7 +14,7 @@ use super::plan::chunk_len;
 use super::wire::batch_commit;
 use super::{
     BatchOutcome, BatchReport, BatchRunError, BatchSink, SMALL_FILE_MAX, SkippedFile, SmallFile,
-    SourceResolver, new_batch,
+    new_batch,
 };
 use crate::error::SyncError;
 use crate::host::{BatchRecord, CheckpointStore, StoreError};
@@ -73,39 +73,14 @@ impl Runner {
         Ok(skipped)
     }
 
-    /// Replays every record of the store with its own id and entries. Members the server lost are staged
-    /// again from their sources before the commit. Members the server refuses for the staged cap go to
-    /// new batches after the replayed ones.
-    pub(crate) async fn resume(
-        &self,
-        resolve: SourceResolver<'_>,
-    ) -> Result<Vec<SkippedFile>, BatchRunError> {
-        let records = self.store(|store| store.load_batches()).await?;
-        let mut skipped = Vec::new();
-        let mut deferred = VecDeque::new();
-        for record in records {
+    /// Sends every record of the store again exactly as it was saved: whether its commit went through is not
+    /// known, and the server answers a repeated request with the first result.
+    pub(crate) async fn resume(&self) -> Result<(), BatchRunError> {
+        for BatchRecord { commit_id, entries } in self.store(|store| store.load_batches()).await? {
             self.path.check()?;
-            let record_len = record.entries.len();
-            let mut files = Vec::with_capacity(record_len);
-            for entry in record.entries {
-                match resolve(&entry) {
-                    Some(source) => files.push(SmallFile { entry, source }),
-                    None => skipped.push(SkippedFile {
-                        entry,
-                        error: SyncError::Io {
-                            kind: std::io::ErrorKind::NotFound,
-                        },
-                    }),
-                }
-            }
-            let members = Vec::from(self.measure(files, &mut skipped).await?);
-            let refused = self
-                .run_batch(record.commit_id, record_len, members, &mut skipped)
-                .await?;
-            deferred.extend(refused);
+            self.commit(BatchCommit { commit_id, entries }).await?;
         }
-        self.drain(deferred, &mut skipped).await?;
-        Ok(skipped)
+        Ok(())
     }
 
     async fn measure(
@@ -194,7 +169,12 @@ impl Runner {
             };
             self.store(move |store| store.save_batch(shrunk)).await?;
         }
-        let commit = BatchCommit { commit_id, entries };
+        self.commit(BatchCommit { commit_id, entries }).await?;
+        Ok(deferred)
+    }
+
+    async fn commit(&self, commit: BatchCommit) -> Result<(), BatchRunError> {
+        let commit_id = commit.commit_id;
         let outcome = match batch_commit(&self.path, &commit).await {
             Ok(result) if result.entries.len() == commit.entries.len() => {
                 BatchOutcome::Committed(result)
@@ -215,9 +195,7 @@ impl Runner {
         };
         let sink = Arc::clone(&self.sink);
         blocking(move || sink.on_batch(report)).await??;
-        self.store(move |store| store.clear_batch(commit_id))
-            .await?;
-        Ok(deferred)
+        self.store(move |store| store.clear_batch(commit_id)).await
     }
 
     /// Stages the members over `lanes` parallel requests. After the first `StagedCapReached` nothing new is

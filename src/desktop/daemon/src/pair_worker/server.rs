@@ -6,15 +6,12 @@ use sync_core::{
     HashedFile, HttpSyncClient, ProgressSink, SkippedFile, SmallFile, SyncApi, SyncError,
     UploadRequest, Verified,
 };
-use sync_core_proto::{
-    BatchCommit, BatchResult, CommitOutcome, FileHash, ListingPage, NodeView, PageToken,
-    RevisionRef,
-};
+use sync_core_proto::{CommitOutcome, FileHash, ListingPage, NodeView, PageToken, RevisionRef};
 use uuid::Uuid;
 
 type Answer<T> = Result<T, SyncError>;
 
-/// The calls of sync-core the pair worker and the change applier make. `upload` and `upload_small` are not part of
+/// The calls of sync-core the pair worker and the change applier make. `upload` and the two batch calls are not part of
 /// [`SyncApi`], so they name their own set and tests fake just that.
 pub trait PairServer: Send + Sync + 'static {
     fn list_children(
@@ -72,8 +69,11 @@ pub trait PairServer: Send + Sync + 'static {
         sink: Arc<dyn BatchSink>,
     ) -> impl Future<Output = Result<Vec<SkippedFile>, BatchRunError>> + Send;
 
-    fn batch_commit(&self, commit: BatchCommit)
-    -> impl Future<Output = Answer<BatchResult>> + Send;
+    fn resume_batches(
+        &self,
+        checkpoints: Arc<dyn CheckpointStore>,
+        sink: Arc<dyn BatchSink>,
+    ) -> impl Future<Output = Result<(), BatchRunError>> + Send;
 }
 
 impl PairServer for HttpSyncClient {
@@ -130,8 +130,12 @@ impl PairServer for HttpSyncClient {
         Self::upload_small(self, files, checkpoints, sink).await
     }
 
-    async fn batch_commit(&self, commit: BatchCommit) -> Answer<BatchResult> {
-        SyncApi::batch_commit(self, commit).await
+    async fn resume_batches(
+        &self,
+        checkpoints: Arc<dyn CheckpointStore>,
+        sink: Arc<dyn BatchSink>,
+    ) -> Result<(), BatchRunError> {
+        Self::resume_batches(self, checkpoints, sink).await
     }
 }
 

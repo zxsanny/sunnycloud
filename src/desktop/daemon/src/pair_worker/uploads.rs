@@ -6,7 +6,7 @@ use sync_core::{
     BatchOutcome, BatchReport, BatchSink, CheckpointStore, FileSource, HashCheckpoint, HashedFile,
     SmallFile, StoreError, SyncError, UploadRequest,
 };
-use sync_core_proto::{BatchCommit, BatchEntry, CommitOutcome, EntryResult, FileHash};
+use sync_core_proto::{BatchEntry, CommitOutcome, EntryResult, FileHash};
 use uuid::Uuid;
 
 use super::changes::{Pass, Report, Seen, split};
@@ -277,14 +277,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         }
         // Before the batch record exists, so a replay after a stop finds the file of every key.
         self.ctx.index.upsert_entries(&entries)?;
-        let sink = Arc::new(Results {
-            fs: Arc::clone(&self.ctx.fs),
-            root: Arc::clone(&self.root),
-            index: Arc::clone(&self.ctx.index),
-            link: Arc::clone(&self.ctx.link),
-            sent,
-            again: Mutex::default(),
-        });
+        let sink = self.results(sent);
         let store: Arc<dyn CheckpointStore> = Arc::new(self.checkpoints.clone());
         let skipped = self
             .ctx
@@ -307,12 +300,10 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         Ok(sink.again())
     }
 
-    /// Sends every unfinished batch again exactly as it was saved, so the server answers with the first result
-    /// when the commit had gone through (`client_protocol.md` §2.4). Returns the files of these batches: their
+    /// Finishes the batches an earlier run did not store the results of. Returns the files of these batches: their
     /// content is compared with what the batch carried, and what the server lost goes into a new one.
     pub(super) async fn replay_batches(&self) -> Result<BTreeSet<String>, Stop> {
-        let records = self.checkpoints.load_batches()?;
-        if records.is_empty() {
+        if self.checkpoints.load_batches()?.is_empty() {
             return Ok(BTreeSet::new());
         }
         let sent = self
@@ -322,32 +313,26 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             .into_iter()
             .filter_map(|entry| Some((entry.staged_key?, (entry, None))))
             .collect();
-        let results = Results {
+        let sink = self.results(sent);
+        self.ctx
+            .server
+            .resume_batches(
+                Arc::new(self.checkpoints.clone()),
+                Arc::clone(&sink) as Arc<dyn BatchSink>,
+            )
+            .await?;
+        Ok(sink.again())
+    }
+
+    fn results(&self, sent: HashMap<Uuid, (Entry, Option<FileStat>)>) -> Arc<Results<F>> {
+        Arc::new(Results {
             fs: Arc::clone(&self.ctx.fs),
             root: Arc::clone(&self.root),
             index: Arc::clone(&self.ctx.index),
             link: Arc::clone(&self.ctx.link),
             sent,
             again: Mutex::default(),
-        };
-        for record in records {
-            let commit = BatchCommit {
-                commit_id: record.commit_id,
-                entries: record.entries.clone(),
-            };
-            let outcome = match self.ctx.server.batch_commit(commit).await {
-                Ok(result) => BatchOutcome::Committed(result),
-                Err(SyncError::CommitIdReused) => BatchOutcome::IdReused,
-                Err(error) => return Err(error.into()),
-            };
-            results.on_batch(BatchReport {
-                commit_id: record.commit_id,
-                entries: record.entries,
-                outcome,
-            })?;
-            self.checkpoints.clear_batch(record.commit_id)?;
-        }
-        Ok(results.again())
+        })
     }
 
     pub(super) fn new_id(&self) -> Uuid {

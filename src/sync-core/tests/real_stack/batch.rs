@@ -1,6 +1,6 @@
 //! IT-13-7 (AC-4 of AZ-3971): the batch record is saved before the first staging, and kills after
-//! `save_batch`, after 150 stagings and after `batch_commit` was sent replay the same `commit_id` until the
-//! server holds 300 files with no duplicate. A kill is the client dropped with everything in memory; the
+//! `save_batch`, after 150 stagings and after `batch_commit` was sent each send the saved batch again unchanged,
+//! and the host uploads what the server lost, until it holds 300 files with no duplicate. A kill is the client dropped with everything in memory; the
 //! checkpoint store and the host's results survive it, as a host's database does.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,8 +18,8 @@ use crate::batch_host::{
     BATCH, Event, Gate, STAGED, Sink, SpyStore, Timeline, batch_ids, restart, staged_ok,
 };
 use crate::stack_support::{
-    BLOCK, DeviceToken, Entry, Match, NullProgress, Proxy, Rule, SeededSource, eventually,
-    hashed_seeded, via,
+    BLOCK, DeviceToken, Match, NullProgress, Proxy, Rule, SeededSource, eventually, hashed_seeded,
+    via,
 };
 use crate::{begin, list_all, new_key, store, upload_request, work_folder};
 
@@ -149,7 +149,7 @@ async fn it_13_7_killed_batches_replay_to_300_files_without_duplicates() {
         times: u32::MAX,
     });
     let client = via(&proxy, credentials.clone()).await;
-    let dropped = || {
+    let answer_dropped = || {
         proxy
             .entries()
             .iter()
@@ -157,7 +157,7 @@ async fn it_13_7_killed_batches_replay_to_300_files_without_duplicates() {
     };
     tokio::select! {
         result = restart(&client, &spy, &sink, &files) => panic!("the third run ended before its kill: {result:?}"),
-        () = eventually(KILL_WAIT, "a batch commit sent", dropped) => {}
+        () = eventually(KILL_WAIT, "a batch commit sent", answer_dropped) => {}
     }
     drop(client);
     proxy.disarm();
@@ -214,31 +214,42 @@ async fn it_13_7_killed_batches_replay_to_300_files_without_duplicates() {
         "save_batch precedes every stage_small of its batch"
     );
     let ids = batch_ids(&entries);
-    let first_hex = first_id.to_string();
-    assert!(
-        ids.iter().filter(|id| **id == first_hex).count() >= 2,
-        "the commit id was replayed: {ids:?}"
-    );
-    let dropped_answer = entries
+    let dropped = entries
         .iter()
         .find(|entry| entry.is("POST", BATCH) && entry.fault == Some("answer dropped"))
-        .map(Entry::response_json)
         .expect("the dropped answer was logged");
-    let replayed_answer = entries
+    let (dropped_request, dropped_answer) = (dropped.request_json(), dropped.response_json());
+    let replayed_hex = dropped_request["commit_id"]
+        .as_str()
+        .expect("a commit carries its id");
+    assert!(
+        ids.iter().filter(|id| *id == replayed_hex).count() >= 2,
+        "the commit id was replayed: {ids:?}"
+    );
+    let replayed = entries
         .iter()
         .rev()
         .find(|entry| {
             entry.is("POST", BATCH)
                 && entry.fault.is_none()
-                && entry.request_json()["commit_id"] == first_hex.as_str()
+                && entry.request_json()["commit_id"] == replayed_hex
         })
-        .map(Entry::response_json)
         .expect("the replay was answered");
+    assert_eq!(
+        replayed.request_json(),
+        dropped_request,
+        "the saved batch is sent unchanged"
+    );
+    let replayed_answer = replayed.response_json();
     let stored = dropped_answer["entries"]
         .as_array()
         .filter(|entries| !entries.is_empty())
         .expect("the dropped answer holds the batch's results");
-    assert_eq!(stored.len(), first_keys.len(), "one result per entry");
+    assert_eq!(
+        Some(stored.len()),
+        dropped_request["entries"].as_array().map(Vec::len),
+        "one result per entry"
+    );
     assert_eq!(
         replayed_answer["entries"], dropped_answer["entries"],
         "the server returns the stored response"
@@ -275,12 +286,10 @@ async fn it_13_7_killed_batches_replay_to_300_files_without_duplicates() {
                 report.outcome
             );
         };
-        assert!(
-            result
-                .entries
-                .iter()
-                .all(|entry| matches!(entry, EntryResult::Committed { .. }))
-        );
+        assert!(result.entries.iter().all(|entry| match entry {
+            EntryResult::Committed { .. } => true,
+            EntryResult::EntryError { code } => code == "upload_session_gone",
+        }));
     }
     let names: Vec<&str> = items
         .iter()
@@ -343,7 +352,7 @@ async fn it_13_7_killed_batches_replay_to_300_files_without_duplicates() {
     run.case.measure(
         "it_13_7",
         json!({
-            "commit_id_sends": ids.iter().filter(|id| **id == first_hex).count(),
+            "commit_id_sends": ids.iter().filter(|id| *id == replayed_hex).count(),
             "staged_puts": entries.iter().filter(|e| e.is("PUT", STAGED)).count(),
             "staged_at_second_kill": staged_at_kill,
             "batches_reported": reports.len(),

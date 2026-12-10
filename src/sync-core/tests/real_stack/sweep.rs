@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use serde_json::{Value, json};
 use sync_core::{
-    BatchRecord, BatchReport, BatchSink, CheckpointStore, CredentialProvider, FileSource,
-    HashCheckpoint, HttpSyncClient, SmallFile, StoreError, SyncApi, SyncError,
+    BatchRecord, BatchReport, BatchSink, CheckpointStore, CredentialProvider, HashCheckpoint,
+    HttpSyncClient, SmallFile, StoreError, SyncApi, SyncError,
 };
 use sync_core_proto::{BatchCommit, BatchEntry, CommitOutcome, Cursor, RevisionRef};
 use uuid::Uuid;
@@ -158,12 +158,8 @@ async fn operation(api: &HttpSyncClient, name: &str, t: &Targets) -> Result<(), 
                 entries: vec![file.entry.clone()],
             })
             .expect("memory store saves");
-            let source = Arc::clone(&file.source);
-            let resolve =
-                move |_: &BatchEntry| -> Option<Arc<dyn FileSource>> { Some(Arc::clone(&source)) };
-            api.resume_batches(held, Arc::new(Quiet), &resolve)
+            api.resume_batches(held, Arc::new(Quiet))
                 .await
-                .map(|_| ())
                 .map_err(batch_error)
         }
         "refresh" => api.refresh().await,

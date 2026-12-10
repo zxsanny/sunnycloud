@@ -40,7 +40,7 @@ pub use host::{
 pub use request::{BoxFuture, Method, Request, RequestPath, Transport, WireRequest, WireResponse};
 pub use small::{
     BatchOutcome, BatchReport, BatchRunError, BatchSink, SMALL_FILE_MAX, SkippedFile, SmallFile,
-    SourceResolver, new_batch, takes_staged_path,
+    new_batch, takes_staged_path,
 };
 pub use upload::UploadRequest;
 pub use wire_table::map_problem;

@@ -91,22 +91,6 @@ pub fn files(first: u128, count: usize, size: usize) -> Vec<SmallFile> {
         .collect()
 }
 
-/// Source lookup for a replay: the files by staged key.
-pub fn resolver(
-    files: &[SmallFile],
-) -> impl Fn(&BatchEntry) -> Option<Arc<dyn FileSource>> + Sync + use<> {
-    let table: Vec<(Uuid, Arc<dyn FileSource>)> = files
-        .iter()
-        .map(|file| (file.entry.staged_key, Arc::clone(&file.source)))
-        .collect();
-    move |entry| {
-        table
-            .iter()
-            .find(|(key, _)| *key == entry.staged_key)
-            .map(|(_, source)| Arc::clone(source))
-    }
-}
-
 /// A new client for the same fixture: what a restarted process has.
 pub async fn restart(fixture: &Fixture) -> HttpSyncClient {
     client(connect(fixture, config(&fixture.url())).await).0

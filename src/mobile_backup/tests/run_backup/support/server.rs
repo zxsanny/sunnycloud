@@ -40,6 +40,7 @@ pub struct ServerState {
     pub nothing_to_send: usize,
     /// Entries of a batch the server refuses, by name, with the wire code of the refusal.
     pub refused: HashMap<String, String>,
+    staged_lost: bool,
     /// A missing folder is answered `ParentNotFound` instead of `ParentGone`.
     pub missing_is_not_found: bool,
 }
@@ -73,6 +74,14 @@ impl Server {
 
     pub fn file_count(&self) -> usize {
         self.state().files.len()
+    }
+
+    /// As if no commit had arrived and the staged files had expired: the next batch finds none of its files.
+    pub fn lose_staged(&self) {
+        let mut state = self.state();
+        state.files.clear();
+        state.batches.clear();
+        state.staged_lost = true;
     }
 
     /// The user deletes a folder on the web: later uploads into it are refused.
@@ -159,6 +168,11 @@ impl Server {
     pub fn commit_batch(&self, commit_id: Uuid, entries: &[BatchEntry]) -> BatchResult {
         if let Some(stored) = self.state().batches.get(&commit_id) {
             return stored.clone();
+        }
+        if std::mem::take(&mut self.state().staged_lost) {
+            let code = "upload_session_gone".to_owned();
+            let entries = vec![EntryResult::EntryError { code }; entries.len()];
+            return BatchResult { entries };
         }
         let results = entries
             .iter()

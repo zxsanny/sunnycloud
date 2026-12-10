@@ -1,5 +1,5 @@
-//! AC-1, AC-2 and AC-5 of AZ-3963: records are saved before staging, a killed run is replayed with the same
-//! `commit_id`, and a member the server lost is staged again from its source.
+//! AC-1, AC-2 and AC-5 of AZ-3963: records are saved before staging, and the batch of a killed run is sent again
+//! unchanged; what the server does not have is uploaded by the host in a new batch.
 
 mod batch_support;
 mod connect_support;
@@ -10,12 +10,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use batch_support::{
-    Event, Fake, FakeConfig, Gate, RecordingSink, SpyStore, Timeline, files, resolver, restart,
-    start,
+    Event, Fake, FakeConfig, Gate, RecordingSink, SpyStore, Timeline, files, restart, start,
 };
-use sc_clock::SystemClock;
 use support::Fixture;
-use sync_core::{BatchOutcome, CheckpointStore, SmallFile, SyncError, new_batch};
+use sync_core::{BatchOutcome, BatchReport, CheckpointStore, SmallFile, SyncError};
 use sync_core_proto::EntryResult;
 
 #[derive(Clone, Copy)]
@@ -83,6 +81,7 @@ async fn run_until_killed(kill: Kill) -> Killed {
     }
 }
 
+/// What a restarted host does: finish the saved batches, then upload the files the server does not have.
 async fn replay_after(kill: Kill) -> (Killed, Arc<RecordingSink>) {
     // Arrange
     let killed = run_until_killed(kill).await;
@@ -91,29 +90,27 @@ async fn replay_after(kill: Kill) -> (Killed, Arc<RecordingSink>) {
     assert_eq!(records[0].entries.len(), 300);
     let client = restart(&killed.fixture).await;
     let sink = RecordingSink::new(&killed.timeline);
+    let stagings = killed.fake.stage_requests();
 
     // Act
-    let skipped = client
-        .resume_batches(killed.store.clone(), sink.clone(), &resolver(&killed.files))
+    client
+        .resume_batches(killed.store.clone(), sink.clone())
         .await
         .expect("the replay finishes");
+    let staged_by_replay = killed.fake.stage_requests() - stagings;
+    let replayed = sink.reports();
+    let lost = lost_files(&replayed, &killed.files);
+    let skipped = client
+        .upload_small(lost, killed.store.clone(), sink.clone())
+        .await
+        .expect("the lost files go up");
 
     // Assert
     assert!(skipped.is_empty());
-    let reports = sink.reports();
-    assert_eq!(reports.len(), 1);
-    assert_eq!(reports[0].commit_id, records[0].commit_id);
-    assert_eq!(reports[0].entries, records[0].entries);
-    let BatchOutcome::Committed(result) = &reports[0].outcome else {
-        panic!("the replay commits: {:?}", reports[0].outcome);
-    };
-    assert_eq!(result.entries.len(), 300);
-    assert!(
-        result
-            .entries
-            .iter()
-            .all(|entry| matches!(entry, EntryResult::Committed { .. }))
-    );
+    assert_eq!(staged_by_replay, 0, "the saved batch is sent as it is");
+    assert_eq!(replayed.len(), 1);
+    assert_eq!(replayed[0].commit_id, records[0].commit_id);
+    assert_eq!(replayed[0].entries, records[0].entries);
     assert_eq!(killed.fake.file_count(), 300);
     assert!(killed.fake.duplicates().is_empty());
     assert!(killed.store.load_batches().expect("store reads").is_empty());
@@ -121,8 +118,27 @@ async fn replay_after(kill: Kill) -> (Killed, Arc<RecordingSink>) {
     let report_at = killed.timeline.position(&Event::Report(id));
     let clear_at = killed.timeline.position(&Event::Clear(id));
     assert!(report_at < clear_at, "clear_batch runs after the hand-over");
-    assert_eq!(killed.store.saves(), 1, "the replay keeps the saved record");
     (killed, sink)
+}
+
+fn lost_files(reports: &[BatchReport], files: &[SmallFile]) -> Vec<SmallFile> {
+    let mut lost = Vec::new();
+    for report in reports {
+        let BatchOutcome::Committed(result) = &report.outcome else {
+            panic!("the replay is answered: {:?}", report.outcome);
+        };
+        assert_eq!(result.entries.len(), report.entries.len());
+        for (entry, result) in report.entries.iter().zip(&result.entries) {
+            if let EntryResult::EntryError { code } = result {
+                assert_eq!(code, "upload_session_gone");
+                let file = files
+                    .iter()
+                    .find(|file| file.entry.staged_key == entry.staged_key);
+                lost.push(file.expect("a file of the run").clone());
+            }
+        }
+    }
+    lost
 }
 
 #[tokio::test]
@@ -170,27 +186,28 @@ async fn save_batch_is_recorded_before_every_staging_of_its_members() {
 }
 
 #[tokio::test]
-async fn a_run_killed_after_save_batch_replays_the_same_batch() {
+async fn files_never_staged_before_the_kill_go_up_in_a_new_batch() {
     // Arrange, Act, Assert
-    let (killed, _) = replay_after(Kill::SaveBatch).await;
+    let (killed, sink) = replay_after(Kill::SaveBatch).await;
     assert_eq!(killed.staged_at_kill, 0, "nothing was staged at the kill");
-    assert_eq!(killed.fake.applied(), 1);
+    assert_eq!(killed.fake.applied(), 2);
     assert_eq!(killed.fake.replayed(), 0);
+    assert_eq!(sink.reports()[1].entries.len(), 300);
 }
 
 #[tokio::test]
-async fn a_run_killed_after_150_stagings_replays_the_same_batch() {
+async fn files_staged_before_the_kill_are_committed_and_only_the_others_are_staged_again() {
     // Arrange, Act, Assert
-    let (killed, _) = replay_after(Kill::Stagings(150)).await;
+    let (killed, sink) = replay_after(Kill::Stagings(150)).await;
     assert!((150..300).contains(&killed.staged_at_kill));
-    assert_eq!(killed.fake.applied(), 1);
-    assert_eq!(killed.fake.replayed(), 0);
+    assert_eq!(killed.fake.applied(), 2);
+    assert!(sink.reports()[1].entries.len() <= 150);
 }
 
 #[tokio::test]
 async fn a_run_killed_after_the_commit_was_sent_gets_the_stored_response() {
     // Arrange, Act, Assert
-    let (killed, _) = replay_after(Kill::CommitSent).await;
+    let (killed, sink) = replay_after(Kill::CommitSent).await;
     assert_eq!(killed.reports_at_kill, 0, "the host never got the results");
     assert_eq!(killed.fake.applied(), 1, "the batch is applied once");
     assert_eq!(
@@ -198,90 +215,34 @@ async fn a_run_killed_after_the_commit_was_sent_gets_the_stored_response() {
         1,
         "the repeated id gets the stored response"
     );
+    assert_eq!(sink.reports().len(), 1, "nothing was left to send again");
 }
 
 #[tokio::test]
-async fn a_member_the_server_lost_is_staged_again_before_the_commit() {
+async fn a_file_edited_after_it_was_hashed_leaves_a_new_batch_before_its_first_commit() {
     // Arrange
     let timeline = Timeline::default();
     let (fake, _fixture, client) = start(FakeConfig::default(), &timeline).await;
     let store = SpyStore::new(&timeline);
     let sink = RecordingSink::new(&timeline);
-    let files = files(1, 20, 128);
-    let record = new_batch(
-        &SystemClock::new(),
-        files.iter().map(|file| file.entry.clone()).collect(),
-    )
-    .expect("a fresh batch id");
-    store.save_batch(record.clone()).expect("store writes");
+    let mut files = files(1, 10, 128);
+    files[3].source = batch_support::MemSource::new(support::seeded_bytes(999, 128));
+    let edited = files[3].entry.clone();
 
     // Act
     let skipped = client
-        .resume_batches(store.clone(), sink.clone(), &resolver(&files))
+        .upload_small(files, store.clone(), sink.clone())
         .await
-        .expect("the replay finishes");
-
-    // Assert
-    assert!(skipped.is_empty());
-    assert_eq!(fake.stage_requests(), 20);
-    assert_eq!(fake.file_count(), 20);
-    let events = timeline.events();
-    let commit_at = timeline
-        .position(&Event::Commit(record.commit_id))
-        .expect("the batch is committed");
-    let last_stage = events
-        .iter()
-        .rposition(|event| matches!(event, Event::Stage(_)))
-        .expect("members are staged");
-    assert!(
-        last_stage < commit_at,
-        "every member is staged before the commit"
-    );
-}
-
-#[tokio::test]
-async fn a_member_whose_source_changed_is_not_staged_and_leaves_the_batch() {
-    // Arrange
-    let timeline = Timeline::default();
-    let (fake, _fixture, client) = start(FakeConfig::default(), &timeline).await;
-    let store = SpyStore::new(&timeline);
-    let sink = RecordingSink::new(&timeline);
-    let files = files(1, 10, 128);
-    let record = new_batch(
-        &SystemClock::new(),
-        files.iter().map(|file| file.entry.clone()).collect(),
-    )
-    .expect("a fresh batch id");
-    store.save_batch(record.clone()).expect("store writes");
-    let edited = files[3].clone();
-    let replacement = support::seeded_bytes(999, 128);
-    let source = batch_support::MemSource::new(replacement);
-    let mut replayed = files.clone();
-    replayed[3] = SmallFile {
-        entry: edited.entry.clone(),
-        source,
-    };
-
-    // Act
-    let skipped = client
-        .resume_batches(store.clone(), sink.clone(), &resolver(&replayed))
-        .await
-        .expect("the replay finishes");
+        .expect("the run finishes");
 
     // Assert
     assert_eq!(skipped.len(), 1);
-    assert_eq!(skipped[0].entry, edited.entry);
+    assert_eq!(skipped[0].entry, edited);
     assert_eq!(skipped[0].error, SyncError::SourceChanged);
-    assert_eq!(fake.stage_requests(), 9);
-    assert!(
-        !timeline
-            .events()
-            .contains(&Event::Stage(edited.entry.staged_key))
-    );
-    let reports = sink.reports();
-    assert_eq!(reports.len(), 1);
-    assert_eq!(reports[0].entries.len(), 9);
-    assert!(store.load_batches().expect("store reads").is_empty());
+    assert!(!timeline.events().contains(&Event::Stage(edited.staged_key)));
+    assert_eq!(fake.file_count(), 9);
+    assert_eq!(sink.reports()[0].entries.len(), 9);
+    assert_eq!(store.saves(), 2, "the record is what the commit sends");
 }
 
 #[tokio::test]

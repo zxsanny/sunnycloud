@@ -189,7 +189,7 @@ impl Fake {
                 });
             } else {
                 results.push(EntryResult::EntryError {
-                    code: "upload_not_found".to_owned(),
+                    code: ErrorCode::UploadSessionGone.as_str().to_owned(),
                 });
             }
         }

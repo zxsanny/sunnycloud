@@ -36,9 +36,6 @@ pub fn new_batch(clock: &dyn Clock, entries: Vec<BatchEntry>) -> Result<BatchRec
     Ok(BatchRecord { commit_id, entries })
 }
 
-/// Finds the source of a replayed entry, `None` when the file is gone.
-pub type SourceResolver<'a> = &'a (dyn Fn(&BatchEntry) -> Option<Arc<dyn FileSource>> + Sync);
-
 /// A file to upload by the staged path. `entry.staged_key` is the file's `client_key` and `entry.file_hash`
 /// the hash of its current content; the executor refuses to stage bytes that no longer match it.
 #[derive(Clone)]

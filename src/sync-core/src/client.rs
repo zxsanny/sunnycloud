@@ -23,9 +23,7 @@ use crate::http_transport::HttpTransport;
 use crate::negotiate::{Limits, identity, negotiate};
 use crate::request::{BoxFuture, RequestPath, jitter};
 use crate::server_info::fetch_server_info;
-use crate::small::{
-    self, BatchRunError, BatchSink, Runner, SkippedFile, SmallFile, SourceResolver,
-};
+use crate::small::{self, BatchRunError, BatchSink, Runner, SkippedFile, SmallFile};
 use crate::upload::{UploadRequest, Uploader};
 use crate::{token_ops, tree_ops, trust_store};
 
@@ -288,15 +286,15 @@ impl HttpSyncClient {
         self.small_runner(store, sink).upload(files).await
     }
 
-    /// Replays the batches `store` still holds: same `commit_id`, same entries. `resolve` finds the source
-    /// of each entry.
+    /// Sends the batches `store` still holds again: same `commit_id`, same entries, no file is read. A member that
+    /// never reached the server, or expired there, is reported as `upload_session_gone`: the host uploads its file
+    /// again with [`upload_small`](Self::upload_small), which makes a new batch.
     pub async fn resume_batches(
         &self,
         store: Arc<dyn CheckpointStore>,
         sink: Arc<dyn BatchSink>,
-        resolve: SourceResolver<'_>,
-    ) -> Result<Vec<SkippedFile>, BatchRunError> {
-        self.small_runner(store, sink).resume(resolve).await
+    ) -> Result<(), BatchRunError> {
+        self.small_runner(store, sink).resume().await
     }
 
     fn small_runner(&self, store: Arc<dyn CheckpointStore>, sink: Arc<dyn BatchSink>) -> Runner {

@@ -11,8 +11,8 @@ use sc_clock::SystemClock;
 use sync_core::Credential;
 use sync_core::{
     BatchOutcome, BatchReport, BatchRunError, BatchSink, BoxFuture, CheckpointStore, FileSource,
-    HashCheckpoint, HashedFile, ProgressSink, SkippedFile, SmallFile, SourceResolver, SyncError,
-    UploadRequest, new_batch,
+    HashCheckpoint, HashedFile, ProgressSink, SkippedFile, SmallFile, SyncError, UploadRequest,
+    new_batch,
 };
 use sync_core_proto::{
     BLOCK_SIZE, CommitOutcome, FileHash, ListingPage, NodeKind, NodeView, PageToken, hash_block,
@@ -433,21 +433,14 @@ impl BackupApi for FakeApi {
         })
     }
 
-    fn resume_batches<'a>(
-        &'a self,
+    fn resume_batches(
+        &self,
         store: Arc<dyn CheckpointStore>,
         sink: Arc<dyn BatchSink>,
-        resolve: SourceResolver<'a>,
-    ) -> BoxFuture<'a, Result<Vec<SkippedFile>, BatchRunError>> {
+    ) -> BoxFuture<'_, Result<(), BatchRunError>> {
         Box::pin(async move {
             self.enter().await?;
             for record in store.load_batches()? {
-                for entry in &record.entries {
-                    assert!(
-                        resolve(entry).is_some(),
-                        "the loop finds the source of a staged entry"
-                    );
-                }
                 self.record().resumed.push(record.commit_id);
                 let result = self.server.commit_batch(record.commit_id, &record.entries);
                 sink.on_batch(BatchReport {
@@ -457,7 +450,7 @@ impl BackupApi for FakeApi {
                 })?;
                 store.clear_batch(record.commit_id)?;
             }
-            Ok(Vec::new())
+            Ok(())
         })
     }
 }

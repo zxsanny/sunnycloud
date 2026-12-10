@@ -6,24 +6,20 @@ mod discovery;
 mod folder;
 mod pipeline;
 mod sink;
-mod unreadable;
 mod verdict;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use sync_core::{BatchSink, SyncError};
-use sync_core_proto::BatchEntry;
-use tracing::warn;
 use uuid::Uuid;
 
 use crate::api::BackupApi;
 use crate::checkpoint::{ACCESS_LEVEL_KEY, AssetStore, CheckpointDb, SqliteCheckpointStore};
 use crate::config::AndroidConfig;
 use crate::outcome::{BackupOutcome, PauseReason, RunContext, RunError, SkipReason};
-use crate::source::{AccessLevel, AssetSource, OpenError, ReadableFd};
+use crate::source::{AccessLevel, AssetSource};
 use pipeline::Run;
-use unreadable::Unreadable;
 use verdict::Halt;
 
 pub struct Backup {
@@ -126,7 +122,7 @@ impl Backup {
                 .set_cursor_text(ACCESS_LEVEL_KEY, level.as_text())?;
             return Ok(BackupOutcome::Paused(PauseReason::PermissionDenied));
         }
-        self.resume_batches(source).await?;
+        self.resume_batches().await?;
         self.discover(ctx, source.as_ref(), level)?;
         Run::new(self, *ctx, Arc::clone(source)).work().await
     }
@@ -137,32 +133,13 @@ impl Backup {
         })
     }
 
-    /// Finishes the batches an earlier run staged but did not store the results of.
-    async fn resume_batches(&self, source: &Arc<dyn AssetSource>) -> Result<(), Halt> {
-        let assets = Arc::clone(&self.assets);
-        let source = Arc::clone(source);
-        let resolve = move |entry: &BatchEntry| {
-            let id = match assets.asset_of_key(entry.staged_key) {
-                Ok(id) => id?,
-                Err(error) => {
-                    warn!(%error, "a staged batch entry could not be matched to its asset");
-                    return None;
-                }
-            };
-            // `None` is the resolver's answer for a file that is gone; a host failure reads as an unreadable file,
-            // which sync-core hands back as `Io` and the loop ends `failed`.
-            match source.open_read(id) {
-                Ok(opened) => Some(opened.file),
-                Err(OpenError::Gone) => None,
-                Err(OpenError::Failed) => Some(Arc::new(Unreadable) as ReadableFd),
-            }
-        };
+    /// Finishes the batches an earlier run did not store the results of. An asset whose bytes the server does not
+    /// have stays pending, and this run uploads it.
+    async fn resume_batches(&self) -> Result<(), Halt> {
         let sink = Arc::clone(&self.assets) as Arc<dyn BatchSink>;
-        let left_out = self
-            .api
-            .resume_batches(self.store.clone(), sink, &resolve)
+        self.api
+            .resume_batches(self.store.clone(), sink)
             .await
-            .map_err(|error| self.halted(error))?;
-        self.settle_left_out(left_out)
+            .map_err(|error| self.halted(error))
     }
 }

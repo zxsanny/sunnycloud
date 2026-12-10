@@ -75,7 +75,7 @@ Component tests complement the system-level scenarios in `02_document/tests/` an
 - **Summary**: The batch record is saved before the first `stage_small`; kills replay the same `commit_id`.
 - **Traces to**: AC-40
 - **Input**: `CheckpointStore` spy over `MemoryCheckpointStore`; 300 files (DS-23 sizes 2 MiB - 1, 2 MiB, 2 MiB + 1 included); kills after `save_batch`, after 150 stagings, after `batch_commit` was sent.
-- **Expected**: `save_batch` precedes every `stage_small` of its batch; restart `load_batches` returns the record and the same `commit_id` and entries are replayed; the server returns the stored response; 300 server files, 0 duplicates; `clear_batch` runs after results are stored; the 2 MiB + 1 file takes the block path.
+- **Expected**: `save_batch` precedes every `stage_small` of its batch; restart `load_batches` returns the record and the same `commit_id` and entries are sent again before any `stage_small`; a commit that had gone through answers its stored response; members answered `upload_session_gone` go up in a new batch; 300 server files, 0 duplicates; `clear_batch` runs after results are stored; the 2 MiB + 1 file takes the block path.
 - **Max time / Deps**: 60 s; server; system FT-N-38, NFT-RES-22.
 
 ### IT-13-8: Batch chunking and staged-cap pacing

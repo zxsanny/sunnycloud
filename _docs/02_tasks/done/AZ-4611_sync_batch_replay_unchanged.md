@@ -5,12 +5,16 @@ source: found in the design of AZ-3901 (2026-12-10)
 origin: agent
 severity: high
 depends_on: []
-status: ready
+status: done
 blocked_on:
 created: 2026-12-10
 scanned:
 ---
 # A resumed small-file batch is sent unchanged, so a lost answer makes no duplicates
+
+**Tracker**: AZ-4611. Done in batch 185. `resume_batches` only sends the saved commit again and reads no file; it does not
+stage anything itself. The members that answer `upload_session_gone` go to the host with the results, and the host's
+normal upload path puts them into a new batch. The desktop worker uses the same call now.
 
 ## Problem
 `HttpSyncClient::resume_batches` stages the members of a saved batch first. A member whose file changed or is gone is
