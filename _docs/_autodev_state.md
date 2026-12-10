@@ -13,7 +13,7 @@ sub_step:
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: needs N6 (backup destination), N7 (zxstation disk), N8 (zxstation isolation, before AZ-4517), N9 (check-in service, for AZ-4520)
+waiting_on: needs N10 (test account on the laptop, AZ-3883), N6 (backup destination), N7 (zxstation disk), N8 (zxstation isolation, before AZ-4517), N9 (check-in service, for AZ-4520)
 branch:
 plan_artifact:
 plan_confirmed: false

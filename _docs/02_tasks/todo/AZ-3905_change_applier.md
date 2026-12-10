@@ -33,6 +33,15 @@ This is the second half of the split E-24/c12 row (see E-24/c12a).
 - `RestoreFromServer` from a resolved hold re-downloads the held paths through the same verified path; `ConfirmDeletes` for remote holds trashes them.
 - Implements sync-core's `DownloadSink` for the daemon.
 
+## Rules from the pair worker's design (AZ-3901, 2026-12-10)
+
+After an upload the entry is `synced` with the server's node and revision, also after a conflict; `conflict` is never written there. So for a row of a clean entry:
+
+1. The row's revision equals the entry's: nothing is downloaded, but a different name is still applied as a local move (a new file whose name was taken carries the server's conflict-copy name).
+2. The row's path is held by a clean entry of another node: it is replaced. Its content is on the server and returns through its own row.
+3. The file is compared with its entry again right before it is overwritten: an edit marks nothing dirty until it settles.
+4. A row for an unknown node whose hash equals an upload whose commit may already be out waits for that upload's result.
+
 ## Scope
 
 ### Included
