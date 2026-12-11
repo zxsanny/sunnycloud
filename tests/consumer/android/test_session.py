@@ -1,8 +1,11 @@
 """AZ-3992: the app's session against the real server and the phone's Keystore."""
+import time
+
 from android.phone import PACKAGE
 from stackkit import advance_clock
 
 ACCESS_TTL_SECONDS = 900
+SERVER_CACHE_SECONDS = 2
 REUSE_GRACE_SECONDS = 5
 PRIVATE = f"/data/user/0/{PACKAGE}"
 NOT_ALLOWED = "Backup is not allowed"
@@ -11,10 +14,16 @@ NOT_ALLOWED = "Backup is not allowed"
 NOTHING_TO_SEND = "Transport rejected package because it wasn't able to process it at the time"
 
 
+def expire_access(session):
+    """The server goes on accepting a token it checked less than two real seconds ago, whatever the test clock says."""
+    advance_clock(session.ctl, ACCESS_TTL_SECONDS + 1)
+    time.sleep(SERVER_CACHE_SECONDS + 0.5)
+
+
 def test_tokens_are_renewed_in_a_run_survive_a_kill_and_a_refused_one_signs_out(session):
     # Arrange
     first = session.tokens
-    advance_clock(session.ctl, ACCESS_TTL_SECONDS + 1)
+    expire_access(session)
 
     # Act
     run = session.step("run")
@@ -37,7 +46,7 @@ def test_tokens_are_renewed_in_a_run_survive_a_kill_and_a_refused_one_signs_out(
 def test_tokens_are_in_no_log_file_or_backup_and_a_sign_out_without_a_network_removes_them(session):
     # Arrange
     phone = session.phone
-    advance_clock(session.ctl, ACCESS_TTL_SECONDS + 1)
+    expire_access(session)
     session.step("run")
     stored = phone.shell(f"stat -c %s {PRIVATE}/no_backup/session").strip()
 

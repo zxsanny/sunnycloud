@@ -13,6 +13,8 @@ use uuid::Uuid;
 
 use super::{CheckpointDb, DbError, SCHEMA_VERSION, SqliteCheckpointStore};
 
+mod server_files;
+
 const TWO_VERSIONS: &[&str] = &[
     "CREATE TABLE cursor (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
     "ALTER TABLE cursor ADD COLUMN note TEXT",
@@ -52,7 +54,7 @@ fn integrity(db: &CheckpointDb) -> String {
 }
 
 #[test]
-fn a_new_database_has_the_four_tables_at_the_current_version_and_a_second_open_applies_nothing() {
+fn a_new_database_has_every_table_at_the_current_version_and_a_second_open_applies_nothing() {
     // Arrange
     let dir = TempDir::new().expect("temp dir");
     let first = db_in(&dir);
@@ -66,7 +68,10 @@ fn a_new_database_has_the_four_tables_at_the_current_version_and_a_second_open_a
 
     // Assert
     assert_eq!((version, second_version), (SCHEMA_VERSION, SCHEMA_VERSION));
-    assert_eq!(tables, ["asset", "batch", "cursor", "session"]);
+    assert_eq!(
+        tables,
+        ["asset", "batch", "cursor", "server_file", "session"]
+    );
 }
 
 #[test]

@@ -32,6 +32,15 @@ impl Backup {
         Ok(device)
     }
 
+    /// The folder as an earlier install left it; none is created.
+    pub(super) async fn find_camera_folder(&self) -> Result<Option<Uuid>, RunError> {
+        let root = self.api.root_node().await?.node_id;
+        match self.find_folder(root, CAMERA_UPLOADS).await? {
+            Some(camera) => self.find_folder(camera, &self.device_label).await,
+            None => Ok(None),
+        }
+    }
+
     /// An existing folder keeps its id (a reinstall, or another process that made it first).
     async fn folder_in(&self, parent: Uuid, name: &str) -> Result<Uuid, RunError> {
         if let Some(found) = self.find_folder(parent, name).await? {

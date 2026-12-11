@@ -68,7 +68,7 @@ async fn a_name_that_differs_only_in_case_counts_as_taken() {
 }
 
 #[tokio::test]
-async fn names_are_chosen_once_a_later_run_and_an_edit_keep_them() {
+async fn names_are_chosen_once_and_an_edit_gets_its_own() {
     // Arrange
     let rig = Rig::new(8, 50);
     rig.source.add_named(101, SMALL, "IMG_0001.jpg");
@@ -85,8 +85,13 @@ async fn names_are_chosen_once_a_later_run_and_an_edit_keep_them() {
     // Assert
     assert_eq!(
         [101, 202, 303].map(|id| upload_name(&rig, id)),
-        ["IMG_0001.jpg", "IMG_0001 (202).jpg", "IMG_0001 (303).jpg"]
+        [
+            "IMG_0001 (edited).jpg",
+            "IMG_0001 (202) (edited).jpg",
+            "IMG_0001 (303).jpg"
+        ]
     );
+    assert_eq!(rig.server.file_count(), 5, "the originals stay");
 }
 
 #[tokio::test]

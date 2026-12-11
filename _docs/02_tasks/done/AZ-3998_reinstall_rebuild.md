@@ -10,6 +10,10 @@
 **Epic**: AZ-3637 (E-27)
 **Ref**: E-27/c14
 
+> Built on 2026-12-11 with decisions D33 and D34 (`_docs/02_task_plans/az-3998-reinstall/decisions.md`): photos are recognised by
+> their content hash, which the listing already carries. `rebuild_checkpoint`, `RebuildReport` and the second path of AC-2 do not
+> exist; an edit is named `<stem> (edited)<ext>`. Where the text below says otherwise, the decisions apply.
+
 ## Dependencies
 
 ### Document Dependencies
@@ -47,12 +51,12 @@ A reinstalled app has an empty checkpoint. AC-46 requires 0 bytes of media uploa
 **AC-1: Reinstall sends 0 media bytes (IT-17-12, AC-46)**
 Given DS-21 with 5,000 backed-up assets
 When the app is uninstalled, reinstalled and signed in again
-Then `rebuild_checkpoint` returns a `RebuildReport`, every asset is linked to its server revision, and the proxy log shows 0 media bytes uploaded for the 5,000
+Then every asset is linked to its server revision, and the proxy log shows 0 media bytes uploaded for the 5,000
 
-**AC-2: Fallback with batched lookups (IT-17-12)**
-Given the same 5,000 assets and `client_meta` not usable for the rebuild
-When the rebuild runs
-Then local assets are hashed and exactly 5 lookup requests of at most 1,000 hashes are sent, and 0 media bytes are uploaded
+**AC-2: A file deleted since the listing (replaces the batched fallback, D33)**
+Given a photo whose hash is in the listing of an earlier run
+When it is backed up in a later run
+Then the server is asked whether the file still exists, and the photo is uploaded when it does not
 
 **AC-3: Edited photo linked (IT-17-12, AC-46)**
 Given 100 assets edited with the same asset id and a new hash
@@ -82,7 +86,7 @@ Then both rows keep their earlier names and nothing is uploaded
 | AC Ref | What to Test | Required Outcome |
 |--------|-------------|-----------------|
 | AC-1 | Rebuild from a scripted listing with `client_meta` | Rows linked to revisions |
-| AC-2 | Fallback with 5,000 hashes | 5 batches of at most 1,000 |
+| AC-2 | Listing of an earlier run; the file gone or there | Uploaded; linked |
 | AC-3 | Known asset id with new hash; new asset id | Linked new file; unlinked file |
 
 ## Blackbox Tests
@@ -92,7 +96,6 @@ Appium and `adb` on the emulator against the real server with the proxy byte log
 | AC Ref | Initial Data/Conditions | What to Test | Expected Behavior | NFR References |
 |--------|------------------------|-------------|-------------------|----------------|
 | AC-1 | 5,000 backed-up assets | Uninstall, reinstall, sign in | 0 media bytes | IT-17-12, FT-P-32, NFT-PERF-22 |
-| AC-2 | `client_meta` unusable | Rebuild | 5 lookups; 0 media bytes | IT-17-12 |
 | AC-3 | 100 edited assets | Backup | Linked new files | IT-17-12, AC-46 |
 | AC-4 | Same photo on two devices | Backup | Two blobs; no match | IT-17-12 |
 | AC-5 | Suffixed names on the server | Reinstall | Names kept; 0 uploads | IT-17-11 |
@@ -111,6 +114,6 @@ Appium and `adb` on the emulator against the real server with the proxy byte log
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| When the listing path counts as "not usable" (so the fallback runs) is not stated | E-27 owner | open | Low |
-| `RebuildReport` fields are not stated; this task records them in `backup_core.md` | E-27 owner | open | Low |
-| The name of an edited file that shares display name and asset id with its original is open (see E-27/c13) | E-27 owner | open | Medium |
+| When the listing path counts as "not usable" (so the fallback runs) is not stated | D33: there is no fallback path | closed | Low |
+| `RebuildReport` fields are not stated; this task records them in `backup_core.md` | D33: there is no such report | closed | Low |
+| The name of an edited file that shares display name and asset id with its original is open (see E-27/c13) | D34 | closed | Medium |

@@ -1,7 +1,7 @@
 //! Captures the events of the current thread as text, so a test can search the log of a run.
 
 use std::fmt::{Debug, Write};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
 
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
@@ -46,6 +46,12 @@ impl Subscriber for Capture {
 impl Capture {
     /// Events of this thread go here until the guard drops.
     pub fn install() -> (Self, DefaultGuard) {
+        // A log line first reached by a thread without a subscriber would stay off for every thread, this one too.
+        static EVERYWHERE: Once = Once::new();
+        EVERYWHERE.call_once(|| {
+            tracing::subscriber::set_global_default(Self::default())
+                .expect("no other global subscriber");
+        });
         let capture = Self::default();
         let guard = tracing::subscriber::set_default(capture.clone());
         (capture, guard)

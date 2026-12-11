@@ -27,7 +27,6 @@ Out: the upload protocol (13), file browsing and download on Android (out of v1.
 | `run_backup` | `RunContext { trigger, deadline, network_policy }`, `Arc<dyn AssetSource>` | `BackupOutcome::{Completed, Partial{remaining}, Paused(PauseReason), Skipped(AlreadyRunning)}` | Yes | `NotSignedIn`, `ServerUnreachable`, `UpgradeRequired`, `TokenRejected` |
 | `set_server` | `url` | `ServerCheck`; validates scheme https (debug-only flag allows http), reachability and `GET /api/v1/server-info` (AC-54) | Yes | `HttpsRequired`, `ServerUnreachable`, `UpgradeRequired` |
 | `status` | none | `BackupStatus { visible, uploaded, pending, paused, skipped { gone, name, size, failed }, last_error, access_level, location_redacted: bool }` | No (reads checkpoint) | none |
-| `rebuild_checkpoint` | listing page callback | `RebuildReport` | Yes | `ServerUnreachable` |
 | `cancel` | none | sets a flag the loop checks between blocks | No | none |
 
 `PauseReason` = `QuotaExceeded`, `NoNetwork`, `MeteredNetwork`, `PermissionDenied`, `LimitedAccess`, `ServerRejectedName`, `UpgradeRequired`, `AccountNotActive`, `SignedOut`.
@@ -83,7 +82,8 @@ None served. Deep links only (`AuthReturn`).
 
 | Table | Content |
 |-------|---------|
-| `asset (asset_id PK, change_token, size, date_taken, content_hash NULL, upload_name NULL, client_key NULL, node_id NULL, revision_id NULL, state, linked_from NULL)` | state: `new, hashing, uploading, uploaded, skipped_gone, skipped_name, skipped_size, failed` |
+| `asset (asset_id PK, change_token, size, date_taken, content_hash NULL, upload_name NULL, client_key NULL, node_id NULL, revision_id NULL, state, original_id NULL)` | state: `new, hashing, uploading, uploaded, skipped_gone, skipped_name, skipped_size, failed` |
+| `server_file (node_id PK, revision_id NULL, name, content_hash NULL)` | the files of the camera folder that an earlier install left and no asset is linked to yet (AZ-3998) |
 | `cursor (key, value)` | last `ChangeToken` per volume, access level and visible count seen, device id, camera folder node id |
 | `session (local_key PK, state, session_id NULL, file_hash NULL, commit_id, block_hashes)` | resume record of an interrupted large upload, the shape of sync-core's `UploadCheckpoint` (host traits contract): `state` is `hashing`, `uploading` or `committing`, `block_hashes` the concatenated 32-byte block hashes (changed from `(asset_id, session_id, block_bitmap_hint)` by AZ-3989) |
 | `batch (commit_id PK, entries)` | a small-file batch: random UUIDv7 `commit_id` plus the member `staged_key`s (= asset `client_key`s), written before the first `stage_small` of the batch and deleted after the results are stored |
@@ -92,7 +92,7 @@ Hash saved after hashing, so 10 forced kills re-hash at most 1% of 50,000 assets
 
 **Server layout and names (F-10)**: assets go to `Camera Uploads/<device label>/` (device label chosen at sign-in; folders created if missing through 13 `create_folder`, the node id kept in `cursor`). `upload_name` is the MediaStore display name; when another asset in the checkpoint (or, after a reinstall, the rebuilt listing) already uses that name in the folder, the name becomes `<stem> (<asset_id>)<ext>`. The server's own conflict-copy naming is only a last resort, not the plan. The name is chosen when the row is stored (a new row, or one whose change token moved) and kept in `upload_name`, so a retry keeps it; the check compares names with ASCII case folded and ignores the asset's own row. Schema version 2 adds the index `asset_upload_name_lower ON asset (lower(upload_name))` for that check (forward migration, no new column). A folder the server reports missing (`ParentNotFound`, `ParentGone`) is found or created again from the root, its id replaced in `cursor`, and the asset sent once more.
 
-**Reinstall (AC-46)**: the checkpoint is rebuilt from the server listing of the device's camera-backup folder (per-revision `client_meta`: device, MediaStore asset id, link to original), falling back to hashing local assets and batched `lookup_revisions` calls (1,000 hashes per request); an asset whose hash is found in this device's folder is linked with 0 bytes uploaded. An asset with the same asset id and a new hash uploads as a new file with `linked_from` set; a new asset id is a new unlinked file. Content already stored by another device is not looked for: there is no commit-by-hash.
+**Reinstall (AC-46)**, as built (AZ-3998): the first run of an install lists the device's camera-backup folder (name, revision and content hash per file) into `server_file`; a photo whose hash is there is linked to that file with 0 bytes uploaded and takes over its name. In a later run `lookup_revisions` first confirms that the file still exists. An asset with the same asset id and a new hash uploads as a new file `<stem> (edited)<ext>` whose `client_meta` names the first revision (`original`); a new asset id is a new unlinked file. Content already stored by another device is not looked for: there is no commit-by-hash. Decisions D33 and D34 in `_docs/02_task_plans/az-3998-reinstall/decisions.md`; details in `backup_core.md`.
 
 ## 5. Implementation Details
 

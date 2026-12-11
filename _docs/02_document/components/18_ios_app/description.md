@@ -41,7 +41,7 @@ Same format as 13 (client-side traits live in `sync-core`; `contracts` is server
 None. Universal link or custom scheme for the sign-in return.
 
 ## 4. Data
-Same checkpoint schema as 17 (including `change_token`, `client_key` and the `batch` table) plus `content_identifier` and `group_id` columns (edited/Live pairs); same rebuild-from-server rule after reinstall (listing of the device's camera folder, then batched `lookup_revisions`; no cross-device dedupe). Server folder `Camera Uploads/<device label>/` and the name-collision suffix from the asset id are as in 17.
+Same checkpoint schema as 17 (including `change_token`, `client_key` and the `batch` table) plus `content_identifier` and `group_id` columns (edited/Live pairs); same rule after reinstall (photos linked by content hash to the files of the device's camera folder, AZ-3998; no cross-device dedupe). Server folder `Camera Uploads/<device label>/` and the name-collision suffix from the asset id are as in 17.
 
 ## 5. Implementation Details
 - The Rust loop runs only while the process runs (foreground, or inside a granted background task window of about 30 s to minutes); every run is resumable from the checkpoint, so a suspended app loses at most one block.

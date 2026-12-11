@@ -26,7 +26,6 @@ Sources: `components/17_android_app/description.md` §2, §2a, §4, §5, §10, �
 | `sign_out` | none | `()`; the run in progress ends, the server revoke is attempted, then the host store is cleared even if the server is unreachable | `SessionStoreUnavailable`: the store could not be cleared, the phone is still signed in | async |
 | `run_backup` | `RunContext{trigger, deadline, network_policy}`, `AssetSource` | `BackupOutcome` | `NotSignedIn`, `ServerUnreachable`, `UpgradeRequired{message}`, `TokenRejected`, `CheckpointUnavailable`, `SessionStoreUnavailable`, `RunFailed` | async |
 | `status` | none | `BackupStatus` | `CheckpointUnavailable` | sync (reads the checkpoint) |
-| `rebuild_checkpoint` | listing page callback | `RebuildReport` (open point 3) | `ServerUnreachable` | async |
 | `cancel` | none | `()`; sets a flag the run checks between blocks; in-flight 13 operations end `Cancelled` within 1 s | none | sync |
 
 ### Types
@@ -75,11 +74,11 @@ Sources: `components/17_android_app/description.md` §2, §2a, §4, §5, §10, �
 
 Checkpoint asset states: `new, hashing, uploading, uploaded, skipped_gone, skipped_name, skipped_size, failed`.
 
-An asset listed again under another token is `new` and is hashed again. When its content is what the server already got, it is `uploaded` again and nothing is sent: the token also moves without an edit (a favourite, a rebuilt photo database), and the user may have moved or deleted the file on the server. An uploaded asset keeps its upload name for as long as it is stored.
+An asset listed again under another token is `new` and is hashed again. When its content is what the server already got, it is `uploaded` again and nothing is sent: the token also moves without an edit (a favourite, a rebuilt photo database), and the user may have moved or deleted the file on the server. An uploaded asset keeps its upload name until it is edited.
 
 ### Run loop as built (E-27/c06, AZ-3990)
 
-Plain Rust API, no UniFFI export yet (E-27/c07): `Backup::new(api, db, AndroidConfig, device_id, device_label)`, `run_backup(RunContext{trigger, deadline}, Arc<dyn AssetSource>) -> Result<BackupOutcome, RunError>`, `cancel()`. One `Backup` per process holds the run mutex; a concurrent call answers `Skipped(AlreadyRunning)`. `device_id` is a constructor input so two processes with separate checkpoints derive the same `client_key` (who stores it is c07/c08). Additions to `AssetSource` that the loop needs: `visible_count()` and `describe(ids)` (name, size and token of an id); `list_visible_ids(page)` pages from 0 until an empty page; `open_read` answers `AssetGone` for a vanished file. The change token is opaque bytes stored as a BLOB under the `cursor` key `change_token` (also `access_level`, `visible_count`, `camera_folder`); hosts must return strictly increasing tokens and never split equal tokens across a page. `client_meta` is `{"device", "asset_id"}` on both upload paths. Asset states used: `new`, `uploading` (hashed, key stored, not acknowledged), `uploaded`, `skipped_gone`; a changed token resets an asset to `new`. `network_policy` of `RunContext` and the mapping of permanent per-asset errors to `skipped_*` and pauses come with c07.
+Plain Rust API, no UniFFI export yet (E-27/c07): `Backup::new(api, db, AndroidConfig, device_id, device_label)`, `run_backup(RunContext{trigger, deadline}, Arc<dyn AssetSource>) -> Result<BackupOutcome, RunError>`, `cancel()`. One `Backup` per process holds the run mutex; a concurrent call answers `Skipped(AlreadyRunning)`. `device_id` is a constructor input so two processes with separate checkpoints derive the same `client_key` (who stores it is c07/c08). Additions to `AssetSource` that the loop needs: `visible_count()` and `describe(ids)` (name, size and token of an id); `list_visible_ids(page)` pages from 0 until an empty page; `open_read` answers `AssetGone` for a vanished file. The change token is opaque bytes stored as a BLOB under the `cursor` key `change_token` (also `access_level`, `visible_count`, `camera_folder`); hosts must return strictly increasing tokens and never split equal tokens across a page. `client_meta` is `{"device", "asset_id"}` on both upload paths, plus `"original"` for an edit (below). Asset states used: `new`, `uploading` (hashed, key stored, not acknowledged), `uploaded`, `skipped_gone`; a changed token resets an asset to `new`. `network_policy` of `RunContext` and the mapping of permanent per-asset errors to `skipped_*` and pauses come with c07.
 
 `upload_name` is chosen when the asset row is stored (new row, or change token moved) and kept in the row: the display name, or `<stem> (<asset_id>)<ext>` when another asset's name matches with ASCII case folded (stem cut on a character boundary to stay within 255 bytes). The index `asset_upload_name_lower` (schema version 2) serves that check. Names equal only after non-ASCII folding or NFC are not caught and fall to the server's conflict-copy rule (E-27/c13, AZ-3997).
 
@@ -110,9 +109,19 @@ Changes to the AZ-3991 section above: the constructor is `BackupCore::new(direct
 - The checkpoint belongs to one account, known by the id of its root folder (cursor key `account_root`). Signing in to another account empties the checkpoint: its rows say what the other server account has. The same account keeps it, so nothing uploads twice. Another device label only gives up `camera_folder`. `device_id` is a UUIDv7 made at the first connection and kept in `cursor`.
 - `RunFailed` covers a run that ended early for a reason the host cannot act on (a source call without an answer); the cause is logged.
 
+### Reinstall and edits as built (E-27/c14, AZ-3998)
+
+Decisions D33 and D34 (`_docs/02_task_plans/az-3998-reinstall/decisions.md`).
+
+- The first run of an install lists `Camera Uploads/<device label>/`, when it exists, into the table `server_file(node_id, revision_id, name, content_hash)` before it stores any asset, then sets the cursor key `server_listed`. A listing that was cut off starts anew with the next run, and so does one of another device label. Files of assets the checkpoint already knows are left out.
+- A photo without a known upload is hashed. When `server_file` has that hash, the asset becomes `uploaded` under the name, node and revision of that file, the row of `server_file` goes, and 0 bytes are sent. Of several files with one content the one named as the photo is taken first, then the shortest name.
+- In a run that did not make the listing, `lookup_revisions` first tells whether the file still exists; a file that is gone is uploaded again. Only files of this device's folder are ever linked.
+- Names in `server_file` count as taken when an upload name is chosen.
+- An edit (an uploaded asset with a new hash) is a new file `<stem> (edited)<ext>`, then `(edited 2)` and so on; the name is stored with the hash before the upload and kept on retries. Its `client_meta` has `"original"`: the revision id of the first version, kept in `asset.original_id` (schema version 3, which drops the unused `linked_from`).
+
 ### Library form and checkpoint store (E-27/c05, AZ-3989)
 
-`mobile_backup` builds as `lib`, `cdylib` (one `.so` per Android ABI) and `staticlib` (iOS), with the UniFFI scaffolding behind feature `uniffi` (a `library_version()` probe until E-27/c07). The checkpoint database opens on first use (`CheckpointDb::write` and `read`), at schema version 2 (`SCHEMA_VERSION`); `SqliteCheckpointStore` is the `CheckpointStore` of sync-core over its `session` and `batch` tables (`session` keyed by the host's `local_key`; `batch.entries` is the JSON of the member `BatchEntry` list; `load_batches` answers in `commit_id` order, as `MemoryCheckpointStore` does). `AndroidConfig` reads the `android_*` rows of the shared key table (`android_catchup_interval` 15m, `android_unmetered_only` true, `android_charging_only` false, `android_hash_ahead` 8).
+`mobile_backup` builds as `lib`, `cdylib` (one `.so` per Android ABI) and `staticlib` (iOS), with the UniFFI scaffolding behind feature `uniffi` (a `library_version()` probe until E-27/c07). The checkpoint database opens on first use (`CheckpointDb::write` and `read`), at the newest schema version (`SCHEMA_VERSION`); `SqliteCheckpointStore` is the `CheckpointStore` of sync-core over its `session` and `batch` tables (`session` keyed by the host's `local_key`; `batch.entries` is the JSON of the member `BatchEntry` list; `load_batches` answers in `commit_id` order, as `MemoryCheckpointStore` does). `AndroidConfig` reads the `android_*` rows of the shared key table (`android_catchup_interval` 15m, `android_unmetered_only` true, `android_charging_only` false, `android_hash_ahead` 8).
 
 ## Invariants
 
@@ -151,7 +160,7 @@ Changes to the AZ-3991 section above: the constructor is `BackupCore::new(direct
 
 1. The construction inputs (directory, client version, device label, server address persistence) are not stated in 17 §2; E-27/c07 records them here.
 2. `ServerCheck` fields other than `trust` (for example the server version) are not stated.
-3. `RebuildReport` fields are not stated; E-27/c14 records them.
+3. Closed by AZ-3998: there is no `rebuild_checkpoint` and no `RebuildReport`; `run_backup` recognises the files of an earlier install by itself.
 4. The exact form of `RunContext.trigger` and `network_policy` is not stated.
 5. When an asset moves to `failed`, and whether a `failed` asset is retried, is not stated.
 6. `PauseReason` values with no stated trigger: `LimitedAccess`, `ServerRejectedName`, `SignedOut` (versus the `NotSignedIn` error).

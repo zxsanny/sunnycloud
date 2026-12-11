@@ -5,6 +5,7 @@
 mod discovery;
 mod folder;
 mod pipeline;
+mod reinstall;
 mod sink;
 mod verdict;
 
@@ -123,8 +124,14 @@ impl Backup {
             return Ok(BackupOutcome::Paused(PauseReason::PermissionDenied));
         }
         self.resume_batches().await?;
+        let listed_now = self
+            .list_server_files()
+            .await
+            .map_err(|error| self.halt_run(error))?;
         self.discover(ctx, source.as_ref(), level)?;
-        Run::new(self, *ctx, Arc::clone(source)).work().await
+        Run::new(self, *ctx, Arc::clone(source), listed_now)
+            .work()
+            .await
     }
 
     fn partial(&self) -> Result<BackupOutcome, RunError> {

@@ -49,6 +49,7 @@ pub struct Record {
     pub resumed: Vec<Uuid>,
     pub creates: usize,
     pub lists: usize,
+    pub lookups: usize,
     /// Keys whose row had no stored hash when their upload started.
     pub unstored: Vec<Uuid>,
     /// Every upload sent, a block upload or a batch entry: its name and the folder it went to.

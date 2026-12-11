@@ -7,7 +7,7 @@ use sync_core_proto::FileHash;
 use uuid::Uuid;
 
 use super::upload_name::with_asset_id;
-use super::{CheckpointDb, DbError};
+use super::{CheckpointDb, DbError, id_of};
 use crate::source::{AssetDescriptor, ChangeToken};
 
 /// States of an asset that still has work: `hashing` is read as `new` (a hash that was never stored).
@@ -18,10 +18,10 @@ const ERROR_ID_KEY: &str = "last_error_id";
 const REDACTED_KEY: &str = "location_redacted";
 /// The cursor key discovery and `status` share: the access level the last run saw.
 pub const ACCESS_LEVEL_KEY: &str = "access_level";
-/// Another asset holds this name (ASCII case folded, the index `asset_upload_name_lower`).
-const NAME_TAKEN: &str =
-    "SELECT 1 FROM asset WHERE lower(upload_name) = lower(?1) AND asset_id != ?2 LIMIT 1";
-const ID_LEN: usize = 16;
+/// Another asset, or a file the server held before this install, has this name (ASCII case folded, the indexes
+/// `asset_upload_name_lower` and `server_file_name_lower`).
+pub(super) const NAME_TAKEN: &str = "SELECT 1 FROM asset WHERE lower(upload_name) = lower(?1) AND asset_id != ?2 \
+     UNION ALL SELECT 1 FROM server_file WHERE lower(name) = lower(?1) LIMIT 1";
 const HASH_LEN: usize = 32;
 
 /// This stored row has the content hash, the name and the ids of an upload that was acknowledged. Once such an asset is
@@ -30,13 +30,14 @@ const ON_THE_SERVER: &str =
     "asset.state = 'uploaded' OR (asset.content_hash IS NOT NULL AND asset.client_key IS NULL)";
 
 /// A pending asset. `hashed` is the content hash and `client_key` stored before its upload began; `uploaded` is the
-/// content the server got before the asset was listed again.
+/// content the server got before the asset was listed again, `original` the first revision it got.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingAsset {
     pub asset_id: i64,
     pub upload_name: String,
     pub hashed: Option<(FileHash, Uuid)>,
     pub uploaded: Option<FileHash>,
+    pub original: Option<Uuid>,
 }
 
 /// The commit acknowledgement of one asset. `NothingToSend` knows no node, a conflict copy no revision.
@@ -89,7 +90,7 @@ pub struct StoredError {
 
 #[derive(Clone, Debug)]
 pub struct AssetStore {
-    db: Arc<CheckpointDb>,
+    pub(super) db: Arc<CheckpointDb>,
 }
 
 fn id_bytes(id: Option<Uuid>) -> Option<Vec<u8>> {
@@ -163,7 +164,8 @@ impl AssetStore {
 
     /// Stores listed assets as `new`, each under its chosen upload name. An asset already stored under another token
     /// may have been edited, so it is `new` again. An uploaded one keeps its name, hash and ids: the token also moves
-    /// without an edit, and the next hashing tells ([`Self::mark_unchanged`]). The same token again changes nothing.
+    /// without an edit, and the next hashing tells ([`Self::mark_unchanged`]). An edit not yet uploaded keeps its name
+    /// too. The same token again changes nothing.
     pub fn store_listed(&self, descriptors: &[AssetDescriptor]) -> Result<(), DbError> {
         self.db.write(|transaction| {
             let mut upsert = transaction.prepare(&format!(
@@ -171,7 +173,8 @@ impl AssetStore {
                  VALUES (?1, ?2, ?3, ?4, ?5) \
                  ON CONFLICT (asset_id) DO UPDATE SET change_token = excluded.change_token, \
                  size = excluded.size, date_taken = excluded.date_taken, \
-                 upload_name = CASE WHEN {ON_THE_SERVER} THEN asset.upload_name ELSE excluded.upload_name END, \
+                 upload_name = CASE WHEN {ON_THE_SERVER} OR asset.original_id IS NOT NULL \
+                 THEN asset.upload_name ELSE excluded.upload_name END, \
                  content_hash = CASE WHEN {ON_THE_SERVER} THEN asset.content_hash END, \
                  node_id = CASE WHEN {ON_THE_SERVER} THEN asset.node_id END, \
                  revision_id = CASE WHEN {ON_THE_SERVER} THEN asset.revision_id END, \
@@ -236,7 +239,8 @@ impl AssetStore {
     pub fn pending_after(&self, after: i64, limit: usize) -> Result<Vec<PendingAsset>, DbError> {
         self.db.read(|connection| {
             let mut statement = connection.prepare(&format!(
-                "SELECT asset_id, upload_name, state, content_hash, client_key FROM asset \
+                "SELECT asset_id, upload_name, state, content_hash, client_key, \
+                 coalesce(original_id, revision_id) FROM asset \
                  WHERE asset_id > ?1 AND {PENDING} ORDER BY asset_id LIMIT ?2"
             ))?;
             let rows = statement
@@ -247,6 +251,7 @@ impl AssetStore {
                         row.get::<_, String>(2)?,
                         row.get::<_, Option<Vec<u8>>>(3)?,
                         row.get::<_, Option<Vec<u8>>>(4)?,
+                        row.get::<_, Option<Vec<u8>>>(5)?,
                     ))
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
@@ -265,18 +270,21 @@ impl AssetStore {
         })
     }
 
-    /// The content hash and key become durable before the asset's upload starts.
+    /// The content hash, the key and the name become durable before the asset's upload starts. The revision of an
+    /// earlier upload stays as the original of this one.
     pub fn mark_hashed(
         &self,
         asset_id: i64,
+        name: &str,
         file_hash: &FileHash,
         client_key: Uuid,
     ) -> Result<(), DbError> {
         self.db.write(|transaction| {
             transaction.execute(
-                "UPDATE asset SET content_hash = ?2, client_key = ?3, node_id = NULL, revision_id = NULL, \
+                "UPDATE asset SET content_hash = ?2, client_key = ?3, upload_name = ?4, node_id = NULL, \
+                 original_id = coalesce(original_id, revision_id), revision_id = NULL, \
                  state = 'uploading' WHERE asset_id = ?1",
-                params![asset_id, file_hash.as_bytes().to_vec(), client_key.as_bytes().to_vec()],
+                params![asset_id, file_hash.as_bytes(), client_key.as_bytes(), name],
             )?;
             Ok(())
         })
@@ -452,17 +460,18 @@ impl AssetStore {
     }
 }
 
-/// `asset_id`, `upload_name`, `state`, `content_hash`, `client_key` as stored.
+/// `asset_id`, `upload_name`, `state`, `content_hash`, `client_key` as stored, and the original's revision.
 type PendingColumns = (
     i64,
     Option<String>,
     String,
     Option<Vec<u8>>,
     Option<Vec<u8>>,
+    Option<Vec<u8>>,
 );
 
 fn pending_of(
-    (asset_id, upload_name, state, hash, key): PendingColumns,
+    (asset_id, upload_name, state, hash, key, original): PendingColumns,
 ) -> Result<PendingAsset, DbError> {
     let hash = hash
         .map(|hash| {
@@ -472,11 +481,7 @@ fn pending_of(
         })
         .transpose()?;
     let (hashed, uploaded) = match (state.as_str(), hash, key) {
-        ("uploading", Some(hash), Some(key)) => {
-            let key = <[u8; ID_LEN]>::try_from(key.as_slice())
-                .map_err(|_| DbError::Malformed("client key"))?;
-            (Some((hash, Uuid::from_bytes(key))), None)
-        }
+        ("uploading", Some(hash), Some(key)) => (Some((hash, id_of(&key, "client key")?)), None),
         ("new", uploaded, _) => (None, uploaded),
         _ => (None, None),
     };
@@ -485,5 +490,6 @@ fn pending_of(
         upload_name: upload_name.ok_or(DbError::Malformed("upload name"))?,
         hashed,
         uploaded,
+        original: original.map(|id| id_of(&id, "original id")).transpose()?,
     })
 }

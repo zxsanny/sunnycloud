@@ -142,7 +142,7 @@ sequenceDiagram
 - One run at a time; a second `run_backup` returns `Skipped(AlreadyRunning)` and makes no API call; rows reach `uploaded` only after the commit ack and a kill between ack and write is healed by idempotent upload.
 - Start uploading within 10 s of a background trigger without a Flutter engine; hash saved after hashing so 10 forced kills re-hash <= 1% of 50,000 assets.
 - Limited access: re-read access level and visible count at every run; newly picked older photos are queued by the visible-id diff; every skipped asset is counted and listed by reason so visible = uploaded + pending + skipped.
-- Reinstall: rebuild from the camera-folder listing (`client_meta`), fallback hash plus `lookup_revisions` (1,000 per call); same asset ID with a new hash uploads as a new file with `linked_from`.
+- Reinstall: photos are linked by content hash to the files of the camera-folder listing (D33, AZ-3998); same asset ID with a new hash uploads as a new file `<name> (edited)` whose `client_meta` names the original (D34).
 
 **Non-functional**:
 - See Non-Functional Requirements below.

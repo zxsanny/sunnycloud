@@ -2,7 +2,7 @@ import pytest
 from appium import webdriver
 from appium.options.android import UiAutomator2Options
 
-from android.phone import ACTIVITY, OUT, PACKAGE, Phone
+from android.phone import ACTIVITY, PACKAGE, Phone
 from android.session import Session
 from stackkit import restore_and_wait
 
@@ -37,12 +37,9 @@ def screen(phone):
 def automatic(phone, stack_ctl):
     """The debug app signed in on the phone, with access to every photo. It backs up by itself."""
     restore_and_wait(stack_ctl)
-    phone.adb("install", "-r", str(OUT / "app-debug.apk"), timeout=180)
-    phone.adb("install", "-r", str(OUT / "app-debug-androidTest.apk"), timeout=180)
     phone.shell("logcat -G 16M; logcat -c")
-    for permission in phone.photo_permissions():
-        phone.shell(f"pm grant {PACKAGE} android.permission.{permission}")
     signed_in = Session(phone, stack_ctl)
+    signed_in.install()
     signed_in.tokens = signed_in.sign_in()
     yield signed_in
     restore_and_wait(stack_ctl)

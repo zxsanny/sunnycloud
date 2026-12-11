@@ -8,7 +8,9 @@ use sync_core::{
     BatchRunError, BatchSink, BoxFuture, CheckpointStore, FileSource, HashCheckpoint, HashedFile,
     HttpSyncClient, ProgressSink, SkippedFile, SmallFile, SyncApi, SyncError, UploadRequest,
 };
-use sync_core_proto::{CommitOutcome, ListingPage, NodeView, PageToken, SessionTokens};
+use sync_core_proto::{
+    CommitOutcome, FileHash, ListingPage, NodeView, PageToken, RevisionRef, SessionTokens,
+};
 use uuid::Uuid;
 
 pub trait BackupApi: Send + Sync {
@@ -26,6 +28,12 @@ pub trait BackupApi: Send + Sync {
         node: Uuid,
         after: Option<&'a PageToken>,
     ) -> BoxFuture<'a, Result<ListingPage, SyncError>>;
+
+    /// The live files with these contents, wherever they are in the account.
+    fn lookup_revisions<'a>(
+        &'a self,
+        hashes: &'a [FileHash],
+    ) -> BoxFuture<'a, Result<Vec<RevisionRef>, SyncError>>;
 
     fn create_folder<'a>(
         &'a self,
@@ -114,6 +122,13 @@ impl BackupApi for HttpSyncClient {
         after: Option<&'a PageToken>,
     ) -> BoxFuture<'a, Result<ListingPage, SyncError>> {
         SyncApi::list_children(self, node, after)
+    }
+
+    fn lookup_revisions<'a>(
+        &'a self,
+        hashes: &'a [FileHash],
+    ) -> BoxFuture<'a, Result<Vec<RevisionRef>, SyncError>> {
+        SyncApi::lookup_revisions(self, hashes)
     }
 
     fn create_folder<'a>(

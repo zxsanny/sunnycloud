@@ -3,7 +3,7 @@ instrumented tests), so what the next one finds is what was stored. The browser'
 consumer's `Browser`; the pages that start it and lead back to the app do not exist yet (AZ-4612)."""
 import subprocess
 
-from android.phone import PACKAGE
+from android.phone import OUT, PACKAGE
 from stackkit import Browser, Drive, operator_token
 
 SERVER = "https://sunnycloud.test"
@@ -13,7 +13,14 @@ class Session:
     """The signed-in phone and every token it has had."""
 
     def __init__(self, phone, ctl):
-        self.phone, self.ctl, self.secrets = phone, ctl, set()
+        self.phone, self.ctl, self.secrets, self.web = phone, ctl, set(), None
+
+    def install(self):
+        """The debug app and its steps, with access to every photo."""
+        for apk in ("app-debug.apk", "app-debug-androidTest.apk"):
+            self.phone.adb("install", "-r", str(OUT / apk), timeout=180)
+        for permission in self.phone.photo_permissions():
+            self.phone.shell(f"pm grant {PACKAGE} android.permission.{permission}")
 
     def command(self, step, **arguments):
         chosen = "".join(f"-e {name} {value} " for name, value in arguments.items())
@@ -34,8 +41,9 @@ class Session:
         return values
 
     def sign_in(self):
-        self.web = Browser()
-        self.web.sign_in("alice", setup_token=operator_token(self.ctl, "admin", "setup-token"))
+        if not self.web:
+            self.web = Browser()
+            self.web.sign_in("alice", setup_token=operator_token(self.ctl, "admin", "setup-token"))
         running = subprocess.Popen(["adb", "shell", self.command("sign-in")], stdin=subprocess.DEVNULL,
                                    stdout=subprocess.PIPE, text=True)
         try:

@@ -30,6 +30,6 @@ sequenceDiagram
     Core->>DB: store new generation
     WM-->>UI: status over Method/EventChannel
     Note over Core,API: access token 15 min, rotating refresh token: single-flight refresh, new refresh token persisted before use
-    Note over Core,API: after reinstall: rebuild checkpoint from server listing, 0 bytes re-sent
+    Note over Core,API: after reinstall: link photos to the listed files by content hash, 0 bytes re-sent
     Note over WM: process killed: next run resumes from checkpoint
 ```

@@ -43,6 +43,7 @@ struct Ready {
     source: ReadableFd,
     key: Uuid,
     file_hash: FileHash,
+    original: Option<Uuid>,
     /// The block hashes of a file that takes the block path; `None` for a file of the batch path.
     blocks: Option<HashedFile>,
 }
@@ -53,12 +54,19 @@ pub(super) struct Run<'a> {
     deadline: Option<Instant>,
     source: Arc<dyn AssetSource>,
     folder: Option<Uuid>,
+    /// This run listed the camera folder, so what the listing says is true now.
+    listed_now: bool,
     /// The location flag last stored, so an unchanged flag is not written again.
     redacted: Option<bool>,
 }
 
 impl<'a> Run<'a> {
-    pub(super) fn new(backup: &'a Backup, ctx: RunContext, source: Arc<dyn AssetSource>) -> Self {
+    pub(super) fn new(
+        backup: &'a Backup,
+        ctx: RunContext,
+        source: Arc<dyn AssetSource>,
+        listed_now: bool,
+    ) -> Self {
         Self {
             backup,
             deadline: ctx
@@ -66,6 +74,7 @@ impl<'a> Run<'a> {
                 .and_then(|budget| Instant::now().checked_add(budget)),
             source,
             folder: None,
+            listed_now,
             redacted: None,
         }
     }
@@ -175,8 +184,8 @@ impl<'a> Run<'a> {
                 .map(|hashed| (hash, key, Some(hashed))),
             None => None,
         };
-        let (file_hash, key, blocks) = match stored {
-            Some(stored) => stored,
+        let (file_hash, key, blocks, name) = match stored {
+            Some((hash, key, blocks)) => (hash, key, blocks, row.upload_name),
             None => match self.hash(&row, &source, staged).await? {
                 Some(hashed) => hashed,
                 None => return Ok(None),
@@ -184,10 +193,11 @@ impl<'a> Run<'a> {
         };
         Ok(Some(Ready {
             asset_id: row.asset_id,
-            name: row.upload_name,
+            name,
             source,
             key,
             file_hash,
+            original: row.original,
             blocks,
         }))
     }
@@ -223,14 +233,15 @@ impl<'a> Run<'a> {
             .await
     }
 
-    /// `None` also when the server already got this content. Hashing is not resumed across a kill, so its progress goes to a store that is dropped; the finished hash is
-    /// what is stored, on the row and, for a large file, as the resume record the block path starts from.
+    /// The hash, key, blocks and name of the upload; `None` also when the server already has this content. Hashing is
+    /// not resumed across a kill, so its progress goes to a store that is dropped; the finished hash is what is stored,
+    /// on the row and, for a large file, as the resume record the block path starts from.
     async fn hash(
         &self,
         row: &PendingAsset,
         source: &ReadableFd,
         staged: bool,
-    ) -> Result<Option<(FileHash, Uuid, Option<HashedFile>)>, Halt> {
+    ) -> Result<Option<(FileHash, Uuid, Option<HashedFile>, String)>, Halt> {
         let asset_id = row.asset_id;
         let local_key = asset_id.to_string();
         let mut hashed = self.hash_once(source, &local_key).await;
@@ -246,6 +257,21 @@ impl<'a> Run<'a> {
             self.backup.assets.mark_unchanged(asset_id, key)?;
             return Ok(None);
         }
+        let found = self
+            .backup
+            .file_on_server(&hashed.file_hash, &row.upload_name, self.listed_now)
+            .await
+            .map_err(|error| self.backup.halt_run(error))?;
+        if let Some(file) = found {
+            self.backup
+                .assets
+                .link(asset_id, &hashed.file_hash, key, &file)?;
+            return Ok(None);
+        }
+        let name = match row.uploaded {
+            Some(_) => self.backup.assets.edited_name(asset_id, &row.upload_name)?,
+            None => row.upload_name.clone(),
+        };
         if !staged {
             self.backup.store.save(
                 &local_key,
@@ -260,9 +286,9 @@ impl<'a> Run<'a> {
         }
         self.backup
             .assets
-            .mark_hashed(asset_id, &hashed.file_hash, key)?;
+            .mark_hashed(asset_id, &name, &hashed.file_hash, key)?;
         let file_hash = hashed.file_hash;
-        Ok(Some((file_hash, key, (!staged).then_some(hashed))))
+        Ok(Some((file_hash, key, (!staged).then_some(hashed), name)))
     }
 
     async fn parent(&mut self) -> Result<Uuid, Halt> {
@@ -278,8 +304,16 @@ impl<'a> Run<'a> {
         Ok(folder)
     }
 
-    fn client_meta(&self, asset_id: i64) -> Value {
-        json!({ "device": self.backup.device_id.to_string(), "asset_id": asset_id.to_string() })
+    /// `original` is the first revision of an asset that was edited since (AC-46).
+    fn client_meta(&self, item: &Ready) -> Value {
+        let mut meta = json!({
+            "device": self.backup.device_id.to_string(),
+            "asset_id": item.asset_id.to_string(),
+        });
+        if let Some(original) = item.original {
+            meta["original"] = json!(original.to_string());
+        }
+        meta
     }
 
     /// The folder is made again, its id stored, and the run goes on with it.
@@ -330,7 +364,7 @@ impl<'a> Run<'a> {
             base_revision: None,
             client_key: item.key,
             client_mtime: file_time(item),
-            client_meta: Some(self.client_meta(item.asset_id)),
+            client_meta: Some(self.client_meta(item)),
             import_hint: false,
         };
         self.backup
@@ -374,7 +408,7 @@ impl<'a> Run<'a> {
                     base_revision: None,
                     file_hash: item.file_hash,
                     client_mtime: file_time(item),
-                    client_meta: Some(self.client_meta(item.asset_id)),
+                    client_meta: Some(self.client_meta(item)),
                     import_hint: None,
                 },
                 source: Arc::clone(&item.source),

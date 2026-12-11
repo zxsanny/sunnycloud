@@ -96,14 +96,14 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Summary**: Assets go to `Camera Uploads/<device label>/` and name collisions get the asset-id suffix.
 - **Traces to**: AC-46
 - **Input**: two assets both named `IMG_0001.jpg` (asset ids 101 in DCIM and 202 in Pictures); a third `IMG_0002.jpg`; delete the server folder before the next run (`ParentGone`); reinstall and rebuild with both names present.
-- **Expected**: folder created through `create_folder` and its node id kept in `cursor`; the first processed asset keeps `IMG_0001.jpg`, the other becomes `IMG_0001 (202).jpg` (or `(101)` by processing order); 0 server-named conflict copies; after folder removal the app recreates it and retries once; after reinstall the rebuilt listing keeps both names and uploads nothing.
+- **Expected**: folder created through `create_folder` and its node id kept in `cursor`; the first processed asset keeps `IMG_0001.jpg`, the other becomes `IMG_0001 (202).jpg` (or `(101)` by processing order); 0 server-named conflict copies; after folder removal the app recreates it and retries once; after a reinstall both assets get their earlier names and nothing is uploaded.
 - **Max time / Deps**: 5 min; emulator, server.
 
 ### IT-17-12: Reinstall and edited photo
-- **Summary**: A rebuilt checkpoint uploads 0 media bytes; an edited photo links to its original.
+- **Summary**: A reinstalled app uploads 0 media bytes; an edited photo links to its original.
 - **Traces to**: AC-46
-- **Input**: DS-21 (5,000 assets, 100 edited with the same MediaStore id but new hash); uninstall, reinstall, sign in; fallback leg with `client_meta` unavailable (hash all assets + `lookup_revisions` 1,000 per request); the same photo also uploaded by a second device.
-- **Expected**: proxy log 0 media bytes for the 5,000; `rebuild_checkpoint` returns `RebuildReport`; fallback issues 5 lookup requests; the edited photo (same asset id, new hash) uploads as a new file with `linked_from` set; a new asset id uploads as an unlinked file; the second device's copy is not looked for (two blobs, per accepted deferral). System NFT-PERF-22, NFT-RES-28.
+- **Input**: DS-21 (5,000 assets, 100 edited with the same MediaStore id but new hash); uninstall, reinstall, sign in; the same photo also uploaded by a second device.
+- **Expected**: 0 media bytes for the known assets; every one is linked to its file of before; the edited photo (same asset id, new hash) uploads as a new file `<name> (edited)` whose `client_meta` names the original; a new asset id uploads as an unlinked file; the second device's copy is not looked for (two blobs, per accepted deferral). System NFT-PERF-22, NFT-RES-28. As built (AZ-3998): `tests/run_backup/reinstall.rs` (linking, names, a listing cut off, another device, edits) and on the phone `android/test_reinstall.py` with 202 files.
 - **Max time / Deps**: 30 min; emulator, server.
 
 ### IT-17-13: First sync survives forced kills

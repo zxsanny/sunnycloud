@@ -4,6 +4,7 @@
 mod account_repo;
 mod asset_repo;
 mod repo;
+mod server_file_repo;
 mod upload_name;
 
 use std::path::{Path, PathBuf};
@@ -11,15 +12,21 @@ use std::sync::{Mutex, PoisonError};
 
 use rusqlite::{Connection, OpenFlags};
 use thiserror::Error;
+use uuid::Uuid;
 
 pub(crate) use account_repo::CAMERA_FOLDER_KEY;
 pub(crate) use asset_repo::{
     ACCESS_LEVEL_KEY, Acknowledged, AssetEnd, AssetStore, PendingAsset, StoredError,
 };
 pub use repo::SqliteCheckpointStore;
+pub(crate) use server_file_repo::ServerFile;
 
 /// Forward migrations, oldest first: entry `n` takes a database from version `n` to `n + 1`.
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("schema_v2.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("schema.sql"),
+    include_str!("schema_v2.sql"),
+    include_str!("schema_v3.sql"),
+];
 
 /// The schema version this build writes.
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -130,6 +137,10 @@ impl CheckpointDb {
         }
         Ok(connection)
     }
+}
+
+fn id_of(bytes: &[u8], what: &'static str) -> Result<Uuid, DbError> {
+    Uuid::from_slice(bytes).map_err(|_| DbError::Malformed(what))
 }
 
 #[cfg(test)]

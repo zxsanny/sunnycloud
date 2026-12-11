@@ -15,8 +15,8 @@ use sync_core::{
     new_batch,
 };
 use sync_core_proto::{
-    BLOCK_SIZE, CommitOutcome, FileHash, ListingPage, NodeKind, NodeView, PageToken, hash_block,
-    rollup,
+    BLOCK_SIZE, CommitOutcome, FileHash, ListingPage, NodeKind, NodeView, PageToken, RevisionRef,
+    hash_block, rollup,
 };
 use tokio::sync::Notify;
 use uuid::Uuid;
@@ -283,12 +283,26 @@ impl BackupApi for FakeApi {
     fn list_children<'a>(
         &'a self,
         node: Uuid,
-        _after: Option<&'a PageToken>,
+        after: Option<&'a PageToken>,
     ) -> BoxFuture<'a, Result<ListingPage, SyncError>> {
         Box::pin(async move {
             self.enter().await?;
             self.record().lists += 1;
-            Ok(self.server.children(node))
+            Ok(self.server.children(node, after))
+        })
+    }
+
+    fn lookup_revisions<'a>(
+        &'a self,
+        hashes: &'a [FileHash],
+    ) -> BoxFuture<'a, Result<Vec<RevisionRef>, SyncError>> {
+        Box::pin(async move {
+            self.enter().await?;
+            self.record().lookups += 1;
+            Ok(hashes
+                .iter()
+                .flat_map(|hash| self.server.lookup(hash))
+                .collect())
         })
     }
 

@@ -12,6 +12,7 @@ mod hash_ahead;
 mod new_assets;
 mod no_token;
 mod one_run;
+mod reinstall;
 mod routing;
 mod session;
 mod status;

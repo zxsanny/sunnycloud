@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard};
 use sync_core::SyncError;
 use sync_core_proto::{
     BatchEntry, BatchResult, CommitOutcome, EntryResult, FileHash, ListingItem, ListingPage,
-    NodeKind, NodeView,
+    NodeKind, NodeView, PageToken, RevisionRef,
 };
 use uuid::Uuid;
 
@@ -41,6 +41,7 @@ pub struct ServerState {
     /// Entries of a batch the server refuses, by name, with the wire code of the refusal.
     pub refused: HashMap<String, String>,
     staged_lost: bool,
+    pub page_size: Option<usize>,
     /// A missing folder is answered `ParentNotFound` instead of `ParentGone`.
     pub missing_is_not_found: bool,
 }
@@ -118,9 +119,22 @@ impl Server {
         })
     }
 
-    pub fn children(&self, parent: Uuid) -> ListingPage {
-        let items = self
-            .state()
+    /// Sorted by name, one page when no `page_size` is set.
+    pub fn children(&self, parent: Uuid, after: Option<&PageToken>) -> ListingPage {
+        let state = self.state();
+        let files = state
+            .files
+            .values()
+            .filter(|file| file.parent == parent)
+            .map(|file| ListingItem {
+                node_id: file.node,
+                parent_id: Some(parent),
+                kind: NodeKind::File,
+                name: file.name.clone(),
+                current_revision: Some(file.revision),
+                content_hash: Some(file.hash),
+            });
+        let mut items: Vec<_> = state
             .folders
             .iter()
             .filter(|folder| folder.parent == parent)
@@ -132,8 +146,37 @@ impl Server {
                 current_revision: None,
                 content_hash: None,
             })
+            .chain(files)
             .collect();
-        ListingPage { items, next: None }
+        items.sort_by(|one, other| one.name.cmp(&other.name));
+        let start = after.map_or(0, |token| token.0.parse().expect("own token"));
+        let end = state
+            .page_size
+            .map_or(items.len(), |size| items.len().min(start + size));
+        let next = (end < items.len()).then(|| PageToken(end.to_string()));
+        ListingPage {
+            items: items.drain(start..end).collect(),
+            next,
+        }
+    }
+
+    /// The live files with this content, wherever they are.
+    pub fn lookup(&self, hash: &FileHash) -> Vec<RevisionRef> {
+        let state = self.state();
+        let found = state.files.values().filter(|file| file.hash == *hash);
+        found
+            .map(|file| RevisionRef {
+                revision_id: file.revision,
+                node_id: file.node,
+                content_hash: file.hash,
+                client_meta: None,
+            })
+            .collect()
+    }
+
+    /// The user deletes a file on the web.
+    pub fn delete_file(&self, name: &str) {
+        self.state().files.retain(|_, file| file.name != name);
     }
 
     /// `start_upload` of one key: a known key answers `NothingToSend` and no bytes are taken.

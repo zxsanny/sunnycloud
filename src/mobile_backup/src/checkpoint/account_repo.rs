@@ -12,10 +12,12 @@ const DEVICE_ID_KEY: &str = "device_id";
 const DEVICE_LABEL_KEY: &str = "device_label";
 /// The node id of `Camera Uploads/<device label>/`.
 pub const CAMERA_FOLDER_KEY: &str = "camera_folder";
+/// Set once the whole folder was listed (`server_file`).
+pub(super) const SERVER_LISTED_KEY: &str = "server_listed";
 
 impl CheckpointDb {
     /// Makes this the checkpoint of the account with `root`: rows of another account are dropped, and a new device
-    /// label gives up the folder of the old one. Answers the device id, which is made once per account.
+    /// label gives up the folder of the old one and what was listed of it. Answers the device id, which is made once per account.
     pub(crate) fn bind_account(
         &self,
         root: Uuid,
@@ -37,7 +39,10 @@ impl CheckpointDb {
                 )?;
             }
             if stored(DEVICE_LABEL_KEY)?.is_some_and(|known| known != device_label) {
-                transaction.execute("DELETE FROM cursor WHERE key = ?1", [CAMERA_FOLDER_KEY])?;
+                transaction.execute(
+                    "DELETE FROM cursor WHERE key IN (?1, ?2)",
+                    [CAMERA_FOLDER_KEY, SERVER_LISTED_KEY],
+                )?;
             }
             let device_id = match stored(DEVICE_ID_KEY)? {
                 Some(text) => {

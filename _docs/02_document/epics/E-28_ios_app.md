@@ -122,7 +122,7 @@ sequenceDiagram
 - Google and GitHub buttons appear only when the server reports Sign in with Apple enabled; otherwise a message that sign-in is unavailable on iOS for this server.
 - Authorization level re-read at the start of every run; limited access shows `N photos visible, tap to allow more`; picked photos uploaded on the next run.
 - iCloud-only assets are listed as pending with a reason and downloaded only with the opt-in on, Wi-Fi and charging.
-- Reinstall rebuilds the checkpoint from the camera-folder listing, falls back to hash plus batched `lookup_revisions`; 0 media bytes sent.
+- Reinstall links photos by content hash to the files of the camera-folder listing (D33, AZ-3998); 0 media bytes sent.
 
 **Non-functional**:
 - See Non-Functional Requirements below.
