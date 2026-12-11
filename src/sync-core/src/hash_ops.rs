@@ -4,6 +4,7 @@
 
 use std::io;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 
 use sc_clock::Clock;
@@ -41,7 +42,7 @@ pub struct HashCheckpoint {
 /// The hashing settings and the clock that measures and paces them.
 pub(crate) struct Hashing {
     clock: Arc<dyn Clock>,
-    cpu_share: u8,
+    cpu_share: AtomicU8,
     checkpoint_blocks: u32,
 }
 
@@ -49,9 +50,15 @@ impl Hashing {
     pub(crate) fn new(clock: Arc<dyn Clock>, config: &SyncConfig) -> Self {
         Self {
             clock,
-            cpu_share: config.hash_cpu_share.clamp(1, 100),
+            cpu_share: AtomicU8::new(config.hash_cpu_share.clamp(1, 100)),
             checkpoint_blocks: config.hash_checkpoint_blocks.max(1),
         }
+    }
+
+    /// From the next block on, also for a file that is being hashed.
+    pub(crate) fn set_cpu_share(&self, percent: u8) {
+        self.cpu_share
+            .store(percent.clamp(1, 100), Ordering::Relaxed);
     }
 
     /// Hashes `source`, continuing after `resume.blocks_done` blocks (only later blocks are read). The state is
@@ -90,7 +97,8 @@ impl Hashing {
             if done < total_blocks && done.is_multiple_of(u64::from(self.checkpoint_blocks)) {
                 hand_over(&checkpoint, &hashes).await?;
             }
-            path.pause(throttle_delay(busy, self.cpu_share)).await?;
+            let share = self.cpu_share.load(Ordering::Relaxed);
+            path.pause(throttle_delay(busy, share)).await?;
         }
         if identity_of(&source).await? != opening {
             return Err(SyncError::SourceChanged);

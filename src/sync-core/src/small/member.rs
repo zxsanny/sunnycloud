@@ -38,6 +38,7 @@ pub(crate) fn joined<T>(result: Result<T, JoinError>) -> Result<T, SyncError> {
 /// Reads the whole file and sends it. The bytes must still hash to `entry.file_hash`; a file that changed
 /// since it was hashed is `SourceChanged` and nothing is sent.
 pub(super) async fn stage_member(path: &RequestPath, member: &Member) -> Result<(), SyncError> {
+    path.wait_for_rate(member.size).await?;
     let source = Arc::clone(&member.file.source);
     let expected = member.file.entry.file_hash;
     let (bytes, hash) = blocking(move || read_checked(source.as_ref(), &expected)).await??;

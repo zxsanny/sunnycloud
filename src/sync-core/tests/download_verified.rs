@@ -8,6 +8,7 @@ mod support;
 mod tree_support;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bytes::Bytes;
 use download_support::{
@@ -379,4 +380,31 @@ async fn a_failing_sink_write_ends_with_io_and_no_later_block() {
     );
     assert_eq!(sink.offsets(), SpySink::block_offsets(0, 1));
     assert_eq!(sink.finishes(), vec![false]);
+}
+
+#[tokio::test]
+async fn a_rate_holds_back_the_next_block_until_it_is_lifted() {
+    // Arrange
+    let data = seeded_bytes(3, 3 * BLOCK);
+    let view = view_of(&data);
+    let served = data.clone();
+    let (api, fixture) = connected(content_script(&view, move |_| {
+        Answer::content(served.clone())
+    }))
+    .await;
+    api.set_pace(1, 100);
+    let (sink, reference) = (SpySink::new(), reference(&view));
+    let mut download = api.download(&reference, sink.clone(), 0);
+
+    // Act
+    let limited = tokio::time::timeout(Duration::from_millis(300), &mut download).await;
+    let asked_while_limited = ranges(&fixture).len();
+    api.set_pace(0, 100);
+    let result = download.await;
+
+    // Assert
+    assert!(limited.is_err(), "the second block waits");
+    assert_eq!(asked_while_limited, 1);
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(sink.content(), data);
 }

@@ -8,6 +8,7 @@ use sc_error::CorrelationId;
 use sync_core_proto::RetryPolicy;
 
 use super::jitter::jitter;
+use super::pace::Pace;
 use super::transport::{Method, Transport, WireRequest, WireResponse};
 use crate::error::{Mapped, SyncError};
 use crate::host::{Credential, CredentialProvider, CredentialUnavailable};
@@ -42,8 +43,9 @@ enum Auth {
 pub struct RequestPath {
     transport: Arc<dyn Transport>,
     pub(super) credentials: Arc<dyn CredentialProvider>,
-    clock: Arc<dyn Clock>,
+    pub(super) clock: Arc<dyn Clock>,
     policy: RetryPolicy,
+    pub(super) pace: Pace,
     pub(super) cancel: CancellationToken,
     account_stopped: AtomicBool,
     /// Set when the session is revoked, the device token is refused or the rotated pair could not be stored.
@@ -66,6 +68,7 @@ impl RequestPath {
             credentials,
             clock,
             policy,
+            pace: Pace::default(),
             cancel: CancellationToken::new(),
             account_stopped: AtomicBool::new(false),
             auth_stopped: AtomicBool::new(false),

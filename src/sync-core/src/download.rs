@@ -128,6 +128,7 @@ async fn fetch_range(
     start: u64,
     len: u64,
 ) -> Result<Bytes, SyncError> {
+    path.wait_for_rate(len).await?;
     let last = start + len - 1;
     let request = Request {
         method: Method::Get,

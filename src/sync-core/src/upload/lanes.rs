@@ -227,6 +227,7 @@ async fn send_block(
 ) -> (u32, Result<Sent, SyncError>) {
     let sent = async {
         let want = u32::try_from(block_len(size, index)).map_err(|_| SyncError::SourceChanged)?;
+        path.wait_for_rate(u64::from(want)).await?;
         let offset = u64::from(index) * BLOCK;
         let bytes =
             blocking(move || read_checked(source.as_ref(), offset, want, &expected)).await??;
