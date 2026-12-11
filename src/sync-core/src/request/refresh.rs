@@ -30,7 +30,7 @@ impl RequestPath {
             return Ok(());
         }
         // An unavailable credential ends the call with `CredentialUnavailable` and leaves the session as it is.
-        let Some(refresh) = self.credential()?.refresh else {
+        let Some(refresh) = self.credential().await?.refresh else {
             tracing::warn!("device token refused, stopping work");
             self.stop_auth();
             return Err(SyncError::Unauthorized);

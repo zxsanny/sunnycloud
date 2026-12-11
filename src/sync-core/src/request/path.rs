@@ -114,15 +114,22 @@ impl RequestPath {
     }
 
     /// Whether the host's credential is a desktop device token, which has no refresh token.
-    pub(crate) fn is_device_credential(&self) -> Result<bool, SyncError> {
-        Ok(self.credential()?.refresh.is_none())
+    pub(crate) async fn is_device_credential(&self) -> Result<bool, SyncError> {
+        Ok(self.credential().await?.refresh.is_none())
     }
 
     /// The host's credential for one request. Unavailable is not a refusal: nothing is stopped or rotated.
-    pub(super) fn credential(&self) -> Result<Credential, SyncError> {
-        self.credentials
-            .bearer()
-            .map_err(|CredentialUnavailable| SyncError::CredentialUnavailable)
+    /// The host is asked on a blocking thread: a keyring that waits for the user must not hold up everything else.
+    pub(super) async fn credential(&self) -> Result<Credential, SyncError> {
+        let credentials = Arc::clone(&self.credentials);
+        match tokio::task::spawn_blocking(move || credentials.bearer()).await {
+            Ok(Ok(credential)) => Ok(credential),
+            Ok(Err(CredentialUnavailable)) => Err(SyncError::CredentialUnavailable),
+            Err(error) => {
+                tracing::error!(%error, "asking the host for the credential failed");
+                Err(SyncError::CredentialUnavailable)
+            }
+        }
     }
 
     /// Sends `request`, retrying transport failures and 429 up to `max_attempts` sends. `op` names the
@@ -261,7 +268,7 @@ impl RequestPath {
         let bearer = match auth {
             Auth::Session => {
                 let _idle = self.refresh_gate.read().await;
-                Some(self.credential()?.access)
+                Some(self.credential().await?.access)
             }
             Auth::Anonymous => None,
         };

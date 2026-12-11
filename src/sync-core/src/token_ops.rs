@@ -105,7 +105,7 @@ pub(crate) async fn request_refresh(
 
 /// Revokes the caller's own credential: a device token through the device route, a session through its own.
 pub(crate) async fn sign_out(path: &RequestPath) -> Result<(), SyncError> {
-    let target = if path.is_device_credential()? {
+    let target = if path.is_device_credential().await? {
         DEVICE_SELF
     } else {
         SESSION_CURRENT
