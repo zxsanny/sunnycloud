@@ -110,3 +110,10 @@ Then it is disabled with its reason and no call is sent
 | G-AS-2: the bandwidth limit has no unit (15 §5; tests use "5000"; the mockup shows KB/s; `ipc_schema.md` open point 6) | Owner | open | Medium |
 | "Pause all" is listed in 15 §5 and drawn in the mockup, but `SettingsPatch` has no such key and `pause`/`resume` take one pair; the call that carries it must be fixed in `ipc_schema` before this control is built | E-24 / E-25 owners | open | Medium |
 | The hash throttle is on/off in 15 §5 but a number (`f64`) in `ipc_schema.md`; the mapping of on and off to values is not stated | E-24 / E-25 owners | open | Low |
+
+## As built (2026-12-11, batch 205)
+
+The "window run" is the real window (same code, same renderer) drawn into memory on a machine without a screen, with scripted clicks and keys, against the stub daemon; the calls were read from the stub's record. The run is by hand, not a test in the repository.
+
+AC-1 to AC-5: unit tests; AC-3 in the window run (back after 5 s, with the message). AC-6: the control is disabled with its reason.
+After a failed change the settings are read once more: the daemon may have taken the change although its answer was late. "Pause all" is not built (open, owner).

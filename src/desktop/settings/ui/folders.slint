@@ -1,0 +1,278 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Body, Btn, Card, Chip, Look, Mood, Note, Page, Problem, Shown, Subtitle, Title } from "parts.slint";
+
+export struct PairRow {
+    id: string,
+    local: string,
+    server: string,
+    state: string,
+    mood: Mood,
+    /// Next to the state.
+    hint: string,
+    rescan-only: bool,
+    paused: bool,
+    busy: bool,
+}
+
+export struct FolderRow { name: string, picked: bool }
+
+export global Folders {
+    in property <[PairRow]> pairs;
+    in property <Shown> error;
+
+    in property <bool> form-open;
+    in property <string> local;
+    in property <bool> choosing;
+    in property <Shown> local-error;
+    in property <string> trail;
+    in property <bool> nested;
+    in property <[FolderRow]> folders;
+    in property <string> picked;
+    in property <bool> more;
+    in property <bool> loading;
+    in property <Shown> list-error;
+    in-out property <string> typed;
+    in property <Shown> server-error;
+    in property <Shown> form-error;
+    in property <bool> two-targets;
+    in property <bool> ready;
+    in property <bool> adding;
+
+    callback pause(id: string);
+    callback resume(id: string);
+    callback remove(id: string);
+    callback open-form();
+    callback close-form();
+    callback choose-local();
+    callback enter(place: int);
+    callback up();
+    callback pick(place: int);
+    callback load-more();
+    callback type-path(path: string);
+    callback add();
+}
+
+component PairCard inherits Card {
+    in property <PairRow> pair;
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 5px;
+            Body { text: root.pair.local; font-weight: 600; wrap: no-wrap; overflow: elide; }
+            Note { text: root.pair.server; wrap: no-wrap; overflow: elide; }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Chip { text: root.pair.state; mood: root.pair.mood; }
+                if root.pair.rescan-only: Chip { text: "Rescan only"; }
+            }
+            if root.pair.hint != "": Note { text: root.pair.hint; }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 4px;
+                Btn {
+                    text: root.pair.paused ? "Resume" : "Pause";
+                    label: self.text + " " + root.pair.local;
+                    look: Look.ghost;
+                    enabled: !root.pair.busy;
+                    clicked => {
+                        if (root.pair.paused) {
+                            Folders.resume(root.pair.id);
+                        } else {
+                            Folders.pause(root.pair.id);
+                        }
+                    }
+                }
+                Btn {
+                    text: "Remove";
+                    label: "Remove " + root.pair.local;
+                    look: Look.danger-ghost;
+                    enabled: !root.pair.busy;
+                    clicked => { Folders.remove(root.pair.id); }
+                }
+            }
+        }
+    }
+}
+
+component Picker inherits Rectangle {
+    height: 190px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.bg-raised;
+    clip: true;
+    VerticalLayout {
+        padding: 1px;
+        HorizontalLayout {
+            padding: 4px;
+            spacing: 6px;
+            height: 42px;
+            Btn {
+                text: "Up";
+                label: "Up to the folder above";
+                look: Look.ghost;
+                enabled: Folders.nested;
+                clicked => { Folders.up(); }
+            }
+            Note { text: Folders.trail; vertical-alignment: center; wrap: no-wrap; overflow: elide; horizontal-stretch: 1; }
+        }
+        Rectangle { height: 1px; background: Theme.border; }
+        scroll := ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: rows.preferred-height;
+            changed content-y => {
+                if (Folders.more && !Folders.loading && self.content-height + self.content-y - self.visible-height < 60px) {
+                    Folders.load-more();
+                }
+            }
+            rows := VerticalLayout {
+                width: scroll.visible-width;
+                alignment: start;
+                accessible-role: list;
+                accessible-label: "Server folders in " + Folders.trail;
+                for folder[place] in Folders.folders: Rectangle {
+                    height: 34px;
+                    background: folder.picked ? Theme.action-subtle : transparent;
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 14px;
+                        Btn {
+                            text: folder.name;
+                            label: folder.picked ? folder.name + ", picked" : "Pick " + folder.name;
+                            look: Look.ghost;
+                            clicked => { Folders.pick(place); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Btn {
+                            text: "Open";
+                            label: "Open " + folder.name;
+                            look: Look.ghost;
+                            clicked => { Folders.enter(place); }
+                        }
+                    }
+                }
+                if Folders.folders.length == 0 && !Folders.loading && Folders.list-error.text == "": HorizontalLayout {
+                    padding: 14px;
+                    Note { text: "No folders here."; }
+                }
+                if Folders.loading: HorizontalLayout {
+                    padding: 10px;
+                    Note { text: "Loading…"; }
+                }
+                if Folders.list-error.text != "": HorizontalLayout {
+                    padding: 10px;
+                    Problem { error: Folders.list-error; about: "Server folders"; }
+                }
+                if Folders.more && !Folders.loading: HorizontalLayout {
+                    padding: 4px;
+                    alignment: start;
+                    Btn {
+                        text: "Show more";
+                        label: "Show more server folders";
+                        look: Look.ghost;
+                        clicked => { Folders.load-more(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component AddForm inherits Card {
+    VerticalLayout {
+        padding: 16px;
+        spacing: 14px;
+        Subtitle { text: "Add folder pair"; }
+        VerticalLayout {
+            spacing: 6px;
+            Body { text: "Folder on this computer"; font-weight: 600; }
+            HorizontalLayout {
+                spacing: 8px;
+                LineEdit {
+                    height: 34px;
+                    horizontal-stretch: 1;
+                    text: Folders.local;
+                    read-only: true;
+                    placeholder-text: "No folder chosen";
+                    accessible-label: "Folder on this computer";
+                }
+                Btn { text: "Choose folder…"; enabled: !Folders.choosing; clicked => { Folders.choose-local(); } }
+            }
+            Problem { error: Folders.local-error; about: "Folder on this computer"; }
+        }
+        VerticalLayout {
+            spacing: 6px;
+            Body { text: "Folder on the server"; font-weight: 600; }
+            Picker { }
+            Note {
+                text: Folders.picked == "" ? "Pick a folder above, or type a path." : "Picked: " + Folders.picked;
+                accessible-live-region: AccessibleLiveness.polite;
+            }
+            LineEdit {
+                height: 34px;
+                text <=> Folders.typed;
+                placeholder-text: "Photos/2026";
+                accessible-label: "Server folder path";
+                edited(path) => { Folders.type-path(path); }
+            }
+            Note { text: "A typed path is created on the server if it doesn't exist."; }
+            if Folders.two-targets: Problem {
+                error: { text: "Use one of the two: let go of the picked folder or clear the path." };
+            }
+            Problem { error: Folders.server-error; about: "Folder on the server"; }
+        }
+        Problem { error: Folders.form-error; about: "Add folder pair"; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Btn { text: "Cancel"; look: Look.ghost; clicked => { Folders.close-form(); } }
+            Btn {
+                text: "Add pair";
+                look: Look.primary;
+                enabled: Folders.ready && !Folders.adding;
+                clicked => { Folders.add(); }
+            }
+        }
+    }
+}
+
+export component FoldersPage inherits Page {
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Title { text: "Folders"; }
+            Note { text: "Each pair keeps a folder on this computer and a folder on the server the same."; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Btn {
+                text: "Add folder pair";
+                look: Folders.pairs.length == 0 ? Look.primary : Look.secondary;
+                enabled: !Folders.form-open;
+                clicked => { Folders.open-form(); }
+            }
+        }
+    }
+    Problem { error: Folders.error; about: "Folder pairs"; }
+    if Folders.form-open: AddForm { }
+    if Folders.pairs.length == 0 && !Folders.form-open: Card {
+        VerticalLayout {
+            padding: 28px;
+            spacing: 6px;
+            Subtitle { text: "No folders yet"; horizontal-alignment: center; }
+            Note { text: "Add a pair to start syncing a folder of this computer."; horizontal-alignment: center; }
+        }
+    }
+    for pair in Folders.pairs: PairCard { pair: pair; }
+    if Folders.pairs.length > 0: Note { text: "Removing a pair stops its sync. All files stay, here and on the server."; }
+}

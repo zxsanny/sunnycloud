@@ -1,0 +1,33 @@
+import { AboutSlint } from "std-widgets.slint";
+import { Body, Btn, Card, Note, Page, Subtitle, Title } from "parts.slint";
+
+export component AboutPage inherits Page {
+    in property <string> version;
+    callback close();
+
+    HorizontalLayout {
+        Title { text: "About sunnycloud"; horizontal-stretch: 1; }
+        Btn { text: "Close"; label: "Close About"; clicked => { root.close(); } }
+    }
+    Body { text: "sunnycloud settings " + root.version; }
+    Body {
+        text: "sunnycloud is free software under the GNU Affero General Public License, version 3. It comes with ABSOLUTELY NO WARRANTY, to the extent the law permits. You may copy, change and pass it on under the terms of that licence.";
+    }
+    Card {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 8px;
+            Subtitle { text: "Slint"; }
+            Body {
+                text: "This window is made with Slint 1.18.1, Copyright © SixtyFPS GmbH, used under the GNU General Public License, version 3 (GPL-3.0-only).";
+            }
+            Note {
+                text: "Slint is free software: you can redistribute it and modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. The text of the licence: https://www.gnu.org/licenses/gpl-3.0.txt. The source: https://github.com/slint-ui/slint.";
+            }
+            HorizontalLayout {
+                alignment: start;
+                AboutSlint { width: 180px; height: 90px; }
+            }
+        }
+    }
+}

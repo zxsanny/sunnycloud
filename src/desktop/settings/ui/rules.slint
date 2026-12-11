@@ -1,0 +1,149 @@
+import { ComboBox, TextEdit } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Applied, Body, Btn, Card, Look, Note, Page, Problem, Shown, Subtitle, Title } from "parts.slint";
+
+export global Rules {
+    in property <[string]> pairs;
+    in-out property <int> selected: -1;
+    in-out property <string> text;
+    in property <int> line-count: 1;
+    /// "1", "2" and so on, one per line.
+    in property <string> line-numbers: "1";
+    /// From 1; 0 marks no line.
+    in property <int> marked;
+    in property <Shown> error;
+    in property <bool> can-save;
+    in property <bool> saving;
+    in property <int> applied;
+
+    callback select(place: int);
+    callback edited(text: string);
+    callback save();
+}
+
+component Editor inherits Rectangle {
+    property <length> text-size: 14px;
+    property <length> gutter: 44px;
+    property <length> inset: 12px;
+
+    height: 230px;
+    clip: true;
+
+    // The numbers are one text of the same font, so they keep step with the field whatever its line height is.
+    property <length> line: numbers.preferred-height / Rules.line-count;
+
+    Rectangle {
+        x: 0;
+        width: root.gutter;
+        background: Theme.bg-sunken;
+        border-radius: 4px;
+        clip: true;
+        numbers := Text {
+            x: 0;
+            y: root.inset + field.content-y;
+            width: root.gutter - 8px;
+            text: Rules.line-numbers;
+            font-family: Theme.mono;
+            font-size: root.text-size;
+            color: Theme.text-tertiary;
+            horizontal-alignment: right;
+            accessible-role: none;
+        }
+    }
+    field := TextEdit {
+        x: root.gutter + 2px;
+        width: root.width - root.gutter - 2px;
+        height: root.height;
+        wrap: no-wrap;
+        font-family: Theme.mono;
+        font-size: root.text-size;
+        text <=> Rules.text;
+        accessible-label: Rules.marked > 0
+            ? "Patterns, one per line. Line " + Rules.marked + " is not valid."
+            : "Patterns, one per line";
+        edited(text) => { Rules.edited(text); }
+    }
+    if Rules.marked > 0: Rectangle {
+        y: root.inset + field.content-y + (Rules.marked - 1) * root.line;
+        width: root.width;
+        height: root.line;
+        background: Theme.danger.with-alpha(18%);
+    }
+}
+
+component Element inherits HorizontalLayout {
+    in property <string> sign;
+    in property <string> meaning;
+    spacing: 10px;
+    accessible-role: text;
+    accessible-label: root.sign + ": " + root.meaning;
+    Rectangle {
+        width: 62px;
+        Rectangle {
+            x: 0;
+            width: sign-text.preferred-width + 12px;
+            height: 20px;
+            border-radius: 4px;
+            background: Theme.bg-sunken;
+            sign-text := Text {
+                text: root.sign;
+                font-family: Theme.mono;
+                font-size: 13px;
+                color: Theme.text-primary;
+                accessible-role: none;
+            }
+        }
+    }
+    Note { text: root.meaning; horizontal-stretch: 1; accessible-role: none; vertical-alignment: center; }
+}
+
+export component RulesPage inherits Page {
+    VerticalLayout {
+        spacing: 2px;
+        Title { text: "Rules"; }
+        Note { text: "Patterns are relative to the pair's folder. An excluded path is never uploaded, downloaded or deleted."; }
+    }
+    if Rules.pairs.length == 0: Body { text: "Add a folder pair first, in the Folders tab."; }
+    if Rules.pairs.length > 0: VerticalLayout {
+        spacing: 6px;
+        Body { text: "Pair"; font-weight: 600; }
+        ComboBox {
+            height: 34px;
+            model: Rules.pairs;
+            current-index <=> Rules.selected;
+            accessible-label: "Pair";
+            selected => { Rules.select(self.current-index); }
+        }
+    }
+    if Rules.pairs.length > 0: VerticalLayout {
+        spacing: 6px;
+        Body { text: "Patterns, one per line"; font-weight: 600; }
+        Editor { }
+        Problem { error: Rules.error; about: "Rules"; }
+    }
+    if Rules.pairs.length > 0: HorizontalLayout {
+        spacing: 12px;
+        alignment: end;
+        Applied { count: Rules.applied; }
+        if Rules.marked > 0: Note { text: "Fix line " + Rules.marked + " to save."; vertical-alignment: center; }
+        Btn {
+            text: "Save rules";
+            look: Look.primary;
+            enabled: Rules.can-save && !Rules.saving;
+            clicked => { Rules.save(); }
+        }
+    }
+    Card {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 8px;
+            Subtitle { text: "Pattern help"; }
+            Element { sign: "*"; meaning: "any characters inside one name"; }
+            Element { sign: "**"; meaning: "any number of folders"; }
+            Element { sign: "?"; meaning: "exactly one character"; }
+            Element { sign: "/name"; meaning: "leading slash: only at the top of the pair"; }
+            Element { sign: "name/"; meaning: "trailing slash: folders only"; }
+            Element { sign: "!name"; meaning: "include again what an earlier line excluded"; }
+        }
+    }
+}

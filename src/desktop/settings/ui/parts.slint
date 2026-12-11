@@ -1,0 +1,265 @@
+// The building blocks every screen uses: flat surfaces and borders only, as the software renderer draws no shadows,
+// transforms or layer opacity.
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+
+export struct Shown { text: string, reference: string }
+
+export enum Look { primary, secondary, ghost, danger, danger-ghost }
+
+export component Btn inherits Rectangle {
+    in property <string> text;
+    /// What a screen reader says; names the row for a button that is there once per row.
+    in property <string> label: root.text;
+    in property <Look> look: Look.secondary;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    property <bool> filled: root.look == Look.primary || root.look == Look.danger;
+    property <bool> bare: root.look == Look.ghost || root.look == Look.danger-ghost;
+
+    height: 34px;
+    min-width: content.min-width;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius;
+    border-width: !self.enabled || self.filled || self.bare ? 0px : 1px;
+    border-color: Theme.border-strong;
+    background: !self.enabled ? (self.bare ? transparent : Theme.bg-sunken)
+        : self.look == Look.primary ? (area.has-hover ? Theme.action-hover : Theme.action)
+        : self.look == Look.danger ? (area.has-hover ? Theme.danger-hover : Theme.danger)
+        : area.has-hover ? Theme.bg-sunken
+        : self.bare ? transparent : Theme.bg-raised;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    forward-focus: keys;
+
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+    content := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        Text {
+            text: root.text;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            accessible-role: none;
+            color: !root.enabled ? Theme.text-tertiary
+                : root.filled ? Theme.on-action
+                : root.look == Look.danger-ghost ? Theme.danger
+                : Theme.text-primary;
+        }
+    }
+    if keys.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        border-radius: Theme.radius + 3px;
+        border-width: 2px;
+        border-color: Theme.focus-ring;
+    }
+}
+
+export component Title inherits Text {
+    font-size: 20px;
+    font-weight: 700;
+    color: Theme.text-primary;
+    wrap: word-wrap;
+}
+
+export component Subtitle inherits Text {
+    font-size: 15px;
+    font-weight: 700;
+    color: Theme.text-primary;
+    wrap: word-wrap;
+}
+
+export component Body inherits Text {
+    color: Theme.text-primary;
+    wrap: word-wrap;
+}
+
+export component Note inherits Text {
+    font-size: 13px;
+    color: Theme.text-secondary;
+    wrap: word-wrap;
+}
+
+export component Card inherits Rectangle {
+    background: Theme.bg-surface;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Theme.border;
+}
+
+export enum Mood { plain, good, warning, danger, info }
+
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <Mood> mood;
+    height: 22px;
+    border-radius: self.height / 2;
+    background: root.mood == Mood.good ? Theme.success-bg
+        : root.mood == Mood.warning ? Theme.warning-bg
+        : root.mood == Mood.danger ? Theme.danger-bg
+        : root.mood == Mood.info ? Theme.action-subtle
+        : Theme.bg-sunken;
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        Text {
+            text: root.text;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+            color: root.mood == Mood.good ? Theme.success
+                : root.mood == Mood.warning ? Theme.on-warning-bg
+                : root.mood == Mood.danger ? Theme.on-danger-bg
+                : root.mood == Mood.info ? Theme.on-action-subtle
+                : Theme.text-primary;
+        }
+    }
+}
+
+export component Banner inherits Rectangle {
+    in property <string> text;
+    in property <Mood> mood: Mood.info;
+    border-radius: Theme.radius;
+    background: root.mood == Mood.warning ? Theme.warning-bg
+        : root.mood == Mood.danger ? Theme.danger-bg
+        : Theme.action-subtle;
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: 14px;
+        padding-right: 14px;
+        Text {
+            text: root.text;
+            wrap: word-wrap;
+            color: root.mood == Mood.warning ? Theme.on-warning-bg
+                : root.mood == Mood.danger ? Theme.on-danger-bg
+                : Theme.on-action-subtle;
+        }
+    }
+}
+
+/// Puts `value` on the clipboard.
+export component CopyBtn inherits Btn {
+    in property <string> value;
+    text: "Copy";
+    look: Look.ghost;
+    clicked => {
+        source.select-all();
+        source.copy();
+    }
+    source := TextInput {
+        text: root.value;
+        read-only: true;
+        visible: false;
+        accessible-role: none;
+    }
+}
+
+/// Text the user can select, with a button that copies it.
+export component Copyable inherits HorizontalLayout {
+    in property <string> value;
+    in property <string> label;
+    in property <length> font-size: 14px;
+    in property <string> font-family: Theme.mono;
+    in property <int> font-weight: 400;
+    spacing: 8px;
+    alignment: start;
+    Text {
+        text: root.value;
+        font-size: root.font-size;
+        font-family: root.font-family;
+        font-weight: root.font-weight;
+        color: Theme.text-primary;
+        vertical-alignment: center;
+        wrap: no-wrap;
+        accessible-label: root.label + ": " + root.value;
+    }
+    CopyBtn {
+        value: root.value;
+        label: "Copy " + root.label;
+    }
+}
+
+/// The message of one error, at the control that caused it. Takes no room without one.
+export component Problem inherits VerticalLayout {
+    in property <Shown> error;
+    in property <string> about;
+    if root.error.text != "": Text {
+        text: root.error.text;
+        color: Theme.danger;
+        font-size: 13px;
+        wrap: word-wrap;
+        accessible-label: root.about == "" ? root.error.text : root.about + ": " + root.error.text;
+        accessible-live-region: AccessibleLiveness.polite;
+    }
+    if root.error.reference != "": HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Note { text: "Reference"; vertical-alignment: center; accessible-role: none; }
+        Copyable {
+            value: root.error.reference;
+            label: "reference";
+            font-size: 13px;
+        }
+    }
+}
+
+/// "Applied", for 2 s after `count` grew.
+export component Applied inherits Text {
+    in property <int> count;
+    property <bool> shown: false;
+    text: self.shown ? "Applied" : "";
+    color: Theme.success;
+    font-size: 13px;
+    font-weight: 600;
+    vertical-alignment: center;
+    min-width: 56px;
+    accessible-live-region: AccessibleLiveness.polite;
+    changed count => {
+        root.shown = root.count > 0;
+        hide.running = false;
+        hide.running = root.shown;
+    }
+    hide := Timer {
+        interval: 2s;
+        running: false;
+        triggered => {
+            root.shown = false;
+            self.running = false;
+        }
+    }
+}
+
+/// One screen: scrolls when the window is too small for it.
+export component Page inherits ScrollView {
+    content-width: self.visible-width;
+    content-height: column.preferred-height;
+    column := VerticalLayout {
+        width: root.visible-width;
+        padding: 24px;
+        spacing: 16px;
+        alignment: start;
+        @children
+    }
+}

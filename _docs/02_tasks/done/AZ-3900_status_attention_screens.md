@@ -115,3 +115,10 @@ Then the view says the daemon is not running, the spy records the autostart star
 | `RestoreFromServer` for a hold caused by 200 or more remote deletes is undefined (`daemon_control.md` open point 2) | E-24 / owner | open | Low |
 | Estimate raised from 3 to 5 points (four views plus the refresh policy) | E-25 | open | Low |
 | `components/15_desktop_settings/tests.md` IT-15-9 still notes a missing `subscribe` in the client table; 15 §2 now lists it (doc fix) | Doc owner | open | Low |
+
+## As built (2026-12-11, batch 205)
+
+The "window run" is the real window (same code, same renderer) drawn into memory on a machine without a screen, with scripted clicks and keys, against the stub daemon; the calls were read from the stub's record. The run is by hand, not a test in the repository.
+
+AC-1: unit test with a given clock; window run with events every 0.5 s for 10 s: one `status` at open, none while events came, then one every 2.0 s. AC-2, AC-4 and AC-5: unit tests and window run. AC-3: by search, no such control; the tree is NOT-RUN (no screen). AC-6: window run with a spy in place of `systemctl`: the recorded line is `systemctl --user start sunnycloud.service`; on Windows NOT-RUN.
+The second question is drawn in the window on every system and is withdrawn when the numbers of the hold change. The labels follow the side the files were deleted on.

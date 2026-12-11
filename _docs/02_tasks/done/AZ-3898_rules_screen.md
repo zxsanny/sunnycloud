@@ -104,3 +104,10 @@ Then exactly one `update_pair` was sent, the "Applied" mark appeared, and the fi
 |---------|----------------|--------|----------|
 | 15 and the epic say "live" validation, but `DaemonControl` has no validate-only method and `update_pair` applies at once; this task validates on Save. A dry-run method would be an `ipc_schema` change (E-24) | E-24 / E-25 owners | open | Medium |
 | The mockup's "Always excluded" line lists 14's default excludes, which no `DaemonControl` method returns; it is shown only if `ipc_schema` exposes the list | E-24 / E-25 owners | open | Low |
+
+## As built (2026-12-11, batch 205)
+
+The "window run" is the real window (same code, same renderer) drawn into memory on a machine without a screen, with scripted clicks and keys, against the stub daemon; the calls were read from the stub's record. The run is by hand, not a test in the repository.
+
+AC-1 to AC-5: unit tests; AC-1, AC-2 (Save stays off) and AC-4 (as a picture) also in the window run. The accessibility tree is NOT-RUN (no screen).
+The marker follows its line when lines above it come or go. Validation is on Save. "Always excluded" is not shown: no method returns the list (open, owner).

@@ -111,3 +111,9 @@ Facts in `components/15_desktop_settings/description.md` section 7. What they ch
 - The result of rfd cannot tell "cancelled" from "no backend". Check for a backend first (the `version` property of the portal's `FileChooser`, else `zenity` in `PATH`), show the message of AC-3 when there is none, and do not call rfd then.
 - `confirm` (AC-4) cannot be rfd on Linux: it needs zenity even with a portal, is not attached to the window, and answers "no" unseen without zenity (KDE). Recommended: a question drawn in our own window on Linux, the message box on Windows. AC-17 is about file and folder choices, so it allows this; it differs from "native confirmation" in this task and E-25/c11, so decide it when the task starts (`design-decisions.md`).
 - The package note (AC-5) also names `libdbus-1-3`.
+
+## Built with the settings window (AZ-3895, 2026-12-11)
+
+- `src/desktop/settings/src/app/dialog.rs`: `pick_folder` with the check for a backend before it, and the message of AC-3. The classification is in `model/folders.rs` with its unit test (AC-3).
+- `confirm`: a question drawn in the window on every system (decision AZ-3895-1), so AC-4 is covered by AZ-3900. `pick_file` is not built: no screen uses it.
+- Open here: the runs on a screen (AC-1, AC-2, AC-3 on Linux and Windows) and the package note (AC-5: a portal with a file chooser or zenity, and `libdbus-1-3`).

@@ -1,0 +1,122 @@
+import { Theme } from "theme.slint";
+import { Banner, Body, Btn, Card, Chip, Look, Mood, Note, Page, Problem, Shown, Subtitle, Title } from "parts.slint";
+
+export struct HoldRow {
+    id: string,
+    local: string,
+    /// The folder is missing: nothing to decide here.
+    root-missing: bool,
+    text: string,
+    deleted-here: int,
+    deleted-there: int,
+    restore: string,
+    delete: string,
+    /// The second question, while it is asked.
+    question: string,
+    busy: bool,
+}
+
+export global Attention {
+    in property <[HoldRow]> holds;
+    in property <Shown> error;
+
+    callback restore(id: string);
+    callback delete(id: string);
+    callback confirm();
+    callback decline();
+}
+
+component Count inherits Rectangle {
+    in property <string> text;
+    in property <int> number;
+    horizontal-stretch: 1;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Theme.border;
+    VerticalLayout {
+        padding: 10px;
+        Note { text: root.text; }
+        Text { text: root.number; font-size: 24px; font-weight: 700; color: Theme.text-primary; }
+    }
+}
+
+component Hold inherits Card {
+    in property <HoldRow> hold;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 8px;
+            Chip {
+                text: root.hold.root-missing ? "Folder missing" : "Deletes on hold";
+                mood: root.hold.root-missing ? Mood.danger : Mood.warning;
+            }
+            Subtitle { text: root.hold.local; wrap: no-wrap; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+        }
+        Body { text: root.hold.text; }
+        if !root.hold.root-missing: HorizontalLayout {
+            spacing: 12px;
+            Count { text: "Deleted on this computer"; number: root.hold.deleted-here; }
+            Count { text: "Deleted on the server"; number: root.hold.deleted-there; }
+        }
+        if !root.hold.root-missing && root.hold.question == "": HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Btn {
+                text: root.hold.restore;
+                label: self.text + ", " + root.hold.local;
+                look: Look.primary;
+                enabled: !root.hold.busy;
+                clicked => { Attention.restore(root.hold.id); }
+            }
+            Btn {
+                text: root.hold.delete + "…";
+                label: root.hold.delete + ", " + root.hold.local;
+                look: Look.danger-ghost;
+                enabled: !root.hold.busy;
+                clicked => { Attention.delete(root.hold.id); }
+            }
+        }
+        if root.hold.question != "": Rectangle {
+            border-radius: Theme.radius;
+            background: Theme.danger-bg;
+            init => { no.focus(); }
+            VerticalLayout {
+                padding: 14px;
+                spacing: 12px;
+                Text {
+                    text: root.hold.question;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                    color: Theme.on-danger-bg;
+                    accessible-live-region: AccessibleLiveness.assertive;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    no := Btn {
+                        text: "Cancel";
+                        label: "Cancel. " + root.hold.question;
+                        clicked => { Attention.decline(); }
+                    }
+                    Btn {
+                        text: "Delete";
+                        label: "Yes. " + root.hold.question;
+                        look: Look.danger;
+                        clicked => { Attention.confirm(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component AttentionPage inherits Page {
+    VerticalLayout {
+        spacing: 2px;
+        Title { text: "Attention"; }
+        Note { text: Attention.holds.length > 0 ? "Sync waits for your decision. Nothing here has been deleted on the other side." : "Nothing needs your attention."; }
+    }
+    Problem { error: Attention.error; about: "Attention"; }
+    for hold in Attention.holds: Hold { hold: hold; }
+}

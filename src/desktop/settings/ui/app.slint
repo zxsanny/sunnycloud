@@ -1,0 +1,187 @@
+import { Theme } from "theme.slint";
+import { Body, Btn, Chip, Look, Mood, Note, Problem, Shown, Title } from "parts.slint";
+import { Account, AccountPage, SignIn } from "account.slint";
+import { FolderRow, Folders, FoldersPage, PairRow } from "folders.slint";
+import { Rules, RulesPage } from "rules.slint";
+import { Settings, SettingsPage } from "settings.slint";
+import { Entry, Listing, Status, StatusPage } from "status.slint";
+import { Attention, AttentionPage, HoldRow } from "attention.slint";
+import { AboutPage } from "about.slint";
+
+export { Theme, Account, Attention, Entry, FolderRow, Folders, HoldRow, Listing, Mood, PairRow, Rules, Settings, Shown, SignIn, Status }
+
+export enum Link { connecting, connected, not-running, refused }
+
+export global Shell {
+    in property <Link> link;
+    in property <Shown> refused;
+    in property <bool> start-failed;
+    in property <string> version;
+    callback start-daemon();
+}
+
+component TabItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    in property <int> waiting;
+    in property <int> place;
+    callback chosen();
+    callback moved(by: int);
+
+    height: 34px;
+    border-radius: Theme.radius;
+    background: root.active ? Theme.action-subtle : area.has-hover ? Theme.bg-sunken : transparent;
+
+    accessible-role: tab;
+    accessible-label: root.waiting == 0 ? root.text : root.text + ", " + root.waiting + (root.waiting == 1 ? " item" : " items");
+    accessible-item-index: root.place;
+    accessible-item-count: 6;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.active;
+    accessible-action-default => { root.chosen(); }
+    forward-focus: keys;
+
+    public function take-focus() { keys.focus(); }
+
+    keys := FocusScope {
+        focus-on-click: false;
+        // One stop for the Tab key; the arrows go from tab to tab.
+        focus-on-tab-navigation: root.active;
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow) { root.moved(1); return accept; }
+            if (event.text == Key.UpArrow) { root.moved(-1); return accept; }
+            if (event.text == " " || event.text == Key.Return) { root.chosen(); return accept; }
+            return reject;
+        }
+    }
+    area := TouchArea { clicked => { root.chosen(); } }
+    if root.active: Rectangle { x: -10px; y: 7px; width: 3px; height: root.height - 14px; background: Theme.sun; }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        Text {
+            text: root.text;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            font-weight: root.active ? 700 : 600;
+            color: root.active ? Theme.on-action-subtle : Theme.text-secondary;
+            accessible-role: none;
+        }
+        if root.waiting > 0: VerticalLayout {
+            alignment: center;
+            Chip { text: root.waiting; mood: Mood.warning; }
+        }
+    }
+    if keys.has-focus: Rectangle {
+        border-width: 2px;
+        border-radius: Theme.radius;
+        border-color: Theme.focus-ring;
+    }
+}
+
+component NotRunning inherits VerticalLayout {
+    alignment: center;
+    padding: 40px;
+    spacing: 12px;
+    Title { text: "sunnycloud isn't running"; horizontal-alignment: center; }
+    Note {
+        text: "This window changes the settings of the sunnycloud app that syncs in the background. Start it to see your folders.";
+        horizontal-alignment: center;
+    }
+    HorizontalLayout {
+        alignment: center;
+        Btn { text: "Start sunnycloud"; look: Look.primary; clicked => { Shell.start-daemon(); } }
+    }
+    if !Shell.start-failed: Note {
+        text: "It starts the same way as at login. This window connects as soon as it is ready.";
+        horizontal-alignment: center;
+    }
+    if Shell.start-failed: Text {
+        text: "It could not be started this way: \"Start at login\" may be off. Start sunnycloud from the menu of your system. This window connects as soon as it is ready.";
+        color: Theme.danger;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        accessible-live-region: AccessibleLiveness.polite;
+    }
+}
+
+export component App inherits Window {
+    in property <int> start-tab: 1;
+    property <int> tab: root.start-tab;
+    property <bool> about;
+    property <[string]> names: ["Account", "Folders", "Rules", "Settings", "Status", "Attention"];
+
+    function show(place: int) {
+        if (place < 0 || place > 5) {
+            return;
+        }
+        if (root.tab == 4 && place != 4) {
+            Status.closed();
+        }
+        root.about = false;
+        root.tab = place;
+    }
+
+    title: "sunnycloud settings";
+    preferred-width: 860px;
+    preferred-height: 600px;
+    min-width: 620px;
+    min-height: 420px;
+    background: Theme.bg-raised;
+    default-font-size: 14px;
+
+    if Shell.link == Link.connecting: Body {
+        text: "Connecting…";
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if Shell.link == Link.not-running: NotRunning { }
+    if Shell.link == Link.refused: VerticalLayout {
+        alignment: center;
+        padding: 40px;
+        spacing: 12px;
+        Title { text: "sunnycloud can't be reached"; horizontal-alignment: center; }
+        Problem { error: Shell.refused; }
+        Note { text: "This window tries again by itself."; horizontal-alignment: center; }
+    }
+    if Shell.link == Link.connected: HorizontalLayout {
+        Rectangle {
+            width: 190px;
+            background: Theme.bg-page;
+            VerticalLayout {
+                padding: 10px;
+                padding-top: 12px;
+                tabs := VerticalLayout {
+                    spacing: 2px;
+                    accessible-role: tab-list;
+                    accessible-label: "Settings sections";
+                    for name[place] in root.names: item := TabItem {
+                        text: name;
+                        place: place;
+                        active: root.tab == place;
+                        waiting: place == 5 ? Attention.holds.length : 0;
+                        chosen => { root.show(place); }
+                        moved(by) => { root.show(place + by); }
+                        // The focus goes along with the arrows.
+                        changed active => { if (self.active) { self.take-focus(); } }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+                Btn { text: "About"; look: Look.ghost; clicked => { root.about = true; } }
+            }
+        }
+        Rectangle { width: 1px; background: Theme.border; }
+        Rectangle {
+            horizontal-stretch: 1;
+            accessible-role: tab-panel;
+            accessible-label: root.about ? "About" : root.names[root.tab];
+            if root.about: AboutPage { version: Shell.version; close => { root.about = false; } }
+            if !root.about && root.tab == 0: AccountPage { }
+            if !root.about && root.tab == 1: FoldersPage { }
+            if !root.about && root.tab == 2: RulesPage { }
+            if !root.about && root.tab == 3: SettingsPage { }
+            if !root.about && root.tab == 4: StatusPage { }
+            if !root.about && root.tab == 5: AttentionPage { }
+        }
+    }
+}

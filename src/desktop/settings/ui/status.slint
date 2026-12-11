@@ -1,0 +1,114 @@
+import { Theme } from "theme.slint";
+import { Banner, Body, Btn, Card, Look, Mood, Note, Page, Problem, Shown, Subtitle, Title } from "parts.slint";
+
+export struct Entry {
+    path: string,
+    about: string,
+}
+
+export struct Listing {
+    count: int,
+    more: bool,
+    loading: bool,
+    error: Shown,
+}
+
+export global Status {
+    in property <string> title;
+    in property <string> text;
+    in property <string> update;
+    /// One sentence per pair that is only rescanned.
+    in property <[string]> rescan-only;
+    in property <Listing> skipped;
+    in property <[Entry]> skipped-entries;
+    in property <Listing> escaped;
+    in property <[Entry]> escaped-entries;
+    in property <Listing> problems;
+    in property <[Entry]> problem-entries;
+
+    callback opened();
+    callback closed();
+    callback more-skipped();
+    callback more-escaped();
+    callback more-problems();
+}
+
+component Entries inherits VerticalLayout {
+    in property <string> title;
+    in property <string> help;
+    in property <Listing> listing;
+    in property <[Entry]> entries;
+    callback more();
+    spacing: 6px;
+    Subtitle { text: root.title + " · " + root.listing.count; }
+    Note { text: root.help; }
+    if root.entries.length > 0: Card {
+        VerticalLayout {
+            padding-top: 4px;
+            padding-bottom: 4px;
+            for entry[place] in root.entries: VerticalLayout {
+                if place > 0: Rectangle { height: 1px; background: Theme.border; }
+                VerticalLayout {
+                    padding: 7px;
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 1px;
+                    Body { text: entry.path; wrap: char-wrap; }
+                    Note { text: entry.about; }
+                }
+            }
+        }
+    }
+    Problem { error: root.listing.error; about: root.title; }
+    if root.listing.more || root.listing.error.text != "": HorizontalLayout {
+        alignment: start;
+        Btn {
+            text: root.listing.loading ? "Loading…" : "Show more";
+            label: self.text + " of " + root.title;
+            look: Look.ghost;
+            enabled: !root.listing.loading && root.listing.more;
+            clicked => { root.more(); }
+        }
+    }
+}
+
+export component StatusPage inherits Page {
+    init => { Status.opened(); }
+    Title { text: "Status"; }
+    Card {
+        VerticalLayout {
+            padding: 16px;
+            spacing: 2px;
+            Subtitle { text: Status.title; }
+            Note { text: Status.text; }
+        }
+    }
+    if Status.update != "": Banner {
+        text: "Update available: sunnycloud " + Status.update + ". It is installed the next time sunnycloud starts.";
+    }
+    for sentence in Status.rescan-only: Banner { mood: Mood.warning; text: sentence; }
+    if Status.problems.count > 0: Entries {
+        title: "Errors";
+        help: "These files are not synced until something changes.";
+        listing: Status.problems;
+        entries: Status.problem-entries;
+        more => { Status.more-problems(); }
+    }
+    if Status.skipped.count > 0: Entries {
+        title: "Skipped";
+        help: "Not synced on purpose. These files stay as they are.";
+        listing: Status.skipped;
+        entries: Status.skipped-entries;
+        more => { Status.more-skipped(); }
+    }
+    if Status.escaped.count > 0: Entries {
+        title: "Renamed on this computer";
+        help: "This system does not allow these names, so they are saved with %XX codes. The server keeps the original name.";
+        listing: Status.escaped;
+        entries: Status.escaped-entries;
+        more => { Status.more-escaped(); }
+    }
+    if Status.problems.count == 0 && Status.skipped.count == 0 && Status.escaped.count == 0: Note {
+        text: "No skipped files, no renamed files, no errors.";
+    }
+}

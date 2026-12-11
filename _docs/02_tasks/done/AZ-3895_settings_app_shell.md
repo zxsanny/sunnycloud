@@ -128,3 +128,19 @@ Then it renders with the software renderer
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | The Attention tab count ("2 items" in the mockup) is not defined by 15 §5; this task counts the entries of `DaemonStatus.holds` (mass delete and root missing) | E-25 / doc owner | open | Low |
+
+## As built (2026-12-11, batch 205)
+
+The "window run" is the real window (same code, same renderer) drawn into memory on a machine without a screen, with scripted clicks and keys, against the stub daemon; the calls were read from the stub's record. The run is by hand, not a test in the repository.
+
+| AC | Result |
+|----|--------|
+| AC-1 | NOT-RUN: needs the real daemon syncing. The window and the daemon are separate programs and share only `ipc_schema` |
+| AC-2 | Unit test; window run: the second program ended with 0 and the first went on. Coming to the front: NOT-RUN (no screen), Windows NOT-RUN |
+| AC-3 | Window run: with an answer 4 s late, the tab changed and text was typed within 0.3 s |
+| AC-4 | Unit tests and window run (`c-77` with a Copy button) |
+| AC-5 | By construction: only `settings.log`, the lock and its socket are written |
+| AC-6 | Window run |
+| AC-7 | NOT-RUN on a screen. The software renderer is the only one compiled in (`cargo tree`) |
+
+Decisions: `_docs/02_task_plans/az-3895-settings-window/decisions.md`. Shared files changed: `src/Cargo.toml` (profile `settings`), `src/deny.toml` (licences of the Slint crates, three dated "unmaintained" notices).

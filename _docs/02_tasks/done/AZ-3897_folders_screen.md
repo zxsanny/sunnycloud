@@ -112,3 +112,10 @@ Then the first three appear beside the local folder, the next two beside the ser
 |---------|----------------|--------|----------|
 | `PairView` carries `server_node_id` only, while the mockup shows the server path ("/Documents"); no method returns the path of a pair's server folder | E-24 / E-25 owners | open | Medium |
 | Whether Remove asks for a confirmation is not specified (DESIGN.md §5 draws it as a danger-ghost button); `remove_pair` keeping files is itself `daemon_control.md` open point 1 | E-24 / owner | open | Low |
+
+## As built (2026-12-11, batch 205)
+
+The "window run" is the real window (same code, same renderer) drawn into memory on a machine without a screen, with scripted clicks and keys, against the stub daemon; the calls were read from the stub's record. The run is by hand, not a test in the repository.
+
+AC-1, AC-2, AC-4, AC-5 and AC-6: unit tests; AC-1 and AC-4 also in the window run. AC-3: the dialog itself is NOT-RUN in this window (no screen); it is the code the spike AZ-3884 ran, see AZ-3909.
+"Remove" asks no question, because no file is deleted; the page says so. The server side shows the folder's id (open, owner).

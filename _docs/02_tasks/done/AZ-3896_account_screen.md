@@ -120,3 +120,10 @@ Then the first run shows the warning to remove the device on the web, the second
 | How often the window reads `login_status` (or whether it waits for status events) is not stated | E-25 | open | Low |
 | The mockup's "Open browser" button has no spec: the daemon opens the browser at `login_start`; re-opening from the window is not specified, so it is not built | E-25 / owner | open | Low |
 | `LoginPrompt.expires_at` has no source in 13's device authorization (`ipc_schema.md` open point 5) | E-23 / E-24 | open | Low |
+
+## As built (2026-12-11, batch 205)
+
+The "window run" is the real window (same code, same renderer) drawn into memory on a machine without a screen, with scripted clicks and keys, against the stub daemon; the calls were read from the stub's record. The run is by hand, not a test in the repository.
+
+AC-1 to AC-5 and AC-7: unit tests; AC-1, AC-3, AC-4 and AC-5 also in the window run. AC-6: no such field exists in `ui/account.slint`; the walk through the accessibility tree is NOT-RUN (no screen).
+The device name is the name of the computer. The state is asked every 2 s while a sign-in waits. The account has no name in `AccountView` (open, owner).

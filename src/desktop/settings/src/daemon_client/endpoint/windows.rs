@@ -23,10 +23,12 @@ use super::super::{ClientConfig, ClientError, LocateError};
 pub(crate) type Stream = NamedPipeClient;
 
 pub(crate) fn default_endpoint() -> Result<PathBuf, LocateError> {
-    let sid = current_user()
-        .and_then(|user| user.to_text())
-        .map_err(|e| LocateError::UserSid(e.to_string()))?;
+    let sid = current_user_sid().map_err(|e| LocateError::UserSid(e.to_string()))?;
     Ok(PathBuf::from(format!(r"\\.\pipe\sunnycloud-daemon-{sid}")))
+}
+
+pub(crate) fn current_user_sid() -> io::Result<String> {
+    current_user()?.to_text()
 }
 
 /// Opens the pipe with the identification impersonation level (the server can learn who
