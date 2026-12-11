@@ -132,7 +132,7 @@ Black-box specifications (no test code). Each scenario is a behavioral test: fau
 
 ### NFT-RES-08: Device offline longer than the 90-day tombstone horizon [v1.0]
 
-**Traces to**: AC-41, AC-8, AC-30; RESTRICT-09 | **Data**: 2 devices, 100 files | **Status**: READY (RR Sync #6; uses T-CLOCK); the outcome for file Y is not asserted (G-R4)
+**Traces to**: AC-41, AC-8, AC-30; RESTRICT-09 | **Data**: 2 devices, 100 files | **Status**: READY (RR Sync #6; uses T-CLOCK)
 
 **Fault injection**: device A goes offline. On B: delete file Y, rename a folder, create file W. On A while offline: edit file X, create file Z, edit file Q (that B deletes). Advance server time by 91 days and run the purge job; run a second case with 89 days.
 
@@ -141,7 +141,7 @@ Black-box specifications (no test code). Each scenario is a behavioral test: fau
 | 1 | A reconnects after 91 days | `resync_required`; full enumeration by file ID, no cursor replay |
 | 2 | A reconnects after 89 days (second case) | Incremental sync from the old cursor; no full resync |
 
-**Pass criteria**: 91 d: A's offline edits X, Z kept and uploaded, Q kept (edit beats delete, AC-8), W present on A, rename applied; local data lost = 0 (outcome recorded for the unchanged, remotely deleted Y: either removed or restored, never an error); converged hash-sets ≤ 60 s. 89 d: `resync_required` count = 0.
+**Pass criteria**: 91 d: A's offline edits X, Z kept and uploaded, Q kept (edit beats delete, AC-8), W present on A, rename applied; local data lost = 0 and the unchanged, remotely deleted Y is in A's trash and not back on the server (D25); converged hash-sets ≤ 60 s. 89 d: `resync_required` count = 0.
 
 ---
 
@@ -687,7 +687,7 @@ Black-box specifications (no test code). Each scenario is a behavioral test: fau
 No scenario in this file is BLOCKED. Remaining open items do not stop a verdict:
 
 - **G-R3** (test data) many-small files are at most 1 MiB (single block); NFT-RES-03 needs 100 multi-block files, defined here as seeded 64 MiB slices of big-file. Add this set to `data_parameters.md`.
-- **G-R4** AC-41 covers restores only. For a device offline longer than 90 days, the outcome for a locally unchanged file that another device deleted (removed locally or restored) is not specified; NFT-RES-08 records it and asserts only that no edited or new file is lost.
+- **G-R4** Closed 2026-12-11 (owner, D25): a locally unchanged file that another device deleted goes to the trash of a device that was offline longer than 90 days.
 - **G-R5** The "one batch" window of AC-29 is undefined; NFT-RES-12 uses a burst within 5 s.
 - **G-R9** Default values of the per-account session cap and the free-space floor are not fixed; NFT-RES-05 reads them from the deployed config.
 - **G-R12** Cursor above the server head, or unknown epoch after a restore without epoch rotation, returning `resync_required` is in `b_server_storage` #6 but not in an AC; NFT-RES-07 step 4 follows the research.

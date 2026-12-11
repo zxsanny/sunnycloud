@@ -300,7 +300,7 @@ Each device holds a cursor `epoch.seq` for its account, long-polls for changes a
 | Error | Where | Detection | Recovery |
 |-------|-------|-----------|----------|
 | Unknown epoch, S below horizon, S above head | Step 2 | Cursor check | `resync_required`; device runs F14 steps 4-7 |
-| Device offline over 90 days | Step 2 | S below horizon | Safe full resync |
+| Device offline over 90 days | Step 2 | S below horizon | Full resync by the rule for a long absence (F14 step 5, D25) |
 | Held request cut by a proxy or network | Step 3 | Client timeout | Re-poll with the same cursor |
 | Token revoked | Step 5 | Wake on revocation | 401, client stops and asks to sign in |
 | Item applied twice after crash | Step 4 | Idempotent apply | No effect |
@@ -526,7 +526,7 @@ After a database restore the operator bumps the feed epoch; every device receive
 2. `sunnycloud admin epoch-bump` assigns a new epoch to every account feed, writes it to the `.epoch` marker on the blob volume, and reconciles: blobs without rows (swept after 48 h), rows without blobs (reported). The API start-up self-check verifies the master key against a stored key-check value (for a restored volume with a confirmed key, `sunnycloud admin keycheck-init` re-creates it). If the bump was skipped, `sunnycloud serve` refuses to start because the database epoch is below the marker, and prints `admin epoch-bump`; `sunnycloud doctor` reports the same as Fail.
 3. API starts (it checks the schema version and the epoch first). A device polls with the old cursor and receives `resync_required` (also when its sequence is above the restored head).
 4. Device reads the new head cursor, then the tree in pages.
-5. Device merges with LocalIndex using the F9 merge rule, and the same rule serves devices offline over 90 days: local only is uploaded, server only is downloaded, equal is relinked, different gives a conflict copy.
+5. Device merges with LocalIndex using the F9 merge rule, local only is uploaded, server only is downloaded, equal is relinked, different gives a conflict copy. A device offline over 90 days (reason `below_purge_horizon`) differs in one point (D25): a file that was synced, is unchanged here and is not in the complete server listing was deleted elsewhere, so it goes to the trash of this device through the DeleteGuard (200 or more wait for an answer). After a restore (`epoch_changed`, `cursor_ahead`) such a file is uploaded, and a pair that still owes its merge after a restore does that merge first.
 6. No delete is sent except through the mass-delete guard; a file deleted after the backup point reappears on devices that no longer have it.
 7. The device resumes long-polling from the new cursor.
 

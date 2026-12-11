@@ -56,7 +56,7 @@ When the daemon restarts each time
 Then the merge resumes from the index and reaches the same end state as AC-1, with no duplicate upload of an already-acknowledged file
 
 **AC-4: Nothing is deleted**
-Given server-only and local-only files on both sides
+Given server-only and local-only files on both sides, at a first connection, after an index rebuild or after a restore
 When the merge runs
 Then 0 `delete_node` calls and 0 local deletions or trash moves occur
 
@@ -68,7 +68,13 @@ Then neither local file is lost and the server holds both contents (one as a con
 **AC-6: Merge after resync (AC-41)**
 Given the feed loop's `ResyncRequired` handling after a database restore
 When the merger runs
-Then local-only files upload, server-only files download, and deletions happen only through the guard
+Then local-only files upload, server-only files download, and nothing is deleted
+
+**AC-7: Away for more than 90 days (D25)**
+Given `ResyncRequired` with the reason `below_purge_horizon`
+When the merger runs on a complete listing
+Then a synced, unchanged file that is missing on the server goes to the trash through the DeleteGuard (200 or more wait for an answer), an edited or new one uploads, and a page that fails deletes nothing
+And a pair that still owes its merge after a restore does that one first, which deletes nothing
 
 ## Non-Functional Requirements
 
@@ -83,6 +89,7 @@ Then local-only files upload, server-only files download, and deletions happen o
 | AC-2 | Order of upload ack and replace | Replace only after ack |
 | AC-3 | Kill points with a fake `SyncApi`, reopen the index | Same end state; no repeat upload |
 | AC-4 | Any mix | 0 deletes |
+| AC-7 | Reason `below_purge_horizon` against `epoch_changed`; a failed page; an owed restore merge | Trash only for the first, complete and not owed |
 | AC-5 | Case-colliding local names on a case-sensitive pair | Both kept |
 
 ## Blackbox Tests
@@ -91,6 +98,7 @@ Then local-only files upload, server-only files download, and deletions happen o
 |--------|------------------------|-------------|-------------------|----------------|
 | AC-1, AC-3 | DS-13; server pre-seeded; `e2e-ctl` kill at 25%, 50%, 75% | IT-14-11, AT-14-2 | 0 lost; 0 identical bytes; 100 copies; same end state after kills | AC-31, FT-P-54, NFT-RES-18 |
 | AC-6 | DB restored from an older backup | IT-14-13 merge half | Local-only up, server-only down, no deletes | AC-41, FT-P-13 |
+| AC-7 | Device offline 91 days (test clock) | IT-14-13 merge half | Files deleted elsewhere are in the trash, offline edits are uploaded | AC-41, FT-P-14, NFT-RES-08 |
 
 ## Constraints
 
@@ -110,7 +118,7 @@ Then local-only files upload, server-only files download, and deletions happen o
 |---------|----------------|--------|----------|
 | NFC versus NFD names (G-1) decide whether two such names collide | Owner | open | Low |
 | What the merger does with a server file listed without `content_hash` is not stated | E-24 / E-21 | open | Low |
-| FT-P-14 expects files deleted on another device to disappear from a device that was offline 91 days; AC-4 here and `system-flows.md` upload them again | Operator row D25, card `_docs/02_task_plans/az-3906-first-sync-merger/decisions.md` | open, blocks this task | High |
+| FT-P-14 expects files deleted on another device to disappear from a device that was offline 91 days; AC-4 here and `system-flows.md` upload them again | Owner, D25: to the trash, AC-7 (card `_docs/02_task_plans/az-3906-first-sync-merger/decisions.md`) | closed 2026-12-11 | High |
 | A file edited offline whose node the server has purged: the upload answers `NotFound`, which the pair worker stores as `refused`, so the edit would never be sent (NFT-RES-08 file Q, AC-8). The resync has to take the node id from entries the server does not have any more, so they upload as new | Design of this task | open | High |
 | With an index, matching by name only is not enough: a folder renamed elsewhere would be uploaded under its old name, and a clean file at an old revision would become a conflict copy (NFT-RES-08, "rename applied"). The resync has to match by node id first | Design of this task | open | High |
 | A pair that was paused or without its root during a restore still owes its merge when the cursor of the account moves on; a later resync for another reason must not hide that | Design of this task and AZ-3904 | open | High |

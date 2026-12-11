@@ -23,8 +23,10 @@ sequenceDiagram
     Device->>API: GET head cursor, then paged tree listing
     API-->>Device: new cursor and full tree
     Device->>Device: compare with LocalIndex
-    alt only local
+    alt only local, after a restore or never synced or edited here
         Device->>API: upload (F4 or F5)
+    else only local, synced and unchanged, device was offline over 90 days
+        Device->>Device: to the trash, through the mass-delete guard (D25)
     else only on server
         Device->>API: download (F6)
     else both and equal

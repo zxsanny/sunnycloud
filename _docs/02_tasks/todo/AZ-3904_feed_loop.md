@@ -17,7 +17,7 @@
 
 ## Problem
 
-All pairs of one account share one server feed. Polling per pair would multiply long-polls and cursors and could apply one change twice. A cursor saved before its rows are applied loses changes after a crash; one saved too late re-applies them, which must then be harmless (AC-69). After a server restore or a 91-day absence the feed answers `ResyncRequired`, and the daemon must re-read the tree without deleting anything (AC-41).
+All pairs of one account share one server feed. Polling per pair would multiply long-polls and cursors and could apply one change twice. A cursor saved before its rows are applied loses changes after a crash; one saved too late re-applies them, which must then be harmless (AC-69). After a server restore or a 91-day absence the feed answers `ResyncRequired`, and the daemon must re-read the tree; after a restore it deletes nothing (AC-41), after a long absence the files deleted elsewhere go to the trash (D25).
 
 This is the first half of the split E-24/c12 row: the planned row (feed loop, change applier, dirty-path rule, trash) is over 5 points; the change applier with the dirty-path rule and trash is E-24/c12b.
 
@@ -63,7 +63,7 @@ Then either neither the row nor the cursor is stored, or both are; after the upl
 **AC-5: Resync order (AC-41)**
 Given a fake `SyncApi` answering `ResyncRequired` (410, and 422 `invalid_cursor` mapped by 13)
 When the loop receives it
-Then the calls are `head_cursor` first, then the merge's `list_children` pages, and the new cursor is stored only after the merge finished; no delete is sent
+Then the calls are `head_cursor` first, then the merge's `list_children` pages, and the new cursor is stored only after the merge finished; the reason of the `ResyncRequired` reaches the merger (D25); no delete is sent
 
 **AC-6: Revoked token stops the loop**
 Given a poll answered `Unauthorized`

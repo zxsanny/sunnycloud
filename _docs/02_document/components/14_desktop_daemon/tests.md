@@ -122,7 +122,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Summary**: `ResyncRequired` runs head cursor first, then the merge; the cursor moves only after the merge.
 - **Traces to**: AC-41, AC-69
 - **Input**: DB restored from an older backup (`e2e-ctl`); a device offline 91 days (test clock); fake variants with 410 and 422.
-- **Expected**: request order `head_cursor` then `list_children` pages; local-only files upload, server-only download, deletions only via the guard; convergence within 60 s.
+- **Expected**: request order `head_cursor` then `list_children` pages; server-only files download. After the restore local-only files upload and nothing is deleted. After 91 days a synced, unchanged file that is missing on the server goes to the trash through the guard, a new or edited one uploads (D25). Convergence within 60 s.
 - **Max time / Deps**: 3 min; server, test clock (group `X`).
 
 ### IT-14-14: Hostile and unrepresentable names

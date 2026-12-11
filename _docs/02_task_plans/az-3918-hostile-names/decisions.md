@@ -41,5 +41,5 @@ The operator reviews this list instead of each decision. Every row is `safe to a
 
 **Recommendation**: A, decided by what is cheap to change later and by the approved screen design.
 **Second opinion**: a paged `list_problems` with a counter, fed by the rejected names and the stored refusals: agrees. The session had no written option before it read the reply.
-**Outcome**: asked 2026-12-10, waiting: OPERATOR_TODO D30
+**Outcome**: A (owner, 2026-12-11)
 **Flagged**: no

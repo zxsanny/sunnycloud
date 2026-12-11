@@ -119,7 +119,7 @@ Resolve during: **decompose** = settle in the task spec/contract; **implement** 
 | G2-G4, G6, G7 | Test definitions: mobile RSS vs PSS, 10 s averaging windows and kill allowance, "user active"/idle windows; owner-held hardware | RES-LIM-03, 04, 06, 08, 09 | No | implement |
 | **system/resilience** | | | | |
 | G-R3, G-R15 | Many-small-files test data set (100 multi-block files) to add to data_parameters; restriction IDs for new bullets missing | NFT-RES-03 | No | implement |
-| G-R4 | Device offline > 90 days: locally unchanged file deleted by another device not specified | NFT-RES-08, AC-41 | Yes | owner |
+| G-R4 | Device offline > 90 days: locally unchanged file deleted by another device not specified. Closed 2026-12-11 (D25): it goes to the trash of that device | NFT-RES-08, AC-41 | No | closed |
 | G-R5 | "One batch" window of AC-29 undefined (test uses a 5 s burst) | NFT-RES-12, AC-29 | Yes | owner |
 | G-R9 | Session cap and free-space floor defaults not fixed (see resource-limit G1) | NFT-RES-05 | Yes | decompose |
 | G-R12 | `resync_required` for cursor above head / unknown epoch is in research but not in an AC | NFT-RES-07 | No | decompose |

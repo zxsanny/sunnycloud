@@ -17,7 +17,7 @@ The remote half of F9 and the client side of F7 and F14 chain the feed loop (one
 ## Outcome
 
 - Changes made on the server by other clients appear in the sync roots within the AC-5 budget, never echo back, and never overwrite unsynced local work.
-- A first pair connection and a `resync_required` both run the merge rule with no delete sent.
+- A first pair connection and a `resync_required` both run the merge rule with no delete sent; after more than 90 days away, files deleted elsewhere go to the local trash (D25).
 - Every component operation of this half has a production caller; at least one integration test runs it with the real daemon binary against the real server stack.
 
 ## Scope
