@@ -238,6 +238,7 @@ class StatusChannelTest {
         assertEquals(settings, h.capture.results.single())
         assertEquals(settings, (h.capture.events.last() as Map<*, *>)[Fields.SETTINGS])
         assertEquals(Settings(unmeteredOnly = false, chargingOnly = true, buckets = listOf("Camera")), h.settings.read())
+        assertEquals("the waiting or running backup hears of it", 1, h.settingsChanges)
     }
 
     @Test

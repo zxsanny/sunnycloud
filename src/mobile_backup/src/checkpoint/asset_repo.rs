@@ -282,6 +282,19 @@ impl AssetStore {
         })
     }
 
+    /// The stored hash no longer describes the file: the asset waits to be hashed anew. One that was not hashed yet
+    /// waits already, and may hold the hash of what the server has.
+    pub fn mark_unhashed(&self, asset_id: i64) -> Result<(), DbError> {
+        self.db.write(|transaction| {
+            transaction.execute(
+                "UPDATE asset SET content_hash = NULL, client_key = NULL, state = 'new' \
+                 WHERE asset_id = ?1 AND state = 'uploading'",
+                [asset_id],
+            )?;
+            Ok(())
+        })
+    }
+
     /// The asset was listed again with the content the server already got: it is `uploaded` again, and nothing is
     /// sent. The user may have moved or deleted that file since.
     pub fn mark_unchanged(&self, asset_id: i64, client_key: Uuid) -> Result<(), DbError> {

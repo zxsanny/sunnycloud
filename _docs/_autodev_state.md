@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 188 done (AZ-3993), cumulative review 186-188 done; next AZ-3994; AZ-4612 waits for D31 and D32; AZ-3884 and AZ-3886 wait for N11, the unlocked laptop; AZ-3906 waits for D25"
+  detail: "batch 189 done (AZ-3994); next AZ-3995; cumulative review after batch 191; AZ-4612 waits for D31 and D32; AZ-3884 and AZ-3886 wait for N11, the unlocked laptop; AZ-3906 waits for D25"
 retry_count: 0
 tracker: jira
 loop: 1

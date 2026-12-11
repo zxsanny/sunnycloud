@@ -3,6 +3,7 @@ hung emulator fails the test that meets it."""
 import io
 import os
 import random
+import re
 import subprocess
 import tarfile
 import time
@@ -23,6 +24,8 @@ def kill_moments(seed, count, shortest, longest):
 
 
 class Phone:
+    emulator = None
+
     def adb(self, *args, timeout=60):
         done = subprocess.run(["adb", *args], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
         assert done.returncode == 0, f"adb {args}: exit {done.returncode}: {done.stdout}{done.stderr}"
@@ -40,12 +43,21 @@ class Phone:
         return [*kinds, "ACCESS_MEDIA_LOCATION"]
 
     def reset(self):
-        """Back to the snapshot `clean`: the release app installed and never started, no photos."""
-        self._emulator("avd", "snapshot", "load", "clean")
-        self.adb("wait-for-device")
+        """Back to the snapshot `clean`: the release app installed and never started, no photos. In a new emulator: one
+        that runs already crashes now and then when it loads a snapshot."""
+        self.stop()
+        Phone.emulator = subprocess.Popen(["bash", "/app/android/emulator.sh", "-snapshot", "clean"])
+        self.adb("wait-for-device", timeout=120)
         # The network comes back a few seconds after the rest of the phone.
         self._until(lambda: "1 received" in self.shell("ping -c 1 -W 1 sunnycloud.test 2>&1 || true"), 60,
                     "the server seen from the phone after the reset")
+
+    @staticmethod
+    def stop():
+        if Phone.emulator:
+            Phone.emulator.terminate()
+            Phone.emulator.wait(60)
+            Phone.emulator = None
 
     @staticmethod
     def _until(condition, seconds, what):
@@ -89,6 +101,57 @@ class Phone:
                    timeout=900)
         self.shell("content call --uri content://media --method scan_volume --arg external_primary", timeout=1800)
 
+    def close_app(self):
+        """The app in the background and its process gone, as when Android needs the memory. Its jobs stay."""
+        self.shell("input keyevent HOME")
+        self._until(lambda: not self.shell(f"am kill {PACKAGE}; sleep 1; pidof {PACKAGE} || true").strip(), 60,
+                    "the end of the app process")
+
+    def swipe_away(self):
+        """The user removes the open app from the recent apps, which ends its process."""
+        self.shell("input keyevent HOME; sleep 1")
+        task = re.search(rf"taskId=(\d+): {PACKAGE}", self.shell("am stack list"))
+        assert task, "the app has no task to swipe away"
+        self.shell(f"am stack remove {task[1]}")
+        self._until(lambda: not self.pid(), 20, "the end of the app process")
+
+    def run_due_jobs(self, minutes):
+        """The phone's clock moved on by `minutes`, and the app's waiting jobs that are due by then started."""
+        self.shell(f"date @$(( $(date +%s) + {minutes * 60} ))")
+        space = "-n androidx.work.systemjobscheduler" if self.api() >= 34 else ""
+        listed = self.shell(f"dumpsys jobscheduler {PACKAGE}")
+        for job in set(re.findall(rf"JOB #u0a\d+/(\d+): .*{PACKAGE}/androidx", listed)):
+            self.shell(f"cmd jobscheduler run -f {space} {PACKAGE} {job}")
+
+    def wait_for_log(self, tag, text, seconds):
+        self._until(lambda: text in self.shell(f"logcat -d -s {tag}"), seconds, f"'{text}' in the log of {tag}")
+
+    def background_work(self):
+        """The app's jobs, their last starts and stops, and what WorkManager and the app logged: why nothing happened."""
+        # Android 11 lists the jobs of every app, whatever package is asked for.
+        jobs = (f"awk '/JOB #/ {{ own = /{PACKAGE}/ }} /START:|STOP:/ {{ if (/{PACKAGE}/) print; next }} "
+                "own && /JOB #|constraints:|Ready:/'")
+        log = f"/(WM-|Backup(Work|App)|mobile_backup)|ActivityManager.*{PACKAGE}"
+        return self.shell(f"date; dumpsys jobscheduler {PACKAGE} | {jobs} | cut -c1-200; "
+                          f"logcat -d -v time | grep -E '{log}' | cut -c1-220 | tail -n 120")
+
+    def meter_wifi(self):
+        """The Wi-Fi becomes a metered one, like a hotspot. The command answers 255 also when it worked."""
+        self.shell("cmd netpolicy set metered-network AndroidWifi true || true")
+        unmetered = "dumpsys connectivity | grep 'NetworkAgentInfo.*Transports: WIFI' | grep -c NOT_METERED || true"
+        connected = "dumpsys connectivity | grep -c 'NetworkAgentInfo.*Transports: WIFI' || true"
+        self._until(lambda: self.shell(unmetered).strip() == "0" != self.shell(connected).strip(), 30, "a metered Wi-Fi")
+
+    def cut_app_off(self, cut):
+        """Every connection of the app is refused, while the phone itself stays online."""
+        uid = self.shell(f"stat -c %u /data/data/{PACKAGE}").strip()
+        for tables in ("iptables", "ip6tables"):
+            self.shell(f"{tables} -w {'-I' if cut else '-D'} OUTPUT -m owner --uid-owner {uid} -j REJECT")
+
+    def unplug(self):
+        """On battery until `dumpsys battery reset`. `unplug` alone leaves the battery reported as charging."""
+        self.shell("dumpsys battery unplug; dumpsys battery set status 3")
+
     def put_photo(self, path, data):
         """One photo at `path` under /sdcard, as a camera or another app leaves it; its MediaStore id."""
         local = OUT / "one-photo.jpg"
@@ -98,6 +161,13 @@ class Phone:
         local.unlink()
         self.shell(f"content call --uri content://media --method scan_file --arg '/storage/emulated/0/{path}'")
         return self.photo_ids(f"_display_name='{Path(path).name}'")[0]
+
+    def put_large_video(self, path, size):
+        """A video of `size` random bytes, made on the phone; only its name makes it a video, once it is complete."""
+        video = f"/sdcard/{path}"
+        self.shell(f"mkdir -p '{Path(video).parent}' && head -c {size} /dev/urandom > '{video}.part' && mv '{video}.part' '{video}'",
+                   timeout=600)
+        self.shell(f"content call --uri content://media --method scan_file --arg '/storage/emulated/0/{path}'", timeout=600)
 
     def photo_ids(self, where):
         rows = self.shell(f'content query --uri {MEDIA_URI} --projection _id --where "{where}"', timeout=300)
@@ -148,8 +218,3 @@ class Phone:
         self.adb("pull", "/data/local/tmp/capture.pcap", str(OUT / name), timeout=300)
         assert (OUT / name).stat().st_size > PCAP_HEADER_BYTES, "the capture holds no packet"
         return OUT / name
-
-    def _emulator(self, *command):
-        """A command of the emulator console; adb exits 0 for a refused one too."""
-        answer = self.adb("emu", *command, timeout=120)
-        assert answer.strip().endswith("OK"), f"{command}: {answer}"

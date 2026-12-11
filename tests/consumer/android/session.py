@@ -64,10 +64,13 @@ class Session:
                 if self.phone.shell(f"grep -rlF -- '{secret}' {where} 2>/dev/null || true").strip()}
 
     def uploaded_files(self):
-        """`{name: node_id}` of the phone's folder on the server."""
-        drive, parent = Drive(self.web), None
-        for name in (None, "Camera Uploads", "Pixel 9"):
-            parent = self.children(drive, parent)[name] if name else drive.root()
+        """`{name: node_id}` of the phone's folder on the server; empty before the first backup made it."""
+        drive = Drive(self.web)
+        parent = drive.root()
+        for name in ("Camera Uploads", "Pixel 9"):
+            parent = self.children(drive, parent).get(name)
+            if parent is None:
+                return {}
         return self.children(drive, parent)
 
     @staticmethod

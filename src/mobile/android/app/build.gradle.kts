@@ -86,6 +86,7 @@ flutter {
 
 dependencies {
     implementation("net.java.dev.jna:jna:5.17.0@aar")
+    implementation("androidx.work:work-runtime:2.10.2")
     implementation("org.rustls:rustls-platform-verifier:$verifierVersion")
     testImplementation("net.java.dev.jna:jna:5.17.0")
     testImplementation("junit:junit:4.13.2")

@@ -85,7 +85,7 @@ async fn sentinel_tokens_of_a_signed_in_session_appear_in_no_output_of_runs_stat
         rig.api.record().bearer_uses > 10,
         "the sync layer used the credential on its requests"
     );
-    assert_eq!(rig.server.file_count(), 3);
+    assert_eq!(rig.server.file_count(), 4);
     for output in &outputs {
         assert!(!leaks(output), "a token reached an output: {output}");
     }

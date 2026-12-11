@@ -207,6 +207,22 @@ impl<'a> Run<'a> {
             }))
     }
 
+    async fn hash_once(
+        &self,
+        source: &ReadableFd,
+        local_key: &str,
+    ) -> Result<HashedFile, SyncError> {
+        let checkpoint = HashCheckpoint {
+            store: Arc::new(MemoryCheckpointStore::new()),
+            local_key: local_key.to_owned(),
+            commit_id: Uuid::nil(),
+        };
+        self.backup
+            .api
+            .hash_file(Arc::clone(source), Arc::new(NoProgress), checkpoint)
+            .await
+    }
+
     /// `None` also when the server already got this content. Hashing is not resumed across a kill, so its progress goes to a store that is dropped; the finished hash is
     /// what is stored, on the row and, for a large file, as the resume record the block path starts from.
     async fn hash(
@@ -217,19 +233,11 @@ impl<'a> Run<'a> {
     ) -> Result<Option<(FileHash, Uuid, Option<HashedFile>)>, Halt> {
         let asset_id = row.asset_id;
         let local_key = asset_id.to_string();
-        let hashed = self
-            .backup
-            .api
-            .hash_file(
-                Arc::clone(source),
-                Arc::new(NoProgress),
-                HashCheckpoint {
-                    store: Arc::new(MemoryCheckpointStore::new()),
-                    local_key: local_key.clone(),
-                    commit_id: Uuid::nil(),
-                },
-            )
-            .await;
+        let mut hashed = self.hash_once(source, &local_key).await;
+        // The phone lists a large video before its last write is through, so the first pass can see it change.
+        if matches!(hashed, Err(SyncError::SourceChanged)) {
+            hashed = self.hash_once(source, &local_key).await;
+        }
         let Some(hashed) = self.settled(asset_id, hashed)? else {
             return Ok(None);
         };

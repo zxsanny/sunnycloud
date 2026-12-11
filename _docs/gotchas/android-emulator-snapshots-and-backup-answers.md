@@ -14,5 +14,7 @@ source: 2026-12-10, batch 187 (AZ-3992), API 33
 - **Log.** Android 11 itself logs the whole address of a private scheme (`ActivityTaskManager`, `wm_create_activity`), with
   its query. Android 13 and 14 do not. `logcat --uid` does not exist on 11.
 - **Searching files.** `grep -r /sdcard` finds nothing (a symbolic link); use `/data/media/0`.
-- **Crash.** The emulator (37.2.13) sometimes ends with a segmentation fault while it loads a snapshot, after "Failed to find
-  ColorBuffer" lines in `emulator.log`: its own graphics state. The run fails at once; start it again.
+- **Crash.** The emulator (37.2.13) that runs already dies now and then when it loads a snapshot (a segmentation fault in
+  `libgfxstream_backend.so` or an abort, after "Failed to find ColorBuffer" or "stale colorbuffers" in `emulator.log`); every later
+  test then says "could not connect to TCP port 5554". Three of five runs on API 34 on 2026-12-11. So `Phone.reset` ends the
+  emulator and starts a new one from the snapshot (`-snapshot clean`, about 7 s). `-gpu swangle` dies at the first app start.

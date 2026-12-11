@@ -145,17 +145,16 @@ async fn a_file_that_vanishes_while_it_is_hashed_ends_skipped_gone_and_the_next_
 }
 
 #[tokio::test]
-async fn an_unreadable_file_and_a_changed_file_end_failed_with_an_error_text_and_the_loop_goes_on()
-{
+async fn an_unreadable_file_and_a_refused_one_end_failed_with_an_error_text_and_the_loop_goes_on() {
     // Arrange
-    let rig = rig_with(&[SMALL, SMALL, SMALL, SMALL]);
+    let rig = rig_with(&[SMALL, LARGE, SMALL, SMALL]);
     rig.api.fail_hash(
         1,
         SyncError::Io {
             kind: ErrorKind::Other,
         },
     );
-    rig.api.fail_upload(&name(2), SyncError::SourceChanged);
+    rig.api.fail_upload(&name(2), SyncError::BlocklistMismatch);
 
     // Act
     let first = rig.run(Trigger::FirstSync).await;
@@ -172,6 +171,47 @@ async fn an_unreadable_file_and_a_changed_file_end_failed_with_an_error_text_and
     );
     assert_eq!(rig.db.count("failed"), 2);
     assert_eq!(sent(&rig), sent_first, "a failed asset was retried");
+}
+
+#[tokio::test]
+async fn a_file_that_changes_while_it_is_hashed_is_hashed_again_and_uploaded_in_the_same_run() {
+    // Arrange
+    let rig = rig_with(&[LARGE, SMALL]);
+    rig.api.change_once(1);
+
+    // Act
+    let outcome = rig.run(Trigger::MediaChange).await;
+
+    // Assert
+    assert_eq!(outcome, BackupOutcome::Completed);
+    let status = rig.core.status().expect("status");
+    assert_eq!((status.uploaded, status.pending), (2, 0));
+    assert_eq!(status.last_error, None);
+}
+
+#[tokio::test]
+async fn a_file_that_goes_on_changing_stays_pending_and_the_next_run_hashes_and_uploads_it() {
+    // Arrange
+    let rig = rig_with(&[SMALL, SMALL, LARGE, SMALL]);
+    rig.api.fail_hash(1, SyncError::SourceChanged);
+    rig.api.fail_upload(&name(2), SyncError::SourceChanged);
+    rig.api.fail_upload(&name(3), SyncError::SourceChanged);
+
+    // Act
+    let first = rig.run(Trigger::MediaChange).await;
+    let waiting = rig.core.status().expect("status");
+    rig.api.clear_faults();
+    rig.source.edit_unlisted(2);
+    rig.source.edit_unlisted(3);
+    let second = rig.run(Trigger::CatchUp).await;
+
+    // Assert
+    assert_eq!(first, BackupOutcome::Completed);
+    assert_eq!((waiting.uploaded, waiting.pending), (1, 3));
+    assert_eq!(waiting.skipped.failed, 0);
+    assert_eq!(second, BackupOutcome::Completed);
+    let status = rig.core.status().expect("status");
+    assert_eq!((status.uploaded, status.pending), (4, 0));
 }
 
 #[tokio::test]

@@ -21,6 +21,7 @@ class StatusChannel(
     private val settings: SettingsStore,
     private val state: NativeState,
     private val platform: Platform,
+    private val settingsChanged: () -> Unit,
 ) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
     // Both are touched on the main thread only (see Platform.runOnMain).
     private var sink: EventChannel.EventSink? = null
@@ -111,6 +112,7 @@ class StatusChannel(
             is Settings.Parsed.Invalid -> reply(result, Failure("Invalid", details = mapOf(Fields.FIELD to parsed.field)))
             is Settings.Parsed.Valid -> try {
                 settings.write(parsed.settings)
+                settingsChanged()
                 result.success(settings.read().toWire())
                 publish()
             } catch (e: Exception) {

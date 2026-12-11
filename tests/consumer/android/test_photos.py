@@ -82,6 +82,7 @@ def test_final_photos_of_the_chosen_albums_arrive_unchanged_and_without_the_perm
     # Act
     first = session.step("run", albums="Camera,Screenshots")
     early = session.uploaded_files()
+    assert set(early) == {"place.jpg", "screen.jpg"}, (first["outcome"], early, phone.background_work())
     held_back = session.step("open", photos=f"{trashed},{pending},{other}")["outcome"]
     phone.set_photo(trashed, "is_trashed", 0)
     phone.set_photo(pending, "is_pending", 0)
@@ -97,7 +98,6 @@ def test_final_photos_of_the_chosen_albums_arrive_unchanged_and_without_the_perm
 
     # Assert
     assert [report["outcome"] for report in (first, second, third)] == ["Completed"] * 3
-    assert set(early) == {"place.jpg", "screen.jpg"}
     assert set(late) == {"place.jpg", "screen.jpg", "trashed.jpg", "pending.jpg"}
     assert held_back == "NotFound,NotFound,NotFound" and deleted == "NotFound"
     assert stored == original

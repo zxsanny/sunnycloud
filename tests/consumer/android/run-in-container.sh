@@ -39,10 +39,11 @@ tag.id=google_apis
 CONFIG
 
 log "starting the emulator, API $api"
-emulator -avd phone -no-window -no-audio -no-boot-anim -no-metrics -gpu swiftshader_indirect -port 5554 \
-  > "$out/emulator.log" 2>&1 </dev/null &
+: > "$out/emulator.log"
+bash /app/android/emulator.sh &
 emulator_pid=$!
-trap 'kill "$emulator_pid" 2>/dev/null || true; wait "$emulator_pid" || true; rm -rf "$ANDROID_AVD_HOME"' EXIT
+stop_emulator() { kill "$emulator_pid" 2>/dev/null || true; wait "$emulator_pid" || true; }
+trap 'stop_emulator; rm -rf "$ANDROID_AVD_HOME"' EXIT
 
 started=$SECONDS
 until [[ "$(guest getprop sys.boot_completed 2>/dev/null)" == 1 ]]; do # fallback probe: refused until adbd is up
@@ -77,6 +78,7 @@ done
 log "the phone reaches the server"
 timeout 120 adb emu avd snapshot save clean
 log "snapshot 'clean' saved"
+stop_emulator # every test starts its own from the snapshot (Phone.reset)
 
 # Appium wants to write into its home; the packages themselves are in the read-only image.
 mkdir -p "$APPIUM_HOME/node_modules"

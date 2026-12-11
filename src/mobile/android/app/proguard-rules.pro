@@ -7,3 +7,5 @@
 -keep class org.sunnycloud.backup.TlsTrustBridge { *; }
 # Called from Rust only (JNI), so it looks unused.
 -keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
+# WorkManager creates its database class by reflection. Room 2.6 keeps the class, and R8 no longer keeps its constructor.
+-keepclassmembers class * extends androidx.room.RoomDatabase { <init>(); }

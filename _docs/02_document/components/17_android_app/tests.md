@@ -33,6 +33,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Traces to**: AC-78
 - **Input**: 100 new photos (DS-21 subset) in MediaStore; start `AppOpenKick` and enqueue `BackupWorker` within 100 ms; repeat 10 times with fresh assets; Kotlin side must enqueue only the unique work `backup` (`KEEP`), `AppOpenKick` raises the "rerun after" flag.
 - **Expected**: server shows exactly 100 files per round (listing count), 0 duplicates, 0 conflict copies; a second `backup` work request while one runs is dropped (WorkManager query shows 1 running); a rerun after the flag finds 0 new assets and uploads 0 bytes. System FT-P-76.
+- **As built (AZ-3994)**: `tests/consumer/android/test_automatic.py`: the photos start the background run while the app opens, 10 rounds. The rerun flag and "one run at a time" are `BackupRunnerTest`.
 - **Max time / Deps**: 5 min; emulator, server.
 
 ### IT-17-3: Idempotent upload keeps working without the mutex and unique-work layers
@@ -123,7 +124,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Summary**: Each error from 13 leaves the loop running or pauses as specified, and counts add up.
 - **Traces to**: AC-64
 - **Input**: scripted proxy errors per asset: 507, `SizeTooLarge`, `InvalidName`, `AccountNotActive`, `ParentNotFound`, 426; an asset deleted between listing and upload; metered network; no network.
-- **Expected**: 507 -> `Paused(QuotaExceeded)` retried at the next trigger; `SizeTooLarge` -> `skipped_size`; `InvalidName` -> `skipped_name`; deleted asset -> `skipped_gone`; `AccountNotActive` -> `Paused(AccountNotActive)`; `ParentNotFound` -> folder recreated, retry once; 426 -> `Paused(UpgradeRequired)` with the server text; the first three do not stop the loop; `visible = uploaded + pending + skipped{gone,name,size,failed}` at every `status`; metered -> `Paused(MeteredNetwork)` unless the setting allows it.
+- **Expected**: 507 -> `Paused(QuotaExceeded)` retried at the next trigger; `SizeTooLarge` -> `skipped_size`; `InvalidName` -> `skipped_name`; deleted asset -> `skipped_gone`; a file that changes while it is read -> hashed once more, then pending until the next run (never `failed`); `AccountNotActive` -> `Paused(AccountNotActive)`; `ParentNotFound` -> folder recreated, retry once; 426 -> `Paused(UpgradeRequired)` with the server text; the first three do not stop the loop; `visible = uploaded + pending + skipped{gone,name,size,failed}` at every `status`; metered -> `Paused(MeteredNetwork)` unless the setting allows it.
 - **Max time / Deps**: 10 min; emulator, proxy faults.
 
 ### IT-17-16: Entry points and large first sync job
@@ -145,6 +146,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Traces to**: AC-52
 - **Input**: app not running, add one 5 MB photo; sample time to first byte at the proxy and `dumpsys meminfo` PSS every second during a 2 GiB upload.
 - **Expected**: first byte <= 10 s after the trigger; no Flutter engine started (process list/logcat); memory <= 150 MB; library loaded once, DB opened lazily.
+- **As built (AZ-3994)**: `test_automatic.py` closes the app by a swipe from the recent apps and measures until the file is on the server, which is later than the first byte; the 2 GiB upload is sampled every second.
 - **Max time / Deps**: 10 min; emulator (functional), H-ANDROID for the numbers.
 
 ### IT-17-19: Status UI contents

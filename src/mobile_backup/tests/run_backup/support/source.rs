@@ -175,6 +175,12 @@ impl FakeSource {
         item.generation = generation;
     }
 
+    /// New bytes under the old token: the file was still written to after the gallery had listed it.
+    pub fn edit_unlisted(&self, asset_id: i64) {
+        let mut state = self.state();
+        state.items.get_mut(&asset_id).expect("a known asset").edit += 1;
+    }
+
     /// Listed and described, but gone when the loop opens it.
     pub fn vanish_on_open(&self, asset_id: i64) {
         self.vanishing.lock().expect("vanishing").insert(asset_id);

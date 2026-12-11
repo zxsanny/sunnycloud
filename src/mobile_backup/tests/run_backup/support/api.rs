@@ -2,7 +2,7 @@
 //! contract of `upload_small` (record saved before the first staging, results to the sink before the record is
 //! cleared); the server it talks to is idempotent by key and commit id.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -44,6 +44,7 @@ pub struct FakeApi {
     /// Errors by upload name (`IMG_<id>.jpg`).
     faults: Mutex<HashMap<String, SyncError>>,
     hash_faults: Mutex<HashMap<String, SyncError>>,
+    changes_once: Mutex<HashSet<String>>,
     quota_after: Mutex<Option<usize>>,
     /// The signed-in session the sync layer holds; the surface under test never sees it.
     credential: Mutex<Option<Credential>>,
@@ -70,6 +71,7 @@ impl FakeApi {
             cancel_signal: Notify::new(),
             faults: Mutex::default(),
             hash_faults: Mutex::default(),
+            changes_once: Mutex::default(),
             quota_after: Mutex::new(None),
             credential: Mutex::new(None),
             root,
@@ -95,6 +97,14 @@ impl FakeApi {
             .lock()
             .expect("hash faults")
             .insert(asset_id.to_string(), error);
+    }
+
+    /// The file changes while it is hashed for the first time.
+    pub fn change_once(&self, asset_id: i64) {
+        self.changes_once
+            .lock()
+            .expect("changes")
+            .insert(asset_id.to_string());
     }
 
     pub fn clear_faults(&self) {
@@ -310,6 +320,10 @@ impl BackupApi for FakeApi {
                 .cloned()
             {
                 return Err(error);
+            }
+            let mut changes = self.changes_once.lock().expect("changes");
+            if changes.remove(&checkpoint.local_key) {
+                return Err(SyncError::SourceChanged);
             }
             let bytes = read_all(source.as_ref());
             self.record().hashed.push(checkpoint.local_key);

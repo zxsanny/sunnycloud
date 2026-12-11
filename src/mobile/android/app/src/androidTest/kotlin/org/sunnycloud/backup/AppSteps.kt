@@ -2,8 +2,10 @@ package org.sunnycloud.backup
 
 import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.work.WorkManager
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import org.junit.Assume.assumeTrue
@@ -36,6 +38,23 @@ class AppSteps {
         when (step) {
             "sign-in" -> signIn()
             "run" -> outcomeOf { app.core.runBackup(anyNetwork(), app.photos) }
+            "manual" -> {
+                // The backup last: the start of this process may still ask for one while the trigger is armed.
+                cancelled("new-photos", "catch-up", "backup")
+                report("outcome" to "manual")
+            }
+            "no-photo-trigger" -> {
+                cancelled("new-photos")
+                backupEndsOrWaits()
+                report("outcome" to "ok")
+            }
+            "settings" -> {
+                fun chosen(name: String) = arguments.getString(name).toBoolean()
+                app.settings.write(Settings(unmeteredOnly = chosen("wifi"), chargingOnly = chosen("charging")))
+                app.schedule.settingsChanged()
+                backupEndsOrWaits()
+                report("outcome" to "ok")
+            }
             "open" -> report("outcome" to arguments.getString("photos")!!.split(",").joinToString(",") { opened(it.toLong()) })
             "refresh" -> outcomeOf { app.core.refresh() }
             "refresh-killed-before-the-store" -> outcomeOf { coreOver(KilledBeforeSave(app.vault)).refresh() }
@@ -57,6 +76,25 @@ class AppSteps {
         }
         report("outcome" to "signed in")
     }
+
+    /**
+     * Keeps the process for a while, as the open app in which the user changes a setting: it ends right after the step,
+     * and a backup in progress with it, which Android would start again later. One that waits for its conditions goes on
+     * waiting after that.
+     */
+    private fun backupEndsOrWaits() {
+        val works = WorkManager.getInstance(app)
+        val deadline = SystemClock.elapsedRealtime() + 15_000
+        while (works.getWorkInfosForUniqueWork("backup").get(10, TimeUnit.SECONDS).any { !it.state.isFinished } &&
+            SystemClock.elapsedRealtime() < deadline
+        ) {
+            SystemClock.sleep(100)
+        }
+    }
+
+    /** Waits until WorkManager stored it: the process ends right after the step. */
+    private fun cancelled(vararg works: String) =
+        works.forEach { WorkManager.getInstance(app).cancelUniqueWork(it).result.get(10, TimeUnit.SECONDS) }
 
     private fun opened(photo: Long) = try {
         app.photos.openRead(photo)

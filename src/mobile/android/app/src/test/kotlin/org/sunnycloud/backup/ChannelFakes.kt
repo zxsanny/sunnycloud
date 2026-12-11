@@ -28,6 +28,7 @@ class FakeCore(
     var onStatus: (() -> Unit)? = null,
     var onSignOut: suspend () -> Unit = {},
     var onExchange: suspend (List<String>) -> Unit = {},
+    var onRun: suspend (RunContext) -> BackupOutcome = { BackupOutcome.Completed },
 ) : BackupCoreInterface {
     override fun cancel() = Unit
 
@@ -40,7 +41,7 @@ class FakeCore(
 
     override suspend fun signOut() = onSignOut()
 
-    override suspend fun runBackup(ctx: RunContext, source: ForeignAssetSource): BackupOutcome = BackupOutcome.Completed
+    override suspend fun runBackup(ctx: RunContext, source: ForeignAssetSource): BackupOutcome = onRun(ctx)
 
     override fun status(): BackupStatus {
         onStatus?.invoke()
@@ -135,7 +136,9 @@ class Harness(
     val settings: SettingsStore,
 ) {
     val capture = Capture()
-    val channel = StatusChannel(core, settings, state, platform)
+    var settingsChanges = 0
+        private set
+    val channel = StatusChannel(core, settings, state, platform, settingsChanged = { settingsChanges++ })
 
     fun subscribe() = channel.onListen(null, RecordingSink(capture))
 

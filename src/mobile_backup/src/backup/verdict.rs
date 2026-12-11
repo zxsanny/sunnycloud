@@ -45,6 +45,8 @@ impl From<DbError> for Halt {
 enum Verdict {
     Pause(PauseReason),
     End(AssetEnd),
+    /// The asset keeps waiting: the next run hashes and uploads it anew.
+    Later,
     Fatal,
 }
 
@@ -61,10 +63,11 @@ fn verdict(error: &SyncError) -> Verdict {
         SyncError::Io {
             kind: ErrorKind::NotFound | ErrorKind::PermissionDenied,
         } => Verdict::End(AssetEnd::Gone),
-        SyncError::SourceChanged
-        | SyncError::Io { .. }
-        | SyncError::BlocklistMismatch
-        | SyncError::Unexpected { .. } => Verdict::End(AssetEnd::Failed),
+        // Still being written. Its change token need not move again, so ending it here would lose it for good.
+        SyncError::SourceChanged => Verdict::Later,
+        SyncError::Io { .. } | SyncError::BlocklistMismatch | SyncError::Unexpected { .. } => {
+            Verdict::End(AssetEnd::Failed)
+        }
         // `Unauthorized` is the contract's `TokenRejected`; the network and rate-limit errors are the host's to
         // handle. A missing folder is recovered by the pipeline before it gets here. All of them end the run with
         // the error and keep the asset pending.
@@ -110,7 +113,7 @@ impl Backup {
                 Ok(()) => Halt::Pause(reason),
                 Err(failure) => failure.into(),
             },
-            Verdict::End(_) | Verdict::Fatal => RunError::from(error).into(),
+            Verdict::End(_) | Verdict::Later | Verdict::Fatal => RunError::from(error).into(),
         }
     }
 
@@ -136,15 +139,22 @@ impl Backup {
         }
     }
 
-    /// An error of one asset: it ends the asset and the loop goes on, unless it is a pause or fatal.
+    /// An error of one asset: it ends the asset or leaves it for the next run, and the loop goes on, unless it is a
+    /// pause or fatal.
     pub(super) fn settle(&self, asset_id: i64, error: SyncError) -> Result<(), Halt> {
-        let Verdict::End(end) = verdict(&error) else {
-            return Err(self.halt(error));
-        };
-        if end == AssetEnd::Failed {
-            self.note(&error)?;
+        match verdict(&error) {
+            Verdict::End(end) => {
+                if end == AssetEnd::Failed {
+                    self.note(&error)?;
+                }
+                self.assets.mark_ended(asset_id, end)?;
+            }
+            Verdict::Later => {
+                self.note(&error)?;
+                self.assets.mark_unhashed(asset_id)?;
+            }
+            Verdict::Pause(_) | Verdict::Fatal => return Err(self.halt(error)),
         }
-        self.assets.mark_ended(asset_id, end)?;
         Ok(())
     }
 

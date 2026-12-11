@@ -1,10 +1,13 @@
 package org.sunnycloud.backup
 
 import android.app.Application
+import android.net.ConnectivityManager
 import android.util.Log
 import java.io.File
 import java.nio.file.Files
 import uniffi.mobile_backup.BackupCore
+import uniffi.mobile_backup.NetworkPolicy
+import uniffi.mobile_backup.NetworkState
 import uniffi.mobile_backup.libraryVersion
 
 /**
@@ -24,13 +27,37 @@ class BackupApplication : Application() {
 
     val photos: PhotoSource by lazy { PhotoSource(this, settings) }
 
-    val statusChannel: StatusChannel by lazy { StatusChannel(core, settings, AndroidNativeState(this, vault), AndroidPlatform()) }
+    val runner: BackupRunner by lazy { BackupRunner(core, photos, ::networkPolicy, changed = { statusChannel.publish() }) }
+
+    val schedule: BackupSchedule by lazy { BackupSchedule(this, settings, runner) }
+
+    val statusChannel: StatusChannel by lazy {
+        val state = AndroidNativeState(this, vault) { runner.running }
+        StatusChannel(core, settings, state, AndroidPlatform(), settingsChanged = { if (signedIn) schedule.settingsChanged() })
+    }
 
     val signIn: SignIn by lazy { SignIn(core) }
 
+    private val signedIn get() = vault.load() != null
+
+    /** The app came to the front, also from the photo permission dialog: new access is backed up at once. */
+    fun opened() {
+        if (signedIn) schedule.start()
+    }
+
+    private fun networkPolicy(): NetworkPolicy {
+        val connections = getSystemService(ConnectivityManager::class.java)
+        val network = when {
+            connections.activeNetwork == null -> NetworkState.OFFLINE
+            connections.isActiveNetworkMetered -> NetworkState.METERED
+            else -> NetworkState.UNMETERED
+        }
+        return NetworkPolicy(settings.read().unmeteredOnly, network)
+    }
+
     fun signInReturned(address: String?) {
         val expected = signIn.returned(address) { outcome ->
-            outcome.onFailure { Log.e(TAG, "the sign-in failed", it) }
+            outcome.fold({ schedule.start() }, { Log.e(TAG, "the sign-in failed", it) })
         }
         if (!expected) Log.w(TAG, "ignored a sign-in return that answers no attempt")
     }
@@ -41,6 +68,7 @@ class BackupApplication : Application() {
             Log.e(TAG, "the native TLS trust store could not be initialised; connections will be refused")
         }
         Log.i(TAG, "mobile_backup ${libraryVersion()} loaded")
+        schedule.processStarted()
     }
 
     private companion object {
