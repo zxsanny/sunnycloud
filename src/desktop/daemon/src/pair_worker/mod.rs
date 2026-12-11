@@ -19,7 +19,7 @@ mod uploads;
 mod worker;
 
 pub(crate) use changes::{Seen, look, split};
-pub use link::PairLink;
+pub use link::{PairLink, Run};
 pub use outcome::Stop;
 pub use server::PairServer;
 pub use worker::{PairWorker, WorkerInputs, WorkerSetup};

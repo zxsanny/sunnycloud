@@ -23,12 +23,11 @@ This is the first half of the split E-24/c12 row: the planned row (feed loop, ch
 
 ## Outcome
 
-- At most one `poll_changes` in flight per account, with `wait` from `desktop.longpoll_wait` (30 s, capped by the server) and the cursor from `meta`.
+- At most one `poll_changes` in flight per account, with `wait` from `sync.longpoll_wait` (30 s, capped by the server: `Limits::longpoll_wait`) and the cursor from `meta`.
 - Each row goes to every pair it belongs to: its `node_id` is an entry of the pair, or its `parent_id` is an entry or the root node of the pair; a node moved between pairs is a delete in one and a download in the other.
 - The cursor is saved with `set_cursor` only after every row before it was applied or stored as a kept row of its pair, in one transaction with those rows (decision D23). Kept rows are worked on only after the feed was read to its end.
-- `ResyncRequired` (410, or `invalid_cursor` mapped by 13) runs `head_cursor`, then the first-sync merge (E-24/c13) for every pair, and only then stores the new cursor.
+- `ResyncRequired` (410, or `invalid_cursor` mapped by 13) runs `head_cursor`, stores the new cursor together with the merge every pair then owes, in one transaction, and then runs the first-sync merge (E-24/c13) of every pair that can be merged now.
 - `Unauthorized` ends the loop within 5 s and signals signed-out to the login state (E-24/c15); transport errors back off and retry.
-- The `desktop.longpoll_wait` row added to helper 01's key table.
 
 ## Scope
 
@@ -63,7 +62,7 @@ Then either neither the row nor the cursor is stored, or both are; after the upl
 **AC-5: Resync order (AC-41)**
 Given a fake `SyncApi` answering `ResyncRequired` (410, and 422 `invalid_cursor` mapped by 13)
 When the loop receives it
-Then the calls are `head_cursor` first, then the merge's `list_children` pages, and the new cursor is stored only after the merge finished; the reason of the `ResyncRequired` reaches the merger (D25); no delete is sent
+Then the calls are `head_cursor` first, then the merge's `list_children` pages, and the new cursor is stored only together with the merges that are owed (`pair.merge_owed`), so a stop between the two forgets neither; the reason of the `ResyncRequired` reaches the merger (D25); no delete is sent
 
 **AC-6: Revoked token stops the loop**
 Given a poll answered `Unauthorized`
@@ -82,7 +81,7 @@ Then it ends within 5 s, signals signed-out, and keeps the pairs and the index
 | AC-1 | Two pairs, fake `SyncApi` counting in-flight polls | <= 1 in flight; one cursor row |
 | AC-2 | 500 rows, 40 on both pairs, moves between pairs | Exact pair sets; delete plus download |
 | AC-4 | Kept row, kill, upload result | Row and cursor together or not at all; applied after the next poll |
-| AC-5 | 410 and 422 variants | `head_cursor`, then listing; cursor after merge; 0 deletes |
+| AC-5 | 410 and 422 variants | `head_cursor`, then listing; cursor and owed merges together; 0 deletes after a restore |
 | AC-6 | `Unauthorized` from `poll_changes` | Loop ends <= 5 s; signed-out signalled; index kept |
 
 ## Blackbox Tests
@@ -97,9 +96,9 @@ Then it ends within 5 s, signals signed-out, and keeps the pairs and the index
 
 - IT tier: the module runs in-process with the real platform layer, the real LocalIndex and the real `HttpSyncClient` against the server container (profile `desktop`); runs of the whole daemon binary belong to E-24/p01..p03.
 - Test-clock cases are group `X`.
-- From AZ-3905: per pair `PairLink::poll_starts()` right before the feed is read, then `take_rows` per page, then `ChangeApplier::apply` only after the page with `has_more = false`; storing a page and applying never overlap. `Applied::poll_again` asks for another poll soon; `waiting` rows are tried again by the next `apply`, also when the feed brought nothing.
+- From AZ-3905: per pair `PairLink::poll_starts()` right before the feed is read, then `take_rows` per page, then `ChangeApplier::apply` only after the page with `has_more = false`. Storing a page and applying may overlap (changed here): `PairLink::start_run` gives the right to one run per pair, `poll_starts` forgets nothing while it is held, and a run finishes only rows up to the last one it knew. `Applied::poll_again` asks for another poll soon; `waiting` rows are tried again by the next `apply`, also when the feed brought nothing.
 - From AZ-3905: `take_rows` gives every row to every pair; a pair finishes a row about a node it does not know. AC-2 holds by that.
-- From AZ-3905: the resync deletes the kept rows of a pair together with the write of the new cursor.
+- From AZ-3906: the merge deletes the kept rows of a pair before it lists the server folder.
 
 ## Risks & Mitigation
 
@@ -112,5 +111,12 @@ Then it ends within 5 s, signals signed-out, and keeps the pairs and the index
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | A `dirty` file the server refuses for good (entry `problem`: `size_too_large`, `invalid_name`, `quota_exceeded`) never uploads, so a feed row deferred behind it by the dirty-path rule would hold the one account cursor, and with it every other change, for as long as the file stays (AZ-3901, 2026-12-10) | Decision D23: the row is kept in the local index and the cursor moves on | settled | High |
-| A folder deleted and revived between two reads shows only as "live" (`change-feed.md`), so a client that was behind does not learn that it has to list the folder again | Design of AZ-3904 and AZ-3906 | open | Medium |
+| A folder deleted and revived between two reads shows only as "live" (`change-feed.md`), so a client that was behind does not learn that it has to list the folder again. Nothing in the answer tells it apart from a renamed folder. Files deleted with the folder and not revived with it stay on this computer until the next merge; nothing is lost | E-22 (the feed would have to say it) | open, accepted for v1.0 in the client | Medium |
 | E-24/c12 was split into c12a and c12b; E-24/p03 depends on "E-24/c12" and must resolve to both | Parent (Step 4) | open | Low |
+
+## Handover to the daemon root and the pipelines (AZ-3917, AZ-3668, AZ-3670)
+
+- `FeedLoop { server, index, session, clock, pairs, wait }.run()` ends at sign-out (also one by the server) and at shutdown. Start it again after a sign-in.
+- `FeedPairs::add` only after `ChangeApplier::recover` answered true. `FeedPair::new(setup, rescan)`: `rescan` has to make the `LocalChanges` of the pair scan again (sending the rules again does).
+- `FeedPairs::wake` after a resume, a root that is back, and after `ChangeApplier::restore`; `confirm` for the `remote` paths of a released hold.
+- The pair worker's `Unauthorized` goes to `Session::note_sync_error` too; the loop then ends by itself.

@@ -211,7 +211,7 @@ async fn unfinished_work_continues_after_a_restart_without_a_hint() {
 async fn a_panic_delays_only_its_own_pair() {
     // Arrange
     let fx = fixture();
-    let (other_fs, other_pair) = add_pair(&fx.index, false);
+    let (other_fs, other_pair) = add_pair(&fx.index, false, fx.top);
     let other_server = Arc::new(super::FakeServer::default());
     fx.server.panic_times(u32::MAX);
     let failing = fx.start();

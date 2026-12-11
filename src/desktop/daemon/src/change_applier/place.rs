@@ -149,7 +149,9 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         if row.relist {
             rows.extend(self.no_longer_listed(target, row, &rows)?);
         }
-        self.setup.index.keep_listing(self.pair.id, None, &rows)?;
+        self.setup
+            .index
+            .keep_listing(self.pair.id, None, &rows, self.read_to)?;
         rows.into_iter().for_each(|row| self.add(row));
         Ok(Placed::Done)
     }
@@ -270,7 +272,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             };
             note_escaped(&entry);
             let index = &self.setup.index;
-            index.keep_listing(self.pair.id, Some(&entry), &rows)?;
+            index.keep_listing(self.pair.id, Some(&entry), &rows, self.read_to)?;
         }
         rows.into_iter().for_each(|row| self.add(row));
         Ok(Placed::Done)

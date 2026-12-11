@@ -26,7 +26,7 @@ use crate::change_applier::{ApplierSetup, live_row, settle_writes};
 use crate::delete_guard::{RootCheck, uploads_allowed};
 use crate::local_changes::Rules;
 use crate::local_index::{Entry, KeptRow, MergeKind, Pair};
-use crate::pair_worker::{PairServer, Seen, Stop, look, split};
+use crate::pair_worker::{PairServer, Run, Seen, Stop, look, split};
 use crate::platform_fs::PlatformFs;
 use tree::{Listed, Tree};
 
@@ -45,10 +45,14 @@ impl<F: PlatformFs + 'static, S: PairServer> FirstSyncMerger<F, S> {
     ///
     /// After true the feed has to be read to its end before anything is applied, and the pair needs a rescan: it
     /// finds what has to be uploaded.
-    pub async fn merge(&self) -> Result<bool, Stop> {
+    pub async fn merge(&self, run: Run) -> Result<bool, Stop> {
         let (setup, runtime) = (Arc::clone(&self.setup), Handle::current());
         // On a blocking thread, so disk and index calls are made in place.
-        tokio::task::spawn_blocking(move || runtime.block_on(merge(&setup))).await?
+        tokio::task::spawn_blocking(move || {
+            let _run = run;
+            runtime.block_on(merge(&setup))
+        })
+        .await?
     }
 }
 

@@ -51,6 +51,7 @@ pub(super) struct State {
     pub(super) refuse_download: Option<SyncError>,
     pub(super) during_download: Option<Box<dyn FnOnce() + Send>>,
     pub(super) seq: u64,
+    pub(super) feed: super::poll::Feed,
 }
 
 /// An in-memory server with the rules the worker relies on: base revisions, taken names, commit receipts.
@@ -69,10 +70,6 @@ impl FakeServer {
     /// The state-changing calls so far, and forgets them.
     pub fn calls(&self) -> Vec<String> {
         std::mem::take(&mut self.state().calls)
-    }
-
-    pub fn file_times(&self) -> Vec<(String, Option<String>)> {
-        self.state().file_times.clone()
     }
 
     pub fn node(&self, id: Uuid) -> Option<Node> {
@@ -345,6 +342,7 @@ impl PairServer for FakeServer {
         revision: RevisionRef,
         sink: Arc<dyn DownloadSink>,
     ) -> Result<Verified, SyncError> {
+        self.held().await;
         self.send_content(&revision, sink.as_ref())
     }
 

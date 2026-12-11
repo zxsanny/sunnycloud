@@ -55,6 +55,30 @@ impl FakeServer {
         items
     }
 
+    /// The `client_mtime` of every committed file.
+    pub fn file_times(&self) -> Vec<(String, Option<String>)> {
+        self.state().file_times.clone()
+    }
+
+    /// What is in the files below `folder`, by path.
+    pub fn files_below(&self, folder: Uuid) -> BTreeMap<String, Vec<u8>> {
+        let state = self.state();
+        let mut files = BTreeMap::new();
+        let mut open = vec![(folder, String::new())];
+        while let Some((parent, path)) = open.pop() {
+            for (id, node) in state.nodes.iter().filter(|(_, n)| n.parent == parent) {
+                let path = crate::change_applier::join(&path, &node.name);
+                match node.file {
+                    Some((_, hash)) => {
+                        files.insert(path, state.contents[&hash].clone());
+                    }
+                    None => open.push((*id, path)),
+                }
+            }
+        }
+        files
+    }
+
     /// Another device deletes the file or folder, with everything below it.
     pub fn remove(&self, node: Uuid) {
         let mut state = self.state();

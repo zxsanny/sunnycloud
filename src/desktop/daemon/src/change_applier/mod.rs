@@ -24,7 +24,7 @@ use tokio::runtime::Handle;
 
 use crate::delete_guard::{DeleteGuard, HeldDeletes};
 use crate::local_index::LocalIndexStore;
-use crate::pair_worker::{PairLink, PairServer, Stop};
+use crate::pair_worker::{PairLink, PairServer, Run, Stop};
 use crate::platform_fs::PlatformFs;
 pub(crate) use listing::{gone_row, list_folder, live_row};
 pub(crate) use names::escaped_from;
@@ -68,14 +68,18 @@ impl<F: PlatformFs + 'static, S: PairServer> ChangeApplier<F, S> {
         self.blocking(|setup| start::recover(&setup)).await
     }
 
-    /// Applies the kept rows of the pair. To be called only right after the feed was read to its end, and not
-    /// while a page is being stored. `confirmed` are the remote deletes of a hold resolved with `ConfirmDeletes`.
+    /// Applies the kept rows of the pair. The feed may be read on meanwhile; what it brings is for the next run.
+    /// `confirmed` are the remote deletes of a hold resolved with `ConfirmDeletes`.
     /// `Err` when nothing more can be done now; what is left is tried again by the next call.
-    pub async fn apply(&self, confirmed: BTreeSet<String>) -> Result<Applied, Stop> {
+    pub async fn apply(&self, run: Run, confirmed: BTreeSet<String>) -> Result<Applied, Stop> {
         let runtime = Handle::current();
-        self.blocking(move |setup| match Pass::open(setup)? {
-            Some(pass) => runtime.block_on(pass.run(&confirmed)),
-            None => Ok(Applied::default()),
+        self.blocking(move |setup| {
+            // Ends with the work, also when nobody waits for it any more.
+            let _run = run;
+            match Pass::open(setup)? {
+                Some(pass) => runtime.block_on(pass.run(&confirmed)),
+                None => Ok(Applied::default()),
+            }
         })
         .await
     }

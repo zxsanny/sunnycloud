@@ -49,7 +49,10 @@ async fn files_come_change_move_and_exchange_names() {
     let mut pull = async || {
         let items = server.changes(&mut seen);
         index.take_rows(&items, Cursor::new(1, 1)).expect("rows");
-        applier.apply(BTreeSet::new()).await.expect("applied")
+        applier
+            .apply(a.run(), BTreeSet::new())
+            .await
+            .expect("applied")
     };
     a.fx.fs.add_file("f", b"");
     let written = Duration::new(1_600_000_000, 123_456_000);
@@ -133,7 +136,7 @@ async fn hostile_names_touch_nothing_but_their_own_file() {
         let items = server.changes(&mut seen);
         index.take_rows(&items, Cursor::new(1, 1)).expect("rows");
         waiting = applier
-            .apply(BTreeSet::new())
+            .apply(a.run(), BTreeSet::new())
             .await
             .expect("applied")
             .waiting;

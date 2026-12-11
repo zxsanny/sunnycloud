@@ -47,7 +47,7 @@ async fn many_remote_deletes_wait_for_the_user_and_go_when_confirmed() {
         panic!("confirmed");
     };
     let confirmed = deletes.remote.into_iter().collect();
-    let applied = a.applier.apply(confirmed).await.expect("applied");
+    let applied = a.applier.apply(a.run(), confirmed).await.expect("applied");
 
     // Assert
     assert_eq!(state, PairState::HoldMassDelete);

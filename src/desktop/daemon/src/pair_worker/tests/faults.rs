@@ -54,6 +54,7 @@ impl FakeServer {
     pub fn restore(&self, backup: Backup) {
         let mut state = self.state();
         (state.nodes, state.revisions) = (backup.nodes, backup.revisions);
+        state.feed.epoch += 1;
     }
 
     /// The connection breaks after so many pages of listings.

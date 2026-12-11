@@ -22,7 +22,10 @@ impl Device {
     }
 
     async fn try_merge(&self) -> Result<bool, Stop> {
-        FirstSyncMerger::new(applier_setup(&self.fx)).merge().await
+        let run = self.fx.link.start_run().expect("idle");
+        FirstSyncMerger::new(applier_setup(&self.fx))
+            .merge(run)
+            .await
     }
 
     async fn merge(&self) {

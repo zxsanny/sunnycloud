@@ -46,6 +46,8 @@ pub(super) struct Pass<F: PlatformFs, S> {
     /// Read after the rows, so a row of such a file never meets a set without it.
     pub on_the_way: HashSet<FileHash>,
     pub poll_again: bool,
+    /// The last row of the feed this run knows. Newer ones may arrive while it is going.
+    pub read_to: u64,
 }
 
 impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
@@ -83,8 +85,10 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             downloads: BTreeMap::new(),
             on_the_way: HashSet::new(),
             poll_again: false,
+            read_to: 0,
         };
         for row in pass.setup.index.kept_rows(pair_id)? {
+            pass.read_to = pass.read_to.max(row.item.seq);
             pass.add(row);
         }
         let dirty = pass
@@ -159,7 +163,10 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
     }
 
     pub(super) fn finish(&self, node: Uuid) -> Result<(), Stop> {
-        Ok(self.setup.index.finish_rows(self.pair.id, &[node])?)
+        Ok(self
+            .setup
+            .index
+            .finish_rows(self.pair.id, &[node], self.read_to)?)
     }
 
     pub(super) fn new_entry(

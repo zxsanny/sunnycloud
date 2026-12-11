@@ -15,10 +15,10 @@ use uuid::Uuid;
 use super::{Applied, ApplierSetup, ChangeApplier};
 use crate::delete_guard::SENTINEL_NAME;
 use crate::local_index::EntryState;
-use crate::pair_worker::Stop;
 use crate::pair_worker::tests::feed::SeenNodes;
 use crate::pair_worker::tests::server::{FakeServer, ROOT};
 use crate::pair_worker::tests::{Fixture, LARGE, SMALL, fixture, fixture_on};
+use crate::pair_worker::{Run, Stop};
 use crate::platform_fs::fake::FakeFs;
 
 /// One computer: its disk, its index, its pair worker and what it read of the feed.
@@ -79,8 +79,12 @@ impl Device {
             .expect("rows");
     }
 
+    pub fn run(&self) -> Run {
+        self.fx.link.start_run().expect("no other run")
+    }
+
     pub async fn try_apply(&self) -> Result<Applied, Stop> {
-        self.applier.apply(BTreeSet::new()).await
+        self.applier.apply(self.run(), BTreeSet::new()).await
     }
 
     pub async fn apply(&self) -> Applied {
