@@ -3,9 +3,9 @@
 **Component**: 14 desktop_daemon (crate `ipc_schema`)
 **Producer task**: E-24/c05 — `_docs/02_tasks/todo/B10-05_ipc_schema_crate.md` (types, method names, errors, wire mapping). The Transport section is implemented on the daemon side by E-24/c16 — `B10-18_ipc_server_endpoint.md`.
 **Consumer tasks**: this batch: E-24/c11, E-24/c14, E-24/c15, E-24/c16, E-24/c17, E-24/c19, E-24/c20, E-24/c21 [v1.1], E-24/c22 [v1.1]; other batches: E-25 (stub daemon, `DaemonClient`, the six screens, UI suite), E-31 (desktop and security scenarios), E-24/p01..p03
-**Version**: 1.0.0
+**Version**: 1.1.1
 **Status**: draft
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-11
 
 ## Purpose
 
@@ -40,6 +40,7 @@ Sources: `components/14_desktop_daemon/description.md` §2, §5 (Local IPC), §1
 | `remove_pair` / `pause` / `resume` | `{pair_id: PairId}` | `null` | `UnknownPair` |
 | `list_skipped` | `{pair_id: PairId?, page: PageToken?}` | `SkippedPage{items: [SkippedEntry], next: PageToken?}` | `UnknownPair` |
 | `list_escaped` | `{pair_id: PairId?, page: PageToken?}` | `EscapedPage{items: [EscapedEntry], next: PageToken?}` | `UnknownPair` |
+| `list_problems` | `{pair_id: PairId?, page: PageToken?}` | `ProblemPage{items: [ProblemEntry], next: PageToken?}` | `UnknownPair` |
 | `get_settings` | none | `Settings` | none |
 | `set_settings` | `SettingsPatch` | `Settings` (the applied values) | `SettingInvalid{key}` |
 | `resolve_hold` | `{pair_id: PairId, decision: HoldDecision}` | `null` | `NoSuchHold` |
@@ -68,11 +69,13 @@ Every method may also answer `Internal{correlation_id}` for an unexpected failur
 | `HoldDecision` | `ConfirmDeletes`, `RestoreFromServer` | |
 | `SkippedEntry` | `{pair_id, rel_path, reason: SkipReason}` | |
 | `SkipReason` | `Placeholder`, `Symlink`, `Junction`, `SpecialFile` (socket, FIFO, device) | 14 §5 steps 7 and 9; mockup |
+| `ProblemEntry` | `{pair_id, rel_path, reason: ProblemReason}` | D30: a file or folder that cannot be synced until the user does something. `rel_path` is the name as it is on the disk, so it can hold control and bidi characters; a window shows them in a visible form |
+| `ProblemReason` | `InvalidName`, `NameConflict`, `QuotaExceeded`, `SizeTooLarge`, `SessionCapReached`, `ParentGone`, `TrashUnavailable`, `Other` | D30. A reason the reader does not know reads as `Other` ("could not be synced"), so a new reason is a minor change |
 | `EscapedEntry` | `{pair_id, original_name, saved_name, rel_path}` | |
-| `Settings` | `{bandwidth_limit: u64, hash_throttle: f64, autostart: bool, tray: bool}` | `bandwidth_limit` 0 = unlimited (mockup); unit open (G-AS-2) |
+| `Settings` | `{bandwidth_limit: u64, hash_throttle: f64, autostart: bool, tray: bool}` | `bandwidth_limit` in KB/s (1000 bytes) as the mockup shows it, 0 = unlimited; `hash_throttle` = share of one core, 0.01 to 1.0 |
 | `SettingsPatch` | every `Settings` field optional | |
-| `DaemonStatus` | `{server_url: String?, account: AccountView?, pairs: [PairView], skipped_count: u64, escaped_count: u64, holds: [HoldView], update_available: UpdateView?, access_denied: [PairId], watcher_degraded: [PairId]}` | field set fixed by 14 §2; field types proposed (open point 3) |
-| `AccountView` | `{account_id: String}` | proposed |
+| `DaemonStatus` | `{server_url: String?, account: AccountView?, pairs: [PairView], skipped_count: u64, escaped_count: u64, problem_count: u64, holds: [HoldView], update_available: UpdateView?, access_denied: [PairId], watcher_degraded: [PairId]}` | field set fixed by 14 §2; field types proposed (open point 3). `problem_count` (D30) reads as 0 when it is absent |
+| `AccountView` | `{account_id: String}` | present while signed in; `account_id` is the node id of the account's root folder, empty until the server was reached once |
 | `UpdateView` | `{version: String}` (present = an update is staged) | mockup shows the version |
 | `StatusEvent` | `{status: DaemonStatus}` (the full new status) | 15 §2 |
 | `LoginPrompt` | `{verification_url: String, user_code: String, expires_at: String (RFC 3339 UTC)}` | never a token |
@@ -93,6 +96,7 @@ JSON-RPC mapping (proposed, open point 4):
 | Line is not valid JSON | -32700 Parse error |
 | Unknown method | -32601 Method not found |
 | Params that do not decode to the method's type (including a `PairSpec` with both node id and path) | -32602 Invalid params |
+| A value of `set_settings` that does not decode (a bandwidth of -1) | -32000 with `SettingInvalid{key}` |
 
 ## Invariants
 
@@ -120,17 +124,18 @@ JSON-RPC mapping (proposed, open point 4):
 | both-targets | `add_pair` with a node id and a server path | -32602 Invalid params | IT-14-15 |
 | rules-line | `RulesInvalid{line: 3}` | `data` = `{"kind":"RulesInvalid","line":3}` | IT-14-4, IT-15-4 |
 | unknown-method | method `get_token` | -32601 | |
+| unknown-reason | `ProblemEntry` with a reason of a later version | decodes, the reason is `Other` | D30 |
 | event-shape | `StatusEvent` after `pause` | carries the full `DaemonStatus` with the pair in `Paused` | IT-14-15 |
 | rules-text-verbatim | rules text with a trailing newline and non-ASCII | decoded string equal byte for byte | IT-15-4 |
 
 ## Open points (flagged in the producer task)
 
 1. Endpoint names: the socket file and directory names and the pipe name are not fixed. 15 §1 says the path rule comes from helper 01, but helper 01's table and `sc_config` contract have none. Proposed: the rule lives in this crate as a pure function of the OS and the user's directories, and the names are written here before the contract is frozen.
-2. Per-file errors have no carrier: FT-N-51 (a name the server rejects is "listed with the server's reason"), the mockup's Status "Errors" list and 15 §5 "errors" need a field or a list method. Needs a decision before freeze (E-24 with the owner): D30, `_docs/02_task_plans/az-3918-hostile-names/decisions.md`.
+2. Closed by D30 (`_docs/02_task_plans/az-3918-hostile-names/decisions.md`, owner, 2026-12-11): files that cannot be synced have a list of their own, `list_problems`, and the counter `problem_count`.
 3. Field types the specs leave open, proposed above: `account`, `update_available` (IT-14-17 says "true", the mockup shows the version), `access_denied` and `watcher_degraded` as lists of pairs (NFT-RES-40 and the mockup report per pair), `HoldView` counts per direction, `LogoutOutcome`.
 4. JSON-RPC error codes and the notification method name for `StatusEvent` are proposed here, not taken from a spec.
 5. `LoginPrompt.expires_at` needs the grant's lifetime, but 13's `DeviceAuthorization{user_code, verification_uri, interval}` has no expiry field (E-23/c13).
-6. `bandwidth_limit` has no unit (G-AS-2, owner; the mockup shows KB/s).
+6. `bandwidth_limit`: built as KB/s, the unit of the approved mockup (G-AS-2); the owner can overturn it.
 7. `update_pair` takes a "partial spec"; which fields may change is not stated. Proposed: the rules text only.
 8. No maximum line length is stated for a frame; 15 rejects malformed frames (ST-15-1) but neither side names a size cap.
 
@@ -139,3 +144,5 @@ JSON-RPC mapping (proposed, open point 4):
 | Version | Date | Change | Author |
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B10) |
+| 1.1.0 | 2026-12-11 | D30: method `list_problems`, types `ProblemPage`, `ProblemEntry` and `ProblemReason`, field `DaemonStatus.problem_count`; unknown reasons read as `Other` | AZ-3917 |
+| 1.1.1 | 2026-12-11 | No type changed: units of the settings, and the error for a setting that does not decode | AZ-3917 |

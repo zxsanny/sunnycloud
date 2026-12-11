@@ -9,8 +9,8 @@ use ipc_schema::{
     ControlError, ControlResult, DaemonControl, DaemonStatus, EscapedEntry, EscapedPage,
     FolderEntry, FolderPage, ListEntriesParams, ListServerFoldersParams, LoginPrompt,
     LoginStartParams, LoginState, LogoutOutcome, NodeId, PageToken, PairId, PairIdParams, PairSpec,
-    PairState, PairTarget, PairView, ResolveHoldParams, SetServerParams, Settings, SettingsPatch,
-    SkippedEntry, SkippedPage, StatusEvent, StatusSink, UpdatePairParams,
+    PairState, PairTarget, PairView, ProblemEntry, ProblemPage, ResolveHoldParams, SetServerParams,
+    Settings, SettingsPatch, SkippedEntry, SkippedPage, StatusEvent, StatusSink, UpdatePairParams,
 };
 
 use crate::script::{Pages, Script};
@@ -26,6 +26,7 @@ struct Inner {
     folder_pages: Pages<FolderEntry>,
     skipped_pages: Pages<SkippedEntry>,
     escaped_pages: Pages<EscapedEntry>,
+    problem_pages: Pages<ProblemEntry>,
     sinks: Vec<Arc<dyn StatusSink>>,
 }
 
@@ -40,6 +41,7 @@ fn empty_status() -> DaemonStatus {
         pairs: Vec::new(),
         skipped_count: 0,
         escaped_count: 0,
+        problem_count: 0,
         holds: Vec::new(),
         update_available: None,
         access_denied: Vec::new(),
@@ -75,6 +77,7 @@ impl DefaultDaemon {
                 folder_pages: script.folder_pages.clone(),
                 skipped_pages: script.skipped_pages.clone(),
                 escaped_pages: script.escaped_pages.clone(),
+                problem_pages: script.problem_pages.clone(),
                 sinks: Vec::new(),
             }),
         }
@@ -302,6 +305,15 @@ impl DaemonControl for DefaultDaemon {
             let pages = i.escaped_pages.get(&entry_key(params.pair_id));
             let (items, next) = page_of(pages, params.page.as_ref())?;
             Ok(EscapedPage { items, next })
+        })
+    }
+
+    async fn list_problems(&self, params: ListEntriesParams) -> ControlResult<ProblemPage> {
+        self.read(|i| {
+            check_pair_filter(i, params.pair_id)?;
+            let pages = i.problem_pages.get(&entry_key(params.pair_id));
+            let (items, next) = page_of(pages, params.page.as_ref())?;
+            Ok(ProblemPage { items, next })
         })
     }
 

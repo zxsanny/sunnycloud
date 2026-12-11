@@ -98,7 +98,9 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 nodes.insert(node);
             }
         }
-        self.setup.index.finish_rows(self.pair.id, &never_here)?;
+        self.setup
+            .index
+            .finish_rows(self.pair.id, &never_here, self.read_to)?;
         Ok(nodes)
     }
 

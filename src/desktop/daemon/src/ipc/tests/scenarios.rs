@@ -50,7 +50,8 @@ fn every_method() -> Vec<MethodCall> {
         MethodCall::Pause(pair(1)),
         MethodCall::Resume(pair(1)),
         MethodCall::ListSkipped(entries.clone()),
-        MethodCall::ListEscaped(entries),
+        MethodCall::ListEscaped(entries.clone()),
+        MethodCall::ListProblems(entries),
         MethodCall::GetSettings(NoParams {}),
         MethodCall::SetSettings(SettingsPatch {
             bandwidth_limit: Some(500),

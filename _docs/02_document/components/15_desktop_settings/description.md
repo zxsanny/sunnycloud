@@ -26,16 +26,17 @@ Out: any file browser (AC-17), token handling, server calls, autostart logic (th
 | `list_server_folders` | `parent` (none = root) | `[FolderEntry{node_id, name}]` for the server-folder picker | Yes | `NotSignedIn`, `ServerUnreachable`, `UnknownFolder` |
 | `list_pairs` | none | pairs with state for the Folders screen | Yes | `NotSignedIn` |
 | `subscribe` | none | stream of `StatusEvent`, each carrying the new `DaemonStatus` (including `access_denied` and `watcher_degraded`, shown in the status area) | Yes | `DaemonNotRunning` |
-| `add_pair` / `update_pair` / `remove_pair` / `pause` / `resume` | specs from the form (server folder by picked node id, or by typed path with create-if-missing) | `PairId` or `()` | Yes | `NotSignedIn`, `RootInvalid`, `RootNested`, `RulesInvalid{line}`, `CloudManagedRoot`, `AlreadyPaired`, `UnknownFolder` |
+| `add_pair` / `update_pair` / `remove_pair` / `pause` / `resume` | specs from the form (server folder by picked node id, or by typed path with create-if-missing) | `PairId` or `()` | Yes | `NotSignedIn`, `RootInvalid`, `RootNested`, `RulesInvalid{line}`, `ServerUnreachable`, `CloudManagedRoot`, `AlreadyPaired`, `UnknownFolder` |
 | `list_skipped` / `list_escaped` | optional `PairId`, page | skipped entries (path, reason) / escaped names (original, saved) | Yes | `UnknownPair` |
+| `list_problems` (D30) | optional `PairId`, page | files that cannot be synced (path, reason) | Yes | `UnknownPair` |
 | `get_settings` / `set_settings` | `SettingsPatch` | applied `Settings` | Yes | `SettingInvalid{key}` |
-| `resolve_hold` | `PairId`, decision | `()` | Yes | `NoSuchHold` |
+| `resolve_hold` | `PairId`, decision | `()` | Yes | `NoSuchHold`, `NotSignedIn`, `ServerUnreachable` |
 | `login_start` / `login_status` / `logout` | device name | `LoginPrompt` (URL and user code, never a token) | Yes | `ServerNotSet`, `ServerUnreachable`, `HttpsRequired` |
 
 Typed errors are shown as localized messages next to the field that caused them; unknown errors show a generic message plus the daemon's correlation id.
 
 ### Interface: NativeDialogs
-`pick_folder() -> Option<PathBuf>`, `pick_file() -> Option<PathBuf>`, `confirm(text) -> bool` via `rfd` `AsyncFileDialog` awaited inside `slint::spawn_local` (Slint's loop drives the future). No custom path browser anywhere; a text field shows the chosen path read-only.
+`pick_folder` via `rfd` `AsyncFileDialog` awaited inside `slint::spawn_local` (Slint's loop drives the future). No custom path browser anywhere; a text field shows the chosen path read-only. `pick_file` is not built: no screen uses it. The second question before a mass delete is drawn in the window, on every system (section 7, `confirm`; decision AZ-3895-1).
 
 ## 2a. Ports
 
@@ -54,15 +55,17 @@ Owns no data. Window geometry and last-selected tab are not persisted (nothing t
 
 ## 5. Implementation Details
 
-**Process model**: separate executable (`sunnycloud-settings`), spawned by the daemon on "Open settings" or by the shortcut, never linked into the daemon (AC-15 excludes it from the daemon's memory budget). Single-instance guard: a second launch brings the first window forward through a lock in the user runtime dir. Exit closes the socket; the daemon is unaffected.
+**Structure**: every user action and every answer of the daemon is a `model::Msg`; `Model::update(msg)` changes the model and returns the calls to make (`Effect`). It is pure and holds all rules of the window, so the unit tests are there. `app/` puts the parts together: `worker` (the client's thread makes the calls), `view` (model to screen), `wires` (screen to messages), `instance`, `dialog`, `start`, `log`. The screens are in `ui/*.slint` with the colours of `ui_mockups/assets/tokens.css`. What the user types goes to the model at once, everything else through the event queue: otherwise an older text could be put back into the field.
 
-**Renderer**: Slint 1.18.1 with `default-features = false`, features `std`, `compat-1-18`, `backend-winit` (+ wayland, x11 on Linux), `renderer-software`, `accessibility`. No femtovg, no Skia: the measured GL path took 160-420 ms and 121-136 MB and did not fall back on an EGL failure, while the software build opened in 47-61 ms at about 17 MB with no environment variables (AC-16). Release profile: fat LTO, `opt-level = "s"`, `strip`, `panic = "abort"`. Licence: GPL-3.0-only route; third-party notices carry the GPL text and the About dialog names Slint.
+**Process model**: separate executable (`sunnycloud-settings`), spawned by the daemon on "Open settings" or by the shortcut, never linked into the daemon (AC-15 excludes it from the daemon's memory budget). Single-instance guard: a second launch brings the first window forward through a lock in the user runtime dir (Linux: `flock` on `$XDG_RUNTIME_DIR/sunnycloud/settings.lock` and a socket beside it; Windows: a named event in the user's session). Exit closes the socket; the daemon is unaffected.
+
+**Renderer**: Slint 1.18.1 with `default-features = false`, features `std`, `compat-1-18`, `backend-winit` (+ wayland, x11 on Linux), `renderer-software`, `accessibility`. No femtovg, no Skia: the measured GL path took 160-420 ms and 121-136 MB and did not fall back on an EGL failure, while the software build opened in 47-61 ms at about 17 MB with no environment variables (AC-16). Release profile: fat LTO, `opt-level = "s"`, `strip`, `panic = "abort"`; built with `cargo build --profile settings -p sunnycloud-settings` (Linux: 14.5 MB). `libfontconfig` is loaded at run time, not linked, so a build needs no system package. Slint 1.18 needs Rust 1.92. Licence: GPL-3.0-only route; third-party notices carry the GPL text and the About dialog names Slint.
 
 **Threading**: Slint owns the main thread. IPC runs on a `std::thread` hosting a tokio current-thread runtime and posts results with `upgrade_in_event_loop`. `#[tokio::main]` is not used.
 
-**Screens** (about six): 1 Account (server address field applied with `set_server`, then the sign-in button showing the verification URL and user code, sign-out). 2 Folders (list of pairs with state, add via the local folder dialog plus a server-folder picker fed by `list_server_folders`, or a typed server path that is created if missing; remove, pause). 3 Rules (per pair, one multi-line pattern field with live validation errors from `RulesInvalid{line}`; help text lists the grammar: `*`, `**`, `?`, leading `/`, trailing `/`, `!`). 4 Settings (below). 5 Status (sync state, skipped entries from `list_skipped`, `%XX`-escaped names with the original name next to each from `list_escaped`, errors, update available). 6 Attention (mass-delete hold with counts and two buttons "Restore from server" / "Delete on server too", root-missing explanation; macOS access-denied message in v1.1).
+**Screens** (about six): 1 Account (server address field applied with `set_server`, then the sign-in button showing the verification URL and user code, sign-out). 2 Folders (list of pairs with state, add via the local folder dialog plus a server-folder picker fed by `list_server_folders`, or a typed server path that is created if missing; remove, pause). 3 Rules (per pair, one multi-line pattern field with live validation errors from `RulesInvalid{line}`; help text lists the grammar: `*`, `**`, `?`, leading `/`, trailing `/`, `!`). 4 Settings (below). 5 Status (sync state, skipped entries from `list_skipped`, `%XX`-escaped names with the original name next to each from `list_escaped`, errors from `list_problems` (control and bidi characters of a name in a visible form), update available). 6 Attention (mass-delete hold with counts and two buttons "Restore from server" / "Delete on server too", root-missing explanation; macOS access-denied message in v1.1).
 
-**Settings list**: bandwidth limit (number, 0 = unlimited); initial-hash throttle (on/off, uses the daemon default share); start at login (checkbox, daemon installs/removes the unit/task); show tray icon (checkbox; takes effect on next start where the tray host is absent); pause all; language (v1.0 English only). Changes apply by one `set_settings` call; the response echoes the applied value, which the UI shows, so a change is visible as applied within the 5 s budget (AC-16). No hidden state: if the call fails, the control reverts.
+**Settings list**: bandwidth limit (number, 0 = unlimited); initial-hash throttle (on/off, uses the daemon default share); start at login (checkbox, daemon installs/removes the unit/task); show tray icon (checkbox; takes effect on next start where the tray host is absent); language (v1.0 English only). "Pause all" is not built: no method or settings key carries it (open, owner). Bandwidth is in KB/s; the throttle is 0.25 of a core when on, 1 when off (AZ-3917-1, AZ-3917-2). Changes apply by one `set_settings` call; the response echoes the applied value, which the UI shows, so a change is visible as applied within the 5 s budget (AC-16). No hidden state: if the call fails, the control reverts.
 
 **Fallback to Tauri 2 + Svelte** (decided, not built): switch only when one of these is measured or reproduced: (1) cold start over 1 s at p95 on the weakest Windows laptop after binary trimming, or over 1 s on Ubuntu LTS Wayland (GNOME); (2) a reproducible Windows/macOS blocker with no upstream fix in a Slint patch release within the release window (text input/IME, window not shown, dialog not parented); (3) a screen-reader failure (NVDA/Narrator/VoiceOver cannot reach Change/Remove/checkbox/number field) not fixable with `accessible-*` properties; (4) rfd dialog deadlock or unusable focus under the winit loop; (5) a licence change that closes the GPL route. The IPC contract is identical, so a Tauri shell reuses `DaemonClient` logic unchanged.
 
@@ -90,11 +93,17 @@ Owns no data. Window geometry and last-selected tab are not persisted (nothing t
 - Daemon not running: the window shows "daemon not running" with a start button that runs the autostart command; it never starts a second daemon itself.
 - Pipe/socket squatting: the client checks that the endpoint is owned by the current user before sending anything (Windows: pipe server SID; Unix: socket owner and mode) and refuses an untrusted endpoint (NFT-SEC-32 step 3).
 
+- Control, bidi and zero-width characters of a name are shown as `[U+202E]`, everywhere a name or a text of the daemon is shown; a text longer than 600 characters is cut.
+- "Start sunnycloud" runs `systemctl --user start sunnycloud.service` or `schtasks /Run`. With "Start at login" off there is no unit or task: the window then says to start sunnycloud from the system's menu.
+- The portal is asked with a limit of 5 s: a portal that cannot start would keep the window waiting for 25 s.
+- A Linux window cannot raise itself on Wayland, so a second start hides and shows it.
+- The Folders tab shows the id of the server folder, not its path: `PairView` has no path (open, owner). `AccountView` has only an id, so the Account tab says "Signed in" without a name.
+
 ## 8. Dependency Graph
 Must be implemented after: 14's `ipc_schema` and `DaemonControl` (can start against a stub daemon). Parallel with: 14, 16, 17. Blocks: nothing.
 
 ## 9. Logging
-ERROR: IPC protocol violations, dialog backend failures. WARN: endpoint untrusted, connection lost. INFO: opened/closed. No user paths at INFO, no tokens ever (none are received). Logs to the user state dir, same rotation as the daemon.
+ERROR: IPC protocol violations, dialog backend failures. WARN: endpoint untrusted, connection lost. INFO: opened/closed. No user paths at INFO, no tokens ever (none are received). Logs to `settings.log` in the daemon's state dir; a start that finds it above 5 MiB begins a new one and keeps one old file.
 
 ## 10. Configuration
 No config file. Compile-time constants: refresh interval fallback 2s, request timeout 5s (matches the AC-16 apply budget), IPC reconnect backoff 250ms to 2s.

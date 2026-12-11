@@ -13,8 +13,13 @@ mod rel;
 #[cfg(windows)]
 pub mod windows;
 
+#[cfg(target_os = "linux")]
+pub use linux::LinuxFs as SystemFs;
+#[cfg(windows)]
+pub use windows::WindowsFs as SystemFs;
+
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 pub use error::FsError;
@@ -157,6 +162,11 @@ pub trait PlatformFs: Send + Sync {
     /// and the file stays. A directory goes after its content: a non-empty one may be refused with
     /// `DirectoryNotEmpty`, because Windows cannot guarantee the content would be kept.
     fn trash(&self, dir: &Self::Dir, name: &str) -> Result<(), FsError>;
+
+    /// The one path of a folder that can be reached by several.
+    fn real_path(&self, path: &Path) -> Result<PathBuf, FsError> {
+        Ok(path.canonicalize()?)
+    }
 
     /// Which names this file system can hold.
     fn name_profile(&self) -> FsProfile;

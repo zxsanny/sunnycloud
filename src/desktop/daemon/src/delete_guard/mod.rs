@@ -22,6 +22,7 @@ use ipc_schema::{HoldDecision, HoldKind, HoldView, PairId};
 
 pub use error::GuardError;
 pub use hold::{HeldDeletes, hold_view};
+pub(crate) use root::read_sentinel;
 pub use root::{RootFault, SENTINEL_NAME, create_sentinel};
 
 use crate::local_index::{LocalIndexStore, Pair, PairState};
@@ -143,23 +144,48 @@ impl DeleteGuard {
         }
     }
 
-    /// Ends a mass delete hold with the user's decision and returns the pair to `active`. The hold is gone
-    /// once this returns: if the process stops before the caller has passed the paths on, the next rescan
-    /// finds the deletes again and holds them again.
-    pub fn resolve(&self, pair_id: i64, decision: HoldDecision) -> Result<Resolution, GuardError> {
+    /// A held pair can be paused too: what was held is found again and held again after [`Self::resume`].
+    pub fn pause(&self, pair_id: i64) -> Result<(), GuardError> {
         let _transition = self.transition();
-        let pair = self.pair(pair_id)?;
-        match pair.state {
-            PairState::Active | PairState::Paused => return Err(GuardError::NoSuchHold),
-            PairState::RootMissing => return Err(GuardError::RootHold),
-            PairState::HoldMassDelete => {}
+        self.set_state(pair_id, PairState::Paused, None)
+    }
+
+    /// Returns a paused pair to `active`; any other stays as it is.
+    pub fn resume(&self, pair_id: i64) -> Result<(), GuardError> {
+        let _transition = self.transition();
+        match self.pair(pair_id)?.state {
+            PairState::Paused => self.set_state(pair_id, PairState::Active, None),
+            _ => Ok(()),
         }
+    }
+
+    /// What to do with the held deletes of a pair after the user's decision. The pair stays held until
+    /// [`Self::end_hold`], which the caller may call only after it passed the paths on: an active pair whose worker
+    /// and applier do not know them yet finds the deletes and holds them again.
+    pub fn resolve(&self, pair_id: i64, decision: HoldDecision) -> Result<Resolution, GuardError> {
+        let pair = self.held_pair(pair_id)?;
         let held = StoredHold::of(&pair)?.paths;
-        self.set_state(pair_id, PairState::Active, None)?;
         Ok(match decision {
             HoldDecision::ConfirmDeletes => Resolution::Release(held),
             HoldDecision::RestoreFromServer => Resolution::Restore(held),
         })
+    }
+
+    /// Returns a pair to `active` whose held deletes were passed on. What joined the hold since then is found
+    /// again.
+    pub fn end_hold(&self, pair_id: i64) -> Result<(), GuardError> {
+        let _transition = self.transition();
+        self.held_pair(pair_id)?;
+        self.set_state(pair_id, PairState::Active, None)
+    }
+
+    fn held_pair(&self, pair_id: i64) -> Result<Pair, GuardError> {
+        let pair = self.pair(pair_id)?;
+        match pair.state {
+            PairState::Active | PairState::Paused => Err(GuardError::NoSuchHold),
+            PairState::RootMissing => Err(GuardError::RootHold),
+            PairState::HoldMassDelete => Ok(pair),
+        }
     }
 
     fn pair(&self, pair_id: i64) -> Result<Pair, GuardError> {

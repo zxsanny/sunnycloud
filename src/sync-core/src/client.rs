@@ -218,6 +218,14 @@ impl HttpSyncClient {
         tree_ops::account(&self.path).await
     }
 
+    /// Limits what the client takes, at once and also for work that is going: `bytes_per_second` is file content in
+    /// both directions together (0 is no limit), `hash_cpu_share` is the percent of one core hashing may use and
+    /// replaces `sync.hash_cpu_share`.
+    pub fn set_pace(&self, bytes_per_second: u64, hash_cpu_share: u8) {
+        self.path.set_rate(bytes_per_second);
+        self.hashing.set_cpu_share(hash_cpu_share);
+    }
+
     /// Uploads a hashed file by blocks: `start_upload` with the stored `client_key` (see
     /// [`UploadRequest::client_key`]), each needed block `PUT` with its BLAKE3 on at most
     /// `min(4, ServerInfo.max_lanes, UploadSession.lane_limit)` lanes, done only on 204, then one commit. The

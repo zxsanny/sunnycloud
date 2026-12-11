@@ -4,10 +4,11 @@
 //! directory handles; the data-home path is only ever opened read-only.
 
 use std::ffi::OsStr;
-use std::fs::File;
+use std::fs::{DirBuilder, File};
 use std::io::Write;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -73,8 +74,12 @@ fn locate(
     unusable_as_unavailable(trash_dirs(&top, &name, topdir), "volume trash")
 }
 
-/// `None` when the data home cannot be opened or sits on another volume than the file.
+/// `None` when the data home cannot be opened or sits on another volume than the file. A data home that is not
+/// there yet is made, as the trash specification asks: a new account may not have one.
 fn open_if_same_volume(home: &Path, dev: u64) -> Option<OwnedFd> {
+    if let Err(e) = DirBuilder::new().recursive(true).mode(0o700).create(home) {
+        tracing::warn!(error = %e, home = %home.display(), "cannot make the trash data home");
+    }
     match openat(
         CWD,
         home,

@@ -34,6 +34,7 @@ pub fn status_with_skipped(count: u64) -> DaemonStatus {
         pairs: Vec::new(),
         skipped_count: count,
         escaped_count: 0,
+        problem_count: 0,
         holds: Vec::new(),
         update_available: None,
         access_denied: Vec::new(),

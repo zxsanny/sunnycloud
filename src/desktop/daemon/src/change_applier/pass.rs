@@ -46,17 +46,19 @@ pub(super) struct Pass<F: PlatformFs, S> {
     /// Read after the rows, so a row of such a file never meets a set without it.
     pub on_the_way: HashSet<FileHash>,
     pub poll_again: bool,
+    /// The last row of the feed this run knows. Newer ones may arrive while it is going.
+    pub read_to: u64,
 }
 
 impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
-    /// `None` while nothing is applied: the pair is paused, held or without its root.
+    /// `None` while nothing is applied: the pair is paused, held, without its root or not merged yet.
     pub(super) fn open(setup: Arc<ApplierSetup<F, S>>) -> Result<Option<Self>, Stop> {
         let pair_id = setup.pair_id;
         if setup.guard.check_root(setup.fs.as_ref(), pair_id)? != RootCheck::Healthy {
             return Ok(None);
         }
         let pair = setup.index.get_pair(pair_id)?.ok_or(Stop::NoPair)?;
-        if pair.state != PairState::Active {
+        if pair.state != PairState::Active || pair.merge_owed.is_some() {
             return Ok(None);
         }
         let rules = match Rules::parse(&pair.rules, pair.case_insensitive) {
@@ -83,8 +85,10 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             downloads: BTreeMap::new(),
             on_the_way: HashSet::new(),
             poll_again: false,
+            read_to: 0,
         };
         for row in pass.setup.index.kept_rows(pair_id)? {
+            pass.read_to = pass.read_to.max(row.item.seq);
             pass.add(row);
         }
         let dirty = pass
@@ -159,7 +163,10 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
     }
 
     pub(super) fn finish(&self, node: Uuid) -> Result<(), Stop> {
-        Ok(self.setup.index.finish_rows(self.pair.id, &[node])?)
+        Ok(self
+            .setup
+            .index
+            .finish_rows(self.pair.id, &[node], self.read_to)?)
     }
 
     pub(super) fn new_entry(
@@ -193,7 +200,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
 }
 
 /// A folder's own size and time say nothing about it.
-pub(super) fn matches(entry: &Entry, stat: &FileStat) -> bool {
+pub(crate) fn matches(entry: &Entry, stat: &FileStat) -> bool {
     entry.file_id == stat.id
         && if entry.content_hash.is_some() {
             stat.kind == EntryKind::File
@@ -203,7 +210,7 @@ pub(super) fn matches(entry: &Entry, stat: &FileStat) -> bool {
         }
 }
 
-pub(super) fn join(folder: &str, name: &str) -> String {
+pub(crate) fn join(folder: &str, name: &str) -> String {
     if folder.is_empty() {
         name.to_owned()
     } else {

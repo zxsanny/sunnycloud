@@ -1,8 +1,10 @@
 mod decide;
 mod deletes;
 mod disk;
+mod faults;
 pub(crate) mod feed;
 mod moves;
+pub(crate) mod poll;
 pub(crate) mod server;
 mod uploads;
 mod worker;
@@ -31,13 +33,15 @@ pub(crate) const SMALL: &[u8] = b"small";
 pub(crate) const LARGE: &[u8] = b"a file above the small file limit";
 
 pub(crate) struct Fixture {
-    _dir: TempDir,
+    _dir: Arc<TempDir>,
     pub fs: FakeFs,
     pub server: Arc<FakeServer>,
     pub index: Arc<LocalIndexStore>,
     pub guard: Arc<DeleteGuard>,
     pub link: Arc<PairLink>,
     pub pair_id: i64,
+    /// The server folder of the pair.
+    pub top: Uuid,
 }
 
 pub(crate) fn fixture() -> Fixture {
@@ -51,32 +55,49 @@ pub(crate) fn fixture_on(case_insensitive: bool) -> Fixture {
         Arc::clone(&index),
         NonZeroU32::new(200).expect("not zero"),
     ));
-    let (fs, pair_id) = add_pair(&index, case_insensitive);
+    let (fs, pair_id) = add_pair(&index, case_insensitive, ROOT);
     Fixture {
-        _dir: dir,
+        _dir: Arc::new(dir),
         fs,
         server: Arc::default(),
         index,
         guard,
         link: Arc::default(),
         pair_id,
+        top: ROOT,
+    }
+}
+
+/// Another pair of the same computer, with a server folder of its own.
+pub(crate) fn another_pair(first: &Fixture, top: Uuid) -> Fixture {
+    let (fs, pair_id) = add_pair(&first.index, false, top);
+    Fixture {
+        _dir: Arc::clone(&first._dir),
+        fs,
+        server: Arc::clone(&first.server),
+        index: Arc::clone(&first.index),
+        guard: Arc::clone(&first.guard),
+        link: Arc::default(),
+        pair_id,
+        top,
     }
 }
 
 /// A pair with its own fake tree. One unrelated synced file keeps the root from looking emptied.
-fn add_pair(index: &LocalIndexStore, case_insensitive: bool) -> (FakeFs, i64) {
+fn add_pair(index: &LocalIndexStore, case_insensitive: bool, top: Uuid) -> (FakeFs, i64) {
     let fs = FakeFs::new();
     fs.set_case_insensitive(case_insensitive);
     let root = fs.open_root("/pair".as_ref()).expect("root");
     let pair_id = index
         .add_pair(&NewPair {
-            server_node_id: ROOT,
+            server_node_id: top,
             local_root: "/pair".into(),
             rules: String::new(),
             root_sentinel: create_sentinel(&fs, &root).expect("sentinel"),
             case_insensitive,
         })
         .expect("pair");
+    index.finish_merge(pair_id, &[]).expect("merged");
     fs.add_file("unrelated", b"");
     (fs, pair_id)
 }
@@ -96,8 +117,8 @@ fn setup(pair_id: i64) -> WorkerSetup {
 }
 
 impl Fixture {
-    fn pass(&self) -> Pass<FakeFs, FakeServer> {
-        Pass::open(Arc::new(Context {
+    fn context(&self) -> Arc<Context<FakeFs, FakeServer>> {
+        Arc::new(Context {
             fs: Arc::new(self.fs.clone()),
             server: Arc::clone(&self.server),
             index: Arc::clone(&self.index),
@@ -105,9 +126,19 @@ impl Fixture {
             link: Arc::clone(&self.link),
             clock: Arc::new(SystemClock::new()),
             setup: setup(self.pair_id),
-        }))
-        .expect("open")
-        .expect("the pair sends changes")
+        })
+    }
+
+    fn pass(&self) -> Pass<FakeFs, FakeServer> {
+        Pass::open(self.context())
+            .expect("open")
+            .expect("the pair sends changes")
+    }
+
+    /// Whether the worker sends anything now.
+    pub fn sends(&self) -> bool {
+        let pass = Pass::open(self.context());
+        pass.expect("open").is_some()
     }
 
     pub async fn try_changes(&self, paths: &[&str]) -> Result<Report, Stop> {
@@ -139,7 +170,7 @@ impl Fixture {
         self.fs.add_file(path, data);
         let (parent_path, name) = super::changes::split(path);
         let parent = match parent_path {
-            "" => ROOT,
+            "" => self.top,
             folder => self.entry(folder).and_then(|e| e.node_id).expect("parent"),
         };
         let (node, revision) = self.server.add_file(parent, name, data);
@@ -162,7 +193,7 @@ impl Fixture {
         self.fs.add_dir(path);
         let (parent_path, name) = super::changes::split(path);
         let parent = match parent_path {
-            "" => ROOT,
+            "" => self.top,
             folder => self.entry(folder).and_then(|e| e.node_id).expect("parent"),
         };
         let node = self.server.add_folder(parent, name);

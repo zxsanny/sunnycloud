@@ -29,16 +29,20 @@ fn held_pair(f: &Fixture) -> HeldDeletes {
 }
 
 #[test]
-fn confirming_releases_exactly_the_held_deletes_and_returns_the_pair_to_active() {
+fn confirming_releases_exactly_the_held_deletes_and_the_pair_is_active_when_the_hold_ends() {
     // Arrange
     let f = fixture();
     let held = held_pair(&f);
 
     // Act
     let resolution = f.guard.resolve(f.pair_id, HoldDecision::ConfirmDeletes);
+    let state = f.state();
+    let ended = f.guard.end_hold(f.pair_id);
 
     // Assert
     assert_eq!(resolution.expect("resolve"), Resolution::Release(held));
+    assert_eq!(state, PairState::HoldMassDelete);
+    assert!(ended.is_ok(), "{ended:?}");
     assert_eq!(f.state(), PairState::Active);
     let pair = f.index.get_pair(f.pair_id).expect("read").expect("pair");
     assert_eq!(pair.hold_detail, None);
@@ -55,7 +59,7 @@ fn restoring_hands_exactly_the_held_paths_to_the_applier_and_releases_none() {
 
     // Assert
     assert_eq!(resolution.expect("resolve"), Resolution::Restore(held));
-    assert_eq!(f.state(), PairState::Active);
+    assert_eq!(f.state(), PairState::HoldMassDelete);
 }
 
 #[test]
@@ -77,15 +81,15 @@ fn a_hold_is_resolved_once() {
     // Arrange
     let f = fixture();
     held_pair(&f);
-    f.guard
-        .resolve(f.pair_id, HoldDecision::ConfirmDeletes)
-        .expect("first resolve");
+    f.guard.end_hold(f.pair_id).expect("first end");
 
     // Act
     let second = f.guard.resolve(f.pair_id, HoldDecision::ConfirmDeletes);
+    let ended = f.guard.end_hold(f.pair_id);
 
     // Assert
     assert!(matches!(second, Err(GuardError::NoSuchHold)));
+    assert!(matches!(ended, Err(GuardError::NoSuchHold)));
 }
 
 #[test]
@@ -98,9 +102,11 @@ fn a_missing_root_hold_has_no_decision() {
 
     // Act
     let resolution = f.guard.resolve(f.pair_id, HoldDecision::ConfirmDeletes);
+    let ended = f.guard.end_hold(f.pair_id);
 
     // Assert
     assert!(matches!(resolution, Err(GuardError::RootHold)));
+    assert!(matches!(ended, Err(GuardError::RootHold)));
     assert_eq!(f.state(), PairState::RootMissing);
 }
 
@@ -109,9 +115,7 @@ fn after_resolving_the_next_small_batch_passes_and_a_large_one_holds_again() {
     // Arrange
     let f = fixture();
     held_pair(&f);
-    f.guard
-        .resolve(f.pair_id, HoldDecision::RestoreFromServer)
-        .expect("resolve");
+    f.guard.end_hold(f.pair_id).expect("ended");
     let small = vec!["notes/f1".to_owned()];
     let large = vec!["album".to_owned()];
 
@@ -134,4 +138,23 @@ fn after_resolving_the_next_small_batch_passes_and_a_large_one_holds_again() {
     // Assert
     assert_eq!(first.expect("small"), Verdict::Release);
     assert!(matches!(second.expect("large"), Verdict::Hold(_)));
+}
+
+#[test]
+fn a_pause_takes_the_place_of_a_hold_and_a_resume_never_ends_one() {
+    // Arrange
+    let f = fixture();
+    held_pair(&f);
+
+    // Act
+    f.guard.resume(f.pair_id).expect("resume");
+    let still_held = f.state();
+    f.guard.pause(f.pair_id).expect("pause");
+    let paused = f.state();
+    f.guard.resume(f.pair_id).expect("resume");
+
+    // Assert
+    assert_eq!(still_held, PairState::HoldMassDelete);
+    assert_eq!(paused, PairState::Paused);
+    assert_eq!(f.state(), PairState::Active);
 }

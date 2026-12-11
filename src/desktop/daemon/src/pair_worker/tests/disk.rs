@@ -42,6 +42,7 @@ fn disk() -> Disk {
         case_insensitive,
     };
     let pair_id = index.add_pair(&pair).expect("pair");
+    index.finish_merge(pair_id, &[]).expect("merged");
     let threshold = NonZeroU32::new(200).expect("not zero");
     let ctx = Context {
         fs: Arc::new(disk),

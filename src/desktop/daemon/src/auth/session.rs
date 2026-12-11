@@ -8,13 +8,16 @@ use sc_clock::{Clock, Timestamp};
 use sync_core::{SyncApi, SyncError};
 use sync_core_proto::{ServerUrl, UrlError};
 use thiserror::Error;
-use tokio::sync::watch;
+use tokio::sync::{Mutex as AsyncMutex, watch};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use super::browser::BrowserLauncher;
 use super::login::{allow_plain_http, poll_grant};
 use super::token_store::{TokenStore, TokenStoreError};
+
+/// A sign-out has to answer soon, whatever the server does.
+const SIGN_OUT_LIMIT: Duration = Duration::from_secs(3);
 
 /// Timing of the device login (RFC 8628 §3.5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +92,8 @@ pub(super) struct Shared {
     pub(super) clock: Arc<dyn Clock>,
     pub(super) timing: LoginTiming,
     pub(super) state: watch::Sender<LoginState>,
+    /// Held while the token is written or deleted: a write that an aborted attempt left behind ends first.
+    store_turn: Arc<AsyncMutex<()>>,
 }
 
 impl Shared {
@@ -99,7 +104,12 @@ impl Shared {
     pub(super) async fn save(&self, token: super::token_store::Token) -> Result<(), LoginError> {
         let store = Arc::clone(&self.store);
         let account = self.account;
-        blocking(move || store.save(account, &token)).await
+        let turn = Arc::clone(&self.store_turn).lock_owned().await;
+        blocking(move || {
+            let _turn = turn;
+            store.save(account, &token)
+        })
+        .await
     }
 }
 
@@ -122,28 +132,38 @@ impl Session {
                 clock: deps.clock,
                 timing: deps.timing,
                 state,
+                store_turn: Arc::default(),
             }),
             browser: deps.browser,
             attempt: Mutex::new(None),
         }
     }
 
-    /// `Approved` when a token is stored, else `SignedOut`.
+    /// Signs in with the stored token, if there is one. Changes nothing when a sign-in is going or done.
     pub async fn restore(&self) -> Result<LoginState, LoginError> {
         let store = Arc::clone(&self.shared.store);
         let account = self.shared.account;
+        let _turn = self.shared.store_turn.lock().await;
         let stored = blocking(move || store.load(account)).await?;
-        let state = if stored.is_some() {
-            LoginState::Approved
-        } else {
-            LoginState::SignedOut
-        };
-        self.shared.set(state);
-        Ok(state)
+        if stored.is_some() {
+            self.shared.state.send_if_modified(|state| {
+                let was_signed_out = *state == LoginState::SignedOut;
+                if was_signed_out {
+                    *state = LoginState::Approved;
+                }
+                was_signed_out
+            });
+        }
+        Ok(self.login_status())
     }
 
     pub fn login_status(&self) -> LoginState {
         *self.shared.state.borrow()
+    }
+
+    /// Every change of [`Self::login_status`].
+    pub fn changes(&self) -> watch::Receiver<LoginState> {
+        self.shared.state.subscribe()
     }
 
     /// Requests a device grant, opens the browser on the verification URL and polls in the background.
@@ -196,9 +216,13 @@ impl Session {
     pub async fn logout(&self, api: Option<Arc<dyn SyncApi>>) -> Result<LogoutOutcome, LoginError> {
         self.abort_attempt();
         let server_revoked = match api {
-            Some(api) => match api.sign_out().await {
-                Ok(()) => true,
-                Err(error) => {
+            Some(api) => match self.in_time(api.sign_out()).await {
+                Some(Ok(())) => true,
+                None => {
+                    tracing::warn!("the server did not answer the sign-out in time");
+                    false
+                }
+                Some(Err(error)) => {
                     tracing::warn!(%error, "the device token could not be revoked on the server");
                     false
                 }
@@ -207,7 +231,12 @@ impl Session {
         };
         let store = Arc::clone(&self.shared.store);
         let account = self.shared.account;
-        blocking(move || store.delete(account)).await?;
+        let turn = Arc::clone(&self.shared.store_turn).lock_owned().await;
+        blocking(move || {
+            let _turn = turn;
+            store.delete(account)
+        })
+        .await?;
         self.shared.set(LoginState::SignedOut);
         Ok(LogoutOutcome { server_revoked })
     }
@@ -239,6 +268,18 @@ impl Session {
             biased;
             _ = state.wait_for(|state| *state != LoginState::Approved) => None,
             output = work => Some(output),
+        }
+    }
+
+    /// `None` when the server takes longer than the caller of [`Self::logout`] can wait.
+    async fn in_time<T>(&self, call: impl Future<Output = T>) -> Option<T> {
+        let clock = &self.shared.clock;
+        let now = clock.monotonic();
+        let end = now.checked_add(SIGN_OUT_LIMIT).unwrap_or(now);
+        tokio::select! {
+            biased;
+            answer = call => Some(answer),
+            _ = clock.sleep_until_monotonic(end) => None,
         }
     }
 

@@ -1,0 +1,122 @@
+import { CheckBox, ComboBox, LineEdit } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Applied, Body, Btn, Card, Note, Page, Problem, Shown, Title } from "parts.slint";
+
+export global Settings {
+    in property <bool> known;
+    in-out property <string> bandwidth;
+    in-out property <bool> throttle;
+    in-out property <bool> autostart;
+    in-out property <bool> tray;
+    in property <int> bandwidth-applied;
+    in property <int> throttle-applied;
+    in property <int> autostart-applied;
+    in property <int> tray-applied;
+    in property <Shown> bandwidth-error;
+    in property <Shown> throttle-error;
+    in property <Shown> autostart-error;
+    in property <Shown> tray-error;
+
+    callback apply-bandwidth();
+    callback set-throttle(on: bool);
+    callback set-autostart(on: bool);
+    callback set-tray(on: bool);
+}
+
+component Row inherits Card {
+    VerticalLayout {
+        padding: 14px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 6px;
+        @children
+    }
+}
+
+component Choice inherits Row {
+    in property <string> text;
+    in property <string> help;
+    in-out property <bool> checked;
+    in property <int> applied;
+    in property <Shown> error;
+    callback toggled(on: bool);
+    HorizontalLayout {
+        spacing: 12px;
+        CheckBox {
+            text: root.text;
+            checked <=> root.checked;
+            enabled: Settings.known;
+            toggled => { root.toggled(self.checked); }
+        }
+        Applied { count: root.applied; }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    if root.help != "": Note { text: root.help; }
+    Problem { error: root.error; }
+}
+
+export component SettingsPage inherits Page {
+    Title { text: "Settings"; }
+    Row {
+        Body { text: "Bandwidth limit (KB/s)"; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit {
+                width: 130px;
+                height: 34px;
+                input-type: number;
+                text <=> Settings.bandwidth;
+                enabled: Settings.known;
+                accessible-label: "Bandwidth limit (KB/s)";
+                accepted => { Settings.apply-bandwidth(); }
+            }
+            Btn {
+                text: "Apply";
+                label: "Apply bandwidth limit";
+                enabled: Settings.known;
+                clicked => { Settings.apply-bandwidth(); }
+            }
+            Applied { count: Settings.bandwidth-applied; }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Note { text: "Uploads and downloads together. 0 = unlimited."; }
+        Problem { error: Settings.bandwidth-error; }
+    }
+    Choice {
+        text: "Go easy on the first scan";
+        help: "Checking files uses at most a quarter of one CPU core. Turned off, it uses a whole one and is done sooner.";
+        checked <=> Settings.throttle;
+        applied: Settings.throttle-applied;
+        error: Settings.throttle-error;
+        toggled(on) => { Settings.set-throttle(on); }
+    }
+    Choice {
+        text: "Start at login";
+        checked <=> Settings.autostart;
+        applied: Settings.autostart-applied;
+        error: Settings.autostart-error;
+        toggled(on) => { Settings.set-autostart(on); }
+    }
+    Choice {
+        text: "Show tray icon";
+        help: "Takes effect the next time sunnycloud starts. Sync runs with or without the icon.";
+        checked <=> Settings.tray;
+        applied: Settings.tray-applied;
+        error: Settings.tray-error;
+        toggled(on) => { Settings.set-tray(on); }
+    }
+    Row {
+        Body { text: "Language"; font-weight: 600; }
+        HorizontalLayout {
+            alignment: start;
+            ComboBox {
+                width: 190px;
+                height: 34px;
+                model: ["English"];
+                enabled: false;
+                accessible-label: "Language. Only English is available in this version.";
+            }
+        }
+        Note { text: "Only English is available in this version."; }
+    }
+}

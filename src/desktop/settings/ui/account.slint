@@ -1,0 +1,140 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Applied, Banner, Body, Btn, Card, Copyable, Look, Mood, Note, Page, Problem, Shown, Subtitle, Title } from "parts.slint";
+
+export enum SignIn { signed-out, starting, waiting, denied, expired, signed-in }
+
+export global Account {
+    in-out property <string> address;
+    in property <string> server;
+    in property <Shown> server-error;
+    in property <int> applied;
+    in property <bool> applying;
+    in property <SignIn> sign-in;
+    in property <Shown> login-error;
+    /// Empty for a sign-in that was begun before this window was opened.
+    in property <string> sign-in-address;
+    in property <string> code;
+    in property <string> expires;
+    in property <bool> signing-out;
+    in property <bool> not-revoked;
+
+    callback apply();
+    callback start();
+    callback sign-out();
+}
+
+export component AccountPage inherits Page {
+    property <bool> signed-in: Account.sign-in == SignIn.signed-in;
+    property <bool> waiting: Account.sign-in == SignIn.waiting;
+
+    Title { text: "Account"; }
+
+    VerticalLayout {
+        spacing: 6px;
+        Subtitle { text: "Server address"; }
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit {
+                height: 34px;
+                horizontal-stretch: 1;
+                text <=> Account.address;
+                enabled: !root.signed-in && !Account.applying;
+                placeholder-text: "https://cloud.example";
+                accessible-label: "Server address";
+                accepted => { Account.apply(); }
+            }
+            Btn {
+                text: "Apply";
+                label: "Apply server address";
+                enabled: !root.signed-in && !Account.applying && Account.address != "";
+                clicked => { Account.apply(); }
+            }
+            Applied { count: Account.applied; }
+        }
+        Problem { error: Account.server-error; about: "Server address"; }
+        if Account.server-error.text == "": Note { text: root.signed-in ? "Sign out to change the server." : "Must start with https://"; }
+    }
+
+    if Account.not-revoked: Banner {
+        mood: Mood.warning;
+        text: "You are signed out on this computer, but the server was not told. Open your account on the web and remove this computer from your devices.";
+    }
+
+    if root.signed-in: Card {
+        HorizontalLayout {
+            padding: 16px;
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Subtitle { text: "Signed in"; }
+                Note { text: Account.server; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Btn {
+                    text: "Sign out";
+                    enabled: !Account.signing-out;
+                    clicked => { Account.sign-out(); }
+                }
+            }
+        }
+    }
+    if root.signed-in: Note {
+        text: "Signing out removes this computer's access on the server and deletes the sign-in from this computer. Your files stay where they are.";
+    }
+
+    if !root.signed-in: Card {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            alignment: start;
+            Subtitle { text: "Sign in with your browser"; }
+            Note {
+                text: root.waiting
+                    ? "Your browser opened the server's sign-in page. Sign in there and enter the code when asked. This window never asks for a password."
+                    : "sunnycloud opens the server's sign-in page in your browser and shows a code here to enter there. This window never asks for a password.";
+            }
+            if root.waiting && Account.code != "": VerticalLayout {
+                spacing: 4px;
+                Body { text: "1. Go to"; font-weight: 600; }
+                Copyable { value: Account.sign-in-address; label: "sign-in address"; }
+            }
+            if root.waiting && Account.code != "": VerticalLayout {
+                spacing: 4px;
+                Body { text: "2. Enter this code"; font-weight: 600; }
+                Copyable {
+                    value: Account.code;
+                    label: "code";
+                    font-size: 30px;
+                    font-weight: 600;
+                }
+            }
+            if root.waiting: Body {
+                text: "Waiting for approval. " + Account.expires;
+                accessible-live-region: AccessibleLiveness.polite;
+            }
+            if Account.sign-in == SignIn.denied: Banner {
+                mood: Mood.danger;
+                text: "The sign-in was denied in the browser.";
+            }
+            if Account.sign-in == SignIn.expired: Banner {
+                mood: Mood.warning;
+                text: "The code has expired.";
+            }
+            HorizontalLayout {
+                alignment: start;
+                Btn {
+                    text: root.waiting ? "Get a new code"
+                        : Account.sign-in == SignIn.denied || Account.sign-in == SignIn.expired ? "Try again"
+                        : "Sign in";
+                    look: root.waiting ? Look.secondary : Look.primary;
+                    enabled: Account.sign-in != SignIn.starting;
+                    clicked => { Account.start(); }
+                }
+            }
+            Problem { error: Account.login-error; about: "Sign in"; }
+        }
+    }
+}

@@ -32,6 +32,6 @@ pub use rpc::{
 pub use types::{
     AccountView, DaemonStatus, EscapedEntry, EscapedPage, FolderEntry, FolderPage, HoldDecision,
     HoldKind, HoldView, LoginPrompt, LoginState, LogoutOutcome, PairPatch, PairSpec, PairState,
-    PairTarget, PairView, Settings, SettingsPatch, SkipReason, SkippedEntry, SkippedPage,
-    StatusEvent, UpdateView,
+    PairTarget, PairView, ProblemEntry, ProblemPage, ProblemReason, Settings, SettingsPatch,
+    SkipReason, SkippedEntry, SkippedPage, StatusEvent, UpdateView,
 };

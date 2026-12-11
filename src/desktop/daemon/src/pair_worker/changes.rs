@@ -58,11 +58,11 @@ pub(crate) enum Seen {
 }
 
 impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
-    /// `None` while the pair sends nothing (paused, or its root is missing); a rescan brings the paths back.
+    /// `None` while the pair sends nothing (paused, without its root, or not merged yet); a rescan brings the paths back.
     pub(super) fn open(ctx: Arc<Context<F, S>>) -> Result<Option<Self>, Stop> {
         let pair_id = ctx.setup.pair_id;
         let pair = ctx.index.get_pair(pair_id)?.ok_or(Stop::NoPair)?;
-        if !uploads_allowed(pair.state) {
+        if !uploads_allowed(pair.state) || pair.merge_owed.is_some() {
             return Ok(None);
         }
         let root = Arc::new(ctx.fs.open_root(pair.local_root.as_ref())?);
@@ -159,7 +159,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         if let Some(node) = self.mapped_folder(path, &stat)? {
             return Ok(Some(node));
         }
-        let (parent_path, name) = split(path);
+        let (parent_path, on_disk) = split(path);
         let Some(parent) = Box::pin(self.folder(parent_path)).await? else {
             return Ok(None);
         };
@@ -176,6 +176,15 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             return Ok(None);
         }
         let mut entry = self.new_entry(path, &stat);
+        // The server lost the folder; it gets the name it had there, not the escaped one.
+        entry.escaped_from = known
+            .as_ref()
+            .filter(|e| e.node_id.is_none() && e.rel_path == path)
+            .and_then(|e| e.escaped_from.clone());
+        let name = entry
+            .escaped_from
+            .clone()
+            .unwrap_or_else(|| on_disk.to_owned());
         // Mapped already: only the spelling is another one.
         let origin = match known.filter(|e| e.node_id.is_some()) {
             Some(known) => Some(known),
@@ -191,11 +200,11 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 return Ok(moved.node_id);
             }
         }
-        let made = match self.ctx.server.create_folder(parent, name).await {
+        let made = match self.ctx.server.create_folder(parent, &name).await {
             Ok(node) => Ok(node.node_id),
             // Created by another device, or by this one with the answer lost.
             Err(SyncError::NameConflict) => self
-                .find_folder(parent, name)
+                .find_folder(parent, &name)
                 .await?
                 .ok_or(SyncError::NameConflict),
             Err(error) => Err(error),

@@ -2,6 +2,7 @@
 //! The HTTP executor behind it is a [`Transport`]; its implementation belongs to `connect` (E-23/c07).
 
 mod jitter;
+mod pace;
 mod path;
 mod refresh;
 mod transport;

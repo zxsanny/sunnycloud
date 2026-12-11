@@ -8,7 +8,7 @@ mod session;
 pub mod token_store;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use browser::{BrowserLauncher, SystemBrowser};
 pub use credentials::StoreCredentials;

@@ -26,6 +26,8 @@ use serde_json::Value;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::timeout;
 
+#[cfg(windows)]
+pub(crate) use endpoint::current_user_sid;
 pub use error::{ClientError, LocateError};
 pub use frames::MAX_FRAME_BYTES;
 

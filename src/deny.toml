@@ -11,6 +11,10 @@ ignore = [
     { id = "RUSTSEC-2026-0371", reason = "added=2026-11-19; expires=2027-02-17; why=zbus_names unmaintained, no fix; desktop-only Secret Service path (keyring, secret-service, zbus), never in the server or Android build" },
     { id = "RUSTSEC-2026-0370", reason = "added=2026-11-19; expires=2027-02-17; why=zvariant unmaintained, no fix; same zbus chain as RUSTSEC-2026-0371" },
     { id = "RUSTSEC-2026-0372", reason = "added=2026-11-19; expires=2027-02-17; why=zvariant_derive unmaintained, no fix; same zbus chain as RUSTSEC-2026-0371" },
+    # The settings window (Slint, ADR 012), found 2026-12-11.
+    { id = "RUSTSEC-2026-0441", reason = "added=2026-12-11; expires=2027-03-11; why=pin-utils unmaintained, no fix; a build tool of Slint (slint-build, slint-macros through spin_on) uses it, it is in no shipped binary" },
+    { id = "RUSTSEC-2026-0192", reason = "added=2026-12-11; expires=2027-03-11; why=ttf-parser unmaintained, no fix; winit draws the title bar of the settings window on Wayland with it (sctk-adwaita) and reads only fonts installed on the user's system" },
+    { id = "RUSTSEC-2025-0141", reason = "added=2026-12-11; expires=2027-03-11; why=bincode unmaintained, no fix; only named in Cargo.lock by a feature of typed-index-collections (Slint's compiler) that is off, so it is never built; cargo audit reads the lock file" },
 ]
 
 [licenses]
@@ -30,6 +34,23 @@ exceptions = [
     { crate = "notify", allow = ["CC0-1.0"] },
     # The desktop daemon's tray icon on Linux (tray-icon): a public-domain dedication as well.
     { crate = "ksni", allow = ["Unlicense"] },
+    # The settings window, a process of its own (ADR 012: Slint under its GPL-3.0-only option). Never in the server or
+    # the mobile build.
+    { crate = "i-slint-backend-selector", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-backend-winit", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-common", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-compiler", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-core", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-core-macros", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-renderer-skia", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-renderer-software", allow = ["GPL-3.0-only"] },
+    { crate = "slint", allow = ["GPL-3.0-only"] },
+    { crate = "slint-build", allow = ["GPL-3.0-only"] },
+    { crate = "slint-macros", allow = ["GPL-3.0-only"] },
+    # The window's clipboard on Windows, and the title bar on Wayland.
+    { crate = "clipboard-win", allow = ["BSL-1.0"] },
+    { crate = "error-code", allow = ["BSL-1.0"] },
+    { crate = "arrayref", allow = ["BSD-2-Clause"] },
     # vault-core (v1.2): UniFFI runtime crates of the mobile build (file-level copyleft, not GPL; iOS allowlist AZ-4007 AC-5).
     { crate = "uniffi", allow = ["MPL-2.0"] },
     { crate = "uniffi_core", allow = ["MPL-2.0"] },

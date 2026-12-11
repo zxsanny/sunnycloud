@@ -7,7 +7,7 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use sc_names::FsProfile;
@@ -31,6 +31,7 @@ struct State {
     trash_unavailable: bool,
     case_insensitive: bool,
     network: bool,
+    read_only: bool,
     next_id: u64,
     before_rename: Option<Hook>,
 }
@@ -191,10 +192,6 @@ impl FakeFs {
         self.state().case_insensitive = case_insensitive;
     }
 
-    pub fn set_network(&self, network: bool) {
-        self.state().network = network;
-    }
-
     pub fn lock_file(&self, path: &str) {
         self.state().locked.insert(path.to_owned());
     }
@@ -299,7 +296,11 @@ impl PlatformFs for FakeFs {
     }
 
     fn is_case_insensitive(&self, _root: &FakeDir) -> Result<bool, FsError> {
-        Ok(self.state().case_insensitive)
+        let state = self.state();
+        if state.read_only {
+            return Err(FsError::Io(io::ErrorKind::PermissionDenied.into()));
+        }
+        Ok(state.case_insensitive)
     }
 
     fn is_network(&self, _root: &FakeDir) -> Result<bool, FsError> {
@@ -444,8 +445,12 @@ impl PlatformFs for FakeFs {
         }
     }
 
-    fn is_cloud_managed(&self, _path: &Path) -> Result<bool, FsError> {
-        Ok(false)
+    fn real_path(&self, path: &Path) -> Result<PathBuf, FsError> {
+        Ok(path.to_owned())
+    }
+
+    fn is_cloud_managed(&self, path: &Path) -> Result<bool, FsError> {
+        Ok(path.ends_with("OneDrive"))
     }
 
     fn open_for_read(&self, dir: &FakeDir, name: &str) -> Result<FakeSource, FsError> {

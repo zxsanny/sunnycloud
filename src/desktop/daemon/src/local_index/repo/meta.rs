@@ -20,3 +20,9 @@ pub(in crate::local_index) fn set(
     .execute([key, value])?;
     Ok(())
 }
+
+pub(in crate::local_index) fn remove(conn: &Connection, key: &str) -> rusqlite::Result<()> {
+    conn.prepare_cached("DELETE FROM meta WHERE key = ?1")?
+        .execute([key])?;
+    Ok(())
+}

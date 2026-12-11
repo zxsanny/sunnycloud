@@ -1,0 +1,39 @@
+// The design tokens of _docs/02_document/ui_mockups/assets/tokens.css that the window uses, with the same names.
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+
+    out property <color> bg-page: dark ? #16181B : #E9ECF0;
+    out property <color> bg-surface: dark ? #1E2125 : #F5F6F8;
+    out property <color> bg-raised: dark ? #262A2F : #FFFFFF;
+    out property <color> bg-sunken: dark ? #30353B : #DFE3E8;
+
+    out property <color> text-primary: dark ? #E9ECF0 : #16181B;
+    out property <color> text-secondary: dark ? #A4ABB5 : #4F5763;
+    out property <color> text-tertiary: dark ? #868E9B : #5F6774;
+
+    out property <color> border: dark ? #30353B : #D3D8DF;
+    out property <color> border-strong: dark ? #757C87 : #868E9B;
+
+    out property <color> action: dark ? #5B95F8 : #2257CC;
+    out property <color> action-hover: dark ? #82AEFA : #1C47A8;
+    out property <color> on-action: dark ? #0B1426 : #FFFFFF;
+    out property <color> action-subtle: dark ? #1C2A44 : #DCE7FD;
+    out property <color> on-action-subtle: dark ? #B9D1FC : #1B3F91;
+    out property <color> focus-ring: dark ? #5B95F8 : #2F6BE0;
+    out property <color> sun: dark ? #FFC72C : #F2B705;
+
+    out property <color> success: dark ? #5BD39A : #17703F;
+    out property <color> success-bg: dark ? #17301F : #E3F4EA;
+    out property <color> warning-bg: dark ? #3A2216 : #FDEBDD;
+    out property <color> on-warning-bg: dark ? #FFB98F : #8F3409;
+    out property <color> danger: dark ? #FF7A70 : #B42318;
+    out property <color> danger-hover: dark ? #FF9A92 : #912018;
+    out property <color> danger-bg: dark ? #3D1C1C : #FDE7E5;
+    out property <color> on-danger-bg: dark ? #FF9A92 : #912018;
+
+    out property <length> radius: 6px;
+    /// The fixed-width font of the system. Set at the start, as Slint takes only the name of one font.
+    in property <string> mono: "Consolas";
+}

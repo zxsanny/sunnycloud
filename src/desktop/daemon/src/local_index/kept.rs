@@ -60,12 +60,14 @@ impl LocalIndexStore {
         Ok(rows)
     }
 
-    /// Stores what a listing of a folder found, together with the entry of the folder when it is new here.
+    /// Stores what a listing of a folder found, together with the entry of the folder when it is new here. A row the
+    /// feed brought after `read_to` may be newer than the listing and stays.
     pub fn keep_listing(
         &self,
         pair_id: i64,
         folder: Option<&Entry>,
         rows: &[KeptRow],
+        read_to: u64,
     ) -> Result<(), IndexError> {
         self.write(|conn| {
             let tx = conn.transaction()?;
@@ -74,17 +76,32 @@ impl LocalIndexStore {
                 entries::upsert(&tx, folder, &key)?;
             }
             for row in rows {
-                kept_rows::put(&tx, pair_id, row)?;
+                let known = kept_rows::get(&tx, pair_id, row.item.node_id)?;
+                if known.is_none_or(|known| known.item.seq <= read_to) {
+                    kept_rows::put(&tx, pair_id, row)?;
+                }
             }
             Ok(tx.commit()?)
         })
     }
 
-    pub fn finish_rows(&self, pair_id: i64, nodes: &[Uuid]) -> Result<(), IndexError> {
+    /// The rows of these nodes are applied. One the feed brought after `read_to` is newer than what was applied and
+    /// stays.
+    pub fn finish_rows(
+        &self,
+        pair_id: i64,
+        nodes: &[Uuid],
+        read_to: u64,
+    ) -> Result<(), IndexError> {
         self.write(|conn| {
             let tx = conn.transaction()?;
             for node in nodes {
-                kept_rows::delete(&tx, pair_id, *node)?;
+                let known = kept_rows::get(&tx, pair_id, *node)?;
+                if known.is_some_and(|known| known.item.seq > read_to) {
+                    kept_rows::set_undo(&tx, pair_id, *node, None)?;
+                } else {
+                    kept_rows::delete(&tx, pair_id, *node)?;
+                }
             }
             Ok(tx.commit()?)
         })

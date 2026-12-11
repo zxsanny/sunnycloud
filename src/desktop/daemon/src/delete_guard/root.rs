@@ -79,7 +79,10 @@ pub(super) fn probe<F: PlatformFs>(
 
 /// `None` when there is no sentinel file. At most one byte more than a sentinel can hold is read, so a larger
 /// file never equals an id.
-fn read_sentinel<F: PlatformFs>(fs: &F, root: &F::Dir) -> Result<Option<Vec<u8>>, FsError> {
+pub(crate) fn read_sentinel<F: PlatformFs>(
+    fs: &F,
+    root: &F::Dir,
+) -> Result<Option<Vec<u8>>, FsError> {
     let source = match fs.open_for_read(root, SENTINEL_NAME) {
         Ok(source) => source,
         Err(error) if error.is_not_found() => return Ok(None),

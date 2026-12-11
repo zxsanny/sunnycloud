@@ -33,26 +33,15 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             return Ok(());
         }
         let gone = {
+            // One step for the change applier: the deletes a user takes back between the look and the guard's answer
+            // would be held once more.
             let _link = self.ctx.link.lock();
-            self.still_gone(paths)?
-        };
-        if gone.is_empty() {
-            return Ok(());
-        }
-        if !confirmed {
-            let local: Vec<String> = gone.keys().cloned().collect();
-            let batch = DeleteBatch {
-                local: &local,
-                remote: &[],
-            };
-            match self.ctx.guard.evaluate(self.pair.id, &batch) {
-                Ok(Verdict::Release) => {}
-                Ok(Verdict::Hold(_)) => return self.hold(gone.into_values()),
-                // Paused since the pass began: the rescan after it finds them again.
-                Err(GuardError::Paused) => return Ok(()),
-                Err(error) => return Err(error.into()),
+            let gone = self.still_gone(paths)?;
+            if gone.is_empty() || (!confirmed && !self.may_go(&gone)?) {
+                return Ok(());
             }
-        }
+            gone
+        };
         let (files, folders): (Vec<Entry>, Vec<Entry>) =
             gone.into_values().partition(|e| e.content_hash.is_some());
         for file in &files {
@@ -187,11 +176,27 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         }
     }
 
-    fn hold(&self, entries: impl Iterator<Item = Entry>) -> Result<(), Stop> {
+    /// False when the guard keeps them back.
+    fn may_go(&self, gone: &BTreeMap<String, Entry>) -> Result<bool, Stop> {
+        let local: Vec<String> = gone.keys().cloned().collect();
+        let batch = DeleteBatch {
+            local: &local,
+            remote: &[],
+        };
+        match self.ctx.guard.evaluate(self.pair.id, &batch) {
+            Ok(Verdict::Release) => Ok(true),
+            Ok(Verdict::Hold(_)) => self.hold(gone.values()).map(|()| false),
+            // Paused since the pass began: the rescan after it finds them again.
+            Err(GuardError::Paused) => Ok(false),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn hold<'a>(&self, entries: impl Iterator<Item = &'a Entry>) -> Result<(), Stop> {
         let held: Vec<Entry> = entries
             .map(|entry| Entry {
                 state: EntryState::DeleteHeld,
-                ..entry
+                ..entry.clone()
             })
             .collect();
         Ok(self.ctx.index.upsert_entries(&held)?)

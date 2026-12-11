@@ -110,6 +110,13 @@ impl DaemonControl for FakeDaemon {
             next: None,
         })
     }
+    async fn list_problems(&self, _: ListEntriesParams) -> ControlResult<ProblemPage> {
+        self.record("list_problems");
+        Ok(ProblemPage {
+            items: Vec::new(),
+            next: None,
+        })
+    }
     async fn get_settings(&self) -> ControlResult<Settings> {
         self.record("get_settings");
         Ok(settings())
@@ -171,7 +178,7 @@ fn sample_params(method: &str) -> serde_json::Value {
         "set_server" => json!({"url": "https://x.example"}),
         "update_pair" => json!({"pair_id": 1, "patch": {"rules_text": "a"}}),
         "remove_pair" | "pause" | "resume" => json!({"pair_id": 1}),
-        "list_skipped" | "list_escaped" => json!({"pair_id": null, "page": null}),
+        "list_skipped" | "list_escaped" | "list_problems" => json!({"pair_id": null, "page": null}),
         "resolve_hold" => json!({"pair_id": 1, "decision": "ConfirmDeletes"}),
         "login_start" => json!({"device_name": "pc"}),
         "list_server_folders" => json!({"parent": null, "page": null}),

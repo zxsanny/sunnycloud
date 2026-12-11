@@ -6,6 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use rusqlite::Connection;
 use sync_core_proto::Cursor;
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::path_key::path_key;
@@ -16,12 +17,14 @@ use crate::platform_fs::FileId;
 pub const INDEX_FILE_NAME: &str = "local-index.sqlite3";
 
 pub(super) const CURSOR_KEY: &str = "cursor";
+const ACCOUNT_KEY: &str = "account.root";
 
 /// One writer connection (writes are serialised by its lock) and one read-only connection, so lookups never
 /// wait for a write transaction. Every method is synchronous; async callers use a blocking task.
 pub struct LocalIndexStore {
     writer: Mutex<Connection>,
     reader: Mutex<Connection>,
+    changes: watch::Sender<()>,
 }
 
 impl LocalIndexStore {
@@ -35,14 +38,20 @@ impl LocalIndexStore {
         Ok(Self {
             writer: Mutex::new(writer),
             reader: Mutex::new(reader),
+            changes: watch::Sender::default(),
         })
     }
 
-    /// Replaces the index with an empty one. Any open store on `data_dir` must be dropped first.
+    /// Replaces the index with an empty one; the old file stays next to it as `.damaged`. Any open store on
+    /// `data_dir` must be dropped first.
     pub fn rebuild(data_dir: &Path) -> Result<Self, IndexError> {
         let file = data_dir.join(INDEX_FILE_NAME);
+        match fs::rename(&file, sidecar(&file, ".damaged")) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
         for path in [
-            file.clone(),
             sidecar(&file, "-wal"),
             sidecar(&file, "-shm"),
             sidecar(&file, "-journal"),
@@ -62,6 +71,28 @@ impl LocalIndexStore {
 
     pub fn get_pair(&self, id: i64) -> Result<Option<Pair>, IndexError> {
         self.read(|conn| Ok(pairs::get(conn, id)?))
+    }
+
+    /// All pairs, the oldest first.
+    pub fn pairs(&self) -> Result<Vec<Pair>, IndexError> {
+        self.read(|conn| {
+            let mut all = Vec::new();
+            for id in pairs::ids(conn)? {
+                all.extend(pairs::get(conn, id)?);
+            }
+            Ok(all)
+        })
+    }
+
+    /// The pair owes a merge now: the feed says nothing again about files the old rules excluded. Returns whether
+    /// the pair exists.
+    pub fn set_rules(&self, id: i64, rules: &str) -> Result<bool, IndexError> {
+        self.write(|conn| Ok(pairs::set_rules(conn, id, rules)?))
+    }
+
+    /// Forgets the pair and everything known about its files. Returns whether it existed.
+    pub fn remove_pair(&self, id: i64) -> Result<bool, IndexError> {
+        self.write(|conn| Ok(pairs::remove(conn, id)?))
     }
 
     /// Returns whether the pair exists.
@@ -199,6 +230,16 @@ impl LocalIndexStore {
         self.read(|conn| Ok(entries::query(conn, entries::ESCAPED, &[&pair_id])?))
     }
 
+    /// The files and folders that cannot be synced.
+    pub fn entries_with_problem(&self, pair_id: i64) -> Result<Vec<Entry>, IndexError> {
+        self.read(|conn| Ok(entries::query(conn, entries::WITH_PROBLEM, &[&pair_id])?))
+    }
+
+    /// How many entries of the pair have a problem, and how many an escaped name.
+    pub fn counts(&self, pair_id: i64) -> Result<(u64, u64), IndexError> {
+        self.read(|conn| Ok(entries::counts(conn, pair_id)?))
+    }
+
     pub fn has_entries(&self, pair_id: i64) -> Result<bool, IndexError> {
         self.read(|conn| Ok(entries::any(conn, pair_id)?))
     }
@@ -224,6 +265,27 @@ impl LocalIndexStore {
         })
     }
 
+    /// To be called with the root node of the signed-in account before the feed is read. When it is another account
+    /// than before, the cursor goes: every pair is compared with the server again, and nothing is deleted.
+    pub fn note_account(&self, root: Uuid) -> Result<(), IndexError> {
+        let root = root.to_string();
+        self.write(|conn| {
+            let tx = conn.transaction()?;
+            let known = meta::get(&tx, ACCOUNT_KEY)?;
+            if known.as_ref() != Some(&root) {
+                meta::set(&tx, ACCOUNT_KEY, &root)?;
+                if known.is_some() {
+                    meta::remove(&tx, CURSOR_KEY)?;
+                }
+            }
+            Ok(tx.commit()?)
+        })
+    }
+
+    pub fn account(&self) -> Result<Option<String>, IndexError> {
+        self.meta_get(ACCOUNT_KEY)
+    }
+
     /// The single feed cursor of the account: one `meta` row, written atomically.
     pub fn set_cursor(&self, cursor: Cursor) -> Result<(), IndexError> {
         self.meta_set(CURSOR_KEY, &cursor.to_string())
@@ -237,6 +299,11 @@ impl LocalIndexStore {
 
     pub fn meta_get(&self, key: &str) -> Result<Option<String>, IndexError> {
         self.read(|conn| Ok(meta::get(conn, key)?))
+    }
+
+    /// Tells that something was written, not what.
+    pub fn changes(&self) -> watch::Receiver<()> {
+        self.changes.subscribe()
     }
 
     pub fn meta_set(&self, key: &str, value: &str) -> Result<(), IndexError> {
@@ -254,7 +321,9 @@ impl LocalIndexStore {
         &self,
         op: impl FnOnce(&mut Connection) -> Result<T, IndexError>,
     ) -> Result<T, IndexError> {
-        op(&mut lock(&self.writer))
+        let done = op(&mut lock(&self.writer))?;
+        self.changes.send_replace(());
+        Ok(done)
     }
 }
 

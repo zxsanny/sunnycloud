@@ -108,7 +108,32 @@ impl PairState {
     }
 }
 
-/// What `add_pair` needs; the pair starts `active` with no hold detail.
+/// What the merge of a pair does with a synced file the server does not list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MergeKind {
+    /// The index cannot tell whether it was deleted there: a first connection, a lost index, a restored server.
+    /// Nothing is deleted on either side.
+    KeepAll,
+    /// It was deleted there, and the feed does not reach back that far (decision D25).
+    FollowDeletes,
+}
+
+impl MergeKind {
+    pub(super) const fn as_str(self) -> &'static str {
+        match self {
+            Self::KeepAll => "keep_all",
+            Self::FollowDeletes => "follow_deletes",
+        }
+    }
+
+    pub(super) fn parse(text: &str) -> Option<Self> {
+        [Self::KeepAll, Self::FollowDeletes]
+            .into_iter()
+            .find(|kind| kind.as_str() == text)
+    }
+}
+
+/// What `add_pair` needs; the pair starts `active` with no hold detail, and owes its first merge.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewPair {
     pub server_node_id: Uuid,
@@ -129,6 +154,8 @@ pub struct Pair {
     pub case_insensitive: bool,
     pub state: PairState,
     pub hold_detail: Option<String>,
+    /// Until this merge is done nothing is sent or applied.
+    pub merge_owed: Option<MergeKind>,
 }
 
 /// One local file or directory of a pair. `rel_path` is the path as it is on disk.

@@ -23,8 +23,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use ipc_schema::{
-    ControlError, DaemonStatus, EscapedEntry, FolderEntry, LoginPrompt, METHODS, Settings,
-    SkippedEntry,
+    ControlError, DaemonStatus, EscapedEntry, FolderEntry, LoginPrompt, METHODS, ProblemEntry,
+    Settings, SkippedEntry,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -109,6 +109,7 @@ pub struct Script {
     pub folder_pages: Pages<FolderEntry>,
     pub skipped_pages: Pages<SkippedEntry>,
     pub escaped_pages: Pages<EscapedEntry>,
+    pub problem_pages: Pages<ProblemEntry>,
     pub events: Option<EventSchedule>,
 }
 

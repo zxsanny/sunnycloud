@@ -1,4 +1,7 @@
-//! The settings window's code. `daemon_client` is the window's only connection to the
-//! daemon (E-25/c05); the screens and the Slint shell arrive with later tasks.
+//! The settings window (component 15): `daemon_client` is its only connection to the daemon, `model` is what it
+//! knows and does, `app` puts them behind the Slint screens in `ui/`.
 
+pub mod app;
 pub mod daemon_client;
+pub mod model;
+pub mod text;

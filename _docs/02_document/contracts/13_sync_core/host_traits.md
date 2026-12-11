@@ -3,9 +3,9 @@
 **Component**: 13_sync_core (crate `sync-core`)
 **Producer task**: E-23/c14 — `_docs/02_tasks/todo/B09-15_sync_host_traits_foundation.md`; keys assigned at Step 4
 **Consumer tasks**: this batch: E-23/c07, c09a, c09b, c10, c11, c13, c15, c18a; E-28/c05 (Keychain store); other batches: E-24 (14 token store, `PlatformFs` file source, LocalIndex checkpoint store, download sink, progress), E-27 (`mobile_backup`: `TokenVault` bridge, `AssetSource::open_read`, checkpoint DB, progress); resolved at Step 4
-**Version**: 1.2.0
+**Version**: 1.2.1
 **Status**: draft
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 ## Purpose
 
@@ -17,7 +17,7 @@ Sources: `components/13_sync_core/description.md` §2 (host-implemented traits),
 
 | Trait | Method | Signature (indicative) | Errors | Notes |
 |---|---|---|---|---|
-| `CredentialProvider` | `bearer` | `() -> Result<Credential, CredentialUnavailable>` | `CredentialUnavailable` | called per request; the core never keeps the value longer than one request; on `CredentialUnavailable` nothing is sent and the call answers `SyncError::CredentialUnavailable`, never retried, never a refresh or a stop of authentication (AZ-4231) |
+| `CredentialProvider` | `bearer` | `() -> Result<Credential, CredentialUnavailable>` | `CredentialUnavailable` | called per request, on a thread that may block (a keyring can wait for the user); the core never keeps the value longer than one request; on `CredentialUnavailable` nothing is sent and the call answers `SyncError::CredentialUnavailable`, never retried, never a refresh or a stop of authentication (AZ-4231) |
 | | `on_rotated` | `(access: Secret, refresh: Secret) -> Result<(), PersistFailed>` | `PersistFailed` | returns only after the pair is durably stored; the error type follows the Step 5 gap default (retry once, then the refresh counts as rejected) |
 | `FileSource` | `len` | `() -> u64` | `Io` | |
 | | `read_at` | `(offset: u64, len: u32) -> Result<bytes, Io>` | `Io` | at most one block per call |
@@ -83,3 +83,4 @@ All traits are object-safe and `Send + Sync`, so hosts pass `Arc<dyn Trait>` and
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B09) |
 | 1.1.0 | 2026-11-12 | `bearer()` is fallible (`CredentialUnavailable`); open point 4 closed | AZ-4231 |
 | 1.2.0 | 2026-12-10 | `FileIdentity::client_mtime`: the file time as wire text, floored to the microsecond | AZ-4610 |
+| 1.2.1 | 2026-12-11 | `bearer()` runs on a blocking thread | AZ-3668 |

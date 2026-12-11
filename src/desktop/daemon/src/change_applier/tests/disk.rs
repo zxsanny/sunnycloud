@@ -27,14 +27,15 @@ fn on_disk(a: &Device, root: &Path) -> ChangeApplier<DiskFs, FakeServer> {
         case_insensitive: disk.is_case_insensitive(&dir).expect("probe"),
     };
     let pair_id = a.fx.index.add_pair(&pair).expect("pair");
-    ChangeApplier::new(ApplierSetup {
+    a.fx.index.finish_merge(pair_id, &[]).expect("merged");
+    ChangeApplier::new(Arc::new(ApplierSetup {
         fs: Arc::new(disk),
         server: Arc::clone(&a.fx.server),
         index: Arc::clone(&a.fx.index),
         guard: Arc::clone(&a.fx.guard),
         link: Arc::default(),
         pair_id,
-    })
+    }))
 }
 
 #[tokio::test]
@@ -48,7 +49,10 @@ async fn files_come_change_move_and_exchange_names() {
     let mut pull = async || {
         let items = server.changes(&mut seen);
         index.take_rows(&items, Cursor::new(1, 1)).expect("rows");
-        applier.apply(BTreeSet::new()).await.expect("applied")
+        applier
+            .apply(a.run(), Arc::default())
+            .await
+            .expect("applied")
     };
     a.fx.fs.add_file("f", b"");
     let written = Duration::new(1_600_000_000, 123_456_000);
@@ -132,7 +136,7 @@ async fn hostile_names_touch_nothing_but_their_own_file() {
         let items = server.changes(&mut seen);
         index.take_rows(&items, Cursor::new(1, 1)).expect("rows");
         waiting = applier
-            .apply(BTreeSet::new())
+            .apply(a.run(), Arc::default())
             .await
             .expect("applied")
             .waiting;

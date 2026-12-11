@@ -28,7 +28,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 ### IT-15-2: The six screens and their controls
 - **Summary**: Account, Folders, Rules, Settings, Status and Attention screens exist with the specified content and accessible names.
 - **Traces to**: AC-16
-- **Input**: stub status with 2 pairs (active, paused), `skipped_count` 3, `escaped_count` 2, one hold, `update_available`; AT-SPI/UIA tree dump.
+- **Input**: stub status with 2 pairs (active, paused), `skipped_count` 3, `escaped_count` 2, `problem_count` 2, one hold, `update_available`; AT-SPI/UIA tree dump.
 - **Expected**: Account (address field, sign-in button, verification URL and user code area, sign-out); Folders (pair list with state, add, remove, pause); Rules (multi-line pattern field); Settings (bandwidth number, hash throttle on/off, start at login, show tray icon, pause all; language English only); Status (sync state, skipped list, escaped names with the original next to each, errors, update); Attention (counts and two buttons). Each of Change, Remove, checkbox and number field has an accessible name and role.
 - **Max time / Deps**: 60 s; stub daemon, AT-SPI (H-LIN) / UIA (H-WIN); NVDA/Narrator reachability is a manual check (risk 2 in the description).
 

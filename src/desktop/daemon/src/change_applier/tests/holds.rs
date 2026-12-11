@@ -1,6 +1,7 @@
 use ipc_schema::HoldDecision;
 
 use super::*;
+use crate::change_applier::Confirmed;
 use crate::delete_guard::Resolution;
 use crate::local_index::PairState;
 
@@ -26,6 +27,7 @@ impl Device {
 
     fn resolve(&self, decision: HoldDecision) -> Resolution {
         let resolved = self.fx.guard.resolve(self.fx.pair_id, decision);
+        self.fx.guard.end_hold(self.fx.pair_id).expect("ended");
         resolved.expect("a hold")
     }
 }
@@ -46,8 +48,9 @@ async fn many_remote_deletes_wait_for_the_user_and_go_when_confirmed() {
     let Resolution::Release(deletes) = a.resolve(HoldDecision::ConfirmDeletes) else {
         panic!("confirmed");
     };
-    let confirmed = deletes.remote.into_iter().collect();
-    let applied = a.applier.apply(confirmed).await.expect("applied");
+    let confirmed = Arc::new(Confirmed::new(deletes.remote.into_iter().collect()));
+    let applied = a.applier.apply(a.run(), Arc::clone(&confirmed)).await;
+    let applied = applied.expect("applied");
 
     // Assert
     assert_eq!(state, PairState::HoldMassDelete);
@@ -55,6 +58,7 @@ async fn many_remote_deletes_wait_for_the_user_and_go_when_confirmed() {
     assert!(held >= 2 && while_held == 0, "{held} {while_held}");
     assert_eq!(applied, Applied::default());
     assert_eq!(a.pair_state(), PairState::Active, "not held again");
+    assert!(confirmed.lock().expect("paths").is_empty(), "used once");
     assert_eq!(a.paths(), ["new"]);
     assert_eq!(a.fx.fs.trashed().len(), MANY + 2);
 }

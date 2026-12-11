@@ -34,6 +34,8 @@ Sources: `components/13_sync_core/description.md` §2, §3, §5, §7, §11; `con
 
 Transport: one HTTP/2 client per `HttpSyncClient`, TLS 1.3 only, ALPN h2, HTTPS only; explicit windows `sync.h2_stream_window` / `sync.h2_conn_window` (8 MiB / 32 MiB start values, tuned by gate S1); keep-alive pings every `sync.keepalive_interval` while idle; system trust store; no redirect followed to another host; release binaries are built without `allow-plain-http`.
 
+`HttpSyncClient::set_pace(bytes_per_second, hash_cpu_share)` changes two limits of a connected client, at once and also for work that is going: the rate of file content in both directions together (0 = no limit, the value after `connect`), and the percent of one core hashing may use (it replaces `sync.hash_cpu_share`). A block is never split: it goes at full speed, and the next one waits until the rate has covered it. Requests without file content never wait.
+
 ### `SyncConfig` (typed section `sync`, rows in helper 01's key table; durations from config)
 
 `server_url`, `client_family`, `client_version` (build-injected), `retry_base` 500ms, `retry_max` 30s, `max_attempts_per_block` 8, `connect_timeout` 10s, `request_idle_timeout` 60s, `longpoll_wait` 30s (clamped to `ServerInfo.longpoll_max_wait`), `longpoll_client_margin` 10s, `h2_stream_window` 8 MiB, `h2_conn_window` 32 MiB, `keepalive_interval` 20s, `hash_cpu_share` (desktop 0.25 of a core), `hash_checkpoint_blocks` 32, `batch_max_bytes_in_flight` 64 MiB. Environment names `SUNNYCLOUD_SYNC_<KEY>`.
@@ -159,4 +161,5 @@ A session left open when `NothingToSend` answers a commit that never applied is 
 | 1.5.0 | 2026-11-29 | `lookup_revisions` returns `RevisionRef` without `size` (D11) and refuses an answer outside its request with `ProtocolViolation{detail}` (backlog `sync-lookup-answer-membership-check`) | AZ-3971 (batch 145) |
 | 1.6.0 | 2026-12-10 | `UploadRequest.client_mtime` and `BatchEntry.client_mtime` go out with `POST /commits` and `POST /commits:batch`, never with `POST /uploads`; `Verified.mtime_ns` is the revision's `client_mtime`, absent when no local file can carry it (D24); `ConflictCopy` carries the revision (D22) | AZ-4610 |
 | 1.7.0 | 2026-12-10 | `resume_batches` takes no file resolver and returns nothing: a saved batch is never shortened or staged again under its id | AZ-4611 |
+| 1.8.0 | 2026-12-11 | `HttpSyncClient::set_pace`: a bandwidth limit and the hashing share, both for a connected client | AZ-3917 |
 | 1.9.0 | 2026-12-11 | `server_certificates()`: what the server showed in the last full handshake | AZ-3996 |

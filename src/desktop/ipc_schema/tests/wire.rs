@@ -4,7 +4,7 @@ use common::*;
 use ipc_schema::*;
 use serde_json::{Value, json};
 
-const CONTRACT_METHODS: [&str; 18] = [
+const CONTRACT_METHODS: [&str; 19] = [
     "status",
     "set_server",
     "list_server_folders",
@@ -16,6 +16,7 @@ const CONTRACT_METHODS: [&str; 18] = [
     "resume",
     "list_skipped",
     "list_escaped",
+    "list_problems",
     "get_settings",
     "set_settings",
     "resolve_hold",
@@ -81,6 +82,10 @@ fn all_calls() -> Vec<MethodCall> {
             page: None,
         }),
         MethodCall::ListEscaped(ListEntriesParams {
+            pair_id: None,
+            page: None,
+        }),
+        MethodCall::ListProblems(ListEntriesParams {
             pair_id: None,
             page: None,
         }),
@@ -202,6 +207,22 @@ fn a_node_id_that_is_not_a_uuid_is_invalid_params() {
     assert_eq!(error.code, INVALID_PARAMS_CODE);
 }
 
+/// D30: a window that is older than the daemon for a moment still shows the list.
+#[test]
+fn a_reason_this_reader_does_not_know_is_other() {
+    // Arrange
+    let page = json!({
+        "items": [{"pair_id": 1, "rel_path": "a", "reason": "ReasonOfALaterVersion"}],
+        "next": null
+    });
+
+    // Act
+    let read: ProblemPage = serde_json::from_value(page).expect("decodes");
+
+    // Assert
+    assert_eq!(read.items[0].reason, ProblemReason::Other);
+}
+
 #[test]
 fn ac4_every_control_error_maps_to_32000_and_back() {
     for error in control_errors() {
@@ -319,4 +340,21 @@ fn node_id_parse_accepts_only_canonical_uuids() {
     ] {
         assert_eq!(NodeId::parse(bad), Err(InvalidNodeId), "{bad}");
     }
+}
+
+#[test]
+fn a_value_no_setting_can_have_names_its_key() {
+    let of = |params| failed(&request_line(5, "set_settings", params));
+    let key = |error: &RpcError| match error.to_control() {
+        Some(ControlError::SettingInvalid { key }) => key,
+        other => panic!("{other:?}"),
+    };
+
+    let below_zero = of(json!({"tray": true, "bandwidth_limit": -1}));
+    let text = of(json!({"hash_throttle": "half"}));
+    let no_patch = of(json!([1]));
+
+    assert_eq!(key(&below_zero), "bandwidth_limit");
+    assert_eq!(key(&text), "hash_throttle");
+    assert_eq!(no_patch.code, INVALID_PARAMS_CODE);
 }

@@ -6,7 +6,9 @@ use sync_core::{
     HashedFile, HttpSyncClient, ProgressSink, SkippedFile, SmallFile, SyncApi, SyncError,
     UploadRequest, Verified,
 };
-use sync_core_proto::{CommitOutcome, FileHash, ListingPage, NodeView, PageToken, RevisionRef};
+use sync_core_proto::{
+    CommitOutcome, FileHash, ListingPage, NodeView, PageToken, RevisionRef, RevisionView,
+};
 use uuid::Uuid;
 
 type Answer<T> = Result<T, SyncError>;
@@ -19,6 +21,9 @@ pub trait PairServer: Send + Sync + 'static {
         node: Uuid,
         after: Option<PageToken>,
     ) -> impl Future<Output = Answer<ListingPage>> + Send;
+
+    /// `NotFound` when the server does not have the revision.
+    fn get_revision(&self, revision: Uuid) -> impl Future<Output = Answer<RevisionView>> + Send;
 
     fn create_folder(
         &self,
@@ -79,6 +84,10 @@ pub trait PairServer: Send + Sync + 'static {
 impl PairServer for HttpSyncClient {
     async fn list_children(&self, node: Uuid, after: Option<PageToken>) -> Answer<ListingPage> {
         SyncApi::list_children(self, node, after.as_ref()).await
+    }
+
+    async fn get_revision(&self, revision: Uuid) -> Answer<RevisionView> {
+        SyncApi::get_revision(self, revision).await
     }
 
     async fn create_folder(&self, parent: Uuid, name: &str) -> Answer<NodeView> {

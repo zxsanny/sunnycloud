@@ -9,25 +9,31 @@
 mod deletes;
 mod downloads;
 mod holds;
+mod listing;
 mod names;
 mod pass;
 mod place;
 mod start;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use tokio::runtime::Handle;
 
 use crate::delete_guard::{DeleteGuard, HeldDeletes};
 use crate::local_index::LocalIndexStore;
-use crate::pair_worker::{PairLink, PairServer, Stop};
+use crate::locked::locked;
+use crate::pair_worker::{PairLink, PairServer, Run, Stop};
 use crate::platform_fs::PlatformFs;
+pub(crate) use listing::{gone_row, list_folder, live_row};
+pub(crate) use names::escaped_from;
 use pass::Pass;
+pub(crate) use pass::{join, matches};
+pub(crate) use start::settle_writes;
 
-/// What the applier of one pair works with.
+/// What the applier and the first-sync merger of one pair work with.
 pub struct ApplierSetup<F, S> {
     pub fs: Arc<F>,
     pub server: Arc<S>,
@@ -47,15 +53,16 @@ pub struct Applied {
     pub poll_again: bool,
 }
 
+/// Remote deletes the user confirmed, by their paths.
+pub type Confirmed = Mutex<BTreeSet<String>>;
+
 pub struct ChangeApplier<F, S> {
     setup: Arc<ApplierSetup<F, S>>,
 }
 
 impl<F: PlatformFs + 'static, S: PairServer> ChangeApplier<F, S> {
-    pub fn new(setup: ApplierSetup<F, S>) -> Self {
-        Self {
-            setup: Arc::new(setup),
-        }
+    pub fn new(setup: Arc<ApplierSetup<F, S>>) -> Self {
+        Self { setup }
     }
 
     /// Puts right what a stop left half done. False while the pair has no root: the watcher, the worker and
@@ -65,14 +72,24 @@ impl<F: PlatformFs + 'static, S: PairServer> ChangeApplier<F, S> {
         self.blocking(|setup| start::recover(&setup)).await
     }
 
-    /// Applies the kept rows of the pair. To be called only right after the feed was read to its end, and not
-    /// while a page is being stored. `confirmed` are the remote deletes of a hold resolved with `ConfirmDeletes`.
+    /// Applies the kept rows of the pair. The feed may be read on meanwhile; what it brings is for the next run.
+    /// `confirmed` are the remote deletes of a hold resolved with `ConfirmDeletes`; what is done is taken out of it.
     /// `Err` when nothing more can be done now; what is left is tried again by the next call.
-    pub async fn apply(&self, confirmed: BTreeSet<String>) -> Result<Applied, Stop> {
+    pub async fn apply(&self, run: Run, confirmed: Arc<Confirmed>) -> Result<Applied, Stop> {
         let runtime = Handle::current();
-        self.blocking(move |setup| match Pass::open(setup)? {
-            Some(pass) => runtime.block_on(pass.run(&confirmed)),
-            None => Ok(Applied::default()),
+        self.blocking(move |setup| {
+            // Ends with the work, also when nobody waits for it any more.
+            let _run = run;
+            match Pass::open(setup)? {
+                Some(pass) => {
+                    // Read after the pair was seen active: they are passed on before a hold ends.
+                    let known = locked(&confirmed).clone();
+                    let applied = runtime.block_on(pass.run(&known))?;
+                    locked(&confirmed).retain(|path| !known.contains(path));
+                    Ok(applied)
+                }
+                None => Ok(Applied::default()),
+            }
         })
         .await
     }

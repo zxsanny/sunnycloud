@@ -2,7 +2,7 @@ mod bounded;
 #[cfg(target_os = "linux")]
 mod credentials;
 #[cfg(target_os = "linux")]
-mod fake_api;
+pub(crate) mod fake_api;
 #[cfg(target_os = "linux")]
 mod file_store;
 #[cfg(target_os = "linux")]
@@ -11,7 +11,7 @@ mod login;
 mod logout_revoke;
 
 #[cfg(target_os = "linux")]
-pub(super) use harness::*;
+pub(crate) use harness::*;
 
 /// Sessions over the real file store in a temp dir, a `ManualClock` and a recording browser.
 #[cfg(target_os = "linux")]

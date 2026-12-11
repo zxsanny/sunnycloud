@@ -4,7 +4,7 @@
 use ipc_schema::{
     DaemonStatus, EscapedPage, FolderPage, HoldDecision, ListEntriesParams,
     ListServerFoldersParams, LoginPrompt, LoginState, LogoutOutcome, MethodCall, NoParams, NodeId,
-    PageToken, PairId, PairIdParams, PairPatch, PairSpec, PairView, ResolveHoldParams,
+    PageToken, PairId, PairIdParams, PairPatch, PairSpec, PairView, ProblemPage, ResolveHoldParams,
     SetServerParams, Settings, SettingsPatch, SkippedPage, UpdatePairParams,
 };
 
@@ -75,6 +75,18 @@ impl DaemonClient {
     ) -> Result<EscapedPage, ClientError> {
         self.call(MethodCall::ListEscaped(ListEntriesParams { pair_id, page }))
             .await
+    }
+
+    pub async fn list_problems(
+        &self,
+        pair_id: Option<PairId>,
+        page: Option<PageToken>,
+    ) -> Result<ProblemPage, ClientError> {
+        self.call(MethodCall::ListProblems(ListEntriesParams {
+            pair_id,
+            page,
+        }))
+        .await
     }
 
     pub async fn get_settings(&self) -> Result<Settings, ClientError> {

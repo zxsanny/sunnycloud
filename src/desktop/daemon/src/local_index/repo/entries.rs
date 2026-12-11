@@ -31,7 +31,9 @@ pub(in crate::local_index) const NOT_SYNCED: &str = select_entry!(
 pub(in crate::local_index) const SYNCED: &str = select_entry!("WHERE pair_id = ?1 AND state = ?2");
 pub(in crate::local_index) const OF_PAIR: &str = select_entry!("WHERE pair_id = ?1");
 pub(in crate::local_index) const ESCAPED: &str =
-    select_entry!("WHERE pair_id = ?1 AND escaped_from IS NOT NULL ORDER BY rel_path");
+    select_entry!("INDEXED BY entry_escaped WHERE pair_id = ?1 AND escaped_from IS NOT NULL");
+pub(in crate::local_index) const WITH_PROBLEM: &str =
+    select_entry!("INDEXED BY entry_problem WHERE pair_id = ?1 AND problem IS NOT NULL");
 /// The range of [`under_range`].
 const UNDER: &str = select_entry!("WHERE pair_id = ?1 AND rel_path >= ?2 AND rel_path < ?3");
 
@@ -121,6 +123,23 @@ pub(in crate::local_index) fn query(
     conn.prepare_cached(sql)?
         .query_map(params, from_row)?
         .collect()
+}
+
+/// How many entries of the pair have a problem, and how many an escaped name.
+pub(in crate::local_index) fn counts(
+    conn: &Connection,
+    pair_id: i64,
+) -> rusqlite::Result<(u64, u64)> {
+    conn.prepare_cached(
+        "SELECT (SELECT COUNT(*) FROM entry INDEXED BY entry_problem \
+         WHERE pair_id = ?1 AND problem IS NOT NULL), \
+         (SELECT COUNT(*) FROM entry INDEXED BY entry_escaped \
+         WHERE pair_id = ?1 AND escaped_from IS NOT NULL)",
+    )?
+    .query_row([pair_id], |row| {
+        let count = |column| row.get::<_, i64>(column).map(i64::cast_unsigned);
+        Ok((count(0)?, count(1)?))
+    })
 }
 
 pub(in crate::local_index) fn any(conn: &Connection, pair_id: i64) -> rusqlite::Result<bool> {

@@ -10,4 +10,6 @@ mod windows;
 #[cfg(unix)]
 pub(super) use unix::{Stream, connect, current_owner, default_endpoint};
 #[cfg(windows)]
+pub(crate) use windows::current_user_sid;
+#[cfg(windows)]
 pub(super) use windows::{Stream, connect, default_endpoint};
