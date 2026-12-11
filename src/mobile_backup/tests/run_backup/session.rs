@@ -1,104 +1,22 @@
 //! AZ-3992: the sign-in of the core, its one stored session, and what a run does with it.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use mobile_backup::{
     BackupCore, BackupError, BackupOutcome, CheckpointDb, NetworkPolicy, NetworkState, PauseReason,
-    RunContext, ServerCheck, ServerTrust, SkipReason, Trigger, TrustError,
+    RunContext, ServerCheck, ServerTrust, SkipReason, Trigger,
 };
 use sc_config::Secret;
 use sync_core::{PersistFailed, SyncError};
-use tempfile::TempDir;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
 use crate::support::api::FakeApi;
 use crate::support::ctx;
+use crate::support::phone::{Phone, URL};
 use crate::support::server::{ROOT, Server};
-use crate::support::session::{FakeConnector, FakeTrust, MemoryStore};
-use crate::support::source::FakeSource;
-
-const URL: &str = "https://sunnycloud.test";
-
-struct Phone {
-    _dir: TempDir,
-    core: Arc<BackupCore>,
-    store: Arc<MemoryStore>,
-    connector: Arc<FakeConnector>,
-    trust: Arc<FakeTrust>,
-    source: Arc<FakeSource>,
-    /// The account the server answers for: its files and the id of its root folder.
-    account: Arc<Mutex<(Arc<Server>, Uuid)>>,
-}
-
-impl Phone {
-    fn new() -> Self {
-        let dir = TempDir::new().expect("temp dir");
-        let account = Arc::new(Mutex::new((Arc::new(Server::default()), ROOT)));
-        let connector = FakeConnector::new(Box::new({
-            let account = Arc::clone(&account);
-            move || {
-                let (server, root) = account.lock().expect("account").clone();
-                FakeApi::with_root(server, 50, root)
-            }
-        }));
-        let store = Arc::new(MemoryStore::default());
-        let trust = Arc::new(FakeTrust::default());
-        let core = Self::core(&dir, &store, &connector, &trust);
-        Self {
-            _dir: dir,
-            core,
-            store,
-            connector,
-            trust,
-            source: Arc::new(FakeSource::default()),
-            account,
-        }
-    }
-
-    /// A core over the checkpoint of `dir`, as a new process of the app makes it.
-    fn core(
-        dir: &TempDir,
-        store: &Arc<MemoryStore>,
-        connector: &Arc<FakeConnector>,
-        trust: &Arc<FakeTrust>,
-    ) -> Arc<BackupCore> {
-        BackupCore::with_connector(
-            Arc::new(CheckpointDb::new(dir.path().join("checkpoint.db"))),
-            "1.0.0".to_owned(),
-            Arc::clone(store) as _,
-            Arc::clone(connector) as _,
-            Arc::clone(trust) as _,
-        )
-    }
-
-    async fn sign_in(&self) -> Result<(), BackupError> {
-        self.core
-            .exchange_code(
-                URL.to_owned(),
-                "C1".to_owned(),
-                "verifier".to_owned(),
-                "Pixel 9".to_owned(),
-            )
-            .await
-    }
-
-    async fn signed_in() -> Self {
-        let phone = Self::new();
-        phone.sign_in().await.expect("signed in");
-        phone
-    }
-
-    async fn run(&self) -> Result<BackupOutcome, BackupError> {
-        let source = Arc::clone(&self.source);
-        self.core.run(ctx(Trigger::FirstSync), source).await
-    }
-
-    fn files(&self) -> usize {
-        self.account.lock().expect("account").0.file_count()
-    }
-}
+use crate::support::session::FakeConnector;
 
 #[tokio::test]
 async fn a_reachable_server_gives_a_server_check() {
@@ -122,7 +40,9 @@ async fn a_code_and_its_verifier_become_the_stored_session_of_that_server() {
     phone.sign_in().await.expect("signed in");
 
     // Assert
-    let (_, api, _) = phone.connector.last();
+    let api = phone.connector.clients.lock().expect("clients")[0]
+        .1
+        .clone();
     let exchanged = api.tokens.exchanged.lock().expect("exchanged").clone();
     assert_eq!(exchanged, [("C1".to_owned(), "verifier".to_owned())]);
     let stored = phone.store.stored().expect("a session");
@@ -201,7 +121,8 @@ async fn a_refused_refresh_signs_the_phone_out() {
 #[tokio::test]
 async fn an_unreachable_server_at_refresh_keeps_the_session() {
     // Arrange
-    let phone = Phone::signed_in().await;
+    let mut phone = Phone::signed_in().await;
+    phone.restart();
     *phone.connector.unreachable.lock().expect("unreachable") = true;
 
     // Act
@@ -346,7 +267,8 @@ async fn a_run_without_a_network_is_paused_before_anything_connects() {
 #[tokio::test]
 async fn a_cancel_while_the_run_still_connects_ends_it_and_the_next_run_completes() {
     // Arrange
-    let phone = Phone::signed_in().await;
+    let mut phone = Phone::signed_in().await;
+    phone.restart();
     phone.source.add(1, 1024);
     let hold = Arc::new((Notify::new(), Notify::new()));
     *phone.connector.hold.lock().expect("hold") = Some(Arc::clone(&hold));
@@ -397,65 +319,18 @@ async fn a_sign_out_ends_the_run_in_progress_first() {
 }
 
 #[tokio::test]
-async fn a_server_behind_an_authority_the_user_added_is_marked_so_also_after_a_restart() {
-    // Arrange
-    let mut phone = Phone::new();
-    phone.trust.answer(Ok(ServerTrust::UserAdded));
-
-    // Act
-    let checked = phone.core.set_server(URL.to_owned()).await;
-    phone.sign_in().await.expect("signed in");
-    phone.core = Phone::core(&phone._dir, &phone.store, &phone.connector, &phone.trust);
-    let after_restart = phone.core.status().expect("status").server_trust;
-
-    // Assert
-    let trust = ServerTrust::UserAdded;
-    assert_eq!(checked, Ok(ServerCheck { trust }));
-    assert_eq!(after_restart, Some(trust));
-    let asked = phone.trust.asked.lock().expect("asked").clone();
-    let chain = vec![b"leaf".to_vec(), b"intermediate".to_vec()];
-    let one = ("sunnycloud.test".to_owned(), chain);
-    assert_eq!(asked, [one.clone(), one]);
-}
-
-#[tokio::test]
-async fn a_certificate_the_phone_stopped_trusting_ends_the_connection_and_the_status_says_so() {
+async fn a_sign_in_to_another_account_shows_nothing_of_the_one_before() {
     // Arrange
     let phone = Phone::signed_in().await;
-    phone.run().await.expect("a first run");
     phone.source.add(1, 1024);
-    let connected = phone.connector.count();
-    phone.trust.answer(Err(TrustError::NotTrusted));
+    phone.run().await.expect("a run");
+    phone.core.sign_out().await.expect("signed out");
+    *phone.account.lock().expect("account") = (Arc::new(Server::default()), Uuid::from_u128(7));
 
     // Act
-    let refused = phone.run().await;
+    phone.sign_in().await.expect("another account");
+
+    // Assert
     let status = phone.core.status().expect("status");
-    phone.trust.answer(Ok(ServerTrust::System));
-    let next = phone.run().await;
-
-    // Assert
-    assert_eq!(refused, Err(BackupError::ServerUnreachable));
-    assert_eq!(
-        phone.connector.count(),
-        connected + 2,
-        "a new client, then one more"
-    );
-    let error = status.last_error.expect("the reason in the status");
-    assert_eq!(error.message, "server unreachable");
-    assert_eq!(next, Ok(BackupOutcome::Completed));
-    assert_eq!(phone.files(), 1);
-    assert_eq!(phone.core.status().expect("status").last_error, None);
-}
-
-#[tokio::test]
-async fn an_address_whose_certificate_the_phone_does_not_trust_is_unreachable() {
-    // Arrange
-    let phone = Phone::new();
-    phone.trust.answer(Err(TrustError::NotTrusted));
-
-    // Act
-    let refused = phone.core.set_server(URL.to_owned()).await;
-
-    // Assert
-    assert_eq!(refused, Err(BackupError::ServerUnreachable));
+    assert_eq!((status.uploaded, status.last_backup_ms), (0, None));
 }

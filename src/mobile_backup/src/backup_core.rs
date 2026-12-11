@@ -177,16 +177,19 @@ impl BackupCore {
             .map_err(checkpoint_failed)
     }
 
-    /// The status says why a run that got no connection did nothing. The next run that gets one clears it.
+    /// The status says why a run that got no connection did nothing, and no longer what stopped the run before. The
+    /// next run that gets one clears it.
     fn not_connected(&self, error: BackupError) -> BackupError {
         if error != BackupError::ServerUnreachable {
             return error;
         }
         let correlation_id = sc_ids::new_id(&SystemClock::new()).to_string();
         warn!(%correlation_id, "the run got no connection to the server");
-        let stored = self.assets.set_last_error(&StoredError {
-            message: error.to_string(),
-            correlation_id,
+        let stored = self.assets.begin_run().and_then(|()| {
+            self.assets.set_last_error(&StoredError {
+                message: error.to_string(),
+                correlation_id,
+            })
         });
         stored.map_or_else(checkpoint_failed, |()| error)
     }
@@ -300,17 +303,28 @@ impl BackupCore {
             .await
             .map_err(BackupError::of_request)?;
         let _no_run = self.stop_runs().await;
-        let _turn = self.connecting.lock().await;
-        self.disconnect();
-        self.note_trust(trust)?;
-        self.keeper.start(StoredSession {
-            server_url,
-            device_label,
-            credential: Credential {
-                access: Secret::new(tokens.access_token),
-                refresh: Some(Secret::new(tokens.refresh_token)),
-            },
-        })
+        {
+            let _turn = self.connecting.lock().await;
+            self.disconnect();
+            self.keeper.start(StoredSession {
+                server_url,
+                device_label,
+                credential: Credential {
+                    access: Secret::new(tokens.access_token),
+                    refresh: Some(Secret::new(tokens.refresh_token)),
+                },
+            })?;
+        }
+        // Signed in once the session is stored. The rest is best effort, and the first run does it again: the trust,
+        // and the checkpoint moved to this account now, not only at a run that a Wi-Fi-only setting may hold back.
+        let bound = async {
+            self.note_trust(trust)?;
+            self.connected().await.map(drop)
+        };
+        if let Err(error) = bound.await {
+            warn!(%error, "the new session did not connect; its first run binds the account");
+        }
+        Ok(())
     }
 
     /// Rotates the tokens now, for a run after a long idle time; otherwise a 401 does it.

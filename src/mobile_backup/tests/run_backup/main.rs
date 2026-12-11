@@ -17,6 +17,7 @@ mod routing;
 mod session;
 mod status;
 mod support;
+mod trust;
 mod two_processes;
 mod upload_names;
 mod visible_diff;

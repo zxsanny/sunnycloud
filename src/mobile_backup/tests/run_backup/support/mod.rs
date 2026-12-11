@@ -4,6 +4,7 @@
 pub mod api;
 pub mod db;
 pub mod log;
+pub mod phone;
 pub mod record;
 pub mod server;
 pub mod session;

@@ -3,7 +3,7 @@
 **Component**: 17_android_app (crate `mobile_backup`, UniFFI to Kotlin and Swift, Rust crate API for 18)
 **Producer task**: E-27/c07 — `_docs/02_tasks/todo/B13-07_backup_core_surface.md` (UniFFI surface, `set_server`, `status`, `cancel`, wire-error mapping); contributors: E-27/c05 (`B13-05`, crate and library form, checkpoint states), E-27/c06 (`B13-06`, `run_backup`, `AssetSource`, `RunContext`, `BackupOutcome`), E-27/c08 (`B13-08`, `exchange_code`, `refresh`, `sign_out`, `CredentialProvider` over `TokenVault`), E-27/c12 (`B13-12`, `ServerCheck.trust`), E-27/c13 (`B13-13`, upload names and folder recovery), E-27/c14 (`B13-14`, `rebuild_checkpoint`, `RebuildReport`), E-27/c06b (`B13-35`, the [v1.1] iOS additions below); keys assigned at Step 4
 **Consumer tasks**: E-27/c09 (Kotlin `AssetSource`), c10 (entry points), c11 (first sync), c12, c15, c16 (channel bridge), c18 (binding drift check); E-28/c03 (Swift package, AZ-3975), E-28/c04 (PhotoKit `AssetSource`, AZ-3976), E-28/c05 (Keychain credentials, AZ-3977), E-28/c06..c10 (AZ-3978..AZ-3982); pipelines AZ-3672, AZ-3673, AZ-3674
-**Version**: 1.2.0
+**Version**: 1.3.0
 **Status**: draft
 **Last Updated**: 2026-12-11
 
@@ -115,8 +115,9 @@ The constructor is `BackupCore::new(directory, client_version, sessions, trust: 
 
 - `TrustStore` is the host's trust store, a foreign trait: `trust_of(host, chain: Vec<bytes>) -> ServerTrust`, failing with `TrustError::NotTrusted` (an unexpected host exception arrives as that too). `chain` is DER, the server's own certificate first, as sync-core's platform verifier accepted it in the last full handshake (`HttpSyncClient::server_certificates`). Android answers with `X509TrustManagerExtensions`: `UserAdded` when the verified path ends at a certificate the user added.
 - It is asked after every connection, before any request with a token, and at the start of every run over the process's connected client. `NotTrusted` drops that client and the run connects anew, so a certificate the user removed ends an open or resumed connection too; when the new connection is refused, the answer is `ServerUnreachable`.
-- `set_server` answers that trust in `ServerCheck`. `exchange_code` and every connection of the session store it in `cursor` key `server_trust`; `BackupStatus.server_trust: Option<ServerTrust>` reads it, so it survives a restart. It goes with the account (`bind_account`).
-- A run that gets no connection (`ServerUnreachable`) stores `last_error` "server unreachable" with a fresh correlation id that is also in the log line; the next run that connects clears it.
+- `set_server` answers that trust in `ServerCheck`. `exchange_code` (once the session is stored) and every connection of the session store it in `cursor` key `server_trust`; `BackupStatus.server_trust: Option<ServerTrust>` reads it, so it survives a restart. It goes with the account (`bind_account`).
+- A run that gets no connection (`ServerUnreachable`) clears what the run before left (`paused`, `storage`) and stores `last_error` "server unreachable" with a fresh correlation id that is also in the log line; the next run that connects clears it.
+- After the session is stored, `exchange_code` connects once (`server-info`, `account`), so the checkpoint belongs to the new account at once and the status shows nothing of the one before. A failure there only logs a warning: the sign-in stands, and the first run connects again.
 
 ### Reinstall and edits as built (E-27/c14, AZ-3998)
 
@@ -199,4 +200,5 @@ All 1.1.0 additions are optional for hosts: an Android host that never sets them
 | 1.0.0 | 2026-12-10 | `SessionStore` in the constructor, `server_url` in `exchange_code`, two new errors, `run_backup` exported | AZ-3992 |
 | 1.1.0 | 2026-12-11 | `BackupStatus` gains `last_backup_ms`, `account_name`, `storage` | AZ-3999 |
 | 1.2.0 | 2026-12-11 | `TrustStore` in the constructor; `ServerCheck.trust` filled; `BackupStatus.server_trust`; a run without a connection sets `last_error` | AZ-3996 |
+| 1.3.0 | 2026-12-11 | `exchange_code` connects once after the session is stored (the checkpoint moves to the new account at once); a run without a connection also clears the pause and storage of the run before | review of batches 192-194 |
 | 1.0.0 | 2026-12-10 | A gone asset that is visible again waits for its upload again; `open_read` applies the listing filters; an asset listed again with the same content sends nothing | AZ-3993 |
