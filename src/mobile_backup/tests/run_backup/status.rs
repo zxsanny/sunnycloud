@@ -1,6 +1,7 @@
 //! The contents of `status` beyond the counts: access level, the location flag and the last error.
 
-use mobile_backup::{AccessLevel, BackupStatus, SkippedCounts, Trigger};
+use mobile_backup::{AccessLevel, BackupStatus, PauseReason, SkippedCounts, StorageUse, Trigger};
+use sc_clock::{Clock, SystemClock};
 use sync_core::SyncError;
 
 use crate::support::Rig;
@@ -30,6 +31,9 @@ async fn a_status_before_any_run_is_empty_with_full_access() {
             last_error: None,
             access_level: AccessLevel::Full,
             location_redacted: false,
+            last_backup_ms: None,
+            account_name: None,
+            storage: None,
         }
     );
 }
@@ -87,4 +91,55 @@ async fn the_last_error_survives_a_restart_and_a_run_that_starts_clears_it() {
     // Assert
     assert_eq!(after_restart.expect("kept").message, "source changed");
     assert_eq!(after_next_run, None);
+}
+
+#[tokio::test]
+async fn the_last_backup_is_the_end_of_a_completed_run_and_stays_through_a_pause() {
+    // Arrange
+    let rig = Rig::new(8, 50);
+    rig.source.add(1, 1024);
+    let before = SystemClock::new().now_utc().as_unix_micros() / 1000;
+
+    // Act
+    rig.run(Trigger::FirstSync).await;
+    let completed = rig.core.status().expect("status").last_backup_ms;
+    rig.source.add(2, 1024);
+    rig.api.fail_upload("IMG_2.jpg", SyncError::FreeSpaceFloor);
+    rig.run(Trigger::MediaChange).await;
+
+    // Assert
+    assert!(completed.is_some_and(|at| at >= before));
+    assert_eq!(rig.core.status().expect("status").last_backup_ms, completed);
+}
+
+#[tokio::test]
+async fn the_storage_is_shown_for_a_full_account_and_not_for_a_full_server() {
+    // Arrange
+    let rig = Rig::new(8, 50);
+    rig.source.add(1, 1024);
+    let mut shown = Vec::new();
+
+    // Act
+    for error in [SyncError::FreeSpaceFloor, SyncError::QuotaExceeded] {
+        rig.api.fail_upload("IMG_1.jpg", error);
+        rig.run(Trigger::FirstSync).await;
+        let status = rig.core.status().expect("status");
+        shown.push((status.paused, status.storage));
+    }
+    rig.api.clear_faults();
+    rig.run(Trigger::FirstSync).await;
+
+    // Assert
+    let full = StorageUse {
+        used: 990,
+        total: 1000,
+    };
+    assert_eq!(
+        shown,
+        [
+            (Some(PauseReason::QuotaExceeded), None),
+            (Some(PauseReason::QuotaExceeded), Some(full)),
+        ]
+    );
+    assert_eq!(rig.core.status().expect("status").storage, None);
 }

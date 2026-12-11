@@ -6,9 +6,9 @@ use std::time::Duration;
 use bytes::Bytes;
 use sc_clock::{Clock, SystemClock};
 use sync_core_proto::{
-    BatchCommit, BatchResult, ChangePage, CommitOutcome, Cursor, DeviceAuthorization, DevicePoll,
-    FileHash, Hash32, ListingPage, NodeView, PageToken, ResumeHashState, RetryPolicy, RevisionRef,
-    RevisionView, ServerInfo, ServerUrl, SessionTokens, Staged, UrlError,
+    AccountView, BatchCommit, BatchResult, ChangePage, CommitOutcome, Cursor, DeviceAuthorization,
+    DevicePoll, FileHash, Hash32, ListingPage, NodeView, PageToken, ResumeHashState, RetryPolicy,
+    RevisionRef, RevisionView, ServerInfo, ServerUrl, SessionTokens, Staged, UrlError,
 };
 use thiserror::Error;
 use uuid::Uuid;
@@ -239,6 +239,11 @@ impl HttpSyncClient {
 
     pub fn limits(&self) -> Limits {
         self.limits
+    }
+
+    /// `GET /api/v1/accounts/me`: the name, the root folder and the storage of the signed-in account.
+    pub async fn account(&self) -> Result<AccountView, SyncError> {
+        tree_ops::account(&self.path).await
     }
 
     /// Uploads a hashed file by blocks: `start_upload` with the stored `client_key` (see

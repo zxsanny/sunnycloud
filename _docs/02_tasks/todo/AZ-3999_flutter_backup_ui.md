@@ -117,7 +117,8 @@ Flutter integration tests and Appium on the emulator with the real Kotlin layer 
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| The approved frames show last backup time, a time-left estimate, the account name and storage used/total, none of which is in `BackupStatus` (`status_channel.md` open point 1); 18 §1 also needs the time-left estimate | Owner / E-27 | open | Medium |
-| module-layout's 18 entry calls 17's `lib/` read-only for 18, while E-28/c08 adds iOS screens in this shell; the layout entry needs the owner's update | Owner | open | Low |
-| The albums backed up before the user chose any: today every album (`Settings.buckets` is null), while the approved frame shows "Camera, Screenshots". Decide it with the album list of the settings screen (`status_channel.md` open point 5); it needs the owner | Owner | open | Medium |
-| After two refusals Android shows no photo dialog any more, and `requestPhotoAccess` then does nothing visible: the screen has to lead to the system settings | AZ-3999 | open | Medium |
+| The approved frames show last backup time, a time-left estimate, the account name and storage used/total, none of which is in `BackupStatus` (`status_channel.md` open point 1); 18 §1 also needs the time-left estimate | Owner / E-27 | closed 2026-12-11 (D36): three values are fields now, the time left is left out | Medium |
+| module-layout's 18 entry calls 17's `lib/` read-only for 18, while E-28/c08 adds iOS screens in this shell; the layout entry needs the owner's update | Owner | closed 2026-12-11: the entry names the exception | Low |
+| The albums backed up before the user chose any: today every album (`Settings.buckets` is null), while the approved frame shows "Camera, Screenshots". Decide it with the album list of the settings screen (`status_channel.md` open point 5); it needs the owner | Owner | open (D35) | Medium |
+| `visible` counts what was ever listed, so after the access or the albums are narrowed the AC-53 number can be higher than what the app sees now (`asset_repo.rs`, `counts`) | AZ-3999, with the albums | open | Medium |
+| After two refusals Android shows no photo dialog any more, and `requestPhotoAccess` then does nothing visible: the screen has to lead to the system settings | AZ-3999 | closed 2026-12-11: the app opens its page in the system settings | Medium |

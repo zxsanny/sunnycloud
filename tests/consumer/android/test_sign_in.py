@@ -30,11 +30,11 @@ def test_the_phones_browser_signs_the_app_in_after_a_refusal_and_beside_a_web_se
 
     # Act: a refused account, and back to the app
     idp_user("bob")
-    phone.start_sign_in(SERVER)
+    phone.sign_in_at(SERVER)
     phone.tap("Continue with")
     phone.see("This account is not invited.")
     phone.tap("Back to the app")
-    phone.wait_for_log("SignInTap", "SignInCancelled", 20)
+    phone.see("You came back without signing in.")
 
     # Act: the browser gets a session of its own, then signs the app in
     idp_user("alice")
@@ -42,14 +42,14 @@ def test_the_phones_browser_signs_the_app_in_after_a_refusal_and_beside_a_web_se
     phone.tap("Continue with")
     phone.see("New folder")
     phone.start_app()
-    phone.start_sign_in(SERVER)
+    phone.tap("Sign in with browser")
     phone.tap("Continue with")
-    phone.wait_for_log("SignInTap", "signed in", 60)
-    front = phone.shell("dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity|ResumedActivity:'")
+    phone.see("Tab 2 of 2")
+    front = phone.front_app()
     own_log = phone.shell(f"logcat -d --pid $(pidof {PACKAGE})")
 
     # Assert
     state = app.step("state")
     assert state["refresh"] != "none"
-    assert f"{PACKAGE}/.MainActivity" in front, front
+    assert front == PACKAGE
     assert "code=" not in own_log

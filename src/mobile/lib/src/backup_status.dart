@@ -39,6 +39,8 @@ class SkippedCounts {
   final int name;
   final int size;
   final int failed;
+
+  int get total => gone + name + size + failed;
 }
 
 class LastError {
@@ -49,6 +51,17 @@ class LastError {
 
   final String message;
   final String correlationId;
+}
+
+/// Bytes on the server.
+class StorageUse {
+  const StorageUse({required this.used, required this.total});
+
+  factory StorageUse.fromMap(Map<Object?, Object?> map) =>
+      StorageUse(used: _int(map, 'used'), total: _int(map, 'total'));
+
+  final int used;
+  final int total;
 }
 
 /// The user settings. [buckets] lists the selected albums; null means every album.
@@ -109,6 +122,9 @@ class BackupStatus {
     required this.locationRedacted,
     required this.batteryExempt,
     required this.settings,
+    this.lastBackupAt,
+    this.accountName,
+    this.storage,
   });
 
   /// Fields the native side sends that this version does not know are ignored (non-breaking additions).
@@ -130,6 +146,11 @@ class BackupStatus {
       locationRedacted: _bool(map, 'location_redacted'),
       batteryExempt: _bool(map, 'battery_exempt'),
       settings: BackupSettings.fromMap(_map(map, 'settings')),
+      lastBackupAt: map['last_backup_at'] == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(_int(map, 'last_backup_at')),
+      accountName: _optionalString(map, 'account_name'),
+      storage: map['storage'] == null ? null : StorageUse.fromMap(_map(map, 'storage')),
     );
   }
 
@@ -148,6 +169,13 @@ class BackupStatus {
   final bool locationRedacted;
   final bool batteryExempt;
   final BackupSettings settings;
+
+  /// The end of the last run that looked at every photo, also when there was nothing new.
+  final DateTime? lastBackupAt;
+  final String? accountName;
+
+  /// Sent only while the account's own storage is full.
+  final StorageUse? storage;
 }
 
 /// A field of the wrong shape means native code and this file disagree; it is an error, never a default.

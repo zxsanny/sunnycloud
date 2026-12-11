@@ -2,12 +2,14 @@ package org.sunnycloud.backup
 
 import java.lang.reflect.Proxy
 import java.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -67,6 +69,26 @@ class BackupRunnerTest {
         assertEquals(listOf(Trigger.MEDIA_CHANGE, Trigger.CATCH_UP), runs.map { it.trigger })
         assertTrue("both runs share one budget", runs[1].deadline!! < runs[0].deadline!! && runs[0].deadline!! <= budget)
         assertEquals(listOf(true, false), states)
+    }
+
+    @Test
+    fun the_progress_of_a_run_is_told_while_it_goes_on_and_not_after_it() = runBlocking {
+        // Arrange
+        val told = Channel<Unit>(Channel.UNLIMITED)
+        val quick = BackupRunner(core, noPhotos, { NetworkPolicy(true, NetworkState.UNMETERED) }, { told.trySend(Unit) }, 5.milliseconds)
+        onRun {
+            repeat(3) { told.receive() }
+            BackupOutcome.Completed
+        }
+        quick.ask(Trigger.APP_OPEN)
+
+        // Act
+        val outcome = withTimeoutOrNull(5_000) { quick.run(budget) }
+
+        // Assert
+        assertEquals(BackupOutcome.Completed, outcome)
+        do { val more = told.tryReceive().isSuccess } while (more)
+        assertNull(withTimeoutOrNull(50) { told.receive() })
     }
 
     @Test

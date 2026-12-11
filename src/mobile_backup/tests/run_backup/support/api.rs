@@ -15,8 +15,8 @@ use sync_core::{
     new_batch,
 };
 use sync_core_proto::{
-    BLOCK_SIZE, CommitOutcome, FileHash, ListingPage, NodeKind, NodeView, PageToken, RevisionRef,
-    hash_block, rollup,
+    AccountView, BLOCK_SIZE, CommitOutcome, FileHash, ListingPage, NodeKind, NodeView, PageToken,
+    QuotaView, RevisionRef, hash_block, rollup,
 };
 use tokio::sync::Notify;
 use uuid::Uuid;
@@ -276,6 +276,20 @@ impl BackupApi for FakeApi {
                 kind: NodeKind::Folder,
                 name: String::new(),
                 current_revision: None,
+            })
+        })
+    }
+
+    fn account(&self) -> BoxFuture<'_, Result<AccountView, SyncError>> {
+        Box::pin(async move {
+            self.enter().await?;
+            Ok(AccountView {
+                display_name: "Marta".to_owned(),
+                root_node_id: self.root,
+                quota: QuotaView {
+                    effective_limit: 1000,
+                    used: 990,
+                },
             })
         })
     }

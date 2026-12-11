@@ -1,11 +1,23 @@
 """The app on a virtual phone against the real server: what exists of it today."""
-from appium.webdriver.common.appiumby import AppiumBy
-
 from android.phone import OUT, PACKAGE, kill_moments
 
 
-def test_the_release_app_shows_its_first_screen(screen):
-    assert screen.find_element(AppiumBy.ACCESSIBILITY_ID, "SunnyCloud").is_displayed()
+def test_the_release_app_refuses_an_http_address_before_it_sends_anything(phone):
+    # Arrange
+    phone.prepare_browser()
+    phone.start_app()
+    phone.start_capture()
+
+    # Act
+    phone.sign_in_at("http://sunnycloud.test:8080")
+    phone.see("Use an address that starts with https://. sunnycloud does not sign in over plain HTTP.")
+    phone.sign_in_at("https://sunnycloud.test")
+    phone.wait_for_front("com.android.chrome")
+    phone.stop_capture("http-address.pcap")
+
+    # Assert
+    assert phone.captured("tcp port 8080") == 0
+    assert phone.captured("tcp port 443") > 0
 
 
 def test_the_library_in_the_app_process_reaches_the_server_over_tls(phone):

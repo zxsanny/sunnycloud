@@ -183,7 +183,7 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 - **Public API**: none (the native-to-Flutter Method/EventChannel contract is internal to 17 and 18) · **Internal**: Flutter UI, Kotlin workers (`BackupWorker`, `MediaTriggerWorker`, `CatchUpWorker`, `FirstSyncJob`, `AppOpenKick`), `AssetSource`, `TokenVault`, `TlsTrustBridge`
 - **Owns**: `src/mobile/**` except `src/mobile/ios/**` (17 also owns the `mobile_backup` entry below)
 - **Imports from**: `mobile_backup` through UniFFI, from Kotlin only; Dart never calls Rust
-- **Consumed by**: 18 (shared Flutter `lib/`, read-only for 18, and `mobile_backup`)
+- **Consumed by**: 18 (shared Flutter `lib/`, read-only for 18 except its sections in `PlatformParts` by AZ-3980, and `mobile_backup`)
 > See ADR 013_shared-rust-uploader-behind-uniffi-for-mobile
 
 ### Crate: mobile_backup (component 17)

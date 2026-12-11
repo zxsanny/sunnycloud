@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.ActivityNotFoundException
 import android.net.ConnectivityManager
+import android.os.Build
 import android.util.Log
 import java.io.File
 import java.nio.file.Files
@@ -37,7 +38,7 @@ class BackupApplication : Application() {
     val largeBackup: LargeBackup by lazy { LargeBackup(this) }
 
     val statusChannel: StatusChannel by lazy {
-        val state = AndroidNativeState(this, vault) { runner.running }
+        val state = AndroidNativeState(this, vault, Build.MODEL.takeIf(::isValidDeviceLabel)) { runner.running }
         StatusChannel(core, settings, state, AndroidPlatform(), ::settingsChanged, ::startLargeBackup, ::signIn)
     }
 

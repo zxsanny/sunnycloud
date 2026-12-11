@@ -17,6 +17,7 @@ import uniffi.mobile_backup.PauseReason
 import uniffi.mobile_backup.ServerCheck
 import uniffi.mobile_backup.ServerTrust
 import uniffi.mobile_backup.SkippedCounts
+import uniffi.mobile_backup.StorageUse
 
 /** The event stream and the commands of status_channel.md over a fake core (AZ-4000 AC-1, AC-2, AC-4). */
 class StatusChannelTest {
@@ -81,6 +82,7 @@ class StatusChannelTest {
             visible = 19UL, uploaded = 10UL, pending = 5UL, paused = PauseReason.QUOTA_EXCEEDED,
             skipped = SkippedCounts(gone = 1UL, name = 2UL, size = 1UL, failed = 0UL),
             lastError = LastError("quota", "c-81"), accessLevel = AccessLevel.LIMITED, locationRedacted = true,
+            lastBackupMs = 1_765_000_000_000L, accountName = "Marta", storage = StorageUse(used = 990UL, total = 1000UL),
         )
         val h = harness(FakeCore(status = status), FakeState(signedIn = true, deviceLabel = "Pixel", running = true, batteryExempt = true))
 
@@ -98,6 +100,9 @@ class StatusChannelTest {
         assertEquals("Pixel", event[Fields.DEVICE_LABEL])
         assertEquals(true, event[Fields.RUNNING])
         assertEquals(true, event[Fields.BATTERY_EXEMPT])
+        assertEquals(1_765_000_000_000L, event[Fields.LAST_BACKUP_AT])
+        assertEquals("Marta", event[Fields.ACCOUNT_NAME])
+        assertEquals(mapOf(Fields.USED to 990L, Fields.TOTAL to 1000L), event[Fields.STORAGE])
         val skipped = event[Fields.SKIPPED] as Map<*, *>
         assertEquals(event[Fields.VISIBLE], (event[Fields.UPLOADED] as Long) + (event[Fields.PENDING] as Long) + skipped.values.sumOf { it as Long })
     }

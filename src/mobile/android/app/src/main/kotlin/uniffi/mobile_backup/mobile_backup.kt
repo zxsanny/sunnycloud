@@ -2983,6 +2983,18 @@ data class BackupStatus (
      * The last original a run opened could only be read with its location data removed.
      */
     var `locationRedacted`: kotlin.Boolean
+    , 
+    /**
+     * The end of the last `Completed` run in Unix milliseconds, also when that run found nothing new.
+     */
+    var `lastBackupMs`: kotlin.Long?
+    , 
+    var `accountName`: kotlin.String?
+    , 
+    /**
+     * Only while the backup is paused because the account's own storage is full.
+     */
+    var `storage`: StorageUse?
     
 ){
     
@@ -3007,6 +3019,9 @@ public object FfiConverterTypeBackupStatus: FfiConverterRustBuffer<BackupStatus>
             FfiConverterOptionalTypeLastError.read(buf),
             FfiConverterTypeAccessLevel.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeStorageUse.read(buf),
         )
     }
 
@@ -3018,7 +3033,10 @@ public object FfiConverterTypeBackupStatus: FfiConverterRustBuffer<BackupStatus>
             FfiConverterTypeSkippedCounts.allocationSize(value.`skipped`) +
             FfiConverterOptionalTypeLastError.allocationSize(value.`lastError`) +
             FfiConverterTypeAccessLevel.allocationSize(value.`accessLevel`) +
-            FfiConverterBoolean.allocationSize(value.`locationRedacted`)
+            FfiConverterBoolean.allocationSize(value.`locationRedacted`) +
+            FfiConverterOptionalLong.allocationSize(value.`lastBackupMs`) +
+            FfiConverterOptionalString.allocationSize(value.`accountName`) +
+            FfiConverterOptionalTypeStorageUse.allocationSize(value.`storage`)
     )
 
     override fun write(value: BackupStatus, buf: ByteBuffer) {
@@ -3030,6 +3048,9 @@ public object FfiConverterTypeBackupStatus: FfiConverterRustBuffer<BackupStatus>
             FfiConverterOptionalTypeLastError.write(value.`lastError`, buf)
             FfiConverterTypeAccessLevel.write(value.`accessLevel`, buf)
             FfiConverterBoolean.write(value.`locationRedacted`, buf)
+            FfiConverterOptionalLong.write(value.`lastBackupMs`, buf)
+            FfiConverterOptionalString.write(value.`accountName`, buf)
+            FfiConverterOptionalTypeStorageUse.write(value.`storage`, buf)
     }
 }
 
@@ -3292,6 +3313,47 @@ public object FfiConverterTypeSkippedCounts: FfiConverterRustBuffer<SkippedCount
             FfiConverterULong.write(value.`name`, buf)
             FfiConverterULong.write(value.`size`, buf)
             FfiConverterULong.write(value.`failed`, buf)
+    }
+}
+
+
+
+/**
+ * Bytes on the server.
+ */
+data class StorageUse (
+    var `used`: kotlin.ULong
+    , 
+    var `total`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStorageUse: FfiConverterRustBuffer<StorageUse> {
+    override fun read(buf: ByteBuffer): StorageUse {
+        return StorageUse(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StorageUse) = (
+            FfiConverterULong.allocationSize(value.`used`) +
+            FfiConverterULong.allocationSize(value.`total`)
+    )
+
+    override fun write(value: StorageUse, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`used`, buf)
+            FfiConverterULong.write(value.`total`, buf)
     }
 }
 
@@ -4064,6 +4126,70 @@ public object FfiConverterTypeTrigger: FfiConverterRustBuffer<Trigger> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalDuration: FfiConverterRustBuffer<java.time.Duration?> {
     override fun read(buf: ByteBuffer): java.time.Duration? {
         if (buf.get().toInt() == 0) {
@@ -4118,6 +4244,38 @@ public object FfiConverterOptionalTypeLastError: FfiConverterRustBuffer<LastErro
         } else {
             buf.put(1)
             FfiConverterTypeLastError.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeStorageUse: FfiConverterRustBuffer<StorageUse?> {
+    override fun read(buf: ByteBuffer): StorageUse? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeStorageUse.read(buf)
+    }
+
+    override fun allocationSize(value: StorageUse?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeStorageUse.allocationSize(value)
+        }
+    }
+
+    override fun write(value: StorageUse?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeStorageUse.write(value, buf)
         }
     }
 }

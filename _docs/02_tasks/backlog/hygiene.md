@@ -25,3 +25,8 @@ scanned:
    colour comes from `light-dark()` (`src/web/src/styles/tokens.css`). The sign-in pages stay readable and work. Tailwind CSS 4
    itself needs Chrome 111 or newer; in Chrome 83 the sign-in page does not show its button. Check: decide the
    oldest supported browsers, write them into `16_web_app/description.md`, and give older ones the light colours.
+4. **Appium is in the phone test image but no test uses it** (low; batch 193). The phone tests read and tap the screens through
+   `uiautomator` over adb. Every run still starts an Appium server, and the image carries Node and Java for it
+   (`tests/consumer/Dockerfile`, `tests/consumer/android/appium/`, `requirements.txt`, the end of `run-in-container.sh`, the
+   `screen` fixture of `conftest.py`). Check: remove them, and the Android suite still passes. The iOS harness (AZ-3983) has its
+   own Appium and is not touched.

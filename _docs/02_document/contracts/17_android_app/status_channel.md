@@ -3,9 +3,9 @@
 **Component**: 17_android_app (Kotlin side and Dart side of the Method/EventChannel; 18 implements the same channel in Swift)
 **Producer task**: E-27/c16 — `_docs/02_tasks/done/AZ-4000_flutter_channel_bridge.md`; keys assigned at Step 4
 **Consumer tasks**: E-27/c15 (Flutter screens), E-27/c17 (help and diagnostics), E-27/c12 (user-CA warning); E-28/c08 (iOS Flutter UI with the Swift channel, B09-28) and the other E-28 Swift tasks that send status; pipelines AZ-3672, AZ-3673, AZ-3674
-**Version**: 1.0.0
+**Version**: 1.1.0
 **Status**: draft
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-11
 
 ## Purpose
 
@@ -24,7 +24,7 @@ Each event is a full snapshot, sent on every change and once when Dart subscribe
 | `signed_in` | bool | yes | a session is stored | native credential store |
 | `server_url` | string | no | https address when set | `set_server` |
 | `server_trust` | `system` \| `user_added` | no | `user_added` shows the persistent warning | `ServerCheck.trust` |
-| `device_label` | string | no | label chosen at sign-in; folder `Camera Uploads/<device label>/` | sign-in |
+| `device_label` | string | no | the phone's folder `Camera Uploads/<device label>/`; while signed out the name a sign-in would give it (the phone's model), null when the model cannot be a folder name | sign-in |
 | `running` | bool | yes | a run is active | native |
 | `paused` | `PauseReason` name or null | yes | | `BackupStatus.paused` |
 | `visible`, `uploaded`, `pending` | int | yes | counts the app can see | `BackupStatus` |
@@ -34,6 +34,9 @@ Each event is a full snapshot, sent on every change and once when Dart subscribe
 | `location_redacted` | bool | yes | originals with location could not be read | `BackupStatus.location_redacted` |
 | `battery_exempt` | bool | yes | battery optimisation exemption granted | Android power manager |
 | `settings` | `{unmetered_only, charging_only, buckets}` | yes | current user settings | native settings store |
+| `last_backup_at` | int | no | end of the last run that looked at every photo, also when nothing was new; Unix milliseconds | `BackupStatus.last_backup_ms` |
+| `account_name` | string | no | display name of the signed-in account | `BackupStatus.account_name` |
+| `storage` | `{used, total}` ints | no | bytes; only while the account's own storage is full, not when the server's disk is | `BackupStatus.storage` |
 
 ### Commands (Dart → native, MethodChannel)
 
@@ -81,16 +84,16 @@ Each event is a full snapshot, sent on every change and once when Dart subscribe
 EventChannel `org.sunnycloud.backup/status`; MethodChannel `org.sunnycloud.backup/commands`. Arguments are maps with the names of the tables above; results are maps (`{trust}`, the settings map). An error is a `PlatformException` whose code is the error name; `UpgradeRequired` carries the server text in `message` and `details.message`; `Invalid` carries `details.field`.
 
 - Each event is a full snapshot read from `BackupCore.status()` on the main thread at send time, on subscribe and on every `StatusChannel.publish()`. The core has no change callback, so whoever changes status (sign-in c08, run entry points c10/c11, battery settings return c17) calls `publish()`.
-- Optional fields (`server_url`, `server_trust`, `device_label`, `paused`, `last_error`) are sent as null when unset. `paused` uses the PascalCase `PauseReason` name (`QuotaExceeded`); `access_level` and `server_trust` are lowercase (`full`, `user_added`). Counts are integers. `settings.buckets` is a list of selected album names, or null for every album (the default).
-- Implemented commands: `setServer` (errors also `InvalidServerUrl` and `Invalid{field=url}`), `updateSettings`, `signOut` (AZ-3992), `requestPhotoAccess` (AZ-3993: one request for photos, videos and their location; it returns when the dialog is asked for, and the answer is in the status after the next run. After two refusals Android shows no dialog any more: the screen then has to lead to the system settings, AZ-3999), `startLargeBackup` (AZ-3995: it returns once the backup is on its way, then asks for the notification permission on Android 13 and later; without it the backup goes on unseen; `NotAllowed{reason}` with the reason `SignedOut`, or `NotInFront` when Android 14 refuses the job). `signIn` (AZ-4612: opens the sign-in page of the server of `setServer`, or of the session, in the phone's browser and answers when the attempt ends; errors also `NotAllowed{reason=NoBrowser}` and `Invalid{field}` for `device_label` or `url`; `Cancelled` also when the user comes back without an answer), `requestBatteryExemption` and `exportDiagnostics` (c17) answer `notImplemented` until their owners add the native side and the matching Dart method.
+- Optional fields (`server_url`, `server_trust`, `device_label`, `paused`, `last_error`, `last_backup_at`, `account_name`, `storage`) are sent as null when unset. `paused` uses the PascalCase `PauseReason` name (`QuotaExceeded`); `access_level` and `server_trust` are lowercase (`full`, `user_added`). Counts are integers. `settings.buckets` is a list of selected album names, or null for every album (the default).
+- Implemented commands: `setServer` (errors also `InvalidServerUrl` and `Invalid{field=url}`), `updateSettings`, `signOut` (AZ-3992), `requestPhotoAccess` (AZ-3993: one request for photos, videos and their location; it returns when the dialog is asked for, and the answer is in the status after the next run. After two refusals Android shows no dialog any more: the app then opens its page in the system settings, AZ-3999), `startLargeBackup` (AZ-3995: it returns once the backup is on its way, then asks for the notification permission on Android 13 and later; without it the backup goes on unseen; `NotAllowed{reason}` with the reason `SignedOut`, or `NotInFront` when Android 14 refuses the job). `signIn` (AZ-4612: opens the sign-in page of the server of `setServer`, or of the session, in the phone's browser and answers when the attempt ends; errors also `NotAllowed{reason=NoBrowser}` and `Invalid{field}` for `device_label` or `url`; `Cancelled` also when the user comes back without an answer), `requestBatteryExemption` and `exportDiagnostics` (c17) answer `notImplemented` until their owners add the native side and the matching Dart method.
 - A failed status read arrives as an error event with the code `CheckpointUnavailable` (or `Unexpected`). An unexpected native failure reaches Dart as `Unexpected` with no message; the cause stays in the device log.
-- `signed_in`, `device_label` and the `server_url` of a signed-in phone come from the token vault, which publishes a snapshot after every sign-in and sign-out (also when the server refused the session). `running` is the state of `BackupRunner`, which publishes a snapshot when a run starts and when it ends; `battery_exempt` is read from `PowerManager.isIgnoringBatteryOptimizations`.
+- `signed_in`, `device_label` and the `server_url` of a signed-in phone come from the token vault, which publishes a snapshot after every sign-in and sign-out (also when the server refused the session). `running` is the state of `BackupRunner`, which publishes a snapshot when a run starts, every 2 seconds while it goes on, and when it ends; `battery_exempt` is read from `PowerManager.isIgnoringBatteryOptimizations`.
 - No-token proof: a reflection check over the wire field and command names, a seeded token field that must fail it, a sentinel scan of every sent payload, and a Dart source scan; a mutation (an error carrying the exception text) failed two tests.
 - Open point 2 answered: user settings live natively in `settings.properties` in the app-private files directory, not in the checkpoint DB. Open point 5 (`buckets` null versus the mockup's default of Camera and Screenshots) is an owner decision.
 
 ## Open points
 
-1. The approved mockup shows values with no `BackupStatus` field: last backup time ("Last backup today at 14:32"), a time-left estimate ("About 25 min left"), the account name, and storage used and total in the quota message ("100 GB of 100 GB"). They are not in this schema; adding them is an E-27 change of `backup_core.md` and this file, or the screens leave them out (owner).
+1. Answered (AZ-3999, decision D36): the last backup time, the account name and the storage of a full account are fields since 1.1.0. The time-left estimate of the mockup is left out: no field carries it and the screen does not show it.
 2. Where the user settings are stored (native settings store or the checkpoint DB) is not stated; this contract only fixes that native code owns them.
 3. The persistent user-CA warning text is not drawn (`DESIGN.md` "Not drawn" row 10); E-27/c12 writes it.
 4. Answered (AZ-3993): photos of albums the user did not select are never listed, so they are not in `visible`. Photos listed before their album was deselected stay counted: as `uploaded`, or as `skipped.gone` when they were still waiting.
@@ -100,3 +103,4 @@ EventChannel `org.sunnycloud.backup/status`; MethodChannel `org.sunnycloud.backu
 | Version | Date | Change | Author |
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B13) |
+| 1.1.0 | 2026-12-11 | Optional `last_backup_at`, `account_name`, `storage`; `device_label` also before the sign-in | AZ-3999 |

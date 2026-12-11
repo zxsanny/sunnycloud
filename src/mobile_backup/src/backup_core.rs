@@ -101,14 +101,17 @@ impl BackupCore {
         let settings = client_settings(&session.server_url, &self.client_version)
             .ok_or(BackupError::ServerUnreachable)?;
         let api = self.connect(&session.server_url, &credentials).await?;
-        let root = match api.root_node().await {
-            Ok(root) => root.node_id,
+        let account = match api.account().await {
+            Ok(account) => account,
             Err(error) => return Err(self.request_failed(&credentials, error)?),
         };
         let new_id = sc_ids::new_id(&SystemClock::new());
         let device_id = self
             .db
-            .bind_account(root, &session.device_label, new_id)
+            .bind_account(account.root_node_id, &session.device_label, new_id)
+            .map_err(checkpoint_failed)?;
+        self.assets
+            .set_account_name(&account.display_name)
             .map_err(checkpoint_failed)?;
         let backup = Arc::new(Backup::new(
             Arc::clone(&api) as Arc<dyn BackupApi>,

@@ -12,11 +12,15 @@ mod verdict;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use sc_clock::{Clock, SystemClock};
 use sync_core::{BatchSink, SyncError};
+use tracing::warn;
 use uuid::Uuid;
 
 use crate::api::BackupApi;
-use crate::checkpoint::{ACCESS_LEVEL_KEY, AssetStore, CheckpointDb, SqliteCheckpointStore};
+use crate::checkpoint::{
+    ACCESS_LEVEL_KEY, AssetStore, CheckpointDb, DbError, SqliteCheckpointStore,
+};
 use crate::config::AndroidConfig;
 use crate::outcome::{BackupOutcome, PauseReason, RunContext, RunError, SkipReason};
 use crate::source::{AccessLevel, AssetSource};
@@ -32,6 +36,8 @@ pub struct Backup {
     device_label: String,
     running: AtomicBool,
     cancel: AtomicBool,
+    /// The run stopped at the account's own quota, not at the free space of the server, which is the same pause.
+    account_full: AtomicBool,
 }
 
 /// Holds the run flag of one `Backup` and releases it when the run ends, however it ends.
@@ -70,6 +76,7 @@ impl Backup {
             device_label,
             running: AtomicBool::new(false),
             cancel: AtomicBool::new(false),
+            account_full: AtomicBool::new(false),
         }
     }
 
@@ -96,6 +103,7 @@ impl Backup {
             return Ok(BackupOutcome::Skipped(SkipReason::AlreadyRunning));
         };
         self.cancel.store(false, Ordering::Release);
+        self.account_full.store(false, Ordering::Release);
         self.assets.begin_run()?;
         let outcome = match self.run(&ctx, &source).await {
             Ok(outcome) => outcome,
@@ -103,10 +111,33 @@ impl Backup {
             Err(Halt::Error(RunError::Sync(SyncError::Cancelled))) => self.partial()?,
             Err(Halt::Error(error)) => return Err(error),
         };
-        if let BackupOutcome::Paused(reason) = outcome {
-            self.assets.set_paused(reason.as_text())?;
+        match outcome {
+            BackupOutcome::Paused(reason) => {
+                self.assets.set_paused(reason.as_text())?;
+                if self.account_full.load(Ordering::Acquire) {
+                    self.read_storage().await?;
+                }
+            }
+            BackupOutcome::Completed => {
+                let now_ms = SystemClock::new().now_utc().as_unix_micros() / 1000;
+                self.assets.set_last_backup(now_ms)?;
+            }
+            BackupOutcome::Partial { .. } | BackupOutcome::Skipped(_) => {}
         }
         Ok(outcome)
+    }
+
+    /// The numbers beside "storage full". The pause is true without them, so a failed request only leaves them out.
+    async fn read_storage(&self) -> Result<(), DbError> {
+        match self.api.account().await {
+            Ok(account) => self
+                .assets
+                .set_storage(account.quota.used, account.quota.effective_limit),
+            Err(error) => {
+                warn!(%error, "the storage of the account could not be read");
+                Ok(())
+            }
+        }
     }
 
     async fn run(

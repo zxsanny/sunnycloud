@@ -18,7 +18,7 @@ def test_the_large_backup_shows_its_progress_and_the_automatic_one_stays_unseen(
     # Act
     seen, kinds = [], set()
     phone.start_app()
-    phone.start_large_backup()
+    phone.tap("Start large backup")
     started = time.monotonic()
     while len(automatic.uploaded_files()) < PHOTOS or phone.visible_work():
         assert time.monotonic() - started < 900, (len(automatic.uploaded_files()), seen[-1:], phone.background_work())

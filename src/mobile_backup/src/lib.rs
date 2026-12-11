@@ -34,7 +34,7 @@ pub use source::{
     AccessLevel, AssetDescriptor, AssetSource, ChangeToken, OpenError, OpenedAsset, ReadableFd,
     SourceError,
 };
-pub use status::{BackupStatus, LastError, SkippedCounts};
+pub use status::{BackupStatus, LastError, SkippedCounts, StorageUse};
 
 #[cfg(feature = "uniffi")]
 uniffi::setup_scaffolding!();

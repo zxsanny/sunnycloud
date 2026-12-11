@@ -2,6 +2,7 @@
 //! pauses. A pause ends the run, an end state closes one asset and the loop goes on, anything else is returned.
 
 use std::io::ErrorKind;
+use std::sync::atomic::Ordering;
 
 use sc_clock::SystemClock;
 use sync_core::{BatchRunError, SkippedFile, StoreError, SyncError};
@@ -108,6 +109,9 @@ impl Backup {
 
     /// An error that is not about one asset: a pause ends the run, anything else is returned as it is.
     pub(super) fn halt(&self, error: SyncError) -> Halt {
+        if error == SyncError::QuotaExceeded {
+            self.account_full.store(true, Ordering::Release);
+        }
         match verdict(&error) {
             Verdict::Pause(reason) => match self.note(&error) {
                 Ok(()) => Halt::Pause(reason),

@@ -4,6 +4,7 @@
 //! No tokio, HTTP, clock or OS randomness of its own: time and randomness enter as arguments. Hashing and
 //! key derivation are `sc_ids`. Builds natively and for `wasm32-unknown-unknown`.
 
+mod account;
 mod auth;
 mod cursor;
 mod digest_serde;
@@ -19,6 +20,7 @@ mod transfer;
 mod tree;
 mod url;
 
+pub use account::{AccountView, QuotaView};
 pub use auth::{
     DeviceAuthorization, DevicePoll, DeviceRefusal, DeviceToken, SessionTokens, TokenType,
 };

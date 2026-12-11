@@ -3,10 +3,14 @@ package org.sunnycloud.backup
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.ZERO
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlin.time.toJavaDuration
 import kotlin.time.toKotlinDuration
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.mobile_backup.BackupCoreInterface
@@ -19,13 +23,14 @@ import uniffi.mobile_backup.Trigger
 /**
  * The one caller of `run_backup`. An entry point only [ask]s: what is asked for during a run is run right after it, so
  * a photo added after that run listed the library does not wait for the next trigger. [changed] is called when a run
- * starts and when it ends.
+ * starts, at every [step] of it, because its counts move all the time, and when it ends.
  */
 class BackupRunner(
     private val core: BackupCoreInterface,
     private val photos: ForeignAssetSource,
     private val network: () -> NetworkPolicy,
     private val changed: () -> Unit,
+    private val step: kotlin.time.Duration = 2.seconds,
 ) {
     private val asked = AtomicReference<Trigger?>()
     private val turn = Mutex()
@@ -78,17 +83,24 @@ class BackupRunner(
         return locked
     }
 
-    private suspend fun runWhileAsked(left: () -> kotlin.time.Duration?): BackupOutcome? {
+    private suspend fun runWhileAsked(left: () -> kotlin.time.Duration?): BackupOutcome? = coroutineScope {
         running = true
         changed()
+        val progress = launch {
+            while (true) {
+                delay(step)
+                changed()
+            }
+        }
         try {
             var outcome: BackupOutcome? = null
             while (outcome == null || outcome == BackupOutcome.Completed) {
                 val trigger = asked.getAndSet(null) ?: break
                 outcome = core.runBackup(RunContext(trigger, left()?.toJavaDuration(), network()), photos)
             }
-            return outcome
+            outcome
         } finally {
+            progress.cancel()
             running = false
             changed()
         }

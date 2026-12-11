@@ -20,6 +20,8 @@ interface Platform {
  */
 interface NativeState {
     val signedIn: Boolean
+
+    /** The phone's folder on the server; while signed out the name a sign-in would give it, or null without one. */
     val deviceLabel: String?
 
     /** The server of the session; null when signed out. */
@@ -47,13 +49,14 @@ class AndroidPlatform : Platform {
 class AndroidNativeState(
     context: Context,
     private val vault: TokenVault,
+    private val suggestedLabel: String?,
     private val isRunning: () -> Boolean,
 ) : NativeState {
     private val power = context.getSystemService(PowerManager::class.java)
     private val packageName = context.packageName
 
     override val signedIn get() = vault.load() != null
-    override val deviceLabel get() = vault.load()?.deviceLabel
+    override val deviceLabel get() = vault.load()?.deviceLabel ?: suggestedLabel
     override val serverUrl get() = vault.load()?.serverUrl
     override val running get() = isRunning()
     override val batteryExempt get() = power.isIgnoringBatteryOptimizations(packageName)

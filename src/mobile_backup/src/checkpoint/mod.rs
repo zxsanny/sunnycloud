@@ -5,6 +5,7 @@ mod account_repo;
 mod asset_repo;
 mod repo;
 mod server_file_repo;
+mod summary_repo;
 mod upload_name;
 
 use std::path::{Path, PathBuf};

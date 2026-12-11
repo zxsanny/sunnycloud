@@ -7,7 +7,8 @@ use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sync_core_proto::{
-    FileHash, LOOKUP_CHUNK, ListingPage, NodeView, PageToken, RevisionRef, RevisionView,
+    AccountView, FileHash, LOOKUP_CHUNK, ListingPage, NodeView, PageToken, RevisionRef,
+    RevisionView,
 };
 use uuid::Uuid;
 
@@ -16,6 +17,11 @@ use crate::request::{Method, Request, RequestPath, WireResponse};
 
 const NODES: &str = "/api/v1/nodes";
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
+
+pub(crate) async fn account(path: &RequestPath) -> Result<AccountView, SyncError> {
+    let request = bodyless(path, Method::Get, "/api/v1/accounts/me".to_owned());
+    decode("account", send(path, "account", request).await?)
+}
 
 pub(crate) async fn root_node(path: &RequestPath) -> Result<NodeView, SyncError> {
     let request = bodyless(path, Method::Get, format!("{NODES}/root"));

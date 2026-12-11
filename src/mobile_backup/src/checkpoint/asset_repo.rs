@@ -6,6 +6,7 @@ use rusqlite::{OptionalExtension, params};
 use sync_core_proto::FileHash;
 use uuid::Uuid;
 
+use super::summary_repo::{STORAGE_TOTAL_KEY, STORAGE_USED_KEY};
 use super::upload_name::with_asset_id;
 use super::{CheckpointDb, DbError, id_of};
 use crate::source::{AssetDescriptor, ChangeToken};
@@ -15,7 +16,6 @@ const PENDING: &str = "state IN ('new', 'hashing', 'uploading')";
 const PAUSED_KEY: &str = "paused";
 const ERROR_MESSAGE_KEY: &str = "last_error";
 const ERROR_ID_KEY: &str = "last_error_id";
-const REDACTED_KEY: &str = "location_redacted";
 /// The cursor key discovery and `status` share: the access level the last run saw.
 pub const ACCESS_LEVEL_KEY: &str = "access_level";
 /// Another asset, or a file the server held before this install, has this name (ASCII case folded, the indexes
@@ -394,8 +394,14 @@ impl AssetStore {
     pub fn begin_run(&self) -> Result<(), DbError> {
         self.db.write(|transaction| {
             transaction.execute(
-                "DELETE FROM cursor WHERE key IN (?1, ?2, ?3)",
-                params![PAUSED_KEY, ERROR_MESSAGE_KEY, ERROR_ID_KEY],
+                "DELETE FROM cursor WHERE key IN (?1, ?2, ?3, ?4, ?5)",
+                [
+                    PAUSED_KEY,
+                    ERROR_MESSAGE_KEY,
+                    ERROR_ID_KEY,
+                    STORAGE_USED_KEY,
+                    STORAGE_TOTAL_KEY,
+                ],
             )?;
             Ok(())
         })
@@ -431,19 +437,6 @@ impl AssetStore {
             })),
             (None, None) => Ok(None),
             _ => Err(DbError::Malformed("last error")),
-        }
-    }
-
-    pub fn set_location_redacted(&self, redacted: bool) -> Result<(), DbError> {
-        self.set_cursor_text(REDACTED_KEY, if redacted { "1" } else { "0" })
-    }
-
-    pub fn location_redacted(&self) -> Result<Option<bool>, DbError> {
-        match self.cursor_text(REDACTED_KEY)?.as_deref() {
-            None => Ok(None),
-            Some("1") => Ok(Some(true)),
-            Some("0") => Ok(Some(false)),
-            Some(_) => Err(DbError::Malformed("location flag")),
         }
     }
 

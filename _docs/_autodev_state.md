@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 192 done (AZ-4612, D32 = com.zxsanny.drive://auth) with the cumulative review 189-191; next AZ-3999 and AZ-3996 (Android), AZ-3673; the desktop tasks (AZ-3906, AZ-3904, AZ-3917, AZ-3669, AZ-3670, AZ-3895 to AZ-3900) run in a second session; AZ-3884 and AZ-3886 wait for N11, the unlocked laptop"
+  detail: "batch 193 committed: AZ-3999 without the album selection, which waits for D35; next AZ-3996 (certificate warning), AZ-3673; desktop tasks run in the worktree session; AZ-3884 and AZ-3886 wait for N11"
 retry_count: 0
 tracker: jira
 loop: 1
@@ -19,3 +19,13 @@ plan_artifact:
 plan_confirmed: false
 plan_step_index: 0
 assess_round: 0
+
+## Worktrees
+
+- strange-margulis-4de3d1
+  - path: /home/zxsanny/dev/sunnycloud-1b2510dc8b34660b/strange-margulis-4de3d1
+  - branch: claude/strange-margulis-4de3d1
+  - session: local_4ab65817-9781-4bdf-bb92-31566234e69d
+  - tasks: AZ-3906 (5 pts); AZ-3904 (3 pts); AZ-3917 (5 pts); AZ-3668 (5 pts); AZ-3669 (5 pts); AZ-3670 (5 pts); AZ-3895 to AZ-3900
+  - expected done: 2026-12-13T12:00:00Z
+  - status: in progress

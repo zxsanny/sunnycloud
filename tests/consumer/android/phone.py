@@ -74,14 +74,19 @@ class Phone:
         self.shell(f"am start -W -n {ACTIVITY}")
         self._until(self.pid, 20, "the app process")
 
-    def start_large_backup(self):
-        """The user's tap in the open app (debug build)."""
-        answer = self.shell(f"am broadcast -n {PACKAGE}/.LargeBackupTap")
-        assert 'data="started"' in answer, answer
+    def sign_in_at(self, server):
+        """The address typed on the sign-in screen of the open app, and the tap on its button."""
+        self.tap("android.widget.EditText")
+        self.shell(f"input keyevent MOVE_END; input keyevent {'DEL ' * 60}; input text '{server}'")
+        self.tap("Sign in with browser")
 
-    def start_sign_in(self, server):
-        """The user's tap in the open app (debug build); the log of SignInTap names the end."""
-        self.shell(f"am broadcast -n {PACKAGE}/.SignInTap --es server {server}")
+    def front_app(self):
+        """The package of the screen the user sees."""
+        resumed = self.shell("dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity|ResumedActivity:'")
+        return re.search(r" u0 ([\w.]+)/", resumed).group(1)
+
+    def wait_for_front(self, package, seconds=30):
+        self._until(lambda: self.front_app() == package, seconds, f"{package} in front, not {self.front_app()}")
 
     def chrome_version(self):
         """The main version of the phone's Chrome; 0 when there is none."""
@@ -95,21 +100,36 @@ class Phone:
         self.shell("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line "
                    "&& am set-debug-app --persistent com.android.chrome")
 
+    def elements(self):
+        """The elements on the screen, in any app, as uiautomator describes them."""
+        answer = self.shell("rm -f /data/local/tmp/screen.xml; uiautomator dump /data/local/tmp/screen.xml 2>&1 || true", timeout=90)
+        found = re.findall(r"<node [^>]*>", self.shell("cat /data/local/tmp/screen.xml || true"))
+        texts = [value for node in found for value in re.findall(r' (?:text|content-desc)="([^"]+)"', node)]
+        self.last_screen = texts or answer
+        return found
+
+    @staticmethod
+    def shows(node, text):
+        values = re.findall(r' (?:text|content-desc|class)="([^"]*)"', node)
+        return any(text in unescape(value) for value in values)
+
     def place_of(self, text):
-        """The middle of the element that shows `text`, in any app; None when there is none."""
-        self.shell("uiautomator dump /data/local/tmp/screen.xml 2>&1 || true", timeout=90)
-        for node in re.findall(r"<node [^>]*>", self.shell("cat /data/local/tmp/screen.xml || true")):
-            shown = [unescape(value) for value in re.findall(r' (?:text|content-desc)="([^"]*)"', node)]
-            if any(text in value for value in shown):
+        """The middle of the element that shows `text` or is of that class; None when there is none."""
+        for node in self.elements():
+            if self.shows(node, text):
                 left, top, right, bottom = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
                 if right > left and bottom > top:
                     return (left + right) // 2, (top + bottom) // 2
         return None
 
+    def is_on(self, switch):
+        return any(self.shows(node, switch) and 'checked="true"' in node for node in self.elements())
+
     def see(self, text, seconds=60):
-        found = []
-        self._until(lambda: (place := self.place_of(text)) and not found.append(place), seconds, f"'{text}' on the screen")
-        return found[0]
+        deadline = time.monotonic() + seconds
+        while not (place := self.place_of(text)):
+            assert time.monotonic() < deadline, f"not within {seconds} s: '{text}' on the screen, which shows {self.last_screen}"
+        return place
 
     def tap(self, text):
         x, y = self.see(text)
@@ -296,3 +316,7 @@ class Phone:
         self.adb("pull", "/data/local/tmp/capture.pcap", str(OUT / name), timeout=300)
         assert (OUT / name).stat().st_size > PCAP_HEADER_BYTES, "the capture holds no packet"
         return OUT / name
+
+    def captured(self, packets):
+        """How many packets of the last capture match the tcpdump filter."""
+        return len(self.shell(f"tcpdump -nn -r /data/local/tmp/capture.pcap '{packets}' 2>/dev/null").splitlines())

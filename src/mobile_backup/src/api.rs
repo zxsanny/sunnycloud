@@ -9,7 +9,8 @@ use sync_core::{
     HttpSyncClient, ProgressSink, SkippedFile, SmallFile, SyncApi, SyncError, UploadRequest,
 };
 use sync_core_proto::{
-    CommitOutcome, FileHash, ListingPage, NodeView, PageToken, RevisionRef, SessionTokens,
+    AccountView, CommitOutcome, FileHash, ListingPage, NodeView, PageToken, RevisionRef,
+    SessionTokens,
 };
 use uuid::Uuid;
 
@@ -22,6 +23,8 @@ pub trait BackupApi: Send + Sync {
     fn batch_commit_max(&self) -> usize;
 
     fn root_node(&self) -> BoxFuture<'_, Result<NodeView, SyncError>>;
+
+    fn account(&self) -> BoxFuture<'_, Result<AccountView, SyncError>>;
 
     fn list_children<'a>(
         &'a self,
@@ -114,6 +117,10 @@ impl BackupApi for HttpSyncClient {
 
     fn root_node(&self) -> BoxFuture<'_, Result<NodeView, SyncError>> {
         SyncApi::root_node(self)
+    }
+
+    fn account(&self) -> BoxFuture<'_, Result<AccountView, SyncError>> {
+        Box::pin(HttpSyncClient::account(self))
     }
 
     fn list_children<'a>(

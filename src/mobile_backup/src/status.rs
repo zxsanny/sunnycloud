@@ -23,6 +23,14 @@ pub struct LastError {
     pub correlation_id: String,
 }
 
+/// Bytes on the server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct StorageUse {
+    pub used: u64,
+    pub total: u64,
+}
+
 /// `visible = uploaded + pending + skipped.gone + skipped.name + skipped.size + skipped.failed` at every read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
@@ -37,6 +45,11 @@ pub struct BackupStatus {
     pub access_level: AccessLevel,
     /// The last original a run opened could only be read with its location data removed.
     pub location_redacted: bool,
+    /// The end of the last `Completed` run in Unix milliseconds, also when that run found nothing new.
+    pub last_backup_ms: Option<i64>,
+    pub account_name: Option<String>,
+    /// Only while the backup is paused because the account's own storage is full.
+    pub storage: Option<StorageUse>,
 }
 
 impl BackupStatus {
@@ -68,6 +81,11 @@ impl BackupStatus {
             }),
             access_level,
             location_redacted: assets.location_redacted()?.unwrap_or(false),
+            last_backup_ms: assets.last_backup()?,
+            account_name: assets.account_name()?,
+            storage: assets
+                .storage()?
+                .map(|(used, total)| StorageUse { used, total }),
         })
     }
 }

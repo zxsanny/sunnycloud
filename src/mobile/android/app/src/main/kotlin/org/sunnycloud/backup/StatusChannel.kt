@@ -167,6 +167,11 @@ class StatusChannel(
             Fields.LOCATION_REDACTED to status.locationRedacted,
             Fields.BATTERY_EXEMPT to state.batteryExempt,
             Fields.SETTINGS to settings.read().toWire(),
+            Fields.LAST_BACKUP_AT to status.lastBackupMs,
+            Fields.ACCOUNT_NAME to status.accountName,
+            Fields.STORAGE to status.storage?.let {
+                mapOf(Fields.USED to it.used.toLong(), Fields.TOTAL to it.total.toLong())
+            },
         )
     }
 

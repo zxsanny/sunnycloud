@@ -26,7 +26,7 @@ Out: the upload protocol (13), file browsing and download on Android (out of v1.
 | `sign_out` | none | `()`; calls 13 `sign_out` (`DELETE /api/v1/sessions/current`), then clears `TokenVault`; the vault is cleared even if the server is unreachable | Yes | `SessionStoreUnavailable` |
 | `run_backup` | `RunContext { trigger, deadline, network_policy }`, `Arc<dyn AssetSource>` | `BackupOutcome::{Completed, Partial{remaining}, Paused(PauseReason), Skipped(AlreadyRunning)}` | Yes | `NotSignedIn`, `ServerUnreachable`, `UpgradeRequired`, `TokenRejected` |
 | `set_server` | `url` | `ServerCheck`; validates scheme https (debug-only flag allows http), reachability and `GET /api/v1/server-info` (AC-54) | Yes | `HttpsRequired`, `ServerUnreachable`, `UpgradeRequired` |
-| `status` | none | `BackupStatus { visible, uploaded, pending, paused, skipped { gone, name, size, failed }, last_error, access_level, location_redacted: bool }` | No (reads checkpoint) | none |
+| `status` | none | `BackupStatus { visible, uploaded, pending, paused, skipped { gone, name, size, failed }, last_error, access_level, location_redacted: bool, last_backup_ms, account_name, storage {used, total} }` | No (reads checkpoint) | none |
 | `cancel` | none | sets a flag the loop checks between blocks | No | none |
 
 `PauseReason` = `QuotaExceeded`, `NoNetwork`, `MeteredNetwork`, `PermissionDenied`, `LimitedAccess`, `ServerRejectedName`, `UpgradeRequired`, `AccountNotActive`, `SignedOut`.
@@ -49,6 +49,8 @@ Wire errors from 13 map to checkpoint states and pauses: `QuotaExceeded` (HTTP 5
 
 ### Interface: Flutter UI (Dart; receives `BackupStatus` over an EventChannel from Kotlin, sends commands over a MethodChannel)
 Screens: server address + sign-in; backup status (progress, pause reason, coverage banner, skipped counts with reasons, last error); settings (Wi-Fi only, charging only, which buckets); permission help; battery/OEM help (links per vendor: Xiaomi autostart, Samsung, Huawei); about. Text for limited access: `"{N} photos visible, tap to allow more"` (tap opens the system photo picker); no library total is shown because Android 14 hides it. Every asset the app skips is counted and listed by reason (gone, name rejected, too large, failed) so the visible count and the uploaded count always add up with the skipped count.
+
+**As built (AZ-3999)**: `SunnyCloudApp` (`lib/src/app.dart`) shows the sign-in screen while signed out, else the tabs Backup and Settings (`lib/src/ui/`), in the light and dark tokens of `DESIGN.md`. `PlatformParts.settingsSections` is where iOS (AZ-3980) and the battery and diagnostics sections (AZ-4001) add theirs. The large backup is offered from 200 waiting photos. After two refusals of the photo access, "Allow access" opens the app's page in the system settings, where Android lets the user give it.
 
 ### Interface: TokenVault (Kotlin)
 `SessionStore` of the core: `save(StoredSession)`, `load()`, `clear()`; one record of server address, device label and token pair. Storage: one file in `noBackupFilesDir`, AES-256-GCM with a key of the Android Keystore, replaced atomically; a record that cannot be opened (damaged file, lost key) reads as signed out; manifest `allowBackup="false"` and data-extraction/backup rules excluding the store (all app data is excluded, FT-N-36). A restored app has no token and shows sign-in. The core puts `CredentialProvider` over it: `bearer()` returns the stored pair, `on_rotated(access, refresh)` returns only after `save` has completed (see section 5).

@@ -4,15 +4,4 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <application>
-        <!-- Only for adb, which holds DUMP. -->
-        <receiver
-            android:name=".LargeBackupTap"
-            android:exported="true"
-            android:permission="android.permission.DUMP"/>
-        <receiver
-            android:name=".SignInTap"
-            android:exported="true"
-            android:permission="android.permission.DUMP"/>
-    </application>
 </manifest>
