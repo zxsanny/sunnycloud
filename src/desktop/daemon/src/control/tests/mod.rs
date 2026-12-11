@@ -131,13 +131,20 @@ pub(crate) struct Daemon<F> {
 
 /// Signed in and connected, on the real disk.
 pub(crate) async fn daemon() -> Daemon<LinuxFs> {
-    let daemon = signed_out(LinuxFs::new()).await;
+    let daemon = signed_out(on_disk).await;
     daemon.sign_in().await;
     daemon
 }
 
-/// A server is set, but nobody is signed in.
-pub(crate) async fn signed_out<F: PlatformFs + 'static>(fs: F) -> Daemon<F> {
+/// The real disk, with a trash of its own: a test never fills the one of the user.
+pub(crate) fn on_disk(dir: &Path) -> LinuxFs {
+    let data_home = dir.join("data");
+    std::fs::create_dir(&data_home).expect("data home");
+    LinuxFs::new().with_data_home(data_home)
+}
+
+/// A server is set, but nobody is signed in. `fs` gets the folder of the test.
+pub(crate) async fn signed_out<F: PlatformFs + 'static>(fs: impl FnOnce(&Path) -> F) -> Daemon<F> {
     let daemon = fresh(fs);
     let url = URL.to_owned();
     let set = daemon.control.set_server(SetServerParams { url }).await;
@@ -145,9 +152,9 @@ pub(crate) async fn signed_out<F: PlatformFs + 'static>(fs: F) -> Daemon<F> {
     daemon
 }
 
-pub(crate) fn fresh<F: PlatformFs + 'static>(fs: F) -> Daemon<F> {
+pub(crate) fn fresh<F: PlatformFs + 'static>(fs: impl FnOnce(&Path) -> F) -> Daemon<F> {
     let dir = TempDir::new().expect("dir");
-    let (fs, server) = (Arc::new(fs), Arc::<FakeServer>::default());
+    let (fs, server) = (Arc::new(fs(dir.path())), Arc::<FakeServer>::default());
     let index = LocalIndexStore::open(&dir.path().join("index")).expect("index");
     let index = Arc::new(index);
     let threshold = NonZeroU32::new(THRESHOLD).expect("not zero");

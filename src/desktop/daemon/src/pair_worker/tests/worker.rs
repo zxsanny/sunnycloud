@@ -13,7 +13,7 @@ use crate::platform_fs::fake::FakeFs;
 
 struct Running {
     settled: mpsc::Sender<String>,
-    confirmed: mpsc::Sender<Vec<String>>,
+    confirmed: mpsc::UnboundedSender<Vec<String>>,
     task: JoinHandle<()>,
 }
 
@@ -47,10 +47,10 @@ impl Fixture {
     ) -> (
         PairWorker<FakeFs, super::FakeServer>,
         mpsc::Sender<String>,
-        mpsc::Sender<Vec<String>>,
+        mpsc::UnboundedSender<Vec<String>>,
     ) {
         let (settled, settled_rx) = mpsc::channel(16);
-        let (confirmed, confirmed_rx) = mpsc::channel(1);
+        let (confirmed, confirmed_rx) = mpsc::unbounded_channel();
         let worker = PairWorker::new(
             Arc::new(fs.clone()),
             Arc::clone(server),
@@ -252,7 +252,6 @@ async fn deletes_are_collected_and_confirmed_ones_are_sent() {
     running
         .confirmed
         .send(vec!["held".to_owned()])
-        .await
         .expect("running");
     until("the confirmed one is deleted", || {
         fx.server.names().is_empty()

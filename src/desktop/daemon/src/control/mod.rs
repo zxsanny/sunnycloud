@@ -398,10 +398,18 @@ impl<F: PlatformFs + 'static, C: Connect> DaemonControl for Control<F, C> {
         let resolution = self
             .on_guard(move |guard| guard.resolve(pair.id, decision))
             .await?;
-        match resolution {
+        // Before the pair is active again: it would look at the same deletes and hold them once more.
+        let passed_on = match resolution {
             Resolution::Release(held) => self.setup.pairs.release(pair.id, held),
-            Resolution::Restore(held) => self.setup.pairs.restore(pair.id, held),
+            Resolution::Restore(held) => {
+                let restored = self.setup.pairs.restore(pair.id, held).await;
+                restored.map_err(|error| internal(&error))?
+            }
+        };
+        if !passed_on {
+            return Err(ControlError::ServerUnreachable);
         }
+        self.on_guard(move |guard| guard.end_hold(pair.id)).await?;
         self.publish().await;
         Ok(())
     }

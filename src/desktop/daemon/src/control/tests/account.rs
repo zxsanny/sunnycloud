@@ -19,7 +19,7 @@ fn folders_of(parent: Option<Uuid>) -> ListServerFoldersParams {
 #[tokio::test]
 async fn every_unusable_address_has_its_own_error_and_the_old_one_stays() {
     // Arrange
-    let daemon = signed_out(LinuxFs::new()).await;
+    let daemon = signed_out(on_disk).await;
     let too_old = ConnectError::UpgradeRequired {
         message: "get 2.0".to_owned(),
         update_url: None,
@@ -86,7 +86,7 @@ async fn a_token_the_old_server_refused_does_not_go_to_another_address() {
 #[tokio::test]
 async fn another_address_ends_a_sign_in_at_the_old_one() {
     // Arrange
-    let daemon = signed_out(LinuxFs::new()).await;
+    let daemon = signed_out(on_disk).await;
     let device_name = "laptop".to_owned();
     let prompt = daemon.control.login_start(LoginStartParams { device_name });
     let prompt = prompt.await.expect("started");
@@ -152,7 +152,7 @@ async fn only_folders_are_listed_page_by_page() {
 #[tokio::test]
 async fn without_a_sign_in_there_are_no_folders_and_no_pairs() {
     // Arrange
-    let daemon = signed_out(LinuxFs::new()).await;
+    let daemon = signed_out(on_disk).await;
     let root = daemon.folder("root");
 
     // Act
@@ -169,7 +169,7 @@ async fn without_a_sign_in_there_are_no_folders_and_no_pairs() {
 #[tokio::test]
 async fn a_login_needs_an_address() {
     // Arrange
-    let daemon = fresh(LinuxFs::new());
+    let daemon = fresh(on_disk);
     let device_name = "laptop".to_owned();
 
     // Act

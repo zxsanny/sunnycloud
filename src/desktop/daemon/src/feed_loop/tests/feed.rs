@@ -158,10 +158,15 @@ async fn many_deletes_wait_until_the_user_confirms_them() {
         panic!("confirmed");
     };
     c.pairs.confirm(c.a.pair_id, deletes.remote);
+    // A run that comes before the end of the hold does not use the confirmation up.
+    sleep(Duration::from_millis(50)).await;
+    let before_the_end = files(&c.a).len();
+    c.a.guard.end_hold(c.a.pair_id).expect("ended");
+    c.pairs.wake(c.a.pair_id);
     c.settles().await;
 
     // Assert
-    assert_eq!(while_held, MANY);
+    assert_eq!((while_held, before_the_end), (MANY, MANY));
     assert_eq!(c.a.fs.trashed().len(), MANY);
     assert_eq!(state(&c), PairState::Active);
 }

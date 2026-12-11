@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::Notify;
 
-use crate::change_applier::{ApplierSetup, ChangeApplier};
+use crate::change_applier::{ApplierSetup, ChangeApplier, Confirmed};
 use crate::first_sync::FirstSyncMerger;
 use crate::locked::locked;
 use crate::pair_worker::{PairLink, PairServer, Run, Stop};
@@ -13,7 +13,7 @@ use crate::platform_fs::PlatformFs;
 pub struct FeedPair<F, S> {
     setup: Arc<ApplierSetup<F, S>>,
     /// The remote deletes of a hold the user released.
-    confirmed: Mutex<BTreeSet<String>>,
+    confirmed: Arc<Confirmed>,
     rescan: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -22,7 +22,7 @@ impl<F: PlatformFs + 'static, S: PairServer> FeedPair<F, S> {
     pub fn new(setup: Arc<ApplierSetup<F, S>>, rescan: impl Fn() + Send + Sync + 'static) -> Self {
         Self {
             setup,
-            confirmed: Mutex::default(),
+            confirmed: Arc::default(),
             rescan: Box::new(rescan),
         }
     }
@@ -43,10 +43,8 @@ impl<F: PlatformFs + 'static, S: PairServer> FeedPair<F, S> {
             }
             return Ok(merged);
         }
-        let confirmed = locked(&self.confirmed).clone();
         let applier = ChangeApplier::new(Arc::clone(&self.setup));
-        let applied = applier.apply(run, confirmed.clone()).await?;
-        locked(&self.confirmed).retain(|path| !confirmed.contains(path));
+        let applied = applier.apply(run, Arc::clone(&self.confirmed)).await?;
         Ok(applied.poll_again)
     }
 }

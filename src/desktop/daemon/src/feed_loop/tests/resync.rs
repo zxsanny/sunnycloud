@@ -136,5 +136,6 @@ async fn without_a_cursor_every_pair_is_merged() {
 
     // Assert
     assert_eq!(c.server.calls(), ["download"]);
-    assert_eq!(c.rescans.load(Ordering::Relaxed), 2);
+    let rescans = || c.rescans.load(Ordering::Relaxed);
+    until("both are looked through", || rescans() == 2).await;
 }

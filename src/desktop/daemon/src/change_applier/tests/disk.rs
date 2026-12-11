@@ -50,7 +50,7 @@ async fn files_come_change_move_and_exchange_names() {
         let items = server.changes(&mut seen);
         index.take_rows(&items, Cursor::new(1, 1)).expect("rows");
         applier
-            .apply(a.run(), BTreeSet::new())
+            .apply(a.run(), Arc::default())
             .await
             .expect("applied")
     };
@@ -136,7 +136,7 @@ async fn hostile_names_touch_nothing_but_their_own_file() {
         let items = server.changes(&mut seen);
         index.take_rows(&items, Cursor::new(1, 1)).expect("rows");
         waiting = applier
-            .apply(a.run(), BTreeSet::new())
+            .apply(a.run(), Arc::default())
             .await
             .expect("applied")
             .waiting;

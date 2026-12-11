@@ -84,7 +84,7 @@ impl Device {
     }
 
     pub async fn try_apply(&self) -> Result<Applied, Stop> {
-        self.applier.apply(self.run(), BTreeSet::new()).await
+        self.applier.apply(self.run(), Arc::default()).await
     }
 
     pub async fn apply(&self) -> Applied {

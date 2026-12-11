@@ -120,3 +120,11 @@ Integration through the real daemon binary and the real server stack; the system
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | Windows reserved-name marker (`%5F`) and the ` (2)` collision suffix are open owner items (architecture.md) and decide AC-3's expected names | Owner | open | Low |
+
+## As built (2026-12-11)
+
+- The production wiring is `src/desktop/daemon/src/pairs/mod.rs` (one worker, watcher and applier per pair, started only after `ChangeApplier::recover`) and `runtime/account.rs` (pairs and feed loop while the user is signed in).
+- The first-sync merger is called by the feed loop for every pair that owes a merge: a new pair, a resync, no stored cursor.
+- Confirmed remote deletes are read after the pair was seen active, and taken out only by the run that did them.
+- The legs with the real server are one run by hand for AZ-3668, AZ-3669 and AZ-3670 together, with the daemon's own binary. Automated tests with the server stack are not written: owner rule of 2026-12-02, only our own core logic is tested. The caller check is a search, not a test, for the same reason.
+- The recycle bin and the names of Windows need the Windows laptop: not run.

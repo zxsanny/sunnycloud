@@ -19,7 +19,7 @@ use crate::feed_loop::{FeedPair, FeedPairs};
 use crate::local_changes::{FrontSetup, FrontStatus, LocalChanges, Rules, RulesInvalid};
 use crate::local_index::{LocalIndexStore, Pair, PairState};
 use crate::locked::locked;
-use crate::pair_worker::{PairLink, PairServer, PairWorker, WorkerInputs, WorkerSetup};
+use crate::pair_worker::{PairLink, PairServer, PairWorker, Stop, WorkerInputs, WorkerSetup};
 use crate::platform_fs::PlatformFs;
 pub use client::PairClient;
 
@@ -50,7 +50,7 @@ pub struct PairsSetup<F> {
 struct Running<F, S> {
     setup: Arc<ApplierSetup<F, PairClient<S>>>,
     rules: Arc<watch::Sender<Arc<Rules>>>,
-    confirmed: mpsc::Sender<Vec<String>>,
+    confirmed: mpsc::UnboundedSender<Vec<String>>,
     front: watch::Receiver<FrontStatus>,
     may_run: Arc<watch::Sender<bool>>,
     task: AbortHandle,
@@ -113,7 +113,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pairs<F, S> {
             pair_id: pair.id,
         });
         let (settled, settled_rx) = mpsc::channel(SETTLED_QUEUE);
-        let (confirmed, confirmed_rx) = mpsc::channel(1);
+        let (confirmed, confirmed_rx) = mpsc::unbounded_channel();
         let front = LocalChanges::new(
             Arc::clone(&self.setup.fs),
             Arc::clone(&self.setup.index),
@@ -194,35 +194,22 @@ impl<F: PlatformFs + 'static, S: PairServer> Pairs<F, S> {
         self.feed.wake(pair_id);
     }
 
-    /// The user confirmed these held deletes.
-    pub fn release(&self, pair_id: i64, held: HeldDeletes) {
-        let Some(confirmed) = self.with(pair_id, |running| running.confirmed.clone()) else {
-            return;
-        };
+    /// The user confirmed these held deletes. They go on when the hold has ended. False when the pair stopped.
+    pub fn release(&self, pair_id: i64, held: HeldDeletes) -> bool {
         self.feed.confirm(pair_id, held.remote);
         // The worker takes them after what it is sending now.
-        tokio::spawn(async move {
-            if confirmed.send(held.local).await.is_err() {
-                tracing::warn!(pair_id, "the pair stopped; its deletes are held again");
-            }
-        });
+        let sent = self.with(pair_id, |running| running.confirmed.send(held.local));
+        sent.is_some_and(|sent| sent.is_ok())
     }
 
-    /// The user wants these held deletes undone. It goes on in the background; a stop before its end only means that
-    /// the deletes are found and held again.
-    pub fn restore(&self, pair_id: i64, held: HeldDeletes) {
-        let parts = self.with(pair_id, |running| {
-            (Arc::clone(&running.setup), Arc::clone(&running.rules))
-        });
-        let Some((setup, rules)) = parts else { return };
-        let feed = Arc::clone(&self.feed);
-        tokio::spawn(async move {
-            if let Err(error) = ChangeApplier::new(setup).restore(held).await {
-                tracing::error!(pair_id, %error, "held deletes were not undone; they are held again");
-            }
-            rules.send_modify(|_| {});
-            feed.wake(pair_id);
-        });
+    /// The user wants these held deletes undone. What comes back is looked for when the hold has ended. False when
+    /// the pair stopped.
+    pub async fn restore(&self, pair_id: i64, held: HeldDeletes) -> Result<bool, Stop> {
+        let Some(setup) = self.with(pair_id, |running| Arc::clone(&running.setup)) else {
+            return Ok(false);
+        };
+        ChangeApplier::new(setup).restore(held).await?;
+        Ok(true)
     }
 
     /// What every running pair found on disk.

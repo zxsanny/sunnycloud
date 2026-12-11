@@ -132,3 +132,11 @@ Integration through the real daemon binary and the real server stack; the system
 - On a quit the daemon must exit with 0: the unit has `Restart=on-failure`. The process must also end when the tray's thread is still there.
 - The path of the settings program: next to the daemon's own (`current_exe`), `sunnycloud-settings`. The packages (deb, MSI) must put both in one folder.
 - With the whole daemon: IT-14-20, a new file reaches the server within 10 s on a desktop without a tray host, and the daemon's start at a real sign-in from the unit and the logon task.
+
+## As built (2026-12-11)
+
+- The production wiring is `src/desktop/daemon/src/pairs/mod.rs` (one worker, watcher and applier per pair, started only after `ChangeApplier::recover`) and `runtime/account.rs` (pairs and feed loop while the user is signed in).
+- `stage_small` and `batch_commit` are called inside sync-core by `HttpSyncClient::upload_small`, which the worker calls.
+- A hold ends in three steps: read what is held, pass it on, make the pair active (`DeleteGuard::{resolve, end_hold}`).
+- The legs with the real server are one run by hand for AZ-3668, AZ-3669 and AZ-3670 together, with the daemon's own binary. Automated tests with the server stack are not written: owner rule of 2026-12-02, only our own core logic is tested. The caller check is a search, not a test, for the same reason.
+- AC-5 and the hand-overs for Windows need the Windows laptop: not run.

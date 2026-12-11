@@ -40,7 +40,7 @@ pub struct WorkerInputs {
     /// The paths of [`LocalChanges`](crate::local_changes::LocalChanges).
     pub settled: mpsc::Receiver<String>,
     /// The local deletes of a hold resolved with `ConfirmDeletes`.
-    pub confirmed: mpsc::Receiver<Vec<String>>,
+    pub confirmed: mpsc::UnboundedReceiver<Vec<String>>,
     /// The one the change applier has.
     pub link: Arc<PairLink>,
 }

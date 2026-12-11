@@ -2,7 +2,10 @@
 
 use std::os::unix::fs::PermissionsExt;
 
+use sync_core_proto::ChangeState;
+
 use super::*;
+use crate::local_index::KeptRow;
 use crate::platform_fs::fake::FakeFs;
 
 fn rules(pair_id: PairId, text: &str) -> UpdatePairParams {
@@ -37,6 +40,12 @@ impl Daemon<LinuxFs> {
         let all = count as usize;
         until("every file is on the server", async || {
             self.on_server(node).len() == all && self.is_settled(pair)
+        })
+        .await;
+        // The fake server sees a change at the next poll; a file that is gone by then has no tombstone.
+        until("the feed has told of them", async || {
+            let cursor = self.index.cursor().expect("index");
+            cursor.is_some_and(|cursor| cursor.seq > u64::from(count))
         })
         .await;
         (root, pair, node)
@@ -136,7 +145,7 @@ async fn a_bad_line_of_the_rules_is_named_and_nothing_changes() {
 #[tokio::test]
 async fn a_folder_of_another_cloud_is_refused() {
     // Arrange
-    let daemon = signed_out(FakeFs::new()).await;
+    let daemon = signed_out(|_| FakeFs::new()).await;
     daemon.sign_in().await;
 
     // Act
@@ -151,7 +160,7 @@ async fn a_folder_of_another_cloud_is_refused() {
 #[tokio::test]
 async fn a_missing_path_is_made_on_the_server_and_the_probe_is_stored() {
     // Arrange
-    let daemon = signed_out(FakeFs::new()).await;
+    let daemon = signed_out(|_| FakeFs::new()).await;
     daemon.sign_in().await;
     daemon.fs.set_case_insensitive(true);
     let photos = daemon.server.add_folder(ROOT, "Photos");
@@ -385,4 +394,88 @@ async fn a_hold_is_not_resolved_while_its_pair_cannot_act_on_it() {
     assert_eq!(offline, Err(ControlError::ServerUnreachable));
     assert_eq!(signed_out, Err(ControlError::NotSignedIn));
     assert_eq!(daemon.state(pair).await, PairState::HoldMassDelete);
+}
+
+#[tokio::test]
+async fn deletes_of_another_device_go_on_here_after_the_confirmation() {
+    // Arrange
+    let daemon = daemon().await;
+    let (root, pair, _) = daemon.synced_pair(5).await;
+    // Paused, so that all of them are looked at together.
+    daemon.control.pause(id(pair)).await.expect("paused");
+    for entry in daemon.index.entries(pair.0).expect("entries") {
+        if entry.rel_path != "file 4" {
+            daemon.server.remove(entry.node_id.expect("a node"));
+        }
+    }
+    until("the feed has told of the deletes", async || {
+        let rows = daemon.index.kept_rows(pair.0).expect("rows");
+        let gone = |row: &&KeptRow| row.item.state != ChangeState::Live;
+        rows.iter().filter(gone).count() == 4
+    })
+    .await;
+    daemon.control.resume(id(pair)).await.expect("resumed");
+    until("the deletes are held", async || {
+        daemon.state(pair).await == PairState::HoldMassDelete
+    })
+    .await;
+    let remote_deletes = daemon.status().await.holds[0].remote_deletes;
+    let here = || std::fs::read_dir(&root).expect("root").count() - 1;
+    let here_while_held = here();
+
+    // Act
+    let params = ResolveHoldParams {
+        pair_id: pair,
+        decision: HoldDecision::ConfirmDeletes,
+    };
+    let resolved = daemon.control.resolve_hold(params).await;
+
+    // Assert
+    assert_eq!(resolved, Ok(()));
+    assert_eq!((remote_deletes, here_while_held), (4, 5));
+    until("the files are gone here", async || here() == 1).await;
+    assert_eq!(daemon.state(pair).await, PairState::Active);
+}
+
+#[tokio::test]
+async fn a_pair_that_is_paused_when_it_starts_sends_and_gets_nothing() {
+    // Arrange
+    let daemon = daemon().await;
+    let (root, pair, node) = daemon.synced_pair(1).await;
+    daemon.control.pause(id(pair)).await.expect("paused");
+    daemon.pairs.stop_all();
+    let stored = daemon.index.get_pair(pair.0).expect("index").expect("pair");
+
+    // Act
+    let started = daemon.pairs.start(&stored, Arc::clone(&daemon.server));
+    write(&root, "later", "content");
+    daemon.server.add_file(node, "theirs", b"content");
+    sleep(Duration::from_millis(300)).await;
+
+    // Assert
+    assert!(started.is_ok(), "{started:?}");
+    assert_eq!(daemon.on_server(node), ["file 0", "theirs"]);
+    assert!(!Path::new(&root).join("theirs").exists());
+}
+
+#[tokio::test]
+async fn a_download_of_a_stopped_pair_never_gets_its_name() {
+    use crate::pair_worker::tests::poll::Gate;
+    // Arrange
+    let daemon = daemon().await;
+    let (root, _, node) = daemon.synced_pair(1).await;
+    daemon.server.set_gate(Gate::HoldsNext);
+    daemon.server.add_file(node, "theirs", b"content");
+    until("the download is going", async || {
+        daemon.server.holds_a_download()
+    })
+    .await;
+
+    // Act
+    daemon.pairs.stop_all();
+    daemon.server.set_gate(Gate::Open);
+    sleep(Duration::from_millis(200)).await;
+
+    // Assert
+    assert!(!Path::new(&root).join("theirs").exists());
 }

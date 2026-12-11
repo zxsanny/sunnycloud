@@ -15,9 +15,11 @@ use uuid::Uuid;
 use super::account::SignedIn;
 use crate::auth::tests::ACCOUNT;
 use crate::auth::token_store::{Token, TokenStore};
-use crate::control::tests::{self, Daemon, signed_out, until, write};
-use crate::local_index::EntryState;
+use crate::control::tests::{self, Daemon, on_disk, signed_out, until, write};
+use crate::feed_loop::FeedServer;
+use crate::local_index::{Entry, EntryState};
 use crate::pair_worker::tests::server::FakeServer;
+use crate::platform_fs::FileId;
 use crate::platform_fs::linux::LinuxFs;
 
 impl Daemon<LinuxFs> {
@@ -151,10 +153,52 @@ async fn the_files_of_another_account_are_compared_and_not_deleted() {
     assert!(Path::new(&root).join("first").exists());
 }
 
+/// The entry of a download is written before its file gets the name. A daemon stopped in between must not take the
+/// missing file for a delete of the user.
+#[tokio::test]
+async fn a_download_cut_off_by_a_stop_is_never_a_delete_on_the_server() {
+    // Arrange
+    let (daemon, root) = synced().await;
+    let folder = daemon.index.pairs().expect("pairs")[0].server_node_id;
+    let (node, revision) = daemon.server.add_file(folder, "theirs", b"content");
+    let first = daemon.index.get_entry(1, "first").expect("index");
+    let first = first.expect("an entry");
+    let unfinished = Entry {
+        rel_path: "theirs".to_owned(),
+        node_id: Some(node),
+        revision_id: Some(revision),
+        file_id: FileId {
+            index: first.file_id.index + 1,
+            ..first.file_id
+        },
+        ..first
+    };
+    let cursor = daemon.index.cursor().expect("index").expect("a cursor");
+    let page = daemon.server.poll_changes(cursor, Duration::ZERO).await;
+    let page = page.expect("a page");
+    let taken = daemon.index.take_rows(&page.items, page.next_cursor);
+    taken.expect("the row is stored");
+    daemon.index.begin_write(&unfinished, node).expect("begun");
+
+    let pair = daemon.index.get_pair(1).expect("index").expect("pair");
+
+    // Act: no feed yet, so nothing but the start of the pair can put it right.
+    let started = daemon.pairs.start(&pair, Arc::clone(&daemon.server));
+    write(&root, "second", "content");
+
+    // Assert
+    assert!(started.is_ok(), "{started:?}");
+    until("the pair sends", async || daemon.has("second")).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(daemon.server.node(node).is_some(), "not deleted there");
+    let entry = daemon.index.get_entry(1, "theirs").expect("index");
+    assert!(entry.is_none(), "the file is still to be fetched");
+}
+
 #[tokio::test]
 async fn a_token_without_the_address_of_its_server_is_deleted() {
     // Arrange
-    let daemon = tests::fresh(LinuxFs::new());
+    let daemon = tests::fresh(on_disk);
     daemon.store_token();
 
     // Act
@@ -171,7 +215,7 @@ async fn a_token_without_the_address_of_its_server_is_deleted() {
 #[tokio::test]
 async fn a_token_store_that_cannot_be_read_is_asked_again() {
     // Arrange
-    let daemon = signed_out(LinuxFs::new()).await;
+    let daemon = signed_out(on_disk).await;
     daemon.store_token();
     let file = daemon.tokens.path_for(ACCOUNT);
     let set_mode = |mode| fs::set_permissions(&file, fs::Permissions::from_mode(mode));
