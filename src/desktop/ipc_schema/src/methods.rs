@@ -8,7 +8,7 @@ use crate::params::{
 use crate::rpc::RpcError;
 use crate::types::{
     DaemonStatus, EscapedPage, FolderPage, LoginPrompt, LoginState, LogoutOutcome, PairSpec,
-    PairView, Settings, SettingsPatch, SkippedPage,
+    PairView, ProblemPage, Settings, SettingsPatch, SkippedPage,
 };
 
 /// One row of the method table: wire name and the type names of params and result.
@@ -84,6 +84,7 @@ methods! {
     Resume "resume" (PairIdParams) -> ();
     ListSkipped "list_skipped" (ListEntriesParams) -> SkippedPage;
     ListEscaped "list_escaped" (ListEntriesParams) -> EscapedPage;
+    ListProblems "list_problems" (ListEntriesParams) -> ProblemPage;
     GetSettings "get_settings" (NoParams) -> Settings;
     SetSettings "set_settings" (SettingsPatch) -> Settings;
     ResolveHold "resolve_hold" (ResolveHoldParams) -> ();

@@ -4,7 +4,7 @@ use common::*;
 use ipc_schema::*;
 use serde_json::{Value, json};
 
-const CONTRACT_METHODS: [&str; 18] = [
+const CONTRACT_METHODS: [&str; 19] = [
     "status",
     "set_server",
     "list_server_folders",
@@ -16,6 +16,7 @@ const CONTRACT_METHODS: [&str; 18] = [
     "resume",
     "list_skipped",
     "list_escaped",
+    "list_problems",
     "get_settings",
     "set_settings",
     "resolve_hold",
@@ -81,6 +82,10 @@ fn all_calls() -> Vec<MethodCall> {
             page: None,
         }),
         MethodCall::ListEscaped(ListEntriesParams {
+            pair_id: None,
+            page: None,
+        }),
+        MethodCall::ListProblems(ListEntriesParams {
             pair_id: None,
             page: None,
         }),
@@ -200,6 +205,22 @@ fn a_node_id_that_is_not_a_uuid_is_invalid_params() {
     ));
 
     assert_eq!(error.code, INVALID_PARAMS_CODE);
+}
+
+/// D30: a window that is older than the daemon for a moment still shows the list.
+#[test]
+fn a_reason_this_reader_does_not_know_is_other() {
+    // Arrange
+    let page = json!({
+        "items": [{"pair_id": 1, "rel_path": "a", "reason": "ReasonOfALaterVersion"}],
+        "next": null
+    });
+
+    // Act
+    let read: ProblemPage = serde_json::from_value(page).expect("decodes");
+
+    // Assert
+    assert_eq!(read.items[0].reason, ProblemReason::Other);
 }
 
 #[test]

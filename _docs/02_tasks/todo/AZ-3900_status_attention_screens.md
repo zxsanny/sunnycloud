@@ -2,7 +2,7 @@
 
 **Task**: AZ-3900_status_attention_screens
 **Name**: Status, Attention and daemon-down
-**Description**: Keep the window's model as the last `DaemonStatus` (one `status` at open, `subscribe`, a 2 s fallback poll), show the Status tab (sync state, update available, rescan-only, skipped and renamed lists), the Attention tab (hold counts and the two decisions, root missing) and the "isn't running" view with its start button
+**Description**: Keep the window's model as the last `DaemonStatus` (one `status` at open, `subscribe`, a 2 s fallback poll), show the Status tab (sync state, update available, rescan-only, skipped, renamed and errors lists), the Attention tab (hold counts and the two decisions, root missing) and the "isn't running" view with its start button
 **Complexity**: 5 points
 **Dependencies**: AZ-3888_stub_daemon_ui_driver, AZ-3890_daemon_client, AZ-3895_settings_app_shell, AZ-3909_native_dialogs, AZ-3915_tray_autostart
 **Component**: 15 desktop_settings
@@ -13,7 +13,7 @@
 ## Dependencies
 
 ### Document Dependencies
-- `_docs/02_document/contracts/14_desktop_daemon/ipc_schema.md` — `status`, `subscribe`, `StatusEvent`, `DaemonStatus`, `HoldView`, `list_skipped`, `list_escaped`, `resolve_hold`, `HoldDecision`, `UpdateView` (E-24/c05).
+- `_docs/02_document/contracts/14_desktop_daemon/ipc_schema.md` — `status`, `subscribe`, `StatusEvent`, `DaemonStatus`, `HoldView`, `list_skipped`, `list_escaped`, `list_problems`, `resolve_hold`, `HoldDecision`, `UpdateView` (E-24/c05).
 - `_docs/02_document/contracts/14_desktop_daemon/daemon_control.md` — event emission and `resolve_hold` effects (E-24/c19).
 
 ## Problem
@@ -23,7 +23,7 @@ The window has no state of its own; what it shows is the last `DaemonStatus` it 
 ## Outcome
 
 - The model refreshes by events with one `status` at open and a 2 s +/- 0.5 s poll only after events stop.
-- Status shows the sync state, update available, rescan-only notes, and paged skipped and renamed lists.
+- Status shows the sync state, update available, rescan-only notes, and paged skipped, renamed and errors lists.
 - Attention maps the two buttons to `resolve_hold`; a declined confirmation sends nothing.
 - The daemon-not-running view runs the autostart start command and connects when the daemon is ready.
 
@@ -31,7 +31,7 @@ The window has no state of its own; what it shows is the last `DaemonStatus` it 
 
 ### Included
 - Refresh policy: one `status` call at open, `subscribe`, no polling while events flow, `status` every 2 s once events stop, back to events when they resume.
-- Status tab (mockup Status tab): sync state and counts; "Update available" with the version from `UpdateView`; a rescan-only note for each pair in `watcher_degraded`; "Skipped" from `list_skipped` (path and reason), "Renamed on this computer" from `list_escaped` (original name next to the saved name), both paged.
+- Status tab (mockup Status tab): sync state and counts; "Update available" with the version from `UpdateView`; a rescan-only note for each pair in `watcher_degraded`; "Skipped" from `list_skipped` (path and reason), "Renamed on this computer" from `list_escaped` (original name next to the saved name), "Errors" from `list_problems` (path and what to do about it; `Other` reads "could not be synced"), all paged. Control and bidi characters of a path are shown in a visible form, or the line reads differently from the real name.
 - Attention tab (mockup Attention tab): per hold the pair, the local and remote delete counts, "Restore from server" (`resolve_hold(pair, RestoreFromServer)`) and "Delete on server too" (`resolve_hold(pair, ConfirmDeletes)` only after the native confirm returns true); `NoSuchHold` shows a message and the hold leaves after the next status; root missing shows the explanation and no delete button.
 - Daemon-not-running view (mockup state "Daemon not running"): message, "Start sunnycloud" running the autostart start command, the note that the window connects as soon as the daemon is ready; the window never spawns a daemon process.
 - Accessible names and roles for every control.
@@ -39,7 +39,6 @@ The window has no state of its own; what it shows is the last `DaemonStatus` it 
 ### Excluded
 - The connection and reconnect logic (E-25/c05) and the confirm dialog itself (E-25/c12).
 - The macOS access-denied message [v1.1] (E-25/c15).
-- The per-file "Errors" list (flagged: no carrier in `ipc_schema`).
 
 ## Acceptance Criteria
 
@@ -49,9 +48,9 @@ When the window is open the whole time
 Then exactly 1 `status` call happens at open, at most 1 more while events flow, `status` is called every 2 s +/- 0.5 s after events stop, and the UI changes within 1 s of each event
 
 **AC-2: Status content (IT-15-2, IT-15-13)**
-Given a stub status with 2 pairs (active and listed in `watcher_degraded`, paused), `skipped_count` 3, `escaped_count` 2 and `update_available` with a version
+Given a stub status with 2 pairs (active and listed in `watcher_degraded`, paused), `skipped_count` 3, `escaped_count` 2, `problem_count` 2 and `update_available` with a version
 When the Status tab opens
-Then it shows the sync state, the update version, the rescan-only note for the first pair, 3 skipped entries with their reasons and 2 renamed entries each with the original name next to the saved name
+Then it shows the sync state, the update version, the rescan-only note for the first pair, 3 skipped entries with their reasons and 2 renamed entries each with the original name next to the saved name, and 2 errors with their reasons, one of them with a bidi character shown in a visible form
 
 **AC-3: Update shown, source not settable (AC-49, IT-15-13)**
 Given `update_available` set
@@ -111,7 +110,7 @@ Then the view says the daemon is not running, the spy records the autostart star
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| The Status "Errors" list of 15 §5 and the mockup has no carrier in `DaemonStatus` or any method (`ipc_schema.md` open point 2); it is not built until E-24 adds one. With D30 (`az-3918-hostile-names/decisions.md`) it comes into this task's scope. Such a list shows control and bidi characters in a visible form, or the line reads differently from the real name | E-24 / owner | open: D30 | Medium |
+| The Status "Errors" list of 15 §5 and the mockup had no carrier | E-24 / owner | closed: D30 = A (owner, 2026-12-11): `list_problems`, `problem_count` (`ipc_schema.md` 1.1.0) | Medium |
 | The autostart start command per OS (systemd user unit, logon task) is defined by E-24/c17, but how the window learns it while the daemon is down is not stated | E-24 / E-25 owners | open | Medium |
 | `RestoreFromServer` for a hold caused by 200 or more remote deletes is undefined (`daemon_control.md` open point 2) | E-24 / owner | open | Low |
 | Estimate raised from 3 to 5 points (four views plus the refresh policy) | E-25 | open | Low |

@@ -37,6 +37,7 @@ fn status(pairs: Vec<PairView>) -> DaemonStatus {
         pairs,
         skipped_count: 0,
         escaped_count: 0,
+        problem_count: 0,
         holds: Vec::new(),
         update_available: None,
         access_denied: Vec::new(),

@@ -23,12 +23,13 @@ Modules are private to the crate; only these traits cross a boundary (so tests c
 
 | Method | Input | Output | Async | Error Types |
 |--------|-------|--------|-------|-------------|
-| `status` | none | `DaemonStatus { server_url, account, pairs[], skipped_count, escaped_count, holds[], update_available, access_denied, watcher_degraded }`; `access_denied` = macOS permission denial (AC-67, v1.1), `watcher_degraded` = a pair fell back to rescan-only; both are shown in the tray tooltip and in 15 | Yes | none |
+| `status` | none | `DaemonStatus { server_url, account, pairs[], skipped_count, escaped_count, problem_count, holds[], update_available, access_denied, watcher_degraded }`; `access_denied` = macOS permission denial (AC-67, v1.1), `watcher_degraded` = a pair fell back to rescan-only; both are shown in the tray tooltip and in 15 | Yes | none |
 | `set_server` | `url` | `()`; stored in `meta`, validated by `ServerUrl` and a `GET /api/v1/server-info` probe (so `UpgradeRequired` shows before sign-in); changing it while signed in is refused | Yes | `HttpsRequired`, `ServerUnreachable`, `UpgradeRequired{message}`, `SignedIn` |
 | `list_server_folders` | `parent: Option<NodeId>` (none = account root) | `[FolderEntry { node_id, name }]` (folders only, paged) for the pair picker | Yes | `NotSignedIn`, `ServerUnreachable`, `UnknownFolder` |
 | `list_pairs` / `add_pair` | `PairSpec { server_node_id` or `server_path` + `create_if_missing, local_root, rules_text }` (exactly one of node id and path) | `PairId` | Yes | `NotSignedIn`, `RootInvalid`, `RootNested`, `RulesInvalid{line}`, `CloudManagedRoot`, `AlreadyPaired`, `UnknownFolder` |
 | `update_pair` / `remove_pair` / `pause` / `resume` | `PairId`, partial spec | `()` | Yes | `UnknownPair`, `RulesInvalid` |
 | `list_skipped` / `list_escaped` | optional `PairId`, page | `[SkippedEntry { rel_path, reason }]` (placeholders, symlinks, special files) / `[EscapedEntry { original_name, saved_name, rel_path }]` | Yes | `UnknownPair` |
+| `list_problems` (D30) | optional `PairId`, page | `[ProblemEntry { rel_path, reason }]`: files that cannot be synced until the user does something | Yes | `UnknownPair` |
 | `get_settings` / `set_settings` | `SettingsPatch` (bandwidth limit, hash throttle, autostart, tray on/off) | applied `Settings` | Yes | `SettingInvalid{key}` |
 | `resolve_hold` | `PairId`, `HoldDecision::{ConfirmDeletes, RestoreFromServer}` | `()` | Yes | `NoSuchHold` |
 | `login_start` | device name | `LoginPrompt { verification_url, user_code, expires_at }` (never a token) | Yes | `ServerNotSet`, `ServerUnreachable`, `HttpsRequired` |

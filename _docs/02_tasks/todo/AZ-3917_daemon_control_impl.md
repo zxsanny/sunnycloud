@@ -25,17 +25,17 @@ The planned row was 3 points for status, subscribe and settings echo. No other r
 ## Outcome
 
 - Every method of the `ipc_schema` contract implemented with the behaviour of `daemon_control.md`.
-- `status` assembles `server_url`, `account`, `pairs[]`, `skipped_count`, `escaped_count`, `holds[]`, `update_available`, `access_denied` and `watcher_degraded` from the index and the running parts; `subscribe` emits one full `StatusEvent` per change.
+- `status` assembles `server_url`, `account`, `pairs[]`, `skipped_count`, `escaped_count`, `problem_count`, `holds[]`, `update_available`, `access_denied` and `watcher_degraded` from the index and the running parts; `subscribe` emits one full `StatusEvent` per change.
 - `set_server`: `ServerUrl` check and `GET /api/v1/server-info` probe through sync-core, stored in `meta`, refused while signed in.
 - `add_pair`: exactly one target; root checks (`RootInvalid`, `RootNested`), `AlreadyPaired`, `UnknownFolder`, `CloudManagedRoot` (E-24/c14), `RulesInvalid{line}` (E-24/c09); `create_if_missing` creates the server path; the case-insensitivity probe result stored; root sentinel written (E-24/c11); first-sync merge started for non-empty sides (E-24/c13).
-- `update_pair` (rules), `remove_pair`, `pause`, `resume`; `list_skipped`, `list_escaped` paged from the index; `resolve_hold` handed to the guard (E-24/c11); `login_start`, `login_status`, `logout` handed to E-24/c15.
+- `update_pair` (rules), `remove_pair`, `pause`, `resume`; `list_skipped`, `list_escaped` and `list_problems` (D30) paged; `resolve_hold` handed to the guard (E-24/c11); `login_start`, `login_status`, `logout` handed to E-24/c15.
 - `get_settings` and `set_settings`: bandwidth limit, hash throttle, autostart (installer of E-24/c17) and tray on or off; a valid patch is applied at once, persisted in `meta` and echoed; an invalid key gives `SettingInvalid{key}` and changes nothing.
 - The daemon's `ProgressSink` for sync-core, feeding the pair state shown in status.
 
 ## Scope
 
 ### Included
-- The implementation of all 18 methods; status assembly and event emission; settings persistence and live apply.
+- The implementation of all 19 methods; status assembly and event emission; settings persistence and live apply.
 
 ### Excluded
 - The endpoint and dispatch (E-24/c16); the logic it delegates to (guard, login, merge, rules, placeholders, updater); the settings window (E-25); spawning parts in the running daemon (E-24/p01).
@@ -59,7 +59,7 @@ Then the results are `RootNested`, `RootInvalid`, `AlreadyPaired`, `UnknownFolde
 
 **AC-4: Unknown pair and no hold**
 Given an unknown `PairId`, and a pair with no hold
-When `update_pair`, `remove_pair`, `pause`, `resume`, `list_skipped`, `list_escaped` and `resolve_hold` are called
+When `update_pair`, `remove_pair`, `pause`, `resume`, `list_skipped`, `list_escaped`, `list_problems` and `resolve_hold` are called
 Then each returns `UnknownPair`, and `resolve_hold` on the pair without a hold returns `NoSuchHold`
 
 **AC-5: Settings echo and effect (AC-16)**
@@ -82,6 +82,11 @@ Given 100 sequential `set_settings` calls while a transfer runs
 When latencies are measured
 Then the response p95 is at most 200 ms (failure above 1 s) and each value is effective within 1 s (failure above 5 s)
 
+**AC-9: Files that cannot be synced (D30, FT-N-51)**
+Given a file with a name no server accepts, a file the server refused as too large, and a file that could not go to the trash of this disk
+When `status` and `list_problems` are called, and then thousands of files are refused because the storage is full
+Then `problem_count` is the length of the list, each path is in it once with its reason, every page fits one frame also when the names are long or hold control characters, and the many changes of the counter arrive as a few `StatusEvent`s
+
 ## Non-Functional Requirements
 
 **Performance**
@@ -95,6 +100,7 @@ Then the response p95 is at most 200 ms (failure above 1 s) and each value is ef
 | AC-4 | Unknown pair across all pair methods; no hold | `UnknownPair`; `NoSuchHold` |
 | AC-5 | Patch with a bad key and good keys | Nothing applied; `SettingInvalid{key}` |
 | AC-6 | Event emission per state change | One full `StatusEvent` each |
+| AC-9 | Refused names and stored refusals in one list; pages with long and control-character names; many counter changes | No doubles; every page within the size limit; few events |
 
 ## Blackbox Tests
 
@@ -121,7 +127,7 @@ Then the response p95 is at most 200 ms (failure above 1 s) and each value is ef
 |---------|----------------|--------|----------|
 | Row re-estimated from 3 to 5 points: the server and pair methods had no other owner | E-24 | accepted-risk | Low |
 | Who enforces the bandwidth limit during transfers is not stated (13 has no bandwidth setting); unit open (G-AS-2) | E-24 / E-23 / owner | open | Medium |
-| Per-file errors (FT-N-51, mockup "Errors") have no field in `DaemonStatus` (`ipc_schema.md` open point 2) | E-24 with owner | open: D30 (`az-3918-hostile-names/decisions.md`) | Medium |
+| Per-file errors (FT-N-51, mockup "Errors") have no field in `DaemonStatus` (`ipc_schema.md` open point 2) | E-24 with owner | closed: D30 = A (owner, 2026-12-11): `list_problems` and `problem_count`, AC-9 | Medium |
 | Which `DaemonStatus` field shows transfer progress fed by `ProgressSink` is not named | E-24 | open | Low |
 | `remove_pair` keeping all files is derived, not stated (`daemon_control.md` open point 1) | E-24 | open | Low |
 
@@ -148,7 +154,7 @@ Consumers MUST read that file — not this task spec — to discover the interfa
 ## Handover from hostile names (AZ-3918, 2026-12-10)
 
 - `list_escaped` and `escaped_count` come from `LocalIndexStore::escaped_entries`: `original_name` is `Entry::server_name()`, `saved_name` the last part of `rel_path`.
-- Files that cannot be synced are in two places: `FrontStatus.rejected` (names no server accepts, live, without an entry) and the entries with a `problem`. Which method carries them is D30. Whatever it is: one list without doubles; several counter changes in a short time become one event; a page is limited by its size as well as by its count, because a control character takes 6 bytes in JSON and a frame ends at 1 MiB.
+- Files that cannot be synced are in two places: `FrontStatus.rejected` (names no server accepts, live, without an entry) and the entries with a `problem`. `list_problems` (D30) carries both: one list without doubles; several counter changes in a short time become one event; a page is limited by its size as well as by its count, because a control character takes 6 bytes in JSON and a frame ends at 1 MiB.
 - Names that are not valid UTF-8 are only counted (`FrontStatus.unrepresentable`).
 
 ## Handover from tray and autostart (AZ-3915, 2026-12-10)

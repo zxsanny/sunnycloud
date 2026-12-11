@@ -56,6 +56,7 @@ pub fn full_status() -> DaemonStatus {
         pairs: vec![pair_view(1, PairState::Paused)],
         skipped_count: 4,
         escaped_count: 2,
+        problem_count: 3,
         holds: vec![HoldView {
             pair_id: PairId(1),
             kind: HoldKind::MassDelete,
@@ -77,6 +78,7 @@ pub fn empty_status() -> DaemonStatus {
         pairs: Vec::new(),
         skipped_count: 0,
         escaped_count: 0,
+        problem_count: 0,
         holds: Vec::new(),
         update_available: None,
         access_denied: Vec::new(),
@@ -261,6 +263,34 @@ pub fn round_trip_all() -> BTreeMap<&'static str, usize> {
         vec![EscapedPage {
             items: vec![escaped],
             next: Some(PageToken("e".to_owned())),
+        }],
+    );
+    record(
+        s,
+        "ProblemReason",
+        vec![
+            ProblemReason::InvalidName,
+            ProblemReason::NameConflict,
+            ProblemReason::QuotaExceeded,
+            ProblemReason::SizeTooLarge,
+            ProblemReason::SessionCapReached,
+            ProblemReason::ParentGone,
+            ProblemReason::TrashUnavailable,
+            ProblemReason::Other,
+        ],
+    );
+    let problem = ProblemEntry {
+        pair_id: PairId(1),
+        rel_path: "a/b\u{202e}cod.exe".to_owned(),
+        reason: ProblemReason::InvalidName,
+    };
+    record(s, "ProblemEntry", vec![problem.clone()]);
+    record(
+        s,
+        "ProblemPage",
+        vec![ProblemPage {
+            items: vec![problem],
+            next: Some(PageToken("q".to_owned())),
         }],
     );
     record(s, "Settings", vec![settings()]);

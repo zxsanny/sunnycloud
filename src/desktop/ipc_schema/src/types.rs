@@ -96,6 +96,37 @@ pub struct SkippedPage {
     pub next: Option<PageToken>,
 }
 
+/// Why a file cannot be synced until the user does something. A reader that does not know a reason reads `Other`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProblemReason {
+    /// The server accepts no such name.
+    InvalidName,
+    NameConflict,
+    QuotaExceeded,
+    SizeTooLarge,
+    SessionCapReached,
+    /// Its folder is gone on the server.
+    ParentGone,
+    /// Deleted on the server; this disk has no trash to move it to.
+    TrashUnavailable,
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProblemEntry {
+    pub pair_id: PairId,
+    /// As it is on the disk: it can hold control and bidi characters, which a window shows in a visible form.
+    pub rel_path: String,
+    pub reason: ProblemReason,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProblemPage {
+    pub items: Vec<ProblemEntry>,
+    pub next: Option<PageToken>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EscapedEntry {
     pub pair_id: PairId,
@@ -146,6 +177,9 @@ pub struct DaemonStatus {
     pub pairs: Vec<PairView>,
     pub skipped_count: u64,
     pub escaped_count: u64,
+    /// Absent from a daemon of schema 1.0.
+    #[serde(default)]
+    pub problem_count: u64,
     pub holds: Vec<HoldView>,
     pub update_available: Option<UpdateView>,
     pub access_denied: Vec<PairId>,

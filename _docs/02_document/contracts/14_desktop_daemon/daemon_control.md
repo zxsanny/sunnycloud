@@ -3,9 +3,9 @@
 **Component**: 14 desktop_daemon (daemon binary; trait and types in `ipc_schema`)
 **Producer task**: E-24/c19 — `_docs/02_tasks/todo/B10-21_daemon_control_impl.md`
 **Consumer tasks**: this batch: E-24/c16 (dispatch), E-24/c17 (tray menu); other batches: E-25 (the stub daemon must answer the same way; screens; UI suite against the real daemon), E-24/p01..p03, E-31 (desktop scenarios)
-**Version**: 1.0.0
+**Version**: 1.1.0
 **Status**: draft
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-11
 
 ## Purpose
 
@@ -26,6 +26,7 @@ Sources: `components/14_desktop_daemon/description.md` §2, §5; `components/14_
 | `remove_pair` | Stops the pair's worker and forgets the pair and its entries. | `UnknownPair` |
 | `pause` / `resume` | `pause` stops uploads and feed applies for the pair (state `paused`); `resume` returns it to `active`. | `UnknownPair` |
 | `list_skipped` / `list_escaped` | Pages over the entries skipped (placeholders, symlinks, junctions, special files) or saved under an escaped name, for one pair or all. | `UnknownPair` |
+| `list_problems` | Pages over the files and folders that cannot be synced until the user does something (a name the server refuses, storage full, a file too large, no trash on this disk), for one pair or all. Every path is listed once. A page is limited by its size as well as by its count, so it always fits one frame. `problem_count` is the length of the whole list; several changes of it in a short time become one `StatusEvent`. | `UnknownPair` |
 | `get_settings` / `set_settings` | `set_settings` validates every key of the patch, applies the valid patch at once, persists it in `meta` and returns the applied values (echo). A patch with any invalid key changes nothing. | `SettingInvalid{key}` |
 | `resolve_hold` | `ConfirmDeletes` sends the held deletes (with base revisions); `RestoreFromServer` re-downloads the held files; the pair returns to `active`. | `NoSuchHold` (pair not in a hold) |
 | `login_start` | Starts the RFC 8628 grant through 13, opens the system browser on the verification URL, starts polling. Returns URL, user code and expiry; never a token. | `ServerNotSet`, `ServerUnreachable`, `HttpsRequired` |
@@ -63,6 +64,7 @@ Sources: `components/14_desktop_daemon/description.md` §2, §5; `components/14_
 | echo | `set_settings` with a bandwidth cap during a transfer | applied value returned; cap visible on the transfer within 1 s | IT-14-15, PT-14-4 |
 | no-hold | `resolve_hold` on an active pair | `NoSuchHold` | IT-14-15 |
 | logout-offline | `logout` with the server down | local token gone; `server_revoked = false` | IT-14-15 |
+| problem-listed-once | a name no server accepts and a file over the size limit | `list_problems` has each path once with its reason; `problem_count` is 2 | FT-N-51, D30 |
 | events | `subscribe`, then `pause` and `resume` | two `StatusEvent`s, pair `paused` then `active` | IT-14-15 |
 
 ## Open points (flagged in the producer task)
@@ -77,3 +79,4 @@ Sources: `components/14_desktop_daemon/description.md` §2, §5; `components/14_
 | Version | Date | Change | Author |
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B10) |
+| 1.1.0 | 2026-12-11 | D30: `list_problems` and `problem_count` | AZ-3917 |

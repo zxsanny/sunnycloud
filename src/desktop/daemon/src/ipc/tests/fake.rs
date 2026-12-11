@@ -43,6 +43,7 @@ impl FakeDaemon {
             }],
             skipped_count: 2,
             escaped_count: 1,
+            problem_count: 0,
             holds: Vec::new(),
             update_available: None,
             access_denied: Vec::new(),
@@ -142,6 +143,13 @@ impl DaemonControl for FakeDaemon {
 
     async fn list_escaped(&self, _: ListEntriesParams) -> ControlResult<EscapedPage> {
         Ok(EscapedPage {
+            items: Vec::new(),
+            next: None,
+        })
+    }
+
+    async fn list_problems(&self, _: ListEntriesParams) -> ControlResult<ProblemPage> {
+        Ok(ProblemPage {
             items: Vec::new(),
             next: None,
         })

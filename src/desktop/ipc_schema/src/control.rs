@@ -10,7 +10,7 @@ use crate::params::{
 use crate::rpc::{RequestId, Response};
 use crate::types::{
     DaemonStatus, EscapedPage, FolderPage, LoginPrompt, LoginState, LogoutOutcome, PairSpec,
-    PairView, Settings, SettingsPatch, SkippedPage, StatusEvent,
+    PairView, ProblemPage, Settings, SettingsPatch, SkippedPage, StatusEvent,
 };
 
 /// Receives the `StatusEvent`s of one subscribed connection. `send` must not block.
@@ -55,6 +55,11 @@ pub trait DaemonControl {
         &self,
         params: ListEntriesParams,
     ) -> impl Future<Output = ControlResult<EscapedPage>> + Send;
+
+    fn list_problems(
+        &self,
+        params: ListEntriesParams,
+    ) -> impl Future<Output = ControlResult<ProblemPage>> + Send;
 
     fn get_settings(&self) -> impl Future<Output = ControlResult<Settings>> + Send;
 
@@ -108,6 +113,7 @@ pub async fn dispatch<D: DaemonControl>(
         MethodCall::Resume(p) => Response::from_outcome(id, daemon.resume(p).await),
         MethodCall::ListSkipped(p) => Response::from_outcome(id, daemon.list_skipped(p).await),
         MethodCall::ListEscaped(p) => Response::from_outcome(id, daemon.list_escaped(p).await),
+        MethodCall::ListProblems(p) => Response::from_outcome(id, daemon.list_problems(p).await),
         MethodCall::GetSettings(_) => Response::from_outcome(id, daemon.get_settings().await),
         MethodCall::SetSettings(p) => Response::from_outcome(id, daemon.set_settings(p).await),
         MethodCall::ResolveHold(p) => Response::from_outcome(id, daemon.resolve_hold(p).await),
