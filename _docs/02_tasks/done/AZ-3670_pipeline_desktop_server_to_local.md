@@ -128,3 +128,4 @@ Integration through the real daemon binary and the real server stack; the system
 - Confirmed remote deletes are read after the pair was seen active, and taken out only by the run that did them.
 - The legs with the real server are one run by hand for AZ-3668, AZ-3669 and AZ-3670 together, with the daemon's own binary. Automated tests with the server stack are not written: owner rule of 2026-12-02, only our own core logic is tested. The caller check is a search, not a test, for the same reason.
 - The recycle bin and the names of Windows need the Windows laptop: not run.
+- Run with the real server on 2026-12-11: AC-1 to AC-6 and D25 pass on Linux. It found that a home without `~/.local/share` sent remote deletes to a trash at the top of the disk; the data home is made now, as the trash specification asks.

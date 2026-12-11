@@ -119,3 +119,4 @@ Integration through the real daemon binary and the real server stack; the system
 - `src/desktop/daemon/src/runtime/`: `mod.rs` (composition), `account.rs` (`SignedIn`: connect, pairs, feed loop), `connector.rs` (the real `Connect`), `log.rs`.
 - The legs with the real server (AC-2 to AC-4) are one run by hand together with AZ-3669 and AZ-3670. Automated tests with the server stack are not written: owner rule of 2026-12-02, only our own core logic is tested.
 - The token is kept under one fixed account id (all zeros): there is one account per user of the computer, and its real id is known only after the sign-in.
+- Run with the real server on 2026-12-11: AC-1 to AC-4 pass. A token the server refused stays stored, as AZ-3908 decided; a restart tries it once and is signed out again at once.

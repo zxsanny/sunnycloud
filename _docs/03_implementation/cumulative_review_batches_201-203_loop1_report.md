@@ -1,7 +1,7 @@
 # Cumulative Review — batches 201 to 203 (loop 1, worktree session "desktop sync")
 
 **Date**: 2026-12-11
-**Range**: `31b88bd..4f893e6` (batch 201 AZ-3906 `f0a9691`, 202 AZ-3904 `7fc1b02`, 203 AZ-3917 `4f893e6`, with `df27e3d` and the sync-core commit `f9eb907`)
+**Range**: `c606c5a..f408769` (batch 201 AZ-3906 `4de8af7`, 202 AZ-3904 `c99daf6`, 203 AZ-3917 `f408769`, with `2e167c6` and the sync-core commit `9dd86c9`)
 **Verdict**: PASS_WITH_WARNINGS (after fixes)
 
 Each batch had its own review. This pass looks across them.

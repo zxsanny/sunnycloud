@@ -140,3 +140,4 @@ Integration through the real daemon binary and the real server stack; the system
 - A hold ends in three steps: read what is held, pass it on, make the pair active (`DeleteGuard::{resolve, end_hold}`).
 - The legs with the real server are one run by hand for AZ-3668, AZ-3669 and AZ-3670 together, with the daemon's own binary. Automated tests with the server stack are not written: owner rule of 2026-12-02, only our own core logic is tested. The caller check is a search, not a test, for the same reason.
 - AC-5 and the hand-overs for Windows need the Windows laptop: not run.
+- Run with the real server on 2026-12-11: AC-1 to AC-4 pass on Linux.

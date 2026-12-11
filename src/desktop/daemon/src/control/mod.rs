@@ -213,9 +213,18 @@ impl<F: PlatformFs + 'static, C: Connect> Control<F, C> {
             return on;
         }
         let autostart = Arc::clone(&self.setup.autostart);
-        let asked = blocking(move || autostart.is_on().map_err(|error| internal(&error))).await;
-        current.autostart = asked.ok();
-        current.autostart.unwrap_or(false)
+        // Not a failed call: the window shows "off", and asking again is free.
+        match blocking(move || Ok(autostart.is_on())).await {
+            Ok(Ok(on)) => {
+                current.autostart = Some(on);
+                on
+            }
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "the start at sign-in cannot be read; shown as off");
+                false
+            }
+            Err(_) => false,
+        }
     }
 }
 

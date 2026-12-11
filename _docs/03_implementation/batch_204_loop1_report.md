@@ -15,9 +15,9 @@
 | AC | Result | Evidence |
 |----|--------|----------|
 | AC-1 | Pass, by hand with the real binary, no tray and no keyring | index, socket and status within a second; a second daemon ends by itself; SIGTERM gives exit code 0 and removes the socket; a damaged index is set aside |
-| AC-2 | Core logic passes with a fake server; NOT-RUN with the real one | `runtime/tests.rs`, `auth/tests`; the 0600 file fallback and its one WARN were seen in the run by hand |
-| AC-3 | Core logic passes; NOT-RUN with the real one | `auth/tests` (AZ-3908) |
-| AC-4 | Core logic passes; NOT-RUN with the real one | `pairs_run_only_while_the_user_is_signed_in`, `a_logout_without_the_server_deletes_the_token_here_and_says_so` |
+| AC-2 | Core logic passes with a fake server; Pass with the real one | `runtime/tests.rs`, `auth/tests`; the 0600 file fallback and its one WARN were seen in the run by hand |
+| AC-3 | Core logic passes; Pass with the real one | `auth/tests` (AZ-3908) |
+| AC-4 | Core logic passes; Pass with the real one | `pairs_run_only_while_the_user_is_signed_in`, `a_logout_without_the_server_deletes_the_token_here_and_says_so` |
 | AC-5 | Pass, checked by search | callers: `ipc_schema::dispatch`, `runtime/connector.rs`, `auth/session.rs`, `auth/login.rs`, `auth/credentials.rs`; no token in any answer: `token_never_on_the_wire` |
 
 ## Code Review Verdict: PASS_WITH_WARNINGS
