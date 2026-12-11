@@ -30,6 +30,15 @@ warning, the removed certificate, a system certificate, the worker process, ST-1
 verifier also checks revocation (`isKnownRoot` in its source), and Caddy's certificates carry no OCSP or CRL address: look
 at that first when the system certificate is refused.
 
+**As built (AZ-3996, 2026-12-11)**: sync-core keeps the chain its platform verifier accepted (`HttpSyncClient::server_certificates`);
+`mobile_backup` asks the host's `TrustStore` about it after every connection and at the start of every run, and stores the answer
+with the account (`BackupStatus.server_trust`). Android's `PhoneTrustStore` checks the chain again with `X509TrustManagerExtensions`
+and `isUserAddedCertificate` on the end of the verified path. `NotTrusted` drops the connected client, so a removed certificate also
+ends an open or resumed connection; the run then reads "server unreachable" in `last_error`. The sign-in stops once per address at
+the warning ("Sign in anyway"); Settings shows it while the server is `user_added`. Not tested on the emulator: AC-1 (no publicly
+trusted certificate in the test stack; the `System` answer is covered by the core's tests with a fake store only) and ST-17-3's
+redirect and TLS 1.2 legs, which sync-core's own tests cover (`connect_transport.rs`, `malicious_server.rs`).
+
 ## Outcome
 
 - The platform verifier initialised once per process before any request, in workers and in the UI process.
@@ -114,4 +123,5 @@ Emulator against the real server behind certificates of a public test CA and a p
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| The user-CA warning is not drawn in the approved mockup (`DESIGN.md` "Not drawn" row 10); this task writes its text, which the owner reviews | Owner | open | Low |
+| The user-CA warning is not drawn in the approved mockup (`DESIGN.md` "Not drawn" row 10); this task writes its text, which the owner reviews | Owner | open: text in `src/mobile/lib/src/ui/trust_warning.dart` | Low |
+| A removed or expired certificate reads "server unreachable": sync-core's `ConnectError` has no variant for a refused certificate, and adding one changes the shared error of the desktop app too | Agent | open, see the batch report | Low |

@@ -10,10 +10,10 @@ use sync_core_proto::{
     DevicePoll, FileHash, Hash32, ListingPage, NodeView, PageToken, ResumeHashState, RetryPolicy,
     RevisionRef, RevisionView, ServerInfo, ServerUrl, SessionTokens, Staged, UrlError,
 };
-use thiserror::Error;
 use uuid::Uuid;
 
 use crate::config::SyncConfig;
+pub use crate::connect_error::ConnectError;
 use crate::download::{self, Verified};
 use crate::error::SyncError;
 use crate::feed_ops::{self, Feed};
@@ -24,38 +24,9 @@ use crate::negotiate::{Limits, identity, negotiate};
 use crate::request::{BoxFuture, RequestPath, jitter};
 use crate::server_info::fetch_server_info;
 use crate::small::{self, BatchRunError, BatchSink, Runner, SkippedFile, SmallFile};
+use crate::tls::Shown;
 use crate::upload::{UploadRequest, Uploader};
 use crate::{token_ops, tree_ops, trust_store};
-
-/// Why `connect` gave no client. Messages are fixed strings: nothing from the server reaches `Display`.
-#[derive(Clone, Debug, PartialEq, Eq, Error)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Error), uniffi(flat_error))]
-pub enum ConnectError {
-    /// `sync.server_url` is `http://` and the build does not have `allow-plain-http`.
-    #[error("plain http is not allowed")]
-    InsecureScheme,
-    /// No usable answer from the server: no connection, a failed TLS 1.3 / `h2` handshake, a timeout, or a refusal to serve.
-    #[error("server unreachable")]
-    Unreachable,
-    /// `message` is meant for the user. `update_url` is `None` when the client decided itself: `server-info` carries none.
-    #[error("client upgrade required")]
-    UpgradeRequired {
-        message: String,
-        update_url: Option<String>,
-    },
-    /// The server's `server-info` is outside what this client accepts; `what` names the field.
-    #[error("protocol mismatch ({what})")]
-    ProtocolMismatch { what: &'static str },
-    #[error("unauthorized")]
-    Unauthorized,
-    /// A local setting the client cannot use (a malformed server URL, client family or client version).
-    #[error("invalid configuration ({field})")]
-    InvalidConfig { field: &'static str },
-    /// Android only: the app has not initialised the system trust store in this process
-    /// (`TlsTrustBridge.nativeInit`), so no TLS connection is attempted.
-    #[error("trust store not initialised")]
-    TrustStoreUninitialized,
-}
 
 /// The typed API hosts code against. Operations are added to this trait by their own tasks (`sync_api.md` § Operations).
 pub trait SyncApi: Send + Sync {
@@ -209,6 +180,7 @@ pub struct HttpSyncClient {
     feed: Feed,
     batch_max_bytes_in_flight: u64,
     policy: RetryPolicy,
+    pub(crate) shown: Shown,
 }
 
 impl HttpSyncClient {
@@ -327,8 +299,9 @@ impl HttpSyncClient {
             })?;
         let (header, own) = identity(&config)?;
         trust_store::ensure_ready()?;
-        let transport =
-            HttpTransport::new(&config, &url, &header, extra_roots).map_err(|error| {
+        let shown = Shown::default();
+        let transport = HttpTransport::new(&config, &url, &header, extra_roots, Arc::clone(&shown))
+            .map_err(|error| {
                 tracing::error!(%error, "http client setup failed");
                 ConnectError::Unreachable
             })?;
@@ -351,6 +324,7 @@ impl HttpSyncClient {
                 clock,
                 batch_max_bytes_in_flight: config.batch_max_bytes_in_flight,
                 policy: config.retry_policy(),
+                shown,
             },
             info,
         ))

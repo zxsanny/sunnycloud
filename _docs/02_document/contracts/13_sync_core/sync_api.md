@@ -3,9 +3,9 @@
 **Component**: 13_sync_core (crate `sync-core`)
 **Producer task**: E-23/c07 — `_docs/02_tasks/todo/B09-07_http_sync_client_connect.md` (trait, construction, negotiation, transport); contributors: E-23/c06 typed errors and wire table (`B09-06`), E-23/c08 tree operations (`B09-08`), E-23/c09a `hash_file` (`B09-09`), E-23/c09b `upload` (`B09-10`), E-23/c10 `stage_small`/`batch_commit` (`B09-11`), E-23/c11 `download` (`B09-12`), E-23/c12 feed (`B09-13`), E-23/c13 token lifecycle (`B09-14`), E-23/c14 `cancel`, rate limits, `SyncConfig` (`B09-15`); keys assigned at Step 4
 **Consumer tasks**: this batch: E-23/c15, c18a, c18b; other batches: E-24 (14 daemon: device login, uploads, downloads, feed loop, first-sync merge), E-27 (`mobile_backup`: sign-in, refresh, uploads, reinstall rebuild), E-28 through `mobile_backup`; pipelines AZ-3668, AZ-3669, AZ-3670, AZ-3672, AZ-3673, AZ-3674; resolved at Step 4
-**Version**: 1.7.0
+**Version**: 1.9.0
 **Status**: draft
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 ## Purpose
 
@@ -20,6 +20,8 @@ Sources: `components/13_sync_core/description.md` §2, §3, §5, §7, §11; `con
 `HttpSyncClient::connect(SyncConfig, Arc<dyn CredentialProvider>) -> Result<(HttpSyncClient, ServerInfo), ConnectError>`
 
 `ConnectError` = `InsecureScheme` \| `Unreachable` \| `UpgradeRequired{message, update_url}` \| `ProtocolMismatch{what}` \| `Unauthorized` \| `InvalidConfig{field}` \| `TrustStoreUninitialized` (Android only: `TlsTrustBridge.nativeInit` has not succeeded in this process; checked before any TLS setup, 0 sockets; AZ-3968).
+
+`HttpSyncClient::server_certificates() -> Option<ServerCertificates{host, chain}>`: the DER chain (the server's own certificate first) that the platform verifier accepted in the client's last full TLS handshake, and the name it was checked for; `None` over plain HTTP. A host asks its own trust store about it (`mobile_backup`'s `TrustStore`, AZ-3996).
 
 | Step | Rule |
 |---|---|
@@ -157,3 +159,4 @@ A session left open when `NothingToSend` answers a commit that never applied is 
 | 1.5.0 | 2026-11-29 | `lookup_revisions` returns `RevisionRef` without `size` (D11) and refuses an answer outside its request with `ProtocolViolation{detail}` (backlog `sync-lookup-answer-membership-check`) | AZ-3971 (batch 145) |
 | 1.6.0 | 2026-12-10 | `UploadRequest.client_mtime` and `BatchEntry.client_mtime` go out with `POST /commits` and `POST /commits:batch`, never with `POST /uploads`; `Verified.mtime_ns` is the revision's `client_mtime`, absent when no local file can carry it (D24); `ConflictCopy` carries the revision (D22) | AZ-4610 |
 | 1.7.0 | 2026-12-10 | `resume_batches` takes no file resolver and returns nothing: a saved batch is never shortened or staged again under its id | AZ-4611 |
+| 1.9.0 | 2026-12-11 | `server_certificates()`: what the server showed in the last full handshake | AZ-3996 |

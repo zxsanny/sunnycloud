@@ -36,7 +36,7 @@ class NativeSide {
       sent.add(call);
       if (refuse[call.method] case final error?) throw error;
       return switch (call.method) {
-        'setServer' => {'trust': 'system'},
+        'setServer' => {'trust': trust},
         'updateSettings' => call.arguments,
         _ => null,
       };
@@ -44,6 +44,9 @@ class NativeSide {
   }
 
   final sent = <MethodCall>[];
+
+  /// What `setServer` answers.
+  var trust = 'system';
   final refuse = <String, PlatformException>{};
 
   TestDefaultBinaryMessenger get _messenger => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

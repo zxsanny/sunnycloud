@@ -129,7 +129,7 @@ class AppSteps {
 
     private fun bundle(vararg values: Pair<String, String>) = Bundle().apply { values.forEach { putString(it.first, it.second) } }
 
-    private fun coreOver(store: SessionStore) = BackupCore(app.filesDir.resolve("backup").path, "1.0.0", store)
+    private fun coreOver(store: SessionStore) = BackupCore(app.filesDir.resolve("backup").path, "1.0.0", store, PhoneTrustStore())
 
     private fun anyNetwork() = RunContext(Trigger.CATCH_UP, null, NetworkPolicy(wifiOnly = false, network = NetworkState.UNMETERED))
 

@@ -42,7 +42,7 @@ def test_the_phones_browser_signs_the_app_in_after_a_refusal_and_beside_a_web_se
     phone.tap("Continue with")
     phone.see("New folder")
     phone.start_app()
-    phone.tap("Sign in with browser")
+    phone.sign_in_at(SERVER)
     phone.tap("Continue with")
     phone.see("Tab 2 of 2")
     front = phone.front_app()

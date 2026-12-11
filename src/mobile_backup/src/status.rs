@@ -4,6 +4,7 @@
 use crate::checkpoint::{ACCESS_LEVEL_KEY, AssetStore, DbError};
 use crate::outcome::PauseReason;
 use crate::source::AccessLevel;
+use crate::trust::ServerTrust;
 
 /// Assets that ended without an upload, by reason. `failed` is the end state of an unexpected error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +51,8 @@ pub struct BackupStatus {
     pub account_name: Option<String>,
     /// Only while the backup is paused because the account's own storage is full.
     pub storage: Option<StorageUse>,
+    /// Who vouches for the server of the session, as of the last connection to it.
+    pub server_trust: Option<ServerTrust>,
 }
 
 impl BackupStatus {
@@ -86,6 +89,10 @@ impl BackupStatus {
             storage: assets
                 .storage()?
                 .map(|(used, total)| StorageUse { used, total }),
+            server_trust: assets
+                .server_trust()?
+                .map(|text| ServerTrust::from_text(&text).ok_or(DbError::Malformed("server trust")))
+                .transpose()?,
         })
     }
 }

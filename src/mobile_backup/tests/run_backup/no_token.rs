@@ -8,7 +8,7 @@ use sync_core::{BoxFuture, ConnectError, Credential, CredentialProvider, SyncCon
 
 use crate::support::Rig;
 use crate::support::log::Capture;
-use crate::support::session::MemoryStore;
+use crate::support::session::{FakeTrust, MemoryStore};
 
 const ACCESS: &str = "sentinel-access-5d1c9e";
 const REFRESH: &str = "sentinel-refresh-b84f02";
@@ -74,6 +74,7 @@ async fn sentinel_tokens_of_a_signed_in_session_appear_in_no_output_of_runs_stat
             "1.0.0".to_owned(),
             Arc::new(MemoryStore::default()),
             Arc::new(Refusing(error)),
+            Arc::new(FakeTrust::default()),
         );
         let refused = core.set_server("https://sunnycloud.test".to_owned()).await;
         let error: BackupError = refused.expect_err("the probe refuses");

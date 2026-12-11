@@ -19,7 +19,7 @@ fun emptyStatus() = BackupStatus(
     visible = 0UL, uploaded = 0UL, pending = 0UL, paused = null,
     skipped = SkippedCounts(gone = 0UL, name = 0UL, size = 0UL, failed = 0UL),
     lastError = null, accessLevel = AccessLevel.FULL, locationRedacted = false,
-    lastBackupMs = null, accountName = null, storage = null,
+    lastBackupMs = null, accountName = null, storage = null, serverTrust = null,
 )
 
 /** A core whose status and `setServer` answer are set by the test. */

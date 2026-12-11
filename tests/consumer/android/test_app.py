@@ -9,7 +9,7 @@ def test_the_release_app_refuses_an_http_address_before_it_sends_anything(phone)
     phone.start_capture()
 
     # Act
-    phone.sign_in_at("http://sunnycloud.test:8080")
+    phone.sign_in_at("http://sunnycloud.test:8080", warned=False)
     phone.see("Use an address that starts with https://. sunnycloud does not sign in over plain HTTP.")
     phone.sign_in_at("https://sunnycloud.test")
     phone.wait_for_front("com.android.chrome")

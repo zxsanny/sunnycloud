@@ -152,7 +152,8 @@ class StatusChannel(
         return mapOf(
             Fields.SIGNED_IN to state.signedIn,
             Fields.SERVER_URL to serverUrl,
-            Fields.SERVER_TRUST to server?.takeIf { it.first == serverUrl }?.second?.toWire(),
+            Fields.SERVER_TRUST to (if (state.signedIn) status.serverTrust else server?.takeIf { it.first == serverUrl }?.second)
+                ?.toWire(),
             Fields.DEVICE_LABEL to state.deviceLabel,
             Fields.RUNNING to state.running,
             Fields.PAUSED to status.paused?.name?.toPascalCase(),

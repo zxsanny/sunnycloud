@@ -83,6 +83,7 @@ class StatusChannelTest {
             skipped = SkippedCounts(gone = 1UL, name = 2UL, size = 1UL, failed = 0UL),
             lastError = LastError("quota", "c-81"), accessLevel = AccessLevel.LIMITED, locationRedacted = true,
             lastBackupMs = 1_765_000_000_000L, accountName = "Marta", storage = StorageUse(used = 990UL, total = 1000UL),
+            serverTrust = ServerTrust.USER_ADDED,
         )
         val h = harness(FakeCore(status = status), FakeState(signedIn = true, deviceLabel = "Pixel", running = true, batteryExempt = true))
 
@@ -96,6 +97,7 @@ class StatusChannelTest {
         assertEquals(mapOf(Fields.MESSAGE to "quota", Fields.CORRELATION_ID to "c-81"), event[Fields.LAST_ERROR])
         assertEquals(mapOf(Fields.GONE to 1L, Fields.NAME to 2L, Fields.SIZE to 1L, Fields.FAILED to 0L), event[Fields.SKIPPED])
         assertEquals(true, event[Fields.LOCATION_REDACTED])
+        assertEquals("the trust stored with the session", "user_added", event[Fields.SERVER_TRUST])
         assertEquals(true, event[Fields.SIGNED_IN])
         assertEquals("Pixel", event[Fields.DEVICE_LABEL])
         assertEquals(true, event[Fields.RUNNING])
@@ -203,7 +205,7 @@ class StatusChannelTest {
     fun the_real_core_refuses_a_plain_http_address_with_https_required() {
         // Arrange
         val directory = folder.newFolder("core")
-        val core = BackupCore(directory.path, "1.0.0", TokenVault(File(directory, "session")))
+        val core = BackupCore(directory.path, "1.0.0", TokenVault(File(directory, "session")), PhoneTrustStore())
         val h = harness(core)
 
         // Act

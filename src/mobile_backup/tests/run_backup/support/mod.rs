@@ -23,7 +23,7 @@ use uuid::Uuid;
 use api::FakeApi;
 use db::Db;
 use server::Server;
-use session::MemoryStore;
+use session::{FakeTrust, MemoryStore};
 use source::FakeSource;
 
 pub const DEVICE: Uuid = Uuid::from_u128(0xDE71_CE00_0000_4000_8000_0000_0000_0001);
@@ -73,6 +73,7 @@ fn backup_over(
         "1.0.0".to_owned(),
         Arc::new(MemoryStore::default()),
         Arc::new(HttpConnector),
+        Arc::new(FakeTrust::default()),
     );
     core.attach(Arc::clone(&backup));
     (backup, core)

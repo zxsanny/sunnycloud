@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use sync_core::{
     BatchRunError, BatchSink, BoxFuture, CheckpointStore, FileSource, HashCheckpoint, HashedFile,
-    HttpSyncClient, ProgressSink, SkippedFile, SmallFile, SyncApi, SyncError, UploadRequest,
+    HttpSyncClient, ProgressSink, ServerCertificates, SkippedFile, SmallFile, SyncApi, SyncError,
+    UploadRequest,
 };
 use sync_core_proto::{
     AccountView, CommitOutcome, FileHash, ListingPage, NodeView, PageToken, RevisionRef,
@@ -75,6 +76,9 @@ pub trait BackupApi: Send + Sync {
 /// The sign-in calls of a connected client, beside those of the loop. `HttpSyncClient` is its one production
 /// implementation.
 pub trait SessionApi: BackupApi {
+    /// What the server showed to prove who it is; `None` over the plain HTTP of a debug build.
+    fn server_certificates(&self) -> Option<ServerCertificates>;
+
     /// Needs no credential.
     fn exchange_code<'a>(
         &'a self,
@@ -89,6 +93,10 @@ pub trait SessionApi: BackupApi {
 }
 
 impl SessionApi for HttpSyncClient {
+    fn server_certificates(&self) -> Option<ServerCertificates> {
+        HttpSyncClient::server_certificates(self)
+    }
+
     fn exchange_code<'a>(
         &'a self,
         code: &'a str,

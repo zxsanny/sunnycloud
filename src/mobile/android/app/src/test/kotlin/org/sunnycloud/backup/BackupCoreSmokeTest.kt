@@ -26,7 +26,7 @@ class BackupCoreSmokeTest {
     fun status_of_a_new_checkpoint_is_empty_without_a_server() {
         // Arrange
         val directory = Files.createTempDirectory("backup-core-smoke").toFile()
-        val core = BackupCore(directory.path, "1.0.0", TokenVault(File(directory, "session")))
+        val core = BackupCore(directory.path, "1.0.0", TokenVault(File(directory, "session")), PhoneTrustStore())
 
         // Act
         val status = core.status()

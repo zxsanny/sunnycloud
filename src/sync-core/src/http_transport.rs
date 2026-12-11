@@ -14,7 +14,7 @@ use thiserror::Error;
 
 use crate::config::SyncConfig;
 use crate::request::{BoxFuture, Method, Transport, WireRequest, WireResponse};
-use crate::tls;
+use crate::tls::{self, Shown};
 
 pub(crate) const SERVER_INFO_PATH: &str = "/api/v1/server-info";
 const CLIENT_HEADER: HeaderName = HeaderName::from_static("x-sunnycloud-client");
@@ -47,8 +47,9 @@ impl HttpTransport {
         base: &ServerUrl,
         client_header: &str,
         extra_roots: Vec<CertificateDer<'static>>,
+        shown: Shown,
     ) -> Result<Self, SetupError> {
-        let tls = tls::client_config(extra_roots)?;
+        let tls = tls::client_config(extra_roots, shown)?;
         let client = Client::builder()
             .tls_backend_preconfigured(tls)
             .https_only(!cfg!(feature = "allow-plain-http"))

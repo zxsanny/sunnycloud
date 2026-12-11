@@ -1,4 +1,4 @@
-//! What the status shows beside the counts: the account and the last complete run. All of it goes with the account
+//! What the status shows beside the counts: the account, its server and the last complete run. All of it goes with the account
 //! (`bind_account`).
 
 use rusqlite::params;
@@ -7,6 +7,7 @@ use super::{AssetStore, DbError};
 
 const REDACTED_KEY: &str = "location_redacted";
 const ACCOUNT_NAME_KEY: &str = "account_name";
+const SERVER_TRUST_KEY: &str = "server_trust";
 const LAST_BACKUP_KEY: &str = "last_backup_ms";
 /// Deleted by `begin_run`, as the pause it belongs to.
 pub(super) const STORAGE_USED_KEY: &str = "storage_used";
@@ -32,6 +33,14 @@ impl AssetStore {
 
     pub fn account_name(&self) -> Result<Option<String>, DbError> {
         self.cursor_text(ACCOUNT_NAME_KEY)
+    }
+
+    pub fn set_server_trust(&self, trust: &str) -> Result<(), DbError> {
+        self.set_cursor_text(SERVER_TRUST_KEY, trust)
+    }
+
+    pub fn server_trust(&self) -> Result<Option<String>, DbError> {
+        self.cursor_text(SERVER_TRUST_KEY)
     }
 
     pub fn set_last_backup(&self, unix_ms: i64) -> Result<(), DbError> {

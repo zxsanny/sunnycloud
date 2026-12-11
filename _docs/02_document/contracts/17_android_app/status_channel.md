@@ -3,7 +3,7 @@
 **Component**: 17_android_app (Kotlin side and Dart side of the Method/EventChannel; 18 implements the same channel in Swift)
 **Producer task**: E-27/c16 — `_docs/02_tasks/done/AZ-4000_flutter_channel_bridge.md`; keys assigned at Step 4
 **Consumer tasks**: E-27/c15 (Flutter screens), E-27/c17 (help and diagnostics), E-27/c12 (user-CA warning); E-28/c08 (iOS Flutter UI with the Swift channel, B09-28) and the other E-28 Swift tasks that send status; pipelines AZ-3672, AZ-3673, AZ-3674
-**Version**: 1.1.0
+**Version**: 1.2.0
 **Status**: draft
 **Last Updated**: 2026-12-11
 
@@ -23,7 +23,7 @@ Each event is a full snapshot, sent on every change and once when Dart subscribe
 |---|---|---|---|---|
 | `signed_in` | bool | yes | a session is stored | native credential store |
 | `server_url` | string | no | https address when set | `set_server` |
-| `server_trust` | `system` \| `user_added` | no | `user_added` shows the persistent warning | `ServerCheck.trust` |
+| `server_trust` | `system` \| `user_added` | no | `user_added` shows the persistent warning on the server screens (sign-in, settings) | signed in: `BackupStatus.server_trust`; signed out: `ServerCheck.trust` of the last `setServer` with that address |
 | `device_label` | string | no | the phone's folder `Camera Uploads/<device label>/`; while signed out the name a sign-in would give it (the phone's model), null when the model cannot be a folder name | sign-in |
 | `running` | bool | yes | a run is active | native |
 | `paused` | `PauseReason` name or null | yes | | `BackupStatus.paused` |
@@ -95,7 +95,7 @@ EventChannel `org.sunnycloud.backup/status`; MethodChannel `org.sunnycloud.backu
 
 1. Answered (AZ-3999, decision D36): the last backup time, the account name and the storage of a full account are fields since 1.1.0. The time-left estimate of the mockup is left out: no field carries it and the screen does not show it.
 2. Where the user settings are stored (native settings store or the checkpoint DB) is not stated; this contract only fixes that native code owns them.
-3. The persistent user-CA warning text is not drawn (`DESIGN.md` "Not drawn" row 10); E-27/c12 writes it.
+3. Answered (AZ-3996): the warning "Certificate added on this phone" is in `src/mobile/lib/src/ui/trust_warning.dart`; the owner reviews its text. The sign-in stops once at it for each address ("Sign in anyway"); Settings shows it below the account while `server_trust` is `user_added`.
 4. Answered (AZ-3993): photos of albums the user did not select are never listed, so they are not in `visible`. Photos listed before their album was deselected stay counted: as `uploaded`, or as `skipped.gone` when they were still waiting.
 
 ## Change Log
@@ -104,3 +104,4 @@ EventChannel `org.sunnycloud.backup/status`; MethodChannel `org.sunnycloud.backu
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B13) |
 | 1.1.0 | 2026-12-11 | Optional `last_backup_at`, `account_name`, `storage`; `device_label` also before the sign-in | AZ-3999 |
+| 1.2.0 | 2026-12-11 | `server_trust` of a signed-in phone comes from the checkpoint and survives a restart | AZ-3996 |

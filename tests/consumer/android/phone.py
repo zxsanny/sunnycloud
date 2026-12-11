@@ -19,6 +19,8 @@ OUT = Path(os.environ.get("E2E_RESULTS_DIR", "/results")) / "android"
 PHOTOS = "/sdcard/DCIM/Camera"
 MEDIA_URI = "content://media/external/images/media"
 PCAP_HEADER_BYTES = 24
+USER_CERTIFICATES = "/data/misc/user/0/cacerts-added"
+TRUST_WARNING = "Certificate added on this phone"
 
 
 def kill_moments(seed, count, shortest, longest):
@@ -74,11 +76,22 @@ class Phone:
         self.shell(f"am start -W -n {ACTIVITY}")
         self._until(self.pid, 20, "the app process")
 
-    def sign_in_at(self, server):
-        """The address typed on the sign-in screen of the open app, and the tap on its button."""
+    def sign_in_at(self, server, warned=True):
+        """The address typed on the sign-in screen of the open app, and the tap on its button. The stack's certificate
+        is one the user added (run-in-container.sh), so with `warned` the first tap stops at the warning about it and
+        a second one goes on; once the warning was shown for that address, one tap goes on."""
         self.tap("android.widget.EditText")
         self.shell(f"input keyevent MOVE_END; input keyevent {'DEL ' * 60}; input text '{server}'")
-        self.tap("Sign in with browser")
+        if not self.place_of("Sign in anyway"):
+            self.tap("Sign in with browser")
+            if not warned:
+                return
+            self.see(TRUST_WARNING)
+        self.tap("Sign in anyway")
+
+    def remove_user_certificates(self):
+        """What removing them in the settings does: the files go, and every app hears that its trust store changed."""
+        self.shell(f"rm -f {USER_CERTIFICATES}/*; am broadcast -a android.security.action.TRUST_STORE_CHANGED")
 
     def front_app(self):
         """The package of the screen the user sees."""

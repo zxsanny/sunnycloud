@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 193 committed: AZ-3999 without the album selection, which waits for D35; next AZ-3996 (certificate warning), AZ-3673; desktop tasks run in the worktree session; AZ-3884 and AZ-3886 wait for N11"
+  detail: "batch 194 committed: AZ-3996; next the cumulative review of batches 192-194, then AZ-3673; AZ-3999 albums wait for D35; desktop branch merged after its DONE; AZ-3884 and AZ-3886 wait for N11"
 retry_count: 0
 tracker: jira
 loop: 1
@@ -28,4 +28,4 @@ assess_round: 0
   - session: local_4ab65817-9781-4bdf-bb92-31566234e69d
   - tasks: AZ-3906 (5 pts); AZ-3904 (3 pts); AZ-3917 (5 pts); AZ-3668 (5 pts); AZ-3669 (5 pts); AZ-3670 (5 pts); AZ-3895 to AZ-3900
   - expected done: 2026-12-13T12:00:00Z
-  - status: in progress
+  - status: in progress: the last two checks run from 2026-12-11 evening (it had waited for the machine, WAITING 16:32 UTC), then push and DONE

@@ -151,6 +151,61 @@ void main() {
     });
   });
 
+  group('certificate added on the phone', () {
+    testWidgets('the sign-in stops once at the warning and goes on with the second tap', (tester) async {
+      // Arrange
+      await open(tester, statusEvent({'signed_in': false, 'server_url': null, 'device_label': 'Pixel 9'}));
+      native.trust = 'user_added';
+      await tester.enterText(find.byType(TextField), 'https://cloud.home.lan');
+
+      // Act
+      await tester.tap(find.text('Sign in with browser'));
+      await tester.pumpAndSettle();
+
+      // Assert
+      expect(find.text('Certificate added on this phone'), findsOneWidget);
+      expect(native.sent.map((call) => call.method), ['setServer']);
+
+      // Act
+      await tester.tap(find.text('Sign in anyway'));
+      await tester.pumpAndSettle();
+
+      // Assert
+      expect(native.sent.map((call) => call.method), ['setServer', 'setServer', 'signIn']);
+    });
+
+    testWidgets('another address needs its own warning', (tester) async {
+      // Arrange
+      await open(tester, statusEvent({'signed_in': false, 'server_url': null, 'device_label': 'Pixel 9'}));
+      native.trust = 'user_added';
+      await tester.enterText(find.byType(TextField), 'https://cloud.home.lan');
+      await tester.tap(find.text('Sign in with browser'));
+      await tester.pumpAndSettle();
+
+      // Act
+      await tester.enterText(find.byType(TextField), 'https://other.home.lan');
+      await tester.pump();
+
+      // Assert
+      expect(find.text('Certificate added on this phone'), findsNothing);
+      expect(find.text('Sign in with browser'), findsOneWidget);
+    });
+
+    for (final (trust, shown) in [('user_added', findsOneWidget), ('system', findsNothing)]) {
+      testWidgets('settings warn about the server while it is $trust', (tester) async {
+        // Arrange
+        await open(tester, statusEvent({'server_trust': trust}));
+
+        // Act
+        await tester.tap(find.text('Settings'));
+        await tester.pumpAndSettle();
+
+        // Assert
+        expect(find.text('Certificate added on this phone'), shown);
+      });
+    }
+  });
+
   group('settings', () {
     testWidgets('a switch sends the change and shows what native stored', (tester) async {
       // Arrange

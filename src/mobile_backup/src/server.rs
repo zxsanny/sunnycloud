@@ -14,21 +14,6 @@ use tracing::{error, warn};
 use crate::api::SessionApi;
 use crate::error::BackupError;
 
-/// Who vouches for the server's certificate. `UserAdded` is filled by E-27/c12 (`TlsTrustBridge`); until then every
-/// checked server reads `System`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
-pub enum ServerTrust {
-    System,
-    UserAdded,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-pub struct ServerCheck {
-    pub trust: ServerTrust,
-}
-
 /// `HttpSyncClient::connect` is an associated function, so connecting goes through this seam, as the run loop's calls
 /// go through `BackupApi`. `HttpConnector` is the one production implementation.
 pub trait Connector: Send + Sync {

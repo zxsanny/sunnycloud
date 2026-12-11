@@ -3,8 +3,13 @@
 
 use std::sync::{Arc, Mutex};
 
-use mobile_backup::{Connector, SessionApi, SessionStore, SessionStoreError, StoredSession};
-use sync_core::{BoxFuture, ConnectError, CredentialProvider, SyncConfig, SyncError};
+use mobile_backup::{
+    Connector, ServerTrust, SessionApi, SessionStore, SessionStoreError, StoredSession, TrustError,
+    TrustStore,
+};
+use sync_core::{
+    BoxFuture, ConnectError, CredentialProvider, ServerCertificates, SyncConfig, SyncError,
+};
 use sync_core_proto::SessionTokens;
 use tokio::sync::Notify;
 
@@ -65,7 +70,42 @@ pub struct TokenCalls {
     pub sign_outs: Mutex<usize>,
 }
 
+/// The phone's trust store: every check gets `answer`.
+pub struct FakeTrust {
+    pub answer: Mutex<Result<ServerTrust, TrustError>>,
+    pub asked: Mutex<Vec<(String, Vec<Vec<u8>>)>>,
+}
+
+impl Default for FakeTrust {
+    fn default() -> Self {
+        Self {
+            answer: Mutex::new(Ok(ServerTrust::System)),
+            asked: Mutex::default(),
+        }
+    }
+}
+
+impl FakeTrust {
+    pub fn answer(&self, answer: Result<ServerTrust, TrustError>) {
+        *self.answer.lock().expect("answer") = answer;
+    }
+}
+
+impl TrustStore for FakeTrust {
+    fn trust_of(&self, host: String, chain: Vec<Vec<u8>>) -> Result<ServerTrust, TrustError> {
+        self.asked.lock().expect("asked").push((host, chain));
+        *self.answer.lock().expect("answer")
+    }
+}
+
 impl SessionApi for FakeApi {
+    fn server_certificates(&self) -> Option<ServerCertificates> {
+        Some(ServerCertificates {
+            host: "sunnycloud.test".to_owned(),
+            chain: vec![b"leaf".to_vec(), b"intermediate".to_vec()],
+        })
+    }
+
     fn exchange_code<'a>(
         &'a self,
         code: &'a str,

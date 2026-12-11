@@ -15,6 +15,7 @@ mod server;
 mod session;
 mod source;
 mod status;
+mod trust;
 
 pub use api::{BackupApi, SessionApi};
 pub use backup::Backup;
@@ -28,13 +29,14 @@ pub use outcome::{
     BackupOutcome, NetworkPolicy, NetworkState, PauseReason, RunContext, RunError, SkipReason,
     Trigger,
 };
-pub use server::{Connector, HttpConnector, ServerCheck, ServerTrust};
+pub use server::{Connector, HttpConnector};
 pub use session::{SessionStore, SessionStoreError, StoredSession};
 pub use source::{
     AccessLevel, AssetDescriptor, AssetSource, ChangeToken, OpenError, OpenedAsset, ReadableFd,
     SourceError,
 };
 pub use status::{BackupStatus, LastError, SkippedCounts, StorageUse};
+pub use trust::{ServerCheck, ServerTrust, TrustError, TrustStore};
 
 #[cfg(feature = "uniffi")]
 uniffi::setup_scaffolding!();

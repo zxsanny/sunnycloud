@@ -10,22 +10,22 @@ use std::task::Poll;
 
 use sc_clock::SystemClock;
 use sc_config::Secret;
-use sync_core::{Credential, SyncError};
+use sync_core::{Credential, CredentialProvider, SyncError};
 use tracing::{error, warn};
 
 use crate::api::{BackupApi, SessionApi};
 use crate::backup::Backup;
-use crate::checkpoint::{AssetStore, CheckpointDb, DbError};
+use crate::checkpoint::{AssetStore, CheckpointDb, DbError, StoredError};
 use crate::config::AndroidConfig;
 use crate::error::BackupError;
 use crate::outcome::{BackupOutcome, RunContext, RunError, SkipReason};
 use crate::server::{
-    Connector, HttpConnector, NoCredential, ServerCheck, ServerTrust, backup_error,
-    client_settings, sync_config,
+    Connector, HttpConnector, NoCredential, backup_error, client_settings, sync_config,
 };
 use crate::session::{SessionCredentials, SessionKeeper, SessionStore, StoredSession};
 use crate::source::AssetSource;
 use crate::status::BackupStatus;
+use crate::trust::{ServerCheck, ServerTrust, TrustStore};
 
 const CHECKPOINT_FILE: &str = "checkpoint.db";
 
@@ -43,6 +43,7 @@ pub struct BackupCore {
     assets: AssetStore,
     client_version: String,
     connector: Arc<dyn Connector>,
+    trust: Arc<dyn TrustStore>,
     keeper: Arc<SessionKeeper>,
     connected: Mutex<Option<Arc<Connected>>>,
     /// Held while `connected` is being made, so two callers make one client.
@@ -71,12 +72,14 @@ impl BackupCore {
         client_version: String,
         sessions: Arc<dyn SessionStore>,
         connector: Arc<dyn Connector>,
+        trust: Arc<dyn TrustStore>,
     ) -> Arc<Self> {
         Arc::new(Self {
             assets: AssetStore::new(Arc::clone(&db)),
             db,
             client_version,
             connector,
+            trust,
             keeper: SessionKeeper::new(sessions),
             connected: Mutex::new(None),
             connecting: tokio::sync::Mutex::new(()),
@@ -94,13 +97,22 @@ impl BackupCore {
     /// The client of the stored session, connected on first use. The checkpoint then belongs to its account.
     async fn connected(&self) -> Result<Arc<Connected>, BackupError> {
         let _turn = self.connecting.lock().await;
-        if let Some(connected) = lock(&self.connected).clone() {
-            return Ok(connected);
+        let cached = lock(&self.connected).clone();
+        if let Some(connected) = cached {
+            if let Some(trust) = self.trust_in(&*connected.api) {
+                self.note_trust(trust)?;
+                return Ok(connected);
+            }
+            // The user took the certificate off the phone. An open or resumed connection does not check it again, so
+            // only a new client may go on.
+            self.disconnect();
         }
         let (session, credentials) = self.keeper.open()?;
         let settings = client_settings(&session.server_url, &self.client_version)
             .ok_or(BackupError::ServerUnreachable)?;
-        let api = self.connect(&session.server_url, &credentials).await?;
+        let (api, trust) = self
+            .connect(&session.server_url, Arc::clone(&credentials) as _)
+            .await?;
         let account = match api.account().await {
             Ok(account) => account,
             Err(error) => return Err(self.request_failed(&credentials, error)?),
@@ -113,6 +125,7 @@ impl BackupCore {
         self.assets
             .set_account_name(&account.display_name)
             .map_err(checkpoint_failed)?;
+        self.note_trust(trust)?;
         let backup = Arc::new(Backup::new(
             Arc::clone(&api) as Arc<dyn BackupApi>,
             Arc::clone(&self.db),
@@ -130,17 +143,52 @@ impl BackupCore {
         Ok(connected)
     }
 
+    /// Only `server-info`, which needs no credential, was asked for when the trust is checked.
     async fn connect(
         &self,
         server_url: &str,
-        credentials: &Arc<SessionCredentials>,
-    ) -> Result<Arc<dyn SessionApi>, BackupError> {
+        credentials: Arc<dyn CredentialProvider>,
+    ) -> Result<(Arc<dyn SessionApi>, ServerTrust), BackupError> {
         let config =
             sync_config(server_url, &self.client_version).ok_or(BackupError::ServerUnreachable)?;
-        self.connector
-            .connect(config, Arc::clone(credentials) as _)
+        let api = self
+            .connector
+            .connect(config, credentials)
             .await
-            .map_err(backup_error)
+            .map_err(backup_error)?;
+        let trust = self.trust_in(&*api).ok_or(BackupError::ServerUnreachable)?;
+        Ok((api, trust))
+    }
+
+    /// `None` when the phone does not trust the server's certificate (any more).
+    fn trust_in(&self, api: &dyn SessionApi) -> Option<ServerTrust> {
+        let Some(shown) = api.server_certificates() else {
+            return Some(ServerTrust::System);
+        };
+        self.trust
+            .trust_of(shown.host, shown.chain)
+            .inspect_err(|error| warn!(%error, "the trust store refused the server"))
+            .ok()
+    }
+
+    fn note_trust(&self, trust: ServerTrust) -> Result<(), BackupError> {
+        self.assets
+            .set_server_trust(trust.as_text())
+            .map_err(checkpoint_failed)
+    }
+
+    /// The status says why a run that got no connection did nothing. The next run that gets one clears it.
+    fn not_connected(&self, error: BackupError) -> BackupError {
+        if error != BackupError::ServerUnreachable {
+            return error;
+        }
+        let correlation_id = sc_ids::new_id(&SystemClock::new()).to_string();
+        warn!(%correlation_id, "the run got no connection to the server");
+        let stored = self.assets.set_last_error(&StoredError {
+            message: error.to_string(),
+            correlation_id,
+        });
+        stored.map_or_else(checkpoint_failed, |()| error)
     }
 
     /// The typed error of a failed request. A refused session is signed out here, so the host shows the sign-in; the
@@ -192,7 +240,10 @@ impl BackupCore {
                 .map_err(checkpoint_failed)?;
             return Ok(BackupOutcome::Paused(reason));
         }
-        let connected = self.connected().await?;
+        let connected = self
+            .connected()
+            .await
+            .map_err(|error| self.not_connected(error))?;
         if self.cancels.load(Ordering::Acquire) != cancels {
             let remaining = self.assets.pending_count().map_err(checkpoint_failed)?;
             return Ok(BackupOutcome::Partial { remaining });
@@ -219,20 +270,19 @@ impl BackupCore {
         directory: String,
         client_version: String,
         sessions: Arc<dyn SessionStore>,
+        trust: Arc<dyn TrustStore>,
     ) -> Arc<Self> {
         let db = Arc::new(CheckpointDb::new(
             Path::new(&directory).join(CHECKPOINT_FILE),
         ));
-        Self::with_connector(db, client_version, sessions, Arc::new(HttpConnector))
+        Self::with_connector(db, client_version, sessions, Arc::new(HttpConnector), trust)
     }
 
     /// Checks `url` before it is used: `https` only (refused before any socket is opened), reachable, and a
     /// `server-info` this client accepts.
     pub async fn set_server(&self, url: String) -> Result<ServerCheck, BackupError> {
-        self.connect_anonymous(&url).await?;
-        Ok(ServerCheck {
-            trust: ServerTrust::System,
-        })
+        let (_, trust) = self.connect(&url, Arc::new(NoCredential)).await?;
+        Ok(ServerCheck { trust })
     }
 
     /// Ends a browser sign-in that began at `server_url`: the one-time code and its PKCE verifier become a session in
@@ -244,7 +294,7 @@ impl BackupCore {
         code_verifier: String,
         device_label: String,
     ) -> Result<(), BackupError> {
-        let api = self.connect_anonymous(&server_url).await?;
+        let (api, trust) = self.connect(&server_url, Arc::new(NoCredential)).await?;
         let tokens = api
             .exchange_code(&code, &code_verifier)
             .await
@@ -252,6 +302,7 @@ impl BackupCore {
         let _no_run = self.stop_runs().await;
         let _turn = self.connecting.lock().await;
         self.disconnect();
+        self.note_trust(trust)?;
         self.keeper.start(StoredSession {
             server_url,
             device_label,
@@ -298,18 +349,9 @@ impl BackupCore {
 }
 
 impl BackupCore {
-    async fn connect_anonymous(&self, url: &str) -> Result<Arc<dyn SessionApi>, BackupError> {
-        let config =
-            sync_config(url, &self.client_version).ok_or(BackupError::ServerUnreachable)?;
-        self.connector
-            .connect(config, Arc::new(NoCredential))
-            .await
-            .map_err(backup_error)
-    }
-
     async fn revoke(&self) -> Result<(), BackupError> {
         let (session, credentials) = self.keeper.open()?;
-        let api = self.connect(&session.server_url, &credentials).await?;
+        let (api, _) = self.connect(&session.server_url, credentials).await?;
         api.sign_out().await.map_err(BackupError::of_request)
     }
 }

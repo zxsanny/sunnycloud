@@ -6,6 +6,7 @@ compile_error!("the `allow-plain-http` feature is for debug builds only");
 
 mod client;
 mod config;
+mod connect_error;
 mod download;
 mod error;
 mod feed_ops;
@@ -42,6 +43,7 @@ pub use small::{
     BatchOutcome, BatchReport, BatchRunError, BatchSink, SMALL_FILE_MAX, SkippedFile, SmallFile,
     new_batch, takes_staged_path,
 };
+pub use tls::ServerCertificates;
 pub use upload::UploadRequest;
 pub use wire_table::map_problem;
 

@@ -24,7 +24,7 @@ class BackupApplication : Application() {
     val core: BackupCore by lazy {
         val directory = Files.createDirectories(File(filesDir, "backup").toPath())
         val version = checkNotNull(packageManager.getPackageInfo(packageName, 0).versionName) { "versionName is not set" }
-        BackupCore(directory.toString(), version, vault)
+        BackupCore(directory.toString(), version, vault, PhoneTrustStore())
     }
 
     val settings: SettingsStore by lazy { SettingsStore(File(filesDir, "settings.properties")) }

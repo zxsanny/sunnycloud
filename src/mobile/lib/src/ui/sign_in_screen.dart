@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../backup_channel.dart';
+import '../backup_status.dart';
 import 'brand_mark.dart';
 import 'messages.dart';
 import 'theme.dart';
+import 'trust_warning.dart';
 
 /// The server's address and the way to its sign-in page. The address is checked in native code, which refuses plain
 /// HTTP before anything is sent.
@@ -31,6 +33,11 @@ class _SignInScreenState extends State<SignInScreen> {
   String? _addressError;
   String? _signInError;
 
+  /// The address whose certificate the user was warned about: the next tap with it goes on to the browser.
+  String? _warnedFor;
+
+  bool get _warned => _warnedFor != null && _warnedFor == _address.text.trim();
+
   @override
   void dispose() {
     _address.dispose();
@@ -43,10 +50,20 @@ class _SignInScreenState extends State<SignInScreen> {
       _addressError = null;
       _signInError = null;
     });
+    final address = _address.text.trim();
     String? addressError;
     String? signInError;
     try {
-      await widget.channel.setServer(_address.text.trim());
+      final trust = await widget.channel.setServer(address);
+      if (trust == ServerTrust.userAdded && _warnedFor != address) {
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _warnedFor = address;
+          });
+        }
+        return;
+      }
       try {
         await widget.channel.signIn(widget.deviceLabel);
       } on BackupChannelError catch (e) {
@@ -81,16 +98,18 @@ class _SignInScreenState extends State<SignInScreen> {
           autocorrect: false,
           enableSuggestions: false,
           textInputAction: TextInputAction.go,
+          onChanged: (_) => setState(() {}),
           onSubmitted: (_) => unawaited(_signIn()),
           decoration: InputDecoration(labelText: 'Server address', errorText: _addressError),
         ),
+        if (_warned) ...[const SizedBox(height: 16), const TrustWarning()],
         const SizedBox(height: 16),
         FilledButton.icon(
           onPressed: _busy ? null : () => unawaited(_signIn()),
           icon: _busy
               ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(LucideIcons.externalLink),
-          label: const Text('Sign in with browser'),
+          label: Text(_warned ? 'Sign in anyway' : 'Sign in with browser'),
         ),
         if (_signInError case final message?) ...[
           const SizedBox(height: 12),

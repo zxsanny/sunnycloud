@@ -34,6 +34,7 @@ async fn a_status_before_any_run_is_empty_with_full_access() {
             last_backup_ms: None,
             account_name: None,
             storage: None,
+            server_trust: None,
         }
     );
 }

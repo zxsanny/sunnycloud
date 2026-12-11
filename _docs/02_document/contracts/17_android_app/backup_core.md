@@ -3,7 +3,7 @@
 **Component**: 17_android_app (crate `mobile_backup`, UniFFI to Kotlin and Swift, Rust crate API for 18)
 **Producer task**: E-27/c07 — `_docs/02_tasks/todo/B13-07_backup_core_surface.md` (UniFFI surface, `set_server`, `status`, `cancel`, wire-error mapping); contributors: E-27/c05 (`B13-05`, crate and library form, checkpoint states), E-27/c06 (`B13-06`, `run_backup`, `AssetSource`, `RunContext`, `BackupOutcome`), E-27/c08 (`B13-08`, `exchange_code`, `refresh`, `sign_out`, `CredentialProvider` over `TokenVault`), E-27/c12 (`B13-12`, `ServerCheck.trust`), E-27/c13 (`B13-13`, upload names and folder recovery), E-27/c14 (`B13-14`, `rebuild_checkpoint`, `RebuildReport`), E-27/c06b (`B13-35`, the [v1.1] iOS additions below); keys assigned at Step 4
 **Consumer tasks**: E-27/c09 (Kotlin `AssetSource`), c10 (entry points), c11 (first sync), c12, c15, c16 (channel bridge), c18 (binding drift check); E-28/c03 (Swift package, AZ-3975), E-28/c04 (PhotoKit `AssetSource`, AZ-3976), E-28/c05 (Keychain credentials, AZ-3977), E-28/c06..c10 (AZ-3978..AZ-3982); pipelines AZ-3672, AZ-3673, AZ-3674
-**Version**: 1.1.0
+**Version**: 1.2.0
 **Status**: draft
 **Last Updated**: 2026-12-11
 
@@ -86,7 +86,7 @@ Plain Rust API, no UniFFI export yet (E-27/c07): `Backup::new(api, db, AndroidCo
 
 Exported through UniFFI (feature `uniffi`; async methods use `async_runtime = "tokio"`): `BackupCore::new(directory, client_version)`, `async set_server(url) -> ServerCheck`, `status() -> BackupStatus`, `cancel()`. Rust-only: `BackupCore::with_probe(db, client_version, probe)`, `checkpoint() -> Arc<CheckpointDb>`, `attach(Arc<Backup>)`. `run_backup` is not exported until the c08 credential provider exists (open item: "export `run_backup` with a connected-client factory"). Kotlin bindings were generated from the built library with uniffi 0.32.2 (`BackupCore`, `ForeignAssetSource`, `RunContext`, `BackupOutcome`, `BackupStatus`, `ServerCheck` and the enums); the drift check is c18.
 
-- `ServerCheck { trust: ServerTrust }`, `ServerTrust = System | UserAdded`; `trust` is always `System` until c12.
+- `ServerCheck { trust: ServerTrust }`, `ServerTrust = System | UserAdded` (filled since AZ-3996, see below).
 - `set_server`: sync-core's `ServerUrl::parse` refuses `http://` before any socket (unless the debug-only feature `allow-plain-http`), then `connect` checks `GET /api/v1/server-info`. `ConnectError` maps: `InsecureScheme` to `HttpsRequired`; `Unreachable` to `ServerUnreachable`; `UpgradeRequired{message}` to `UpgradeRequired{message}` (the Kotlin field is `userMessage`, renamed in `src/mobile_backup/uniffi.toml` because `message` clashes with `Throwable.message`); `InvalidConfig{server_url}` to `InvalidServerUrl`; `ProtocolMismatch`, `Unauthorized`, other `InvalidConfig`, `TrustStoreUninitialized` to `ServerUnreachable` (cause logged).
 - `BackupError = NotSignedIn | ServerUnreachable | UpgradeRequired{message} | TokenRejected | InvalidCode | HttpsRequired | InvalidServerUrl | CheckpointUnavailable` (the last two are new, non-breaking).
 - `BackupStatus { visible, uploaded, pending, paused: Option<PauseReason>, skipped: SkippedCounts{gone, name, size, failed}, last_error: Option<LastError{message, correlation_id}>, access_level, location_redacted, last_backup_ms: Option<i64>, account_name: Option<String>, storage: Option<StorageUse{used, total}> }`, read from the checkpoint (counts from `asset`; the others are `cursor` keys). `last_backup_ms` is the end of the last `Completed` run. `account_name` is read from `GET /api/v1/accounts/me` when the client connects, the call that also gives the root folder. `storage` is read there after a run that ended with the server's `QuotaExceeded` (not `FreeSpaceFloor`) and goes with the next run; when that read fails, the pause is shown without it. `visible` is `count(*)` of `asset`, queried apart from the per-state counts so the sum rule is a real check; `pending` = `new`, `hashing`, `uploading`; `failed` counts under `skipped.failed`. `paused` and `last_error` are cleared when a run starts; `last_error` survives a restart. `correlation_id` is the server request id when the error has one, else a fresh UUIDv7 that is also in the log line.
@@ -108,6 +108,15 @@ Changes to the AZ-3991 section above: the constructor is `BackupCore::new(direct
 - `run_backup` checks in this order: another run (`Skipped(AlreadyRunning)`), the session (`NotSignedIn`), the network policy (`Paused`, stored, nothing connects), the connection. A `cancel` while it connects ends it `Partial`.
 - The checkpoint belongs to one account, known by the id of its root folder (cursor key `account_root`). Signing in to another account empties the checkpoint: its rows say what the other server account has. The same account keeps it, so nothing uploads twice. Another device label only gives up `camera_folder`. `device_id` is a UUIDv7 made at the first connection and kept in `cursor`.
 - `RunFailed` covers a run that ended early for a reason the host cannot act on (a source call without an answer); the cause is logged.
+
+### Server trust as built (E-27/c12, AZ-3996)
+
+The constructor is `BackupCore::new(directory, client_version, sessions, trust: Arc<dyn TrustStore>)` and `with_connector` takes the same last argument.
+
+- `TrustStore` is the host's trust store, a foreign trait: `trust_of(host, chain: Vec<bytes>) -> ServerTrust`, failing with `TrustError::NotTrusted` (an unexpected host exception arrives as that too). `chain` is DER, the server's own certificate first, as sync-core's platform verifier accepted it in the last full handshake (`HttpSyncClient::server_certificates`). Android answers with `X509TrustManagerExtensions`: `UserAdded` when the verified path ends at a certificate the user added.
+- It is asked after every connection, before any request with a token, and at the start of every run over the process's connected client. `NotTrusted` drops that client and the run connects anew, so a certificate the user removed ends an open or resumed connection too; when the new connection is refused, the answer is `ServerUnreachable`.
+- `set_server` answers that trust in `ServerCheck`. `exchange_code` and every connection of the session store it in `cursor` key `server_trust`; `BackupStatus.server_trust: Option<ServerTrust>` reads it, so it survives a restart. It goes with the account (`bind_account`).
+- A run that gets no connection (`ServerUnreachable`) stores `last_error` "server unreachable" with a fresh correlation id that is also in the log line; the next run that connects clears it.
 
 ### Reinstall and edits as built (E-27/c14, AZ-3998)
 
@@ -189,4 +198,5 @@ All 1.1.0 additions are optional for hosts: an Android host that never sets them
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B13) |
 | 1.0.0 | 2026-12-10 | `SessionStore` in the constructor, `server_url` in `exchange_code`, two new errors, `run_backup` exported | AZ-3992 |
 | 1.1.0 | 2026-12-11 | `BackupStatus` gains `last_backup_ms`, `account_name`, `storage` | AZ-3999 |
+| 1.2.0 | 2026-12-11 | `TrustStore` in the constructor; `ServerCheck.trust` filled; `BackupStatus.server_trust`; a run without a connection sets `last_error` | AZ-3996 |
 | 1.0.0 | 2026-12-10 | A gone asset that is visible again waits for its upload again; `open_read` applies the listing filters; an asset listed again with the same content sends nothing | AZ-3993 |

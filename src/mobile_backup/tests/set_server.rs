@@ -4,8 +4,8 @@ use std::net::TcpListener;
 use std::sync::Arc;
 
 use mobile_backup::{
-    BackupCore, BackupError, CheckpointDb, Connector, SessionApi, SessionStore, SessionStoreError,
-    StoredSession,
+    BackupCore, BackupError, CheckpointDb, Connector, ServerTrust, SessionApi, SessionStore,
+    SessionStoreError, StoredSession, TrustError, TrustStore,
 };
 use sync_core::{BoxFuture, ConnectError, CredentialProvider, SyncConfig};
 use tempfile::TempDir;
@@ -40,6 +40,15 @@ impl SessionStore for Empty {
     }
 }
 
+/// The address check of these tests never gets as far as a certificate.
+struct NoCertificates;
+
+impl TrustStore for NoCertificates {
+    fn trust_of(&self, _host: String, _chain: Vec<Vec<u8>>) -> Result<ServerTrust, TrustError> {
+        Err(TrustError::NotTrusted)
+    }
+}
+
 fn core_refusing(error: ConnectError) -> (TempDir, Arc<BackupCore>) {
     let dir = TempDir::new().expect("temp dir");
     let db = Arc::new(CheckpointDb::new(dir.path().join("checkpoint.db")));
@@ -48,6 +57,7 @@ fn core_refusing(error: ConnectError) -> (TempDir, Arc<BackupCore>) {
         "1.0.0".to_owned(),
         Arc::new(Empty),
         Arc::new(Refusing(error)),
+        Arc::new(NoCertificates),
     );
     (dir, core)
 }
@@ -58,6 +68,7 @@ fn real_core() -> (TempDir, Arc<BackupCore>) {
         dir.path().display().to_string(),
         "1.0.0".to_owned(),
         Arc::new(Empty),
+        Arc::new(NoCertificates),
     );
     (dir, core)
 }
@@ -161,6 +172,7 @@ fn constructing_the_core_creates_no_file_and_the_first_status_creates_the_checkp
         dir.path().display().to_string(),
         "1.0.0".to_owned(),
         Arc::new(Empty),
+        Arc::new(NoCertificates),
     );
     let before = std::fs::read_dir(dir.path()).expect("dir").count();
     let status = core.status().expect("status");

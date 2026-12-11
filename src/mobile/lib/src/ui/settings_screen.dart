@@ -7,6 +7,7 @@ import '../backup_channel.dart';
 import '../backup_status.dart';
 import 'messages.dart';
 import 'parts.dart';
+import 'trust_warning.dart';
 
 /// The settings as native code stored them: a switch moves when the new status comes back, not when it is tapped.
 class SettingsScreen extends StatefulWidget {
@@ -115,6 +116,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ],
             ),
+            if (status.serverTrust == ServerTrust.userAdded) const TrustWarning(),
           ])
             Padding(padding: const EdgeInsets.only(bottom: 12), child: part),
         ],
