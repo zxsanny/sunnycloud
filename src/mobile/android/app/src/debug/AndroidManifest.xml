@@ -10,5 +10,9 @@
             android:name=".LargeBackupTap"
             android:exported="true"
             android:permission="android.permission.DUMP"/>
+        <receiver
+            android:name=".SignInTap"
+            android:exported="true"
+            android:permission="android.permission.DUMP"/>
     </application>
 </manifest>

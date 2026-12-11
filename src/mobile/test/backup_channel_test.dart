@@ -252,6 +252,31 @@ void main() {
       await expectLater(result, throwsA(isA<UnexpectedNativeError>()));
     });
 
+    test('signIn sends only the device label and each end has its type', () async {
+      // Arrange
+      final calls = <MethodCall>[];
+      PlatformException? failure;
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel(_commandsName), (call) async {
+        calls.add(call);
+        if (failure != null) throw failure;
+        return null;
+      });
+      final channel = BackupChannel();
+
+      // Act
+      await channel.signIn('Pixel 9');
+      failure = PlatformException(code: 'Cancelled');
+      final cancelled = channel.signIn('Pixel 9');
+      await expectLater(cancelled, throwsA(isA<Cancelled>()));
+      failure = PlatformException(code: 'InvalidCode');
+      final late = channel.signIn('Pixel 9');
+
+      // Assert
+      await expectLater(late, throwsA(isA<InvalidCode>()));
+      expect(calls.first.method, 'signIn');
+      expect(calls.first.arguments, {'device_label': 'Pixel 9'});
+    });
+
     test('signOut sends nothing and a phone that stays signed in is an error', () async {
       // Arrange
       final calls = <MethodCall>[];

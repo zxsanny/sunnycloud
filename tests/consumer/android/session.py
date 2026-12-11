@@ -1,6 +1,6 @@
 """The app signed in to the real server on the virtual phone. Each step runs in a new app process (`AppSteps` of the
 instrumented tests), so what the next one finds is what was stored. The browser's part of the sign-in is played by the
-consumer's `Browser`; the pages that start it and lead back to the app do not exist yet (AZ-4612)."""
+consumer's `Browser`; `test_sign_in.py` does it in the phone's own browser."""
 import subprocess
 
 from android.phone import OUT, PACKAGE
@@ -55,16 +55,17 @@ class Session:
             location = Browser().sign_in("alice", client_kind="android", return_to="/", code_challenge=asked["challenge"])
             self.code = location.split("code=", 1)[1].split("&", 1)[0]
             self.secrets.add(self.code)
-            for state in ("foreign", asked["state"], asked["state"]):
-                self.come_back(state)
+            self.come_back(asked["state"])
+            self.come_back(asked["state"])
             rest, _ = running.communicate(timeout=90)
         finally:
             running.kill()
         return self.keep(rest.splitlines())
 
     def come_back(self, state):
-        self.phone.shell("am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE "
-                         f"-d 'sunnycloud://auth?code={self.code}&state={state}'")
+        # Without -W: Android 11 then waits for ever when the app is already on the screen.
+        self.phone.shell("am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE "
+                         f"-d 'com.zxsanny.drive://auth?code={self.code}&state={state}'")
 
     def found(self, where):
         """The secrets that occur in a file or folder of the phone."""

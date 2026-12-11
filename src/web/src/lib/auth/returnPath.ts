@@ -9,13 +9,20 @@ export function safeReturnPath(raw: string | null | undefined): string {
     if (code < 0x20 || code === 0x7f) return '/';
   }
   const origin = globalThis.location.origin;
-  if (!URL.canParse(raw, origin)) return '/';
-  return new URL(raw, origin).origin === origin ? raw : '/';
+  return parsed(raw, origin)?.origin === origin ? raw : '/';
 }
 
 /** The provider's authorization URL is the one place the app leaves its origin; only http(s) is followed. */
 export function isFollowableUrl(raw: string): boolean {
-  if (!URL.canParse(raw)) return false;
-  const { protocol } = new URL(raw);
+  const protocol = parsed(raw)?.protocol;
   return protocol === 'https:' || protocol === 'http:';
+}
+
+/** Not `URL.canParse`: Chrome has it from 120 on, and a phone's browser can be older. */
+function parsed(raw: string, base?: string): URL | null {
+  try {
+    return new URL(raw, base);
+  } catch {
+    return null;
+  }
 }

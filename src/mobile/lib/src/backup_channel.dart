@@ -45,11 +45,21 @@ class SessionStoreUnavailable extends BackupChannelError {
   const SessionStoreUnavailable();
 }
 
-/// Android does not let the large backup start; [reason] is `SignedOut` or `NotInFront`.
+/// Android does not allow it; [reason] is `SignedOut` or `NotInFront` for the large backup, `NoBrowser` for a sign-in.
 class NotAllowed extends BackupChannelError {
   const NotAllowed(this.reason);
 
   final String reason;
+}
+
+/// The user came back from the browser without a sign-in.
+class Cancelled extends BackupChannelError {
+  const Cancelled();
+}
+
+/// The server does not accept the one-time code any more; the user signs in again.
+class InvalidCode extends BackupChannelError {
+  const InvalidCode();
 }
 
 /// Native code failed in a way the contract does not name; the cause is in the device log, never in this object.
@@ -96,6 +106,10 @@ class BackupChannel {
     return ServerTrust.fromMap(result);
   }
 
+  /// Signs in through the phone's browser, at the server [setServer] checked; resolves when the browser is back.
+  /// [deviceLabel] names the phone's folder on the server.
+  Future<void> signIn(String deviceLabel) => _call('signIn', {'device_label': deviceLabel});
+
   /// Signs out, also when the server cannot be reached; the next status has `signedIn` false.
   Future<void> signOut() => _call('signOut');
 
@@ -112,9 +126,9 @@ class BackupChannel {
     return BackupSettings.fromMap(result);
   }
 
-  Future<void> _call(String method) async {
+  Future<void> _call(String method, [Object? arguments]) async {
     try {
-      await _commands.invokeMethod<void>(method);
+      await _commands.invokeMethod<void>(method, arguments);
     } on PlatformException catch (e) {
       throw _typed(e);
     }
@@ -144,6 +158,8 @@ BackupChannelError _typed(PlatformException error) {
     'HttpsRequired' => const HttpsRequired(),
     'ServerUnreachable' => const ServerUnreachable(),
     'InvalidServerUrl' => const InvalidServerUrl(),
+    'Cancelled' => const Cancelled(),
+    'InvalidCode' => const InvalidCode(),
     'CheckpointUnavailable' => const CheckpointUnavailable(),
     'SessionStoreUnavailable' => const SessionStoreUnavailable(),
     'UpgradeRequired' when message != null => UpgradeRequired(message),

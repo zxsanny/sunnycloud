@@ -272,7 +272,7 @@ class StatusChannelTest {
         val h = harness()
 
         // Act
-        val result = h.send("signIn", mapOf(Fields.DEVICE_LABEL to "Pixel"))
+        val result = h.send("exportDiagnostics", null)
 
         // Assert
         assertTrue(result.notImplemented)
@@ -293,6 +293,42 @@ class StatusChannelTest {
         // Assert
         assertEquals(listOf<Any?>(null), h.capture.results)
         assertEquals(listOf("SessionStoreUnavailable"), h.capture.errors.map { it.first })
+    }
+
+    @Test
+    fun a_sign_in_goes_to_the_checked_server_and_every_end_has_its_name() {
+        // Arrange
+        val h = harness()
+        val pixel = mapOf(Fields.DEVICE_LABEL to "Pixel 9")
+        val failures = listOf(SignInCancelled(), NoBrowser(), BackupException.InvalidCode())
+
+        // Act
+        h.send(Channels.SIGN_IN, pixel)
+        h.send(Channels.SET_SERVER, mapOf(Fields.URL to "https://cloud.example.org"))
+        h.send(Channels.SIGN_IN, null)
+        h.send(Channels.SIGN_IN, pixel)
+        failures.forEach {
+            h.signInOutcome = Result.failure(it)
+            h.send(Channels.SIGN_IN, pixel)
+        }
+        h.signInOutcome = null
+        h.send(Channels.SIGN_IN, pixel)
+
+        // Assert
+        val label = Triple("Invalid", null, mapOf(Fields.FIELD to Fields.DEVICE_LABEL))
+        assertEquals(
+            listOf(
+                Triple("Invalid", null, mapOf(Fields.FIELD to Fields.URL)),
+                label,
+                Triple("Cancelled", null, null),
+                Triple("NotAllowed", null, mapOf(Fields.REASON to "NoBrowser")),
+                Triple("InvalidCode", null, null),
+                label,
+            ),
+            h.capture.errors,
+        )
+        assertEquals(2, h.capture.results.size)
+        assertEquals(setOf("https://cloud.example.org" to "Pixel 9"), h.signIns.toSet())
     }
 
     @Test

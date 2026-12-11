@@ -10,6 +10,7 @@ import subprocess
 import tarfile
 import time
 from contextlib import closing
+from html import unescape
 from pathlib import Path
 
 PACKAGE = "org.sunnycloud.backup"
@@ -77,6 +78,42 @@ class Phone:
         """The user's tap in the open app (debug build)."""
         answer = self.shell(f"am broadcast -n {PACKAGE}/.LargeBackupTap")
         assert 'data="started"' in answer, answer
+
+    def start_sign_in(self, server):
+        """The user's tap in the open app (debug build); the log of SignInTap names the end."""
+        self.shell(f"am broadcast -n {PACKAGE}/.SignInTap --es server {server}")
+
+    def chrome_version(self):
+        """The main version of the phone's Chrome; 0 when there is none."""
+        found = re.search(r"versionName=(\d+)", self.shell("dumpsys package com.android.chrome | grep versionName || true"))
+        return int(found.group(1)) if found else 0
+
+    def prepare_browser(self):
+        """Chrome without its welcome pages and without its question about notifications."""
+        if self.api() >= 33:
+            self.shell("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS")
+        self.shell("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line "
+                   "&& am set-debug-app --persistent com.android.chrome")
+
+    def place_of(self, text):
+        """The middle of the element that shows `text`, in any app; None when there is none."""
+        self.shell("uiautomator dump /data/local/tmp/screen.xml 2>&1 || true", timeout=90)
+        for node in re.findall(r"<node [^>]*>", self.shell("cat /data/local/tmp/screen.xml || true")):
+            shown = [unescape(value) for value in re.findall(r' (?:text|content-desc)="([^"]*)"', node)]
+            if any(text in value for value in shown):
+                left, top, right, bottom = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
+                if right > left and bottom > top:
+                    return (left + right) // 2, (top + bottom) // 2
+        return None
+
+    def see(self, text, seconds=60):
+        found = []
+        self._until(lambda: (place := self.place_of(text)) and not found.append(place), seconds, f"'{text}' on the screen")
+        return found[0]
+
+    def tap(self, text):
+        x, y = self.see(text)
+        self.shell(f"input tap {x} {y}")
 
     def pid(self):
         return self.shell(f"pidof {PACKAGE} || true").strip()

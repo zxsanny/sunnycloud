@@ -217,6 +217,8 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # With ::1 the emulator sometimes gives its modem that address, cannot resolve it and has no network.
+    sysctls: { net.ipv6.conf.all.disable_ipv6: 1, net.ipv6.conf.lo.disable_ipv6: 1 }
     init: true
     shm_size: 1g
     tmpfs: ["/tmp:size=2g"]

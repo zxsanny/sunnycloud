@@ -383,8 +383,17 @@ def advance_clock(ctl, seconds):
 
 def idp_fault(fault):
     """Scripts the mock identity provider's next token exchange (`None` clears it)."""
-    request = urllib.request.Request(required_env("E2E_IDP_URL") + "/__control/fault",
-                                     data=json.dumps({"fault": fault}).encode(), method="POST")
+    _idp_control("fault", fault)
+
+
+def idp_user(user):
+    """Who the mock identity provider signs in when the browser gives no hint (the stack starts with alice)."""
+    _idp_control("user", user)
+
+
+def _idp_control(name, value):
+    request = urllib.request.Request(required_env("E2E_IDP_URL") + f"/__control/{name}",
+                                     data=json.dumps({name: value}).encode(), method="POST")
     with urllib.request.urlopen(request, timeout=10) as answer:
         assert answer.status == 200
 

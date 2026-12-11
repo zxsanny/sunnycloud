@@ -1,6 +1,8 @@
 package org.sunnycloud.backup
 
+import android.app.Activity
 import android.app.Application
+import android.content.ActivityNotFoundException
 import android.net.ConnectivityManager
 import android.util.Log
 import java.io.File
@@ -8,6 +10,7 @@ import java.nio.file.Files
 import uniffi.mobile_backup.BackupCore
 import uniffi.mobile_backup.NetworkPolicy
 import uniffi.mobile_backup.NetworkState
+import uniffi.mobile_backup.isValidDeviceLabel
 import uniffi.mobile_backup.libraryVersion
 
 /**
@@ -35,15 +38,21 @@ class BackupApplication : Application() {
 
     val statusChannel: StatusChannel by lazy {
         val state = AndroidNativeState(this, vault) { runner.running }
-        StatusChannel(core, settings, state, AndroidPlatform(), ::settingsChanged, ::startLargeBackup)
+        StatusChannel(core, settings, state, AndroidPlatform(), ::settingsChanged, ::startLargeBackup, ::signIn)
     }
 
-    val signIn: SignIn by lazy { SignIn(core) }
+    val browserSignIn: SignIn by lazy { SignIn(core) }
+
+    /** The app's screen while the user sees it: the browser opens on top of it, and coming back closes that. */
+    private var front: Activity? = null
 
     private val signedIn get() = vault.load() != null
 
-    /** The app came to the front, also from the photo permission dialog: new access is backed up at once. */
-    fun opened() {
+    /** The app came to the front, also from the photo permission dialog: new access is backed up at once. A sign-in
+     *  whose answer did not come before this has none. */
+    fun opened(activity: Activity) {
+        front = activity
+        browserSignIn.cancel()
         if (signedIn) schedule.start()
     }
 
@@ -70,11 +79,28 @@ class BackupApplication : Application() {
         return NetworkPolicy(settings.read().unmeteredOnly, network)
     }
 
-    fun signInReturned(address: String?) {
-        val expected = signIn.returned(address) { outcome ->
-            outcome.fold({ schedule.start() }, { Log.e(TAG, "the sign-in failed", it) })
+    fun left() {
+        front = null
+    }
+
+    /** Opens the server's sign-in page; [done] gets the outcome once the browser is back. False for a label that
+     *  cannot be the phone's folder on the server. */
+    fun signIn(serverUrl: String, deviceLabel: String, done: (Result<Unit>) -> Unit): Boolean {
+        if (!isValidDeviceLabel(deviceLabel)) return false
+        val request = browserSignIn.begin(serverUrl, deviceLabel) { outcome ->
+            if (outcome.isSuccess) schedule.start()
+            done(outcome)
         }
-        if (!expected) Log.w(TAG, "ignored a sign-in return that answers no attempt")
+        try {
+            front?.startActivity(signInPage(serverUrl, request)) ?: browserSignIn.cancel()
+        } catch (e: ActivityNotFoundException) {
+            browserSignIn.cancel(NoBrowser())
+        }
+        return true
+    }
+
+    fun signInReturned(address: String?) {
+        if (!browserSignIn.returned(address)) Log.w(TAG, "ignored a sign-in return that answers no attempt")
     }
 
     override fun onCreate() {

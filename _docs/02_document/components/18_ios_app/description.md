@@ -38,7 +38,7 @@ Same format as 13 (client-side traits live in `sync-core`; `contracts` is server
 | Provides | `CredentialProvider` (`bearer`, `on_rotated`, over the Keychain), `FileSource` (over exported resources), `CheckpointStore` (same schema as 17), `ProgressSink` | `sync-core` | consumed by 13 |
 
 ## 3. External API
-None. Universal link or custom scheme for the sign-in return.
+None. The sign-in uses the pages and the return address of Android (`/app-sign-in`, `/app-return`, `com.zxsanny.drive://auth`; D31, D32).
 
 ## 4. Data
 Same checkpoint schema as 17 (including `change_token`, `client_key` and the `batch` table) plus `content_identifier` and `group_id` columns (edited/Live pairs); same rule after reinstall (photos linked by content hash to the files of the device's camera folder, AZ-3998; no cross-device dedupe). Server folder `Camera Uploads/<device label>/` and the name-collision suffix from the asset id are as in 17.

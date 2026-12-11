@@ -67,7 +67,7 @@ class AppSteps {
     /** Waits for the browser's return, which the test sends to [AuthReturn] as the system would. */
     private fun signIn() {
         val server = arguments.getString("serverUrl")!!
-        val request = app.signIn.begin(server, "Pixel 9")
+        val request = app.browserSignIn.begin(server, "Pixel 9") { if (it.isSuccess) app.schedule.start() }
         instrumentation.sendStatus(1, bundle("state" to request.state, "challenge" to request.challenge))
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
         while (app.vault.load() == null) {

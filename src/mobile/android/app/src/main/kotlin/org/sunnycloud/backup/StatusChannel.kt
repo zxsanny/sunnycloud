@@ -23,6 +23,7 @@ class StatusChannel(
     private val platform: Platform,
     private val settingsChanged: () -> Unit,
     private val startLargeBackup: () -> String?,
+    private val browserSignIn: (serverUrl: String, deviceLabel: String, done: (Result<Unit>) -> Unit) -> Boolean,
 ) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
     // Both are touched on the main thread only (see Platform.runOnMain).
     private var sink: EventChannel.EventSink? = null
@@ -71,6 +72,7 @@ class StatusChannel(
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             Channels.SET_SERVER -> setServer(call.arguments, result)
+            Channels.SIGN_IN -> signIn(call.arguments, result)
             Channels.SIGN_OUT -> signOut(result)
             Channels.UPDATE_SETTINGS -> updateSettings(call.arguments, result)
             Channels.REQUEST_PHOTO_ACCESS -> {
@@ -100,6 +102,19 @@ class StatusChannel(
                 )
             }
         }
+    }
+
+    /** Answers when the browser is back. The server is the one `setServer` checked, or the one of an ended session. */
+    private fun signIn(arguments: Any?, result: MethodChannel.Result) {
+        val label = (arguments as? Map<*, *>)?.get(Fields.DEVICE_LABEL) as? String
+        val url = server?.first ?: state.serverUrl
+        if (url == null) return reply(result, Failure("Invalid", details = mapOf(Fields.FIELD to Fields.URL)))
+        val begun = label != null && browserSignIn(url, label) { outcome ->
+            platform.runOnMain {
+                outcome.fold(onSuccess = { result.success(null) }, onFailure = { reply(result, failureOf(it)) })
+            }
+        }
+        if (!begun) reply(result, Failure("Invalid", details = mapOf(Fields.FIELD to Fields.DEVICE_LABEL)))
     }
 
     /** The vault publishes the change itself, as for a session the server refused. */
@@ -183,6 +198,8 @@ class StatusChannel(
             is BackupException.RunFailed -> Failure("RunFailed")
         }
         is SessionStoreException -> Failure("SessionStoreUnavailable")
+        is SignInCancelled -> Failure("Cancelled")
+        is NoBrowser -> Failure("NotAllowed", details = mapOf(Fields.REASON to "NoBrowser"))
         else -> {
             platform.logError("unexpected failure on the status channel", e)
             Failure("Unexpected")

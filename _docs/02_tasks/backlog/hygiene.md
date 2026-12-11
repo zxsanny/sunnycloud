@@ -18,5 +18,10 @@ scanned:
    `src/mobile_backup/src/backup/sink.rs`, `src/desktop/daemon/src/pair_worker/uploads.rs`. Check: after such a replay the
    folder holds one copy of each file.
 2. **The Android emulator sometimes does not start** (low; batch 191, 2 of about 14 starts on 2026-12-11). The log says
-   `Unable to connect character device modem: address resolution failed for ::1:<port>: Name or service not known` and the run
-   ends without a test. `tests/consumer/android/run-in-container.sh`, `emulator.sh`. Check: 20 starts in a row reach a test.
+   `Unable to connect character device modem: address resolution failed for ::1:<port>: Name or service not known` and the phone
+   has no network. Batch 192 turned IPv6 off in that container (`tests/compose.test.yml`), so `::1` cannot be picked any more.
+   Check: 20 starts in a row reach a test; then remove this entry.
+3. **The web app is black and white in Chrome before 123** (low; batch 192, seen in Chrome 113 of the Android 14 image). Every
+   colour comes from `light-dark()` (`src/web/src/styles/tokens.css`). The sign-in pages stay readable and work. Tailwind CSS 4
+   itself needs Chrome 111 or newer; in Chrome 83 the sign-in page does not show its button. Check: decide the
+   oldest supported browsers, write them into `16_web_app/description.md`, and give older ones the light colours.

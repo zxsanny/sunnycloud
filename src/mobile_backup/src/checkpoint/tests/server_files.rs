@@ -58,6 +58,9 @@ fn a_new_device_label_has_its_folder_listed_anew_without_the_files_of_known_phot
         .server_file(&hash, "3.jpg")
         .expect("read")
         .expect("a file");
+    db.bind_account(Uuid::from_u128(5), "My phone", device)
+        .expect("bind another account");
+    let of_another_account = assets.server_file(&hash, "3.jpg").expect("read");
 
     // Assert
     assert_eq!((same, other), (true, false));
@@ -65,4 +68,5 @@ fn a_new_device_label_has_its_folder_listed_anew_without_the_files_of_known_phot
         (linked.node_id, left.node_id),
         (items[0].node_id, items[1].node_id)
     );
+    assert_eq!(of_another_account, None);
 }

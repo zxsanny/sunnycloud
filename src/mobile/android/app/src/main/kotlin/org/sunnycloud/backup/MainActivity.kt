@@ -8,7 +8,12 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
-        (application as BackupApplication).opened()
+        (application as BackupApplication).opened(this)
+    }
+
+    override fun onPause() {
+        (application as BackupApplication).left()
+        super.onPause()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

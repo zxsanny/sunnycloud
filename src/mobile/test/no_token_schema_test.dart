@@ -12,7 +12,9 @@ final _tokenLike = RegExp('token|code|verifier|secret|password|credential|author
 /// Every quoted word of the sources that define the channel schema: wire field names, command names, error codes.
 List<String> _schemaWords(String source) => RegExp(r"'([A-Za-z_]+)'").allMatches(source).map((m) => m.group(1)!).toList();
 
-List<String> _tokenLikeWords(Iterable<String> words) => words.where(_tokenLike.hasMatch).toList();
+/// `InvalidCode` is the contract's name of an error; it carries nothing.
+List<String> _tokenLikeWords(Iterable<String> words) =>
+    words.where((word) => word != 'InvalidCode' && _tokenLike.hasMatch(word)).toList();
 
 Set<String> _keys(Object? value) => switch (value) {
       Map() => {for (final e in value.entries) ...{e.key.toString(), ..._keys(e.value)}},
@@ -72,11 +74,12 @@ void main() {
 
       // Act
       await channel.setServer('https://cloud.example.org');
+      await channel.signIn('Pixel 9');
       await channel.updateSettings(const BackupSettings(unmeteredOnly: true, chargingOnly: false, buckets: ['Camera']));
 
       // Assert
       final keys = sent.expand(_keys).toSet();
-      expect(keys, {'url', 'unmetered_only', 'charging_only', 'buckets'});
+      expect(keys, {'url', 'device_label', 'unmetered_only', 'charging_only', 'buckets'});
       expect(_tokenLikeWords(keys), isEmpty);
     });
 

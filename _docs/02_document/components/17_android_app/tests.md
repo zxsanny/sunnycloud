@@ -67,7 +67,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 ### IT-17-7: Sign-in return and PKCE
 - **Summary**: `AuthReturn` validates input, passes code and verifier once and clears them.
 - **Traces to**: AC-76
-- **Input**: `sunnycloud://auth?code=C1&state=S1` with matching state; wrong state; missing code; a second delivery of the same intent; an `http://` base address.
+- **Input**: `com.zxsanny.drive://auth?code=C1&state=S1` with matching state; wrong state; missing code; a second delivery of the same intent; an `http://` base address.
 - **Expected**: matching state -> `exchange_code(C1, verifier, label)` called once, tokens stored via `TokenVault`; wrong or missing state/code -> rejected before any network call; the second delivery is ignored (the verifier was cleared), and a manually replayed code gets `InvalidCode` shown; the code is not in logs or process arguments.
 - **Max time / Deps**: 5 min; emulator, mock-idp, server.
 
@@ -189,7 +189,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 ### ST-17-2: Deep-link hardening
 - **Summary**: Hostile intents cannot start a sign-in or leak a code.
 - **Traces to**: AC-76
-- **Attack vector**: `sunnycloud://auth` with foreign `state`, oversized code, extra parameters, a second app registering the same scheme, `adb shell am start` with `http` data.
+- **Attack vector**: `com.zxsanny.drive://auth` with foreign `state`, oversized code, extra parameters, a second app registering the same scheme, `adb shell am start` with `http` data.
 - **Procedure**: fire each intent while signed out and signed in.
 - **Pass**: all rejected before any network call; the existing session untouched; no crash. **Fail**: any exchange attempt with a foreign state.
 

@@ -35,7 +35,8 @@ impl CheckpointDb {
             let root = root.to_string();
             if stored(ACCOUNT_ROOT_KEY)?.is_some_and(|known| known != root) {
                 transaction.execute_batch(
-                    "DELETE FROM asset; DELETE FROM session; DELETE FROM batch; DELETE FROM cursor;",
+                    "DELETE FROM asset; DELETE FROM server_file; DELETE FROM session; DELETE FROM batch; \
+                     DELETE FROM cursor;",
                 )?;
             }
             if stored(DEVICE_LABEL_KEY)?.is_some_and(|known| known != device_label) {

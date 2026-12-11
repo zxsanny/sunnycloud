@@ -46,7 +46,7 @@ return, `BackupCore.exchange_code` stores the session. `is_valid_device_label` c
 - AC-4: the server redirects only to a relative path; the app address is a constant of the page (AC-56, NFT-SEC-03).
 
 ## Decided (owner, 2026-12-11)
-D31: two web pages. D32: `com.zxsanny.drive://auth`. The web half is built (16 description, section 5); the app half is open.
+D31: two web pages. D32: `com.zxsanny.drive://auth`. Both halves are built (`16_web_app/description.md`, section 5; `17_android_app/description.md`, AuthReturn).
 
 ## Constraints
 The address the app opens and its parameter names cannot change after the first published app.

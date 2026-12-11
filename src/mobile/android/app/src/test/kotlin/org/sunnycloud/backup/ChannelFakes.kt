@@ -139,8 +139,16 @@ class Harness(
     var settingsChanges = 0
         private set
     var largeBackupRefusal: String? = null
+
+    /** The server and label of each sign-in, and how the next one ends; null refuses the label. */
+    val signIns = mutableListOf<Pair<String, String>>()
+    var signInOutcome: Result<Unit>? = Result.success(Unit)
     val channel = StatusChannel(
         core, settings, state, platform, settingsChanged = { settingsChanges++ }, startLargeBackup = { largeBackupRefusal },
+        browserSignIn = { url, label, done ->
+            signIns += url to label
+            signInOutcome?.let(done) != null
+        },
     )
 
     fun subscribe() = channel.onListen(null, RecordingSink(capture))

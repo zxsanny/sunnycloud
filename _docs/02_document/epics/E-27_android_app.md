@@ -23,7 +23,7 @@ flowchart TD
       AS[AssetSource: MediaStore]
       TV[TokenVault: Keystore in noBackupFilesDir]
       TB[TlsTrustBridge]
-      AR[AuthReturn: sunnycloud://auth]
+      AR[AuthReturn: com.zxsanny.drive://auth]
     end
     KT -->|UniFFI handle| MB
     subgraph LIB[One cdylib per ABI]
@@ -95,7 +95,7 @@ flowchart TD
 
 `PauseReason` = `QuotaExceeded`, `NoNetwork`, `MeteredNetwork`, `PermissionDenied`, `LimitedAccess`, `ServerRejectedName`, `UpgradeRequired`, `AccountNotActive`, `SignedOut`. Wire errors map: 507 pauses; `SizeTooLarge` gives `skipped_size`; `InvalidName` gives `skipped_name`; asset deleted between listing and upload gives `skipped_gone`; `ParentNotFound/ParentGone` recreates the camera folder and retries once.
 `AssetSource` (Kotlin callback trait): `assets_after(token, limit) -> [AssetDescriptor{asset_id, change_token, display_name, mime, size, date_taken, relative_path}]` (visible only; `IS_PENDING`/`IS_TRASHED` filtered), `current_token() -> ChangeToken` (opaque bytes), `list_visible_ids(page)`, `open_read(asset_id) -> ReadableFd` (raises `AssetGone`; `setRequireOriginal`), `access_level() -> Full | Limited | Denied`.
-Kotlin: `TokenVault{save(access, refresh, expires_at), load(), clear()}` (Keystore-wrapped, `noBackupFilesDir`, `allowBackup="false"`); `AuthReturn` (`sunnycloud://auth?code&state`; refuses `http://` outside debug); `TlsTrustBridge`. As `CredentialProvider`, `on_rotated` returns only after `save` completes.
+Kotlin: `TokenVault{save(access, refresh, expires_at), load(), clear()}` (Keystore-wrapped, `noBackupFilesDir`, `allowBackup="false"`); `AuthReturn` (`com.zxsanny.drive://auth?code&state`; refuses `http://` outside debug); `TlsTrustBridge`. As `CredentialProvider`, `on_rotated` returns only after `save` completes.
 Checkpoint DB: `asset(asset_id PK, change_token, size, date_taken, content_hash, upload_name, client_key, node_id, revision_id, state, linked_from)` with states `new, hashing, uploading, uploaded, skipped_gone, skipped_name, skipped_size, failed`; `cursor(key, value)`; `session(asset_id, session_id, block_bitmap_hint)`; `batch(commit_id PK, entries)`.
 
 ### Data Flow

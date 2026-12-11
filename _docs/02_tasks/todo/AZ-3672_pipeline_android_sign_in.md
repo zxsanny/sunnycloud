@@ -25,7 +25,7 @@ Mobile sign-in crosses Flutter (button and status), Kotlin (custom tab, `AuthRet
 ### Included
 - Flow order and seams:
   1. Flutter server screen → MethodChannel → Kotlin → `BackupCore::set_server` (https only unless the debug flag; server-info check; user-added CA through `TlsTrustBridge`).
-  2. Flutter sign-in → Kotlin opens the system browser with PKCE → server login (mobile client kind) → mock-idp → callback → one-time code through `sunnycloud://auth`.
+  2. Flutter sign-in → Kotlin opens the system browser with PKCE → server login (mobile client kind) → mock-idp → callback → one-time code through `com.zxsanny.drive://auth`.
   3. Kotlin `AuthReturn` → `BackupCore::exchange_code(code, verifier, device label)` → `SyncApi::exchange_mobile_code` → server → session tokens → `TokenVault::save`; code and verifier cleared.
   4. During runs: 401 → sync-core single-flight `refresh` → `CredentialProvider::on_rotated` persists the new refresh token before use.
   5. Family revoked → refresh fails → backup stops with a sign-in message; `BackupCore::sign_out` → server revoke → vault cleared.
