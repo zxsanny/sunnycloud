@@ -18,6 +18,11 @@ impl FakeServer {
         self.state().offline = offline;
     }
 
+    /// The client was told that the account is not active.
+    pub fn suspend(&self) {
+        self.state().suspended = true;
+    }
+
     pub fn panic_times(&self, times: u32) {
         self.state().panics = times;
     }
@@ -27,12 +32,12 @@ impl FakeServer {
         self.state().lose_answers = times;
     }
 
-    /// Every upload of a large file and every new folder is refused like this.
     /// Fails while offline.
     pub fn answers(&self) -> Result<(), SyncError> {
         self.call().map(drop)
     }
 
+    /// Every upload of a large file and every new folder is refused like this.
     pub fn refuse(&self, error: Option<SyncError>) {
         self.state().refuse = error;
     }

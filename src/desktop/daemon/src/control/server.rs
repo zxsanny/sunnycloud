@@ -2,6 +2,7 @@
 
 use std::future::Future;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use sync_core::{ConnectError, HttpSyncClient, SyncApi, SyncError};
 use sync_core_proto::NodeView;
@@ -18,6 +19,9 @@ const URL_KEY: &str = "server.url";
 pub trait Server: PairServer + FeedServer {
     fn root_node(&self) -> impl Future<Output = Result<NodeView, SyncError>> + Send;
 
+    /// How long the server may hold a poll of the feed.
+    fn longpoll_wait(&self) -> Duration;
+
     /// See [`HttpSyncClient::set_pace`].
     fn set_pace(&self, pace: Pace);
 
@@ -28,6 +32,10 @@ pub trait Server: PairServer + FeedServer {
 impl Server for HttpSyncClient {
     async fn root_node(&self) -> Result<NodeView, SyncError> {
         SyncApi::root_node(self).await
+    }
+
+    fn longpoll_wait(&self) -> Duration {
+        self.limits().longpoll_wait
     }
 
     fn set_pace(&self, pace: Pace) {
@@ -111,6 +119,14 @@ impl<C: Connect> Connection<C> {
         let client = self.connector.connect(&url).await?;
         self.put(Arc::clone(&client));
         Ok(client)
+    }
+
+    /// The next [`Self::get`] makes a new client. One that was told that the account is not active never asks the
+    /// server again.
+    pub fn forget(&self) {
+        if let Some(old) = self.client.send_replace(None) {
+            old.api().cancel();
+        }
     }
 
     /// A client for another address, to be given to [`Self::replace`].

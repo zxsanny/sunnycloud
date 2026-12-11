@@ -44,8 +44,9 @@ serde_json = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }
 ipc_schema = { path = "../../desktop/ipc_schema" }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["net", "io-util", "rt", "sync", "time", "macros"] }
+tokio = { workspace = true, features = ["net", "io-util", "rt", "signal", "sync", "time", "macros"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "json"] }
 # v1 mode (default feature): Secret Service through zbus-secret-service-keyring-store on Linux, Credential Manager on Windows.
 keyring = "=4.2.0"
 base64 = { workspace = true }

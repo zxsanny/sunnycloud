@@ -73,11 +73,12 @@ struct Position {
     fails: bool,
 }
 
-/// The clock shuts down.
-struct Shutdown;
+/// The clock shuts down, or the account is not active.
+struct Ended;
 
 impl<F: PlatformFs + 'static, S: FeedServer, P: PairServer> FeedLoop<F, S, P> {
-    /// Ends when the user is signed out, here or by the server, or when the clock shuts down. The pairs and the
+    /// Ends when the user is signed out, here or by the server, when the account is not active any more, or when
+    /// the clock shuts down. The pairs and the
     /// index stay as they are. A run that is going ends by itself; a later loop waits for it.
     pub async fn run(self) {
         if self.session.while_signed_in(self.serve()).await.is_none() {
@@ -85,7 +86,7 @@ impl<F: PlatformFs + 'static, S: FeedServer, P: PairServer> FeedLoop<F, S, P> {
         }
     }
 
-    async fn serve(&self) -> Result<Infallible, Shutdown> {
+    async fn serve(&self) -> Result<Infallible, Ended> {
         let mut at = Position {
             cursor: self.start().await?,
             more: false,
@@ -153,14 +154,8 @@ impl<F: PlatformFs + 'static, S: FeedServer, P: PairServer> FeedLoop<F, S, P> {
     }
 
     /// After a failed poll: a resync when the server asks for one, else a rest.
-    async fn recover(
-        &self,
-        error: Stop,
-        at: &mut Position,
-        runs: &mut Runs,
-    ) -> Result<(), Shutdown> {
+    async fn recover(&self, error: Stop, at: &mut Position, runs: &mut Runs) -> Result<(), Ended> {
         let error = match error {
-            Stop::Server(SyncError::Cancelled) => return Err(Shutdown),
             Stop::Server(SyncError::ResyncRequired { reason }) => {
                 match self.resync(Some(reason)).await {
                     Ok(head) => {
@@ -172,17 +167,16 @@ impl<F: PlatformFs + 'static, S: FeedServer, P: PairServer> FeedLoop<F, S, P> {
                 }
             }
             Stop::Server(error) if has_a_rest(&error) => {
-                self.failed(&error.into(), &mut at.fails);
-                return Ok(());
+                return self.failed(&error.into(), &mut at.fails);
             }
             error => error,
         };
-        self.failed(&error, &mut at.fails);
+        self.failed(&error, &mut at.fails)?;
         self.pause().await
     }
 
     /// The stored cursor. Without one every pair is merged, and the feed goes on from now.
-    async fn start(&self) -> Result<Cursor, Shutdown> {
+    async fn start(&self) -> Result<Cursor, Ended> {
         let mut fails = false;
         loop {
             let found = match self.index(|index| index.cursor()).await {
@@ -192,7 +186,7 @@ impl<F: PlatformFs + 'static, S: FeedServer, P: PairServer> FeedLoop<F, S, P> {
             };
             match found {
                 Ok(cursor) => return Ok(cursor),
-                Err(error) => self.failed(&error, &mut fails),
+                Err(error) => self.failed(&error, &mut fails)?,
             }
             self.pause().await?;
         }
@@ -259,13 +253,18 @@ impl<F: PlatformFs + 'static, S: FeedServer, P: PairServer> FeedLoop<F, S, P> {
         }
     }
 
-    fn failed(&self, error: &Stop, fails: &mut bool) {
+    fn failed(&self, error: &Stop, fails: &mut bool) -> Result<(), Ended> {
         if std::mem::replace(fails, true) {
             tracing::debug!(%error, "the feed still cannot be read");
         } else {
             tracing::warn!(%error, "the feed cannot be read; trying again");
         }
         self.note(error);
+        match error {
+            // This client asks the server nothing any more.
+            Stop::Server(SyncError::Cancelled | SyncError::AccountNotActive) => Err(Ended),
+            _ => Ok(()),
+        }
     }
 
     fn note(&self, error: &Stop) {
@@ -274,11 +273,11 @@ impl<F: PlatformFs + 'static, S: FeedServer, P: PairServer> FeedLoop<F, S, P> {
         }
     }
 
-    async fn pause(&self) -> Result<(), Shutdown> {
+    async fn pause(&self) -> Result<(), Ended> {
         let now = self.clock.monotonic();
         let until = now.checked_add(self.wait).unwrap_or(now);
         let slept = self.clock.sleep_until_monotonic(until).await;
-        slept.map_err(|_| Shutdown)
+        slept.map_err(|_| Ended)
     }
 
     async fn index<T: Send + 'static>(

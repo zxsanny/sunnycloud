@@ -42,11 +42,16 @@ impl LocalIndexStore {
         })
     }
 
-    /// Replaces the index with an empty one. Any open store on `data_dir` must be dropped first.
+    /// Replaces the index with an empty one; the old file stays next to it as `.damaged`. Any open store on
+    /// `data_dir` must be dropped first.
     pub fn rebuild(data_dir: &Path) -> Result<Self, IndexError> {
         let file = data_dir.join(INDEX_FILE_NAME);
+        match fs::rename(&file, sidecar(&file, ".damaged")) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
         for path in [
-            file.clone(),
             sidecar(&file, "-wal"),
             sidecar(&file, "-shm"),
             sidecar(&file, "-journal"),

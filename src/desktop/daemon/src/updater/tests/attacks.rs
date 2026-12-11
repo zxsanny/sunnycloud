@@ -170,7 +170,9 @@ async fn run_checks_again_after_the_interval_and_stops_on_shutdown() {
     let h = harness().await;
     h.publish(&Release::signed("1.0.1", 7, TestKey::A));
     let updater = Arc::clone(&h.updater);
-    let task = tokio::spawn(async move { updater.run().await });
+    let ready = tokio::sync::watch::Sender::new(None);
+    let told = ready.subscribe();
+    let task = tokio::spawn(async move { updater.run(&ready).await });
     wait_for_serial(&h, 7, || {}).await;
     h.publish(&Release::signed("1.0.2", 8, TestKey::A));
 
@@ -184,6 +186,8 @@ async fn run_checks_again_after_the_interval_and_stops_on_shutdown() {
         .expect("run returns after shutdown")
         .expect("run task");
     assert_eq!(h.staging_files(), vec![asset_name("1.0.2")]);
+    let version = told.borrow().as_ref().map(|update| update.version.clone());
+    assert_eq!(version.as_deref(), Some("1.0.2"));
 }
 
 /// Polls until the stored serial is `serial`, calling `nudge` between polls; fails after 10 s.

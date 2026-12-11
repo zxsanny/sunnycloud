@@ -67,6 +67,10 @@ impl Server for FakeServer {
         })
     }
 
+    fn longpoll_wait(&self) -> Duration {
+        Duration::from_millis(50)
+    }
+
     fn set_pace(&self, pace: Pace) {
         self.extras.paces.lock().expect("paces").push(pace);
     }
@@ -76,10 +80,10 @@ impl Server for FakeServer {
     }
 }
 
-type Answer = Result<Arc<FakeServer>, ConnectError>;
+pub(crate) type Answer = Result<Arc<FakeServer>, ConnectError>;
 
 /// The same answer for every address.
-struct Network(Arc<Mutex<Answer>>);
+pub(crate) struct Network(Arc<Mutex<Answer>>);
 
 impl Connect for Network {
     type Server = FakeServer;
@@ -91,7 +95,7 @@ impl Connect for Network {
 
 /// The start at sign-in as the system has it.
 #[derive(Default)]
-struct FakeAutostart {
+pub(crate) struct FakeAutostart {
     on: AtomicBool,
     refuses: AtomicBool,
 }
@@ -110,30 +114,30 @@ impl Autostart for FakeAutostart {
     }
 }
 
-struct Daemon<F> {
-    control: Arc<Control<F, Network>>,
-    fs: Arc<F>,
-    server: Arc<FakeServer>,
-    network: Arc<Mutex<Answer>>,
-    session: Arc<Session>,
-    tokens: Arc<UserFileTokenStore>,
-    index: Arc<LocalIndexStore>,
-    pairs: Arc<Pairs<F, FakeServer>>,
-    autostart: Arc<FakeAutostart>,
-    _wakes: watch::Sender<Option<MonotonicInstant>>,
+pub(crate) struct Daemon<F> {
+    pub(crate) control: Arc<Control<F, Network>>,
+    pub(crate) fs: Arc<F>,
+    pub(crate) server: Arc<FakeServer>,
+    pub(crate) network: Arc<Mutex<Answer>>,
+    pub(crate) session: Arc<Session>,
+    pub(crate) tokens: Arc<UserFileTokenStore>,
+    pub(crate) index: Arc<LocalIndexStore>,
+    pub(crate) pairs: Arc<Pairs<F, FakeServer>>,
+    pub(crate) autostart: Arc<FakeAutostart>,
+    pub(crate) _wakes: watch::Sender<Option<MonotonicInstant>>,
     /// Holds the index, the token and the folders of the user.
-    dir: TempDir,
+    pub(crate) dir: TempDir,
 }
 
 /// Signed in and connected, on the real disk.
-async fn daemon() -> Daemon<LinuxFs> {
+pub(crate) async fn daemon() -> Daemon<LinuxFs> {
     let daemon = signed_out(LinuxFs::new()).await;
     daemon.sign_in().await;
     daemon
 }
 
 /// A server is set, but nobody is signed in.
-async fn signed_out<F: PlatformFs + 'static>(fs: F) -> Daemon<F> {
+pub(crate) async fn signed_out<F: PlatformFs + 'static>(fs: F) -> Daemon<F> {
     let daemon = fresh(fs);
     let url = URL.to_owned();
     let set = daemon.control.set_server(SetServerParams { url }).await;
@@ -141,7 +145,7 @@ async fn signed_out<F: PlatformFs + 'static>(fs: F) -> Daemon<F> {
     daemon
 }
 
-fn fresh<F: PlatformFs + 'static>(fs: F) -> Daemon<F> {
+pub(crate) fn fresh<F: PlatformFs + 'static>(fs: F) -> Daemon<F> {
     let dir = TempDir::new().expect("dir");
     let (fs, server) = (Arc::new(fs), Arc::<FakeServer>::default());
     let index = LocalIndexStore::open(&dir.path().join("index")).expect("index");
@@ -216,7 +220,7 @@ fn config() -> PairConfig {
 }
 
 impl<F: PlatformFs + 'static> Daemon<F> {
-    async fn sign_in(&self) {
+    pub(crate) async fn sign_in(&self) {
         let token = Token::new("a token".to_owned());
         self.tokens.save(ACCOUNT, &token).expect("saved");
         self.session.restore().await.expect("signed in");
@@ -236,7 +240,7 @@ impl<F: PlatformFs + 'static> Daemon<F> {
     }
 
     /// A folder of the user.
-    fn folder(&self, name: &str) -> String {
+    pub(crate) fn folder(&self, name: &str) -> String {
         let path = self.dir.path().join(name);
         std::fs::create_dir_all(&path).expect("folder");
         path.to_str().expect("a UTF-8 path").to_owned()
@@ -252,14 +256,14 @@ impl<F: PlatformFs + 'static> Daemon<F> {
     }
 
     /// A pair of the folder with a new server folder of the same name.
-    async fn pair(&self, name: &str) -> PairId {
+    pub(crate) async fn pair(&self, name: &str) -> PairId {
         let added = self
             .pair_with(&self.folder(name), at_path(name, true))
             .await;
         added.expect("the pair is added")
     }
 
-    async fn status(&self) -> DaemonStatus {
+    pub(crate) async fn status(&self) -> DaemonStatus {
         self.control.status().await.expect("status")
     }
 
@@ -294,11 +298,11 @@ fn every_pair() -> ListEntriesParams {
     }
 }
 
-fn write(root: &str, name: &str, content: &str) {
+pub(crate) fn write(root: &str, name: &str, content: &str) {
     std::fs::write(Path::new(root).join(name), content).expect("written");
 }
 
-async fn until(what: &str, mut is_so: impl AsyncFnMut() -> bool) {
+pub(crate) async fn until(what: &str, mut is_so: impl AsyncFnMut() -> bool) {
     let waits = async {
         while !is_so().await {
             sleep(Duration::from_millis(5)).await;

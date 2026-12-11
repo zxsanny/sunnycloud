@@ -99,6 +99,17 @@ impl<F: PlatformFs + 'static, C: Connect> Control<F, C> {
         self.settings.lock().await.stored.tray
     }
 
+    /// Starts every stored pair. One that cannot start is in the log, and the others go on.
+    pub async fn start_pairs(&self, server: &Arc<C::Server>) -> ControlResult<()> {
+        let _turn = self.pairs_turn.lock().await;
+        for pair in self.on_index(LocalIndexStore::pairs).await? {
+            if let Err(error) = self.setup.pairs.start(&pair, Arc::clone(server)) {
+                tracing::error!(pair_id = pair.id, %error, "the pair cannot start");
+            }
+        }
+        Ok(())
+    }
+
     /// Tells the subscribers what changed without a call of a method. Ends when the clock shuts down.
     pub async fn run(&self) {
         let mut index = self.setup.index.changes();
@@ -225,15 +236,13 @@ impl<F: PlatformFs + 'static, C: Connect> DaemonControl for Control<F, C> {
             client.map_err(|error| connect_error(&url, &error))
         })
         .await?;
-        match session.login_status() {
-            LoginState::Approved => return Err(ControlError::SignedIn),
-            // The token of the old server must not go to the new one.
-            LoginState::Pending => {
-                let ended = session.logout(None).await;
-                ended.map_err(|error| login_error(session, &error))?;
-            }
-            LoginState::Denied | LoginState::Expired | LoginState::SignedOut => {}
+        if session.login_status() == LoginState::Approved {
+            return Err(ControlError::SignedIn);
         }
+        // The token of the old server must not go to the new one: a sign-in may be going, and a token that the
+        // old server refused is still stored.
+        let ended = session.logout(None).await;
+        ended.map_err(|error| login_error(session, &error))?;
         let replaced = self.connection.replace(url, client).await;
         replaced.map_err(|error| internal(&error))?;
         self.publish().await;

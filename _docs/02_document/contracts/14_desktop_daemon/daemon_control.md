@@ -41,7 +41,7 @@ Sources: `components/14_desktop_daemon/description.md` §2, §5; `components/14_
 - No method deletes a file, locally or on the server, outside the delete guard's rules (14 §5: nothing is deleted except via the guard); `remove_pair` deletes neither local nor server files.
 - A state change caused by a method (pause, resume, hold resolved, pair added or removed, settings) emits its `StatusEvent` before or together with the method's response.
 - A call to the server is given up after 4 s (`ServerUnreachable`), a sign-out after 3 s.
-- The address of the server never changes under a sign-in that is still going: `set_server` ends that sign-in first, so a token is only ever sent to the server that gave it.
+- The address of the server never changes under a sign-in that is still going: `set_server` ends that sign-in first and deletes a token that is still stored, so a token is only ever sent to the server that gave it.
 - Methods apply immediately; there is no "save" step and no restart.
 
 ## Non-Goals

@@ -70,6 +70,20 @@ async fn the_address_cannot_change_while_signed_in() {
 }
 
 #[tokio::test]
+async fn a_token_the_old_server_refused_does_not_go_to_another_address() {
+    // Arrange
+    let daemon = daemon().await;
+    daemon.session.note_sync_error(&SyncError::Unauthorized);
+
+    // Act
+    let set = daemon.control.set_server(address("https://b.example"));
+
+    // Assert
+    set.await.expect("another address");
+    assert!(daemon.tokens.load(ACCOUNT).expect("read").is_none());
+}
+
+#[tokio::test]
 async fn another_address_ends_a_sign_in_at_the_old_one() {
     // Arrange
     let daemon = signed_out(LinuxFs::new()).await;

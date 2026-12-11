@@ -139,18 +139,22 @@ impl Session {
         }
     }
 
-    /// `Approved` when a token is stored, else `SignedOut`.
+    /// Signs in with the stored token, if there is one. Changes nothing when a sign-in is going or done.
     pub async fn restore(&self) -> Result<LoginState, LoginError> {
         let store = Arc::clone(&self.shared.store);
         let account = self.shared.account;
+        let _turn = self.shared.store_turn.lock().await;
         let stored = blocking(move || store.load(account)).await?;
-        let state = if stored.is_some() {
-            LoginState::Approved
-        } else {
-            LoginState::SignedOut
-        };
-        self.shared.set(state);
-        Ok(state)
+        if stored.is_some() {
+            self.shared.state.send_if_modified(|state| {
+                let was_signed_out = *state == LoginState::SignedOut;
+                if was_signed_out {
+                    *state = LoginState::Approved;
+                }
+                was_signed_out
+            });
+        }
+        Ok(self.login_status())
     }
 
     pub fn login_status(&self) -> LoginState {

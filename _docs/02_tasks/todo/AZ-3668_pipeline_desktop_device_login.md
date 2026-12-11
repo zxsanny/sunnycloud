@@ -113,3 +113,9 @@ Integration through the real daemon binary and the real server stack; the system
 |---------|----------------|--------|----------|
 | E-24 has no child that composes the daemon process; this task owns the runtime root | This task | resolved | Medium |
 | The approval page is exercised through HTTP with a session here; the page itself is tested by E-26/c14 against the real server | E-26 | accepted-risk | Low |
+
+## As built (2026-12-11)
+
+- `src/desktop/daemon/src/runtime/`: `mod.rs` (composition), `account.rs` (`SignedIn`: connect, pairs, feed loop), `connector.rs` (the real `Connect`), `log.rs`.
+- The legs with the real server (AC-2 to AC-4) are one run by hand together with AZ-3669 and AZ-3670. Automated tests with the server stack are not written: owner rule of 2026-12-02, only our own core logic is tested.
+- The token is kept under one fixed account id (all zeros): there is one account per user of the computer, and its real id is known only after the sign-in.

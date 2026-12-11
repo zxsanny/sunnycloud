@@ -59,8 +59,11 @@ impl<F: PlatformFs + 'static, C: Connect> Control<F, C> {
             pair.ok_or(ControlError::UnknownPair)
         })
         .await?;
-        let started = self.setup.pairs.start(&pair, server);
-        started.map_err(|error| internal(&error))?;
+        // After a sign-out meanwhile it starts with the next sign-in, as every pair.
+        if self.require_sign_in().is_ok() {
+            let started = self.setup.pairs.start(&pair, server);
+            started.map_err(|error| internal(&error))?;
+        }
         Ok(pair.id)
     }
 }

@@ -13,6 +13,11 @@ mod rel;
 #[cfg(windows)]
 pub mod windows;
 
+#[cfg(target_os = "linux")]
+pub use linux::LinuxFs as SystemFs;
+#[cfg(windows)]
+pub use windows::WindowsFs as SystemFs;
+
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};

@@ -12,6 +12,7 @@ use ipc_schema::UpdateView;
 use sc_clock::Clock;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::fetch::{Payload, ReleaseClient};
@@ -157,11 +158,14 @@ impl Updater {
         })
     }
 
-    /// Checks every `check_interval` until the clock's shutdown token is cancelled.
-    pub async fn run(&self) {
+    /// Checks every `check_interval` until the clock's shutdown token is cancelled. `ready` is told what can be
+    /// installed.
+    pub async fn run(&self, ready: &watch::Sender<Option<UpdateView>>) {
+        self.tell(ready);
         loop {
             let staged = self.check_once().await.is_ok();
             tracing::debug!(staged, "update check finished");
+            self.tell(ready);
             let Some(next) = self
                 .clock
                 .monotonic()
@@ -172,6 +176,19 @@ impl Updater {
             if self.clock.sleep_until_monotonic(next).await.is_err() {
                 return;
             }
+        }
+    }
+
+    fn tell(&self, ready: &watch::Sender<Option<UpdateView>>) {
+        match self.update_view() {
+            Ok(view) => {
+                ready.send_if_modified(|known| {
+                    let is_new = *known != view;
+                    *known = view;
+                    is_new
+                });
+            }
+            Err(error) => tracing::warn!(%error, "whether an update is ready is not known"),
         }
     }
 

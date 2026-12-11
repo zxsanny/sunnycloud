@@ -40,6 +40,7 @@ pub(super) struct State {
     pub(super) file_times: Vec<(String, Option<String>)>,
     pub(super) commits: HashMap<Uuid, BatchResult>,
     pub(super) offline: bool,
+    pub(super) suspended: bool,
     pub(super) panics: u32,
     pub(super) lose_answers: u32,
     pub(super) refuse: Option<SyncError>,
@@ -88,6 +89,9 @@ impl FakeServer {
         }
         if state.offline {
             return Err(SyncError::Transport(TransportKind::Connect));
+        }
+        if state.suspended {
+            return Err(SyncError::AccountNotActive);
         }
         Ok(state)
     }
