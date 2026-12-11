@@ -1,7 +1,7 @@
 //! The server the daemon talks to: its address, and the connected client once the server has answered.
 
 use std::future::Future;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use sync_core::{ConnectError, HttpSyncClient, SyncApi, SyncError};
 use sync_core_proto::NodeView;
@@ -9,6 +9,7 @@ use tokio::sync::{Mutex as AsyncMutex, watch};
 
 use crate::feed_loop::FeedServer;
 use crate::local_index::{IndexError, LocalIndexStore};
+use crate::locked::locked;
 use crate::pair_worker::PairServer;
 
 const URL_KEY: &str = "server.url";
@@ -143,8 +144,4 @@ impl<C: Connect> Connection<C> {
             old.api().cancel();
         }
     }
-}
-
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

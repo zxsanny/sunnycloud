@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use tokio::sync::Notify;
 
 use crate::change_applier::{ApplierSetup, ChangeApplier};
 use crate::first_sync::FirstSyncMerger;
+use crate::locked::locked;
 use crate::pair_worker::{PairLink, PairServer, Run, Stop};
 use crate::platform_fs::PlatformFs;
 
@@ -115,8 +116,4 @@ impl<F: PlatformFs + 'static, S: PairServer> FeedPairs<F, S> {
             pair.link().poll_starts();
         }
     }
-}
-
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

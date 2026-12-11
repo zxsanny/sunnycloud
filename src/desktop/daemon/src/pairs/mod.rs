@@ -5,7 +5,7 @@ mod client;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sc_clock::{Clock, MonotonicInstant};
@@ -18,6 +18,7 @@ use crate::delete_guard::{DeleteGuard, HeldDeletes};
 use crate::feed_loop::{FeedPair, FeedPairs};
 use crate::local_changes::{FrontSetup, FrontStatus, LocalChanges, Rules, RulesInvalid};
 use crate::local_index::{LocalIndexStore, Pair, PairState};
+use crate::locked::locked;
 use crate::pair_worker::{PairLink, PairServer, PairWorker, WorkerInputs, WorkerSetup};
 use crate::platform_fs::PlatformFs;
 pub use client::PairClient;
@@ -330,8 +331,4 @@ async fn recovered<F: PlatformFs + 'static, S: PairServer>(
             return false;
         }
     }
-}
-
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

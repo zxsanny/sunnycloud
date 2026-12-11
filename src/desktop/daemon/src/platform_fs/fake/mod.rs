@@ -192,15 +192,6 @@ impl FakeFs {
         self.state().case_insensitive = case_insensitive;
     }
 
-    /// Nothing can be created.
-    pub fn set_read_only(&self) {
-        self.state().read_only = true;
-    }
-
-    pub fn set_network(&self, network: bool) {
-        self.state().network = network;
-    }
-
     pub fn lock_file(&self, path: &str) {
         self.state().locked.insert(path.to_owned());
     }

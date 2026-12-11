@@ -17,6 +17,18 @@ pub struct FakeSource {
     pub(super) mtime_ns: i64,
 }
 
+/// What kind of disk it is.
+impl FakeFs {
+    /// Nothing can be created.
+    pub fn set_read_only(&self) {
+        self.state().read_only = true;
+    }
+
+    pub fn set_network(&self, network: bool) {
+        self.state().network = network;
+    }
+}
+
 impl TempFile for FakeTemp {
     fn name(&self) -> &str {
         &self.name

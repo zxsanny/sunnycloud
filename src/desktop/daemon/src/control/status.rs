@@ -1,6 +1,6 @@
 //! The status, and telling its subscribers about every change of it.
 
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, Weak};
 
 use ipc_schema::{
     AccountView, ControlResult, DaemonStatus, LoginState, NodeId, PairId, PairState, PairView,
@@ -12,6 +12,7 @@ use super::answer::{blocking, internal};
 use super::{Connect, Control, lists};
 use crate::delete_guard::hold_view;
 use crate::local_index::{self, Pair};
+use crate::locked::locked;
 use crate::platform_fs::PlatformFs;
 
 #[derive(Default)]
@@ -24,13 +25,13 @@ pub(super) struct Subscribers {
 
 impl Subscribers {
     fn live(&self) -> Vec<Arc<dyn StatusSink>> {
-        let mut sinks = self.sinks.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut sinks = locked(&self.sinks);
         sinks.retain(|sink| sink.strong_count() > 0);
         sinks.iter().filter_map(Weak::upgrade).collect()
     }
 
     fn add(&self, sink: &Arc<dyn StatusSink>) {
-        let mut sinks = self.sinks.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut sinks = locked(&self.sinks);
         sinks.push(Arc::downgrade(sink));
     }
 
