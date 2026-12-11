@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "cumulative review 192-194 done with three fixes; desktop branch merged (b7900f2); next AZ-3673, then AZ-3672 and AZ-3978; AZ-3999 albums wait for D35; AZ-3884 and AZ-3886 wait for N11"
+  detail: "no ready task without the owner: AZ-3999 albums (then AZ-3672, AZ-3673) wait for D35; AZ-3884, AZ-3886 for N11; AZ-4517 for N8; AZ-3921, AZ-3932, AZ-3974, AZ-3975 need a Mac; AZ-4005 a low-end phone and Safari"
 retry_count: 0
 tracker: jira
 loop: 1
