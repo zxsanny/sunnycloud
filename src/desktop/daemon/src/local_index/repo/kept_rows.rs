@@ -53,6 +53,12 @@ pub(in crate::local_index) fn delete(
     Ok(())
 }
 
+pub(in crate::local_index) fn delete_all(conn: &Connection, pair_id: i64) -> rusqlite::Result<()> {
+    conn.prepare_cached("DELETE FROM kept_row WHERE pair_id = ?1")?
+        .execute([pair_id])?;
+    Ok(())
+}
+
 pub(in crate::local_index) fn set_undo(
     conn: &Connection,
     pair_id: i64,

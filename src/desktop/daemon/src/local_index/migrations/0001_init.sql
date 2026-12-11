@@ -6,6 +6,7 @@ CREATE TABLE meta (
     value TEXT NOT NULL
 ) WITHOUT ROWID;
 
+-- merge_owed: the pair has to be compared with the whole server folder before anything is sent or applied.
 CREATE TABLE pair (
     id INTEGER PRIMARY KEY,
     server_node_id BLOB NOT NULL,
@@ -14,7 +15,8 @@ CREATE TABLE pair (
     root_sentinel TEXT NOT NULL,
     case_insensitive INTEGER NOT NULL,
     state TEXT NOT NULL,
-    hold_detail TEXT
+    hold_detail TEXT,
+    merge_owed TEXT
 );
 
 CREATE TABLE entry (

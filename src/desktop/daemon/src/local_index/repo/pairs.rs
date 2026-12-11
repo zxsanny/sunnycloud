@@ -1,12 +1,12 @@
 use rusqlite::{Connection, OptionalExtension, Row};
 
-use super::super::{NewPair, Pair, PairState};
+use super::super::{MergeKind, NewPair, Pair, PairState};
 use super::entries::{conversion_failure, uuid_from_blob};
 
 pub(in crate::local_index) fn insert(conn: &Connection, pair: &NewPair) -> rusqlite::Result<i64> {
     conn.prepare_cached(
-        "INSERT INTO pair (server_node_id, local_root, rules, root_sentinel, case_insensitive, state) \
-         VALUES (?1, ?2, ?3, ?4, ?5, 'active')",
+        "INSERT INTO pair (server_node_id, local_root, rules, root_sentinel, case_insensitive, state, \
+         merge_owed) VALUES (?1, ?2, ?3, ?4, ?5, 'active', ?6)",
     )?
     .execute(rusqlite::params![
         pair.server_node_id.as_bytes().as_slice(),
@@ -14,14 +14,15 @@ pub(in crate::local_index) fn insert(conn: &Connection, pair: &NewPair) -> rusql
         pair.rules,
         pair.root_sentinel,
         pair.case_insensitive,
+        MergeKind::KeepAll.as_str(),
     ])?;
     Ok(conn.last_insert_rowid())
 }
 
 pub(in crate::local_index) fn get(conn: &Connection, id: i64) -> rusqlite::Result<Option<Pair>> {
     conn.prepare_cached(
-        "SELECT id, server_node_id, local_root, rules, root_sentinel, case_insensitive, state, hold_detail \
-         FROM pair WHERE id = ?1",
+        "SELECT id, server_node_id, local_root, rules, root_sentinel, case_insensitive, state, hold_detail, \
+         merge_owed FROM pair WHERE id = ?1",
     )?
     .query_row([id], from_row)
     .optional()
@@ -55,6 +56,22 @@ pub(in crate::local_index) fn set_state(
     Ok(changed == 1)
 }
 
+/// Every pair owes a merge now. One that already owes a merge that deletes nothing does that one.
+pub(in crate::local_index) fn owe_merge(
+    conn: &Connection,
+    kind: MergeKind,
+) -> rusqlite::Result<()> {
+    conn.prepare_cached("UPDATE pair SET merge_owed = ?1 WHERE merge_owed IS NOT ?2")?
+        .execute([kind.as_str(), MergeKind::KeepAll.as_str()])?;
+    Ok(())
+}
+
+pub(in crate::local_index) fn merged(conn: &Connection, id: i64) -> rusqlite::Result<()> {
+    conn.prepare_cached("UPDATE pair SET merge_owed = NULL WHERE id = ?1")?
+        .execute([id])?;
+    Ok(())
+}
+
 fn from_row(row: &Row<'_>) -> rusqlite::Result<Pair> {
     let state: String = row.get(6)?;
     Ok(Pair {
@@ -66,5 +83,9 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Pair> {
         case_insensitive: row.get(5)?,
         state: PairState::parse(&state).ok_or_else(|| conversion_failure(6, "pair state"))?,
         hold_detail: row.get(7)?,
+        merge_owed: row
+            .get::<_, Option<String>>(8)?
+            .map(|text| MergeKind::parse(&text).ok_or_else(|| conversion_failure(8, "merge kind")))
+            .transpose()?,
     })
 }

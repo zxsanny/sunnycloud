@@ -4,10 +4,11 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use sync_core::SyncError;
-use sync_core_proto::{ChangeItem, ChangeState, NodeKind};
+use sync_core_proto::{ChangeItem, NodeKind};
 use uuid::Uuid;
 
 use super::downloads::Download;
+use super::listing::{gone_row, list_folder, live_row};
 use super::names::{LocalName, Name, escaped_from, note_escaped};
 use super::pass::{Open, Pass, Why, aside, join};
 use crate::local_index::{Entry, EntryState, KeptRow};
@@ -279,32 +280,16 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
     /// `None` when the server does not have the folder any more.
     async fn list(&self, folder: &KeptRow) -> Result<Option<Vec<KeptRow>>, Stop> {
         let parent = folder.item.node_id;
-        let (mut rows, mut after) = (Vec::new(), None);
-        loop {
-            let page = match self.setup.server.list_children(parent, after).await {
-                Ok(page) => page,
-                Err(SyncError::NotFound) => return Ok(None),
-                Err(error) => return Err(error.into()),
-            };
-            rows.extend(page.items.into_iter().map(|item| KeptRow {
-                relist: folder.relist && item.kind == NodeKind::Folder,
-                item: ChangeItem {
-                    node_id: item.node_id,
-                    parent_id: Some(parent),
-                    kind: item.kind,
-                    name: item.name,
-                    state: ChangeState::Live,
-                    revision_id: item.current_revision,
-                    size: None,
-                    content_hash: item.content_hash,
-                    seq: folder.item.seq,
-                },
-            }));
-            after = page.next;
-            if after.is_none() {
-                return Ok(Some(rows));
-            }
-        }
+        let items = match list_folder(self.setup.server.as_ref(), parent).await {
+            Ok(items) => items,
+            Err(SyncError::NotFound) => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        let rows = items.into_iter().map(|item| KeptRow {
+            relist: folder.relist && item.kind == NodeKind::Folder,
+            item: live_row(item, parent, folder.item.seq),
+        });
+        Ok(Some(rows.collect()))
     }
 
     /// What is right below the folder at `path` here and was deleted with it on the server: the feed says so only
@@ -329,24 +314,8 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
             {
                 continue;
             }
-            let is_folder = entry.content_hash.is_none();
-            let item = ChangeItem {
-                node_id: node,
-                parent_id: Some(folder.item.node_id),
-                kind: if is_folder {
-                    NodeKind::Folder
-                } else {
-                    NodeKind::File
-                },
-                name: entry.server_name().to_owned(),
-                state: ChangeState::Tombstone,
-                revision_id: None,
-                size: None,
-                content_hash: None,
-                seq: folder.item.seq,
-            };
-            let relist = false;
-            gone.insert(node, KeptRow { item, relist });
+            let row = gone_row(&entry, node, Some(folder.item.node_id), folder.item.seq);
+            gone.insert(node, row);
         }
         Ok(gone.into_values().collect())
     }

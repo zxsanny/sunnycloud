@@ -153,11 +153,11 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
 }
 
 /// What the entry at `path` remembers when that is not the name on the server.
-pub(super) fn escaped_from(path: &str, name: &str) -> Option<String> {
+pub(crate) fn escaped_from(path: &str, name: &str) -> Option<String> {
     (split(path).1 != name).then(|| name.to_owned())
 }
 
-pub(super) fn note_escaped(entry: &Entry) {
+pub(crate) fn note_escaped(entry: &Entry) {
     if entry.escaped_from.is_some() {
         tracing::warn!(node = ?entry.node_id, "name escaped");
         tracing::debug!(path = %entry.rel_path, "name escaped");

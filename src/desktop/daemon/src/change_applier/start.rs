@@ -55,7 +55,7 @@ pub(super) fn recover<F: PlatformFs, S: PairServer>(
 }
 
 /// The entry of a download says what is on disk again: the new file when it has its name, else the old one.
-pub(super) fn settle_writes<F: PlatformFs, S>(
+pub(crate) fn settle_writes<F: PlatformFs, S>(
     setup: &ApplierSetup<F, S>,
     root: &F::Dir,
 ) -> Result<(), Stop> {

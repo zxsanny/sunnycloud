@@ -1,6 +1,7 @@
 mod decide;
 mod deletes;
 mod disk;
+mod faults;
 pub(crate) mod feed;
 mod moves;
 pub(crate) mod server;
@@ -77,6 +78,7 @@ fn add_pair(index: &LocalIndexStore, case_insensitive: bool) -> (FakeFs, i64) {
             case_insensitive,
         })
         .expect("pair");
+    index.finish_merge(pair_id, &[]).expect("merged");
     fs.add_file("unrelated", b"");
     (fs, pair_id)
 }
@@ -96,8 +98,8 @@ fn setup(pair_id: i64) -> WorkerSetup {
 }
 
 impl Fixture {
-    fn pass(&self) -> Pass<FakeFs, FakeServer> {
-        Pass::open(Arc::new(Context {
+    fn context(&self) -> Arc<Context<FakeFs, FakeServer>> {
+        Arc::new(Context {
             fs: Arc::new(self.fs.clone()),
             server: Arc::clone(&self.server),
             index: Arc::clone(&self.index),
@@ -105,9 +107,19 @@ impl Fixture {
             link: Arc::clone(&self.link),
             clock: Arc::new(SystemClock::new()),
             setup: setup(self.pair_id),
-        }))
-        .expect("open")
-        .expect("the pair sends changes")
+        })
+    }
+
+    fn pass(&self) -> Pass<FakeFs, FakeServer> {
+        Pass::open(self.context())
+            .expect("open")
+            .expect("the pair sends changes")
+    }
+
+    /// Whether the worker sends anything now.
+    pub fn sends(&self) -> bool {
+        let pass = Pass::open(self.context());
+        pass.expect("open").is_some()
     }
 
     pub async fn try_changes(&self, paths: &[&str]) -> Result<Report, Stop> {

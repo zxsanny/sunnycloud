@@ -247,9 +247,15 @@ impl<F: PlatformFs + 'static, S: PairServer> PairWorker<F, S> {
         R: Future<Output = Result<Report, Stop>>,
     {
         let (ctx, runtime) = (Arc::clone(&self.ctx), Handle::current());
-        let done = tokio::task::spawn_blocking(move || match Pass::open(ctx)? {
-            Some(pass) => runtime.block_on(work(pass)),
-            None => Ok(Report::default()),
+        let done = tokio::task::spawn_blocking(move || {
+            runtime.block_on(async move {
+                let link = Arc::clone(&ctx.link);
+                let _turn = link.turn().await;
+                match Pass::open(ctx)? {
+                    Some(pass) => work(pass).await,
+                    None => Ok(Report::default()),
+                }
+            })
         })
         .await;
         let pair_id = self.ctx.setup.pair_id;

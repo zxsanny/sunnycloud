@@ -13,6 +13,24 @@ use super::server::{FakeServer, Node};
 pub type SeenNodes = BTreeMap<Uuid, Node>;
 
 impl FakeServer {
+    pub fn add_folder(&self, parent: Uuid, name: &str) -> Uuid {
+        self.state().add(parent, name, None)
+    }
+
+    pub fn add_file(&self, parent: Uuid, name: &str, data: &[u8]) -> (Uuid, Uuid) {
+        let mut state = self.state();
+        let revision = state.new_revision();
+        let file = Some((revision, state.keep(data)));
+        (state.add(parent, name, file), revision)
+    }
+
+    /// Another device changes the file.
+    pub fn edit(&self, node: Uuid, data: &[u8]) {
+        let mut state = self.state();
+        let file = Some((state.new_revision(), state.keep(data)));
+        state.nodes.get_mut(&node).expect("node").file = file;
+    }
+
     /// The latest state of every node that changed since `seen`. As on the real server, the tombstone of a folder
     /// stands for everything below it.
     pub fn changes(&self, seen: &mut SeenNodes) -> Vec<ChangeItem> {

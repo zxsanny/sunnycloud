@@ -5,6 +5,7 @@
 mod checkpoint;
 mod error;
 mod kept;
+mod merge;
 mod model;
 mod path_key;
 pub(crate) mod repo;
@@ -14,6 +15,6 @@ mod tests;
 
 pub use checkpoint::PairCheckpoints;
 pub use error::IndexError;
-pub use model::{Entry, EntryState, KeptRow, NewPair, Pair, PairState, Problem};
+pub use model::{Entry, EntryState, KeptRow, MergeKind, NewPair, Pair, PairState, Problem};
 pub use repo::migrate::SCHEMA_VERSION;
 pub use store::{INDEX_FILE_NAME, LocalIndexStore};

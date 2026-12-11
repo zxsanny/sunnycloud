@@ -117,9 +117,15 @@ And a pair that still owes its merge after a restore does that one first, which 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | NFC versus NFD names (G-1) decide whether two such names collide | Owner | open | Low |
-| What the merger does with a server file listed without `content_hash` is not stated | E-24 / E-21 | open | Low |
+| What the merger does with a server file listed without `content_hash` is not stated | E-24 / E-21 | closed: it is never linked; the local file is uploaded as a new one and the applier leaves the unusable row out, with an error in the log | Low |
 | FT-P-14 expects files deleted on another device to disappear from a device that was offline 91 days; AC-4 here and `system-flows.md` upload them again | Owner, D25: to the trash, AC-7 (card `_docs/02_task_plans/az-3906-first-sync-merger/decisions.md`) | closed 2026-12-11 | High |
-| A file edited offline whose node the server has purged: the upload answers `NotFound`, which the pair worker stores as `refused`, so the edit would never be sent (NFT-RES-08 file Q, AC-8). The resync has to take the node id from entries the server does not have any more, so they upload as new | Design of this task | open | High |
-| With an index, matching by name only is not enough: a folder renamed elsewhere would be uploaded under its old name, and a clean file at an old revision would become a conflict copy (NFT-RES-08, "rename applied"). The resync has to match by node id first | Design of this task | open | High |
-| A pair that was paused or without its root during a restore still owes its merge when the cursor of the account moves on; a later resync for another reason must not hide that | Design of this task and AZ-3904 | open | High |
+| A file edited offline whose node the server has purged: the upload answers `NotFound`, which the pair worker stores as `refused`, so the edit would never be sent (NFT-RES-08 file Q, AC-8). The resync has to take the node id from entries the server does not have any more, so they upload as new | Design of this task | closed: the merge takes the node from such an entry (`first_sync/known.rs`) | High |
+| With an index, matching by name only is not enough: a folder renamed elsewhere would be uploaded under its old name, and a clean file at an old revision would become a conflict copy (NFT-RES-08, "rename applied"). The resync has to match by node id first | Design of this task | closed: matched by node first (`first_sync/known.rs`), then by name | High |
+| A pair that was paused or without its root during a restore still owes its merge when the cursor of the account moves on; a later resync for another reason must not hide that | Design of this task and AZ-3904 | closed: `pair.merge_owed`, kept per pair; *keep all* wins | High |
 | A folder deleted and revived between two reads of the feed shows only as "live" (`change-feed.md`), so a client that was behind does not learn that it has to list it again | Design of AZ-3904 and AZ-3906 | open | Medium |
+
+## Handover to the feed loop (AZ-3904) and the daemon root (AZ-3668)
+
+- `FirstSyncMerger::merge` returns true when it merged: the pair then needs a rescan (it finds what has to be uploaded), and the feed has to be read to its end before `ChangeApplier::apply`.
+- `LocalIndexStore::owe_merge(kind, head)` stores the new cursor and the owed merge of every pair in one transaction. The head of the feed is read before it, the merges come after it.
+- `FirstSyncMerger` and `ChangeApplier` take the same `Arc<ApplierSetup>`; the pair worker has the same `PairLink`.

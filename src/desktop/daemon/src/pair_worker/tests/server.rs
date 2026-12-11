@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use sc_error::TransportKind;
@@ -9,13 +9,15 @@ use sync_core::{
 };
 use sync_core_proto::{
     BatchCommit, BatchResult, CommitOutcome, EntryResult, FileHash, ListingItem, ListingPage,
-    NodeKind, NodeView, PageToken, RevisionRef, hash_block, rollup,
+    NodeKind, NodeView, PageToken, RevisionRef, RevisionView, hash_block, rollup,
 };
 use uuid::Uuid;
 
 use crate::pair_worker::PairServer;
 
 pub const ROOT: Uuid = Uuid::from_u128(1);
+
+const PAGE: usize = 2;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
@@ -28,16 +30,21 @@ pub struct Node {
 #[derive(Default)]
 pub(super) struct State {
     pub(super) nodes: BTreeMap<Uuid, Node>,
+    /// Every revision there ever was.
+    pub(super) revisions: HashSet<Uuid>,
+    /// So many pages of listings are answered before the connection breaks.
+    pub(super) pages_left: Option<u32>,
+    pub(super) hashes_left: Option<u32>,
     pub(super) calls: Vec<String>,
     /// The `client_mtime` of every committed file.
-    file_times: Vec<(String, Option<String>)>,
-    commits: HashMap<Uuid, BatchResult>,
-    offline: bool,
-    panics: u32,
-    lose_answers: u32,
-    refuse: Option<SyncError>,
-    refuse_entry: Option<&'static str>,
-    during_commit: Option<Box<dyn FnOnce() + Send>>,
+    pub(super) file_times: Vec<(String, Option<String>)>,
+    pub(super) commits: HashMap<Uuid, BatchResult>,
+    pub(super) offline: bool,
+    pub(super) panics: u32,
+    pub(super) lose_answers: u32,
+    pub(super) refuse: Option<SyncError>,
+    pub(super) refuse_entry: Option<&'static str>,
+    pub(super) during_commit: Option<Box<dyn FnOnce() + Send>>,
     /// What the files of every revision hold, and the `client_mtime` of the revisions that have one.
     pub(super) contents: HashMap<FileHash, Vec<u8>>,
     pub(super) times: HashMap<Uuid, String>,
@@ -68,34 +75,6 @@ impl FakeServer {
         self.state().file_times.clone()
     }
 
-    pub fn set_offline(&self, offline: bool) {
-        self.state().offline = offline;
-    }
-
-    pub fn panic_times(&self, times: u32) {
-        self.state().panics = times;
-    }
-
-    /// The next commits happen, but their answers do not arrive.
-    pub fn lose_answers(&self, times: u32) {
-        self.state().lose_answers = times;
-    }
-
-    /// Every upload of a large file and every new folder is refused like this.
-    pub fn refuse(&self, error: Option<SyncError>) {
-        self.state().refuse = error;
-    }
-
-    /// Every file of a batch is refused with this code.
-    pub fn refuse_entry(&self, code: Option<&'static str>) {
-        self.state().refuse_entry = code;
-    }
-
-    /// Runs once while the next file is being committed.
-    pub fn during_commit(&self, action: impl FnOnce() + Send + 'static) {
-        self.state().during_commit = Some(Box::new(action));
-    }
-
     pub fn node(&self, id: Uuid) -> Option<Node> {
         self.state().nodes.get(&id).cloned()
     }
@@ -109,24 +88,6 @@ impl FakeServer {
             .collect();
         names.sort();
         names
-    }
-
-    pub fn add_folder(&self, parent: Uuid, name: &str) -> Uuid {
-        self.state().add(parent, name, None)
-    }
-
-    pub fn add_file(&self, parent: Uuid, name: &str, data: &[u8]) -> (Uuid, Uuid) {
-        let revision = Uuid::new_v4();
-        let mut state = self.state();
-        let file = Some((revision, state.keep(data)));
-        (state.add(parent, name, file), revision)
-    }
-
-    /// Another device changes the file.
-    pub fn edit(&self, node: Uuid, data: &[u8]) {
-        let mut state = self.state();
-        let file = Some((Uuid::new_v4(), state.keep(data)));
-        state.nodes.get_mut(&node).expect("node").file = file;
     }
 
     /// The state for one call: fails while offline, panics when told to.
@@ -145,13 +106,19 @@ impl FakeServer {
 }
 
 impl State {
-    fn keep(&mut self, data: &[u8]) -> FileHash {
+    pub(super) fn new_revision(&mut self) -> Uuid {
+        let revision = Uuid::new_v4();
+        self.revisions.insert(revision);
+        revision
+    }
+
+    pub(super) fn keep(&mut self, data: &[u8]) -> FileHash {
         let hash = hash_of(data).file_hash;
         self.contents.insert(hash, data.to_vec());
         hash
     }
 
-    fn add(&mut self, parent: Uuid, name: &str, file: Option<(Uuid, FileHash)>) -> Uuid {
+    pub(super) fn add(&mut self, parent: Uuid, name: &str, file: Option<(Uuid, FileHash)>) -> Uuid {
         let id = Uuid::new_v4();
         let name = name.to_owned();
         self.nodes.insert(id, Node { parent, name, file });
@@ -176,7 +143,9 @@ impl State {
         if let Some(action) = self.during_commit.take() {
             action();
         }
-        let revision = Uuid::new_v4();
+        let revision = self.new_revision();
+        // As on the real server, a base it does not know is no base.
+        let base = base.filter(|base| self.revisions.contains(base));
         // An existing file is found by its base revision, whatever it is called.
         let based = self.nodes.iter().find(|(_, n)| {
             let current = n.file.map(|(revision, _)| revision);
@@ -244,16 +213,24 @@ impl PairServer for FakeServer {
     async fn list_children(
         &self,
         node: Uuid,
-        _after: Option<PageToken>,
+        after: Option<PageToken>,
     ) -> Result<ListingPage, SyncError> {
-        let state = self.call()?;
+        let mut state = self.call()?;
+        match &mut state.pages_left {
+            Some(0) => return Err(SyncError::Transport(TransportKind::Connect)),
+            Some(left) => *left -= 1,
+            None => {}
+        }
+        let start: usize = after.map_or(0, |page| page.0.parse().expect("a page"));
         if node != ROOT && !state.nodes.contains_key(&node) {
             return Err(SyncError::NotFound);
         }
-        let items = state
+        let mut items: Vec<_> = state
             .nodes
             .iter()
             .filter(|(_, n)| n.parent == node)
+            .skip(start)
+            .take(PAGE + 1)
             .map(|(id, n)| ListingItem {
                 node_id: *id,
                 parent_id: Some(node),
@@ -267,7 +244,24 @@ impl PairServer for FakeServer {
                 content_hash: n.file.map(|f| f.1),
             })
             .collect();
-        Ok(ListingPage { items, next: None })
+        let next = (items.len() > PAGE).then(|| PageToken((start + PAGE).to_string()));
+        items.truncate(PAGE);
+        Ok(ListingPage { items, next })
+    }
+
+    async fn get_revision(&self, revision: Uuid) -> Result<RevisionView, SyncError> {
+        let state = self.call()?;
+        if !state.revisions.contains(&revision) {
+            return Err(SyncError::NotFound);
+        }
+        Ok(RevisionView {
+            revision_id: revision,
+            blocklist: Vec::new(),
+            content_hash: hash_of(b"").file_hash,
+            size: 0,
+            client_mtime: None,
+            client_meta: None,
+        })
     }
 
     async fn create_folder(&self, parent: Uuid, name: &str) -> Result<NodeView, SyncError> {
@@ -338,6 +332,11 @@ impl PairServer for FakeServer {
         source: Arc<dyn FileSource>,
         _checkpoint: HashCheckpoint,
     ) -> Result<HashedFile, SyncError> {
+        match &mut self.state().hashes_left {
+            Some(0) => return Err(SyncError::Cancelled),
+            Some(left) => *left -= 1,
+            None => {}
+        }
         Ok(hash_of(&read(source.as_ref())))
     }
 

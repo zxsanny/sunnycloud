@@ -9,12 +9,13 @@
 mod deletes;
 mod downloads;
 mod holds;
+mod listing;
 mod names;
 mod pass;
 mod place;
 mod start;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -25,9 +26,13 @@ use crate::delete_guard::{DeleteGuard, HeldDeletes};
 use crate::local_index::LocalIndexStore;
 use crate::pair_worker::{PairLink, PairServer, Stop};
 use crate::platform_fs::PlatformFs;
+pub(crate) use listing::{gone_row, list_folder, live_row};
+pub(crate) use names::escaped_from;
 use pass::Pass;
+pub(crate) use pass::{join, matches};
+pub(crate) use start::settle_writes;
 
-/// What the applier of one pair works with.
+/// What the applier and the first-sync merger of one pair work with.
 pub struct ApplierSetup<F, S> {
     pub fs: Arc<F>,
     pub server: Arc<S>,
@@ -52,10 +57,8 @@ pub struct ChangeApplier<F, S> {
 }
 
 impl<F: PlatformFs + 'static, S: PairServer> ChangeApplier<F, S> {
-    pub fn new(setup: ApplierSetup<F, S>) -> Self {
-        Self {
-            setup: Arc::new(setup),
-        }
+    pub fn new(setup: Arc<ApplierSetup<F, S>>) -> Self {
+        Self { setup }
     }
 
     /// Puts right what a stop left half done. False while the pair has no root: the watcher, the worker and

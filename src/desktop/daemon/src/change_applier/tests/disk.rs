@@ -27,14 +27,15 @@ fn on_disk(a: &Device, root: &Path) -> ChangeApplier<DiskFs, FakeServer> {
         case_insensitive: disk.is_case_insensitive(&dir).expect("probe"),
     };
     let pair_id = a.fx.index.add_pair(&pair).expect("pair");
-    ChangeApplier::new(ApplierSetup {
+    a.fx.index.finish_merge(pair_id, &[]).expect("merged");
+    ChangeApplier::new(Arc::new(ApplierSetup {
         fs: Arc::new(disk),
         server: Arc::clone(&a.fx.server),
         index: Arc::clone(&a.fx.index),
         guard: Arc::clone(&a.fx.guard),
         link: Arc::default(),
         pair_id,
-    })
+    }))
 }
 
 #[tokio::test]

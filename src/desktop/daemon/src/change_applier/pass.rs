@@ -49,14 +49,14 @@ pub(super) struct Pass<F: PlatformFs, S> {
 }
 
 impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
-    /// `None` while nothing is applied: the pair is paused, held or without its root.
+    /// `None` while nothing is applied: the pair is paused, held, without its root or not merged yet.
     pub(super) fn open(setup: Arc<ApplierSetup<F, S>>) -> Result<Option<Self>, Stop> {
         let pair_id = setup.pair_id;
         if setup.guard.check_root(setup.fs.as_ref(), pair_id)? != RootCheck::Healthy {
             return Ok(None);
         }
         let pair = setup.index.get_pair(pair_id)?.ok_or(Stop::NoPair)?;
-        if pair.state != PairState::Active {
+        if pair.state != PairState::Active || pair.merge_owed.is_some() {
             return Ok(None);
         }
         let rules = match Rules::parse(&pair.rules, pair.case_insensitive) {
@@ -193,7 +193,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
 }
 
 /// A folder's own size and time say nothing about it.
-pub(super) fn matches(entry: &Entry, stat: &FileStat) -> bool {
+pub(crate) fn matches(entry: &Entry, stat: &FileStat) -> bool {
     entry.file_id == stat.id
         && if entry.content_hash.is_some() {
             stat.kind == EntryKind::File
@@ -203,7 +203,7 @@ pub(super) fn matches(entry: &Entry, stat: &FileStat) -> bool {
         }
 }
 
-pub(super) fn join(folder: &str, name: &str) -> String {
+pub(crate) fn join(folder: &str, name: &str) -> String {
     if folder.is_empty() {
         name.to_owned()
     } else {
