@@ -2,7 +2,14 @@
   import Mail from '@lucide/svelte/icons/mail';
   import { onMount } from 'svelte';
   import { api, isAppLevelError, type ProviderList } from '$lib/api';
-  import { beginLogin, describeLoginError, safeReturnPath } from '$lib/auth';
+  import {
+    APP_SIGN_IN_PATH,
+    beginLogin,
+    describeLoginError,
+    forgetAppAttempt,
+    keptAppAttempt,
+    safeReturnPath,
+  } from '$lib/auth';
   import { followExternal, navigate, route } from '$lib/router';
   import { session } from '$lib/session';
   import { Banner, Button, Skeleton } from '$lib/ui';
@@ -48,7 +55,15 @@
     startFailed = outcome.error === null || !isAppLevelError(outcome.error);
   }
 
-  onMount(load);
+  onMount(() => {
+    // The server sends every failed sign-in here, also the one a phone app asked for.
+    if (failure && keptAppAttempt()) {
+      navigate(`${APP_SIGN_IN_PATH}${route.search}`, { replace: true });
+      return;
+    }
+    forgetAppAttempt();
+    void load();
+  });
 </script>
 
 <svelte:window

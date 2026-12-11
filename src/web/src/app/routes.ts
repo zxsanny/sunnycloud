@@ -2,6 +2,8 @@ import type { PageComponent, RouteDef } from '$lib/router';
 import { matchRoute } from '$lib/router';
 import AccountPage from '../pages/AccountPage.svelte';
 import AdminPage from '../pages/AdminPage.svelte';
+import AppReturnPage from '../pages/AppReturnPage.svelte';
+import AppSignInPage from '../pages/AppSignInPage.svelte';
 import DeviceApprovalPage from '../pages/DeviceApprovalPage.svelte';
 import FilesPage from '../pages/FilesPage.svelte';
 import NotFoundPage from '../pages/NotFoundPage.svelte';
@@ -22,6 +24,9 @@ export const routes: RouteDef<PageComponent>[] = [
   { path: '/login', component: SignInPage, public: true },
   { path: '/invite', component: SignInPage, public: true },
   { path: '/setup', component: SetupPage, public: true },
+  // A phone app's sign-in. Installed apps open the first address: it and its parameters never change.
+  { path: '/app-sign-in', component: AppSignInPage, public: true },
+  { path: '/app-return', component: AppReturnPage, public: true },
   // The public share page: no session, no app shell. `/s` is the address after the token was removed from it.
   { path: '/s/:token', component: SharePublicPage, public: true },
   { path: '/s', component: SharePublicPage, public: true },

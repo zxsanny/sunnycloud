@@ -14,6 +14,8 @@ describe('the client routes of the web app', () => {
     '/login',
     '/invite',
     '/setup',
+    '/app-sign-in',
+    '/app-return',
     '/s/share-token',
     '/vault',
   ])('has a page for %s', (path) => {
@@ -37,7 +39,15 @@ describe('the client routes of the web app', () => {
     const open = routes.filter((route) => isPublicPath(route.path)).map((route) => route.path);
 
     // Assert
-    expect(open).toEqual(['/login', '/invite', '/setup', '/s/:token', '/s']);
+    expect(open).toEqual([
+      '/login',
+      '/invite',
+      '/setup',
+      '/app-sign-in',
+      '/app-return',
+      '/s/:token',
+      '/s',
+    ]);
   });
 
   it('shows the v1.0 vault placeholder on /vault', () => {

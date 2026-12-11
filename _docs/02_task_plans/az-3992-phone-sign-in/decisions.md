@@ -45,7 +45,7 @@ user in to the web only, and the page would have to behave differently for a sig
 
 **Recommendation**: A, decided by automation: the only one where a blocked jump or a failure has a way back to the app.
 **Second opinion**: the same two pages with a required tap: agrees.
-**Outcome**: waiting: OPERATOR_TODO D31
+**Outcome**: A (owner, 2026-12-11)
 **Flagged**: AZ-4612, `revisit-security`
 
 ### D32: the name of the app's private address
@@ -68,5 +68,5 @@ controls, so that two apps do not pick the same one. Today nothing is published,
 
 **Recommendation**: A, the standard form, at no cost now.
 **Second opinion**: raised by it; it names the same form.
-**Outcome**: waiting: OPERATOR_TODO D32
+**Outcome**: `com.zxsanny.drive://auth` (owner, 2026-12-11). The owner holds zxsanny.com and not, as far as known, sunnycloud.org, so this is the reversed domain RFC 8252 asks for. The app id `org.sunnycloud.backup` stays; whether it changes is to be settled before the first release.
 **Flagged**: AZ-4612, `revisit-security`

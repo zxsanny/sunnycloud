@@ -63,7 +63,7 @@ export function startRouter(): () => void {
   };
 }
 
-/** Leaves the app for the provider's sign-in page; the only navigation to another origin the app makes. */
+/** Leaves the web app: for the provider's sign-in page, or back to the phone app that asked for a sign-in. */
 export function followExternal(url: string) {
   globalThis.location.assign(url);
 }

@@ -6,7 +6,6 @@ origin: agent
 severity: high
 depends_on: [AZ-3992]
 status: todo
-blocked_on: D31, D32 (owner)
 created: 2026-12-10
 scanned:
 ---
@@ -27,7 +26,7 @@ failure, or a browser that does not open the app by itself, shows a way back.
 `SignIn.begin(serverUrl, deviceLabel)` gives the state and the challenge, `AuthReturn` and `SignIn.returned` take the
 return, `BackupCore.exchange_code` stores the session. `is_valid_device_label` checks the label before the browser opens.
 
-## Scope (form after D31 and D32)
+## Scope
 - The sign-in page for a phone: providers of `GET /auth/providers`, one tap to start (never by itself), no jump to the files
   page when the browser is already signed in, `setup_required` and `invitation_required` explained, retry with the same
   challenge after a failure.
@@ -46,8 +45,8 @@ return, `BackupCore.exchange_code` stores the session. `is_valid_device_label` c
 - AC-3: a browser that is already signed in to the web app still signs the phone in.
 - AC-4: the server redirects only to a relative path; the app address is a constant of the page (AC-56, NFT-SEC-03).
 
-## Needs
-D31, D32.
+## Decided (owner, 2026-12-11)
+D31: two web pages. D32: `com.zxsanny.drive://auth`. The web half is built (16 description, section 5); the app half is open.
 
 ## Constraints
 The address the app opens and its parameter names cannot change after the first published app.
