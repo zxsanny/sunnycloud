@@ -58,6 +58,8 @@ pub(super) struct State {
 #[derive(Default)]
 pub struct FakeServer {
     state: Mutex<State>,
+    #[cfg(target_os = "linux")]
+    pub(crate) extras: crate::control::tests::Extras,
 }
 
 impl FakeServer {
@@ -74,17 +76,6 @@ impl FakeServer {
 
     pub fn node(&self, id: Uuid) -> Option<Node> {
         self.state().nodes.get(&id).cloned()
-    }
-
-    pub fn names(&self) -> Vec<String> {
-        let mut names: Vec<_> = self
-            .state()
-            .nodes
-            .values()
-            .map(|n| n.name.clone())
-            .collect();
-        names.sort();
-        names
     }
 
     /// The state for one call: fails while offline, panics when told to.
@@ -221,6 +212,9 @@ impl PairServer for FakeServer {
         let start: usize = after.map_or(0, |page| page.0.parse().expect("a page"));
         if node != ROOT && !state.nodes.contains_key(&node) {
             return Err(SyncError::NotFound);
+        }
+        if state.nodes.get(&node).is_some_and(|n| n.file.is_some()) {
+            return Err(SyncError::NotAFolder);
         }
         let mut items: Vec<_> = state
             .nodes

@@ -29,7 +29,7 @@ pub(in crate::local_index) fn get(conn: &Connection, id: i64) -> rusqlite::Resul
 }
 
 pub(in crate::local_index) fn ids(conn: &Connection) -> rusqlite::Result<Vec<i64>> {
-    conn.prepare_cached("SELECT id FROM pair")?
+    conn.prepare_cached("SELECT id FROM pair ORDER BY id")?
         .query_map([], |row| row.get(0))?
         .collect()
 }
@@ -41,6 +41,32 @@ pub(in crate::local_index) fn case_insensitive(
     conn.prepare_cached("SELECT case_insensitive FROM pair WHERE id = ?1")?
         .query_row([id], |row| row.get(0))
         .optional()
+}
+
+/// Returns whether the pair exists.
+pub(in crate::local_index) fn set_rules(
+    conn: &Connection,
+    id: i64,
+    rules: &str,
+) -> rusqlite::Result<bool> {
+    let changed = conn
+        .prepare_cached(
+            "UPDATE pair SET rules = ?2, merge_owed = COALESCE(merge_owed, ?3) WHERE id = ?1",
+        )?
+        .execute(rusqlite::params![
+            id,
+            rules,
+            MergeKind::FollowDeletes.as_str()
+        ])?;
+    Ok(changed == 1)
+}
+
+/// Returns whether the pair existed. What belongs to it goes with it.
+pub(in crate::local_index) fn remove(conn: &Connection, id: i64) -> rusqlite::Result<bool> {
+    let removed = conn
+        .prepare_cached("DELETE FROM pair WHERE id = ?1")?
+        .execute([id])?;
+    Ok(removed == 1)
 }
 
 /// Returns whether the pair exists.

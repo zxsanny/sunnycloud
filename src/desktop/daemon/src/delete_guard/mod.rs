@@ -22,6 +22,7 @@ use ipc_schema::{HoldDecision, HoldKind, HoldView, PairId};
 
 pub use error::GuardError;
 pub use hold::{HeldDeletes, hold_view};
+pub(crate) use root::read_sentinel;
 pub use root::{RootFault, SENTINEL_NAME, create_sentinel};
 
 use crate::local_index::{LocalIndexStore, Pair, PairState};
@@ -140,6 +141,21 @@ impl DeleteGuard {
                 Ok(RootCheck::Healthy)
             }
             (None, _) => Ok(RootCheck::Healthy),
+        }
+    }
+
+    /// A held pair can be paused too: what was held is found again and held again after [`Self::resume`].
+    pub fn pause(&self, pair_id: i64) -> Result<(), GuardError> {
+        let _transition = self.transition();
+        self.set_state(pair_id, PairState::Paused, None)
+    }
+
+    /// Returns a paused pair to `active`; any other stays as it is.
+    pub fn resume(&self, pair_id: i64) -> Result<(), GuardError> {
+        let _transition = self.transition();
+        match self.pair(pair_id)?.state {
+            PairState::Paused => self.set_state(pair_id, PairState::Active, None),
+            _ => Ok(()),
         }
     }
 

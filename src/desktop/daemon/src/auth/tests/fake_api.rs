@@ -20,23 +20,23 @@ use sync_core_proto::{
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-pub(super) const USER_CODE: &str = "BCDF-GHJK";
-pub(super) const VERIFICATION_URL: &str = "https://sync.example.test/device";
-pub(super) const EXPIRES_IN_SECS: u64 = 600;
+pub(crate) const USER_CODE: &str = "BCDF-GHJK";
+pub(crate) const VERIFICATION_URL: &str = "https://sync.example.test/device";
+pub(crate) const EXPIRES_IN_SECS: u64 = 600;
 
-pub(super) struct FakeApi {
+pub(crate) struct FakeApi {
     clock: Arc<ManualClock>,
     grant: Result<DeviceAuthorization, SyncError>,
     polls: Mutex<VecDeque<Result<DevicePoll, SyncError>>>,
     granted_at: Mutex<Option<MonotonicInstant>>,
     poll_times: Mutex<Vec<MonotonicInstant>>,
-    sign_out: Result<(), SyncError>,
+    sign_out: Mutex<Result<(), SyncError>>,
     requests: AtomicUsize,
     feed_release: Notify,
 }
 
 impl FakeApi {
-    pub(super) fn new(clock: Arc<ManualClock>, interval_secs: u64) -> Self {
+    pub(crate) fn new(clock: Arc<ManualClock>, interval_secs: u64) -> Self {
         Self {
             clock,
             grant: Ok(DeviceAuthorization {
@@ -49,33 +49,37 @@ impl FakeApi {
             polls: Mutex::new(VecDeque::new()),
             granted_at: Mutex::new(None),
             poll_times: Mutex::new(Vec::new()),
-            sign_out: Ok(()),
+            sign_out: Mutex::new(Ok(())),
             requests: AtomicUsize::new(0),
             feed_release: Notify::new(),
         }
     }
 
-    pub(super) fn answering(self, polls: Vec<Result<DevicePoll, SyncError>>) -> Self {
+    pub(crate) fn answering(self, polls: Vec<Result<DevicePoll, SyncError>>) -> Self {
         *self.polls.lock().expect("polls") = polls.into();
         self
     }
 
-    pub(super) fn grant_failing(mut self, error: SyncError) -> Self {
+    pub(crate) fn grant_failing(mut self, error: SyncError) -> Self {
         self.grant = Err(error);
         self
     }
 
-    pub(super) fn sign_out_failing(mut self, error: SyncError) -> Self {
-        self.sign_out = Err(error);
+    pub(crate) fn sign_out_failing(self, error: SyncError) -> Self {
+        self.refuse_sign_out(error);
         self
     }
 
-    pub(super) fn requests(&self) -> usize {
+    pub(crate) fn refuse_sign_out(&self, error: SyncError) {
+        *self.sign_out.lock().expect("sign-out") = Err(error);
+    }
+
+    pub(crate) fn requests(&self) -> usize {
         self.requests.load(Ordering::SeqCst)
     }
 
     /// Gaps between consecutive polls, and from the grant to the first poll.
-    pub(super) fn poll_gaps(&self) -> Vec<Duration> {
+    pub(crate) fn poll_gaps(&self) -> Vec<Duration> {
         let times = self.poll_times.lock().expect("poll times");
         let mut previous = self
             .granted_at
@@ -93,7 +97,7 @@ impl FakeApi {
     }
 
     /// Ends the held feed long-poll; it answers `Unauthorized` (the device was revoked meanwhile).
-    pub(super) fn release_feed(&self) {
+    pub(crate) fn release_feed(&self) {
         self.feed_release.notify_one();
     }
 
@@ -102,7 +106,7 @@ impl FakeApi {
     }
 }
 
-pub(super) fn token(access: &str) -> DevicePoll {
+pub(crate) fn token(access: &str) -> DevicePoll {
     DevicePoll::Token(DeviceToken {
         access_token: access.to_owned(),
         token_type: TokenType::Bearer,
@@ -264,7 +268,7 @@ impl SyncApi for FakeApi {
 
     fn sign_out(&self) -> BoxFuture<'_, Result<(), SyncError>> {
         self.count();
-        let answer = self.sign_out.clone();
+        let answer = self.sign_out.lock().expect("sign-out").clone();
         Box::pin(async move { answer })
     }
 }

@@ -5,7 +5,7 @@ use sync_core_proto::Cursor;
 use uuid::Uuid;
 
 use super::{entry, new_pair, open};
-use crate::local_index::{EntryState, PairCheckpoints, PairState};
+use crate::local_index::{EntryState, MergeKind, PairCheckpoints, PairState};
 use crate::platform_fs::FileId;
 
 #[test]
@@ -383,4 +383,74 @@ fn a_moved_folder_takes_its_entries_and_unfinished_uploads_along_and_leaves_its_
     let load = |path| checkpoints.load(path).expect("load");
     assert_eq!(load("new/place/big.bin"), Some(unfinished));
     assert_eq!(load("Old/Big.bin"), None);
+}
+
+#[test]
+fn another_account_loses_the_cursor_and_the_same_one_keeps_it() {
+    // Arrange
+    let fixture = open();
+    let store = &fixture.store;
+    let (mine, other) = (Uuid::from_u128(1), Uuid::from_u128(2));
+    store.set_cursor(Cursor::new(1, 5)).expect("cursor");
+
+    // Act
+    store.note_account(mine).expect("first contact");
+    store.note_account(mine).expect("again");
+    let kept = store.cursor().expect("cursor");
+    store.note_account(other).expect("another one");
+
+    // Assert
+    assert_eq!(kept, Some(Cursor::new(1, 5)));
+    assert_eq!(store.cursor().expect("cursor"), None);
+    assert_eq!(store.account().expect("account"), Some(other.to_string()));
+}
+
+#[test]
+fn a_removed_pair_takes_its_entries_along_and_its_id_is_not_given_again() {
+    // Arrange
+    let fixture = open();
+    let store = &fixture.store;
+    let kept = store.add_pair(&new_pair(false)).expect("pair");
+    let removed = store.add_pair(&new_pair(false)).expect("pair");
+    let files = [entry(kept, "a", 1), entry(removed, "a", 2)];
+    store.upsert_entries(&files).expect("entries");
+
+    // Act
+    let was_there = store.remove_pair(removed).expect("removed");
+    let next = store.add_pair(&new_pair(false)).expect("pair");
+
+    // Assert
+    assert!(was_there);
+    assert!(!store.remove_pair(removed).expect("gone"));
+    assert!(next > removed);
+    assert!(store.has_entries(kept).expect("entries"));
+    assert!(!store.has_entries(removed).expect("entries"));
+    let late = store.upsert_entries(&[entry(removed, "late", 3)]);
+    assert!(late.is_err(), "late work of the removed pair is refused");
+}
+
+#[test]
+fn new_rules_owe_a_merge_but_never_a_bolder_one() {
+    // Arrange
+    let fixture = open();
+    let store = &fixture.store;
+    let new = store.add_pair(&new_pair(false)).expect("pair");
+    let merged = store.add_pair(&new_pair(false)).expect("pair");
+    store.finish_merge(merged, &[]).expect("merged");
+
+    // Act
+    let known = [new, merged].map(|id| store.set_rules(id, "*.bak").expect("rules"));
+
+    // Assert
+    let owed = [new, merged].map(|id| {
+        let pair = store.get_pair(id).expect("read").expect("pair");
+        assert_eq!(pair.rules, "*.bak");
+        pair.merge_owed
+    });
+    assert_eq!(known, [true, true]);
+    assert_eq!(
+        owed,
+        [Some(MergeKind::KeepAll), Some(MergeKind::FollowDeletes)]
+    );
+    assert!(!store.set_rules(99, "").expect("rules"));
 }

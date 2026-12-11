@@ -6,6 +6,7 @@
 pub mod auth;
 pub mod autostart;
 pub mod change_applier;
+pub mod control;
 pub mod delete_guard;
 pub mod feed_loop;
 pub mod first_sync;
@@ -14,6 +15,7 @@ pub mod launch;
 pub mod local_changes;
 pub mod local_index;
 pub mod pair_worker;
+pub mod pairs;
 pub mod platform_fs;
 pub mod thread_priority;
 pub mod tray;

@@ -27,12 +27,12 @@ use crate::platform_fs::PlatformFs;
 pub use pairs::{FeedPair, FeedPairs};
 pub use server::FeedServer;
 
-pub struct FeedLoop<F, S> {
+pub struct FeedLoop<F, S, P> {
     pub server: Arc<S>,
     pub index: Arc<LocalIndexStore>,
     pub session: Arc<Session>,
     pub clock: Arc<dyn Clock>,
-    pub pairs: Arc<FeedPairs<F, S>>,
+    pub pairs: Arc<FeedPairs<F, P>>,
     /// How long the server may hold a poll (`Limits::longpoll_wait`). What could not be applied is tried
     /// again after this time at the latest.
     pub wait: Duration,
@@ -76,7 +76,7 @@ struct Position {
 /// The clock shuts down.
 struct Shutdown;
 
-impl<F: PlatformFs + 'static, S: FeedServer + PairServer> FeedLoop<F, S> {
+impl<F: PlatformFs + 'static, S: FeedServer, P: PairServer> FeedLoop<F, S, P> {
     /// Ends when the user is signed out, here or by the server, or when the clock shuts down. The pairs and the
     /// index stay as they are. A run that is going ends by itself; a later loop waits for it.
     pub async fn run(self) {

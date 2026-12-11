@@ -135,3 +135,22 @@ fn after_resolving_the_next_small_batch_passes_and_a_large_one_holds_again() {
     assert_eq!(first.expect("small"), Verdict::Release);
     assert!(matches!(second.expect("large"), Verdict::Hold(_)));
 }
+
+#[test]
+fn a_pause_takes_the_place_of_a_hold_and_a_resume_never_ends_one() {
+    // Arrange
+    let f = fixture();
+    held_pair(&f);
+
+    // Act
+    f.guard.resume(f.pair_id).expect("resume");
+    let still_held = f.state();
+    f.guard.pause(f.pair_id).expect("pause");
+    let paused = f.state();
+    f.guard.resume(f.pair_id).expect("resume");
+
+    // Assert
+    assert_eq!(still_held, PairState::HoldMassDelete);
+    assert_eq!(paused, PairState::Paused);
+    assert_eq!(f.state(), PairState::Active);
+}

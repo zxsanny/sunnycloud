@@ -11,12 +11,14 @@ use super::link::PairLink;
 use super::outcome::Stop;
 use super::server::PairServer;
 use crate::delete_guard::DeleteGuard;
+use crate::local_changes::Rules;
 use crate::local_index::{EntryState, LocalIndexStore};
 use crate::platform_fs::PlatformFs;
 
 /// Deletes that keep arriving are sent after this many quiet times at the latest.
 const LONGEST_COLLECT: u32 = 15;
 
+#[derive(Clone, Debug)]
 pub struct WorkerSetup {
     pub pair_id: i64,
     /// `ServerInfo.small_file_max`: up to this size a file goes through a batch.
@@ -134,13 +136,24 @@ impl<F: PlatformFs + 'static, S: PairServer> PairWorker<F, S> {
         }
     }
 
-    /// What a stop or a crash left: changed files not sent yet.
+    /// What a stop or a crash left: changed files not sent yet, and not excluded since.
     fn unfinished(&self) -> Result<BTreeSet<String>, Stop> {
+        let pair_id = self.ctx.setup.pair_id;
+        let pair = self.ctx.index.get_pair(pair_id)?.ok_or(Stop::NoPair)?;
+        let rules = match Rules::parse(&pair.rules, pair.case_insensitive) {
+            Ok(rules) => rules,
+            Err(error) => {
+                tracing::error!(pair_id, %error, "stored rules; unfinished uploads wait for a rescan");
+                return Ok(BTreeSet::new());
+            }
+        };
         let dirty = self
             .ctx
             .index
-            .entries_in_state(self.ctx.setup.pair_id, EntryState::Dirty)?;
-        Ok(dirty.into_iter().map(|entry| entry.rel_path).collect())
+            .entries_in_state(pair_id, EntryState::Dirty)?
+            .into_iter()
+            .filter(|entry| !rules.excludes(&entry.rel_path, entry.content_hash.is_none()));
+        Ok(dirty.map(|entry| entry.rel_path).collect())
     }
 
     fn gather(&self, waiting: &mut Waiting) {

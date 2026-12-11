@@ -341,3 +341,20 @@ fn node_id_parse_accepts_only_canonical_uuids() {
         assert_eq!(NodeId::parse(bad), Err(InvalidNodeId), "{bad}");
     }
 }
+
+#[test]
+fn a_value_no_setting_can_have_names_its_key() {
+    let of = |params| failed(&request_line(5, "set_settings", params));
+    let key = |error: &RpcError| match error.to_control() {
+        Some(ControlError::SettingInvalid { key }) => key,
+        other => panic!("{other:?}"),
+    };
+
+    let below_zero = of(json!({"tray": true, "bandwidth_limit": -1}));
+    let text = of(json!({"hash_throttle": "half"}));
+    let no_patch = of(json!([1]));
+
+    assert_eq!(key(&below_zero), "bandwidth_limit");
+    assert_eq!(key(&text), "hash_throttle");
+    assert_eq!(no_patch.code, INVALID_PARAMS_CODE);
+}

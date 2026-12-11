@@ -1,5 +1,6 @@
 use serde_json::{Map, Value};
 
+use crate::error::ControlError;
 use crate::ids::PairId;
 use crate::params::{
     ListEntriesParams, ListServerFoldersParams, LoginStartParams, NoParams, PairIdParams,
@@ -58,9 +59,13 @@ macro_rules! methods {
             }
 
             /// Unknown method: -32601. Params that do not decode: -32602. Absent params
-            /// read as an empty object.
+            /// read as an empty object. A setting whose value does not decode: `SettingInvalid`.
             pub fn decode(method: &str, params: Option<Value>) -> Result<Self, RpcError> {
                 let params = params.unwrap_or_else(|| Value::Object(Map::new()));
+                if method == "set_settings" && let Some(key) = undecodable_setting(&params) {
+                    let error = ControlError::SettingInvalid { key };
+                    return Err(RpcError::from_control(&error).unwrap_or_else(RpcError::internal));
+                }
                 match method {
                     $($name => serde_json::from_value::<$params>(params)
                         .map(Self::$variant)
@@ -70,6 +75,17 @@ macro_rules! methods {
             }
         }
     };
+}
+
+/// The key of the first value that no setting can have, such as a limit below 0.
+fn undecodable_setting(patch: &Value) -> Option<String> {
+    let alone = |key: &String, value: &Value| {
+        let patch = Map::from_iter([(key.clone(), value.clone())]);
+        serde_json::from_value::<SettingsPatch>(Value::Object(patch))
+    };
+    let mut values = patch.as_object()?.iter();
+    let (key, _) = values.find(|(key, value)| alone(key, value).is_err())?;
+    Some(key.clone())
 }
 
 methods! {

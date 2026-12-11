@@ -7,8 +7,9 @@ CREATE TABLE meta (
 ) WITHOUT ROWID;
 
 -- merge_owed: the pair has to be compared with the whole server folder before anything is sent or applied.
+-- AUTOINCREMENT: work of a removed pair that is still ending must not find a new pair under its id.
 CREATE TABLE pair (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     server_node_id BLOB NOT NULL,
     local_root TEXT NOT NULL,
     rules TEXT NOT NULL,
@@ -40,6 +41,9 @@ CREATE TABLE entry (
 CREATE INDEX entry_file_id ON entry (pair_id, file_id);
 CREATE INDEX entry_node_id ON entry (pair_id, node_id);
 CREATE INDEX entry_not_synced ON entry (pair_id, state) WHERE state <> 'synced';
+-- For the lists and counters of the settings window.
+CREATE INDEX entry_problem ON entry (pair_id, rel_path) WHERE problem IS NOT NULL;
+CREATE INDEX entry_escaped ON entry (pair_id, rel_path) WHERE escaped_from IS NOT NULL;
 
 -- Small-file batches staged but not yet resolved (sync-core BatchRecord); entries is the JSON list.
 CREATE TABLE batch (

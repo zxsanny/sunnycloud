@@ -28,6 +28,11 @@ impl FakeServer {
     }
 
     /// Every upload of a large file and every new folder is refused like this.
+    /// Fails while offline.
+    pub fn answers(&self) -> Result<(), SyncError> {
+        self.call().map(drop)
+    }
+
     pub fn refuse(&self, error: Option<SyncError>) {
         self.state().refuse = error;
     }

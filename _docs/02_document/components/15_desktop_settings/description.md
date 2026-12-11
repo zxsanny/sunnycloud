@@ -26,11 +26,11 @@ Out: any file browser (AC-17), token handling, server calls, autostart logic (th
 | `list_server_folders` | `parent` (none = root) | `[FolderEntry{node_id, name}]` for the server-folder picker | Yes | `NotSignedIn`, `ServerUnreachable`, `UnknownFolder` |
 | `list_pairs` | none | pairs with state for the Folders screen | Yes | `NotSignedIn` |
 | `subscribe` | none | stream of `StatusEvent`, each carrying the new `DaemonStatus` (including `access_denied` and `watcher_degraded`, shown in the status area) | Yes | `DaemonNotRunning` |
-| `add_pair` / `update_pair` / `remove_pair` / `pause` / `resume` | specs from the form (server folder by picked node id, or by typed path with create-if-missing) | `PairId` or `()` | Yes | `NotSignedIn`, `RootInvalid`, `RootNested`, `RulesInvalid{line}`, `CloudManagedRoot`, `AlreadyPaired`, `UnknownFolder` |
+| `add_pair` / `update_pair` / `remove_pair` / `pause` / `resume` | specs from the form (server folder by picked node id, or by typed path with create-if-missing) | `PairId` or `()` | Yes | `NotSignedIn`, `RootInvalid`, `RootNested`, `RulesInvalid{line}`, `ServerUnreachable`, `CloudManagedRoot`, `AlreadyPaired`, `UnknownFolder` |
 | `list_skipped` / `list_escaped` | optional `PairId`, page | skipped entries (path, reason) / escaped names (original, saved) | Yes | `UnknownPair` |
 | `list_problems` (D30) | optional `PairId`, page | files that cannot be synced (path, reason) | Yes | `UnknownPair` |
 | `get_settings` / `set_settings` | `SettingsPatch` | applied `Settings` | Yes | `SettingInvalid{key}` |
-| `resolve_hold` | `PairId`, decision | `()` | Yes | `NoSuchHold` |
+| `resolve_hold` | `PairId`, decision | `()` | Yes | `NoSuchHold`, `NotSignedIn`, `ServerUnreachable` |
 | `login_start` / `login_status` / `logout` | device name | `LoginPrompt` (URL and user code, never a token) | Yes | `ServerNotSet`, `ServerUnreachable`, `HttpsRequired` |
 
 Typed errors are shown as localized messages next to the field that caused them; unknown errors show a generic message plus the daemon's correlation id.

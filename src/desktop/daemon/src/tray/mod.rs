@@ -56,7 +56,8 @@ impl<D: DaemonControl + Send + Sync> Tray<D> {
         start: impl FnOnce(View, UnboundedSender<Event>) -> io::Result<Box<dyn Show>> + Send,
         open: impl Fn(&Command) -> io::Result<()> + Send + Sync,
     ) -> Ended {
-        // Subscribed first, so that no change between the two calls is lost.
+        // Subscribed first, so that no change between the two calls is lost. The daemon reports as long as `sink`
+        // is there.
         let (sender, mut changes) = watch::channel(None);
         let sink = Arc::new(Latest(sender));
         if let Err(error) = self.control.subscribe(sink.clone()).await {
@@ -66,7 +67,6 @@ impl<D: DaemonControl + Send + Sync> Tray<D> {
             Ok(status) => status,
             Err(error) => return no_tray(&error),
         };
-        drop(sink);
         let (sender, mut events) = unbounded_channel();
         let mut shown = View::of(&status);
         let icon = match start(shown.clone(), sender) {

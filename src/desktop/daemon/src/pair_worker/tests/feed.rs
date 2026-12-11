@@ -13,6 +13,17 @@ use super::server::{FakeServer, Node};
 pub type SeenNodes = BTreeMap<Uuid, Node>;
 
 impl FakeServer {
+    pub fn names(&self) -> Vec<String> {
+        let mut names: Vec<_> = self
+            .state()
+            .nodes
+            .values()
+            .map(|n| n.name.clone())
+            .collect();
+        names.sort();
+        names
+    }
+
     pub fn add_folder(&self, parent: Uuid, name: &str) -> Uuid {
         self.state().add(parent, name, None)
     }

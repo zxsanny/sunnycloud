@@ -126,7 +126,7 @@ Then `problem_count` is the length of the list, each path is in it once with its
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | Row re-estimated from 3 to 5 points: the server and pair methods had no other owner | E-24 | accepted-risk | Low |
-| Who enforces the bandwidth limit during transfers is not stated (13 has no bandwidth setting); unit open (G-AS-2) | E-24 / E-23 / owner | open | Medium |
+| Who enforces the bandwidth limit during transfers is not stated (13 has no bandwidth setting); unit open (G-AS-2) | E-24 / E-23 / owner | closed: component 13 (`HttpSyncClient::set_pace`, `sync_api.md` 1.8.0); KB/s as in the approved mockup, the owner can overturn the unit | Medium |
 | Per-file errors (FT-N-51, mockup "Errors") have no field in `DaemonStatus` (`ipc_schema.md` open point 2) | E-24 with owner | closed: D30 = A (owner, 2026-12-11): `list_problems` and `problem_count`, AC-9 | Medium |
 | Which `DaemonStatus` field shows transfer progress fed by `ProgressSink` is not named | E-24 | open | Low |
 | `remove_pair` keeping all files is derived, not stated (`daemon_control.md` open point 1) | E-24 | open | Low |
@@ -163,3 +163,18 @@ Consumers MUST read that file — not this task spec — to discover the interfa
 - `set_settings(tray)` takes effect at the next start (approved screen), so it is only stored.
 - `subscribe` gets a sink from the tray whose other end goes away when there is no icon; a sink cannot say so. It costs one small call per change.
 - The tray pauses and resumes pair by pair; "Pause sync" skips pairs that are already paused.
+
+## Handover to the daemon root and the pipelines (AZ-3668, AZ-3669, AZ-3670)
+
+- `Pairs::new(setup)`, then `Control::new(setup, connector)`; `connector` implements `Connect` with `HttpSyncClient::connect`. `Control::run()` has to run for events that no call causes. `ControlSetup::update` gets `Updater::update_view()` after every check.
+- The root starts and stops the pairs: after a sign-in with a connected client (`Connection::client()` tells every new one) call `LocalIndexStore::note_account(root_node id)`, then `Pairs::start` for each of `LocalIndexStore::pairs()`, then the feed loop over `Pairs::feed()`. After a sign-out: `Pairs::stop_all`. `add_pair` starts its pair itself.
+- `Connection::get` connects when there is no client yet; the root calls it again with a backoff while the server is away.
+- `PairsSetup::resumed` comes from `notice_wakes`. Its sender has to live as long as the daemon: without it `LocalChanges` ends.
+- `WorkerSetup::delete_quiet` longer than `desktop_settle`; `small_file_max` from `ServerInfo`.
+- The tray icon is wanted when `Control::wants_tray()`.
+
+## Left open
+
+- A pair whose own server folder is gone keeps owing its merge and does not sync; the user sees no reason. Adding it again with another folder works. Needs a state or a problem of its own (interface change, owner).
+- `ProgressSink` has no field in `DaemonStatus`, so nothing is shown of it.
+- A `set_server` or `add_pair` that waits for another one can take longer than 5 s: each gives up after 4 s on its own.

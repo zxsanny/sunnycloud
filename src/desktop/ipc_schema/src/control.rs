@@ -83,7 +83,8 @@ pub trait DaemonControl {
     fn logout(&self) -> impl Future<Output = ControlResult<LogoutOutcome>> + Send;
 
     /// Registers `sink`; from then on every change of any `DaemonStatus` field sends one
-    /// `StatusEvent` with the full new status.
+    /// `StatusEvent` with the full new status. The daemon keeps no reference that holds `sink` alive: events end
+    /// when the subscriber drops it.
     fn subscribe(
         &self,
         sink: Arc<dyn StatusSink>,
