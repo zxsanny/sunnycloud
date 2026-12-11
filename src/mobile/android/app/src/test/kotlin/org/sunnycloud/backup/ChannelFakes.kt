@@ -138,7 +138,10 @@ class Harness(
     val capture = Capture()
     var settingsChanges = 0
         private set
-    val channel = StatusChannel(core, settings, state, platform, settingsChanged = { settingsChanges++ })
+    var largeBackupRefusal: String? = null
+    val channel = StatusChannel(
+        core, settings, state, platform, settingsChanged = { settingsChanges++ }, startLargeBackup = { largeBackupRefusal },
+    )
 
     fun subscribe() = channel.onListen(null, RecordingSink(capture))
 

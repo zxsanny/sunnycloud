@@ -1,6 +1,7 @@
 package org.sunnycloud.backup
 
 import android.Manifest.permission.ACCESS_MEDIA_LOCATION
+import android.Manifest.permission.POST_NOTIFICATIONS
 import android.Manifest.permission.READ_EXTERNAL_STORAGE
 import android.Manifest.permission.READ_MEDIA_IMAGES
 import android.Manifest.permission.READ_MEDIA_VIDEO
@@ -9,6 +10,20 @@ import android.content.Context
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Build
 import uniffi.mobile_backup.AccessLevel
+
+/** The permissions the user is asked for, each group in one request. */
+enum class Permissions {
+    PHOTOS,
+
+    /** Nothing to ask for before Android 13. */
+    NOTIFICATIONS;
+
+    fun names(): Array<String> = when {
+        this == PHOTOS -> PhotoAccess.permissions()
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(POST_NOTIFICATIONS)
+        else -> emptyArray()
+    }
+}
 
 /** Which photos the user lets the app see, read from the system at every call: a grant can end at any time. */
 class PhotoAccess(private val context: Context) {

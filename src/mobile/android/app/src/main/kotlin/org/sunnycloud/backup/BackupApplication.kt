@@ -31,9 +31,11 @@ class BackupApplication : Application() {
 
     val schedule: BackupSchedule by lazy { BackupSchedule(this, settings, runner) }
 
+    val largeBackup: LargeBackup by lazy { LargeBackup(this) }
+
     val statusChannel: StatusChannel by lazy {
         val state = AndroidNativeState(this, vault) { runner.running }
-        StatusChannel(core, settings, state, AndroidPlatform(), settingsChanged = { if (signedIn) schedule.settingsChanged() })
+        StatusChannel(core, settings, state, AndroidPlatform(), ::settingsChanged, ::startLargeBackup)
     }
 
     val signIn: SignIn by lazy { SignIn(core) }
@@ -43,6 +45,19 @@ class BackupApplication : Application() {
     /** The app came to the front, also from the photo permission dialog: new access is backed up at once. */
     fun opened() {
         if (signedIn) schedule.start()
+    }
+
+    private fun settingsChanged() {
+        if (!signedIn) return
+        schedule.settingsChanged()
+        largeBackup.settingsChanged()
+    }
+
+    /** The user's tap. The reason of a refusal, or null. */
+    fun startLargeBackup(): String? = when {
+        !signedIn -> "SignedOut"
+        !largeBackup.start() -> "NotInFront"
+        else -> null
     }
 
     private fun networkPolicy(): NetworkPolicy {

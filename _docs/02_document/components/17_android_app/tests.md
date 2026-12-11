@@ -175,6 +175,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Traces to**: AC-52
 - **Load**: 50,000 assets of 100 KB to 1 MB over `shape-wan`, `android.hash_ahead` 8.
 - **Targets / failure**: throughput >= 80% of the link goodput / below 50%; checkpoint transactions per second <= 200 / above 1,000. Targets proposed by this spec; the AC only bounds kills and memory.
+- **As built (AZ-3995)**: the numbers are waived with all hardware performance budgets (`gap-decisions.md` row 38) and no `shape-wan` link exists; `tests/consumer/android/test_first_sync.py` prints the measured rate for information.
 
 ## Security Tests
 

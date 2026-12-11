@@ -18,7 +18,7 @@ GOLDEN_BLOBS_VOLUME="${PROJECT}-blobs-golden"
 CONSUMER_IMAGE="sunnycloud-e2e-consumer:local"
 CTL_PORT="${E2E_CTL_PORT:-8088}"
 READY_TIMEOUT_SECONDS=120
-RESET_BUDGET_SECONDS=60
+RESET_BUDGET_SECONDS="${E2E_RESET_BUDGET_SECONDS:-60}"
 KNOWN_PROFILES="core h2 web desktop android-emu"
 SERVICES_YET="core h2 web android-emu"
 # The harness profile of the stack that is up: `core`, `h2` (the core services with compose.h2.yml merged over them) or

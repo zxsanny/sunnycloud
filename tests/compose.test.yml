@@ -227,6 +227,7 @@ services:
       E2E_RESULTS_DIR: /results
       E2E_PROFILE: android-emu
       E2E_ANDROID_IMAGE: ${E2E_ANDROID_IMAGE:-34}
+      E2E_ANDROID_LIBRARY: ${E2E_ANDROID_LIBRARY:-}
       E2E_BASE_URL: https://sunnycloud.test
       E2E_IDP_URL: http://idp.test:9000
       SSL_CERT_FILE: /certs/root.pem

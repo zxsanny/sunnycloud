@@ -8,6 +8,7 @@ object Channels {
     const val SIGN_OUT = "signOut"
     const val UPDATE_SETTINGS = "updateSettings"
     const val REQUEST_PHOTO_ACCESS = "requestPhotoAccess"
+    const val START_LARGE_BACKUP = "startLargeBackup"
 }
 
 /**
@@ -43,4 +44,5 @@ object Fields {
     const val URL = "url"
     const val TRUST = "trust"
     const val FIELD = "field"
+    const val REASON = "reason"
 }

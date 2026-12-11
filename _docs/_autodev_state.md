@@ -9,11 +9,11 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 189 done (AZ-3994); next AZ-3995; cumulative review after batch 191; AZ-4612 waits for D31 and D32; AZ-3884 and AZ-3886 wait for N11, the unlocked laptop; AZ-3906 waits for D25"
+  detail: "batch 190 done (AZ-3995); next AZ-3998 as batch 191, then the cumulative review 189-191; AZ-4612: web half pushed (37dff12), app half as batch 192 (D32 = com.zxsanny.drive://auth); AZ-3884 and AZ-3886 wait for N11, the unlocked laptop; AZ-3906 is free (D25 = A)"
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: decisions D25 (blocks AZ-3906, AZ-3904), D30 (part of AZ-3917, AZ-3900), D31 and D32 (AZ-4612, then AZ-3999, AZ-3672), needs N11 (laptop unlocked, for AZ-3884 and AZ-3886), N12 (reference machines), N6 (backup destination), N7 (zxstation disk), N8 (zxstation isolation, before AZ-4517), N9 (check-in service, for AZ-4520)
+waiting_on: needs N11 (laptop unlocked, for AZ-3884 and AZ-3886), N12 (reference machines), N6 (backup destination), N7 (zxstation disk), N8 (zxstation isolation, before AZ-4517), N9 (check-in service, for AZ-4520)
 branch:
 plan_artifact:
 plan_confirmed: false

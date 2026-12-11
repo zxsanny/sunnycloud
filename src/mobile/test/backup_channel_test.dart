@@ -273,6 +273,27 @@ void main() {
       expect(calls.map((c) => (c.method, c.arguments)), [('signOut', null), ('signOut', null)]);
     });
 
+    test('startLargeBackup sends nothing and a refusal carries its reason', () async {
+      // Arrange
+      final calls = <MethodCall>[];
+      PlatformException? failure;
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel(_commandsName), (call) async {
+        calls.add(call);
+        if (failure != null) throw failure;
+        return null;
+      });
+      final channel = BackupChannel();
+
+      // Act
+      await channel.startLargeBackup();
+      failure = PlatformException(code: 'NotAllowed', details: {'reason': 'NotInFront'});
+      final refused = channel.startLargeBackup();
+
+      // Assert
+      await expectLater(refused, throwsA(isA<NotAllowed>().having((e) => e.reason, 'reason', 'NotInFront')));
+      expect(calls.map((c) => (c.method, c.arguments)), [('startLargeBackup', null), ('startLargeBackup', null)]);
+    });
+
     test('updateSettings sends the settings and returns what native stored', () async {
       // Arrange
       MethodCall? seen;

@@ -33,7 +33,7 @@ hw.lcd.density=420
 hw.keyboard=yes
 hw.gpu.enabled=yes
 hw.gpu.mode=swiftshader_indirect
-disk.dataPartition.size=16G
+disk.dataPartition.size=24G
 image.sysdir.1=$image/
 tag.id=google_apis
 CONFIG

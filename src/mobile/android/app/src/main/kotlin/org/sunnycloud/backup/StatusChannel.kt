@@ -22,16 +22,17 @@ class StatusChannel(
     private val state: NativeState,
     private val platform: Platform,
     private val settingsChanged: () -> Unit,
+    private val startLargeBackup: () -> String?,
 ) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
     // Both are touched on the main thread only (see Platform.runOnMain).
     private var sink: EventChannel.EventSink? = null
     private var server: Pair<String, ServerTrust>? = null
     private var channels: Pair<MethodChannel, EventChannel>? = null
-    private var askForPhotos: (() -> Unit)? = null
+    private var ask: ((Permissions) -> Unit)? = null
 
-    /** [askForPhotos] shows the system's permission dialog, which only an activity can do. */
-    fun register(messenger: BinaryMessenger, askForPhotos: () -> Unit) {
-        this.askForPhotos = askForPhotos
+    /** [ask] shows the system's permission dialog, which only an activity can do. */
+    fun register(messenger: BinaryMessenger, ask: (Permissions) -> Unit) {
+        this.ask = ask
         val methods = MethodChannel(messenger, Channels.COMMANDS).also { it.setMethodCallHandler(this) }
         val events = EventChannel(messenger, Channels.STATUS).also { it.setStreamHandler(this) }
         channels = methods to events
@@ -44,7 +45,7 @@ class StatusChannel(
         }
         channels = null
         sink = null
-        askForPhotos = null
+        ask = null
     }
 
     /** Sends one full snapshot to the subscriber, if there is one. Safe from any thread. */
@@ -73,9 +74,10 @@ class StatusChannel(
             Channels.SIGN_OUT -> signOut(result)
             Channels.UPDATE_SETTINGS -> updateSettings(call.arguments, result)
             Channels.REQUEST_PHOTO_ACCESS -> {
-                askForPhotos?.invoke()
+                ask?.invoke(Permissions.PHOTOS)
                 result.success(null)
             }
+            Channels.START_LARGE_BACKUP -> startLargeBackup(result)
             else -> result.notImplemented()
         }
     }
@@ -119,6 +121,14 @@ class StatusChannel(
                 reply(result, failureOf(e))
             }
         }
+    }
+
+    /** The notification permission is asked for once the backup is on its way: it goes on without it, only unseen. */
+    private fun startLargeBackup(result: MethodChannel.Result) {
+        val reason = startLargeBackup()
+        if (reason != null) return reply(result, Failure("NotAllowed", details = mapOf(Fields.REASON to reason)))
+        ask?.invoke(Permissions.NOTIFICATIONS)
+        result.success(null)
     }
 
     private fun snapshot(): Map<String, Any?> {

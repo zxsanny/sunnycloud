@@ -550,6 +550,8 @@ jobs:
         run: scripts/ci/watchdog.sh --name mobile-build-native -- scripts/ci/mobile-build-native.sh
       - name: v1.0 Android build links no vault-core
         run: scripts/ci/watchdog.sh --name mobile-check-no-vault -- scripts/ci/mobile-check-no-vault.sh
+      - name: One uploader, in the Rust library
+        run: scripts/ci/watchdog.sh --name mobile-check-one-uploader -- scripts/ci/mobile-check-one-uploader.sh
       - name: Kotlin bindings match the Rust surface
         run: scripts/ci/watchdog.sh --name mobile-check-bindings -- scripts/ci/mobile-check-bindings.sh
       - name: Debug build, minSdk, one process, one library per ABI, 16 KB alignment

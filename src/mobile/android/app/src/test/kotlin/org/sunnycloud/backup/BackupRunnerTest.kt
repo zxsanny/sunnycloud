@@ -3,11 +3,14 @@ package org.sunnycloud.backup
 import java.lang.reflect.Proxy
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -113,6 +116,30 @@ class BackupRunnerTest {
     }
 
     @Test
+    fun a_call_that_waits_longer_than_its_budget_leaves_its_request_to_the_long_run() = runBlocking {
+        // Arrange: the large backup has no budget, so its runs have no deadline.
+        val release = CompletableDeferred<Unit>()
+        onRun { number ->
+            if (number == 1) release.await()
+            BackupOutcome.Completed
+        }
+        runner.ask(Trigger.FIRST_SYNC)
+        val large = async { runner.run(budget = null) }
+        while (runs.isEmpty()) yield()
+
+        // Act
+        runner.ask(Trigger.MEDIA_CHANGE)
+        val waited = runner.run(Duration.ofMillis(50))
+        release.complete(Unit)
+
+        // Assert
+        assertNull(waited)
+        assertEquals(BackupOutcome.Completed, large.await())
+        assertEquals(listOf(Trigger.FIRST_SYNC, Trigger.MEDIA_CHANGE), runs.map { it.trigger })
+        assertNull(runs[0].deadline)
+    }
+
+    @Test
     fun a_request_that_still_saw_the_ending_run_is_run_too() = runBlocking {
         // Arrange: the requester sees `running`, so it starts no work of its own; its request comes a moment later.
         var late = true
@@ -146,6 +173,23 @@ class BackupRunnerTest {
 
         // Assert
         assertFalse(runningThen)
+        assertEquals(BackupOutcome.Completed, next)
+    }
+
+    @Test
+    fun a_run_that_android_stops_while_it_takes_its_turn_leaves_the_runner_free() = runBlocking {
+        // Arrange
+        onRun { BackupOutcome.Completed }
+        runner.ask(Trigger.APP_OPEN)
+
+        // Act
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            cancel()
+            runner.run(budget)
+        }.join()
+        val next = withTimeoutOrNull(1_000) { runner.run(null) }
+
+        // Assert
         assertEquals(BackupOutcome.Completed, next)
     }
 }

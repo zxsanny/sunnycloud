@@ -6,8 +6,9 @@ import kotlin.time.Duration.Companion.ZERO
 import kotlin.time.TimeSource
 import kotlin.time.toJavaDuration
 import kotlin.time.toKotlinDuration
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.mobile_backup.BackupCoreInterface
 import uniffi.mobile_backup.BackupOutcome
 import uniffi.mobile_backup.ForeignAssetSource
@@ -39,27 +40,52 @@ class BackupRunner(
     }
 
     /**
-     * Runs until nothing more is asked for, a run does not complete, or [budget] is used up (`Partial`). The outcome
-     * of the last run; null when an earlier call already did what was asked. A second call waits for the first.
+     * Runs until nothing more is asked for, a run does not complete, or [budget] is used up (`Partial`); without a
+     * budget it has no time limit. The outcome of the last run. A second call waits for the first; null when the first
+     * did what was asked, or when it still goes on after the budget: it then runs the request itself.
      */
-    suspend fun run(budget: Duration): BackupOutcome? = turn.withLock {
+    suspend fun run(budget: Duration?): BackupOutcome? {
         val started = TimeSource.Monotonic.markNow()
-        var outcome: BackupOutcome? = null
-        // Asked again after `running` is false: a requester that still saw it true has left the work to this call.
-        while (asked.get() != null && (outcome == null || outcome == BackupOutcome.Completed)) {
-            outcome = runWhileAsked { (budget.toKotlinDuration() - started.elapsedNow()).coerceAtLeast(ZERO) }
+        if (!turn.lockWithin(budget)) return null
+        try {
+            var outcome: BackupOutcome? = null
+            // Asked again after `running` is false: a requester that still saw it true has left the work to this call.
+            while (asked.get() != null && (outcome == null || outcome == BackupOutcome.Completed)) {
+                outcome = runWhileAsked { budget?.let { (it.toKotlinDuration() - started.elapsedNow()).coerceAtLeast(ZERO) } }
+            }
+            return outcome
+        } finally {
+            turn.unlock()
         }
-        outcome
     }
 
-    private suspend fun runWhileAsked(left: () -> kotlin.time.Duration): BackupOutcome? {
+    private suspend fun Mutex.lockWithin(budget: Duration?): Boolean {
+        if (budget == null) {
+            lock()
+            return true
+        }
+        var locked = false
+        try {
+            withTimeoutOrNull(budget.toKotlinDuration()) {
+                lock()
+                locked = true
+            }
+        } catch (e: CancellationException) {
+            // Android can stop the work after the lock is taken and before this returns; nobody else would give it back.
+            if (locked) unlock()
+            throw e
+        }
+        return locked
+    }
+
+    private suspend fun runWhileAsked(left: () -> kotlin.time.Duration?): BackupOutcome? {
         running = true
         changed()
         try {
             var outcome: BackupOutcome? = null
             while (outcome == null || outcome == BackupOutcome.Completed) {
                 val trigger = asked.getAndSet(null) ?: break
-                outcome = core.runBackup(RunContext(trigger, left().toJavaDuration(), network()), photos)
+                outcome = core.runBackup(RunContext(trigger, left()?.toJavaDuration(), network()), photos)
             }
             return outcome
         } finally {

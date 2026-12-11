@@ -4,9 +4,12 @@ import io
 import os
 import random
 import re
+import shutil
+import sqlite3
 import subprocess
 import tarfile
 import time
+from contextlib import closing
 from pathlib import Path
 
 PACKAGE = "org.sunnycloud.backup"
@@ -70,6 +73,11 @@ class Phone:
         self.shell(f"am start -W -n {ACTIVITY}")
         self._until(self.pid, 20, "the app process")
 
+    def start_large_backup(self):
+        """The user's tap in the open app (debug build)."""
+        answer = self.shell(f"am broadcast -n {PACKAGE}/.LargeBackupTap")
+        assert 'data="started"' in answer, answer
+
     def pid(self):
         return self.shell(f"pidof {PACKAGE} || true").strip()
 
@@ -115,6 +123,11 @@ class Phone:
         self.shell(f"am stack remove {task[1]}")
         self._until(lambda: not self.pid(), 20, "the end of the app process")
 
+    def use_another_app(self):
+        """The user opens another app and leaves it. While nothing happens on a phone, Android 14 can leave a job waiting
+        that is ready (15 minutes seen)."""
+        self.shell("am start -W -a android.settings.SETTINGS > /dev/null; input keyevent HOME")
+
     def run_due_jobs(self, minutes):
         """The phone's clock moved on by `minutes`, and the app's waiting jobs that are due by then started."""
         self.shell(f"date @$(( $(date +%s) + {minutes * 60} ))")
@@ -134,6 +147,20 @@ class Phone:
         log = f"/(WM-|Backup(Work|App)|mobile_backup)|ActivityManager.*{PACKAGE}"
         return self.shell(f"date; dumpsys jobscheduler {PACKAGE} | {jobs} | cut -c1-200; "
                           f"logcat -d -v time | grep -E '{log}' | cut -c1-220 | tail -n 120")
+
+    def notices(self):
+        """The texts of the app's notifications that are shown now."""
+        records = self.shell("dumpsys notification --noredact").split("NotificationRecord(")[1:]
+        return [text for record in records if f"pkg={PACKAGE} " in record
+                for text in re.findall(r"android\.text=String \((.*)\)", record)]
+
+    def visible_work(self):
+        """The kinds of work of the app that Android lets run on because the user sees them."""
+        services = self.shell(f"dumpsys activity services {PACKAGE}")
+        jobs = self.shell(f"dumpsys jobscheduler {PACKAGE}")
+        running = jobs.partition("Active jobs:")[2].partition("Idle contexts")[0]  # after that come the finished ones
+        kinds = {"dataSync service"} if "isForeground=true" in services else set()
+        return kinds | ({"user-initiated job"} if f"{PACKAGE}/.LargeBackupJob" in running else set())
 
     def meter_wifi(self):
         """The Wi-Fi becomes a metered one, like a hotspot. The command answers 255 also when it worked."""
@@ -189,6 +216,20 @@ class Phone:
     def photo_count(self):
         rows = self.shell(f"content query --uri {MEDIA_URI} --projection _id", timeout=300)
         return sum(line.startswith("Row:") for line in rows.splitlines())
+
+    def kill_and_read_checkpoint(self):
+        """`kill -9` of the app, and the rows of its checkpoint as the kill left them, before Android starts it again."""
+        found = f"/data/data/{PACKAGE}/files/backup"
+        self.shell(f"rm -rf /data/local/tmp/left; mkdir /data/local/tmp/left; kill -9 {self.pid()}; "
+                   f"cp {found}/*.db* /data/local/tmp/left")
+        left = OUT / "left"
+        shutil.rmtree(left, ignore_errors=True)
+        self.adb("pull", "/data/local/tmp/left", str(left), timeout=300)
+        [file] = left.glob("*.db")
+        with closing(sqlite3.connect(file)) as checkpoint:
+            rows = checkpoint.execute("SELECT asset_id, content_hash, state, revision_id FROM asset").fetchall()
+        shutil.rmtree(left)
+        return {asset: (content_hash, state, revision) for asset, content_hash, state, revision in rows}
 
     def memory_kib(self):
         """The app's total PSS."""

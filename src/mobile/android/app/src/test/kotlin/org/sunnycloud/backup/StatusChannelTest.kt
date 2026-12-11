@@ -296,6 +296,21 @@ class StatusChannelTest {
     }
 
     @Test
+    fun a_large_backup_that_android_refuses_names_the_reason() {
+        // Arrange
+        val h = harness()
+
+        // Act
+        h.send(Channels.START_LARGE_BACKUP, null)
+        h.largeBackupRefusal = "NotInFront"
+        h.send(Channels.START_LARGE_BACKUP, null)
+
+        // Assert
+        assertEquals(listOf<Any?>(null), h.capture.results)
+        assertEquals(listOf(Triple("NotAllowed", null, mapOf(Fields.REASON to "NotInFront"))), h.capture.errors)
+    }
+
+    @Test
     fun the_server_of_the_session_is_shown_after_a_restart() {
         // Arrange
         val h = harness(state = FakeState(signedIn = true, deviceLabel = "Pixel", serverUrl = "https://cloud.example.org"))

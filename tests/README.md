@@ -59,7 +59,9 @@ process are the app's instrumented tests, started with `am instrument`.
 Needs `/dev/kvm`, `ANDROID_HOME` with `emulator`, `platform-tools`, NDK and `system-images;android-<30|33|34>;google_apis;x86_64`,
 Flutter, and a JDK 17 to 21 in `JAVA_HOME`. The APKs are built first (`tests/tools/build-android-apks.sh`).
 `tests/run.sh rerun android/test_app.py -k kills` repeats a part on a kept stack with the APKs already in
-`e2e-results/android`; `E2E_ANDROID_IMAGE=30` chooses the phone there. Logs: `emulator.log` and `appium.log` in that folder.
+`e2e-results/android`; `E2E_ANDROID_IMAGE=30` chooses the phone there. `E2E_ANDROID_LIBRARY=50000` turns on the first
+backup of a library with ten kills (`android/test_first_sync.py`, about 95 minutes, 30 GB of disk); start its stack with `E2E_RESET_BUDGET_SECONDS=300`,
+because the reset afterwards deletes 11 GB and takes longer than the usual limit of 60 s. Logs: `emulator.log` and `appium.log` in that folder.
 
 Exit codes: 0 all good, 1 a FAIL or a setup error, 2 usage, 3 profile not available yet.
 

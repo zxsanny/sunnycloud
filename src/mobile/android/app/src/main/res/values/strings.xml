@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="large_backup">Large backup</string>
+    <string name="large_backup_preparing">Preparing the backup</string>
+    <string name="large_backup_progress">Backing up %1$,d of %2$,d</string>
+</resources>

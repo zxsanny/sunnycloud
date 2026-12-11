@@ -45,6 +45,13 @@ class SessionStoreUnavailable extends BackupChannelError {
   const SessionStoreUnavailable();
 }
 
+/// Android does not let the large backup start; [reason] is `SignedOut` or `NotInFront`.
+class NotAllowed extends BackupChannelError {
+  const NotAllowed(this.reason);
+
+  final String reason;
+}
+
 /// Native code failed in a way the contract does not name; the cause is in the device log, never in this object.
 class UnexpectedNativeError extends BackupChannelError {
   const UnexpectedNativeError(this.code);
@@ -96,6 +103,9 @@ class BackupChannel {
   /// the status after the next run.
   Future<void> requestPhotoAccess() => _call('requestPhotoAccess');
 
+  /// Starts the backup of the whole library, which goes on with a notification until it is done. Only for the user's tap.
+  Future<void> startLargeBackup() => _call('startLargeBackup');
+
   /// Stores the settings natively and resolves with what was stored.
   Future<BackupSettings> updateSettings(BackupSettings settings) async {
     final result = await _invoke<Map<Object?, Object?>>('updateSettings', settings.toMap());
@@ -129,6 +139,7 @@ BackupChannelError _typed(PlatformException error) {
 
   final message = detail('message');
   final field = detail('field');
+  final reason = detail('reason');
   return switch (error.code) {
     'HttpsRequired' => const HttpsRequired(),
     'ServerUnreachable' => const ServerUnreachable(),
@@ -136,6 +147,7 @@ BackupChannelError _typed(PlatformException error) {
     'CheckpointUnavailable' => const CheckpointUnavailable(),
     'SessionStoreUnavailable' => const SessionStoreUnavailable(),
     'UpgradeRequired' when message != null => UpgradeRequired(message),
+    'NotAllowed' when reason != null => NotAllowed(reason),
     'Invalid' when field != null => InvalidField(field),
     _ => UnexpectedNativeError(error.code),
   };

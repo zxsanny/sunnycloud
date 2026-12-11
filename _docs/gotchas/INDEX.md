@@ -24,3 +24,4 @@
 - [Never write into MediaStore's database from the shell; grant "selected photos" with grant_media_read_for_package](android-mediastore-in-phone-tests.md) — when preparing photos, albums, trash or selected-photo access in phone tests
 - [After the user swipes the app away, WorkManager cancels the job that starts the app next](android-user-ended-app-loses-the-job-that-starts-it.md) — when a content-trigger job sometimes does nothing, or when scheduling background work on Android
 - [Android 11 sets a large video's modification time after MediaStore has listed it, under the same change token](android-video-changes-after-it-is-listed.md) — when a large video ends "source changed" on the phone, or a test reads dumpsys on API 30
+- [After a kill Android starts a job again later each time, and on an idle phone later still](android-job-after-a-kill-waits.md) — when a phone test kills the app and waits for its job, or a ready job does not start

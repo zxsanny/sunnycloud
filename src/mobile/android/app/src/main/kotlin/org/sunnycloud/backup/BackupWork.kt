@@ -9,6 +9,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -19,6 +20,7 @@ import androidx.work.workDataOf
 import java.time.Duration
 import uniffi.mobile_backup.BackupException
 import uniffi.mobile_backup.BackupOutcome
+import uniffi.mobile_backup.PauseReason
 import uniffi.mobile_backup.Trigger
 
 /**
@@ -86,18 +88,10 @@ class BackupSchedule(context: Context, private val settings: SettingsStore, priv
         work.cancelUniqueWork(CATCH_UP)
     }
 
-    private fun backup(trigger: Trigger) = settings.read().let { chosen ->
-        OneTimeWorkRequestBuilder<BackupWorker>()
-            .setInputData(workDataOf(BackupWorker.TRIGGER to trigger.name))
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, FIRST_RETRY)
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(if (chosen.unmeteredOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
-                    .setRequiresCharging(chosen.chargingOnly)
-                    .build(),
-            )
-            .build()
-    }
+    private fun backup(trigger: Trigger) = OneTimeWorkRequestBuilder<BackupWorker>()
+        .setInputData(workDataOf(BackupWorker.TRIGGER to trigger.name))
+        .allowedBy(settings.read())
+        .build()
 
     private fun photoWatch() = OneTimeWorkRequestBuilder<MediaTriggerWorker>()
         .setConstraints(
@@ -118,13 +112,56 @@ class BackupSchedule(context: Context, private val settings: SettingsStore, priv
         /** `android.catchup_interval`: its default and the shortest period WorkManager has. A phone has no file to set it. */
         val CATCH_UP_INTERVAL: Duration = Duration.ofMinutes(15)
 
-        val FIRST_RETRY: Duration = Duration.ofMillis(WorkRequest.MIN_BACKOFF_MILLIS)
-
         /** Photos of one burst start one run, and the first byte still leaves within 10 s (AC-52). */
         val SETTLE: Duration = Duration.ofSeconds(1)
         val SETTLE_AT_MOST: Duration = Duration.ofSeconds(5)
     }
 }
+
+private val FIRST_RETRY: Duration = Duration.ofMillis(WorkRequest.MIN_BACKOFF_MILLIS)
+
+/** Work that uploads waits for the network and the charger of the settings, and longer after each failure. */
+fun OneTimeWorkRequest.Builder.allowedBy(chosen: Settings) = setBackoffCriteria(BackoffPolicy.EXPONENTIAL, FIRST_RETRY)
+    .setConstraints(
+        Constraints.Builder()
+            .setRequiredNetworkType(if (chosen.unmeteredOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .setRequiresCharging(chosen.chargingOnly)
+            .build(),
+    )
+
+/** What an entry point does after a run. */
+enum class AfterRun { DONE, GO_ON, RETRY }
+
+/**
+ * One run for an entry point. Asked again here, because the process that asked may be gone. Null when a run of another
+ * entry point did it, or still goes on.
+ */
+suspend fun BackupApplication.backUp(trigger: Trigger, budget: Duration?): AfterRun? {
+    runner.ask(trigger)
+    return try {
+        val outcome = runner.run(budget)
+        Log.i(TAG, "the backup ended: $outcome")
+        when (outcome) {
+            null -> null
+            is BackupOutcome.Partial -> AfterRun.GO_ON
+            // The connection changed after the work had started under the right one.
+            BackupOutcome.Paused(PauseReason.NO_NETWORK), BackupOutcome.Paused(PauseReason.METERED_NETWORK) -> AfterRun.RETRY
+            else -> AfterRun.DONE
+        }
+    } catch (e: BackupException) {
+        Log.w(TAG, "the backup ended: ${e::class.simpleName}")
+        when (e) {
+            is BackupException.NotSignedIn, is BackupException.TokenRejected -> {
+                schedule.stop()
+                AfterRun.DONE
+            }
+            is BackupException.UpgradeRequired -> AfterRun.DONE
+            else -> AfterRun.RETRY
+        }
+    }
+}
+
+private const val TAG = "BackupWorker"
 
 private val Worker.schedule get() = (applicationContext as BackupApplication).schedule
 
@@ -148,31 +185,17 @@ class BackupWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
     override suspend fun doWork(): Result {
         val app = applicationContext as BackupApplication
         val trigger = Trigger.valueOf(checkNotNull(inputData.getString(TRIGGER)) { "a backup without a trigger" })
-        // Asked again here, because the process that asked may be gone.
-        app.runner.ask(trigger)
-        return try {
-            val outcome = app.runner.run(BUDGET)
-            Log.i(TAG, "the backup ended: $outcome")
-            if (outcome is BackupOutcome.Partial) app.schedule.goOn(trigger)
-            Result.success()
-        } catch (e: BackupException) {
-            Log.w(TAG, "the backup ended: ${e::class.simpleName}")
-            when (e) {
-                is BackupException.NotSignedIn, is BackupException.TokenRejected -> {
-                    app.schedule.stop()
-                    Result.success()
-                }
-                is BackupException.UpgradeRequired -> Result.success()
-                else -> Result.retry()
-            }
+        return when (app.backUp(trigger, BUDGET)) {
+            AfterRun.RETRY -> Result.retry()
+            AfterRun.GO_ON -> Result.success().also { app.schedule.goOn(trigger) }
+            AfterRun.DONE, null -> Result.success()
         }
     }
 
     companion object {
         const val TRIGGER = "trigger"
-        private const val TAG = "BackupWorker"
 
         /** Android ends a worker after 10 minutes; the run ends itself before that and goes on in the next one. */
-        private val BUDGET: Duration = Duration.ofMinutes(9)
+        val BUDGET: Duration = Duration.ofMinutes(9)
     }
 }

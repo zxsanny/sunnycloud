@@ -12,7 +12,6 @@ import android.provider.MediaStore.MediaColumns
 import android.system.ErrnoException
 import android.system.Os
 import android.util.Log
-import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -154,9 +153,8 @@ private class PhotoFile(private val resolver: ContentResolver, private val uri: 
 
     override fun readAt(offset: ULong, len: UInt) = opened { file ->
         val bytes = ByteBuffer.allocate(len.toInt())
-        val channel = FileInputStream(file.fileDescriptor).channel
         do {
-            val read = channel.read(bytes, offset.toLong() + bytes.position())
+            val read = Os.pread(file.fileDescriptor, bytes, offset.toLong() + bytes.position())
         } while (read > 0 && bytes.hasRemaining())
         if (bytes.hasRemaining()) bytes.array().copyOf(bytes.position()) else bytes.array()
     }
