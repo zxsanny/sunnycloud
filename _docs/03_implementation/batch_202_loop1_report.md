@@ -1,46 +1,24 @@
 # Batch Report
 
-**Batch**: 202 (worktree session "desktop sync")
-**Tasks**: AZ-3904_feed_loop
-**Date**: 2026-12-11
-**Tracker**: AZ-3904 → In Testing (read back)
-**Last cumulative review**: none yet in this worktree; due after batch 203
+**Batch**: 202
+**Tasks**: AZ-3909_native_dialogs
+**Date**: 2026-12-12
+**Tracker**: AZ-3909 In Testing with this commit
+**Last cumulative review**: batches 198-200
 
 ## Task Results
 
 | Task | Status | Files Modified | Tests | Issues |
 |------|--------|---------------|-------|--------|
-| AZ-3904_feed_loop | Done; legs with the real server NOT-RUN | `src/desktop/daemon`: new `feed_loop`; `PairLink::start_run`; `finish_rows` and `keep_listing` know how far the feed was read | 15 new | None |
+| AZ-3909_native_dialogs | Done | `_docs/04_deploy/desktop_linux_package.md` (new), 15 description, the spec | none new (the code and its unit test came with AZ-3895) | None |
 
 | AC | Result | Evidence |
 |----|--------|----------|
-| AC-1, AC-2 | Pass (fake server) | `every_row_reaches_the_pairs_it_belongs_to_with_one_poll_and_one_cursor` |
-| AC-3, AC-4 | Pass (fake server) | `a_daemon_killed_between_two_pages_goes_on_where_it_was`; the cases inside one run are the stop tests of AZ-3905 |
-| AC-5 | Pass, wording changed | `feed_loop/tests/resync.rs`, five tests. The new cursor is stored together with the merges that are owed, not after them: a pair that is paused cannot be merged, and it would have held the cursor of the whole account |
-| AC-6 | Pass | `a_revoked_token_ends_the_loop_and_keeps_the_pairs`, `a_revoked_token_met_by_a_download_ends_the_loop_too` |
+| AC-1 OS dialog every time | Pass (source, spike) | `app/dialog.rs` parents rfd's dialog to the window; read-only path field in `ui/folders.slint`. The same call measured in spike AZ-3884 on Windows and GNOME |
+| AC-2 no custom browser | Pass (source) | The only list role in the UI is the server-folder list of the add form |
+| AC-3 no backend | Pass | `model/tests/folders.rs`: the no-dialog message names the portal and zenity; `has_backend` runs before any dialog |
+| AC-4 confirm | Pass (AZ-3900) | The question is drawn in the window, decision AZ-3895-1 |
+| AC-5 package note | Pass | `desktop_linux_package.md`: portal with a file chooser or zenity, and `libdbus-1-3` |
 
-IT-14-6, IT-14-13 and IT-14-21 with the real server: NOT-RUN, AZ-3670.
-
-## Code Review Verdict: PASS_WITH_WARNINGS
-
-[reviews/batch_202_loop1_review.md](reviews/batch_202_loop1_review.md)
-
-## Test Suite
-
-- `sunnycloud-daemon`: 344 passed, 0 failed, 6 skipped. Line coverage of `feed_loop` 92.7 to 96.1 %, except `server.rs` (the two calls of sync-core, covered with the real server).
-- fmt and clippy `-D warnings`: clean.
-- CI-parity on the whole workspace: deferred, the machine is busy with the phone tests of the main session. At the latest before DONE.
-
-## Discovered during implementation
-
-| # | Scenario or question | Spec ref | Proposed handling | clear / unclear |
-|---|----------------------|----------|-------------------|-----------------|
-| 1 | With "storing and applying never overlap" the first download of a large pair would have held up every other change for hours | "Feed rows reach the applier without waiting" | The feed is read on while the runs are going; two rules keep that safe, both with a test | clear |
-| 2 | `desktop.longpoll_wait` would be a second key for what `sync.longpoll_wait` already is | Outcome | Not added; `Limits::longpoll_wait` is used | clear |
-| 3 | A folder deleted and revived elsewhere between two polls: files that were not revived with it stay on this computer | `change-feed.md` | Nothing is lost. The server's feed would have to say it (E-22) | clear |
-
-## Commit
-
-`[AZ-3904] One feed loop for all pairs of the account`
-
-## Next Batch: AZ-3917
+Not run: IT-15-3 and FT-P-50 on Linux and Windows virtual machines (integration layer, left out by the owner's testing
+direction of 2026-12-02). No code changed in this batch, so no test run was needed.

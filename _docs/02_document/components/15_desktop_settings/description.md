@@ -69,7 +69,7 @@ Owns no data. Window geometry and last-selected tab are not persisted (nothing t
 
 **Fallback to Tauri 2 + Svelte** (decided, not built): switch only when one of these is measured or reproduced: (1) cold start over 1 s at p95 on the weakest Windows laptop after binary trimming, or over 1 s on Ubuntu LTS Wayland (GNOME); (2) a reproducible Windows/macOS blocker with no upstream fix in a Slint patch release within the release window (text input/IME, window not shown, dialog not parented); (3) a screen-reader failure (NVDA/Narrator/VoiceOver cannot reach Change/Remove/checkbox/number field) not fixable with `accessible-*` properties; (4) rfd dialog deadlock or unusable focus under the winit loop; (5) a licence change that closes the GPL route. The IPC contract is identical, so a Tauri shell reuses `DaemonClient` logic unchanged.
 
-**Key dependencies**: slint 1.18.1 (+ `slint-build`), rfd 0.17.2, interprocess 2.4.7, tokio (current-thread), serde. rfd on Linux needs an XDG portal backend or zenity (not wlroots portals): the package docs and an in-window message state this when `pick_folder` reports no backend.
+**Key dependencies**: slint 1.18.1 (+ `slint-build`), rfd 0.17.2, interprocess 2.4.7, tokio (current-thread), serde. rfd on Linux needs an XDG portal backend or zenity (not wlroots portals): the package docs (`_docs/04_deploy/desktop_linux_package.md`) and an in-window message state this when `pick_folder` reports no backend.
 
 ## 6. Helpers
 `ipc_schema` crate (request/response types, owned by 14, consumed here): single source for method names and errors, so a test can walk it for forbidden result types.

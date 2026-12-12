@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 201 done (AZ-3884, In Testing); AZ-3909 native dialogs next if ready"
+  detail: "batch 202 done (AZ-3909, In Testing); next ready task, else owner blockers"
 retry_count: 0
 tracker: jira
 loop: 1

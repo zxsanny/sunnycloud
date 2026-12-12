@@ -117,3 +117,19 @@ Facts in `components/15_desktop_settings/description.md` section 7. What they ch
 - `src/desktop/settings/src/app/dialog.rs`: `pick_folder` with the check for a backend before it, and the message of AC-3. The classification is in `model/folders.rs` with its unit test (AC-3).
 - `confirm`: a question drawn in the window on every system (decision AZ-3895-1), so AC-4 is covered by AZ-3900. `pick_file` is not built: no screen uses it.
 - Open here: the runs on a screen (AC-1, AC-2, AC-3 on Linux and Windows) and the package note (AC-5: a portal with a file chooser or zenity, and `libdbus-1-3`).
+
+## As built (2026-12-12)
+
+- AC-1: `app/dialog.rs` opens rfd's folder dialog with our window as its parent, from the Slint loop, the same call the
+  spike measured (Windows: a `#32770` dialog owned by our window, focus back 60 of 60; GNOME: the portal's
+  `FileChooser` call, a modal child). The chosen path shows in a read-only field (`ui/folders.slint`, `read-only: true`).
+  `pick_file` has no screen that uses it, so it is not built.
+- AC-2: from the source: the only element with a list role in every screen is the server-folder list of the add form
+  (`ui/folders.slint`, "Server folders in …"); no screen has a list, tree or table of local paths.
+- AC-3: `has_backend` asks the portal for its file chooser's `version`, else looks for zenity; with neither the model
+  shows the message naming both and calls no dialog (unit test in `model/tests/folders.rs`).
+- AC-4: covered by AZ-3900 (the question is drawn in the window on every system, decision AZ-3895-1).
+- AC-5: `_docs/04_deploy/desktop_linux_package.md`.
+- Not run: the screen runs of IT-15-3 and FT-P-50 on Linux and Windows virtual machines. They test the toolkit and the
+  operating system around our code, which the owner's testing direction of 2026-12-02 leaves out; the spike's runs of the
+  same call are the evidence.
