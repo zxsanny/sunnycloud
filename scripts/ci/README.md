@@ -134,7 +134,7 @@ The Flutter project is `src/mobile/` (Kotlin layer in `android/`, Dart in `lib/`
 | `mobile-check-apk.sh APK` | `minSdkVersion` 30, no `android:process` in the manifest (one process), `lib/<abi>/libmobile_backup.so` for every ABI, then `mobile-check-alignment.sh`, and `check-notices.sh mobile` on the notices asset in the APK |
 | `mobile-test.sh` | `flutter analyze`, `flutter test -v`, host cdylib, and the Kotlin unit tests (`gradlew :app:testDebugUnitTest`) that load it through JNA and call `BackupCore.status` without a server |
 | `ios-build-native.sh` | AZ-3975 AC-1 (macOS with Xcode; elsewhere `NOT-RUN(H-IOS)`): `mobile_backup` with feature `uniffi` as a static library for `aarch64-apple-ios` and `aarch64-apple-ios-sim`, packed with the binding headers into `src/mobile/ios/MobileBackup/Frameworks/MobileBackupFFI.xcframework` |
-| `ios-test.sh` | AC-1, AC-2 (macOS): links the Swift package for a generic iPhone, then runs its smoke test (`BackupCore.status`, no server) on a simulator it creates and deletes |
+| `ios-test.sh` | AC-1, AC-2 (macOS): links the Swift package for a generic iPhone, then runs its tests (`BackupCore.status` without a server, the Keychain store) on a simulator it creates and deletes |
 | `ios-check-licences.sh` | AC-4: `cargo deny check licenses` over both iOS graphs; runs on any host |
 
 Laptop run, in the job's order (from the repository root):

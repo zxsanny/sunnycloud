@@ -108,3 +108,9 @@ Appium XCUITest on DEV-IPHONE (H-IOS) against the real server stack with the tok
 |---------|----------------|--------|----------|
 | RESTRICT-33's text names the Android device token; the iOS Keychain check is its v1.1 counterpart in NFT-SEC-44 and has no separate restriction id | Owner | open | Low |
 | What a run does when the Keychain item cannot be read before the first unlock is not stated in 18 | E-28 | open | Low |
+
+## State (2026-12-12, batch 214)
+
+Implemented and unit-tested on the simulator. Not run: the real Keychain (needs the app as test host), AC-3, AC-4 and
+the log search of AC-5 (H-IOS). Item unreadable before first unlock: an error, never signed out.
+
