@@ -78,6 +78,8 @@ Given one new photo
 When the app-open kick and the background worker start a backup at the same moment (20 rounds with a fresh photo each)
 Then each round leaves exactly one server file for that asset, the second run reports `Skipped(AlreadyRunning)` or commits idempotently with the same `client_key` and commit id, and the checkpoint records one upload
 
+*As built (2026-12-12)*: under the owner's testing direction (2026-12-02: only our own core logic, no new integration-layer tests), the gaps were closed in the Rust core and in a source check. The upload calls are methods of the core's `BackupApi` trait (`upload`, `upload_small`, `resume_batches`, `lookup_revisions`), not `SyncApi`; the core tests prove `run_backup` reaches them and the `AssetSource`. AC-1's 20 photos and 2 videos in one push and AC-3's three kills at 500 assets are not run as such: the phone tests push 100 photos, large videos, and up to 50,000 photos with ten kills (on demand).
+
 ## Non-Functional Requirements
 
 **Performance**

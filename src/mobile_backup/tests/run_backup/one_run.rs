@@ -68,3 +68,40 @@ async fn a_run_after_a_process_restart_during_a_run_starts_without_waiting_for_a
     assert_eq!(rig.server.file_count(), 100);
     assert_eq!(rig.db.count("uploaded"), 100);
 }
+
+#[tokio::test]
+async fn the_open_app_and_the_background_starting_at_once_leave_one_file_per_new_photo_in_twenty_rounds()
+ {
+    // Arrange
+    let rig = Rig::new(8, 50);
+    let mut outcomes = Vec::new();
+
+    // Act: each round one new photo, and the app-open run and the photo trigger's run start together
+    for round in 1..=20 {
+        rig.source.add(round, 1024);
+        let (open, background) =
+            tokio::join!(rig.run(Trigger::AppOpen), rig.run(Trigger::MediaChange));
+        outcomes.push((round, open, background, rig.server.file_count()));
+    }
+
+    // Assert: one of the two runs does the work; the other is skipped or finds nothing left to send
+    let skipped = BackupOutcome::Skipped(SkipReason::AlreadyRunning);
+    for (round, open, background, files) in outcomes {
+        assert_eq!(files, round as usize, "round {round}: one file per photo");
+        assert!(
+            [&open, &background].contains(&&BackupOutcome::Completed),
+            "round {round}: {open:?} {background:?}"
+        );
+        assert!(
+            [open, background]
+                .iter()
+                .all(|it| *it == BackupOutcome::Completed || *it == skipped),
+            "round {round}"
+        );
+    }
+    assert_eq!(
+        rig.db.keys().len(),
+        20,
+        "the checkpoint holds one upload per photo"
+    );
+}
