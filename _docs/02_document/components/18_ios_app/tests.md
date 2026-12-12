@@ -81,10 +81,10 @@ Release v1.1: none of these tests run for v1.0. They are written at the level th
 - **Max time / Deps**: 10 min; DEV-IPHONE.
 
 ### IT-18-10: Edited renders and Live Photo pairing
-- **Summary**: Original and edited renders are linked by `group_id`; Live Photo pairing is deferred.
+- **Summary**: The resources of one photo are separate files linked by `group_id` (D40).
 - **Traces to**: AC-46
 - **Input**: an edited photo (original + render) and a Live Photo.
-- **Expected**: edited pair: two resources linked by `group_id`, uploaded as linked entries. Live Photo: BLOCKED — FT-P-33 and its fixture are deferred to v1.1 planning; the expected stored form (one asset with a linked still and video) has no confirmed API or checkpoint columns beyond `content_identifier`.
+- **Expected**: edited photo: two files in the device folder, `<name>` and `<stem> (edited)<ext>`, both rows with the same `group_id` and `client_meta.group`, roles `photo` and `edited_photo`. Live Photo: two files with the same stem, roles `photo` and `live_video`, same group. After a reinstall: 0 media bytes and every row linked.
 - **Max time / Deps**: 10 min; DEV-IPHONE.
 
 ## Performance Tests

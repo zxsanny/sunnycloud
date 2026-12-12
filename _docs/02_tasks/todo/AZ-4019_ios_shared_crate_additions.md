@@ -27,7 +27,7 @@ iOS reuses the shared crate (ADR-013), but PhotoKit differs from MediaStore: an 
 - `open_read` may raise `NeedsDownload`: the asset stays pending with the reason `needs_download`, is not counted as skipped, is not retried again in the same run, and is tried on the next run.
 - `status` reports pending assets waiting on `NeedsDownload` with that reason (field form recorded in `backup_core.md`); the sum rule still holds.
 - A forward checkpoint migration adds `content_identifier` and `group_id` to `asset`; a v1.0 checkpoint migrates with both empty.
-- Resources sharing a `group_id` are linked through the existing `linked_from` rule as decided by E-28/c02.
+- Stored form (D40, 18 section 4): one row and one server file per resource; `group_id` is the link; `client_meta` adds `group` and `role`. No new linking rule (`linked_from` was dropped in schema v3).
 - `backup_core.md` moves to 1.1.0 with these rows; Kotlin and Swift bindings regenerate without manual edits.
 
 ## Scope

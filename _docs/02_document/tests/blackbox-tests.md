@@ -729,10 +729,10 @@ Functional black-box scenarios for sunnycloud. Every scenario drives a public in
 
 ### FT-P-33: Live Photo pairing [v1.1]
 
-**Summary**: A Live Photo is stored as one asset with a linked still and video.
+**Summary**: A Live Photo is stored as two original files, a still and a video, linked by a group key (D40).
 **Traces to**: AC-46
 **Category**: Mobile backup
-**Status**: DEFERRED to v1.1 — the Live Photo fixture and the detailed expected result are written when v1.1 is planned; not a v1.0 gap.
+**Status**: DEFERRED to v1.1 — the Live Photo fixture is made when v1.1 is planned; not a v1.0 gap.
 
 **Preconditions**:
 - iPhone with Live Photos (v1.1).
@@ -743,9 +743,10 @@ Functional black-box scenarios for sunnycloud. Every scenario drives a public in
 
 | Step | Consumer Action | Expected System Response |
 |------|----------------|------------------------|
-| 1 | Back up a Live Photo | One asset on the server with a linked still and a linked video |
+| 1 | Back up a Live Photo | Two files with the same stem in the device folder; both revisions carry the same `client_meta.group`, roles `photo` and `live_video` |
+| 2 | Reinstall and back up again | 0 media bytes; both rows linked |
 
-**Expected outcome**: 1 asset with 2 linked components (still, video); detailed checks at v1.1 planning.
+**Expected outcome**: 2 files, 1 group (still, video); 0 media bytes on reinstall.
 **Max execution time**: to be set at v1.1 planning
 
 ### FT-P-34: Mobile background run starts in 10 s and survives 10 forced kills with 50,000 assets [v1.0]

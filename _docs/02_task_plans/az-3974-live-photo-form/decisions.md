@@ -1,6 +1,6 @@
 # AZ-3974: how iOS Live Photos and edited photos are stored
 
-## D40 (open, 2026-12-12): one server file per resource, or one combined file?
+## D40 (decided 2026-12-12: A): one server file per resource, or one combined file?
 
 Needs attention: what `client_meta` revisions carry cannot be rewritten after users back up.
 
@@ -21,9 +21,18 @@ rebuilt byte for byte.
 
 Keeping only the still loses data and is not offered.
 
+| | A: separate files | B: one combined file |
+|---|---|---|
+| Server files: photo / edited / Live / edited Live | 1 / 2 / 2 / 4 | 1 / 2 / 1 / 2 |
+| Bytes on the first backup | the resources themselves | about the same, plus building the file |
+| Media bytes after a reinstall | 0 | 0 only if the rebuild is byte for byte |
+
+**Decided by the owner, 2026-12-12: A** ("Yes, separate files").
+
 Second opinion (independent agent, Opus, without these options): A, same columns.
 
-## Follow-ups once decided
+## Recorded in
 
-- 18 section 4, spec-gaps row IT-18-10 and FT-P-33 ("1 asset with 2 linked components" becomes "2 files, 1 group").
-- AZ-4019 line 30 still says `linked_from`, a column schema v3 dropped (`checkpoint/schema_v3.sql:15-18`).
+18 section 4, IT-18-10, spec-gaps row IT-18-10, FT-P-33, gap-decisions row 21. For the shared crate (E-27): AZ-4019
+adds the two columns, the descriptor fields and `group` / `role` in `client_meta`. For E-31: what FT-P-33 asserts is
+written in `blackbox-tests.md`.
