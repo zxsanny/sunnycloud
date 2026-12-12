@@ -1,31 +1,18 @@
-# Cumulative Review — batches 201 to 203 (loop 1, worktree session "desktop sync")
+# Code Review Report
 
-**Date**: 2026-12-11
-**Range**: `c606c5a..f408769` (batch 201 AZ-3906 `4de8af7`, 202 AZ-3904 `c99daf6`, 203 AZ-3917 `f408769`, with `2e167c6` and the sync-core commit `9dd86c9`)
-**Verdict**: PASS_WITH_WARNINGS (after fixes)
+**Batch**: cumulative 201-203 (AZ-3884 last check, AZ-3909 package note, AZ-3910 release checks) | **Date**: 2026-12-12 | **Verdict**: PASS
 
-Each batch had its own review. This pass looks across them.
+Scope: `c70e27c^..7dcc8c9`. Batches 201 and 202 changed docs only; the code is batch 203 (two CI scripts, the workflow,
+one doc comment).
 
-## Cross-batch checks
+| Phase | Result |
+|-------|--------|
+| 1 Spec | Every AC maps to evidence in its batch report. The parts left out (screen runs of IT-15-3 and FT-P-50, the IPC capture, the sentinel log run) are named with the reason: integration-layer tests, owner's direction of 2026-12-02 |
+| 2 Tests | The dependency check failed on both seeded copies (an HTTP client, the GL renderer) and passes the real tree; its guard against an empty listing needs Slint's software renderer in the list |
+| 3 Quality | Both scripts follow `mobile-check-no-vault.sh` (strict mode, `fail`, `SRC_DIR`); shellcheck clean; the YAML only calls scripts |
+| 4 Security | The check reads the resolved tree, so a client brought in by another crate is caught. `cargo tree --target` for Windows needs no installed Windows target (checked: none here, it ran) |
+| 5 Performance | The PR gate gains one `cargo tree` pair (seconds); the 2-3 minute fat-LTO build runs nightly only |
+| 6 Consistency | `scripts/ci/README.md` lists both scripts and the new job; the package note and the 15 description agree on the dialog requirements |
+| 7 Architecture | ADR 012 (software renderer only) is now enforced in CI, not only by the manifest |
 
-| Check | Result |
-|---|---|
-| Dependencies between the modules of the daemon | No cycle. From the bottom: `platform_fs`, `local_index`, `delete_guard`, `local_changes`, `pair_worker`, `change_applier`, `first_sync`, `feed_loop`, `pairs`, `control`. `ipc` and `tray` know only the trait |
-| Nothing is sent or applied while a merge is owed | One place decides (`Pass::open` of worker and applier); new rules owe a merge through the same column, and never turn a `KeepAll` into a merge that deletes |
-| One owner of the pair state | Only `DeleteGuard` writes it, pause and resume too |
-| One owner of the token | `Session` writes and deletes it, one at a time |
-| Stop at any moment | A call to the server ends with `Cancelled`, which every caller already handled as an ordinary error; a stopped pair and its next start share one `PairLink`, so their passes never overlap |
-| Interface to 15 | `ipc_schema` got `list_problems` and its types only (D30) |
-| Shared code | `sync-core` changed in one commit (`set_pace`), with its contract |
-
-## Findings
-
-| # | Sev | Category | Location | Finding | Outcome |
-|---|---|---|---|---|---|
-| 1 | Low | Duplication | `feed_loop/pairs.rs`, `pairs/mod.rs`, `control/server.rs`, `control/status.rs` | The same lock helper four times | **Fixed**: `locked.rs` |
-| 2 | Medium | Maintainability | `platform_fs/fake/mod.rs` | 501 lines, over the cap | **Fixed**: the disk's properties moved to `fake/files.rs` |
-| 3 | Low | Performance | `pairs/mod.rs`, `follow_state` | Every write to the index makes every pair read its row again | Kept: one read by primary key, and writes that come meanwhile become one |
-
-## Carried forward
-
-A pair whose server folder is gone (batch 203, item 3); legs with the real server (AZ-3668 to AZ-3670); the checks of the whole workspace before DONE.
+No findings.

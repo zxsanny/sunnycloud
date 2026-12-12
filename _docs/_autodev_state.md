@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 203 done (AZ-3910, In Testing); cumulative review 201-203 next, then owner blockers"
+  detail: "cumulative review 201-203 PASS; every ready task waits on the owner: N1, N8, N13, N14, a Mac, a low-end phone and Safari"
 retry_count: 0
 tracker: jira
 loop: 1
