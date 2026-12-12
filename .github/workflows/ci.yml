@@ -223,6 +223,29 @@ jobs:
         working-directory: src
         run: ../scripts/ci/watchdog.sh --name pipeline-media-streams-1gib -- ../scripts/ci/run-one-test.sh cargo test --release --locked -p sunnycloud-server --test pipeline_media_streams -- --ignored --exact pt_08_3_functional_a_1_gib_worker_input_equals_its_manifest_with_flat_api_memory
 
+  # AZ-3910 AC-2: the settings window in its shipping profile, with its size in the summary and the artifact. Nightly
+  # and manual only: a fat-LTO build would lengthen the PR gate, and no size limit is set yet.
+  settings-release:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: scripts/ci/watchdog.sh --name setup-rust -- scripts/ci/setup-rust.sh
+      - name: The settings window links no HTTP client and no GPU renderer
+        run: scripts/ci/watchdog.sh --name desktop-check-settings-deps -- scripts/ci/desktop-check-settings-deps.sh
+      - name: Release build and size
+        run: scripts/ci/watchdog.sh --name desktop-build-settings -- scripts/ci/desktop-build-settings.sh ${{ runner.temp }}/settings
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-release
+          path: ${{ runner.temp }}/settings
+          retention-days: 30
+          if-no-files-found: error
+
   # AZ-3835 AC-1: the IT-11 cases of components/11_http_api/tests.md, each with its result, duration and budget.
   # 11 holds no SQL (Mode S stub services), so the job needs no database.
   http-api-suite:
@@ -346,6 +369,8 @@ jobs:
           key: ${{ hashFiles('src/rust-toolchain.toml', 'src/Cargo.lock', 'src/Cargo.toml') }}
           cache-on-failure: true
           save-if: ${{ github.event_name == 'push' }}
+      - name: The settings window links no HTTP client and no GPU renderer (AZ-3910, ST-15-2)
+        run: scripts/ci/watchdog.sh --name desktop-check-settings-deps -- scripts/ci/desktop-check-settings-deps.sh
       - name: Install cargo-deny, cargo-audit and gitleaks
         run: scripts/ci/watchdog.sh --name install-tools -- scripts/ci/install-tools.sh cargo-deny cargo-audit gitleaks
       - name: Advisory ignores, cargo audit, cargo deny check advisories bans licenses sources

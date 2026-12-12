@@ -4,7 +4,7 @@
 //! `_docs/02_document/contracts/14_desktop_daemon/ipc_schema.md`.
 //!
 //! No type reachable from a method result or a `StatusEvent` can carry a token, secret or
-//! credential; `tests/schema_walk.rs` walks the type definitions to prove it.
+//! credential. Keep it so when adding a field: no test walks the types any more (removed by AZ-4466).
 
 mod control;
 mod error;

@@ -95,3 +95,25 @@ Then the pipeline fails and the build is not released
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | The epic row names a "size" gate but no spec sets a binary size limit; this task only records the size until the owner sets one | Owner / E-25 | open | Low |
+
+## As built (2026-12-12)
+
+- AC-1: `scripts/ci/desktop-check-settings-deps.sh` in `supply-chain` (every push and pull request) and in
+  `settings-release`: the full resolved tree of `sunnycloud-settings` for Linux and Windows, normal and build edges;
+  exact crate names (`reqwest`, `hyper`, `hyper-util`, `ureq`, `isahc`, `surf`, `attohttpc`, `curl`, `minreq`, …,
+  `femtovg`, `i-slint-renderer-femtovg`, `skia-safe`, `skia-bindings`, `i-slint-renderer-skia`); `tiny-skia` (a software
+  rasteriser) stays allowed. It fails, too, when Slint's software renderer is missing. The tree does not depend on the
+  profile, so it is the release binary's tree. Seeded once in a copy of the workspace: `hyper` added to the window and
+  Slint's `renderer-femtovg` turned on each failed and named the crate on both systems. No kept fixture test: the owner
+  allows only the two existing CI-script tests (2026-12-02).
+- AC-2: `scripts/ci/desktop-build-settings.sh` in the nightly and manual job `settings-release`: the `settings` profile
+  build, its size in the log, the job summary and `size.txt` in the artifact `settings-release` (30 days). Not on the
+  PR gate: a fat-LTO build would lengthen it, and no size limit is set yet (flagged concern above).
+- AC-3: no IPC type can hold a token (`ipc_schema`: `LoginPrompt` has the URL, the user code and the expiry; no field
+  of any result or event is a token). The capture of a signed-in session against the real daemon is not run: an
+  integration-layer test, which the owner's testing direction of 2026-12-02 leaves out.
+- AC-4: by review of every log statement of the window: none carries a path, a user code or a field of the daemon's
+  answers; the error texts it logs carry fixed words, a setting key, a line number or a correlation id, and the
+  daemon's JSON-RPC `message` is the variant name or a fixed text. The sentinel run is not run, for the same reason.
+- AC-5: both checks are steps of the workflow, so a failure fails the run. There is no desktop release workflow yet:
+  the packaging tasks have to require these jobs.
