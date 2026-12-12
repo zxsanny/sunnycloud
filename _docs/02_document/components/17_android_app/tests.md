@@ -120,6 +120,29 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Expected**: Pixel: every photo on the server <= 60 s from capture; Samsung and Xiaomi: p95 <= 5 min, numbers published per device (not a pass gate); catch-up heals a killed trigger within `android.catchup_interval` + 5 min.
 - **Max time / Deps**: 2 h per device; H-ANDROID; otherwise `NOT-RUN(HW-DEVICE)`. See PT-17-1.
 
+**Protocol (gate S9, spike AZ-3988, 2026-12-12)**
+
+- **Device preparation, every phone**: a test Google account and only test photos; the release app installed, signed in, Wi-Fi only, charging off; the app opened once, then swiped away from recents (the run measures the app closed). Battery: the app exempted ("Unrestricted" / "Don't optimize") for the main run; the second run with the exemption off. Screen off between photos; the phone on a charger and Wi-Fi throughout.
+- **Per vendor, before the run** (help steps below): Xiaomi (MIUI / HyperOS) autostart on and battery saver "No restrictions"; Samsung (One UI) the app under "Never sleeping apps" and "Put unused apps to sleep" off; Pixel nothing beyond the exemption.
+- **Photos**: 30 per device, one every 2 minutes, taken with the stock camera app (a real capture writes the MediaStore row the way the trigger sees it; `adb push` is not a capture).
+- **Timestamps and clock**: capture = the row's `date_added` in MediaStore (seconds, the phone's clock), read over adb after the run; arrival = the server's `created_at` of the file (the server's clock). Both clocks are synced to NTP before the run, and the phone's offset against the server is read once before and once after (`adb shell date +%s.%N` beside the server's time); the run is void when the offset moved by more than 1 s. Latency = arrival − capture − offset.
+- **Catch-up leg**: with the trigger killed (`adb shell am force-stop` is not used: it cancels all work; instead the vendor's own killer, or `cmd jobscheduler` cancelling the trigger job), 5 photos, then the time until the periodic catch-up uploads them.
+- **Pass rule (AC-9)**: Pixel maximum at most 60 s. Samsung and Xiaomi: median, p95 and maximum published per device and setting; p95 at most 5 minutes is the target, above it a published finding, not a release block unless the owner decides. Catch-up within `android.catchup_interval` + 5 min.
+
+**Measured** (spike AZ-3988):
+
+| Device | Setting | Trigger: photo to server | Catch-up |
+|--------|---------|--------------------------|----------|
+| Emulator API 30, 33, 34 (baseline; `test_automatic.py`, 12 runs, app closed) | no OEM killer | median 1.0 s, p95 1.6 s, max 1.6 s | runs when due (`run_due_jobs`); not timed |
+| Pixel, Samsung, Xiaomi | exemption on / off | NOT-RUN(HW-DEVICE): no phone (need N13) | NOT-RUN(HW-DEVICE) |
+
+**Vendor help steps** (for E-27/c17; all unverified on a device until N13 is met):
+- **Xiaomi / Redmi / POCO** (MIUI, HyperOS): Settings → Apps → Manage apps → SunnyCloud → Autostart on; Battery saver → No restrictions; in recents, lock the app (padlock).
+- **Samsung** (One UI): Settings → Battery → Background usage limits → Never sleeping apps → add SunnyCloud; turn off "Put unused apps to sleep"; Settings → Apps → SunnyCloud → Battery → Unrestricted.
+- **Huawei / Honor** (EMUI, MagicOS; unverified, no device): Settings → Battery → App launch → SunnyCloud → Manage manually, with Auto-launch, Secondary launch and Run in background on.
+
+**Catch-up interval decision**: `android.catchup_interval` stays at 15 minutes. It is the shortest period WorkManager allows for periodic work (`PeriodicWorkRequest.MIN_PERIODIC_INTERVAL_MILLIS`), so it cannot be made shorter, and a longer one would only delay healing a killed trigger. The phone measurements can show that a vendor defers it further; that is published with the numbers, and the interval does not change for it.
+
 ### IT-17-15: Wire errors map to checkpoint states and pauses
 - **Summary**: Each error from 13 leaves the loop running or pauses as specified, and counts add up.
 - **Traces to**: AC-64
