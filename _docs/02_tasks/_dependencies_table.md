@@ -489,3 +489,6 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4611 | sync_batch_replay_unchanged | 2 | — | AZ-3650 |
 | AZ-4612 | phone_sign_in_browser_leg | 5 | AZ-3992 | AZ-3637 |
 | AZ-4617 | decoder_compiled_decoder_whitelist_spike | 2 | None | none (backlog item, origin agent) |
+| AZ-4619 | third_party_notices_source | 3 | None | none (backlog item, D36) |
+| AZ-4620 | web_licences_page | 3 | AZ-4619 | none (backlog item, D36) |
+| AZ-4621 | mobile_licences_screen | 2 | AZ-4619 | none (backlog item, D36) |

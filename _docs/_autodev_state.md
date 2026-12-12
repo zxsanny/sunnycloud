@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "todo tasks wait on the owner (N1, N8, N12-N17); running agent backlog: AZ-4617 decoder spike; attributions item waits on D36"
+  detail: "todo tasks wait on the owner (N1, N8, N12-N17); AZ-4617 spike done (D37 pending); implementing AZ-4619 to AZ-4621 (licence notices, D36 A)"
 retry_count: 0
 tracker: jira
 loop: 1

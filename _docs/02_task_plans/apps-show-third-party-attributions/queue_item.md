@@ -5,7 +5,8 @@ source: found in batch 145 (AZ-4008 review and cumulative review 143-145)
 origin: agent
 severity: medium
 depends_on: []
-status: ready
+status: claimed
+loop: 1
 blocked_on:
 created: 2026-11-29
 scanned: 2026-12-12
