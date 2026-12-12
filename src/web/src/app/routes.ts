@@ -6,6 +6,7 @@ import AppReturnPage from '../pages/AppReturnPage.svelte';
 import AppSignInPage from '../pages/AppSignInPage.svelte';
 import DeviceApprovalPage from '../pages/DeviceApprovalPage.svelte';
 import FilesPage from '../pages/FilesPage.svelte';
+import LicencesPage from '../pages/LicencesPage.svelte';
 import NotFoundPage from '../pages/NotFoundPage.svelte';
 import SetupPage from '../pages/SetupPage.svelte';
 import SharePublicPage from '../pages/SharePublicPage.svelte';
@@ -24,6 +25,8 @@ export const routes: RouteDef<PageComponent>[] = [
   { path: '/login', component: SignInPage, public: true },
   { path: '/invite', component: SignInPage, public: true },
   { path: '/setup', component: SetupPage, public: true },
+  // The third-party notices (owner decision D36): open to everyone, signed in or not.
+  { path: '/licences', component: LicencesPage, public: true },
   // A phone app's sign-in. Installed apps open the first address: it and its parameters never change.
   { path: '/app-sign-in', component: AppSignInPage, public: true },
   { path: '/app-return', component: AppReturnPage, public: true },

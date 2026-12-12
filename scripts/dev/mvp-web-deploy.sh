@@ -18,8 +18,8 @@ case "${1:-}" in
 esac
 
 if [ -z "$from" ]; then
-  for tool in bun node wasm-pack wasm-bindgen cargo; do
-    command -v "$tool" > /dev/null || die "$tool is not on PATH (scripts/ci/install-tools.sh bun wasm-pack wasm-bindgen)"
+  for tool in bun node wasm-pack wasm-bindgen cargo-about cargo; do
+    command -v "$tool" > /dev/null || die "$tool is not on PATH (scripts/ci/install-tools.sh bun wasm-pack wasm-bindgen cargo-about)"
   done
   from="$(mktemp -d)"
   trap 'rm -rf "$from"' EXIT

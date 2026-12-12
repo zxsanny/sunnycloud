@@ -51,6 +51,9 @@
         <div class="ml-auto"><ThemeToggle /></div>
       </div>
       {@render children()}
+      <p class="text-center text-small text-ink-2">
+        <a class="text-link underline" href="/licences">Open-source licences</a>
+      </p>
     </div>
   </main>
 </div>

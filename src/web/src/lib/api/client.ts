@@ -67,10 +67,11 @@ export interface ApiOptions {
 export function createApi(options: ApiOptions = {}) {
   const version = options.version ?? __APP_VERSION__;
   const origin = options.origin ?? globalThis.location.origin;
+  const transport = options.fetch ?? ((request: Request) => globalThis.fetch(request));
   const client = createClient<paths>({
     baseUrl: origin,
     credentials: 'same-origin',
-    fetch: options.fetch ?? withRenewal((request) => globalThis.fetch(request), origin, version),
+    fetch: options.fetch ?? withRenewal(transport, origin, version),
   });
   const headers: Middleware = {
     onRequest({ request }) {
@@ -123,6 +124,12 @@ export function createApi(options: ApiOptions = {}) {
     setErrorHandler(handler: (error: ApiError) => void) {
       errorHandler = handler;
     },
+    /** The third-party notices the build ships beside the page (a static file, not an API route; owner decision D36). */
+    getThirdPartyLicences: () =>
+      send<string>(async () => {
+        const response = await transport(new Request(new URL('/third-party-licences.txt', origin)));
+        return response.ok ? { data: await response.text(), response } : { response };
+      }),
     getAuthProviders: () => send(() => client.GET('/api/v1/auth/providers')),
     postLoginAttempt: (body: LoginAttemptRequest) =>
       send(() => client.POST('/api/v1/auth/login-attempts', { body })),

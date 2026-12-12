@@ -9,8 +9,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-for tool in bun wasm-pack wasm-bindgen node cargo; do
-  command -v "$tool" >/dev/null || { echo "[web] FAILED: $tool is not on PATH (scripts/ci/install-tools.sh bun wasm-pack wasm-bindgen)" >&2; exit 1; }
+for tool in bun wasm-pack wasm-bindgen cargo-about node cargo; do
+  command -v "$tool" >/dev/null || { echo "[web] FAILED: $tool is not on PATH (scripts/ci/install-tools.sh bun wasm-pack wasm-bindgen cargo-about)" >&2; exit 1; }
 done
 node_major="$(node --version | sed 's/^v\([0-9]*\).*/\1/')"
 [ "$node_major" -ge 22 ] || { echo "[web] FAILED: Node $(node --version) found, the web tools need Node >= 22" >&2; exit 1; }
@@ -37,6 +37,15 @@ web_build="$(mktemp -d)"
 server_document="$(mktemp)"
 trap 'rm -rf "$server_document" "$web_build"' EXIT
 node node_modules/vite/bin/vite.js build --outDir "$web_build" --emptyOutDir
+
+# The third-party notices of the build (AZ-4620, owner decision D36): the hand entries and the Rust crates of
+# build:wasm (check-notices.sh), and the npm packages, of which svelte is always one.
+echo "[web] third-party-licences.txt lists the Rust, npm and hand-written entries"
+bash ../../scripts/licences/check-notices.sh web "$web_build/third-party-licences.txt"
+if ! grep -q '^Used by: svelte ' "$web_build/third-party-licences.txt"; then
+  echo "[web] FAIL: third-party-licences.txt has no npm entries (svelte missing)" >&2
+  exit 1
+fi
 
 # Client drift (AC-10), in two halves: the snapshot is the server's document (11's route registry, the bytes of
 # `sunnycloud openapi`), and the committed client is what the snapshot generates.

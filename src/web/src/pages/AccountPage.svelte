@@ -152,6 +152,9 @@
       <div class="flex flex-col gap-6">
         <StorageCard {quota} error={quotaError} onretry={loadQuota} />
         <LeaveSection accountId={account?.id ?? null} ondeleted={deleted} />
+        <p class="text-small text-ink-2">
+          <a class="text-link underline" href="/licences">Open-source licences</a>
+        </p>
       </div>
     </div>
   {/if}

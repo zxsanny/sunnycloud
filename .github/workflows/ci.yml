@@ -628,7 +628,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install bun, wasm-pack and the wasm-bindgen CLI
-        run: scripts/ci/watchdog.sh --name install-tools -- scripts/ci/install-tools.sh bun wasm-pack wasm-bindgen
+        run: scripts/ci/watchdog.sh --name install-tools -- scripts/ci/install-tools.sh bun wasm-pack wasm-bindgen cargo-about
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache

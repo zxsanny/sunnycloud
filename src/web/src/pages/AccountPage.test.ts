@@ -467,3 +467,19 @@ describe('the account page: account deletion (AC-6)', () => {
     expect(session.status).toBe('ready');
   });
 });
+
+describe('the account page: third-party licences (AZ-4620 AC-3)', () => {
+  it('links to the public licences page', async () => {
+    // Arrange
+    serve();
+
+    // Act
+    render(AccountPage);
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'Open-source licences' })).toHaveAttribute(
+      'href',
+      '/licences',
+    );
+  });
+});

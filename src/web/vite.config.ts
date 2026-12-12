@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import pkg from './package.json' with { type: 'json' };
+import { thirdPartyNotices } from './scripts/notices.mjs';
 import { resolveWebVersion } from './scripts/version.mjs';
 
 // Where the dev server proxies /api: VITE_PROXY_TARGET from the environment or a .env file (Bun and Vite both read it).
@@ -28,7 +29,13 @@ const vaultPage =
 const clientVersion = resolveWebVersion(process.env, pkg.version);
 
 export default defineConfig({
-  plugins: [tailwindcss(), svelte(), svelteTesting()],
+  plugins: [
+    tailwindcss(),
+    svelte(),
+    svelteTesting(),
+    // third-party-licences.txt in every production build (owner decision D36, scripts/notices.mjs).
+    thirdPartyNotices(fileURLToPath(new URL('.', import.meta.url))),
+  ],
   resolve: {
     alias: {
       $lib: fileURLToPath(new URL('./src/lib', import.meta.url)),

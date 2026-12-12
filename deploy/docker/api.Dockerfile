@@ -13,11 +13,14 @@ WORKDIR /build/src
 
 # sync-core-wasm for the web app's transfer Worker, built as CI builds it (src/web/scripts/build-wasm.sh) with the
 # wasm-pack and wasm-bindgen pins of scripts/ci/install-tools.sh (SHA-256 checked) and the target of
-# src/rust-toolchain.toml; wasm-pack runs with --mode no-install and fetches nothing itself.
+# src/rust-toolchain.toml; wasm-pack runs with --mode no-install and fetches nothing itself. The same script writes the
+# third-party notices of the WASM's crates (cargo-about, offline, scripts/licences and licences/ at the repository root).
 FROM chef AS wasm
 COPY scripts/ci/install-tools.sh /build/install-tools.sh
 RUN rustup target add wasm32-unknown-unknown \
- && TOOLS_BIN=/usr/local/bin /build/install-tools.sh wasm-pack wasm-bindgen
+ && TOOLS_BIN=/usr/local/bin /build/install-tools.sh wasm-pack wasm-bindgen cargo-about
+COPY licences/ /build/licences/
+COPY scripts/licences/ /build/scripts/licences/
 COPY src/ ./
 RUN CARGO_TARGET_DIR=/build/wasm-target bash web/scripts/build-wasm.sh
 
