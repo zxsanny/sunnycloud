@@ -9,3 +9,8 @@ secrets*
 # The web app's local build output: the api image builds its own (deploy/docker/api.Dockerfile, stages wasm and web).
 src/web/dist
 src/web/wasm/pkg
+# Coverage runs leave raw profiles in each crate; they change every run and would bust the `COPY src/` layer.
+**/*.profraw
+# Flutter build output (GBs); no image builds the mobile app.
+src/mobile/build
+src/mobile/.dart_tool
