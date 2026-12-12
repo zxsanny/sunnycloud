@@ -126,6 +126,9 @@ class BackupChannel {
     return BackupSettings.fromMap(result);
   }
 
+  /// Every album of the phone with its number of photos, also those the backup leaves out.
+  Future<List<Album>> listAlbums() async => Album.listFrom(await _invoke<Map<Object?, Object?>>('listAlbums', null));
+
   Future<void> _call(String method, [Object? arguments]) async {
     try {
       await _commands.invokeMethod<void>(method, arguments);

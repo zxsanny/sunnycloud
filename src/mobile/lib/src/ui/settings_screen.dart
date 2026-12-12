@@ -5,16 +5,26 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../backup_channel.dart';
 import '../backup_status.dart';
+import 'albums_page.dart';
 import 'messages.dart';
 import 'parts.dart';
 import 'trust_warning.dart';
 
 /// The settings as native code stored them: a switch moves when the new status comes back, not when it is tapped.
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.channel, required this.status, this.platformSections = const []});
+  const SettingsScreen({
+    super.key,
+    required this.channel,
+    required this.status,
+    required this.onAlbums,
+    this.platformSections = const [],
+  });
 
   final BackupChannel channel;
   final BackupStatus status;
+
+  /// Opens the list of albums to back up.
+  final VoidCallback onAlbums;
 
   /// What only one platform has, such as the battery settings of Android; shown above the account.
   final List<Widget> platformSections;
@@ -94,6 +104,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: 'Only while charging',
                   value: status.settings.chargingOnly,
                   onChanged: _busy ? null : (on) => _store(chargingOnly: on),
+                ),
+                SunnyRow(
+                  title: 'Albums to back up',
+                  subtitle: albumsText(status.settings.buckets),
+                  onTap: widget.onAlbums,
+                  trailing: const Icon(LucideIcons.chevronRight, size: 18),
                 ),
               ],
             ),

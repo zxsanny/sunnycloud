@@ -3331,7 +3331,16 @@ public object FfiConverterTypeAssetDescriptor: FfiConverterRustBuffer<AssetDescr
  * `visible = uploaded + pending + skipped.gone + skipped.name + skipped.size + skipped.failed` at every read.
  */
 data class BackupStatus (
+    /**
+     * Every asset a run ever listed, so it stays as high after the access or the albums are narrowed.
+     */
     var `visible`: kotlin.ULong
+    , 
+    /**
+     * How many assets the host showed at the start of the last run; `None` before the first run. Under limited
+     * access it is the number the user is shown (AC-53).
+     */
+    var `visibleNow`: kotlin.ULong?
     , 
     var `uploaded`: kotlin.ULong
     , 
@@ -3386,6 +3395,7 @@ public object FfiConverterTypeBackupStatus: FfiConverterRustBuffer<BackupStatus>
     override fun read(buf: ByteBuffer): BackupStatus {
         return BackupStatus(
             FfiConverterULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterOptionalTypePauseReason.read(buf),
@@ -3402,6 +3412,7 @@ public object FfiConverterTypeBackupStatus: FfiConverterRustBuffer<BackupStatus>
 
     override fun allocationSize(value: BackupStatus) = (
             FfiConverterULong.allocationSize(value.`visible`) +
+            FfiConverterOptionalULong.allocationSize(value.`visibleNow`) +
             FfiConverterULong.allocationSize(value.`uploaded`) +
             FfiConverterULong.allocationSize(value.`pending`) +
             FfiConverterOptionalTypePauseReason.allocationSize(value.`paused`) +
@@ -3417,6 +3428,7 @@ public object FfiConverterTypeBackupStatus: FfiConverterRustBuffer<BackupStatus>
 
     override fun write(value: BackupStatus, buf: ByteBuffer) {
             FfiConverterULong.write(value.`visible`, buf)
+            FfiConverterOptionalULong.write(value.`visibleNow`, buf)
             FfiConverterULong.write(value.`uploaded`, buf)
             FfiConverterULong.write(value.`pending`, buf)
             FfiConverterOptionalTypePauseReason.write(value.`paused`, buf)
@@ -4550,6 +4562,38 @@ public object FfiConverterTypeTrustError : FfiConverterRustBuffer<TrustException
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
+    override fun read(buf: ByteBuffer): kotlin.ULong? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterULong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ULong?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterULong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ULong?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterULong.write(value, buf)
+        }
+    }
 }
 
 

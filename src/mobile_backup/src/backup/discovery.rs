@@ -5,13 +5,12 @@
 use tracing::warn;
 
 use super::Backup;
-use crate::checkpoint::ACCESS_LEVEL_KEY;
+use crate::checkpoint::{ACCESS_LEVEL_KEY, VISIBLE_NOW_KEY as COUNT_KEY};
 use crate::outcome::{RunContext, RunError, Trigger};
 use crate::source::{AccessLevel, AssetSource};
 
 const PAGE: u32 = 500;
 const TOKEN_KEY: &str = "change_token";
-const COUNT_KEY: &str = "visible_count";
 
 impl Backup {
     pub(super) fn discover(

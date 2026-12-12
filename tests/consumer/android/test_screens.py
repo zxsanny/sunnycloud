@@ -67,3 +67,19 @@ def test_a_changed_setting_survives_a_kill_and_the_account_is_named(automatic):
     # Assert
     assert not before and phone.is_on("Only while charging")
     assert phone.is_on("Wi-Fi only")
+
+
+def test_a_left_out_album_is_named_and_once_ticked_is_backed_up_and_stays_chosen(automatic):
+    phone = automatic.phone
+    phone.put_photo("Pictures/WhatsApp/chat.jpg", SAMPLE.read_bytes() + b"chat")
+    phone.start_app()
+
+    # Act
+    phone.tap("Not backed up: WhatsApp")
+    phone.tap("WhatsApp")
+    phone._until(lambda: "chat.jpg" in automatic.uploaded_files(), 120, "the photo of the added album on the server")
+    phone.kill_at([0])
+    phone.tap("Settings")
+
+    # Assert
+    phone.see("Camera, Screenshots, WhatsApp")

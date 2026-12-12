@@ -18,6 +18,7 @@ use uuid::Uuid;
 pub(crate) use account_repo::CAMERA_FOLDER_KEY;
 pub(crate) use asset_repo::{
     ACCESS_LEVEL_KEY, Acknowledged, AssetEnd, AssetStore, PendingAsset, StoredError,
+    VISIBLE_NOW_KEY,
 };
 pub use repo::SqliteCheckpointStore;
 pub(crate) use server_file_repo::ServerFile;

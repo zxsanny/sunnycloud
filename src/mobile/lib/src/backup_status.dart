@@ -64,7 +64,27 @@ class StorageUse {
   final int total;
 }
 
-/// The user settings. [buckets] lists the selected albums; null means every album.
+/// One album of the phone with its number of photos and videos, whether the backup takes it or not.
+class Album {
+  const Album(this.name, this.count);
+
+  factory Album.fromMap(Map<Object?, Object?> map) => Album(_string(map, 'name'), _int(map, 'count'));
+
+  /// The albums of a `listAlbums` answer, in the order native code chose (the camera first).
+  static List<Album> listFrom(Map<Object?, Object?> map) {
+    final albums = map['albums'];
+    if (albums is! List) return _bad('albums', albums);
+    return List.unmodifiable(
+      albums.map((album) => album is Map<Object?, Object?> ? Album.fromMap(album) : _bad('albums', album)),
+    );
+  }
+
+  final String name;
+  final int count;
+}
+
+/// The user settings. [buckets] lists the selected albums; null means every album. Until the user chooses, native code
+/// stores the camera and the screenshots.
 class BackupSettings {
   const BackupSettings({required this.unmeteredOnly, required this.chargingOnly, this.buckets});
 
@@ -114,6 +134,7 @@ class BackupStatus {
     required this.running,
     required this.paused,
     required this.visible,
+    this.visibleNow,
     required this.uploaded,
     required this.pending,
     required this.skipped,
@@ -138,6 +159,7 @@ class BackupStatus {
       running: _bool(map, 'running'),
       paused: _optionalEnum(PauseReason.values, map, 'paused'),
       visible: _int(map, 'visible'),
+      visibleNow: map['visible_now'] == null ? null : _int(map, 'visible_now'),
       uploaded: _int(map, 'uploaded'),
       pending: _int(map, 'pending'),
       skipped: SkippedCounts.fromMap(_map(map, 'skipped')),
@@ -161,6 +183,9 @@ class BackupStatus {
   final bool running;
   final PauseReason? paused;
   final int visible;
+
+  /// How many photos the phone showed at the last run; [visible] keeps those listed before the access was narrowed.
+  final int? visibleNow;
   final int uploaded;
   final int pending;
   final SkippedCounts skipped;

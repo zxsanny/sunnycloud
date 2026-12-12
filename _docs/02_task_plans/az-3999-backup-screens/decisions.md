@@ -30,7 +30,7 @@ lists the albums with their number of photos.
 
 **Recommendation**: B. It can be widened later without loss, and the user sees what is left out.
 **Second opinion**: agrees (the same default, the same card).
-**Outcome**: open
+**Outcome**: B, chosen by the owner 2026-12-12
 
 ## D36: values of the approved drawings that nothing sends yet
 

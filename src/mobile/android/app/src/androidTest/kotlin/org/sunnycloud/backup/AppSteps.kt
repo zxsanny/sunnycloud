@@ -118,6 +118,7 @@ class AppSteps {
             bundle(
                 outcome,
                 "visible" to "${status.visible}",
+                "visible_now" to "${status.visibleNow}",
                 "uploaded" to "${status.uploaded}",
                 "level" to status.accessLevel.name,
                 "redacted" to "${status.locationRedacted}",

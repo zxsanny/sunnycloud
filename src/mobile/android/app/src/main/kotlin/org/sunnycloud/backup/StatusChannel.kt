@@ -24,6 +24,7 @@ class StatusChannel(
     private val settingsChanged: () -> Unit,
     private val startLargeBackup: () -> String?,
     private val browserSignIn: (serverUrl: String, deviceLabel: String, done: (Result<Unit>) -> Unit) -> Boolean,
+    private val albums: () -> List<Album>,
 ) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
     // Both are touched on the main thread only (see Platform.runOnMain).
     private var sink: EventChannel.EventSink? = null
@@ -75,6 +76,7 @@ class StatusChannel(
             Channels.SIGN_IN -> signIn(call.arguments, result)
             Channels.SIGN_OUT -> signOut(result)
             Channels.UPDATE_SETTINGS -> updateSettings(call.arguments, result)
+            Channels.LIST_ALBUMS -> listAlbums(result)
             Channels.REQUEST_PHOTO_ACCESS -> {
                 ask?.invoke(Permissions.PHOTOS)
                 result.success(null)
@@ -138,6 +140,18 @@ class StatusChannel(
         }
     }
 
+    /** Read on a pool thread: MediaStore is asked for every photo and video. */
+    private fun listAlbums(result: MethodChannel.Result) = callCore({ albums() }) { outcome ->
+        platform.runOnMain {
+            outcome.fold(
+                onSuccess = { list ->
+                    result.success(mapOf(Fields.ALBUMS to list.map { mapOf(Fields.NAME to it.name, Fields.COUNT to it.count) }))
+                },
+                onFailure = { reply(result, failureOf(it)) },
+            )
+        }
+    }
+
     /** The notification permission is asked for once the backup is on its way: it goes on without it, only unseen. */
     private fun startLargeBackup(result: MethodChannel.Result) {
         val reason = startLargeBackup()
@@ -158,6 +172,7 @@ class StatusChannel(
             Fields.RUNNING to state.running,
             Fields.PAUSED to status.paused?.name?.toPascalCase(),
             Fields.VISIBLE to status.visible.toLong(),
+            Fields.VISIBLE_NOW to status.visibleNow?.toLong(),
             Fields.UPLOADED to status.uploaded.toLong(),
             Fields.PENDING to status.pending.toLong(),
             Fields.SKIPPED to skipped(status),

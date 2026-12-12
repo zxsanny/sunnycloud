@@ -41,6 +41,10 @@ class PhotoAccess(private val context: Context) {
         }
     }
 
+    /** Only the photos the user picked in the system's picker are shared; they are backed up whatever their album. */
+    fun picksOnly() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+        granted(READ_MEDIA_VISUAL_USER_SELECTED) && !granted(READ_MEDIA_IMAGES) && !granted(READ_MEDIA_VIDEO)
+
     /** Without it Android hands out copies whose location data is removed. */
     fun withLocation() = granted(ACCESS_MEDIA_LOCATION)
 

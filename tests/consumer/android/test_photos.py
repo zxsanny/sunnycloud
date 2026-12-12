@@ -40,6 +40,7 @@ def test_only_the_shared_photos_are_backed_up_and_newly_shared_older_ones_follow
         pytest.skip("selected photos exist from Android 14")
     # Arrange
     phone.add_photos(300, SAMPLE)
+    phone.put_photo("Pictures/Other/picked.jpg", SAMPLE.read_bytes() + b"picked")
     oldest_first = phone.photo_ids("_id > 0")
     permit(phone, "revoke", *ALL_PHOTOS)
     permit(phone, "grant", "READ_MEDIA_VISUAL_USER_SELECTED")
@@ -47,6 +48,7 @@ def test_only_the_shared_photos_are_backed_up_and_newly_shared_older_ones_follow
 
     # Act
     first = session.step("run")
+    after_first = set(session.uploaded_files())
     phone.share_photos(oldest_first[:10])
     second = session.step("run")
     permit(phone, "revoke", "READ_MEDIA_VISUAL_USER_SELECTED")
@@ -57,17 +59,20 @@ def test_only_the_shared_photos_are_backed_up_and_newly_shared_older_ones_follow
 
     # Assert
     def seen(report):
-        return report["outcome"], report["level"], report["visible"], report["uploaded"]
+        return report["outcome"], report["level"], report["visible"], report["uploaded"], report["visible_now"]
 
-    assert seen(first) == ("Completed", "LIMITED", "20", "20")
-    assert seen(second) == ("Completed", "LIMITED", "30", "30")
-    assert seen(denied) == ("Paused", "DENIED", "30", "30")
+    # A picked photo is backed up whatever its album (D35); with full access only the camera and the screenshots are
+    # listed, and the picked one stays counted.
+    assert "picked.jpg" in after_first
+    assert seen(first) == ("Completed", "LIMITED", "20", "20", "20")
+    assert seen(second) == ("Completed", "LIMITED", "30", "30", "30")
+    assert seen(denied)[:4] == ("Paused", "DENIED", "30", "30")
     assert after_denied == 30
-    assert seen(full) == ("Completed", "FULL", "300", "300")
-    assert len(session.uploaded_files()) == 300
+    assert seen(full) == ("Completed", "FULL", "301", "301", "300")
+    assert len(session.uploaded_files()) == 301
 
 
-def test_final_photos_of_the_chosen_albums_arrive_unchanged_and_without_the_permission_lose_their_place(session):
+def test_final_photos_of_the_default_albums_arrive_unchanged_and_without_the_permission_lose_their_place(session):
     phone = session.phone
     # Arrange
     original = with_location(b"1")
@@ -76,13 +81,14 @@ def test_final_photos_of_the_chosen_albums_arrive_unchanged_and_without_the_perm
     pending = phone.put_photo("DCIM/Camera/pending.jpg", SAMPLE.read_bytes() + b"3")
     phone.put_photo("Pictures/Screenshots/screen.jpg", SAMPLE.read_bytes() + b"4")
     other = phone.put_photo("Pictures/Other/other.jpg", SAMPLE.read_bytes() + b"5")
+    phone.put_photo("DCIM/100ANDRO/maker.jpg", SAMPLE.read_bytes() + b"7")
     phone.set_photo(trashed, "is_trashed", 1)
     phone.set_photo(pending, "is_pending", 1)
 
     # Act
-    first = session.step("run", albums="Camera,Screenshots")
+    first = session.step("run")
     early = session.uploaded_files()
-    assert set(early) == {"place.jpg", "screen.jpg"}, (first["outcome"], early, phone.background_work())
+    assert set(early) == {"place.jpg", "screen.jpg", "maker.jpg"}, (first["outcome"], early, phone.background_work())
     held_back = session.step("open", photos=f"{trashed},{pending},{other}")["outcome"]
     phone.set_photo(trashed, "is_trashed", 0)
     phone.set_photo(pending, "is_pending", 0)
@@ -98,7 +104,7 @@ def test_final_photos_of_the_chosen_albums_arrive_unchanged_and_without_the_perm
 
     # Assert
     assert [report["outcome"] for report in (first, second, third)] == ["Completed"] * 3
-    assert set(late) == {"place.jpg", "screen.jpg", "trashed.jpg", "pending.jpg"}
+    assert set(late) == {"place.jpg", "screen.jpg", "maker.jpg", "trashed.jpg", "pending.jpg"}
     assert held_back == "NotFound,NotFound,NotFound" and deleted == "NotFound"
     assert stored == original
     assert (first["redacted"], third["redacted"]) == ("false", "true")

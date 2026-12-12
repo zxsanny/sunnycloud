@@ -26,8 +26,8 @@ import uniffi.sync_core.HostException
 
 /**
  * The photos and videos of the phone as MediaStore shows them to this app, on every storage volume. Only final rows
- * of the selected albums: MediaStore leaves pending and trashed ones out by itself, and their generation moves when they
- * become final.
+ * of the selected albums ([Albums]), except that photos the user picked by hand are all backed up: MediaStore leaves
+ * pending and trashed ones out by itself, and their generation moves when they become final.
  */
 class PhotoSource(
     private val context: Context,
@@ -57,6 +57,13 @@ class PhotoSource(
     override fun visibleCount(): ULong = answer("visible_count") {
         resolver.query(PHOTOS, arrayOf(MediaColumns._ID), arguments(null, null, null), null).orFail().use { it.count.toULong() }
     }
+
+    /** Every album the app can see, also those the backup leaves out, with its number of photos and videos. */
+    fun albums(): List<Album> = Albums.counted(
+        query(arrayOf(MediaColumns.RELATIVE_PATH, MediaColumns.BUCKET_DISPLAY_NAME), null, MediaColumns._ID, null, chosen = null) {
+            Albums.of(it.getString(0), it.getString(1))
+        },
+    )
 
     override fun describe(assetIds: List<Long>): List<AssetDescriptor> = answer("describe") {
         describe(version(), "${MediaColumns._ID} IN (${assetIds.joinToString()})", MediaColumns._ID, null)
@@ -96,16 +103,25 @@ class PhotoSource(
             )
         }
 
-    private fun <T> query(columns: Array<String>, where: String?, order: String, limit: String?, read: (Cursor) -> T): List<T> =
-        resolver.query(PHOTOS, columns, arguments(where, order, limit), null).orFail().use { rows ->
+    private fun <T> query(
+        columns: Array<String>,
+        where: String?,
+        order: String,
+        limit: String?,
+        chosen: List<String>? = chosen(),
+        read: (Cursor) -> T,
+    ): List<T> =
+        resolver.query(PHOTOS, columns, arguments(where, order, limit, chosen), null).orFail().use { rows ->
             buildList(rows.count) { while (rows.moveToNext()) add(read(rows)) }
         }
 
-    private fun arguments(where: String?, order: String?, limit: String?) = Bundle().apply {
-        val albums = settings.read().buckets
+    /** The albums to list, or null for all of them. */
+    private fun chosen() = settings.read().buckets.takeUnless { access.picksOnly() }
+
+    private fun arguments(where: String?, order: String?, limit: String?, albums: List<String>? = chosen()) = Bundle().apply {
         val conditions = listOfNotNull(
             KINDS,
-            albums?.let { names -> "${MediaColumns.BUCKET_DISPLAY_NAME} IN (${names.joinToString { "?" }.ifEmpty { "NULL" }})" },
+            albums?.let { names -> "(${Albums.SQL}) IN (${names.joinToString { "?" }.ifEmpty { "NULL" }})" },
             where,
         )
         putString(ContentResolver.QUERY_ARG_SQL_SELECTION, conditions.joinToString(" AND "))

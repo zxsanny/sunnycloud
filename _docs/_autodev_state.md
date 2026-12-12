@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "no ready task without the owner: AZ-3999 albums (then AZ-3672, AZ-3673) wait for D35; AZ-3884, AZ-3886 for N11; AZ-4517 for N8; AZ-3921, AZ-3932, AZ-3974, AZ-3975 need a Mac; AZ-4005 a low-end phone and Safari"
+  detail: "batch 195 done (AZ-3999 albums, In Testing); AZ-3672 and AZ-3673 next"
 retry_count: 0
 tracker: jira
 loop: 1

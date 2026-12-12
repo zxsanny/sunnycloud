@@ -22,7 +22,19 @@ class SettingsStoreTest {
         val settings = store.read()
 
         // Assert
-        assertEquals(Settings(unmeteredOnly = true, chargingOnly = false, buckets = null), settings)
+        assertEquals(Settings(unmeteredOnly = true, chargingOnly = false, buckets = listOf("Camera", "Screenshots")), settings)
+    }
+
+    @Test
+    fun every_album_chosen_survives_a_restart_and_stays_apart_from_the_default() {
+        // Arrange
+        SettingsStore(file()).write(Settings(buckets = null))
+
+        // Act
+        val afterRestart = SettingsStore(file()).read().buckets
+
+        // Assert
+        assertEquals(null, afterRestart)
     }
 
     @Test

@@ -1,7 +1,7 @@
 //! `BackupStatus`: what the checkpoint says about the backup now (`backup_core.md` § Types). It holds counts and
 //! error texts only, so no token can reach it.
 
-use crate::checkpoint::{ACCESS_LEVEL_KEY, AssetStore, DbError};
+use crate::checkpoint::{ACCESS_LEVEL_KEY, AssetStore, DbError, VISIBLE_NOW_KEY};
 use crate::outcome::PauseReason;
 use crate::source::AccessLevel;
 use crate::trust::ServerTrust;
@@ -36,7 +36,11 @@ pub struct StorageUse {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct BackupStatus {
+    /// Every asset a run ever listed, so it stays as high after the access or the albums are narrowed.
     pub visible: u64,
+    /// How many assets the host showed at the start of the last run; `None` before the first run. Under limited
+    /// access it is the number the user is shown (AC-53).
+    pub visible_now: Option<u64>,
     pub uploaded: u64,
     pub pending: u64,
     pub paused: Option<PauseReason>,
@@ -69,6 +73,13 @@ impl BackupStatus {
             .unwrap_or(AccessLevel::Full);
         Ok(Self {
             visible: counts.visible,
+            visible_now: assets
+                .cursor_text(VISIBLE_NOW_KEY)?
+                .map(|text| {
+                    text.parse()
+                        .map_err(|_| DbError::Malformed("visible count"))
+                })
+                .transpose()?,
             uploaded: counts.uploaded,
             pending: counts.pending,
             paused,

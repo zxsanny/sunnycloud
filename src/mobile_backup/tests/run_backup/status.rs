@@ -19,6 +19,7 @@ async fn a_status_before_any_run_is_empty_with_full_access() {
         status,
         BackupStatus {
             visible: 0,
+            visible_now: None,
             uploaded: 0,
             pending: 0,
             paused: None,
@@ -72,6 +73,27 @@ async fn limited_access_is_shown_and_the_visible_assets_are_backed_up() {
     let status = rig.core.status().expect("status");
     assert_eq!(status.access_level, AccessLevel::Limited);
     assert_eq!(status.uploaded, 1);
+}
+
+#[tokio::test]
+async fn after_the_access_is_narrowed_visible_now_counts_what_the_phone_shows_and_visible_keeps_the_rest()
+ {
+    // Arrange
+    let rig = Rig::new(8, 50);
+    for asset_id in 1..=3 {
+        rig.source.add(asset_id, 1024);
+    }
+    rig.run(Trigger::FirstSync).await;
+    rig.source.withdraw(2);
+    rig.source.withdraw(3);
+    rig.source.set_limited(true);
+
+    // Act
+    rig.run(Trigger::AppOpen).await;
+
+    // Assert
+    let status = rig.core.status().expect("status");
+    assert_eq!((status.visible, status.visible_now), (3, Some(1)));
 }
 
 #[tokio::test]

@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../backup_channel.dart';
 import '../backup_status.dart';
+import 'albums_page.dart';
 import 'brand_mark.dart';
 import 'format.dart';
 import 'messages.dart';
@@ -16,10 +17,22 @@ const largeBackupFrom = 200;
 
 /// The status exactly as native code sent it.
 class BackupScreen extends StatefulWidget {
-  const BackupScreen({super.key, required this.channel, required this.status});
+  const BackupScreen({
+    super.key,
+    required this.channel,
+    required this.status,
+    required this.albums,
+    required this.onAlbums,
+  });
 
   final BackupChannel channel;
   final BackupStatus status;
+
+  /// The albums of the phone, once native code listed them; null meanwhile or when they could not be listed.
+  final List<Album>? albums;
+
+  /// Opens the list of albums to back up.
+  final VoidCallback onAlbums;
 
   @override
   State<BackupScreen> createState() => _BackupScreenState();
@@ -62,7 +75,7 @@ class _BackupScreenState extends State<BackupScreen> {
         children: [
           for (final part in [
             if (_status.accessLevel == AccessLevel.limited)
-              _LimitedBanner(visible: _status.visible, onTap: _allowPhotos),
+              _LimitedBanner(visible: _status.visibleNow ?? _status.visible, onTap: _allowPhotos),
             if (denied)
               _DeniedCard(onAllow: _allowPhotos)
             else if (_status.paused case final reason?)
@@ -80,6 +93,12 @@ class _BackupScreenState extends State<BackupScreen> {
             else if (skipped > 0)
               _SkippedList(skipped: _status.skipped),
             if (_status.lastError case final error?) _LastErrorLine(error: error),
+            // Under limited access the photos the user shared are backed up whatever their album.
+            if (_status.accessLevel == AccessLevel.full)
+              if (leftOut(widget.albums ?? const [], _status.settings.buckets) case final albums when albums.isNotEmpty)
+                SunnyList(
+                  children: [_LeftOutRow(albums: albums, onTap: widget.onAlbums)],
+                ),
           ])
             Padding(padding: const EdgeInsets.only(bottom: 12), child: part),
         ],
@@ -107,6 +126,28 @@ class _BackupScreenState extends State<BackupScreen> {
     title: '${count(_status.skipped.total)} skipped',
     subtitle: skippedReasons(_status.skipped),
   );
+}
+
+/// Decision D35: the user sees which albums stay on the phone only.
+class _LeftOutRow extends StatelessWidget {
+  const _LeftOutRow({required this.albums, required this.onTap});
+
+  final List<Album> albums;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const shown = 3;
+    final names = albums.take(shown).map((album) => album.name).join(', ');
+    final more = albums.length > shown ? ' and ${albums.length - shown} more' : '';
+    return SunnyRow(
+      icon: LucideIcons.imageOff,
+      title: 'Not backed up: $names$more',
+      subtitle: 'Choose albums',
+      onTap: onTap,
+      trailing: const Icon(LucideIcons.chevronRight, size: 18),
+    );
+  }
 }
 
 /// AC-53: exactly this text, and nowhere the number of all photos on the phone.

@@ -5,11 +5,14 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Properties
 
-/** The user settings of the app. `buckets` is the list of selected albums; `null` means every album (the default). */
+/**
+ * The user settings of the app. `buckets` is the list of selected albums ([Albums]); `null` means every album. Until the
+ * user chooses, the camera and the screenshots are backed up (decision D35).
+ */
 data class Settings(
     val unmeteredOnly: Boolean = true,
     val chargingOnly: Boolean = false,
-    val buckets: List<String>? = null,
+    val buckets: List<String>? = Albums.DEFAULT,
 ) {
     fun toWire(): Map<String, Any?> = mapOf(
         Fields.UNMETERED_ONLY to unmeteredOnly,
@@ -53,7 +56,11 @@ class SettingsStore(private val file: File) {
         return Settings(
             unmeteredOnly = properties.getProperty(Fields.UNMETERED_ONLY).toBoolean(),
             chargingOnly = properties.getProperty(Fields.CHARGING_ONLY).toBoolean(),
-            buckets = count?.let { n -> (0 until n).map { properties.getProperty("$BUCKET_PREFIX$it") } },
+            buckets = when {
+                properties.getProperty(ALL_ALBUMS).toBoolean() -> null
+                count == null -> Albums.DEFAULT
+                else -> (0 until count).map { properties.getProperty("$BUCKET_PREFIX$it") }
+            },
         )
     }
 
@@ -62,9 +69,12 @@ class SettingsStore(private val file: File) {
         val properties = Properties()
         properties.setProperty(Fields.UNMETERED_ONLY, settings.unmeteredOnly.toString())
         properties.setProperty(Fields.CHARGING_ONLY, settings.chargingOnly.toString())
-        settings.buckets?.let { buckets ->
-            properties.setProperty(BUCKET_COUNT, buckets.size.toString())
-            buckets.forEachIndexed { i, name -> properties.setProperty("$BUCKET_PREFIX$i", name) }
+        when (val buckets = settings.buckets) {
+            null -> properties.setProperty(ALL_ALBUMS, true.toString())
+            else -> {
+                properties.setProperty(BUCKET_COUNT, buckets.size.toString())
+                buckets.forEachIndexed { i, name -> properties.setProperty("$BUCKET_PREFIX$i", name) }
+            }
         }
         val temporary = File(file.parentFile, file.name + ".tmp")
         temporary.outputStream().use { properties.store(it, null) }
@@ -72,6 +82,7 @@ class SettingsStore(private val file: File) {
     }
 
     private companion object {
+        const val ALL_ALBUMS = "all_albums"
         const val BUCKET_COUNT = "bucket_count"
         const val BUCKET_PREFIX = "bucket."
     }

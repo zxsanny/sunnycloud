@@ -33,6 +33,11 @@ class NativeSide {
       return _codec.encodeSuccessEnvelope(null);
     });
     _messenger.setMockMethodCallHandler(_commands, (call) async {
+      if (call.method == 'listAlbums') {
+        albumReads++;
+        if (refuse['listAlbums'] case final error?) throw error;
+        return {'albums': albums};
+      }
       sent.add(call);
       if (refuse[call.method] case final error?) throw error;
       return switch (call.method) {
@@ -43,7 +48,12 @@ class NativeSide {
     });
   }
 
+  /// Every command but `listAlbums`, which the app sends by itself; [albumReads] counts those.
   final sent = <MethodCall>[];
+  var albumReads = 0;
+
+  /// What `listAlbums` answers.
+  var albums = <Map<String, Object?>>[];
 
   /// What `setServer` answers.
   var trust = 'system';

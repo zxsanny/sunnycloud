@@ -39,7 +39,7 @@ class BackupApplication : Application() {
 
     val statusChannel: StatusChannel by lazy {
         val state = AndroidNativeState(this, vault, Build.MODEL.takeIf(::isValidDeviceLabel)) { runner.running }
-        StatusChannel(core, settings, state, AndroidPlatform(), ::settingsChanged, ::startLargeBackup, ::signIn)
+        StatusChannel(core, settings, state, AndroidPlatform(), ::settingsChanged, ::startLargeBackup, ::signIn, photos::albums)
     }
 
     val browserSignIn: SignIn by lazy { SignIn(core) }

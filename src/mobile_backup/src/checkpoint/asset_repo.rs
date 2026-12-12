@@ -18,6 +18,8 @@ const ERROR_MESSAGE_KEY: &str = "last_error";
 const ERROR_ID_KEY: &str = "last_error_id";
 /// The cursor key discovery and `status` share: the access level the last run saw.
 pub const ACCESS_LEVEL_KEY: &str = "access_level";
+/// The cursor key discovery and `status` share: how many assets the host showed at the start of the last run.
+pub const VISIBLE_NOW_KEY: &str = "visible_count";
 /// Another asset, or a file the server held before this install, has this name (ASCII case folded, the indexes
 /// `asset_upload_name_lower` and `server_file_name_lower`).
 pub(super) const NAME_TAKEN: &str = "SELECT 1 FROM asset WHERE lower(upload_name) = lower(?1) AND asset_id != ?2 \

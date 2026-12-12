@@ -16,7 +16,7 @@ import uniffi.mobile_backup.ServerTrust
 import uniffi.mobile_backup.SkippedCounts
 
 fun emptyStatus() = BackupStatus(
-    visible = 0UL, uploaded = 0UL, pending = 0UL, paused = null,
+    visible = 0UL, visibleNow = null, uploaded = 0UL, pending = 0UL, paused = null,
     skipped = SkippedCounts(gone = 0UL, name = 0UL, size = 0UL, failed = 0UL),
     lastError = null, accessLevel = AccessLevel.FULL, locationRedacted = false,
     lastBackupMs = null, accountName = null, storage = null, serverTrust = null,
@@ -143,6 +143,7 @@ class Harness(
 
     /** The server and label of each sign-in, and how the next one ends; null refuses the label. */
     val signIns = mutableListOf<Pair<String, String>>()
+    var albums: () -> List<Album> = { emptyList() }
     var signInOutcome: Result<Unit>? = Result.success(Unit)
     val channel = StatusChannel(
         core, settings, state, platform, settingsChanged = { settingsChanges++ }, startLargeBackup = { largeBackupRefusal },
@@ -150,6 +151,7 @@ class Harness(
             signIns += url to label
             signInOutcome?.let(done) != null
         },
+        albums = { albums() },
     )
 
     fun subscribe() = channel.onListen(null, RecordingSink(capture))

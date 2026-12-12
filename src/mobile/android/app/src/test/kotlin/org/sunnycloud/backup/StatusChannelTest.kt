@@ -79,7 +79,7 @@ class StatusChannelTest {
     fun a_scripted_status_is_sent_as_the_contract_names_it_and_the_counts_add_up() {
         // Arrange
         val status = BackupStatus(
-            visible = 19UL, uploaded = 10UL, pending = 5UL, paused = PauseReason.QUOTA_EXCEEDED,
+            visible = 19UL, visibleNow = 12UL, uploaded = 10UL, pending = 5UL, paused = PauseReason.QUOTA_EXCEEDED,
             skipped = SkippedCounts(gone = 1UL, name = 2UL, size = 1UL, failed = 0UL),
             lastError = LastError("quota", "c-81"), accessLevel = AccessLevel.LIMITED, locationRedacted = true,
             lastBackupMs = 1_765_000_000_000L, accountName = "Marta", storage = StorageUse(used = 990UL, total = 1000UL),
@@ -94,6 +94,7 @@ class StatusChannelTest {
         val event = h.capture.events.single() as Map<*, *>
         assertEquals("QuotaExceeded", event[Fields.PAUSED])
         assertEquals("limited", event[Fields.ACCESS_LEVEL])
+        assertEquals(12L, event[Fields.VISIBLE_NOW])
         assertEquals(mapOf(Fields.MESSAGE to "quota", Fields.CORRELATION_ID to "c-81"), event[Fields.LAST_ERROR])
         assertEquals(mapOf(Fields.GONE to 1L, Fields.NAME to 2L, Fields.SIZE to 1L, Fields.FAILED to 0L), event[Fields.SKIPPED])
         assertEquals(true, event[Fields.LOCATION_REDACTED])
@@ -123,7 +124,7 @@ class StatusChannelTest {
         assertNull(event[Fields.LAST_ERROR])
         assertNull(event[Fields.SERVER_URL])
         assertNull(event[Fields.SERVER_TRUST])
-        assertEquals(mapOf(Fields.UNMETERED_ONLY to true, Fields.CHARGING_ONLY to false, Fields.BUCKETS to null), event[Fields.SETTINGS])
+        assertEquals(mapOf(Fields.UNMETERED_ONLY to true, Fields.CHARGING_ONLY to false, Fields.BUCKETS to listOf("Camera", "Screenshots")), event[Fields.SETTINGS])
     }
 
     @Test
@@ -246,6 +247,23 @@ class StatusChannelTest {
         assertEquals(settings, (h.capture.events.last() as Map<*, *>)[Fields.SETTINGS])
         assertEquals(Settings(unmeteredOnly = false, chargingOnly = true, buckets = listOf("Camera")), h.settings.read())
         assertEquals("the waiting or running backup hears of it", 1, h.settingsChanges)
+    }
+
+    @Test
+    fun list_albums_answers_each_album_with_its_count_and_a_failure_with_a_code_only() {
+        // Arrange
+        val h = harness()
+        h.albums = { listOf(Album("Camera", 12), Album("WhatsApp Images", 3)) }
+
+        // Act
+        h.send(Channels.LIST_ALBUMS, null)
+        h.albums = { throw IllegalStateException("/storage/emulated/0/DCIM/secret.jpg") }
+        h.send(Channels.LIST_ALBUMS, null)
+
+        // Assert
+        val albums = listOf(mapOf(Fields.NAME to "Camera", Fields.COUNT to 12L), mapOf(Fields.NAME to "WhatsApp Images", Fields.COUNT to 3L))
+        assertEquals(mapOf(Fields.ALBUMS to albums), h.capture.results.single())
+        assertEquals(Triple("Unexpected", null, null), h.capture.errors.single())
     }
 
     @Test
