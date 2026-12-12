@@ -9,11 +9,11 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "cumulative review 201-203 PASS; every ready task waits on the owner: N1, N8, N13, N14, a Mac, a low-end phone and Safari"
+  detail: "todo tasks wait on the owner (N1, N8, N12-N17); running agent backlog: AZ-4617 decoder spike; attributions item waits on D36"
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: needs N11 (laptop unlocked, for AZ-3884 and AZ-3886), N12 (reference machines), N6 (backup destination), N7 (zxstation disk), N8 (zxstation isolation, before AZ-4517), N9 (check-in service, for AZ-4520)
+waiting_on: needs N12 (reference machines), N6 (backup destination), N7 (zxstation disk), N8 (zxstation isolation, before AZ-4517), N9 (check-in service, for AZ-4520), N13 to N17 (phones, Mac, iPhone, NVDA)
 branch:
 plan_artifact:
 plan_confirmed: false

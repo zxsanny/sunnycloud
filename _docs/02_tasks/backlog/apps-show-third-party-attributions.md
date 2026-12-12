@@ -5,10 +5,10 @@ source: found in batch 145 (AZ-4008 review and cumulative review 143-145)
 origin: agent
 severity: medium
 depends_on: []
-status: ready
-blocked_on:
+status: blocked
+blocked_on: D36 (what the notices cover and how they are produced; second opinion running 2026-12-12)
 created: 2026-11-29
-scanned:
+scanned: 2026-12-12
 ---
 # Each app shows its third-party attributions, the EFF wordlist first
 

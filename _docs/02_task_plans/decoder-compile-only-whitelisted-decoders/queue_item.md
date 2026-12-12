@@ -5,7 +5,8 @@ source: found in batch 141 (AZ-3849 S5-D1 second opinion, option D)
 origin: agent
 severity: medium
 depends_on: []
-status: ready
+status: claimed
+loop: 1
 blocked_on:
 created: 2026-11-28
 scanned: 2026-12-07
