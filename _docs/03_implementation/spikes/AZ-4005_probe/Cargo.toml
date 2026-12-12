@@ -4,6 +4,10 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 
+[lib]
+# The browser leg (web/): one exported derivation, no imports.
+crate-type = ["cdylib"]
+
 [dependencies]
 argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 

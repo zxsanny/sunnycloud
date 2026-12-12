@@ -349,7 +349,8 @@ AC-36 does not exist in the criteria file (79 numbered criteria: AC-1 to AC-35 a
 | `C-REF`, perf, resource-limit | none: WAIVED 2026-12-02 (perf tier deleted; `performance-tests.md` and `resource-limit-tests.md` are the waived record) | n/a |
 | `C-LARGE` (`pipelines-large`, 1 GiB cases) | the nightly CI job | the PR gate |
 | `H-WIN` functional and gate S2 (Windows half) | WIN-LAP, `ssh win` from zxstation (since 2026-12-10), run by hand by the agent; check: `ssh -o BatchMode=yes win 'cmd /c ver'` | AC-16 timing (needs REF-WIN-WEAK) |
-| `H-*` desktop, device, GPU, Mac | the lab hosts in Reference hardware classes (design history; no profile) | CI-hosted runners, VMs standing in for physical AC-16 machines |
+| Mac: the macOS tasks and the Safari legs | MacBook Pro (M1 Pro, macOS 26, Xcode 27.2), `ssh zxmac` from zxstation (since 2026-12-12), run by hand by the agent; check: `ssh -o BatchMode=yes zxmac sw_vers` | CI; iPhone results from the iOS simulator |
+| `H-*` desktop, device, GPU | the lab hosts in Reference hardware classes (design history; no profile) | CI-hosted runners, VMs standing in for physical AC-16 machines |
 
 Configurable product durations (retention, link expiry, device-code TTL, settle time, watchdog, lease and purge windows) are set to short values through the SUT config in the test stack, and tests assert against those values. The server test clock (injectable clock) is used only where the AC asserts the production default itself (7-day retention and share expiry, 10-minute code TTL, 90-day tombstone horizon); those tests are group `X`.
 

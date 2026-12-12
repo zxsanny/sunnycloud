@@ -93,7 +93,7 @@ Resolve during: **decompose** = settle in the task spec/contract; **implement** 
 | IT-18-9 | RESOLVED 2026-11-11 (AZ-3973, owner): AC-81 [v1.1 iOS] added to `acceptance_criteria.md` ("When the foreground app and a background task upload the same asset at once, exactly one server file is created"); the shared mutex and key rules hold on iOS unchanged, the only difference being the trigger layer (no unique work); IT-18-9 traces to AC-81 and the R11 row of `interaction-risks.md` names E-28/p01 as owner of the iOS leg | IT-18-9 | Yes (answered) | resolved |
 | IT-18-10 | Live Photo expected stored form (one asset with linked still and video) has no confirmed API/checkpoint columns; FT-P-33 deferred to v1.1 | IT-18-10, FT-P-33 | No | implement |
 | **19_vault_core** | | | | |
-| IT-19-5 | Memory ceilings for WASM and mobile Argon2 left to the S7 benchmark (2026-12-12: Android measured, mobile cap 128 MiB proposed, `03_implementation/spikes/AZ-4005_argon2_timing.md`; Safari not run) | IT-19-5 | No | implement |
+| IT-19-5 | Memory ceilings for WASM and mobile Argon2 left to the S7 benchmark (2026-12-12: Android measured, Mac Safari measured, mobile cap 128 MiB proposed, `03_implementation/spikes/AZ-4005_argon2_timing.md`; iPhone not run) | IT-19-5 | No | implement |
 | IT-19-7 | Envelope length vs the `client_meta` CHECK bound is not stated in `data_model.md` | IT-19-7 | Resolved 2026-11-29 (AZ-4006, D9: bound 4,096 and the key rule in `data_model.md`) | decompose |
 | IT-19-11 | Parent-folder swap (AC-60, restrictions): the spec binds vault and file but not the parent; either AC wording changes or the parent joins the AAD | IT-19-11, AC-60 | Resolved | Step 5 owner decision |
 | **20_vault_service** | | | | |

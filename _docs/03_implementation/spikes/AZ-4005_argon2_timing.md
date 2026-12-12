@@ -1,7 +1,7 @@
 # Spike AZ-4005 (S7): Argon2id unlock time and memory
 
-Status 2026-12-12: **the low-end Android leg is measured; the spike is not finished.** iPhone Safari and Mac Safari are
-`NOT-RUN(H-IOS)` (operator needs N15, N16), so the WASM cap and the final defaults are not decided (AC-3).
+Status 2026-12-12: **the low-end Android and Mac Safari legs are measured; the spike is not finished.** iPhone Safari is
+`NOT-RUN(H-IOS)` (operator need N16), so the WASM cap and the final defaults are not decided (AC-3).
 
 ## Method
 
@@ -29,6 +29,26 @@ Peak memory is the Argon2 memory plus about 3 MiB (the unit of the tests allows 
 
 p95 ms for t = 3 / t = 4: 64 MiB 133 / 159; 128 MiB 268 / 345; 256 MiB 560 / 698.
 
+## Mac Safari: time in ms (p50 / p95)
+
+Probe in `AZ-4005_probe/web/`: the same derivation as WASM (`src/lib.rs`, release build, single-threaded, no SIMD flag,
+no `wasm-opt`, as the web app's build), one module Worker per parameter set, 20 derivations. Safari 27.2, macOS 26.6.2,
+MacBook Pro M1 Pro (`ssh zxmac`). The Mac was in use: load average 9 to 11 with about 80 % of the processors idle.
+
+| m, t | p50 / p95 | max | WASM memory MiB |
+|---|---|---|---|
+| 64 MiB, 3 (default) | 108 / 121 | 159 | 65 |
+| 64 MiB, 4 | 146 / 158 | 163 | 65 |
+| 128 MiB, 3 | 224 / 235 | 265 | 129 |
+| 128 MiB, 4 | 303 / 320 | 343 | 129 |
+| 256 MiB, 3 | 476 / 506 | 529 | 257 |
+| 256 MiB, 4 | 646 / 666 | 674 | 257 |
+
+Every set is inside the 2 s browser budget. 512 MiB was not measured (not in the spike's sets).
+
+To run it: build with `cargo build --release --lib --target wasm32-unknown-unknown` from `src/`, put `argon_probe.wasm`
+beside the files of `web/`, start `serve.py` there and open `http://HOST:8765/?dev=NAME`; lines land in `results.txt`.
+
 ## What the phone numbers allow (AC-14: unlock at most 1 s native)
 
 - **Default 64 MiB, t = 3, p = 1 holds**, also on the slow cores alone (0.77 s).
@@ -36,5 +56,5 @@ p95 ms for t = 3 / t = 4: 64 MiB 133 / 159; 128 MiB 268 / 345; 256 MiB 560 / 698
   cores), but in 1.49 s if held to the slow cores, for example by a power saver (not measured inside the app). 64 MiB
   would hold in every placement, and then a vault created with more memory would not open on a phone. 256 MiB misses
   the budget everywhere.
-- To be decided with the Safari legs: the defaults, the WASM cap and this mobile cap (AC-2). The iPhone leg has to
-  confirm that 128 MiB also holds on iOS.
+- To be decided with the iPhone leg: the defaults, the WASM cap and this mobile cap (AC-2). It has to confirm that
+  128 MiB also holds on iOS. The Mac alone decides no cap (AC-3).

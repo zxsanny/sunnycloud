@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Argon2 timing</title>
+<body style="font: 16px system-ui; margin: 24px">
+<h1 style="font-size: 20px">Argon2 timing (about 2 minutes)</h1>
+<p>Keep this page in front and the screen on until it says DONE.</p>
+<pre id="out" style="white-space: pre-wrap"></pre>
+<script type="module">
+const out = document.getElementById('out');
+const dev = new URLSearchParams(location.search).get('dev') ?? 'unnamed';
+const report = async (line) => {
+  out.textContent += line + '\n';
+  await fetch(`result?dev=${encodeURIComponent(dev)}`, { method: 'POST', body: line });
+};
+await report(`START ${navigator.userAgent} cores=${navigator.hardwareConcurrency}`);
+for (const [m, t] of [[64, 3], [64, 4], [128, 3], [128, 4], [256, 3], [256, 4]]) {
+  const worker = new Worker('worker.js', { type: 'module' });
+  const line = await new Promise((resolve) => {
+    worker.onmessage = (event) => {
+      if (event.data.line) resolve(event.data.line);
+      else if (event.data.progress % 5 === 0) report(`m=${m} t=${t} after run ${event.data.progress}${document.hidden ? ' (page hidden)' : ''}`);
+    };
+    worker.onerror = (event) => resolve(`m=${m} t=${t} FAILED ${event.message}`);
+    worker.postMessage({ m, t, runs: 20 });
+  });
+  worker.terminate();
+  await report(line + (document.hidden ? ' (page hidden)' : ''));
+}
+await report('DONE');
+</script>

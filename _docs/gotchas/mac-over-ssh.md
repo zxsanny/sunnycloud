@@ -1,0 +1,12 @@
+---
+title: The Mac is `ssh zxmac`; a non-login shell there lacks cargo, bun and brew on PATH, and `open` works in the signed-in session
+applies_when: running anything on the Mac (macOS tasks, Safari measurements, Xcode builds)
+source: 2026-12-12, loop 1, AZ-4005
+---
+
+- `ssh -o BatchMode=yes zxmac` from zxstation (the `Host zxmac` entry of `~/.ssh/config`, 192.168.88.11).
+- Add to PATH: `$HOME/.cargo/bin:/opt/homebrew/bin:$HOME/.bun/bin`. macOS has no `timeout` or `setsid`.
+- `open -a Safari URL` from ssh opens a window for the signed-in user; no automation permission is needed. It is a
+  personal machine in use: check `uptime` before timing anything, and remove what a test leaves.
+- A tab opened from ssh can sit suspended until Safari is brought forward (2026-12-12: the first run stopped after one
+  parameter set). Make the page report progress; running `open` again brings it forward.

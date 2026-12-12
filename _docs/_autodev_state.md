@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "todo tasks wait on the owner (N1, N8, N13, N15, N16); AZ-4617 spike done (D37 B: full ffmpeg); AZ-4619 to AZ-4622 in testing; AZ-4005 phone leg measured, Safari legs wait for N15, N16"
+  detail: "todo tasks wait on the owner (N1, N8, N13, N16); AZ-4617 spike done (D37 B: full ffmpeg); AZ-4619 to AZ-4622 in testing; AZ-4005 Android and Mac legs measured, iPhone leg waits for N16"
 retry_count: 0
 tracker: jira
 loop: 1
