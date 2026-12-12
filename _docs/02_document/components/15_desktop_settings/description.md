@@ -84,7 +84,7 @@ Owns no data. Window geometry and last-selected tab are not persisted (nothing t
   | GNOME 50 with neither | no dialog; `None` after 2 ms | no dialog; `Cancel` at once |
   | Sway 1.11 with neither | the same | the same |
 
-  Focus after a dialog on Windows is not checked yet (the screen was locked; operator need N11).
+  Focus after a dialog on Windows (2026-12-12, the laptop unlocked, the window started in the desktop session by a one-off scheduled task): after each of 20 cancelled rounds per call (folder, file, confirm), the keyboard focus was back on our window, 60 of 60; each dialog was in front while open and our window disabled behind it.
 - **No backend looks exactly like a cancel**, and rfd only writes it to the `log` crate. So the window looks before it asks: `org.freedesktop.portal.Desktop` answers for the property `version` of `org.freedesktop.portal.FileChooser` (the portal service alone is not enough: with a wlroots backend it runs without a file chooser), or `zenity` is in `PATH`. Neither: show the message, do not call rfd. rfd also loads `libdbus-1.so.3` at run time and uses zenity without it: the Linux package depends on `libdbus-1-3`.
 - **`confirm` on Linux is zenity only**, also with a portal. KDE has no zenity by default: there a question would be answered "no" without being shown. The Linux window cannot rely on it (AZ-3909).
 - What IT-15-3 observes: on Linux a call `org.freedesktop.portal.FileChooser.OpenFile` on the session bus, whose first argument starts with `wayland:` (our window) and whose second is the title; on Windows a visible top-level window of our process with class `#32770` whose owner is our window.
