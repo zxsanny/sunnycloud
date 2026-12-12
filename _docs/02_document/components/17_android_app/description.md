@@ -151,6 +151,20 @@ Follow-ups: E-27/c05 and c18 take the recipe above (targets, linker wrappers at 
 - Two edits of one asset within one change-token tick produce one upload of the latest hash.
 - RAW+JPEG are two MediaStore rows and two files; Motion Photo is one file.
 - Clock changes do not matter: ordering uses the change token and server order.
+- **An edit in place keeps the MediaStore asset ID** (spike AZ-3987, 2026-12-12, emulators `google_apis` x86_64; a throwaway adb probe: put a photo in `DCIM/Camera`, edit it, read the row by its ID and the file's SHA-256):
+
+  | Device | Edit method | Asset ID | `generation_added` | `generation_modified` | Content hash |
+  |--------|-------------|----------|--------------------|-----------------------|--------------|
+  | Emulator API 34 (Android 14) | write through the content resolver (`content write` to the row's URI) | kept | kept (3) | 4 → 9 | changed |
+  | Emulator API 34 | overwrite of the file, then a media scan | kept | 13 → 21 | 14 → 22 | changed |
+  | Emulator API 33 (Android 13) | content resolver | kept | kept (3) | 4 → 8 | changed |
+  | Emulator API 33 | file overwrite and scan | kept | 12 → 21 | 13 → 22 | changed |
+  | Emulator API 30 (Android 11) | content resolver | NOT-RUN: Android 11 refuses the adb shell's write to a media row (`SecurityException ... does not belong to 2000`) | | | |
+  | Emulator API 30 | file overwrite and scan | kept | 8 → 14 | 9 → 15 | changed |
+  | Emulators | stock gallery editor (Google Photos is installed) | NOT-RUN(UI): needs a person for its first run and its "allow to modify" dialog | | | |
+  | Pixel, Samsung, Xiaomi | both methods and the stock gallery | NOT-RUN(HW-DEVICE): no phone of these makers reachable (need N13) | | | |
+
+  The change token the app reads is `generation_modified` (`PhotoSource.kt`), which every edit moved, so the core sees the edit and links it by its ID under AC-46 (the phone test `test_reinstall.py` uploads an overwritten camera photo as `IMG_000003 (edited).jpg`). A file overwrite also moves `generation_added`: MediaStore treats the scan as a new addition of the same row. No device changed the ID; a phone that does would upload its edits as unlinked new files, and that is reported, not worked around.
 
 ## 8. Dependency Graph
 Must be implemented after: 13_sync_core (core API), 11 OpenAPI, helpers 01, 02, 05, 06. Parallel with: 14, 15, 16. Blocks: 18_ios_app (reuses `mobile_backup`), 19 integration (v1.2).

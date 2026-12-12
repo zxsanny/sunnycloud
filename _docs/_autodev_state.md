@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "cumulative review 195-197 PASS; next ready queue item"
+  detail: "batch 198 done (AZ-3987 emulator legs, In Testing); AZ-3988 emulator baseline and protocol next"
 retry_count: 0
 tracker: jira
 loop: 1
