@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 197 done (AZ-3673 In Testing); cumulative review of batches 195-197 next"
+  detail: "cumulative review 195-197 PASS; next ready queue item"
 retry_count: 0
 tracker: jira
 loop: 1
