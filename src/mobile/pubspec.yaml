@@ -21,6 +21,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/Manrope-OFL.txt
+    # notices.txt: written by scripts/ci/mobile-build-native.sh (gitignored; owner decision D36, lib/src/licences.dart).
+    - assets/licences/
   fonts:
     - family: Manrope
       fonts:

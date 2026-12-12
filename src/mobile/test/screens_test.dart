@@ -233,6 +233,20 @@ void main() {
       expect(tester.widgetList<Switch>(find.byType(Switch)).map((s) => s.value), [true, true]);
     });
 
+    testWidgets('the licences row opens the licence page', (tester) async {
+      // Arrange
+      await open(tester, statusEvent({}));
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+
+      // Act
+      await tester.tap(find.text('Open-source licences'));
+      await tester.pumpAndSettle();
+
+      // Assert
+      expect(find.byType(LicensePage), findsOneWidget);
+    });
+
     testWidgets('a sign-out is asked for once more', (tester) async {
       // Arrange
       await open(tester, statusEvent({}));

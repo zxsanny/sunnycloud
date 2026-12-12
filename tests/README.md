@@ -57,7 +57,8 @@ Accounts, the test clock and bytes per route are the consumer's (`stackkit`, e2e
 process are the app's instrumented tests, started with `am instrument`.
 
 Needs `/dev/kvm`, `ANDROID_HOME` with `emulator`, `platform-tools`, NDK and `system-images;android-<30|33|34>;google_apis;x86_64`,
-Flutter, and a JDK 17 to 21 in `JAVA_HOME`. The APKs are built first (`tests/tools/build-android-apks.sh`).
+Flutter, a JDK 17 to 21 in `JAVA_HOME`, and `cargo-about` on `PATH` (`scripts/ci/install-tools.sh cargo-about`, for the
+app's third-party notices). The APKs are built first (`tests/tools/build-android-apks.sh`).
 `tests/run.sh rerun android/test_app.py -k kills` repeats a part on a kept stack with the APKs already in
 `e2e-results/android`; `E2E_ANDROID_IMAGE=30` chooses the phone there. `E2E_ANDROID_LIBRARY=50000` turns on the first
 backup of a library with ten kills (`android/test_first_sync.py`, about 95 minutes, 30 GB of disk); start its stack with `E2E_RESET_BUDGET_SECONDS=300`,

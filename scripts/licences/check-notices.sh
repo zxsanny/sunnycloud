@@ -23,7 +23,8 @@ if ! grep -q '^Used by: ' "$file"; then
 fi
 checked=0
 while IFS= read -r entry; do
-  line="$(extra_text "$entry" | awk 'NF { print; exit }')"
+  # awk reads to the end: stopping at the first line would break the pipe, and pipefail would fail the check at random.
+  line="$(extra_text "$entry" | awk 'NF && !seen { print; seen = 1 }')"
   if [ -z "$line" ]; then
     echo "$tag FAILED: $entry has no text" >&2
     missing=1

@@ -4,6 +4,7 @@
 # Android SDK's sdkmanager, NDK $NDK_VERSION, platform $PLATFORM_VERSION and build-tools $BUILD_TOOLS_VERSION. The JDK
 # (17 or newer) comes from the caller (actions/setup-java in CI). Under GitHub Actions the Flutter bin directory is
 # appended to $GITHUB_PATH; elsewhere add it to PATH as printed. The Rust targets are added by mobile-build-native.sh.
+# cargo-about (install-tools.sh pin) renders the Rust part of the app's third-party notices (AZ-4621).
 # usage: mobile-setup.sh
 # MOBILE_TOOLS_DIR   install directory of Flutter (default: ~/.cache/sunnycloud-mobile-tools)
 set -euo pipefail
@@ -14,7 +15,7 @@ source "$here/mobile-common.sh"
 tools_dir="${MOBILE_TOOLS_DIR:-$HOME/.cache/sunnycloud-mobile-tools}"
 flutter_dir="$tools_dir/flutter-$FLUTTER_VERSION"
 
-echo "$tag step 1/3: Flutter $FLUTTER_VERSION in $flutter_dir"
+echo "$tag step 1/4: Flutter $FLUTTER_VERSION in $flutter_dir"
 if [ -x "$flutter_dir/bin/flutter" ]; then
   echo "$tag already installed"
 else
@@ -35,7 +36,7 @@ fi
 echo "$tag add to PATH: $flutter_dir/bin"
 require_flutter
 
-echo "$tag step 2/3: Android SDK packages (ndk;$NDK_VERSION platforms;android-$PLATFORM_VERSION build-tools;$BUILD_TOOLS_VERSION)"
+echo "$tag step 2/4: Android SDK packages (ndk;$NDK_VERSION platforms;android-$PLATFORM_VERSION build-tools;$BUILD_TOOLS_VERSION)"
 sdk="$(android_sdk)"
 sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
 [ -x "$sdkmanager" ] || fail "$sdkmanager not found (install the Android command-line tools)"
@@ -43,7 +44,10 @@ sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
 "$sdkmanager" --sdk_root="$sdk" --licenses < <(yes) > /dev/null || fail "the Android SDK licences could not be accepted"
 "$sdkmanager" --sdk_root="$sdk" --install "ndk;$NDK_VERSION" "platforms;android-$PLATFORM_VERSION" "build-tools;$BUILD_TOOLS_VERSION"
 
-echo "$tag step 3/3: verify"
+echo "$tag step 3/4: cargo-about for the third-party notices"
+"$here/install-tools.sh" cargo-about
+
+echo "$tag step 4/4: verify"
 ndk_bin >/dev/null
 [ -x "$sdk/build-tools/$BUILD_TOOLS_VERSION/zipalign" ] || fail "build-tools $BUILD_TOOLS_VERSION has no zipalign"
 require_java

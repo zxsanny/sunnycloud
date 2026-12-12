@@ -26,6 +26,8 @@ src_dir="$repo_root/src"
 # The workspace cargo runs in; SRC_DIR points it at a scratch copy (the seeded-failure tests).
 cargo_dir="${SRC_DIR:-$src_dir}"
 mobile_dir="$src_dir/mobile"
+# The Flutter asset with the Rust and hand-written third-party notices (mobile-build-native.sh, lib/src/licences.dart).
+notices_file="$mobile_dir/assets/licences/notices.txt"
 bindings_dir="$mobile_dir/android/app/src/main/kotlin/uniffi"
 jni_libs_dir="$mobile_dir/android/app/src/main/jniLibs"
 library_file=libmobile_backup.so

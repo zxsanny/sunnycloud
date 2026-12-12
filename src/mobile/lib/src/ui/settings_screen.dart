@@ -133,6 +133,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
             if (status.serverTrust == ServerTrust.userAdded) const TrustWarning(),
+            const SunnyLabel('About'),
+            SunnyList(
+              children: [
+                SunnyRow(
+                  icon: LucideIcons.scale,
+                  title: 'Open-source licences',
+                  onTap: () => showLicensePage(context: context, applicationName: 'sunnycloud'),
+                  trailing: const Icon(LucideIcons.chevronRight, size: 18),
+                ),
+              ],
+            ),
           ])
             Padding(padding: const EdgeInsets.only(bottom: 12), child: part),
         ],
