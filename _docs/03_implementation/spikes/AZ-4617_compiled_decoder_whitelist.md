@@ -89,3 +89,7 @@ check and a unit test of `parse_probe`. Undo: remove the configure lines, the bu
 
 Second opinion (Opus, read-only, 2026-12-12): agrees on the trim and the build check; it put the refusal in the probe
 instead of the policy rules (no contract change), which this recommendation now follows, and found the `0:v:0` mismatch.
+
+## Outcome
+
+Owner decision D37, 2026-12-12: **B, the image stays as it is** (all 517 decoders compiled, `-codec_whitelist` limits them at run time). The owner first chose A, then reverted it ("Undo D37: full ffmpeg") so that videos keep showing; the trim would not have changed which videos show, and that was explained before the answer. The `0:v:0` cover-picture mismatch is not reachable while the whitelist refuses image decoders at the probe, so it needs no change.
