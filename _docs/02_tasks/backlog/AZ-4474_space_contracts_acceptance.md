@@ -1,7 +1,7 @@
 ---
 order: 801
 origin: operator
-depends_on: [AZ-3668, AZ-3669, AZ-3670, AZ-3671, AZ-3672, AZ-3673, AZ-3674, AZ-3799, AZ-3836, AZ-3881, AZ-3882, AZ-3883, AZ-3884, AZ-3886, AZ-3893, AZ-3894, AZ-3895, AZ-3896, AZ-3897, AZ-3898, AZ-3899, AZ-3900, AZ-3901, AZ-3902, AZ-3904, AZ-3905, AZ-3906, AZ-3907, AZ-3909, AZ-3910, AZ-3911, AZ-3912, AZ-3915, AZ-3917, AZ-3918, AZ-3919, AZ-3920, AZ-3921, AZ-3932, AZ-3940, AZ-3951, AZ-3952, AZ-3972, AZ-3974, AZ-3975, AZ-3976, AZ-3977, AZ-3978, AZ-3979, AZ-3980, AZ-3981, AZ-3982, AZ-3983, AZ-3984, AZ-3987, AZ-3988, AZ-3993, AZ-3994, AZ-3995, AZ-3996, AZ-3998, AZ-3999, AZ-4001, AZ-4003, AZ-4019, AZ-4403]
+depends_on: [AZ-3668, AZ-3669, AZ-3670, AZ-3671, AZ-3672, AZ-3673, AZ-3674, AZ-3799, AZ-3836, AZ-3881, AZ-3882, AZ-3883, AZ-3884, AZ-3886, AZ-3893, AZ-3894, AZ-3895, AZ-3896, AZ-3897, AZ-3898, AZ-3899, AZ-3900, AZ-3901, AZ-3902, AZ-3904, AZ-3905, AZ-3906, AZ-3907, AZ-3909, AZ-3910, AZ-3912, AZ-3915, AZ-3917, AZ-3918, AZ-3919, AZ-3920, AZ-3921, AZ-3932, AZ-3940, AZ-3951, AZ-3952, AZ-3972, AZ-3974, AZ-3975, AZ-3976, AZ-3977, AZ-3978, AZ-3979, AZ-3980, AZ-3981, AZ-3982, AZ-3983, AZ-3984, AZ-3987, AZ-3988, AZ-3993, AZ-3994, AZ-3995, AZ-3996, AZ-3998, AZ-3999, AZ-4001, AZ-4003, AZ-4019, AZ-4403]
 ---
 # Team spaces: acceptance criteria, contract and component documents
 
@@ -9,7 +9,7 @@ depends_on: [AZ-3668, AZ-3669, AZ-3670, AZ-3671, AZ-3672, AZ-3673, AZ-3674, AZ-3
 **Name**: Space acceptance and contract
 **Description**: Fix the project acceptance criteria, the account-deletion wording, the access contract and the component documents before any space code
 **Complexity**: 3 points
-**Dependencies**: all 66 v1.0 and v1.1 tasks open on 2026-12-03 (the `depends_on` list above)
+**Dependencies**: all 66 v1.0 and v1.1 tasks open on 2026-12-03 (the `depends_on` list above; AZ-3911 left it when it was parked, D39)
 **Component**: 01 identity (documents)
 **Tracker**: AZ-4474
 **Epic**: AZ-4473 (E-32)

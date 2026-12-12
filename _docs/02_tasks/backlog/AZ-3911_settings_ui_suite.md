@@ -1,3 +1,7 @@
+---
+status: blocked
+blocked_on: D39 (owner 2026-12-12: parked, not deleted; 2026-12-02 direction, no integration-layer test work)
+---
 # Settings UI automation suite against the stub and the real daemon (AT-15-1..3, FT-P-82, PT-15-1..3)
 
 **Task**: AZ-3911_settings_ui_suite
@@ -136,3 +140,9 @@ Then every test passes
 |---------|----------------|--------|----------|
 | FT-P-82 needs the harness agent's suspend action on desktop VMs (environment.md, "Daemon suspend"), owned by E-31 | E-31 | open | Low |
 | G-AS-2: the bandwidth unit is open, so "5000" in AT-15-3, FT-P-82 and PT-15-3 has no unit | Owner | open | Medium |
+
+## Parked (2026-12-12, D39)
+
+AC-1 to AC-9 are waived while this is parked: the window has no automated check against the real daemon, and the
+1-second cold start (AC-8) is not verified on reference machines. Undo: move back to `todo/` and drop the front matter.
+
