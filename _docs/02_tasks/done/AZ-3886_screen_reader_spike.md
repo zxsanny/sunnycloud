@@ -92,3 +92,7 @@ Done and recorded in 15 section 15 risk 2: Orca, both accessibility trees, the p
 
 NVDA done: all four control kinds are announced (recorded in 15 section 15 risk 2); the SpinBox value change by Up and
 Down was not captured. Left: Narrator, about 10 minutes of the owner at the laptop (N14).
+
+**Closed 2026-12-12 (D38).** The owner dropped the Narrator check. AC-1: Orca and NVDA recorded; the Narrator column
+is waived. AC-2: no failure left after `accessible-label`; fallback trigger 3 does not fire. AC-3: done (batch 184).
+
