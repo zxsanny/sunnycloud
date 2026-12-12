@@ -83,5 +83,5 @@ Then its legs are `NOT-RUN(HW-DEVICE)` or `NOT-RUN(H-IOS)`, and no cap is decide
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| The "low-end phone" model is not named in 19 or the test environment | Owner | open | Low |
+| The "low-end phone" model is not named in 19 or the test environment | Owner | resolved 2026-12-12: the moto g24 (Helio G85); a test program may be copied to its `/data/local/tmp` and removed | Low |
 | The phone, iPhone and Mac are owner hardware; legs may stay not run | Owner | open | Low |

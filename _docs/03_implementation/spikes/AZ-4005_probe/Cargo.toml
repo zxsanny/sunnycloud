@@ -1,0 +1,10 @@
+[package]
+name = "argon-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "zeroize"] }
+
+[workspace]
