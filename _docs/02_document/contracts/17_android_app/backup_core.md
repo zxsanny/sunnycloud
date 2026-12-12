@@ -194,7 +194,9 @@ All optional for hosts: an Android host that never sets them behaves as before.
 | Item | Rule |
 |---|---|
 | `AssetDescriptor.group_id` | `PHAsset.localIdentifier`: the same on every resource of one photo; the resources are separate assets and server files |
-| `AssetDescriptor.content_identifier` | `<group_id>/<resource role>`; roles `photo`, `live_video`, `edited_photo`, `edited_video` |
+| `AssetDescriptor.content_identifier` | `<group_id>/<resource role>`; roles `photo`, `video`, `live_video`, `alternate_photo` (the RAW of a RAW+JPEG pair), `edited_photo`, `edited_video` |
+| `list_visible_ids`, `visible_count` on iOS | one id per photo or video (its `photo` or `video` resource) and the number of photos and videos; `describe` of such an id answers every resource of that asset |
+| `change_token` on iOS | per resource: an original's never moves, an edited render's moves when the asset is modified |
 | `asset_id` on iOS | 63 bits of a hash of `content_identifier`, made by the host |
 | `client_meta` | gains `group` (= `group_id`) and `role` (the part of `content_identifier` after `group_id/`); stored revisions keep them, so their meaning never changes |
 | `OpenError::NeedsDownload` | the asset stays pending, counted in `BackupStatus.needs_download`; it still counts in `pending`, so the sum rule holds |

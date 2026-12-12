@@ -121,3 +121,9 @@ Appium XCUITest on DEV-IPHONE (H-IOS) or the simulator against the real server s
 |---------|----------------|--------|----------|
 | 17's `AssetSource` descriptor has no `group_id` or `content_identifier`, and `open_read` raises only `AssetGone` (no `NeedsDownload`); the shared trait and checkpoint need an E-27 change that no E-27 task lists | E-27 owner | open | Medium |
 | Live Photo leg of IT-18-10 stays BLOCKED until E-28/c02 decides the stored form | E-28/c02 | open | Low |
+
+## State (2026-12-12, batch 217)
+
+Implemented and unit-tested over a fake library on the simulator. Not run: PhotoKit itself and the blackbox rows
+(H-IOS).
+
