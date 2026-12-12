@@ -7,7 +7,7 @@ use std::time::Instant;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::task::{JoinSet, LocalSet};
 
-use super::start;
+use super::{licences, start};
 use crate::daemon_client::{ClientConfig, ConnectionState, DaemonClient};
 use crate::model::refresh::{INTERVAL, Refresh};
 use crate::model::{Effect, Msg, account, attention, folders, rules, settings, status};
@@ -169,6 +169,17 @@ async fn call(daemon: DaemonClient, effect: Effect) -> Option<Msg> {
             Err(error) => {
                 tracing::error!(%error, "the start of the daemon broke off");
                 Msg::StartFailed
+            }
+        },
+        Effect::OpenLicences => match tokio::task::spawn_blocking(licences::open).await {
+            Ok(Ok(())) => return None,
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "the licence file was not opened");
+                Msg::LicencesFailed
+            }
+            Err(error) => {
+                tracing::error!(%error, "opening the licence file broke off");
+                Msg::LicencesFailed
             }
         },
         // The dialog belongs to the main thread.

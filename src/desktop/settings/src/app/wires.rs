@@ -12,6 +12,9 @@ pub(super) fn connect(window: &ui::App) {
     window
         .global::<ui::Shell>()
         .on_start_daemon(|| post(Msg::StartDaemon));
+    window
+        .global::<ui::Shell>()
+        .on_open_licences(|| post(Msg::OpenLicences));
     account(window);
     folders(window);
     rules(window);

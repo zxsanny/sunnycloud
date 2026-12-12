@@ -26,3 +26,9 @@ Package hint: Debian and Ubuntu `Depends: libdbus-1-3, xdg-desktop-portal-gtk | 
 xdg-desktop-portal-kde | zenity`.
 
 Facts behind this page: `_docs/02_document/components/15_desktop_settings/description.md` section 7 (spike AZ-3884).
+
+## Third-party notices (owner decision D36, AZ-4622)
+
+The package installs `third-party-licences.txt` in the same folder as `sunnycloud-settings`: the window's About page
+opens it from there with `xdg-open`. `scripts/ci/desktop-build-settings.sh` writes the file next to the release binary,
+with the crates of the window and of the daemon.

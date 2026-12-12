@@ -1,0 +1,6 @@
+title: Slint
+apps: desktop
+---
+The settings window is made with Slint 1.18.1, Copyright © SixtyFPS GmbH, used under the GNU General Public License,
+version 3 (GPL-3.0-only). The text of that licence is listed above with the Slint crates. Source:
+https://github.com/slint-ui/slint

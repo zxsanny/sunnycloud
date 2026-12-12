@@ -29,6 +29,9 @@ pub enum Msg {
     Status(Answer<DaemonStatus>),
     StartDaemon,
     StartFailed,
+    OpenLicences,
+    /// The notices file was not opened.
+    LicencesFailed,
     Account(account::Msg),
     Folders(folders::Msg),
     Rules(rules::Msg),
@@ -62,6 +65,7 @@ pub enum Effect {
     ResolveHold(PairId, HoldDecision),
     PickFolder,
     StartDaemon,
+    OpenLicences,
 }
 
 /// Which page the window shows.
@@ -81,6 +85,8 @@ pub struct Model {
     pub link: Link,
     /// The "Start sunnycloud" button did not work.
     pub start_failed: bool,
+    /// The last "Open licences" did not work: the file is not installed, or nothing opens it.
+    pub licences_failed: bool,
     /// The last one the daemon sent on this connection.
     pub status: Option<DaemonStatus>,
     pub account: account::Account,
@@ -115,6 +121,14 @@ impl Model {
             }
             Msg::StartFailed => {
                 self.start_failed = true;
+                Vec::new()
+            }
+            Msg::OpenLicences => {
+                self.licences_failed = false;
+                vec![Effect::OpenLicences]
+            }
+            Msg::LicencesFailed => {
+                self.licences_failed = true;
                 Vec::new()
             }
             Msg::Account(msg) => self.account.update(msg),

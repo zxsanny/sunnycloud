@@ -18,6 +18,8 @@ export global Shell {
     in property <bool> start-failed;
     in property <string> version;
     callback start-daemon();
+    in property <bool> licences-failed;
+    callback open-licences();
 }
 
 component TabItem inherits Rectangle {
@@ -175,7 +177,12 @@ export component App inherits Window {
             horizontal-stretch: 1;
             accessible-role: tab-panel;
             accessible-label: root.about ? "About" : root.names[root.tab];
-            if root.about: AboutPage { version: Shell.version; close => { root.about = false; } }
+            if root.about: AboutPage {
+                version: Shell.version;
+                licences-failed: Shell.licences-failed;
+                open-licences => { Shell.open-licences(); }
+                close => { root.about = false; }
+            }
             if !root.about && root.tab == 0: AccountPage { }
             if !root.about && root.tab == 1: FoldersPage { }
             if !root.about && root.tab == 2: RulesPage { }

@@ -3,6 +3,7 @@
 
 mod dialog;
 mod instance;
+mod licences;
 mod log;
 mod start;
 mod view;

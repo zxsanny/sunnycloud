@@ -44,6 +44,7 @@ impl Shown {
             shell.set_refused(shown(Some(why)));
         }
         shell.set_start_failed(model.start_failed);
+        shell.set_licences_failed(model.licences_failed);
 
         self.account(window, model);
         self.settings(window, &model.settings);

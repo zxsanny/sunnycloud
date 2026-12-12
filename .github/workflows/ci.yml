@@ -237,7 +237,9 @@ jobs:
         run: scripts/ci/watchdog.sh --name setup-rust -- scripts/ci/setup-rust.sh
       - name: The settings window links no HTTP client and no GPU renderer
         run: scripts/ci/watchdog.sh --name desktop-check-settings-deps -- scripts/ci/desktop-check-settings-deps.sh
-      - name: Release build and size
+      - name: Install the notices generator
+        run: scripts/ci/watchdog.sh --name install-tools -- scripts/ci/install-tools.sh cargo-about
+      - name: Release build, size and third-party notices
         run: scripts/ci/watchdog.sh --name desktop-build-settings -- scripts/ci/desktop-build-settings.sh ${{ runner.temp }}/settings
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

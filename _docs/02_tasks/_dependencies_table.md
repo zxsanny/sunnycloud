@@ -492,3 +492,4 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4619 | third_party_notices_source | 3 | None | none (backlog item, D36) |
 | AZ-4620 | web_licences_page | 3 | AZ-4619 | none (backlog item, D36) |
 | AZ-4621 | mobile_licences_screen | 2 | AZ-4619 | none (backlog item, D36) |
+| AZ-4622 | desktop_licences_notices | 2 | AZ-4619 | none (backlog item, D36) |

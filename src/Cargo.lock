@@ -7459,6 +7459,7 @@ dependencies = [
  "slint",
  "slint-build",
  "sunnycloud-settings-testkit",
+ "tempfile",
  "thiserror 2.0.21",
  "time",
  "tokio",

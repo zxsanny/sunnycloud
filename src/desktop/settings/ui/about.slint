@@ -3,7 +3,9 @@ import { Body, Btn, Card, Note, Page, Subtitle, Title } from "parts.slint";
 
 export component AboutPage inherits Page {
     in property <string> version;
+    in property <bool> licences-failed;
     callback close();
+    callback open-licences();
 
     HorizontalLayout {
         Title { text: "About sunnycloud"; horizontal-stretch: 1; }
@@ -13,6 +15,12 @@ export component AboutPage inherits Page {
     Body {
         text: "sunnycloud is free software under the GNU Affero General Public License, version 3. It comes with ABSOLUTELY NO WARRANTY, to the extent the law permits. You may copy, change and pass it on under the terms of that licence.";
     }
+    Body { text: "Every library in sunnycloud keeps its own licence. They are listed in the file installed beside the program."; }
+    HorizontalLayout {
+        alignment: start;
+        Btn { text: "Open licences"; label: "Open the licences of every library"; clicked => { root.open-licences(); } }
+    }
+    if root.licences-failed: Note { text: "The licence file could not be opened. It is third-party-licences.txt, installed beside the program."; }
     Card {
         VerticalLayout {
             padding: 16px;

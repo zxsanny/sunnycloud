@@ -102,3 +102,20 @@ fn an_endpoint_of_another_user_is_not_a_daemon_that_is_not_running() {
         "nothing old is shown as the daemon's state"
     );
 }
+
+#[test]
+fn open_licences_asks_the_system_and_a_failure_is_shown_until_the_next_try() {
+    // Arrange
+    let mut model = Model::default();
+
+    // Act
+    let effects = model.update(Msg::OpenLicences);
+    model.update(Msg::LicencesFailed);
+    let shown = model.licences_failed;
+    model.update(Msg::OpenLicences);
+
+    // Assert
+    assert_eq!(effects, vec![Effect::OpenLicences]);
+    assert!(shown);
+    assert!(!model.licences_failed);
+}

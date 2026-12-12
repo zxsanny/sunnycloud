@@ -4,14 +4,15 @@
 # licences/extra/ that name APP. Every entry has the same shape: a line of `=`, the name, `Used by: ...`, a line of
 # `-`, the text. Needs cargo-about (scripts/ci/install-tools.sh cargo-about) and the crates already fetched: it runs
 # --locked --offline, so the result depends only on Cargo.lock and the fetched sources.
-# usage: notices.sh APP OUT -- CARGO_ABOUT_ARGS...   (APP: web mobile desktop; the args select the crate graph, e.g.
-#        -m src/mobile_backup/Cargo.toml --features uniffi --target aarch64-linux-android)
+# usage: notices.sh APP OUT -- CARGO_ABOUT_ARGS... [-- CARGO_ABOUT_ARGS...]   (APP: web mobile desktop; the args select
+#        a crate graph, e.g. -m src/mobile_backup/Cargo.toml --features uniffi --target aarch64-linux-android; an app of
+#        two programs gives one group per program)
 # exit: 0 written, 1 failed, 2 usage
 set -euo pipefail
 
 tag="[notices]"
 fail() { echo "$tag FAILED: $*" >&2; exit 1; }
-usage() { echo "usage: notices.sh APP OUT -- CARGO_ABOUT_ARGS..." >&2; exit 2; }
+usage() { echo "usage: notices.sh APP OUT -- CARGO_ABOUT_ARGS... [-- CARGO_ABOUT_ARGS...]" >&2; exit 2; }
 
 [ $# -ge 3 ] || usage
 app="$1"
@@ -28,11 +29,29 @@ while IFS= read -r file; do entries+=("$file"); done < <(extra_files "$app")
 [ ${#entries[@]} -gt 0 ] || fail "no entry of licences/extra names the app '$app'"
 
 rust="$(mktemp)"
-trap 'rm -f "$rust"' EXIT
-# cargo-about resolves the manifest path against the working directory: run it from the repository root.
-(cd "$licences_root" && cargo about generate --locked --offline -c "$licences_dir/about.toml" "$@" \
-  -o "$rust" "$licences_dir/about.hbs")
-grep -q '^Used by: ' "$rust" || fail "cargo-about listed no crate for: $*"
+one="$(mktemp)"
+trap 'rm -f "$rust" "$one"' EXIT
+
+# render CARGO_ABOUT_ARGS... -> appends the entries of one crate graph to $rust
+render() {
+  [ $# -gt 0 ] || usage
+  # cargo-about resolves the manifest path against the working directory: run it from the repository root.
+  (cd "$licences_root" && cargo about generate --locked --offline -c "$licences_dir/about.toml" "$@" \
+    -o "$one" "$licences_dir/about.hbs")
+  grep -q '^Used by: ' "$one" || fail "cargo-about listed no crate for: $*"
+  cat "$one" >>"$rust"
+}
+
+group=()
+for arg in "$@"; do
+  if [ "$arg" = "--" ]; then
+    render "${group[@]}"
+    group=()
+  else
+    group+=("$arg")
+  fi
+done
+render "${group[@]}"
 
 mkdir -p "$(dirname "$out")"
 {

@@ -69,3 +69,4 @@ windows-sys = { version = "0.61", features = [
 [dev-dependencies]
 time = { version = "0.3", default-features = false, features = ["macros"] }
 sunnycloud-settings-testkit = { path = "test-tools" }
+tempfile = "3"
