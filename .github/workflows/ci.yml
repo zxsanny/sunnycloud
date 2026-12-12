@@ -599,7 +599,7 @@ jobs:
           save-if: ${{ github.event_name == 'push' }}
       # Bun installs packages and runs the scripts, but hands the tools' node-shebang bins (vite, vitest, eslint) to Node,
       # so Node 22 is pinned here instead of relying on what the runner image ships.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
       - name: Install bun, wasm-pack and the wasm-bindgen CLI
