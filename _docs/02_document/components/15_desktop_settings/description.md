@@ -146,6 +146,6 @@ FT-P-48, FT-P-49, FT-P-50, FT-P-60 (UI part), FT-P-59 (prompt UI), FT-P-75 [v1.1
    | Number field, `LineEdit` (`input-type: number`) | yes | name, "entry", "8" | entry | edit |
 
    Needed on every screen: `accessible-label` on each `SpinBox` and `LineEdit` (a text next to it does not name it: the field is announced without a name), and on buttons that repeat per row ("Remove C:\Users\…" instead of "Remove"). Buttons and check boxes take their name from `text`.
-   NVDA and Narrator: the names, roles and values are in the UI Automation tree; the readers themselves are not run yet (the screen was locked; operator need N11). Fallback trigger 3 is open until then.
+   NVDA 2026.3.2 on Windows 11 26H2 (2026-12-12, temporary portable copy, walked backwards with Shift+Tab): all four kinds pass. It said "Change folder…, button", "Remove D:\\Archive, button", "Start at login, check box, checked" (after Space "not checked"), "Bandwidth limit (KB/s), spin button, 250" and "Other limit, edit" with its value. The change of a `SpinBox` value by Up and Down was not captured (NVDA's log holds nothing for the first five keys). Narrator is not run yet (it keeps no log; a person has to listen, operator need N14). Fallback trigger 3 is open until then.
 3. rfd/portal availability on minimal Linux desktops.
 4. Slint GPL-3.0-only route constrains any future proprietary build.

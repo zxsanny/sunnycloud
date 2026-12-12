@@ -87,3 +87,8 @@ Then each of the four controls appears with a name and a role that a test can se
 ## State (2026-12-10, batch 184)
 
 Done and recorded in 15 section 15 risk 2: Orca, both accessibility trees, the properties the screens need. Left: NVDA and Narrator on Windows (the laptop was locked; N11). `e2e-results/spikes/settings-window/`: `proto-drive walk` presses the keys; NVDA portable with the voice `silence` and its input/output log gives the text.
+
+## State (2026-12-12)
+
+NVDA done: all four control kinds are announced (recorded in 15 section 15 risk 2); the SpinBox value change by Up and
+Down was not captured. Left: Narrator, about 10 minutes of the owner at the laptop (N14).
