@@ -72,8 +72,20 @@ rule can refuse a clip whose first video or first audio codec is not in the comp
 
 ## Recommendation (for the owner, decision D37)
 
-Compile only the listed decoders, with the configure names (`movtext`); keep `-codec_whitelist` as the second line;
-fail the image build when `ffmpeg -decoders` does not list exactly the expected 17; and refuse, from the probe facts, a
-clip whose kept video or audio stream has no decoder, with the existing `Unsupported` outcome (`src/media-shared/src/decoder_protocol.rs:167`), before the encode. That gives about 500 fewer
-decoders in reach of an uploaded file, 16 MB less in the image, and clips with an extra stream the server drops start
-working. Undo: remove the two configure lines and the rule.
+Compile only the listed decoders: their configure names (`movtext` for `mov_text`) as `FFMPEG_DECODERS` in
+`versions.env`, expanded in `decoder.Dockerfile` as `FFMPEG_DEMUXERS` is, with `--disable-decoders` in
+`ffmpeg.configure`; fail the image build when `ffmpeg -decoders` does not list exactly those 17; keep
+`-codec_whitelist` as the second line. In the runner's probe (`parse_probe`, `src/decoder/src/ffprobe.rs:89`, which
+already answers `Unsupported` for a clip without video at line 97), answer `Unsupported` when the kept video stream or
+the first audio stream has a codec the image cannot decode, before any encode. Map the kept video stream with
+`0:V:0` (attached pictures excluded) in `video_args/mod.rs:59` and `poster.rs:71`, so the encode keeps the stream the
+probe checked: today both take `0:v:0`, which can be a cover picture while the probe skips cover art (`ffprobe.rs:95`).
+
+That gives about 500 fewer decoders in reach of an uploaded file and 16 MB less in the image; clips with an extra stream
+the server drops (a second audio track, a cover picture) start working; clips whose main stream cannot be decoded say
+`Unsupported` instead of `Corrupt`. The policy rules and the contract stay as they are (`media_policy.md:19`: `decide`
+has no refusal). Cost: three lists to keep together (configure names, decoder names, codec names), guarded by the build
+check and a unit test of `parse_probe`. Undo: remove the configure lines, the build check and the probe rule.
+
+Second opinion (Opus, read-only, 2026-12-12): agrees on the trim and the build check; it put the refusal in the probe
+instead of the policy rules (no contract change), which this recommendation now follows, and found the `0:v:0` mismatch.
