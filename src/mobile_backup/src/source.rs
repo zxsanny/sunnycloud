@@ -50,6 +50,13 @@ pub struct AssetDescriptor {
     pub size: u64,
     pub date_taken: i64,
     pub relative_path: String,
+    /// iOS only: the same value on every resource of one photo (the original, the edited render, the Live Photo
+    /// video), which are separate assets and separate server files. Android passes none.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub group_id: Option<String>,
+    /// iOS only: `<group_id>/<resource role>`.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub content_identifier: Option<String>,
 }
 
 /// Why the host could not open the original of an asset.
@@ -61,6 +68,9 @@ pub enum OpenError {
     /// The host failed for another reason: the asset ends `failed` and is tried again only after it changes.
     #[error("asset could not be opened")]
     Failed,
+    /// The original is not on the phone yet (iCloud): the asset stays pending and the next run tries again.
+    #[error("asset needs a download")]
+    NeedsDownload,
 }
 
 /// A host call that has no answer to give: the host threw, or its store is unusable. The run ends with this error

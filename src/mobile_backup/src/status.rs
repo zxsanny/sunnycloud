@@ -57,6 +57,9 @@ pub struct BackupStatus {
     pub storage: Option<StorageUse>,
     /// Who vouches for the server of the session, as of the last connection to it.
     pub server_trust: Option<ServerTrust>,
+    /// How many of `pending` were not on the phone at their last try (iCloud, `needs_download`); 0 on Android.
+    #[cfg_attr(feature = "uniffi", uniffi(default = 0))]
+    pub needs_download: u64,
 }
 
 impl BackupStatus {
@@ -104,6 +107,7 @@ impl BackupStatus {
                 .server_trust()?
                 .map(|text| ServerTrust::from_text(&text).ok_or(DbError::Malformed("server trust")))
                 .transpose()?,
+            needs_download: assets.waiting_download_count()?,
         })
     }
 }

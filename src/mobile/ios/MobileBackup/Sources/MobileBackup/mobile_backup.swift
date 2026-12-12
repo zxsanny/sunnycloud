@@ -906,7 +906,7 @@ public func FfiConverterTypeBackupCore_lower(_ value: BackupCore) -> UInt64 {
 
 /**
  * `AssetSource` for a foreign host. `open_read` answers `NotFound` or `PermissionDenied` when the original is gone
- * (deleted, or no longer granted); any other failure is `Failed`.
+ * (deleted, or no longer granted), `NeedsDownload` when it is still in iCloud; any other failure is `Failed`.
  */
 public protocol ForeignAssetSource: AnyObject, Sendable {
     
@@ -927,7 +927,7 @@ public protocol ForeignAssetSource: AnyObject, Sendable {
 }
 /**
  * `AssetSource` for a foreign host. `open_read` answers `NotFound` or `PermissionDenied` when the original is gone
- * (deleted, or no longer granted); any other failure is `Failed`.
+ * (deleted, or no longer granted), `NeedsDownload` when it is still in iCloud; any other failure is `Failed`.
  */
 open class ForeignAssetSourceImpl: ForeignAssetSource, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -1833,10 +1833,26 @@ public struct AssetDescriptor: Equatable, Hashable {
     public var size: UInt64
     public var dateTaken: Int64
     public var relativePath: String
+    /**
+     * iOS only: the same value on every resource of one photo (the original, the edited render, the Live Photo
+     * video), which are separate assets and separate server files. Android passes none.
+     */
+    public var groupId: String?
+    /**
+     * iOS only: `<group_id>/<resource role>`.
+     */
+    public var contentIdentifier: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(assetId: Int64, changeToken: ChangeToken, displayName: String, mime: String, size: UInt64, dateTaken: Int64, relativePath: String) {
+    public init(assetId: Int64, changeToken: ChangeToken, displayName: String, mime: String, size: UInt64, dateTaken: Int64, relativePath: String, 
+        /**
+         * iOS only: the same value on every resource of one photo (the original, the edited render, the Live Photo
+         * video), which are separate assets and separate server files. Android passes none.
+         */groupId: String? = nil, 
+        /**
+         * iOS only: `<group_id>/<resource role>`.
+         */contentIdentifier: String? = nil) {
         self.assetId = assetId
         self.changeToken = changeToken
         self.displayName = displayName
@@ -1844,6 +1860,8 @@ public struct AssetDescriptor: Equatable, Hashable {
         self.size = size
         self.dateTaken = dateTaken
         self.relativePath = relativePath
+        self.groupId = groupId
+        self.contentIdentifier = contentIdentifier
     }
 
     
@@ -1868,7 +1886,9 @@ public struct FfiConverterTypeAssetDescriptor: FfiConverterRustBuffer {
                 mime: FfiConverterString.read(from: &buf), 
                 size: FfiConverterUInt64.read(from: &buf), 
                 dateTaken: FfiConverterInt64.read(from: &buf), 
-                relativePath: FfiConverterString.read(from: &buf)
+                relativePath: FfiConverterString.read(from: &buf), 
+                groupId: FfiConverterOptionString.read(from: &buf), 
+                contentIdentifier: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -1880,6 +1900,8 @@ public struct FfiConverterTypeAssetDescriptor: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.size, into: &buf)
         FfiConverterInt64.write(value.dateTaken, into: &buf)
         FfiConverterString.write(value.relativePath, into: &buf)
+        FfiConverterOptionString.write(value.groupId, into: &buf)
+        FfiConverterOptionString.write(value.contentIdentifier, into: &buf)
     }
 }
 
@@ -1938,6 +1960,10 @@ public struct BackupStatus: Equatable, Hashable {
      * Who vouches for the server of the session, as of the last connection to it.
      */
     public var serverTrust: ServerTrust?
+    /**
+     * How many of `pending` were not on the phone at their last try (iCloud, `needs_download`); 0 on Android.
+     */
+    public var needsDownload: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1963,7 +1989,10 @@ public struct BackupStatus: Equatable, Hashable {
          */storage: StorageUse?, 
         /**
          * Who vouches for the server of the session, as of the last connection to it.
-         */serverTrust: ServerTrust?) {
+         */serverTrust: ServerTrust?, 
+        /**
+         * How many of `pending` were not on the phone at their last try (iCloud, `needs_download`); 0 on Android.
+         */needsDownload: UInt64 = UInt64(0)) {
         self.visible = visible
         self.visibleNow = visibleNow
         self.uploaded = uploaded
@@ -1977,6 +2006,7 @@ public struct BackupStatus: Equatable, Hashable {
         self.accountName = accountName
         self.storage = storage
         self.serverTrust = serverTrust
+        self.needsDownload = needsDownload
     }
 
     
@@ -2007,7 +2037,8 @@ public struct FfiConverterTypeBackupStatus: FfiConverterRustBuffer {
                 lastBackupMs: FfiConverterOptionInt64.read(from: &buf), 
                 accountName: FfiConverterOptionString.read(from: &buf), 
                 storage: FfiConverterOptionTypeStorageUse.read(from: &buf), 
-                serverTrust: FfiConverterOptionTypeServerTrust.read(from: &buf)
+                serverTrust: FfiConverterOptionTypeServerTrust.read(from: &buf), 
+                needsDownload: FfiConverterUInt64.read(from: &buf)
         )
     }
 
@@ -2025,6 +2056,7 @@ public struct FfiConverterTypeBackupStatus: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.accountName, into: &buf)
         FfiConverterOptionTypeStorageUse.write(value.storage, into: &buf)
         FfiConverterOptionTypeServerTrust.write(value.serverTrust, into: &buf)
+        FfiConverterUInt64.write(value.needsDownload, into: &buf)
     }
 }
 
@@ -2614,6 +2646,7 @@ enum AssetSourceError: Swift.Error, Equatable, Hashable, Foundation.LocalizedErr
     case NotFound
     case PermissionDenied
     case Failed
+    case NeedsDownload
 
     
 
@@ -2646,6 +2679,7 @@ public struct FfiConverterTypeAssetSourceError: FfiConverterRustBuffer {
         case 1: return .NotFound
         case 2: return .PermissionDenied
         case 3: return .Failed
+        case 4: return .NeedsDownload
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -2668,6 +2702,10 @@ public struct FfiConverterTypeAssetSourceError: FfiConverterRustBuffer {
         
         case .Failed:
             writeInt(&buf, Int32(3))
+        
+        
+        case .NeedsDownload:
+            writeInt(&buf, Int32(4))
         
         }
     }

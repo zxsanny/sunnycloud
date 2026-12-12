@@ -37,6 +37,8 @@ fn a_new_device_label_has_its_folder_listed_anew_without_the_files_of_known_phot
         mime: "image/jpeg".to_owned(),
         size: 1,
         date_taken: 0,
+        group_id: None,
+        content_identifier: None,
         relative_path: String::new(),
     };
     bind("Pixel 9");

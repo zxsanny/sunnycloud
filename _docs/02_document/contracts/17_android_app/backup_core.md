@@ -3,7 +3,7 @@
 **Component**: 17_android_app (crate `mobile_backup`, UniFFI to Kotlin and Swift, Rust crate API for 18)
 **Producer task**: E-27/c07 — `_docs/02_tasks/todo/B13-07_backup_core_surface.md` (UniFFI surface, `set_server`, `status`, `cancel`, wire-error mapping); contributors: E-27/c05 (`B13-05`, crate and library form, checkpoint states), E-27/c06 (`B13-06`, `run_backup`, `AssetSource`, `RunContext`, `BackupOutcome`), E-27/c08 (`B13-08`, `exchange_code`, `refresh`, `sign_out`, `CredentialProvider` over `TokenVault`), E-27/c12 (`B13-12`, `ServerCheck.trust`), E-27/c13 (`B13-13`, upload names and folder recovery), E-27/c14 (`B13-14`, `rebuild_checkpoint`, `RebuildReport`), E-27/c06b (`B13-35`, the [v1.1] iOS additions below); keys assigned at Step 4
 **Consumer tasks**: E-27/c09 (Kotlin `AssetSource`), c10 (entry points), c11 (first sync), c12, c15, c16 (channel bridge), c18 (binding drift check); E-28/c03 (Swift package, AZ-3975), E-28/c04 (PhotoKit `AssetSource`, AZ-3976), E-28/c05 (Keychain credentials, AZ-3977), E-28/c06..c10 (AZ-3978..AZ-3982); pipelines AZ-3672, AZ-3673, AZ-3674
-**Version**: 1.5.0
+**Version**: 1.6.0
 **Status**: draft
 **Last Updated**: 2026-12-11
 
@@ -35,12 +35,12 @@ Sources: `components/17_android_app/description.md` §2, §2a, §4, §5, §10, �
 | `RunContext` | `{trigger, deadline, network_policy}`; `trigger` names the entry point (MediaStore change, catch-up, app open, first sync); `network_policy` carries the Wi-Fi-only setting and the current network state (exact form: open point 4) |
 | `BackupOutcome` | `Completed` \| `Partial{remaining}` (deadline or cancel reached) \| `Paused(PauseReason)` \| `Skipped(AlreadyRunning)` |
 | `PauseReason` | `QuotaExceeded`, `NoNetwork`, `MeteredNetwork`, `PermissionDenied`, `LimitedAccess`, `ServerRejectedName`, `UpgradeRequired`, `AccountNotActive`, `SignedOut` |
-| `BackupStatus` | `{visible, uploaded, pending, paused: Option<PauseReason>, skipped{gone, name, size, failed}, last_error: Option<{message, correlation_id}>, access_level, location_redacted: bool}` |
+| `BackupStatus` | `{visible, uploaded, pending, paused: Option<PauseReason>, skipped{gone, name, size, failed}, last_error: Option<{message, correlation_id}>, access_level, location_redacted: bool, needs_download}` (`needs_download`: how many of `pending` were not on the phone at their last try; 0 on Android) |
 | `AccessLevel` | `Full` \| `Limited` \| `Denied` |
 | `ServerCheck` | `{trust: System \| UserAdded, ...}` |
 | `BackupError` | `NotSignedIn`, `ServerUnreachable`, `UpgradeRequired{message}`, `TokenRejected`, `InvalidCode`, `HttpsRequired`, `InvalidServerUrl`, `CheckpointUnavailable`, `SessionStoreUnavailable`, `RunFailed` |
 | `ChangeToken` | opaque bytes; the core stores and returns them, never interprets them |
-| `AssetDescriptor` | `{asset_id, change_token, display_name, mime, size, date_taken, relative_path}` |
+| `AssetDescriptor` | `{asset_id, change_token, display_name, mime, size, date_taken, relative_path, group_id?, content_identifier?}` (the last two are iOS only, default none) |
 
 ### `AssetSource` (host callback trait; Kotlin over MediaStore, Swift over PhotoKit)
 
@@ -49,7 +49,7 @@ Sources: `components/17_android_app/description.md` §2, §2a, §4, §5, §10, �
 | `assets_after` | `(token: ChangeToken, limit) -> [AssetDescriptor]` | none | visible assets only; pending and trashed rows filtered |
 | `current_token` | `() -> ChangeToken` | none | |
 | `list_visible_ids` | `(page) -> [asset_id]` | none | every asset visible now, same filters |
-| `open_read` | `(asset_id) -> ReadableFd` | `AssetGone` | opens the original (Android: `setRequireOriginal`); reports whether the copy is location-redacted; an asset the filters no longer list (trashed, album deselected, no longer shared) is `AssetGone` |
+| `open_read` | `(asset_id) -> ReadableFd` | `AssetGone`, `NeedsDownload` | opens the original (Android: `setRequireOriginal`); reports whether the copy is location-redacted; an asset the filters no longer list (trashed, album deselected, no longer shared) is `AssetGone`; an original still in iCloud is `NeedsDownload` |
 | `access_level` | `() -> AccessLevel` | none | read at the start of every run |
 
 ### Wire errors to checkpoint states and pauses (applied inside `run_backup`)
@@ -59,6 +59,7 @@ Sources: `components/17_android_app/description.md` §2, §2a, §4, §5, §10, �
 | `QuotaExceeded`, `FreeSpaceFloor` (507) | `Paused(QuotaExceeded)`; asset stays pending, retried next run | no |
 | `AccountNotActive` | `Paused(AccountNotActive)` | no |
 | `UpgradeRequired{message}` (426) | `Paused(UpgradeRequired)`; server text in `last_error` | no |
+| host `OpenError::NeedsDownload` | asset stays pending, marked as waiting for a download; tried once per run; no `last_error` | yes |
 | `SizeTooLarge`; batch entry `size_too_large` | asset `skipped_size` | yes |
 | `InvalidName`; batch entry `invalid_name` | asset `skipped_name` | yes |
 | host `OpenError::Gone` (host `NotFound`/`PermissionDenied`), or `Io{NotFound\|PermissionDenied}` | asset `skipped_gone`; `new` again when a visible-id diff finds it visible (shared again, its album chosen again) | yes |
@@ -186,17 +187,18 @@ Decisions D33 and D34 (`_docs/02_task_plans/az-3998-reinstall/decisions.md`).
 10. The shared config keys are named `android.*`; 18 §10 expects `mobile.*` when iOS is built.
 11. The approved Android mockup and 18 §1 both show a time-left estimate; `BackupStatus` has no field for it (see `status_channel.md` open point 1).
 
-## Planned 1.1.0 additions [v1.1] (producer: E-27/c06b — `_docs/02_tasks/todo/B13-35_ios_shared_crate_additions.md`)
+## iOS additions (1.6.0, AZ-4019; D40)
 
-| Item | Change | Rule |
-|---|---|---|
-| `AssetDescriptor.group_id` | new optional field | links an original and its edited render (and Live Photo parts) per E-28/c02; Android passes none |
-| `AssetDescriptor.content_identifier` | new optional field | the PhotoKit identifier chosen by E-28/c02; Android passes none |
-| `open_read` error `NeedsDownload` | new host error | the asset stays pending with the reason `needs_download`; it is neither skipped nor retried again in the same run |
-| `BackupStatus` pending reason | pending assets waiting on `NeedsDownload` are reported with that reason (field form recorded by E-27/c06b) | they still count in `pending`, so the sum rule holds |
-| checkpoint columns | `content_identifier`, `group_id` on `asset`, added by a forward migration | a v1.0 checkpoint opens and migrates with both columns empty |
+All optional for hosts: an Android host that never sets them behaves as before.
 
-All 1.1.0 additions are optional for hosts: an Android host that never sets them behaves exactly as in 1.0.0.
+| Item | Rule |
+|---|---|
+| `AssetDescriptor.group_id` | `PHAsset.localIdentifier`: the same on every resource of one photo; the resources are separate assets and server files |
+| `AssetDescriptor.content_identifier` | `<group_id>/<resource role>`; roles `photo`, `live_video`, `edited_photo`, `edited_video` |
+| `asset_id` on iOS | 63 bits of a hash of `content_identifier`, made by the host |
+| `client_meta` | gains `group` (= `group_id`) and `role` (the part of `content_identifier` after `group_id/`); stored revisions keep them, so their meaning never changes |
+| `OpenError::NeedsDownload` | the asset stays pending, counted in `BackupStatus.needs_download`; it still counts in `pending`, so the sum rule holds |
+| checkpoint (schema 4) | `content_identifier`, `group_id`, `needs_download` on `asset`; an older checkpoint migrates with them empty |
 
 ## Change Log
 
@@ -210,3 +212,4 @@ All 1.1.0 additions are optional for hosts: an Android host that never sets them
 | 1.4.0 | 2026-12-12 | `BackupStatus.visible_now`: what the host showed at the start of the last run | AZ-3999 (D35) |
 | 1.5.0 | 2026-12-12 | `init_logging`, `diagnostics`, `LogError`: the app's bounded log file | AZ-4001 |
 | 1.0.0 | 2026-12-10 | A gone asset that is visible again waits for its upload again; `open_read` applies the listing filters; an asset listed again with the same content sends nothing | AZ-3993 |
+| 1.6.0 | 2026-12-12 | iOS: `group_id`, `content_identifier`, `NeedsDownload`, `BackupStatus.needs_download`, `client_meta` `group` and `role` | AZ-4019 |

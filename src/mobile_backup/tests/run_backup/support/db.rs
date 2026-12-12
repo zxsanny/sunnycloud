@@ -55,6 +55,17 @@ impl Db {
             .count()
     }
 
+    /// `(group_id, content_identifier)` of a stored asset.
+    pub fn resource(&self, asset_id: i64) -> (Option<String>, Option<String>) {
+        self.connect()
+            .query_row(
+                "SELECT group_id, content_identifier FROM asset WHERE asset_id = ?1",
+                [asset_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("an asset row")
+    }
+
     pub fn asset(&self, asset_id: i64) -> Option<AssetRow> {
         self.connect()
             .query_row(

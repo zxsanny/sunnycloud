@@ -97,6 +97,7 @@ impl ForeignAssetSource for Host {
             .map_err(|error| match error {
                 mobile_backup::OpenError::Gone => AssetSourceError::NotFound,
                 mobile_backup::OpenError::Failed => AssetSourceError::Failed,
+                mobile_backup::OpenError::NeedsDownload => AssetSourceError::NeedsDownload,
             })?;
         Ok(ForeignOpened {
             file: Arc::new(HostFile(opened.file)),
@@ -209,4 +210,27 @@ async fn a_failing_access_level_or_listing_ends_the_run_with_a_source_error_and_
     );
     assert_eq!(healed, BackupOutcome::Completed);
     assert_eq!(rig.server.file_count(), 6);
+}
+
+#[tokio::test]
+async fn a_foreign_host_that_has_to_download_an_original_leaves_the_asset_pending() {
+    // Arrange
+    let rig = rig_with_six_assets();
+    let host = Host::new(Arc::clone(&rig.source));
+    host.open_errors
+        .lock()
+        .expect("errors")
+        .insert(3, AssetSourceError::NeedsDownload);
+
+    // Act
+    let outcome = rig
+        .backup
+        .run_backup(ctx(Trigger::FirstSync), host.as_source())
+        .await
+        .expect("an outcome");
+
+    // Assert
+    let status = rig.core.status().expect("status");
+    assert_eq!(outcome, BackupOutcome::Completed);
+    assert_eq!((status.pending, status.needs_download), (1, 1));
 }

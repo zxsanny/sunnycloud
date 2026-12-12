@@ -67,6 +67,10 @@ struct Item {
     visible: bool,
     /// The MediaStore display name; `IMG_<id>.jpg` when the test sets none.
     name: Option<String>,
+    /// PhotoKit's `(group_id, content_identifier)`; `None` for a MediaStore row.
+    resource: Option<(String, String)>,
+    /// The original is in iCloud only: listed, but it cannot be opened until downloaded.
+    in_cloud: bool,
 }
 
 #[derive(Default)]
@@ -86,6 +90,7 @@ pub struct FakeSource {
     pub listed_pages: AtomicUsize,
     pub visible_id_pages: AtomicUsize,
     pub described: Mutex<Vec<i64>>,
+    opened: Mutex<Vec<i64>>,
 }
 
 impl FakeSource {
@@ -129,8 +134,34 @@ impl FakeSource {
                 size,
                 visible,
                 name: None,
+                resource: None,
+                in_cloud: false,
             },
         );
+    }
+
+    /// One PhotoKit resource of the photo `group`, identified as `<group>/<role>`.
+    pub fn add_resource(&self, asset_id: i64, size: usize, name: &str, group: &str, role: &str) {
+        self.add_named(asset_id, size, name);
+        self.state()
+            .items
+            .get_mut(&asset_id)
+            .expect("the asset just added")
+            .resource = Some((group.to_owned(), format!("{group}/{role}")));
+    }
+
+    pub fn set_in_cloud(&self, asset_id: i64, in_cloud: bool) {
+        self.state()
+            .items
+            .get_mut(&asset_id)
+            .expect("a known asset")
+            .in_cloud = in_cloud;
+    }
+
+    /// How often the loop asked to open the original of `asset_id`.
+    pub fn opens_of(&self, asset_id: i64) -> usize {
+        let opened = self.opened.lock().expect("opened");
+        opened.iter().filter(|id| **id == asset_id).count()
     }
 
     /// The row became final: it shows up with a new generation, as a MediaStore update does.
@@ -217,6 +248,8 @@ impl FakeSource {
             size: item.size as u64,
             date_taken: asset_id,
             relative_path: "DCIM/Camera".to_owned(),
+            group_id: item.resource.as_ref().map(|(group, _)| group.clone()),
+            content_identifier: item.resource.as_ref().map(|(_, id)| id.clone()),
         }
     }
 }
@@ -285,6 +318,7 @@ impl AssetSource for FakeSource {
     }
 
     fn open_read(&self, asset_id: i64) -> Result<OpenedAsset, OpenError> {
+        self.opened.lock().expect("opened").push(asset_id);
         if self
             .vanishing
             .lock()
@@ -299,6 +333,9 @@ impl AssetSource for FakeSource {
             .get(&asset_id)
             .filter(|item| item.visible)
             .ok_or(OpenError::Gone)?;
+        if item.in_cloud {
+            return Err(OpenError::NeedsDownload);
+        }
         Ok(OpenedAsset {
             file: std::sync::Arc::new(MemFile(Bytes::from(content(
                 asset_id, item.edit, item.size,

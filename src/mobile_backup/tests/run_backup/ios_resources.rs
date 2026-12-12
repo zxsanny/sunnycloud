@@ -1,0 +1,97 @@
+//! The additions for PhotoKit (18 §4, D40): the resources of one photo are separate files linked by a group, and an
+//! original that is still in iCloud stays pending.
+
+use mobile_backup::{BackupOutcome, Trigger};
+use serde_json::Value;
+
+use crate::support::Rig;
+
+fn meta_of(rig: &Rig, name: &str) -> Value {
+    let calls = rig.api.record();
+    calls
+        .commits
+        .iter()
+        .flat_map(|commit| &commit.entries)
+        .map(|entry| (entry.name.clone(), entry.client_meta.clone()))
+        .chain(
+            calls
+                .large
+                .iter()
+                .map(|call| (call.name.clone(), call.meta.clone())),
+        )
+        .find(|(found, _)| found == name)
+        .and_then(|(_, meta)| meta)
+        .expect("client_meta")
+}
+
+#[tokio::test]
+async fn the_resources_of_a_live_photo_are_two_files_with_one_group_and_their_roles() {
+    // Arrange: a small still and a video that goes through the block upload, and a plain photo.
+    let mut rig = Rig::new(8, 50);
+    let group = "9F98-EC35/L0/001";
+    rig.source
+        .add_resource(1, 3000, "IMG_0001.HEIC", group, "photo");
+    rig.source
+        .add_resource(2, 3 * 1024 * 1024, "IMG_0001.MOV", group, "live_video");
+    rig.source.add(3, 3000);
+
+    // Act
+    rig.run(Trigger::MediaChange).await;
+
+    // Assert
+    assert_eq!(rig.server.file_count(), 3);
+    for (name, role) in [("IMG_0001.HEIC", "photo"), ("IMG_0001.MOV", "live_video")] {
+        let meta = meta_of(&rig, name);
+        assert_eq!(meta["group"], group, "{name}");
+        assert_eq!(meta["role"], role, "{name}");
+    }
+    let plain = meta_of(&rig, "IMG_3.jpg");
+    assert_eq!((plain.get("group"), plain.get("role")), (None, None));
+    rig.restart();
+    assert_eq!(
+        rig.db.resource(2),
+        (Some(group.to_owned()), Some(format!("{group}/live_video")))
+    );
+    assert_eq!(rig.db.resource(3), (None, None));
+}
+
+#[tokio::test]
+async fn an_original_still_in_icloud_stays_pending_and_is_tried_once_per_run() {
+    // Arrange
+    let rig = Rig::new(8, 50);
+    for id in 1..=30 {
+        rig.source.add(id, 2000);
+    }
+    for id in 1..=20 {
+        rig.source.set_in_cloud(id, true);
+    }
+
+    // Act
+    let outcome = rig.run(Trigger::MediaChange).await;
+    let status = rig.core.status().expect("status");
+
+    // Assert
+    assert_eq!(outcome, BackupOutcome::Completed);
+    assert_eq!(rig.server.file_count(), 10);
+    assert_eq!(
+        (status.uploaded, status.pending, status.needs_download),
+        (10, 20, 20)
+    );
+    assert_eq!(status.visible, status.uploaded + status.pending);
+    assert!((1..=20).all(|id| rig.source.opens_of(id) == 1));
+    assert_eq!(status.last_error, None);
+
+    // Act: the next run finds five of them downloaded.
+    for id in 1..=5 {
+        rig.source.set_in_cloud(id, false);
+    }
+    rig.run(Trigger::MediaChange).await;
+    let status = rig.core.status().expect("status");
+
+    // Assert
+    assert!((6..=20).all(|id| rig.source.opens_of(id) == 2));
+    assert_eq!(
+        (status.uploaded, status.pending, status.needs_download),
+        (15, 15, 15)
+    );
+}

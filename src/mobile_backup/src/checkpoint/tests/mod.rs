@@ -11,7 +11,7 @@ use sync_core_proto::{BatchEntry, FileHash, Hash32};
 use tempfile::TempDir;
 use uuid::Uuid;
 
-use super::{CheckpointDb, DbError, SCHEMA_VERSION, SqliteCheckpointStore};
+use super::{CheckpointDb, DbError, MIGRATIONS, SCHEMA_VERSION, SqliteCheckpointStore};
 
 mod server_files;
 
@@ -497,4 +497,46 @@ fn ten_sigkills_of_a_writing_process_leave_every_commit_and_no_partial_one() {
         );
     }
     assert!(acknowledged > 0);
+}
+
+#[test]
+fn a_checkpoint_of_version_1_0_gains_the_ios_columns_and_keeps_every_row() {
+    // Arrange: 1,000 assets as schema version 3 wrote them.
+    let dir = TempDir::new().expect("temp dir");
+    let path = dir.path().join("checkpoint.db");
+    CheckpointDb::with_migrations(&path, &MIGRATIONS[..3])
+        .write(|t| {
+            exec(
+                t,
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000) \
+                 INSERT INTO asset (asset_id, change_token, size, date_taken, content_hash, upload_name, client_key, \
+                 node_id, revision_id, state) SELECT i, 't', i, i, randomblob(32), 'IMG_' || i, randomblob(16), \
+                 randomblob(16), randomblob(16), 'uploaded' FROM n",
+            )
+        })
+        .expect("rows of 1.0");
+    let kept = "SELECT group_concat(asset_id || state || hex(content_hash) || upload_name || hex(client_key) \
+                || hex(node_id) || hex(revision_id)) FROM (SELECT * FROM asset ORDER BY asset_id)";
+    let read = |db: &CheckpointDb| {
+        db.read(|c| Ok(c.query_row(kept, [], |row| row.get::<_, String>(0))?))
+            .expect("rows")
+    };
+    let before = read(&CheckpointDb::with_migrations(&path, &MIGRATIONS[..3]));
+
+    // Act
+    let migrated = CheckpointDb::new(path.clone());
+    let added = migrated
+        .read(|c| {
+            Ok(c.query_row(
+                "SELECT count(*), count(group_id) + count(content_identifier) + sum(needs_download) FROM asset",
+                [],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+            )?)
+        })
+        .expect("new columns");
+
+    // Assert
+    assert_eq!(user_version(&migrated), SCHEMA_VERSION);
+    assert_eq!(added, (1000, 0));
+    assert_eq!(read(&migrated), before);
 }

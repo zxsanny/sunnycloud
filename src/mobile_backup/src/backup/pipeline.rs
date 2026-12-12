@@ -44,6 +44,8 @@ struct Ready {
     key: Uuid,
     file_hash: FileHash,
     original: Option<Uuid>,
+    group_id: Option<String>,
+    content_identifier: Option<String>,
     /// The block hashes of a file that takes the block path; `None` for a file of the batch path.
     blocks: Option<HashedFile>,
 }
@@ -155,11 +157,20 @@ impl<'a> Run<'a> {
     /// the asset ended instead (gone, or an error that closes it).
     async fn prepare(&mut self, row: PendingAsset) -> Result<Option<Ready>, Halt> {
         let opened = match self.source.open_read(row.asset_id) {
-            Ok(opened) => opened,
+            Ok(opened) => {
+                if row.waits_download {
+                    self.backup.assets.set_waits_download(row.asset_id, false)?;
+                }
+                opened
+            }
             Err(OpenError::Gone) => {
                 self.backup
                     .assets
                     .mark_ended(row.asset_id, AssetEnd::Gone)?;
+                return Ok(None);
+            }
+            Err(OpenError::NeedsDownload) => {
+                self.backup.assets.set_waits_download(row.asset_id, true)?;
                 return Ok(None);
             }
             Err(OpenError::Failed) => {
@@ -198,6 +209,8 @@ impl<'a> Run<'a> {
             key,
             file_hash,
             original: row.original,
+            group_id: row.group_id,
+            content_identifier: row.content_identifier,
             blocks,
         }))
     }
@@ -304,7 +317,8 @@ impl<'a> Run<'a> {
         Ok(folder)
     }
 
-    /// `original` is the first revision of an asset that was edited since (AC-46).
+    /// `original` is the first revision of an asset that was edited since (AC-46). `group` and `role` link the
+    /// resources of one iOS photo (D40); stored revisions keep them, so their meaning never changes.
     fn client_meta(&self, item: &Ready) -> Value {
         let mut meta = json!({
             "device": self.backup.device_id.to_string(),
@@ -312,6 +326,16 @@ impl<'a> Run<'a> {
         });
         if let Some(original) = item.original {
             meta["original"] = json!(original.to_string());
+        }
+        if let Some(group) = &item.group_id {
+            meta["group"] = json!(group);
+            let role = item
+                .content_identifier
+                .as_deref()
+                .and_then(|identifier| identifier.strip_prefix(group.as_str())?.strip_prefix('/'));
+            if let Some(role) = role {
+                meta["role"] = json!(role);
+            }
         }
         meta
     }

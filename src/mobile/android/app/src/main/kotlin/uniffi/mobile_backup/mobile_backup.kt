@@ -2110,7 +2110,7 @@ public object FfiConverterTypeBackupCore: FfiConverter<BackupCore, Long> {
 
 /**
  * `AssetSource` for a foreign host. `open_read` answers `NotFound` or `PermissionDenied` when the original is gone
- * (deleted, or no longer granted); any other failure is `Failed`.
+ * (deleted, or no longer granted), `NeedsDownload` when it is still in iCloud; any other failure is `Failed`.
  */
 public interface ForeignAssetSource {
     
@@ -2133,7 +2133,7 @@ public interface ForeignAssetSource {
 
 /**
  * `AssetSource` for a foreign host. `open_read` answers `NotFound` or `PermissionDenied` when the original is gone
- * (deleted, or no longer granted); any other failure is `Failed`.
+ * (deleted, or no longer granted), `NeedsDownload` when it is still in iCloud; any other failure is `Failed`.
  */
 open class ForeignAssetSourceImpl: Disposable, AutoCloseable, ForeignAssetSource
 {
@@ -3292,6 +3292,17 @@ data class AssetDescriptor (
     var `dateTaken`: kotlin.Long
     , 
     var `relativePath`: kotlin.String
+    , 
+    /**
+     * iOS only: the same value on every resource of one photo (the original, the edited render, the Live Photo
+     * video), which are separate assets and separate server files. Android passes none.
+     */
+    var `groupId`: kotlin.String? = null 
+    , 
+    /**
+     * iOS only: `<group_id>/<resource role>`.
+     */
+    var `contentIdentifier`: kotlin.String? = null 
     
 ){
     
@@ -3315,6 +3326,8 @@ public object FfiConverterTypeAssetDescriptor: FfiConverterRustBuffer<AssetDescr
             FfiConverterULong.read(buf),
             FfiConverterLong.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -3325,7 +3338,9 @@ public object FfiConverterTypeAssetDescriptor: FfiConverterRustBuffer<AssetDescr
             FfiConverterString.allocationSize(value.`mime`) +
             FfiConverterULong.allocationSize(value.`size`) +
             FfiConverterLong.allocationSize(value.`dateTaken`) +
-            FfiConverterString.allocationSize(value.`relativePath`)
+            FfiConverterString.allocationSize(value.`relativePath`) +
+            FfiConverterOptionalString.allocationSize(value.`groupId`) +
+            FfiConverterOptionalString.allocationSize(value.`contentIdentifier`)
     )
 
     override fun write(value: AssetDescriptor, buf: ByteBuffer) {
@@ -3336,6 +3351,8 @@ public object FfiConverterTypeAssetDescriptor: FfiConverterRustBuffer<AssetDescr
             FfiConverterULong.write(value.`size`, buf)
             FfiConverterLong.write(value.`dateTaken`, buf)
             FfiConverterString.write(value.`relativePath`, buf)
+            FfiConverterOptionalString.write(value.`groupId`, buf)
+            FfiConverterOptionalString.write(value.`contentIdentifier`, buf)
     }
 }
 
@@ -3392,6 +3409,11 @@ data class BackupStatus (
      * Who vouches for the server of the session, as of the last connection to it.
      */
     var `serverTrust`: ServerTrust?
+    , 
+    /**
+     * How many of `pending` were not on the phone at their last try (iCloud, `needs_download`); 0 on Android.
+     */
+    var `needsDownload`: kotlin.ULong = 0uL 
     
 ){
     
@@ -3421,6 +3443,7 @@ public object FfiConverterTypeBackupStatus: FfiConverterRustBuffer<BackupStatus>
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalTypeStorageUse.read(buf),
             FfiConverterOptionalTypeServerTrust.read(buf),
+            FfiConverterULong.read(buf),
         )
     }
 
@@ -3437,7 +3460,8 @@ public object FfiConverterTypeBackupStatus: FfiConverterRustBuffer<BackupStatus>
             FfiConverterOptionalLong.allocationSize(value.`lastBackupMs`) +
             FfiConverterOptionalString.allocationSize(value.`accountName`) +
             FfiConverterOptionalTypeStorageUse.allocationSize(value.`storage`) +
-            FfiConverterOptionalTypeServerTrust.allocationSize(value.`serverTrust`)
+            FfiConverterOptionalTypeServerTrust.allocationSize(value.`serverTrust`) +
+            FfiConverterULong.allocationSize(value.`needsDownload`)
     )
 
     override fun write(value: BackupStatus, buf: ByteBuffer) {
@@ -3454,6 +3478,7 @@ public object FfiConverterTypeBackupStatus: FfiConverterRustBuffer<BackupStatus>
             FfiConverterOptionalString.write(value.`accountName`, buf)
             FfiConverterOptionalTypeStorageUse.write(value.`storage`, buf)
             FfiConverterOptionalTypeServerTrust.write(value.`serverTrust`, buf)
+            FfiConverterULong.write(value.`needsDownload`, buf)
     }
 }
 
@@ -3877,6 +3902,12 @@ sealed class AssetSourceException: kotlin.Exception() {
             get() = ""
     }
     
+    class NeedsDownload(
+        ) : AssetSourceException() {
+        override val message
+            get() = ""
+    }
+    
 
     
 
@@ -3899,6 +3930,7 @@ public object FfiConverterTypeAssetSourceError : FfiConverterRustBuffer<AssetSou
             1 -> AssetSourceException.NotFound()
             2 -> AssetSourceException.PermissionDenied()
             3 -> AssetSourceException.Failed()
+            4 -> AssetSourceException.NeedsDownload()
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -3917,6 +3949,10 @@ public object FfiConverterTypeAssetSourceError : FfiConverterRustBuffer<AssetSou
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
             )
+            is AssetSourceException.NeedsDownload -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
         }
     }
 
@@ -3932,6 +3968,10 @@ public object FfiConverterTypeAssetSourceError : FfiConverterRustBuffer<AssetSou
             }
             is AssetSourceException.Failed -> {
                 buf.putInt(3)
+                Unit
+            }
+            is AssetSourceException.NeedsDownload -> {
+                buf.putInt(4)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }

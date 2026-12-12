@@ -2,3 +2,10 @@
 MobileBackup/Frameworks/
 MobileBackup/.build/
 MobileBackup/.swiftpm/
+
+# Written by every `flutter pub get` / build now that ios/ exists; they hold this machine's paths.
+Flutter/Generated.xcconfig
+Flutter/flutter_export_environment.sh
+Flutter/ephemeral/
+Runner/GeneratedPluginRegistrant.h
+Runner/GeneratedPluginRegistrant.m

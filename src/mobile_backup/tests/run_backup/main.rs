@@ -9,6 +9,7 @@ mod folder;
 #[cfg(feature = "uniffi")]
 mod foreign_source;
 mod hash_ahead;
+mod ios_resources;
 mod log_file;
 mod new_assets;
 mod no_token;

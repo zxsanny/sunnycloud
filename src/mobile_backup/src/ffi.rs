@@ -23,6 +23,8 @@ pub enum AssetSourceError {
     PermissionDenied,
     #[error("asset source call failed")]
     Failed,
+    #[error("asset needs a download")]
+    NeedsDownload,
 }
 
 impl From<uniffi::UnexpectedUniFFICallbackError> for AssetSourceError {
@@ -42,7 +44,7 @@ pub struct ForeignOpened {
 }
 
 /// `AssetSource` for a foreign host. `open_read` answers `NotFound` or `PermissionDenied` when the original is gone
-/// (deleted, or no longer granted); any other failure is `Failed`.
+/// (deleted, or no longer granted), `NeedsDownload` when it is still in iCloud; any other failure is `Failed`.
 #[uniffi::export(with_foreign)]
 pub trait ForeignAssetSource: Send + Sync {
     fn assets_after(
@@ -111,6 +113,7 @@ impl AssetSource for Foreign<dyn ForeignAssetSource> {
                 file: Arc::new(Foreign(opened.file)),
                 location_redacted: opened.location_redacted,
             }),
+            Err(AssetSourceError::NeedsDownload) => Err(OpenError::NeedsDownload),
             Err(AssetSourceError::NotFound | AssetSourceError::PermissionDenied) => {
                 Err(OpenError::Gone)
             }

@@ -8,11 +8,11 @@ use uuid::Uuid;
 
 use super::summary_repo::{STORAGE_TOTAL_KEY, STORAGE_USED_KEY};
 use super::upload_name::with_asset_id;
-use super::{CheckpointDb, DbError, id_of};
+use super::{CheckpointDb, DbError};
 use crate::source::{AssetDescriptor, ChangeToken};
 
 /// States of an asset that still has work: `hashing` is read as `new` (a hash that was never stored).
-const PENDING: &str = "state IN ('new', 'hashing', 'uploading')";
+pub(super) const PENDING: &str = "state IN ('new', 'hashing', 'uploading')";
 const PAUSED_KEY: &str = "paused";
 const ERROR_MESSAGE_KEY: &str = "last_error";
 const ERROR_ID_KEY: &str = "last_error_id";
@@ -24,23 +24,12 @@ pub const VISIBLE_NOW_KEY: &str = "visible_count";
 /// `asset_upload_name_lower` and `server_file_name_lower`).
 pub(super) const NAME_TAKEN: &str = "SELECT 1 FROM asset WHERE lower(upload_name) = lower(?1) AND asset_id != ?2 \
      UNION ALL SELECT 1 FROM server_file WHERE lower(name) = lower(?1) LIMIT 1";
-const HASH_LEN: usize = 32;
+pub(super) const HASH_LEN: usize = 32;
 
 /// This stored row has the content hash, the name and the ids of an upload that was acknowledged. Once such an asset is
 /// listed again it has no `client_key`, while a hash of an upload not yet acknowledged always has one.
 const ON_THE_SERVER: &str =
     "asset.state = 'uploaded' OR (asset.content_hash IS NOT NULL AND asset.client_key IS NULL)";
-
-/// A pending asset. `hashed` is the content hash and `client_key` stored before its upload began; `uploaded` is the
-/// content the server got before the asset was listed again, `original` the first revision it got.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PendingAsset {
-    pub asset_id: i64,
-    pub upload_name: String,
-    pub hashed: Option<(FileHash, Uuid)>,
-    pub uploaded: Option<FileHash>,
-    pub original: Option<Uuid>,
-}
 
 /// The commit acknowledgement of one asset. `NothingToSend` knows no node, a conflict copy no revision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -171,10 +160,11 @@ impl AssetStore {
     pub fn store_listed(&self, descriptors: &[AssetDescriptor]) -> Result<(), DbError> {
         self.db.write(|transaction| {
             let mut upsert = transaction.prepare(&format!(
-                "INSERT INTO asset (asset_id, change_token, size, date_taken, upload_name) \
-                 VALUES (?1, ?2, ?3, ?4, ?5) \
+                "INSERT INTO asset (asset_id, change_token, size, date_taken, upload_name, \
+                 content_identifier, group_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
                  ON CONFLICT (asset_id) DO UPDATE SET change_token = excluded.change_token, \
-                 size = excluded.size, date_taken = excluded.date_taken, \
+                 size = excluded.size, date_taken = excluded.date_taken, needs_download = 0, \
+                 content_identifier = excluded.content_identifier, group_id = excluded.group_id, \
                  upload_name = CASE WHEN {ON_THE_SERVER} OR asset.original_id IS NOT NULL \
                  THEN asset.upload_name ELSE excluded.upload_name END, \
                  content_hash = CASE WHEN {ON_THE_SERVER} THEN asset.content_hash END, \
@@ -191,6 +181,8 @@ impl AssetStore {
                     size_of(descriptor)?,
                     descriptor.date_taken,
                     chosen_name(&mut taken, descriptor)?,
+                    descriptor.content_identifier,
+                    descriptor.group_id,
                 ])?;
             }
             Ok(())
@@ -202,9 +194,9 @@ impl AssetStore {
     pub fn store_unknown(&self, descriptors: &[AssetDescriptor]) -> Result<(), DbError> {
         self.db.write(|transaction| {
             let mut insert = transaction.prepare(
-                "INSERT INTO asset (asset_id, change_token, size, date_taken, upload_name) \
-                 VALUES (?1, ?2, ?3, ?4, ?5) \
-                 ON CONFLICT (asset_id) DO UPDATE SET client_key = NULL, state = 'new', \
+                "INSERT INTO asset (asset_id, change_token, size, date_taken, upload_name, \
+                 content_identifier, group_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+                 ON CONFLICT (asset_id) DO UPDATE SET client_key = NULL, state = 'new', needs_download = 0, \
                  content_hash = CASE WHEN asset.client_key IS NULL THEN asset.content_hash END \
                  WHERE asset.state = 'skipped_gone'",
             )?;
@@ -216,6 +208,8 @@ impl AssetStore {
                     size_of(descriptor)?,
                     descriptor.date_taken,
                     chosen_name(&mut taken, descriptor)?,
+                    descriptor.content_identifier,
+                    descriptor.group_id,
                 ])?;
             }
             Ok(())
@@ -234,41 +228,6 @@ impl AssetStore {
                 }
             }
             Ok(unknown)
-        })
-    }
-
-    /// Up to `limit` pending assets with an id above `after`, in id order.
-    pub fn pending_after(&self, after: i64, limit: usize) -> Result<Vec<PendingAsset>, DbError> {
-        self.db.read(|connection| {
-            let mut statement = connection.prepare(&format!(
-                "SELECT asset_id, upload_name, state, content_hash, client_key, \
-                 coalesce(original_id, revision_id) FROM asset \
-                 WHERE asset_id > ?1 AND {PENDING} ORDER BY asset_id LIMIT ?2"
-            ))?;
-            let rows = statement
-                .query_map(params![after, limit as i64], |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, Option<String>>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, Option<Vec<u8>>>(3)?,
-                        row.get::<_, Option<Vec<u8>>>(4)?,
-                        row.get::<_, Option<Vec<u8>>>(5)?,
-                    ))
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            rows.into_iter().map(pending_of).collect()
-        })
-    }
-
-    pub fn pending_count(&self) -> Result<u64, DbError> {
-        self.db.read(|connection| {
-            let count: i64 = connection.query_row(
-                &format!("SELECT count(*) FROM asset WHERE {PENDING}"),
-                [],
-                |row| row.get(0),
-            )?;
-            u64::try_from(count).map_err(|_| DbError::Malformed("asset count"))
         })
     }
 
@@ -453,38 +412,4 @@ impl AssetStore {
                 .optional()?)
         })
     }
-}
-
-/// `asset_id`, `upload_name`, `state`, `content_hash`, `client_key` as stored, and the original's revision.
-type PendingColumns = (
-    i64,
-    Option<String>,
-    String,
-    Option<Vec<u8>>,
-    Option<Vec<u8>>,
-    Option<Vec<u8>>,
-);
-
-fn pending_of(
-    (asset_id, upload_name, state, hash, key, original): PendingColumns,
-) -> Result<PendingAsset, DbError> {
-    let hash = hash
-        .map(|hash| {
-            <[u8; HASH_LEN]>::try_from(hash.as_slice())
-                .map(FileHash::from)
-                .map_err(|_| DbError::Malformed("content hash"))
-        })
-        .transpose()?;
-    let (hashed, uploaded) = match (state.as_str(), hash, key) {
-        ("uploading", Some(hash), Some(key)) => (Some((hash, id_of(&key, "client key")?)), None),
-        ("new", uploaded, _) => (None, uploaded),
-        _ => (None, None),
-    };
-    Ok(PendingAsset {
-        asset_id,
-        upload_name: upload_name.ok_or(DbError::Malformed("upload name"))?,
-        hashed,
-        uploaded,
-        original: original.map(|id| id_of(&id, "original id")).transpose()?,
-    })
 }
