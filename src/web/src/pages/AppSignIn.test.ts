@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json, problem, stubServer } from '../../tests/support/http';
@@ -158,5 +158,45 @@ describe("a phone app's sign-in in the browser", () => {
 
     // Assert
     await waitFor(() => expect(sessionStorage).toHaveLength(0));
+  });
+});
+
+describe('the sign-in buttons of the iPhone app (IT-18-1)', () => {
+  const apple = { key: 'apple', kind: 'apple', display_name: 'Apple' };
+  const github = { key: 'github', kind: 'github', display_name: 'GitHub' };
+  const google = { key: 'google', kind: 'oidc', display_name: 'Google' };
+
+  async function shown(client: 'ios' | 'android', providers: (typeof apple)[]) {
+    navigate(`/app-sign-in?client=${client}&code_challenge=${CHALLENGE}&state=${STATE}`, {
+      replace: true,
+    });
+    stubServer({ 'GET /api/v1/auth/providers': json({ providers, setup_required: false }) });
+    render(AppSignInPage);
+    await waitFor(() => expect(screen.queryByLabelText('Loading sign-in options')).toBeNull());
+    return {
+      buttons: screen
+        .queryAllByRole('button', { name: /Continue with/ })
+        .map((button) => button.textContent.replace(/^.*Continue with /s, '').trim()),
+      refused: screen.queryByText('You cannot sign in on an iPhone with this server.') !== null,
+    };
+  }
+
+  it('offers every provider beside Sign in with Apple, and Apple alone', async () => {
+    expect(await shown('ios', [apple, github, google])).toEqual({
+      buttons: ['Apple', 'GitHub', 'Google'],
+      refused: false,
+    });
+    cleanup();
+    expect(await shown('ios', [apple])).toEqual({ buttons: ['Apple'], refused: false });
+  });
+
+  it('offers neither GitHub nor Google without Sign in with Apple', async () => {
+    expect(await shown('ios', [github])).toEqual({ buttons: [], refused: true });
+    cleanup();
+    expect(await shown('ios', [google])).toEqual({ buttons: [], refused: true });
+  });
+
+  it('leaves the buttons of the Android app as they are', async () => {
+    expect(await shown('android', [github])).toEqual({ buttons: ['GitHub'], refused: false });
   });
 });

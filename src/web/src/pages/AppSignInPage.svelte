@@ -26,6 +26,14 @@
   let starting = $state<string | null>(null);
   let startFailed = $state(false);
 
+  // An iPhone app may offer Google or GitHub only beside Sign in with Apple (App Store rule 4.8; AC-19).
+  const offered = $derived.by(() => {
+    const all = providers?.providers ?? [];
+    return attempt?.client !== 'ios' || all.some((provider) => provider.kind === 'apple')
+      ? all
+      : [];
+  });
+
   async function load() {
     loadFailed = false;
     const list = await api.getAuthProviders();
@@ -119,8 +127,13 @@
         <strong class="font-bold">No sign-in options are enabled.</strong> Ask your administrator to turn
         one on.
       </Banner>
+    {:else if offered.length === 0}
+      <Banner variant="warning">
+        <strong class="font-bold">You cannot sign in on an iPhone with this server.</strong> Ask your
+        administrator to turn on Sign in with Apple.
+      </Banner>
     {:else}
-      <ProviderButtons providers={providers.providers} {starting} onpick={start} />
+      <ProviderButtons providers={offered} {starting} onpick={start} />
     {/if}
 
     <Button variant="ghost" block onclick={backToApp}>Back to the app</Button>
