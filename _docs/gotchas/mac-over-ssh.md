@@ -10,3 +10,5 @@ source: 2026-12-12, loop 1, AZ-4005
   personal machine in use: check `uptime` before timing anything, and remove what a test leaves.
 - A tab opened from ssh can sit suspended until Safari is brought forward (2026-12-12: the first run stopped after one
   parameter set). Make the page report progress; running `open` again brings it forward.
+- Build copy: `~/sc-work` there, filled with `git ls-files -co --exclude-standard src scripts licences | rsync -a
+  --files-from=- ./ zxmac:sc-work/`. `/bin/bash` is 3.2: scripts that run there avoid bash 4 features.

@@ -536,7 +536,7 @@ jobs:
         run: scripts/ci/watchdog.sh --name vault-core-swift -- src/vault-core/ci/vault-core-ci.sh swift
 
   # E-27/c18 (AZ-4002): the Android app and its native library. Rust library per ABI (NDK r28), v1.0 links no
-  # vault-core, Kotlin binding drift, debug and release builds with the 16 KB alignment check on every packaged library,
+  # vault-core, Kotlin and Swift binding drift, debug and release builds with the 16 KB alignment check on every packaged library,
   # Flutter and Kotlin unit tests. Versions are pinned in
   # scripts/ci/mobile-common.sh. The emulator harness is E-27/c19 and is not part of this job.
   mobile:
@@ -575,13 +575,19 @@ jobs:
         run: WATCHDOG_STALL=600 scripts/ci/watchdog.sh --name mobile-setup -- scripts/ci/mobile-setup.sh
       - name: Rust library per ABI (mobile_backup with feature uniffi, release, NDK r28)
         run: scripts/ci/watchdog.sh --name mobile-build-native -- scripts/ci/mobile-build-native.sh
-      - name: v1.0 Android build links no vault-core
+      - name: The phone builds (Android, iOS) link no vault-core
         run: scripts/ci/watchdog.sh --name mobile-check-no-vault -- scripts/ci/mobile-check-no-vault.sh
+      # E-28/c03 (AZ-3975): the iOS library is built on the owner Mac (ios-build-native.sh, ios-test.sh); its licence
+      # gate needs no Mac and runs here.
+      - name: Install cargo-deny
+        run: scripts/ci/watchdog.sh --name install-tools -- scripts/ci/install-tools.sh cargo-deny
+      - name: iOS library links only allowlisted licences
+        run: scripts/ci/watchdog.sh --name ios-check-licences -- scripts/ci/ios-check-licences.sh
       - name: One uploader, in the Rust library
         run: scripts/ci/watchdog.sh --name mobile-check-one-uploader -- scripts/ci/mobile-check-one-uploader.sh
       - name: Every sign-in and backup step has a caller
         run: scripts/ci/watchdog.sh --name mobile-check-callers -- scripts/ci/mobile-check-callers.sh
-      - name: Kotlin bindings match the Rust surface
+      - name: Kotlin and Swift bindings match the Rust surface
         run: scripts/ci/watchdog.sh --name mobile-check-bindings -- scripts/ci/mobile-check-bindings.sh
       - name: Debug build, minSdk, one process, one library per ABI, 16 KB alignment
         id: debug-build

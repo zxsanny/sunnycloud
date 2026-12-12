@@ -1,0 +1,4 @@
+# Build output of scripts/ci/ios-build-native.sh and Swift Package Manager.
+MobileBackup/Frameworks/
+MobileBackup/.build/
+MobileBackup/.swiftpm/

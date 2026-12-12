@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Sourced by the mobile-*.sh scripts (E-27/c18, AZ-4002): the pinned versions, the ABI table and the Android
+# Sourced by the mobile-*.sh and ios-*.sh scripts (E-27/c18, AZ-4002): the pinned versions, the ABI table and the Android
 # toolchain lookup. Bump a version here and in nothing else; the CI job and a laptop use the same values.
 # ANDROID_HOME (or ANDROID_SDK_ROOT) names the Android SDK; the NDK is always $SDK/ndk/$NDK_VERSION.
 
-# A failing helper inside $(...) must stop the calling script, not hand it an empty string.
-shopt -s inherit_errexit
+# A failing helper inside $(...) must stop the calling script, not hand it an empty string. macOS ships bash 3.2,
+# which lacks the option; the ios-*.sh scripts that run there call no helper inside $(...) that can fail alone.
+if ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4))); then shopt -s inherit_errexit; fi
 
 NDK_VERSION=28.2.13676358
 ANDROID_API=30
@@ -21,6 +22,10 @@ ABI_TABLE=(
   "x86_64:x86_64-linux-android:x86_64-linux-android"
 )
 
+# iOS (E-28/c03): one static library for the iPhone and one for the simulator of an Apple silicon Mac.
+IOS_TARGETS=(aarch64-apple-ios aarch64-apple-ios-sim)
+IOS_DEPLOYMENT_TARGET=16.0
+
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 src_dir="$repo_root/src"
 # The workspace cargo runs in; SRC_DIR points it at a scratch copy (the seeded-failure tests).
@@ -30,6 +35,8 @@ mobile_dir="$src_dir/mobile"
 notices_file="$mobile_dir/assets/licences/notices.txt"
 bindings_dir="$mobile_dir/android/app/src/main/kotlin/uniffi"
 jni_libs_dir="$mobile_dir/android/app/src/main/jniLibs"
+ios_package_dir="$mobile_dir/ios/MobileBackup"
+swift_bindings_dir="$ios_package_dir/Sources/MobileBackup"
 library_file=libmobile_backup.so
 
 fail() { echo "$tag FAILED: $*" >&2; exit 1; }
