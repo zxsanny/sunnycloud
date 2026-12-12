@@ -5,8 +5,8 @@ source: found while planning AZ-4619 to AZ-4621 (owner decision D36, 2026-12-12)
 origin: agent
 severity: medium
 depends_on: [AZ-4619]
-status: blocked
-blocked_on: depends_on AZ-4619
+status: ready
+blocked_on:
 created: 2026-12-12
 scanned:
 ---
