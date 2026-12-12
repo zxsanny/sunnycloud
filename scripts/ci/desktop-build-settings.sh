@@ -23,8 +23,6 @@ echo "$line" | tee "$out/size.txt"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   echo "Settings window release binary: $line" >>"$GITHUB_STEP_SUMMARY"
 fi
-# cargo-about runs offline and the daemon's crates were not built here.
-cargo fetch --locked
 host="$(rustc -vV | awk -F': ' '$1 == "host" { print $2 }')"
 notices="$out/third-party-licences.txt"
 bash "$here/../licences/notices.sh" desktop "$notices" \
