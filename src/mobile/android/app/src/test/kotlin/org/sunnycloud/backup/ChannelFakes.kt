@@ -152,7 +152,13 @@ class Harness(
             signInOutcome?.let(done) != null
         },
         albums = { albums() },
+        diagnostics = {
+            diagnosticsReads++
+            "the log"
+        },
     )
+    var diagnosticsReads = 0
+        private set
 
     fun subscribe() = channel.onListen(null, RecordingSink(capture))
 
@@ -162,5 +168,27 @@ class Harness(
         channel.onMethodCall(MethodCall(method, arguments), result)
         result.await()
         return result
+    }
+}
+
+/** The screen, as far as the channel uses it: each export is answered with `answer`, and what was shared is kept. */
+class FakeFront(var answer: Boolean) : Front {
+    val asked = mutableListOf<Permissions>()
+    val shared = mutableListOf<String>()
+    var batterySettings = 0
+        private set
+
+    override fun ask(permissions: Permissions) {
+        asked += permissions
+    }
+
+    override fun openBatterySettings() {
+        batterySettings++
+    }
+
+    override fun confirmExport(answer: (Boolean) -> Unit) = answer(this.answer)
+
+    override fun share(text: String) {
+        shared += text
     }
 }

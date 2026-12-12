@@ -10,6 +10,7 @@ mod config;
 mod error;
 #[cfg(feature = "uniffi")]
 mod ffi;
+mod log;
 mod outcome;
 mod server;
 mod session;
@@ -25,6 +26,7 @@ pub use config::AndroidConfig;
 pub use error::BackupError;
 #[cfg(feature = "uniffi")]
 pub use ffi::{AssetSourceError, ForeignAssetSource, ForeignOpened};
+pub use log::{LogError, diagnostics, init_logging, log_subscriber};
 pub use outcome::{
     BackupOutcome, NetworkPolicy, NetworkState, PauseReason, RunContext, RunError, SkipReason,
     Trigger,

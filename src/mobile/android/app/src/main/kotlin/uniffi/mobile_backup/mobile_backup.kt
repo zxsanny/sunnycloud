@@ -806,6 +806,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_mobile_backup_checksum_func_is_valid_device_label(
     ): Int
+    external fun uniffi_mobile_backup_checksum_func_diagnostics(
+    ): Int
+    external fun uniffi_mobile_backup_checksum_func_init_logging(
+    ): Int
     external fun uniffi_mobile_backup_checksum_method_backupcore_cancel(
     ): Int
     external fun uniffi_mobile_backup_checksum_method_backupcore_exchange_code(
@@ -932,6 +936,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_mobile_backup_fn_func_is_valid_device_label(`label`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    external fun uniffi_mobile_backup_fn_func_diagnostics(`dir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_mobile_backup_fn_func_init_logging(`dir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun ffi_mobile_backup_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_mobile_backup_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1055,6 +1063,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mobile_backup_checksum_func_is_valid_device_label() and 0xFFFF) != 45806) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mobile_backup_checksum_func_diagnostics() and 0xFFFF) != 48288) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mobile_backup_checksum_func_init_logging() and 0xFFFF) != 26644) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mobile_backup_checksum_method_backupcore_cancel() and 0xFFFF) != 49009) {
@@ -4263,6 +4277,55 @@ public object FfiConverterTypeBackupOutcome : FfiConverterRustBuffer<BackupOutco
 
 
 
+
+
+sealed class LogException(message: String): kotlin.Exception(message) {
+        
+        class Unavailable(message: String) : LogException(message)
+        
+        class AlreadySet(message: String) : LogException(message)
+        
+
+    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<LogException> {
+        override fun lift(error_buf: RustBuffer.ByValue): LogException = FfiConverterTypeLogError.lift(error_buf)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLogError : FfiConverterRustBuffer<LogException> {
+    override fun read(buf: ByteBuffer): LogException {
+        
+            return when(buf.getInt()) {
+            1 -> LogException.Unavailable(FfiConverterString.read(buf))
+            2 -> LogException.AlreadySet(FfiConverterString.read(buf))
+            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+        }
+        
+    }
+
+    override fun allocationSize(value: LogException): ULong {
+        return 4UL
+    }
+
+    override fun write(value: LogException, buf: ByteBuffer) {
+        when(value) {
+            is LogException.Unavailable -> {
+                buf.putInt(1)
+                Unit
+            }
+            is LogException.AlreadySet -> {
+                buf.putInt(2)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+
+}
+
+
+
 /**
  * What the phone's connection is right now.
  */
@@ -4977,6 +5040,34 @@ public typealias FfiConverterTypeChangeToken = FfiConverterByteArray
 }
     )
     }
+    
+
+        /**
+         * The log of `dir`, the older file first, after a line with the number of lines that could not be written.
+         */ fun `diagnostics`(`dir`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_mobile_backup_fn_func_diagnostics(
+    
+        
+        FfiConverterString.lower(`dir`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Sets up the log of the process in `dir`, once: INFO and above, DEBUG too in a debug build.
+         */
+    @Throws(LogException::class) fun `initLogging`(`dir`: kotlin.String)
+        = 
+    uniffiRustCallWithError(LogException) { _status ->
+    UniffiLib.uniffi_mobile_backup_fn_func_init_logging(
+    
+        
+        FfiConverterString.lower(`dir`),_status)
+}
+    
     
 
 

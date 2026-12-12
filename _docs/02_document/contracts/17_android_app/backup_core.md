@@ -3,7 +3,7 @@
 **Component**: 17_android_app (crate `mobile_backup`, UniFFI to Kotlin and Swift, Rust crate API for 18)
 **Producer task**: E-27/c07 — `_docs/02_tasks/todo/B13-07_backup_core_surface.md` (UniFFI surface, `set_server`, `status`, `cancel`, wire-error mapping); contributors: E-27/c05 (`B13-05`, crate and library form, checkpoint states), E-27/c06 (`B13-06`, `run_backup`, `AssetSource`, `RunContext`, `BackupOutcome`), E-27/c08 (`B13-08`, `exchange_code`, `refresh`, `sign_out`, `CredentialProvider` over `TokenVault`), E-27/c12 (`B13-12`, `ServerCheck.trust`), E-27/c13 (`B13-13`, upload names and folder recovery), E-27/c14 (`B13-14`, `rebuild_checkpoint`, `RebuildReport`), E-27/c06b (`B13-35`, the [v1.1] iOS additions below); keys assigned at Step 4
 **Consumer tasks**: E-27/c09 (Kotlin `AssetSource`), c10 (entry points), c11 (first sync), c12, c15, c16 (channel bridge), c18 (binding drift check); E-28/c03 (Swift package, AZ-3975), E-28/c04 (PhotoKit `AssetSource`, AZ-3976), E-28/c05 (Keychain credentials, AZ-3977), E-28/c06..c10 (AZ-3978..AZ-3982); pipelines AZ-3672, AZ-3673, AZ-3674
-**Version**: 1.4.0
+**Version**: 1.5.0
 **Status**: draft
 **Last Updated**: 2026-12-11
 
@@ -129,6 +129,12 @@ Decisions D33 and D34 (`_docs/02_task_plans/az-3998-reinstall/decisions.md`).
 - Names in `server_file` count as taken when an upload name is chosen.
 - An edit (an uploaded asset with a new hash) is a new file `<stem> (edited)<ext>`, then `(edited 2)` and so on; the name is stored with the hash before the upload and kept on retries. Its `client_meta` has `"original"`: the revision id of the first version, kept in `asset.original_id` (schema version 3, which drops the unused `linked_from`).
 
+### Log (17 §9, AZ-4001)
+
+- `init_logging(dir: String) -> Result<(), LogError>`: once per process, the core's events as plain lines in `dir/backup.log`; past 48 KB that file becomes `backup.log.1` and a new one begins, so the log never holds more than 96 KB and keeps the newest lines. INFO and above, DEBUG too in a debug build. `LogError`: `Unavailable` (the file cannot be opened), `AlreadySet`.
+- `diagnostics(dir: String) -> String`: the library version, the number of lines that could not be written (a failed write never stops a run), then both files, the older first. The host hands it out only after the user confirmed.
+- No file name and no token is logged; an asset id only at DEBUG. Every run ends with one INFO line: the trigger and the outcome with the pending count, or the error.
+
 ### Library form and checkpoint store (E-27/c05, AZ-3989)
 
 `mobile_backup` builds as `lib`, `cdylib` (one `.so` per Android ABI) and `staticlib` (iOS), with the UniFFI scaffolding behind feature `uniffi` (a `library_version()` probe until E-27/c07). The checkpoint database opens on first use (`CheckpointDb::write` and `read`), at the newest schema version (`SCHEMA_VERSION`); `SqliteCheckpointStore` is the `CheckpointStore` of sync-core over its `session` and `batch` tables (`session` keyed by the host's `local_key`; `batch.entries` is the JSON of the member `BatchEntry` list; `load_batches` answers in `commit_id` order, as `MemoryCheckpointStore` does). `AndroidConfig` reads the `android_*` rows of the shared key table (`android_catchup_interval` 15m, `android_unmetered_only` true, `android_charging_only` false, `android_hash_ahead` 8).
@@ -202,4 +208,5 @@ All 1.1.0 additions are optional for hosts: an Android host that never sets them
 | 1.2.0 | 2026-12-11 | `TrustStore` in the constructor; `ServerCheck.trust` filled; `BackupStatus.server_trust`; a run without a connection sets `last_error` | AZ-3996 |
 | 1.3.0 | 2026-12-11 | `exchange_code` connects once after the session is stored (the checkpoint moves to the new account at once); a run without a connection also clears the pause and storage of the run before | review of batches 192-194 |
 | 1.4.0 | 2026-12-12 | `BackupStatus.visible_now`: what the host showed at the start of the last run | AZ-3999 (D35) |
+| 1.5.0 | 2026-12-12 | `init_logging`, `diagnostics`, `LogError`: the app's bounded log file | AZ-4001 |
 | 1.0.0 | 2026-12-10 | A gone asset that is visible again waits for its upload again; `open_read` applies the listing filters; an asset listed again with the same content sends nothing | AZ-3993 |

@@ -35,6 +35,8 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["sync"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
+# The app's log file (17 §9): plain lines, no colours.
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt"] }
 uuid = { workspace = true }
 uniffi = { workspace = true, features = ["tokio"], optional = true }
 

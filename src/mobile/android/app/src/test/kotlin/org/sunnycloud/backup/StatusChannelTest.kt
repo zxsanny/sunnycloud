@@ -297,7 +297,7 @@ class StatusChannelTest {
         val h = harness()
 
         // Act
-        val result = h.send("exportDiagnostics", null)
+        val result = h.send("noSuchCommand", null)
 
         // Assert
         assertTrue(result.notImplemented)
@@ -382,5 +382,39 @@ class StatusChannelTest {
         // Assert
         val event = h.capture.events.single() as Map<*, *>
         assertEquals("https://cloud.example.org", event[Fields.SERVER_URL])
+    }
+
+    @Test
+    fun a_declined_export_reads_and_shares_nothing_and_an_accepted_one_hands_the_log_to_the_share_sheet() {
+        // Arrange
+        val h = harness()
+        val front = FakeFront(answer = false)
+        h.channel.attach(front)
+
+        // Act
+        h.send(Channels.EXPORT_DIAGNOSTICS, null)
+        val afterDecline = Triple(h.capture.errors.single().first, h.diagnosticsReads, front.shared.toList())
+        front.answer = true
+        h.send(Channels.EXPORT_DIAGNOSTICS, null)
+
+        // Assert
+        assertEquals(Triple("Declined", 0, emptyList<String>()), afterDecline)
+        assertEquals(listOf<Any?>(null), h.capture.results)
+        assertEquals(listOf("the log"), front.shared)
+    }
+
+    @Test
+    fun the_battery_command_opens_the_system_settings_and_answers() {
+        // Arrange
+        val h = harness()
+        val front = FakeFront(answer = false)
+        h.channel.attach(front)
+
+        // Act
+        h.send(Channels.REQUEST_BATTERY_EXEMPTION, null)
+
+        // Assert
+        assertEquals(1, front.batterySettings)
+        assertEquals(listOf<Any?>(null), h.capture.results)
     }
 }

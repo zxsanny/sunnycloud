@@ -172,6 +172,8 @@ Must be implemented after: 13_sync_core (core API), 11 OpenAPI, helpers 01, 02, 
 ## 9. Logging
 Rust side logs through a bounded ring buffer file in app-private storage and Logcat in debug; INFO: run start/end counts, pause reasons; WARN: skipped assets, permission changes; ERROR: token rejected, DB error. No file names, no tokens; asset ids only at DEBUG. A "share diagnostics" action exports the ring buffer after user confirmation.
 
+**As built (AZ-4001)**: `init_logging` and `diagnostics` of `mobile_backup` (`backup_core.md` § Log): `noBackupFilesDir/logs`, two files of 48 KB, the newest lines kept, set up in `BackupApplication.onCreate`. Logcat gets no Rust line, also in a debug build (no Android logger crate for it); the Kotlin lines there carry class names only. Settings, Android only (`lib/src/ui/android_settings.dart`): the battery row ("Battery optimised" opens the system list; "Not battery optimised" once exempt), "Phone maker settings" with the steps of Xiaomi, Samsung and Huawei (IT-17-14, unverified on a device until need N13), and "Share diagnostics": `MainActivity` asks, then the share sheet gets the text.
+
 ## 10. Configuration
 `android.catchup_interval` 15m; `android.unmetered_only` true; `android.charging_only` false; `android.batch_commit_max` (server `batch_max_entries`); `android.hash_ahead` 8 assets. Release-fixed: HTTPS required, minSdk 30.
 

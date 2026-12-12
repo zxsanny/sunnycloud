@@ -25,19 +25,24 @@ class StatusChannel(
     private val startLargeBackup: () -> String?,
     private val browserSignIn: (serverUrl: String, deviceLabel: String, done: (Result<Unit>) -> Unit) -> Boolean,
     private val albums: () -> List<Album>,
+    private val diagnostics: () -> String,
 ) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
     // Both are touched on the main thread only (see Platform.runOnMain).
     private var sink: EventChannel.EventSink? = null
     private var server: Pair<String, ServerTrust>? = null
     private var channels: Pair<MethodChannel, EventChannel>? = null
-    private var ask: ((Permissions) -> Unit)? = null
+    private var front: Front? = null
 
-    /** [ask] shows the system's permission dialog, which only an activity can do. */
-    fun register(messenger: BinaryMessenger, ask: (Permissions) -> Unit) {
-        this.ask = ask
+    fun register(messenger: BinaryMessenger, front: Front) {
+        attach(front)
         val methods = MethodChannel(messenger, Channels.COMMANDS).also { it.setMethodCallHandler(this) }
         val events = EventChannel(messenger, Channels.STATUS).also { it.setStreamHandler(this) }
         channels = methods to events
+    }
+
+    /** The screen the channel's system dialogs and settings open on; [register] sets it, a test sets a fake. */
+    fun attach(front: Front) {
+        this.front = front
     }
 
     fun unregister() {
@@ -47,7 +52,7 @@ class StatusChannel(
         }
         channels = null
         sink = null
-        ask = null
+        front = null
     }
 
     /** Sends one full snapshot to the subscriber, if there is one. Safe from any thread. */
@@ -77,8 +82,13 @@ class StatusChannel(
             Channels.SIGN_OUT -> signOut(result)
             Channels.UPDATE_SETTINGS -> updateSettings(call.arguments, result)
             Channels.LIST_ALBUMS -> listAlbums(result)
+            Channels.REQUEST_BATTERY_EXEMPTION -> {
+                front?.openBatterySettings()
+                result.success(null)
+            }
+            Channels.EXPORT_DIAGNOSTICS -> exportDiagnostics(result)
             Channels.REQUEST_PHOTO_ACCESS -> {
-                ask?.invoke(Permissions.PHOTOS)
+                front?.ask(Permissions.PHOTOS)
                 result.success(null)
             }
             Channels.START_LARGE_BACKUP -> startLargeBackup(result)
@@ -152,11 +162,30 @@ class StatusChannel(
         }
     }
 
+    /** The log is read only after the user said yes; a no, or no screen to ask on, sends nothing (AZ-4001 AC-3). */
+    private fun exportDiagnostics(result: MethodChannel.Result) {
+        val front = front ?: return reply(result, Failure("Declined"))
+        front.confirmExport { accepted ->
+            if (!accepted) return@confirmExport reply(result, Failure("Declined"))
+            callCore({ diagnostics() }) { outcome ->
+                platform.runOnMain {
+                    outcome.fold(
+                        onSuccess = { text ->
+                            front.share(text)
+                            result.success(null)
+                        },
+                        onFailure = { reply(result, failureOf(it)) },
+                    )
+                }
+            }
+        }
+    }
+
     /** The notification permission is asked for once the backup is on its way: it goes on without it, only unseen. */
     private fun startLargeBackup(result: MethodChannel.Result) {
         val reason = startLargeBackup()
         if (reason != null) return reply(result, Failure("NotAllowed", details = mapOf(Fields.REASON to reason)))
-        ask?.invoke(Permissions.NOTIFICATIONS)
+        front?.ask(Permissions.NOTIFICATIONS)
         result.success(null)
     }
 

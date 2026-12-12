@@ -9,6 +9,9 @@ import android.util.Log
 import java.io.File
 import java.nio.file.Files
 import uniffi.mobile_backup.BackupCore
+import uniffi.mobile_backup.LogException
+import uniffi.mobile_backup.diagnostics
+import uniffi.mobile_backup.initLogging
 import uniffi.mobile_backup.NetworkPolicy
 import uniffi.mobile_backup.NetworkState
 import uniffi.mobile_backup.isValidDeviceLabel
@@ -27,6 +30,9 @@ class BackupApplication : Application() {
         BackupCore(directory.toString(), version, vault, PhoneTrustStore())
     }
 
+    /** The core's log (17 §9): app storage that is not backed up, at most 96 KB. */
+    private val logs: File by lazy { File(noBackupFilesDir, "logs").apply { mkdirs() } }
+
     val settings: SettingsStore by lazy { SettingsStore(File(filesDir, "settings.properties")) }
 
     val photos: PhotoSource by lazy { PhotoSource(this, settings) }
@@ -39,7 +45,10 @@ class BackupApplication : Application() {
 
     val statusChannel: StatusChannel by lazy {
         val state = AndroidNativeState(this, vault, Build.MODEL.takeIf(::isValidDeviceLabel)) { runner.running }
-        StatusChannel(core, settings, state, AndroidPlatform(), ::settingsChanged, ::startLargeBackup, ::signIn, photos::albums)
+        StatusChannel(
+            core, settings, state, AndroidPlatform(), ::settingsChanged, ::startLargeBackup, ::signIn, photos::albums,
+            diagnostics = { diagnostics(logs.toString()) },
+        )
     }
 
     val browserSignIn: SignIn by lazy { SignIn(core) }
@@ -54,6 +63,8 @@ class BackupApplication : Application() {
     fun opened(activity: Activity) {
         front = activity
         browserSignIn.cancel()
+        // The user may come back from the battery settings: the snapshot reads the exemption anew.
+        statusChannel.publish()
         if (signedIn) schedule.start()
     }
 
@@ -110,6 +121,11 @@ class BackupApplication : Application() {
             Log.e(TAG, "the native TLS trust store could not be initialised; connections will be refused")
         }
         Log.i(TAG, "mobile_backup ${libraryVersion()} loaded")
+        try {
+            initLogging(logs.toString())
+        } catch (e: LogException) {
+            Log.e(TAG, "the log file could not be set up: ${e::class.simpleName}")
+        }
         schedule.processStarted()
     }
 

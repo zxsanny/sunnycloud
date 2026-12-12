@@ -11,7 +11,7 @@ use std::task::Poll;
 use sc_clock::SystemClock;
 use sc_config::Secret;
 use sync_core::{Credential, CredentialProvider, SyncError};
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 
 use crate::api::{BackupApi, SessionApi};
 use crate::backup::Backup;
@@ -226,6 +226,23 @@ impl BackupCore {
 
     /// One backup run for the signed-in user, whatever the host. A second caller gets `Skipped(AlreadyRunning)`.
     pub async fn run(
+        &self,
+        ctx: RunContext,
+        source: Arc<dyn AssetSource>,
+    ) -> Result<BackupOutcome, BackupError> {
+        let trigger = ctx.trigger;
+        let ended = self.run_once(ctx, source).await;
+        match &ended {
+            Ok(outcome) => {
+                let pending = self.assets.pending_count().ok();
+                info!(?trigger, ?outcome, ?pending, "the run ended");
+            }
+            Err(error) => info!(?trigger, %error, "the run ended with an error"),
+        }
+        ended
+    }
+
+    async fn run_once(
         &self,
         ctx: RunContext,
         source: Arc<dyn AssetSource>,

@@ -437,7 +437,11 @@ impl<'a> Run<'a> {
 fn file_time(item: &Ready) -> Option<String> {
     let identity = item.source.identity();
     if let Err(error) = &identity {
-        tracing::warn!(asset_id = item.asset_id, %error, "an asset is sent without its file time");
+        tracing::warn!(%error, "an asset is sent without its file time");
+        tracing::debug!(
+            asset_id = item.asset_id,
+            "the asset sent without its file time"
+        );
     }
     identity.ok().map(|identity| identity.client_mtime())
 }

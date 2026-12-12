@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 199 done (AZ-3988, In Testing); every task with its dependencies done waits on the owner: N1, N8, N11, N13, a Mac, a low-end phone and Safari"
+  detail: "batch 200 done (AZ-4001, In Testing); cumulative review of batches 198-200 next"
 retry_count: 0
 tracker: jira
 loop: 1

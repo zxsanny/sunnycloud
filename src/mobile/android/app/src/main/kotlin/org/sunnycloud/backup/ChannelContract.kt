@@ -11,6 +11,8 @@ object Channels {
     const val LIST_ALBUMS = "listAlbums"
     const val REQUEST_PHOTO_ACCESS = "requestPhotoAccess"
     const val START_LARGE_BACKUP = "startLargeBackup"
+    const val REQUEST_BATTERY_EXEMPTION = "requestBatteryExemption"
+    const val EXPORT_DIAGNOSTICS = "exportDiagnostics"
 }
 
 /**

@@ -57,6 +57,11 @@ class Cancelled extends BackupChannelError {
   const Cancelled();
 }
 
+/// The user said no to sharing the diagnostics; nothing left the app.
+class Declined extends BackupChannelError {
+  const Declined();
+}
+
 /// The server does not accept the one-time code any more; the user signs in again.
 class InvalidCode extends BackupChannelError {
   const InvalidCode();
@@ -120,6 +125,12 @@ class BackupChannel {
   /// Starts the backup of the whole library, which goes on with a notification until it is done. Only for the user's tap.
   Future<void> startLargeBackup() => _call('startLargeBackup');
 
+  /// Opens the system's list of apps whose battery use is optimised; the exemption shows in the next status.
+  Future<void> requestBatteryExemption() => _call('requestBatteryExemption');
+
+  /// Asks the user natively, then hands the app's log to the share sheet; [Declined] when the user said no.
+  Future<void> exportDiagnostics() => _call('exportDiagnostics');
+
   /// Stores the settings natively and resolves with what was stored.
   Future<BackupSettings> updateSettings(BackupSettings settings) async {
     final result = await _invoke<Map<Object?, Object?>>('updateSettings', settings.toMap());
@@ -162,6 +173,7 @@ BackupChannelError _typed(PlatformException error) {
     'ServerUnreachable' => const ServerUnreachable(),
     'InvalidServerUrl' => const InvalidServerUrl(),
     'Cancelled' => const Cancelled(),
+    'Declined' => const Declined(),
     'InvalidCode' => const InvalidCode(),
     'CheckpointUnavailable' => const CheckpointUnavailable(),
     'SessionStoreUnavailable' => const SessionStoreUnavailable(),
