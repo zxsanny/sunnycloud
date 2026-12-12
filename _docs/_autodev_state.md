@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 195 done (AZ-3999 albums, In Testing); AZ-3672 and AZ-3673 next"
+  detail: "batch 196 done (AZ-3672 In Testing); AZ-3673 next"
 retry_count: 0
 tracker: jira
 loop: 1

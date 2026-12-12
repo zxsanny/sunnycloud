@@ -64,7 +64,9 @@ Then the http address is refused, and the user-CA server is accepted with the pe
 **AC-5: Every flow operation has a production caller**
 Given the app sources (Dart, Kotlin, Rust)
 When the wiring check searches non-test code
-Then it finds `AuthReturn` calling `BackupCore::exchange_code`, Kotlin calling `BackupCore::{set_server, refresh, sign_out}`, the `CredentialProvider` over `TokenVault` with `on_rotated`, and no token field in the EventChannel schema
+Then it finds `AuthReturn` calling `BackupCore::exchange_code` (through `SignIn`), Kotlin calling `BackupCore::{set_server, sign_out}`, the `CredentialProvider` over `TokenVault` with `on_rotated`, and no token field in the EventChannel schema
+
+*As built (2026-12-12)*: `BackupCore::refresh` has no production caller and needs none: a 401 renews the tokens inside the Rust core through the `CredentialProvider` (sync-core single-flight). The export stays for the phone test steps.
 
 ## Non-Functional Requirements
 
@@ -107,4 +109,5 @@ Appium on the emulator against the real stack; the system scenarios stay in E-31
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| Single-library UniFFI build on device (NDK r28, 16 KB alignment, JNA) is still a spike (E-27/c01) | E-27 | open | Medium |
+| Single-library UniFFI build on device (NDK r28, 16 KB alignment, JNA) is still a spike (E-27/c01) | E-27 | closed: the app ships the library and the phone tests run it on Android 11, 13 and 14 | Medium |
+| The owner's testing direction (2026-12-02): only our own core logic is tested, no new integration-layer tests | Owner | applied 2026-12-12: the gaps of AC-2 and AC-3 are closed with core tests; the existing phone tests cover AC-1, AC-3 and AC-4 | Low |

@@ -293,6 +293,33 @@ async fn a_cancel_while_the_run_still_connects_ends_it_and_the_next_run_complete
 }
 
 #[tokio::test]
+async fn a_run_and_a_refresh_at_the_same_moment_share_one_client_and_so_one_token_renewal() {
+    // Arrange: the background run and the open app ask at once, on a core that has no client yet
+    let mut phone = Phone::signed_in().await;
+    phone.restart();
+    let before = phone.connector.count();
+    let hold = Arc::new((Notify::new(), Notify::new()));
+    *phone.connector.hold.lock().expect("hold") = Some(Arc::clone(&hold));
+
+    // Act
+    // A second connection would wait at the hold for ever: the time limit makes it a failure.
+    let both = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        tokio::join!(phone.run(), phone.core.refresh(), async {
+            hold.0.notified().await;
+            *phone.connector.hold.lock().expect("hold") = None;
+            hold.1.notify_one();
+        })
+    });
+    let (run, refresh, ()) = both
+        .await
+        .expect("the run and the refresh end on one connection");
+
+    // Assert: sync-core renews the tokens of one client once however many calls get a 401 (token_refresh.rs)
+    assert_eq!((run, refresh), (Ok(BackupOutcome::Completed), Ok(())));
+    assert_eq!(phone.connector.count() - before, 1);
+}
+
+#[tokio::test]
 async fn a_sign_out_ends_the_run_in_progress_first() {
     // Arrange
     let phone = Phone::signed_in().await;
