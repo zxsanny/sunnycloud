@@ -1,0 +1,21 @@
+# cargo-about configuration (scripts/licences/notices.sh, owner decision D36): the licences of the Rust crates an app
+# links. `accepted` is every licence src/deny.toml allows, its exceptions included: cargo-deny is the gate, this file
+# only renders. A crate under a licence missing here fails the render; add it here when src/deny.toml allows it.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Unicode-3.0",
+    "BSD-3-Clause",
+    "Zlib",
+    "ISC",
+    "CDLA-Permissive-2.0",
+    "CC0-1.0",
+    "Unlicense",
+    "GPL-3.0-only",
+    "BSL-1.0",
+    "BSD-2-Clause",
+    "MPL-2.0",
+]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+private = { ignore = true }

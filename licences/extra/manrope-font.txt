@@ -1,0 +1,4 @@
+title: Manrope font
+apps: mobile
+file: src/mobile/assets/fonts/Manrope-OFL.txt
+---

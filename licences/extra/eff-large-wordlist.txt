@@ -1,0 +1,4 @@
+title: EFF large wordlist
+apps: web mobile
+---
+EFF large wordlist © Electronic Frontier Foundation, <https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt>, licensed under CC BY 4.0 (<https://creativecommons.org/licenses/by/4.0/>), unmodified, provided as is without warranties.

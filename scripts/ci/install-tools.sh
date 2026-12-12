@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs pinned CI tools into $TOOLS_BIN (default: ${CARGO_HOME:-~/.cargo}/bin, which the cargo cache restores).
-# usage: install-tools.sh TOOL...      TOOL: cargo-deny cargo-audit cargo-llvm-cov cargo-nextest sqlx-cli gitleaks bun wasm-pack wasm-bindgen pg-client-18 keyring-test-deps media-tools
+# usage: install-tools.sh TOOL...      TOOL: cargo-deny cargo-about cargo-audit cargo-llvm-cov cargo-nextest sqlx-cli gitleaks bun wasm-pack wasm-bindgen pg-client-18 keyring-test-deps media-tools
 # Downloaded archives are verified against a pinned SHA-256 (also published by the upstream release); cargo
 # installs use --locked and an exact version. Linux x86_64 only. To bump a tool, change its version and checksum here.
 # bun is the JavaScript runtime and package manager of the web app (src/web), from the release zip. wasm-pack builds
@@ -25,6 +25,10 @@ bin_dir="${TOOLS_BIN:-${CARGO_HOME:-$HOME/.cargo}/bin}"
 
 CARGO_DENY_VERSION=0.20.2
 CARGO_DENY_SHA256=9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
+# cargo-about renders the licences of the Rust crates an app links (scripts/licences/notices.sh, owner decision D36):
+# SHA-256 of the musl tarball, equal to the release's .sha256 asset digest.
+CARGO_ABOUT_VERSION=0.9.3
+CARGO_ABOUT_SHA256=3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4
 CARGO_LLVM_COV_VERSION=0.9.1
 CARGO_LLVM_COV_SHA256=b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a
 # cargo-nextest runs the tests of all test binaries in one pool (cargo test runs the binaries one after another).
@@ -125,6 +129,12 @@ install_tool() {
       local dir="cargo-deny-$CARGO_DENY_VERSION-x86_64-unknown-linux-musl"
       download_install cargo-deny "https://github.com/EmbarkStudios/cargo-deny/releases/download/$CARGO_DENY_VERSION/$dir.tar.gz" "$CARGO_DENY_SHA256" "$dir/cargo-deny"
       ;;
+    cargo-about)
+      have="$(installed_version cargo-about --version)"
+      if [ "$have" = "cargo-about $CARGO_ABOUT_VERSION" ]; then echo "$tag $tool $CARGO_ABOUT_VERSION already installed"; return; fi
+      local about_dir="cargo-about-$CARGO_ABOUT_VERSION-x86_64-unknown-linux-musl"
+      download_install cargo-about "https://github.com/EmbarkStudios/cargo-about/releases/download/$CARGO_ABOUT_VERSION/$about_dir.tar.gz" "$CARGO_ABOUT_SHA256" "$about_dir/cargo-about"
+      ;;
     cargo-llvm-cov)
       have="$(installed_version cargo-llvm-cov llvm-cov --version)"
       if [ "$have" = "cargo-llvm-cov $CARGO_LLVM_COV_VERSION" ]; then echo "$tag $tool $CARGO_LLVM_COV_VERSION already installed"; return; fi
@@ -195,7 +205,7 @@ install_tool() {
       vipsthumbnail --version
       ffmpeg -version | head -1
       ;;
-    *) fail "unknown tool '$tool' (cargo-deny cargo-audit cargo-llvm-cov cargo-nextest sqlx-cli gitleaks bun wasm-pack wasm-bindgen pg-client-18 keyring-test-deps media-tools)" ;;
+    *) fail "unknown tool '$tool' (cargo-deny cargo-about cargo-audit cargo-llvm-cov cargo-nextest sqlx-cli gitleaks bun wasm-pack wasm-bindgen pg-client-18 keyring-test-deps media-tools)" ;;
   esac
   echo "$tag $tool installed"
 }
