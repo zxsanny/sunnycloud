@@ -95,3 +95,45 @@ async fn an_original_still_in_icloud_stays_pending_and_is_tried_once_per_run() {
         (15, 15, 15)
     );
 }
+
+#[tokio::test]
+async fn a_reinstalled_iphone_links_every_resource_of_a_photo_and_sends_nothing() {
+    // Arrange: an edited Live Photo (four files) and another photo whose original has the same name.
+    let old = Rig::new(8, 50);
+    let group = "9F98-EC35/L0/001";
+    let resources = [
+        (1, 3000, "IMG_0001.HEIC", group, "photo"),
+        (2, 3 * 1024 * 1024, "IMG_0001.MOV", group, "live_video"),
+        (3, 2500, "IMG_0001 (edited).HEIC", group, "edited_photo"),
+        (
+            4,
+            2 * 1024 * 1024 + 1,
+            "IMG_0001 (edited).MOV",
+            group,
+            "edited_video",
+        ),
+        (5, 1500, "IMG_0001.HEIC", "71AA-02BD/L0/001", "photo"),
+    ];
+    for (id, size, name, group, role) in resources {
+        old.source.add_resource(id, size, name, group, role);
+    }
+    old.run(Trigger::FirstSync).await;
+    let before = old.server.file_count();
+
+    // Act
+    let new = old.second_process();
+    let outcome = new.run(Trigger::FirstSync).await;
+
+    // Assert
+    assert_eq!(outcome, BackupOutcome::Completed);
+    assert!(new.api.record().attempts.is_empty());
+    assert_eq!((before, new.server.file_count()), (5, 5));
+    assert_eq!(new.db.count("uploaded"), 5);
+    assert_eq!(
+        new.db.resource(4),
+        (
+            Some(group.to_owned()),
+            Some(format!("{group}/edited_video"))
+        )
+    );
+}

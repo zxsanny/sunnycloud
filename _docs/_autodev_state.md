@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "todo tasks wait on the owner (N1, N8, N13, N16); AZ-4617 spike done (D37 B: full ffmpeg); AZ-4619 to AZ-4622 in testing; AZ-4005 iPhone leg waits for N16; AZ-3975, AZ-3977, AZ-3976 (PhotoKit code not run on a device) done on zxmac; AZ-3978, AZ-3979 done (sign-in sheet and background tasks not run on a device)"
+  detail: "todo tasks wait on the owner (N1, N8, N13, N16); AZ-4617 spike done (D37 B: full ffmpeg); AZ-4619 to AZ-4622 in testing; AZ-4005 iPhone leg waits for N16; AZ-3975, AZ-3977, AZ-3976 (PhotoKit code not run on a device) done on zxmac; AZ-3978, AZ-3979, AZ-3982 done (sign-in sheet, background tasks and reinstall not run on a device)"
 retry_count: 0
 tracker: jira
 loop: 1
