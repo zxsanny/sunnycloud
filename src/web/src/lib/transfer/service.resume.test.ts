@@ -9,6 +9,7 @@ import {
   PARENT,
   SIZE,
   installResumeHooks,
+  recordStored,
   settle,
   world,
 } from './service.resume.test-support';
@@ -36,7 +37,7 @@ async function stopTab(
   const first = w.tab();
   await first.enqueueUpload([file], PARENT);
   await vi.waitFor(() => expect(w.server.blockLog.length).toBe(stallFrom), { timeout: 15_000 });
-  await vi.waitFor(async () => expect(await w.records.list('account-a')).toHaveLength(1));
+  await recordStored(w.records);
   first.suspend();
   w.server.faults.length = 0;
   return first;
@@ -56,7 +57,7 @@ describe('the resume record while an upload runs', () => {
 
     // Act
     await service.enqueueUpload([file], PARENT);
-    await vi.waitFor(async () => expect(await w.records.list('account-a')).toHaveLength(1));
+    await recordStored(w.records);
     const [record] = await w.records.list('account-a');
 
     // Assert
@@ -90,12 +91,12 @@ describe('the resume record while an upload runs', () => {
     // A block on the wire that ends when its request is aborted, as a real fetch does.
     w.server.faults.push((request, route) =>
       route === BLOCK_PUT
-        ? new Promise<Response>((_resolve, reject) => rejectWhenAborted(request.signal, reject))
+        ? new Promise<Response>((_resolve, reject) => rejectWhenAborted(request, reject))
         : undefined,
     );
     const service = w.tab();
     await service.enqueueUpload([patternFile(SIZE, 'big.bin')], PARENT);
-    await vi.waitFor(async () => expect(await w.records.list('account-a')).toHaveLength(1));
+    await recordStored(w.records);
 
     // Act
     service.cancelUpload(service.jobs[0]?.id ?? '');

@@ -432,7 +432,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     server.faults.push((request, route) => {
       if (route !== 'PUT /api/v1/uploads/:id/blocks/:n') return undefined;
       release();
-      return new Promise<Response>((_resolve, reject) => rejectWhenAborted(request.signal, reject));
+      return new Promise<Response>((_resolve, reject) => rejectWhenAborted(request, reject));
     });
     const running = engine.handle({
       type: 'upload',

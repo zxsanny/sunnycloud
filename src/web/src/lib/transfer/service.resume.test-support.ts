@@ -38,5 +38,10 @@ export function world(account = 'account-a') {
 
 const done = (jobs: JobProgress[]) =>
   jobs.every((j) => ['done', 'failed', 'cancelled', 'stopped'].includes(j.state));
+/** A record exists only once the whole file is hashed, which takes seconds on a loaded runner. */
+export const recordStored = (records: ResumeStore) =>
+  vi.waitFor(async () => expect(await records.list('account-a')).toHaveLength(1), {
+    timeout: 15_000,
+  });
 export const settle = (service: TransferService) =>
   vi.waitFor(() => expect(done(service.jobs)).toBe(true), { timeout: 15_000 });

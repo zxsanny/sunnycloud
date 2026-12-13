@@ -30,3 +30,4 @@
 - [After a kill Android starts a job again later each time, and on an idle phone later still](android-job-after-a-kill-waits.md) — when a phone test kills the app and waits for its job, or a ready job does not start
 - [The application's database role sees no rows in psql; read as postgres](app-database-role-sees-no-rows-outside-a-request.md) — when a hand check or test script counts rows with psql and gets 0
 - [The iOS simulator app needs local signing for the Keychain, and builds for arm64 only](ios-simulator-app-build-needs-local-signing-and-arm64.md) — when building or launching src/mobile/ios
+- [A fake `fetch` that waits for an abort must hold the `Request`; in Node a collected request never gets the abort](node-request-signal-is-lost-after-gc.md) — when writing or changing a web unit test whose fake server leaves a request unanswered until it is aborted

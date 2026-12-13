@@ -228,7 +228,8 @@ describe('the transfer service: errors, cancel, retry', () => {
     const gate = holdBlocks(server, true);
     const ids = await service.enqueueUpload([patternFile(3 * MIB)], PARENT);
     if (!ids.ok) throw new Error('enqueue failed');
-    await vi.waitFor(() => expect(gate.held()).toBeGreaterThan(0));
+    // The first block goes out only once the whole file is hashed.
+    await vi.waitFor(() => expect(gate.held()).toBeGreaterThan(0), { timeout: 15_000 });
 
     // Act
     service.cancelUpload(ids.value[0] ?? '');
@@ -287,7 +288,7 @@ function holdBlocks(server: UploadServer, forever = false) {
     if (route !== 'PUT /api/v1/uploads/:id/blocks/:n') return undefined;
     held += 1;
     return new Promise<Response>((resolve, reject) => {
-      rejectWhenAborted(request.signal, reject);
+      rejectWhenAborted(request, reject);
       if (!forever) void gate.then(() => resolve(server.bypass(request)));
     });
   });

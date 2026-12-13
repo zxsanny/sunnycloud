@@ -9,6 +9,7 @@ import {
   PARENT,
   SIZE,
   installResumeHooks,
+  recordStored,
   settle,
   world,
 } from './service.resume.test-support';
@@ -164,7 +165,7 @@ describe('a page that is hidden or suspended', () => {
       [patternFile(SIZE, 'big.bin'), patternFile(100, 'small.bin')],
       PARENT,
     );
-    await vi.waitFor(async () => expect(await w.records.list('account-a')).toHaveLength(1));
+    await recordStored(w.records);
 
     // Act
     service.suspend();
