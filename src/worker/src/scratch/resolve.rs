@@ -23,12 +23,14 @@ pub(super) struct Resolver {
 
 impl Resolver {
     pub(super) fn detect() -> Self {
+        // Probes `/`, never the working directory: the release image's is closed to the worker's uid. An absolute
+        // path cannot take RESOLVE_BENEATH, and every kernel with `openat2` has both flags.
         let probe = openat2(
             CWD,
-            ".",
+            "/",
             DIR_FLAGS,
             Mode::empty(),
-            ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
+            ResolveFlags::NO_SYMLINKS,
         );
         match probe {
             Ok(_) => Self { openat2: true },
