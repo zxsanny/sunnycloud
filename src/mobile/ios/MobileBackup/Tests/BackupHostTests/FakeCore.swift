@@ -6,6 +6,10 @@ final class FakeCore: BackupCoreProtocol, @unchecked Sendable {
     private let lock = NSLock()
     var calls: [String] = []
     var exchanged: (code: String, verifier: String)?
+    var statusNow = BackupStatus(
+        visible: 0, visibleNow: nil, uploaded: 0, pending: 0, paused: nil,
+        skipped: SkippedCounts(gone: 0, name: 0, size: 0, failed: 0), lastError: nil, accessLevel: .full,
+        locationRedacted: false, lastBackupMs: nil, accountName: nil, storage: nil, serverTrust: nil, needsDownload: 0)
     private var triggersSeen: [Trigger] = []
     private var outcomesGiven: [BackupOutcome] = []
     private var cancelCount = 0
@@ -54,6 +58,6 @@ final class FakeCore: BackupCoreProtocol, @unchecked Sendable {
 
     func cancel() { lock.withLock { cancelCount += 1 } }
     func refresh() async throws { fatalError("not used") }
-    func signOut() async throws { fatalError("not used") }
-    func status() throws -> BackupStatus { fatalError("not used") }
+    func signOut() async throws { calls.append("signOut") }
+    func status() throws -> BackupStatus { statusNow }
 }

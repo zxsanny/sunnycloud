@@ -10,31 +10,49 @@ public actor BackupRunner {
     private let core: any BackupCoreProtocol
     private let source: any ForeignAssetSource
     private let network: @Sendable () async -> NetworkPolicy
+    /// False while the settings hold runs back ("only while charging").
+    private let allowed: @Sendable () async -> Bool
+    private let running: @Sendable (Bool) async -> Void
     /// Calls of `run_backup` that have not returned.
     private var calls = 0
     private var waiting: Trigger?
 
     public init(
         core: any BackupCoreProtocol, source: any ForeignAssetSource,
-        network: @escaping @Sendable () async -> NetworkPolicy
+        network: @escaping @Sendable () async -> NetworkPolicy,
+        allowed: @escaping @Sendable () async -> Bool = { true },
+        running: @escaping @Sendable (Bool) async -> Void = { _ in }
     ) {
         self.core = core
         self.source = source
         self.network = network
+        self.allowed = allowed
+        self.running = running
     }
 
-    /// One call of `run_backup`. While another run goes on the core answers `Skipped(AlreadyRunning)`.
-    public func run(_ trigger: Trigger) async throws -> BackupOutcome {
+    /// One call of `run_backup`; nil when the settings hold it back. While another run goes on the core answers
+    /// `Skipped(AlreadyRunning)`.
+    @discardableResult
+    public func run(_ trigger: Trigger) async throws -> BackupOutcome? {
+        guard await allowed() else { return nil }
         calls += 1
-        defer {
-            calls -= 1
-            if calls == 0, let next = waiting {
+        if calls == 1 { await running(true) }
+        let result: Result<BackupOutcome, Error>
+        do {
+            let context = RunContext(trigger: trigger, deadline: nil, networkPolicy: await network())
+            result = .success(try await core.runBackup(ctx: context, source: source))
+        } catch {
+            result = .failure(error)
+        }
+        calls -= 1
+        if calls == 0 {
+            await running(false)
+            if let next = waiting {
                 waiting = nil
                 Task { await self.ask(next) }
             }
         }
-        let context = RunContext(trigger: trigger, deadline: nil, networkPolicy: await network())
-        return try await core.runBackup(ctx: context, source: source)
+        return try result.get()
     }
 
     /// App open and a change of the photo library: a run now, or right after the one that goes on, so that a photo
@@ -45,7 +63,7 @@ public actor BackupRunner {
             return
         }
         do {
-            let outcome = try await run(trigger)
+            guard let outcome = try await run(trigger) else { return }
             backupLog.info("the backup ended: \(String(describing: outcome), privacy: .public)")
         } catch {
             backupLog.warning("the backup ended: \(String(describing: error), privacy: .public)")

@@ -108,9 +108,13 @@ public struct BackgroundBackup: Sendable {
             // The core forgets a cancel that came before the run started.
             if !expired.isSet {
                 do {
-                    let outcome = try await runner.run(kind.trigger)
-                    result = String(describing: outcome)
-                    success = outcome == .completed || outcome == .skipped(.alreadyRunning)
+                    if let outcome = try await runner.run(kind.trigger) {
+                        result = String(describing: outcome)
+                        success = outcome == .completed || outcome == .skipped(.alreadyRunning)
+                    } else {
+                        result = "held back by the settings"
+                        success = true
+                    }
                 } catch {
                     result = String(describing: error)
                 }
