@@ -186,6 +186,19 @@ pub struct DaemonStatus {
     pub watcher_degraded: Vec<PairId>,
 }
 
+/// What a window or the tray says about a folder the system refuses the daemon (AC-67, macOS).
+pub const ACCESS_DENIED: &str = "access denied: allow access in System Settings";
+
+impl DaemonStatus {
+    /// The holds that wait for the user. A refused pair is also held as root missing (14 §5), which would say the
+    /// wrong thing about it: [`ACCESS_DENIED`] is what is true.
+    pub fn holds_to_show(&self) -> impl Iterator<Item = &HoldView> {
+        self.holds.iter().filter(|hold| {
+            hold.kind != HoldKind::RootMissing || !self.access_denied.contains(&hold.pair_id)
+        })
+    }
+}
+
 /// Always the complete new status; clients never merge partial updates.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StatusEvent {

@@ -4,14 +4,14 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use ipc_schema::{DaemonStatus, HoldKind, PairState, PairView};
+use ipc_schema::{ACCESS_DENIED, DaemonStatus, HoldKind, PairState, PairView};
 use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use super::ui;
 use crate::model::account::Login;
-use crate::model::attention::{self, ACCESS_DENIED, hold_text};
+use crate::model::attention::hold_text;
 use crate::model::list::Paged;
 use crate::model::settings::{Key, SettingsTab};
 use crate::model::{Link, Model, folders, status};
@@ -330,7 +330,7 @@ fn show_attention(window: &ui::App, model: &Model, status: &DaemonStatus) {
         text: ACCESS_DENIED.into(),
         ..ui::HoldRow::default()
     });
-    let rows = attention::holds(status).map(|hold| {
+    let rows = status.holds_to_show().map(|hold| {
         let pair = status.pairs.iter().find(|pair| pair.pair_id == hold.pair_id);
         let row = ui::HoldRow {
             id: hold.pair_id.0.to_string().into(),

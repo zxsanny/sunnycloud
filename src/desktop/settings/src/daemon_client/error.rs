@@ -35,7 +35,9 @@ pub enum ClientError {
 #[derive(Debug, thiserror::Error)]
 pub enum LocateError {
     #[cfg(unix)]
-    #[error("the folder of the daemon's endpoint is not known: XDG_RUNTIME_DIR, or HOME on macOS, is not set")]
+    #[error(
+        "the folder of the daemon's endpoint is not known: XDG_RUNTIME_DIR, or HOME on macOS, is not set"
+    )]
     NoRuntimeDir,
     #[cfg(windows)]
     #[error("the current user SID cannot be read: {0}")]

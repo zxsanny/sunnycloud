@@ -1,5 +1,6 @@
 import Foundation
 import MobileBackup
+import Network
 import Photos
 import PhotosUI
 import UIKit
@@ -16,6 +17,8 @@ public final class IPhoneBackup {
     private var runner: BackupRunner!
     private var background: BackgroundBackup!
     private var watcher: PhotoLibraryWatcher?
+    private var photos: PhotoAssetSource!
+    private let path = NWPathMonitor()
     private var observers: [NSObjectProtocol] = []
 
     /// `screen` is the view controller on which system sheets open.
@@ -34,6 +37,7 @@ public final class IPhoneBackup {
         let photos = try PhotoAssetSource(
             library: PhotoKitLibrary(),
             exports: FileManager.default.temporaryDirectory.appendingPathComponent("backup-exports"))
+        self.photos = photos
         UIDevice.current.isBatteryMonitoringEnabled = true
         let settings = self.settings
         runner = BackupRunner(
@@ -45,12 +49,9 @@ public final class IPhoneBackup {
             },
             running: { [weak self] now in
                 if now {
-                    let charging = await MainActor.run {
-                        [.charging, .full].contains(UIDevice.current.batteryState)
-                    }
-                    photos.setDownloadAllowed(
-                        ICloudDownload.allowed(
-                            optIn: settings.icloudDownload, network: await currentNetworkState(), charging: charging))
+                    await self?.allowDownloads()
+                } else {
+                    photos.setDownloadAllowed(false)
                 }
                 await self?.bridge.setRunning(now)
             })
@@ -72,8 +73,32 @@ public final class IPhoneBackup {
         background.register()
         observe(UIApplication.didBecomeActiveNotification) { $0.cameToFront() }
         observe(UIApplication.didEnterBackgroundNotification) { $0.wentToBackground() }
-        // Plugged in: a run the settings held back can start.
-        observe(UIDevice.batteryStateDidChangeNotification) { $0.ask(.appOpen) }
+        // Plugged in: a run the settings held back can start. Unplugged: one they no longer allow ends.
+        observe(UIDevice.batteryStateDidChangeNotification) {
+            $0.conditionsChanged()
+            $0.ask(.appOpen)
+        }
+        path.pathUpdateHandler = { [weak self] _ in
+            Task { @MainActor in self?.conditionsChanged() }
+        }
+        path.start(queue: DispatchQueue(label: "com.zxsanny.drive.path"))
+    }
+
+    /// Wi-Fi or the charger came or went while a run may be going on.
+    private func conditionsChanged() {
+        let runner = self.runner!
+        Task {
+            // A download under way finishes; no further one starts.
+            await allowDownloads()
+            await runner.recheck()
+        }
+    }
+
+    private func allowDownloads() async {
+        let network = await currentNetworkState()
+        let charging = [.charging, .full].contains(UIDevice.current.batteryState)
+        photos.setDownloadAllowed(
+            ICloudDownload.allowed(optIn: settings.icloudDownload, network: network, charging: charging))
     }
 
     private func observe(_ name: Notification.Name, _ act: @escaping @MainActor (IPhoneBackup) -> Void) {

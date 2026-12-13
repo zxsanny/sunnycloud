@@ -29,17 +29,28 @@ pub(super) fn init() -> io::Result<()> {
 
 /// The daemon's state folder (14 §5).
 fn state_dir() -> io::Result<PathBuf> {
-    let absolute = |name: &str| {
-        let path = std::env::var_os(name).map(PathBuf::from);
-        path.filter(|path| path.is_absolute())
-    };
-    #[cfg(windows)]
-    let base = absolute("LOCALAPPDATA");
-    #[cfg(not(windows))]
-    let base = absolute("XDG_STATE_HOME")
-        .or_else(|| Some(std::env::home_dir()?.join(".local").join("state")));
-    base.map(|base| base.join("sunnycloud"))
+    base_dir()
+        .filter(|base| base.is_absolute())
+        .map(|base| base.join("sunnycloud"))
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no folder for the log"))
+}
+
+#[cfg(windows)]
+fn base_dir() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+}
+
+#[cfg(target_os = "macos")]
+fn base_dir() -> Option<PathBuf> {
+    std::env::home_dir().map(|home| home.join("Library/Application Support"))
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn base_dir() -> Option<PathBuf> {
+    let from_xdg = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from);
+    from_xdg
+        .filter(|path| path.is_absolute())
+        .or_else(|| Some(std::env::home_dir()?.join(".local").join("state")))
 }
 
 fn create_private(dir: &std::path::Path) -> io::Result<()> {

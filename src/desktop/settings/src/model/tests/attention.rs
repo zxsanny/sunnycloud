@@ -1,7 +1,7 @@
 use ipc_schema::{HoldDecision, HoldKind, HoldView};
 
 use super::*;
-use crate::model::attention::{Msg, hold_text, holds};
+use crate::model::attention::{Msg, hold_text};
 
 fn hold(id: i64, kind: HoldKind, local_deletes: u32) -> HoldView {
     HoldView {
@@ -144,8 +144,8 @@ fn a_refused_folder_is_not_also_called_missing() {
     };
 
     // Act
-    let shown: Vec<PairId> = holds(&refused).map(|hold| hold.pair_id).collect();
-    let after_the_grant: Vec<PairId> = holds(&held(200)).map(|hold| hold.pair_id).collect();
+    let shown: Vec<PairId> = refused.holds_to_show().map(|hold| hold.pair_id).collect();
+    let after_the_grant: Vec<PairId> = held(200).holds_to_show().map(|hold| hold.pair_id).collect();
 
     // Assert
     assert_eq!(shown, [PairId(1)]);

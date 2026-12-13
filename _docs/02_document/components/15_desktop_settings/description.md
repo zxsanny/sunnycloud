@@ -90,7 +90,7 @@ Owns no data. Window geometry and last-selected tab are not persisted (nothing t
 - What IT-15-3 observes: on Linux a call `org.freedesktop.portal.FileChooser.OpenFile` on the session bus, whose first argument starts with `wayland:` (our window) and whose second is the title; on Windows a visible top-level window of our process with class `#32770` whose owner is our window.
 - Software renderer has no transforms/layer opacity; the UI avoids them.
 - Fractional scaling (spike AZ-3882, 2026-12-10): 100, 125, 150 and 175 % on Windows 11 and on Wayland (Sway) show every control in place, nothing clipped; the window grows with the scale (860x560 becomes 1290x840 at 150 %). Moved between two displays of 100 and 150 % on Windows, twice there and back: scale and size follow each time. At 175 % on Sway the picture is slightly soft, not on Windows. Pictures, the test window and its scripts are on zxstation in `e2e-results/spikes/settings-window/` (not in git).
-- Daemon not running: the window shows "daemon not running" with a start button that runs the autostart command; it never starts a second daemon itself.
+- Daemon not running: the window shows "daemon not running" with a start button that runs the autostart command (macOS: opens the application bundle the window is in); it never starts a second daemon itself.
 - Pipe/socket squatting: the client checks that the endpoint is owned by the current user before sending anything (Windows: pipe server SID; Unix: socket owner and mode) and refuses an untrusted endpoint (NFT-SEC-32 step 3).
 
 - Control, bidi and zero-width characters of a name are shown as `[U+202E]`, everywhere a name or a text of the daemon is shown; a text longer than 600 characters is cut.

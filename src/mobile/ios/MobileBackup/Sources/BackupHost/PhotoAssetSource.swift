@@ -85,9 +85,9 @@ public final class PhotoAssetSource: ForeignAssetSource, @unchecked Sendable {
             let start = Int(page) * Self.idPage
             guard start < assets.count else { return [] }
             return assets[start..<min(start + Self.idPage, assets.count)].map { asset in
-                let id = PhotoKeys.assetId(asset.identifier, asset.primaryRole)
-                lock.withLock { index[id] = (asset.identifier, asset.primaryRole) }
-                return id
+                // Every resource, not only the one listed: a pending one is opened by its id.
+                lock.withLock { remember(asset.identifier) }
+                return PhotoKeys.assetId(asset.identifier, asset.primaryRole)
             }
         }
     }
@@ -185,13 +185,16 @@ public final class PhotoAssetSource: ForeignAssetSource, @unchecked Sendable {
         if known != nil || complete { return known }
         let assets = try library.identifiers()
         return lock.withLock {
-            for asset in assets {
-                for role in ResourceRole.allCases {
-                    index[PhotoKeys.assetId(asset.identifier, role)] = (asset.identifier, role)
-                }
-            }
+            for asset in assets { remember(asset.identifier) }
             indexedLibrary = true
             return index[id]
+        }
+    }
+
+    /// Under `lock`.
+    private func remember(_ identifier: String) {
+        for role in ResourceRole.allCases {
+            index[PhotoKeys.assetId(identifier, role)] = (identifier, role)
         }
     }
 

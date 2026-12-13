@@ -110,4 +110,86 @@ final class BackgroundBackupTests: XCTestCase {
         try await waitUntil { self.core.outcomes.count == 2 }
         XCTAssertEqual(core.triggers, [.appOpen, .catchUp])
     }
+
+    func testARequestThatArrivesWhileARunIsStartingIsNotLost() async throws {
+        // Arrange: the check of the settings takes a moment, as the battery state does.
+        core.hold()
+        let slow = BackupRunner(
+            core: core, source: NoPhotos(), network: { NetworkPolicy(wifiOnly: true, network: .unmetered) },
+            allowed: {
+                try? await Task.sleep(nanoseconds: 20_000_000)
+                return true
+            })
+
+        // Act
+        let first = Task { await slow.ask(.appOpen) }
+        let second = Task { await slow.ask(.catchUp) }
+        try await waitUntil { self.core.triggers.count >= 1 }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        core.release()
+        await first.value
+        await second.value
+
+        // Assert
+        try await waitUntil { self.core.outcomes.count == 2 }
+        XCTAssertEqual(core.outcomes, [.completed, .completed])
+    }
+
+    /// A run held open while the settings or the connection change under it.
+    private func cancelsAfterAChange(
+        wifiOnly: Bool, becomes network: NetworkState, stillAllowed: Bool = true
+    ) async throws -> Int {
+        let now = Conditions()
+        core.hold()
+        let changing = BackupRunner(
+            core: core, source: NoPhotos(),
+            network: { NetworkPolicy(wifiOnly: wifiOnly, network: now.network) },
+            allowed: { now.allowed })
+        let before = core.triggers.count
+        let run = Task { await changing.ask(.appOpen) }
+        try await waitUntil { self.core.triggers.count == before + 1 }
+        let cancelled = core.cancels
+        now.network = network
+        now.allowed = stillAllowed
+        await changing.recheck()
+        core.release()
+        await run.value
+        return core.cancels - cancelled
+    }
+
+    func testARunEndsWhenTheSettingsNoLongerAllowIt() async throws {
+        // Act
+        let leftWifi = try await cancelsAfterAChange(wifiOnly: true, becomes: .metered)
+        let unplugged = try await cancelsAfterAChange(wifiOnly: true, becomes: .unmetered, stillAllowed: false)
+
+        // Assert
+        XCTAssertEqual(leftWifi, 1, "Wi-Fi only, and now on mobile data")
+        XCTAssertEqual(unplugged, 1, "only while charging, and now unplugged")
+    }
+
+    func testARunGoesOnWhileTheSettingsStillAllowIt() async throws {
+        // Act
+        let mobileDataAllowed = try await cancelsAfterAChange(wifiOnly: false, becomes: .metered)
+        let stillWifi = try await cancelsAfterAChange(wifiOnly: true, becomes: .unmetered)
+
+        // Assert
+        XCTAssertEqual(mobileDataAllowed, 0)
+        XCTAssertEqual(stillWifi, 0)
+    }
+}
+
+private final class Conditions: @unchecked Sendable {
+    private let lock = NSLock()
+    private var networkNow = NetworkState.unmetered
+    private var allowedNow = true
+
+    var network: NetworkState {
+        get { lock.withLock { networkNow } }
+        set { lock.withLock { networkNow = newValue } }
+    }
+
+    var allowed: Bool {
+        get { lock.withLock { allowedNow } }
+        set { lock.withLock { allowedNow = newValue } }
+    }
 }

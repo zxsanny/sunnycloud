@@ -82,6 +82,17 @@ struct State {
     redacted: bool,
 }
 
+fn group_of(item: &Item) -> Option<&str> {
+    item.resource.as_ref().map(|(group, _)| group.as_str())
+}
+
+/// A photo's still or video stands for it in the list of visible ids, as on the iPhone.
+fn is_listed(item: &Item) -> bool {
+    item.resource
+        .as_ref()
+        .is_none_or(|(_, id)| id.ends_with("/photo") || id.ends_with("/video"))
+}
+
 #[derive(Default)]
 pub struct FakeSource {
     state: Mutex<State>,
@@ -292,7 +303,7 @@ impl AssetSource for FakeSource {
             .state()
             .items
             .iter()
-            .filter(|(_, item)| item.visible)
+            .filter(|(_, item)| item.visible && is_listed(item))
             .map(|(id, _)| *id)
             .skip(page as usize * 100)
             .take(100)
@@ -313,7 +324,16 @@ impl AssetSource for FakeSource {
         let state = self.state();
         Ok(asset_ids
             .iter()
-            .filter_map(|id| state.items.get(id).map(|item| Self::descriptor(*id, item)))
+            .filter_map(|id| state.items.get(id))
+            .flat_map(|asked| {
+                state.items.iter().filter(move |(_, item)| {
+                    std::ptr::eq(*item, asked)
+                        || (is_listed(asked)
+                            && group_of(item) == group_of(asked)
+                            && group_of(asked).is_some())
+                })
+            })
+            .map(|(id, item)| Self::descriptor(*id, item))
             .collect())
     }
 

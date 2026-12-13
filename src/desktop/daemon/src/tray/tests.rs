@@ -114,6 +114,7 @@ fn the_tooltip_names_the_state_and_the_folders_with_a_problem() {
         texts(&view.menu),
         [
             "Syncing · 1 waiting for you",
+            "Photos: access denied: allow access in System Settings",
             "Pause sync",
             "Open settings",
             "Open folder",
@@ -121,6 +122,28 @@ fn the_tooltip_names_the_state_and_the_folders_with_a_problem() {
             "Quit sunnycloud",
         ]
     );
+}
+
+#[test]
+fn a_refused_folder_says_what_to_do_and_is_not_shown_as_a_hold() {
+    // Arrange: the daemon also holds a refused pair as root missing (14 §5).
+    let mut status = status(vec![pair(1, "/Users/ann/Photos", PairState::RootMissing)]);
+    status.access_denied = vec![PairId(1)];
+    status.holds = vec![HoldView {
+        pair_id: PairId(1),
+        kind: HoldKind::RootMissing,
+        local_deletes: 0,
+        remote_deletes: 0,
+    }];
+
+    // Act
+    let view = View::of(&status);
+
+    // Assert
+    let menu = texts(&view.menu);
+    assert_eq!(menu.first(), Some(&"Syncing"));
+    assert!(menu.contains(&"Photos: access denied: allow access in System Settings"));
+    assert!(menu.iter().all(|text| !text.starts_with("Pending holds")));
 }
 
 #[test]

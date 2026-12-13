@@ -1,5 +1,6 @@
 //! SQL of the backup loop over the `asset` and `cursor` tables (17 §4). Every method is one transaction.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use rusqlite::{OptionalExtension, params};
@@ -216,15 +217,27 @@ impl AssetStore {
         })
     }
 
-    /// The ids of `ids` that have no row, or one that ended as gone.
+    /// The ids of `ids` that have no row, or one that ended as gone, or whose group has a resource that did. The last
+    /// is for PhotoKit: a photo is listed by one id only, and describing that id brings its other resources back.
     pub fn unknown_ids(&self, ids: &[i64]) -> Result<Vec<i64>, DbError> {
         self.db.read(|connection| {
-            let mut lookup = connection
-                .prepare("SELECT 1 FROM asset WHERE asset_id = ?1 AND state <> 'skipped_gone'")?;
+            let gone: HashSet<String> = connection
+                .prepare(
+                    "SELECT group_id FROM asset WHERE state = 'skipped_gone' AND group_id IS NOT NULL",
+                )?
+                .query_map([], |row| row.get(0))?
+                .collect::<Result<_, _>>()?;
+            let mut lookup = connection.prepare(
+                "SELECT group_id FROM asset WHERE asset_id = ?1 AND state <> 'skipped_gone'",
+            )?;
             let mut unknown = Vec::new();
             for id in ids {
-                if !lookup.exists([id])? {
-                    unknown.push(*id);
+                let group = lookup
+                    .query_row([id], |row| row.get::<_, Option<String>>(0))
+                    .optional()?;
+                match group {
+                    Some(group) if !group.as_ref().is_some_and(|group| gone.contains(group)) => {}
+                    _ => unknown.push(*id),
                 }
             }
             Ok(unknown)

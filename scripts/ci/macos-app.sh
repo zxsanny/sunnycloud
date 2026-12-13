@@ -39,7 +39,9 @@ plutil -lint -s "$app/Contents/Info.plist" "$app/Contents/Library/LaunchAgents/c
 
 if command -v cargo-about >/dev/null; then
   host="$(rustc -vV | awk -F': ' '$1 == "host" { print $2 }')"
-  notices="$app/Contents/MacOS/third-party-licences.txt"
+  # Not beside the programs: codesign takes every file of Contents/MacOS for code and refuses to sign the bundle.
+  mkdir -p "$app/Contents/Resources"
+  notices="$app/Contents/Resources/third-party-licences.txt"
   bash "$here/../licences/notices.sh" desktop "$notices" \
     -- -m src/desktop/settings/Cargo.toml --target "$host" \
     -- -m src/desktop/daemon/Cargo.toml --target "$host"

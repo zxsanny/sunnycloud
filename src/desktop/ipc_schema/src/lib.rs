@@ -30,8 +30,8 @@ pub use rpc::{
     RpcError, STATUS_EVENT_METHOD, ServerMessage, Version,
 };
 pub use types::{
-    AccountView, DaemonStatus, EscapedEntry, EscapedPage, FolderEntry, FolderPage, HoldDecision,
-    HoldKind, HoldView, LoginPrompt, LoginState, LogoutOutcome, PairPatch, PairSpec, PairState,
-    PairTarget, PairView, ProblemEntry, ProblemPage, ProblemReason, Settings, SettingsPatch,
-    SkipReason, SkippedEntry, SkippedPage, StatusEvent, UpdateView,
+    ACCESS_DENIED, AccountView, DaemonStatus, EscapedEntry, EscapedPage, FolderEntry, FolderPage,
+    HoldDecision, HoldKind, HoldView, LoginPrompt, LoginState, LogoutOutcome, PairPatch, PairSpec,
+    PairState, PairTarget, PairView, ProblemEntry, ProblemPage, ProblemReason, Settings,
+    SettingsPatch, SkipReason, SkippedEntry, SkippedPage, StatusEvent, UpdateView,
 };

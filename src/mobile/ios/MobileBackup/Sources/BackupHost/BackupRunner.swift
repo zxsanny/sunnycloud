@@ -13,8 +13,9 @@ public actor BackupRunner {
     /// False while the settings hold runs back ("only while charging").
     private let allowed: @Sendable () async -> Bool
     private let running: @Sendable (Bool) async -> Void
-    /// Calls of `run_backup` that have not returned.
+    /// Calls of `run` that have not returned. Counted before the first wait, so that a request made meanwhile is kept.
     private var calls = 0
+    private var announced = false
     private var waiting: Trigger?
 
     public init(
@@ -34,25 +35,45 @@ public actor BackupRunner {
     /// `Skipped(AlreadyRunning)`.
     @discardableResult
     public func run(_ trigger: Trigger) async throws -> BackupOutcome? {
-        guard await allowed() else { return nil }
         calls += 1
-        if calls == 1 { await running(true) }
-        let result: Result<BackupOutcome, Error>
-        do {
-            let context = RunContext(trigger: trigger, deadline: nil, networkPolicy: await network())
-            result = .success(try await core.runBackup(ctx: context, source: source))
-        } catch {
-            result = .failure(error)
+        let result: Result<BackupOutcome?, Error>
+        if await allowed() {
+            if !announced {
+                announced = true
+                await running(true)
+            }
+            do {
+                let context = RunContext(trigger: trigger, deadline: nil, networkPolicy: await network())
+                result = .success(try await core.runBackup(ctx: context, source: source))
+            } catch {
+                result = .failure(error)
+            }
+        } else {
+            result = .success(nil)
         }
         calls -= 1
         if calls == 0 {
-            await running(false)
+            if announced {
+                announced = false
+                await running(false)
+            }
             if let next = waiting {
                 waiting = nil
                 Task { await self.ask(next) }
             }
         }
         return try result.get()
+    }
+
+    /// The network or the charger changed. A run that the settings would not start now ends `Partial`, and the next
+    /// trigger goes on: the core asks about the network only when a run starts.
+    public func recheck() async {
+        guard calls > 0 else { return }
+        let policy = await network()
+        let allowedNow = await allowed()
+        if !allowedNow || (policy.wifiOnly && policy.network == .metered) {
+            core.cancel()
+        }
     }
 
     /// App open and a change of the photo library: a run now, or right after the one that goes on, so that a photo

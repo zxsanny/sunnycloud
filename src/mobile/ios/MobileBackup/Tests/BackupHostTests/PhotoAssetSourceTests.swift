@@ -122,6 +122,20 @@ final class PhotoAssetSourceTests: XCTestCase {
         XCTAssertNotEqual(after[1].changeToken, before[1].changeToken)
     }
 
+    func testEveryResourceOfAPhotoThatBecameVisibleCanBeOpened() throws {
+        // Arrange: an id of an earlier run made the source index the library while "C" was not visible.
+        library.add("A", [(.photo, "a.heic")])
+        let photos = try source()
+        XCTAssertThrowsError(try photos.openRead(assetId: PhotoKeys.assetId("C", .photo)))
+        library.add("C", [(.photo, "c.heic"), (.liveVideo, "c.mov")])
+
+        // Act
+        _ = try photos.listVisibleIds(page: 0)
+
+        // Assert: its video still waits from before, and the visible ids name only the still.
+        XCTAssertNoThrow(try photos.openRead(assetId: PhotoKeys.assetId("C", .liveVideo)))
+    }
+
     func testAPickedPhotoIsFoundByItsIdAndComesWithEveryResource() throws {
         // Arrange: limited access, one photo picked, then a Live Photo picked too.
         library.level = .limited

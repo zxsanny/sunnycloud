@@ -3,6 +3,7 @@
 
 use mobile_backup::{BackupOutcome, Trigger};
 use serde_json::Value;
+use sync_core::SyncError;
 
 use crate::support::Rig;
 
@@ -136,4 +137,35 @@ async fn a_reinstalled_iphone_links_every_resource_of_a_photo_and_sends_nothing(
             Some(format!("{group}/edited_video"))
         )
     );
+}
+
+#[tokio::test]
+async fn a_waiting_live_video_is_backed_up_once_its_photo_is_shared_again() {
+    // Arrange: the still is uploaded, the video still waits.
+    let rig = Rig::new(8, 50);
+    let group = "9F98-EC35/L0/001";
+    rig.source.set_limited(true);
+    rig.source
+        .add_resource(1, 3000, "IMG_0001.HEIC", group, "photo");
+    rig.run(Trigger::FirstSync).await;
+    rig.source
+        .add_resource(2, 3000, "IMG_0001.MOV", group, "live_video");
+    rig.api
+        .fail_upload("IMG_0001.MOV", SyncError::QuotaExceeded);
+    rig.run(Trigger::MediaChange).await;
+    rig.api.clear_faults();
+    rig.source.withdraw(1);
+    rig.source.withdraw(2);
+    rig.run(Trigger::AppOpen).await;
+    assert_eq!(rig.db.asset(1).expect("row").state, "uploaded");
+    assert_eq!(rig.db.asset(2).expect("row").state, "skipped_gone");
+
+    // Act
+    rig.source.grant_keeping_token(1);
+    rig.source.grant_keeping_token(2);
+    rig.run(Trigger::MediaChange).await;
+
+    // Assert
+    assert_eq!(rig.db.count("uploaded"), 2);
+    assert_eq!(rig.server.file_count(), 2);
 }

@@ -15,9 +15,22 @@ const OPENER: &str = "open";
 #[cfg(windows)]
 const OPENER: &str = "notepad.exe";
 
-/// The command that shows the notices beside `program`; an error when the file is not there.
+/// Beside the program; in a macOS bundle the program is in `Contents/MacOS` and the notices in `Contents/Resources`.
+fn notices(program: &Path) -> PathBuf {
+    let beside = program.with_file_name(FILE);
+    let in_bundle = program
+        .parent()
+        .filter(|folder| folder.ends_with("Contents/MacOS"))
+        .map(|folder| folder.with_file_name("Resources").join(FILE));
+    match in_bundle {
+        Some(file) if !beside.is_file() => file,
+        _ => beside,
+    }
+}
+
+/// The command that shows the notices of `program`; an error when the file is not there.
 fn command(program: &Path) -> io::Result<Command> {
-    let file: PathBuf = program.with_file_name(FILE);
+    let file = notices(program);
     if !file.is_file() {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
@@ -72,6 +85,27 @@ mod tests {
         assert_eq!(
             command.get_args().collect::<Vec<_>>(),
             [folder.path().join(FILE).as_os_str()]
+        );
+    }
+
+    #[test]
+    fn the_notices_of_a_mac_bundle_are_in_its_resources() {
+        // Arrange
+        let folder = tempfile::tempdir().expect("folder");
+        let resources = folder.path().join("SunnyCloud.app/Contents/Resources");
+        std::fs::create_dir_all(&resources).expect("folders");
+        std::fs::write(resources.join(FILE), "licences").expect("file");
+        let program = folder
+            .path()
+            .join("SunnyCloud.app/Contents/MacOS/sunnycloud-settings");
+
+        // Act
+        let command = command(&program).expect("command");
+
+        // Assert
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            [resources.join(FILE).as_os_str()]
         );
     }
 

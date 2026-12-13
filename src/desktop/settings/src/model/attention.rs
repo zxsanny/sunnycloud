@@ -79,16 +79,6 @@ impl Attention {
     }
 }
 
-/// What the window says about a folder the system refuses the daemon (AC-67, macOS).
-pub const ACCESS_DENIED: &str = "access denied: allow access in System Settings";
-
-/// The holds to show. A refused pair is also held as root missing (14 §5), which would say the wrong thing about it.
-pub fn holds(status: &DaemonStatus) -> impl Iterator<Item = &HoldView> {
-    status.holds.iter().filter(|hold| {
-        hold.kind != HoldKind::RootMissing || !status.access_denied.contains(&hold.pair_id)
-    })
-}
-
 /// What a mass delete hold says. Which side the files were deleted on changes what the two buttons do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HoldText {

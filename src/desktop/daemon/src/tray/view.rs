@@ -1,4 +1,4 @@
-use ipc_schema::{DaemonStatus, PairId, PairState, PairView};
+use ipc_schema::{ACCESS_DENIED, DaemonStatus, PairId, PairState, PairView};
 
 const NAME: &str = "sunnycloud";
 /// Windows cuts a tooltip after 127 UTF-16 units.
@@ -76,20 +76,26 @@ impl View {
             let open = Command::OpenFolder(pair.local_root.clone());
             choice(label(pair), open, true)
         });
-        let mut menu = vec![
-            Item::Text(state.clone()),
+        let mut menu = vec![Item::Text(state.clone())];
+        let refused = status
+            .pairs
+            .iter()
+            .filter(|pair| status.access_denied.contains(&pair.pair_id));
+        menu.extend(refused.map(|pair| Item::Text(format!("{}: {ACCESS_DENIED}", label(pair)))));
+        menu.extend([
             Item::Separator,
             toggle,
             choice("Open settings", Command::OpenSettings, true),
-        ];
+        ]);
         if has_pairs {
             menu.push(Item::More {
                 text: "Open folder".to_owned(),
                 items: folders.collect(),
             });
         }
-        if !status.holds.is_empty() {
-            let text = format!("Pending holds ({})…", status.holds.len());
+        let holds = status.holds_to_show().count();
+        if holds > 0 {
+            let text = format!("Pending holds ({holds})…");
             menu.push(choice(&text, Command::OpenSettings, true));
         }
         menu.extend([
@@ -114,7 +120,7 @@ fn state(status: &DaemonStatus) -> String {
     } else {
         "Syncing"
     };
-    match status.holds.len() {
+    match status.holds_to_show().count() {
         0 => state.to_owned(),
         holds => format!("{state} · {holds} waiting for you"),
     }
