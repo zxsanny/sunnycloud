@@ -126,6 +126,37 @@ Behaviour that shapes the rule: (1) v1 mode initialises the store once per proce
 The rule keys on the Secret Service answer, not on the desktop name (GNOME and KDE behave alike). Consequence for owner review: a headless host that has a Secret Service installed but never unlocked (for example gnome-keyring bus-activated) is "present but unusable", so sign-in reports `StoreUnavailable` rather than using a file.
 Not measured: an interactive unlock dialog answered or cancelled by a real user on a real desktop (cancel is expected to give `NoStorageAccess` quickly, as in the no-UI row), logind session start with a real PAM-unlocked login keyring, and macOS/Windows.
 
+**macOS placeholders and privacy (spike AZ-3921, measured 2026-12-13 on macOS 26.6.2 build 25G83, Apple silicon; a LaunchAgent in an ad-hoc signed `.app`; record in `_docs/03_implementation/spikes/AZ-3921_macos_placeholder_tcc.md`)**
+
+An evicted iCloud Drive file keeps its name (no `.icloud` stub) and its real `st_size`, has `st_blocks` 0 and the `SF_DATALESS` flag (`0x40000000`) in `st_flags`.
+
+| Call on a dataless file | Result (the file stays dataless unless said otherwise) |
+|---|---|
+| `lstat`, `stat`, `fstatat`, `getattrlist` (flags, file id), `access`, `listxattr` | ok |
+| `open` with `O_EVTONLY`, `O_RDONLY` or `O_WRONLY` | ok |
+| `rename` | ok |
+| listing the folder that holds it, with size, time and file id | ok |
+| `read`, materialization off | fails with `EDEADLK` |
+| `read`, materialization on | **downloads the whole file** (1 byte asked, 1.2 s for 256 KB) |
+
+Rules for the macOS layer (AZ-3919):
+- The daemon sets the process policy at start: `setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_PROCESS, IOPOL_MATERIALIZE_DATALESS_FILES_OFF)`. The LaunchAgent started with it off, but that comes from how it was launched; the daemon does not rely on it.
+- `Placeholder` is decided by `SF_DATALESS` from `lstat` or `fstatat`, before any open. A `read` that fails with `EDEADLK` (evicted between the two) is the same placeholder, not an error of the pair.
+- Evicting a folder did not mark the folder itself dataless: it listed normally and its files stayed dataless. A dataless folder could not be produced, so listing one is not measured.
+
+**Permission probe.** Without a grant, the first `open` of `~/Documents`, `~/Desktop` or `~/Downloads` shows a macOS prompt that names the app, and the call blocks until it is answered. A refusal is remembered: later calls fail at once, with no new prompt.
+
+| Call on a folder macOS refuses (`~/Documents` after *Don't Allow*) | Result |
+|---|---|
+| `open(O_RDONLY \| O_DIRECTORY)`, `opendir`, `access` | `EPERM` |
+| `lstat` of the folder | ok |
+| `open` of a name that is not there | `ENOENT` |
+| create and delete a new file | **ok** |
+
+The probe is `open(root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)` and `close`, once per pair every `desktop.macos_permission_probe` (5 s): `EPERM` puts the pair in `DaemonStatus.access_denied`, success takes it out. A successful create, `lstat` or `ENOENT` says nothing about access. A grant given in System Settings was seen by the running process 0.33 s later (the probe ran every second); no restart. The probe runs on a blocking worker thread and a pair has at most one outstanding, because an unanswered prompt holds the call.
+
+Not measured: older macOS and Intel (`NOT-RUN(HW-DEVICE)`); a refusal for `~/Desktop` and `~/Downloads` (their prompt and grant were seen); taking a grant away in System Settings while running; opening an existing file in a refused folder; whether a grant survives an update signed differently.
+
 **Local IPC (AC-48)**: JSON-RPC 2.0 over `interprocess` local socket. Linux: socket mode 0600 inside a 0700 directory in `$XDG_RUNTIME_DIR`; macOS: own 0700 directory; Windows: named pipe with a security descriptor granting only the current user SID, remote clients rejected, `FILE_FLAG_FIRST_PIPE_INSTANCE` so a pre-created pipe makes the daemon refuse to start the endpoint and report it. The schema (`ipc_schema` crate, shared with 15) contains no method that returns a token, secret or credential; a test walks the schema. Requests apply immediately; the daemon confirms the applied value in the response (AC-16 5 s budget).
 
 **Tray**: `tray-icon` 0.26.1 (ksni backend on Linux). Missing tray host (GNOME) or D-Bus failure is logged and non-fatal (AC-26). macOS needs the tray on the main thread (v1.1). Menu: status, pause/resume, open settings (spawns 15), open folder, pending holds, quit. In code (AZ-3915): `Tray { control, settings }.run()` subscribes to `DaemonControl`, redraws from every `StatusEvent`, keeps no state of its own, and returns `Quit` (the user chose it) or `NoTray` (no icon; logged, the daemon goes on). The icon has a thread of its own; on Windows that thread runs the message loop. The library reports no error when the session bus works but no tray host is there, so the daemon looks for the owner of `org.kde.StatusNotifierWatcher` once and logs it; the icon appears when a host starts later. The tray item for pending holds opens the settings window, where they are answered.
@@ -160,7 +191,7 @@ Structured JSON to `daemon.log` in the state folder (at 5 MiB it becomes `daemon
 **Token fallback WARN (G-12, fixed text)**: one JSON log record, level `WARN`, `message` exactly `No Secret Service keyring is available; the device token is stored in a user-only file instead` with the extra fields `component` = `token_store` and `path` = the absolute token file path (never the token). Emitted once per daemon process, on first use of `UserFileTokenStore`, never when the keyring is chosen or when it is locked (that case is a `StoreUnavailable` error, not a fallback).
 
 ## 10. Configuration keys (all validated by 01_helper_config)
-`desktop.settle` 2s; `desktop.rescan_interval` 15m; `desktop.wake_gap` 60s; `desktop.lock_retry_initial` 500ms; `desktop.lock_retry_max` 4s; `desktop.mass_delete_threshold` 200; `desktop.update_check_interval` 24h; `desktop.sparse_warn_bytes` 10GiB; `desktop.macos_permission_probe` 10s (v1.1). Update URL and key are build-time constants, not keys. `desktop.update_check_interval` has no row in the key table yet; the 24h are in the code. A `SUNNYCLOUD_*` variable that is no key stops the start. Environment names follow helper 01: `SUNNYCLOUD_` + the key upper-cased with `.` replaced by `_` (`desktop.settle` is `SUNNYCLOUD_DESKTOP_SETTLE`).
+`desktop.settle` 2s; `desktop.rescan_interval` 15m; `desktop.wake_gap` 60s; `desktop.lock_retry_initial` 500ms; `desktop.lock_retry_max` 4s; `desktop.mass_delete_threshold` 200; `desktop.update_check_interval` 24h; `desktop.sparse_warn_bytes` 10GiB; `desktop.macos_permission_probe` 5s (v1.1; a 10 s period could miss the 10 s of AC-67). Update URL and key are build-time constants, not keys. `desktop.update_check_interval` has no row in the key table yet; the 24h are in the code. A `SUNNYCLOUD_*` variable that is no key stops the start. Environment names follow helper 01: `SUNNYCLOUD_` + the key upper-cased with `.` replaced by `_` (`desktop.settle` is `SUNNYCLOUD_DESKTOP_SETTLE`).
 
 ## 11. Security notes
 Token only in the keychain or the 0600 file; never in IPC, logs, process arguments or environment (NFT-SEC-34). Downloads are hash-verified before rename. Device token is sync-only on the server (cannot approve devices or create shares); `logout` revokes it with `DELETE /api/v1/devices/me`. LocalIndex holds no secrets. IPC endpoint rules above. Updater rules above (offline-signed manifest, two pinned keys, expiry, serial).
@@ -189,3 +220,4 @@ FT-P-07, FT-P-08, FT-P-10, FT-P-12, FT-P-51 to FT-P-61, FT-P-77 (feed row agains
 5. Exact `SyncApi` surface depends on 13; mismatch is the largest integration risk.
 6. Windows sync roots are NTFS or a network share (both measured on WIN-LAP 2026-12-10, AZ-3893). `open_root` fails on exFAT ("The parameter is incorrect") before anything is written: exFAT has no reparse points and no stable file ids.
 7. A crash between the shell destroying an oversized file and the rename back (milliseconds) leaves the only copy under the temp prefix, which the stale-temp cleanup would remove (AZ-3905 constraint).
+8. Resolved 2026-12-13 (AZ-3921, macOS 26.6.2): a refused folder is visible, not silently empty. Listing it fails with `EPERM`, which the root check of section 5 treats as a root that cannot be read, so nothing is deleted (by design; not yet run on macOS); a LaunchAgent does get the macOS prompt; a later grant works without a restart (section 5, *macOS placeholders and privacy*). Open: a new file can still be created in a refused `~/Documents`, and the behaviour of other macOS versions is not measured.

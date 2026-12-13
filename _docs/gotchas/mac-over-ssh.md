@@ -12,3 +12,7 @@ source: 2026-12-12, loop 1, AZ-4005
   parameter set). Make the page report progress; running `open` again brings it forward.
 - Build copy: `~/sc-work` there, filled with `git ls-files -co --exclude-standard src scripts licences | rsync -a
   --files-from=- ./ zxmac:sc-work/`. `/bin/bash` is 3.2: scripts that run there avoid bash 4 features.
+- The ssh shell is zsh, which has a `log` builtin: read the system log with `/usr/bin/log`.
+- An ssh session cannot read `~/Documents` or iCloud Drive (macOS privacy). To test access, run the program as a
+  LaunchAgent from a `.app` in the user's `gui` domain; its first look at Documents, Desktop or Downloads shows a prompt
+  on the Mac's screen, so tell the owner which button to click before it appears.

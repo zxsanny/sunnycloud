@@ -28,7 +28,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 | AC-49 | Updater rejects bad builds; fixed source | IT-14-17, ST-14-3 | Covered; system NFT-SEC-33 |
 | AC-54 | HTTPS required for server address and login | IT-14-15, IT-14-23 | Covered; system NFT-SEC-12 |
 | AC-66 | Include/exclude rules; excluded path never touched | IT-14-4 | Covered; system FT-P-60 |
-| AC-67 | macOS access denied reported [v1.1] | IT-14-24 | BLOCKED — `DaemonStatus` has no field for it (see IT-14-24); system FT-P-75 |
+| AC-67 | macOS access denied reported [v1.1] | IT-14-24 | Specified, runs on a Mac with AZ-3919; system FT-P-75 |
 | AC-69 | Feed rows applied idempotently, cursor saved after apply | IT-14-6, IT-14-13 | Covered; system NFT-RES-35 |
 | AC-70 | Directory move while another device edits inside | IT-14-22 | Covered; system FT-N-42 |
 
@@ -198,8 +198,8 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 ### IT-14-24: macOS access denied [v1.1]
 - **Summary**: Denial is reported within 10 s and the folder resumes within 10 s after the grant.
 - **Traces to**: AC-67
-- **Expected**: BLOCKED — per-pair states (`active | paused | hold_mass_delete | root_missing`) and `DaemonStatus` have no value for a TCC denial and `desktop.macos_permission_probe` has no named reporting field. Needed: a pair state or hold kind for access denied in `DaemonStatus` so 15 can show it. System scenario FT-P-75 stays H-MAC.
-- **Max time / Deps**: n/a; MAC, v1.1.
+- **Expected**: with one pair on a refused `~/Documents` and one on a normal folder, `DaemonStatus.access_denied` lists the first pair within 10 s and the second syncs; no delete is sent for the refused pair; within 10 s of the grant in System Settings the pair leaves the list and syncs, with no daemon restart. The observable is `EPERM` from opening the root folder (14 §5, AZ-3921).
+- **Max time / Deps**: 60 s plus the grant; MAC, v1.1.
 
 ## Performance Tests
 

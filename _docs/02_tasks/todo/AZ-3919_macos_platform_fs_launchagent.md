@@ -14,6 +14,7 @@
 
 ### Document Dependencies
 - `_docs/02_document/contracts/14_desktop_daemon/ipc_schema.md` — `DaemonStatus.access_denied` (E-24/c05).
+- `_docs/02_document/components/14_desktop_daemon/description.md` §5 *macOS placeholders and privacy* — measured by AZ-3921: set materialization off at start, the probe call, what not to take as access.
 
 ## Problem
 
@@ -23,7 +24,7 @@ macOS arrives in v1.1. Its file system needs its own safe-write implementation, 
 
 - `PlatformFs` for macOS: per-component `openat` with `O_NOFOLLOW`, the kind `Placeholder` by the `SF_DATALESS` flag without opening data, `trash` to the Finder trash, file ids, case-insensitivity probe (APFS default is case-insensitive).
 - Autostart through a LaunchAgent registered with `SMAppService` from the signed bundle, installed and removed by the autostart setting.
-- A permission probe every `desktop.macos_permission_probe` (10 s) for each pair: a denial puts the pair in `DaemonStatus.access_denied`; the other pairs continue; a later successful probe resumes the pair.
+- A permission probe every `desktop.macos_permission_probe` (5 s) for each pair: a denial puts the pair in `DaemonStatus.access_denied`; the other pairs continue; a later successful probe resumes the pair.
 - The `desktop.macos_permission_probe` row added to helper 01's key table.
 
 ## Scope
@@ -97,5 +98,5 @@ Then the LaunchAgent is registered with `SMAppService` and starts the daemon at 
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| IT-14-24 is still marked BLOCKED in `tests.md`; the `access_denied` field exists since the Step 5 gap pass, so the test text needs an update | E-24 | open | Low |
+| IT-14-24 text updated with the AZ-3921 results | E-24 | resolved | Low |
 | Apple developer account and signing (bundle for `SMAppService`) are owner items | Owner | open | Medium |

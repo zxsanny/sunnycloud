@@ -76,4 +76,4 @@ Then E-24/c21's probe call and period fit the 10 s budget of AC-67, and IT-14-24
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| Mac hardware is an owner item (G11) | Owner | open | Low |
+| Mac hardware is an owner item (G11): the spike ran on the owner's Mac (D41) | Owner | resolved | Low |

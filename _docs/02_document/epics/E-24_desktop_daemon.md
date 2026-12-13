@@ -127,7 +127,7 @@ flowchart TD
 - `LocalIndex`: SQLite WAL, `synchronous=NORMAL`, forward-only `PRAGMA user_version` migrations; an index, never truth: loss means rescan plus first-sync merge, nothing deleted.
 - Autostart written directly (no `auto-launch` crate): systemd user unit `WantedBy=default.target`; Windows Task Scheduler logon task (`InteractiveToken`), because a service cannot own a tray; macOS LaunchAgent [v1.1].
 - Token only in keyring (service `sunnycloud`, user = account id) or a 0600 file in a 0700 dir with one WARN (owner-confirmed fallback, R25).
-- Config keys (E-01): `desktop.settle` 2s, `rescan_interval` 15m, `wake_gap` 60s, `lock_retry_initial` 500ms, `lock_retry_max` 4s, `mass_delete_threshold` 200, `update_check_interval` 24h, `sparse_warn_bytes` 10GiB, `macos_permission_probe` 10s. Update URL and keys are build-time constants.
+- Config keys (E-01): `desktop.settle` 2s, `rescan_interval` 15m, `wake_gap` 60s, `lock_retry_initial` 500ms, `lock_retry_max` 4s, `mass_delete_threshold` 200, `update_check_interval` 24h, `sparse_warn_bytes` 10GiB, `macos_permission_probe` 5s. Update URL and keys are build-time constants.
 
 ### Requirements
 
