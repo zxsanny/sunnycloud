@@ -95,18 +95,26 @@ impl ScratchRoot {
         }
     }
 
-    /// Removes everything inside the root, leaving the root itself.
+    /// Removes everything inside the root that it can, leaving the root itself. The decoder can make an entry only it
+    /// can remove (anything of its own in the sticky root, a folder of its own without write permission): such an entry
+    /// is logged and left, because it must not keep the worker from starting.
     pub fn sweep(&self) -> Result<(), ScratchError> {
         let entries = fs::read_dir(&self.path)
             .map_err(|source| ScratchError::io("cannot list the scratch root", source))?;
+        // One line per sweep, however many entries the decoder made.
+        let mut first_failure = None;
         for entry in entries {
             let entry =
                 entry.map_err(|source| ScratchError::io("cannot list the scratch root", source))?;
-            let kind = entry
+            let removed = entry
                 .file_type()
-                .map_err(|source| ScratchError::io("cannot inspect a leftover entry", source))?;
-            remove_entry(&entry.path(), kind.is_dir())
-                .map_err(|source| ScratchError::io("cannot remove a leftover entry", source))?;
+                .and_then(|kind| discard(&entry.path(), kind.is_dir()));
+            if let Err(error) = removed {
+                first_failure.get_or_insert(error);
+            }
+        }
+        if let Some(error) = first_failure {
+            sc_observability::log_error!("leftover scratch entries not removed", err = &error);
         }
         Ok(())
     }
@@ -208,21 +216,14 @@ impl ScratchDir {
         resolve::open_output(&self.resolver, job.as_fd(), &rel, cap)
     }
 
-    /// Removes the tree. Calling it again, or on a tree already gone, succeeds.
+    /// Removes the tree. Calling it again, or on a tree already gone, succeeds. When the tree cannot go whole, what
+    /// can be removed is (see [`discard`]) and the error is returned.
     pub fn remove(&mut self) -> Result<(), ScratchError> {
         if self.removed {
             return Ok(());
         }
-        match fs::remove_dir_all(&self.path) {
-            Ok(()) => {}
-            Err(source) if source.kind() == io::ErrorKind::NotFound => {}
-            Err(source) => {
-                return Err(ScratchError::io(
-                    "cannot remove the job scratch tree",
-                    source,
-                ));
-            }
-        }
+        discard(&self.path, true)
+            .map_err(|source| ScratchError::io("cannot remove the job scratch tree", source))?;
         self.removed = true;
         Ok(())
     }
@@ -262,6 +263,25 @@ fn remove_entry(path: &Path, is_dir: bool) -> io::Result<()> {
         fs::remove_dir_all(path)
     } else {
         fs::remove_file(path)
+    }
+}
+
+/// [`remove_entry`] for an entry that must go: one already gone is fine. A tree removal stops at the first thing it
+/// cannot remove, so a directory that stays has each child tried on its own, and `in/source` never stays behind a
+/// folder of the decoder's.
+fn discard(path: &Path, is_dir: bool) -> io::Result<()> {
+    let mut removed = remove_entry(path, is_dir);
+    if removed.is_err() && is_dir {
+        for child in fs::read_dir(path)? {
+            let child = child?;
+            // Best effort: what stays makes the second try at the whole tree fail, and that error is returned.
+            remove_entry(&child.path(), child.file_type()?.is_dir()).ok();
+        }
+        removed = remove_entry(path, is_dir);
+    }
+    match removed {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
     }
 }
 

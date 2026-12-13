@@ -3,7 +3,7 @@
 //! run through both name resolvers.
 
 use std::fs;
-use std::os::unix::fs::{MetadataExt, symlink};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
@@ -39,6 +39,18 @@ fn every_path(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
             every_path(&path, found);
         }
     }
+}
+
+/// A folder with a file in it that its owner took the write permission from: nobody without that permission can empty
+/// it, as the worker cannot empty such a folder of the decoder's.
+fn held_folder(path: &Path) {
+    fs::create_dir(path).expect("folder");
+    fs::write(path.join("f"), b"held").expect("file");
+    fs::set_permissions(path, fs::Permissions::from_mode(0o500)).expect("mode");
+}
+
+fn release(path: &Path) {
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).expect("mode");
 }
 
 #[test]
@@ -182,6 +194,58 @@ fn sweep_empties_both_roots_and_leaves_symlink_targets_alone() {
     assert_eq!(entries(interactive_dir.path()), 0);
     assert_eq!(entries(general_dir.path()), 0);
     assert_eq!(fs::read(&precious).expect("precious"), b"keep");
+}
+
+#[test]
+fn sweep_goes_past_an_entry_it_cannot_remove_and_removes_the_rest() {
+    // Arrange
+    if geteuid().is_root() {
+        eprintln!("running as root: no folder can be held against the sweep");
+        return;
+    }
+    let (guard, root) = root();
+    let job = root.create(job_id(1)).expect("create");
+    drop(job.create_source().expect("source"));
+    let held = job.path().join("out/x");
+    held_folder(&held);
+    let leftover = job.path().to_path_buf();
+    std::mem::forget(job);
+    std::mem::forget(root.create(job_id(2)).expect("second job"));
+    fs::write(guard.path().join("stray"), b"stray").expect("stray file");
+
+    // Act
+    let result = sweep_all(&[root]);
+
+    // Assert
+    let input_left = leftover.join("in").exists();
+    let entries_left = entries(guard.path());
+    release(&held);
+    result.expect("sweep");
+    assert!(!input_left, "the input stayed behind the held folder");
+    assert_eq!(entries_left, 1);
+}
+
+#[test]
+fn removal_takes_the_input_even_when_the_tree_cannot_go() {
+    // Arrange
+    if geteuid().is_root() {
+        eprintln!("running as root: no folder can be held against the removal");
+        return;
+    }
+    let (_guard, root) = root();
+    let mut job = root.create(job_id(1)).expect("create");
+    drop(job.create_source().expect("source"));
+    let held = job.path().join("out/x");
+    held_folder(&held);
+
+    // Act
+    let result = job.remove();
+
+    // Assert
+    let input_left = job.path().join("in").exists();
+    release(&held);
+    assert!(matches!(result, Err(ScratchError::Io { .. })));
+    assert!(!input_left, "the input stayed behind the held folder");
 }
 
 #[test]
