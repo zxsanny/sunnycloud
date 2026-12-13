@@ -14,7 +14,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 | AC-54 | HTTPS-required error shown at the address field | IT-15-1 | Covered; system NFT-SEC-12 |
 | AC-66 | Pattern entry and `RulesInvalid{line}` display | IT-15-4, AT-15-1 | Covered; system FT-P-60 (UI part) |
 | AC-49 | Window shows "update available" and has no update-source setting | IT-15-13 | Covered (display half); verification is 14 |
-| AC-67 | Access-denied message within 10 s of the daemon reporting it [v1.1] | IT-15-14 | BLOCKED — no `DaemonStatus` field carries the denial (see IT-14-24 in 14); system FT-P-75 |
+| AC-67 | Access-denied message within 10 s of the daemon reporting it [v1.1] | IT-15-14 | Which rows the window shows is unit-tested (AZ-3912); the screen itself was not looked at; system FT-P-75 |
 
 ## Blackbox Tests
 
@@ -112,8 +112,9 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 ### IT-15-14: macOS access-denied message [v1.1]
 - **Summary**: The window shows "access denied: allow access in System Settings" within 10 s of the daemon reporting it.
 - **Traces to**: AC-67
-- **Expected**: BLOCKED — the daemon exposes no status field or hold kind for a permission denial (14 `DaemonStatus`, IT-14-24), so there is nothing for the window to render. Needed: the daemon-side field first; then the test sends it from the stub and measures render time <= 10 s. System FT-P-75 stays H-MAC.
-- **Max time / Deps**: n/a; MAC, v1.1.
+- **Input**: stub daemon sends a status with `access_denied` = [P1], P1 also in `root_missing` with that hold (14 §5), then one without it.
+- **Expected**: within 10 s the Status and Attention tabs show "access denied: allow access in System Settings" for P1 and no "folder missing" for it; other pairs are unchanged; the message goes with the next status. System FT-P-75 stays H-MAC.
+- **Max time / Deps**: 30 s; MAC, v1.1.
 
 ## Performance Tests
 

@@ -6,6 +6,8 @@ export struct HoldRow {
     local: string,
     /// The folder is missing: nothing to decide here.
     root-missing: bool,
+    /// The system refuses the folder: it is allowed there, not here.
+    access-denied: bool,
     text: string,
     deleted-here: int,
     deleted-there: int,
@@ -42,24 +44,25 @@ component Count inherits Rectangle {
 
 component Hold inherits Card {
     in property <HoldRow> hold;
+    property <bool> only-tells: root.hold.root-missing || root.hold.access-denied;
     VerticalLayout {
         padding: 16px;
         spacing: 12px;
         HorizontalLayout {
             spacing: 8px;
             Chip {
-                text: root.hold.root-missing ? "Folder missing" : "Deletes on hold";
-                mood: root.hold.root-missing ? Mood.danger : Mood.warning;
+                text: root.hold.access-denied ? "Access denied" : root.hold.root-missing ? "Folder missing" : "Deletes on hold";
+                mood: root.only-tells ? Mood.danger : Mood.warning;
             }
             Subtitle { text: root.hold.local; wrap: no-wrap; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
         }
         Body { text: root.hold.text; }
-        if !root.hold.root-missing: HorizontalLayout {
+        if !root.only-tells: HorizontalLayout {
             spacing: 12px;
             Count { text: "Deleted on this computer"; number: root.hold.deleted-here; }
             Count { text: "Deleted on the server"; number: root.hold.deleted-there; }
         }
-        if !root.hold.root-missing && root.hold.question == "": HorizontalLayout {
+        if !root.only-tells && root.hold.question == "": HorizontalLayout {
             spacing: 8px;
             alignment: start;
             Btn {

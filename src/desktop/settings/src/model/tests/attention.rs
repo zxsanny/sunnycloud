@@ -1,7 +1,7 @@
 use ipc_schema::{HoldDecision, HoldKind, HoldView};
 
 use super::*;
-use crate::model::attention::{Msg, hold_text};
+use crate::model::attention::{Msg, hold_text, holds};
 
 fn hold(id: i64, kind: HoldKind, local_deletes: u32) -> HoldView {
     HoldView {
@@ -133,4 +133,21 @@ fn the_words_say_on_which_side_files_would_be_deleted() {
     assert_eq!(text(0, 1).question, "Delete 1 file on this computer too?");
     let both = "Delete 200 files on the server and 300 files on this computer too?";
     assert_eq!(text(200, 300).question, both);
+}
+
+#[test]
+fn a_refused_folder_is_not_also_called_missing() {
+    // Arrange: the daemon holds a refused pair as root missing too.
+    let refused = DaemonStatus {
+        access_denied: vec![PairId(2)],
+        ..held(200)
+    };
+
+    // Act
+    let shown: Vec<PairId> = holds(&refused).map(|hold| hold.pair_id).collect();
+    let after_the_grant: Vec<PairId> = holds(&held(200)).map(|hold| hold.pair_id).collect();
+
+    // Assert
+    assert_eq!(shown, [PairId(1)]);
+    assert_eq!(after_the_grant, [PairId(1), PairId(2)]);
 }

@@ -11,7 +11,7 @@ use time::format_description::well_known::Rfc3339;
 
 use super::ui;
 use crate::model::account::Login;
-use crate::model::attention::hold_text;
+use crate::model::attention::{self, ACCESS_DENIED, hold_text};
 use crate::model::list::Paged;
 use crate::model::settings::{Key, SettingsTab};
 use crate::model::{Link, Model, folders, status};
@@ -158,6 +158,7 @@ fn show_folders(window: &ui::App, model: &Model, status: &DaemonStatus) {
 
 fn pair_row(pair: &PairView, model: &Model, status: &DaemonStatus) -> ui::PairRow {
     let (state, mood) = match pair.state {
+        _ if status.access_denied.contains(&pair.pair_id) => ("Access denied", ui::Mood::Danger),
         PairState::Active => ("Active", ui::Mood::Good),
         PairState::Paused => ("Paused", ui::Mood::Warning),
         PairState::HoldMassDelete => ("Deletes on hold", ui::Mood::Warning),
@@ -266,6 +267,16 @@ fn show_status(window: &ui::App, model: &Model, status: &DaemonStatus) {
         page.set_rescan_only(rows)
     });
 
+    let refused = status.pairs.iter();
+    let refused = refused.filter(|pair| status.access_denied.contains(&pair.pair_id));
+    let sentences = refused.map(|pair| {
+        let folder = visible(&pair.local_root);
+        SharedString::from(format!("{folder}: {ACCESS_DENIED}"))
+    });
+    set_rows(page.get_access_denied(), sentences, |rows| {
+        page.set_access_denied(rows)
+    });
+
     let lists = &model.lists;
     let path = |pair_id, rel_path: &str| entry_path(&status.pairs, pair_id, rel_path).into();
     page.set_skipped(listing(status.skipped_count, &lists.skipped));
@@ -310,7 +321,16 @@ fn listing<T>(count: u64, list: &Paged<T>) -> ui::Listing {
 fn show_attention(window: &ui::App, model: &Model, status: &DaemonStatus) {
     let page = window.global::<ui::Attention>();
     let asking = model.attention.asking.as_ref();
-    let rows = status.holds.iter().map(|hold| {
+    let refused = status.pairs.iter();
+    let refused = refused.filter(|pair| status.access_denied.contains(&pair.pair_id));
+    let refused = refused.map(|pair| ui::HoldRow {
+        id: pair.pair_id.0.to_string().into(),
+        local: visible(&pair.local_root).into(),
+        access_denied: true,
+        text: ACCESS_DENIED.into(),
+        ..ui::HoldRow::default()
+    });
+    let rows = attention::holds(status).map(|hold| {
         let pair = status.pairs.iter().find(|pair| pair.pair_id == hold.pair_id);
         let row = ui::HoldRow {
             id: hold.pair_id.0.to_string().into(),
@@ -336,6 +356,7 @@ fn show_attention(window: &ui::App, model: &Model, status: &DaemonStatus) {
             ..row
         }
     });
+    let rows = refused.chain(rows);
     set_rows(page.get_holds(), rows, |rows| page.set_holds(rows));
     page.set_error(shown(model.attention.error.as_ref()));
 }

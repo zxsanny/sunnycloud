@@ -19,6 +19,8 @@ export global Status {
     in property <string> update;
     /// One sentence per pair that is only rescanned.
     in property <[string]> rescan-only;
+    /// One sentence per pair whose folder the system refuses.
+    in property <[string]> access-denied;
     in property <Listing> skipped;
     in property <[Entry]> skipped-entries;
     in property <Listing> escaped;
@@ -86,6 +88,7 @@ export component StatusPage inherits Page {
     if Status.update != "": Banner {
         text: "Update available: sunnycloud " + Status.update + ". It is installed the next time sunnycloud starts.";
     }
+    for sentence in Status.access-denied: Banner { mood: Mood.danger; text: sentence; }
     for sentence in Status.rescan-only: Banner { mood: Mood.warning; text: sentence; }
     if Status.problems.count > 0: Entries {
         title: "Errors";
