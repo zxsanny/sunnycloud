@@ -31,6 +31,7 @@ Each event is a full snapshot, sent on every change and once when Dart subscribe
 | `skipped` | `{gone, name, size, failed}` ints | yes | per reason | `BackupStatus.skipped` |
 | `last_error` | `{message, correlation_id}` or null | yes | | `BackupStatus.last_error` |
 | `visible_now` | int | no | how many photos the phone showed at the start of the last run; below `visible` after the access or the albums were narrowed | `BackupStatus.visible_now` |
+| `needs_download` | int | no | iOS only: how many of `pending` were only in iCloud at their last try | `BackupStatus.needs_download` |
 | `access_level` | `full` \| `limited` \| `denied` | yes | `limited` shows `"{N} photos visible, tap to allow more"` with N = `visible_now`, or `visible` before the first run | `BackupStatus.access_level` |
 | `location_redacted` | bool | yes | originals with location could not be read | `BackupStatus.location_redacted` |
 | `battery_exempt` | bool | yes | battery optimisation exemption granted | Android power manager |
@@ -108,4 +109,4 @@ EventChannel `org.sunnycloud.backup/status`; MethodChannel `org.sunnycloud.backu
 | 1.1.0 | 2026-12-11 | Optional `last_backup_at`, `account_name`, `storage`; `device_label` also before the sign-in | AZ-3999 |
 | 1.2.0 | 2026-12-11 | `server_trust` of a signed-in phone comes from the checkpoint and survives a restart | AZ-3996 |
 | 1.3.0 | 2026-12-12 | Default albums Camera and Screenshots; `listAlbums`; optional `visible_now`, the number of the limited-access banner | AZ-3999 (D35) |
-| 1.4.0 | 2026-12-13 | Optional setting `icloud_download`, iOS only | AZ-3980 |
+| 1.4.0 | 2026-12-13 | Optional setting `icloud_download` and count `needs_download`, both iOS only | AZ-3980, AZ-3981 |

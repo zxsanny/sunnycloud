@@ -27,8 +27,8 @@ private final class FakeLibrary: PhotoLibrary, @unchecked Sendable {
         assets.keys.map { LibraryIdentifier(identifier: $0, isVideo: videos.contains($0)) }
     }
     func asset(_ identifier: String) throws -> LibraryAsset? { assets[identifier] }
-    func export(_ identifier: String, _ role: ResourceRole, to destination: URL) throws {
-        if inCloud.contains(identifier) { throw LibraryError.needsDownload }
+    func export(_ identifier: String, _ role: ResourceRole, to destination: URL, download: Bool) throws {
+        if inCloud.contains(identifier) && !download { throw LibraryError.needsDownload }
         try Data("bytes of \(identifier) \(role.rawValue)".utf8).write(to: destination)
     }
 }
@@ -186,6 +186,25 @@ final class PhotoAssetSourceTests: XCTestCase {
         XCTAssertEqual(inCloud, .NeedsDownload)
         XCTAssertEqual(denied, .PermissionDenied)
         XCTAssertEqual(gone, .NotFound)
+    }
+
+    func testAnOriginalInICloudIsFetchedOnlyByARunThatMayDownload() throws {
+        // Arrange
+        library.add("A", [(.photo, "IMG_1.HEIC")])
+        library.inCloud = ["A"]
+        let photos = try source()
+        let id = try listed(photos, after: Data(), limit: 500)[0].assetId
+
+        // Act
+        photos.setDownloadAllowed(true)
+        let opened = try photos.openRead(assetId: id)
+        photos.setDownloadAllowed(false)
+
+        // Assert
+        XCTAssertGreaterThan(try opened.file.len(), 0)
+        XCTAssertThrowsError(try photos.openRead(assetId: id)) {
+            XCTAssertEqual($0 as? AssetSourceError, .NeedsDownload)
+        }
     }
 
     func testEveryPhotoKitAuthorizationHasOneAccessLevel() {

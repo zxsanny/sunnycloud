@@ -59,6 +59,25 @@ void main() {
     expect(find.text('All photos · keep the app open'), findsOneWidget);
   });
 
+  testWidgets('photos only in iCloud are named as the reason and left out of the time left', (tester) async {
+    // Arrange
+    Map<String, Object?> waiting(int uploaded) => {...running(uploaded), 'needs_download': 290};
+    await open(tester, waiting(100));
+
+    // Act: 30 photos in a minute, 870 pending of which 290 stay in iCloud.
+    now = now.add(const Duration(minutes: 1));
+    await native.send(waiting(130));
+    await tester.pump();
+
+    // Assert
+    expect(
+      find.text(
+        'All photos · about 19 min left · keep the app open\n290 are only in iCloud: turn on the download in Settings',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('the iCloud download is off until the user turns it on; there are no albums', (tester) async {
     // Arrange
     await open(tester, running(100));

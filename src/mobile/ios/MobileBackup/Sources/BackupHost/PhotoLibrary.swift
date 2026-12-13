@@ -12,8 +12,9 @@ public protocol PhotoLibrary: Sendable {
     func identifiers() throws -> [LibraryIdentifier]
     /// `nil` when the asset is gone or no longer shared with the app.
     func asset(_ identifier: String) throws -> LibraryAsset?
-    /// Writes the bytes of one resource to `destination` without downloading from iCloud.
-    func export(_ identifier: String, _ role: ResourceRole, to destination: URL) throws
+    /// Writes the bytes of one resource to `destination`, fetching an original that is only in iCloud when `download`
+    /// is true; otherwise such a resource is `needsDownload`.
+    func export(_ identifier: String, _ role: ResourceRole, to destination: URL, download: Bool) throws
 }
 
 /// Which part of a photo a resource is (`backup_core.md`: the role in `content_identifier`). The order is the order

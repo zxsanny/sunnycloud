@@ -104,6 +104,7 @@ public final class StatusBridge {
             "visible_now": status.visibleNow.map { Int64($0) } ?? NSNull(),
             "uploaded": Int64(status.uploaded),
             "pending": Int64(status.pending),
+            "needs_download": Int64(status.needsDownload),
             "skipped": [
                 "gone": Int64(status.skipped.gone), "name": Int64(status.skipped.name),
                 "size": Int64(status.skipped.size), "failed": Int64(status.skipped.failed),

@@ -74,14 +74,14 @@ public struct PhotoKitLibrary: PhotoLibrary {
     }
 
     /// Waits for PhotoKit: the core calls from its own thread and reads the file at once.
-    public func export(_ identifier: String, _ role: ResourceRole, to destination: URL) throws {
+    public func export(_ identifier: String, _ role: ResourceRole, to destination: URL, download: Bool) throws {
         guard let asset = Self.fetch(identifier),
             let resource = PHAssetResource.assetResources(for: asset).first(where: {
                 Self.role($0.type, isVideo: asset.mediaType == .video) == role
             })
         else { throw LibraryError.gone }
         let options = PHAssetResourceRequestOptions()
-        options.isNetworkAccessAllowed = false
+        options.isNetworkAccessAllowed = download
         let done = DispatchSemaphore(value: 0)
         let result = ExportResult()
         PHAssetResourceManager.default().writeData(for: resource, toFile: destination, options: options) { error in

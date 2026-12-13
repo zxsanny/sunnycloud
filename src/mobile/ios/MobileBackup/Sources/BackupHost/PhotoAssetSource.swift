@@ -17,6 +17,7 @@ public final class PhotoAssetSource: ForeignAssetSource, @unchecked Sendable {
     private var visible: [LibraryIdentifier]?
     private var index: [Int64: (identifier: String, role: ResourceRole)] = [:]
     private var indexedLibrary = false
+    private var download = false
 
     /// `exports` holds a resource only while it is being opened; what a crash left there is removed.
     public init(library: PhotoLibrary, exports: URL) throws {
@@ -26,6 +27,11 @@ public final class PhotoAssetSource: ForeignAssetSource, @unchecked Sendable {
             try FileManager.default.removeItem(at: exports)
         }
         try FileManager.default.createDirectory(at: exports, withIntermediateDirectories: true)
+    }
+
+    /// Whether the run that starts now may fetch originals from iCloud (`ICloudDownload`).
+    public func setDownloadAllowed(_ allowed: Bool) {
+        lock.withLock { download = allowed }
     }
 
     public func accessLevel() throws -> AccessLevel {
@@ -114,7 +120,7 @@ public final class PhotoAssetSource: ForeignAssetSource, @unchecked Sendable {
                     remove(destination)
                 }
             }
-            try library.export(entry.identifier, entry.role, to: destination)
+            try library.export(entry.identifier, entry.role, to: destination, download: lock.withLock { download })
             let file = try ExportedFile(taking: destination, mtimeMs: stamp(asset, entry.role) ?? asset.createdMs)
             return ForeignOpened(file: file, locationRedacted: false)
         } catch LibraryError.gone {

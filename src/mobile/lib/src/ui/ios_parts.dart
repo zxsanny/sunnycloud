@@ -6,6 +6,7 @@ import '../app.dart';
 import '../backup_channel.dart';
 import '../backup_status.dart';
 import 'diagnostics_row.dart';
+import 'format.dart';
 import 'messages.dart';
 import 'parts.dart';
 import 'theme.dart';
@@ -48,7 +49,18 @@ class TimeLeft implements ProgressNote {
   String of(BackupStatus status) {
     final access = status.accessLevel == AccessLevel.limited ? 'Selected photos' : 'All photos';
     final left = _left(status);
-    return left == null ? '$access · keep the app open' : '$access · $left · keep the app open';
+    final line = left == null ? '$access · keep the app open' : '$access · $left · keep the app open';
+    return status.needsDownload == 0 ? line : '$line\n${_inCloud(status)}';
+  }
+
+  /// Why some photos wait.
+  String _inCloud(BackupStatus status) {
+    final only = status.needsDownload == 1
+        ? '1 is only in iCloud'
+        : '${count(status.needsDownload)} are only in iCloud';
+    return status.settings.icloudDownload ?? false
+        ? '$only: downloaded on Wi-Fi while charging'
+        : '$only: turn on the download in Settings';
   }
 
   String? _left(BackupStatus status) {
@@ -56,8 +68,10 @@ class TimeLeft implements ProgressNote {
     if (start == null || !status.running) return null;
     final elapsed = _now().difference(start.at);
     final done = status.uploaded - start.uploaded;
-    if (elapsed < watched || done < uploads) return null;
-    final minutes = (elapsed.inSeconds * status.pending / done / 60).round();
+    // What stays in iCloud is not part of what this run has left.
+    final waiting = (status.settings.icloudDownload ?? false) ? status.pending : status.pending - status.needsDownload;
+    if (elapsed < watched || done < uploads || waiting <= 0) return null;
+    final minutes = (elapsed.inSeconds * waiting / done / 60).round();
     return switch (minutes) {
       < 1 => 'less than a minute left',
       < 90 => 'about $minutes min left',

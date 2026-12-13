@@ -149,6 +149,7 @@ class BackupStatus {
     required this.paused,
     required this.visible,
     this.visibleNow,
+    this.needsDownload = 0,
     required this.uploaded,
     required this.pending,
     required this.skipped,
@@ -174,6 +175,7 @@ class BackupStatus {
       paused: _optionalEnum(PauseReason.values, map, 'paused'),
       visible: _int(map, 'visible'),
       visibleNow: map['visible_now'] == null ? null : _int(map, 'visible_now'),
+      needsDownload: map['needs_download'] == null ? 0 : _int(map, 'needs_download'),
       uploaded: _int(map, 'uploaded'),
       pending: _int(map, 'pending'),
       skipped: SkippedCounts.fromMap(_map(map, 'skipped')),
@@ -200,6 +202,9 @@ class BackupStatus {
 
   /// How many photos the phone showed at the last run; [visible] keeps those listed before the access was narrowed.
   final int? visibleNow;
+
+  /// iPhone only: how many of [pending] were only in iCloud at their last try.
+  final int needsDownload;
   final int uploaded;
   final int pending;
   final SkippedCounts skipped;

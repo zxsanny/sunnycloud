@@ -43,7 +43,17 @@ public final class IPhoneBackup {
                 let unplugged = await MainActor.run { UIDevice.current.batteryState == .unplugged }
                 return !(settings.chargingOnly && unplugged)
             },
-            running: { [weak self] now in await self?.bridge.setRunning(now) })
+            running: { [weak self] now in
+                if now {
+                    let charging = await MainActor.run {
+                        [.charging, .full].contains(UIDevice.current.batteryState)
+                    }
+                    photos.setDownloadAllowed(
+                        ICloudDownload.allowed(
+                            optIn: settings.icloudDownload, network: await currentNetworkState(), charging: charging))
+                }
+                await self?.bridge.setRunning(now)
+            })
         background = BackgroundBackup(
             runner: runner, arrivals: BackgroundArrivals(file: support.appendingPathComponent("arrivals.tsv")),
             chargingOnly: { settings.chargingOnly })
