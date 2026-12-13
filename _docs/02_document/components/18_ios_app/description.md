@@ -48,6 +48,7 @@ Same checkpoint schema as 17 (including `change_token`, `client_key` and the `ba
 - Foreground catch-up shows progress, an ETA and "backing up n of N" (N = assets the app can see) with the permission level; under limited access the coverage banner reads "N photos visible, tap to allow more" (same wording as 17, AC-53); no claim that the backlog completes (screen lock suspends the app).
 - The sans-IO design of the core is kept so system-owned background `URLSession` uploads (file-based only) or the iOS 26.1 extension can drive it later.
 - The UI hides Google and GitHub sign-in unless the server reports Sign in with Apple enabled (providers list from the API).
+- Sign-in (AZ-3978): `BrowserSignIn` checks the address with `set_server`, makes the `state` and PKCE verifier of one attempt, opens `/app-sign-in?client=ios` through `SignInBrowser` (`SystemBrowser`, over `ASWebAuthenticationSession`), accepts only a `com.zxsanny.drive://auth` return with that `state`, and calls `exchange_code`. The provider rule lives in the web page, which the phone shows.
 
 ## 6. Helpers
 As 17.
