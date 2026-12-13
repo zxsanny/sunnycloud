@@ -213,6 +213,8 @@ fn run_test_encode(
         input: &input,
         limits: &limits,
         memory_poll: config.memory_poll_interval,
+        // One second of a test pattern, before any job: no input of a client can grow it.
+        room: None,
         progress: false,
     };
     let mut finished = process::run(&spec, &context)?;

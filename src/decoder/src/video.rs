@@ -124,6 +124,7 @@ fn run_ffmpeg(exec: &Exec<'_>, args: Vec<String>) -> Result<(), Failure> {
         input: exec.context.input(),
         limits: &limits,
         memory_poll: exec.config.memory_poll,
+        room: exec.room,
         progress: true,
     };
     let finished = process::run(&spec, exec.context)

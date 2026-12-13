@@ -15,6 +15,7 @@ use crate::exec::{Exec, ExecutorConfig, Work, internal};
 use crate::failure::Failure;
 use crate::image;
 use crate::job::{Job, JobContext, JobHandler, JobSpec};
+use crate::memory_room::MemoryRoom;
 use crate::nvenc::NvencStatus;
 use crate::params;
 use crate::tools::Tools;
@@ -25,6 +26,7 @@ pub struct MediaHandler {
     config: ExecutorConfig,
     facts: BuildFacts,
     nvenc: NvencStatus,
+    room: Option<MemoryRoom>,
 }
 
 impl MediaHandler {
@@ -40,6 +42,7 @@ impl MediaHandler {
             },
             facts: BuildFacts::load(Path::new(BUILD_FACTS_PATH)),
             nvenc,
+            room: MemoryRoom::of_this_container(),
         }
     }
 
@@ -58,6 +61,7 @@ impl MediaHandler {
             context,
             job_dir,
             work,
+            room: self.room.as_ref(),
         };
         match &job.spec {
             JobSpec::Probe { .. } => image::probe(&exec),

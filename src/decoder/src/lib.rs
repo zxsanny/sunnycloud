@@ -27,6 +27,8 @@
 //!   removes `work/` before the response goes out. A hostile-class job outcome (a crash, a limit
 //!   exceeded, a descendant found alive) is answered and then ends the runner: [`Exit::HostileOutcome`],
 //!   exit code 3.
+//! - A media child is also stopped when the container's memory limit is nearly reached, so that the
+//!   kernel's OOM killer does not have to act: it can pick the runner.
 
 mod build_facts;
 pub mod config;
@@ -41,6 +43,7 @@ pub mod health;
 mod image;
 pub mod job;
 pub mod limits;
+mod memory_room;
 pub mod nvenc;
 mod params;
 mod poster;

@@ -4,6 +4,7 @@
 use std::fs;
 use std::fs::File;
 use std::io;
+use std::os::unix::fs::{MetadataExt, PermissionsExt, chown};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -13,11 +14,14 @@ use sc_observability::{log_error, log_warn};
 use crate::failure::{Failure, check};
 use crate::job::JobContext;
 use crate::limits::JobLimits;
+use crate::memory_room::MemoryRoom;
 use crate::process::{self, Finished, Spec};
 use crate::tools::Tools;
 
 const WORK: &str = "work";
 const OUT: &str = "out";
+/// The supervisor is another user: it reaches the job's folder through the folder's group.
+const WORK_MODE: u32 = 0o770;
 
 /// `job_dir/work`, empty at creation and removed on drop.
 pub(crate) struct Work {
@@ -25,8 +29,14 @@ pub(crate) struct Work {
 }
 
 impl Work {
+    /// Writable by the group of the job folder: a runner that is killed leaves `work/` with files
+    /// in it, and the supervisor can remove it only if it may write in it.
     pub(crate) fn create(job_dir: &Path) -> io::Result<Self> {
-        Self::create_at(job_dir.join(WORK))
+        let work = Self::create_at(job_dir.join(WORK))?;
+        chown(&work.path, None, Some(fs::metadata(job_dir)?.gid()))?;
+        // Set after the create: the umask would cut the group's write bit.
+        fs::set_permissions(&work.path, fs::Permissions::from_mode(WORK_MODE))?;
+        Ok(work)
     }
 
     /// An empty directory at `path`, removed on drop (the start-up test encode uses one too).
@@ -75,6 +85,8 @@ pub(crate) struct Exec<'a> {
     pub context: &'a JobContext,
     pub job_dir: &'a Path,
     pub work: &'a Work,
+    /// `None` when the runner has no memory limit of its own to keep clear of.
+    pub room: Option<&'a MemoryRoom>,
 }
 
 impl Exec<'_> {
@@ -127,6 +139,7 @@ impl Exec<'_> {
             input,
             limits: &limits,
             memory_poll: self.config.memory_poll,
+            room: self.room,
             progress: false,
         };
         let finished = process::run(&spec, self.context)
@@ -168,9 +181,11 @@ pub(crate) fn internal(what: &'static str, source: &io::Error) -> Failure {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
     use std::time::Duration;
 
-    use super::remaining;
+    use super::{Work, remaining};
     use crate::limits::JobLimits;
 
     fn limits(wall_ms: u64) -> JobLimits {
@@ -198,6 +213,25 @@ mod tests {
                 wall: Duration::from_millis(74_500),
                 ..job
             }
+        );
+    }
+
+    /// A runner the kernel kills leaves `work/` behind, and the supervisor, another user of the job folder's
+    /// group, has to empty and remove it.
+    #[test]
+    fn work_is_writable_by_the_group_of_the_job_folder() {
+        // Arrange
+        let job = tempfile::tempdir().expect("job folder");
+
+        // Act
+        let work = Work::create(job.path()).expect("work/");
+
+        // Assert
+        let made = fs::metadata(work.path()).expect("stat work/");
+        let group = fs::metadata(job.path()).expect("stat the job folder").gid();
+        assert_eq!(
+            (made.permissions().mode() & 0o777, made.gid()),
+            (0o770, group)
         );
     }
 

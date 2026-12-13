@@ -1,6 +1,7 @@
 //! `ProcessGuard` (E-19/c06): every media child starts from an argv vector with a cleared
 //! environment, no stdin, its own process group and fixed rlimits. The guard kills the group on
-//! the wall limit, on memory above the limit and on cancel, and returns a typed outcome.
+//! the wall limit, on memory above the limit (or a container almost out of memory) and on cancel,
+//! and returns a typed outcome.
 //! Nothing keys on the child's output text.
 //!
 //! The child's stdout and stderr go to two files in `work/`, so the guard has no reader thread
@@ -23,6 +24,7 @@ use sc_observability::log_warn;
 
 use crate::job::JobContext;
 use crate::limits::JobLimits;
+use crate::memory_room::MemoryRoom;
 use crate::proc_table::{group_alive, group_rss};
 use crate::progress::ProgressReader;
 use crate::sys::{self, ChildLimits};
@@ -92,6 +94,8 @@ pub struct Spec<'a> {
     pub input: &'a File,
     pub limits: &'a JobLimits,
     pub memory_poll: Duration,
+    /// The room under the container's memory limit: the child is stopped when it is used up.
+    pub room: Option<&'a MemoryRoom>,
     /// The child writes ffmpeg progress blocks to its stdout (`-progress pipe:1`): they become
     /// `Progress` events and their absence for `limits.stall_timeout` is a `Kill::Stall`.
     pub progress: bool,
@@ -203,6 +207,12 @@ fn watch(
         }
         if now.duration_since(started) >= spec.limits.wall {
             break Outcome::Killed(Kill::Wall);
+        }
+        // Every tick, not every `memory_poll`: once the limit is reached the kernel acts at once.
+        if let Some(room) = spec.room
+            && room.is_used_up()?
+        {
+            break Outcome::Killed(Kill::Memory);
         }
         if now >= next_memory_check {
             next_memory_check = now + spec.memory_poll;

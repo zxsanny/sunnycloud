@@ -1,3 +1,4 @@
+use std::fs;
 use std::io::Write;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,6 +8,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::job::JobMessage;
+use crate::memory_room::MemoryRoom;
 use crate::proc_table::snapshot;
 
 mod ffmpeg;
@@ -94,6 +96,7 @@ fn run_with(
         input: &harness.input,
         limits,
         memory_poll,
+        room: None,
         progress,
     };
     run(&spec, &harness.context).expect("guard run")
@@ -238,6 +241,42 @@ fn exit_code_and_signal_are_typed_whatever_stderr_says() {
 
     assert_eq!(exited.outcome, Outcome::Exited(1));
     assert_eq!(crashed.outcome, Outcome::Signaled(11));
+}
+
+#[test]
+fn a_child_is_stopped_when_the_container_has_no_room_left() {
+    // Arrange: a container 1 MiB under its limit, a child far under its own job's limit
+    let harness = harness(b"");
+    let cgroup = harness.dir.path();
+    for (name, content) in [
+        ("memory.max", (1_u64 << 30).to_string()),
+        ("memory.current", ((1_u64 << 30) - (1 << 20)).to_string()),
+        ("memory.stat", String::new()),
+    ] {
+        fs::write(cgroup.join(name), content).expect("write a cgroup file");
+    }
+    let room = MemoryRoom::of(cgroup)
+        .expect("read the limit")
+        .expect("a limit");
+    let limits = roomy();
+    let spec = Spec {
+        program: Path::new("/bin/sleep"),
+        args: vec!["30".to_owned()],
+        env: Vec::new(),
+        cwd: harness.dir.path(),
+        work: harness.dir.path(),
+        input: &harness.input,
+        limits: &limits,
+        memory_poll: Duration::from_secs(60),
+        room: Some(&room),
+        progress: false,
+    };
+
+    // Act
+    let finished = run(&spec, &harness.context).expect("guard run");
+
+    // Assert
+    assert_eq!(finished.outcome, Outcome::Killed(Kill::Memory));
 }
 
 #[test]
