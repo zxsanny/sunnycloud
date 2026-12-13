@@ -46,8 +46,8 @@
 
 **Recommendation**: A, decided by no data loss; B if hidden photos should never leave the phone.
 **Second opinion**: all burst frames: agrees. Hidden photos: leans to include, and says this one is the owner's call. Shared albums stay out.
-**Outcome**: waiting: OPERATOR_TODO D44
-**Flagged**: `revisit-security` if A: hidden photos leave the phone.
+**Outcome**: A (owner, 2026-12-13). Built: `includeHiddenAssets` and `includeAllBurstAssets` on every fetch. Found while building: iOS does not return hidden assets while the Hidden album is locked, which is its default since iOS 16 (Apple, `PHAsset.isHidden`), so hidden photos are backed up only when the user turns that lock off; the Settings screen says so.
+**Flagged**: `revisit-security`: hidden photos leave the phone once the lock is off.
 
 ### D45: the sign-in that stays on an iPhone after the app is deleted
 

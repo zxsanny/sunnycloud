@@ -80,6 +80,13 @@ final class PhotoAssetSourceTests: XCTestCase {
         }
     }
 
+    func testHiddenPhotosAndEveryFrameOfABurstAreAskedFor() {
+        for options in [PhotoKitLibrary.photosAndVideos(), PhotoKitLibrary.everyAsset()] {
+            XCTAssertTrue(options.includeHiddenAssets)
+            XCTAssertTrue(options.includeAllBurstAssets)
+        }
+    }
+
     func testALostNetworkOrAFullPhoneIsNotABrokenPhoto() {
         // Arrange
         func photos(_ code: PHPhotosError.Code) -> NSError {

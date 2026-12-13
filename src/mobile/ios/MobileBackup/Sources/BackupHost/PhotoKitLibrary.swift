@@ -126,8 +126,17 @@ public struct PhotoKitLibrary: PhotoLibrary {
         }
     }
 
-    private static func photosAndVideos() -> PHFetchOptions {
+    /// Every frame of a burst and every hidden photo (D44): PhotoKit leaves both out unless asked, and each is a photo
+    /// of its own that a phone's owner can delete. iOS still withholds hidden ones while the Hidden album is locked.
+    static func everyAsset() -> PHFetchOptions {
         let options = PHFetchOptions()
+        options.includeHiddenAssets = true
+        options.includeAllBurstAssets = true
+        return options
+    }
+
+    static func photosAndVideos() -> PHFetchOptions {
+        let options = everyAsset()
         options.predicate = NSPredicate(
             format: "mediaType == %d OR mediaType == %d",
             PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue
@@ -136,7 +145,7 @@ public struct PhotoKitLibrary: PhotoLibrary {
     }
 
     private static func fetch(_ identifier: String) -> PHAsset? {
-        PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil).firstObject
+        PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: everyAsset()).firstObject
     }
 
     private static func milliseconds(_ date: Date?) -> Int64 {

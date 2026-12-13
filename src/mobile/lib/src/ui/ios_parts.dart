@@ -103,7 +103,9 @@ List<Widget> iosSettingsSections(BackupChannel channel, BackupStatus status) => 
           padding: const EdgeInsets.all(14),
           child: Text(
             'Keep the app open to back up everything. iOS also lets it work in the background now and then, but '
-            'decides when: there is no promise of a time.',
+            'decides when: there is no promise of a time.\n\n'
+            'Hidden photos are backed up only while the Hidden album is not locked (Settings, Photos, Use Face ID). '
+            'iOS shows a locked album to no app.',
             style: context.texts.bodySmall,
           ),
         ),

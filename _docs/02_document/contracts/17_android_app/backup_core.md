@@ -3,7 +3,7 @@
 **Component**: 17_android_app (crate `mobile_backup`, UniFFI to Kotlin and Swift, Rust crate API for 18)
 **Producer task**: E-27/c07 — `_docs/02_tasks/todo/B13-07_backup_core_surface.md` (UniFFI surface, `set_server`, `status`, `cancel`, wire-error mapping); contributors: E-27/c05 (`B13-05`, crate and library form, checkpoint states), E-27/c06 (`B13-06`, `run_backup`, `AssetSource`, `RunContext`, `BackupOutcome`), E-27/c08 (`B13-08`, `exchange_code`, `refresh`, `sign_out`, `CredentialProvider` over `TokenVault`), E-27/c12 (`B13-12`, `ServerCheck.trust`), E-27/c13 (`B13-13`, upload names and folder recovery), E-27/c14 (`B13-14`, `rebuild_checkpoint`, `RebuildReport`), E-27/c06b (`B13-35`, the [v1.1] iOS additions below); keys assigned at Step 4
 **Consumer tasks**: E-27/c09 (Kotlin `AssetSource`), c10 (entry points), c11 (first sync), c12, c15, c16 (channel bridge), c18 (binding drift check); E-28/c03 (Swift package, AZ-3975), E-28/c04 (PhotoKit `AssetSource`, AZ-3976), E-28/c05 (Keychain credentials, AZ-3977), E-28/c06..c10 (AZ-3978..AZ-3982); pipelines AZ-3672, AZ-3673, AZ-3674
-**Version**: 1.7.0
+**Version**: 1.8.0
 **Status**: draft
 **Last Updated**: 2026-12-13
 
@@ -198,7 +198,7 @@ All optional for hosts: an Android host that never sets them behaves as before.
 |---|---|
 | `AssetDescriptor.group_id` | `PHAsset.localIdentifier`: the same on every resource of one photo; the resources are separate assets and server files |
 | `AssetDescriptor.content_identifier` | `<group_id>/<resource role>`; roles `photo`, `video`, `live_video`, `alternate_photo` (the RAW of a RAW+JPEG pair), `edited_photo`, `edited_video` |
-| `list_visible_ids`, `visible_count` on iOS | one id per photo or video (its `photo` or `video` resource) and the number of photos and videos; `describe` of such an id answers every resource of that asset. The diff describes an id that is unknown or `skipped_gone`, and one whose group has a `skipped_gone` resource, so a photo that becomes visible again comes back whole |
+| `list_visible_ids`, `visible_count` on iOS | one id per photo or video (its `photo` or `video` resource) and the number of photos and videos, every frame of a burst and every hidden photo among them (D44); iOS withholds hidden ones while the Hidden album is locked, its default, and they are then not listed at all; `describe` of such an id answers every resource of that asset. The diff describes an id that is unknown or `skipped_gone`, and one whose group has a `skipped_gone` resource, so a photo that becomes visible again comes back whole |
 | `change_token` on iOS | per resource: an original's never moves, an edited render's moves when the asset is modified |
 | `asset_id` on iOS | 63 bits of a hash of `content_identifier`, made by the host |
 | `client_meta` | gains `group` (= `group_id`) and `role` (the part of `content_identifier` after `group_id/`); stored revisions keep them, so their meaning never changes |
@@ -221,3 +221,4 @@ All optional for hosts: an Android host that never sets them behaves as before.
 | 1.0.0 | 2026-12-10 | A gone asset that is visible again waits for its upload again; `open_read` applies the listing filters; an asset listed again with the same content sends nothing | AZ-3993 |
 | 1.6.0 | 2026-12-12 | iOS: `group_id`, `content_identifier`, `NeedsDownload`, `BackupStatus.needs_download`, `client_meta` `group` and `role` | AZ-4019 |
 | 1.7.0 | 2026-12-13 | `OpenError::NoSpace`, `BackupStatus.needs_space`; a lost network during a download is `NeedsDownload`; a `failed` asset is tried again at app open, at most 3 times | D43 |
+| 1.8.0 | 2026-12-13 | iOS lists every burst frame, and hidden photos while the Hidden album is not locked | D44 |

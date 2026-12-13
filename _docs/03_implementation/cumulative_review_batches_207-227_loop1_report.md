@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-13
 **Range**: `eecaf9a..0a6aef2` (59 commits; iPhone app and its shared code, Android, desktop on macOS, licence notices, web)
-**Verdict**: FAIL (F1 was fixed on 2026-12-13 as the owner chose (D43 A); one Critical finding, F2, waits for the owner; every other finding is fixed, recorded or waits for a decision)
+**Verdict**: PASS_WITH_WARNINGS since 2026-12-13 (was FAIL: F1 and F2 were Critical and waited for the owner; both are fixed as they chose, D43 A and D44 A; every other finding is fixed, recorded or waits for a decision)
 
 Three read-only reviewers split the change (iOS; shared mobile and Android; desktop, scripts and web). The findings below are the merged list. "Checked" says whether this session re-read the code behind it.
 
@@ -11,7 +11,7 @@ Three read-only reviewers split the change (iOS; shared mobile and Android; desk
 | # | Sev | Category | Location | Finding | Checked | Outcome |
 |---|---|---|---|---|---|---|
 | F1 | Critical | Bug | `PhotoKitLibrary.swift:92`, `pipeline.rs:176` | iOS: one failed export ends an original as `failed` for good | yes | fixed (D43 A): a lost network or a full phone waits, other failures are retried at app open, at most 3 times; error codes not seen on a device |
-| F2 | Critical | Spec-Gap | `PhotoKitLibrary.swift:111` | iOS: burst frames and hidden photos are not listed, and the status says all is uploaded | yes (PhotoKit default not run on a phone) | waits: D44 |
+| F2 | Critical | Spec-Gap | `PhotoKitLibrary.swift:111` | iOS: burst frames and hidden photos are not listed, and the status says all is uploaded | yes (PhotoKit default not run on a phone) | fixed (D44 A): all burst frames and hidden photos are fetched; iOS still withholds hidden ones while the Hidden album is locked (said in Settings) |
 | F3 | High | Bug | `BackupRunner.swift`, `IPhoneBackup.swift` | iOS: "Wi-Fi only", "only while charging" and the iCloud rule were asked only when a run started | yes | fixed: a change of network or charger cancels a run no longer allowed and re-asks the download rule |
 | F4 | High | Bug | `checkpoint/asset_repo.rs` `unknown_ids` | A waiting Live Photo video or edited version that ended `skipped_gone` never came back | yes, failing test | fixed; contract row updated |
 | F5 | High | Bug | `settings/src/app/start.rs` | macOS: "Start sunnycloud" ran `systemctl` | yes | fixed: opens the bundle |
