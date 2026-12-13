@@ -3,9 +3,9 @@
 **Component**: 17_android_app (Kotlin side and Dart side of the Method/EventChannel; 18 implements the same channel in Swift)
 **Producer task**: E-27/c16 — `_docs/02_tasks/done/AZ-4000_flutter_channel_bridge.md`; keys assigned at Step 4
 **Consumer tasks**: E-27/c15 (Flutter screens), E-27/c17 (help and diagnostics), E-27/c12 (user-CA warning); E-28/c08 (iOS Flutter UI with the Swift channel, B09-28) and the other E-28 Swift tasks that send status; pipelines AZ-3672, AZ-3673, AZ-3674
-**Version**: 1.3.0
+**Version**: 1.4.0
 **Status**: draft
-**Last Updated**: 2026-12-12
+**Last Updated**: 2026-12-13
 
 ## Purpose
 
@@ -34,7 +34,7 @@ Each event is a full snapshot, sent on every change and once when Dart subscribe
 | `access_level` | `full` \| `limited` \| `denied` | yes | `limited` shows `"{N} photos visible, tap to allow more"` with N = `visible_now`, or `visible` before the first run | `BackupStatus.access_level` |
 | `location_redacted` | bool | yes | originals with location could not be read | `BackupStatus.location_redacted` |
 | `battery_exempt` | bool | yes | battery optimisation exemption granted | Android power manager |
-| `settings` | `{unmetered_only, charging_only, buckets}` | yes | current user settings | native settings store |
+| `settings` | `{unmetered_only, charging_only, buckets, icloud_download?}` | yes | current user settings; `icloud_download` (bool) is sent by iOS only | native settings store |
 | `last_backup_at` | int | no | end of the last run that looked at every photo, also when nothing was new; Unix milliseconds | `BackupStatus.last_backup_ms` |
 | `account_name` | string | no | display name of the signed-in account | `BackupStatus.account_name` |
 | `storage` | `{used, total}` ints | no | bytes; only while the account's own storage is full, not when the server's disk is | `BackupStatus.storage` |
@@ -46,7 +46,7 @@ Each event is a full snapshot, sent on every change and once when Dart subscribe
 | `setServer` | `url` | `{trust}` | `HttpsRequired`, `ServerUnreachable`, `UpgradeRequired{message}` |
 | `signIn` | `device_label` | `()` after the browser round trip | `InvalidCode`, `ServerUnreachable`, `UpgradeRequired{message}`, `Cancelled` |
 | `signOut` | none | `()` | `SessionStoreUnavailable` (the phone is still signed in) |
-| `updateSettings` | `{unmetered_only, charging_only, buckets}` | the stored settings | `Invalid{field}` |
+| `updateSettings` | `{unmetered_only, charging_only, buckets, icloud_download?}` | the stored settings | `Invalid{field}` |
 | `listAlbums` | none | `{albums: [{name, count}]}`: every album the app can see, also those left out, the camera first, then by count | none named; a failure is `Unexpected` |
 | `startLargeBackup` | none | `()`; native starts the first-sync job with its notification | `NotAllowed{reason}` |
 | `requestPhotoAccess` | none | `()`; opens the system picker or the full-access prompt | none |
@@ -108,3 +108,4 @@ EventChannel `org.sunnycloud.backup/status`; MethodChannel `org.sunnycloud.backu
 | 1.1.0 | 2026-12-11 | Optional `last_backup_at`, `account_name`, `storage`; `device_label` also before the sign-in | AZ-3999 |
 | 1.2.0 | 2026-12-11 | `server_trust` of a signed-in phone comes from the checkpoint and survives a restart | AZ-3996 |
 | 1.3.0 | 2026-12-12 | Default albums Camera and Screenshots; `listAlbums`; optional `visible_now`, the number of the limited-access banner | AZ-3999 (D35) |
+| 1.4.0 | 2026-12-13 | Optional setting `icloud_download`, iOS only | AZ-3980 |

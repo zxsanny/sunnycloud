@@ -23,6 +23,8 @@ class BackupScreen extends StatefulWidget {
     required this.status,
     required this.albums,
     required this.onAlbums,
+    this.largeBackup = true,
+    this.progressNote,
   });
 
   final BackupChannel channel;
@@ -33,6 +35,12 @@ class BackupScreen extends StatefulWidget {
 
   /// Opens the list of albums to back up.
   final VoidCallback onAlbums;
+
+  /// Whether the phone can run a large backup of its own.
+  final bool largeBackup;
+
+  /// What the platform says under the progress of a run.
+  final String? progressNote;
 
   @override
   State<BackupScreen> createState() => _BackupScreenState();
@@ -81,10 +89,14 @@ class _BackupScreenState extends State<BackupScreen> {
             else if (_status.paused case final reason?)
               _PausedCard(status: _status, reason: reason)
             else if (_status.pending > 0)
-              _ProgressCard(status: _status)
+              _ProgressCard(status: _status, note: widget.progressNote)
             else
               _DoneCard(status: _status),
-            if (!denied && _status.paused == null && _status.pending >= largeBackupFrom && !_largeStarted)
+            if (widget.largeBackup &&
+                !denied &&
+                _status.paused == null &&
+                _status.pending >= largeBackupFrom &&
+                !_largeStarted)
               _LargeBackupCard(pending: _status.pending, onStart: _startLarge),
             if (denied || _status.paused == null && _status.pending == 0)
               SunnyList(children: [_uploaded(denied), if (skipped > 0) _skippedRow()])
@@ -218,9 +230,10 @@ Widget? _wifiChip(BackupStatus status) =>
     status.settings.unmeteredOnly ? const SunnyChip('Wi-Fi only', icon: LucideIcons.wifi) : null;
 
 class _ProgressCard extends StatelessWidget {
-  const _ProgressCard({required this.status});
+  const _ProgressCard({required this.status, this.note});
 
   final BackupStatus status;
+  final String? note;
 
   @override
   Widget build(BuildContext context) => SunnyCard(
@@ -239,6 +252,7 @@ class _ProgressCard extends StatelessWidget {
         ),
       ),
       SunnyProgress(done: status.uploaded, total: status.visible),
+      if (note case final text?) Text(text, style: context.texts.bodySmall),
     ],
   );
 }

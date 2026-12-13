@@ -18,6 +18,7 @@ class SettingsScreen extends StatefulWidget {
     required this.status,
     required this.onAlbums,
     this.platformSections = const [],
+    this.albums = true,
   });
 
   final BackupChannel channel;
@@ -28,6 +29,9 @@ class SettingsScreen extends StatefulWidget {
 
   /// What only one platform has, such as the battery settings of Android; shown above the account.
   final List<Widget> platformSections;
+
+  /// Whether the phone has albums to choose from.
+  final bool albums;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -52,13 +56,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final now = widget.status.settings;
     unawaited(
       _command(
-        () => widget.channel.updateSettings(
-          BackupSettings(
-            unmeteredOnly: unmeteredOnly ?? now.unmeteredOnly,
-            chargingOnly: chargingOnly ?? now.chargingOnly,
-            buckets: now.buckets,
-          ),
-        ),
+        () => widget.channel.updateSettings(now.copyWith(unmeteredOnly: unmeteredOnly, chargingOnly: chargingOnly)),
       ),
     );
   }
@@ -105,12 +103,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: status.settings.chargingOnly,
                   onChanged: _busy ? null : (on) => _store(chargingOnly: on),
                 ),
-                SunnyRow(
-                  title: 'Albums to back up',
-                  subtitle: albumsText(status.settings.buckets),
-                  onTap: widget.onAlbums,
-                  trailing: const Icon(LucideIcons.chevronRight, size: 18),
-                ),
+                if (widget.albums)
+                  SunnyRow(
+                    title: 'Albums to back up',
+                    subtitle: albumsText(status.settings.buckets),
+                    onTap: widget.onAlbums,
+                    trailing: const Icon(LucideIcons.chevronRight, size: 18),
+                  ),
               ],
             ),
             ...widget.platformSections,

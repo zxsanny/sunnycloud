@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../backup_channel.dart';
 import '../backup_status.dart';
+import 'diagnostics_row.dart';
 import 'messages.dart';
 import 'parts.dart';
 import 'theme.dart';
@@ -29,7 +30,7 @@ List<Widget> androidSettingsSections(BackupChannel channel, BackupStatus status)
     ],
   ),
   const SunnyLabel('Help'),
-  SunnyList(children: [_DiagnosticsRow(channel: channel)]),
+  SunnyList(children: [DiagnosticsRow(channel: channel)]),
 ];
 
 class _BatteryRow extends StatelessWidget {
@@ -61,41 +62,6 @@ class _BatteryRow extends StatelessWidget {
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
     }
   }
-}
-
-class _DiagnosticsRow extends StatefulWidget {
-  const _DiagnosticsRow({required this.channel});
-
-  final BackupChannel channel;
-
-  @override
-  State<_DiagnosticsRow> createState() => _DiagnosticsRowState();
-}
-
-class _DiagnosticsRowState extends State<_DiagnosticsRow> {
-  var _busy = false;
-
-  /// Native code asks the user first; a "no" needs no message.
-  Future<void> _share() async {
-    setState(() => _busy = true);
-    try {
-      await widget.channel.exportDiagnostics();
-    } on Declined {
-      return;
-    } on BackupChannelError catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => SunnyRow(
-    icon: LucideIcons.share2,
-    title: 'Share diagnostics',
-    subtitle: "The app's log, without photo names. You choose where it goes.",
-    onTap: _busy ? null : () => unawaited(_share()),
-  );
 }
 
 /// The steps one maker's phone needs so that backups are not stopped (component 17 tests.md, IT-17-14).

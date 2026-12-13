@@ -96,14 +96,16 @@ final class StatusBridgeTests: XCTestCase {
         let before = try bridge.snapshot()["settings"] as? [String: Any]
 
         // Act
-        _ = try await bridge.call("updateSettings", ["unmetered_only": false, "charging_only": true])
+        _ = try await bridge.call("updateSettings", ["unmetered_only": false, "charging_only": true, "icloud_download": true])
         let after = try bridge.snapshot()["settings"] as? [String: Any]
 
         // Assert
         XCTAssertEqual(before?["unmetered_only"] as? Bool, true)
         XCTAssertEqual(before?["charging_only"] as? Bool, false)
+        XCTAssertEqual(before?["icloud_download"] as? Bool, false)
         XCTAssertEqual(after?["unmetered_only"] as? Bool, false)
         XCTAssertEqual(after?["charging_only"] as? Bool, true)
+        XCTAssertEqual(after?["icloud_download"] as? Bool, true)
         XCTAssertEqual(restarts, 1)
     }
 }

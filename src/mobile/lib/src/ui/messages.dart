@@ -73,7 +73,7 @@ String errorText(Object error) => switch (error) {
   Declined() => 'Nothing was shared.',
   InvalidCode() => 'The sign-in took too long. Try again.',
   NotAllowed(reason: 'NoBrowser') => 'This phone has no browser. Install one to sign in.',
-  NotAllowed() => 'Android does not allow this now. Open the app and try again.',
+  NotAllowed() => 'The phone does not allow this now. Open the app and try again.',
   SessionStoreUnavailable() => 'The phone could not remove the sign-in. Try again.',
   _ => 'Something went wrong. Try again.',
 };

@@ -152,7 +152,8 @@ public final class StatusBridge {
         case "updateSettings":
             guard let unmetered = arguments["unmetered_only"] as? Bool else { throw Self.invalid("unmetered_only") }
             guard let charging = arguments["charging_only"] as? Bool else { throw Self.invalid("charging_only") }
-            settings.write(unmeteredOnly: unmetered, chargingOnly: charging)
+            let icloud = arguments["icloud_download"] as? Bool ?? settings.icloudDownload
+            settings.write(unmeteredOnly: unmetered, chargingOnly: charging, icloudDownload: icloud)
             actions.settingsChanged()
             publish()
             return settings.wire

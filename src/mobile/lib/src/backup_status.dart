@@ -29,11 +29,11 @@ class SkippedCounts {
   const SkippedCounts({required this.gone, required this.name, required this.size, required this.failed});
 
   factory SkippedCounts.fromMap(Map<Object?, Object?> map) => SkippedCounts(
-        gone: _int(map, 'gone'),
-        name: _int(map, 'name'),
-        size: _int(map, 'size'),
-        failed: _int(map, 'failed'),
-      );
+    gone: _int(map, 'gone'),
+    name: _int(map, 'name'),
+    size: _int(map, 'size'),
+    failed: _int(map, 'failed'),
+  );
 
   final int gone;
   final int name;
@@ -86,33 +86,47 @@ class Album {
 /// The user settings. [buckets] lists the selected albums; null means every album. Until the user chooses, native code
 /// stores the camera and the screenshots.
 class BackupSettings {
-  const BackupSettings({required this.unmeteredOnly, required this.chargingOnly, this.buckets});
+  const BackupSettings({required this.unmeteredOnly, required this.chargingOnly, this.buckets, this.icloudDownload});
 
   factory BackupSettings.fromMap(Map<Object?, Object?> map) => BackupSettings(
-        unmeteredOnly: _bool(map, 'unmetered_only'),
-        chargingOnly: _bool(map, 'charging_only'),
-        buckets: _optionalStrings(map, 'buckets'),
-      );
+    unmeteredOnly: _bool(map, 'unmetered_only'),
+    chargingOnly: _bool(map, 'charging_only'),
+    buckets: _optionalStrings(map, 'buckets'),
+    icloudDownload: map['icloud_download'] == null ? null : _bool(map, 'icloud_download'),
+  );
 
   final bool unmeteredOnly;
   final bool chargingOnly;
   final List<String>? buckets;
 
+  /// iPhone only: download originals that are only in iCloud; null where the phone has no such setting.
+  final bool? icloudDownload;
+
+  BackupSettings copyWith({bool? unmeteredOnly, bool? chargingOnly, bool? icloudDownload}) => BackupSettings(
+    unmeteredOnly: unmeteredOnly ?? this.unmeteredOnly,
+    chargingOnly: chargingOnly ?? this.chargingOnly,
+    buckets: buckets,
+    icloudDownload: icloudDownload ?? this.icloudDownload,
+  );
+
   Map<String, Object?> toMap() => {
-        'unmetered_only': unmeteredOnly,
-        'charging_only': chargingOnly,
-        'buckets': buckets,
-      };
+    'unmetered_only': unmeteredOnly,
+    'charging_only': chargingOnly,
+    'buckets': buckets,
+    'icloud_download': ?icloudDownload,
+  };
 
   @override
   bool operator ==(Object other) =>
       other is BackupSettings &&
       other.unmeteredOnly == unmeteredOnly &&
       other.chargingOnly == chargingOnly &&
+      other.icloudDownload == icloudDownload &&
       _sameBuckets(other.buckets, buckets);
 
   @override
-  int get hashCode => Object.hash(unmeteredOnly, chargingOnly, buckets == null ? null : Object.hashAll(buckets!));
+  int get hashCode =>
+      Object.hash(unmeteredOnly, chargingOnly, icloudDownload, buckets == null ? null : Object.hashAll(buckets!));
 
   static bool _sameBuckets(List<String>? a, List<String>? b) {
     if (a == null || b == null) return a == b;
@@ -204,7 +218,8 @@ class BackupStatus {
 }
 
 /// A field of the wrong shape means native code and this file disagree; it is an error, never a default.
-Never _bad(String field, Object? value) => throw FormatException('status field "$field" has an unexpected value', value);
+Never _bad(String field, Object? value) =>
+    throw FormatException('status field "$field" has an unexpected value', value);
 
 bool _bool(Map<Object?, Object?> map, String field) {
   final value = map[field];

@@ -46,7 +46,12 @@ class _AlbumsPageState extends State<AlbumsPage> {
     setState(() => _busy = true);
     try {
       final stored = await widget.channel.updateSettings(
-        BackupSettings(unmeteredOnly: _settings.unmeteredOnly, chargingOnly: _settings.chargingOnly, buckets: buckets),
+        BackupSettings(
+          unmeteredOnly: _settings.unmeteredOnly,
+          chargingOnly: _settings.chargingOnly,
+          buckets: buckets,
+          icloudDownload: _settings.icloudDownload,
+        ),
       );
       if (mounted) setState(() => _settings = stored);
     } on BackupChannelError catch (e) {
