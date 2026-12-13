@@ -3,7 +3,7 @@
 
 #[cfg_attr(target_os = "macos", path = "icon_macos.rs")]
 mod icon;
-#[cfg(any(not(target_os = "macos"), test))]
+mod menu;
 mod picture;
 #[cfg(test)]
 mod tests;
@@ -28,10 +28,6 @@ pub enum Ended {
     NoTray,
 }
 
-#[cfg_attr(
-    target_os = "macos",
-    allow(dead_code, reason = "no icon on macOS until AZ-3920")
-)]
 enum Event {
     Chosen(Command),
     Failed(String),

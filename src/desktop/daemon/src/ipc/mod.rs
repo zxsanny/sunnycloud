@@ -3,6 +3,7 @@
 //!
 //! Endpoint names (proposal for `ipc_schema.md` open point 1):
 //! - Linux: `$XDG_RUNTIME_DIR/sunnycloud/daemon.sock`, directory 0700, socket 0600.
+//! - macOS: `$HOME/Library/Application Support/sunnycloud/daemon.sock`, the same modes.
 //! - Windows: `\\.\pipe\sunnycloud-daemon-<user SID>`.
 //!
 //! Leftover socket rule (task risk 1): a socket file of the daemon's own user in the

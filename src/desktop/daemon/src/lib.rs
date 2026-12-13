@@ -18,6 +18,8 @@ pub mod launch;
 pub mod local_changes;
 pub mod local_index;
 mod locked;
+#[cfg(target_os = "macos")]
+mod main_thread;
 pub mod pair_worker;
 pub mod pairs;
 pub mod platform_fs;

@@ -10,6 +10,8 @@
 
 mod backoff;
 mod endpoint;
+#[cfg(unix)]
+pub(crate) use endpoint::default_endpoint;
 mod error;
 mod frames;
 mod session;

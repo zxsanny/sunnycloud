@@ -11,7 +11,7 @@ mod unix {
     use std::io;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use rustix::fs::{FlockOperation, flock};
 
@@ -27,12 +27,11 @@ mod unix {
     impl Instance {
         /// `None`: there is a window already, and it was told to come forward.
         pub fn acquire() -> io::Result<Option<Self>> {
-            let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
-            let runtime = runtime.filter(|dir| dir.is_absolute()).ok_or_else(|| {
-                let text = "XDG_RUNTIME_DIR is not set to an absolute path";
-                io::Error::new(io::ErrorKind::NotFound, text)
-            })?;
-            Self::acquire_in(&runtime.join("sunnycloud"))
+            // Beside the daemon's endpoint.
+            let endpoint = crate::daemon_client::default_endpoint()
+                .map_err(|error| io::Error::new(io::ErrorKind::NotFound, error))?;
+            let dir = endpoint.parent().unwrap_or(&endpoint);
+            Self::acquire_in(dir)
         }
 
         pub(super) fn acquire_in(dir: &Path) -> io::Result<Option<Self>> {

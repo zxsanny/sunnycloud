@@ -5,6 +5,11 @@
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::open_application;
+/// The argument the launch agent of macOS starts the program with.
+#[cfg(target_os = "macos")]
+pub(crate) const AT_SIGN_IN: &str = "--at-sign-in";
 #[cfg(any(windows, test))]
 mod task;
 #[cfg(windows)]

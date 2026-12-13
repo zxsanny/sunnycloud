@@ -1,8 +1,3 @@
-#![cfg_attr(
-    target_os = "macos",
-    allow(dead_code, reason = "no icon on macOS until AZ-3920")
-)]
-
 use ipc_schema::{DaemonStatus, PairId, PairState, PairView};
 
 const NAME: &str = "sunnycloud";

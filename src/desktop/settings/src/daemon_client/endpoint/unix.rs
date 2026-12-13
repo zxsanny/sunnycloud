@@ -18,11 +18,22 @@ pub(crate) fn current_owner() -> u32 {
 }
 
 pub(crate) fn default_endpoint() -> Result<PathBuf, LocateError> {
-    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .filter(|dir| dir.is_absolute())
-        .ok_or(LocateError::NoRuntimeDir)?;
+    let runtime_dir = runtime_dir().ok_or(LocateError::NoRuntimeDir)?;
     Ok(runtime_dir.join("sunnycloud").join("daemon.sock"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn runtime_dir() -> Option<PathBuf> {
+    let dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
+    dir.is_absolute().then_some(dir)
+}
+
+/// Where the daemon puts its endpoint on macOS, which has no runtime folder.
+#[cfg(target_os = "macos")]
+fn runtime_dir() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    home.is_absolute()
+        .then(|| home.join("Library/Application Support"))
 }
 
 /// The rules the daemon applies when it creates the endpoint (`ipc_schema.md`, Transport):

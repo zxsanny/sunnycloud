@@ -5,7 +5,7 @@ use std::path::PathBuf;
 /// the caller reports the refusal (the server already logged it at ERROR).
 #[derive(Debug, thiserror::Error)]
 pub enum EndpointRefused {
-    #[error("XDG_RUNTIME_DIR is not set to an absolute path")]
+    #[error("the folder for the endpoint is not known: XDG_RUNTIME_DIR, or HOME on macOS, is not set")]
     NoRuntimeDir,
     #[error("{path} is not a directory")]
     NotADirectory { path: PathBuf },

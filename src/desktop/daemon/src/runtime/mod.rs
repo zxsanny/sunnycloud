@@ -65,17 +65,41 @@ enum StartError {
 
 /// The whole program.
 pub fn main() -> ExitCode {
-    match start() {
+    #[cfg(target_os = "macos")]
+    return if env::args().nth(1).as_deref() == Some(crate::autostart::AT_SIGN_IN) {
+        open_at_sign_in()
+    } else {
+        crate::main_thread::run_beside(run_to_the_end)
+    };
+    #[cfg(not(target_os = "macos"))]
+    ExitCode::from(run_to_the_end())
+}
+
+#[cfg(target_os = "macos")]
+fn open_at_sign_in() -> ExitCode {
+    match crate::autostart::open_application() {
         Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            // The system keeps what the agent prints.
+            eprintln!("the daemon is not started: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The exit code of the program.
+fn run_to_the_end() -> u8 {
+    match start() {
+        Ok(()) => 0,
         // Not a failure: the system would start it again and again.
         Err(error @ StartError::Running) => {
             eprintln!("{error}");
-            ExitCode::SUCCESS
+            0
         }
         Err(error) => {
             tracing::error!(%error, "the daemon cannot start");
             eprintln!("the daemon cannot start: {error}");
-            ExitCode::FAILURE
+            1
         }
     }
 }

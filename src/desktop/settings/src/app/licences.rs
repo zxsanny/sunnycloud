@@ -7,8 +7,10 @@ use std::process::{Command, Stdio};
 
 const FILE: &str = "third-party-licences.txt";
 
-#[cfg(not(windows))]
+#[cfg(all(unix, not(target_os = "macos")))]
 const OPENER: &str = "xdg-open";
+#[cfg(target_os = "macos")]
+const OPENER: &str = "open";
 // Not `explorer.exe`, which reports failure when it worked, and not `cmd /C start`, which reads the path as a command.
 #[cfg(windows)]
 const OPENER: &str = "notepad.exe";

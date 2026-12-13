@@ -22,7 +22,7 @@ Sources: `components/14_desktop_daemon/description.md` §2, §5 (Local IPC), §1
 | Protocol | JSON-RPC 2.0. One UTF-8 JSON object per line, ended by `\n` (newline-delimited, as 15 §2 states). |
 | Linux endpoint | Unix socket, mode 0600, inside a directory of mode 0700 under `$XDG_RUNTIME_DIR`, owned by the user running the daemon. |
 | Windows endpoint | Named pipe whose security descriptor grants access only to the current user SID; remote clients are rejected; created with `FILE_FLAG_FIRST_PIPE_INSTANCE`, so a pre-created pipe makes the daemon refuse the endpoint and report it. |
-| macOS endpoint [v1.1] | Unix socket in the daemon's own 0700 directory. |
+| macOS endpoint [v1.1] | Unix socket `$HOME/Library/Application Support/sunnycloud/daemon.sock`, mode 0600; both folders above it are the user's with mode 0700. |
 | Client trust check | Before sending anything the client checks that the endpoint belongs to the current user (Unix: socket owner and mode; Windows: pipe server SID) and refuses otherwise (15 §5, NFT-SEC-32). |
 | Requests | Every method is a JSON-RPC request with an `id`; the method name is the `DaemonControl` method name below. |
 | Events | After `subscribe`, the daemon sends JSON-RPC notifications (no `id`) on that connection; each carries one `StatusEvent`. |

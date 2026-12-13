@@ -8,7 +8,9 @@ mod unix;
 mod windows;
 
 #[cfg(unix)]
-pub(super) use unix::{Stream, connect, current_owner, default_endpoint};
+pub(crate) use unix::default_endpoint;
+#[cfg(unix)]
+pub(super) use unix::{Stream, connect, current_owner};
 #[cfg(windows)]
 pub(crate) use windows::current_user_sid;
 #[cfg(windows)]

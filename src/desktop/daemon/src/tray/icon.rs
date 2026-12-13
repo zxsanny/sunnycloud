@@ -3,14 +3,11 @@
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use tokio::sync::mpsc::UnboundedSender;
-use tray_icon::menu::{IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
-use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
+use tray_icon::menu::MenuEvent;
 
-use super::picture::{SIDE, logo};
-use super::view::{Command, Item, View};
+use super::menu::{self, Failure};
+use super::view::{Command, View};
 use super::{Event, Show};
-
-type Failure = Box<dyn std::error::Error + Send + Sync>;
 
 /// Shows the icon. What the user chooses, and a failure, arrive at `events`.
 pub(super) fn start(first: View, events: UnboundedSender<Event>) -> std::io::Result<Box<dyn Show>> {
@@ -68,54 +65,8 @@ fn live(first: &View, views: &Receiver<View>, waker: &Waker) -> Result<(), Failu
     #[cfg(target_os = "linux")]
     note_missing_host()?;
     waker.attach();
-    let icon = TrayIconBuilder::new()
-        .with_id("sunnycloud")
-        .with_title("sunnycloud")
-        .with_icon(Icon::from_rgba(logo(), SIDE, SIDE)?)
-        .with_tooltip(&first.tooltip)
-        .with_menu(Box::new(menu(&first.menu)?))
-        .build()?;
-    waker.each(views, |view| update(&icon, &view))
-}
-
-fn update(icon: &TrayIcon, view: &View) -> Result<(), Failure> {
-    icon.set_tooltip(Some(&view.tooltip))?;
-    icon.set_menu(Some(Box::new(menu(&view.menu)?)));
-    Ok(())
-}
-
-fn menu(items: &[Item]) -> Result<Menu, Failure> {
-    let menu = Menu::new();
-    for item in items {
-        menu.append(built(item)?.as_ref())?;
-    }
-    Ok(menu)
-}
-
-fn built(item: &Item) -> Result<Box<dyn IsMenuItem>, Failure> {
-    // `&` marks the letter of a shortcut.
-    let plain = |text: &str| text.replace('&', "&&");
-    Ok(match item {
-        Item::Text(text) => Box::new(MenuItem::new(plain(text), false, None)),
-        Item::Separator => Box::new(PredefinedMenuItem::separator()),
-        Item::Choice {
-            text,
-            command,
-            is_enabled,
-        } => Box::new(MenuItem::with_id(
-            command.id(),
-            plain(text),
-            *is_enabled,
-            None,
-        )),
-        Item::More { text, items } => {
-            let more = Submenu::new(plain(text), true);
-            for item in items {
-                more.append(built(item)?.as_ref())?;
-            }
-            Box::new(more)
-        }
-    })
+    let icon = menu::icon(first)?;
+    waker.each(views, |view| menu::update(&icon, &view))
 }
 
 /// Stock GNOME shows no icons. The icon appears by itself when a tray host starts later.

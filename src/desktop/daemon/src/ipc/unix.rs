@@ -15,16 +15,29 @@ const SOCKET_NAME: &str = "daemon.sock";
 const DIR_MODE: u32 = 0o700;
 const SOCKET_MODE: u32 = 0o600;
 
-/// Serves `daemon` on `$XDG_RUNTIME_DIR/sunnycloud/daemon.sock` for the running user.
+/// Serves `daemon` on `sunnycloud/daemon.sock` in the user's [`runtime_dir`].
 pub async fn start<D>(daemon: Arc<D>) -> Result<IpcServer, EndpointRefused>
 where
     D: DaemonControl + Send + Sync + 'static,
 {
-    let runtime_dir = match std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) {
-        Some(dir) if dir.is_absolute() => dir,
-        _ => return Err(log_refusal(EndpointRefused::NoRuntimeDir)),
+    let Some(runtime_dir) = runtime_dir() else {
+        return Err(log_refusal(EndpointRefused::NoRuntimeDir));
     };
     start_in(daemon, &runtime_dir, effective_uid()).await
+}
+
+#[cfg(not(target_os = "macos"))]
+fn runtime_dir() -> Option<PathBuf> {
+    let dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
+    dir.is_absolute().then_some(dir)
+}
+
+/// macOS has no runtime folder. This one is the user's alone (0700), and the daemon's state is in it too.
+#[cfg(target_os = "macos")]
+fn runtime_dir() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    home.is_absolute()
+        .then(|| home.join("Library/Application Support"))
 }
 
 /// As [`start`], with the runtime directory and the uid the endpoint must belong to given.
