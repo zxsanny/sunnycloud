@@ -1,7 +1,7 @@
 //! The handler of the real runner: the executors behind the socket. Each job gets its own
 //! `work/`, removed on every way out of the job.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use media_shared::decoder_protocol::{Capabilities, DecodeError, Response, SelfCheckReport};
@@ -15,6 +15,7 @@ use crate::exec::{Exec, ExecutorConfig, Work, internal};
 use crate::failure::Failure;
 use crate::image;
 use crate::job::{Job, JobContext, JobHandler, JobSpec};
+use crate::leftovers::remove_leftovers;
 use crate::memory_room::MemoryRoom;
 use crate::nvenc::NvencStatus;
 use crate::params;
@@ -27,6 +28,7 @@ pub struct MediaHandler {
     facts: BuildFacts,
     nvenc: NvencStatus,
     room: Option<MemoryRoom>,
+    scratch_root: PathBuf,
 }
 
 impl MediaHandler {
@@ -43,6 +45,7 @@ impl MediaHandler {
             facts: BuildFacts::load(Path::new(BUILD_FACTS_PATH)),
             nvenc,
             room: MemoryRoom::of_this_container(),
+            scratch_root: config.scratch_root.clone(),
         }
     }
 
@@ -88,8 +91,8 @@ impl JobHandler for MediaHandler {
         crate::self_check::report(forbidden_targets)
     }
 
-    /// Runs the job, then kills and reaps every descendant of the runner and removes `work/`,
-    /// and only then returns the response (10 section 3, containment). The order holds on every
+    /// Runs the job, then kills and reaps every descendant of the runner, removes `work/` and
+    /// other leftovers, and only then returns the response (10 section 3, containment). The order holds on every
     /// way out of the job: success, a typed failure, a guard kill and a cancel.
     fn run(&self, job: &Job, context: &JobContext) -> Response {
         let job_dir = Path::new(job.spec.job_dir());
@@ -100,6 +103,10 @@ impl JobHandler for MediaHandler {
         };
         let sweep = kill_all_descendants();
         drop(work);
+        // Only with every descendant gone. After a failed kill the runner ends and the next start does it.
+        if sweep.is_ok() {
+            remove_leftovers(&self.scratch_root);
+        }
         let mut hostile = result
             .as_ref()
             .err()

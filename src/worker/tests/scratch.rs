@@ -139,17 +139,20 @@ fn input_file_is_created_once_and_is_not_writable_afterwards() {
 }
 
 #[test]
-fn creating_the_same_job_twice_fails_and_keeps_the_first_tree() {
+fn a_new_try_of_a_job_replaces_what_an_earlier_try_left() {
     // Arrange
     let (_guard, root) = root();
-    let first = root.create(job_id(1)).expect("create");
+    let earlier = root.create(job_id(1)).expect("create");
+    drop(earlier.create_source().expect("source"));
+    let path = earlier.path().to_path_buf();
+    std::mem::forget(earlier);
 
     // Act
-    let second = root.create(job_id(1));
+    let again = root.create(job_id(1));
 
     // Assert
-    assert!(matches!(second, Err(ScratchError::Io { .. })));
-    assert!(first.path().join("out").is_dir());
+    let _again = again.expect("create again");
+    assert!(path.join("out").is_dir() && !path.join("in/source").exists());
 }
 
 #[test]
@@ -275,6 +278,20 @@ fn explicit_remove_deletes_the_tree_and_is_repeatable() {
     // Assert
     assert!(again.is_ok());
     assert_eq!(entries(guard.path()), 0);
+}
+
+#[test]
+fn removing_a_tree_that_is_already_gone_succeeds() {
+    // Arrange
+    let (_guard, root) = root();
+    let mut job = root.create(job_id(1)).expect("create");
+    fs::remove_dir_all(job.path()).expect("gone");
+
+    // Act
+    let result = job.remove();
+
+    // Assert
+    result.expect("remove");
 }
 
 fn finish_with(outcome: Result<(), &'static str>, root: &ScratchRoot) -> Result<(), &'static str> {

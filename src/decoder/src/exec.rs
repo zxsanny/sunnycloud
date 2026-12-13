@@ -13,6 +13,7 @@ use sc_observability::{log_error, log_warn};
 
 use crate::failure::{Failure, check};
 use crate::job::JobContext;
+use crate::leftovers::remove_tree;
 use crate::limits::JobLimits;
 use crate::memory_room::MemoryRoom;
 use crate::process::{self, Finished, Spec};
@@ -41,10 +42,10 @@ impl Work {
 
     /// An empty directory at `path`, removed on drop (the start-up test encode uses one too).
     pub(crate) fn create_at(path: PathBuf) -> io::Result<Self> {
-        // Left behind by an earlier job that the runner did not outlive; `remove_dir_all` does
-        // not follow a symlink, it removes the link.
+        // Left behind by an earlier job that the runner did not outlive; a symlink is removed,
+        // not followed.
         match fs::symlink_metadata(&path) {
-            Ok(meta) if meta.is_dir() => fs::remove_dir_all(&path)?,
+            Ok(meta) if meta.is_dir() => remove_tree(&path)?,
             Ok(_) => fs::remove_file(&path)?,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
@@ -60,7 +61,7 @@ impl Work {
 
 impl Drop for Work {
     fn drop(&mut self) {
-        if let Err(error) = fs::remove_dir_all(&self.path) {
+        if let Err(error) = remove_tree(&self.path) {
             log_error!("cannot remove work/ after a job", err = &error);
         }
     }

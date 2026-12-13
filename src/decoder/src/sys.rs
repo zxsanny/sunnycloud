@@ -33,6 +33,11 @@ pub fn set_child_subreaper() -> io::Result<()> {
     }
 }
 
+pub fn effective_uid() -> u32 {
+    // SAFETY: `geteuid` takes no arguments and cannot fail.
+    unsafe { libc::geteuid() }
+}
+
 /// SIGKILLs one process. One that is already gone is not an error.
 pub fn kill_process(pid: u32) -> io::Result<()> {
     let Ok(pid) = libc::pid_t::try_from(pid) else {

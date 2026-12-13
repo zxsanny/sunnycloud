@@ -131,9 +131,19 @@ impl ScratchRoot {
         Ok(())
     }
 
-    /// Creates `<root>/<job_id>/{in,out}`. A failure part-way removes what was created.
+    /// Creates `<root>/<job_id>/{in,out}`. A failure part-way removes what was created. What an earlier try of the
+    /// job left goes first: it could not be removed then, and the decoder may have removed what held it since.
     pub fn create(&self, job_id: Uuid) -> Result<ScratchDir, ScratchError> {
         let path = self.path.join(job_id.to_string());
+        fs::symlink_metadata(&path)
+            .and_then(|left| discard(&path, left.is_dir()))
+            .or_else(|error| match error.kind() {
+                io::ErrorKind::NotFound => Ok(()),
+                _ => Err(error),
+            })
+            .map_err(|source| {
+                ScratchError::io("cannot remove an earlier try's scratch directory", source)
+            })?;
         DirBuilder::new()
             .mode(0o700)
             .create(&path)
@@ -271,7 +281,8 @@ fn remove_entry(path: &Path, is_dir: bool) -> io::Result<()> {
 /// folder of the decoder's.
 fn discard(path: &Path, is_dir: bool) -> io::Result<()> {
     let mut removed = remove_entry(path, is_dir);
-    if removed.is_err() && is_dir {
+    let stays = |error: &io::Error| error.kind() != io::ErrorKind::NotFound;
+    if is_dir && removed.as_ref().is_err_and(stays) {
         for child in fs::read_dir(path)? {
             let child = child?;
             // Best effort: what stays makes the second try at the whole tree fail, and that error is returned.

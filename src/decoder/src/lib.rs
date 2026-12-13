@@ -27,6 +27,8 @@
 //!   removes `work/` before the response goes out. A hostile-class job outcome (a crash, a limit
 //!   exceeded, a descendant found alive) is answered and then ends the runner: [`Exit::HostileOutcome`],
 //!   exit code 3.
+//! - At start and after every job the runner removes what its user left on the scratch mount: the supervisor,
+//!   another user, cannot ([`remove_leftovers`]).
 //! - A media child is also stopped when the container's memory limit is nearly reached, so that the
 //!   kernel's OOM killer does not have to act: it can pick the runner.
 
@@ -42,6 +44,7 @@ pub mod handler;
 pub mod health;
 mod image;
 pub mod job;
+mod leftovers;
 pub mod limits;
 mod memory_room;
 pub mod nvenc;
@@ -69,6 +72,7 @@ pub use containment::become_subreaper;
 pub use error::RunnerError;
 pub use handler::MediaHandler;
 pub use job::{Job, JobContext, JobHandler, JobSpec};
+pub use leftovers::remove_leftovers;
 pub use limits::{Ceilings, JobLimits, LimitClass};
 pub use server::{Exit, serve};
 pub use tools::Tools;

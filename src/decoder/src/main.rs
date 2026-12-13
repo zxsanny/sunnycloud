@@ -4,7 +4,7 @@ use std::sync::atomic::AtomicBool;
 
 use decoder_runner::{
     Exit, Heartbeat, MediaHandler, RunnerConfig, RunnerError, Tools, Watchdog, become_subreaper,
-    disable_dumps, health, nvenc, serve, socket,
+    disable_dumps, health, nvenc, remove_leftovers, serve, socket,
 };
 use sc_config::ConfigSources;
 use sc_observability::logging::Level;
@@ -72,6 +72,8 @@ fn serve_process(sources: &ConfigSources) -> Result<Exit, RunnerError> {
     let config = RunnerConfig::load(sources)?;
     disable_dumps()?;
     become_subreaper()?;
+    // Before the socket exists: the supervisor claims no job until it has connected.
+    remove_leftovers(&config.scratch_root);
     #[cfg(feature = "test-freeze")]
     decoder_runner::test_freeze::install()?;
     let tools = Tools::locate(&std::env::var("PATH").unwrap_or_default())?;
