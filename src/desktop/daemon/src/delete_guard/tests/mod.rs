@@ -14,7 +14,7 @@ use tempfile::TempDir;
 
 use super::{DeleteGuard, create_sentinel};
 use crate::local_index::{Entry, EntryState, LocalIndexStore, NewPair};
-use crate::platform_fs::linux::LinuxFs;
+use crate::platform_fs::unix::UnixFs;
 use crate::platform_fs::{FileId, PlatformFs};
 
 pub(super) const THRESHOLD: u32 = 200;
@@ -23,7 +23,7 @@ pub(super) const THRESHOLD: u32 = 200;
 pub(super) struct Fixture {
     pub data: TempDir,
     pub root: TempDir,
-    pub fs: LinuxFs,
+    pub fs: UnixFs,
     pub index: Arc<LocalIndexStore>,
     pub guard: DeleteGuard,
     pub pair_id: i64,
@@ -33,7 +33,7 @@ pub(super) struct Fixture {
 pub(super) fn fixture() -> Fixture {
     let data = tempfile::tempdir().expect("data dir");
     let root = tempfile::tempdir().expect("root dir");
-    let fs = LinuxFs::new();
+    let fs = UnixFs::new();
     let handle = fs.open_root(root.path()).expect("open root");
     let sentinel = create_sentinel(&fs, &handle).expect("create sentinel");
     let index = Arc::new(LocalIndexStore::open(data.path()).expect("open index"));

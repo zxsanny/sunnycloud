@@ -10,17 +10,17 @@ use super::file_stat;
 
 /// A file opened by `open_for_read`; sync-core hashes and uploads from it.
 #[derive(Debug)]
-pub struct LinuxSource {
+pub struct UnixSource {
     file: File,
 }
 
-impl LinuxSource {
+impl UnixSource {
     pub(super) fn new(file: File) -> Self {
         Self { file }
     }
 }
 
-impl FileSource for LinuxSource {
+impl FileSource for UnixSource {
     fn len(&self) -> io::Result<u64> {
         Ok(self.file.metadata()?.len())
     }
@@ -57,13 +57,13 @@ pub(super) fn mtime_ns(meta: &std::fs::Metadata) -> i64 {
 }
 
 #[derive(Debug)]
-pub struct LinuxTemp {
+pub struct UnixTemp {
     pub(super) file: File,
     pub(super) dir: RelPath,
     pub(super) name: String,
 }
 
-impl TempFile for LinuxTemp {
+impl TempFile for UnixTemp {
     fn name(&self) -> &str {
         &self.name
     }

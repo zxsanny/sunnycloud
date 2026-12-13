@@ -10,8 +10,8 @@ use super::*;
 use crate::delete_guard::create_sentinel;
 use crate::local_index::NewPair;
 use crate::platform_fs::PlatformFs;
-#[cfg(target_os = "linux")]
-use crate::platform_fs::linux::LinuxFs as DiskFs;
+#[cfg(unix)]
+use crate::platform_fs::unix::UnixFs as DiskFs;
 #[cfg(windows)]
 use crate::platform_fs::windows::WindowsFs as DiskFs;
 

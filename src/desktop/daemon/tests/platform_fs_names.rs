@@ -1,11 +1,11 @@
-#![cfg(target_os = "linux")]
+#![cfg(unix)]
 
 mod support;
 
 use std::fs;
 use std::os::unix::fs::symlink;
 
-use sunnycloud_daemon::platform_fs::linux::LinuxFs;
+use sunnycloud_daemon::platform_fs::unix::UnixFs;
 use sunnycloud_daemon::platform_fs::{FsError, PlatformFs, TEMP_PREFIX, TempFile};
 use support::{modes, root_of};
 
@@ -194,7 +194,7 @@ fn rename_over_in_replaces_the_target_and_discard_temp_removes_only_the_temp() {
 #[test]
 fn rename_over_in_refuses_a_target_in_another_directory() {
     // Arrange
-    let fs = LinuxFs::new();
+    let fs = UnixFs::new();
     let tmp = tempfile::tempdir().expect("temp dir");
     fs::create_dir(tmp.path().join("d1")).expect("d1");
     fs::create_dir(tmp.path().join("d2")).expect("d2");

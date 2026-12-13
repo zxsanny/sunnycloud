@@ -3,16 +3,16 @@
 use std::path::Path;
 
 use sunnycloud_daemon::platform_fs::PlatformFs;
-use sunnycloud_daemon::platform_fs::linux::{LinuxDir, LinuxFs};
+use sunnycloud_daemon::platform_fs::unix::{UnixDir, UnixFs};
 
-/// Both resolution strategies: whatever `LinuxFs::new` selects here, and the forced per-component fallback.
-pub fn modes() -> [(&'static str, LinuxFs); 2] {
+/// Both resolution strategies: whatever `UnixFs::new` selects here, and the forced per-component fallback.
+pub fn modes() -> [(&'static str, UnixFs); 2] {
     [
-        ("auto", LinuxFs::new()),
-        ("component-walk", LinuxFs::new().without_openat2()),
+        ("auto", UnixFs::new()),
+        ("component-walk", UnixFs::new().without_openat2()),
     ]
 }
 
-pub fn root_of(fs: &LinuxFs, path: &Path) -> LinuxDir {
+pub fn root_of(fs: &UnixFs, path: &Path) -> UnixDir {
     fs.open_root(path).expect("open the sync root")
 }

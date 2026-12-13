@@ -20,7 +20,7 @@ use rustix::io::Errno;
 use rustix::process::geteuid;
 
 use super::super::{FsError, RelPath};
-use super::LinuxDir;
+use super::UnixDir;
 use super::local_time::local_timestamp;
 use super::resolve::{Resolver, map_errno};
 
@@ -45,7 +45,7 @@ pub(super) fn trash(
     resolver: &Resolver,
     data_home: Option<&Path>,
     now: SystemTime,
-    dir: &LinuxDir,
+    dir: &UnixDir,
     rel: &RelPath,
 ) -> Result<(), FsError> {
     let parent = resolver.open_parent(dir.fd.as_fd(), rel)?;

@@ -15,6 +15,18 @@ fn lower_this_thread() -> std::io::Result<()> {
     Ok(rustix::process::setpriority_process(None, 10)?)
 }
 
+/// macOS gives the thread less of the processor and of the disk in this class.
+#[cfg(target_os = "macos")]
+fn lower_this_thread() -> std::io::Result<()> {
+    // SAFETY: changes the calling thread only and takes numbers.
+    let code =
+        unsafe { libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_UTILITY, 0) };
+    match code {
+        0 => Ok(()),
+        code => Err(std::io::Error::from_raw_os_error(code)),
+    }
+}
+
 #[cfg(windows)]
 fn lower_this_thread() -> std::io::Result<()> {
     use windows_sys::Win32::System::Threading::{

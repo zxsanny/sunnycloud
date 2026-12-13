@@ -4,8 +4,8 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-#[cfg(target_os = "linux")]
-use sunnycloud_daemon::platform_fs::linux::LinuxFs as DiskFs;
+#[cfg(unix)]
+use sunnycloud_daemon::platform_fs::unix::UnixFs as DiskFs;
 #[cfg(windows)]
 use sunnycloud_daemon::platform_fs::windows::WindowsFs as DiskFs;
 use sunnycloud_daemon::platform_fs::{EntryKind, FsError, PlatformFs, TempFile};

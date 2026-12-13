@@ -186,6 +186,8 @@ fn pair_config(settings: &ClientSettings) -> PairConfig {
         settle,
         rescan_interval: settings.desktop_rescan_interval.get(),
         root_retry: ROOT_RETRY,
+        access_probe: cfg!(target_os = "macos")
+            .then(|| settings.desktop_macos_permission_probe.get()),
         worker: WorkerSetup {
             pair_id: 0,
             small_file_max: SMALL_FILE_MAX,
@@ -237,9 +239,16 @@ fn log_level() -> LevelFilter {
     level.unwrap_or(LevelFilter::INFO)
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 fn state_dir() -> Option<PathBuf> {
     crate::auth::token_store::default_state_dir()
+}
+
+#[cfg(target_os = "macos")]
+fn state_dir() -> Option<PathBuf> {
+    let home = PathBuf::from(env::var_os("HOME")?);
+    home.is_absolute()
+        .then(|| home.join("Library/Application Support"))
 }
 
 #[cfg(windows)]

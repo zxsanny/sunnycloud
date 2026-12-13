@@ -16,12 +16,12 @@ fn rules(pair_id: PairId, text: &str) -> UpdatePairParams {
     }
 }
 
-impl Daemon<LinuxFs> {
-    fn on_server(&self, node: Uuid) -> Vec<String> {
+impl Daemon<UnixFs> {
+    pub(super) fn on_server(&self, node: Uuid) -> Vec<String> {
         self.server.files_below(node).into_keys().collect()
     }
 
-    async fn node_of(&self, pair: PairId) -> Uuid {
+    pub(super) async fn node_of(&self, pair: PairId) -> Uuid {
         let pairs = self.status().await.pairs;
         let found = pairs.iter().find(|view| view.pair_id == pair);
         let node = found.expect("the pair").server_node_id.as_str().to_owned();

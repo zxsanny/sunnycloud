@@ -75,6 +75,7 @@ impl<F: PlatformFs + 'static, C: Connect> Control<F, C> {
         let signed_in = self.setup.session.login_status() == LoginState::Approved;
         let update_available = self.setup.update.borrow().clone();
         let fronts = self.setup.pairs.fronts();
+        let refused = self.setup.pairs.refused();
         let index = Arc::clone(&self.setup.index);
         blocking(move || {
             let mut status = DaemonStatus {
@@ -86,7 +87,7 @@ impl<F: PlatformFs + 'static, C: Connect> Control<F, C> {
                 problem_count: 0,
                 holds: Vec::new(),
                 update_available,
-                access_denied: Vec::new(),
+                access_denied: refused.into_iter().map(PairId).collect(),
                 watcher_degraded: Vec::new(),
             };
             if signed_in {

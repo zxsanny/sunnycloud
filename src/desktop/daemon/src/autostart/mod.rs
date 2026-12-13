@@ -1,7 +1,10 @@
-//! Starts the daemon when the user signs in: a systemd user unit on Linux, a logon task on Windows (14 §5).
+//! Starts the daemon when the user signs in: a systemd user unit on Linux, a logon task on Windows, a launch agent
+//! on macOS (14 §5).
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(any(windows, test))]
 mod task;
 #[cfg(windows)]
@@ -31,6 +34,10 @@ pub trait Autostart: Send + Sync {
 }
 
 pub struct SystemAutostart {
+    #[cfg_attr(
+        target_os = "macos",
+        expect(dead_code, reason = "the launch agent of the bundle names the program")
+    )]
     program: PathBuf,
 }
 

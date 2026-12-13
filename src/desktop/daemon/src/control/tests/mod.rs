@@ -1,3 +1,4 @@
+mod access;
 mod account;
 mod events;
 mod lists;
@@ -32,7 +33,7 @@ use crate::pair_worker::WorkerSetup;
 use crate::pair_worker::tests::server::{FakeServer, ROOT};
 use crate::pairs::{PairConfig, Pairs, PairsSetup};
 use crate::platform_fs::PlatformFs;
-use crate::platform_fs::linux::LinuxFs;
+use crate::platform_fs::unix::UnixFs;
 
 const URL: &str = "https://cloud.example";
 const SOON: Duration = Duration::from_secs(10);
@@ -130,17 +131,17 @@ pub(crate) struct Daemon<F> {
 }
 
 /// Signed in and connected, on the real disk.
-pub(crate) async fn daemon() -> Daemon<LinuxFs> {
+pub(crate) async fn daemon() -> Daemon<UnixFs> {
     let daemon = signed_out(on_disk).await;
     daemon.sign_in().await;
     daemon
 }
 
 /// The real disk, with a trash of its own: a test never fills the one of the user.
-pub(crate) fn on_disk(dir: &Path) -> LinuxFs {
+pub(crate) fn on_disk(dir: &Path) -> UnixFs {
     let data_home = dir.join("data");
     std::fs::create_dir(&data_home).expect("data home");
-    LinuxFs::new().with_data_home(data_home)
+    UnixFs::new().with_data_home(data_home)
 }
 
 /// A server is set, but nobody is signed in. `fs` gets the folder of the test.
@@ -212,6 +213,7 @@ fn config() -> PairConfig {
         settle: Duration::from_millis(20),
         rescan_interval: Duration::from_secs(60),
         root_retry: Duration::from_millis(20),
+        access_probe: Some(Duration::from_millis(50)),
         worker: WorkerSetup {
             pair_id: 0,
             small_file_max: 16,

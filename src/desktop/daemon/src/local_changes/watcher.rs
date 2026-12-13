@@ -75,6 +75,13 @@ impl Mailbox {
 
 /// Watches `root` until the returned guard is dropped.
 pub fn watch(root: &Path, mailbox: Mailbox) -> Result<Box<dyn Send>, WatchFault> {
+    // macOS names what changed by its real location, whatever way the root was given.
+    #[cfg(target_os = "macos")]
+    let base: PathBuf = root.canonicalize().map_err(|error| {
+        tracing::debug!(%error, "file watcher error");
+        WatchFault::Failed
+    })?;
+    #[cfg(not(target_os = "macos"))]
     let base: PathBuf = root.to_owned();
     let mut watcher = RecommendedWatcher::new(
         move |event| deliver(&base, &mailbox, event),

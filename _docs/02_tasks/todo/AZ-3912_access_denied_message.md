@@ -28,6 +28,7 @@ AC-67 (v1.1): when macOS denies access to a folder, the tray and the settings wi
 
 ### Included
 - The message on the Status tab and the Attention tab for each pair in `access_denied`.
+- Such a pair is also reported as `root_missing`, with that hold (the root cannot be checked while refused, 14 §5): the window shows the access message for it, not "folder missing".
 - Clearing it when the pair is no longer listed.
 
 ### Excluded

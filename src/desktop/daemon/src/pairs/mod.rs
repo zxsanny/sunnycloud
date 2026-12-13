@@ -1,6 +1,7 @@
 //! The running parts of every pair: what finds the local changes, what sends them, and what the feed loop does for
 //! the pair. [`Pairs`] starts and stops them and passes on what the user decides.
 
+mod access;
 mod client;
 
 use std::collections::BTreeMap;
@@ -21,6 +22,7 @@ use crate::local_index::{LocalIndexStore, Pair, PairState};
 use crate::locked::locked;
 use crate::pair_worker::{PairLink, PairServer, PairWorker, Stop, WorkerInputs, WorkerSetup};
 use crate::platform_fs::PlatformFs;
+use access::{AccessProbe, watch_access};
 pub use client::PairClient;
 
 /// Settled paths wait here while the worker is busy. When it is full the scanner waits.
@@ -32,6 +34,9 @@ pub struct PairConfig {
     pub rescan_interval: Duration,
     /// How often a pair without its root looks for it.
     pub root_retry: Duration,
+    /// How often the system is asked whether it still lets the daemon into the root. `None` where it never
+    /// refuses a folder the user owns.
+    pub access_probe: Option<Duration>,
     /// `pair_id` is filled in for each pair.
     pub worker: WorkerSetup,
 }
@@ -53,6 +58,7 @@ struct Running<F, S> {
     confirmed: mpsc::UnboundedSender<Vec<String>>,
     front: watch::Receiver<FrontStatus>,
     may_run: Arc<watch::Sender<bool>>,
+    refused: Arc<watch::Sender<bool>>,
     task: AbortHandle,
 }
 
@@ -145,7 +151,15 @@ impl<F: PlatformFs + 'static, S: PairServer> Pairs<F, S> {
             },
         );
         let status = front.status();
+        let refused = Arc::new(watch::Sender::new(false));
+        let access = self.setup.config.access_probe.map(|every| AccessProbe {
+            root: PathBuf::from(&pair.local_root),
+            every,
+            refused: Arc::clone(&refused),
+        });
         let parts = Parts {
+            access,
+            regained: refused.subscribe(),
             front,
             worker,
             setup: Arc::clone(&setup),
@@ -163,6 +177,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pairs<F, S> {
             confirmed,
             front: status,
             may_run,
+            refused,
             task: tokio::spawn(parts.run()).abort_handle(),
         };
         locked(&self.running).insert(pair.id, running);
@@ -221,6 +236,15 @@ impl<F: PlatformFs + 'static, S: PairServer> Pairs<F, S> {
             .collect()
     }
 
+    /// The pairs whose root the system refuses.
+    pub fn refused(&self) -> Vec<i64> {
+        let running = locked(&self.running);
+        let refused = running
+            .iter()
+            .filter(|(_, running)| *running.refused.borrow());
+        refused.map(|(pair_id, _)| *pair_id).collect()
+    }
+
     fn with<T>(&self, pair_id: i64, read: impl FnOnce(&Running<F, S>) -> T) -> Option<T> {
         locked(&self.running).get(&pair_id).map(read)
     }
@@ -238,11 +262,26 @@ struct Parts<F: PlatformFs, S> {
     changes: watch::Sender<()>,
     clock: Arc<dyn Clock>,
     root_retry: Duration,
+    access: Option<AccessProbe>,
+    /// Changes with the answer of `access`.
+    regained: watch::Receiver<bool>,
 }
 
 impl<F: PlatformFs + 'static, S: PairServer> Parts<F, S> {
-    async fn run(self) {
-        if !recovered(&self.setup, self.clock.as_ref(), self.root_retry).await {
+    async fn run(mut self) {
+        let access = watch_access(
+            Arc::clone(&self.setup.fs),
+            self.access.take(),
+            Arc::clone(&self.clock),
+            self.changes.clone(),
+        );
+        tokio::join!(access, self.sync());
+    }
+
+    async fn sync(mut self) {
+        let mut waited = self.regained.clone();
+        let clock = Arc::clone(&self.clock);
+        if !recovered(&self.setup, clock.as_ref(), self.root_retry, &mut waited).await {
             return;
         }
         let rules = Arc::clone(&self.rules);
@@ -256,11 +295,20 @@ impl<F: PlatformFs + 'static, S: PairServer> Parts<F, S> {
             }
         };
         let (index, pair_id) = (Arc::clone(&self.setup.index), self.setup.pair_id);
-        let follow = follow_state(index, pair_id, self.state, &self.may_run, || {
+        let active_again = || {
             rescan();
             self.feed.wake(pair_id);
-        });
-        tokio::join!(self.front.run(), self.worker.run(), tell, follow);
+        };
+        let follow = follow_state(index, pair_id, self.state, &self.may_run, active_again);
+        // What could not be read while the folder was refused is looked at now.
+        let granted = async {
+            while self.regained.changed().await.is_ok() {
+                if !*self.regained.borrow_and_update() {
+                    active_again();
+                }
+            }
+        };
+        tokio::join!(self.front.run(), self.worker.run(), tell, follow, granted);
     }
 }
 
@@ -301,6 +349,7 @@ async fn recovered<F: PlatformFs + 'static, S: PairServer>(
     setup: &Arc<ApplierSetup<F, S>>,
     clock: &dyn Clock,
     root_retry: Duration,
+    regained: &mut watch::Receiver<bool>,
 ) -> bool {
     let pair_id = setup.pair_id;
     let applier = ChangeApplier::new(Arc::clone(setup));
@@ -314,8 +363,14 @@ async fn recovered<F: PlatformFs + 'static, S: PairServer>(
         }
         let now = clock.monotonic();
         let next = now.checked_add(root_retry).unwrap_or(now);
-        if clock.sleep_until_monotonic(next).await.is_err() {
-            return false;
+        tokio::select! {
+            slept = clock.sleep_until_monotonic(next) => {
+                if slept.is_err() {
+                    return false;
+                }
+            }
+            // The system lets the daemon in again: no reason to wait.
+            Ok(()) = regained.changed() => {}
         }
     }
 }

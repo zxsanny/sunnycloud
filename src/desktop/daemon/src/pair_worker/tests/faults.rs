@@ -18,6 +18,10 @@ impl FakeServer {
         self.state().offline = offline;
     }
 
+    #[cfg_attr(
+        target_os = "macos",
+        allow(dead_code, reason = "used by Linux-only tests")
+    )]
     /// The client was told that the account is not active.
     pub fn suspend(&self) {
         self.state().suspended = true;
@@ -32,6 +36,10 @@ impl FakeServer {
         self.state().lose_answers = times;
     }
 
+    #[cfg_attr(
+        target_os = "macos",
+        allow(dead_code, reason = "used by Linux-only tests")
+    )]
     /// Fails while offline.
     pub fn answers(&self) -> Result<(), SyncError> {
         self.call().map(drop)

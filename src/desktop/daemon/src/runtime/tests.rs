@@ -20,9 +20,9 @@ use crate::feed_loop::FeedServer;
 use crate::local_index::{Entry, EntryState};
 use crate::pair_worker::tests::server::FakeServer;
 use crate::platform_fs::FileId;
-use crate::platform_fs::linux::LinuxFs;
+use crate::platform_fs::unix::UnixFs;
 
-impl Daemon<LinuxFs> {
+impl Daemon<UnixFs> {
     fn start(&self, clock: Arc<dyn Clock>) -> tokio::task::AbortHandle {
         let parts = SignedIn {
             control: Arc::clone(&self.control),
@@ -54,7 +54,7 @@ fn system() -> Arc<dyn Clock> {
 }
 
 /// A pair of the last run with one file that is on the server, and the folder.
-async fn synced() -> (Daemon<LinuxFs>, String) {
+async fn synced() -> (Daemon<UnixFs>, String) {
     let daemon = tests::daemon().await;
     let root = daemon.folder("root");
     write(&root, "first", "content");

@@ -6,7 +6,7 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-use sunnycloud_daemon::platform_fs::linux::LinuxFs;
+use sunnycloud_daemon::platform_fs::unix::UnixFs;
 use sunnycloud_daemon::platform_fs::{FsError, PlatformFs};
 use support::{modes, root_of};
 
@@ -14,7 +14,7 @@ fn uid() -> u32 {
     rustix::process::geteuid().as_raw()
 }
 
-fn fs_with_home(mode_fs: LinuxFs, data_home: &Path) -> LinuxFs {
+fn fs_with_home(mode_fs: UnixFs, data_home: &Path) -> UnixFs {
     mode_fs.with_data_home(data_home.to_path_buf())
 }
 
@@ -128,7 +128,7 @@ fn a_name_near_the_length_limit_still_gets_an_info_file() {
     // Arrange
     let data_home = tempfile::tempdir().expect("data home");
     let tmp = tempfile::tempdir().expect("sync root");
-    let fs_impl = LinuxFs::new().with_data_home(data_home.path().to_path_buf());
+    let fs_impl = UnixFs::new().with_data_home(data_home.path().to_path_buf());
     let long = "n".repeat(250);
     fs::write(tmp.path().join(&long), b"x").expect("file");
     let root = root_of(&fs_impl, tmp.path());
@@ -180,7 +180,7 @@ fn trashing_a_missing_file_is_not_found_and_leaves_no_info_file() {
     // Arrange
     let data_home = tempfile::tempdir().expect("data home");
     let tmp = tempfile::tempdir().expect("sync root");
-    let fs_impl = LinuxFs::new().with_data_home(data_home.path().to_path_buf());
+    let fs_impl = UnixFs::new().with_data_home(data_home.path().to_path_buf());
     let root = root_of(&fs_impl, tmp.path());
 
     // Act

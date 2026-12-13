@@ -1,7 +1,9 @@
 //! The icon near the clock: the state of the sync, and a menu whose items are calls of [`DaemonControl`]
 //! (14 §5, Tray). It keeps no state of its own, and everything works without it.
 
+#[cfg_attr(target_os = "macos", path = "icon_macos.rs")]
 mod icon;
+#[cfg(any(not(target_os = "macos"), test))]
 mod picture;
 #[cfg(test)]
 mod tests;
@@ -26,6 +28,10 @@ pub enum Ended {
     NoTray,
 }
 
+#[cfg_attr(
+    target_os = "macos",
+    allow(dead_code, reason = "no icon on macOS until AZ-3920")
+)]
 enum Event {
     Chosen(Command),
     Failed(String),

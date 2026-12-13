@@ -1,10 +1,13 @@
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
-use rustix::fs::{CWD, FileType, Mode, OFlags, ResolveFlags, fstat, openat, openat2};
+#[cfg(target_os = "linux")]
+use rustix::fs::{CWD, ResolveFlags, openat2};
+use rustix::fs::{FileType, Mode, OFlags, fstat, openat};
 use rustix::io::Errno;
 
 use super::super::{FsError, RelPath};
 
+#[cfg(target_os = "linux")]
 const DIR_FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
     .union(OFlags::NOFOLLOW)
@@ -19,6 +22,12 @@ pub(super) struct Resolver {
 }
 
 impl Resolver {
+    #[cfg(not(target_os = "linux"))]
+    pub(super) fn detect() -> Self {
+        Self::component_walk()
+    }
+
+    #[cfg(target_os = "linux")]
     pub(super) fn detect() -> Self {
         let probe = openat2(
             CWD,
@@ -58,12 +67,15 @@ impl Resolver {
     ) -> Result<OwnedFd, FsError> {
         let want_dir = flags.contains(OFlags::DIRECTORY);
         let flags = no_follow(flags.difference(OFlags::DIRECTORY), want_dir);
+        #[cfg(target_os = "linux")]
         let fd = if self.openat2 {
             let resolve = ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS;
             openat2(dir, path.as_string(), flags, mode, resolve).map_err(map_errno)?
         } else {
             open_by_components(dir, path, flags, mode)?
         };
+        #[cfg(not(target_os = "linux"))]
+        let fd = open_by_components(dir, path, flags, mode)?;
         if want_dir {
             require_dir(&fd)?;
         }

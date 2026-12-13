@@ -31,6 +31,7 @@ struct State {
     trash_unavailable: bool,
     case_insensitive: bool,
     network: bool,
+    root_refused: bool,
     read_only: bool,
     next_id: u64,
     before_rename: Option<Hook>,
@@ -188,6 +189,11 @@ impl FakeFs {
         self.state().trash_unavailable = unavailable;
     }
 
+    /// The system refuses the root, as the privacy controls of macOS do.
+    pub fn set_root_refused(&self, refused: bool) {
+        self.state().root_refused = refused;
+    }
+
     pub fn set_case_insensitive(&self, case_insensitive: bool) {
         self.state().case_insensitive = case_insensitive;
     }
@@ -285,6 +291,9 @@ impl PlatformFs for FakeFs {
     type Source = FakeSource;
 
     fn open_root(&self, _path: &Path) -> Result<FakeDir, FsError> {
+        if self.state().root_refused {
+            return Err(FsError::PermissionDenied);
+        }
         Ok(FakeDir(String::new()))
     }
 

@@ -7,8 +7,8 @@ use std::time::Duration;
 use crate::local_changes::watcher::WatchFault;
 use crate::local_changes::watcher::{Mailbox, watch};
 use crate::platform_fs::PlatformFs;
-#[cfg(target_os = "linux")]
-use crate::platform_fs::linux::LinuxFs as NativeFs;
+#[cfg(unix)]
+use crate::platform_fs::unix::UnixFs as NativeFs;
 #[cfg(windows)]
 use crate::platform_fs::windows::WindowsFs as NativeFs;
 

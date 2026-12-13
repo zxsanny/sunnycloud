@@ -28,7 +28,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 | AC-49 | Updater rejects bad builds; fixed source | IT-14-17, ST-14-3 | Covered; system NFT-SEC-33 |
 | AC-54 | HTTPS required for server address and login | IT-14-15, IT-14-23 | Covered; system NFT-SEC-12 |
 | AC-66 | Include/exclude rules; excluded path never touched | IT-14-4 | Covered; system FT-P-60 |
-| AC-67 | macOS access denied reported [v1.1] | IT-14-24 | Specified, runs on a Mac with AZ-3919; system FT-P-75 |
+| AC-67 | macOS access denied reported [v1.1] | IT-14-24 | Probe tested (AZ-3919); the run with the real daemon waits for AZ-3920; system FT-P-75 |
 | AC-69 | Feed rows applied idempotently, cursor saved after apply | IT-14-6, IT-14-13 | Covered; system NFT-RES-35 |
 | AC-70 | Directory move while another device edits inside | IT-14-22 | Covered; system FT-N-42 |
 
@@ -52,7 +52,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Summary**: A feed row never overwrites, moves or deletes a dirty, conflict, delete-held or in-flight path; a clean remote delete goes to the trash.
 - **Traces to**: AC-5, AC-8
 - **Input**: entries p1 dirty, p2 conflict, p3 delete_held, p4 upload in flight (`upload_checkpoint` row), p5 clean; feed updates for p1 to p4, deletes for p5 and p1; a second p5 delete with `trash` failing (`TrashUnavailable`).
-- **Expected**: p1 to p4 untouched on disk; the upload carries the entry's `base_revision` and only after its result is stored and the feed was read to its end again is the kept row applied (the cursor does not wait for it, D23); p5 appears in the freedesktop trash (info file plus data) with 0 unlink calls; on `TrashUnavailable` the file stays, the entry is marked and reported, 0 unlink calls.
+- **Expected**: p1 to p4 untouched on disk; the upload carries the entry's `base_revision` and only after its result is stored and the feed was read to its end again is the kept row applied (the cursor does not wait for it, D23); p5 appears in the freedesktop trash (info file plus data; macOS: in the Trash folder, numbered when the name is taken, `tests/platform_fs_macos.rs`) with 0 unlink calls; on `TrashUnavailable` the file stays, the entry is marked and reported, 0 unlink calls.
 - **Max time / Deps**: 20 s; LocalIndex, fake `SyncApi`; Windows recycle bin on WIN-VM (H-WIN).
 
 ### IT-14-4: Include and exclude rules
@@ -199,6 +199,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Summary**: Denial is reported within 10 s and the folder resumes within 10 s after the grant.
 - **Traces to**: AC-67
 - **Expected**: with one pair on a refused `~/Documents` and one on a normal folder, `DaemonStatus.access_denied` lists the first pair within 10 s and the second syncs; no delete is sent for the refused pair; within 10 s of the grant in System Settings the pair leaves the list and syncs, with no daemon restart. The observable is `EPERM` from opening the root folder (14 §5, AZ-3921).
+- **Run so far (AZ-3919)**: the refusal and the grant with a folder whose mode refuses (`control/tests/access.rs`, Linux) and with a fake disk on a manual clock (`pairs/access.rs`, Linux and macOS). With the macOS privacy controls and the real daemon: `NOT-RUN` until AZ-3920 gives the macOS daemon its local endpoint.
 - **Max time / Deps**: 60 s plus the grant; MAC, v1.1.
 
 ## Performance Tests

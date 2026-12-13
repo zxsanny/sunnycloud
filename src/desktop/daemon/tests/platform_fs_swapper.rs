@@ -1,6 +1,6 @@
-#![cfg(target_os = "linux")]
+#![cfg(unix)]
 
-//! ST-14-1 (Linux half): a directory swapped for a symlink to the outside, 10,000 times, while the
+//! ST-14-1 (Linux and macOS half): a directory swapped for a symlink to the outside, 10,000 times, while the
 //! daemon creates and renames files in it. Real file system, real threads; no OS call is faked.
 
 mod support;

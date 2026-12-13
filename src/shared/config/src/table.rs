@@ -321,6 +321,8 @@ settings_table! {
     desktop_settle: Dur = dflt("2s", C).range("200ms", "30s");
     desktop_rescan_interval: Dur = dflt("15m", C).range("10s", "24h");
     desktop_wake_gap: Dur = dflt("60s", C).range("2s", "1h");
+    // macOS: how often the daemon asks whether it still may open a pair's folder (AC-67 allows 10 s).
+    desktop_macos_permission_probe: Dur = dflt("5s", C).range("200ms", "8s");
     // The waits between two tries of a file another program holds open.
     desktop_lock_retry_initial: Dur = dflt("500ms", C).range("10ms", "10s");
     desktop_lock_retry_max: Dur = dflt("4s", C).range("10ms", "1m");

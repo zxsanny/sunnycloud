@@ -27,6 +27,14 @@ pub enum FsError {
 }
 
 impl FsError {
+    pub fn is_permission_denied(&self) -> bool {
+        match self {
+            Self::PermissionDenied => true,
+            Self::Io(e) => e.kind() == io::ErrorKind::PermissionDenied,
+            _ => false,
+        }
+    }
+
     pub fn is_not_found(&self) -> bool {
         matches!(self, Self::Io(e) if e.kind() == io::ErrorKind::NotFound)
     }

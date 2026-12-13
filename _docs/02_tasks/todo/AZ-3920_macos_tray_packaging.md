@@ -29,6 +29,7 @@ On macOS the tray must run on the main thread (14 §5), unlike Linux and Windows
 
 ### Included
 - Threading change for macOS, packaging hooks, macOS endpoint.
+- The bundle carries `src/desktop/daemon/macos/com.zxsanny.drive.daemon.plist` in `Contents/Library/LaunchAgents/`; with the bundle and the endpoint there, run what AZ-3919 could not: its AC-4 (autostart on and off) and IT-14-24 with a real privacy refusal. The macOS menu-bar icon (`tray/icon_macos.rs` answers `Unsupported` today).
 
 ### Excluded
 - `PlatformFs` macOS, LaunchAgent, permission probe (E-24/c21); release workflow and credentials (owner, CI epic).

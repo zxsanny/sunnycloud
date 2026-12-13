@@ -1,20 +1,20 @@
 //! The one file-system trait the daemon reads and writes through.
 //!
 //! Every `name` is a [`RelPath`]-shaped string (relative, `/`-separated, no `.`/`..`) resolved beneath a
-//! directory handle; no path string ever reaches a write. Implementations: `linux::LinuxFs` (Linux),
+//! directory handle; no path string ever reaches a write. Implementations: `unix::UnixFs` (Linux, macOS),
 //! `windows::WindowsFs` (Windows) and `fake::FakeFs` for unit tests of other modules.
 
 mod error;
 #[cfg(test)]
 pub mod fake;
-#[cfg(target_os = "linux")]
-pub mod linux;
 mod rel;
+#[cfg(unix)]
+pub mod unix;
 #[cfg(windows)]
 pub mod windows;
 
-#[cfg(target_os = "linux")]
-pub use linux::LinuxFs as SystemFs;
+#[cfg(unix)]
+pub use unix::UnixFs as SystemFs;
 #[cfg(windows)]
 pub use windows::WindowsFs as SystemFs;
 

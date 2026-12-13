@@ -18,7 +18,7 @@ impl Events {
     }
 }
 
-async fn subscribed(daemon: &Daemon<LinuxFs>) -> Arc<Events> {
+async fn subscribed(daemon: &Daemon<UnixFs>) -> Arc<Events> {
     let events = Arc::<Events>::default();
     let sink = Arc::clone(&events) as Arc<dyn StatusSink>;
     daemon.control.subscribe(sink).await.expect("subscribed");
