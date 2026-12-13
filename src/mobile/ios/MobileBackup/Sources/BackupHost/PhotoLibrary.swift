@@ -73,6 +73,8 @@ public struct LibraryAsset: Sendable, Equatable {
 /// Why a resource could not be read.
 public enum LibraryError: Error, Equatable {
     case gone
-    /// The original is in iCloud only.
+    /// The original is in iCloud only, or its download lost the network.
     case needsDownload
+    /// The iPhone has no room for the exported copy.
+    case noSpace
 }

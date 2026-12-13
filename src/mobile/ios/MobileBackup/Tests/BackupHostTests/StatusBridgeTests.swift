@@ -48,6 +48,8 @@ final class StatusBridgeTests: XCTestCase {
         core.statusNow.visible = 18
         core.statusNow.uploaded = 10
         core.statusNow.pending = 4
+        core.statusNow.needsDownload = 2
+        core.statusNow.needsSpace = 1
         core.statusNow.skipped = SkippedCounts(gone: 1, name: 2, size: 1, failed: 0)
         core.statusNow.paused = .quotaExceeded
         core.statusNow.accessLevel = .limited
@@ -64,6 +66,8 @@ final class StatusBridgeTests: XCTestCase {
         XCTAssertEqual(snapshot["access_level"] as? String, "limited")
         XCTAssertEqual(snapshot["server_trust"] as? String, "system")
         XCTAssertEqual(snapshot["visible"] as? Int64, 18)
+        XCTAssertEqual(snapshot["needs_download"] as? Int64, 2)
+        XCTAssertEqual(snapshot["needs_space"] as? Int64, 1)
         XCTAssertTrue(snapshot["last_error"] is NSNull)
         XCTAssertFalse("\(snapshot)".contains("SENTINEL"))
     }

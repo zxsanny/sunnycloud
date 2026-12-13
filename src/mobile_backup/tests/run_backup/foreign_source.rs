@@ -97,6 +97,7 @@ impl ForeignAssetSource for Host {
             .map_err(|error| match error {
                 mobile_backup::OpenError::Gone => AssetSourceError::NotFound,
                 mobile_backup::OpenError::Failed => AssetSourceError::Failed,
+                mobile_backup::OpenError::NoSpace => AssetSourceError::NoSpace,
                 mobile_backup::OpenError::NeedsDownload => AssetSourceError::NeedsDownload,
             })?;
         Ok(ForeignOpened {
@@ -130,6 +131,7 @@ async fn host_errors_on_open_end_the_asset_gone_or_failed_and_the_loop_goes_on()
     host.open_errors.lock().expect("errors").extend([
         (3, AssetSourceError::PermissionDenied),
         (4, AssetSourceError::Failed),
+        (5, AssetSourceError::NoSpace),
     ]);
     host.photos.set_redacted(true);
 
@@ -144,7 +146,7 @@ async fn host_errors_on_open_end_the_asset_gone_or_failed_and_the_loop_goes_on()
     host.open_errors.lock().expect("errors").clear();
     let again = rig
         .backup
-        .run_backup(ctx(Trigger::AppOpen), host.as_source())
+        .run_backup(ctx(Trigger::MediaChange), host.as_source())
         .await
         .expect("an outcome");
 
@@ -161,6 +163,7 @@ async fn host_errors_on_open_end_the_asset_gone_or_failed_and_the_loop_goes_on()
         ),
         (3, 2, 1, 0)
     );
+    assert_eq!((first.pending, first.needs_space), (1, 1));
     assert_eq!(
         first.last_error.expect("an error").message,
         "the host could not open the original"
@@ -168,7 +171,7 @@ async fn host_errors_on_open_end_the_asset_gone_or_failed_and_the_loop_goes_on()
     assert!(first.location_redacted, "the flag crossed the adapter");
     assert_eq!(
         rig.api.record().hashed.len(),
-        hashed,
+        hashed + 1,
         "a failed asset was retried"
     );
     assert_eq!(rig.server.file_count(), 3);

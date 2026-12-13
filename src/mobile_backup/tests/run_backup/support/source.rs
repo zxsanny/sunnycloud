@@ -71,6 +71,10 @@ struct Item {
     resource: Option<(String, String)>,
     /// The original is in iCloud only: listed, but it cannot be opened until downloaded.
     in_cloud: bool,
+    /// The phone cannot read the original: every open fails.
+    broken: bool,
+    /// The phone has no room for a copy of the original.
+    no_space: bool,
 }
 
 #[derive(Default)]
@@ -147,6 +151,8 @@ impl FakeSource {
                 name: None,
                 resource: None,
                 in_cloud: false,
+                broken: false,
+                no_space: false,
             },
         );
     }
@@ -167,6 +173,22 @@ impl FakeSource {
             .get_mut(&asset_id)
             .expect("a known asset")
             .in_cloud = in_cloud;
+    }
+
+    pub fn set_broken(&self, asset_id: i64, broken: bool) {
+        self.state()
+            .items
+            .get_mut(&asset_id)
+            .expect("a known asset")
+            .broken = broken;
+    }
+
+    pub fn set_no_space(&self, asset_id: i64, no_space: bool) {
+        self.state()
+            .items
+            .get_mut(&asset_id)
+            .expect("a known asset")
+            .no_space = no_space;
     }
 
     /// How often the loop asked to open the original of `asset_id`.
@@ -353,6 +375,12 @@ impl AssetSource for FakeSource {
             .get(&asset_id)
             .filter(|item| item.visible)
             .ok_or(OpenError::Gone)?;
+        if item.broken {
+            return Err(OpenError::Failed);
+        }
+        if item.no_space {
+            return Err(OpenError::NoSpace);
+        }
         if item.in_cloud {
             return Err(OpenError::NeedsDownload);
         }

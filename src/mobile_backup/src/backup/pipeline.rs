@@ -19,7 +19,7 @@ use uuid::Uuid;
 use super::Backup;
 use super::sink::ParentRefusals;
 use super::verdict::Halt;
-use crate::checkpoint::{Acknowledged, AssetEnd, PendingAsset};
+use crate::checkpoint::{Acknowledged, AssetEnd, PendingAsset, Waits};
 use crate::outcome::{BackupOutcome, RunContext, RunError};
 use crate::source::{AssetSource, OpenError, ReadableFd};
 
@@ -158,8 +158,8 @@ impl<'a> Run<'a> {
     async fn prepare(&mut self, row: PendingAsset) -> Result<Option<Ready>, Halt> {
         let opened = match self.source.open_read(row.asset_id) {
             Ok(opened) => {
-                if row.waits_download {
-                    self.backup.assets.set_waits_download(row.asset_id, false)?;
+                if row.waits {
+                    self.backup.assets.set_waits(row.asset_id, None)?;
                 }
                 opened
             }
@@ -170,7 +170,15 @@ impl<'a> Run<'a> {
                 return Ok(None);
             }
             Err(OpenError::NeedsDownload) => {
-                self.backup.assets.set_waits_download(row.asset_id, true)?;
+                self.backup
+                    .assets
+                    .set_waits(row.asset_id, Some(Waits::Download))?;
+                return Ok(None);
+            }
+            Err(OpenError::NoSpace) => {
+                self.backup
+                    .assets
+                    .set_waits(row.asset_id, Some(Waits::Space))?;
                 return Ok(None);
             }
             Err(OpenError::Failed) => {

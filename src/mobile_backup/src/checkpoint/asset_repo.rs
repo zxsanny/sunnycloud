@@ -40,7 +40,8 @@ pub struct Acknowledged {
     pub revision_id: Option<Uuid>,
 }
 
-/// How an asset ended for good (until its change token moves): the `skipped_*` and `failed` states.
+/// How an asset ended: the `skipped_*` and `failed` states. They hold until its change token moves; a `failed` one is
+/// also tried again by [`AssetStore::retry_failed`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AssetEnd {
     Gone,
@@ -164,7 +165,8 @@ impl AssetStore {
                 "INSERT INTO asset (asset_id, change_token, size, date_taken, upload_name, \
                  content_identifier, group_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
                  ON CONFLICT (asset_id) DO UPDATE SET change_token = excluded.change_token, \
-                 size = excluded.size, date_taken = excluded.date_taken, needs_download = 0, \
+                 size = excluded.size, date_taken = excluded.date_taken, needs_download = 0, needs_space = 0, \
+                 failures = 0, \
                  content_identifier = excluded.content_identifier, group_id = excluded.group_id, \
                  upload_name = CASE WHEN {ON_THE_SERVER} OR asset.original_id IS NOT NULL \
                  THEN asset.upload_name ELSE excluded.upload_name END, \
@@ -198,6 +200,7 @@ impl AssetStore {
                 "INSERT INTO asset (asset_id, change_token, size, date_taken, upload_name, \
                  content_identifier, group_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
                  ON CONFLICT (asset_id) DO UPDATE SET client_key = NULL, state = 'new', needs_download = 0, \
+                 needs_space = 0, \
                  content_hash = CASE WHEN asset.client_key IS NULL THEN asset.content_hash END \
                  WHERE asset.state = 'skipped_gone'",
             )?;
@@ -311,7 +314,7 @@ impl AssetStore {
     pub fn mark_ended(&self, asset_id: i64, end: AssetEnd) -> Result<(), DbError> {
         self.db.write(|transaction| {
             transaction.execute(
-                "UPDATE asset SET state = ?2 WHERE asset_id = ?1",
+                "UPDATE asset SET state = ?2, failures = failures + (?2 = 'failed') WHERE asset_id = ?1",
                 params![asset_id, end.state()],
             )?;
             Ok(())
@@ -322,11 +325,26 @@ impl AssetStore {
     pub fn mark_ended_by_key(&self, ended: &[(Uuid, AssetEnd)]) -> Result<(), DbError> {
         self.db.write(|transaction| {
             let mut update = transaction.prepare(
-                "UPDATE asset SET state = ?2 WHERE client_key = ?1 AND state = 'uploading'",
+                "UPDATE asset SET state = ?2, failures = failures + (?2 = 'failed') \
+                 WHERE client_key = ?1 AND state = 'uploading'",
             )?;
             for (key, end) in ended {
                 update.execute(params![key.as_bytes().to_vec(), end.state()])?;
             }
+            Ok(())
+        })
+    }
+
+    /// Puts the `failed` assets that have retries left back to `new`: each has one more try per call, `retries` of
+    /// them after the first failure.
+    pub fn retry_failed(&self, retries: u32) -> Result<(), DbError> {
+        self.db.write(|transaction| {
+            transaction.execute(
+                "UPDATE asset SET state = 'new', needs_download = 0, needs_space = 0, client_key = NULL, \
+                 content_hash = CASE WHEN client_key IS NULL THEN content_hash END \
+                 WHERE state = 'failed' AND failures <= ?1",
+                [retries],
+            )?;
             Ok(())
         })
     }

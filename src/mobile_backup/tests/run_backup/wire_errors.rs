@@ -159,7 +159,7 @@ async fn an_unreadable_file_and_a_refused_one_end_failed_with_an_error_text_and_
     // Act
     let first = rig.run(Trigger::FirstSync).await;
     let sent_first = sent(&rig);
-    let second = rig.run(Trigger::AppOpen).await;
+    let second = rig.run(Trigger::MediaChange).await;
 
     // Assert
     assert_eq!(first, BackupOutcome::Completed);

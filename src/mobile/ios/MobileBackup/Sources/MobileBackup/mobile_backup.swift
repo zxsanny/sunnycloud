@@ -906,7 +906,8 @@ public func FfiConverterTypeBackupCore_lower(_ value: BackupCore) -> UInt64 {
 
 /**
  * `AssetSource` for a foreign host. `open_read` answers `NotFound` or `PermissionDenied` when the original is gone
- * (deleted, or no longer granted), `NeedsDownload` when it is still in iCloud; any other failure is `Failed`.
+ * (deleted, or no longer granted), `NeedsDownload` when it is still in iCloud or its download lost the network,
+ * `NoSpace` when the phone has no room for its copy; any other failure is `Failed`.
  */
 public protocol ForeignAssetSource: AnyObject, Sendable {
     
@@ -927,7 +928,8 @@ public protocol ForeignAssetSource: AnyObject, Sendable {
 }
 /**
  * `AssetSource` for a foreign host. `open_read` answers `NotFound` or `PermissionDenied` when the original is gone
- * (deleted, or no longer granted), `NeedsDownload` when it is still in iCloud; any other failure is `Failed`.
+ * (deleted, or no longer granted), `NeedsDownload` when it is still in iCloud or its download lost the network,
+ * `NoSpace` when the phone has no room for its copy; any other failure is `Failed`.
  */
 open class ForeignAssetSourceImpl: ForeignAssetSource, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -1964,6 +1966,10 @@ public struct BackupStatus: Equatable, Hashable {
      * How many of `pending` were not on the phone at their last try (iCloud, `needs_download`); 0 on Android.
      */
     public var needsDownload: UInt64
+    /**
+     * How many of `pending` had no room for their copy at their last try (iOS, `needs_space`); 0 on Android.
+     */
+    public var needsSpace: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1992,7 +1998,10 @@ public struct BackupStatus: Equatable, Hashable {
          */serverTrust: ServerTrust?, 
         /**
          * How many of `pending` were not on the phone at their last try (iCloud, `needs_download`); 0 on Android.
-         */needsDownload: UInt64 = UInt64(0)) {
+         */needsDownload: UInt64 = UInt64(0), 
+        /**
+         * How many of `pending` had no room for their copy at their last try (iOS, `needs_space`); 0 on Android.
+         */needsSpace: UInt64 = UInt64(0)) {
         self.visible = visible
         self.visibleNow = visibleNow
         self.uploaded = uploaded
@@ -2007,6 +2016,7 @@ public struct BackupStatus: Equatable, Hashable {
         self.storage = storage
         self.serverTrust = serverTrust
         self.needsDownload = needsDownload
+        self.needsSpace = needsSpace
     }
 
     
@@ -2038,7 +2048,8 @@ public struct FfiConverterTypeBackupStatus: FfiConverterRustBuffer {
                 accountName: FfiConverterOptionString.read(from: &buf), 
                 storage: FfiConverterOptionTypeStorageUse.read(from: &buf), 
                 serverTrust: FfiConverterOptionTypeServerTrust.read(from: &buf), 
-                needsDownload: FfiConverterUInt64.read(from: &buf)
+                needsDownload: FfiConverterUInt64.read(from: &buf), 
+                needsSpace: FfiConverterUInt64.read(from: &buf)
         )
     }
 
@@ -2057,6 +2068,7 @@ public struct FfiConverterTypeBackupStatus: FfiConverterRustBuffer {
         FfiConverterOptionTypeStorageUse.write(value.storage, into: &buf)
         FfiConverterOptionTypeServerTrust.write(value.serverTrust, into: &buf)
         FfiConverterUInt64.write(value.needsDownload, into: &buf)
+        FfiConverterUInt64.write(value.needsSpace, into: &buf)
     }
 }
 
@@ -2647,6 +2659,7 @@ enum AssetSourceError: Swift.Error, Equatable, Hashable, Foundation.LocalizedErr
     case PermissionDenied
     case Failed
     case NeedsDownload
+    case NoSpace
 
     
 
@@ -2680,6 +2693,7 @@ public struct FfiConverterTypeAssetSourceError: FfiConverterRustBuffer {
         case 2: return .PermissionDenied
         case 3: return .Failed
         case 4: return .NeedsDownload
+        case 5: return .NoSpace
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -2706,6 +2720,10 @@ public struct FfiConverterTypeAssetSourceError: FfiConverterRustBuffer {
         
         case .NeedsDownload:
             writeInt(&buf, Int32(4))
+        
+        
+        case .NoSpace:
+            writeInt(&buf, Int32(5))
         
         }
     }

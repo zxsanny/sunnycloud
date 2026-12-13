@@ -12,6 +12,7 @@ private final class FakeLibrary: PhotoLibrary, @unchecked Sendable {
     var assets: [String: LibraryAsset] = [:]
     var videos: Set<String> = []
     var inCloud: Set<String> = []
+    var exportError: Error?
 
     func add(_ identifier: String, _ resources: [(ResourceRole, String)], modifiedMs: Int64 = 1_000) {
         assets[identifier] = LibraryAsset(
@@ -28,6 +29,7 @@ private final class FakeLibrary: PhotoLibrary, @unchecked Sendable {
     }
     func asset(_ identifier: String) throws -> LibraryAsset? { assets[identifier] }
     func export(_ identifier: String, _ role: ResourceRole, to destination: URL, download: Bool) throws {
+        if let exportError { throw exportError }
         if inCloud.contains(identifier) && !download { throw LibraryError.needsDownload }
         try Data("bytes of \(identifier) \(role.rawValue)".utf8).write(to: destination)
     }
@@ -64,6 +66,45 @@ final class PhotoAssetSourceTests: XCTestCase {
             all += page
             after = last.changeToken
         }
+    }
+
+    func testNoRoomForTheExportLeavesTheResourceWaiting() throws {
+        // Arrange
+        library.add("A", [(.photo, "a.heic")])
+        library.exportError = LibraryError.noSpace
+        let photos = try source()
+
+        // Act and assert
+        XCTAssertThrowsError(try photos.openRead(assetId: PhotoKeys.assetId("A", .photo))) {
+            XCTAssertEqual($0 as? AssetSourceError, .NoSpace)
+        }
+    }
+
+    func testALostNetworkOrAFullPhoneIsNotABrokenPhoto() {
+        // Arrange
+        func photos(_ code: PHPhotosError.Code) -> NSError {
+            NSError(domain: PHPhotosErrorDomain, code: code.rawValue)
+        }
+        let offline = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
+        let full = NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))
+        func wrapped(_ cause: NSError) -> NSError {
+            NSError(domain: "CloudPhotoLibraryErrorDomain", code: 1, userInfo: [NSUnderlyingErrorKey: cause])
+        }
+
+        // Act
+        let waitsForNetwork = [photos(.networkAccessRequired), photos(.networkError), offline, wrapped(offline)]
+            .map { PhotoKitLibrary.exportFailure($0) as? LibraryError }
+        let waitsForSpace = [
+            photos(.notEnoughSpace), NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError), full,
+            wrapped(full),
+        ].map { PhotoKitLibrary.exportFailure($0) as? LibraryError }
+        let other = PhotoKitLibrary.exportFailure(photos(.invalidResource))
+
+        // Assert
+        XCTAssertEqual(waitsForNetwork, Array(repeating: .needsDownload, count: 4))
+        XCTAssertEqual(waitsForSpace, Array(repeating: .noSpace, count: 4))
+        XCTAssertNil(other as? LibraryError)
+        XCTAssertEqual((other as NSError).code, PHPhotosError.Code.invalidResource.rawValue)
     }
 
     func testAnEditedLivePhotoIsFourLinkedResourcesAcrossPages() throws {

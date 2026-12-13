@@ -105,6 +105,7 @@ public final class StatusBridge {
             "uploaded": Int64(status.uploaded),
             "pending": Int64(status.pending),
             "needs_download": Int64(status.needsDownload),
+            "needs_space": Int64(status.needsSpace),
             "skipped": [
                 "gone": Int64(status.skipped.gone), "name": Int64(status.skipped.name),
                 "size": Int64(status.skipped.size), "failed": Int64(status.skipped.failed),

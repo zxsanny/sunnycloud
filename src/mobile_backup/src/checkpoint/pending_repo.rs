@@ -19,8 +19,17 @@ pub struct PendingAsset {
     /// iOS: links the resources of one photo; `None` on Android.
     pub group_id: Option<String>,
     pub content_identifier: Option<String>,
-    /// The original was not on the phone at the last try.
-    pub waits_download: bool,
+    /// The last try could not open the original for a reason that can pass.
+    pub waits: bool,
+}
+
+/// Why an original that could not be opened still waits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Waits {
+    /// It is in iCloud only.
+    Download,
+    /// The phone has no room for a copy of it.
+    Space,
 }
 
 impl AssetStore {
@@ -29,7 +38,8 @@ impl AssetStore {
         self.db.read(|connection| {
             let mut statement = connection.prepare(&format!(
                 "SELECT asset_id, upload_name, state, content_hash, client_key, \
-                 coalesce(original_id, revision_id), group_id, content_identifier, needs_download FROM asset \
+                 coalesce(original_id, revision_id), group_id, content_identifier, \
+                 needs_download OR needs_space FROM asset \
                  WHERE asset_id > ?1 AND {PENDING} ORDER BY asset_id LIMIT ?2"
             ))?;
             let rows = statement
@@ -43,7 +53,7 @@ impl AssetStore {
                         original: row.get(5)?,
                         group_id: row.get(6)?,
                         content_identifier: row.get(7)?,
-                        waits_download: row.get(8)?,
+                        waits: row.get(8)?,
                     })
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
@@ -60,6 +70,11 @@ impl AssetStore {
         self.count_pending(" AND needs_download = 1")
     }
 
+    /// The pending assets whose original waits for free space on the phone.
+    pub fn waiting_space_count(&self) -> Result<u64, DbError> {
+        self.count_pending(" AND needs_space = 1")
+    }
+
     fn count_pending(&self, and: &str) -> Result<u64, DbError> {
         self.db.read(|connection| {
             let count: i64 = connection.query_row(
@@ -71,11 +86,15 @@ impl AssetStore {
         })
     }
 
-    pub fn set_waits_download(&self, asset_id: i64, waits: bool) -> Result<(), DbError> {
+    pub fn set_waits(&self, asset_id: i64, waits: Option<Waits>) -> Result<(), DbError> {
         self.db.write(|transaction| {
             transaction.execute(
-                "UPDATE asset SET needs_download = ?2 WHERE asset_id = ?1",
-                params![asset_id, waits],
+                "UPDATE asset SET needs_download = ?2, needs_space = ?3 WHERE asset_id = ?1",
+                params![
+                    asset_id,
+                    waits == Some(Waits::Download),
+                    waits == Some(Waits::Space)
+                ],
             )?;
             Ok(())
         })
@@ -92,7 +111,7 @@ struct Columns {
     original: Option<Vec<u8>>,
     group_id: Option<String>,
     content_identifier: Option<String>,
-    waits_download: bool,
+    waits: bool,
 }
 
 impl Columns {
@@ -123,7 +142,7 @@ impl Columns {
                 .transpose()?,
             group_id: self.group_id,
             content_identifier: self.content_identifier,
-            waits_download: self.waits_download,
+            waits: self.waits,
         })
     }
 }

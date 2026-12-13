@@ -50,8 +50,16 @@ class TimeLeft implements ProgressNote {
     final access = status.accessLevel == AccessLevel.limited ? 'Selected photos' : 'All photos';
     final left = _left(status);
     final line = left == null ? '$access · keep the app open' : '$access · $left · keep the app open';
-    return status.needsDownload == 0 ? line : '$line\n${_inCloud(status)}';
+    return [
+      line,
+      if (status.needsDownload > 0) _inCloud(status),
+      if (status.needsSpace > 0) _noSpace(status),
+    ].join('\n');
   }
+
+  String _noSpace(BackupStatus status) => status.needsSpace == 1
+      ? '1 waits for free space on this iPhone'
+      : '${count(status.needsSpace)} wait for free space on this iPhone';
 
   /// Why some photos wait.
   String _inCloud(BackupStatus status) {
@@ -68,8 +76,9 @@ class TimeLeft implements ProgressNote {
     if (start == null || !status.running) return null;
     final elapsed = _now().difference(start.at);
     final done = status.uploaded - start.uploaded;
-    // What stays in iCloud is not part of what this run has left.
-    final waiting = (status.settings.icloudDownload ?? false) ? status.pending : status.pending - status.needsDownload;
+    // What stays in iCloud, or finds no room, is not part of what this run has left.
+    final inCloud = (status.settings.icloudDownload ?? false) ? 0 : status.needsDownload;
+    final waiting = status.pending - inCloud - status.needsSpace;
     if (elapsed < watched || done < uploads || waiting <= 0) return null;
     final minutes = (elapsed.inSeconds * waiting / done / 60).round();
     return switch (minutes) {

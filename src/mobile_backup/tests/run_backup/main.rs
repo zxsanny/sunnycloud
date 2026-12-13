@@ -14,6 +14,7 @@ mod log_file;
 mod new_assets;
 mod no_token;
 mod one_run;
+mod open_failures;
 mod reinstall;
 mod routing;
 mod session;

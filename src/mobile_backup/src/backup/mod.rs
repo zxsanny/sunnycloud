@@ -22,10 +22,13 @@ use crate::checkpoint::{
     ACCESS_LEVEL_KEY, AssetStore, CheckpointDb, DbError, SqliteCheckpointStore,
 };
 use crate::config::AndroidConfig;
-use crate::outcome::{BackupOutcome, PauseReason, RunContext, RunError, SkipReason};
+use crate::outcome::{BackupOutcome, PauseReason, RunContext, RunError, SkipReason, Trigger};
 use crate::source::{AccessLevel, AssetSource};
 use pipeline::Run;
 use verdict::Halt;
+
+/// How often an asset that ended `failed` is tried again, each time the app is opened, until it changes (D43).
+const RETRIES_OF_A_FAILED_ASSET: u32 = 3;
 
 pub struct Backup {
     api: Arc<dyn BackupApi>,
@@ -160,6 +163,9 @@ impl Backup {
             .await
             .map_err(|error| self.halt_run(error))?;
         self.discover(ctx, source.as_ref(), level)?;
+        if ctx.trigger == Trigger::AppOpen {
+            self.assets.retry_failed(RETRIES_OF_A_FAILED_ASSET)?;
+        }
         Run::new(self, *ctx, Arc::clone(source), listed_now)
             .work()
             .await

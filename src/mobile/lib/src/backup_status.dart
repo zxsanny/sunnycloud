@@ -150,6 +150,7 @@ class BackupStatus {
     required this.visible,
     this.visibleNow,
     this.needsDownload = 0,
+    this.needsSpace = 0,
     required this.uploaded,
     required this.pending,
     required this.skipped,
@@ -176,6 +177,7 @@ class BackupStatus {
       visible: _int(map, 'visible'),
       visibleNow: map['visible_now'] == null ? null : _int(map, 'visible_now'),
       needsDownload: map['needs_download'] == null ? 0 : _int(map, 'needs_download'),
+      needsSpace: map['needs_space'] == null ? 0 : _int(map, 'needs_space'),
       uploaded: _int(map, 'uploaded'),
       pending: _int(map, 'pending'),
       skipped: SkippedCounts.fromMap(_map(map, 'skipped')),
@@ -205,6 +207,9 @@ class BackupStatus {
 
   /// iPhone only: how many of [pending] were only in iCloud at their last try.
   final int needsDownload;
+
+  /// iPhone only: how many of [pending] had no room for their copy at their last try.
+  final int needsSpace;
   final int uploaded;
   final int pending;
   final SkippedCounts skipped;

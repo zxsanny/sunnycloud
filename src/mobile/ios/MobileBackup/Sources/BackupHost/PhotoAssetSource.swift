@@ -127,6 +127,8 @@ public final class PhotoAssetSource: ForeignAssetSource, @unchecked Sendable {
             throw AssetSourceError.NotFound
         } catch LibraryError.needsDownload {
             throw AssetSourceError.NeedsDownload
+        } catch LibraryError.noSpace {
+            throw AssetSourceError.NoSpace
         } catch {
             log.error("open_read failed: \(String(describing: type(of: error)), privacy: .public)")
             throw AssetSourceError.Failed

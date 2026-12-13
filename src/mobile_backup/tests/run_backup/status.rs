@@ -37,6 +37,7 @@ async fn a_status_before_any_run_is_empty_with_full_access() {
             storage: None,
             server_trust: None,
             needs_download: 0,
+            needs_space: 0,
         }
     );
 }

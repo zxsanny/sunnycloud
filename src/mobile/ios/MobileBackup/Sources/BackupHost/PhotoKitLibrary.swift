@@ -89,10 +89,28 @@ public struct PhotoKitLibrary: PhotoLibrary {
             done.signal()
         }
         done.wait()
-        if let error = result.error {
-            if (error as? PHPhotosError)?.code == .networkAccessRequired { throw LibraryError.needsDownload }
-            throw error
+        if let error = result.error { throw Self.exportFailure(error) }
+    }
+
+    /// A lost network and a full phone pass, so the resource waits for them (D43). PhotoKit may hand either on as the
+    /// underlying error of one of its own. Anything else is returned as it is: that resource has failed.
+    static func exportFailure(_ error: Error) -> Error {
+        var next: NSError? = error as NSError
+        while let cause = next {
+            switch (cause.domain, cause.code) {
+            case (PHPhotosErrorDomain, PHPhotosError.Code.networkAccessRequired.rawValue),
+                (PHPhotosErrorDomain, PHPhotosError.Code.networkError.rawValue),
+                (NSURLErrorDomain, _):
+                return LibraryError.needsDownload
+            case (PHPhotosErrorDomain, PHPhotosError.Code.notEnoughSpace.rawValue),
+                (NSCocoaErrorDomain, NSFileWriteOutOfSpaceError),
+                (NSPOSIXErrorDomain, Int(ENOSPC)):
+                return LibraryError.noSpace
+            default:
+                next = cause.userInfo[NSUnderlyingErrorKey] as? NSError
+            }
         }
+        return error
     }
 
     /// Edit data (adjustments and their base files) is not backed up: it is no photo.

@@ -3,9 +3,9 @@
 **Component**: 17_android_app (crate `mobile_backup`, UniFFI to Kotlin and Swift, Rust crate API for 18)
 **Producer task**: E-27/c07 — `_docs/02_tasks/todo/B13-07_backup_core_surface.md` (UniFFI surface, `set_server`, `status`, `cancel`, wire-error mapping); contributors: E-27/c05 (`B13-05`, crate and library form, checkpoint states), E-27/c06 (`B13-06`, `run_backup`, `AssetSource`, `RunContext`, `BackupOutcome`), E-27/c08 (`B13-08`, `exchange_code`, `refresh`, `sign_out`, `CredentialProvider` over `TokenVault`), E-27/c12 (`B13-12`, `ServerCheck.trust`), E-27/c13 (`B13-13`, upload names and folder recovery), E-27/c14 (`B13-14`, `rebuild_checkpoint`, `RebuildReport`), E-27/c06b (`B13-35`, the [v1.1] iOS additions below); keys assigned at Step 4
 **Consumer tasks**: E-27/c09 (Kotlin `AssetSource`), c10 (entry points), c11 (first sync), c12, c15, c16 (channel bridge), c18 (binding drift check); E-28/c03 (Swift package, AZ-3975), E-28/c04 (PhotoKit `AssetSource`, AZ-3976), E-28/c05 (Keychain credentials, AZ-3977), E-28/c06..c10 (AZ-3978..AZ-3982); pipelines AZ-3672, AZ-3673, AZ-3674
-**Version**: 1.6.0
+**Version**: 1.7.0
 **Status**: draft
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 ## Purpose
 
@@ -35,7 +35,7 @@ Sources: `components/17_android_app/description.md` §2, §2a, §4, §5, §10, �
 | `RunContext` | `{trigger, deadline, network_policy}`; `trigger` names the entry point (MediaStore change, catch-up, app open, first sync); `network_policy` carries the Wi-Fi-only setting and the current network state (exact form: open point 4) |
 | `BackupOutcome` | `Completed` \| `Partial{remaining}` (deadline or cancel reached) \| `Paused(PauseReason)` \| `Skipped(AlreadyRunning)` |
 | `PauseReason` | `QuotaExceeded`, `NoNetwork`, `MeteredNetwork`, `PermissionDenied`, `LimitedAccess`, `ServerRejectedName`, `UpgradeRequired`, `AccountNotActive`, `SignedOut` |
-| `BackupStatus` | `{visible, uploaded, pending, paused: Option<PauseReason>, skipped{gone, name, size, failed}, last_error: Option<{message, correlation_id}>, access_level, location_redacted: bool, needs_download}` (`needs_download`: how many of `pending` were not on the phone at their last try; 0 on Android) |
+| `BackupStatus` | `{visible, uploaded, pending, paused: Option<PauseReason>, skipped{gone, name, size, failed}, last_error: Option<{message, correlation_id}>, access_level, location_redacted: bool, needs_download, needs_space}` (`needs_download` and `needs_space`: how many of `pending` were not on the phone, or found no room for their copy, at their last try; 0 on Android) |
 | `AccessLevel` | `Full` \| `Limited` \| `Denied` |
 | `ServerCheck` | `{trust: System \| UserAdded, ...}` |
 | `BackupError` | `NotSignedIn`, `ServerUnreachable`, `UpgradeRequired{message}`, `TokenRejected`, `InvalidCode`, `HttpsRequired`, `InvalidServerUrl`, `CheckpointUnavailable`, `SessionStoreUnavailable`, `RunFailed` |
@@ -49,7 +49,7 @@ Sources: `components/17_android_app/description.md` §2, §2a, §4, §5, §10, �
 | `assets_after` | `(token: ChangeToken, limit) -> [AssetDescriptor]` | none | visible assets only; pending and trashed rows filtered |
 | `current_token` | `() -> ChangeToken` | none | |
 | `list_visible_ids` | `(page) -> [asset_id]` | none | every asset visible now, same filters |
-| `open_read` | `(asset_id) -> ReadableFd` | `AssetGone`, `NeedsDownload` | opens the original (Android: `setRequireOriginal`); reports whether the copy is location-redacted; an asset the filters no longer list (trashed, album deselected, no longer shared) is `AssetGone`; an original still in iCloud is `NeedsDownload` |
+| `open_read` | `(asset_id) -> ReadableFd` | `AssetGone`, `NeedsDownload`, `NoSpace` | opens the original (Android: `setRequireOriginal`); reports whether the copy is location-redacted; an asset the filters no longer list (trashed, album deselected, no longer shared) is `AssetGone`; an original still in iCloud, or one whose download lost the network, is `NeedsDownload`; a phone with no room for the copy the host has to make is `NoSpace` (iOS) |
 | `access_level` | `() -> AccessLevel` | none | read at the start of every run |
 
 ### Wire errors to checkpoint states and pauses (applied inside `run_backup`)
@@ -60,11 +60,12 @@ Sources: `components/17_android_app/description.md` §2, §2a, §4, §5, §10, �
 | `AccountNotActive` | `Paused(AccountNotActive)` | no |
 | `UpgradeRequired{message}` (426) | `Paused(UpgradeRequired)`; server text in `last_error` | no |
 | host `OpenError::NeedsDownload` | asset stays pending, marked as waiting for a download; tried once per run; no `last_error` | yes |
+| host `OpenError::NoSpace` | asset stays pending, marked as waiting for free space; tried once per run; no `last_error` | yes |
 | `SizeTooLarge`; batch entry `size_too_large` | asset `skipped_size` | yes |
 | `InvalidName`; batch entry `invalid_name` | asset `skipped_name` | yes |
 | host `OpenError::Gone` (host `NotFound`/`PermissionDenied`), or `Io{NotFound\|PermissionDenied}` | asset `skipped_gone`; `new` again when a visible-id diff finds it visible (shared again, its album chosen again) | yes |
 | `SourceChanged` (the file was written to while it was read; AZ-3994) | hashed once more at once; still changing, or changed during its upload: asset stays pending without its hash, `last_error` with a correlation id, the next run hashes it anew. Never `failed`: the change token need not move again | yes |
-| other `Io`, host `OpenError::Failed`, `BlocklistMismatch`, `Unexpected{code, request_id}`, batch entry with any other code | asset `failed`, `last_error` with a correlation id; final until the change token moves | yes |
+| other `Io`, host `OpenError::Failed`, `BlocklistMismatch`, `Unexpected{code, request_id}`, batch entry with any other code | asset `failed`, `last_error` with a correlation id; `new` again when the change token moves, and tried again by an `AppOpen` run, at most 3 times (below) | yes |
 | batch entry `upload_session_gone` | asset stays pending (next run) | yes |
 | `ParentNotFound`, `ParentGone` (block upload, or `parent_not_found` / `parent_deleted` batch entry) | the camera folder is found or created again from the root, its id replaced in `cursor` key `camera_folder`, and that asset (or the refused entries of the batch) sent once more, later assets going into the new folder; a second refusal in the same run ends it with `Err(RunError::Sync(ParentNotFound or ParentGone))`, `last_error` stored with a correlation id, the asset stays pending for the next run | yes after a successful retry, no after a second refusal |
 | `Unauthorized` (`TokenRejected`) | `Err(RunError::Sync(Unauthorized))`; the host store is cleared and sign-in shown | no |
@@ -74,6 +75,8 @@ Sources: `components/17_android_app/description.md` §2, §2a, §4, §5, §10, �
 | `access_level() = Denied` | `Paused(PermissionDenied)` | no |
 
 Checkpoint asset states: `new, hashing, uploading, uploaded, skipped_gone, skipped_name, skipped_size, failed`.
+
+A `failed` asset is not lost (D43): a run with trigger `AppOpen`, once it is past the network and access checks, makes every `failed` asset with retries left `new` again and tries it in that run. `asset.failures` counts how often it ended `failed`, so it gets 3 retries after the first failure; a moved change token starts the count anew. Other triggers never retry it, and a run that never reaches the asset (paused, cancelled) takes no retry from it.
 
 An asset listed again under another token is `new` and is hashed again. When its content is what the server already got, it is `uploaded` again and nothing is sent: the token also moves without an edit (a favourite, a rebuilt photo database), and the user may have moved or deleted the file on the server. An uploaded asset keeps its upload name until it is edited.
 
@@ -95,7 +98,7 @@ Exported through UniFFI (feature `uniffi`; async methods use `async_runtime = "t
 - `AssetSource` (Rust): every method except `open_read` returns `Result<_, SourceError>`; `open_read` returns `Result<OpenedAsset{file, location_redacted}, OpenError{Gone|Failed}>`. UniFFI foreign twin `ForeignAssetSource` (`with_foreign`): every method answers `Result<_, AssetSourceError>` (`NotFound | PermissionDenied | Failed`, defined in `mobile_backup` because uniffi 0.32.2 emits Kotlin that does not compile for a foreign trait failing with another crate's error type; a Kotlin host throws `AssetSourceException`), `open_read` returns `ForeignOpened{file: ForeignFileSource, location_redacted}`, `describe` takes `Vec<i64>`, `ChangeToken` crosses as bytes; `sync_core::Foreign<dyn ForeignAssetSource>` adapts it, and a host exception arrives as `AssetSourceError::Failed`, never a panic.
 - `Backup::cancel()` (and `BackupCore::cancel()` through `attach`) sets the stop flag and calls `BackupApi::cancel()` only while a run is in progress; a real sync client stays cancelled for good, so each run after a cancel needs a new connected client and a new `Backup`.
 
-Open points: 5 is answered as "`failed` is final until the change token moves"; 7 (`FreeSpaceFloor`) maps to `QuotaExceeded` with its own `last_error` text ("free space floor reached").
+Open points: 5 is answered by the `failed` rule above; 7 (`FreeSpaceFloor`) maps to `QuotaExceeded` with its own `last_error` text ("free space floor reached").
 
 ### Sign-in and runs as built (E-27/c08, AZ-3992)
 
@@ -201,6 +204,8 @@ All optional for hosts: an Android host that never sets them behaves as before.
 | `client_meta` | gains `group` (= `group_id`) and `role` (the part of `content_identifier` after `group_id/`); stored revisions keep them, so their meaning never changes |
 | `OpenError::NeedsDownload` | the asset stays pending, counted in `BackupStatus.needs_download`; it still counts in `pending`, so the sum rule holds |
 | checkpoint (schema 4) | `content_identifier`, `group_id`, `needs_download` on `asset`; an older checkpoint migrates with them empty |
+| `OpenError::NoSpace` (1.7.0, D43) | the asset stays pending, counted in `BackupStatus.needs_space`; as `needs_download` otherwise |
+| checkpoint (schema 5) | `needs_space`, `failures` on `asset`; an older checkpoint migrates with 0 in both, so what had ended `failed` gets its retries |
 
 ## Change Log
 
@@ -215,3 +220,4 @@ All optional for hosts: an Android host that never sets them behaves as before.
 | 1.5.0 | 2026-12-12 | `init_logging`, `diagnostics`, `LogError`: the app's bounded log file | AZ-4001 |
 | 1.0.0 | 2026-12-10 | A gone asset that is visible again waits for its upload again; `open_read` applies the listing filters; an asset listed again with the same content sends nothing | AZ-3993 |
 | 1.6.0 | 2026-12-12 | iOS: `group_id`, `content_identifier`, `NeedsDownload`, `BackupStatus.needs_download`, `client_meta` `group` and `role` | AZ-4019 |
+| 1.7.0 | 2026-12-13 | `OpenError::NoSpace`, `BackupStatus.needs_space`; a lost network during a download is `NeedsDownload`; a `failed` asset is tried again at app open, at most 3 times | D43 |

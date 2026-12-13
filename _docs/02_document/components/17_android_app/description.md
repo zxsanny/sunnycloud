@@ -26,7 +26,7 @@ Out: the upload protocol (13), file browsing and download on Android (out of v1.
 | `sign_out` | none | `()`; calls 13 `sign_out` (`DELETE /api/v1/sessions/current`), then clears `TokenVault`; the vault is cleared even if the server is unreachable | Yes | `SessionStoreUnavailable` |
 | `run_backup` | `RunContext { trigger, deadline, network_policy }`, `Arc<dyn AssetSource>` | `BackupOutcome::{Completed, Partial{remaining}, Paused(PauseReason), Skipped(AlreadyRunning)}` | Yes | `NotSignedIn`, `ServerUnreachable`, `UpgradeRequired`, `TokenRejected` |
 | `set_server` | `url` | `ServerCheck`; validates scheme https (debug-only flag allows http), reachability and `GET /api/v1/server-info` (AC-54) | Yes | `HttpsRequired`, `ServerUnreachable`, `UpgradeRequired` |
-| `status` | none | `BackupStatus { visible, uploaded, pending, paused, skipped { gone, name, size, failed }, last_error, access_level, location_redacted: bool, last_backup_ms, account_name, storage {used, total} }` | No (reads checkpoint) | none |
+| `status` | none | `BackupStatus { visible, uploaded, pending, paused, skipped { gone, name, size, failed }, last_error, access_level, location_redacted: bool, last_backup_ms, account_name, storage {used, total}, needs_download, needs_space }` | No (reads checkpoint) | none |
 | `cancel` | none | sets a flag the loop checks between blocks | No | none |
 
 `PauseReason` = `QuotaExceeded`, `NoNetwork`, `MeteredNetwork`, `PermissionDenied`, `LimitedAccess`, `ServerRejectedName`, `UpgradeRequired`, `AccountNotActive`, `SignedOut`.
@@ -84,7 +84,7 @@ None served. Deep links only (`AuthReturn`).
 
 | Table | Content |
 |-------|---------|
-| `asset (asset_id PK, change_token, size, date_taken, content_hash NULL, upload_name NULL, client_key NULL, node_id NULL, revision_id NULL, state, original_id NULL)` | state: `new, hashing, uploading, uploaded, skipped_gone, skipped_name, skipped_size, failed` |
+| `asset (asset_id PK, change_token, size, date_taken, content_hash NULL, upload_name NULL, client_key NULL, node_id NULL, revision_id NULL, state, original_id NULL)` | state: `new, hashing, uploading, uploaded, skipped_gone, skipped_name, skipped_size, failed`; `failures` limits the retries of a `failed` one (`backup_core.md`, D43) |
 | `server_file (node_id PK, revision_id NULL, name, content_hash NULL)` | the files of the camera folder that an earlier install left and no asset is linked to yet (AZ-3998) |
 | `cursor (key, value)` | last `ChangeToken` per volume, access level and visible count seen, device id, camera folder node id |
 | `session (local_key PK, state, session_id NULL, file_hash NULL, commit_id, block_hashes)` | resume record of an interrupted large upload, the shape of sync-core's `UploadCheckpoint` (host traits contract): `state` is `hashing`, `uploading` or `committing`, `block_hashes` the concatenated 32-byte block hashes (changed from `(asset_id, session_id, block_bitmap_hint)` by AZ-3989) |

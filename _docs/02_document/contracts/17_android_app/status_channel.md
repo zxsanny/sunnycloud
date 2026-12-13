@@ -3,7 +3,7 @@
 **Component**: 17_android_app (Kotlin side and Dart side of the Method/EventChannel; 18 implements the same channel in Swift)
 **Producer task**: E-27/c16 — `_docs/02_tasks/done/AZ-4000_flutter_channel_bridge.md`; keys assigned at Step 4
 **Consumer tasks**: E-27/c15 (Flutter screens), E-27/c17 (help and diagnostics), E-27/c12 (user-CA warning); E-28/c08 (iOS Flutter UI with the Swift channel, B09-28) and the other E-28 Swift tasks that send status; pipelines AZ-3672, AZ-3673, AZ-3674
-**Version**: 1.4.0
+**Version**: 1.5.0
 **Status**: draft
 **Last Updated**: 2026-12-13
 
@@ -32,6 +32,7 @@ Each event is a full snapshot, sent on every change and once when Dart subscribe
 | `last_error` | `{message, correlation_id}` or null | yes | | `BackupStatus.last_error` |
 | `visible_now` | int | no | how many photos the phone showed at the start of the last run; below `visible` after the access or the albums were narrowed | `BackupStatus.visible_now` |
 | `needs_download` | int | no | iOS only: how many of `pending` were only in iCloud at their last try | `BackupStatus.needs_download` |
+| `needs_space` | int | no | iOS only: how many of `pending` found no room on the phone for their copy at their last try | `BackupStatus.needs_space` |
 | `access_level` | `full` \| `limited` \| `denied` | yes | `limited` shows `"{N} photos visible, tap to allow more"` with N = `visible_now`, or `visible` before the first run | `BackupStatus.access_level` |
 | `location_redacted` | bool | yes | originals with location could not be read | `BackupStatus.location_redacted` |
 | `battery_exempt` | bool | yes | battery optimisation exemption granted | Android power manager |
@@ -110,3 +111,4 @@ EventChannel `org.sunnycloud.backup/status`; MethodChannel `org.sunnycloud.backu
 | 1.2.0 | 2026-12-11 | `server_trust` of a signed-in phone comes from the checkpoint and survives a restart | AZ-3996 |
 | 1.3.0 | 2026-12-12 | Default albums Camera and Screenshots; `listAlbums`; optional `visible_now`, the number of the limited-access banner | AZ-3999 (D35) |
 | 1.4.0 | 2026-12-13 | Optional setting `icloud_download` and count `needs_download`, both iOS only | AZ-3980, AZ-3981 |
+| 1.5.0 | 2026-12-13 | Optional count `needs_space`, iOS only | D43 |

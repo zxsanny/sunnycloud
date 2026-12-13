@@ -65,12 +65,17 @@ pub enum OpenError {
     /// The original is no longer there (deleted on the phone, or no longer granted): the asset ends `skipped_gone`.
     #[error("asset gone")]
     Gone,
-    /// The host failed for another reason: the asset ends `failed` and is tried again only after it changes.
+    /// The host failed for another reason: the asset ends `failed`. It is tried again after it changes, and at most
+    /// three times when the app is opened.
     #[error("asset could not be opened")]
     Failed,
     /// The original is not on the phone yet (iCloud): the asset stays pending and the next run tries again.
     #[error("asset needs a download")]
     NeedsDownload,
+    /// The phone has no room for the copy the host has to make (iOS exports an original before it can be read): the
+    /// asset stays pending and the next run tries again.
+    #[error("no space for the asset")]
+    NoSpace,
 }
 
 /// A host call that has no answer to give: the host threw, or its store is unusable. The run ends with this error

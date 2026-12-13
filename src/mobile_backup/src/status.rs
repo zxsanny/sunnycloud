@@ -60,6 +60,9 @@ pub struct BackupStatus {
     /// How many of `pending` were not on the phone at their last try (iCloud, `needs_download`); 0 on Android.
     #[cfg_attr(feature = "uniffi", uniffi(default = 0))]
     pub needs_download: u64,
+    /// How many of `pending` had no room for their copy at their last try (iOS, `needs_space`); 0 on Android.
+    #[cfg_attr(feature = "uniffi", uniffi(default = 0))]
+    pub needs_space: u64,
 }
 
 impl BackupStatus {
@@ -108,6 +111,7 @@ impl BackupStatus {
                 .map(|text| ServerTrust::from_text(&text).ok_or(DbError::Malformed("server trust")))
                 .transpose()?,
             needs_download: assets.waiting_download_count()?,
+            needs_space: assets.waiting_space_count()?,
         })
     }
 }

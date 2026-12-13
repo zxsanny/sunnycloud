@@ -20,7 +20,7 @@ pub(crate) use account_repo::CAMERA_FOLDER_KEY;
 pub(crate) use asset_repo::{
     ACCESS_LEVEL_KEY, Acknowledged, AssetEnd, AssetStore, StoredError, VISIBLE_NOW_KEY,
 };
-pub(crate) use pending_repo::PendingAsset;
+pub(crate) use pending_repo::{PendingAsset, Waits};
 pub use repo::SqliteCheckpointStore;
 pub(crate) use server_file_repo::ServerFile;
 
@@ -30,6 +30,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema_v2.sql"),
     include_str!("schema_v3.sql"),
     include_str!("schema_v4.sql"),
+    include_str!("schema_v5.sql"),
 ];
 
 /// The schema version this build writes.

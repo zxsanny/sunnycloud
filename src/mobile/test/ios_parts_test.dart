@@ -78,6 +78,23 @@ void main() {
     );
   });
 
+  testWidgets('photos the iPhone has no room to copy are named and left out of the time left', (tester) async {
+    // Arrange
+    Map<String, Object?> waiting(int uploaded) => {...running(uploaded), 'needs_space': 290};
+    await open(tester, waiting(100));
+
+    // Act: 30 photos in a minute, 870 pending of which 290 wait for room.
+    now = now.add(const Duration(minutes: 1));
+    await native.send(waiting(130));
+    await tester.pump();
+
+    // Assert
+    expect(
+      find.text('All photos · about 19 min left · keep the app open\n290 wait for free space on this iPhone'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('the iCloud download is off until the user turns it on; there are no albums', (tester) async {
     // Arrange
     await open(tester, running(100));
