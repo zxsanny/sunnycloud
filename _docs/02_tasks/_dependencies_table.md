@@ -1,8 +1,8 @@
 # Dependencies Table
 
 **Date**: 2026-11-05
-**Total Tasks**: 414
-**Total Complexity Points**: 1425
+**Total Tasks**: 415
+**Total Complexity Points**: 1430
 
 Recommended execution order (topological; ties by key). Test-epic refs (E-31) are noted in each task and decomposed at greenfield Step 9.
 
@@ -349,7 +349,8 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4019 | ios_shared_crate_additions | 3 | AZ-3989, AZ-3990, AZ-3991, AZ-3974 | AZ-3637 |
 | AZ-3976 | ios_photokit_asset_source | 5 | AZ-3975, AZ-3974, AZ-3990, AZ-4019 | AZ-3641 |
 | AZ-3979 | ios_background_scheduling | 3 | AZ-3975, AZ-3976, AZ-3973, AZ-3990, AZ-3991 | AZ-3641 |
-| AZ-3980 | ios_flutter_ui | 3 | AZ-3975, AZ-3976, AZ-3999, AZ-4000 | AZ-3641 |
+| AZ-4628 | ios_app_host | 5 | AZ-3975, AZ-3976, AZ-3977, AZ-3978, AZ-3979, AZ-4000 | AZ-3641 |
+| AZ-3980 | ios_flutter_ui | 3 | AZ-3975, AZ-3976, AZ-3999, AZ-4000, AZ-4628 | AZ-3641 |
 | AZ-3981 | ios_icloud_optimise_opt_in | 3 | AZ-3976, AZ-3980, AZ-3990, AZ-4019 | AZ-3641 |
 | AZ-4021 | release_caddyfile_security_headers | 3 | AZ-3652, AZ-3741, AZ-3742, AZ-3802, AZ-3812, AZ-3827 (AZ-3799 dropped 2026-11-29: N1 postponed) | AZ-3621 |
 | AZ-4403 | mvp_secrets_sops_age | 5 | None (owner decision D15) | AZ-3621 |

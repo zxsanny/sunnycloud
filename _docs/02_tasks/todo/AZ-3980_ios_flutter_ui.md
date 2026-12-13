@@ -4,7 +4,7 @@
 **Name**: Flutter UI for iOS
 **Description**: The iOS screens show "backing up n of N" with the permission level and an ETA, the limited-access coverage banner, the iCloud opt-in setting and best-effort help text, fed by status from Swift over the EventChannel
 **Complexity**: 3 points
-**Dependencies**: AZ-3975_ios_uniffi_static_library, AZ-3976_ios_photokit_asset_source, AZ-3999_flutter_backup_ui, AZ-4000_flutter_channel_bridge
+**Dependencies**: AZ-3975_ios_uniffi_static_library, AZ-3976_ios_photokit_asset_source, AZ-3999_flutter_backup_ui, AZ-4000_flutter_channel_bridge, AZ-4628_ios_app_host
 **Component**: 18 ios_app [v1.1] (Flutter UI with the Swift channel)
 **Tracker**: AZ-3980
 **Epic**: AZ-3641 (E-28)
