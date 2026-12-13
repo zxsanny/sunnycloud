@@ -25,7 +25,7 @@ Out (v1.1): the iOS 26.1+ background upload extension and its 104-response endpo
 | `AssetSource.access_level` | `Full`, `Limited` (shows the limited-library picker), `Denied` |
 | `open_read` | file URL of an exported resource; iCloud-only assets raise `NeedsDownload`, downloaded only when the opt-in is on; an export that loses the network raises it too, and one that finds no room raises `NoSpace` |
 | Triggers | app open, foreground observer, `BGProcessingTask`, `BGAppRefreshTask` (best effort, no guarantee) |
-| Token store | Keychain, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`; holds the access and the rotating refresh token, persisted before the new access token is used (`CredentialProvider::on_rotated`, as in 17) |
+| Token store | Keychain, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`; holds the access and the rotating refresh token, persisted before the new access token is used (`CredentialProvider::on_rotated`, as in 17). iOS keeps the item when the app is deleted, so a new install removes it before reading it, told by a marker file in the app's own folder (D45): a reinstall asks to sign in again |
 
 ## 2a. Ports
 

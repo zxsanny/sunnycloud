@@ -19,7 +19,7 @@ Three read-only reviewers split the change (iOS; shared mobile and Android; desk
 | F7 | High | Spec-Gap | `daemon/src/tray/view.rs` | macOS: the tray did not show the AC-67 text and counted a refused folder as a hold | yes, failing test | fixed; the rule is now shared with the window (`ipc_schema`) |
 | F8 | Medium | Bug | `BackupRunner.swift` | iOS: a request made while a run was starting was dropped | yes, failing test | fixed |
 | F9 | Medium | Bug | `PhotoAssetSource.swift` | iOS: a secondary resource of a newly visible photo could be reported gone | yes, failing test | fixed |
-| F10 | Medium | Security | `KeychainSessionStore.swift` | iOS: the sign-in survives deleting the app | yes | waits: D45 |
+| F10 | Medium | Security | `KeychainSessionStore.swift` | iOS: the sign-in survives deleting the app | yes | fixed (D45 A): a new install removes the earlier install's Keychain item |
 | F11 | Medium | Bug | `PhotoKitLibrary.swift:87` | iOS: an export or iCloud download cannot be cancelled, so an expired background window returns late (AZ-3979 AC-2) | yes | open: no test can show it without a phone; follow-up below |
 | F12 | Medium | Performance | `pipeline.rs:93` | iOS: up to 9 originals are exported before the first upload, so a 30 s window may upload nothing (AC-52) | suspected, not measured | open: needs a phone (N16) |
 | F13 | Low | Security | `unix/mac_trash.rs:70` | macOS: the Trash folder of a shared volume can be swapped between check and rename | no | waits: D46 |

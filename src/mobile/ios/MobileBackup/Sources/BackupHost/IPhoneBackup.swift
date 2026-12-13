@@ -31,7 +31,7 @@ public final class IPhoneBackup {
         } catch {
             backupLog.warning("no log file: \(String(describing: error), privacy: .public)")
         }
-        let sessions = KeychainSessionStore()
+        let sessions = KeychainSessionStore(installMarker: support.appendingPathComponent("installed"))
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
         core = BackupCore(directory: support.path, clientVersion: version, sessions: sessions, trust: SystemTrustStore())
         let photos = try PhotoAssetSource(

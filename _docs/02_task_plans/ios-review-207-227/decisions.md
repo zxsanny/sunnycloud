@@ -69,5 +69,5 @@
 
 **Recommendation**: A, decided by the only one that does not leak.
 **Second opinion**: A: agrees (and says it follows from RESTRICT-33 and Android parity).
-**Outcome**: waiting: OPERATOR_TODO D45
+**Outcome**: A (owner, 2026-12-13). Built: `KeychainSessionStore(installMarker:)` removes an earlier install's item before any read or write. The server still lists the earlier session until it ends there.
 **Flagged**: `revisit-security`

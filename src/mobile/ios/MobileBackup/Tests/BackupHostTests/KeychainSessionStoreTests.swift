@@ -11,6 +11,7 @@ private final class FakeKeychain: KeychainAccess, @unchecked Sendable {
     var writeFinished = false
     var copyStatus: OSStatus?
     var writeStatus: OSStatus?
+    var deleteStatus: OSStatus?
 
     private func write(_ attributes: [String: Any]) -> OSStatus {
         if let writeStatus { return writeStatus }
@@ -33,6 +34,7 @@ private final class FakeKeychain: KeychainAccess, @unchecked Sendable {
     }
 
     func delete(_ query: [String: Any]) -> OSStatus {
+        if let deleteStatus { return deleteStatus }
         if stored == nil { return errSecItemNotFound }
         stored = nil
         return errSecSuccess
@@ -121,6 +123,58 @@ final class KeychainSessionStoreTests: XCTestCase {
         // Assert
         XCTAssertNil(try store.load())
         XCTAssertNil(keychain.stored)
+    }
+
+    /// A file that does not exist yet, as in the folder of an app that was just installed.
+    private func freshMarker() -> URL {
+        let marker = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock {
+            if FileManager.default.fileExists(atPath: marker.path) {
+                try FileManager.default.removeItem(at: marker)
+            }
+        }
+        return marker
+    }
+
+    func testANewInstallDoesNotTakeOverTheSignInOfAnEarlierOne() throws {
+        // Arrange
+        let keychain = FakeKeychain()
+        try KeychainSessionStore(keychain: keychain, installMarker: freshMarker()).save(session: session)
+
+        // Act
+        let loaded = try KeychainSessionStore(keychain: keychain, installMarker: freshMarker()).load()
+
+        // Assert
+        XCTAssertNil(loaded)
+        XCTAssertNil(keychain.stored)
+    }
+
+    func testASignInOfThisInstallSurvivesTheNextLaunch() throws {
+        // Arrange: signed in before anything was read.
+        let keychain = FakeKeychain()
+        let marker = freshMarker()
+        try KeychainSessionStore(keychain: keychain, installMarker: marker).save(session: session)
+
+        // Act
+        let loaded = try KeychainSessionStore(keychain: keychain, installMarker: marker).load()
+
+        // Assert
+        XCTAssertEqual(loaded, session)
+    }
+
+    func testAnEarlierSignInThatCannotBeRemovedYetIsAnErrorAndNeverSignedIn() throws {
+        // Arrange
+        let keychain = FakeKeychain()
+        try KeychainSessionStore(keychain: keychain).save(session: session)
+        keychain.deleteStatus = errSecInteractionNotAllowed
+        let store = KeychainSessionStore(keychain: keychain, installMarker: freshMarker())
+        XCTAssertThrowsError(try store.load())
+
+        // Act: the Keychain answers again.
+        keychain.deleteStatus = nil
+
+        // Assert
+        XCTAssertNil(try store.load())
     }
 
     func testPrintingASessionShowsNoToken() {

@@ -37,6 +37,10 @@ public struct SystemKeychain: KeychainAccess {
 /// that issued them, readable after the first unlock, on this device only and never synced, so a backup restored to
 /// another phone holds no token (RESTRICT-33). `save` returns only after the Keychain has written the item. An item
 /// that cannot be read now, such as before the first unlock, is an error and never "signed out".
+///
+/// iOS keeps Keychain items when the app is deleted, so a sign-in would outlive it, and a next owner of the phone would
+/// back up into that account (D45). `installMarker` is a file in the app's own folder, which goes with the app: while
+/// it is missing, the stored item is an earlier install's and is removed before anything else is done with it.
 public final class KeychainSessionStore: SessionStore, @unchecked Sendable {
     public static let service = "org.sunnycloud.backup.session"
 
@@ -49,14 +53,20 @@ public final class KeychainSessionStore: SessionStore, @unchecked Sendable {
 
     private let keychain: KeychainAccess
     private let service: String
+    /// `nil` once this install is known to be marked, and for a store that keeps no marker.
+    private var installMarker: URL?
     private let lock = NSLock()
     private var known: StoredSession?
     private var read = false
     private let log = Logger(subsystem: "org.sunnycloud.backup", category: "session")
 
-    public init(keychain: KeychainAccess = SystemKeychain(), service: String = KeychainSessionStore.service) {
+    public init(
+        keychain: KeychainAccess = SystemKeychain(), service: String = KeychainSessionStore.service,
+        installMarker: URL? = nil
+    ) {
         self.keychain = keychain
         self.service = service
+        self.installMarker = installMarker
     }
 
     private var item: [String: Any] {
@@ -71,6 +81,7 @@ public final class KeychainSessionStore: SessionStore, @unchecked Sendable {
     public func load() throws -> StoredSession? {
         lock.lock()
         defer { lock.unlock() }
+        try forgetAnEarlierInstall()
         if read {
             return known
         }
@@ -111,6 +122,7 @@ public final class KeychainSessionStore: SessionStore, @unchecked Sendable {
         ]
         lock.lock()
         defer { lock.unlock() }
+        try forgetAnEarlierInstall()
         // An update replaces the item in one step: a kill leaves the old pair or the new one.
         var status = keychain.update(item, attributes)
         if status == errSecItemNotFound {
@@ -126,12 +138,33 @@ public final class KeychainSessionStore: SessionStore, @unchecked Sendable {
     public func clear() throws {
         lock.lock()
         defer { lock.unlock() }
+        try forgetAnEarlierInstall()
+        try remove()
+        known = nil
+        read = true
+    }
+
+    /// Under `lock`. The marker is written only after the item is gone, so a failure is tried again at the next call.
+    private func forgetAnEarlierInstall() throws {
+        guard let marker = installMarker else { return }
+        if !FileManager.default.fileExists(atPath: marker.path) {
+            try remove()
+            do {
+                try Data().write(to: marker)
+            } catch {
+                log.error("could not mark this install: \((error as NSError).code, privacy: .public)")
+                throw SessionStoreError.Failed
+            }
+        }
+        installMarker = nil
+    }
+
+    /// Under `lock`.
+    private func remove() throws {
         let status = keychain.delete(item)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw failed("remove", status)
         }
-        known = nil
-        read = true
     }
 
     /// `nil` for an item that does not decode (written by another layout): the user signs in again.
