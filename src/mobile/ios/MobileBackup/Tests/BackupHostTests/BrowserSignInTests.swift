@@ -4,30 +4,6 @@ import XCTest
 
 @testable import BackupHost
 
-private final class FakeCore: BackupCoreProtocol, @unchecked Sendable {
-    var calls: [String] = []
-    var exchanged: (code: String, verifier: String)?
-
-    func setServer(url: String) async throws -> ServerCheck {
-        calls.append("setServer")
-        if url.hasPrefix("http:") { throw BackupError.HttpsRequired }
-        return ServerCheck(trust: .system)
-    }
-
-    func exchangeCode(serverUrl: String, code: String, codeVerifier: String, deviceLabel: String) async throws {
-        calls.append("exchangeCode")
-        exchanged = (code, codeVerifier)
-    }
-
-    func cancel() {}
-    func refresh() async throws { fatalError("not used") }
-    func signOut() async throws { fatalError("not used") }
-    func runBackup(ctx: RunContext, source: ForeignAssetSource) async throws -> BackupOutcome {
-        fatalError("not used")
-    }
-    func status() throws -> BackupStatus { fatalError("not used") }
-}
-
 private final class FakeBrowser: SignInBrowser, @unchecked Sendable {
     var opened: [URL] = []
     /// Builds the return address from the state of the page.
