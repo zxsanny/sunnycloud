@@ -25,6 +25,10 @@ restore tests (`pipeline_db_restore`, in the vault leg and in coverage) look for
 `bun` lives in `~/.bun/bin`, and the `wasm-bindgen` CLI only in wasm-pack's cache
 (`~/.cache/.wasm-pack/wasm-bindgen-<hash>/`). Prepend both to `PATH` for `web-ci.sh`.
 
+`web-ci.sh` also needs `cargo-about` (licence notices), which the host does not have. The project installer puts the
+pinned, checksum-verified binary in a folder of your choice:
+`TOOLS_BIN=<scratchpad>/toolbin bash scripts/ci/install-tools.sh cargo-about`, then prepend that folder to `PATH`.
+
 `web-ci.sh` also ends with `git diff --exit-code -- openapi src/lib/api/generated`. It compares the working tree with
 the index, so stage a regenerated snapshot and client (`git add` those paths) before running it, or that step fails on
 your own uncommitted change.
