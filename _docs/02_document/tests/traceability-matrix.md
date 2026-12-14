@@ -86,6 +86,7 @@ Generated from the coverage indexes of the five scenario files; `UNCOVERED` rows
 | AC-79 | v1.0 | The internal worker endpoints reject user sessions and device tokens (403) and are not reachable through… | NFT-SEC-50 | Covered (NFT-SEC-50 step 5 WAIVED 2026-12-02) |
 | AC-80 | v1.0 | The scrub never reports a blob that is being uploaded or removed by garbage collection as corrupt. | NFT-RES-39 | Covered |
 | AC-81 | v1.1 iOS | When the foreground app and a background task upload the same asset at once, exactly one server file is created. | IT-18-9 | Covered (component test on DEV-IPHONE) |
+| AC-82 | v1.0 | The web app plays a video in its viewer: the server's MP4, or an MP4 or WebM original; otherwise it says so and offers the download. | `preview.test.ts`, `previews.test.ts`, `smoke.spec.ts` | Covered (unit; playback in the browser smoke) |
 
 ## Restrictions Coverage
 
@@ -157,6 +158,7 @@ Owner = owning component per `interaction-risks.md` (section "Component-owned in
 | AC-79 | v1.0 | 08 media_jobs, worker authentication (11 http_api, listener separation and absent public routes) | NFT-SEC-50 |
 | AC-80 | v1.0 | 04 blobstore (12 operator_cli: `scrub run`) | NFT-RES-39 |
 | AC-81 | v1.1 iOS | 18 ios_app (`mobile_backup` shared with 17) | IT-18-9 |
+| AC-82 | v1.0 | 16 web_app | web unit tests, browser smoke |
 
 Corrections to the earlier pending table: AC-74 is owned by 07a (not 02), and AC-79 by 08 with 11 as contributor (not 01 identity).
 

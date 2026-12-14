@@ -24,6 +24,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 | AC-70 | After a move the open folder refreshes from the server | IT-16-16 | Covered (contribution); system FT-N-42 |
 | AC-77 | Share dialog lists links per node, survives rename/move | IT-16-16 | Covered (contribution); system FT-P-37 and the 02/06 scenarios |
 | AC-13, AC-14, AC-62 | Vault web half [v1.2] | IT-16-19 | v1.2: v1.0 placeholder tested here (FT-P-73); full coverage by system FT-P-47, FT-P-44, NFT-SEC-42, NFT-PERF-29, NFT-RES-LIM-08 |
+| AC-82 | A video plays from the server's MP4 or an MP4/WebM original; else a message and the download | `preview.test.ts`, `previews.test.ts` | Covered; playback in `smoke.spec.ts` |
 
 ## Blackbox Tests
 

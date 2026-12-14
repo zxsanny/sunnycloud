@@ -34,18 +34,7 @@ describe('lightboxSource', () => {
     });
   });
 
-  it('shows a video only as its poster', () => {
-    // Arrange
-    const node = makeNode({ name: 'a.mov', kind: 'file', media_type: 'video/quicktime' });
-
-    // Act
-    const source = lightboxSource(node, 'ready');
-
-    // Assert
-    expect(source.kind).toBe('poster');
-  });
-
-  it('asks for the small size of a video poster, the only size a video has', () => {
+  it('plays only the MP4 the server made for a video the browser may not show itself', () => {
     // Arrange
     const node = makeNode({ name: 'a.mov', kind: 'file', media_type: 'video/quicktime' });
 
@@ -54,8 +43,24 @@ describe('lightboxSource', () => {
 
     // Assert
     expect(source).toEqual({
-      kind: 'poster',
-      url: `/api/v1/nodes/${node.node_id}/thumbnail?size=small`,
+      kind: 'video',
+      urls: [`/api/v1/nodes/${node.node_id}/transcode`],
+      poster: `/api/v1/nodes/${node.node_id}/thumbnail?size=small`,
+    });
+  });
+
+  it('falls back to the original of an MP4, and needs no poster to play', () => {
+    // Arrange
+    const node = makeNode({ name: 'a.mp4', kind: 'file', media_type: 'video/mp4' });
+
+    // Act
+    const source = lightboxSource(node, 'pending');
+
+    // Assert
+    expect(source).toEqual({
+      kind: 'video',
+      urls: [`/api/v1/nodes/${node.node_id}/transcode`, `/api/v1/nodes/${node.node_id}/content`],
+      poster: undefined,
     });
   });
 

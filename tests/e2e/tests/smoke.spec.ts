@@ -7,6 +7,7 @@ import { setupToken } from "../support/env.ts";
 import { generateMedia, hashFile, HOSTILE_NAME, LARGE_MIB, writeRandom, type MediaFile } from "../support/media.ts";
 import { filesPage } from "../support/session.ts";
 
+type Player = { muted: boolean; currentTime: number; play(): Promise<void> };
 interface Dimensions {
   naturalWidth: number;
 }
@@ -112,7 +113,7 @@ test("uploads the media set through the real file input", async () => {
   await page.screenshot({ path: `${SHOTS}/03-uploaded.png` });
 });
 
-test("after a reload every image and video shows a real thumbnail and there is no <video>", async () => {
+test("after a reload every image and video shows a real thumbnail and the list holds no <video>", async () => {
   // Act: the previews come from the real worker and decoder, so reload until they are ready (bounded).
   const expected = byExpect("image").concat(byExpect("video")).map((m) => m.name).sort();
   let loaded: Record<string, number> = {};
@@ -185,22 +186,27 @@ test("the run produced no CSP violation, page error or console error", async () 
   expect(consoleProblems, consoleProblems.join("\n")).toEqual([]);
 });
 
-// Last on purpose: a failure here skips nothing after it. A video has only its poster (a `thumb`, 320 px).
-test("the lightbox shows the poster of a video", async () => {
+// Last on purpose: a failure here skips nothing after it.
+test("the lightbox plays a video, its poster first", async () => {
   // Arrange
   const clip = media.find((m) => m.name === "clip.mp4")!;
   await page.reload();
 
   // Act
   await rowOf(clip.name).getByRole("button", { name: clip.name, exact: true }).click();
+  const video = page.getByRole("dialog", { name: clip.name }).locator("video");
+  await expect(video).toHaveAttribute("poster", /\/thumbnail\?size=small$/);
+  await video.evaluate((element) => {
+    const player = element as unknown as Player;
+    player.muted = true;
+    return player.play();
+  });
 
   // Assert
-  const poster = page.getByRole("dialog", { name: clip.name }).locator("img");
-  await expect(poster).toHaveAttribute("src", /\/thumbnail\?size=small$/);
-  await expect.poll(() => poster.evaluate((img) => (img as unknown as Dimensions).naturalWidth)).toBeGreaterThan(0);
-  await expect(page.getByText("Video playback is not available yet")).toBeVisible();
-  await expect(page.locator("video")).toHaveCount(0);
-  await page.screenshot({ path: `${SHOTS}/06-lightbox-video-poster.png` });
+  await expect
+    .poll(() => video.evaluate((element) => (element as unknown as Player).currentTime), { timeout: 30_000 })
+    .toBeGreaterThan(0);
+  await page.screenshot({ path: `${SHOTS}/06-lightbox-video.png` });
 });
 
 const EDGE_FOLDER = "Edge cases";

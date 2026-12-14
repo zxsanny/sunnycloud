@@ -13,6 +13,9 @@
       node.content_hash ? (folderStore.thumbs[node.content_hash] ?? 'pending') : 'none',
     ),
   );
+  // How many of a video's addresses the browser could not play.
+  let failed = $state(0);
+  const videoUrl = $derived(source.kind === 'video' ? source.urls[failed] : undefined);
 </script>
 
 <div class="fixed inset-0 z-40 grid place-items-center bg-overlay p-4" role="presentation">
@@ -47,17 +50,30 @@
       <p class="py-10 text-center text-small text-ink-2">
         No preview is available for this file. Download it to open it.
       </p>
+    {:else if source.kind === 'video'}
+      {#if videoUrl}
+        <!-- svelte-ignore a11y_media_has_caption -->
+        <video
+          class="max-h-[70vh] w-full rounded-card bg-black"
+          src={videoUrl}
+          poster={source.poster}
+          controls
+          playsinline
+          preload="metadata"
+          onerror={() => (failed += 1)}
+        ></video>
+      {:else}
+        <p class="py-10 text-center text-small text-ink-2">
+          This video cannot be played here yet. It may still be converting: open it again in a few
+          minutes, or download it.
+        </p>
+      {/if}
     {:else}
       <img
         class="max-h-[70vh] w-full rounded-card object-contain"
         src={source.url}
         alt={node.name}
       />
-      {#if source.kind === 'poster'}
-        <p class="text-small text-ink-2">
-          Video playback is not available yet. This is the poster frame.
-        </p>
-      {/if}
     {/if}
   </div>
 </div>

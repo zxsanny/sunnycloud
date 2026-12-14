@@ -239,19 +239,21 @@ describe('opening a file', () => {
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
   });
 
-  it('shows a video only as its poster, says playback is missing, and creates no video element', async () => {
+  it('plays a video from the MP4 the server made, and says so when there is none yet', async () => {
     // Arrange
-    add('holiday.mov', 'video/quicktime', 'ready');
+    const clip = add('holiday.mov', 'video/quicktime', 'ready');
     const user = userEvent.setup();
     const { container } = open();
     await user.click(await screen.findByRole('button', { name: 'holiday.mov' }));
+    const dialog = await screen.findByRole('dialog');
+    const video = container.querySelector('video') as HTMLVideoElement;
+    expect(video).toHaveAttribute('src', `/api/v1/nodes/${clip.node_id}/transcode`);
 
     // Act
-    const dialog = await screen.findByRole('dialog');
+    await fireEvent.error(video);
 
     // Assert
-    expect(within(dialog).getByText(/Video playback is not available yet/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('img')).toBeInTheDocument();
+    expect(within(dialog).getByText(/cannot be played here yet/)).toBeInTheDocument();
     expect(container.querySelector('video, iframe, object, embed')).toBeNull();
   });
 

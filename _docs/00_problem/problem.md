@@ -8,7 +8,7 @@ Clients:
 - Desktop sync clients for macOS, Windows and Linux: a native Rust daemon that watches chosen folders and syncs them both ways, with a tray icon and a small settings window. Settings use the operating system's native dialogs for choosing folders; the app draws no file browser of its own.
 
 Server behavior:
-- Photos get thumbnails; videos are transcoded (streaming is out of scope for now).
+- Photos get thumbnails; videos are transcoded and play in the web app (adaptive streaming is out of scope for now).
 - Files can be shared by link.
 - Folders marked as a vault are end-to-end encrypted; all other data is encrypted at rest on the server.
 - Sync model is simple: last write wins, no version history.
