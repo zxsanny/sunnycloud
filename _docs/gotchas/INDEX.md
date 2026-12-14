@@ -34,3 +34,4 @@
 - [A fake `fetch` that waits for an abort must hold the `Request`; in Node a collected request never gets the abort](node-request-signal-is-lost-after-gc.md) — when writing or changing a web unit test whose fake server leaves a request unanswered until it is aborted
 - [An iPhone build over ssh fails at signing (`errSecInternalComponent`): run it in the signed-in session](ios-device-build-cannot-sign-over-ssh.md) — when building or installing the iOS app on a real phone
 - [Over ssh the Mac's Downloads cannot be read; an empty listing is not "no file"](ssh-cannot-read-mac-downloads.md) — when looking for or copying a file the owner saved on the Mac
+- [Run acceptance-down.sh before acceptance-up.sh when the last run is old](acceptance-stack-keeps-old-data.md) — when starting the acceptance stack while its data folder already exists
