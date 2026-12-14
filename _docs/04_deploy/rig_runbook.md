@@ -105,3 +105,10 @@ confirmed Google sign-in. Rollback target: `47dd341`. Preflight now ignores our 
 redeploy: a file upload. Master key: the owner confirmed a second copy of
 `shared/secrets/master_key` on 2026-12-03 (base64, kept by the owner outside git; the agent never read it). Restore:
 decode that copy back into the same path (32 raw bytes, mode 0444 inside the 0700 `secrets/` folder).
+
+Redeployed 2026-12-14 with `dcfd90c` (CI green on that commit), so that the phone apps' sign-in page `/app-sign-in` is served: all 8
+services healthy, `doctor` 18 checks ok (one `media_worker` failure in the first half minute, while the new worker was starting; ok on
+the second run), `/`, `/api/v1/server-info`, the providers list and `/app-sign-in` answer through `https://drive.zxsanny.com/`, and the
+web bundle holds the app sign-in page. The release applied database migrations, so `rollback` cannot go back to `b33a159`: the way back
+is a restore of `/azaion/sunnycloud/backups/db-before-dcfd90c-20261214T081841Z.dump` (custom format, read back in full before the deploy;
+same machine as the database, so it covers a bad upgrade and not a lost disk). Not tested yet: a sign-in and an upload after the deploy.
