@@ -113,7 +113,7 @@ web bundle holds the app sign-in page. The release applied database migrations, 
 is a restore of `/azaion/sunnycloud/backups/db-before-dcfd90c-20261214T081841Z.dump` (custom format, read back in full before the deploy;
 same machine as the database, so it covers a bad upgrade and not a lost disk). Not tested yet: a sign-in and an upload after the deploy.
 
-Sign in with Apple (added 2026-12-14, not live yet). The release now mounts `secrets/apple_p8`, so an existing install needs
+Sign in with Apple (added 2026-12-14, live the same day with `cb44d60`). The release now mounts `secrets/apple_p8`, so an existing install needs
 `rig-deploy.sh init` once before the next deploy (it creates the empty file; preflight fails without it). To turn it on: `init
 --apple-key-file <the .p8>`, set `SUNNYCLOUD_APPLE_CLIENT_ID`, `SUNNYCLOUD_APPLE_TEAM_ID` and `SUNNYCLOUD_APPLE_KEY_ID` in the shared
 `.env`, deploy. Set the three together with the key: with only some of them the server refuses to start.
@@ -121,3 +121,7 @@ Sign in with Apple (added 2026-12-14, not live yet). The release now mounts `sec
 The key and the three settings are in the store (`apple_p8`, `apple.env`; `scripts/dev/secrets-install.sh` writes them into
 `secrets-dev/`). Once the three settings are in the shared `.env`, a `rollback` to a release older than `e140bcb` does not start
 until they are removed: it has the settings but mounts no key, and the server refuses a partly set provider.
+
+Checked after that deploy: `doctor` 19 checks ok; the providers list has `oidc` and `apple`; Apple's authorize page accepts the
+Services ID and return URL; Apple's token endpoint answers a made-up code with `invalid_grant`, so the key, Team ID and key id
+are accepted. The shared `.env` from before the three settings is `.env.before-apple`. Not tested yet: a real sign-in and upload.
