@@ -125,3 +125,6 @@ until they are removed: it has the settings but mounts no key, and the server re
 Checked after that deploy: `doctor` 19 checks ok; the providers list has `oidc` and `apple`; Apple's authorize page accepts the
 Services ID and return URL; Apple's token endpoint answers a made-up code with `invalid_grant`, so the key, Team ID and key id
 are accepted. The shared `.env` from before the three settings is `.env.before-apple`. Not tested yet: a real sign-in and upload.
+
+Redeployed 2026-12-14 with `6b840cd` (the web app plays videos, AZ-4633; no database changes): `doctor` 19 checks ok a minute after
+(the usual `media_worker` failure in the first seconds), the public pages answer and the served script holds the player.
