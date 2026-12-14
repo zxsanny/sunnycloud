@@ -24,7 +24,12 @@ interface Save extends SaveTarget {
   answer: (result: SaveResult) => void;
 }
 
-const refusal = (error: UploadError) => refuse(error, UPLOAD_ERROR_TEXT[error]);
+// "The upload failed" would be an odd answer to Save; the other texts read well for both.
+const refusal = (error: UploadError) =>
+  refuse(
+    error,
+    error === 'Failed' ? 'The server did not accept the change.' : UPLOAD_ERROR_TEXT[error],
+  );
 
 /**
  * Saves of edited files: the small-file path of an upload (stage, then a batch of one) with a base revision. They
