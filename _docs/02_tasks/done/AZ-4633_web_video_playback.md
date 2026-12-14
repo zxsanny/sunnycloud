@@ -22,3 +22,5 @@ The server converts videos to MP4, but the viewer showed only the poster frame. 
 A `.mov` that already is H.264, at most 1920x1080 and 10 Mbit/s, with its index at the front, gets no MP4 of its own
 (`media-shared` counts the MP4 family as compliant), and its original is not MP4 by media type: it is download only.
 Camera recordings keep the index at the end, so they are remuxed and play. Share-link pages have no player.
+
+Owner, 2026-12-14: an iPhone video (43 MB `.mov`) plays on drive.zxsanny.com.
