@@ -49,6 +49,23 @@ Every set is inside the 2 s browser budget. 512 MiB was not measured (not in the
 To run it: build with `cargo build --release --lib --target wasm32-unknown-unknown` from `src/`, put `argon_probe.wasm`
 beside the files of `web/`, start `serve.py` there and open `http://HOST:8765/?dev=NAME`; lines land in `results.txt`.
 
+## iPhone Safari: time in ms (p50 / p95), not yet usable for the cap
+
+2026-12-14, iPhone 13 Pro (A15), Safari 27.2, same probe and page as the Mac, screen on, on charge.
+
+| m, t | p50 / p95 | max | WASM memory MiB |
+|---|---|---|---|
+| 64 MiB, 3 (default) | 4095 / 4313 | 4340 | 65 |
+| 64 MiB, 4 | 6052 / 6236 | 6309 | 65 |
+| 128 MiB, 3 | 9331 / 9524 | 9698 | 129 |
+| 128 MiB, 4 | 12659 / 12834 | 13358 | 129 |
+| 256 MiB, 3 | 19251 / 19704 | 19767 | 257 |
+| 256 MiB, 4 | 26175 / 26699 | 26882 | 257 |
+
+About 40 times the Mac, and the first run is as slow as the twentieth (an earlier run of the first two sets gave the
+same: 3910 and 5732). That reads as WebAssembly without the JIT, which Lockdown Mode does; not verified on this phone.
+Memory was no problem up to 257 MiB. Until the cause is known these numbers decide nothing.
+
 ## What the phone numbers allow (AC-14: unlock at most 1 s native)
 
 - **Default 64 MiB, t = 3, p = 1 holds**, also on the slow cores alone (0.77 s).
