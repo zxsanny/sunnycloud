@@ -5,7 +5,7 @@
   import List from '@lucide/svelte/icons/list';
   import Upload from '@lucide/svelte/icons/upload';
   import { onMount, untrack } from 'svelte';
-  import { folderStore, viewPreference } from '$lib/files';
+  import { folderStore, opensInEditor, viewPreference } from '$lib/files';
   import { notices } from '$lib/notices';
   import { route } from '$lib/router';
   import { session } from '$lib/session';
@@ -28,6 +28,7 @@
   import SelectionBar from './files/SelectionBar.svelte';
   import { Selection } from './files/selection.svelte';
   import SkeletonRow from './files/SkeletonRow.svelte';
+  import TextEditor from './files/TextEditor.svelte';
   import TransfersPanel from './files/TransfersPanel.svelte';
   import { droppedOf, readDropped, type DropRead, type Dropped } from './files/upload/dropTree';
   import type { NodeView } from '$lib/api';
@@ -36,6 +37,8 @@
 
   let creating = $state(false);
   let opened = $state<NodeView | null>(null);
+  // Not cleared when the folder changes (the Back button): the editor may hold text that is not saved yet.
+  let editing = $state<NodeView | null>(null);
   let uploadError = $state<string | null>(null);
   let dragging = $state(false);
   const selection = new Selection();
@@ -71,6 +74,11 @@
     realtime.start();
     return () => realtime.stop();
   });
+
+  function open(node: NodeView) {
+    if (opensInEditor(node)) editing = node;
+    else opened = node;
+  }
 
   async function upload(selection: UploadSelection, emptyFolders: string[] = []) {
     if (selection.length === 0 && emptyFolders.length === 0) return;
@@ -313,7 +321,7 @@
           items={folderStore.items}
           {more}
           onmore={() => void folderStore.loadMore()}
-          onopen={(node) => (opened = node)}
+          onopen={open}
         />
       {:else}
         <SelectionBar {selection} loaded={folderStore.items} />
@@ -321,7 +329,7 @@
           items={folderStore.items}
           {more}
           onmore={() => void folderStore.loadMore()}
-          onopen={(node) => (opened = node)}
+          onopen={open}
           {selection}
         />
       {/if}
@@ -340,6 +348,9 @@
 
   {#if opened}
     <Lightbox node={opened} onclose={() => (opened = null)} />
+  {/if}
+  {#if editing}
+    <TextEditor node={editing} onclose={() => (editing = null)} />
   {/if}
   <RowDialogs />
   {#snippet panel()}

@@ -31,7 +31,7 @@ editing; text types open in a text editor.
 
 | # | Given / When / Then | Test |
 |---|---------------------|------|
-| AC-1 | `notes.txt` / click its name / the editor shows its text | unit, e2e |
+| AC-1 | `notes.txt` / click its name / the editor shows its text | unit, smoke |
 | AC-2 | A CRLF file with a byte-order mark / edit and save / the new revision keeps both | unit |
 | AC-3 | The file changed after it was opened / save / saved, conflict copy kept, notice shown | unit |
 | AC-4 | 3 MiB or non-UTF-8 content / click / not editable, download offered | unit |
@@ -40,8 +40,9 @@ editing; text types open in a text editor.
 
 ## Excluded
 
-Creating new files, syntax highlighting, find and replace, share-link pages, vault files, the mobile and desktop
-apps. A save that would exceed 2 MiB is refused with a message.
+HTML, SVG, XML and JavaScript files stay download-only, as AC-47 treats them as active content. Creating new files, syntax highlighting, find and replace, share-link pages, vault files, the mobile and desktop
+apps. A save that would exceed 2 MiB is refused with a message. A file with mixed line endings is written with CRLF
+once edited, and lone CR endings become LF.
 
 ## Flagged concerns
 

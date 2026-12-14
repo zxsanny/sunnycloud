@@ -7,6 +7,7 @@ import {
 import { refuse, remove, type Job, type ResumeResult } from './jobs';
 import type { FromWorker } from './protocol';
 import { DownloadQueue } from './downloads.svelte';
+import { Saves, type SaveResult, type SaveTarget } from './saves';
 import { matchesRecord } from './resume';
 
 /**
@@ -17,6 +18,17 @@ export class TransferService extends DownloadQueue {
   // Plain map: no template reads it.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   private readonly resumeAnswers = new Map<string, (result: ResumeResult) => void>();
+  private readonly saves = new Saves(this.deps, (message) => this.send(message));
+
+  /** Writes an edited file back as a new revision; resolves once the server committed or refused it. */
+  async saveFile(content: Blob, target: SaveTarget): Promise<SaveResult> {
+    const limits = await this.loadLimits();
+    if ('ok' in limits) return limits;
+    if (content.size > limits.smallFileMax) {
+      return refuse('SizeTooLarge', 'The text is too large to save from the browser (over 2 MB).');
+    }
+    return this.saves.start(content, target);
+  }
 
   /**
    * Continues a stopped upload with the file the person selected. The same file (name, size and modified time of the
@@ -106,6 +118,7 @@ export class TransferService extends DownloadQueue {
    */
   suspend() {
     this.failDownloads();
+    this.saves.failAll();
     this.dispose();
     const active = this.unfinished();
     this.clearQueue();
@@ -141,7 +154,15 @@ export class TransferService extends DownloadQueue {
     super.dismiss(id);
   }
 
+  protected override failAllActive() {
+    this.saves.failAll();
+    super.failAllActive();
+    // A Worker that did not start drops every later message: the next transfer or save gets a new one.
+    this.dispose();
+  }
+
   protected override receive(m: FromWorker) {
+    if (this.saves.receive(m)) return;
     const job = 'job' in m ? this.internal.get(m.job) : undefined;
     switch (m.type) {
       case 'session':

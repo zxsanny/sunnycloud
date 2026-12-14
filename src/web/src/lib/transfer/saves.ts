@@ -1,0 +1,130 @@
+import { isTransientError } from '$lib/api';
+import { UPLOAD_ERROR_TEXT, uploadErrorOf, uploadErrorOfCode, type UploadError } from './errors';
+import { BATCH_ATTEMPTS, BATCH_RETRY_MS, refuse, type Refusal, type TransferDeps } from './jobs';
+import type { Failure, FromWorker, ToWorker } from './protocol';
+
+/** The file an edit is written back to. `baseRevision` names the file itself and the content the edit started from. */
+export interface SaveTarget {
+  parentId: string;
+  name: string;
+  baseRevision: string;
+}
+
+/**
+ * `conflictCopy`: the file had changed since `baseRevision`, or its name was taken, and one of the two contents now
+ * has a conflict-copy name.
+ */
+export type SaveResult =
+  { ok: true; value: { nodeId: string; revisionId: string; conflictCopy: boolean } } | Refusal;
+
+interface Save extends SaveTarget {
+  stagedKey?: string;
+  commitId?: string;
+  attempts: number;
+  answer: (result: SaveResult) => void;
+}
+
+const refusal = (error: UploadError) => refuse(error, UPLOAD_ERROR_TEXT[error]);
+
+/**
+ * Saves of edited files: the small-file path of an upload (stage, then a batch of one) with a base revision. They
+ * have no row in the transfer panel; the editor waits for the answer.
+ */
+export class Saves {
+  private readonly open = new Map<string, Save>();
+  private counter = 0;
+
+  constructor(
+    private readonly deps: TransferDeps,
+    private readonly send: (message: ToWorker) => void,
+  ) {}
+
+  start(content: Blob, target: SaveTarget): Promise<SaveResult> {
+    const id = `save-${(this.counter += 1)}`;
+    return new Promise((answer) => {
+      this.open.set(id, { ...target, attempts: 1, answer });
+      this.send({ type: 'stage', job: id, file: content });
+    });
+  }
+
+  /** True when the message belonged to a save. */
+  receive(m: FromWorker): boolean {
+    const id = 'job' in m ? m.job : 'batch' in m ? m.batch : undefined;
+    const save = id === undefined ? undefined : this.open.get(id);
+    if (id === undefined || save === undefined) return false;
+    switch (m.type) {
+      case 'staged':
+        save.stagedKey = m.stagedKey;
+        this.commit(id, save);
+        break;
+      case 'stageFailed':
+        this.fail(id, save, m.failure);
+        break;
+      case 'batchDone': {
+        const entry = m.entries[0];
+        if (entry?.status !== 'committed') {
+          this.end(id, save, refusal(uploadErrorOfCode(entry?.code ?? 'internal')));
+          break;
+        }
+        const { nodeId, revisionId, conflictCopy } = entry;
+        this.end(id, save, {
+          ok: true,
+          value: { nodeId, revisionId, conflictCopy: conflictCopy !== undefined },
+        });
+        break;
+      }
+      case 'batchFailed':
+        save.commitId = m.commitId;
+        this.retryOrFail(id, save, m.failure);
+        break;
+    }
+    return true;
+  }
+
+  /** The Worker is gone: no save that waits for it will be answered. */
+  failAll() {
+    for (const [id, save] of this.open) this.end(id, save, refusal('Network'));
+  }
+
+  private commit(id: string, save: Save) {
+    this.send({
+      type: 'batch',
+      batch: id,
+      commitId: save.commitId,
+      entries: [
+        {
+          stagedKey: save.stagedKey as string,
+          parentId: save.parentId,
+          name: save.name,
+          baseRevision: save.baseRevision,
+        },
+      ],
+    });
+  }
+
+  private retryOrFail(id: string, save: Save, failure: Failure) {
+    const transient = failure.kind === 'api' && isTransientError(failure.error);
+    if (!transient || save.attempts >= BATCH_ATTEMPTS) {
+      this.fail(id, save, failure);
+      return;
+    }
+    save.attempts += 1;
+    // The same commit ID, so a save that did commit answers with its stored result.
+    setTimeout(
+      () => {
+        if (this.open.get(id) === save) this.commit(id, save);
+      },
+      (this.deps.batchRetryMs ?? BATCH_RETRY_MS) * (save.attempts - 1),
+    );
+  }
+
+  private fail(id: string, save: Save, failure: Failure) {
+    if (failure.kind === 'api') this.deps.api.report(failure.error);
+    this.end(id, save, refusal(uploadErrorOf(failure)));
+  }
+
+  private end(id: string, save: Save, result: SaveResult) {
+    this.open.delete(id);
+    save.answer(result);
+  }
+}

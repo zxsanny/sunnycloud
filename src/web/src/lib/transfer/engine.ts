@@ -141,6 +141,7 @@ export class UploadEngine {
         name: entry.name,
         client_mtime:
           entry.clientMtime === undefined ? undefined : new Date(entry.clientMtime).toISOString(),
+        base_revision: entry.baseRevision,
       })),
     });
     if (!result.ok) {
@@ -154,7 +155,12 @@ export class UploadEngine {
     }
     const entries: BatchEntryResult[] = result.value.entries.map((entry) =>
       entry.status === 'committed' && entry.node_id && entry.revision_id
-        ? { status: 'committed', nodeId: entry.node_id, revisionId: entry.revision_id }
+        ? {
+            status: 'committed',
+            nodeId: entry.node_id,
+            revisionId: entry.revision_id,
+            conflictCopy: entry.conflict_copy ?? undefined,
+          }
         : { status: 'error', code: entry.code ?? 'internal' },
     );
     this.deps.post({ type: 'batchDone', batch: m.batch, commitId, entries });
