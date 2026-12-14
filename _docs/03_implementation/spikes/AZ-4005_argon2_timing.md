@@ -1,7 +1,7 @@
 # Spike AZ-4005 (S7): Argon2id unlock time and memory
 
-Status 2026-12-12: **the low-end Android and Mac Safari legs are measured; the spike is not finished.** iPhone Safari is
-`NOT-RUN(H-IOS)` (operator need N16), so the WASM cap and the final defaults are not decided (AC-3).
+Status 2026-12-14: **the low-end Android, Mac Safari and iPhone Safari legs are measured; the spike is not finished.**
+The iPhone numbers are far slower than its chip explains, so the WASM cap and the final defaults are not decided (AC-3).
 
 ## Method
 
