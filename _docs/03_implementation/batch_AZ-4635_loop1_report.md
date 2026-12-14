@@ -26,7 +26,7 @@ Named by ticket, not by number: this loop runs in its own worktree while the mai
 
 ## Checks
 
-`src/web/ci/web-ci.sh`: passed. 91 test files, 1146 tests; lint, typecheck, production build, licence notices, OpenAPI drift, generated client, `bun audit`.
+`src/web/ci/web-ci.sh`: passed. 91 test files, 1146 tests; 1148 after the session-end fix (typecheck, lint and unit tests re-run); lint, typecheck, production build, licence notices, OpenAPI drift, generated client, `bun audit`.
 
 Browser tests were not run. Three of them were edited (a `.txt` name now opens the editor): `src/web/tests/e2e/harness/session.ts`, `tests/e2e/tests/smoke.spec.ts`.
 
@@ -43,3 +43,4 @@ Found and fixed during review: a second save hung if the Worker failed to start;
 | 1 | HTML, XML, SVG and JavaScript are text too, but AC-47 treats them as active content | AC-47, AC-83 | they stay download-only; the owner may widen the list | clear |
 | 2 | A file with mixed line endings cannot keep each one in a textarea | AC-83 | written with CRLF once edited; lone CR becomes LF | clear |
 | 3 | The browser's Back button left the page and dropped unsaved text | AC-83 (leaving the page asks) | router guard holds the address and the editor asks | clear |
+| 4 | A session that ended while editing redirected to sign-in and dropped the unsaved text | AC-83 (never discarded without asking) | the page stays, the notice says to sign in in another tab and save; fixed | clear |

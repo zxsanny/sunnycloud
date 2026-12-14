@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json, problem, stubServer } from '../../tests/support/http';
 import { api, type ApiError } from '$lib/api';
 import { notices } from '$lib/notices';
-import { navigate, route } from '$lib/router';
+import { guardLeave, navigate, route } from '$lib/router';
 import { handleApiError } from './handleApiError';
 
 function failure(status: number, code: string, extra: Partial<ApiError> = {}): ApiError {
@@ -41,6 +41,22 @@ describe('the app-level error mapping', () => {
     expect(route.path).toBe('/login');
     expect(route.query.get('return')).toBe('/files?folder=a');
     expect(notices.items.map((n) => n.title)).toEqual(['Your session ended.']);
+  });
+
+  it('keeps a page with unsaved work when the session ends, and says where to sign in', () => {
+    // Arrange
+    navigate('/files', { replace: true });
+    const release = guardLeave(() => true);
+
+    // Act
+    handleApiError(failure(401, 'unauthenticated'));
+    release();
+
+    // Assert
+    expect(route.path).toBe('/files');
+    expect(notices.items.map((n) => n.text)).toEqual([
+      'Sign in again in another tab, then save here.',
+    ]);
   });
 
   it('leaves a 401 alone on the sign-in page, which handles it itself', () => {

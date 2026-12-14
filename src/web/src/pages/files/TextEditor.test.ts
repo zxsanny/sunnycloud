@@ -188,6 +188,27 @@ describe('the text editor', () => {
     stop();
   });
 
+  it('asks the browser to warn before the tab closes only while there are unsaved changes', async () => {
+    // Arrange
+    const node = textFile('notes.txt', 'mine');
+    render(TextEditor, { node, onclose: () => {} });
+    const user = userEvent.setup();
+    const box = await textbox();
+    const leaving = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    // Act
+    const unchanged = leaving();
+    await user.type(box, '!');
+    const changed = leaving();
+
+    // Assert
+    expect([unchanged, changed]).toEqual([false, true]);
+  });
+
   it('closes at once when nothing was changed', async () => {
     // Arrange
     const node = textFile('notes.txt', '');

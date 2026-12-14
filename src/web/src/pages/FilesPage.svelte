@@ -350,7 +350,14 @@
     <Lightbox node={opened} onclose={() => (opened = null)} />
   {/if}
   {#if editing}
-    <TextEditor node={editing} onclose={() => (editing = null)} />
+    <TextEditor
+      node={editing}
+      onclose={() => {
+        editing = null;
+        // A session that ended while the editor held the page stopped live updates; a running client ignores this.
+        realtime.start();
+      }}
+    />
   {/if}
   <RowDialogs />
   {#snippet panel()}
