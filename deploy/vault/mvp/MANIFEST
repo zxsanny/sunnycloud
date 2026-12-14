@@ -12,3 +12,5 @@ provider_oidc_client_secret    600   Google Cloud console, the OAuth client of d
 oidc_client_id                 600   Google Cloud console, same client
 acme_email                     600   the owner's ACME account e-mail
 mvp.env                        600   deploy/mvp/mvp.env.example plus the owner's settings (allowlisted e-mail)
+apple_p8                       600    Apple developer account, Keys: the Sign in with Apple key; downloadable once, so revoke and make a new one
+apple.env                      600    its Services ID, Team ID and Key ID, for the server's .env; all three shown in the Apple developer account

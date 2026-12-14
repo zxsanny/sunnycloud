@@ -117,3 +117,7 @@ Sign in with Apple (added 2026-12-14, not live yet). The release now mounts `sec
 `rig-deploy.sh init` once before the next deploy (it creates the empty file; preflight fails without it). To turn it on: `init
 --apple-key-file <the .p8>`, set `SUNNYCLOUD_APPLE_CLIENT_ID`, `SUNNYCLOUD_APPLE_TEAM_ID` and `SUNNYCLOUD_APPLE_KEY_ID` in the shared
 `.env`, deploy. Set the three together with the key: with only some of them the server refuses to start.
+
+The key and the three settings are in the store (`apple_p8`, `apple.env`; `scripts/dev/secrets-install.sh` writes them into
+`secrets-dev/`). Once the three settings are in the shared `.env`, a `rollback` to a release older than `e140bcb` does not start
+until they are removed: it has the settings but mounts no key, and the server refuses a partly set provider.
