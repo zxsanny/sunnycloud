@@ -35,6 +35,19 @@ fn the_gitignore_grammar_decides_what_is_excluded() {
 }
 
 #[test]
+fn finder_settings_are_not_synced_unless_a_rule_brings_them_back() {
+    // Arrange
+    let none = Rules::parse("", false).expect("rules");
+    let back = Rules::parse("!.DS_Store\n", false).expect("rules");
+
+    // Act, Assert
+    for path in [".DS_Store", "a/b/.DS_Store"] {
+        assert!(none.excludes(path, false), "{path}");
+        assert!(!back.excludes(path, false), "{path}");
+    }
+}
+
+#[test]
 fn scratch_files_are_excluded_by_default_and_the_daemons_own_files_always() {
     // Arrange
     let own = format!("sub/{TEMP_PREFIX}abc");

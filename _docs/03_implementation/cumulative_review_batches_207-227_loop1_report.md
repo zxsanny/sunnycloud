@@ -22,8 +22,8 @@ Three read-only reviewers split the change (iOS; shared mobile and Android; desk
 | F10 | Medium | Security | `KeychainSessionStore.swift` | iOS: the sign-in survives deleting the app | yes | fixed (D45 A): a new install removes the earlier install's Keychain item |
 | F11 | Medium | Bug | `PhotoKitLibrary.swift:87` | iOS: an export or iCloud download cannot be cancelled, so an expired background window returns late (AZ-3979 AC-2) | yes | open: no test can show it without a phone; follow-up below |
 | F12 | Medium | Performance | `pipeline.rs:93` | iOS: up to 9 originals are exported before the first upload, so a 30 s window may upload nothing (AC-52) | suspected, not measured | open: needs a phone (N16) |
-| F13 | Low | Security | `unix/mac_trash.rs:70` | macOS: the Trash folder of a shared volume can be swapped between check and rename | no | waits: D46 |
-| F14 | Low | Spec-Gap | `local_changes/rules.rs:10` | `.DS_Store` is synced; no document names it | no | waits: D46 |
+| F13 | Low | Security | `unix/mac_trash.rs:70` | macOS: the Trash folder of a shared volume can be swapped between check and rename | no | fixed (D46 A): the folder is held open and the rename goes through it |
+| F14 | Low | Spec-Gap | `local_changes/rules.rs:10` | `.DS_Store` is synced; no document names it | no | fixed (D46 A): excluded by default, and it does not keep a deleted folder |
 | F15 | Low | Bug | `settings/src/app/log.rs` | macOS: the window logged to another folder than the daemon | yes | fixed; no test (infrastructure) |
 | F16 | Low | Bug | `PhotoSource.kt:74`, `backup_screen.dart:382` | Android: removing an album shows its waiting photos as "Gone before upload" | no | open: no document says what to show |
 | F17 | Low | Spec-Gap | `backup_screen.dart:251` | iOS: progress counts files, the limited-access banner counts photos (AZ-3980 AC-1) | no | open: needs a new status field |

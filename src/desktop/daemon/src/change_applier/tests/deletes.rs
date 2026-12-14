@@ -150,3 +150,46 @@ async fn the_tombstone_of_the_pairs_own_folder_deletes_nothing() {
     assert_eq!(applied, Applied::default());
     a.fx.assert_synced("f");
 }
+
+#[tokio::test]
+async fn finder_settings_do_not_keep_a_deleted_folder() {
+    // Arrange
+    let mut a = device();
+    let folder = a.fx.synced_folder("d");
+    a.fx.synced_folder("d/sub");
+    a.fx.synced_file("d/in", SMALL);
+    a.is_up_to_date();
+    a.fx.fs.add_file("d/.DS_Store", SMALL);
+    a.fx.fs.add_file("d/sub/.DS_Store", SMALL);
+    a.fx.server.remove(folder);
+
+    // Act
+    let waiting = a.pull().await;
+
+    // Assert
+    assert_eq!(waiting, 0);
+    assert_eq!(
+        a.fx.fs.trashed(),
+        ["d/in", "d/sub/.DS_Store", "d/sub", "d/.DS_Store", "d"]
+    );
+    assert!(a.paths().is_empty());
+}
+
+#[tokio::test]
+async fn finder_settings_stay_in_a_folder_that_something_else_keeps() {
+    // Arrange
+    let mut a = device();
+    let folder = a.fx.synced_folder("d");
+    a.fx.synced_file("d/in", SMALL);
+    a.is_up_to_date();
+    a.fx.fs.add_file("d/.DS_Store", SMALL);
+    a.fx.fs.add_file("d/scratch.tmp", SMALL);
+    a.fx.server.remove(folder);
+
+    // Act
+    a.pull().await;
+
+    // Assert
+    assert_eq!(a.fx.fs.trashed(), ["d/in"]);
+    assert_eq!(a.fx.fs.read("d/.DS_Store").expect("kept"), SMALL);
+}

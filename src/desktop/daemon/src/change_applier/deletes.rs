@@ -6,9 +6,10 @@ use uuid::Uuid;
 
 use super::pass::{Pass, Why};
 use crate::delete_guard::{DeleteBatch, GuardError, Verdict};
+use crate::local_changes::FINDER_SETTINGS;
 use crate::local_index::{Entry, EntryState, Problem};
 use crate::pair_worker::{PairServer, Stop};
-use crate::platform_fs::{FsError, PlatformFs};
+use crate::platform_fs::{EntryKind, FsError, PlatformFs};
 
 /// The deletes of one run.
 #[derive(Default)]
@@ -194,7 +195,7 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
                 continue;
             }
             // Something that is not synced is left in it. The folder stays with that, as a local one.
-            if is_folder && !self.is_empty(path) {
+            if is_folder && !self.empty_out(path) {
                 self.setup.index.remove_entry(self.pair.id, path)?;
                 continue;
             }
@@ -220,9 +221,32 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         Ok(())
     }
 
-    fn is_empty(&self, folder: &str) -> bool {
+    /// True when nothing is left in `folder`. Finder writes its settings into any folder it shows, so those do not
+    /// keep a deleted folder here (D46): when they are all that is left in it, they go to the trash before it.
+    fn empty_out(&self, folder: &str) -> bool {
         let fs = &self.setup.fs;
-        fs.walk_folder(&self.root, folder)
-            .is_ok_and(|listing| listing.entries.is_empty() && listing.unrepresentable == 0)
+        let Ok(listing) = fs.walk_folder(&self.root, folder) else {
+            return false;
+        };
+        let settings: Vec<String> = listing
+            .entries
+            .iter()
+            .filter(|e| e.stat.kind == EntryKind::File && e.name == FINDER_SETTINGS)
+            .map(|e| format!("{folder}/{}", e.name))
+            // A rule of the user may have made it a synced file like any other.
+            .filter(|path| self.rules.excludes(path, false))
+            .collect();
+        if listing.unrepresentable > 0 || settings.len() != listing.entries.len() {
+            return false;
+        }
+        settings
+            .iter()
+            .all(|path| match fs.trash(&self.root, path) {
+                Ok(()) => true,
+                Err(error) => {
+                    tracing::warn!(pair_id = self.pair.id, %error, "a folder keeps its Finder settings");
+                    false
+                }
+            })
     }
 }

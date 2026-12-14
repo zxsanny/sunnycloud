@@ -16,6 +16,7 @@ mod wake;
 mod watcher;
 
 pub use front::{Degraded, FrontSetup, FrontStatus, LocalChanges};
+pub(crate) use rules::FINDER_SETTINGS;
 pub use rules::{Rules, RulesInvalid};
 pub use scanner::scan;
 pub use settler::Observed;

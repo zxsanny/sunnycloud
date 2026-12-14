@@ -71,3 +71,7 @@
 **Second opinion**: A: agrees (and says it follows from RESTRICT-33 and Android parity).
 **Outcome**: A (owner, 2026-12-13). Built: `KeychainSessionStore(installMarker:)` removes an earlier install's item before any read or write. The server still lists the earlier session until it ends there.
 **Flagged**: `revisit-security`
+
+### D46: two small Mac fixes (Trash on a shared volume, `.DS_Store`)
+
+**Outcome**: A (owner, 2026-12-14). Built as F13 and F14 of the review. Added while building, not part of the question: excluding `.DS_Store` alone would have made every folder deleted on the server stay on a Mac and go back up, so a folder that holds only those files is trashed with them (they go to the Trash, nothing is unlinked). A user rule `!.DS_Store` syncs them again.

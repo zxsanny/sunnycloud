@@ -1,14 +1,17 @@
 //! The Finder trash, reached by renaming: `~/.Trash` for the volume of the home folder, `<volume>/.Trashes/<uid>`
 //! for another one. The system's trash call takes only a path, and a folder of that path could be swapped for a
-//! link while it runs. Here the source is a name beneath the handle of its folder, so only the trash is a path.
-//! Finder's "Put Back" does not know such an item. A background program may move into `~/.Trash` but not open it.
+//! link while it runs. Here the source is a name beneath the handle of its folder. So is the target on a shared
+//! volume: whoever made `.Trashes` there may rename what is in it (D46). `~/.Trash` stays a path: a background
+//! program may move into it but not open it, and only this user can put something else in its place.
+//! Finder's "Put Back" does not know such an item.
 
 use std::io;
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 
 use rustix::fs::{
-    AtFlags, CWD, FileType, Mode, RawMode, Stat, chmod, fstatfs, lstat, mkdir, statat,
+    AtFlags, CWD, FileType, Mode, OFlags, RawMode, Stat, chmodat, fstat, fstatfs, lstat, mkdir,
+    open, statat,
 };
 use rustix::io::Errno;
 use rustix::process::geteuid;
@@ -33,10 +36,28 @@ pub(super) fn trash(
         return Err(FsError::Placeholder);
     }
     let trash = trash_folder(&parent, &found, home)?;
+    move_into(parent.as_fd(), leaf, &trash)
+}
+
+/// The trash a file goes to.
+enum Trash {
+    Home(PathBuf),
+    /// The user's folder in the shared trash of a volume, held open.
+    Volume(OwnedFd),
+}
+
+fn move_into(parent: BorrowedFd<'_>, leaf: &str, trash: &Trash) -> Result<(), FsError> {
     for attempt in 1..=MAX_NAME_ATTEMPTS {
-        let target = trash.join(numbered(leaf, attempt));
-        let target = target.to_str().ok_or(FsError::TrashUnavailable)?;
-        match rename::rename_new(parent.as_fd(), leaf, CWD, target) {
+        let name = numbered(leaf, attempt);
+        let moved = match trash {
+            Trash::Home(folder) => {
+                let target = folder.join(name);
+                let target = target.to_str().ok_or(FsError::TrashUnavailable)?;
+                rename::rename_new(parent, leaf, CWD, target)
+            }
+            Trash::Volume(folder) => rename::rename_new(parent, leaf, folder.as_fd(), &name),
+        };
+        match moved {
             Ok(()) => return Ok(()),
             Err(FsError::Io(e)) if e.kind() == io::ErrorKind::AlreadyExists => {}
             Err(FsError::Io(e)) if e.kind() == io::ErrorKind::NotFound => {
@@ -52,11 +73,11 @@ pub(super) fn trash(
 }
 
 /// The trash on the volume of `found`. A folder that is a link or somebody else's is not one.
-fn trash_folder(parent: &OwnedFd, found: &Stat, home: Option<&Path>) -> Result<PathBuf, FsError> {
+fn trash_folder(parent: &OwnedFd, found: &Stat, home: Option<&Path>) -> Result<Trash, FsError> {
     if let Some(home) = home {
         let trash = home.join(".Trash");
         if is_own_folder(&trash, found.st_dev) {
-            return Ok(trash);
+            return Ok(Trash::Home(trash));
         }
     }
     let volume = fstatfs(parent).map_err(map_errno)?;
@@ -67,15 +88,25 @@ fn trash_folder(parent: &OwnedFd, found: &Stat, home: Option<&Path>) -> Result<P
         .map(|c| c.cast_unsigned())
         .collect();
     let mount = PathBuf::from(String::from_utf8(mount).map_err(|_| FsError::TrashUnavailable)?);
+    volume_trash(&mount, found.st_dev).map(Trash::Volume)
+}
+
+/// The user's folder in the shared trash of the volume mounted at `mount`, made when it is not there.
+fn volume_trash(mount: &Path, volume: i32) -> Result<OwnedFd, FsError> {
     let shared = mount.join(".Trashes");
     make(&shared, 0o1333)?;
-    if !lstat(&shared).is_ok_and(|st| FileType::from_raw_mode(st.st_mode) == FileType::Directory) {
-        return Err(FsError::TrashUnavailable);
-    }
     let own = shared.join(geteuid().as_raw().to_string());
     make(&own, 0o700)?;
-    if is_own_folder(&own, found.st_dev) {
-        Ok(own)
+    // Neither `.Trashes` nor the folder in it may be a link; the handle then stays the folder that was checked.
+    let no_links = OFlags::from_bits_retain(libc::O_NOFOLLOW_ANY.cast_unsigned());
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC | no_links;
+    let folder = open(&own, flags, Mode::empty()).map_err(|error| {
+        tracing::warn!(%error, "the trash of the volume cannot be opened");
+        FsError::TrashUnavailable
+    })?;
+    let st = fstat(&folder).map_err(map_errno)?;
+    if st.st_uid == geteuid().as_raw() && st.st_dev == volume {
+        Ok(folder)
     } else {
         Err(FsError::TrashUnavailable)
     }
@@ -86,7 +117,7 @@ fn trash_folder(parent: &OwnedFd, found: &Stat, home: Option<&Path>) -> Result<P
 fn make(folder: &Path, mode: RawMode) -> Result<(), FsError> {
     let mode = Mode::from_raw_mode(mode);
     let made = match mkdir(folder, mode) {
-        Ok(()) => chmod(folder, mode),
+        Ok(()) => chmodat(CWD, folder, mode, AtFlags::SYMLINK_NOFOLLOW),
         Err(Errno::EXIST) => Ok(()),
         Err(error) => Err(error),
     };
@@ -124,7 +155,63 @@ fn numbered(name: &str, attempt: u32) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::os::unix::fs::{MetadataExt, symlink};
+
     use super::*;
+
+    /// A plain folder stands for the root of a volume; its path has no link in it, like a mount point.
+    fn volume() -> (tempfile::TempDir, PathBuf, i32) {
+        let dir = tempfile::tempdir().expect("volume");
+        let root = dir.path().canonicalize().expect("canonical");
+        let device = i32::try_from(fs::metadata(&root).expect("meta").dev()).expect("device");
+        (dir, root, device)
+    }
+
+    #[test]
+    fn a_volume_trash_swapped_for_a_link_after_the_check_still_takes_the_file() {
+        // Arrange
+        let (_dir, root, device) = volume();
+        fs::write(root.join("doomed"), b"precious").expect("file");
+        fs::create_dir(root.join("elsewhere")).expect("elsewhere");
+        let trash = Trash::Volume(volume_trash(&root, device).expect("trash"));
+        let own = root.join(".Trashes").join(geteuid().as_raw().to_string());
+        fs::rename(&own, root.join("kept")).expect("moved away");
+        symlink(root.join("elsewhere"), &own).expect("link");
+        let parent = fs::File::open(&root).expect("parent");
+
+        // Act
+        move_into(parent.as_fd(), "doomed", &trash).expect("moved");
+
+        // Assert
+        assert_eq!(
+            fs::read(root.join("kept/doomed")).expect("file"),
+            b"precious"
+        );
+        assert!(!root.join("elsewhere/doomed").exists());
+    }
+
+    #[test]
+    fn a_volume_trash_that_is_a_link_is_no_trash() {
+        for linked in [".Trashes", "own"] {
+            // Arrange
+            let (_dir, root, device) = volume();
+            let uid = geteuid().as_raw().to_string();
+            fs::create_dir_all(root.join("elsewhere").join(&uid)).expect("elsewhere");
+            if linked == "own" {
+                fs::create_dir(root.join(".Trashes")).expect("shared");
+                symlink(root.join("elsewhere"), root.join(".Trashes").join(&uid)).expect("link");
+            } else {
+                symlink(root.join("elsewhere"), root.join(".Trashes")).expect("link");
+            }
+
+            // Act
+            let trash = volume_trash(&root, device);
+
+            // Assert
+            assert!(matches!(trash, Err(FsError::TrashUnavailable)), "{linked}");
+        }
+    }
 
     #[test]
     fn a_taken_name_gets_a_number_before_its_extension_and_stays_short_enough() {

@@ -59,7 +59,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Summary**: `RuleMatcher` follows the gitignore grammar; an excluded path is never uploaded, downloaded or deleted.
 - **Traces to**: AC-66
 - **Input**: rules `*.log`, `build/`, `/root-only.txt`, `!keep.log`, `docs/**/draft?.md`; paths a.log, keep.log, build/x, src/build/x, root-only.txt, sub/root-only.txt, docs/a/b/draft1.md, docs/draft12.md; invalid rule text with the bad line 3.
-- **Expected**: ignored: a.log, build/x, src/build/x, root-only.txt, docs/a/b/draft1.md; kept: keep.log, sub/root-only.txt, docs/draft12.md; excluded server file: 0 downloads; excluded local file removed on server: 0 deletes; default excludes (`~$*`, `.~lock.*#`, `*.tmp`, swap files, daemon temp prefix) hold; `add_pair` -> `RulesInvalid{line: 3}`.
+- **Expected**: ignored: a.log, build/x, src/build/x, root-only.txt, docs/a/b/draft1.md; kept: keep.log, sub/root-only.txt, docs/draft12.md; excluded server file: 0 downloads; excluded local file removed on server: 0 deletes; default excludes (`~$*`, `.~lock.*#`, `*.tmp`, swap files, `.DS_Store`, daemon temp prefix) hold; `add_pair` -> `RulesInvalid{line: 3}`.
 - **Max time / Deps**: 10 s; fake `SyncApi`. UI half: 15 AT-15-4.
 
 ### IT-14-5: DeleteGuard and root sentinel

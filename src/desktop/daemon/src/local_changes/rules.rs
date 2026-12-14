@@ -6,8 +6,11 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use crate::delete_guard::SENTINEL_NAME;
 use crate::platform_fs::TEMP_PREFIX;
 
-/// Lock and scratch files of common editors. They come first, so a user rule can bring one back.
-const DEFAULTS: [&str; 7] = [
+/// What Finder writes into any folder it shows: view settings of one computer (D46).
+pub(crate) const FINDER_SETTINGS: &str = ".DS_Store";
+
+/// Lock and scratch files of common editors, and Finder's settings. They come first, so a user rule can bring one back.
+const DEFAULTS: [&str; 8] = [
     "~$*",
     ".~lock.*#",
     "*.tmp",
@@ -15,6 +18,7 @@ const DEFAULTS: [&str; 7] = [
     "*.swo",
     "*.swx",
     ".#*",
+    FINDER_SETTINGS,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
