@@ -10,9 +10,15 @@ export function filesRegion(page: Page): Locator {
   return page.getByRole('region', { name: 'Files' });
 }
 
-/** The name of an entry of the open folder's listing (list view: the name link of its row). */
+/**
+ * The name of an entry of the open folder's listing (list view: the name in its row). It is a link, or a button where
+ * a click opens the file in the app (image, video, text).
+ */
 export function entry(page: Page, name: string): Locator {
-  return filesRegion(page).getByRole('link', { name, exact: true });
+  const files = filesRegion(page);
+  return files
+    .getByRole('link', { name, exact: true })
+    .or(files.getByRole('button', { name, exact: true }));
 }
 
 /** Opens an entry's row menu (Download, Share link…, Rename…, Move to…, Delete) and returns the menu. */
