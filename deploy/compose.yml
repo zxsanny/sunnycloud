@@ -14,7 +14,9 @@
 #   WORKER_CPUS, WORKER_MEM  optional. decoder-general limits (default 2 and 4g).
 #   SUNNYCLOUD_*           the api's settings, passed to the api, migrate and worker as they are (env_file).
 # Secrets are files under ./secrets (mode 0400, owner = the uid that reads it). An optional secret (setup_token, a
-# provider's client secret) is an empty file: the server counts an empty secret file as absent.
+# provider's client secret, apple_p8) is an empty file: the server counts an empty secret file as absent.
+# Sign in with Apple: the key file Apple gave as secrets/apple_p8, and SUNNYCLOUD_APPLE_CLIENT_ID (the Services ID),
+# SUNNYCLOUD_APPLE_TEAM_ID and SUNNYCLOUD_APPLE_KEY_ID in .env; its return URL is /api/v1/auth/providers/apple/callback.
 name: sunnycloud
 
 x-logging: &logging
@@ -49,6 +51,7 @@ secrets:
   setup_token: { file: ./secrets/setup_token }
   provider_github_client_secret: { file: ./secrets/provider_github_client_secret }
   provider_oidc_client_secret: { file: ./secrets/provider_oidc_client_secret }
+  apple_p8: { file: ./secrets/apple_p8 }
 
 # Fixed subnets so SUNNYCLOUD_TRUSTED_PROXIES can name Caddy's address (default deny otherwise, AC-20). Docker hands
 # dynamic addresses out from the bottom of a subnet and does not reserve a fixed address for a container that has not
@@ -161,6 +164,7 @@ services:
       - setup_token
       - provider_github_client_secret
       - provider_oidc_client_secret
+      - apple_p8
     volumes:
       - ${BLOB_PATH:?set BLOB_PATH in .env}:/var/lib/sunnycloud/blobs
     # No extra_hosts: the public name reaches Caddy through its alias on `proxy`, so the request still passes the

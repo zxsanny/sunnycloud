@@ -49,6 +49,7 @@ secrets:
   setup_token: { file: "${RIG_SHARED_DIR}/secrets/setup_token" }
   provider_github_client_secret: { file: "${RIG_SHARED_DIR}/secrets/provider_github_client_secret" }
   provider_oidc_client_secret: { file: "${RIG_SHARED_DIR}/secrets/provider_oidc_client_secret" }
+  apple_p8: { file: "${RIG_SHARED_DIR}/secrets/apple_p8" }
 
 services:
   caddy:

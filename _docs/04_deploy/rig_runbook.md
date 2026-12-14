@@ -112,3 +112,8 @@ the second run), `/`, `/api/v1/server-info`, the providers list and `/app-sign-i
 web bundle holds the app sign-in page. The release applied database migrations, so `rollback` cannot go back to `b33a159`: the way back
 is a restore of `/azaion/sunnycloud/backups/db-before-dcfd90c-20261214T081841Z.dump` (custom format, read back in full before the deploy;
 same machine as the database, so it covers a bad upgrade and not a lost disk). Not tested yet: a sign-in and an upload after the deploy.
+
+Sign in with Apple (added 2026-12-14, not live yet). The release now mounts `secrets/apple_p8`, so an existing install needs
+`rig-deploy.sh init` once before the next deploy (it creates the empty file; preflight fails without it). To turn it on: `init
+--apple-key-file <the .p8>`, set `SUNNYCLOUD_APPLE_CLIENT_ID`, `SUNNYCLOUD_APPLE_TEAM_ID` and `SUNNYCLOUD_APPLE_KEY_ID` in the shared
+`.env`, deploy. Set the three together with the key: with only some of them the server refuses to start.

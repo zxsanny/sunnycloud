@@ -3,7 +3,7 @@
 # non-interactive (BatchMode, ConnectTimeout 10) and goes through the one function ssh_base. Runbook: _docs/04_deploy/rig_runbook.md.
 #
 # usage: rig-deploy.sh COMMAND [ARGS]
-#   init [--oidc-id-file F] [--oidc-secret-file F]   once: folders, shared/.env from rig.env.example (only when missing),
+#   init [--oidc-id-file F] [--oidc-secret-file F] [--apple-key-file F]   once: folders, shared/.env from rig.env.example (only when missing),
 #                                                    secret files (rig-secrets.sh runs on rig); F are local files, streamed
 #                                                    file to file, never printed, removed from rig after use
 #   preflight                                        ssh, docker, free space, env, secrets, edge port; nginx vhost is a warning
@@ -65,14 +65,16 @@ rrun() { rrun_with /dev/null "$@"; }
 # ---- init -------------------------------------------------------------------------------------------------------------
 
 cmd_init() {
-  local id_file="" secret_file="" has_id=0 has_secret=0
+  local id_file="" secret_file="" apple_key="" has_id=0 has_secret=0 has_apple=0
   while [[ $# -gt 0 ]]; do
     if [[ "$1" == --oidc-id-file && $# -ge 2 ]]; then id_file="$2"; shift 2
     elif [[ "$1" == --oidc-secret-file && $# -ge 2 ]]; then secret_file="$2"; shift 2
+    elif [[ "$1" == --apple-key-file && $# -ge 2 ]]; then apple_key="$2"; shift 2
     else die "init: unknown argument $1" 2; fi
   done
   [[ -z "$id_file" || -s "$id_file" ]] || die "init: $id_file is missing or empty" 2
   [[ -z "$secret_file" || -s "$secret_file" ]] || die "init: $secret_file is missing or empty" 2
+  [[ -z "$apple_key" || -s "$apple_key" ]] || die "init: $apple_key is missing or empty" 2
   log "init: folders on $RIG_HOST ($RIG_ROOT, $RIG_MEDIA)"
   rrun 'mkdir -p "$ROOT/releases" "$ROOT/shared/secrets" "$ROOT/scratch" "$ROOT/logs" "$MEDIA/blobs"; chmod 700 "$SHARED/secrets"'
   rrun_with "$REPO_ROOT/deploy/rig/rig.env.example" '
@@ -84,14 +86,18 @@ cmd_init() {
   if [[ -n "$secret_file" ]]; then
     has_secret=1; rrun_with "$secret_file" 'umask 077; mkdir -p "$SHARED/incoming"; cat > "$SHARED/incoming/oidc_client_secret"'
   fi
+  if [[ -n "$apple_key" ]]; then
+    has_apple=1; rrun_with "$apple_key" 'umask 077; mkdir -p "$SHARED/incoming"; cat > "$SHARED/incoming/apple_p8"'
+  fi
   rrun_with "$REPO_ROOT/deploy/rig/rig-secrets.sh" '
     args=()
     if [ "$1" = 1 ]; then args+=(--oidc-id-file "$SHARED/incoming/oidc_client_id"); fi
     if [ "$2" = 1 ]; then args+=(--oidc-secret-file "$SHARED/incoming/oidc_client_secret"); fi
+    if [ "$3" = 1 ]; then args+=(--apple-key-file "$SHARED/incoming/apple_p8"); fi
     rc=0
     RIG_SHARED_DIR="$SHARED" bash -s -- "${args[@]}" || rc=$?
-    rm -f "$SHARED/incoming/oidc_client_id" "$SHARED/incoming/oidc_client_secret"
-    exit "$rc"' "$has_id" "$has_secret"
+    rm -f "$SHARED/incoming/oidc_client_id" "$SHARED/incoming/oidc_client_secret" "$SHARED/incoming/apple_p8"
+    exit "$rc"' "$has_id" "$has_secret" "$has_apple"
   log "init done: next is preflight"
 }
 

@@ -2,7 +2,7 @@
 # AZ-4448: creates the secret files of the release bundle on rig that are missing; run ON rig (rig-deploy.sh init feeds it over
 # ssh). Prints names and `created` / `kept` / `filled` only, never a value; never overwrites a file that has content.
 #
-# usage: rig-secrets.sh [--oidc-id-file FILE] [--oidc-secret-file FILE] | --list
+# usage: rig-secrets.sh [--oidc-id-file FILE] [--oidc-secret-file FILE] [--apple-key-file FILE] | --list
 #   --oidc-id-file      FILE holds the Google OIDC client id: it is written to SUNNYCLOUD_OIDC_CLIENT_ID in the shared .env
 #                       while that line is empty (the id is a plain setting, not a secret file)
 #   --oidc-secret-file  FILE holds the Google OIDC client secret: it becomes secrets/provider_oidc_client_secret while that
@@ -14,21 +14,23 @@
 # uid 10001 (api, migrate), 10002 (worker) and 999 (postgres) and the agent on rig has no sudo to chown them: Compose file
 # secrets are bind mounts that keep the host owner, so only the world-read bit lets those uids in. Each file is mounted
 # only into the services that need it (deploy/compose.yml).
-# The empty files (setup_token, provider_github_client_secret) are valid: the server counts an empty secret file as absent.
+# --apple-key-file FILE is the .p8 key of Sign in with Apple: it becomes secrets/apple_p8, line breaks kept.
+# The empty files (setup_token, provider_github_client_secret, apple_p8) are valid: the server counts an empty secret file as absent.
 set -euo pipefail
 
 SECRETS=(master_key master_key_file db_api_url db_migrator_url postgres_password worker_api_token share_grant_key setup_token
-  provider_github_client_secret provider_oidc_client_secret)
+  provider_github_client_secret provider_oidc_client_secret apple_p8)
 
 log() { printf '%s\n' "$*"; }
 die() { printf 'rig-secrets: %s\n' "$*" >&2; exit 1; }
 
-id_file="" secret_file=""
+id_file="" secret_file="" apple_key=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --list) printf '%s\n' "${SECRETS[@]}"; exit 0 ;;
     --oidc-id-file) [[ $# -ge 2 ]] || die "--oidc-id-file needs a file"; id_file="$2"; shift 2 ;;
     --oidc-secret-file) [[ $# -ge 2 ]] || die "--oidc-secret-file needs a file"; secret_file="$2"; shift 2 ;;
+    --apple-key-file) [[ $# -ge 2 ]] || die "--apple-key-file needs a file"; apple_key="$2"; shift 2 ;;
     -h | --help) sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d'; exit 0 ;;
     *) die "unknown argument $1 (see --help)" ;;
   esac
@@ -36,7 +38,7 @@ done
 
 DIR="${RIG_SHARED_DIR:-/azaion/sunnycloud/shared}"
 [[ "$DIR" == /* ]] || die "RIG_SHARED_DIR must be an absolute path"
-for f in "$id_file" "$secret_file"; do
+for f in "$id_file" "$secret_file" "$apple_key"; do
   [[ -z "$f" || -s "$f" ]] || die "a file passed as an argument is missing or empty: $f"
 done
 
@@ -82,6 +84,8 @@ put share_grant_key hex 32
 put setup_token empty
 put provider_github_client_secret empty
 if [[ -n "$secret_file" ]]; then put provider_oidc_client_secret from_file "$secret_file"; else put provider_oidc_client_secret empty; fi
+# A PEM key: unlike the one-line secrets it keeps its line breaks.
+if [[ -n "$apple_key" ]]; then put apple_p8 cat "$apple_key"; else put apple_p8 empty; fi
 
 # The client id: a setting of .env, filled once from the file while its line is empty.
 if [[ -n "$id_file" ]]; then
