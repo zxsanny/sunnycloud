@@ -3,9 +3,9 @@
 **Component**: 16_web_app
 **Producer task**: E-26/c09 — `_docs/02_tasks/todo/B12-10_transfer_service_small_path.md` (facade, `enqueueUpload`, `cancelUpload`, `progress`); contributors E-26/c10 `B12-11_worker_large_upload.md` (Worker protocol, large path), E-26/c11 `B12-12_resume_edit_detection.md` (`resumeUpload`, resume record), E-26/c12 `B12-13_download_strategies.md` (`download`); keys assigned at Step 4
 **Consumer tasks**: E-26/c08 (file browser row actions), E-26/c13 (public share page download), E-26/c17 (open action download offer), E-26/c19b (50 GiB runs), E-26/n01 (vault page, v1.2, needs the minor version below), pipeline `AZ-3671_pipeline_web_transfer`; resolved at Step 4
-**Version**: 1.1.1
+**Version**: 1.2.0
 **Status**: draft
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-14
 
 ## Purpose
 
@@ -83,9 +83,19 @@ interface TransferService {
   resumeUpload(file: File, job: UploadJobId): Promise<Result<ResumeOutcome, ResumeError>>;
   cancelUpload(job: UploadJobId): Promise<void>;
   download(target: DownloadTarget): Promise<DownloadOutcome>;
+  saveFile(content: Blob, target: SaveTarget): Promise<SaveResult>;   // an edited file written back (1.2.0)
   jobs: JobProgress[];                               // Svelte 5 `$state`, read reactively by the panel (was a store up to 1.0.2)
 }
 ```
+
+```ts
+interface SaveTarget { parentId: NodeId; name: string; baseRevision: string }
+type SaveResult =
+  | { ok: true; value: { nodeId: NodeId; revisionId: string; conflictCopy: boolean } }
+  | { ok: false; error: { code: UploadError; text: string } };
+```
+
+`saveFile` takes the small path of an upload: a staged upload, then a batch of one with `baseRevision`, with the same commit ID on every retry. It has no row in `jobs`: the caller waits for the answer. Content above `ServerLimits.smallFileMax` is refused with `SizeTooLarge` and nothing is sent. `conflictCopy` means the file had changed since `baseRevision`, and one of the two contents now has a conflict-copy name (AC-83).
 
 `state: 'stopped'` is a large upload that ended with the tab or a suspended page and has a resume record. The state names are proposed here and confirmed by E-26/c09.
 
@@ -176,3 +186,4 @@ Stored per account: the key is `(accountId, clientKey)`, and a listing reads one
 | 1.0.2 | 2026-11-21 | `download` as built: strategy table, `UnverifiedReason`, `serverHash: string \| null`, `DownloadFailure` gains `SaveFailed` and `Cancelled`, Worker `download` messages | AZ-3942 |
 | 1.1.0 | 2026-11-30 | Folder upload and selections: `enqueueUpload` takes `ArrayLike<File \| UploadSource>` and optional `emptyFolders`; a multi-file selection is one job with `JobProgress.files`; folders are created with `POST /nodes` before their files, an existing folder of that name (server name key) is reused and a file of that name refuses the folder; `enqueueUpload` returns one id per selection; an account-wide refusal ends the selection | AZ-3939 |
 | 1.1.1 | 2026-11-30 | Shape as built (docs only): `UploadError` lists every code the service returns; refusals carry `{code, text}`; `JobProgress` names (`size`, `phase`, `parentId`, `errorText`, `note`); progress is the reactive `jobs` array | cumulative review 149-151 |
+| 1.2.0 | 2026-12-14 | `saveFile`: an edited text file written back with `base_revision`, outside the transfer panel | AZ-4635 |

@@ -28,7 +28,7 @@ Named by ticket, not by number: this loop runs in its own worktree while the mai
 
 `src/web/ci/web-ci.sh`: passed. 91 test files, 1146 tests; 1148 after the session-end fix (typecheck, lint and unit tests re-run); lint, typecheck, production build, licence notices, OpenAPI drift, generated client, `bun audit`.
 
-Browser tests were not run. Three of them were edited (a `.txt` name now opens the editor): `src/web/tests/e2e/harness/session.ts`, `tests/e2e/tests/smoke.spec.ts`.
+Browser tests were not run. Two of them were edited (a `.txt` name now opens the editor): `src/web/tests/e2e/harness/session.ts`, `tests/e2e/tests/smoke.spec.ts`.
 
 ## Code Review Verdict
 
