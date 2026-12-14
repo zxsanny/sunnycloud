@@ -32,3 +32,4 @@
 - [The iOS simulator app needs local signing for the Keychain, and builds for arm64 only](ios-simulator-app-build-needs-local-signing-and-arm64.md) — when building or launching src/mobile/ios
 - [`gh run view --log` can print nothing and exit 0; read a job log through the API](gh-job-log-comes-back-empty.md) — when reading a CI job log on zxstation
 - [A fake `fetch` that waits for an abort must hold the `Request`; in Node a collected request never gets the abort](node-request-signal-is-lost-after-gc.md) — when writing or changing a web unit test whose fake server leaves a request unanswered until it is aborted
+- [An iPhone build over ssh fails at signing (`errSecInternalComponent`): run it in the signed-in session](ios-device-build-cannot-sign-over-ssh.md) — when building or installing the iOS app on a real phone
