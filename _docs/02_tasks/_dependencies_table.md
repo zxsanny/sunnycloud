@@ -495,3 +495,4 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4621 | mobile_licences_screen | 2 | AZ-4619 | none (backlog item, D36) |
 | AZ-4622 | desktop_licences_notices | 2 | AZ-4619 | none (backlog item, D36) |
 | AZ-4633 | web_video_playback | 2 | None | AZ-3632 |
+| AZ-4635 | web_text_editor | 3 | None | AZ-3632 |
