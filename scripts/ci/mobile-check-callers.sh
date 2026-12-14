@@ -24,7 +24,8 @@ body_of() { # body_of <file> <declaration>: the lines from the declaration to th
   awk -v start="$2" 'index($0, start) == 1 { on = 1; print; next } on && /^(class|fun|suspend fun|private|object) / { exit } on' "$1"
 }
 calls_in() { # calls_in <file> <declaration> <pattern> <what>
-  body_of "$1" "$2" | grep -qE "$3" || missing "$4 (no match for '$3' in '$2' of ${1#"$src"/})"
+  # Not a pipe: grep -q stops at the match, awk then dies writing the rest, and pipefail calls that a miss.
+  grep -qE "$3" <<<"$(body_of "$1" "$2")" || missing "$4 (no match for '$3' in '$2' of ${1#"$src"/})"
 }
 
 # Sign-in
