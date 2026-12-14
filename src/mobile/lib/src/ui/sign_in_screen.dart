@@ -5,79 +5,59 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../backup_channel.dart';
 import '../backup_status.dart';
+import '../server_address.dart';
 import 'brand_mark.dart';
 import 'messages.dart';
 import 'theme.dart';
 import 'trust_warning.dart';
 
-/// The server's address and the way to its sign-in page. The address is checked in native code, which refuses plain
-/// HTTP before anything is sent.
+/// The way to the server's sign-in page. The server is the one of the build; native code checks its address first and
+/// refuses plain HTTP before anything is sent.
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.channel, required this.deviceLabel, this.serverUrl});
+  const SignInScreen({super.key, required this.channel, required this.deviceLabel});
 
   final BackupChannel channel;
 
   /// The phone's name, which becomes its folder on the server.
   final String deviceLabel;
 
-  /// The server of the last session.
-  final String? serverUrl;
-
   @override
   State<SignInScreen> createState() => _SignInScreenState();
 }
 
 class _SignInScreenState extends State<SignInScreen> {
-  late final _address = TextEditingController(text: widget.serverUrl ?? 'https://');
   var _busy = false;
-  String? _addressError;
-  String? _signInError;
+  String? _error;
 
-  /// The address whose certificate the user was warned about: the next tap with it goes on to the browser.
-  String? _warnedFor;
-
-  bool get _warned => _warnedFor != null && _warnedFor == _address.text.trim();
-
-  @override
-  void dispose() {
-    _address.dispose();
-    super.dispose();
-  }
+  /// The user was warned about the server's certificate: the next tap goes on to the browser.
+  var _warned = false;
 
   Future<void> _signIn() async {
     setState(() {
       _busy = true;
-      _addressError = null;
-      _signInError = null;
+      _error = null;
     });
-    final address = _address.text.trim();
-    String? addressError;
-    String? signInError;
+    String? error;
     try {
-      final trust = await widget.channel.setServer(address);
-      if (trust == ServerTrust.userAdded && _warnedFor != address) {
+      final trust = await widget.channel.setServer(serverAddress);
+      if (trust == ServerTrust.userAdded && !_warned) {
         if (mounted) {
           setState(() {
             _busy = false;
-            _warnedFor = address;
+            _warned = true;
           });
         }
         return;
       }
-      try {
-        await widget.channel.signIn(widget.deviceLabel);
-      } on BackupChannelError catch (e) {
-        signInError = errorText(e);
-      }
+      await widget.channel.signIn(widget.deviceLabel);
     } on BackupChannelError catch (e) {
-      addressError = errorText(e);
+      error = errorText(e);
     }
     // After a sign-in the next status takes this screen away.
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _addressError = addressError;
-      _signInError = signInError;
+      _error = error;
     });
   }
 
@@ -89,21 +69,9 @@ class _SignInScreenState extends State<SignInScreen> {
       children: [
         Text('Back up your photos', style: context.texts.titleLarge),
         const SizedBox(height: 4),
-        Text('Photos and videos go to your own sunnycloud server.', style: context.texts.bodySmall),
+        Text('Photos and videos go to ${Uri.parse(serverAddress).host}.', style: context.texts.bodySmall),
         const SizedBox(height: 24),
-        TextField(
-          controller: _address,
-          enabled: !_busy,
-          keyboardType: TextInputType.url,
-          autocorrect: false,
-          enableSuggestions: false,
-          textInputAction: TextInputAction.go,
-          onChanged: (_) => setState(() {}),
-          onSubmitted: (_) => unawaited(_signIn()),
-          decoration: InputDecoration(labelText: 'Server address', errorText: _addressError),
-        ),
-        if (_warned) ...[const SizedBox(height: 16), const TrustWarning()],
-        const SizedBox(height: 16),
+        if (_warned) ...[const TrustWarning(), const SizedBox(height: 16)],
         FilledButton.icon(
           onPressed: _busy ? null : () => unawaited(_signIn()),
           icon: _busy
@@ -111,7 +79,7 @@ class _SignInScreenState extends State<SignInScreen> {
               : const Icon(LucideIcons.externalLink),
           label: Text(_warned ? 'Sign in anyway' : 'Sign in with browser'),
         ),
-        if (_signInError case final message?) ...[
+        if (_error case final message?) ...[
           const SizedBox(height: 12),
           Semantics(
             liveRegion: true,
@@ -120,8 +88,8 @@ class _SignInScreenState extends State<SignInScreen> {
         ],
         const SizedBox(height: 12),
         Text(
-          "Your browser opens your server's sign-in page with the options that server offers, such as GitHub or "
-          'Google. Then you come back here.',
+          'Your browser opens the sign-in page with the options the server offers, such as GitHub or Google. Then you '
+          'come back here.',
           style: context.texts.bodySmall,
         ),
       ],

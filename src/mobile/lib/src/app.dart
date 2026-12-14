@@ -154,7 +154,6 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
       return SignInScreen(
         channel: widget.channel,
         deviceLabel: status.deviceLabel ?? 'Phone',
-        serverUrl: status.serverUrl,
       );
     }
     return Scaffold(

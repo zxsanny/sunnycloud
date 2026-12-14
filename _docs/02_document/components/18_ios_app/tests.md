@@ -62,7 +62,7 @@ Release v1.1: none of these tests run for v1.0. They are written at the level th
 ### IT-18-7: Plain HTTP refused
 - **Summary**: The iOS app refuses `http://` sign-in by default.
 - **Traces to**: AC-54
-- **Input**: enter an `http://` server address in the release build.
+- **Input**: a build made with `--dart-define=SC_SERVER_URL=http://…`, then Sign in.
 - **Expected**: clear error, 0 cleartext requests (proxy/packet capture), no code or token sent. System FT-N-26.
 - **Max time / Deps**: 5 min; simulator is enough.
 

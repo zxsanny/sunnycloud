@@ -53,24 +53,19 @@
 
   <div class="grid gap-x-6 gap-y-10 justify-items-center grid-cols-[repeat(auto-fill,minmax(min(100%,360px),1fr))]">
 
-    <!-- 1 Sign in: http:// refused -->
+    <!-- 1 Sign in -->
     <section class="w-full max-w-[360px] flex flex-col gap-3" aria-labelledby="f1-h">
       <h2 id="f1-h" class="t-h3">1 · Sign in</h2>
       <div class="phone">
         <div class="phone-status"><span class="num">9:41</span><span class="flex items-center gap-1"><i data-icon="wifi" class="icon-sm"></i><i data-icon="battery" class="icon-sm"></i></span></div>
         <header class="appbar"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle class="sun" cx="20.5" cy="11.5" r="7"/><path class="cloud" d="M9 26a6 6 0 0 1-.7-11.96A8 8 0 0 1 23.6 15.6 5.2 5.2 0 0 1 23 26z"/></svg><h3>sunnycloud</h3></header>
         <div class="screen pt-6">
-          <div><p class="t-h2">Back up your photos</p><p class="t-small mt-1">Photos and videos go to your own sunnycloud server.</p></div>
-          <div class="field mt-2">
-            <label class="label" for="f1-server">Server address</label>
-            <input class="input" id="f1-server" inputmode="url" value="http://192.168.1.20:8080" aria-invalid="true" aria-describedby="f1-err">
-            <p class="field-error" id="f1-err"><i data-icon="alert-circle" class="icon-sm mt-px"></i><span>Use an address that starts with https://. sunnycloud does not sign in over plain HTTP.</span></p>
-          </div>
+          <div><p class="t-h2">Back up your photos</p><p class="t-small mt-1">Photos and videos go to drive.zxsanny.com.</p></div>
           <button class="btn btn-primary btn-block mt-2"><i data-icon="external"></i>Sign in with browser</button>
-          <p class="t-small">Your browser opens your server's sign-in page with the options that server offers, such as GitHub or Google. Then you come back here with a one-time code.</p>
+          <p class="t-small">Your browser opens the sign-in page with the options the server offers, such as GitHub or Google. Then you come back here with a one-time code.</p>
         </div>
       </div>
-      <p class="t-small">The address must be https. The app checks it with the server before sign-in; sign-in options come from the server, not from the app.</p>
+      <p class="t-small">The server is the one the app was built for; it must be https. The app checks it before sign-in; sign-in options come from the server, not from the app.</p>
     </section>
 
     <!-- 2 Backing up -->

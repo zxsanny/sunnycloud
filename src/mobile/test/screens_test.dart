@@ -123,13 +123,29 @@ void main() {
   });
 
   group('sign-in', () {
-    testWidgets('a plain HTTP address is refused, an https address goes on to the browser', (tester) async {
+    final signedOut = statusEvent({'signed_in': false, 'server_url': null, 'device_label': 'Pixel 9'});
+
+    testWidgets('it asks for no address and goes to the server of the build', (tester) async {
       // Arrange
-      await open(tester, statusEvent({'signed_in': false, 'server_url': null, 'device_label': 'Pixel 9'}));
+      await open(tester, signedOut);
+
+      // Act
+      await tester.tap(find.text('Sign in with browser'));
+      await tester.pumpAndSettle();
+
+      // Assert
+      expect(find.byType(TextField), findsNothing);
+      expect(native.sent.map((call) => call.method), ['setServer', 'signIn']);
+      expect(native.sent.first.arguments, {'url': 'https://drive.zxsanny.com'});
+      expect(native.sent.last.arguments, {'device_label': 'Pixel 9'});
+    });
+
+    testWidgets('a server that is refused is said on the screen and no browser opens', (tester) async {
+      // Arrange
+      await open(tester, signedOut);
       native.refuse['setServer'] = PlatformException(code: 'HttpsRequired');
 
       // Act
-      await tester.enterText(find.byType(TextField), 'http://sunnycloud.test:8080');
       await tester.tap(find.text('Sign in with browser'));
       await tester.pumpAndSettle();
 
@@ -137,17 +153,6 @@ void main() {
       const message = 'Use an address that starts with https://. sunnycloud does not sign in over plain HTTP.';
       expect(find.text(message), findsOneWidget);
       expect(native.sent.map((call) => call.method), ['setServer']);
-
-      // Act
-      native.refuse.clear();
-      await tester.enterText(find.byType(TextField), 'https://sunnycloud.test');
-      await tester.tap(find.text('Sign in with browser'));
-      await tester.pumpAndSettle();
-
-      // Assert
-      expect(find.text(message), findsNothing);
-      expect(native.sent.last.method, 'signIn');
-      expect(native.sent.last.arguments, {'device_label': 'Pixel 9'});
     });
   });
 
@@ -156,7 +161,6 @@ void main() {
       // Arrange
       await open(tester, statusEvent({'signed_in': false, 'server_url': null, 'device_label': 'Pixel 9'}));
       native.trust = 'user_added';
-      await tester.enterText(find.byType(TextField), 'https://cloud.home.lan');
 
       // Act
       await tester.tap(find.text('Sign in with browser'));
@@ -172,23 +176,6 @@ void main() {
 
       // Assert
       expect(native.sent.map((call) => call.method), ['setServer', 'setServer', 'signIn']);
-    });
-
-    testWidgets('another address needs its own warning', (tester) async {
-      // Arrange
-      await open(tester, statusEvent({'signed_in': false, 'server_url': null, 'device_label': 'Pixel 9'}));
-      native.trust = 'user_added';
-      await tester.enterText(find.byType(TextField), 'https://cloud.home.lan');
-      await tester.tap(find.text('Sign in with browser'));
-      await tester.pumpAndSettle();
-
-      // Act
-      await tester.enterText(find.byType(TextField), 'https://other.home.lan');
-      await tester.pump();
-
-      // Assert
-      expect(find.text('Certificate added on this phone'), findsNothing);
-      expect(find.text('Sign in with browser'), findsOneWidget);
     });
 
     for (final (trust, shown) in [('user_added', findsOneWidget), ('system', findsNothing)]) {
