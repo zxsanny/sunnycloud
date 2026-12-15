@@ -8,7 +8,7 @@ use crate::header::{UnverifiedHeader, VaultId, recovery_wrapping_key, unwrap_vau
 use crate::kdf::{Kdf, Platform, argon2id};
 use crate::prepare::prepared;
 use crate::recovery::from_text;
-use crate::secret::Key;
+use crate::secret::{Key, on_wiped_stack};
 
 /// An open vault. It holds the vault key, so it can be moved but not cloned, `Debug` prints no secret, and the key
 /// is wiped when it is dropped.
@@ -53,13 +53,15 @@ pub fn unlock(
     pinned_generation: Option<u64>,
     platform: Platform,
 ) -> Result<UnlockedVault, VaultError> {
-    unlock_with(
-        header_bytes,
-        passphrase,
-        pinned_generation,
-        platform,
-        &mut argon2id,
-    )
+    on_wiped_stack(|| {
+        unlock_with(
+            header_bytes,
+            passphrase,
+            pinned_generation,
+            platform,
+            &mut argon2id,
+        )
+    })
 }
 
 pub(crate) fn unlock_with(
@@ -89,12 +91,38 @@ pub fn unlock_with_recovery(
     pinned_generation: Option<u64>,
     platform: Platform,
 ) -> Result<UnlockedVault, VaultError> {
-    let unverified = UnverifiedHeader::read(header_bytes, platform.m_cost_cap_kib())?;
-    unverified.check_generation(pinned_generation)?;
-    let header = &unverified.header;
-    let wrapping_key = recovery_wrapping_key(&from_text(recovery_key)?);
-    let vault_key = unwrap_vault_key(&wrapping_key, &header.vault_id, &header.recovery_wrap);
-    open(unverified, vault_key)
+    on_wiped_stack(|| {
+        let unverified = UnverifiedHeader::read(header_bytes, platform.m_cost_cap_kib())?;
+        unverified.check_generation(pinned_generation)?;
+        let header = &unverified.header;
+        let wrapping_key = recovery_wrapping_key(&from_text(recovery_key)?);
+        let vault_key = unwrap_vault_key(&wrapping_key, &header.vault_id, &header.recovery_wrap);
+        open(unverified, vault_key)
+    })
+}
+
+/// Closes a vault: its key and its name are wiped, as when it is dropped. A [`FileEncryptor`](crate::FileEncryptor)
+/// or [`FileDecryptor`](crate::FileDecryptor) that is still open keeps the key of its one file, so drop those too. On
+/// WebAssembly nothing can promise that memory is wiped: the page also ends the Worker.
+///
+/// ```
+/// fn close(vault: vault_core::UnlockedVault) {
+///     let generation = vault.generation();
+///     vault_core::lock(vault);
+///     assert!(generation > 0);
+/// }
+/// ```
+///
+/// A locked vault cannot be used:
+///
+/// ```compile_fail,E0382
+/// fn close(vault: vault_core::UnlockedVault) {
+///     vault_core::lock(vault);
+///     assert!(vault.generation() > 0);
+/// }
+/// ```
+pub fn lock(vault: UnlockedVault) {
+    drop(vault);
 }
 
 fn open(unverified: UnverifiedHeader, vault_key: Option<Key>) -> Result<UnlockedVault, VaultError> {

@@ -5,13 +5,12 @@ use alloc::string::String;
 #[cfg(feature = "passphrase-policy")]
 use alloc::vec::Vec;
 
-use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
 use crate::VaultError;
 use crate::constants::{FORMAT_VERSION, HEADER_LEN, VAULT_NAME_MAX_BYTES};
 use crate::kdf::{KdfParams, SALT_LEN};
-use crate::secret::{KEY_LEN, Key, MAC_LEN, SEAL_OVERHEAD, open};
+use crate::secret::{KEY_LEN, Key, MAC_LEN, Mac, SEAL_OVERHEAD, open};
 #[cfg(feature = "passphrase-policy")]
 use crate::secret::{NONCE_LEN, seal};
 
@@ -60,7 +59,7 @@ fn with_vault_id(context: &[u8], vault_id: &VaultId) -> impl AsRef<[u8]> {
     [context, vault_id].concat()
 }
 
-pub(crate) fn commitment(vault_key: &Key, vault_id: &VaultId) -> [u8; MAC_LEN] {
+pub(crate) fn commitment(vault_key: &Key, vault_id: &VaultId) -> Mac {
     vault_key.mac(with_vault_id(COMMIT_CONTEXT, vault_id).as_ref())
 }
 
@@ -131,10 +130,10 @@ impl UnverifiedHeader {
     /// crafted wrap open to another key), and every byte is as the last holder of the key wrote it.
     pub(crate) fn verify(self, vault_key: &Key) -> Result<Header, VaultError> {
         let expected = commitment(vault_key, &self.header.vault_id);
-        if !bool::from(expected.ct_eq(&self.header.commitment)) {
+        if !expected.matches(&self.header.commitment) {
             return Err(VaultError::KeyCommitmentMismatch);
         }
-        if !bool::from(self.header.seal(vault_key).ct_eq(&self.seal)) {
+        if !self.header.seal(vault_key).matches(&self.seal) {
             return Err(VaultError::HeaderAuthFailed);
         }
         Ok(self.header)
@@ -165,7 +164,7 @@ impl Header {
         body
     }
 
-    fn seal(&self, vault_key: &Key) -> [u8; MAC_LEN] {
+    fn seal(&self, vault_key: &Key) -> Mac {
         vault_key.derive(SEAL_CONTEXT).mac(&self.body())
     }
 
@@ -193,7 +192,7 @@ impl Header {
 impl Header {
     /// The header as stored: its fields and the seal under the vault key.
     pub(crate) fn sealed_bytes(&self, vault_key: &Key) -> Vec<u8> {
-        [&self.body()[..], &self.seal(vault_key)].concat()
+        [&self.body()[..], self.seal(vault_key).bytes()].concat()
     }
 }
 

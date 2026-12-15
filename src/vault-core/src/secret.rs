@@ -2,6 +2,7 @@ use alloc::boxed::Box;
 
 use chacha20poly1305::aead::{AeadInOut, KeyInit};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use subtle::ConstantTimeEq;
 use zeroize::Zeroize;
 
 use crate::{RandomSource, VaultError};
@@ -13,8 +14,11 @@ pub(crate) const TAG_LEN: usize = 16;
 /// What a sealed value adds to its plaintext: the nonce before it and the tag after it.
 pub(crate) const SEAL_OVERHEAD: usize = NONCE_LEN + TAG_LEN;
 
+/// The deepest operation, `create_vault`, uses about 40 KiB of stack (measured in an unoptimised build).
+const STACK_WIPE_LEN: usize = 64 * 1024;
+
 /// 32 bytes of key material. They live on the heap, so moving a `Key` copies no key bytes, and are wiped on drop.
-/// The type has no `Debug` and no `Clone`.
+/// The type has no `Debug`, no `Clone` and no `==`.
 pub(crate) struct Key(Box<[u8; KEY_LEN]>);
 
 impl Key {
@@ -41,10 +45,10 @@ impl Key {
     }
 
     /// `keyed(self, message)` of `vault_format.md`: BLAKE3 in its keyed mode.
-    pub(crate) fn mac(&self, message: &[u8]) -> [u8; MAC_LEN] {
+    pub(crate) fn mac(&self, message: &[u8]) -> Mac {
         let mut hasher = blake3::Hasher::new_keyed(self.bytes());
         hasher.update(message);
-        let mac = *hasher.finalize().as_bytes();
+        let mac = Mac(*hasher.finalize().as_bytes());
         hasher.zeroize();
         mac
     }
@@ -58,10 +62,45 @@ impl Key {
     }
 }
 
+/// What [`Key::mac`] gives. It has no `==`: whether a received value matches must not show in the time it takes.
+pub(crate) struct Mac([u8; MAC_LEN]);
+
+impl Mac {
+    /// Whether `received` is this value, or its first `N` bytes, in constant time.
+    pub(crate) fn matches<const N: usize>(&self, received: &[u8; N]) -> bool {
+        self.0[..N].ct_eq(received).into()
+    }
+
+    #[cfg(feature = "passphrase-policy")]
+    pub(crate) fn bytes(&self) -> &[u8; MAC_LEN] {
+        &self.0
+    }
+}
+
 impl Drop for Key {
     fn drop(&mut self) {
         self.0.zeroize();
     }
+}
+
+/// Runs `work`, then overwrites the stack it used. The ciphers work on keys there, and a value that is moved or
+/// returned leaves its old bytes behind, where wiping on drop does not reach them.
+pub(crate) fn on_wiped_stack<T>(work: impl FnOnce() -> T) -> T {
+    // Not inlined: a stack frame of its own, below this one, for everything that `work` does.
+    #[inline(never)]
+    fn apart<T>(work: impl FnOnce() -> T) -> T {
+        work()
+    }
+
+    #[inline(never)]
+    fn wipe() {
+        let mut stack = [0u8; STACK_WIPE_LEN];
+        stack.zeroize();
+    }
+
+    let result = apart(work);
+    wipe();
+    result
 }
 
 /// Random bytes that are not secret: ids, salts and nonces.

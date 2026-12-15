@@ -55,7 +55,7 @@ Then the passphrase, the recovery key and any 8-byte window of the vault key and
 **AC-4: Zeroized after lock and drop (ST-19-2 native, AC-62)**
 Given an unlocked vault that decrypted a file
 When `lock` is called, and in a second run the values are dropped without `lock`, and the writable mappings of the test process are scanned
-Then the vault key, the KEK, the file keys and the cipher's subkey of each file (HChaCha20 of the file key and the first 16 bytes of its nonce prefix; `chacha20` does not wipe it) occur 0 times
+Then the vault key, the KEK, the file keys and the cipher's subkey of each file (HChaCha20 of the file key and the first 16 bytes of its nonce prefix; `chacha20` does not wipe it) occur 0 times. `src/vault-core/tests/wiping.rs` (AZ-4012) already does this for the crate: extend or cite it, and read memory page by page, because a page that was never used fails the read
 
 **AC-5: Constant-time comparisons (ST-19-3)**
 Given the CI source gate

@@ -3,7 +3,7 @@
 **Component**: 19_vault_core (crate `vault-core`; native, WebAssembly and UniFFI builds)
 **Producer task**: E-29/c04 — AZ-4007 (`_docs/02_tasks/todo/AZ-4007_vault_core_skeleton.md`; `RandomSource`, `VaultError`, constants, build targets); contributors: E-29/c05 (`B13-24`, passphrase policy), E-29/c07 (`B13-26`, create, unlock, rewrap), E-29/c08 (`B13-27`, file encryption), E-29/c09 (`B13-28`, lock and handle rules), E-29/c10 (`B13-29`, WASM exports), E-29/c11 (`B13-30`, UniFFI surface); keys assigned at Step 4
 **Consumer tasks**: E-26/n01 (web vault page, written by batch B12; WASM in a module Web Worker), E-29/c12, c13, c14, c15; pipeline AZ-3675; mobile vault callers in 17/18 are not planned (flagged on E-29/c11 and AZ-3675)
-**Version**: 3.0.0
+**Version**: 3.1.0
 **Status**: draft (the construction is a proposal for the external review; frozen by E-29/c01, changed only by a reviewed format bump)
 **Last Updated**: 2026-12-15
 
@@ -30,7 +30,7 @@ Sources: `components/19_vault_core/description.md` §2, §3, §5, §6, §7; `com
 | `FileEnvelope::from_json` / `to_json` | `(client_meta text as the server returns it) -> FileEnvelope`, and back | `HeaderMalformed`, `UnknownVersion`, `ParamsOutOfBounds{chunk_size}`, `TooLarge{limit}` (more chunks than the 32-bit counter) | sync |
 | `begin_decrypt` | `(&UnlockedVault, &FileId, &FileEnvelope) -> FileDecryptor`; the id comes from the encrypted name, never from the envelope | `WrappedKeyRejected` (another file, another vault, altered) | sync |
 | `FileDecryptor::next_chunk` / `finish` | `(ciphertext chunk) -> plaintext chunk`; every chunk but the last holds `chunk_size()` bytes, tag included; `finish() -> Result<(), VaultError>` | `ChunkAuthFailed{index}` (altered, reordered, foreign, or a wrong final flag), `ChunkSize`, `Truncated`, `TrailingData`; after an error every later call returns the same one | sync |
-| `lock` | `(UnlockedVault)` (consumes it) | none | sync |
+| `lock` | `(UnlockedVault)` (consumes it); a `FileEncryptor` or `FileDecryptor` still open keeps the key of its one file, so the caller drops those too | none | sync |
 
 ### Types
 
@@ -143,7 +143,7 @@ Build targets are checked by `src/vault-core/ci/vault-core-ci.sh` (legs `native`
 8. Decided (owner decision D13, 2026-11-29): the 7,776-word list of `generate_passphrase` is the EFF large wordlist, committed unmodified (row Word list above), one space between words, a refused draw drawn again. Its licence is CC BY 4.0 with the attribution duty above; the licence wording of the 2016 file and CC BY 4.0's clause against technological measures in an App Store build go to the legal review of ADR-011.
 9. zxcvbn reads the clock: the current year for date and year patterns, and a timer. A passphrase containing a recent year can change verdict at a year boundary, and the WASM module with `passphrase-policy` imports `Date` and `performance` from JavaScript.
 10. Zeroization limits of the strength check: zxcvbn 3.1.1 copies the passphrase (its first 100 characters, a lower-case copy, and the matched substrings in `Entropy.sequence`) into heap allocations that it frees without zeroizing (`check_passphrase` cannot wipe them; zxcvbn is not patched). Callers that need the passphrase wiped cannot rely on this crate for that step; on WASM no wipe is guaranteed anyway and the page terminates the Worker (AC-62). `generate_passphrase` runs the same check on each passphrase it draws, so the same copies exist for generated passphrases; its own buffers (word indexes, refused passphrases) are zeroized, and the returned `String` is the caller's to wipe; whether it returns `Zeroizing<String>` instead is decided with the exports (E-29/c10), when its first caller exists.
-11. Wiping limits of the cipher: `chacha20` 0.10.2 does not wipe the subkey it derives from the key and the first 16 nonce bytes. For a file this subkey is the same for all chunks of a revision and opens its content. It lies in stack memory that later calls overwrite; the scan of AZ-4017 searches for it.
+11. Closed 2026-12-15 (AZ-4012): `chacha20` 0.10.2 does not wipe the subkey it derives from the key and the first 16 nonce bytes, and every moved value leaves a copy on the stack. Each operation that handles a key therefore overwrites the stack it used (64 KiB) before it returns. `tests/wiping.rs` searches the whole memory of the process after every operation, for this subkey too.
 
 ## Change Log
 
@@ -156,3 +156,4 @@ Build targets are checked by `src/vault-core/ci/vault-core-ci.sh` (legs `native`
 | 1.4.0 | 2026-12-15 | Argon2 memory caps decided (owner decision D48): 128 MiB for WASM, mobile and every creation or rewrap; native opens up to 512 MiB; Open point 6 closed. No operation or error changed | AZ-4005 |
 | 2.0.0 | 2026-12-15 | `create_vault`, `unlock`, `unlock_with_recovery` and `rewrap_header` built: the crate makes `vault_id` and takes the vault's name; `Platform` names the memory cap; a rewrap takes the current header, the costs and the pin and returns the new generation; new errors `GenerationExhausted` and `OutOfMemory`; `passphrase-policy` also gates creation and rewrap; Open points 1 to 4 decided (D49 to D52) | AZ-4009, AZ-4010 |
 | 3.0.0 | 2026-12-15 | File encryption built: `begin_encrypt` takes the size limit, `FileId` is a type of its own, the last chunk comes from `next_chunk` and `finish` only confirms; `FileEnvelope::from_json` carries the checks of the envelope; error `Reordered` removed, because a reordered chunk looks like an altered one; Open point 11 added | AZ-4011 |
+| 3.1.0 | 2026-12-15 | `lock` built. No key is left in memory after an operation but the one copy an open vault, encryptor or decryptor holds; an open encryptor or decryptor outlives `lock` with the key of its one file; Open point 11 closed | AZ-4012 |

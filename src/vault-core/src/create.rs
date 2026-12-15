@@ -12,7 +12,7 @@ use crate::kdf::{Kdf, KdfParams, argon2id};
 use crate::passphrase::check_prepared;
 use crate::prepare::prepared;
 use crate::recovery::{from_text, to_text};
-use crate::secret::{Key, random};
+use crate::secret::{Key, on_wiped_stack, random};
 use crate::{RandomSource, UnlockedVault, VaultError};
 
 /// A vault just made.
@@ -49,7 +49,7 @@ pub fn create_vault(
     params: KdfParams,
     source: &mut dyn RandomSource,
 ) -> Result<NewVault, VaultError> {
-    create_vault_with(passphrase, name, params, source, &mut argon2id)
+    on_wiped_stack(|| create_vault_with(passphrase, name, params, source, &mut argon2id))
 }
 
 pub(crate) fn create_vault_with(
@@ -84,7 +84,7 @@ pub(crate) fn create_vault_with(
         passphrase_wrap: wrap_vault_key(&passphrase_key, &passphrase_nonce, &vault_id, &key),
         recovery_wrap: wrap_vault_key(&wrapping_key, &recovery_nonce, &vault_id, &key),
         name: sealed_name,
-        commitment: commitment(&key, &vault_id),
+        commitment: *commitment(&key, &vault_id).bytes(),
     };
     Ok(NewVault {
         header_bytes: header.sealed_bytes(&key),
@@ -109,15 +109,17 @@ pub fn rewrap_header(
     pinned_generation: Option<u64>,
     source: &mut dyn RandomSource,
 ) -> Result<RewrappedHeader, VaultError> {
-    rewrap_header_with(
-        vault,
-        header_bytes,
-        new_passphrase,
-        params,
-        pinned_generation,
-        source,
-        &mut argon2id,
-    )
+    on_wiped_stack(|| {
+        rewrap_header_with(
+            vault,
+            header_bytes,
+            new_passphrase,
+            params,
+            pinned_generation,
+            source,
+            &mut argon2id,
+        )
+    })
 }
 
 pub(crate) fn rewrap_header_with(

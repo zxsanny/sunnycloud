@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batches 231 (AZ-4011) and 232 (AZ-4660, AZ-4661) done, cumulative review done up to 230, next after 233; next AZ-4012 (batch 233)"
+  detail: "batch 233 (AZ-4012) done, cumulative review done up to 233, next after 236; the rest of the vault chain waits for D53 and D54"
 retry_count: 0
 tracker: jira
 loop: 1

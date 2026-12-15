@@ -1,6 +1,7 @@
 //! Files of a vault (`vault_format.md`, File envelope, File id, Chunk stream): a fresh key per revision, wrapped under
 //! the vault key, and the content as a STREAM of chunks. Nothing here holds more than one chunk.
 
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use aead_stream::{NewStream, Nonce, StreamBE32, StreamPrimitive};
@@ -9,7 +10,7 @@ use chacha20poly1305::aead::Payload;
 
 use crate::constants::{DEFAULT_CHUNK_SIZE, FORMAT_VERSION};
 use crate::header::{VAULT_ID_LEN, VaultId};
-use crate::secret::{Key, TAG_LEN, open, random, seal};
+use crate::secret::{Key, TAG_LEN, on_wiped_stack, open, random, seal};
 use crate::{RandomSource, UnlockedVault, VaultError};
 
 mod envelope;
@@ -48,7 +49,8 @@ fn key_binding(vault_id: &VaultId, file_id: &FileId) -> [u8; KEY_AAD_LEN] {
 /// The content key, the place in the stream and how much is left. Both directions know the length from the start,
 /// so the last chunk is known by its place and never by what the other side says.
 struct Chunks {
-    stream: Stream,
+    /// On the heap: moving the encryptor or decryptor then copies no key bytes.
+    stream: Box<Stream>,
     binding: [u8; CHUNK_AAD_LEN],
     header: FileHeader,
     next: u64,
@@ -65,7 +67,7 @@ impl Chunks {
         length_part.copy_from_slice(&header.plaintext_len.to_be_bytes());
         let nonce = Nonce::<XChaCha20Poly1305, Stream>::from(header.nonce_prefix);
         Self {
-            stream: Stream::new(file_key.bytes().into(), &nonce),
+            stream: Box::new(Stream::new(file_key.bytes().into(), &nonce)),
             binding,
             header,
             next: 0,
@@ -86,7 +88,7 @@ impl Chunks {
         let outcome = match u32::try_from(self.next) {
             Ok(index) if self.next < self.header.chunks() => {
                 let last = self.next + 1 == self.header.chunks();
-                step(self, index, last, self.header.chunk_len(self.next))
+                on_wiped_stack(|| step(self, index, last, self.header.chunk_len(self.next)))
             }
             _ => Err(after_the_last),
         };
@@ -206,7 +208,7 @@ pub fn begin_encrypt(
             limit: max_file_bytes,
         });
     }
-    begin_encrypt_with(vault, file_id, plaintext_len, DEFAULT_CHUNK_SIZE, source)
+    on_wiped_stack(|| begin_encrypt_with(vault, file_id, plaintext_len, DEFAULT_CHUNK_SIZE, source))
 }
 
 /// [`begin_encrypt`] with a chunk size of the caller's choice, for the tests of the format's bounds.
@@ -252,20 +254,22 @@ pub fn begin_decrypt(
     if envelope.header.file_id != file_id.0 {
         return Err(VaultError::WrappedKeyRejected);
     }
-    let mut file_key = Key::zeroed();
-    open(
-        &vault.key,
-        &key_binding(&vault.vault_id, file_id),
-        &envelope.wrapped_key,
-        file_key.bytes_mut(),
-    )
-    .ok_or(VaultError::WrappedKeyRejected)?;
-    Ok(FileDecryptor(Chunks::new(
-        &vault.vault_id,
-        file_id,
-        envelope.header,
-        &file_key,
-    )))
+    on_wiped_stack(|| {
+        let mut file_key = Key::zeroed();
+        open(
+            &vault.key,
+            &key_binding(&vault.vault_id, file_id),
+            &envelope.wrapped_key,
+            file_key.bytes_mut(),
+        )
+        .ok_or(VaultError::WrappedKeyRejected)?;
+        Ok(FileDecryptor(Chunks::new(
+            &vault.vault_id,
+            file_id,
+            envelope.header,
+            &file_key,
+        )))
+    })
 }
 
 #[cfg(test)]

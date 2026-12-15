@@ -2,6 +2,7 @@ use alloc::string::ToString;
 use alloc::vec::Vec;
 
 use crate::constants::*;
+use crate::secret::{Key, Mac};
 use crate::{ParamField, VaultError};
 
 #[cfg(target_arch = "wasm32")]
@@ -133,3 +134,36 @@ fn display_names_only_non_secret_fields() {
     assert_eq!(texts[1], "parameter m_cost is out of bounds");
     assert_eq!(texts[2], "size exceeds the limit of 104857600 bytes");
 }
+
+/// Does not compile when `$type` implements `$trait`: the call would then fit both implementations.
+macro_rules! assert_lacks {
+    ($($type:ty: $trait:path),+ $(,)?) => {$(
+        const _: () = {
+            struct Implemented;
+            trait Ambiguous<A> {
+                const CHECK: () = ();
+            }
+            impl<T: ?Sized> Ambiguous<()> for T {}
+            impl<T: ?Sized + $trait> Ambiguous<Implemented> for T {}
+            <$type as Ambiguous<_>>::CHECK
+        };
+    )+};
+}
+
+// AZ-4012 AC-1 and AC-2: what holds a key cannot be copied, and prints itself only where that shows no key.
+assert_lacks!(
+    Key: Clone,
+    Key: core::fmt::Debug,
+    crate::UnlockedVault: Clone,
+    crate::FileEncryptor: Clone,
+    crate::FileEncryptor: core::fmt::Debug,
+    crate::FileDecryptor: Clone,
+    crate::FileDecryptor: core::fmt::Debug,
+);
+
+// AC-4: secrets have no `==`, whose time depends on the first byte that differs. `Mac::matches` compares them.
+assert_lacks!(
+    Key: PartialEq,
+    Mac: PartialEq,
+    Mac: PartialEq<[u8; 32]>,
+);

@@ -3,11 +3,10 @@
 #[cfg(feature = "passphrase-policy")]
 use alloc::string::String;
 
-use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
 use crate::VaultError;
-use crate::secret::{KEY_LEN, Key};
+use crate::secret::{KEY_LEN, Key, Mac};
 
 /// Crockford base32: no I, L, O, U.
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -21,9 +20,9 @@ const BLOCK_SYMBOLS: usize = 8;
 #[cfg(feature = "passphrase-policy")]
 const GROUP: usize = 4;
 
-fn checksum(key: &Key) -> [u8; CHECK_LEN] {
-    let [a, b, c, ..] = key.mac(CHECK_CONTEXT);
-    [a, b, c]
+/// Its first [`CHECK_LEN`] bytes are the checksum.
+fn check(key: &Key) -> Mac {
+    key.mac(CHECK_CONTEXT)
 }
 
 /// 14 groups of 4 symbols joined by `-`.
@@ -31,7 +30,7 @@ fn checksum(key: &Key) -> [u8; CHECK_LEN] {
 pub(crate) fn to_text(key: &Key) -> Zeroizing<String> {
     let mut payload = Zeroizing::new([0u8; PAYLOAD_LEN]);
     payload[..KEY_LEN].copy_from_slice(key.bytes());
-    payload[KEY_LEN..].copy_from_slice(&checksum(key));
+    payload[KEY_LEN..].copy_from_slice(&check(key).bytes()[..CHECK_LEN]);
     let mut text = Zeroizing::new(String::with_capacity(SYMBOLS + SYMBOLS / GROUP - 1));
     let mut written = 0;
     for block in payload.chunks_exact(BLOCK_BYTES) {
@@ -86,9 +85,12 @@ pub(crate) fn from_text(text: &str) -> Result<Key, VaultError> {
             .fold(0u64, |bits, value| bits << 5 | u64::from(*value));
         bytes.copy_from_slice(&bits.to_be_bytes()[8 - BLOCK_BYTES..]);
     }
+    let (key_part, checksum) = payload
+        .split_last_chunk::<CHECK_LEN>()
+        .ok_or(VaultError::RecoveryKeyInvalid)?;
     let mut key = Key::zeroed();
-    key.bytes_mut().copy_from_slice(&payload[..KEY_LEN]);
-    if bool::from(checksum(&key).ct_eq(&payload[KEY_LEN..])) {
+    key.bytes_mut().copy_from_slice(key_part);
+    if check(&key).matches(checksum) {
         Ok(key)
     } else {
         Err(VaultError::RecoveryKeyInvalid)

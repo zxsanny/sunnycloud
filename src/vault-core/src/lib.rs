@@ -35,7 +35,7 @@ pub use os_random::OsRandom;
 #[cfg(feature = "passphrase-policy")]
 pub use passphrase::{check_passphrase, generate_passphrase};
 pub use random::RandomSource;
-pub use unlock::{UnlockedVault, unlock, unlock_with_recovery};
+pub use unlock::{UnlockedVault, lock, unlock, unlock_with_recovery};
 
 #[cfg(feature = "uniffi")]
 uniffi::setup_scaffolding!("vault_core");
