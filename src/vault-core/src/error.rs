@@ -52,7 +52,6 @@ pub enum VaultError {
         index: u32,
     },
     Truncated,
-    Reordered,
     TrailingData,
     /// The header is at the highest generation; a change would wrap the counter.
     GenerationExhausted,
@@ -81,7 +80,6 @@ impl VaultError {
             VaultError::WrappedKeyRejected => "WrappedKeyRejected",
             VaultError::ChunkAuthFailed { .. } => "ChunkAuthFailed",
             VaultError::Truncated => "Truncated",
-            VaultError::Reordered => "Reordered",
             VaultError::TrailingData => "TrailingData",
             VaultError::GenerationExhausted => "GenerationExhausted",
             VaultError::OutOfMemory => "OutOfMemory",
@@ -122,7 +120,6 @@ impl fmt::Display for VaultError {
                 write!(f, "chunk {index} failed authentication")
             }
             VaultError::Truncated => f.write_str("stream is truncated"),
-            VaultError::Reordered => f.write_str("stream chunks are reordered"),
             VaultError::TrailingData => f.write_str("data after the final chunk"),
             VaultError::GenerationExhausted => f.write_str("header generation cannot grow further"),
             VaultError::OutOfMemory => f.write_str("not enough memory for the key derivation"),

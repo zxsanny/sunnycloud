@@ -3,7 +3,7 @@
 **Component**: 19_vault_core (crate `vault-core` owns the layout; 20 and the tree store it as opaque bytes)
 **Producer task**: E-29/c06 — `_docs/02_tasks/todo/B13-25_vault_header_format.md` (vault header, bounds); contributor: E-29/c08 (`B13-27`, file header, wrapped file key, chunk stream, JSON form); frozen by E-29/c01 (`B13-20`); envelope size agreed by E-29/c03 (`B13-22`); keys assigned at Step 4
 **Consumer tasks**: E-30/c01 (header cap default, B11-16), E-30/c02..c06 (opaque header storage and routes), E-13 owner (bound of `revisions.client_meta`, through E-29/c03), E-26/n01 (web vault page), E-29/c12 (vector oracle), E-29/c13 (fuzz targets), the external reviewer (E-29/c15)
-**Version**: 2.0.0
+**Version**: 2.1.0
 **Status**: frozen for implementation as `format_version` 1 (owner decisions D48 to D52, 2026-12-15). The external review runs on the built code and may still change it before v1.2 ships; until then no vault exists, so a change needs no new `format_version`. After v1.2 every change does
 **Last Updated**: 2026-12-15
 
@@ -53,7 +53,7 @@ Opening checks, in this order: not empty (`HeaderMalformed`), `format_version` (
 
 A change (`rewrap_header`) reads the current header, checks commitment and seal with the open vault's key, replaces `generation`, the costs, `salt` and the passphrase wrap, keeps every other byte, and computes the seal again. A later change of the name would work the same way, without the passphrase.
 
-Order of the random bytes in `create_vault`: `vault_id` 16, vault key 32, recovery key 32, `salt` 16, then the nonces of the passphrase wrap, the recovery wrap and the name, 24 each. In `rewrap_header`: `salt` 16, nonce 24.
+Order of the random bytes in `create_vault`: `vault_id` 16, vault key 32, recovery key 32, `salt` 16, then the nonces of the passphrase wrap, the recovery wrap and the name, 24 each. In `rewrap_header`: `salt` 16, nonce 24. In `begin_encrypt`: file key 32, nonce prefix 19, nonce of the wrapped key 24.
 
 ### Recovery key text (owner decision D51)
 
@@ -76,19 +76,22 @@ The Unicode tables are those of Unicode 18.0 (`icu_normalizer_data` 2.4.0) and a
 
 | Part | Content | Rule |
 |---|---|---|
-| file header, 48 bytes | `format_version` 1 byte, `file_id` 16 bytes, `chunk_size` u32, `plaintext_len` u64, random nonce prefix 19 bytes | `chunk_size` 64 KiB to 4 MiB, else `ParamsOutOfBounds{chunk_size}`; `plaintext_len` at most the caller's `max_file_bytes`. New files use 1 MiB chunks, a constant of the crate |
+| file header, 48 bytes | `format_version` 1 byte, `file_id` 16 bytes, `chunk_size` u32, `plaintext_len` u64, random nonce prefix 19 bytes | `chunk_size` 64 KiB to 4 MiB; at most 2^32 chunks. A writer also keeps `plaintext_len` to the caller's `max_file_bytes`; a reader has no such limit. New files use 1 MiB chunks, a constant of the crate |
 | wrapped file key | 24-byte nonce + 32-byte ciphertext + 16-byte tag | XChaCha20-Poly1305 under the vault key; AAD = `vault_id || file_id || format_version`, `file_id` being the id the caller expects; a fresh random file key per revision |
-| JSON form | `{"vault_envelope":"<base64url of file header || wrapped file key>"}`: one string, the two parts concatenated in that order, base64url without padding (RFC 4648 §5); the split point between the parts is fixed by `format_version` inside the bytes, not by the JSON. Every top-level key starting `vault_` is reserved for 19; a vault revision carries no other key (owner decision D9, 2026-11-29, AZ-4006) | constant length: 120 bytes (48 + 72), so 181 bytes as sent and 182 as stored; stored = the `jsonb` text that the `client_meta` CHECK of 4,096 bytes measures. The server returns that normalised text (spaces after `:` and `,`, keys reordered), so readers parse the JSON: the envelope bytes round-trip, the JSON text does not. A vault revision never carries a camera-backup key (`device`, `asset_id`, the link to the original). Record: `_docs/03_implementation/spikes/AZ-4006_envelope_client_meta.md` |
+| JSON form | `{"vault_envelope":"<base64url of file header || wrapped file key>"}`: one string, the two parts concatenated in that order, base64url without padding (RFC 4648 §5); the split point between the parts is fixed by `format_version` inside the bytes, not by the JSON. Every top-level key starting `vault_` is reserved for 19; a vault revision carries no other key (owner decision D9, 2026-11-29, AZ-4006) | constant length: 120 bytes (48 + 72), so 181 bytes as sent and 182 as stored; stored = the `jsonb` text that the `client_meta` CHECK of 4,096 bytes measures. The server returns that normalised text (spaces after `:` and `,`, keys reordered), so readers accept any JSON white space between the parts: the envelope bytes round-trip, the JSON text does not. base64url needs no JSON escape, so a value with one is refused, like any other key beside this one. A vault revision never carries a camera-backup key (`device`, `asset_id`, the link to the original). Record: `_docs/03_implementation/spikes/AZ-4006_envelope_client_meta.md` |
+
+Checks of a reader, in this order, before any content is decrypted: the JSON form (`HeaderMalformed`); `format_version` (`UnknownVersion`); a length of 120 bytes (`HeaderMalformed`); `chunk_size` (`ParamsOutOfBounds{chunk_size}`); the number of chunks (`TooLarge`); the `file_id` of the header equals the expected one, and the wrapped key opens under it (both `WrappedKeyRejected`). Until the last chunk is decrypted, `plaintext_len` is only the server's word: a client must not reserve memory or disk space by it.
 
 ### File id (owner decision D50)
 
-16 random bytes that the client makes when a file is first added to the vault. It stays the same for every later revision, rename and move; a file added or copied as new gets a new one. It is kept twice: inside the encrypted file name, which is where a client learns which id to expect, and in the file header, where it gives a clear error and rescues the content when a name is lost. A client never takes the expected id from the file header: the server could then swap two whole files unnoticed. The server's node id cannot be used: a new file has none, and a conflict copy or a restore gets another one. A conflict copy keeps the id of its file. How an encrypted name is laid out is not part of this version of the contract (Open point 9).
+16 random bytes that the client makes when a file is first added to the vault. It stays the same for every later revision, rename and move; a file added or copied as new gets a new one. It is kept twice: inside the encrypted file name, which is where a client learns which id to expect, and in the file header, where it rescues the content when a name is lost. A client never takes the expected id from the file header: the server could then swap two whole files unnoticed. The server's node id cannot be used: a new file has none, and a conflict copy or a restore gets another one. A conflict copy keeps the id of its file. How an encrypted name is laid out is not part of this version of the contract (Open point 9).
 
 ### Chunk stream (the uploaded ciphertext)
 
 | Rule | Value |
 |---|---|
-| Construction | XChaCha20-Poly1305 STREAM, BE32 counter (`aead-stream =0.6.0`), nonce = 19-byte prefix, 4-byte big-endian counter, 1-byte last-chunk flag |
+| Construction | XChaCha20-Poly1305 STREAM, BE32 counter (`aead-stream =0.6.0`), nonce = 19-byte prefix, 4-byte big-endian counter that starts at 0, 1-byte flag: 1 on the last chunk, 0 on every other |
+| Number of chunks | `max(1, ceil(plaintext_len / chunk_size))`: content that fills its last chunk is followed by no empty one |
 | Chunk AAD | `vault_id || file_id || format_version || chunk_size || plaintext_len` |
 | Lengths | every chunk but the last holds exactly `chunk_size` plaintext bytes; each ciphertext chunk = plaintext + 16-byte tag; an empty file is one final chunk holding only the tag |
 | End | the last chunk carries the final flag; the declared `plaintext_len` must match |
@@ -136,3 +139,4 @@ The Unicode tables are those of Unicode 18.0 (`icu_normalizer_data` 2.4.0) and a
 | 1.2.0 | 2026-11-29 | The JSON form of the file envelope decided: one string `vault_envelope`, `vault_` keys reserved (owner decision D9); open point 4 decided for the form and the bound, the constant length still frozen with E-29/c01 and point 8 | AZ-4006 |
 | 1.3.0 | 2026-12-15 | Argon2 memory caps decided: WASM and mobile 128 MiB, creation and rewrap at most 128 MiB on every platform, native opens up to 512 MiB (owner decision D48); open point 5 closed | AZ-4005 |
 | 2.0.0 | 2026-12-15 | Frozen for implementation: vault header of 557 bytes with one seal under a key derived from the vault key, wraps bound to the vault id only, a client-made `vault_id`, the encrypted vault name, no chunk size (D49); `file_id` defined, envelope 120 bytes (D50); recovery key text (D51); prepared passphrase (D52); opening order and the order of random bytes written down | AZ-4009 |
+| 2.1.0 | 2026-12-15 | No byte changed. Said outright what two implementations could have read differently: the number of chunks, where the counter starts, the values of the flag, the checks of an envelope and their order, escapes in the JSON value, the order of the random bytes of a file | AZ-4011 |

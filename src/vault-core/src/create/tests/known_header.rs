@@ -1,5 +1,5 @@
 //! One header of each kind made outside this crate, from `vault_format.md` with libsodium and a separate BLAKE3
-//! (`_docs/03_implementation/spikes/AZ-4010_known_header.py`). Every other test here would also pass with a wrong
+//! (`_docs/03_implementation/spikes/AZ-4010_known_vault.py`). Every other test here would also pass with a wrong
 //! label, a wrong Argon2 variant or another order of the random bytes.
 
 use super::*;

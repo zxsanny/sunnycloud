@@ -25,7 +25,7 @@ The server must see only ciphertext, and a client must reject tampered, truncate
 
 - `begin_encrypt(vault, file_id, plaintext_len, RandomSource)`: a fresh random 256-bit file key per call, wrapped by the vault key with AAD `vault_id || file_id || format_version` and a random 192-bit nonce; a file header with the file id, chunk size, plaintext length and a 19-byte random nonce prefix (48 bytes; envelope 120 bytes); `TooLarge{limit}` above `max_file_bytes`.
 - `FileEncryptor::next_chunk`/`finish`: XChaCha20-Poly1305 STREAM (BE32) with chunk AAD `vault_id || file_id || format_version || chunk_size || plaintext_len`; final flag on the last chunk; `ChunkSize` and `LengthMismatch`.
-- `begin_decrypt` and `FileDecryptor::next_chunk`/`finish`: `WrappedKeyRejected`, `UnknownVersion`, `HeaderAuthFailed`, `ChunkAuthFailed{index}`, `Truncated`, `Reordered`, `TrailingData`; `finish` never Ok on an altered stream.
+- `begin_decrypt` and `FileDecryptor::next_chunk`/`finish`: `WrappedKeyRejected`, `UnknownVersion`, `ChunkAuthFailed{index}`, `ChunkSize`, `Truncated`, `TrailingData`; `finish` never Ok on an altered stream.
 - `FileEnvelope` serialised to the JSON form of `vault_format.md` with constant length.
 - `FileId`: 16 random bytes, an opaque type that comes from "new file" or from a decrypted name, never from the envelope (D50); new files use 1 MiB chunks, a constant of the crate.
 
@@ -49,7 +49,7 @@ Then all 17 round-trip with equal BLAKE3, and ciphertext length = plaintext leng
 **AC-2: Tampering never yields a complete file (IT-19-3, FT-N-13, AC-13)**
 Given a 17-chunk file at 64 KiB
 When for every chunk index one byte is flipped, the chunk is swapped with every other (136 pairs), dropped or duplicated, and the whole-file cases are applied (last chunk or last byte removed, first chunk removed, a valid next chunk or 1 byte appended, final flag cleared on the last chunk or set on chunk 0, a chunk of another file under the same key inserted)
-Then flips, swaps, drops, duplicates and foreign chunks give `ChunkAuthFailed{index}` at the first differing index, removals and the cleared flag give `Truncated` from `finish`, appends give `TrailingData`, `finish` is never Ok, and plaintext returned before the failing index equals the original
+Then flips, swaps, drops, duplicates, foreign chunks and a wrong final flag give `ChunkAuthFailed{index}` at the first differing index, a missing end gives `Truncated`, appends give `TrailingData`, `finish` is never Ok, and plaintext returned before the failing index equals the original
 
 **AC-3: Fresh key per revision (IT-19-7)**
 Given one file id and 1,000 `begin_encrypt` calls of the same plaintext with real randomness
@@ -64,7 +64,7 @@ Then 1,000 of 1,000 are rejected (`WrappedKeyRejected`, `ChunkAuthFailed{index: 
 **AC-5: Size limit and chunk contract (IT-19-12, FT-N-14, AC-14)**
 Given the default limit
 When `begin_encrypt` is called with 104,857,600 bytes and with 104,857,601 bytes, then with `max_file_bytes` 200 MiB for 101 MiB, and `next_chunk` gets a chunk 1 byte over the declared size, a short non-final chunk, and totals shorter or longer than declared
-Then 100 MiB is accepted, 100 MiB + 1 returns `TooLarge{limit: 104857600}`, 101 MiB is accepted under 200 MiB, oversize and undersize non-final chunks return `ChunkSize`, wrong totals return `LengthMismatch` from `finish`, and no ciphertext is emitted after an error
+Then 100 MiB is accepted, 100 MiB + 1 returns `TooLarge{limit: 104857600}`, 101 MiB is accepted under 200 MiB, oversize and undersize non-final chunks return `ChunkSize`, wrong totals return `LengthMismatch`, and no ciphertext is emitted after an error
 
 **AC-6: Chunk-size bound (from AZ-4009 AC-5)**
 Given file headers with a chunk size of 64 KiB - 1, 64 KiB, 4 MiB, 4 MiB + 1, 0 and u32::MAX

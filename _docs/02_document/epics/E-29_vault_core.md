@@ -108,10 +108,10 @@ All operations are free functions or methods on `UnlockedVault`; no `contracts` 
 | `unlock` | `header_bytes`, passphrase, `pinned_generation: Option<u64>` | `UnlockedVault` (carries `generation`) | `HeaderMalformed`, `UnknownVersion`, `ParamsOutOfBounds{field}`, `HeaderAuthFailed`, `WrongPassphraseOrTampered`, `KeyCommitmentMismatch`, `HeaderRolledBack{seen, pinned}` |
 | `unlock_with_recovery` | `header_bytes`, recovery key | `UnlockedVault` | same family plus `RecoveryKeyInvalid` |
 | `rewrap_header` | `UnlockedVault`, new passphrase | new `header_bytes`, `generation + 1` | as `create_vault` |
-| `begin_encrypt` | `UnlockedVault`, `file_id`, `plaintext_len`, `RandomSource` | `FileEncryptor` + `FileEnvelope{header, wrapped_file_key}` (fresh key per revision) | `TooLarge{limit}`, `Rng` |
-| `FileEncryptor::next_chunk` / `finish` | plaintext chunk (declared chunk size) | ciphertext chunk (+16 B tag); `finish` sets the final flag | `ChunkSize`, `LengthMismatch` |
-| `begin_decrypt` | `UnlockedVault`, `file_id`, `FileEnvelope` | `FileDecryptor` | `WrappedKeyRejected`, `UnknownVersion`, `HeaderAuthFailed` |
-| `FileDecryptor::next_chunk` / `finish` | ciphertext chunk | plaintext chunk | `ChunkAuthFailed{index}`, `Truncated`, `Reordered`, `TrailingData` |
+| `begin_encrypt` | `UnlockedVault`, `FileId`, `plaintext_len`, `max_file_bytes`, `RandomSource` | `FileEncryptor` + `FileEnvelope{header, wrapped_file_key}` (fresh key per revision) | `TooLarge{limit}`, `Rng` |
+| `FileEncryptor::next_chunk` / `finish` | plaintext chunk (declared chunk size) | ciphertext chunk (+16 B tag), the last one with the final flag | `ChunkSize`, `LengthMismatch` |
+| `begin_decrypt` | `UnlockedVault`, `FileId`, `FileEnvelope` | `FileDecryptor` | `WrappedKeyRejected` |
+| `FileDecryptor::next_chunk` / `finish` | ciphertext chunk | plaintext chunk | `ChunkAuthFailed{index}`, `Truncated`, `TrailingData` |
 | `lock` | `UnlockedVault` | zeroizes all key material | none |
 
 **Format summary (frozen 2026-12-15, `vault_format.md` 2.0.0)**: header stores `(version, generation, m_cost KiB, t_cost, p_cost, salt)`, the passphrase-wrapped and recovery-wrapped vault key and the key-commitment value; the encrypted vault name and a keyed BLAKE3 seal over everything before it, under a key derived from the vault key (0 of 10,000 fuzzed mutations accepted). File header carries chunk size, plaintext length and nonce prefix; chunk AAD binds `vault_id || file_id || format_version || chunk_size || plaintext_len`.

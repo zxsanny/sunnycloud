@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Two vault headers made from `vault_format.md` alone, without any code of `vault-core`.
+"""Two vault headers and one encrypted file made from `vault_format.md` alone, without any code of `vault-core`.
 
 Argon2id and XChaCha20-Poly1305 come from the system's libsodium, BLAKE3 is written out below. The output is the
-content of `src/vault-core/src/create/tests/known_header.rs`. AZ-4015 replaces this with the full vector file.
+content of `known_header.rs` and `known_file.rs` in the tests of `src/vault-core/src`. AZ-4015 replaces this with the full vector file.
 """
+import base64
 import ctypes
 import ctypes.util
 import struct
@@ -147,6 +148,22 @@ def rewrap(vault_key, header, passphrase, params, random):
     ]))
 
 
+# --- `vault_format.md`, File envelope and Chunk stream ---
+def encrypt_file(vault_key, vault_id, file_id, plaintext, chunk_size, random):
+    file_key, prefix, nonce = random(32), random(19), random(24)
+    sizes = struct.pack(">IQ", chunk_size, len(plaintext))
+    binding = vault_id + file_id + bytes([1])
+    envelope = bytes([1]) + file_id + sizes + prefix + seal(vault_key, nonce, binding, file_key)
+    assert len(envelope) == 120
+    parts = [plaintext[i:i + chunk_size] for i in range(0, len(plaintext), chunk_size)] or [b""]
+    stream = b""
+    for index, part in enumerate(parts):
+        place = prefix + struct.pack(">IB", index, index == len(parts) - 1)
+        stream += seal(file_key, place, binding + sizes, part)[24:]
+    text = base64.urlsafe_b64encode(envelope).decode().rstrip("=")
+    return f'{{"vault_envelope":"{text}"}}', stream
+
+
 FIRST = "\N{NO-BREAK SPACE}qZ7!vR2#pL9@ \N{CYRILLIC SMALL LETTER I}\N{COMBINING BREVE} "
 SECOND = "wK4$nT8&xB1%"
 key, first = create(FIRST, "Папери", (65536, 3, 1), Replay(0))
@@ -164,3 +181,10 @@ def rust(name, data):
 print(rust("CREATED", first))
 print()
 print(rust("REWRAPPED", second))
+
+plaintext = bytes(i % 251 for i in range(65536 + 5))
+envelope, stream = encrypt_file(key, first[9:25], bytes(range(0xD0, 0xE0)), plaintext, 65536, Replay(0))
+print()
+print("ENVELOPE", envelope)
+print("STREAM", len(stream), "bytes, BLAKE3", blake3(stream).hex())
+print("LAST CHUNK", stream[65552:].hex())

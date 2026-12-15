@@ -12,7 +12,7 @@ use crate::kdf::{Kdf, KdfParams, argon2id};
 use crate::passphrase::check_prepared;
 use crate::prepare::prepared;
 use crate::recovery::{from_text, to_text};
-use crate::secret::Key;
+use crate::secret::{Key, random};
 use crate::{RandomSource, UnlockedVault, VaultError};
 
 /// A vault just made.
@@ -38,12 +38,6 @@ pub struct RewrappedHeader {
     pub header_bytes: Vec<u8>,
     /// What the client pins once the server has accepted the header.
     pub generation: u64,
-}
-
-fn random<const N: usize>(source: &mut dyn RandomSource) -> Result<[u8; N], VaultError> {
-    let mut bytes = [0; N];
-    source.fill(&mut bytes)?;
-    Ok(bytes)
 }
 
 /// Makes a vault: a random vault key, locked once with the passphrase and once with a random recovery key. The

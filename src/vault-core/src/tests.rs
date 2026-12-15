@@ -31,7 +31,6 @@ fn every_variant() -> Vec<VaultError> {
         VaultError::WrappedKeyRejected,
         VaultError::ChunkAuthFailed { index: 7 },
         VaultError::Truncated,
-        VaultError::Reordered,
         VaultError::TrailingData,
         VaultError::GenerationExhausted,
         VaultError::OutOfMemory,
@@ -77,7 +76,6 @@ fn field_kinds(error: &VaultError) -> Vec<FieldKind> {
         | VaultError::LengthMismatch
         | VaultError::WrappedKeyRejected
         | VaultError::Truncated
-        | VaultError::Reordered
         | VaultError::TrailingData
         | VaultError::GenerationExhausted
         | VaultError::OutOfMemory => alloc::vec![FieldKind::None],

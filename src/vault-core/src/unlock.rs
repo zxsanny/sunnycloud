@@ -13,13 +13,6 @@ use crate::secret::Key;
 /// An open vault. It holds the vault key, so it can be moved but not cloned, `Debug` prints no secret, and the key
 /// is wiped when it is dropped.
 pub struct UnlockedVault {
-    #[cfg_attr(
-        not(feature = "passphrase-policy"),
-        expect(
-            dead_code,
-            reason = "file encryption (AZ-4011) reads it in every build"
-        )
-    )]
     pub(crate) key: Key,
     pub(crate) vault_id: VaultId,
     pub(crate) generation: u64,

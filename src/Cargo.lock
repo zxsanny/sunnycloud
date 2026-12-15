@@ -5288,6 +5288,7 @@ checksum = "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
 dependencies = [
  "cpufeatures 0.3.1",
  "universal-hash",
+ "zeroize",
 ]
 
 [[package]]
@@ -8677,11 +8678,13 @@ version = "0.1.0"
 dependencies = [
  "aead-stream",
  "argon2",
+ "base64 0.23.1",
  "blake2",
  "blake3",
  "chacha20poly1305",
  "getrandom 0.4.3",
  "icu_normalizer",
+ "poly1305",
  "sha2 0.11.1",
  "subtle",
  "uniffi",

@@ -36,6 +36,8 @@ pub const PASSPHRASE_WORD_LIST_LEN: usize = 7_776;
 /// Plaintext chunk size bounds in bytes (64 KiB to 4 MiB).
 pub const CHUNK_SIZE_MIN: u32 = 64 * 1024;
 pub const CHUNK_SIZE_MAX: u32 = 4 * 1024 * 1024;
+/// Plaintext chunk size of every new file (1 MiB). Each file states its own, so this can change without a new format.
+pub const DEFAULT_CHUNK_SIZE: u32 = 1024 * 1024;
 
 /// Default of the caller-supplied `max_file_bytes` limit (100 MiB).
 pub const DEFAULT_MAX_FILE_BYTES: u64 = 104_857_600;

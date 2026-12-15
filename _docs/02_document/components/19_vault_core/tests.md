@@ -41,7 +41,7 @@ RESTRICT-22 (recovery key) is covered by IT-19-10; RESTRICT-23 (construction) by
 
 **Description**: A 17-chunk file (64 KiB chunks). For every chunk index i: flip one byte; swap with each other chunk (136 pairs); drop chunk i; duplicate chunk i. Whole-file cases: remove the last chunk; remove the last byte; remove the first chunk; append a valid chunk sealed with the same key and next counter; append 1 byte; clear the final flag on the last chunk; set it on chunk 0; insert a chunk of another file sealed with the same key.
 
-**Expected result**: flip, swap, drop, duplicate, foreign chunk: `ChunkAuthFailed{index}` at the first differing index; removed last chunk or byte, cleared final flag: `Truncated` from `finish()`; appended chunk or byte: `TrailingData`. `finish()` never returns Ok on an altered stream; plaintext returned before the failing index equals the original (the application discards it, FT-N-13 step 3). **Max time**: 60 s.
+**Expected result**: flip, swap, drop, duplicate, foreign chunk, cleared or early final flag: `ChunkAuthFailed{index}` at the first differing index; removed last chunk: `Truncated` from `finish()`, removed last byte: `Truncated` at that chunk; appended chunk or byte: `TrailingData`. `finish()` never returns Ok on an altered stream; plaintext returned before the failing index equals the original (the application discards it, FT-N-13 step 3). **Max time**: 60 s.
 
 ### IT-19-4: Header tamper at every offset
 
@@ -77,7 +77,7 @@ RESTRICT-22 (recovery key) is covered by IT-19-10; RESTRICT-23 (construction) by
 
 **Expected result**: distinct file keys and distinct nonce prefixes 1,000 of 1,000; cross-revision opens 1,000 of 1,000 rejected (`ChunkAuthFailed{index: 0}`), same-revision opens succeed; JSON round trip byte-equal and of constant length.
 
-**Status**: READY. The `client_meta` bound is the schema's `CHECK (octet_length(client_meta::text) <= 4096)` (`src/migrations/20261106130000_create_tree_tables.up.sql:59`), measured on the stored `jsonb` text; the decided JSON form `{"vault_envelope":"…"}` (owner decision D9, 2026-11-29) is 161 bytes stored (AZ-4006 spike record), 182 if open point 8 of `vault_format.md` adds a 16-byte `file_id`; the test asserts the length of that form as frozen with the format. The round trip compares the envelope bytes parsed from the JSON, not the JSON text, which the server returns normalised. **Max time**: 60 s.
+**Status**: READY. The `client_meta` bound is the schema's `CHECK (octet_length(client_meta::text) <= 4096)` (`src/migrations/20261106130000_create_tree_tables.up.sql:59`), measured on the stored `jsonb` text; the decided JSON form `{"vault_envelope":"…"}` (owner decision D9, 2026-11-29) is 181 bytes as sent and 182 as stored (`vault_format.md`). The round trip compares the envelope bytes parsed from the JSON, not the JSON text, which the server returns normalised. **Max time**: 60 s.
 
 ### IT-19-8: Header generation counter and rollback pin
 
@@ -119,7 +119,7 @@ RESTRICT-22 (recovery key) is covered by IT-19-10; RESTRICT-23 (construction) by
 
 **Description**: `begin_encrypt` with 100 MiB (ok) and 100 MiB + 1; `next_chunk` with a chunk 1 byte over the declared size, a short chunk before the end, and a total shorter or longer than the declared plaintext length.
 
-**Expected result**: `TooLarge{limit: 104857600}` for 100 MiB + 1 (and success once `max_file_bytes` is 200 MiB); `ChunkSize` for an oversize or undersize non-final chunk; `LengthMismatch` from `finish()`; no ciphertext emitted after an error. **Max time**: 30 s.
+**Expected result**: `TooLarge{limit: 104857600}` for 100 MiB + 1 (and success once `max_file_bytes` is 200 MiB); `ChunkSize` for an oversize or undersize non-final chunk; `LengthMismatch` for a wrong total; no ciphertext emitted after an error. **Max time**: 30 s.
 
 ## Performance Tests
 

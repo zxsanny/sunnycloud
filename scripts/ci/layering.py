@@ -87,7 +87,7 @@ def off_pin(name, version):
 
 
 VAULT_PINS = [
-    *off_pin("chacha20poly1305", "0.11.0"), *off_pin("aead-stream", "0.6.0"),
+    *off_pin("chacha20poly1305", "0.11.0"), *off_pin("poly1305", "0.9.1"), *off_pin("aead-stream", "0.6.0"),
     *off_pin("argon2", "0.6.0"), *off_pin("blake2", "0.11.0"), *off_pin("blake3", "1.8.7"),
     *off_pin("icu_normalizer", "2.4.0"), *off_pin("icu_normalizer_data", "2.4.0"),
 ]
@@ -205,7 +205,7 @@ def crate_rules():
     # The no_std claim of the core build: no linked dependency compiles its std code.
     no_std = {
         name: ["std"]
-        for name in ("aead", "aead-stream", "argon2", "blake3", "chacha20", "chacha20poly1305", "zeroize")
+        for name in ("aead", "aead-stream", "argon2", "base64", "blake3", "chacha20", "chacha20poly1305", "zeroize")
     }
     rules += [
         *(

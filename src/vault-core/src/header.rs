@@ -48,7 +48,7 @@ pub(crate) struct UnverifiedHeader {
 }
 
 /// The next `N` bytes of `rest`.
-fn take<const N: usize>(rest: &mut &[u8]) -> Result<[u8; N], VaultError> {
+pub(crate) fn take<const N: usize>(rest: &mut &[u8]) -> Result<[u8; N], VaultError> {
     let (field, tail) = rest
         .split_first_chunk::<N>()
         .ok_or(VaultError::HeaderMalformed)?;

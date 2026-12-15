@@ -34,7 +34,7 @@ passphrase. The stored bytes are frozen by the owner's answers D49 to D52 of 202
 | AZ-4010 AC-8 | `create::tests::a_vault_opens_with_its_passphrase_and_its_recovery_key`, `prepare::tests` |
 
 `create::tests::known_header` compares two headers byte for byte with ones made outside the crate, from the written
-format alone (libsodium and a separate BLAKE3, `spikes/AZ-4010_known_header.py`). Both matched on the first run.
+format alone (libsodium and a separate BLAKE3, `spikes/AZ-4010_known_vault.py` since batch 231). Both matched on the first run.
 14 deliberate breaks of the code were each caught by a test.
 
 ## Code Review Verdict: PASS_WITH_WARNINGS

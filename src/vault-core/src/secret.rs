@@ -4,13 +4,12 @@ use chacha20poly1305::aead::{AeadInOut, KeyInit};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use zeroize::Zeroize;
 
-#[cfg(feature = "passphrase-policy")]
 use crate::{RandomSource, VaultError};
 
 pub(crate) const KEY_LEN: usize = 32;
 pub(crate) const MAC_LEN: usize = 32;
 pub(crate) const NONCE_LEN: usize = 24;
-const TAG_LEN: usize = 16;
+pub(crate) const TAG_LEN: usize = 16;
 /// What a sealed value adds to its plaintext: the nonce before it and the tag after it.
 pub(crate) const SEAL_OVERHEAD: usize = NONCE_LEN + TAG_LEN;
 
@@ -23,7 +22,6 @@ impl Key {
         Self(Box::new([0; KEY_LEN]))
     }
 
-    #[cfg(feature = "passphrase-policy")]
     pub(crate) fn random(source: &mut dyn RandomSource) -> Result<Self, VaultError> {
         let mut key = Self::zeroed();
         source.fill(key.bytes_mut())?;
@@ -66,8 +64,14 @@ impl Drop for Key {
     }
 }
 
+/// Random bytes that are not secret: ids, salts and nonces.
+pub(crate) fn random<const N: usize>(source: &mut dyn RandomSource) -> Result<[u8; N], VaultError> {
+    let mut bytes = [0; N];
+    source.fill(&mut bytes)?;
+    Ok(bytes)
+}
+
 /// XChaCha20-Poly1305 over `plaintext`, as `N` = [`SEAL_OVERHEAD`] + plaintext bytes: nonce, ciphertext, tag.
-#[cfg(feature = "passphrase-policy")]
 pub(crate) fn seal<const N: usize>(
     key: &Key,
     nonce: &[u8; NONCE_LEN],
