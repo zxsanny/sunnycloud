@@ -171,7 +171,7 @@ sequenceDiagram
 
 | # | Risk | Mitigation | Owner |
 |---|------|------------|-------|
-| 1 | R18: Apple account, signing, App Store review, AGPL consent, guideline 4.8 wording | Open accounts early; DCO from first outside contribution; `cargo deny` allowlist | owner |
+| 1 | R18: Apple account, signing, App Store review, AGPL consent, guideline 4.8 wording | Open accounts early; signed CLA (`CLA.md`) before the first outside contribution is merged; `cargo deny` allowlist | owner |
 | 2 | Background upload constraints keep the extension out of v1.1 | Sans-IO core keeps it addable; foreground path is the guarantee | 18 |
 | 3 | Depends on E-27 device spike for library layout | Sequence after the Android spike; reuse the same build scripts | 18, 17 |
 | 4 | R32-like: OS limits and permission changes at any time | Re-read authorization every run; visible-id diff | 18 |

@@ -56,6 +56,11 @@ sha256sum -c scripts/ci/licence.sha256
 
 The migration and offline-query checks need a PostgreSQL 18 database; see `scripts/ci/README.md`.
 
+## Contributing
+
+See `CONTRIBUTING.md`. Contributors sign an agreement (`CLA.md`, still a draft): they keep their copyright, and their work always
+stays available under the open source licence.
+
 ## Licence
 
 The project is licensed under AGPL-3.0-only (`LICENSE`). The App Store exception file `COPYING.iOS` is not in the repository yet: it waits for the owner's text.

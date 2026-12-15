@@ -101,7 +101,7 @@ Verified at the end of planning:
 ## Open Items for the Owner
 
 - Hardware for the performance gates (REF-SRV, REF-CPU4, a weak Windows machine, phones, a Mac, an iPhone); until then perf scenarios report NOT-RUN.
-- `COPYING.iOS` wording for the App Store exception; DCO versus CLA before any outside contribution.
+- `COPYING.iOS` wording for the App Store exception; legal review and governing law of `CLA.md` before any outside contribution is merged (CLA chosen 2026-12-15).
 - Apple and Google developer accounts, Windows signing (SignPath proposed), registry (GHCR proposed), demo server.
 - Offline signing tool and update-manifest layout confirmation (ADR-017 notes).
 - External review of the blob encryption before v1.0; vault review for v1.2.

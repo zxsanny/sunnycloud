@@ -23,7 +23,7 @@ We will license the server, workers, desktop daemons and apps under AGPL-3.0, ad
 
 Repository root holds `LICENSE` (AGPL-3.0) and `COPYING.iOS` (the exception: the copyright holders do not enforce the store-terms conflict); CI fails the `supply-chain` job when either is missing. The decoder image is built with `--enable-gpl --enable-libx264` and without `--enable-nonfree`; every build, including each weekly rebuild, publishes `decoder-sources-<version>-<yyyymmdd>.tar.zst` (tarballs, patches, recipe) and points to it from `/usr/share/doc/sunnycloud-decoder/SOURCE-OFFER.txt` and the OCI label `org.sunnycloud.source-offer`, plus `snapshot.debian.org` URLs of the exact Debian sources (x264 and others). The README carries the HEVC/codec patent note. Slint is used under its GPL-3.0-only option, which GPLv3 section 13 allows to combine with AGPL.
 
-The iOS binary must contain no GPL-only crates beyond what the exception covers: `cargo deny check advisories bans licenses sources` runs on every PR with an allowlist for the iOS build. Before the first outside contribution the project adds a contribution mechanism; R18 names a DCO from the first outside contribution.
+The iOS binary must contain no GPL-only crates beyond what the exception covers: `cargo deny check advisories bans licenses sources` runs on every PR with an allowlist for the iOS build. Outside contributions need a signed contributor licence agreement (CLA), not a DCO (owner decision, 2026-12-15): `CLA.md`, signed by a line in `CLA-SIGNATURES.md`, explained in `CONTRIBUTING.md`. Contributors keep their copyright; the owner may license contributions under any terms, commercial ones and the App Store exception included, and must also license them under the project's licence of the submission date. `CLA.md` is a draft (version 0.1): no outside pull request is merged before version 1.0 is in force.
 
 ## Alternatives Considered
 
@@ -51,7 +51,8 @@ The iOS binary must contain no GPL-only crates beyond what the exception covers:
 
 ### Neutral / Open
 
-- Whether a DCO is enough or a CLA is needed to cover the exception is not decided; R18 says DCO, but the exception grants rights beyond the licence, so the owner should confirm with legal advice before accepting any outside contribution.
+- `CLA.md` version 1.0 waits for the owner: the governing law (section 6.1) and a legal review. Questions for the review: is a line in a public Git file a valid signature, and for minors and employees; does section 2.3 cover the App Store exception; is the moral-rights waiver valid in the owner's country; what does code written with AI tools mean for the copyright the licences rest on, in contributions and in the project's own code; is publishing the signers' names lawful.
+- The CLA covers contributed code only. A commercial licence for the desktop apps still needs other Slint terms than GPL.
 - HEVC decode patents in the shipped libheif and libde265 stay a distributor risk with no enforcement evidence found (R20, Low).
 - Apple and Google developer accounts are open owner items (D-5).
 
@@ -68,4 +69,4 @@ The iOS binary must contain no GPL-only crates beyond what the exception covers:
 
 ## Notes
 
-Add the Slint GPL text to the third-party notices. Add the EFF large wordlist of the vault passphrase generator (CC BY 4.0, `src/vault-core/data/eff_large_wordlist.LICENSE.md`, owner decision D13, 2026-11-29) to the third-party notices, and before the first App Store submission confirm the licence of the 2016 file (CC BY 4.0 or 3.0 US) and whether CC BY 4.0 §2(a)(5)(C), no technological measures, allows an App Store build. Re-evaluate the contribution mechanism (DCO or CLA) and the exception wording with legal advice before the first outside contribution and before the first App Store submission in v1.1.
+Add the Slint GPL text to the third-party notices. Add the EFF large wordlist of the vault passphrase generator (CC BY 4.0, `src/vault-core/data/eff_large_wordlist.LICENSE.md`, owner decision D13, 2026-11-29) to the third-party notices, and before the first App Store submission confirm the licence of the 2016 file (CC BY 4.0 or 3.0 US) and whether CC BY 4.0 §2(a)(5)(C), no technological measures, allows an App Store build. Have the CLA and the exception wording checked by a lawyer before the first outside contribution and before the first App Store submission in v1.1.

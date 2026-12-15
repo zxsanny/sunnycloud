@@ -323,6 +323,7 @@ The directory, the committed `src/.sqlx/` data and the `cargo sqlx prepare --che
 | `deploy/` (`docker/`, `postgres/`, compose files), `.dockerignore` | AZ-3621 (E-00) | Later changes by the epic whose AC needs them, one task at a time |
 | `.github/workflows/`, `scripts/ci/` | AZ-3621 (E-00) for `ci.yml`, `audit.sh`, `watchdog.sh` | Release workflows are outside E-00; signing only from GitHub |
 | `LICENSE`, `COPYING.iOS`, `.gitignore`, `README.md` | AZ-3621 (E-00) | `COPYING.iOS` waits for the owner's wording |
+| `CLA.md`, `CLA-SIGNATURES.md`, `CONTRIBUTING.md`, `.github/pull_request_template.md` | owner | A change to the text of `CLA.md` needs a new version number; signatures are only ever appended |
 
 > See ADR 011_agpl-licence-with-app-store-exception, ADR 017_release-signing-and-offline-updater-keys
 
