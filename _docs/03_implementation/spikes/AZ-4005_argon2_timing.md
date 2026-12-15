@@ -63,7 +63,8 @@ beside the files of `web/`, start `serve.py` there and open `http://HOST:8765/?d
 | 256 MiB, 4 | 26175 / 26699 | 26882 | 257 |
 
 About 40 times the Mac, and the first run is as slow as the twentieth (an earlier run of the first two sets gave the
-same: 3910 and 5732). That reads as WebAssembly without the JIT, which Lockdown Mode does; not verified on this phone.
+same: 3910 and 5732). The owner confirmed Lockdown Mode is on for this phone: it switches off Safari's JIT, which
+fits. Not yet measured with it off (rerun: Lockdown Mode off for the test page only).
 Memory was no problem up to 257 MiB. Until the cause is known these numbers decide nothing.
 
 ## What the phone numbers allow (AC-14: unlock at most 1 s native)
