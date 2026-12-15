@@ -1,0 +1,107 @@
+import type { BrowserContext, Route, WebSocketRoute } from '@playwright/test';
+import { ContentServer } from '../support/contentServer';
+import { changeBytes, helloBytes } from '../support/realtimeFrames';
+import { TreeServer } from '../support/treeServer';
+import { UploadServer, type ServerOptions } from '../support/uploadServer';
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
+const MEDIA: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', txt: 'text/plain' };
+
+/**
+ * The server a page talks to in the light browser specs: the tree, upload and content fakes of the unit tests behind
+ * one route table, and a realtime socket the spec can push frames into. Uploaded files appear in the listing.
+ */
+export class FakeApi {
+  readonly tree = new TreeServer();
+  readonly uploads: UploadServer;
+  readonly content = new ContentServer();
+  readonly sockets: WebSocketRoute[] = [];
+  private mirrored = 0;
+  private seq = 200;
+
+  constructor(options: ServerOptions = {}) {
+    this.uploads = new UploadServer(options);
+  }
+
+  async attach(context: BrowserContext) {
+    await context.route('**/api/v1/**', (route) => this.answer(route));
+    await context.routeWebSocket(/\/api\/v1\/realtime/, (socket) => {
+      this.sockets.push(socket);
+      socket.send(Buffer.from(helloBytes()));
+    });
+  }
+
+  push(frame: Uint8Array) {
+    for (const socket of this.sockets) socket.send(Buffer.from(frame));
+  }
+
+  private async answer(route: Route) {
+    const source = route.request();
+    const method = source.method();
+    const posted = source.postDataBuffer();
+    const request = new Request(source.url(), {
+      method,
+      headers: source.headers(),
+      body: method === 'GET' || method === 'HEAD' || !posted ? undefined : new Uint8Array(posted),
+    });
+    const response = await this.dispatch(request);
+    this.mirror();
+    await route.fulfill({
+      status: response.status,
+      headers: Object.fromEntries(response.headers),
+      body: Buffer.from(await response.arrayBuffer()),
+    });
+  }
+
+  private async dispatch(request: Request): Promise<Response> {
+    const path = new URL(request.url).pathname;
+    const node = /^\/api\/v1\/nodes\/([^/]+)(\/content)?$/.exec(path);
+    if (/^\/api\/v1\/(server-info|staged-uploads|uploads|commits)/.test(path)) {
+      return this.uploads.fetch(request);
+    }
+    if (/^\/api\/v1\/nodes\/[^/]+\/thumbnail/.test(path)) {
+      return new Response(PNG, { headers: { 'Content-Type': 'image/png' } });
+    }
+    if (/^\/api\/v1\/revisions\//.test(path)) return this.content.fetch(request);
+    if (node && (node[2] || this.content.files.has(node[1] ?? ''))) {
+      return this.content.fetch(request);
+    }
+    return this.tree.fetch(request);
+  }
+
+  /** A committed upload becomes a file of its folder, as the real server's listing shows it. */
+  private mirror() {
+    for (const upload of this.uploads.nodes.slice(this.mirrored)) {
+      const parent = this.tree.nodes.get(upload.parentId);
+      const extension = upload.name.split('.').pop() ?? '';
+      if (parent) {
+        this.tree.add(parent, {
+          node_id: upload.nodeId,
+          name: upload.name,
+          kind: 'file',
+          size: upload.size,
+          content_hash: upload.contentHash,
+          media_type: MEDIA[extension] ?? 'application/octet-stream',
+        });
+        const mediaType = MEDIA[extension] ?? 'application/octet-stream';
+        this.seq += 1;
+        this.push(
+          changeBytes({
+            seq: this.seq,
+            nodeId: upload.nodeId,
+            parentId: upload.parentId,
+            name: upload.name,
+            contentHash: upload.contentHash,
+            mediaType,
+            size: upload.size,
+            thumb: mediaType.startsWith('image/') ? 1 : 0,
+          }),
+        );
+      }
+    }
+    this.mirrored = this.uploads.nodes.length;
+  }
+}

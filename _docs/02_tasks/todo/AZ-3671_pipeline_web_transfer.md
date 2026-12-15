@@ -108,3 +108,22 @@ Playwright in the `browsers` container against the real stack; the system scenar
 |---------|----------------|--------|----------|
 | S12: verified download up to 2 GiB in Firefox and Safari with a bounded heap is still a spike (E-26/c02) | E-26 | open | Medium |
 | `TooManyFiles` trigger limit is undecided (E-26/c05) | E-26 | open | Low |
+
+## Implementation notes (2026-12-15)
+
+Per the owner's 2026-12-02 direction (no infrastructure or integration-layer tests) and the owner's wish to run browser
+tests without a server stack, AC-1 to AC-4 run as light Playwright specs: `bun run test:ui` in `src/web`
+(`playwright.ui.config.ts`, `tests/ui/`). One real Chromium serves the built app; the API is the unit tests' fake
+servers (`tests/support`). The page, its Worker, the WASM core and IndexedDB are real.
+
+- AC-1: 20 small files and one 12 MiB file (scaled down from 300 MiB): one batch of 20, six blocks on 2 to 4 lanes, 21
+  listed. The heap bound is not measured.
+- AC-2: reload at 3 blocks of 10, select the same file: resumes, resends at most 10 MiB; a file with another modified
+  time restarts with the "changed since last time" text.
+- AC-3: the placeholder first, the thumbnail after a pushed thumbnail-state frame, no page reload. The task says the
+  component polls every 2 s; the product pushes the state over the realtime socket (no polling rule), so the spec
+  follows the product.
+- AC-4: a download through a real browser-storage file handle is labelled verified; one with a flipped byte is refused
+  and keeps no file.
+- AC-5 (import and caller wiring check): not written; the owner chose browser behaviour over a source-scanning test.
+- Not covered: Firefox and Safari, the real Caddy edge, 50 GiB runs (AZ-3952), the heap bounds. Not in CI.
