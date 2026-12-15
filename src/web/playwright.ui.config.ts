@@ -1,8 +1,11 @@
 import { defineConfig } from '@playwright/test';
 
 // AZ-3671: the web transfer path in one real Chromium, with no server stack. `vite preview` serves the built app and
-// the specs answer its API calls from the unit tests' fake servers (tests/support). `bun run test:ui` builds first.
+// the specs answer its API calls from the unit tests' fake servers (tests/support). The build goes to a folder of its
+// own, never src/web/dist (AZ-4443: a local run must not touch a folder anything serves).
 const port = 4173;
+const dist = 'node_modules/.cache/ui-dist';
+const vite = 'node node_modules/vite/bin/vite.js';
 
 export default defineConfig({
   testDir: './tests/ui',
@@ -22,9 +25,9 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: `node node_modules/vite/bin/vite.js preview --port ${port} --strictPort`,
+    command: `${vite} build --outDir ${dist} --emptyOutDir && ${vite} preview --outDir ${dist} --port ${port} --strictPort`,
     url: `http://localhost:${port}`,
-    reuseExistingServer: true,
-    timeout: 30_000,
+    reuseExistingServer: false,
+    timeout: 120_000,
   },
 });

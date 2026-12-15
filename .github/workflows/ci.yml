@@ -641,5 +641,9 @@ jobs:
         with:
           path: ~/.bun/install/cache
           key: web-bun-${{ hashFiles('src/web/bun.lock') }}
-      - name: wasm, lint, typecheck, tests, build, client drift, audit
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: web-playwright-${{ hashFiles('src/web/bun.lock') }}
+      - name: wasm, lint, typecheck, tests, light browser specs, build, client drift, audit
         run: scripts/ci/watchdog.sh --name web -- src/web/ci/web-ci.sh

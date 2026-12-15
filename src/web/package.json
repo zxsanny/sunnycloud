@@ -18,7 +18,7 @@
     "test": "vitest run --reporter verbose",
     "gen:api": "bun scripts/gen-api.mjs",
     "build:wasm": "bash scripts/build-wasm.sh",
-    "test:ui": "vite build && playwright test --config playwright.ui.config.ts",
+    "test:ui": "playwright test --config playwright.ui.config.ts",
     "check:large": "vitest run --config vitest.manual.config.ts --reporter verbose"
   },
   "dependencies": {

@@ -31,6 +31,10 @@ bun run typecheck
 echo "[web] unit tests (includes the bundle scan of a real production build)"
 bun run test
 
+echo "[web] light browser specs (AZ-3671: one Chromium on the built app, the unit tests' fake servers, no stack)"
+node node_modules/@playwright/test/cli.js install --with-deps chromium
+bun run test:ui
+
 # Into a temporary folder, never src/web/dist: a local run must not touch a folder anything serves (AZ-4443).
 echo "[web] production build"
 web_build="$(mktemp -d)"
