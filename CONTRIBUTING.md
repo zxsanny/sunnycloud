@@ -11,8 +11,8 @@ Thank you for helping. Bug reports, ideas, documentation and code are all welcom
 - **Bug:** open an issue with what you did, what you expected, what happened, and your version and platform.
 - **Small fix:** open a pull request directly.
 - **New feature or larger change:** open an issue first, so you do not spend time on something that does not fit.
-- **Security problem:** do not describe it in public. Open an issue that says only that you found one, and the
-  maintainer will arrange a private way to send the details.
+- **Security problem:** do not describe it in public. Send a
+  [private report](https://github.com/zxsanny/sunnycloud/security/advisories/new); only the maintainer sees it.
 
 ## Set up and check
 
