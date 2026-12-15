@@ -1,3 +1,7 @@
+---
+status: blocked
+blocked_on: D47 (owner 2026-12-15: parked, not deleted; 2026-12-02 direction, only our own logic is tested)
+---
 # Sync core spike: gate S1 client side (HTTP/2 windows, Caddy hop, second connection)
 
 **Task**: AZ-3951_sync_s1_client_spike
@@ -90,3 +94,8 @@ Then the measurement is recorded as `NOT-RUN(HW-REF)` in `_docs/_process_leftove
 |---------|----------------|--------|----------|
 | Reference server model and owner hardware not yet named (performance gaps G1, G11, R03) | Owner | open | Medium |
 | A second connection would add a config key and change the in-flight memory budget (13 risk 3, R27); not decided here | E-23 / owner | open | Low |
+
+## Parked (2026-12-15, D47)
+
+Its acceptance checks are waived while this is parked: the client window sizes and the one-connection choice keep their start values, not measured on a 1 Gbit link.
+Undo: move back to `todo/` and drop the front matter.

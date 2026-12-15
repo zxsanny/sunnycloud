@@ -1,3 +1,7 @@
+---
+status: blocked
+blocked_on: D47 (owner 2026-12-15: parked, not deleted; 2026-12-02 direction, only our own logic is tested)
+---
 # iOS memory profiling and acceptance tests
 
 **Task**: AZ-3984_ios_memory_acceptance
@@ -103,3 +107,8 @@ On DEV-IPHONE (H-IOS) through the harness of E-28/c11a, real server stack.
 | Owner hardware (Mac, DEV-IPHONE, iCloud account) and the 5,000-asset library are not yet provisioned (performance G1, G11) | Owner | open | Medium |
 | Memory measure definitions (RSS vs PSS vs footprint) and averaging windows are open in resource-limit G2-G4 | Implement / owner | open | Low |
 | G-7: no time bound for the foreground catch-up; AC-2 asserts completion, not duration | Owner | open | Low |
+
+## Parked (2026-12-15, D47)
+
+Its acceptance checks are waived while this is parked: the iPhone memory bound (AC-52) is not measured; the backlog, provider and limited-access checks are done by hand.
+Undo: move back to `todo/` and drop the front matter.

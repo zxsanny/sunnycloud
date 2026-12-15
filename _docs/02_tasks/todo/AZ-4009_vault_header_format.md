@@ -19,7 +19,7 @@
 
 ## Problem
 
-The header comes from an untrusted server, and its KDF parameters decide how much time and memory Argon2id takes. A header with `t = u32::MAX` or `m` of 64 GiB must fail at once, with no derivation (AC-61, NFT-SEC-41). Bounds: `t` 3 to 10, `m` from 64 MiB to the platform cap (512 MiB native; WASM and mobile caps from S7), `p = 1`, salt 16 bytes, known `format_version` only; chunk size 64 KiB to 4 MiB where the header carries it.
+The header comes from an untrusted server, and its KDF parameters decide how much time and memory Argon2id takes. A header with `t = u32::MAX` or `m` of 64 GiB must fail at once, with no derivation (AC-61, NFT-SEC-41). Bounds: `t` 3 to 10, `m` from 64 MiB to the platform cap (512 MiB native, 128 MiB WASM and mobile), `p = 1`, salt 16 bytes, known `format_version` only; chunk size 64 KiB to 4 MiB where the header carries it.
 
 ## Outcome
 
@@ -30,7 +30,7 @@ The header comes from an untrusted server, and its KDF parameters decide how muc
 ## Scope
 
 ### Included
-- Field layout, lengths, version check, bounds table, platform caps (native 512 MiB; WASM and mobile from E-29/c02).
+- Field layout, lengths, version check, bounds table, platform caps (native 512 MiB; WASM, mobile and creation on every platform 128 MiB, D48).
 - A test-only derivation counter and a counting allocator to prove "no Argon2 work".
 - Test IT-19-5 and the structural part of IT-19-4.
 
@@ -45,14 +45,14 @@ When `unlock` and `create_vault` are called with them
 Then each returns `ParamsOutOfBounds{field}` naming the field (version cases: `UnknownVersion`; salt length: `HeaderMalformed` or `ParamsOutOfBounds`), with the derivation counter at 0, peak allocation below 8 MiB and elapsed time below 50 ms
 
 **AC-2: Accepted bounds run exactly one derivation (IT-19-5)**
-Given headers with t 3 and 10, m 64 MiB and 512 MiB (native), p 1
+Given headers with t 3 and 10, m 64 MiB, 128 MiB and 512 MiB (native), p 1
 When `unlock` runs on each
 Then each runs exactly one derivation before any other result
 
 **AC-3: Platform caps (E-29/c02)**
 Given the WASM and mobile caps recorded by E-29/c02
 When headers with m at the cap and at the cap plus 1 KiB are opened in the WASM and UniFFI builds
-Then the cap is accepted and the cap plus 1 KiB is `ParamsOutOfBounds{field: m}` with no derivation
+Then the cap is accepted and the cap plus 1 KiB is `ParamsOutOfBounds{field: m}` with no derivation; `create_vault` and `rewrap_header` refuse 128 MiB plus 1 KiB the same way in every build, native included (D48)
 
 **AC-4: Structural errors (IT-19-4 structural part)**
 Given headers truncated by 1 byte, extended by 1 byte, and empty
@@ -102,6 +102,7 @@ Then 64 KiB and 4 MiB are accepted and the others are `ParamsOutOfBounds{field: 
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
+| `revisit-security` Argon2 memory caps (D48, 2026-12-15): 128 MiB in WASM and on mobile and for every creation or rewrap, 512 MiB only to open on native. Answered while the iPhone unlock time was not proven; measure it and Chrome on Android before v1.2 ships | Owner | accepted, re-check before v1.2 | Medium |
 | Whether the vault header carries a chunk size (IT-19-5, FT-N-16) or only the file header does (19 §3) is not consistent (`vault_format.md` open point 3) | Owner / reviewer (E-29/c01) | open | Medium |
 
 ## Contract

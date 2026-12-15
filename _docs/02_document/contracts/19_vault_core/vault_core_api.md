@@ -3,9 +3,9 @@
 **Component**: 19_vault_core (crate `vault-core`; native, WebAssembly and UniFFI builds)
 **Producer task**: E-29/c04 — AZ-4007 (`_docs/02_tasks/todo/AZ-4007_vault_core_skeleton.md`; `RandomSource`, `VaultError`, constants, build targets); contributors: E-29/c05 (`B13-24`, passphrase policy), E-29/c07 (`B13-26`, create, unlock, rewrap), E-29/c08 (`B13-27`, file encryption), E-29/c09 (`B13-28`, lock and handle rules), E-29/c10 (`B13-29`, WASM exports), E-29/c11 (`B13-30`, UniFFI surface); keys assigned at Step 4
 **Consumer tasks**: E-26/n01 (web vault page, written by batch B12; WASM in a module Web Worker), E-29/c12, c13, c14, c15; pipeline AZ-3675; mobile vault callers in 17/18 are not planned (flagged on E-29/c11 and AZ-3675)
-**Version**: 1.3.0
+**Version**: 1.4.0
 **Status**: draft (the construction is a proposal for the external review; frozen by E-29/c01, changed only by a reviewed format bump)
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-15
 
 ## Purpose
 
@@ -35,7 +35,7 @@ Sources: `components/19_vault_core/description.md` §2, §3, §5, §6, §7; `com
 
 | Type | Shape | Rule |
 |---|---|---|
-| `KdfParams` | `{m_cost_kib, t_cost, p_cost}` | default 65,536 KiB (64 MiB), t = 3, p = 1 |
+| `KdfParams` | `{m_cost_kib, t_cost, p_cost}` | default 65,536 KiB (64 MiB), t = 3, p = 1; `create_vault` and `rewrap_header` refuse more than 131,072 KiB (128 MiB) on every platform (D48) |
 | `UnlockedVault` | opaque handle carrying `vault_id` and `generation` | move-only, not `Clone`, no secret in `Debug`, zeroized on `lock` and on drop |
 | `NewVault` | `{header_bytes, recovery_key, vault}` | `recovery_key` is returned once and never kept by the crate |
 | `RecoveryKey` | 256-bit random value; display form grouped base32 with a checksum | display rules: `vault_format.md` |
@@ -53,7 +53,7 @@ What exists in `src/vault-core` before the operations above. The values are stat
 |---|---|---|
 | Format version | `constants::FORMAT_VERSION: u8` | `vault_format.md`, row `format_version` |
 | Argon2id memory floor and default | `constants::KDF_M_COST_MIN_KIB`, `DEFAULT_KDF_M_COST_KIB: u32` (KiB) | `vault_format.md` row `m_cost`; row `KdfParams` above |
-| Argon2id memory cap, native | `constants::KDF_M_COST_NATIVE_CAP_KIB: u32` (KiB); the WASM and mobile caps are not defined yet (Open point 6) | `vault_format.md`, row `m_cost` |
+| Argon2id memory cap, native | `constants::KDF_M_COST_NATIVE_CAP_KIB: u32` (KiB); the 128 MiB cap of WASM, mobile and creation (D48) becomes a constant with AZ-4009 | `vault_format.md`, row `m_cost` |
 | Argon2id passes and lanes | `constants::KDF_T_COST_MIN`, `KDF_T_COST_MAX`, `KDF_P_COST`, `DEFAULT_KDF_T_COST`, `DEFAULT_KDF_P_COST: u32` | `vault_format.md` rows `t_cost`, `p_cost`; row `KdfParams` above |
 | Passphrase minimum | `constants::PASSPHRASE_MIN_CHARS: usize` (characters) | row `check_passphrase` above |
 | Passphrase policy (AZ-4008) | `constants::PASSPHRASE_MIN_ZXCVBN_SCORE: u8`; `GENERATED_PASSPHRASE_WORDS`, `PASSPHRASE_WORD_LIST_LEN: usize` | rows `check_passphrase` and `generate_passphrase` above |
@@ -134,7 +134,7 @@ Build targets are checked by `src/vault-core/ci/vault-core-ci.sh` (legs `native`
 3. Unicode normalisation of the passphrase before Argon2id is not stated; without one rule, the same passphrase typed on two platforms may give different bytes.
 4. Whether chunk size is a field of the vault header (IT-19-5 and FT-N-16 bound it there) or only of the file header (19 §3) is not consistent, and who picks a file's chunk size (a caller argument or a vault default) is not stated; IT-19-2 needs both 64 KiB and 4 MiB files.
 5. Mobile randomness source (foreign callback or OS source) is not stated.
-6. The WASM and mobile Argon2 memory caps come from the S7 benchmark (E-29/c02).
+6. Decided 2026-12-15 (owner decision D48, AZ-4005): WASM and mobile open headers up to 128 MiB, native up to 512 MiB; creation and rewrap at most 128 MiB everywhere. Each adapter passes its own cap to the one validator: the cap cannot follow from the operating system or from the `uniffi` feature, because CI runs the UniFFI build on a desktop JVM and the native tests with that feature on.
 7. If zxcvbn plus the word list is too large for WASM, the web page uses `zxcvbn-ts` and only the length rule lives here (19 risk 5); the passphrase rule would then exist twice. Measured (AZ-4008, 19 §5): zxcvbn adds about 840 KB gzip to the WASM module and `zxcvbn-ts` is about 880 KB, so the fallback saves nothing; the web page uses `check_passphrase` from this crate. `generate_passphrase` (the EFF list and its line-offset table) adds 142,507 bytes raw / 62,056 gzip: 2,473,157 / 909,676 with both operations (19 §5, 2026-11-29).
 8. Decided (owner decision D13, 2026-11-29): the 7,776-word list of `generate_passphrase` is the EFF large wordlist, committed unmodified (row Word list above), one space between words, a refused draw drawn again. Its licence is CC BY 4.0 with the attribution duty above; the licence wording of the 2016 file and CC BY 4.0's clause against technological measures in an App Store build go to the legal review of ADR-011.
 9. zxcvbn reads the clock: the current year for date and year patterns, and a timer. A passphrase containing a recent year can change verdict at a year boundary, and the WASM module with `passphrase-policy` imports `Date` and `performance` from JavaScript.
@@ -148,3 +148,4 @@ Build targets are checked by `src/vault-core/ci/vault-core-ci.sh` (legs `native`
 | 1.1.0 | 2026-11-28 | Crate surface of the skeleton recorded (constant names, `RandomSource` signature, `ParamField`, features, CI legs); no operation, error or value changed | AZ-4007 (batch 142) |
 | 1.2.0 | 2026-11-28 | `check_passphrase` built (feature `passphrase-policy`); passphrase-policy constants added to the crate surface; WASM size measured (Open point 7); Open points 8 (word list not named), 9 (zxcvbn reads the clock) and 10 (zeroization limits of the strength check) added; "characters" defined as Unicode scalar values; no operation, error or value changed | AZ-4008 (batch 143) |
 | 1.3.0 | 2026-11-29 | `generate_passphrase` built: the EFF large wordlist, unmodified (owner decision D13; row Word list, licence duty), one space between words, a refused passphrase generated again (at most 4, then `Rng`); Open point 8 decided; Open points 7 (size with the list) and 10 (generated passphrases) updated; no operation, error or value changed | AZ-4008 (batch 145) |
+| 1.4.0 | 2026-12-15 | Argon2 memory caps decided (owner decision D48): 128 MiB for WASM, mobile and every creation or rewrap; native opens up to 512 MiB; Open point 6 closed. No operation or error changed | AZ-4005 |

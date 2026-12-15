@@ -386,7 +386,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-3978 | ios_auth_session_provider_rule | 3 | AZ-3975, AZ-3977, AZ-3991, AZ-3992, AZ-3689, AZ-3694, AZ-4024, AZ-4612 | AZ-3641 |
 | AZ-3982 | ios_reinstall_rebuild | 2 | AZ-3976, AZ-3978, AZ-3998, AZ-4019 | AZ-3641 |
 | AZ-3984 | ios_memory_acceptance | 3 | AZ-3983, AZ-3976, AZ-3978, AZ-3979, AZ-3980 | AZ-3641 |
-| AZ-3674 | pipeline_ios_photo_backup | 5 | AZ-3973, AZ-3974, AZ-3975, AZ-3976, AZ-3977, AZ-3978, AZ-3979, AZ-3980, AZ-3981, AZ-3982, AZ-3983, AZ-3984, AZ-3990, AZ-3991, AZ-3966, AZ-3968, AZ-3664, AZ-3655, AZ-3656, AZ-3652, AZ-4024 | AZ-3641 |
+| AZ-3674 | pipeline_ios_photo_backup | 5 | AZ-3973, AZ-3974, AZ-3975, AZ-3976, AZ-3977, AZ-3978, AZ-3979, AZ-3980, AZ-3981, AZ-3982, AZ-3990, AZ-3991, AZ-3966, AZ-3968, AZ-3664, AZ-3655, AZ-3656, AZ-3652, AZ-4024 | AZ-3641 |
 | AZ-4025 | mobile_vault_core_library | 3 | AZ-4002, AZ-4014, AZ-4015, AZ-4003, AZ-3968 | AZ-3637 |
 | AZ-4026 | mobile_vault_operations | 5 | AZ-4025, AZ-3991, AZ-3960, AZ-3962, AZ-3963, AZ-3964, AZ-4008, AZ-4010, AZ-4011, AZ-4012, AZ-3913, AZ-3923, AZ-3924, AZ-3926, AZ-3927, AZ-4003 | AZ-3637 |
 | AZ-4027 | mobile_vault_screen | 5 | AZ-4026, AZ-3999, AZ-4000, AZ-3990, AZ-4003 | AZ-3637 |
@@ -434,7 +434,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4449 | healthcheck_probes_configured_ops_address | 2 | AZ-4023 | AZ-3647 |
 | AZ-4450 | load_sensitive_tests_one_set | 3 | AZ-4431 | AZ-3647 |
 | AZ-4451 | pipeline_wiring_checks_by_behaviour | 3 | AZ-4438, AZ-4446 | AZ-3647 |
-| AZ-4474 | space_contracts_acceptance | 3 | AZ-3668, AZ-3669, AZ-3670, AZ-3671, AZ-3672, AZ-3673, AZ-3674, AZ-3799, AZ-3836, AZ-3881, AZ-3882, AZ-3883, AZ-3884, AZ-3886, AZ-3893, AZ-3894, AZ-3895, AZ-3896, AZ-3897, AZ-3898, AZ-3899, AZ-3900, AZ-3901, AZ-3902, AZ-3904, AZ-3905, AZ-3906, AZ-3907, AZ-3909, AZ-3910, AZ-3912, AZ-3915, AZ-3917, AZ-3918, AZ-3919, AZ-3920, AZ-3921, AZ-3932, AZ-3940, AZ-3951, AZ-3952, AZ-3972, AZ-3974, AZ-3975, AZ-3976, AZ-3977, AZ-3978, AZ-3979, AZ-3980, AZ-3981, AZ-3982, AZ-3983, AZ-3984, AZ-3987, AZ-3988, AZ-3993, AZ-3994, AZ-3995, AZ-3996, AZ-3998, AZ-3999, AZ-4001, AZ-4003, AZ-4019, AZ-4403 | AZ-4473 |
+| AZ-4474 | space_contracts_acceptance | 3 | AZ-3668, AZ-3669, AZ-3670, AZ-3671, AZ-3672, AZ-3673, AZ-3674, AZ-3881, AZ-3882, AZ-3883, AZ-3884, AZ-3886, AZ-3893, AZ-3894, AZ-3895, AZ-3896, AZ-3897, AZ-3898, AZ-3899, AZ-3900, AZ-3901, AZ-3902, AZ-3904, AZ-3905, AZ-3906, AZ-3907, AZ-3909, AZ-3910, AZ-3912, AZ-3915, AZ-3917, AZ-3918, AZ-3919, AZ-3920, AZ-3921, AZ-3940, AZ-3974, AZ-3975, AZ-3976, AZ-3977, AZ-3978, AZ-3979, AZ-3980, AZ-3981, AZ-3982, AZ-3987, AZ-3988, AZ-3993, AZ-3994, AZ-3995, AZ-3996, AZ-3998, AZ-3999, AZ-4001, AZ-4003, AZ-4019, AZ-4403 | AZ-4473 |
 | AZ-4475 | identity_space_accounts | 5 | AZ-4474 | AZ-4473 |
 | AZ-4476 | identity_space_membership | 3 | AZ-4475 | AZ-4473 |
 | AZ-4478 | space_actor_ports | 3 | AZ-4475 | AZ-4473 |

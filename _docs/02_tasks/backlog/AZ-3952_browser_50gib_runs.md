@@ -1,3 +1,7 @@
+---
+status: blocked
+blocked_on: D47 (owner 2026-12-15: parked, not deleted; 2026-12-02 direction, only our own logic is tested)
+---
 # 50 GiB browser upload and download heap runs
 
 **Task**: AZ-3952_browser_50gib_runs
@@ -100,3 +104,8 @@ Then the run is repeated as a manual-driven run on the lab host and labelled so 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | The REF-SRV host with `blobs-large` and a 60 GiB browser scratch volume, and the owner Mac, must exist (E-31/c01 inventory) | Owner (hardware) | open | Medium |
+
+## Parked (2026-12-15, D47)
+
+Its acceptance checks are waived while this is parked: uploads and downloads of 50 GiB in Chromium, Firefox and Safari and their memory bounds (AC-50, AC-51) are not proven.
+Undo: move back to `todo/` and drop the front matter.

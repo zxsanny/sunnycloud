@@ -1,3 +1,7 @@
+---
+status: blocked
+blocked_on: D47 (owner 2026-12-15: parked, not deleted; 2026-12-02 direction, only our own logic is tested)
+---
 # Spike: iOS Safari memory ceilings for hashing very large files
 
 **Task**: AZ-3932_ios_safari_memory_spike
@@ -79,3 +83,8 @@ Then the 16 description §7 and §15 risk 4 state the largest size hashed withou
 |---------|----------------|--------|----------|
 | No iPhone is named in the hardware inventory yet (`tests/environment.md`, E-31/c01) | Owner (hardware) | open | Medium |
 | Whether an iOS size limit, if found, is a product limit or a documented caveat | Owner | open | Low |
+
+## Parked (2026-12-15, D47)
+
+Its acceptance checks are waived while this is parked: how large a file iPhone and Mac Safari can hash before the tab is killed is not known.
+Undo: move back to `todo/` and drop the front matter.

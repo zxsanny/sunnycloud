@@ -2204,7 +2204,7 @@ Functional black-box scenarios for sunnycloud. Every scenario drives a public in
 | Step | Consumer Action | Expected System Response |
 |------|----------------|------------------------|
 | 1 | Open 10,000 mutated headers | 0 accepted |
-| 2 | Open each boundary header | 64 MiB, 512 MiB, 3 passes, parallelism 1, 64 KiB and 4 MiB accepted; all others rejected |
+| 2 | Open each boundary header | 64 MiB, 512 MiB (native only; the web and mobile clients refuse more than 128 MiB, D48), 3 passes, parallelism 1, 64 KiB and 4 MiB accepted; all others rejected |
 
 **Expected outcome**: 0 of 10,000 fuzzed headers accepted; boundary table matches exactly.
 **Max execution time**: 300 s

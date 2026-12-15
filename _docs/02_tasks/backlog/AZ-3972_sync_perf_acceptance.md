@@ -1,3 +1,7 @@
+---
+status: blocked
+blocked_on: D47 (owner 2026-12-15: parked, not deleted; 2026-12-02 direction, only our own logic is tested)
+---
 # Sync core performance and acceptance tests (PT-13-1, PT-13-2, PT-13-4, AT-13-1, AT-13-2)
 
 **Task**: AZ-3972_sync_perf_acceptance
@@ -109,3 +113,8 @@ Then it is recorded as `NOT-RUN(HW-REF)` in `_docs/_process_leftovers/` and no w
 | G-03-1 worst-case re-send 16 MiB vs AC-3's 10 MiB (AC-4) | Owner (via E-14/c01, E-23/c03) | resolved 2026-11-11 (AZ-3731: AC-3 is 16 MiB; commit answers in commit_service.md) | Medium |
 | Reference hardware not yet named (G1, G11, R03) | Owner | open | Medium |
 | PT-13-2 runs the mobile configuration on a container host; how it maps to phone memory (RSS vs PSS, resource-limit G2) is not stated | Owner / E-31 | open | Low |
+
+## Parked (2026-12-15, D47)
+
+Its acceptance checks are waived while this is parked: the sync client speed and memory bounds (AC-2, AC-40, AC-52) are not proven; its resume and hash rules keep their own tests (AZ-3953, AZ-3962, AZ-3964).
+Undo: move back to `todo/` and drop the front matter.

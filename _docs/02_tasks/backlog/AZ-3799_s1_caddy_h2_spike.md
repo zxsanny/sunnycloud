@@ -1,3 +1,7 @@
+---
+status: blocked
+blocked_on: D47 (owner 2026-12-15: parked, not deleted; 2026-12-02 direction, only our own logic is tested)
+---
 # Gate S1: HTTP/2 windows and 1 Gbps through Caddy h2c (spike, R04)
 
 **Task**: AZ-3799_s1_caddy_h2_spike
@@ -95,3 +99,8 @@ Then no probe code is merged into the 11 crate; E-21/c03 takes over only the fin
 ## Status (2026-11-29)
 
 Postponed by the operator ("if possible, postpone"; OPERATOR_TODO N1): it waits for two hosts on one 1 GbE link. The release Caddyfile (AZ-4021) no longer waits for it; when this spike runs and records a fallback, AC-3 also names `deploy/compose/Caddyfile.release` (or wherever AZ-4021 puts the release Caddyfile) for the change. Still waiting on it: AZ-3951 (S1 client side) and AZ-3836 (PT-11-1 on the chosen path).
+
+## Parked (2026-12-15, D47)
+
+Its acceptance checks are waived while this is parked: the 112 MB/s of one transfer through Caddy on a 1 Gbit link (AC-2, risk R04) is not proven; the start values stay.
+Undo: move back to `todo/` and drop the front matter.

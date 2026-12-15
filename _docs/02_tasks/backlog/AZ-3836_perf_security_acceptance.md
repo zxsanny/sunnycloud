@@ -1,3 +1,7 @@
+---
+status: blocked
+blocked_on: D47 (owner 2026-12-15: parked, not deleted; 2026-12-02 direction, only our own logic is tested)
+---
 # Performance, security and acceptance tests PT-11-1..2, ST-11-1..4, AT-11-1..2
 
 **Task**: AZ-3836_perf_security_acceptance
@@ -125,3 +129,8 @@ Then `/readyz` turns 503, long-polls are woken, the process exits within `shutdo
 |---------|----------------|--------|----------|
 | REF-SRV and REF-LOAD are not provisioned (R03) | Owner (hardware) | open | Medium |
 | If gate S1 (E-21/c01) chooses a fallback, PT-11-1 runs on the chosen path | E-21 owner | open | Low |
+
+## Parked (2026-12-15, D47)
+
+Its acceptance checks are waived while this is parked: the API speed, stalled-connection and restart-under-load checks and the real-stack security runs are not done; the cross-account and forged-request matrices keep running in CI (AZ-3834).
+Undo: move back to `todo/` and drop the front matter.

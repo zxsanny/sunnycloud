@@ -227,7 +227,7 @@ Common rules:
 | 3 | Try the 101 MiB file | rejected with a clear message |
 
 **Duration**: about 30 min per browser
-**Pass criteria**: step 2 finds 0 vault-key matches; step 3 rejects (exact); decrypted file hash equals the original. Peak memory: recorded, no verdict until the owner sets a limit.
+**Pass criteria**: step 2 finds 0 vault-key matches; step 3 rejects (exact); decrypted file hash equals the original. Peak memory: at most 250 MB in total (AC-14, see Status).
 
 ---
 

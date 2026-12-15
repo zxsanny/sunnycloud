@@ -211,26 +211,29 @@ export class UploadQueue {
   }
 
   protected send(message: ToWorker) {
-    if (this.worker === null) {
-      const worker = this.deps.connect();
-      this.worker = worker;
-      this.ready = new Promise((resolve, reject) => {
-        worker.onmessage = (event) => {
-          if (event.data.type === 'ready') resolve();
-          else if (event.data.type === 'fatal') reject(new Error(event.data.message));
-          else this.receive(event.data);
-        };
-        worker.onerror = () => reject(new Error('The transfer worker failed to start.'));
-      });
-      this.ready.catch((cause: unknown) => {
-        console.error('The transfer worker is not available.', cause);
-        this.failAllActive();
-      });
-    }
-    const worker = this.worker;
-    // A failed start is logged and fails the active transfers in the `ready.catch` above; this
-    // chain only keeps that same rejection from surfacing a second time as unhandled.
+    const worker = this.worker ?? this.start();
+    // A failed start is logged and fails the active transfers in `start`; this chain only keeps that
+    // same rejection from surfacing a second time as unhandled.
     void this.ready?.then(() => worker.postMessage(message)).catch(() => undefined);
+  }
+
+  /** Not part of `send`: the Worker's handlers live as long as the page and would keep the first message's `File`. */
+  private start(): WorkerLike {
+    const worker = this.deps.connect();
+    this.worker = worker;
+    this.ready = new Promise((resolve, reject) => {
+      worker.onmessage = (event) => {
+        if (event.data.type === 'ready') resolve();
+        else if (event.data.type === 'fatal') reject(new Error(event.data.message));
+        else this.receive(event.data);
+      };
+      worker.onerror = () => reject(new Error('The transfer worker failed to start.'));
+    });
+    this.ready.catch((cause: unknown) => {
+      console.error('The transfer worker is not available.', cause);
+      this.failAllActive();
+    });
+    return worker;
   }
 
   protected receive(m: FromWorker) {

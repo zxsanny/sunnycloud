@@ -84,7 +84,7 @@ flowchart LR
 **Functional**:
 - Unlock <= 1 s native, <= 2 s in the browser (AC-14); 100 MiB files supported with block-sized calls only; larger files rejected `TooLarge{limit}` (100 MiB configurable).
 - Empty files and exact multiples of the chunk size round-trip; unknown `format_version` rejected; chunk size 64 KiB to 4 MiB.
-- Header bounds checked before any Argon2 work: `t` in 3..=10, `m` from 64 MiB to the platform cap (512 MiB native; mobile and WASM caps set by S7), `p = 1`, known version only; `t = u32::MAX` returns `ParamsOutOfBounds{field}` immediately.
+- Header bounds checked before any Argon2 work: `t` in 3..=10, `m` from 64 MiB to the platform cap (512 MiB native; 128 MiB in WASM and on mobile; creation at most 128 MiB everywhere, D48), `p = 1`, known version only; `t = u32::MAX` returns `ParamsOutOfBounds{field}` immediately.
 - `rewrap_header` increments `generation`; `unlock` returns `HeaderRolledBack{seen, pinned}` for an older header.
 - Swapping a wrapped key and ciphertext into another file or vault fails (1,000 of 1,000 swaps); moving a file within a vault leaves it decryptable.
 
@@ -145,7 +145,7 @@ sequenceDiagram
 - Fallback if the reviewer rejects `aead-stream`: libsodium `secretstream` (wire format changes, hence `format_version`); costs a C toolchain on WASM, Android and iOS.
 - Names: `seal_name`/`open_name` exist only if the review decides names are ciphertext (data-model A6, owner pending).
 - If zxcvbn plus the word list is too large for WASM, the web page uses `zxcvbn-ts` and only the length rule lives here (the rule would exist twice).
-- Open: envelope length vs the `client_meta` CHECK bound (IT-19-7, gap); memory ceilings for WASM and mobile Argon2 (IT-19-5, benchmark S7).
+- Resolved: envelope length vs the `client_meta` CHECK bound (IT-19-7, D9, 2026-11-29); memory ceilings for WASM and mobile Argon2 (IT-19-5, D48, 2026-12-15).
 
 ### Non-functional requirements
 
@@ -173,7 +173,7 @@ sequenceDiagram
 - Performance PT-19-1 unlock time, PT-19-2 memory over 100 MiB; security ST-19-1 no secrets in Debug/errors/logs/panics, ST-19-2 zeroize on lock and drop, ST-19-3 constant-time comparisons, ST-19-4 randomness and nonces, ST-19-5 fuzzing (cargo-fuzz header parser and chunk decryptor, same corpus in V8); acceptance AT-19-1 (create, lock, unlock two ways, decrypt 100 MiB), AT-19-2 (release gate: external review, manual).
 - System scenarios: FT-N-13, FT-N-14, FT-N-15, FT-N-16, FT-N-37, FT-P-44, FT-P-46, FT-P-47, NFT-SEC-39, 40, 41, 42, 43, NFT-PERF-29, NFT-RES-LIM-08.
 - Unit: known-answer vectors, 10,000-case header mutation fuzz, bounds table including `t = 2`, `t = 11`, `m` above cap (no Argon2 run), passphrase policy (score 3 rejected, score 4 and generated accepted), 1,000 random swaps, truncate/reorder/append at every chunk index.
-- Spec gaps: IT-19-5 (memory ceilings, implement, spike S7), IT-19-7 (envelope vs `client_meta` bound, decompose); IT-19-11 parent binding was resolved by the Step 5 owner decision.
+- Spec gaps: IT-19-5 (memory ceilings) and IT-19-7 (envelope vs `client_meta` bound) are resolved (D48, D9); IT-19-11 parent binding was resolved by the Step 5 owner decision.
 
 ### Definition of Done
 
@@ -184,7 +184,7 @@ sequenceDiagram
 - [ ] External review report has no unresolved findings (manual gate AT-19-2) before the v1.2 tag
 - [ ] Product text states the residual risks (offline guessing, metadata, server-controlled tree)
 - [ ] Documentation: format document for the reviewer, WASM size note, Argon2 default decision from S7
-- [ ] Spec-gap entries IT-19-5 and IT-19-7 updated in `tests/spec-gaps.md`
+- [x] Spec-gap entries IT-19-5 and IT-19-7 updated in `tests/spec-gaps.md`
 
 ### Acceptance Criteria
 

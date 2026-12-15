@@ -3,9 +3,9 @@
 **Component**: 19_vault_core (crate `vault-core` owns the layout; 20 and the tree store it as opaque bytes)
 **Producer task**: E-29/c06 — `_docs/02_tasks/todo/B13-25_vault_header_format.md` (vault header, bounds); contributor: E-29/c08 (`B13-27`, file header, wrapped file key, chunk stream, JSON form); frozen by E-29/c01 (`B13-20`); envelope size agreed by E-29/c03 (`B13-22`); keys assigned at Step 4
 **Consumer tasks**: E-30/c01 (header cap default, B11-16), E-30/c02..c06 (opaque header storage and routes), E-13 owner (bound of `revisions.client_meta`, through E-29/c03), E-26/n01 (web vault page), E-29/c12 (vector oracle), E-29/c13 (fuzz targets), the external reviewer (E-29/c15)
-**Version**: 1.1.0
+**Version**: 1.3.0
 **Status**: draft (proposal for the external review; frozen only by E-29/c01; any later change bumps `format_version`)
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-12-15
 
 ## Purpose
 
@@ -22,7 +22,7 @@ Sources: `components/19_vault_core/description.md` §3 (construction), §11; `co
 | `format_version` | 1 byte | yes (AAD) | known versions only (1 for this contract); others `UnknownVersion` |
 | `generation` | u64 | yes (AAD) | starts at 1; `rewrap_header` adds 1; never wraps |
 | `vault_id` | 16 bytes (UUID) | yes (AAD) | the vault id of 20; part of the key-commitment input |
-| `m_cost` | u32, KiB | yes (AAD) | 65,536 (64 MiB) to the platform cap (native 524,288 = 512 MiB; WASM and mobile caps from E-29/c02) |
+| `m_cost` | u32, KiB | yes (AAD) | 65,536 (64 MiB) to the cap of the platform that opens it: native 524,288 (512 MiB); WASM and mobile 131,072 (128 MiB). A vault is created or rewrapped with at most 131,072 on every platform, native included, so every client can open it (owner decision D48, 2026-12-15) |
 | `t_cost` | u32 | yes (AAD) | 3 to 10 |
 | `p_cost` | u32 | yes (AAD) | exactly 1 |
 | `salt` | 16 bytes | yes (AAD) | random; any other length is malformed |
@@ -76,7 +76,7 @@ Proposal length with these widths: 229 bytes. Field order, byte order and the ex
 | Case | Input | Expected | Notes |
 |---|---|---|---|
 | header-offsets | every byte of a generation-1 header xor 0x01, xor 0xFF, set to 0x00 | 0 accepted; bound fields typed, others authentication failures | IT-19-4 |
-| bounds-table | m 63/64/512/513 MiB, t 2/3/10/11, p 0/1/2, salt 15/17 bytes, version 0/2/255 | only 64 MiB, 512 MiB (native), t 3 and 10, p 1, 16-byte salt and version 1 accepted | IT-19-5, FT-N-16 |
+| bounds-table | m 63/64/128/129/512/513 MiB, t 2/3/10/11, p 0/1/2, salt 15/17 bytes, version 0/2/255 | to open: 64 and 128 MiB everywhere, 129 and 512 MiB only native; to create or rewrap: 64 and 128 MiB only, on every platform; t 3 and 10, p 1, 16-byte salt and version 1 accepted | IT-19-5, FT-N-16 |
 | envelope-json | serialise and parse 1,000 envelopes | byte-equal round trip, constant length | IT-19-7 |
 | empty-file | 0-byte plaintext | one final chunk of 16 bytes | IT-19-2 |
 | oracle | the independent Python oracle builds headers, envelopes and streams from this file alone | equal to the crate's bytes | IT-19-1 |
@@ -87,12 +87,12 @@ Proposal length with these widths: 229 bytes. Field order, byte order and the ex
 2. Recovery-key display: group length, checksum algorithm and case rule.
 3. Whether the vault header also carries a chunk size (IT-19-5, FT-N-16 bound it as a header field; 19 §3 lists it only in the file header).
 4. The JSON field names and encoding of the envelope in `client_meta`, and the CHECK bound that must hold them (IT-19-7; E-29/c03 with the E-13 owner). Decided 2026-11-29 (owner decision D9, AZ-4006): one string `vault_envelope`, base64url without padding, the `vault_` key prefix reserved for 19; the existing bound of 4,096 bytes stays (161 bytes stored today, 182 with a `file_id`; no migration), and the rule is written next to the bound in `data_model.md` (`revisions.client_meta`). The constant length is final when E-29/c01 freezes the widths of `chunk_size` and `plaintext_len` and point 8.
-5. The WASM and mobile memory caps (E-29/c02).
+5. Decided 2026-12-15 (owner decision D48, AZ-4005): WASM and mobile open at most 128 MiB, and no platform creates or rewraps above 128 MiB. The iPhone unlock time is not proven; it is checked before v1.2 ships.
 6. If the review rejects `aead-stream`, libsodium `secretstream` replaces the chunk stream and `format_version` changes (R23).
 7. The vault's own name is an encrypted field of the header (decided 2026-11-11 with the encrypted-names answer, AZ-3913): nonce 24 bytes, name up to 255 bytes, tag 16 bytes; whether it is an AAD-covered field or a separate AEAD value, and its position in the field order, are frozen by E-29/c01 with the reviewer. `max_vault_header_bytes` (default 1024, `20_vault_service`) leaves room for it.
 8. `file_id` is bound by the wrapped-key AAD and the chunk AAD but defined nowhere (found by AZ-4006, 2026-11-28). If it is the server's node id, a new file has none before its commit and a server-made conflict copy gets another one; if it is an id the client chooses, it has to be stored with the revision, most likely inside the envelope bytes (+16 bytes: 120 bytes, 182 bytes stored in form (2) or 204 in form (1), still far inside the bound). Frozen by E-29/c01 with the reviewer; it changes the envelope length of point 4.
 
-Owners and dates of the open points (AZ-4004, draft): points 1 to 3, 7 and 8 are frozen by E-29/c01 together with the reviewer; point 4 by E-29/c03 with the E-13 owner; point 5 by E-29/c02 after the Argon2 measurements (AZ-4005); point 6 by the review outcome. The review runs after the freeze of points 1 to 3 and 7 and after E-29/c03, c04 and c06 are implemented (owner, 2026-11-12); calendar dates are set when a reviewer is booked. Until a point is frozen no implementation task treats it as decided.
+Owners and dates of the open points (AZ-4004, draft): points 1 to 3, 7 and 8 are frozen by E-29/c01 together with the reviewer; point 4 by E-29/c03 with the E-13 owner; point 5 is decided (D48); point 6 by the review outcome. The review runs after the freeze of points 1 to 3 and 7 and after E-29/c03, c04 and c06 are implemented (owner, 2026-11-12); calendar dates are set when a reviewer is booked. Until a point is frozen no implementation task treats it as decided.
 
 ## Change Log
 
@@ -101,3 +101,4 @@ Owners and dates of the open points (AZ-4004, draft): points 1 to 3, 7 and 8 are
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B13) |
 | 1.1.0 | 2026-11-28 | Two candidate JSON forms of the file envelope with their constant lengths, the bound check and the `client_meta` key rule (open point 4 narrowed, not closed: owner decision D9); open point 8 (`file_id` undefined); no byte of the layout frozen | AZ-4006 (batch 142) |
 | 1.2.0 | 2026-11-29 | The JSON form of the file envelope decided: one string `vault_envelope`, `vault_` keys reserved (owner decision D9); open point 4 decided for the form and the bound, the constant length still frozen with E-29/c01 and point 8 | AZ-4006 |
+| 1.3.0 | 2026-12-15 | Argon2 memory caps decided: WASM and mobile 128 MiB, creation and rewrap at most 128 MiB on every platform, native opens up to 512 MiB (owner decision D48); open point 5 closed | AZ-4005 |

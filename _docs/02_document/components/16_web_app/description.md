@@ -30,7 +30,7 @@ Out: any API or storage logic, any token handling in JS, server-side rendering, 
 | `progress` | none | store of per-job `{bytes_done, state, lanes}` | No | none |
 | `saveFile` | edited content, `{parentId, name, baseRevision}` | `{nodeId, revisionId, conflictCopy}` (no progress row) | Yes | the upload errors above, `Network`, `Failed` |
 
-### Worker protocol (page to module Worker, structured clone, no `File` held by the page after hand-off)
+### Worker protocol (page to module Worker, structured clone; the page holds a file's handle, never its bytes, until its upload has ended)
 `start{file, parent, name, baseRevision?}`, `resume{file, session}`, `cancel`, replies `progress`, `done{revision}`, `failed{typedError}`.
 
 ### Interface: ApiClient (generated; thin wrapper adds `X-Request-Id`, the header `X-Sunnycloud-Client: web/<version>`, and typed `ApiError`)

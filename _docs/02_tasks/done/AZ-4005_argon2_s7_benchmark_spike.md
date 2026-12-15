@@ -79,6 +79,13 @@ Then its legs are `NOT-RUN(HW-DEVICE)` or `NOT-RUN(H-IOS)`, and no cap is decide
 - *Risk*: the floor itself is too slow.
 - *Mitigation*: the record states it; the owner decides (AC-14 and AC-61 conflict), parameters never go below the floor.
 
+## Closed 2026-12-15 (owner decision D48)
+
+Defaults 64 MiB, t = 3, p = 1. Caps: 128 MiB in WASM, on phones and for every creation; 512 MiB to open on native.
+AC-1 and AC-3: measured on the moto g24 and in Mac Safari; the iPhone run is inconclusive, so the caps were decided
+without it and the time is measured again before v1.2. AC-2: caps decided with that gap named. Record:
+`_docs/03_implementation/spikes/AZ-4005_argon2_timing.md`.
+
 ## Flagged concerns
 
 | Concern | Policy / owner | Status | Severity |

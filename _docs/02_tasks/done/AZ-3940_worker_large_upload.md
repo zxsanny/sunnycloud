@@ -27,12 +27,12 @@ A browser must upload files up to 50 GiB with at most 150 MB of heap (AC-50) and
 
 - Files above `small_file_max` upload through the Worker with at most `min(4, max_lanes)` concurrent block requests, one block each.
 - Hash, roll-up, commit ID and conflict handling come from `sync-core-wasm`; the server's hash equals the local one.
-- The page stays responsive and holds no `File` after hand-off; the transfers panel shows lanes, speed and time left.
+- The page stays responsive and holds no `File` once the upload is done or cancelled (D47); the transfers panel shows lanes, speed and time left.
 
 ## Scope
 
 ### Included
-- Hand-off by `start{file, parent, name, baseRevision?}`; the page drops its `File` reference.
+- Hand-off by `start{file, parent, name, baseRevision?}`; the page keeps the file's handle, never its bytes, until the upload ends, because Retry needs it (D47).
 - Reading 2 MiB slices, hashing each block in WASM, building the blocklist, creating the session with a random UUIDv7 client key.
 - Block PUTs with `X-Blake3` through the `ApiClient` wrapper on up to `min(4, max_lanes)` lanes, one block per request, no streaming request bodies; `409 BlockConflict` handed to the planner (re-read session, resend or restart); `NothingToSend` ends with 0 block bytes; commit by roll-up; `done{revision}` or `failed{typedError}`.
 - `cancel` stops in-flight requests and aborts the session.
@@ -64,10 +64,10 @@ Given the last block acknowledged
 When the commit runs
 Then the file is published within 2 s
 
-**AC-5: The page holds no `File`**
-Given a large upload handed to the Worker
-When a heap snapshot of the page context is taken
-Then it holds no `File` object of that job
+**AC-5: The page lets go of the `File` (reworded 2026-12-15, D47)**
+Given uploads that were handed to the Worker and have ended
+When the `File` objects of the page are counted after a garbage collection
+Then none of them is left (a failed upload keeps its handle for Retry)
 
 **AC-6: WASM conformance in three engines (IT-16-18, AC-7)**
 Given the shared vector file (0, 1, 2 MiB − 1, 2 MiB, 2 MiB + 1, 6 MiB and 100 MiB)
@@ -134,6 +134,20 @@ Playwright against the real stack (harness E-26/c19a).
 | `need_blocks` and `edited_since` are both 409 (resolved 2026-11-07, G-11-1; 412 is for `If-Match`); the Worker switches on the code, not the status | E-21/c02 | resolved | Low |
 | A UUIDv7 constructor for the WASM commit ID is open (`sync_core_proto.md` open point 4); either the export provides it or the Worker generates the key | E-23/c16 | open | Low |
 | iOS Safari ceilings from E-26/c03 may require a size message on iPhones | E-26/c03, owner | open | Low |
+
+## Closed 2026-12-15 (owner decision D47)
+
+The engine has been in production since the MVP. Checks that need reference machines or other browsers are waived:
+
+| AC | State | Evidence |
+|----|-------|----------|
+| AC-1 | met in logic; the 5 GiB run is waived | `engine.test.ts` (4 lanes, one block per request, every byte arrives), `transfer.ui.spec.ts` in Chromium with 12 MiB |
+| AC-2, AC-3 | met | `engine.test.ts`: the planner after a conflict; no block sent for content the server holds |
+| AC-4 | 2 s publish time waived | parked with AZ-3799 and AZ-3951 |
+| AC-5 | met as reworded | `transfer.ui.spec.ts` "the page lets go of its files"; it found that the page kept the first file it sent, fixed in `queue.svelte.ts` |
+| AC-6 | met for the WASM module in Node; Firefox and WebKit waived | the shared vector file runs in `scripts/ci/check-wasm-vectors.sh` (AZ-3969); `engine.test.ts` checks a 2 MiB + 1 byte upload against it |
+| AC-7 | waived (long-task timing) | parked with AZ-3952 |
+| AC-8 | cancel met; the 150 MB heap limit waived | `engine.test.ts` cancel case; parked with AZ-3952 |
 
 ## Contract
 

@@ -1,3 +1,7 @@
+---
+status: blocked
+blocked_on: D47 (owner 2026-12-15: parked, not deleted; 2026-12-02 direction, only our own logic is tested)
+---
 # iOS test harness: Appium XCUITest on iPhone and simulator against the real stack
 
 **Task**: AZ-3983_ios_xcuitest_harness
@@ -104,3 +108,8 @@ Then each used its own account and device label, and teardown removed the app, t
 |---------|----------------|--------|----------|
 | Owner Mac with Xcode, DEV-IPHONE and an iCloud account are owner hardware not yet named (performance G1, G11) | Owner | open | Medium |
 | The `lan` profile needs a publicly trusted certificate for a lab host; who provides the name and certificate is not stated | Owner | open | Low |
+
+## Parked (2026-12-15, D47)
+
+Its acceptance checks are waived while this is parked: there is no automated end-to-end run on an iPhone; the app is checked by hand on the owner's phone.
+Undo: move back to `todo/` and drop the front matter.

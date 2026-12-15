@@ -3,9 +3,9 @@
 **Component**: 16_web_app
 **Producer task**: E-26/c09 — `_docs/02_tasks/todo/B12-10_transfer_service_small_path.md` (facade, `enqueueUpload`, `cancelUpload`, `progress`); contributors E-26/c10 `B12-11_worker_large_upload.md` (Worker protocol, large path), E-26/c11 `B12-12_resume_edit_detection.md` (`resumeUpload`, resume record), E-26/c12 `B12-13_download_strategies.md` (`download`); keys assigned at Step 4
 **Consumer tasks**: E-26/c08 (file browser row actions), E-26/c13 (public share page download), E-26/c17 (open action download offer), E-26/c19b (50 GiB runs), E-26/n01 (vault page, v1.2, needs the minor version below), pipeline `AZ-3671_pipeline_web_transfer`; resolved at Step 4
-**Version**: 1.2.0
+**Version**: 1.2.1
 **Status**: draft
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-15
 
 ## Purpose
 
@@ -117,7 +117,7 @@ A file of at most `ServerLimits.smallFileMax` bytes (2 MiB) takes the small path
 
 Selections (1.1.0): a folder upload creates each folder once with `POST /api/v1/nodes`, parents before children and before any file of it; a name already held by a folder with the same server name key (NFC and case fold, `src/shared/names/src/key.rs`) is reused, a file holding it refuses that folder and the selection. A refusal about one file (`InvalidName`, `SizeTooLarge`, `ParentNotFound`) puts that file on a row of its own with Retry; a refusal about the account (`QuotaExceeded`, `AccountNotActive`, `FreeSpaceFloor`, `SessionCapReached`) ends the whole selection with that error on its row and no further file is sent. A selection ends `failed` when any of its files was not uploaded.
 
-### Worker protocol (page to module Worker, structured clone; the page keeps no `File` after hand-off)
+### Worker protocol (page to module Worker, structured clone; the page keeps a file's handle, never its bytes, until its upload has ended)
 
 | Direction | Message | Fields |
 |-----------|---------|--------|
@@ -175,7 +175,7 @@ Stored per account: the key is `(accountId, clientKey)`, and a listing reads one
 | resume | tab closed at 50 %, same file re-selected | `Resumed{resentBytes <= 10 MiB}` | IT-16-5 |
 | changed | re-selected file with another `lastModified` | `Restarted{ChangedSinceLastTime}` | IT-16-5 |
 | corrupt | one corrupt block on the server copy | `Failed{HashMismatch}`, never `VerifiedSaved` | IT-16-8 |
-| no-file-on-page | after `start` hand-off | page heap snapshot holds no `File` of the job | 16 §2 |
+| no-file-on-page | after an upload is done or cancelled | the page holds no `File` of the job; a failed job keeps its handle, because Retry sends the file again | 16 §2; `src/web/tests/ui/transfer.ui.spec.ts` |
 
 ## Change Log
 
@@ -187,3 +187,4 @@ Stored per account: the key is `(accountId, clientKey)`, and a listing reads one
 | 1.1.0 | 2026-11-30 | Folder upload and selections: `enqueueUpload` takes `ArrayLike<File \| UploadSource>` and optional `emptyFolders`; a multi-file selection is one job with `JobProgress.files`; folders are created with `POST /nodes` before their files, an existing folder of that name (server name key) is reused and a file of that name refuses the folder; `enqueueUpload` returns one id per selection; an account-wide refusal ends the selection | AZ-3939 |
 | 1.1.1 | 2026-11-30 | Shape as built (docs only): `UploadError` lists every code the service returns; refusals carry `{code, text}`; `JobProgress` names (`size`, `phase`, `parentId`, `errorText`, `note`); progress is the reactive `jobs` array | cumulative review 149-151 |
 | 1.2.0 | 2026-12-14 | `saveFile`: an edited text file written back with `base_revision`, outside the transfer panel | AZ-4635 |
+| 1.2.1 | 2026-12-15 | The page keeps a file's handle (not its bytes) until the upload is done or cancelled, because Retry needs it; the earlier text said it keeps none after hand-off (owner decision D47). Docs only, no message or type changed | AZ-3940 |

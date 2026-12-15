@@ -4,7 +4,7 @@
 **Name**: iOS photo backup pipeline
 **Description**: The iOS app signs in through an authentication session and runs the shared Rust backup loop from every iOS trigger over PhotoKit, uploading to the real server without duplicates, end to end on a device or simulator
 **Complexity**: 5 points
-**Dependencies**: AZ-3973_ios_ac78_sibling_spike, AZ-3974_ios_live_photo_form_spike, AZ-3975_ios_uniffi_static_library, AZ-3976_ios_photokit_asset_source, AZ-3977_ios_keychain_credentials, AZ-3978_ios_auth_session_provider_rule, AZ-3979_ios_background_scheduling, AZ-3980_ios_flutter_ui, AZ-3981_ios_icloud_optimise_opt_in, AZ-3982_ios_reinstall_rebuild, AZ-3983_ios_xcuitest_harness, AZ-3984_ios_memory_acceptance, AZ-3990_run_backup_loop, AZ-3991_backup_core_surface, AZ-3966_token_lifecycle, AZ-3968_sync_uniffi_surface, AZ-3664_pipeline_sign_in, AZ-3655_pipeline_large_upload, AZ-3656_pipeline_small_upload_batch, AZ-3652_initial_structure, AZ-4024_sign_in_with_apple_provider
+**Dependencies**: AZ-3973_ios_ac78_sibling_spike, AZ-3974_ios_live_photo_form_spike, AZ-3975_ios_uniffi_static_library, AZ-3976_ios_photokit_asset_source, AZ-3977_ios_keychain_credentials, AZ-3978_ios_auth_session_provider_rule, AZ-3979_ios_background_scheduling, AZ-3980_ios_flutter_ui, AZ-3981_ios_icloud_optimise_opt_in, AZ-3982_ios_reinstall_rebuild, AZ-3990_run_backup_loop, AZ-3991_backup_core_surface, AZ-3966_token_lifecycle, AZ-3968_sync_uniffi_surface, AZ-3664_pipeline_sign_in, AZ-3655_pipeline_large_upload, AZ-3656_pipeline_small_upload_batch, AZ-3652_initial_structure, AZ-4024_sign_in_with_apple_provider
 **Component**: 18 ios_app (Swift layer of the shared Flutter project)
 **Tracker**: AZ-3674
 **Epic**: AZ-3641 (E-28)
@@ -109,3 +109,9 @@ Appium XCUITest against the real stack; the system scenarios stay in E-31.
 |---------|----------------|--------|----------|
 | AC-78 has no iOS sibling yet; E-28/c01 (owner) must add it, then it attaches here as an interaction AC | Owner via E-28/c01 | open | Low |
 | Live Photo stored form and checkpoint columns are still a spike (E-28/c02) | E-28 | open | Low |
+
+## Implementation notes (2026-12-15)
+
+AZ-3983 (Appium harness) and AZ-3984 are parked (D47), so they left the dependencies: this flow is checked by hand on the
+owner's iPhone, not by Appium. Seen on the iPhone 13 Pro on 2026-12-14: sign-in, first backup, Live Photos, an edited photo
+with its original, background runs. Still to see there: a burst, a kill during a run, a reinstall.

@@ -81,6 +81,47 @@ test('drops 20 small files and one large file: one batch, up to four lanes, 21 l
   expect(api.uploads.maxConcurrentBlocks).toBeLessThanOrEqual(4);
 });
 
+test('the page lets go of its files once their uploads have ended', async ({ page }) => {
+  // Arrange
+  const api = new FakeApi({ blockDelayMs: 200 });
+  await start(page, api);
+  await expect(page.getByText('This folder is empty')).toBeVisible();
+  const cdp = await page.context().newCDPSession(page);
+  const filesHeld = async () => {
+    await cdp.send('HeapProfiler.collectGarbage');
+    const prototype = await cdp.send('Runtime.evaluate', { expression: 'File.prototype' });
+    const { objects } = await cdp.send('Runtime.queryObjects', {
+      prototypeObjectId: prototype.result.objectId ?? '',
+      objectGroup: 'files',
+    });
+    const names = await cdp.send('Runtime.callFunctionOn', {
+      objectId: objects.objectId,
+      functionDeclaration: 'function () { return Array.from(this, (file) => file.name); }',
+      returnByValue: true,
+    });
+    await cdp.send('Runtime.releaseObjectGroup', { objectGroup: 'files' });
+    return names.result.value as string[];
+  };
+
+  // Act
+  // Dropped files the page makes itself: the test driver keeps the files it puts into a file input.
+  await page.getByText('This folder is empty').evaluate((target, mib) => {
+    const dataTransfer = new DataTransfer();
+    for (const name of ['note-1.txt', 'note-2.txt']) dataTransfer.items.add(new File([name], name));
+    for (const name of ['movie-1.bin', 'movie-2.bin']) {
+      dataTransfer.items.add(new File([new Uint8Array(5 * mib)], name));
+    }
+    target.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
+  }, MIB);
+  await expect.poll(() => api.uploads.blockLog.length).toBeGreaterThan(0);
+  const during = await filesHeld();
+  await expect.poll(() => api.uploads.nodes.length).toBe(4);
+
+  // Assert
+  expect(during.length).toBeGreaterThan(0);
+  await expect.poll(filesHeld).toEqual([]);
+});
+
 test('a reloaded tab resumes the same file and resends at most 10 MiB', async ({ page }) => {
   // Arrange
   const api = new FakeApi({ blockDelayMs: 300 });

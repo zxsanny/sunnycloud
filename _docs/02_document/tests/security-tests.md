@@ -697,7 +697,7 @@ Black-box specifications (no test code). Attacks are mounted through public inte
 | Step | Consumer Action | Expected Response |
 |------|----------------|------------------|
 | 1 | Open 10,000 mutated headers (bit flips at every offset, truncations, extensions) | None accepted |
-| 2 | Memory 63 MiB and 513 MiB, 64 GiB | Rejected; 64 MiB and 512 MiB accepted |
+| 2 | Memory 63 MiB and 513 MiB, 64 GiB | Rejected; 64 MiB accepted, and 512 MiB by the native build only (the web and mobile clients refuse more than 128 MiB, D48) |
 | 3 | Passes 2 (rejected) and 3 (accepted); parallelism 2; salt 15 and 17 bytes | Out-of-bounds rejected |
 | 4 | Chunk size 64 KiB − 1 and 4 MiB + 1 | Rejected; 64 KiB and 4 MiB accepted |
 | 5 | Server returns weaker parameters than the vault was created with | Rejected; no fallback path |

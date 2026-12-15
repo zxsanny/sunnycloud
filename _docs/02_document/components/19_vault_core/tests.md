@@ -11,7 +11,7 @@ Crate-level tests of the client cryptography (`vault-core`). System scenarios th
 | AC-13 | Server sees only ciphertext; tampered, truncated, reordered or wrong-vault ciphertext rejected by the client | IT-19-1, -2, -3, -6, AT-19-1; FT-N-13, NFT-SEC-39 | Covered |
 | AC-14 | 100 MiB files; unlock at most 1 s native, 2 s browser; bounded memory | IT-19-2, -12, PT-19-1, -2; NFT-PERF-29, NFT-RES-LIM-08 | Covered (phone and Safari numbers: system tier) |
 | AC-60 | Swaps rejected 1,000 of 1,000; empty and exact-chunk files round-trip; unknown versions rejected | IT-19-2, -7, -11; FT-N-15, FT-P-46, NFT-SEC-40 | Covered (parent is not bound by design; owner decision at Step 5) |
-| AC-61 | Header bounds, 0 of 10,000 mutations accepted | IT-19-4, -5, -8; FT-N-16, NFT-SEC-41 | Covered; mobile and WASM memory caps BLOCKED (IT-19-5) |
+| AC-61 | Header bounds, 0 of 10,000 mutations accepted | IT-19-4, -5, -8; FT-N-16, NFT-SEC-41 | Covered |
 | AC-62 | No key in memory after lock; external review | ST-19-2, AT-19-2; NFT-SEC-42 | Covered; review is a manual gate |
 | RESTRICT-33 | Passphrase of 12+ characters and zxcvbn score 4, or generated | IT-19-9; FT-N-37, NFT-SEC-41 | Covered |
 
@@ -55,11 +55,11 @@ RESTRICT-22 (recovery key) is covered by IT-19-10; RESTRICT-23 (construction) by
 
 **Summary**: Header-supplied KDF parameters are bounded before they can cost time or memory. **Traces to**: AC-61 (NFT-SEC-41 steps 2 to 5 at crate level)
 
-**Description**: Craft structurally valid headers with forged fields and call `unlock` and `create_vault`; the test build exposes a call counter on the internal KDF function and a counting allocator. Rejected: t in {0, 1, 2, 11, 255, u32::MAX}; m in {63 MiB, 513 MiB, 64 GiB, u32::MAX KiB}; p in {0, 2, 4}; chunk size in {64 KiB - 1, 4 MiB + 1, 0, u32::MAX}; salt of 15 and 17 bytes; format version 0, current + 1, 0xFF. Accepted: t 3 and 10; m 64 MiB and 512 MiB (native); p 1; chunk 64 KiB and 4 MiB.
+**Description**: Craft structurally valid headers with forged fields and call `unlock` and `create_vault`; the test build exposes a call counter on the internal KDF function and a counting allocator. Rejected: t in {0, 1, 2, 11, 255, u32::MAX}; m in {63 MiB, 513 MiB, 64 GiB, u32::MAX KiB}; p in {0, 2, 4}; chunk size in {64 KiB - 1, 4 MiB + 1, 0, u32::MAX}; salt of 15 and 17 bytes; format version 0, current + 1, 0xFF. Accepted: t 3 and 10; p 1; chunk 64 KiB and 4 MiB; m 64 MiB and 128 MiB everywhere, 128 MiB + 1 KiB and 512 MiB only by a native `unlock`. `create_vault` and `rewrap_header` refuse 128 MiB + 1 KiB on every platform, and so does `unlock` in the WASM and UniFFI builds (D48).
 
 **Expected result**: each rejected case returns `ParamsOutOfBounds{field}` naming the field (version: `UnknownVersion`) with KDF call counter 0, peak allocation below 8 MiB and elapsed time below 50 ms; each accepted case runs exactly one derivation.
 
-**Status**: READY for t, p, chunk size, salt, version and the native memory range. BLOCKED for the memory ceilings of WASM and mobile: the spec leaves them to the S7 benchmark (19 section 3); the cases are added when the numbers exist. **Max time**: 30 s.
+**Status**: READY (memory caps decided 2026-12-15, D48). **Max time**: 30 s.
 
 ### IT-19-6: Key commitment
 

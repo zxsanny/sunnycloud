@@ -9,11 +9,11 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 228 done (AZ-3671); text editor branch merged; vault chain waits for D48 (memory limits), measurement tasks for D47"
+  detail: "batch 229 done (AZ-3940, AZ-4005, eight tasks parked); AZ-4009 waits for the header, file id and recovery key decisions"
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: decisions D47, D48 (2026-12-15); needs N6, N7, N8, N9, N13, N16, N19
+waiting_on: needs N6, N7, N8, N9, N13, N16, N19
 branch:
 plan_artifact:
 plan_confirmed: false

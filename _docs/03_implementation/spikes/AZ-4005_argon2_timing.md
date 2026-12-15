@@ -77,5 +77,17 @@ Memory was no problem up to 257 MiB. Until the cause is known these numbers deci
   cores), but in 1.49 s if held to the slow cores, for example by a power saver (not measured inside the app). 64 MiB
   would hold in every placement, and then a vault created with more memory would not open on a phone. 256 MiB misses
   the budget everywhere.
-- To be decided with the iPhone leg: the defaults, the WASM cap and this mobile cap (AC-2). It has to confirm that
-  128 MiB also holds on iOS. The Mac alone decides no cap (AC-3).
+
+## Decided (owner decision D48, 2026-12-15)
+
+| Value | Decision | Reason |
+|---|---|---|
+| Default for new vaults | 64 MiB, t = 3, p = 1 | holds everywhere measured, 0.77 s also on the slow cores of the moto g24 |
+| Cap in the browser (WASM) | 128 MiB | 0.24 s in Mac Safari; a hostile header costs at most about 131 MiB of the 250 MB of AC-14 |
+| Cap on phones | 128 MiB | 0.91 s on the moto g24 |
+| Cap for creating or rewrapping a vault, every platform | 128 MiB | every client can then open every vault |
+| Cap for opening on a computer (native) | 512 MiB | as before (AC-61) |
+
+Not proven, and accepted with the decision: iPhone Safari (the run above is inconclusive), Chrome on Android, the native
+code on an iPhone, and 1.49 s instead of 1 s for a 128 MiB vault on a weak phone held to its slow cores. They are
+measured again before v1.2 ships. Card: `_docs/02_task_plans/az-4005-vault-memory-limits/decisions.md`.
