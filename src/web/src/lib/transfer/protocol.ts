@@ -7,10 +7,13 @@ export interface BatchEntry {
   parentId: string;
   name: string;
   clientMtime?: number;
+  /** Set for an edit of an existing file: the revision the new content was made from. */
+  baseRevision?: string;
 }
 
 export type BatchEntryResult =
-  { status: 'committed'; nodeId: string; revisionId: string } | { status: 'error'; code: string };
+  | { status: 'committed'; nodeId: string; revisionId: string; conflictCopy?: string }
+  | { status: 'error'; code: string };
 
 /** Why a download ended without a good file; the page maps it to the contract's `Failed` outcome. */
 export type DownloadFailure =

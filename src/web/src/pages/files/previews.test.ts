@@ -302,19 +302,19 @@ describe('opening a file', () => {
 
   it('offers Download in the row menu, handed to the transfer service, and a plain download link on the name', async () => {
     // Arrange
-    const node = add('notes.txt', 'text/plain');
+    const node = add('backup.zip', 'application/octet-stream');
     const download = vi.spyOn(transfer, 'download').mockResolvedValue(undefined as never);
     const user = userEvent.setup();
     open();
-    const name = await screen.findByRole('link', { name: 'notes.txt' });
+    const name = await screen.findByRole('link', { name: 'backup.zip' });
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Actions for notes.txt' }));
+    await user.click(screen.getByRole('button', { name: 'Actions for backup.zip' }));
     await user.click(screen.getByRole('menuitem', { name: 'Download' }));
 
     // Assert
     expect(download).toHaveBeenCalledWith({ nodeId: node.node_id });
     expect(name).toHaveAttribute('href', `/api/v1/nodes/${node.node_id}/content`);
-    expect(name).toHaveAttribute('download', 'notes.txt');
+    expect(name).toHaveAttribute('download', 'backup.zip');
   });
 });

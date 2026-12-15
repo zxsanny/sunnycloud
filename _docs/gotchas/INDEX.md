@@ -35,3 +35,4 @@
 - [An iPhone build over ssh fails at signing (`errSecInternalComponent`): run it in the signed-in session](ios-device-build-cannot-sign-over-ssh.md) — when building or installing the iOS app on a real phone
 - [Over ssh the Mac's Downloads cannot be read; an empty listing is not "no file"](ssh-cannot-read-mac-downloads.md) — when looking for or copying a file the owner saved on the Mac
 - [A strange number from a side check gets one or two quick looks, then it is recorded as inconclusive; never chase its cause for an hour](stop-chasing-a-minor-measurement-oddity.md) — when a spike or benchmark leg gives a result that looks wrong and the cause is the device, not our code (iPhone Argon2 timing, AZ-4005)
+- [Run acceptance-down.sh before acceptance-up.sh when the last run is old](acceptance-stack-keeps-old-data.md) — when starting the acceptance stack while its data folder already exists

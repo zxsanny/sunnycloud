@@ -23,3 +23,7 @@ And image builds (2026-11-29, AZ-3935): `src/web/public/favicon.svg` is 0660 in 
 into `dist/`, and the api image's user could not read it (the API refused to start on the bundle). The web stage of
 `deploy/docker/api.Dockerfile` runs `chmod -R a+rX,go-w dist`, and `deploy/tests/check-images.sh` checks that every
 bundle file is world-readable.
+
+A linked worktree inherits the same ACL (2026-12-14, AZ-4635): `scripts/dev/acceptance-up.sh` run from one fails with
+"the database did not become ready in 90 s" (`ls: cannot open directory '/docker-entrypoint-initdb.d/'` in
+`docker logs sunnycloud-acc-db`). `chmod o+rx deploy/postgres/initdb.d deploy/postgres/initdb.d/10-roles.sh`.

@@ -30,7 +30,7 @@ export async function fullSession(
   await account.signIn(page);
 
   const folder = 'session-folder';
-  const file = 'session-notes.txt';
+  const file = 'session-notes.bin';
   await openFilesPage(page);
   await createFolderInUi(page, folder);
   await entry(page, folder).click();

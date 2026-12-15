@@ -110,6 +110,7 @@ Numeric targets are initial defaults refined by research (`_docs/00_research/00_
 - AC-80 [v1.0]: The scrub never reports a blob that is being uploaded or removed by garbage collection as corrupt.
 - AC-81 [v1.1 iOS]: When the foreground app and a background task upload the same asset at once, exactly one server file is created. (iOS sibling of AC-78; added by the owner 2026-11-11, AZ-3973.)
 - AC-82 [v1.0]: The web app plays a video in its viewer: the MP4 the server made, or the original when it is already MP4 or WebM. When neither plays, the viewer says so and offers the download. (Added by the owner 2026-12-14, AZ-4633.)
+- AC-83 [v1.0]: The web app opens a text file (by its extension) of at most 2 MiB of UTF-8 in an editor; HTML, SVG, XML and JavaScript stay download-only (AC-47). Saving stores a new revision of the same file and keeps CRLF line endings and the byte-order mark; a save over a file changed meanwhile keeps the other content as a conflict copy. Unsaved changes are never discarded without asking. (Added by the owner 2026-12-14, AZ-4635.)
 
 ## Out of scope
 - Version history, user-facing trash and restore.

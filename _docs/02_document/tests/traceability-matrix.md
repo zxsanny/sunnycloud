@@ -87,6 +87,7 @@ Generated from the coverage indexes of the five scenario files; `UNCOVERED` rows
 | AC-80 | v1.0 | The scrub never reports a blob that is being uploaded or removed by garbage collection as corrupt. | NFT-RES-39 | Covered |
 | AC-81 | v1.1 iOS | When the foreground app and a background task upload the same asset at once, exactly one server file is created. | IT-18-9 | Covered (component test on DEV-IPHONE) |
 | AC-82 | v1.0 | The web app plays a video in its viewer: the server's MP4, or an MP4 or WebM original; otherwise it says so and offers the download. | `preview.test.ts`, `previews.test.ts`, `smoke.spec.ts` | Covered (unit; playback in the browser smoke) |
+| AC-83 | v1.0 | The web app opens a text file of at most 2 MiB of UTF-8 in an editor; a save makes a new revision, keeps CRLF and the byte-order mark, keeps another change as a conflict copy; unsaved changes are never dropped without asking. | `textFile.test.ts`, `saves.test.ts`, `TextEditor.test.ts`, `handleApiError.test.ts` | Covered (unit) |
 
 ## Restrictions Coverage
 
@@ -159,6 +160,7 @@ Owner = owning component per `interaction-risks.md` (section "Component-owned in
 | AC-80 | v1.0 | 04 blobstore (12 operator_cli: `scrub run`) | NFT-RES-39 |
 | AC-81 | v1.1 iOS | 18 ios_app (`mobile_backup` shared with 17) | IT-18-9 |
 | AC-82 | v1.0 | 16 web_app | web unit tests, browser smoke |
+| AC-83 | v1.0 | 16 web_app | web unit tests |
 
 Corrections to the earlier pending table: AC-74 is owned by 07a (not 02), and AC-79 by 08 with 11 as contributor (not 01 identity).
 

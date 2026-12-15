@@ -170,7 +170,8 @@ test("a hostile file name is shown as text, never as markup", async () => {
   await page.reload();
   const row = rowOf(HOSTILE_NAME);
   await expect(row).toBeVisible();
-  const link = row.getByRole("link", { name: HOSTILE_NAME, exact: true });
+  // A .txt name opens the text editor, so it is a button, not a download link.
+  const link = row.getByRole("button", { name: HOSTILE_NAME, exact: true });
 
   // Assert
   await expect(link).toHaveText(HOSTILE_NAME);

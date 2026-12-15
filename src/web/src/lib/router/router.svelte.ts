@@ -39,6 +39,24 @@ export function navigate(to: string, options: { replace?: boolean } = {}) {
   route.read();
 }
 
+let leaveGuard: (() => boolean) | null = null;
+
+/**
+ * While `blocks` answers true, Back, Forward and the app's own redirects (`leaveBlocked`) stay on this page: it is
+ * for a page that holds something not saved yet. One guard at a time; the returned function releases it.
+ */
+export function guardLeave(blocks: () => boolean): () => void {
+  leaveGuard = blocks;
+  return () => {
+    if (leaveGuard === blocks) leaveGuard = null;
+  };
+}
+
+/** For a redirect the user did not ask for: true means the page must stay. */
+export function leaveBlocked(): boolean {
+  return leaveGuard?.() ?? false;
+}
+
 /** Same-origin page links navigate inside the app; API links, downloads and new-tab links stay with the browser. */
 function onClick(event: MouseEvent) {
   if (event.defaultPrevented || event.button !== 0) return;
@@ -54,7 +72,11 @@ function onClick(event: MouseEvent) {
 
 /** Starts listening for back/forward and link clicks; the returned function stops it. */
 export function startRouter(): () => void {
-  const onPop = () => route.read();
+  const onPop = () => {
+    // The browser already moved: put the page's own address back, so what is on screen stays.
+    if (leaveBlocked()) history.pushState(null, '', route.relative + route.hash);
+    else route.read();
+  };
   globalThis.addEventListener('popstate', onPop);
   document.addEventListener('click', onClick);
   return () => {

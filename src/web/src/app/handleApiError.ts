@@ -1,19 +1,22 @@
 import { api, isAppLevelError, type ApiError } from '$lib/api';
 import { formatBytes } from '$lib/format';
 import { notices } from '$lib/notices';
-import { navigate, route } from '$lib/router';
+import { leaveBlocked, navigate, route } from '$lib/router';
 import { isPublicPath } from './routes';
 
 function sessionEnded() {
   // The sign-in, invite and setup pages work without a session and show their own state.
   if (isPublicPath(route.path)) return;
+  // A page with unsaved work stays, or the work would be gone. The sign-in cookie is shared by all tabs.
+  const stay = leaveBlocked();
   notices.show({
     key: 'session',
     variant: 'info',
     title: 'Your session ended.',
-    text: 'Sign in again to continue.',
+    text: stay ? 'Sign in again in another tab, then save here.' : 'Sign in again to continue.',
     dismissible: true,
   });
+  if (stay) return;
   navigate(`/login?return=${encodeURIComponent(route.relative)}`, { replace: true });
 }
 

@@ -1,14 +1,14 @@
 <script lang="ts">
   import type { NodeView } from '$lib/api';
-  import { contentUrl, folderStore, lightboxSource } from '$lib/files';
+  import { contentUrl, folderStore, lightboxSource, opensInEditor } from '$lib/files';
 
   let { node, onopen }: { node: NodeView; onopen: (node: NodeView) => void } = $props();
 
   const thumb = $derived(
     node.content_hash ? (folderStore.thumbs[node.content_hash] ?? 'pending') : 'none',
   );
-  // The server's media type and the thumbnail state decide; the file name never does.
-  const viewable = $derived(lightboxSource(node, thumb).kind !== 'none');
+  // The viewer goes by the server's media type and thumbnail; only the text editor goes by the name.
+  const viewable = $derived(lightboxSource(node, thumb).kind !== 'none' || opensInEditor(node));
 </script>
 
 {#if node.kind === 'folder'}
