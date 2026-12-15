@@ -63,8 +63,11 @@ beside the files of `web/`, start `serve.py` there and open `http://HOST:8765/?d
 | 256 MiB, 4 | 26175 / 26699 | 26882 | 257 |
 
 About 40 times the Mac, and the first run is as slow as the twentieth (an earlier run of the first two sets gave the
-same: 3910 and 5732). The owner confirmed Lockdown Mode is on for this phone: it switches off Safari's JIT, which
-fits. Not yet measured with it off (rerun: Lockdown Mode off for the test page only).
+same: 3910 and 5732). Lockdown Mode was on for the first run. A second run with it off (Chrome on iOS 27.3, same phone) gave the same 4.0 s
+and 5.8 s at 64 MiB. A plain JavaScript loop of 200 million steps took 8.7 s on the phone and 0.44 s in Mac Safari, and
+a small Argon2 run 350 ms against 9 ms. So the phone runs all code about 20 to 40 times slower than its chip should;
+the cause is not found (Low Power Mode and thermal state were not checked). The leg is inconclusive and the owner
+decided not to chase it now.
 Memory was no problem up to 257 MiB. Until the cause is known these numbers decide nothing.
 
 ## What the phone numbers allow (AC-14: unlock at most 1 s native)
