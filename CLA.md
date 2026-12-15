@@ -1,7 +1,7 @@
 # sunnycloud Individual Contributor License Agreement
 
-**Version 0.1, DRAFT. Not in force: do not sign it yet.** It needs a legal review and the governing law in section 6.1
-first. Version 1.0 will be the first one to sign.
+**Version 0.1, DRAFT. Not in force: do not sign it yet.** It needs a legal review first. Version 1.0 will be the first
+one to sign.
 
 ## In plain words
 
@@ -119,11 +119,11 @@ AGREEMENT REGARDLESS OF THE LEGAL OR EQUITABLE THEORY (CONTRACT, TORT OR OTHERWI
 
 ### 6. Miscellaneous
 
-6.1 This Agreement will be governed by and construed in accordance with the laws of **[COUNTRY, to be filled in by the
-owner]** excluding its conflicts of law provisions. Under certain circumstances, the governing law in this section might
-be superseded by the United Nations Convention on Contracts for the International Sale of Goods ("UN Convention") and the
-parties intend to avoid the application of the UN Convention to this Agreement and, thus, exclude the application of the
-UN Convention in its entirety to this Agreement.
+6.1 This Agreement will be governed by and construed in accordance with the laws of Ukraine, excluding its conflicts of
+law provisions. Under certain circumstances, the governing law in this section might be superseded by the United Nations
+Convention on Contracts for the International Sale of Goods ("UN Convention") and the parties intend to avoid the
+application of the UN Convention to this Agreement and, thus, exclude the application of the UN Convention in its
+entirety to this Agreement.
 
 6.2 This Agreement sets out the entire agreement between You and Us for Your Contributions to Us and overrides all other
 agreements or understandings.

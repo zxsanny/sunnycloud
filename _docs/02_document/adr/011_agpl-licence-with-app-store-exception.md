@@ -51,7 +51,7 @@ The iOS binary must contain no GPL-only crates beyond what the exception covers:
 
 ### Neutral / Open
 
-- `CLA.md` version 1.0 waits for the owner: the governing law (section 6.1) and a legal review. Questions for the review: is a line in a public Git file a valid signature, and for minors and employees; does section 2.3 cover the App Store exception; is the moral-rights waiver valid in the owner's country; what does code written with AI tools mean for the copyright the licences rest on, in contributions and in the project's own code; is publishing the signers' names lawful.
+- `CLA.md` version 1.0 waits for a legal review. Its governing law is Ukraine (owner, 2026-12-15). Questions for the review: the Civil Code of Ukraine, article 1107, makes an agreement on intellectual property rights void unless it is in written (electronic) form, so is a line in a public Git file enough, or is a stronger electronic signature needed, and what about minors and employees; does section 2.3 cover the App Store exception; what the moral-rights waiver (section 2.4) is worth in Ukraine; what does code written with AI tools mean for the rights the licences rest on, in contributions and in the project's own code (Ukrainian copyright law 2811-IX, article 33, gives output generated without human creativity a separate, weaker right); is publishing the signers' names lawful.
 - The CLA covers contributed code only. A commercial licence for the desktop apps still needs other Slint terms than GPL.
 - HEVC decode patents in the shipped libheif and libde265 stay a distributor risk with no enforcement evidence found (R20, Low).
 - Apple and Google developer accounts are open owner items (D-5).
