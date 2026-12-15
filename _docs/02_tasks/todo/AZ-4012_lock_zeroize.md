@@ -52,6 +52,7 @@ Then no 8-byte window of any key, the passphrase or the recovery key appears
 Given a vault and an open decryptor whose key buffers are observed through a test-only hook
 When `lock` is called, and in a second case the values are dropped without `lock`
 Then every observed buffer is zero afterwards in both cases
+And a test that searches memory for a key also finds a key left there on purpose, so that an empty result means something (batch 230: a scan of `/proc/self/mem` missed such a control)
 
 **AC-4: Constant-time comparisons**
 Given the commitment, tag and checksum checks

@@ -623,7 +623,7 @@ An opt-in end-to-end encrypted folder tree. The server stores only ciphertext an
 
 ### Steps
 1. Create: the passphrase needs 12 or more characters and zxcvbn score 4 (or a generated passphrase). The client generates a vault key and a one-time recovery key, derives a KEK with Argon2id (64-512 MiB, 3 or more passes, parallelism 1), builds an authenticated header with a key-commitment value and uploads the header with the vault key wrapped under the KEK and under the recovery key to 20 vault_service. The recovery key is shown once.
-2. Unlock: fetch the header; reject memory outside 64-512 MiB, passes below 3, parallelism other than 1, chunk size outside 64 KiB-4 MiB, unknown versions and any altered byte; derive and unwrap (at most 1 s native, 2 s in the browser).
+2. Unlock: fetch the header; reject memory outside 64-512 MiB, passes below 3, parallelism other than 1, unknown versions and any altered byte (a file's own header: chunk size outside 64 KiB-4 MiB); derive and unwrap (at most 1 s native, 2 s in the browser).
 3. Upload: a per-file key, chunked XChaCha20-Poly1305 with key-wrap AAD = vault id, file id, format version (the parent is not bound, so moves need no re-wrap); the ciphertext goes through F4 (the server additionally encrypts at rest). Files over 100 MiB (configurable) are refused with a clear message. No thumbnails or transcodes are created. Camera backup never targets a vault.
 4. The wrapped file key is stored per revision in `revisions.client_meta`, in the same commit as the revision; there is no separate per-node key table.
 5. Download: ciphertext through F6; the client rejects tampered, truncated, reordered or wrong-vault data.

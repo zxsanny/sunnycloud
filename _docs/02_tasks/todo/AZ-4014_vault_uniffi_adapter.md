@@ -4,7 +4,7 @@
 **Name**: Vault UniFFI adapter
 **Description**: Expose the vault operations through UniFFI for Kotlin and Swift with objects for the vault and the file encryptor and decryptor, block-sized calls only and `VaultError` as a typed error, tested on a JVM and on the owner Mac
 **Complexity**: 3 points
-**Dependencies**: AZ-4008_passphrase_policy, AZ-4010_vault_create_unlock, AZ-4011_file_encryption_stream, AZ-4012_lock_zeroize, AZ-3968_sync_uniffi_surface
+**Dependencies**: AZ-4008_passphrase_policy, AZ-4010_vault_create_unlock, AZ-4011_file_encryption_stream, AZ-4012_lock_zeroize, AZ-4659_vault_encrypted_names, AZ-3968_sync_uniffi_surface
 **Component**: 19 vault_core [v1.2] (UniFFI target)
 **Tracker**: AZ-4014
 **Epic**: AZ-3645 (E-29)
@@ -57,6 +57,11 @@ Then no call takes or returns more than one chunk plus its tag, the vault handle
 Given the owner Mac
 When AC-2 runs with the Swift bindings
 Then results equal native; without the Mac the leg is `NOT-RUN(H-MAC)`, never PASS
+
+**AC-5: The memory cap of this platform (D48)**
+Given headers at 128 MiB and at 128 MiB plus 1 KiB
+When they are unlocked through the UniFFI exports, which always pass `Platform::WebOrMobile`
+Then the first runs the key derivation and the second is `ParamsOutOfBounds` for `m_cost` with no derivation
 
 ## Non-Functional Requirements
 

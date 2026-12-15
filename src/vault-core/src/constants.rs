@@ -1,5 +1,4 @@
 //! Format and bound constants (19 §3 and §6, `vault_format.md`). Compile-time values, not operator config.
-//! The WASM and mobile Argon2 memory caps come from the S7 benchmark (E-29/c02) and are not set here yet.
 
 /// The only format version this build reads and writes.
 pub const FORMAT_VERSION: u8 = 1;
@@ -8,6 +7,9 @@ pub const FORMAT_VERSION: u8 = 1;
 pub const KDF_M_COST_MIN_KIB: u32 = 65_536;
 /// Argon2id memory cap in KiB on native targets (512 MiB).
 pub const KDF_M_COST_NATIVE_CAP_KIB: u32 = 524_288;
+/// Argon2id memory cap in KiB in a browser and on a phone, and for every vault created or rewrapped on any
+/// platform, so that every client can open it (128 MiB, owner decision D48).
+pub const KDF_M_COST_SHARED_CAP_KIB: u32 = 131_072;
 pub const KDF_T_COST_MIN: u32 = 3;
 pub const KDF_T_COST_MAX: u32 = 10;
 /// Lanes are fixed to 1: WASM has no threads (deliberate deviation from RFC 9106's p = 4).
@@ -16,6 +18,11 @@ pub const KDF_P_COST: u32 = 1;
 pub const DEFAULT_KDF_M_COST_KIB: u32 = KDF_M_COST_MIN_KIB;
 pub const DEFAULT_KDF_T_COST: u32 = KDF_T_COST_MIN;
 pub const DEFAULT_KDF_P_COST: u32 = KDF_P_COST;
+
+/// Length of a vault header (`vault_format.md`, Vault header).
+pub const HEADER_LEN: usize = 557;
+/// Longest vault name in UTF-8 bytes.
+pub const VAULT_NAME_MAX_BYTES: usize = 255;
 
 /// Shortest passphrase `check_passphrase` accepts, in characters (19 §3).
 pub const PASSPHRASE_MIN_CHARS: usize = 12;

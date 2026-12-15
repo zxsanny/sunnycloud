@@ -9,19 +9,31 @@ extern crate alloc;
 extern crate std;
 
 pub mod constants;
+#[cfg(feature = "passphrase-policy")]
+mod create;
 mod error;
+mod header;
+mod kdf;
 #[cfg(feature = "os-rng")]
 mod os_random;
 #[cfg(feature = "passphrase-policy")]
 mod passphrase;
+mod prepare;
 mod random;
+mod recovery;
+mod secret;
+mod unlock;
 
+#[cfg(feature = "passphrase-policy")]
+pub use create::{NewVault, RewrappedHeader, create_vault, rewrap_header};
 pub use error::{ParamField, VaultError};
+pub use kdf::{KdfParams, Platform};
 #[cfg(feature = "os-rng")]
 pub use os_random::OsRandom;
 #[cfg(feature = "passphrase-policy")]
 pub use passphrase::{check_passphrase, generate_passphrase};
 pub use random::RandomSource;
+pub use unlock::{UnlockedVault, unlock, unlock_with_recovery};
 
 #[cfg(feature = "uniffi")]
 uniffi::setup_scaffolding!("vault_core");

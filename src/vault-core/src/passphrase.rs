@@ -10,13 +10,19 @@ use crate::constants::{
     GENERATED_PASSPHRASE_WORDS, PASSPHRASE_MIN_CHARS, PASSPHRASE_MIN_ZXCVBN_SCORE,
     PASSPHRASE_WORD_LIST_LEN,
 };
+use crate::prepare::prepared;
 use crate::{RandomSource, VaultError};
 
 /// Refuses a passphrase shorter than [`PASSPHRASE_MIN_CHARS`] characters (`TooShort`) or scoring below
 /// [`PASSPHRASE_MIN_ZXCVBN_SCORE`] on zxcvbn (`TooWeak`). Length counts Unicode scalar values (Rust `char`s),
-/// not bytes, on the input as given: no normalisation (contract open point 3). zxcvbn reads only the first 100
-/// characters and runs with no user inputs.
+/// not bytes, of the prepared passphrase (`vault_format.md`, Prepared passphrase), the text the key is made from.
+/// zxcvbn reads only the first 100 characters and runs with no user inputs.
 pub fn check_passphrase(passphrase: &str) -> Result<(), VaultError> {
+    check_prepared(&prepared(passphrase))
+}
+
+/// The same check on a passphrase that went through [`prepared`].
+pub(crate) fn check_prepared(passphrase: &str) -> Result<(), VaultError> {
     if passphrase.chars().count() < PASSPHRASE_MIN_CHARS {
         return Err(VaultError::TooShort);
     }

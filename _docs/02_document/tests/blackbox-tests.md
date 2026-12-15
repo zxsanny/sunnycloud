@@ -2197,7 +2197,7 @@ Functional black-box scenarios for sunnycloud. Every scenario drives a public in
 **Preconditions**:
 - Client built with the shared crypto core.
 
-**Input data**: vault-fuzz (10,000 mutated headers); boundary headers: memory 63/64/512/513 MiB, passes 2/3, parallelism 0/1/2, chunk size 64 KiB-1/64 KiB/4 MiB/4 MiB+1 (RR Vault #6).
+**Input data**: vault-fuzz (10,000 mutated headers); boundary headers: memory 63/64/512/513 MiB, passes 2/3, parallelism 0/1/2; boundary file headers (the vault header carries no chunk size, D49): chunk size 64 KiB-1/64 KiB/4 MiB/4 MiB+1 (RR Vault #6).
 
 **Steps**:
 

@@ -338,14 +338,18 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4009 | vault_header_format | 3 | AZ-4004, AZ-4005, AZ-4007 | AZ-3645 |
 | AZ-4010 | vault_create_unlock | 5 | AZ-4007, AZ-4008, AZ-4009 | AZ-3645 |
 | AZ-4011 | file_encryption_stream | 5 | AZ-4006, AZ-4009, AZ-4010 | AZ-3645 |
+| AZ-4659 | vault_encrypted_names | 3 | AZ-4010, AZ-4011 | AZ-3645 |
 | AZ-4012 | lock_zeroize | 3 | AZ-4010, AZ-4011 | AZ-3645 |
-| AZ-4013 | vault_wasm_adapter | 3 | AZ-4008, AZ-4010, AZ-4011, AZ-4012, AZ-3930 | AZ-3645 |
-| AZ-4014 | vault_uniffi_adapter | 3 | AZ-4008, AZ-4010, AZ-4011, AZ-4012, AZ-3968 | AZ-3645 |
+| AZ-4013 | vault_wasm_adapter | 3 | AZ-4008, AZ-4010, AZ-4011, AZ-4012, AZ-4659, AZ-3930 | AZ-3645 |
+| AZ-4014 | vault_uniffi_adapter | 3 | AZ-4008, AZ-4010, AZ-4011, AZ-4012, AZ-4659, AZ-3968 | AZ-3645 |
 | AZ-4015 | vault_vectors_ci_gate | 3 | AZ-4009, AZ-4010, AZ-4011, AZ-4013, AZ-4014 | AZ-3645 |
 | AZ-4016 | vault_fuzz_targets | 3 | AZ-4009, AZ-4011, AZ-4013 | AZ-3645 |
 | AZ-4017 | vault_perf_security_tests | 3 | AZ-4005, AZ-4010, AZ-4011, AZ-4012, AZ-4013 | AZ-3645 |
 | AZ-4018 | vault_acceptance_review_package | 2 | AZ-4004, AZ-4015, AZ-4016, AZ-4017 | AZ-3645 |
-| AZ-3928 | vault_integration_suite | 5 | AZ-3922, AZ-3923, AZ-3924, AZ-3925, AZ-3926, AZ-3927, AZ-4009, AZ-4010, AZ-4011, AZ-4018, AZ-3820, AZ-3697, AZ-3841, AZ-3738, AZ-3755, AZ-3834, AZ-3742, AZ-3652 | AZ-3648 |
+| AZ-4660 | vault_limit_overhead | 1 | AZ-3927 | AZ-3648 |
+| AZ-4661 | vault_list_route | 2 | AZ-3926 | AZ-3648 |
+| AZ-4662 | vault_refuses_plain_entries | 3 | AZ-3927, AZ-4659, AZ-4011 | AZ-3648 |
+| AZ-3928 | vault_integration_suite | 5 | AZ-3922, AZ-3923, AZ-3924, AZ-3925, AZ-3926, AZ-3927, AZ-4009, AZ-4010, AZ-4011, AZ-4018, AZ-3820, AZ-3697, AZ-3841, AZ-3738, AZ-3755, AZ-3834, AZ-3742, AZ-3652, AZ-4661, AZ-4662 | AZ-3648 |
 | AZ-4019 | ios_shared_crate_additions | 3 | AZ-3989, AZ-3990, AZ-3991, AZ-3974 | AZ-3637 |
 | AZ-3976 | ios_photokit_asset_source | 5 | AZ-3975, AZ-3974, AZ-3990, AZ-4019 | AZ-3641 |
 | AZ-3979 | ios_background_scheduling | 3 | AZ-3975, AZ-3976, AZ-3973, AZ-3990, AZ-3991 | AZ-3641 |
@@ -378,7 +382,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-3948 | vault_placeholder | 1 | AZ-3935, AZ-3956, AZ-3950 | AZ-3632 |
 | AZ-3952 | browser_50gib_runs | 3 | AZ-3950, AZ-3939, AZ-3940, AZ-3941, AZ-3942 | AZ-3632 |
 | AZ-3671 | pipeline_web_transfer | 3 | AZ-3930, AZ-3935, AZ-3938, AZ-3939, AZ-3940, AZ-3941, AZ-3942, AZ-3945, AZ-3950, AZ-3952, AZ-3969, AZ-3655, AZ-3656, AZ-3657, AZ-3661, AZ-3652 | AZ-3632 |
-| AZ-3954 | web_vault_page | 5 | AZ-3935, AZ-3956, AZ-3939, AZ-3940, AZ-3942, AZ-3948, AZ-3950, AZ-4008, AZ-4010, AZ-4011, AZ-4012, AZ-4013, AZ-3913, AZ-3923, AZ-3924, AZ-3926, AZ-3927 | AZ-3632 |
+| AZ-3954 | web_vault_page | 5 | AZ-3935, AZ-3956, AZ-3939, AZ-3940, AZ-3942, AZ-3948, AZ-3950, AZ-4008, AZ-4010, AZ-4011, AZ-4012, AZ-4013, AZ-3913, AZ-3923, AZ-3924, AZ-3926, AZ-3927, AZ-4659, AZ-4660, AZ-4661 | AZ-3632 |
 | AZ-4022 | identity_doctor_checks | 3 | AZ-3768, AZ-3682, AZ-3684, AZ-3688, AZ-3694, AZ-3807 | AZ-3646 |
 | AZ-4023 | http_doctor_checks | 3 | AZ-4021, AZ-3768, AZ-3801, AZ-3802, AZ-3803, AZ-3807 | AZ-3644 |
 | AZ-4350 | share_open_content_hash | 3 | AZ-3698, AZ-3699, AZ-3942, AZ-3943 | AZ-3632 |
@@ -388,7 +392,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-3984 | ios_memory_acceptance | 3 | AZ-3983, AZ-3976, AZ-3978, AZ-3979, AZ-3980 | AZ-3641 |
 | AZ-3674 | pipeline_ios_photo_backup | 5 | AZ-3973, AZ-3974, AZ-3975, AZ-3976, AZ-3977, AZ-3978, AZ-3979, AZ-3980, AZ-3981, AZ-3982, AZ-3990, AZ-3991, AZ-3966, AZ-3968, AZ-3664, AZ-3655, AZ-3656, AZ-3652, AZ-4024 | AZ-3641 |
 | AZ-4025 | mobile_vault_core_library | 3 | AZ-4002, AZ-4014, AZ-4015, AZ-4003, AZ-3968 | AZ-3637 |
-| AZ-4026 | mobile_vault_operations | 5 | AZ-4025, AZ-3991, AZ-3960, AZ-3962, AZ-3963, AZ-3964, AZ-4008, AZ-4010, AZ-4011, AZ-4012, AZ-3913, AZ-3923, AZ-3924, AZ-3926, AZ-3927, AZ-4003 | AZ-3637 |
+| AZ-4026 | mobile_vault_operations | 5 | AZ-4025, AZ-3991, AZ-3960, AZ-3962, AZ-3963, AZ-3964, AZ-4008, AZ-4010, AZ-4011, AZ-4012, AZ-3913, AZ-3923, AZ-3924, AZ-3926, AZ-3927, AZ-4003, AZ-4659, AZ-4660, AZ-4661 | AZ-3637 |
 | AZ-4027 | mobile_vault_screen | 5 | AZ-4026, AZ-3999, AZ-4000, AZ-3990, AZ-4003 | AZ-3637 |
 | AZ-3675 | pipeline_vault | 5 | AZ-4009, AZ-4010, AZ-4011, AZ-4012, AZ-4013, AZ-3913, AZ-3923, AZ-3924, AZ-3925, AZ-3926, AZ-3927, AZ-3928, AZ-3841, AZ-3697, AZ-3948, AZ-3655, AZ-3657, AZ-3665, AZ-3954, AZ-3652, AZ-4025, AZ-4026, AZ-4027 | AZ-3648 |
 | AZ-4231 | device_login_wire | 3 | AZ-3828, AZ-3966, AZ-3959 | AZ-3650 |

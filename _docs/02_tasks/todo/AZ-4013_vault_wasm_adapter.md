@@ -4,7 +4,7 @@
 **Name**: Vault WASM adapter
 **Description**: Export the vault operations through `wasm-bindgen` for a single-threaded module Web Worker with block-sized calls and randomness from `crypto.getRandomValues`, and prove in the web app's build that a 100 MiB file encrypts and decrypts in a Worker with bounded memory
 **Complexity**: 3 points
-**Dependencies**: AZ-4008_passphrase_policy, AZ-4010_vault_create_unlock, AZ-4011_file_encryption_stream, AZ-4012_lock_zeroize, AZ-3930_vite_wasm_spike
+**Dependencies**: AZ-4008_passphrase_policy, AZ-4010_vault_create_unlock, AZ-4011_file_encryption_stream, AZ-4012_lock_zeroize, AZ-4659_vault_encrypted_names, AZ-3930_vite_wasm_spike
 **Component**: 19 vault_core [v1.2] (WASM target)
 **Tracker**: AZ-4013
 **Epic**: AZ-3645 (E-29)
@@ -66,6 +66,11 @@ Then both round-trip with equal hash, the page reports 0 CSP violations, and pea
 Given an unlocked vault and an open decryptor in the Worker
 When `lock` is called
 Then later calls on those handles return a typed error, and the record states that the page must terminate the Worker
+
+**AC-6: The memory cap of this platform (D48)**
+Given headers at 128 MiB and at 128 MiB plus 1 KiB
+When they are unlocked through the WASM exports, which always pass `Platform::WebOrMobile`
+Then the first runs the key derivation and the second is `ParamsOutOfBounds` for `m_cost` with no derivation
 
 ## Non-Functional Requirements
 

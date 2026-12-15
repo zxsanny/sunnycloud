@@ -34,7 +34,7 @@ flowchart LR
 
 **In Scope**:
 - Header format with `format_version`, `generation` counter, KDF parameters, salt; bounds validation before any Argon2 work.
-- KDF (Argon2id v0x13, 64 MiB, t=3, p=1 defaults), vault key wrapped under the KEK and under a key derived from the recovery key, key-commitment value, header authentication (entire header as AAD), rollback pin (`pinned_generation`).
+- KDF (Argon2id v0x13, 64 MiB, t=3, p=1 defaults), vault key wrapped under the KEK and under a key derived from the recovery key, key-commitment value, header seal (keyed BLAKE3 over the whole header, D49), rollback pin (`pinned_generation`).
 - Operations: `check_passphrase`, `generate_passphrase`, `create_vault`, `unlock`, `unlock_with_recovery`, `rewrap_header`, `begin_encrypt`, `FileEncryptor::next_chunk/finish`, `begin_decrypt`, `FileDecryptor::next_chunk/finish`, `lock`.
 - Per-file key per revision, AAD binding `vault_id || file_id || format_version` (the parent is not bound), XChaCha20-Poly1305 STREAM (BE32, 19-byte nonce prefix), authenticated plaintext length, final-chunk flag.
 - Passphrase policy (12+ characters and zxcvbn score 4, or 6 generated words from a fixed 7,776-word list), zeroization, injected randomness.
@@ -104,7 +104,7 @@ All operations are free functions or methods on `UnlockedVault`; no `contracts` 
 |---|---|---|---|
 | `check_passphrase` | passphrase | `Ok` | `TooShort` (< 12 chars), `TooWeak` (zxcvbn < 4) |
 | `generate_passphrase` | `RandomSource` | 6 words (about 77 bits), always accepted by `check_passphrase` | `Rng` |
-| `create_vault` | passphrase, `KdfParams` (default 64 MiB, t=3, p=1), `vault_id`, `RandomSource` | `NewVault{header_bytes, recovery_key (shown once), UnlockedVault}` | `Passphrase*`, `ParamsOutOfBounds`, `Rng` |
+| `create_vault` | passphrase, vault name, `KdfParams` (default 64 MiB, t=3, p=1), `RandomSource` | `NewVault{header_bytes, recovery_key (shown once), UnlockedVault}` | `Passphrase*`, `ParamsOutOfBounds`, `Rng` |
 | `unlock` | `header_bytes`, passphrase, `pinned_generation: Option<u64>` | `UnlockedVault` (carries `generation`) | `HeaderMalformed`, `UnknownVersion`, `ParamsOutOfBounds{field}`, `HeaderAuthFailed`, `WrongPassphraseOrTampered`, `KeyCommitmentMismatch`, `HeaderRolledBack{seen, pinned}` |
 | `unlock_with_recovery` | `header_bytes`, recovery key | `UnlockedVault` | same family plus `RecoveryKeyInvalid` |
 | `rewrap_header` | `UnlockedVault`, new passphrase | new `header_bytes`, `generation + 1` | as `create_vault` |
@@ -114,7 +114,7 @@ All operations are free functions or methods on `UnlockedVault`; no `contracts` 
 | `FileDecryptor::next_chunk` / `finish` | ciphertext chunk | plaintext chunk | `ChunkAuthFailed{index}`, `Truncated`, `Reordered`, `TrailingData` |
 | `lock` | `UnlockedVault` | zeroizes all key material | none |
 
-**Format summary (proposal for review)**: header stores `(version, generation, m_cost KiB, t_cost, p_cost, salt)`, the passphrase-wrapped and recovery-wrapped vault key and the key-commitment value; the wrapping AEAD takes the entire serialised header except the wrapped blobs as AAD (0 of 10,000 fuzzed mutations accepted). File header carries chunk size, plaintext length and nonce prefix; chunk AAD binds `vault_id || file_id || format_version || chunk_size || plaintext_len`.
+**Format summary (frozen 2026-12-15, `vault_format.md` 2.0.0)**: header stores `(version, generation, m_cost KiB, t_cost, p_cost, salt)`, the passphrase-wrapped and recovery-wrapped vault key and the key-commitment value; the encrypted vault name and a keyed BLAKE3 seal over everything before it, under a key derived from the vault key (0 of 10,000 fuzzed mutations accepted). File header carries chunk size, plaintext length and nonce prefix; chunk AAD binds `vault_id || file_id || format_version || chunk_size || plaintext_len`.
 
 **Configuration**: compile-time constants only (`format_version`, KDF bounds, chunk bounds). Caller-supplied: `max_file_bytes` (100 MiB default), KDF params at creation.
 

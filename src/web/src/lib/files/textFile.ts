@@ -24,7 +24,7 @@ export function opensInEditor(node: Pick<NodeView, 'name' | 'media_type'>): bool
   return TEXT_EXTENSIONS.has(node.name.slice(dot + 1).toLowerCase());
 }
 
-const BOM = '﻿';
+const BOM = '\uFEFF';
 
 /** A text as the editor holds it (LF only), and what has to be put back when it is written. */
 export interface TextDocument {

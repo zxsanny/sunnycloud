@@ -22,10 +22,10 @@ A stolen database or blob volume must yield no plaintext (AC-13). The vault key 
 
 ## Outcome
 
-- `create_vault`: passphrase checked (E-29/c05), bounds checked (E-29/c06), 16-byte salt and 256-bit vault key and recovery key from `RandomSource`, both wraps with random 192-bit nonces and the whole serialised header (all fields except the wrapped blobs, generation included) as AAD, commitment = keyed BLAKE3 under the vault key of `"sunnycloud vault commit v1" || vault_id`; generation 1; the recovery key returned once.
-- `unlock`: bounds first, one derivation, unwrap, constant-time commitment check, generation compared with `pinned_generation`.
+- `create_vault`: passphrase checked (E-29/c05), bounds checked (E-29/c06), 16-byte salt and 256-bit vault key and recovery key from `RandomSource`, both wraps with random 192-bit nonces and the vault id as AAD, commitment = keyed BLAKE3 under the vault key of `"sunnycloud vault commit v1" || vault_id`, the encrypted vault name, and a seal over the whole header under a key derived from the vault key (D49); generation 1; the recovery key returned once.
+- `unlock`: bounds, then the generation against `pinned_generation`, then one derivation, unwrap, constant-time checks of the commitment and the seal.
 - `unlock_with_recovery`: no Argon2; typos caught by the checksum (`RecoveryKeyInvalid`).
-- `rewrap_header`: new salt and KEK, same vault key, generation + 1, never wrapping past `u64::MAX`.
+- `rewrap_header`: takes the current header, checks it, new salt and KEK, same vault key, generation + 1, never wrapping past `u64::MAX` (`GenerationExhausted`).
 
 ## Scope
 
@@ -40,13 +40,13 @@ A stolen database or blob volume must yield no plaintext (AC-13). The vault key 
 
 **AC-1: Every header byte authenticated (IT-19-4, AC-61)**
 Given a valid generation-1 header
-When each byte outside the bound fields is replaced by its xor 0x01, xor 0xFF and 0x00, and the two wrapped blobs are swapped
-Then `unlock` and `unlock_with_recovery` accept 0 of them, each failing with `HeaderAuthFailed`, `WrongPassphraseOrTampered` or `KeyCommitmentMismatch`, and no error text carries a field value or secret
+When each byte is replaced by its xor 0x01, xor 0xFF and 0x00, and the two wrapped blobs are swapped
+Then `unlock` and `unlock_with_recovery` accept 0 of them, each byte outside the version and the costs failing with `HeaderAuthFailed`, `WrongPassphraseOrTampered` or `KeyCommitmentMismatch`, and no error text carries a field value or secret
 
 **AC-2: Key commitment (IT-19-6)**
-Given oracle-built headers whose wrap authenticates under the real KEK but unwraps to K2 while the commitment belongs to K1, whose recovery wrap unwraps to a different key than the passphrase wrap, and a genuine header of vault V1 relabelled with V2's `vault_id` and re-authenticated
+Given oracle-built headers whose wrap authenticates under the real KEK but unwraps to K2 while the commitment belongs to K1, whose recovery wrap unwraps to a different key than the passphrase wrap, and a genuine header of vault V1 relabelled with V2's `vault_id`, with both wraps and the seal made again
 When they are unlocked by passphrase and by recovery key
-Then all return `KeyCommitmentMismatch` with no `UnlockedVault`, and the genuine header unlocks
+Then the lock that holds the other key returns `KeyCommitmentMismatch`, the intact lock of the first two returns `HeaderAuthFailed`, none gives an `UnlockedVault`, and the genuine header unlocks
 
 **AC-3: Generation pin (IT-19-8)**
 Given headers at generations 1, 2 and 3 from `create_vault` and two `rewrap_header` calls
@@ -65,8 +65,13 @@ Then the old fails, the new works, and the recovery key unlocks every generation
 
 **AC-6: Recovery key (IT-19-10, RESTRICT-22)**
 Given the recovery key from `create_vault`
-When it is used as shown, with 1,000 single-character substitutions, 1,000 adjacent transpositions, a wrong group length and lower-case input
-Then the genuine key unlocks, substitutions and transpositions return `RecoveryKeyInvalid` 2,000 of 2,000 times, lower-case input follows the one documented rule, and the key's bytes appear nowhere outside the one returned value (header, errors, `Debug`)
+When it is used as shown, with 1,000 substitutions of one symbol by another of the 32, 1,000 transpositions of two different neighbours, a missing and an extra symbol, other grouping, lower-case input and O, I and L for 0 and 1
+Then the genuine key unlocks, substitutions and transpositions return `RecoveryKeyInvalid` 2,000 of 2,000 times, and so do a missing and an extra symbol; other grouping, lower case and O, I, L open (D51), and the key's bytes appear nowhere outside the one returned value (header, errors, `Debug`)
+
+**AC-8: The same passphrase on every system (D52)**
+Given a vault created with a passphrase that has a letter with two Unicode forms
+When it is unlocked with the other form, with a no-break space and with spaces at the ends
+Then it opens, and another case or another letter does not
 
 **AC-7: Weaker parameters from the server (NFT-SEC-41 step 5)**
 Given a vault created at m = 128 MiB and a server that returns a header with m = 64 MiB
@@ -122,6 +127,7 @@ Then it is refused (authentication fails) and there is no fallback path
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| The `VaultError` variant for generation overflow is not named (`vault_core_api.md` open point 1) | Owner / reviewer | open | Low |
-| Recovery-key group length, checksum algorithm and lower-case rule are not stated (`vault_format.md` open point 2) | Owner / reviewer (E-29/c01) | open | Medium |
-| Passphrase Unicode normalisation before Argon2id is not stated; without one rule the same passphrase may not unlock on another platform | Owner / reviewer | open | Medium |
+| The `VaultError` variant for generation overflow | agent | decided 2026-12-15: `GenerationExhausted` | Low |
+| Recovery-key groups, checksum and typing rules | Owner | decided 2026-12-15 (D51) | Medium |
+| `revisit-security` What a device remembers of a vault (D53): today the counter only, so another vault with the same passphrase and a second header with the same counter pass | Owner | open, card D53 | Medium |
+| `revisit-security` One form of the passphrase before Argon2id (D52): one kind of space, none at the ends, Unicode NFC. After v1.2 it can change only with a new format version | Owner | decided 2026-12-15 | Medium |

@@ -19,7 +19,7 @@
 
 ## Problem
 
-The header comes from an untrusted server, and its KDF parameters decide how much time and memory Argon2id takes. A header with `t = u32::MAX` or `m` of 64 GiB must fail at once, with no derivation (AC-61, NFT-SEC-41). Bounds: `t` 3 to 10, `m` from 64 MiB to the platform cap (512 MiB native, 128 MiB WASM and mobile), `p = 1`, salt 16 bytes, known `format_version` only; chunk size 64 KiB to 4 MiB where the header carries it.
+The header comes from an untrusted server, and its KDF parameters decide how much time and memory Argon2id takes. A header with `t = u32::MAX` or `m` of 64 GiB must fail at once, with no derivation (AC-61, NFT-SEC-41). Bounds: `t` 3 to 10, `m` from 64 MiB to the platform cap (512 MiB native, 128 MiB WASM and mobile), `p = 1`, salt 16 bytes, known `format_version` only.
 
 ## Outcome
 
@@ -40,9 +40,9 @@ The header comes from an untrusted server, and its KDF parameters decide how muc
 ## Acceptance Criteria
 
 **AC-1: Rejected bounds cost nothing (IT-19-5, AC-61, NFT-SEC-41)**
-Given structurally valid headers with t in {0, 1, 2, 11, 255, u32::MAX}, m in {63 MiB, 513 MiB, 64 GiB, u32::MAX KiB}, p in {0, 2, 4}, salt of 15 and 17 bytes, and format version 0, current + 1 and 0xFF
+Given structurally valid headers with t in {0, 1, 2, 11, 255, u32::MAX}, m in {63 MiB, 513 MiB, 64 GiB, u32::MAX KiB}, p in {0, 2, 4}, and format version 0, current + 1 and 0xFF (the salt has a fixed place in a header of fixed length, so a wrong salt length is AC-4)
 When `unlock` and `create_vault` are called with them
-Then each returns `ParamsOutOfBounds{field}` naming the field (version cases: `UnknownVersion`; salt length: `HeaderMalformed` or `ParamsOutOfBounds`), with the derivation counter at 0, peak allocation below 8 MiB and elapsed time below 50 ms
+Then each returns `ParamsOutOfBounds{field}` naming the field (version cases: `UnknownVersion`), with the derivation counter at 0, peak allocation below 8 MiB and elapsed time below 50 ms
 
 **AC-2: Accepted bounds run exactly one derivation (IT-19-5)**
 Given headers with t 3 and 10, m 64 MiB, 128 MiB and 512 MiB (native), p 1
@@ -59,10 +59,7 @@ Given headers truncated by 1 byte, extended by 1 byte, and empty
 When they are parsed
 Then each returns `HeaderMalformed`, and no error text contains a field value or secret
 
-**AC-5: Chunk-size bound**
-Given a chunk size of 64 KiB - 1, 64 KiB, 4 MiB, 4 MiB + 1, 0 and u32::MAX wherever the format carries it
-When it is parsed
-Then 64 KiB and 4 MiB are accepted and the others are `ParamsOutOfBounds{field: chunk_size}`
+**AC-5: Chunk-size bound** — moved to AZ-4011 AC-6 (D49, 2026-12-15): the vault header carries no chunk size, only each file's header does
 
 ## Non-Functional Requirements
 
@@ -79,7 +76,6 @@ Then 64 KiB and 4 MiB are accepted and the others are `ParamsOutOfBounds{field: 
 | AC-1 | Rejected bounds table with counter and allocator | Typed error; 0 derivations; < 8 MiB; < 50 ms |
 | AC-2 | Accepted bounds | One derivation each |
 | AC-4 | Truncated, extended, empty headers | `HeaderMalformed` |
-| AC-5 | Chunk-size table | Only the bounds accepted |
 
 ## Blackbox Tests
 
@@ -103,7 +99,9 @@ Then 64 KiB and 4 MiB are accepted and the others are `ParamsOutOfBounds{field: 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | `revisit-security` Argon2 memory caps (D48, 2026-12-15): 128 MiB in WASM and on mobile and for every creation or rewrap, 512 MiB only to open on native. Answered while the iPhone unlock time was not proven; measure it and Chrome on Android before v1.2 ships | Owner | accepted, re-check before v1.2 | Medium |
-| Whether the vault header carries a chunk size (IT-19-5, FT-N-16) or only the file header does (19 §3) is not consistent (`vault_format.md` open point 3) | Owner / reviewer (E-29/c01) | open | Medium |
+| Whether the vault header carries a chunk size | Owner | decided 2026-12-15 (D49): it does not | Medium |
+| `revisit-security` The header seal (D49): one keyed BLAKE3 under a key derived from the vault key, over the whole header; both wraps bind only the vault id. Our own combination of standard parts, as the `age` format does it | External review (v1.2) | accepted, reviewed before v1.2 | Medium |
+| AC-3 in the WASM and UniFFI builds: the operations take the platform as an argument; the exports that pass it are AZ-4013 and AZ-4014, which check the cap and cap + 1 KiB there | AZ-4013, AZ-4014 | open | Low |
 
 ## Contract
 

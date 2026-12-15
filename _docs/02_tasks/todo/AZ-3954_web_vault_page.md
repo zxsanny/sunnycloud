@@ -4,7 +4,7 @@
 **Name**: Web vault page
 **Description**: The v1.2 vault page: create a vault under the passphrase rules, unlock with the passphrase or recovery key, upload and download vault files with the vault core's WASM in a module Worker (chunked encrypt and decrypt), change the passphrase, and lock by ending the Worker so no key stays in memory
 **Complexity**: 5 points
-**Dependencies**: AZ-3935_spa_scaffold, AZ-3956_design_tokens_components, AZ-3939_transfer_service_small_path, AZ-3940_worker_large_upload, AZ-3942_download_strategies, AZ-3948_vault_placeholder, AZ-3950_playwright_web_harness, AZ-4008_passphrase_policy, AZ-4010_vault_create_unlock, AZ-4011_file_encryption_stream, AZ-4012_lock_zeroize, AZ-4013_vault_wasm_adapter, AZ-3913_vault_decisions_spike, AZ-3923_vault_header_service, AZ-3924_vault_unlock_failure_report, AZ-3926_vault_routes_registration, AZ-3927_vault_membership_wiring
+**Dependencies**: AZ-3935_spa_scaffold, AZ-3956_design_tokens_components, AZ-3939_transfer_service_small_path, AZ-3940_worker_large_upload, AZ-3942_download_strategies, AZ-3948_vault_placeholder, AZ-3950_playwright_web_harness, AZ-4008_passphrase_policy, AZ-4010_vault_create_unlock, AZ-4011_file_encryption_stream, AZ-4012_lock_zeroize, AZ-4013_vault_wasm_adapter, AZ-3913_vault_decisions_spike, AZ-3923_vault_header_service, AZ-3924_vault_unlock_failure_report, AZ-3926_vault_routes_registration, AZ-3927_vault_membership_wiring, AZ-4659_vault_encrypted_names, AZ-4660_vault_limit_overhead, AZ-4661_vault_list_route
 **Component**: 16 web_app (Svelte SPA)
 **Tracker**: AZ-3954
 **Epic**: AZ-3632 (E-26)

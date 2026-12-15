@@ -45,7 +45,7 @@ describe('which files open in the editor', () => {
 describe('reading and writing a text', () => {
   it('writes an unchanged CRLF file with a byte-order mark back byte for byte', async () => {
     // Arrange
-    const original = new TextEncoder().encode('﻿один\r\ntwo\r\n');
+    const original = new TextEncoder().encode('\uFEFFодин\r\ntwo\r\n');
 
     // Act
     const document = decodeText(original);

@@ -9,11 +9,11 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batch 229 done (AZ-3940, AZ-4005, eight tasks parked); AZ-4009 waits for the header, file id and recovery key decisions"
+  detail: "batch 230 done (AZ-4009, AZ-4010), cumulative review done up to 230; next AZ-4011 (batch 231)"
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: needs N6, N7, N8, N9, N13, N16, N19
+waiting_on: decisions D53 and D54 (2026-12-15; D53 blocks AZ-4013 and AZ-4014, D54 blocks AZ-4659 and AZ-4662); needs N6, N7, N8, N9, N13, N16, N19
 branch:
 plan_artifact:
 plan_confirmed: false

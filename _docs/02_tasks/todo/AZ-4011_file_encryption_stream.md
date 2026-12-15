@@ -23,10 +23,11 @@ The server must see only ciphertext, and a client must reject tampered, truncate
 
 ## Outcome
 
-- `begin_encrypt(vault, file_id, plaintext_len, RandomSource)`: a fresh random 256-bit file key per call, wrapped by the vault key with AAD `vault_id || file_id || format_version` and a random 192-bit nonce; a file header with chunk size, plaintext length and a 19-byte random nonce prefix; `TooLarge{limit}` above `max_file_bytes`.
+- `begin_encrypt(vault, file_id, plaintext_len, RandomSource)`: a fresh random 256-bit file key per call, wrapped by the vault key with AAD `vault_id || file_id || format_version` and a random 192-bit nonce; a file header with the file id, chunk size, plaintext length and a 19-byte random nonce prefix (48 bytes; envelope 120 bytes); `TooLarge{limit}` above `max_file_bytes`.
 - `FileEncryptor::next_chunk`/`finish`: XChaCha20-Poly1305 STREAM (BE32) with chunk AAD `vault_id || file_id || format_version || chunk_size || plaintext_len`; final flag on the last chunk; `ChunkSize` and `LengthMismatch`.
 - `begin_decrypt` and `FileDecryptor::next_chunk`/`finish`: `WrappedKeyRejected`, `UnknownVersion`, `HeaderAuthFailed`, `ChunkAuthFailed{index}`, `Truncated`, `Reordered`, `TrailingData`; `finish` never Ok on an altered stream.
 - `FileEnvelope` serialised to the JSON form of `vault_format.md` with constant length.
+- `FileId`: 16 random bytes, an opaque type that comes from "new file" or from a decrypted name, never from the envelope (D50); new files use 1 MiB chunks, a constant of the crate.
 
 ## Scope
 
@@ -64,6 +65,16 @@ Then 1,000 of 1,000 are rejected (`WrappedKeyRejected`, `ChunkAuthFailed{index: 
 Given the default limit
 When `begin_encrypt` is called with 104,857,600 bytes and with 104,857,601 bytes, then with `max_file_bytes` 200 MiB for 101 MiB, and `next_chunk` gets a chunk 1 byte over the declared size, a short non-final chunk, and totals shorter or longer than declared
 Then 100 MiB is accepted, 100 MiB + 1 returns `TooLarge{limit: 104857600}`, 101 MiB is accepted under 200 MiB, oversize and undersize non-final chunks return `ChunkSize`, wrong totals return `LengthMismatch` from `finish`, and no ciphertext is emitted after an error
+
+**AC-6: Chunk-size bound (from AZ-4009 AC-5)**
+Given file headers with a chunk size of 64 KiB - 1, 64 KiB, 4 MiB, 4 MiB + 1, 0 and u32::MAX
+When they are opened
+Then 64 KiB and 4 MiB are accepted and the others are `ParamsOutOfBounds{field: chunk_size}` before any key is unwrapped
+
+**AC-7: The file id is the one the caller expects (D50)**
+Given two files of one vault whose envelope and ciphertext are exchanged as whole pairs
+When each is opened with the id the client expects
+Then both are refused with `WrappedKeyRejected`, and a file stays readable with its id after a rename, a move, a conflict copy and a restore
 
 ## Non-Functional Requirements
 
@@ -109,5 +120,6 @@ Then 100 MiB is accepted, 100 MiB + 1 returns `TooLarge{limit: 104857600}`, 101 
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| Who chooses a file's chunk size (caller argument or vault default) is not stated (`vault_core_api.md` open point 4) | Owner / reviewer | open | Medium |
+| Who chooses a file's chunk size | agent | decided 2026-12-15: a constant of the crate, 1 MiB; each file states its own | Medium |
+| `revisit-security` The file id (D50): the client takes the expected id from the encrypted file name. Our own combination of standard parts | External review (v1.2) | accepted, reviewed before v1.2 | Medium |
 | The server can move, hide or roll back vault files (parent and current revision not authenticated, R35); stated in product text, accepted by the reviewer or the requirement changes | Owner / reviewer | accepted-risk | Medium |

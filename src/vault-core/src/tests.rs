@@ -33,6 +33,8 @@ fn every_variant() -> Vec<VaultError> {
         VaultError::Truncated,
         VaultError::Reordered,
         VaultError::TrailingData,
+        VaultError::GenerationExhausted,
+        VaultError::OutOfMemory,
     ]
 }
 
@@ -76,7 +78,9 @@ fn field_kinds(error: &VaultError) -> Vec<FieldKind> {
         | VaultError::WrappedKeyRejected
         | VaultError::Truncated
         | VaultError::Reordered
-        | VaultError::TrailingData => alloc::vec![FieldKind::None],
+        | VaultError::TrailingData
+        | VaultError::GenerationExhausted
+        | VaultError::OutOfMemory => alloc::vec![FieldKind::None],
     }
 }
 
@@ -129,5 +133,5 @@ fn display_names_only_non_secret_fields() {
         "header generation 1 is older than the pinned generation 2"
     );
     assert_eq!(texts[1], "parameter m_cost is out of bounds");
-    assert_eq!(texts[2], "file exceeds the limit of 104857600 bytes");
+    assert_eq!(texts[2], "size exceeds the limit of 104857600 bytes");
 }

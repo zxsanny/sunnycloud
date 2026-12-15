@@ -29,22 +29,35 @@ pub enum VaultError {
     TooShort,
     TooWeak,
     Rng,
-    ParamsOutOfBounds { field: ParamField },
+    ParamsOutOfBounds {
+        field: ParamField,
+    },
     HeaderMalformed,
     UnknownVersion,
     HeaderAuthFailed,
     WrongPassphraseOrTampered,
     KeyCommitmentMismatch,
-    HeaderRolledBack { seen: u64, pinned: u64 },
+    HeaderRolledBack {
+        seen: u64,
+        pinned: u64,
+    },
     RecoveryKeyInvalid,
-    TooLarge { limit: u64 },
+    TooLarge {
+        limit: u64,
+    },
     ChunkSize,
     LengthMismatch,
     WrappedKeyRejected,
-    ChunkAuthFailed { index: u32 },
+    ChunkAuthFailed {
+        index: u32,
+    },
     Truncated,
     Reordered,
     TrailingData,
+    /// The header is at the highest generation; a change would wrap the counter.
+    GenerationExhausted,
+    /// The memory for Argon2id could not be allocated.
+    OutOfMemory,
 }
 
 impl VaultError {
@@ -70,6 +83,8 @@ impl VaultError {
             VaultError::Truncated => "Truncated",
             VaultError::Reordered => "Reordered",
             VaultError::TrailingData => "TrailingData",
+            VaultError::GenerationExhausted => "GenerationExhausted",
+            VaultError::OutOfMemory => "OutOfMemory",
         }
     }
 }
@@ -99,7 +114,7 @@ impl fmt::Display for VaultError {
                 "header generation {seen} is older than the pinned generation {pinned}"
             ),
             VaultError::RecoveryKeyInvalid => f.write_str("recovery key is invalid"),
-            VaultError::TooLarge { limit } => write!(f, "file exceeds the limit of {limit} bytes"),
+            VaultError::TooLarge { limit } => write!(f, "size exceeds the limit of {limit} bytes"),
             VaultError::ChunkSize => f.write_str("chunk has the wrong size"),
             VaultError::LengthMismatch => f.write_str("plaintext length does not match the header"),
             VaultError::WrappedKeyRejected => f.write_str("wrapped file key rejected"),
@@ -109,6 +124,8 @@ impl fmt::Display for VaultError {
             VaultError::Truncated => f.write_str("stream is truncated"),
             VaultError::Reordered => f.write_str("stream chunks are reordered"),
             VaultError::TrailingData => f.write_str("data after the final chunk"),
+            VaultError::GenerationExhausted => f.write_str("header generation cannot grow further"),
+            VaultError::OutOfMemory => f.write_str("not enough memory for the key derivation"),
         }
     }
 }

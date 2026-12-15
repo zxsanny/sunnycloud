@@ -3,7 +3,7 @@
 **Component**: 19_vault_core (crate `vault-core`; native, WebAssembly and UniFFI builds)
 **Producer task**: E-29/c04 — AZ-4007 (`_docs/02_tasks/todo/AZ-4007_vault_core_skeleton.md`; `RandomSource`, `VaultError`, constants, build targets); contributors: E-29/c05 (`B13-24`, passphrase policy), E-29/c07 (`B13-26`, create, unlock, rewrap), E-29/c08 (`B13-27`, file encryption), E-29/c09 (`B13-28`, lock and handle rules), E-29/c10 (`B13-29`, WASM exports), E-29/c11 (`B13-30`, UniFFI surface); keys assigned at Step 4
 **Consumer tasks**: E-26/n01 (web vault page, written by batch B12; WASM in a module Web Worker), E-29/c12, c13, c14, c15; pipeline AZ-3675; mobile vault callers in 17/18 are not planned (flagged on E-29/c11 and AZ-3675)
-**Version**: 1.4.0
+**Version**: 2.0.0
 **Status**: draft (the construction is a proposal for the external review; frozen by E-29/c01, changed only by a reviewed format bump)
 **Last Updated**: 2026-12-15
 
@@ -19,13 +19,13 @@ Sources: `components/19_vault_core/description.md` §2, §3, §5, §6, §7; `com
 
 | Operation | Signature (indicative) | Errors (`VaultError`) | Blocking? |
 |---|---|---|---|
-| `check_passphrase` | `(passphrase) -> Result<(), VaultError>` | `TooShort` (< 12 characters: Unicode scalar values, input as given (no normalisation; open point 3)), `TooWeak` (zxcvbn score < 4) | sync |
+| `check_passphrase` | `(passphrase) -> Result<(), VaultError>` | `TooShort` (< 12 characters: Unicode scalar values of the prepared passphrase, `vault_format.md`), `TooWeak` (zxcvbn score < 4 on the prepared passphrase) | sync |
 | `generate_passphrase` | `(&mut dyn RandomSource) -> Result<String, VaultError>` (6 words, fixed 7,776-word list): the EFF large wordlist, unmodified (Open point 8); words joined by one space; always accepted by `check_passphrase`, because a refused passphrase (a word 5 or more times, about 1.6 * 10^-15) is generated again, at most 4 passphrases in all; each word index takes at most 8 rejected 32-bit values (Lemire rejection) | `Rng` (the source failed, one word took 8 rejected values in a row, or 4 passphrases in a row were refused); never a partial passphrase. A source stuck on one value is not detected in general: six copies of 4,146 of the 7,776 words score 4 and are returned | sync |
-| `create_vault` | `(passphrase, KdfParams, vault_id, &mut dyn RandomSource) -> NewVault{header_bytes, recovery_key, vault: UnlockedVault}` | `TooShort`, `TooWeak`, `ParamsOutOfBounds{field}`, `Rng` | sync (one Argon2id derivation) |
-| `unlock` | `(header_bytes, passphrase, pinned_generation: Option<u64>) -> UnlockedVault` | `HeaderMalformed`, `UnknownVersion`, `ParamsOutOfBounds{field}`, `HeaderAuthFailed`, `WrongPassphraseOrTampered`, `KeyCommitmentMismatch`, `HeaderRolledBack{seen, pinned}` | sync |
-| `unlock_with_recovery` | `(header_bytes, recovery_key) -> UnlockedVault` | the `unlock` family plus `RecoveryKeyInvalid` | sync (no Argon2) |
-| `rewrap_header` | `(&UnlockedVault, new_passphrase, &mut dyn RandomSource) -> header_bytes` (generation + 1) | as `create_vault`; generation overflow (variant name open, see Open points) | sync |
-| `begin_encrypt` | `(&UnlockedVault, file_id, plaintext_len, &mut dyn RandomSource) -> (FileEncryptor, FileEnvelope)`; chunk size choice: Open point 4 | `TooLarge{limit}`, `Rng` | sync |
+| `create_vault` | `(passphrase, name, KdfParams, &mut dyn RandomSource) -> NewVault{header_bytes, recovery_key, vault: UnlockedVault}`; makes the `vault_id` itself; `name` at most 255 UTF-8 bytes, may be empty | `ParamsOutOfBounds{field}`, `TooShort`, `TooWeak`, `Rng`, `TooLarge{limit: 255}` (name), `OutOfMemory` | sync (one Argon2id derivation) |
+| `unlock` | `(header_bytes, passphrase, pinned_generation: Option<u64>, Platform) -> UnlockedVault` | `HeaderMalformed`, `UnknownVersion`, `ParamsOutOfBounds{field}`, `HeaderRolledBack{seen, pinned}`, `OutOfMemory`, `WrongPassphraseOrTampered`, `KeyCommitmentMismatch`, `HeaderAuthFailed` | sync |
+| `unlock_with_recovery` | `(header_bytes, recovery_key text as typed, pinned_generation: Option<u64>, Platform) -> UnlockedVault` | the `unlock` family without `OutOfMemory`, plus `RecoveryKeyInvalid` (a typing mistake; the key of another vault is `WrongPassphraseOrTampered`) | sync (no Argon2) |
+| `rewrap_header` | `(&UnlockedVault, header_bytes, new_passphrase, KdfParams, pinned_generation: Option<u64>, &mut dyn RandomSource) -> RewrappedHeader{header_bytes, generation}`; `header_bytes` is the newest header, as the server has it; the result has its generation + 1 | as `create_vault` without the name; `HeaderMalformed`, `UnknownVersion`, `KeyCommitmentMismatch` (another vault), `HeaderAuthFailed`, `HeaderRolledBack` (older than the open vault or than the pin), `GenerationExhausted` | sync (one Argon2id derivation) |
+| `begin_encrypt` | `(&UnlockedVault, file_id, plaintext_len, &mut dyn RandomSource) -> (FileEncryptor, FileEnvelope)`; the chunk size is a constant of the crate (1 MiB), not an argument | `TooLarge{limit}`, `Rng` | sync |
 | `FileEncryptor::next_chunk` / `finish` | `(plaintext chunk) -> ciphertext chunk`; `finish() -> last ciphertext chunk` | `ChunkSize`, `LengthMismatch` | sync |
 | `begin_decrypt` | `(&UnlockedVault, file_id, &FileEnvelope) -> FileDecryptor` | `WrappedKeyRejected`, `UnknownVersion`, `HeaderAuthFailed` | sync |
 | `FileDecryptor::next_chunk` / `finish` | `(ciphertext chunk) -> plaintext chunk`; `finish() -> Result<(), VaultError>` | `ChunkAuthFailed{index}`, `Truncated`, `Reordered`, `TrailingData` | sync |
@@ -36,24 +36,26 @@ Sources: `components/19_vault_core/description.md` §2, §3, §5, §6, §7; `com
 | Type | Shape | Rule |
 |---|---|---|
 | `KdfParams` | `{m_cost_kib, t_cost, p_cost}` | default 65,536 KiB (64 MiB), t = 3, p = 1; `create_vault` and `rewrap_header` refuse more than 131,072 KiB (128 MiB) on every platform (D48) |
-| `UnlockedVault` | opaque handle carrying `vault_id` and `generation` | move-only, not `Clone`, no secret in `Debug`, zeroized on `lock` and on drop |
-| `NewVault` | `{header_bytes, recovery_key, vault}` | `recovery_key` is returned once and never kept by the crate |
-| `RecoveryKey` | 256-bit random value; display form grouped base32 with a checksum | display rules: `vault_format.md` |
+| `Platform` | `Native`, `WebOrMobile` | how much Argon2id memory a header may ask for: 512 MiB or 128 MiB (D48). The caller names it; the WASM and UniFFI adapters always pass `WebOrMobile` |
+| `UnlockedVault` | opaque handle carrying `vault_id`, `generation` and `name` | move-only, not `Clone`, no secret and no name in `Debug`, zeroized on `lock` and on drop |
+| `NewVault` | `{header_bytes, recovery_key, vault}` | `recovery_key` is the text to show (`vault_format.md`, Recovery key text), wiped on drop, returned once and never kept by the crate. `create_vault` has read it back before it returns |
+| `RewrappedHeader` | `{header_bytes, generation}` | the client pins `generation` once the server has accepted the header |
 | `FileEnvelope` | `{header, wrapped_file_key}`; JSON form for `revisions.client_meta` | layout and JSON form: `vault_format.md` |
 | `RandomSource` | trait: fill a caller buffer with random bytes or fail with `Rng` | every key, salt and nonce comes from it; native builds have an OS source; WASM callers pass bytes from `crypto.getRandomValues` |
 | `max_file_bytes` | caller-supplied limit | default 104,857,600 bytes (100 MiB) |
 
-`VaultError` (complete set for 1.0.0): `TooShort`, `TooWeak`, `Rng`, `ParamsOutOfBounds{field}`, `HeaderMalformed`, `UnknownVersion`, `HeaderAuthFailed`, `WrongPassphraseOrTampered`, `KeyCommitmentMismatch`, `HeaderRolledBack{seen, pinned}`, `RecoveryKeyInvalid`, `TooLarge{limit}`, `ChunkSize`, `LengthMismatch`, `WrappedKeyRejected`, `ChunkAuthFailed{index}`, `Truncated`, `Reordered`, `TrailingData`, plus the generation-overflow variant (Open points). No variant carries a secret, a passphrase or a header field value beyond the named bound field.
+`VaultError` (complete set): `TooShort`, `TooWeak`, `Rng`, `ParamsOutOfBounds{field}`, `HeaderMalformed`, `UnknownVersion`, `HeaderAuthFailed`, `WrongPassphraseOrTampered`, `KeyCommitmentMismatch`, `HeaderRolledBack{seen, pinned}`, `RecoveryKeyInvalid`, `TooLarge{limit}`, `ChunkSize`, `LengthMismatch`, `WrappedKeyRejected`, `ChunkAuthFailed{index}`, `Truncated`, `Reordered`, `TrailingData`, `GenerationExhausted`, `OutOfMemory` (the Argon2id memory could not be taken). No variant carries a secret, a passphrase or a header field value beyond the named bound field.
 
 ### Crate surface (built by E-29/c04, AZ-4007)
 
-What exists in `src/vault-core` before the operations above. The values are stated once, in the rows named in the last column; `src/vault-core/src/tests.rs` fails when a constant and its row disagree.
+What exists in `src/vault-core` before the operations above. The values are stated once, in the rows named in the last column.
 
 | Item | Rust form | Value stated in |
 |---|---|---|
 | Format version | `constants::FORMAT_VERSION: u8` | `vault_format.md`, row `format_version` |
 | Argon2id memory floor and default | `constants::KDF_M_COST_MIN_KIB`, `DEFAULT_KDF_M_COST_KIB: u32` (KiB) | `vault_format.md` row `m_cost`; row `KdfParams` above |
-| Argon2id memory cap, native | `constants::KDF_M_COST_NATIVE_CAP_KIB: u32` (KiB); the 128 MiB cap of WASM, mobile and creation (D48) becomes a constant with AZ-4009 | `vault_format.md`, row `m_cost` |
+| Argon2id memory caps | `constants::KDF_M_COST_NATIVE_CAP_KIB`, `KDF_M_COST_SHARED_CAP_KIB: u32` (KiB; the second one for WASM, mobile and every creation or rewrap) | `vault_format.md`, row `m_cost` |
+| Header length, longest name | `constants::HEADER_LEN`, `VAULT_NAME_MAX_BYTES: usize` | `vault_format.md`, Vault header |
 | Argon2id passes and lanes | `constants::KDF_T_COST_MIN`, `KDF_T_COST_MAX`, `KDF_P_COST`, `DEFAULT_KDF_T_COST`, `DEFAULT_KDF_P_COST: u32` | `vault_format.md` rows `t_cost`, `p_cost`; row `KdfParams` above |
 | Passphrase minimum | `constants::PASSPHRASE_MIN_CHARS: usize` (characters) | row `check_passphrase` above |
 | Passphrase policy (AZ-4008) | `constants::PASSPHRASE_MIN_ZXCVBN_SCORE: u8`; `GENERATED_PASSPHRASE_WORDS`, `PASSPHRASE_WORD_LIST_LEN: usize` | rows `check_passphrase` and `generate_passphrase` above |
@@ -64,7 +66,7 @@ What exists in `src/vault-core` before the operations above. The values are stat
 | Bound field | `enum ParamField { MCost, TCost, PCost, ChunkSize }`; `ParamField::name()` gives `m_cost`, `t_cost`, `p_cost`, `chunk_size` | — |
 | Error names | `VaultError::name()` gives the variant name the WASM and UniFFI adapters expose; `Display` shows only the named non-secret fields | — |
 
-Features (none on by default): `passphrase-policy` (zxcvbn and the EFF large wordlist; `check_passphrase`, `generate_passphrase`), `os-rng` (`OsRandom`, `getrandom`), `uniffi` (scaffolding, `VaultError` and `ParamField` as UniFFI types), `wasm` (`wasm-bindgen`; exports from E-29/c10), `uniffi-cli` (only the `uniffi-bindgen` binary that generates bindings in CI). The linked core tree (no features) enables no `std` feature; `passphrase-policy` and `uniffi` pull std, and so does `wasm`: the workspace declares `wasm-bindgen` with its default features, which include `std`.
+Features (none on by default): `passphrase-policy` (zxcvbn and the EFF large wordlist; `check_passphrase`, `generate_passphrase`, and `create_vault` and `rewrap_header`, which must not exist without the passphrase rule; a build without it opens vaults and handles files), `os-rng` (`OsRandom`, `getrandom`), `uniffi` (scaffolding, `VaultError` and `ParamField` as UniFFI types), `wasm` (`wasm-bindgen`; exports from E-29/c10), `uniffi-cli` (only the `uniffi-bindgen` binary that generates bindings in CI). The linked core tree (no features) enables no `std` feature; `passphrase-policy` and `uniffi` pull std, and so does `wasm`: the workspace declares `wasm-bindgen` with its default features, which include `std`.
 
 **Licence duty (CC BY 4.0)**: the word list is © Electronic Frontier Foundation under CC BY 4.0. Every app that ships `passphrase-policy` (16 web vault page, 17, 18) shows the attribution line of `src/vault-core/data/eff_large_wordlist.LICENSE.md` on its licences screen. `cargo deny` checks crates only, not this data file.
 
@@ -93,12 +95,12 @@ Build targets are checked by `src/vault-core/ci/vault-core-ci.sh` (legs `native`
 
 ## Invariants
 
-- Header-supplied KDF parameters, chunk size and format version are checked before any Argon2 work: a rejected header runs 0 derivations, allocates under 8 MiB and returns within 50 ms (AC-61, IT-19-5).
+- Header-supplied KDF parameters, format version, length and generation are checked before any Argon2 work: a rejected header runs 0 derivations, allocates under 8 MiB and returns within 50 ms (AC-61, IT-19-5).
 - The same inputs and the same `RandomSource` bytes give byte-identical outputs on native, WASM and UniFFI (IT-19-1).
 - Every wrap and content nonce comes from `RandomSource`; a failing source returns `Rng` and emits no bytes (ST-19-4).
 - A fresh file key per `begin_encrypt` call (per revision); the key-wrap AAD binds `vault_id`, `file_id` and the format version, not the parent folder, so a move inside one vault needs no re-wrap (AC-60 as reworded at Step 5).
 - `FileDecryptor::finish` never returns Ok for an altered, truncated, reordered or extended stream (AC-13).
-- `unlock` with `pinned_generation = Some(p)` refuses a header with `generation < p` (`HeaderRolledBack`); `None` accepts any generation (stated limit).
+- `unlock` and `unlock_with_recovery` with `pinned_generation = Some(p)` refuse a header with `generation < p` (`HeaderRolledBack`); `None` accepts any generation (stated limit).
 - Commitment, tag and checksum comparisons are constant-time.
 - No secret appears in `Debug`, `Display`, panics, logs or error values (ST-19-1).
 - Nothing in this crate is linked into v1.0 or v1.1 release builds (ADR-016, FT-P-73).
@@ -106,13 +108,13 @@ Build targets are checked by `src/vault-core/ci/vault-core-ci.sh` (legs `native`
 ## Non-Goals
 
 - Not covered: the byte layout (`vault_format.md`); storage of the header (E-30, `contracts/20_vault_service/vault_http_api.md`); the vault page UI, unlock attempt limits and product text placement (E-26/n01).
-- Not covered: name encryption (`seal_name`/`open_name` exist only if the review decides names are ciphertext); share links for vault files (not in v1.2).
+- Not covered yet: encrypted file and folder names (decided 2026-11-11, 20 `description.md` section 10; `vault_format.md` Open point 9). Not covered: share links for vault files (not in v1.2).
 
 ## Versioning Rules
 
 - **Breaking**: an operation, type or `VaultError` variant removed or renamed, a signature changed, any output change for the same inputs (that is a format change: `vault_format.md` bumps `format_version`).
 - **Non-breaking**: a new operation, a new optional parameter with the old default.
-- While `Status` is draft (before E-29/c01 freezes the format), the shape may change without a major bump.
+- While `Status` is draft (no vault client uses it yet), a signature may still change; the version says so.
 
 ## Test Cases
 
@@ -129,10 +131,10 @@ Build targets are checked by `src/vault-core/ci/vault-core-ci.sh` (legs `native`
 
 ## Open points
 
-1. `rewrap_header` on a header at `generation = u64::MAX` must fail without wrapping to 0; the `VaultError` variant is not named (IT-19-8).
-2. Recovery-key input rules (case handling, separators, checksum algorithm, group length) are not stated beyond "grouped base32 with a checksum" (IT-19-10 requires one documented case rule).
-3. Unicode normalisation of the passphrase before Argon2id is not stated; without one rule, the same passphrase typed on two platforms may give different bytes.
-4. Whether chunk size is a field of the vault header (IT-19-5 and FT-N-16 bound it there) or only of the file header (19 §3) is not consistent, and who picks a file's chunk size (a caller argument or a vault default) is not stated; IT-19-2 needs both 64 KiB and 4 MiB files.
+1. Decided 2026-12-15 (AZ-4010): `GenerationExhausted`.
+2. Decided 2026-12-15 (owner decision D51): `vault_format.md`, Recovery key text.
+3. Decided 2026-12-15 (owner decision D52): `vault_format.md`, Prepared passphrase.
+4. Decided 2026-12-15 (D49, D50): the chunk size is only in the file header; new files use 1 MiB, a constant of the crate, and the crate's tests write files with the smallest and the largest size.
 5. Mobile randomness source (foreign callback or OS source) is not stated.
 6. Decided 2026-12-15 (owner decision D48, AZ-4005): WASM and mobile open headers up to 128 MiB, native up to 512 MiB; creation and rewrap at most 128 MiB everywhere. Each adapter passes its own cap to the one validator: the cap cannot follow from the operating system or from the `uniffi` feature, because CI runs the UniFFI build on a desktop JVM and the native tests with that feature on.
 7. If zxcvbn plus the word list is too large for WASM, the web page uses `zxcvbn-ts` and only the length rule lives here (19 risk 5); the passphrase rule would then exist twice. Measured (AZ-4008, 19 §5): zxcvbn adds about 840 KB gzip to the WASM module and `zxcvbn-ts` is about 880 KB, so the fallback saves nothing; the web page uses `check_passphrase` from this crate. `generate_passphrase` (the EFF list and its line-offset table) adds 142,507 bytes raw / 62,056 gzip: 2,473,157 / 909,676 with both operations (19 §5, 2026-11-29).
@@ -149,3 +151,4 @@ Build targets are checked by `src/vault-core/ci/vault-core-ci.sh` (legs `native`
 | 1.2.0 | 2026-11-28 | `check_passphrase` built (feature `passphrase-policy`); passphrase-policy constants added to the crate surface; WASM size measured (Open point 7); Open points 8 (word list not named), 9 (zxcvbn reads the clock) and 10 (zeroization limits of the strength check) added; "characters" defined as Unicode scalar values; no operation, error or value changed | AZ-4008 (batch 143) |
 | 1.3.0 | 2026-11-29 | `generate_passphrase` built: the EFF large wordlist, unmodified (owner decision D13; row Word list, licence duty), one space between words, a refused passphrase generated again (at most 4, then `Rng`); Open point 8 decided; Open points 7 (size with the list) and 10 (generated passphrases) updated; no operation, error or value changed | AZ-4008 (batch 145) |
 | 1.4.0 | 2026-12-15 | Argon2 memory caps decided (owner decision D48): 128 MiB for WASM, mobile and every creation or rewrap; native opens up to 512 MiB; Open point 6 closed. No operation or error changed | AZ-4005 |
+| 2.0.0 | 2026-12-15 | `create_vault`, `unlock`, `unlock_with_recovery` and `rewrap_header` built: the crate makes `vault_id` and takes the vault's name; `Platform` names the memory cap; a rewrap takes the current header, the costs and the pin and returns the new generation; new errors `GenerationExhausted` and `OutOfMemory`; `passphrase-policy` also gates creation and rewrap; Open points 1 to 4 decided (D49 to D52) | AZ-4009, AZ-4010 |

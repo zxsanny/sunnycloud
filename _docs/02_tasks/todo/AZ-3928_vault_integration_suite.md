@@ -4,7 +4,7 @@
 **Name**: Vault service test suite
 **Description**: Run the component test specification of 20 against the real API and PostgreSQL 18 (testcontainers and the Compose `core` profile, v1.2 builds only), with the real `vault-core` native build for the client crypto cases, and hold the v1.2 release of 20 behind the external review
 **Complexity**: 5 points
-**Dependencies**: AZ-3922_vaults_migration_config, AZ-3923_vault_header_service, AZ-3924_vault_unlock_failure_report, AZ-3925_vault_erase_hook, AZ-3926_vault_routes_registration, AZ-3927_vault_membership_wiring, AZ-4009_vault_header_format, AZ-4010_vault_create_unlock, AZ-4011_file_encryption_stream, AZ-4018_vault_acceptance_review_package, AZ-3820_deletion_purger, AZ-3697_share_create_list_revoke, AZ-3841_job_planner_enqueue_effect, AZ-3738_transfer_commit_upload, AZ-3755_transfer_download, AZ-3834_csrf_idor_matrices, AZ-3742_test_harness_skeleton, AZ-3652_initial_structure
+**Dependencies**: AZ-3922_vaults_migration_config, AZ-3923_vault_header_service, AZ-3924_vault_unlock_failure_report, AZ-3925_vault_erase_hook, AZ-3926_vault_routes_registration, AZ-3927_vault_membership_wiring, AZ-4009_vault_header_format, AZ-4010_vault_create_unlock, AZ-4011_file_encryption_stream, AZ-4018_vault_acceptance_review_package, AZ-3820_deletion_purger, AZ-3697_share_create_list_revoke, AZ-3841_job_planner_enqueue_effect, AZ-3738_transfer_commit_upload, AZ-3755_transfer_download, AZ-3834_csrf_idor_matrices, AZ-3742_test_harness_skeleton, AZ-3652_initial_structure, AZ-4661_vault_list_route, AZ-4662_vault_refuses_plain_entries
 **Component**: 20 vault_service [v1.2]
 **Tracker**: AZ-3928
 **Epic**: AZ-3648 (E-30)

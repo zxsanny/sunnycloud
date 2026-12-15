@@ -73,7 +73,7 @@ describe('the text editor', () => {
 
   it('saves an edit on the opened revision, keeping CRLF and the byte-order mark', async () => {
     // Arrange
-    const node = textFile('notes.txt', '﻿one\r\n');
+    const node = textFile('notes.txt', '\uFEFFone\r\n');
     const saveFile = saved();
     render(TextEditor, { node, onclose: () => {} });
     const user = userEvent.setup();
@@ -86,7 +86,7 @@ describe('the text editor', () => {
     // Assert
     const [content, target] = saveFile.mock.calls[0] ?? [];
     const written = new Uint8Array((await content?.arrayBuffer()) ?? new ArrayBuffer(0));
-    expect([...written]).toEqual([...new TextEncoder().encode('﻿one\r\ntwo\r\n')]);
+    expect([...written]).toEqual([...new TextEncoder().encode('\uFEFFone\r\ntwo\r\n')]);
     expect(target).toEqual({
       parentId: server.root.node_id,
       name: 'notes.txt',

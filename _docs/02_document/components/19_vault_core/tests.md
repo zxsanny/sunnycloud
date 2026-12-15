@@ -23,7 +23,7 @@ RESTRICT-22 (recovery key) is covered by IT-19-10; RESTRICT-23 (construction) by
 
 **Summary**: Every primitive and the full serialisation give the same bytes on all targets and as an independent implementation. **Traces to**: AC-13, AC-60, AC-61
 
-**Description**: `vectors/vault-v1.json` is made once by an oracle sharing no code with the crate (Python: `argon2-cffi`, `PyNaCl` XChaCha20-Poly1305, `blake3`, and a short STREAM BE32 routine written from the spec); it is a committed fixture and a CI gate. A deterministic `RandomSource` replays the bytes listed in the file. Vectors: Argon2id v0x13 (m=64 MiB, t=3, p=1; 2 vectors) and the RFC 9106 vector (m=32 KiB, t=3, p=4) through the internal KDF function that sits behind the bounds check; the vault key wrapped under the KEK and under the recovery key (fixed 24-byte nonce, serialised header as AAD); the key commitment (keyed BLAKE3 over `"sunnycloud vault commit v1" || vault_id`); a file key wrapped with AAD `vault_id || file_id || format_version`; content for an empty file, one chunk, 150,000 bytes at 64 KiB chunks (65,536 + 65,536 + 18,928) and 3 chunks at 4 MiB (fixed 19-byte nonce prefix, SHA-256 of the ciphertext); full headers at generation 1 and 2.
+**Description**: `vectors/vault-v1.json` is made once by an oracle sharing no code with the crate (Python: `argon2-cffi`, `PyNaCl` XChaCha20-Poly1305, `blake3`, and a short STREAM BE32 routine written from the spec); it is a committed fixture and a CI gate. A deterministic `RandomSource` replays the bytes listed in the file. Vectors: Argon2id v0x13 (m=64 MiB, t=3, p=1; 2 vectors) and the RFC 9106 vector (m=32 KiB, t=3, p=4) through the internal KDF function that sits behind the bounds check; the vault key wrapped under the KEK and under the key derived from the recovery key (fixed 24-byte nonce, AAD of `vault_format.md`); the key commitment, the encrypted vault name and the header seal; the text of two recovery keys; prepared passphrases (composed and decomposed letters, a no-break space, spaces at the ends); a file key wrapped with AAD `vault_id || file_id || format_version`; content for an empty file, one chunk, 150,000 bytes at 64 KiB chunks (65,536 + 65,536 + 18,928) and 3 chunks at 4 MiB (fixed 19-byte nonce prefix, SHA-256 of the ciphertext); full headers at generation 1 and 2.
 
 **Expected result**: every output byte-identical to the file on native, WASM, Kotlin and (release gate) Swift; decrypting the vector ciphertext returns the vector plaintext. **Max time**: 60 s per target.
 
@@ -47,17 +47,17 @@ RESTRICT-22 (recovery key) is covered by IT-19-10; RESTRICT-23 (construction) by
 
 **Summary**: Any altered header byte is refused; bounds fields give typed errors, others fail authentication. **Traces to**: AC-61 (FT-N-16, NFT-SEC-41 at crate level)
 
-**Description**: A valid generation-1 header. (a) Replace each byte at every offset, one at a time, by three values (xor 0x01, xor 0xFF, 0x00), wrapped blobs and commitment included. (b) The DS-19 corpus, 10,000 seeded mutations. (c) Swap the passphrase-wrapped and recovery-wrapped blobs.
+**Description**: A valid generation-1 header. (a) Replace each byte at every offset, one at a time, by three values (xor 0x01, xor 0xFF, 0x00 where that changes it), wraps, name, commitment and seal included, and open the result with the passphrase and with the recovery key. (b) The DS-19 corpus, 10,000 seeded mutations. (c) Swap the passphrase-wrapped and recovery-wrapped blobs.
 
-**Expected result**: accepted headers = 0 in all cases; malformed length: `HeaderMalformed`; version byte: `UnknownVersion`; authenticated region: `HeaderAuthFailed` or `WrongPassphraseOrTampered`; KDF fields: IT-19-5; error text carries no field value or secret. **Max time**: 600 s (the harness derives the KEK once and reuses it for mutations outside the KDF fields through the test-only KDF hook).
+**Expected result**: accepted headers = 0 in all cases; malformed length: `HeaderMalformed`; version byte: `UnknownVersion`; every other byte: `WrongPassphraseOrTampered`, `KeyCommitmentMismatch` or `HeaderAuthFailed`; KDF fields: IT-19-5; error text carries no field value or secret. **Max time**: 600 s (the harness derives the KEK once and reuses it for mutations outside the KDF fields through the test-only KDF hook).
 
 ### IT-19-5: Argon2 parameter bounds, checked before any Argon2 work
 
 **Summary**: Header-supplied KDF parameters are bounded before they can cost time or memory. **Traces to**: AC-61 (NFT-SEC-41 steps 2 to 5 at crate level)
 
-**Description**: Craft structurally valid headers with forged fields and call `unlock` and `create_vault`; the test build exposes a call counter on the internal KDF function and a counting allocator. Rejected: t in {0, 1, 2, 11, 255, u32::MAX}; m in {63 MiB, 513 MiB, 64 GiB, u32::MAX KiB}; p in {0, 2, 4}; chunk size in {64 KiB - 1, 4 MiB + 1, 0, u32::MAX}; salt of 15 and 17 bytes; format version 0, current + 1, 0xFF. Accepted: t 3 and 10; p 1; chunk 64 KiB and 4 MiB; m 64 MiB and 128 MiB everywhere, 128 MiB + 1 KiB and 512 MiB only by a native `unlock`. `create_vault` and `rewrap_header` refuse 128 MiB + 1 KiB on every platform, and so does `unlock` in the WASM and UniFFI builds (D48).
+**Description**: Craft structurally valid headers with forged fields and call `unlock` and `create_vault`; the test build exposes a call counter on the internal KDF function and a counting allocator. Rejected: t in {0, 1, 2, 11, 255, u32::MAX}; m in {63 MiB, 513 MiB, 64 GiB, u32::MAX KiB}; p in {0, 2, 4}; a header one byte shorter or longer (the salt has a fixed place, so no other salt length can be written); format version 0, current + 1, 0xFF. Accepted: t 3 and 10; p 1; m 64 MiB and 128 MiB everywhere, 128 MiB + 1 KiB and 512 MiB only by a native `unlock`. `create_vault` and `rewrap_header` refuse 128 MiB + 1 KiB on every platform, and so does `unlock` in the WASM and UniFFI builds (D48).
 
-**Expected result**: each rejected case returns `ParamsOutOfBounds{field}` naming the field (version: `UnknownVersion`) with KDF call counter 0, peak allocation below 8 MiB and elapsed time below 50 ms; each accepted case runs exactly one derivation.
+**Expected result**: each rejected case returns `ParamsOutOfBounds{field}` naming the field (version: `UnknownVersion`; length: `HeaderMalformed`) with KDF call counter 0, peak allocation below 8 MiB and elapsed time below 50 ms; each accepted case runs exactly one derivation.
 
 **Status**: READY (memory caps decided 2026-12-15, D48). **Max time**: 30 s.
 
@@ -65,9 +65,9 @@ RESTRICT-22 (recovery key) is covered by IT-19-10; RESTRICT-23 (construction) by
 
 **Summary**: A header whose wrapped key opens but belongs to another vault is refused. **Traces to**: AC-13, AC-61
 
-**Description**: The oracle, which knows the passphrase, builds headers whose wrapped vault key authenticates under the real KEK but (a) unwraps to a key K2 while the commitment belongs to K1; (b) has a recovery wrap that unwraps to a key different from the passphrase wrap; (c) is a genuine header of vault V1 relabelled with the `vault_id` of V2 and re-authenticated.
+**Description**: The oracle, which knows the passphrase, builds headers whose wrapped vault key authenticates under the real KEK but (a) unwraps to a key K2 while the commitment belongs to K1; (b) has a recovery wrap that unwraps to a key different from the passphrase wrap; (c) is a genuine header of vault V1 relabelled with the `vault_id` of V2, with both wraps and the seal made again.
 
-**Expected result**: (a), (b), (c): `KeyCommitmentMismatch` from `unlock` and `unlock_with_recovery`, no `UnlockedVault`; the genuine header unlocks (positive control). **Max time**: 30 s.
+**Expected result**: `KeyCommitmentMismatch` from the lock that holds the other key ((a) `unlock`, (b) `unlock_with_recovery`, (c) both), and `HeaderAuthFailed` from the intact lock of (a) and (b), whose seal is not from its key; no `UnlockedVault`; the genuine header unlocks (positive control). **Max time**: 30 s.
 
 ### IT-19-7: A fresh wrapped file key per revision
 
@@ -85,7 +85,7 @@ RESTRICT-22 (recovery key) is covered by IT-19-10; RESTRICT-23 (construction) by
 
 **Description**: Create (generation 1), `rewrap_header` twice (2 and 3). Unlock each header with `pinned_generation` None, 1, 2, 3. Edit the generation field of a generation-1 header to 3 and of a generation-3 header to 1. Call `rewrap_header` on a header at `u64::MAX`.
 
-**Expected result**: header g with pin p: accepted when g >= p, `HeaderRolledBack{seen: g, pinned: p}` when g < p; pin None accepts any (the stated limit: a device that never saw the vault has nothing to pin); an edited generation field fails `HeaderAuthFailed` in both directions (the field is inside the authenticated header); `rewrap_header` at `u64::MAX` returns an error and never wraps to 0 (the variant is not yet named in `VaultError`); after a rewrap the old passphrase fails, the new one works and the recovery key still unlocks every generation. **Max time**: 30 s.
+**Expected result**: header g with pin p: accepted when g >= p, `HeaderRolledBack{seen: g, pinned: p}` when g < p; pin None accepts any (the stated limit: a device that never saw the vault has nothing to pin); an edited generation field fails `HeaderAuthFailed` in both directions (the field is inside the authenticated header); `rewrap_header` at `u64::MAX` returns `GenerationExhausted` and never wraps to 0; after a rewrap the old passphrase fails, the new one works and the recovery key still unlocks every generation. **Max time**: 30 s.
 
 ### IT-19-9: Passphrase policy and generated passphrases
 
@@ -99,9 +99,9 @@ RESTRICT-22 (recovery key) is covered by IT-19-10; RESTRICT-23 (construction) by
 
 **Summary**: The recovery key unlocks the vault, resists typos and is never kept. **Traces to**: RESTRICT-22, AC-13
 
-**Description**: `create_vault` returns the recovery key once. Unlock with it; mutate it (1,000 single-character substitutions, 1,000 adjacent transpositions, wrong group length, lower-case input); rewrap to a new passphrase and unlock with the recovery key again; search the header, all error values and `Debug` output for the key bytes.
+**Description**: `create_vault` returns the recovery key once. Unlock with it; mutate it (1,000 single-character substitutions, 1,000 adjacent transpositions of two different symbols, a missing and an extra symbol, other grouping, lower-case input, O and I or L typed for 0 and 1); rewrap to a new passphrase and unlock with the recovery key again; search the header, all error values and `Debug` output for the key bytes.
 
-**Expected result**: genuine key unlocks; substitutions and transpositions: `RecoveryKeyInvalid` in 2,000 of 2,000 (checksum); lower case behaves as one documented rule; after rewrap the recovery key still unlocks and the old passphrase does not; recovery-key bytes found anywhere outside the one returned value = 0. **Max time**: 30 s.
+**Expected result**: genuine key unlocks; substitutions and transpositions: `RecoveryKeyInvalid` in 2,000 of 2,000 (checksum); so do a missing and an extra symbol and the letter U; other grouping, lower case and O, I, L open (`vault_format.md`, Recovery key text); after rewrap the recovery key still unlocks and the old passphrase does not; recovery-key bytes found anywhere outside the one returned value = 0. **Max time**: 30 s.
 
 ### IT-19-11: Swaps of wrapped keys and ciphertext
 
