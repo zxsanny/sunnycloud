@@ -58,7 +58,7 @@ Tests of the server side of the vault: the opaque header with `ETag` and `If-Mat
 
 **Summary**: Files under a vault root are never given thumbnails or transcodes, and `max_vault_file_bytes` holds. **Traces to**: AC-14, AC-13
 
-**Description**: Commit ciphertext files declared as `image/jpeg` and `video/mp4` inside the vault (the server cannot tell they are ciphertext, so the vault flag must decide) and the same bytes outside it as a control. Commit vault files of 100 MiB and 100 MiB + 1 (DS-18); raise `max_vault_file_bytes` to 200 MiB and commit 101 MiB; commit 101 MiB outside the vault.
+**Description**: Commit ciphertext files declared as `image/jpeg` and `video/mp4` inside the vault (the server cannot tell they are ciphertext, so the vault flag must decide) and the same bytes outside it as a control. Commit a vault file of 100 MiB encrypted in chunks of 64 KiB (104,883,200 bytes, the largest the limit allows) and one byte more (DS-18); raise `max_vault_file_bytes` to 200 MiB and commit 101 MiB; commit 101 MiB outside the vault.
 
 **Expected result**: jobs for vault files 0 (`admin media-stats` unchanged) and the thumbnail route answers 404, while the control outside the vault gets its job; 100 MiB accepted; 101 MiB refused at the upload start with a message naming the limit and at most 2 MiB sent; accepted at limit 200 MiB; 101 MiB outside the vault is not subject to the vault limit. The outcome is asserted, not the mechanism by which 02/03 learn the node is in a vault (Gaps). **Dependencies**: 02, 03, 08. **Max time**: 120 s.
 

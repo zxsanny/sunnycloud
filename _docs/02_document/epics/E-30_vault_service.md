@@ -33,9 +33,9 @@ flowchart LR
 
 **In Scope**:
 - `vaults` table (`id`, `account_id`, `root_node_id` UNIQUE composite FK to `nodes`, `header` bytea, `created_at`, `updated_at`) with the standard row-level policy.
-- `VaultService`: `create_vault`, `get_header`, `replace_header`, `report_unlock_failure`; `ETag` = SHA-256 of the stored header bytes; `If-Match` required on replace.
+- `VaultService`: `create_vault`, `find_vault`, `get_header`, `replace_header`, `report_unlock_failure`; `ETag` = SHA-256 of the stored header bytes; `If-Match` required on replace.
 - Server-side limits from config: `max_vault_file_bytes` (100 MiB, applied at commit by E-14) and `max_vault_header_bytes` (default to be fixed by the spike).
-- Routes in the E-21 registry (`/api/v1/vaults` POST, `/vaults/{id}` GET, `/vaults/{id}/header` PUT, `/vaults/{id}/unlock-failures` POST) and registration in the E-22 composition root.
+- Routes in the E-21 registry (`/api/v1/vaults` POST and GET, `/vaults/{id}` GET, `/vaults/{id}/header` PUT, `/vaults/{id}/unlock-failures` POST) and registration in the E-22 composition root.
 - `AccountLifecycleHook` (`initialize` no-op, `erase_batch` removes the account's `vaults` rows).
 - The vault-membership answer for E-13/E-14/E-16 (flag set in `CommitContext`, size limit, share refusal), once the owner decision exists.
 
@@ -102,7 +102,7 @@ flowchart LR
 
 | Port | Methods | Consumers |
 |---|---|---|
-| `VaultService` | `create_vault`, `get_header`, `replace_header`, `report_unlock_failure` | E-21 |
+| `VaultService` | `create_vault`, `find_vault`, `get_header`, `replace_header`, `report_unlock_failure` | E-21 |
 | `AccountLifecycleHook` | `initialize(tx, account)` (no-op), `erase_batch(account, limit) -> EraseProgress{remaining}` | E-17, registered by E-22 |
 
 **Required**: `TreeReader` (E-13: vault root must be a live folder of the account), `AuditWriter` (helper 04: `vault_failure` events), helpers db, config, error.
@@ -112,6 +112,7 @@ flowchart LR
 | Operation | Input | Output | Errors |
 |---|---|---|---|
 | `create_vault` | account, `header: bytes`, root node | `VaultId`, `ETag` | `VaultExists` (if one per account is decided), `HeaderTooLarge`, `NotFound` |
+| `find_vault` | account | vault id and root folder, or nothing | none |
 | `get_header` | account, vault id | `header: bytes`, `ETag` | `NotFound` |
 | `replace_header` | account, vault id, `header: bytes`, `if_match: ETag` | new `ETag` | `NotFound`, `HeaderTooLarge`, `PreconditionFailed` |
 | `report_unlock_failure` | account, vault id | `()` | none (best-effort; audit `vault_failure`, ids only) |
@@ -121,6 +122,7 @@ flowchart LR
 | Endpoint | Method | Auth | Description |
 |---|---|---|---|
 | `/api/v1/vaults` | POST | SessionOnly | create a vault with its header; returns `ETag` |
+| `/api/v1/vaults` | GET | Session | the caller's vault: id and root folder, or an empty list |
 | `/api/v1/vaults/{id}` | GET | Session | header, `ETag` header, root node id |
 | `/api/v1/vaults/{id}/header` | PUT | SessionOnly | replace; requires `If-Match`; 412 on mismatch, 428 when missing |
 | `/api/v1/vaults/{id}/unlock-failures` | POST | Session | best-effort failure report |
@@ -156,7 +158,7 @@ sequenceDiagram
 - Technology: Rust, sqlx 0.9 through helper 07 (account scope, short transactions), PostgreSQL 18; ETag computed with the shared hashing helper (E-04) over the stored bytes.
 - Membership answer must be derivable from the node or its ancestry without calling 20 (so 02/03/06 do not depend on it): owner decision pending; the epic delivers the agreed mechanism with E-13/E-14/E-16 tasks.
 - The generation counter lives inside the header (E-29); the server cannot read or enforce it, so a returning client's pin is what stops a rolled-back header.
-- Module files stay under 500 lines; the crate is tiny (one table, four operations).
+- Module files stay under 500 lines; the crate is tiny (one table, five operations).
 
 ### Non-functional requirements
 
@@ -194,7 +196,7 @@ sequenceDiagram
 - [ ] Vault routes appear in the generated AC-58 and AC-59 matrices with 0 failures
 - [ ] Owner decisions recorded (membership mechanism, vaults per account, header cap) and `tests/spec-gaps.md` updated
 - [ ] Data-model changes applied (drop `vault_files`, add `vaults`) and cross-checked with E-13/E-14/E-16 tasks
-- [ ] Documentation: OpenAPI entries for the four routes; runbook note that vault data is unrecoverable without passphrase or recovery key
+- [ ] Documentation: OpenAPI entries for the five routes; runbook note that vault data is unrecoverable without passphrase or recovery key
 
 ### Acceptance Criteria
 

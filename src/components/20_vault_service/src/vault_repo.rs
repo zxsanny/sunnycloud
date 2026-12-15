@@ -1,10 +1,11 @@
 //! Statements on `vaults`. Every statement names `account_id`; reads and writes of one vault are primary-key
-//! lookups.
+//! lookups, [`find`] reads by the unique `account_id`.
 //!
 //! The header ETag is PostgreSQL's SHA-256 of the stored column (`encode(sha256(header), 'hex')`), so it is
 //! always the digest of the bytes as stored, and a replace compares it inside its own `UPDATE`: the row lock
 //! and the re-check of the condition on the newest row version decide a race, never a read made earlier.
 
+use contracts::VaultRef;
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
 use sqlx::Row;
@@ -20,6 +21,8 @@ const INSERT: &str = "INSERT INTO vaults (id, account_id, root_node_id, header, 
     RETURNING encode(sha256(header), 'hex')";
 
 const HAS_VAULT: &str = "SELECT EXISTS (SELECT 1 FROM vaults WHERE account_id = $1)";
+
+const FIND: &str = "SELECT id, root_node_id FROM vaults WHERE account_id = $1";
 
 const GET: &str = "SELECT header, root_node_id, encode(sha256(header), 'hex') \
     FROM vaults WHERE id = $1 AND account_id = $2";
@@ -71,6 +74,20 @@ pub(crate) async fn has_vault(tx: &mut DbTx, account: Uuid) -> Result<bool, DbEr
         .bind(account)
         .fetch_one(tx.conn())
         .await?)
+}
+
+pub(crate) async fn find(tx: &mut DbTx, account: Uuid) -> Result<Option<VaultRef>, DbError> {
+    let row = sqlx::query(FIND)
+        .bind(account)
+        .fetch_optional(tx.conn())
+        .await?;
+    row.map(|row| {
+        Ok(VaultRef {
+            vault_id: row.try_get(0)?,
+            root_node_id: row.try_get(1)?,
+        })
+    })
+    .transpose()
 }
 
 pub(crate) async fn get(

@@ -1,6 +1,6 @@
 //! AZ-3927 AC-2 (IT-20-5, FT-N-14, NFT-SEC-43): `max_vault_file_bytes` on a real PostgreSQL 18 with the real 02
-//! reader and `publish`. At upload start a vault upload of the limit is accepted and one byte more is refused with
-//! `VaultFileTooLarge` before anything is reserved, stored or sent; a raised limit admits 101 MiB; outside a vault
+//! reader and `publish`. At upload start a vault file of the limit, encrypted, is accepted and one byte more is refused
+//! with `VaultFileTooLarge` before anything is reserved, stored or sent; a raised limit admits 101 MiB; outside a vault
 //! the limit does not apply. At commit the same limit holds on the session path and the batch path, for a target
 //! in a vault the start did not name.
 
@@ -14,7 +14,10 @@ use crate::commit_support::commit_request;
 use crate::put_support::content;
 use crate::start_support::{MIB, Rig, request, started, transfer_config};
 
-const LIMIT: i64 = 104_857_600;
+/// A 100 MiB file, encrypted in chunks of 64 KiB: the largest size of a file at the default limit.
+const LIMIT: i64 = 104_883_200;
+/// A 1 MiB file, encrypted the same way.
+const SMALL_LIMIT: i64 = MIB + 256;
 
 fn with_vault_limit(bytes: i64) -> TransferConfig {
     TransferConfig {
@@ -79,7 +82,7 @@ async fn a_session_committed_into_a_vault_above_the_limit_is_refused_and_stays_o
     // Arrange
     let rig = Rig::with_config(with_vault_limit(MIB)).await;
     let vault = rig.vault_folder("Vault").await;
-    let data = content(7, usize::try_from(MIB + 1).expect("size"));
+    let data = content(7, usize::try_from(SMALL_LIMIT + 1).expect("size"));
     let upload = rig.upload_bytes("photo.bin", "over", data).await;
     rig.send_all(&upload).await;
     let revisions = rig.revisions().await;
@@ -114,12 +117,12 @@ async fn a_batch_entry_into_a_vault_above_the_limit_fails_alone_and_one_at_the_l
         StagedFile {
             key: Uuid::new_v4(),
             name: "over.bin".to_owned(),
-            data: content(8, usize::try_from(MIB + 1).expect("size")),
+            data: content(8, usize::try_from(SMALL_LIMIT + 1).expect("size")),
         },
         StagedFile {
             key: Uuid::new_v4(),
             name: "at.bin".to_owned(),
-            data: content(9, usize::try_from(MIB).expect("size")),
+            data: content(9, usize::try_from(SMALL_LIMIT).expect("size")),
         },
     ];
     for file in &files {

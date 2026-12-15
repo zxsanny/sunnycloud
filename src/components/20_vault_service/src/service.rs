@@ -16,8 +16,8 @@
 use std::sync::Arc;
 
 use contracts::{
-    CreatedVault, ETag, VaultError, VaultHeader, VaultRootError, VaultRoots, VaultService,
-    async_trait,
+    CreatedVault, ETag, VaultError, VaultHeader, VaultRef, VaultRootError, VaultRoots,
+    VaultService, async_trait,
 };
 use sc_audit::{AuditEvent, AuditEventKind, AuditWriter, SubjectRef};
 use sc_clock::Clock;
@@ -149,6 +149,15 @@ impl VaultService for PgVaultService {
             Err(RunError::Closure(error)) => Err(error),
             Err(RunError::Db(error)) => Err(unexpected(error)),
         }
+    }
+
+    async fn find_vault(&self, account: Uuid) -> Result<Option<VaultRef>, VaultError> {
+        self.db
+            .run(Scope::Account(account), async |tx| {
+                vault_repo::find(tx, account).await
+            })
+            .await
+            .map_err(run_unexpected)
     }
 
     async fn get_header(&self, account: Uuid, vault_id: Uuid) -> Result<VaultHeader, VaultError> {

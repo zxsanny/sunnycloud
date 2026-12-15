@@ -2,7 +2,7 @@
 //! `If-Match` rule (428 with no port call, the tag passed unquoted, 412 from the port), the auth classes and CSRF,
 //! and each port error answered once with its `sc_error` row.
 
-use contracts::{CreatedVault, ETag, VaultError, VaultHeader};
+use contracts::{CreatedVault, ETag, VaultError, VaultHeader, VaultRef};
 use serde_json::json;
 
 use super::support::{H0_TAG, H1_TAG, ROOT, Stack, VAULT, quoted};
@@ -10,6 +10,7 @@ use crate::auth::support::MEMBER_ACCOUNT;
 
 const VAULTS: &str = "/api/v1/vaults";
 const CREATE: &str = "VaultService::create_vault";
+const FIND: &str = "VaultService::find_vault";
 const GET: &str = "VaultService::get_header";
 const REPLACE: &str = "VaultService::replace_header";
 const REPORT: &str = "VaultService::report_unlock_failure";
@@ -52,6 +53,37 @@ async fn create_answers_201_with_the_quoted_etag_and_passes_the_decoded_header()
     assert_eq!(
         stack.vault_calls(),
         [format!("{CREATE} ({MEMBER_ACCOUNT}, [72, 48], {ROOT})")]
+    );
+    stack.stop().await;
+}
+
+#[tokio::test]
+async fn the_list_has_the_accounts_vault_or_nothing() {
+    // Arrange
+    let stack = Stack::start().await;
+    let vault = VaultRef {
+        vault_id: VAULT,
+        root_node_id: ROOT,
+    };
+    stack.script.push(FIND, Ok::<_, VaultError>(Some(vault)));
+    stack
+        .script
+        .push(FIND, Ok::<Option<VaultRef>, VaultError>(None));
+
+    // Act
+    let with_vault = stack.as_member("GET", VAULTS, &[], "").await;
+    let without = stack.as_member("GET", VAULTS, &[], "").await;
+
+    // Assert
+    assert_eq!((with_vault.status, without.status), (200, 200));
+    assert_eq!(
+        with_vault.json(),
+        json!({"items": [{"id": VAULT, "root_node_id": ROOT}]})
+    );
+    assert_eq!(without.json(), json!({"items": []}));
+    assert_eq!(
+        stack.vault_calls(),
+        vec![format!("{FIND} ({MEMBER_ACCOUNT},)"); 2]
     );
     stack.stop().await;
 }

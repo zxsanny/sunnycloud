@@ -1,5 +1,5 @@
-//! The vault operations of `vault_http_api.md` (20 section 4, v1.2): create a vault, read and replace its opaque
-//! header with `ETag` / `If-Match`, report an unlock failure. They are served only when 12 filled the vault slot
+//! The vault operations of `vault_http_api.md` (20 section 4, v1.2): create a vault, find it, read and replace its
+//! opaque header with `ETag` / `If-Match`, report an unlock failure. They are served only when 12 filled the vault slot
 //! of `ApiServices` ([`super::served_routes`]); v1.0 and v1.1 builds have neither the routes nor their document
 //! entries.
 
@@ -63,6 +63,16 @@ const CREATE: RouteSpec = RouteSpec::new(
 .response(wire::CREATED)
 .success(201);
 
+const LIST: RouteSpec = RouteSpec::new(
+    HttpMethod::Get,
+    VAULTS,
+    "VaultService::find_vault",
+    AuthClass::Session,
+    BodyClass::None,
+)
+.summary("The caller's vault: its id and root folder, or an empty list")
+.response(wire::VAULT_LIST);
+
 const READ: RouteSpec = RouteSpec::new(
     HttpMethod::Get,
     VAULT,
@@ -103,6 +113,9 @@ pub(super) fn routes() -> Vec<RouteDef> {
     vec![
         RouteDef::new(CREATE, |context, filter| {
             on(filter, handlers::create).with_state(services(context))
+        }),
+        RouteDef::new(LIST, |context, filter| {
+            on(filter, handlers::list).with_state(services(context))
         }),
         RouteDef::new(READ, |context, filter| {
             on(filter, handlers::get).with_state(services(context))

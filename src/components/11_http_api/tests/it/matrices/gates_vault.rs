@@ -21,6 +21,11 @@ impl VaultService for Gate<RecordingVault> {
         self.inner.create_vault(account, header, root_node_id).await
     }
 
+    /// No id of the caller's: the port reads the caller's own vault.
+    async fn find_vault(&self, account: Uuid) -> Result<Option<VaultRef>, VaultError> {
+        self.inner.find_vault(account).await
+    }
+
     async fn get_header(&self, account: Uuid, vault_id: Uuid) -> Result<VaultHeader, VaultError> {
         if !self.admit("VaultService::get_header", account, &[vault_id]) {
             return Err(VaultError::NotFound);

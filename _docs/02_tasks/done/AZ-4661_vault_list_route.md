@@ -30,8 +30,11 @@ Then the first gets one entry with the id and the root folder of its vault, the 
 
 **AC-2: Nobody else's vault appears**
 Given accounts A and B, A with a vault
-When B asks, with a session and with a device token
-Then the list is empty, and A's id appears in no answer
+When B asks with a session, and A and B ask with a device token (desktop app)
+Then B's list is empty, each device token gets 403 like on the other vault routes, and A's id appears in none of these answers
+
+Corrected 2026-12-15 while building: this check first expected an empty list for a device token too. `Session` refuses
+device tokens (`api_v1_surface.md`), and desktop vault access is out of scope (E-29).
 
 **AC-3: Absent without the feature**
 Given a v1.1 build

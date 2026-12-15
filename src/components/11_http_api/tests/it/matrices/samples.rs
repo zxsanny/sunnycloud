@@ -327,6 +327,13 @@ fn prepare_shares(script: &Script, owner: &str) -> bool {
                 etag: vault_etag(),
             }),
         ),
+        "VaultService::find_vault" => script.push(
+            "VaultService::find_vault",
+            Ok::<_, VaultError>(Some(VaultRef {
+                vault_id: VAULT,
+                root_node_id: NODE,
+            })),
+        ),
         "VaultService::get_header" => script.push(
             "VaultService::get_header",
             Ok::<_, VaultError>(VaultHeader {

@@ -24,6 +24,13 @@ pub struct VaultHeader {
     pub root_node_id: Uuid,
 }
 
+/// Which vault an account has, for a client that does not know it yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VaultRef {
+    pub vault_id: Uuid,
+    pub root_node_id: Uuid,
+}
+
 #[derive(Debug, Error)]
 pub enum VaultError {
     #[error("vault exists")]
@@ -48,6 +55,9 @@ pub trait VaultService: Send + Sync {
         header: &[u8],
         root_node_id: Uuid,
     ) -> Result<CreatedVault, VaultError>;
+
+    /// The account's one vault, if it has one.
+    async fn find_vault(&self, account: Uuid) -> Result<Option<VaultRef>, VaultError>;
 
     async fn get_header(&self, account: Uuid, vault_id: Uuid) -> Result<VaultHeader, VaultError>;
 

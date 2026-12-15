@@ -18,7 +18,7 @@
 **Provides**
 | Port | Methods | Consumers |
 |---|---|---|
-| `VaultService` | `create_vault`, `get_header`, `replace_header`, `report_unlock_failure` | 11 (`/api/v1/vaults/**`) |
+| `VaultService` | `create_vault`, `find_vault`, `get_header`, `replace_header`, `report_unlock_failure` | 11 (`/api/v1/vaults/**`) |
 | `AccountLifecycleHook` | `initialize(tx, account)` (no-op), `erase_batch(account, limit) -> EraseProgress{remaining}` removes the account's `vaults` rows | 07 `DeletionPurger` drives it; registered by 12 |
 
 **Requires**
@@ -34,6 +34,7 @@ Vault file commits go through the normal 03/02 commit path with the wrapped key 
 | Operation | Input | Output | Errors |
 |---|---|---|---|
 | `create_vault` | account, `header: bytes`, root node | `VaultId`, `ETag` | `VaultExists` (one vault per account, decided 2026-11-11; also refused when the root folder is not empty or already a vault root), `HeaderTooLarge`, `NotFound` (unknown, foreign or tombstoned root, a root that is a file, or the account's own root folder: refused even when empty, owner decision 2026-11-13, since every file the account creates would sit in the vault) |
+| `find_vault` | account | vault id and root folder, or nothing | none |
 | `get_header` | account, vault id | `header: bytes`, `ETag` | `NotFound` |
 | `replace_header` | account, vault id, `header: bytes`, `if_match: ETag` | new `ETag` | `NotFound`, `HeaderTooLarge`, `PreconditionFailed` (the stored header changed since the client read it) |
 | `report_unlock_failure` | account, vault id | `()` | `NotFound` (unknown or foreign vault: nothing is written, answered like an unknown id). Built 2026-11-14 (AZ-3924): the vault is looked up in the caller's account, then one `vault_failure` audit event (actor = account, subject `vault` = vault id, no detail; time stamped by the writer) is written through `AuditWriter::record` in its own short transaction, which also emits the `audit` log line. `record` fails closed, because `sc_audit` allows `record_best_effort` only for `share_accessed`, `scrub_mismatch` and `scrub_summary` (flagged, open) |
@@ -44,6 +45,7 @@ The server treats `header` as opaque bytes with a length cap; it does not parse 
 | Endpoint | Method | Auth | Description |
 |---|---|---|---|
 | `/api/v1/vaults` | POST | SessionOnly | create a vault with its header; returns `ETag` |
+| `/api/v1/vaults` | GET | Session | the caller's vault: id and root folder, or an empty list |
 | `/api/v1/vaults/{id}` | GET | Session | header, `ETag` header, root node id |
 | `/api/v1/vaults/{id}/header` | PUT | SessionOnly | replace the header; requires `If-Match`; 412 on mismatch, 428 when the header is missing |
 | `/api/v1/vaults/{id}/unlock-failures` | POST | Session | best-effort failure report |
@@ -53,7 +55,7 @@ Paths are proposals; REST naming rules of the project apply. The wrapped file ke
 **Owned**: `vaults` (`id`, `account_id`, `root_node_id` UNIQUE composite FK to `nodes`, `header` bytea, `created_at`, `updated_at`). The former `vault_files` table (primary key per node) is dropped: a per-node row would hold one key for all revisions, while each revision has its own file key. The table carries `account_id` and is covered by the same row-level policy as the other tenant tables. Queries are primary-key lookups; low volume. No cache. Vault names are plaintext or ciphertext per the open data-model item A6.
 
 ## 6. Configuration keys
-`max_vault_file_bytes` (100 MiB), `max_vault_header_bytes` (default 1024 bytes; names as in helper 01). Durations: none. The frozen header has 557 bytes, the encrypted vault name included (`19_vault_core/vault_format.md` 2.0.0, D49), so the default leaves room for a later format; 1024 and 1025 bytes are the max and max + 1 cases of IT-20-1.
+`max_vault_file_bytes` (100 MiB, of the file itself: the server accepts what encryption adds on top, 16 bytes per 64 KiB, AZ-4660), `max_vault_header_bytes` (default 1024 bytes; names as in helper 01). Durations: none. The frozen header has 557 bytes, the encrypted vault name included (`19_vault_core/vault_format.md` 2.0.0, D49), so the default leaves room for a later format; 1024 and 1025 bytes are the max and max + 1 cases of IT-20-1.
 
 ## 7. Security notes
 The server holds ciphertext, an authenticated opaque header and wrapped keys only. A stolen database or blob volume yields nothing decryptable without the passphrase or recovery key, but it does allow unlimited offline passphrase guessing against the header (19 section 3 states the residual risk; the product text repeats it, NFT-SEC-43). Every query is scoped by `account_id`; vault routes are in the AC-59 two-account matrix. Failure reports carry ids only and never the passphrase or attempt count text. Metadata (sizes, counts, tree shape, timing) is visible to the server, and the server also chooses the tree shape: it can move, hide or roll back vault files (19 risk 3).

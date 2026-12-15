@@ -1,4 +1,4 @@
-//! AZ-3926 AC-1 and the 11 side of AC-7: a server whose vault slot is filled documents and routes the four vault
+//! AZ-3926 AC-1 and the 11 side of AC-7: a server whose vault slot is filled documents and routes the five vault
 //! operations (declarations, statuses, problem schema, router parity, naming lint, a valid document); a server
 //! with an empty slot (v1.0, v1.1) has neither the routes nor their document entries.
 
@@ -100,6 +100,7 @@ const VAULT_PATHS: [&str; 4] = [
 fn expected_operations() -> BTreeSet<Operation> {
     [
         ("POST", "/api/v1/vaults"),
+        ("GET", "/api/v1/vaults"),
         ("GET", "/api/v1/vaults/{id}"),
         ("PUT", "/api/v1/vaults/{id}/header"),
         ("POST", "/api/v1/vaults/{id}/unlock-failures"),
@@ -110,7 +111,7 @@ fn expected_operations() -> BTreeSet<Operation> {
 }
 
 #[tokio::test]
-async fn a_vault_build_documents_and_routes_exactly_the_four_vault_operations() {
+async fn a_vault_build_documents_and_routes_exactly_the_five_vault_operations() {
     // Arrange
     let server = Running::start(with_vault()).await;
 
@@ -154,6 +155,7 @@ fn each_vault_operation_declares_its_classes_owner_id_params_and_statuses() {
     // Act
     let found = [
         declared("post", "/api/v1/vaults"),
+        declared("get", "/api/v1/vaults"),
         declared("get", "/api/v1/vaults/{id}"),
         declared("put", "/api/v1/vaults/{id}/header"),
         declared("post", "/api/v1/vaults/{id}/unlock-failures"),
@@ -168,6 +170,9 @@ fn each_vault_operation_declares_its_classes_owner_id_params_and_statuses() {
             json!({"auth": "SessionOnly", "body": "Small", "mutates": true,
                 "owner": "VaultService::create_vault", "ids": [{"name": "root_node_id", "in": "body"}],
                 "statuses": ["201", "400", "401", "403", "404", "409", "413", "426", "500"]}),
+            json!({"auth": "Session", "body": "None", "mutates": false,
+                "owner": "VaultService::find_vault", "ids": [],
+                "statuses": ["200", "401", "403", "426", "500"]}),
             json!({"auth": "Session", "body": "None", "mutates": false,
                 "owner": "VaultService::get_header", "ids": path_id,
                 "statuses": ["200", "400", "401", "403", "404", "426", "500"]}),
@@ -200,7 +205,7 @@ fn every_vault_path_passes_the_naming_lint() {
     let violations: Vec<_> = paths.iter().flat_map(|path| lint_path(path)).collect();
 
     // Assert
-    assert_eq!(paths.len(), 4);
+    assert_eq!(paths.len(), 5);
     assert_eq!(violations, []);
 }
 

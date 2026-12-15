@@ -1,5 +1,5 @@
-//! AZ-3926 AC-4 (AC-59): the generated matrices cover the four vault operations, account B gets 404 on each with
-//! A's vault id, and a matrix input that drops one vault operation the server serves fails the coverage check.
+//! AZ-3926 AC-4 (AC-59): the generated matrices cover the four vault operations that name a vault or a
+//! folder, account B gets 404 on each with A's vault id, and a matrix input that drops one vault operation the server serves fails the coverage check.
 
 use super::document::{Document, registry_routes};
 use super::plans::{csrf_plan, idor_plan, unlisted};
@@ -72,7 +72,7 @@ async fn the_csrf_matrix_checks_the_three_vault_mutations_and_reads_the_vault() 
             "POST /api/v1/vaults/{id}/unlock-failures",
         ]
     );
-    assert_eq!(reads, ["GET /api/v1/vaults/{id}"]);
+    assert_eq!(reads, ["GET /api/v1/vaults", "GET /api/v1/vaults/{id}"]);
     assert_eq!(outcome.failures, []);
     target.stop().await;
 }

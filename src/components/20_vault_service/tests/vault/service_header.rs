@@ -2,7 +2,7 @@
 //! bytes, also after a restart), AC-2 (header cap), AC-4 (precondition on replace) and AC-6 (account scope).
 //! The expected digests were computed outside the product (Python `hashlib.sha256`).
 
-use contracts::{ETag, VaultError, VaultService};
+use contracts::{ETag, VaultError, VaultRef, VaultService};
 use uuid::Uuid;
 
 use crate::service_support::{Env, MAX_HEADER, service_on};
@@ -185,6 +185,32 @@ async fn replace_to_the_same_bytes_keeps_the_etag() {
 
     // Assert
     assert_eq!(replaced.expect("replace"), e0);
+    env.finish().await;
+}
+
+#[tokio::test]
+async fn find_vault_names_only_the_callers_own_vault() {
+    // Arrange
+    let mut env = Env::new().await;
+    let (a, folder_of_a) = env.account().await;
+    let created = env
+        .service
+        .create_vault(a, b"H0", folder_of_a)
+        .await
+        .expect("create vault");
+    let (b, _) = env.account().await;
+
+    // Act
+    let of_a = env.service.find_vault(a).await;
+    let of_b = env.service.find_vault(b).await;
+
+    // Assert
+    let expected = VaultRef {
+        vault_id: created.vault_id,
+        root_node_id: folder_of_a,
+    };
+    assert_eq!(of_a.expect("find A's vault"), Some(expected));
+    assert_eq!(of_b.expect("find B's vault"), None);
     env.finish().await;
 }
 

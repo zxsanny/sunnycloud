@@ -158,6 +158,40 @@ mod v12 {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn the_list_names_the_accounts_vault_to_its_owner_only_and_refuses_device_tokens() {
+        // Arrange
+        let running = Running::start().await;
+        let a = running.stack.account().await;
+        let b = running.stack.account().await;
+        let (vault, _) = running.create_vault(&a, H0);
+        let (a_device, b_device) = (
+            running.device_token(&a).await,
+            running.device_token(&b).await,
+        );
+        let path = "/api/v1/vaults";
+
+        // Act
+        let answers = [
+            running.as_account(&a, "GET", path, &[], &[]),
+            running.as_account(&b, "GET", path, &[], &[]),
+        ];
+        let devices = [a_device, b_device].map(|device| {
+            let answer = running.call("GET", path, &[bearer(&device)], &[]);
+            (answer.status, answer.code())
+        });
+        let header = running.as_account(&a, "GET", &format!("{path}/{vault}"), &[], &[]);
+
+        // Assert
+        let root = &header.json()["root_node_id"];
+        let listed = serde_json::json!({"items": [{"id": vault, "root_node_id": root}]});
+        let empty = serde_json::json!({"items": []});
+        let found = answers.map(|answer| (answer.status, answer.json()));
+        assert_eq!(found, [(200, listed), (200, empty)]);
+        assert_eq!(devices, [(); 2].map(|()| (403, "forbidden".to_owned())));
+        running.finish().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn account_b_gets_404_with_as_vault_id_with_and_without_as_current_if_match() {
         // Arrange
         let running = Running::start().await;
@@ -266,6 +300,7 @@ mod v10 {
         // Act
         let statuses: Vec<u16> = [
             ("POST", "/api/v1/vaults".to_owned()),
+            ("GET", "/api/v1/vaults".to_owned()),
             ("GET", format!("/api/v1/vaults/{id}")),
             ("PUT", format!("/api/v1/vaults/{id}/header")),
             ("POST", format!("/api/v1/vaults/{id}/unlock-failures")),
@@ -279,7 +314,7 @@ mod v10 {
         .collect();
 
         // Assert
-        assert_eq!(statuses, [404, 404, 404, 404]);
+        assert_eq!(statuses, [404; 5]);
         running.finish().await;
     }
 }

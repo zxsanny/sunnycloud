@@ -3,9 +3,9 @@
 **Component**: 11_http_api
 **Producer task**: E-21/c11 — `_docs/02_tasks/todo/B07-11_route_registry_openapi.md` (contributors: E-21/c04 security headers, E-21/c05 body classes and timeouts, E-21/c07 auth classes and credential transport, E-21/c08 CSRF rule, E-21/c12, c13, c14 route rows; E-21/c15 worker and test-clock rows, `_docs/02_tasks/todo/AZ-3831_internal_router_test_clock.md`); keys assigned at Step 4
 **Consumer tasks**: E-21/c18 (CSRF and IDOR generators), E-15/c13 (scope declaration check), E-30/c06 (vault routes, v1.2), E-23 (`HttpSyncClient`, all operations it calls), E-26/c06 (generated `ApiClient`), E-24 and E-27/E-28 (through `sync-core` and `mobile_backup`), E-20/c03 (worker routes), E-31 (FT-P-70, NFT-SEC-09, NFT-SEC-13, NFT-SEC-50); resolved at Step 4
-**Version**: 1.14.0
+**Version**: 1.15.0
 **Status**: draft
-**Last Updated**: 2026-11-22
+**Last Updated**: 2026-12-15
 
 ## Purpose
 
@@ -211,6 +211,7 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | Test clock (c15, feature `test-clock`) | GET | `/internal/v1/test/clock-offset` (internal listener) | W | None | no | `OffsetClock::offset` (200 `{offset_seconds}`) |
 | Test clock (c15, feature `test-clock`) | POST | `/test/clock` (`:9091`, outside the document) | none, Open point 7 | 1 KiB | yes | `OffsetClock::advance_seconds` (200 `{offset_seconds}`) |
 | Vault (E-30/c06, v1.2) | POST | `/api/v1/vaults` | SO | Small | yes | `VaultService::create_vault` (201, `ETag`) |
+| Vault (E-30, AZ-4661, v1.2) | GET | `/api/v1/vaults` | S | None | no | `VaultService::find_vault` (`{"items": [...]}`, one entry or none) |
 | Vault (E-30/c06, v1.2) | GET | `/api/v1/vaults/{id}` | S | None | no | `VaultService::get_header` (`ETag`) |
 | Vault (E-30/c06, v1.2) | PUT | `/api/v1/vaults/{id}/header` | SO | Small | yes | `VaultService::replace_header` (`If-Match` required: 428 without, 412 on mismatch) |
 | Vault (E-30/c06, v1.2) | POST | `/api/v1/vaults/{id}/unlock-failures` | S | Small | yes | `VaultService::report_unlock_failure` (204, body ignored) |
@@ -317,3 +318,4 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | 1.12.1 | 2026-11-22 | `GET /public-shares/{token}` passes the grant cookie to 06 (`PublicShareService::open` gains the grant, part 3 1.6.0), so a password link opens with its grant; the contract text already said so, the code did not. No wire or OpenAPI change | AZ-3943 AC-8 bug fix |
 | 1.13.0 | 2026-11-22 | Additive: `GET /auth/providers` items gain `kind` (`github`, `oidc`, `apple`), so a client can tell that Sign in with Apple is enabled. No field removed or renamed, no request change | AZ-4024 |
 | 1.14.0 | 2026-11-23 | Additive: `GET /public-shares/{token}` (200) gains `content_hash`, so the web app verifies a share download like an owner's (`part3` 1.7.0). No field removed or renamed, no request change | AZ-4350 |
+| 1.15.0 | 2026-12-15 | `GET /api/v1/vaults` (v1.2 builds) | AZ-4661 |

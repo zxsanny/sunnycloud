@@ -5,7 +5,7 @@ use axum::http::header::IF_MATCH;
 use axum::http::{HeaderMap, HeaderValue};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use contracts::{ETag, VaultHeader};
+use contracts::{ETag, VaultHeader, VaultRef};
 use sc_error::CorrelationId;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -89,6 +89,14 @@ pub(super) fn created(vault_id: Uuid) -> Value {
     json!({"id": vault_id})
 }
 
+pub(super) fn vault_list(found: Option<VaultRef>) -> Value {
+    let items: Vec<Value> = found
+        .iter()
+        .map(|vault| json!({"id": vault.vault_id, ROOT: vault.root_node_id}))
+        .collect();
+    json!({"items": items})
+}
+
 pub(super) fn vault(vault_id: Uuid, found: &VaultHeader) -> Value {
     json!({
         "id": vault_id,
@@ -135,6 +143,30 @@ pub(super) const CREATED: SchemaRef = SchemaRef {
             "type": "object",
             "required": ["id"],
             "properties": {"id": {"type": "string", "format": "uuid"}}
+        })
+    },
+};
+
+pub(super) const VAULT_LIST: SchemaRef = SchemaRef {
+    name: "VaultList",
+    build: || {
+        json!({
+            "type": "object",
+            "required": ["items"],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "maxItems": 1,
+                    "items": {
+                        "type": "object",
+                        "required": ["id", ROOT],
+                        "properties": {
+                            "id": {"type": "string", "format": "uuid"},
+                            ROOT: {"type": "string", "format": "uuid"}
+                        }
+                    }
+                }
+            }
         })
     },
 };
