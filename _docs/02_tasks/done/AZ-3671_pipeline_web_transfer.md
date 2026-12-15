@@ -126,4 +126,5 @@ servers (`tests/support`). The page, its Worker, the WASM core and IndexedDB are
 - AC-4: a download through a real browser-storage file handle is labelled verified; one with a flipped byte is refused
   and keeps no file.
 - AC-5 (import and caller wiring check): not written; the owner chose browser behaviour over a source-scanning test.
-- Not covered: Firefox and Safari, the real Caddy edge, 50 GiB runs (AZ-3952), the heap bounds. Not in CI.
+- Not covered: Firefox and Safari, the real Caddy edge, 50 GiB runs (AZ-3952), the heap bounds. The specs run in the
+  `web` CI job.

@@ -9,11 +9,11 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "todo tasks wait on the owner (N1, N8, N13, N16); AZ-4617 spike done (D37 B: full ffmpeg); AZ-4619 to AZ-4622 in testing; AZ-4005 iPhone leg waits for N16; AZ-3975, AZ-3977, AZ-3976 (PhotoKit code not run on a device) done on zxmac; AZ-3978, AZ-3979, AZ-3982, AZ-4628 (iOS app, launches in the simulator) done; nothing iOS has run on a device; AZ-3980, AZ-3981 done too; AZ-3921 macOS spike done, AZ-3919 done (real-bundle checks in AZ-3920), AZ-3920 (notarising needs N19) and AZ-3912 done"
+  detail: "batch 228 done (AZ-3671); text editor branch merged; vault chain waits for D48 (memory limits), measurement tasks for D47"
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: needs N12 (reference machines), N6 (backup destination), N7 (zxstation disk), N8 (zxstation isolation, before AZ-4517), N9 (check-in service, for AZ-4520), N19 (macOS Developer ID, version 1.1), N13 to N17 (phones, Mac, iPhone, NVDA)
+waiting_on: decisions D47, D48 (2026-12-15); needs N6, N7, N8, N9, N13, N16, N19
 branch:
 plan_artifact:
 plan_confirmed: false
@@ -26,3 +26,7 @@ assess_round: 0
   - branch: claude/strange-margulis-4de3d1 (deleted)
   - tasks: AZ-3906, AZ-3904, AZ-3917, AZ-3668 to AZ-3670, AZ-3895 to AZ-3900
   - status: merged (2026-12-11T20:25Z, b7900f2)
+- sunnycloud-loop-1-text-editor
+  - branch: loop/1-text-editor
+  - tasks: AZ-4635 The web app edits text files (3 pts)
+  - status: merged (2026-12-15, 331073b)

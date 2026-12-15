@@ -88,7 +88,6 @@ test('a reloaded tab resumes the same file and resends at most 10 MiB', async ({
   await start(page, api);
   await picker(page).setInputFiles(big);
   await expect.poll(() => api.uploads.blockLog.length).toBeGreaterThanOrEqual(3);
-  const before = api.uploads.blockLog.length;
 
   // Act
   await page.reload();
@@ -99,8 +98,9 @@ test('a reloaded tab resumes the same file and resends at most 10 MiB', async ({
   // Assert
   await expect(page.getByText('archive.bin')).toBeVisible();
   await expect.poll(() => api.uploads.nodes.map((n) => n.name)).toEqual(['archive.bin']);
-  const resent = before + (api.uploads.blockLog.length - before) - 10;
-  expect(resent * 2 * MIB).toBeLessThanOrEqual(10 * MIB);
+  const resentBlocks = api.uploads.blockLog.length - 10;
+  expect(resentBlocks * 2 * MIB).toBeLessThanOrEqual(10 * MIB);
+  expect(api.uploads.deleted).toEqual([]);
 });
 
 test('a changed file restarts from the start and says so', async ({ page }) => {
@@ -123,6 +123,10 @@ test('a changed file restarts from the start and says so', async ({ page }) => {
   await expect(
     page.getByText('This file changed since last time, so it is uploading again from the start.'),
   ).toBeVisible();
+  await expect.poll(() => api.uploads.nodes.map((n) => n.name)).toEqual(['archive.bin']);
+  expect(api.uploads.deleted).toHaveLength(1);
+  const sent = api.uploads.blockLog.slice(-10).map((block) => block.index);
+  expect(sent.sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
 });
 
 test('a photo shows a placeholder first and its thumbnail once ready, without a reload', async ({
