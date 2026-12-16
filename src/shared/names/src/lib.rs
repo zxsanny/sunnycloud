@@ -16,6 +16,7 @@ mod lookup;
 mod name;
 mod path;
 mod portable;
+mod sealed;
 mod utc;
 
 pub use conflict::{MAX_EXTENSION_BYTES, conflict_copy_name};
@@ -26,3 +27,4 @@ pub use lookup::NameLookup;
 pub use name::{MAX_NAME_BYTES, NameError, ValidName, validate_name};
 pub use path::split_path;
 pub use portable::{FsProfile, Portable, Reason, portable_check};
+pub use sealed::is_sealed_name;

@@ -56,5 +56,5 @@ Then the answers are those of today
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| The form of a sealed name | Owner, D54 | open | Medium |
+| The form of a sealed name | Owner, D54 | decided 2026-12-16 (option A): 216 base64url characters, `vault_format.md` | Medium |
 | The desktop app shows the vault folder as folders with unreadable names; leaving it out of the sync may be better | to assess with AZ-3954 | open | Low |

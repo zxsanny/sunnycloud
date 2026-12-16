@@ -4,11 +4,9 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::cell::Cell;
 
-use sc_names::{NameKey, NameLookup, conflict_copy_name, name_key, validate_name};
+use sc_names::{NameKey, NameLookup, conflict_copy_name, is_sealed_name, name_key, validate_name};
 
 use super::*;
-use crate::KnownVault;
-use crate::secret::Key;
 use crate::tests::{Seeded, seeded, vault};
 
 #[cfg(target_arch = "wasm32")]
@@ -44,58 +42,6 @@ impl NameLookup for FirstTaken {
     }
 }
 
-/// Random bytes that count up.
-struct Replay(u8);
-
-impl RandomSource for Replay {
-    fn fill(&mut self, dest: &mut [u8]) -> Result<(), VaultError> {
-        for byte in dest {
-            *byte = self.0;
-            self.0 += 1;
-        }
-        Ok(())
-    }
-}
-
-/// Made outside this crate by `_docs/03_implementation/spikes/AZ-4659_known_names.py`.
-#[test]
-fn known_names_are_byte_for_byte_those_of_the_written_format() {
-    // Arrange
-    let mut known = Replay(0);
-    let vault = UnlockedVault {
-        known: KnownVault {
-            vault_id: random(&mut known).expect("this source never fails"),
-            generation: 1,
-            seal: [0; 32],
-        },
-        key: Key::random(&mut known).expect("this source never fails"),
-        name: Zeroizing::new(String::new()),
-    };
-    let id = FileId::new(&mut Replay(0xD0)).expect("this source never fails");
-
-    // Act
-    let file = seal_name(&vault, "Звіт 2026.pdf", Some(&id), &mut Replay(0x40));
-    let folder = seal_name(&vault, "Папери", None, &mut Replay(0x40));
-
-    // Assert
-    assert_eq!(
-        file.as_deref(),
-        Ok(
-            "AUBBQkNERUZHSElKS0xNTk9QUVJTVFVWV3W4VHOAzgAdjXF29ccEOQY52ffYzTCi5ZxHi_TQTQmcyNVio9hfmjOhBuz0QSdC\
-Vqgm469TYs2Mt8wL5LQqeb6OJuHLMtWwwtrmau2lf18l96CW1Rvq4eeRgNFrzzv80XpBQU2E3WJd90RbCIjaxcnQzlsxCajBNktpIAxdMjI9qBeAlXWt\
-ZaWk"
-        )
-    );
-    assert_eq!(
-        folder.as_deref(),
-        Ok(
-            "AUBBQkNERUZHSElKS0xNTk9QUVJTVFVWV6VphqBUG9bKVaisLhvZ59kk2f_YzzGL5Ku2ORRaeyfsrLNio9hfmjOhBuz0QSdC\
-Vqgm469TYs2Mt8wL5LQqeb6OJuHLMtWwwtrmau2lf18l96CW1Rvq4eeRgNFrzzv80XpBQU2E3WJd90RbCIjaxcnQzlsxCajBNktqdSJS6Nry4vYjNvZN\
-tsOF"
-        )
-    );
-}
-
 #[test]
 fn names_come_back_after_the_servers_name_rules() {
     // Arrange
@@ -127,6 +73,7 @@ fn names_come_back_after_the_servers_name_rules() {
             assert_eq!(opened.file_id, id);
             assert_eq!(opened.server_suffix, "");
             assert_eq!(text.len(), SEALED_NAME_LEN, "the length shows nothing");
+            assert!(is_sealed_name(&text), "the server takes it into a vault");
         }
     }
     let all = keys.len();
@@ -156,6 +103,7 @@ fn copies_of_copies_made_by_the_server_stay_readable() {
                     let opened = open_name(&vault, listed.as_str(), kind);
 
                     // Assert
+                    assert!(is_sealed_name(listed.as_str()), "the server takes it again");
                     let opened = opened.unwrap_or_else(|error| {
                         panic!("copy {copy} for {label:?}, {first_taken} taken: {error}")
                     });

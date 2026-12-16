@@ -13,6 +13,7 @@
     invalid_name: 'This name is not allowed.',
     parent_deleted: 'This folder was deleted.',
     parent_not_found: 'This folder no longer exists.',
+    vault_entry_not_encrypted: 'This folder is in the vault. Add folders to it on the Vault page.',
   };
 
   async function create(event: SubmitEvent) {

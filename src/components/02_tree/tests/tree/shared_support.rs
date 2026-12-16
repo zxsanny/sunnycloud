@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! root/ private/ secret.txt
-//!       outer/ shared/ a.txt (replaced once)  m-vault/ key.bin  old/ (deleted) lost.txt  sub/ b.txt
+//!       outer/ shared/ a.txt (replaced once)  m-vault/ key (encrypted)  old/ (deleted) lost.txt  sub/ b.txt
 //! ```
 
 use std::sync::Arc;
@@ -13,6 +13,7 @@ use contracts::{
 };
 use sc_db::Scope;
 use sunnycloud_sharing::PgShareGuard;
+use sunnycloud_testkit::{envelope, sealed_name};
 use sunnycloud_tree::PgSharedTree;
 use uuid::Uuid;
 
@@ -61,7 +62,8 @@ impl World {
         let (b, _, _) = publish_file(&tree, owner, sub, "b.txt").await;
         let vault = make(&tree, top, "m-vault").await;
         make_vault(&tree, vault).await;
-        let mut key = new_file(vault, "key.bin", blob(&tree).await);
+        let mut key = new_file(vault, &sealed_name("key"), blob(&tree).await);
+        key.revision.client_meta = Some(envelope('k'));
         key.vault = true;
         let (vault_file, vault_revision) = publish(&tree, key).await;
         let deleted = make(&tree, top, "old").await;

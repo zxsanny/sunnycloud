@@ -61,6 +61,8 @@ pub(super) fn refusal(error: SyncError) -> Result<Refusal, Stop> {
             Problem::ParentGone
         }
         SyncError::Cycle | SyncError::NotFound | SyncError::BlocklistMismatch => Problem::Refused,
+        // A vault refuses this one entry (v1.2); every other file of the pair goes on.
+        SyncError::Unexpected { code, .. } if code.starts_with("vault_") => batch_problem(&code),
         other => return Err(other.into()),
     }))
 }
@@ -74,5 +76,31 @@ pub(super) fn batch_problem(code: &str) -> Problem {
         "invalid_name" => Problem::InvalidName,
         "parent_deleted" | "parent_not_found" | "not_a_folder" => Problem::ParentGone,
         _ => Problem::Refused,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_by_a_vault_is_about_one_file_and_an_unknown_code_ends_the_pass() {
+        // Arrange
+        let answer = |code: &str| {
+            refusal(SyncError::Unexpected {
+                code: code.to_owned(),
+                request_id: None,
+            })
+        };
+
+        // Act
+        let plain = answer("vault_entry_not_encrypted");
+        let large = answer("vault_file_too_large");
+        let unknown = answer("internal");
+
+        // Assert
+        assert!(matches!(plain, Ok(Refusal::Final(Problem::Refused))));
+        assert!(matches!(large, Ok(Refusal::Final(Problem::SizeTooLarge))));
+        assert!(matches!(unknown, Err(Stop::Server(_))));
     }
 }

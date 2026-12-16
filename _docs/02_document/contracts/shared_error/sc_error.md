@@ -3,9 +3,9 @@
 **Component**: shared/error (crate `sc_error`, features `server` (default) and `client`)
 **Producer task**: E-02/c01 — `_docs/02_tasks/todo/B01-08_sc_error.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: E-00/c03, E-00/c04, E-00/c05 (`ErrorCode` in port errors), E-06/c01a, E-09/c01 (`CorrelationId`); other batches: every server component, 11 (the one mapper), 13 and every client, 09, 10
-**Version**: 1.2.0
+**Version**: 1.3.0
 **Status**: draft
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-12-16
 
 ## Purpose
 
@@ -46,7 +46,7 @@ Sources: `common-helpers/02_helper_error.md` (status table authoritative), `epic
 | 412 | `precondition_failed` (20: `If-Match` differs from the stored header's ETag, AZ-3926) |
 | 413 | `size_too_large`, `vault_header_too_large` (20, AZ-3926) |
 | 416 | `range_not_satisfiable` |
-| 422 | `invalid_name`, `invalid_cursor`, `not_a_folder`, `blocklist_mismatch`, `commit_id_reused`, `batch_too_large`, `target_not_shareable`, `block_hash_mismatch`, `block_length_mismatch` |
+| 422 | `invalid_name`, `invalid_cursor`, `not_a_folder`, `blocklist_mismatch`, `commit_id_reused`, `batch_too_large`, `target_not_shareable`, `block_hash_mismatch`, `block_length_mismatch`, `vault_entry_not_encrypted` (02, 03; v1.2, AZ-4662) |
 | 426 | `upgrade_required` |
 | 428 | `precondition_required` (11: a vault header replace without `If-Match`, AZ-3926) |
 | 429 | `rate_limited` (+ `retry_after`) |
@@ -96,3 +96,4 @@ Naming: the Rust type is `CorrelationId`; on the wire (body field, `X-Request-Id
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B01) |
 | 1.1.0 | 2026-11-18 | Rows of 20's vault routes: 409 `vault_exists`, 412 `precondition_failed`, 413 `vault_header_too_large`, 428 `precondition_required` (owner decision 2026-11-18); open point 1 narrowed | AZ-3926 |
 | 1.2.0 | 2026-11-28 | Optional `BusinessParams.current_revision` and body member `current_revision` for `edited_since`; `ApiError::parse` reads a malformed value as absent (decision D12) | AZ-4400 |
+| 1.3.0 | 2026-12-16 | 422 `vault_entry_not_encrypted` (v1.2) | AZ-4662 |

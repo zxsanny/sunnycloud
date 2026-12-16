@@ -516,9 +516,9 @@ jobs:
           key: vault-core-${{ matrix.leg }}-${{ hashFiles('src/rust-toolchain.toml', 'src/Cargo.lock', 'src/Cargo.toml') }}
           cache-on-failure: true
           save-if: ${{ github.event_name == 'push' }}
-      - name: Install cargo-deny
+      - name: Install cargo-deny and libsodium (the second implementation of the vault format)
         if: matrix.leg == 'native'
-        run: scripts/ci/watchdog.sh --name install-tools -- scripts/ci/install-tools.sh cargo-deny
+        run: scripts/ci/watchdog.sh --name install-tools -- scripts/ci/install-tools.sh cargo-deny libsodium
       # The leg downloads its pinned tools (SHA-256 verified by the script) and Maven Central answers 429 to the
       # runners at times; the script skips a file that is already present, so the directory is cached on the script,
       # which holds every pin. A cache never hides a bad file: the hash is checked on every run.

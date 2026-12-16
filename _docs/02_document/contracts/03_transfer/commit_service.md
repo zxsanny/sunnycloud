@@ -3,9 +3,9 @@
 **Component**: 03_transfer
 **Producer task**: E-14/c08 — `_docs/02_tasks/todo/B03-24_transfer_commit_upload.md` (contributor: E-14/c09 `B03-25_transfer_commit_batch.md`; response mapping decided by spike E-14/c01); keys assigned at Step 4
 **Consumer tasks**: E-13/c16, E-14/c12, E-14/c15, E-14/c16 (this batch); E-21/c02, E-21/c13 (11), E-22/c03 (composition root), E-23/E-26/E-27 through the HTTP API, resolved at Step 4
-**Version**: 1.8.0
+**Version**: 1.9.0
 **Status**: frozen for the response mapping (G-03-3 decided 2026-11-11); the producer task still passes review
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-16
 
 ## Purpose
 
@@ -37,7 +37,7 @@ Outcome mapping to `Committed{node_id, revision_id, conflict_copy?}` (decided 20
 | `CreatedAsCopy{node}` (name taken) | the new file, which carries the conflict-copy name | `node`, the same id as `node_id`: it means "saved under a conflict-copy name", so the client re-reads the name |
 | `NoChange{existing_revision}` | the file | absent; `revision_id` = existing revision |
 
-Entry-error mapping: 02 `ParentDeleted` → `ParentGone` (`parent_deleted` 410); 02 `NameInvalid` → `InvalidName`; 02 `ParentNotFound`, `NotAFolder` as they are. For `commit_upload` (AZ-3738): `EffectFailed(upload_session_gone)` from `BlobCommitEffect` → `UploadNotFound`; 02 `BlocklistMismatch` (blob ownership check) → `UploadNotFound` as well, because 03 publishes its own session's blob, so a missing blob row means abort or the reaper removed it with the session before 02 wrote the revision; 02 `NotFound` (the base revision's node vanished between the lookup and `publish`) → `Unexpected`.
+Entry-error mapping: 02 `ParentDeleted` → `ParentGone` (`parent_deleted` 410); 02 `NameInvalid` → `InvalidName`; 02 `ParentNotFound`, `NotAFolder`, `VaultEntryNotEncrypted` (v1.2) as they are. For `commit_upload` (AZ-3738): `EffectFailed(upload_session_gone)` from `BlobCommitEffect` → `UploadNotFound`; 02 `BlocklistMismatch` (blob ownership check) → `UploadNotFound` as well, because 03 publishes its own session's blob, so a missing blob row means abort or the reaper removed it with the session before 02 wrote the revision; 02 `NotFound` (the base revision's node vanished between the lookup and `publish`) → `Unexpected`.
 
 Vault file limit (v1.2, E-30/c01, AZ-3927): `BlobCommitEffect` and `StagedCommitEffect` first check, in `on_entry`, the entry 02 publishes: `PublishedEntry::vault` set (02's membership of the target: a new file's parent or the existing node) and `size` above the bound of `upload_service.md` § Vault file limit (`max_vault_file_bytes` plus what encryption adds) fail that entry with `Entry(vault_file_too_large)` before the row is touched, so its savepoint rolls back and the session or staged row stays open. `commit_upload` answers it as `VaultFileTooLarge` (413 `vault_file_too_large`); in a batch it is the entry's `EffectFailed(vault_file_too_large)`. The check covers a commit into a vault folder the start did not name, an `Existing` target and the staged path (`upload_service.md` § Vault file limit checks the declared size at start). It reads no row.
 
@@ -111,3 +111,4 @@ Vault file limit (v1.2, E-30/c01, AZ-3927): `BlobCommitEffect` and `StagedCommit
 | 1.1.0 | 2026-11-11 | G-03-3 decided: fields per `PublishOutcome`; `CreatedAsCopy` repeats the node id in `conflict_copy`; `EditedSince` removed from commit | AZ-3731 |
 | 1.7.0 | 2026-12-15 | Vault file limit at commit: the same bound as at the start, `max_vault_file_bytes` plus what encryption adds | AZ-4660 |
 | 1.8.0 | 2026-12-16 | Commits of a member of a share (`SharedUploads`): receipts per person, errors `NotFound` and `Forbidden`; rules in `06_sharing/user_shares.md` | AZ-4670 |
+| 1.9.0 | 2026-12-16 | v1.2: 02's `VaultEntryNotEncrypted` passed on by `commit_upload` and as a batch entry's error | AZ-4662 |

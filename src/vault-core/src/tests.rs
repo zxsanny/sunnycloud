@@ -10,6 +10,9 @@ use crate::{KnownVault, ParamField, RandomSource, UnlockedVault, VaultError};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
+#[cfg(feature = "passphrase-policy")]
+mod vectors;
+
 /// Deterministic random bytes: BLAKE3 in keyed XOF mode.
 pub(crate) struct Seeded(blake3::OutputReader);
 
@@ -33,6 +36,54 @@ pub(crate) fn vault(source: &mut Seeded) -> UnlockedVault {
             seal: [0; 32],
         },
         name: Zeroizing::new(String::new()),
+    }
+}
+
+/// 10,000 damaged forms of `genuine`, in this order: one bit flipped, at every place; cut at every length; longer by 1
+/// byte up to twice as long; then 2 to 16 bytes written over, at random places.
+pub(crate) fn damaged(genuine: &[u8], seed: u8) -> impl Iterator<Item = Vec<u8>> {
+    let mut source = seeded(seed);
+    let mut random = move |bytes: &mut [u8]| {
+        source.fill(bytes).expect("the seeded source never fails");
+    };
+    let length = genuine.len();
+    let changed = (0..).map(move |nth| {
+        let mut bytes = genuine.to_vec();
+        if nth < 8 * length {
+            bytes[nth / 8] ^= 1 << (nth % 8);
+        } else if nth < 9 * length {
+            bytes.truncate(nth - 8 * length);
+        } else if nth < 10 * length {
+            bytes.resize(nth - 8 * length + 1, 0);
+            random(&mut bytes[length..]);
+        } else {
+            let mut count = [0];
+            random(&mut count);
+            for _ in 0..2 + count[0] % 15 {
+                let mut place = [0; 3];
+                random(&mut place);
+                bytes[usize::from(u16::from_be_bytes([place[0], place[1]])) % length] = place[2];
+            }
+        }
+        bytes
+    });
+    changed.filter(move |bytes| bytes != genuine).take(10_000)
+}
+
+/// The errors of many damaged inputs as one number, so that a test names one constant for every platform.
+pub(crate) struct Errors(blake3::Hasher);
+
+impl Errors {
+    pub(crate) fn new() -> Self {
+        Self(blake3::Hasher::new())
+    }
+
+    pub(crate) fn add(&mut self, error: VaultError) {
+        self.0.update(alloc::format!("{error:?};").as_bytes());
+    }
+
+    pub(crate) fn digest(&self) -> String {
+        self.0.finalize().to_hex()[..16].to_string()
     }
 }
 

@@ -1912,7 +1912,7 @@ export interface components {
         };
         Problem: {
             /** @enum {string} */
-            code: "invalid_request" | "unauthenticated" | "password_required" | "account_not_active" | "forbidden" | "csrf_rejected" | "parent_not_found" | "not_found" | "content_unavailable" | "revision_obsolete" | "thumbnail_not_ready" | "thumbnail_unavailable" | "name_conflict" | "edited_since" | "cycle" | "need_blocks" | "block_conflict" | "last_admin" | "session_cap_exceeded" | "staged_cap_reached" | "lease_lost" | "vault_boundary" | "vault_exists" | "upload_session_gone" | "parent_deleted" | "resync_required" | "length_required" | "precondition_failed" | "size_too_large" | "output_too_large" | "vault_file_too_large" | "vault_header_too_large" | "range_not_satisfiable" | "invalid_name" | "invalid_cursor" | "not_a_folder" | "blocklist_mismatch" | "commit_id_reused" | "batch_too_large" | "target_not_shareable" | "block_hash_mismatch" | "block_length_mismatch" | "output_type_rejected" | "output_kind_rejected" | "upgrade_required" | "precondition_required" | "rate_limited" | "internal" | "service_unavailable" | "overloaded" | "quota_exceeded" | "free_space_floor";
+            code: "invalid_request" | "unauthenticated" | "password_required" | "account_not_active" | "forbidden" | "csrf_rejected" | "parent_not_found" | "not_found" | "content_unavailable" | "revision_obsolete" | "thumbnail_not_ready" | "thumbnail_unavailable" | "name_conflict" | "edited_since" | "cycle" | "need_blocks" | "block_conflict" | "last_admin" | "session_cap_exceeded" | "staged_cap_reached" | "lease_lost" | "vault_boundary" | "vault_exists" | "upload_session_gone" | "parent_deleted" | "resync_required" | "length_required" | "precondition_failed" | "size_too_large" | "output_too_large" | "vault_file_too_large" | "vault_header_too_large" | "range_not_satisfiable" | "invalid_name" | "invalid_cursor" | "not_a_folder" | "blocklist_mismatch" | "commit_id_reused" | "batch_too_large" | "target_not_shareable" | "block_hash_mismatch" | "block_length_mismatch" | "output_type_rejected" | "output_kind_rejected" | "vault_entry_not_encrypted" | "upgrade_required" | "precondition_required" | "rate_limited" | "internal" | "service_unavailable" | "overloaded" | "quota_exceeded" | "free_space_floor";
             /** Format: uuid */
             current_revision?: string;
             min_version?: string;
@@ -2035,6 +2035,8 @@ export interface components {
             longpoll_max_wait: number;
             max_lanes: number;
             max_staged_per_account: number;
+            /** @description Bytes of content, before encryption; the largest file a vault takes. Optional for clients. */
+            max_vault_file_bytes?: number;
             /** @description One MAJOR.MINOR.PATCH for every client family, or family=version,... per family. */
             min_client_version: string;
             /** @description Seconds; the lifetime a share link gets when the owner names none. Optional for clients. */
@@ -3988,7 +3990,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Blocklist mismatch, Invalid name, Not a folder */
+            /** @description Blocklist mismatch, Invalid name, Not a folder, Vault entry not encrypted */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5171,7 +5173,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Invalid name, Not a folder */
+            /** @description Invalid name, Not a folder, Vault entry not encrypted */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5522,7 +5524,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Invalid name, Not a folder */
+            /** @description Invalid name, Not a folder, Vault entry not encrypted */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9461,7 +9463,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Invalid name, Not a folder */
+            /** @description Invalid name, Not a folder, Vault entry not encrypted */
             422: {
                 headers: {
                     [name: string]: unknown;

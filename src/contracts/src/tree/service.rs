@@ -36,6 +36,9 @@ pub enum TreeServiceError {
     /// only moves between folders of the same membership.
     #[error("vault boundary")]
     VaultBoundary,
+    /// v1.2: a readable name for an entry of a vault.
+    #[error("vault entry not encrypted")]
+    VaultEntryNotEncrypted,
     #[error("invalid cursor")]
     InvalidCursor,
     /// The account is being deleted or disabled (`AccountGuard::ensure_active`), as on commit.

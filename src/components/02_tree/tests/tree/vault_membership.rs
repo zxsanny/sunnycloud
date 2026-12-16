@@ -4,6 +4,8 @@
 //! their jobs. The vault entries are committed first, so the outside jobs cannot be the reason the vault ones have
 //! none. The membership comes from 02 alone: 03 passes `vault = false` on every entry.
 
+use sunnycloud_testkit::{envelope, sealed_name};
+
 use crate::real_ports::jpeg;
 use crate::real_support::Real;
 use crate::vault_support::mp4;
@@ -15,8 +17,10 @@ async fn vault_entries_are_flagged_and_planned_no_job_while_the_same_bytes_outsi
     let real = Real::new().await;
     let vault_root = real.make_folder(real.root, "Vault").await;
     let vault = real.create_vault(vault_root).await;
-    let child = real.make_folder(vault_root, "child").await;
-    let deep = real.make_folder(child, "grandchild").await;
+    let child = real.make_folder(vault_root, &sealed_name("child")).await;
+    let deep = real.make_folder(child, &sealed_name("grandchild")).await;
+    let meta = envelope('a');
+    let names = ["photo", "clip", "still", "movie"].map(sealed_name);
     let (photo, clip, still, movie, edit) = (
         jpeg("photo"),
         mp4("clip"),
@@ -27,25 +31,26 @@ async fn vault_entries_are_flagged_and_planned_no_job_while_the_same_bytes_outsi
 
     // Act
     let mut inside = vec![
-        real.commit_to(vault_root, "photo.jpg", &photo, None, None)
+        real.commit_to(vault_root, &names[0], &photo, None, Some(&meta))
             .await,
-        real.commit_to(deep, "clip.mp4", &clip, None, None).await,
+        real.commit_to(deep, &names[1], &clip, None, Some(&meta))
+            .await,
     ];
     inside.extend(
-        real.batch_to(&[
-            (vault_root, "still.jpg", &still),
-            (deep, "movie.mp4", &movie),
-        ])
+        real.batch_to(
+            &[(vault_root, &names[2], &still), (deep, &names[3], &movie)],
+            Some(&meta),
+        )
         .await,
     );
     let existing = inside[0];
     inside.push(
         real.commit_to(
             vault_root,
-            "photo.jpg",
+            &names[0],
             &edit,
             Some(existing.revision_id),
-            None,
+            Some(&meta),
         )
         .await,
     );
@@ -56,10 +61,13 @@ async fn vault_entries_are_flagged_and_planned_no_job_while_the_same_bytes_outsi
             .await,
     ];
     outside.extend(
-        real.batch_to(&[
-            (real.root, "still.jpg", &still),
-            (real.root, "movie.mp4", &movie),
-        ])
+        real.batch_to(
+            &[
+                (real.root, "still.jpg", &still),
+                (real.root, "movie.mp4", &movie),
+            ],
+            None,
+        )
         .await,
     );
     let plain = outside[0];

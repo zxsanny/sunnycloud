@@ -215,7 +215,7 @@ pub fn begin_encrypt(
 }
 
 /// [`begin_encrypt`] with a chunk size of the caller's choice, for the tests of the format's bounds.
-fn begin_encrypt_with(
+pub(crate) fn begin_encrypt_with(
     vault: &UnlockedVault,
     file_id: &FileId,
     plaintext_len: u64,

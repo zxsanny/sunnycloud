@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::header::VaultId;
+use crate::tests::{Errors, damaged};
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -19,8 +20,9 @@ fn resealed(bytes: &[u8], key: &Key, change: impl FnOnce(&mut Header)) -> Vec<u8
     header.sealed(key).0
 }
 
+/// IT-19-4 (b), AC-61 and ST-19-5: the same errors in the same order natively and in V8.
 #[test]
-fn no_changed_byte_is_accepted_at_any_offset() {
+fn none_of_ten_thousand_damaged_headers_opens() {
     // Arrange
     let new = create_quick(10);
     let genuine = &new.header_bytes;
@@ -32,32 +34,26 @@ fn no_changed_byte_is_accepted_at_any_offset() {
         VaultError::HeaderAuthFailed => offset > 0,
         _ => false,
     };
-    let mut tried = 0;
+    let mut errors = Errors::new();
 
-    for offset in 0..HEADER_LEN {
-        let byte = genuine[offset];
-        for value in [byte ^ 0x01, byte ^ 0xFF, 0x00] {
-            if value == byte {
-                continue;
-            }
-            let mut changed = genuine.clone();
-            changed[offset] = value;
+    for (nth, header) in damaged(genuine, 19).enumerate() {
+        // Act
+        let outcomes = [
+            unlock_quick(&header, FIRST, None),
+            recover(&header, &new.recovery_key),
+        ];
 
-            // Act
-            let outcomes = [
-                unlock_quick(&changed, FIRST, None),
-                recover(&changed, &new.recovery_key),
-            ];
-
-            // Assert
-            for outcome in outcomes {
-                let error = outcome.expect_err("a changed header opened");
-                assert!(allowed(offset, error), "offset {offset}: {error:?}");
-            }
-            tried += 1;
+        // Assert
+        for outcome in outcomes {
+            let error = outcome.expect_err("a damaged header opened");
+            assert!(
+                nth / 8 >= HEADER_LEN || allowed(nth / 8, error),
+                "bit {nth}: {error:?}"
+            );
+            errors.add(error);
         }
     }
-    assert!(tried >= 2 * HEADER_LEN, "{tried}");
+    assert_eq!(errors.digest(), "caa84e05129fbce2");
     assert!(unlock_quick(genuine, FIRST, None).is_ok());
 }
 

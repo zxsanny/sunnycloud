@@ -2,7 +2,8 @@
 # v1.2 vault-core matrix legs (AZ-4007 AC-2, AC-3, AC-5). Run by the `vault-core` job of .github/workflows/ci.yml;
 # the same commands run on a laptop. No v1.0 or v1.1 release build calls this script (ADR-016, FT-P-73).
 # usage: vault-core-ci.sh LEG     LEG: native | wasm | uniffi | swift | licences
-#   native    clippy and verbose tests (default features, then every native feature, then the memory search of
+#   native    the known-answer vectors against their independent implementation (oracle/vault_oracle.py, needs python3
+#             and libsodium), clippy and verbose tests (default features, then every native feature, then the memory search of
 #             AZ-4012 in the optimised build that ships)
 #   wasm      wasm32-unknown-unknown builds, the tests in V8 (wasm-pack test --node), and the module for the vault
 #             page, which must not ask the browser for random bytes
@@ -100,13 +101,16 @@ bindings() {
 }
 
 leg_native() {
-  echo "$tag step 1/4: cargo clippy (every native feature) -D warnings"
+  # A vector or a rule of the format that changes fails here by name; the tests then compare the crate with the file.
+  echo "$tag step 1/5: vectors/vault-v1.json is what the written format gives"
+  python3 "$crate_dir/oracle/vault_oracle.py"
+  echo "$tag step 2/5: cargo clippy (every native feature) -D warnings"
   cargo clippy -p vault-core --all-targets --locked --features "$native_features" -- -D warnings
-  echo "$tag step 2/4: cargo test -v (default features)"
+  echo "$tag step 3/5: cargo test -v (default features)"
   cargo test -v -p vault-core --locked --no-fail-fast
-  echo "$tag step 3/4: cargo test -v (features $native_features)"
+  echo "$tag step 4/5: cargo test -v (features $native_features)"
   cargo test -v -p vault-core --locked --no-fail-fast --features "$native_features"
-  echo "$tag step 4/4: cargo test -v --release --test wiping (an optimised build leaves other copies behind)"
+  echo "$tag step 5/5: cargo test -v --release --test wiping (an optimised build leaves other copies behind)"
   cargo test -v --release -p vault-core --locked --features "$native_features" --test wiping
 }
 
@@ -161,7 +165,8 @@ leg_uniffi() {
   echo "$tag step 4/4: compile the bindings with the vault test and run it on the JVM"
   "$kotlin_home/kotlinc/bin/kotlinc" -include-runtime -cp "$jna" -d "$out/vault.jar" \
     "$out/uniffi/vault_core/vault_core.kt" "$crate_dir/tests/uniffi/kotlin/Vault.kt"
-  java -Djna.library.path="$(dirname "$lib")" -cp "$out/vault.jar:$jna" uniffi.vault_core.VaultKt
+  java -Djna.library.path="$(dirname "$lib")" -cp "$out/vault.jar:$jna" uniffi.vault_core.VaultKt \
+    "$crate_dir/vectors/vault-v1.json"
 }
 
 leg_swift() {

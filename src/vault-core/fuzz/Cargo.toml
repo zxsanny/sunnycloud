@@ -1,0 +1,39 @@
+# Standalone libFuzzer package: not a member of the workspace (it needs libfuzzer-sys and clang++). `fuzz/run.sh`
+# builds it with the pinned stable toolchain; nothing in CI runs it. The same property runs in every `cargo test`
+# on 10,000 damaged headers and 10,000 damaged files, natively and in V8.
+[package]
+name = "vault-core-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+base64 = { version = "0.23", default-features = false, features = ["alloc"] }
+libfuzzer-sys = "0.4"
+vault-core = { path = "..", features = ["passphrase-policy"] }
+
+[[bin]]
+name = "header"
+path = "fuzz_targets/header.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "entry"
+path = "fuzz_targets/entry.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+
+# A standalone package cannot inherit the workspace lints, so it sets the same denies itself.
+[lints.rust]
+unused_must_use = "deny"
+
+[lints.clippy]
+let_underscore_must_use = "deny"

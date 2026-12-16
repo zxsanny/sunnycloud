@@ -71,6 +71,7 @@ const START_ERRORS: &[ErrorCode] = &[
     ErrorCode::NotAFolder,
     ErrorCode::SizeTooLarge,
     ErrorCode::VaultFileTooLarge,
+    ErrorCode::VaultEntryNotEncrypted,
     ErrorCode::QuotaExceeded,
     ErrorCode::SessionCapExceeded,
     ErrorCode::FreeSpaceFloor,
@@ -105,6 +106,7 @@ const COMMIT_ERRORS: &[ErrorCode] = &[
     ErrorCode::ParentNotFound,
     ErrorCode::NotAFolder,
     ErrorCode::VaultFileTooLarge,
+    ErrorCode::VaultEntryNotEncrypted,
     ErrorCode::AccountNotActive,
 ];
 const BATCH_ERRORS: &[ErrorCode] = &[

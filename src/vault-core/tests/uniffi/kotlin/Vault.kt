@@ -1,5 +1,5 @@
 // The vault through the generated Kotlin bindings on a JVM (AZ-4014 AC-2, AC-3, AC-5): the results that the native
-// tests expect for the same cases. Compiled with the generated vault_core.kt and run by
+// tests expect for the same cases, and the known-answer vectors (AZ-4015). Compiled with the generated vault_core.kt and run by
 // vault-core/ci/vault-core-ci.sh uniffi.
 package uniffi.vault_core
 
@@ -123,7 +123,41 @@ private fun lockClosesEverything(vault: OpenVault) {
     refused<VaultException.Closed>("a file being decrypted") { decrypting.nextChunk(ByteArray(21)) }
 }
 
-fun main() {
+/** The texts of `vectors/vault-v1.json`, which an implementation without any code of this library wrote. */
+private class Vectors(private val json: String) {
+    /** The first `field` after the text `"section"`. */
+    fun text(section: String, field: String): String {
+        val from = json.indexOf("\"$section\"")
+        val found = Regex("\"$field\": \"((?:[^\"\\\\]|\\\\.)*)\"").find(json, from)
+        val quoted = checkNotNull(found) { "no $field in $section" }.groupValues[1]
+        return Regex("""\\(?:u([0-9a-f]{4})|(.))""").replace(quoted) {
+            it.groupValues[2].ifEmpty { it.groupValues[1].toInt(16).toChar().toString() }
+        }
+    }
+
+    fun bytes(section: String, field: String) = text(section, field).hexToByteArray()
+}
+
+private fun theVectorsOpen(vectors: Vectors) {
+    val vault = unlock(vectors.bytes("vault", "header"), vectors.text("vault", "passphrase"), null)
+    val changed = vectors.bytes("changed_vault", "header")
+    val later = unlock(changed, vectors.text("changed_vault", "passphrase"), vault.known())
+    val recovered = unlockWithRecovery(changed, vectors.text("vault", "recovery_key"), later.known())
+    for (open in listOf(vault, later, recovered)) {
+        check(open.name() == vectors.text("vault", "vault_name")) { "the vault's name: ${open.name()}" }
+    }
+    for (name in listOf("a file", "the longest name", "a folder")) {
+        val kind = if (name == "a folder") EntryKind.FOLDER else EntryKind.FILE
+        val opened = vault.openName(vectors.text(name, "sealed"), kind)
+        check(opened.name == vectors.text(name, "text")) { "$name: $opened" }
+    }
+    val id = checkNotNull(vault.openName(vectors.text("a file", "sealed"), EntryKind.FILE).fileId)
+    val empty = open(vault, id, vectors.text("empty", "client_meta"), vectors.bytes("empty", "last_tag"))
+    check(empty.isEmpty()) { "the empty file" }
+}
+
+fun main(arguments: Array<String>) {
+    theVectorsOpen(Vectors(java.io.File(arguments.single()).readText()))
     refused<VaultException.TooShort>("11 characters") { checkPassphrase("abcdefghijk") }
     checkPassphrase(generatePassphrase())
     val created = createVault(PASSPHRASE, "Papers")
@@ -137,5 +171,5 @@ fun main() {
     passphraseChange(created, other)
     memoryCap(created.headerBytes)
     lockClosesEverything(vault)
-    println("[vault-uniffi-kotlin] PASS: files, swaps, names, passphrase change, memory cap, lock")
+    println("[vault-uniffi-kotlin] PASS: vectors, files, swaps, names, passphrase change, memory cap, lock")
 }

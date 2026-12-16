@@ -136,6 +136,12 @@ pub const CASES: &[Case] = &[
     case("vault_file_too_large", 413, "vault_file_too_large", |id| {
         ApiProblem::from_port(UploadError::VaultFileTooLarge, id)
     }),
+    case(
+        "vault_entry_not_encrypted",
+        422,
+        "vault_entry_not_encrypted",
+        |id| ApiProblem::from_port(CommitServiceError::VaultEntryNotEncrypted, id),
+    ),
     case("vault_boundary", 409, "vault_boundary", |id| {
         ApiProblem::from_port(TreeServiceError::VaultBoundary, id)
     }),

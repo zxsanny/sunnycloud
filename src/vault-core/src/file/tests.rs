@@ -3,8 +3,6 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use zeroize::Zeroizing;
-
 use super::envelope::ENVELOPE_LEN;
 use super::*;
 use crate::ParamField;
@@ -14,7 +12,7 @@ use crate::tests::{Seeded, seeded, vault};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
-mod known_file;
+mod hostile;
 mod tamper;
 
 fn content(length: usize, seed: u8) -> Vec<u8> {

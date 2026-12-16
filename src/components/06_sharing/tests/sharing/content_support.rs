@@ -269,7 +269,8 @@ fn new_revision(revision_id: Uuid, blob_id: Uuid, body: Body) -> NewRevision {
         blocklist: vec![Hash32::from_bytes([3; 32])],
         media_type: Some(body.media_type.to_owned()),
         client_mtime: None,
-        client_meta: None,
+        // A file in a vault needs one; any other keeps what it is given.
+        client_meta: Some(sunnycloud_testkit::envelope('a')),
         reserved_bytes: 0,
         import_hint: false,
     }

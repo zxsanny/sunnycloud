@@ -45,7 +45,7 @@ fn server_info_schema() -> Value {
 }
 
 #[tokio::test]
-async fn server_info_has_exactly_the_eleven_fields_for_any_client_and_no_credentials() {
+async fn server_info_has_exactly_the_twelve_fields_for_any_client_and_no_credentials() {
     // Arrange
     let server = Gated::start(gated_config("1.2.0")).await;
     let schema = server_info_schema();
@@ -71,6 +71,7 @@ async fn server_info_has_exactly_the_eleven_fields_for_any_client_and_no_credent
         "api_versions": ["v1"],
         "share_default_ttl": 604_800,
         "share_max_ttl": 31_536_000,
+        "max_vault_file_bytes": 104_857_600,
         "version": "1.2.3",
     });
     for reply in [&anonymous, &web] {
@@ -117,7 +118,7 @@ async fn server_info_names_no_provider_and_no_setup_flag() {
 
     // Assert
     let keys: Vec<&String> = body.as_object().expect("object").keys().collect();
-    assert_eq!(keys.len(), 11);
+    assert_eq!(keys.len(), 12);
     assert!(
         keys.iter()
             .all(|k| !k.contains("provider") && !k.contains("setup"))

@@ -4,8 +4,9 @@
 //! the limit does not apply. At commit the same limit holds on the session path and the batch path, for a target
 //! in a vault the start did not name.
 
-use contracts::{CommitServiceError, EntryError, UploadError};
+use contracts::{BatchEntry, CommitServiceError, EntryError, UploadError};
 use sc_error::ErrorCode;
+use sunnycloud_testkit::{envelope, sealed_name};
 use sunnycloud_transfer::TransferConfig;
 use uuid::Uuid;
 
@@ -32,12 +33,15 @@ async fn a_vault_start_at_the_limit_is_accepted_and_one_byte_more_is_refused_bef
     // Arrange
     let rig = Rig::new().await;
     let vault = rig.vault_folder("Vault").await;
-    let at_limit = started(rig.start(request(vault, "at.bin", LIMIT, "at")).await);
+    let at_limit = started(
+        rig.start(request(vault, &sealed_name("at"), LIMIT, "at"))
+            .await,
+    );
     let before = (rig.sessions().await, rig.reserved().await, rig.files());
 
     // Act
     let above = rig
-        .start(request(vault, "above.bin", LIMIT + 1, "above"))
+        .start(request(vault, &sealed_name("above"), LIMIT + 1, "above"))
         .await;
 
     // Assert
@@ -64,7 +68,12 @@ async fn a_raised_vault_limit_admits_101_mib_and_outside_a_vault_the_limit_does_
 
     // Act
     let in_raised = raised
-        .start(request(raised_vault, "big.bin", 101 * MIB, "raised"))
+        .start(request(
+            raised_vault,
+            &sealed_name("big"),
+            101 * MIB,
+            "raised",
+        ))
         .await;
     let outside = default
         .start(request(default.root, "big.bin", 101 * MIB, "outside"))
@@ -87,10 +96,11 @@ async fn a_session_committed_into_a_vault_above_the_limit_is_refused_and_stays_o
     rig.send_all(&upload).await;
     let revisions = rig.revisions().await;
 
+    let mut request = commit_request(&upload, vault, &sealed_name("photo"), None);
+    request.client_meta = Some(envelope('a'));
+
     // Act
-    let into_vault = rig
-        .commit(commit_request(&upload, vault, "photo.bin", None))
-        .await;
+    let into_vault = rig.commit(request).await;
     let session = rig.session_record(upload.id).await;
     let outside = rig
         .commit(commit_request(&upload, rig.root, "photo.bin", None))
@@ -116,12 +126,12 @@ async fn a_batch_entry_into_a_vault_above_the_limit_fails_alone_and_one_at_the_l
     let files = [
         StagedFile {
             key: Uuid::new_v4(),
-            name: "over.bin".to_owned(),
+            name: sealed_name("over"),
             data: content(8, usize::try_from(SMALL_LIMIT + 1).expect("size")),
         },
         StagedFile {
             key: Uuid::new_v4(),
-            name: "at.bin".to_owned(),
+            name: sealed_name("at"),
             data: content(9, usize::try_from(SMALL_LIMIT).expect("size")),
         },
     ];
@@ -133,7 +143,13 @@ async fn a_batch_entry_into_a_vault_above_the_limit_fails_alone_and_one_at_the_l
     let result = rig
         .commit_batch(batch(
             Uuid::new_v4(),
-            files.iter().map(|file| entry(file, vault)).collect(),
+            files
+                .iter()
+                .map(|file| BatchEntry {
+                    client_meta: Some(envelope('a')),
+                    ..entry(file, vault)
+                })
+                .collect(),
         ))
         .await
         .expect("commit batch");
@@ -148,6 +164,28 @@ async fn a_batch_entry_into_a_vault_above_the_limit_fails_alone_and_one_at_the_l
         rig.staged_rows(rig.account).await,
         1,
         "the refused file stays staged"
+    );
+    rig.finish().await;
+}
+
+#[tokio::test]
+async fn a_readable_name_is_refused_before_a_block_of_the_file_can_be_sent() {
+    // Arrange
+    let rig = Rig::new().await;
+    let vault = rig.vault_folder("Vault").await;
+    let before = (rig.sessions().await, rig.reserved().await, rig.files());
+
+    // Act
+    let refused = rig.start(request(vault, "photo.jpg", MIB, "plain")).await;
+
+    // Assert
+    assert!(
+        matches!(refused, Err(UploadError::VaultEntryNotEncrypted)),
+        "{refused:?}"
+    );
+    assert_eq!(
+        (rig.sessions().await, rig.reserved().await, rig.files()),
+        before
     );
     rig.finish().await;
 }

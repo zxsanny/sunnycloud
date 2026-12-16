@@ -1,5 +1,5 @@
 //! `create_vault`, `unlock`, `unlock_with_recovery` and `rewrap_header` together. Argon2id itself runs in
-//! [`a_vault_opens_with_its_passphrase_and_its_recovery_key`] and `tests/header_bounds.rs`; the tables use a quick
+//! [`a_vault_opens_with_its_passphrase_and_its_recovery_key`] and `tests/memory.rs`; the tables use a quick
 //! derivation, because what they check does not depend on it.
 
 use alloc::format;
@@ -14,7 +14,6 @@ use crate::{ParamField, check_passphrase};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
-mod known_header;
 mod rewrap;
 mod tamper;
 

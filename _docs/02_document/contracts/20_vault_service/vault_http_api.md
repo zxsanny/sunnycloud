@@ -3,9 +3,9 @@
 **Component**: 20_vault_service (routes registered in 11's registry, served by 11, wired by 12)
 **Producer task**: E-30/c06 — `_docs/02_tasks/todo/B11-21_vault_routes_registration.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: E-30/c08 (integration and security suite), E-30/p01 (`AZ-3675_pipeline_vault`), the client vault pages of 16 (E-26) and 17/18 (E-27, E-28) that call these routes with header bytes produced by `vault-core` (19) — those client tasks are not planned yet (flagged on AZ-3675)
-**Version**: 1.2.0
+**Version**: 1.3.0
 **Status**: frozen (open points 1-5 closed by E-30/c06, AZ-3926, owner decisions 2026-11-18); after v1.2 ships the E-21 additive-only diff gate applies
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-16
 
 ## Purpose
 
@@ -56,7 +56,7 @@ The five HTTP operations through which a client creates a vault, finds it, reads
 ## Non-Goals
 
 - Not covered: the header byte layout, the generation counter and rollback detection (19, clients).
-- Not covered: vault file content and wrapped file keys; they travel through the normal upload, commit and download routes and `revisions.client_meta`.
+- Not covered: vault file content and wrapped file keys; they travel through the normal upload, commit and download routes and `revisions.client_meta`. Those routes refuse a readable name and a file without its envelope inside a vault (422 `vault_entry_not_encrypted`, `../02_tree/tree_service.md`).
 - Not covered: share links for vault files (refused by 06 with 422 `target_not_shareable`).
 
 ## Versioning Rules
@@ -92,3 +92,4 @@ The five HTTP operations through which a client creates a vault, finds it, reads
 | 1.0.0 | 2026-11-04 | Initial draft from 20 §3-4 and tests | decompose Step 2 (B11) |
 | 1.1.0 | 2026-11-18 | Open points 1-5 closed (base64 JSON wire, quoted SHA-256 `ETag`, the `If-Match` reading, 409/413/404 rows, 204 report, the four `sc_error` rows); status frozen | AZ-3926 |
 | 1.2.0 | 2026-12-15 | `GET /api/v1/vaults` added: a device that did not make the vault finds its id and root folder (additive) | AZ-4661 |
+| 1.3.0 | 2026-12-16 | The normal routes refuse readable entries inside a vault; the routes here are unchanged | AZ-4662 |

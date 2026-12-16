@@ -94,6 +94,7 @@ error_codes! {
     BlockLengthMismatch => "block_length_mismatch", 422, "Block length mismatch";
     OutputTypeRejected => "output_type_rejected", 422, "Output type rejected";
     OutputKindRejected => "output_kind_rejected", 422, "Output kind rejected";
+    VaultEntryNotEncrypted => "vault_entry_not_encrypted", 422, "Vault entry not encrypted";
 
     UpgradeRequired => "upgrade_required", 426, "Upgrade required";
 

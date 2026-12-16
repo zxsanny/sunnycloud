@@ -53,12 +53,14 @@ const CREATE_ERRORS: &[ErrorCode] = &[
     ErrorCode::ParentDeleted,
     ErrorCode::NotFound,
     ErrorCode::NotAFolder,
+    ErrorCode::VaultEntryNotEncrypted,
 ];
 const UPDATE_ERRORS: &[ErrorCode] = &[
     ErrorCode::InvalidName,
     ErrorCode::NameConflict,
     ErrorCode::Cycle,
     ErrorCode::VaultBoundary,
+    ErrorCode::VaultEntryNotEncrypted,
     ErrorCode::ParentDeleted,
     ErrorCode::NotAFolder,
     ErrorCode::NotFound,

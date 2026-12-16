@@ -3,7 +3,7 @@
 **Component**: shared/names (crate `sc_names`; pure, builds native and `wasm32-unknown-unknown`)
 **Producer task**: E-05/c01 — `_docs/02_tasks/todo/B01-11_sc_names.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: other batches: 02 (E-13), 03 (E-14), 12 (E-22), `sync-core-proto` and `sync-core` (E-23), 14 (E-24), `mobile_backup` (E-27), 16 tests (E-26)
-**Version**: 1.1.0
+**Version**: 1.2.0
 **Status**: draft
 **Last Updated**: 2026-12-16
 
@@ -24,6 +24,7 @@ Sources: `common-helpers/06_helper_names.md`, `epics/E-05_cross-cutting-name-rul
 | `escape_name` | `fn escape_name(name: &ValidName, profile: FsProfile, existing: &dyn NameLookup) -> EscapedName` | none | sync, pure |
 | `split_path` | `fn split_path(path: &str) -> Result<Vec<ValidName>, NameError>` (relative, `/`-separated) | `NameError` for any component | sync, pure |
 | `conflict_copy_name` | `fn conflict_copy_name(contested: &ValidName, at: Timestamp, device_label: &str, taken: &dyn NameLookup) -> ValidName` | none | sync, pure |
+| `is_sealed_name` | `fn is_sealed_name(name: &str) -> bool` | none | sync, pure; v1.2: whether the name has the form of an encrypted one (216 base64url characters, alone or with a copy's suffix); says nothing about the content |
 | `NameLookup` | trait: `fn is_taken(&self, key: &NameKey) -> bool` (is this name taken in the folder; database-backed or in-memory) | | |
 
 | Type | Shape |
@@ -81,3 +82,4 @@ Format rules:
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B01) |
 | 1.1.0 | 2026-12-16 | A dot in a device label becomes `_`: it passed for the start of an extension when a copy was copied, and the name before it was cut; the promise about the first 216 bytes | AZ-4659 |
+| 1.2.0 | 2026-12-16 | `is_sealed_name` (v1.2) | AZ-4662 |

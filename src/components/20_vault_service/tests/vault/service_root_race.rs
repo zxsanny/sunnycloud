@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use contracts::{VaultError, VaultService};
 use sqlx::{Connection, PgConnection};
+use sunnycloud_testkit::sealed_name;
 use uuid::Uuid;
 
 use crate::harness::node;
@@ -143,7 +144,9 @@ async fn a_folder_created_while_the_vault_is_created_is_a_member_exactly_when_th
         let service = env.service.clone();
         let vault = tokio::spawn(async move { service.create_vault(a, b"H0", folder).await });
         let tree = tree.clone();
-        let child = tokio::spawn(async move { tree.create_folder(a, folder, "child").await });
+        // An encrypted name, which the folder takes both before and after it becomes a vault.
+        let child =
+            tokio::spawn(async move { tree.create_folder(a, folder, &sealed_name("child")).await });
         let vault = vault.await.expect("create task");
         let child = child.await.expect("folder task").expect("create folder");
         outcomes.push((vault, child.id));

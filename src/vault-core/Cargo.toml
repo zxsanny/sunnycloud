@@ -48,6 +48,8 @@ wasm-bindgen = { workspace = true, optional = true }
 [dev-dependencies]
 # Pins the embedded word list to the SHA-256 of EFF's published file.
 sha2 = { workspace = true }
+# Reads the known-answer vectors, `vectors/vault-v1.json`.
+serde_json = { workspace = true }
 # The server's name rules, which a sealed name has to survive.
 sc_names = { path = "../shared/names" }
 sc_clock = { path = "../shared/clock", default-features = false }

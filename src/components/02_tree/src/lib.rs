@@ -36,6 +36,7 @@ mod service;
 mod service_queries;
 mod shared;
 mod shared_repo;
+mod vault_form;
 mod vault_root;
 
 pub use config::{DEFAULT_MAINTENANCE_INTERVAL, DEFAULT_PURGE_BATCH_SIZE, TreeConfig};

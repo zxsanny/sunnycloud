@@ -75,6 +75,8 @@ pub enum EntryFailure {
     ParentNotFound,
     NotAFolder,
     NotFound,
+    /// v1.2: the target is in a vault, and the new name or the revision has not the form of an encrypted one.
+    VaultEntryNotEncrypted,
     /// The blob is not owned by the account.
     BlocklistMismatch,
     EffectFailed(ErrorCode),
