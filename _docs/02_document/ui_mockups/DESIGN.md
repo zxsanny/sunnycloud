@@ -194,8 +194,9 @@ As built in the web app (AZ-3956, recorded facts, the design above unchanged): t
 | `web-admin.html` | users, invites, quotas, health (`?tab=` opens a tab); last-admin refusal, invite created, no invites, health degraded | 16, 07, 07a |
 | `desktop-settings.html` | account and device sign-in, folders, rules, settings, status, attention (mass-delete hold), daemon not running, tray menu | 15, 14; AC-16, AC-17, AC-29, AC-66 |
 | `android-backup.html` | sign-in, backup status, limited access, paused (quota), settings with battery guidance | 17 (18 reuses); AC-9, AC-53 |
+| `android-vault.html` | v1.2, waiting for the owner's approval: no vault yet, create, recovery key shown once, locked, another or older vault than before (D53), open with an unreadable entry, save a file to the phone | 17 (18 reuses), 19; AC-13, AC-14 |
 
-Not drawn: the phone vault screens, iOS-specific screens (v1.1, same Flutter UI with the Sign in with Apple rule).
+Not drawn: iOS-specific screens (v1.1, same Flutter UI with the Sign in with Apple rule).
 
 ## 9. Spec Findings From the Mockups (2026-11-04)
 
