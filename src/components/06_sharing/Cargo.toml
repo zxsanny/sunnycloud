@@ -46,6 +46,8 @@ sunnycloud-quota = { path = "../07a_quota" }
 sunnycloud-blobstore = { path = "../04_blobstore" }
 sunnycloud-sync-feed = { path = "../05_sync_feed" }
 sunnycloud-testkit = { path = "../testkit" }
+# The real accounts behind shares between users: the active check and the names (AZ-4666).
+sunnycloud-identity = { path = "../01_identity" }
 # Per-test PostgreSQL databases.
 sc_testdb = { path = "../../shared/testdb" }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

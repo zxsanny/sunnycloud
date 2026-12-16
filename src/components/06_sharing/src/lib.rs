@@ -1,4 +1,5 @@
-//! 06 sharing: share links for visitors without an account. Depends on `contracts` and the helpers only.
+//! 06 sharing: share links for visitors without an account, and shares between users. Depends on `contracts` and the
+//! helpers only.
 //!
 //! This crate holds the typed configuration section with the grant key rule, the owner side of the links
 //! (`PgShareService`: create, list, revoke) and, as its `PublicShareService`, the visitor's `open`,
@@ -10,6 +11,9 @@
 //! The schema is `src/migrations/*_create_share_tables.*.sql`: `share_links`, whose composite foreign key to the
 //! tree's `nodes` cascades, so a purged file removes its links. Only the SHA-256 of a token and the Argon2id PHC
 //! string of a password are stored.
+//!
+//! Shares between users (ADR-020) are `node_shares` (`src/migrations/*_create_share_members_table.*.sql`),
+//! `PgUserShareService` and the `PgShareGuard` that 02 calls inside a member's write.
 
 mod abuse;
 mod config;
@@ -18,6 +22,8 @@ mod error;
 mod grant;
 mod lifecycle;
 mod lookup_repo;
+mod member_repo;
+mod members;
 mod password;
 mod public;
 mod secret;
@@ -30,5 +36,6 @@ pub use config::{
 };
 pub use error::SharingError;
 pub use lifecycle::PgShareLifecycle;
+pub use members::{PgShareGuard, PgUserShareService};
 pub use secret::SHARE_TOKEN_PREFIX;
 pub use service::PgShareService;

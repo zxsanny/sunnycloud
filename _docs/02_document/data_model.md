@@ -49,6 +49,7 @@ Two stores. **PostgreSQL 18** is the server database, used only by the API proce
 | ChangeEvent | no table: `nodes.seq` plus index `nodes_feed_idx` (D1) | 05 sync_feed | 1.0 |
 | AccountFeed | `account_feeds` | 05 sync_feed | 1.0 |
 | ShareLink | `share_links` | 06 sharing | 1.0 |
+| UserShare | `node_shares` | 06 sharing | after 1.1 (ADR-020) |
 | Quota | `quota` | 07a quota | 1.0 |
 | Job | `jobs` | 08 media_jobs | 1.0 |
 | Derived | `derived` (keyed by content, D3) | 08 media_jobs | 1.0 |
@@ -100,6 +101,7 @@ erDiagram
   blobs ||--o| upload_sessions : "staged by"
   accounts ||--o{ upload_sessions : opens
   nodes ||--o{ share_links : "shared by"
+  nodes ||--o{ node_shares : "shared with a user by"
   accounts ||--o{ commit_receipts : "idempotency for"
   revisions ||--o{ jobs : triggers
   revisions }o..o{ derived : "same content_hash"
@@ -298,6 +300,9 @@ stateDiagram-v2
 `id` PK; `account_id`; `node_id` (composite FK, `ON DELETE CASCADE`: a purged target removes its links; a file in v1.0, folders are refused by 06); `token_hash` bytea(32) UNIQUE (token at least 128 bits, here 256); `password_hash` text NULL (Argon2id); `expires_at` timestamptz NOT NULL (capped by the maximum share lifetime setting); `revoked_at` NULL; `created_at`. Indexes: `(account_id)`, `(node_id)`. The short-lived password access grant is signed with the share grant key (a setting), not stored.
 A link follows the node, so save-in-place does not break it (AC-34). Missing, expired and revoked links are all "row absent or not usable" decided in code after one lookup, answering identically (AC-12). A tombstoned target behaves as missing. Per-link and per-IP failure counters are in memory (12.4). Create, revoke and successful access write `audit_log` rows.
 
+### 8.1a `node_shares`
+A user may view or edit one file or folder of another account (ADR-020). Columns, keys and policies: `contracts/06_sharing/user_shares.md`. Ending a share deletes its row; the audit log keeps the history.
+
 ### 8.2 `quota` (owned by 07a)
 `account_id` PK; `limit_bytes` bigint NULL (NULL means the installation default from configuration); `used_bytes` bigint NOT NULL DEFAULT 0; `reserved_bytes` bigint NOT NULL DEFAULT 0; `CHECK (used_bytes >= 0 AND reserved_bytes >= 0)`.
 - `used_bytes` is the sum of `size` over the current revisions of live file nodes. Replaced revisions in retention, tombstoned data and derived blobs are not counted (AC-44 bounds derived storage to 20%).
@@ -369,12 +374,12 @@ Loops in the `sunnycloud` binary's scheduler (12), in the one API process of v1.
 ### 12.2 Account deletion (AC-27, within 15 min)
 Driven through the `AccountLifecycleHook` port (`initialize(tx, account)` at creation; `erase_batch(account, limit) -> EraseProgress{remaining}` at deletion), implemented by 02 tree, 03 transfer, 05 sync_feed, 06 sharing, 07a quota, 08 media_jobs and 20 vault_service. Only 01 triggers hooks.
 1. One short transaction (01 and 07): `accounts.state = 'deleting'`; `sessions` and `device_tokens` revoked. Requests now fail within 5 s, and commits are refused by the account-state check at the start of the commit transaction.
-2. Loop (07's `DeletionPurger`, claims `state = 'deleting'` accounts): calls every hook's `erase_batch` in short batches (about 5,000 rows), in registration order (06 first so links stop at once, then 20 before 02 (decision 2026-11-05; since the root key cascades, 2026-11-13, 02 first would also remove the vault with its root, so the order is no longer load-bearing), then 03, 08; 05 and 07a last, once no other hook holds rows of the account), until all report `remaining = 0`. Erase batches do not stamp the feed and do not adjust the quota: the account is already `deleting` with its sessions revoked, and 05 and 07a delete its `account_feeds` and `quota` rows (owner decision 2026-11-12). 02 deletes revisions and nodes leaf first and queues each blob in `blob_gc` with `Due::Now`, `reason = 'account_deleted'`; 03 deletes upload sessions, staged rows, `commit_receipts` and reservations (their blobs also go to `blob_gc` with `Due::Now`); 06 deletes `share_links`; 08 deletes `jobs` and `derived` (derived blobs `Due::Now`); 05 deletes `account_feeds`; 07a deletes `quota`; 20 deletes `vaults`. Never one long transaction.
+2. Loop (07's `DeletionPurger`, claims `state = 'deleting'` accounts): calls every hook's `erase_batch` in short batches (about 5,000 rows), in registration order (06 first so links and user shares stop at once, then 20 before 02 (decision 2026-11-05; since the root key cascades, 2026-11-13, 02 first would also remove the vault with its root, so the order is no longer load-bearing), then 03, 08; 05 and 07a last, once no other hook holds rows of the account), until all report `remaining = 0`. Erase batches do not stamp the feed and do not adjust the quota: the account is already `deleting` with its sessions revoked, and 05 and 07a delete its `account_feeds` and `quota` rows (owner decision 2026-11-12). 02 deletes revisions and nodes leaf first and queues each blob in `blob_gc` with `Due::Now`, `reason = 'account_deleted'`; 03 deletes upload sessions, staged rows, `commit_receipts` and reservations (their blobs also go to `blob_gc` with `Due::Now`); 06 deletes `share_links`; 08 deletes `jobs` and `derived` (derived blobs `Due::Now`); 05 deletes `account_feeds`; 07a deletes `quota`; 20 deletes `vaults`. Never one long transaction.
 3. The GC sweeper unlinks the files. When every hook reports nothing left, 01 `AccountAdmin::finalize_deletion` deletes `identities`, `sessions`, `device_tokens`, `device_grants`, `login_codes` and the `accounts` row. `audit_log` keeps its id-only rows plus an `account_deleted` event. Verification: a count of blob files for the account is zero.
 Foreign keys from tenant tables to `accounts` are `ON DELETE RESTRICT`; there is no cascading delete of a large tree. Backups taken earlier still contain the data (stated in the privacy text).
 
 ### 12.3 Tenant isolation: `account_id` and row-level security
-Carry `account_id` (and the composite FK to the parent): `identities`, `sessions`, `device_tokens`, `device_grants` (NULL until approved), `nodes`, `revisions`, `blobs`, `blob_gc`, `upload_sessions`, `account_feeds`, `commit_receipts`, `share_links`, `quota`, `jobs`, `derived`, `vaults`. `accounts` is keyed by `id`. Installation-level tables without `account_id`: `invites`, `oauth_states`, `audit_log`, `worker_status`; `login_codes` carries it but is resolved by hash before the caller is known, so like the first two it is reachable only by sign-in code in system scope; the log only by admins.
+Carry `account_id` (and the composite FK to the parent): `identities`, `sessions`, `device_tokens`, `device_grants` (NULL until approved), `nodes`, `revisions`, `blobs`, `blob_gc`, `upload_sessions`, `account_feeds`, `commit_receipts`, `share_links`, `node_shares` (its policies also admit `member_id`, and it has no system branch), `quota`, `jobs`, `derived`, `vaults`. `accounts` is keyed by `id`. Installation-level tables without `account_id`: `invites`, `oauth_states`, `audit_log`, `worker_status`; `login_codes` carries it but is resolved by hash before the caller is known, so like the first two it is reachable only by sign-in code in system scope; the log only by admins.
 - The IDOR matrix (AC-59) lists every operation and ID parameter; each query is scoped `WHERE account_id = $caller`, so a foreign id is a 404.
 - **Row-level security is defence in depth** (architecture section 7): `ENABLE ROW LEVEL SECURITY` (no `FORCE`) on the tables above with policy `account_id = (SELECT current_setting('sunnycloud.account_id', true)::uuid)`, a scalar subselect so it is evaluated once per statement. Each request transaction starts with `set_config('sunnycloud.account_id', $id, true)`; unset means no rows (fail closed). Cross-account code (admin endpoints, janitors, share-token resolution before the owner is known, `sunnycloud admin`) sets `sunnycloud.scope = 'system'`, which the policy also accepts; only a small system repository module may set it, and a grep test enforces that.
 - Roles (two): `sunnycloud_migrator` owns the schema and runs migrations; as table owner it bypasses row-level security. `sunnycloud` is the API runtime role: DML only, no DDL, owns nothing, no `BYPASSRLS`; the policies apply to it because it is not the owner, so `FORCE` is not needed. A compromised API process therefore cannot alter the schema, re-grant privileges or switch off row-level security. `audit_log` gives `sunnycloud` `INSERT` and `SELECT` only (10.1). `jobs` is a system-scope table, claimed across accounts and reachable only through the API. The supervisor and the decoder have no database access. Backups run `pg_dump` as the Postgres superuser inside the db container.
@@ -439,6 +444,7 @@ Migrations contain structure only; production has no seed rows. The first start 
 | `account_feeds` (feed via `nodes.seq`) | AC-5, AC-8, AC-21, AC-35, AC-41, AC-65 |
 | `commit_receipts` (P2) | AC-40, AC-8 |
 | `share_links` | AC-12, AC-20, AC-34, AC-47 |
+| `node_shares` | AC-84, AC-85, AC-86, AC-89 |
 | `quota` | AC-39, AC-4, AC-27 |
 | `jobs`, `worker_status` | AC-10, AC-11, AC-25, AC-28, AC-45 |
 | `derived` | AC-10, AC-11, AC-43, AC-44, AC-47 |

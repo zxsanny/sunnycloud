@@ -29,6 +29,7 @@ impl PortError for TreeServiceError {
             )),
             Self::InvalidCursor => business(ErrorCode::InvalidCursor),
             Self::AccountNotActive => business(ErrorCode::AccountNotActive),
+            Self::Forbidden => business(ErrorCode::Forbidden),
             Self::Unexpected(source) => fault(source, request_id),
         }
     }

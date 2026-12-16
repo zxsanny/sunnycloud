@@ -4,6 +4,8 @@
 
 **epic_type**: feature
 
+> **On hold since 2026-12-16**: the owner chose sharing in place (ADR-020, epic E-34). Spaces can later be built on its table; re-check this text first.
+
 ### Epic Summary
 
 Families and teams get folders that several users see, change and sync. A shared folder is a space with its own tree,

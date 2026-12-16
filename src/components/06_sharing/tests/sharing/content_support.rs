@@ -47,7 +47,7 @@ pub struct Version {
 pub struct Owner {
     pub account: Uuid,
     pub root: Uuid,
-    pub tree: PgTreeService,
+    pub tree: Arc<PgTreeService>,
     maintenance: PgTreeMaintenance,
     probe: PgConnection,
 }
@@ -78,7 +78,7 @@ impl Owner {
         let ledger = Arc::new(PgQuotaLedger::new(QuotaConfig {
             default_quota_bytes: 1 << 40,
         }));
-        let tree = PgTreeService::new(
+        let tree = Arc::new(PgTreeService::new(
             harness.api.clone(),
             Arc::new(StateGuard::default()),
             ledger.clone(),
@@ -86,7 +86,7 @@ impl Owner {
             Arc::new(PgFeedStamp),
             InProcessNotifier::new(),
             harness.clock.clone(),
-        );
+        ));
         let maintenance = PgTreeMaintenance::new(
             harness.api.clone(),
             queue,

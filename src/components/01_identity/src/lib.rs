@@ -32,6 +32,7 @@ mod login_code_repo;
 mod maintenance;
 mod operator_repo;
 mod outbound;
+mod people;
 mod provider;
 mod registration_repo;
 mod scope;

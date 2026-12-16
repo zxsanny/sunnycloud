@@ -1,10 +1,10 @@
 # ADR-018: Shared folders are separate spaces, each owning its own tree
 
-- **Status**: Accepted
+- **Status**: Superseded
 - **Date**: 2026-12-03
 - **Deciders**: the project owner
 - **Supersedes**: —
-- **Superseded by**: —
+- **Superseded by**: ADR-020 (2026-12-16)
 
 ## Context
 

@@ -96,6 +96,7 @@ fn tree_rows(id: CorrelationId) -> Vec<Row> {
         Code(ErrorCode::InvalidRequest) => TreeServiceError::IsRoot,
         Code(ErrorCode::EditedSince) => TreeServiceError::EditedSince { current_revision: Uuid::nil() },
         Code(ErrorCode::InvalidCursor) => TreeServiceError::InvalidCursor,
+        Code(ErrorCode::Forbidden) => TreeServiceError::Forbidden,
         Fault => TreeServiceError::Unexpected(fault()),
         Code(ErrorCode::NotFound) => TreeReaderError::NotFound,
         Code(ErrorCode::NotAFolder) => TreeReaderError::NotAFolder,

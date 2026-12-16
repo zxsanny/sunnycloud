@@ -26,6 +26,24 @@ pub(crate) struct ListedNode {
     pub name_key: String,
 }
 
+macro_rules! listing_page_sql {
+    ($filter:literal) => {
+        concat!(
+            "SELECT n.parent_id, n.kind, n.name, n.deleted_at IS NOT NULL, \
+             n.current_revision_id, r.size, r.content_hash, r.media_type, \
+             (extract(epoch FROM r.client_mtime) * 1000000)::bigint, \
+             (extract(epoch FROM n.created_at) * 1000000)::bigint, \
+             (extract(epoch FROM n.updated_at) * 1000000)::bigint, n.seq, n.id, n.name_key, \
+             n.vault_id IS NOT NULL AS in_vault \
+             FROM nodes n LEFT JOIN revisions r ON r.id = n.current_revision_id AND r.account_id = n.account_id \
+             WHERE n.parent_id = $1 AND n.account_id = $2 AND n.deleted_at IS NULL \
+             AND n.name_key > COALESCE($3, '') ",
+            $filter,
+            "ORDER BY n.name_key LIMIT $4"
+        )
+    };
+}
+
 const ROOT: &str = "SELECT id FROM nodes WHERE account_id = $1 AND parent_id IS NULL";
 
 const LIVE_CHILD: &str = "SELECT id, kind FROM nodes \
@@ -47,16 +65,10 @@ const LIVE_FILE: &str = "SELECT n.parent_id, n.kind, n.deleted_at IS NOT NULL, r
 /// revision by primary key. `$4` is the page size plus one, the extra row telling whether a next page exists.
 /// Public for the plan test only.
 #[doc(hidden)]
-pub const LISTING_PAGE_SQL: &str = "SELECT n.parent_id, n.kind, n.name, n.deleted_at IS NOT NULL, \
-    n.current_revision_id, r.size, r.content_hash, r.media_type, \
-    (extract(epoch FROM r.client_mtime) * 1000000)::bigint, \
-    (extract(epoch FROM n.created_at) * 1000000)::bigint, \
-    (extract(epoch FROM n.updated_at) * 1000000)::bigint, n.seq, n.id, n.name_key, \
-    n.vault_id IS NOT NULL AS in_vault \
-    FROM nodes n LEFT JOIN revisions r ON r.id = n.current_revision_id AND r.account_id = n.account_id \
-    WHERE n.parent_id = $1 AND n.account_id = $2 AND n.deleted_at IS NULL \
-    AND n.name_key > COALESCE($3, '') \
-    ORDER BY n.name_key LIMIT $4";
+pub const LISTING_PAGE_SQL: &str = listing_page_sql!("");
+
+/// The same page without vaults, for a member of a share.
+const SHARED_LISTING_PAGE: &str = listing_page_sql!("AND n.vault_id IS NULL ");
 
 pub(crate) async fn root(tx: &mut DbTx, account: Uuid) -> Result<Option<Uuid>, DbError> {
     Ok(sqlx::query_scalar(ROOT)
@@ -142,19 +154,30 @@ pub(crate) async fn live_file(
     }))
 }
 
+pub(crate) struct Page<'a> {
+    pub folder: Uuid,
+    pub after: Option<&'a str>,
+    pub fetch: i64,
+    /// Whether vaults are listed.
+    pub vaults: bool,
+}
+
 /// At most `fetch` live children of `folder` whose key sorts after `after`.
 pub(crate) async fn page(
     tx: &mut DbTx,
     account: Uuid,
-    folder: Uuid,
-    after: Option<&str>,
-    fetch: i64,
+    page: &Page<'_>,
 ) -> Result<Vec<ListedNode>, DbError> {
-    let rows = sqlx::query(LISTING_PAGE_SQL)
-        .bind(folder)
+    let statement = if page.vaults {
+        LISTING_PAGE_SQL
+    } else {
+        SHARED_LISTING_PAGE
+    };
+    let rows = sqlx::query(statement)
+        .bind(page.folder)
         .bind(account)
-        .bind(after)
-        .bind(fetch)
+        .bind(page.after)
+        .bind(page.fetch)
         .fetch_all(tx.conn())
         .await?;
     rows.iter()

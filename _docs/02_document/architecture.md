@@ -35,7 +35,7 @@ sunnycloud is one self-hosted installation per operator. Users sync files, photo
 **Confirmed decisions on open questions**
 - Monorepo with a Rust workspace (server, worker, daemon, settings, shared core); the Svelte app and the Flutter app in separate top-level folders.
 - v1.0 admin: a small admin section in the web app for users, invites, quotas and health, plus the command line. No billing, no organizations.
-- Sharing between users is by share link only in v1.0; no shared folders between accounts.
+- Sharing between users is by share link only in v1.0. After it, a user shares a file or folder with another user through a sharing table (ADR-020).
 - A per-user storage quota with an operator-set default, enforced when an upload starts.
 - Observability: structured JSON logs, a Prometheus metrics endpoint and a health endpoint; no bundled monitoring stack.
 

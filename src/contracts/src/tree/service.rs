@@ -41,6 +41,9 @@ pub enum TreeServiceError {
     /// The account is being deleted or disabled (`AccountGuard::ensure_active`), as on commit.
     #[error("account not active")]
     AccountNotActive,
+    /// Only through a share (`SharedTree`): the member may only view, or the node is the shared item itself.
+    #[error("forbidden")]
+    Forbidden,
     #[error("unexpected failure")]
     Unexpected(#[source] Fault),
 }

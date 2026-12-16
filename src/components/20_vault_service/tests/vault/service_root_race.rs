@@ -14,6 +14,9 @@ use uuid::Uuid;
 use crate::harness::node;
 use crate::service_support::{Env, tree_account, tree_on};
 
+/// The key `sc_db` locks for an account (`DbTx::advisory_lock_account`), taken here from a plain connection.
+const HOLD_ACCOUNT_LOCK: &str =
+    "SELECT pg_advisory_xact_lock(hashtextextended('sunnycloud.account:' || $1::text, 0))";
 const ROUNDS: usize = 30;
 const LOCK_WAIT_LIMIT: Duration = Duration::from_secs(10);
 const LOCK_POLL: Duration = Duration::from_millis(10);
@@ -47,7 +50,7 @@ async fn until_a_backend_waits_for_a_lock(conn: &mut PgConnection) {
         }
     })
     .await;
-    waited.expect("the vault create waits for the root lock");
+    waited.expect("the vault create waits for a lock");
 }
 
 #[tokio::test]
@@ -82,6 +85,41 @@ async fn a_child_whose_create_holds_the_root_lock_makes_the_vault_create_wait_an
     assert_eq!(vault_of(&mut env.probe, child).await, None);
     assert_eq!(vault_of(&mut env.probe, folder).await, None);
     creator.close().await.expect("close creator connection");
+    env.finish().await;
+}
+
+#[tokio::test]
+async fn a_member_deleting_the_folder_above_makes_the_vault_create_wait_and_then_refuse() {
+    // Arrange: the member's delete, caught between its check that no vault lies below and its COMMIT.
+    let mut env = Env::new().await;
+    let a = Uuid::new_v4();
+    let root = tree_account(&mut env.probe, a).await;
+    let above = node(&mut env.probe, a, root, "folder", "above").await;
+    let folder = node(&mut env.probe, a, above, "folder", "vault").await;
+    let mut member = env.harness.fixture_conn().await;
+    let mut in_flight = member.begin().await.expect("begin the delete");
+    sqlx::query(HOLD_ACCOUNT_LOCK)
+        .bind(a)
+        .execute(&mut *in_flight)
+        .await
+        .expect("the account lock of a member's change");
+    sqlx::query("UPDATE nodes SET deleted_at = updated_at WHERE id = $1")
+        .bind(above)
+        .execute(&mut *in_flight)
+        .await
+        .expect("delete the folder above");
+
+    // Act
+    let service = env.service.clone();
+    let created = tokio::spawn(async move { service.create_vault(a, b"H0", folder).await });
+    until_a_backend_waits_for_a_lock(&mut env.probe).await;
+    in_flight.commit().await.expect("commit the delete");
+    let created = created.await.expect("create task");
+
+    // Assert
+    assert!(matches!(created, Err(VaultError::NotFound)), "{created:?}");
+    assert_eq!(env.vaults_of(a).await, 0);
+    member.close().await.expect("close the member's connection");
     env.finish().await;
 }
 

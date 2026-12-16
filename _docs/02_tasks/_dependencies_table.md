@@ -500,3 +500,18 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4622 | desktop_licences_notices | 2 | AZ-4619 | none (backlog item, D36) |
 | AZ-4633 | web_video_playback | 2 | None | AZ-3632 |
 | AZ-4635 | web_text_editor | 3 | None | AZ-3632 |
+| AZ-4665 | user_sharing_contract | 3 | None | AZ-4664 |
+| AZ-4666 | sharing_user_shares | 5 | AZ-4665 | AZ-4664 |
+| AZ-4667 | tree_shared_scope | 5 | AZ-4666 | AZ-4664 |
+| AZ-4668 | tree_shared_commits | 3 | AZ-4667 | AZ-4664 |
+| AZ-4669 | identity_people_lookup | 2 | AZ-4665 | AZ-4664 |
+| AZ-4670 | transfer_shared_uploads | 5 | AZ-4668 | AZ-4664 |
+| AZ-4671 | http_share_management | 3 | AZ-4666, AZ-4669 | AZ-4664 |
+| AZ-4672 | http_received_shares | 5 | AZ-4667, AZ-4671 | AZ-4664 |
+| AZ-4673 | http_shared_uploads | 3 | AZ-4670, AZ-4672 | AZ-4664 |
+| AZ-4674 | realtime_shared_folder | 5 | AZ-4672 | AZ-4664 |
+| AZ-4675 | server_user_sharing_wiring | 2 | AZ-4673, AZ-4674 | AZ-4664 |
+| AZ-4676 | shared_access_matrix | 3 | AZ-4675 | AZ-4664 |
+| AZ-4677 | web_share_people | 3 | AZ-4671 | AZ-4664 |
+| AZ-4678 | web_shared_with_me | 5 | AZ-4674, AZ-4675 | AZ-4664 |
+| AZ-4679 | web_shared_editing | 5 | AZ-4678 | AZ-4664 |

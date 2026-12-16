@@ -1,7 +1,8 @@
 //! `VaultService`: create, read and replace the opaque vault header. The header is never parsed; its ETag is the
 //! SHA-256 of the stored bytes, computed by the database over the stored column (`crate::vault_repo`).
 //!
-//! One transaction creates a vault: the `vaults` row first (one vault per account and one per root are kept by its
+//! One transaction creates a vault, under the account's lock: a member of a share who deletes or moves a folder checks
+//! under the same lock that no vault lies below it (ADR-020). The `vaults` row comes first (one vault per account and one per root are kept by its
 //! unique keys; an unknown or foreign root fails its composite foreign key), then 02's `VaultRoots::claim_root`
 //! (AZ-3927) locks the root folder, checks it and makes it the vault's first member. An unknown, foreign or
 //! tombstoned node (also under a tombstoned ancestor), a file and the account's own root folder (owner decision
@@ -115,6 +116,9 @@ impl VaultService for PgVaultService {
         let stored = self
             .db
             .run(Scope::Account(account), async |tx| {
+                tx.advisory_lock_account(account)
+                    .await
+                    .map_err(unexpected)?;
                 let etag = match vault_repo::insert(tx, &vault).await {
                     Ok(Some(etag)) => etag,
                     // A unique conflict: the caller's own vault, or another account's vault root, which must not be

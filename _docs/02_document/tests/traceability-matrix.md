@@ -88,6 +88,12 @@ Generated from the coverage indexes of the five scenario files; `UNCOVERED` rows
 | AC-81 | v1.1 iOS | When the foreground app and a background task upload the same asset at once, exactly one server file is created. | IT-18-9 | Covered (component test on DEV-IPHONE) |
 | AC-82 | v1.0 | The web app plays a video in its viewer: the server's MP4, or an MP4 or WebM original; otherwise it says so and offers the download. | `preview.test.ts`, `previews.test.ts`, `smoke.spec.ts` | Covered (unit; playback in the browser smoke) |
 | AC-83 | v1.0 | The web app opens a text file of at most 2 MiB of UTF-8 in an editor; a save makes a new revision, keeps CRLF and the byte-order mark, keeps another change as a conflict copy; unsaved changes are never dropped without asking. | `textFile.test.ts`, `saves.test.ts`, `TextEditor.test.ts`, `handleApiError.test.ts` | Covered (unit) |
+| AC-84 | sharing | A user shares a file or folder with another user; everything outside the shared item answers 404 and nothing changes. | `shared_scope.rs` (02), `user_shares.rs`, `user_share_rules.rs` (06) | Partly covered (server ports; routes AZ-4672, AZ-4676; web AZ-4678) |
+| AC-85 | sharing | A viewer gets 403 on writes; an editor changes what lies below the shared item, not the item itself. | `shared_scope.rs` (02) | Partly covered (folder changes; saves AZ-4668) |
+| AC-86 | sharing | After a share ended or an item moved out, reads and uncommitted writes are refused; an open page stops receiving changes within 5 s. | `shared_scope.rs` (02), `user_shares.rs`, `user_share_rules.rs` (06) | Partly covered (saves AZ-4668, page AZ-4674) |
+| AC-87 | sharing | An editor's files count against the owner's quota, and each revision names its author. | AZ-4668 | Planned |
+| AC-88 | sharing | Two editors uploading the same name and size get two sessions and two files. | AZ-4670 | Planned |
+| AC-89 | sharing | A vault cannot be shared, is not shown in a shared folder, and an editor cannot delete or move it. | `shared_scope.rs` (02), `user_shares.rs`, `user_share_rules.rs` (06) | Covered (server ports) |
 
 ## Restrictions Coverage
 
@@ -161,6 +167,12 @@ Owner = owning component per `interaction-risks.md` (section "Component-owned in
 | AC-81 | v1.1 iOS | 18 ios_app (`mobile_backup` shared with 17) | IT-18-9 |
 | AC-82 | v1.0 | 16 web_app | web unit tests, browser smoke |
 | AC-83 | v1.0 | 16 web_app | web unit tests |
+| AC-84 | sharing | 02 tree, 06 sharing, 11 http_api, 16 web_app | component tests |
+| AC-85 | sharing | 02 tree | component tests |
+| AC-86 | sharing | 02 tree, 05 sync_feed, 06 sharing, 11 http_api | component tests |
+| AC-87 | sharing | 02 tree | component tests |
+| AC-88 | sharing | 03 transfer | component tests |
+| AC-89 | sharing | 02 tree, 06 sharing | component tests |
 
 Corrections to the earlier pending table: AC-74 is owned by 07a (not 02), and AC-79 by 08 with 11 as contributor (not 01 identity).
 

@@ -21,14 +21,17 @@ const WAITING_ADVISORY: &str = "SELECT count(*) FROM pg_locks \
 const POLL: Duration = Duration::from_millis(10);
 const POLL_LIMIT: u32 = 500;
 
-async fn wait_for_a_blocked_advisory_lock(tree: &Tree) {
-    for _ in 0..POLL_LIMIT {
-        if tree.count(WAITING_ADVISORY).await == 1 {
-            return;
+impl Tree {
+    /// Returns once one transaction waits for an account lock.
+    pub async fn wait_for_a_blocked_advisory_lock(&self) {
+        for _ in 0..POLL_LIMIT {
+            if self.count(WAITING_ADVISORY).await == 1 {
+                return;
+            }
+            tokio::time::sleep(POLL).await;
         }
-        tokio::time::sleep(POLL).await;
+        panic!("no transaction waited for the account lock");
     }
-    panic!("no transaction waited for the account lock");
 }
 
 #[tokio::test]
@@ -50,7 +53,7 @@ async fn a_move_blocks_while_another_connection_holds_the_account_lock_then_succ
     let (moved, seq_while_blocked) = tokio::join!(
         tree.service.update_node(tree.account, b, None, Some(a)),
         async {
-            wait_for_a_blocked_advisory_lock(&tree).await;
+            tree.wait_for_a_blocked_advisory_lock().await;
             let seq_while_blocked = tree.seq().await;
             held.commit().await.expect("release the account lock");
             seq_while_blocked

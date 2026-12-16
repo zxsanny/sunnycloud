@@ -1,6 +1,7 @@
 //! The statements on account rows and on the rows that belong to an account. Each runs on the caller's
 //! transaction; the ones that change an account first take its row lock (`lock`).
 
+use contracts::Person;
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
 use thiserror::Error;
@@ -67,6 +68,16 @@ const DELETE_OWNED: [&str; 5] = [
 ];
 
 const DELETE_ACCOUNT: &str = "DELETE FROM accounts WHERE id = $1";
+
+// `strpos` takes the text as it is, so `%` and `_` are ordinary characters. The collation is named because the
+// database's own may fold ASCII letters only.
+const FIND_PEOPLE: &str = "SELECT id, display_name, true FROM accounts \
+    WHERE state = 'active' AND id <> $1 \
+    AND strpos(lower(display_name COLLATE \"pg_c_utf8\"), lower($2 COLLATE \"pg_c_utf8\")) > 0 \
+    ORDER BY lower(display_name COLLATE \"pg_c_utf8\"), id LIMIT $3";
+
+const DESCRIBE_PEOPLE: &str =
+    "SELECT id, display_name, state = 'active' FROM accounts WHERE id = ANY($1)";
 
 const DISPLAY_NAME: &str = "SELECT display_name FROM accounts WHERE id = $1";
 
@@ -355,4 +366,32 @@ pub(crate) async fn identities_of(
             .fetch_all(tx.conn())
             .await?,
     )
+}
+
+fn person((id, name, active): (Uuid, String, bool)) -> Person {
+    Person { id, name, active }
+}
+
+/// Up to `limit` active accounts other than `caller` whose name contains `text`, in name order.
+pub(crate) async fn find_people(
+    tx: &mut DbTx,
+    caller: Uuid,
+    text: &str,
+    limit: i64,
+) -> Result<Vec<Person>, DbError> {
+    let rows: Vec<(Uuid, String, bool)> = sqlx::query_as(FIND_PEOPLE)
+        .bind(caller)
+        .bind(text)
+        .bind(limit)
+        .fetch_all(tx.conn())
+        .await?;
+    Ok(rows.into_iter().map(person).collect())
+}
+
+pub(crate) async fn describe_people(tx: &mut DbTx, ids: &[Uuid]) -> Result<Vec<Person>, DbError> {
+    let rows: Vec<(Uuid, String, bool)> = sqlx::query_as(DESCRIBE_PEOPLE)
+        .bind(ids)
+        .fetch_all(tx.conn())
+        .await?;
+    Ok(rows.into_iter().map(person).collect())
 }

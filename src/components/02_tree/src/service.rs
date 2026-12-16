@@ -1,14 +1,14 @@
 //! Folder create, rename, move and delete. Each call is one short transaction: `AccountGuard::ensure_active`
 //! first, the node writes, `FeedStamp::stamp` last, COMMIT, then `FeedNotifier::notify`. A failure rolls back
 //! and consumes no `seq`. Of these only a move takes the account advisory lock; `publish` (`crate::publish`) takes
-//! it too.
+//! it too, and so does every change a member makes through a share (`crate::shared`).
 
 use std::sync::Arc;
 
 use contracts::{
-    AccountGuard, AccountGuardError, Due, FeedNotifier, FeedStamp, FeedStampError, GcQueue,
-    GcQueueError, GcReason, NodeKind, NodeState, NodeView, QuotaLedger, QuotaLedgerError, Seq,
-    ThumbState, TouchedNodes, TreeServiceError,
+    AccountGuard, Due, FeedNotifier, FeedStamp, FeedStampError, GcQueue, GcQueueError, GcReason,
+    NodeKind, NodeState, NodeView, QuotaLedger, QuotaLedgerError, Seq, ThumbState, TouchedNodes,
+    TreeServiceError,
 };
 use sc_clock::Clock;
 use sc_db::{Db, DbError, DbTx, Scope};
@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::node_repo::{self, CurrentContent, NewFolder, NodeChange, NodeRow};
 use crate::retry::run_retrying_each;
+use crate::shared::Access;
 
 /// The unique index that keeps names unique per folder by `name_key`; it is the arbiter of a name conflict.
 const NAME_INDEX: &str = "nodes_parent_name_key";
@@ -61,12 +62,24 @@ impl PgTreeService {
         parent_id: Uuid,
         name: &str,
     ) -> Result<NodeView, TreeServiceError> {
+        self.create_folder_as(account, Access::Own, parent_id, name)
+            .await
+    }
+
+    pub(crate) async fn create_folder_as(
+        &self,
+        account: Uuid,
+        access: Access<'_>,
+        parent_id: Uuid,
+        name: &str,
+    ) -> Result<NodeView, TreeServiceError> {
         let name = valid(name)?;
         let key = name_key(&name);
         let (name, key) = (&name, &key);
         let view = run_retrying_each(&self.db, Scope::Account(account), || {
             async move |tx: &mut DbTx| {
-                self.ensure_active(tx, account).await?;
+                self.admit(tx, account, access).await?;
+                access.check_parent(tx, parent_id).await?;
                 let parent = node_repo::lock_for_share(tx, account, parent_id)
                     .await
                     .map_err(unexpected)?;
@@ -120,12 +133,30 @@ impl PgTreeService {
         new_name: Option<&str>,
         new_parent: Option<Uuid>,
     ) -> Result<NodeView, TreeServiceError> {
+        self.update_node_as(account, Access::Own, node_id, new_name, new_parent)
+            .await
+    }
+
+    pub(crate) async fn update_node_as(
+        &self,
+        account: Uuid,
+        access: Access<'_>,
+        node_id: Uuid,
+        new_name: Option<&str>,
+        new_parent: Option<Uuid>,
+    ) -> Result<NodeView, TreeServiceError> {
         let new_name = new_name.map(valid).transpose()?;
         let new_key = new_name.as_ref().map(name_key);
         let (new_name, new_key) = (&new_name, &new_key);
         let (view, stamped) = run_retrying_each(&self.db, Scope::Account(account), || {
             async move |tx: &mut DbTx| {
-                self.ensure_active(tx, account).await?;
+                self.admit(tx, account, access).await?;
+                access
+                    .check_changed(tx, node_id, new_parent.is_some())
+                    .await?;
+                if let Some(target) = new_parent {
+                    access.check_parent(tx, target).await?;
+                }
                 if new_parent.is_none() {
                     let current = node_repo::view(tx, account, node_id)
                         .await
@@ -199,9 +230,21 @@ impl PgTreeService {
         node_id: Uuid,
         base_revision: Option<Uuid>,
     ) -> Result<(), TreeServiceError> {
+        self.delete_node_as(account, Access::Own, node_id, base_revision)
+            .await
+    }
+
+    pub(crate) async fn delete_node_as(
+        &self,
+        account: Uuid,
+        access: Access<'_>,
+        node_id: Uuid,
+        base_revision: Option<Uuid>,
+    ) -> Result<(), TreeServiceError> {
         let stamped = run_retrying_each(&self.db, Scope::Account(account), || {
             async move |tx: &mut DbTx| {
-                self.ensure_active(tx, account).await?;
+                self.admit(tx, account, access).await?;
+                access.check_changed(tx, node_id, true).await?;
                 let node = node_repo::lock_for_update(tx, account, node_id)
                     .await
                     .map_err(unexpected)?
@@ -249,16 +292,6 @@ impl PgTreeService {
             .schedule_in_tx(tx, current.blob_id, GcReason::Deleted, Due::AfterRetention)
             .await
             .map_err(|GcQueueError::Unexpected(fault)| TreeServiceError::Unexpected(fault))
-    }
-
-    async fn ensure_active(&self, tx: &mut DbTx, account: Uuid) -> Result<(), TreeServiceError> {
-        self.guard
-            .ensure_active(tx, account)
-            .await
-            .map_err(|error| match error {
-                AccountGuardError::AccountNotActive => TreeServiceError::AccountNotActive,
-                AccountGuardError::Unexpected(fault) => TreeServiceError::Unexpected(fault),
-            })
     }
 
     async fn stamp(
@@ -362,6 +395,6 @@ fn name_conflict(error: DbError) -> TreeServiceError {
     }
 }
 
-fn unexpected(error: DbError) -> TreeServiceError {
+pub(crate) fn unexpected(error: DbError) -> TreeServiceError {
     TreeServiceError::Unexpected(Box::new(error))
 }

@@ -7,14 +7,14 @@ use std::sync::Arc;
 
 use contracts::{
     ListingPage, LiveFile, LiveFileLookup, NodeKind, NodeRef, NodeSelector, NodeState, NodeView,
-    ThumbnailStateSource, TreeReaderError,
+    SharedScope, ThumbnailStateSource, TreeReaderError,
 };
 use sc_db::{Db, DbError, DbTx, RunError, Scope};
 use sc_names::{MAX_NAME_BYTES, name_key, validate_name};
 use uuid::Uuid;
 
 use crate::config::TreeConfig;
-use crate::{conflict_repo, node_repo, reader_repo};
+use crate::{conflict_repo, node_repo, reader_repo, shared_repo};
 
 /// The largest stored `name_key` (`nodes_name_key_size_check`): a fold can make a key longer than its name.
 const MAX_KEY_BYTES: usize = 1024;
@@ -73,6 +73,20 @@ impl PgTreeReader {
         after_name_key: Option<&str>,
         limit: u32,
     ) -> Result<ListingPage, TreeReaderError> {
+        self.list(account, None, folder_id, after_name_key, limit)
+            .await
+    }
+
+    /// The listing of the account itself, or of a member through `share`: then the folder lies in the share's reach
+    /// and a vault below it is left out.
+    pub(crate) async fn list(
+        &self,
+        account: Uuid,
+        share: Option<&SharedScope>,
+        folder_id: Uuid,
+        after_name_key: Option<&str>,
+        limit: u32,
+    ) -> Result<ListingPage, TreeReaderError> {
         if after_name_key.is_some_and(|cursor| !is_name_key(cursor)) {
             return Err(TreeReaderError::InvalidCursor);
         }
@@ -80,6 +94,13 @@ impl PgTreeReader {
         let fetch = i64::try_from(size.saturating_add(1)).unwrap_or(i64::MAX);
         let mut page = self
             .read(account, async |tx| {
+                if let Some(share) = share
+                    && !shared_repo::in_reach(tx, account, share.top(), folder_id)
+                        .await
+                        .map_err(unexpected)?
+                {
+                    return Err(TreeReaderError::NotFound);
+                }
                 let folder = node_repo::view(tx, account, folder_id)
                     .await
                     .map_err(unexpected)?
@@ -91,7 +112,13 @@ impl PgTreeReader {
                 if folder.kind != NodeKind::Folder {
                     return Err(TreeReaderError::NotAFolder);
                 }
-                let mut rows = reader_repo::page(tx, account, folder_id, after_name_key, fetch)
+                let page = reader_repo::Page {
+                    folder: folder_id,
+                    after: after_name_key,
+                    fetch,
+                    vaults: share.is_none(),
+                };
+                let mut rows = reader_repo::page(tx, account, &page)
                     .await
                     .map_err(unexpected)?;
                 let more = u64::try_from(rows.len()).is_ok_and(|fetched| fetched > size);
@@ -139,39 +166,8 @@ impl PgTreeReader {
         account: Uuid,
         node_id: Uuid,
     ) -> Result<LiveFileLookup, TreeReaderError> {
-        self.read(account, async |tx| {
-            let Some(row) = reader_repo::live_file(tx, account, node_id)
-                .await
-                .map_err(unexpected)?
-            else {
-                return Ok(LiveFileLookup::Gone);
-            };
-            if row.deleted || gone_above(tx, account, row.parent_id).await? {
-                return Ok(LiveFileLookup::Gone);
-            }
-            let found = match (row.kind, row.revision) {
-                (NodeKind::Folder, _) => LiveFile {
-                    kind: NodeKind::Folder,
-                    revision: None,
-                    blob_ref: None,
-                    vault: row.vault,
-                },
-                (NodeKind::File, Some((revision, blob_id))) => LiveFile {
-                    kind: NodeKind::File,
-                    revision: Some(revision),
-                    blob_ref: Some(blob_id),
-                    vault: row.vault,
-                },
-                // The pointer is cleared only on a tombstone whose revision was collected.
-                (NodeKind::File, None) => {
-                    return Err(unexpected(DbError::Other(format!(
-                        "live file {node_id} has no current revision"
-                    ))));
-                }
-            };
-            Ok(LiveFileLookup::Found(found))
-        })
-        .await
+        self.read(account, async |tx| live_file_in(tx, account, node_id).await)
+            .await
     }
 
     /// `NotFound` only for an account whose root is gone (erased).
@@ -198,6 +194,44 @@ impl PgTreeReader {
                 RunError::Db(error) => unexpected(error),
             })
     }
+}
+
+/// `resolve_live_file` on the caller's transaction.
+pub(crate) async fn live_file_in(
+    tx: &mut DbTx,
+    account: Uuid,
+    node_id: Uuid,
+) -> Result<LiveFileLookup, TreeReaderError> {
+    let Some(row) = reader_repo::live_file(tx, account, node_id)
+        .await
+        .map_err(unexpected)?
+    else {
+        return Ok(LiveFileLookup::Gone);
+    };
+    if row.deleted || gone_above(tx, account, row.parent_id).await? {
+        return Ok(LiveFileLookup::Gone);
+    }
+    let found = match (row.kind, row.revision) {
+        (NodeKind::Folder, _) => LiveFile {
+            kind: NodeKind::Folder,
+            revision: None,
+            blob_ref: None,
+            vault: row.vault,
+        },
+        (NodeKind::File, Some((revision, blob_id))) => LiveFile {
+            kind: NodeKind::File,
+            revision: Some(revision),
+            blob_ref: Some(blob_id),
+            vault: row.vault,
+        },
+        // The pointer is cleared only on a tombstone whose revision was collected.
+        (NodeKind::File, None) => {
+            return Err(unexpected(DbError::Other(format!(
+                "live file {node_id} has no current revision"
+            ))));
+        }
+    };
+    Ok(LiveFileLookup::Found(found))
 }
 
 fn page_size(default_limit: u64, max_limit: u64, requested: u32) -> u64 {

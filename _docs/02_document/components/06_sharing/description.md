@@ -1,4 +1,6 @@
-# 06_sharing — Share links
+# 06_sharing — Share links and shares between users
+
+> Shares between users (ADR-020, epic E-34): `PgUserShareService` (`members.rs`, statements in `member_repo`) over `node_shares`, and `PgShareGuard`, which 02 calls inside a member's write. Rules: `../../contracts/06_sharing/user_shares.md`. The rest of this file describes the links.
 
 ## 1. High-Level Overview
 

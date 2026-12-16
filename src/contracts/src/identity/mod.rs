@@ -5,6 +5,7 @@ mod auth;
 mod device;
 mod invite;
 mod model;
+mod people;
 mod session;
 mod sign_in;
 
@@ -23,6 +24,7 @@ pub use model::{
     InviteToken, Principal, PrincipalKind, ProviderInfo, RevokeReason, Role, Scope, SessionInfo,
     SessionTokens,
 };
+pub use people::{PeopleDirectory, PeopleError, Person};
 pub use session::{SessionError, SessionService};
 pub use sign_in::{
     AuthorizationRedirect, BeginSignIn, BrowserBinding, CallbackParams, Linked, ProviderList,

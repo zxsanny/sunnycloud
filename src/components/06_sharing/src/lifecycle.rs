@@ -1,12 +1,12 @@
 //! Sharing's part of the account lifecycle (`AccountLifecycleHook`, AZ-3702). A new account has no links; the erase
-//! removes the account's links in bounded batches when 07's purger asks. A link whose row is gone answers as
-//! missing, and while its target is a tombstone it already does.
+//! removes the account's links, and the user shares it gave or received (AZ-4666), in bounded batches when 07's purger
+//! asks. A link whose row is gone answers as missing, and while its target is a tombstone it already does.
 
 use contracts::{AccountLifecycleHook, EraseProgress, LifecycleError, async_trait};
-use sc_db::{Db, DbTx, RunError, Scope};
+use sc_db::{Db, DbError, DbTx, RunError, Scope};
 use uuid::Uuid;
 
-use crate::share_repo;
+use crate::{member_repo, share_repo};
 
 /// Registered by 12 in the hook list; 07 runs it first.
 #[derive(Debug, Clone)]
@@ -27,8 +27,8 @@ impl AccountLifecycleHook for PgShareLifecycle {
         Ok(())
     }
 
-    /// One short account-scoped transaction per call: deletes up to `limit` links, then counts what is left. An
-    /// account with no links, erased or unknown, reports 0 again.
+    /// One short account-scoped transaction per call: deletes up to `limit` rows, user shares before links, and
+    /// counts what is left. An account with neither, erased or unknown, reports 0 again.
     async fn erase_batch(
         &self,
         account: Uuid,
@@ -37,8 +37,11 @@ impl AccountLifecycleHook for PgShareLifecycle {
         let remaining = self
             .db
             .run(Scope::Account(account), async |tx| {
-                share_repo::delete_batch(tx, account, limit).await?;
-                share_repo::count(tx, account).await
+                let deleted = member_repo::delete_batch(tx, account, limit).await?;
+                share_repo::delete_batch(tx, account, limit.saturating_sub(deleted)).await?;
+                Ok::<_, DbError>(
+                    member_repo::count(tx, account).await? + share_repo::count(tx, account).await?,
+                )
             })
             .await
             .map_err(|error| match error {

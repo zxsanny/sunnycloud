@@ -304,7 +304,7 @@ The directory, the committed `src/.sqlx/` data and the `cargo sqlx prepare --che
 | `transfer` | 03 | AZ-3643 | upload_sessions, commit_receipts |
 | `blob` | 04 | AZ-3627 | blobs, blob_gc |
 | `feed` | 05 | AZ-3635 | account_feeds; adds `nodes.seq` and `nodes_feed_idx` to 02's table (only these) |
-| `share` | 06 | AZ-3619 | share_links |
+| `share` | 06 | AZ-3619, AZ-4664 | share_links, node_shares |
 | `quota` | 07a | AZ-3631 | quota |
 | `job` | 08 | AZ-3629 | jobs, derived, worker_status |
 | `audit` | helper audit | AZ-3642 | audit_log and its `SECURITY DEFINER` purge function |

@@ -94,8 +94,9 @@ pub use registries::{
     ReadinessStatus,
 };
 pub use sharing::{
-    AccessGrant, CreatedShare, PublicShareError, PublicShareService, ShareContent, ShareDerived,
-    ShareError, ShareInfo, ShareOpen, ShareService,
+    AccessGrant, CreatedShare, PublicShareError, PublicShareService, ReceivedShare, ShareContent,
+    ShareDerived, ShareError, ShareGuard, ShareGuardError, ShareInfo, ShareMember, ShareOpen,
+    ShareRole, ShareService, SharedScope, UserShareError, UserShareService,
 };
 pub use transfer::{
     BatchCommit, BatchEntry, BatchEntryResult, BatchResult, BlockAck, CommitService,
@@ -109,8 +110,8 @@ pub use tree::{
     EntryResult, ListingPage, LiveFile, LiveFileLookup, LiveUsageError, LiveUsageSource,
     MaintenanceError, NewRevision, NodeKind, NodeOrPath, NodeRef, NodeSelector, NodeState,
     NodeView, Placement, PublishEntry, PublishOutcome, PublishResult, PublishedEntry, RestoreError,
-    RestoreOutcome, RevisionMatch, RevisionRef, RevisionView, StoredResponse, Target, TreeCommit,
-    TreeCommitError, TreeMaintenance, TreeReader, TreeReaderError, TreeRestore, TreeService,
-    TreeServiceError, VaultRootError, VaultRoots,
+    RestoreOutcome, RevisionMatch, RevisionRef, RevisionView, SharedTree, StoredResponse, Target,
+    TreeCommit, TreeCommitError, TreeMaintenance, TreeReader, TreeReaderError, TreeRestore,
+    TreeService, TreeServiceError, VaultRootError, VaultRoots,
 };
 pub use vault::{CreatedVault, ETag, VaultError, VaultHeader, VaultRef, VaultService};

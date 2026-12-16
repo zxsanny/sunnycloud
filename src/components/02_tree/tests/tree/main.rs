@@ -4,7 +4,8 @@
 //! outcomes of `publish` (AZ-3710); the node and listing reads (AZ-3707); the blob ownership check of `publish`
 //! (AZ-3712); the revision lookups, path and device queries and live usage (AZ-3716); the usage deltas and queue
 //! writes of `publish`, delete and the cascade (AZ-3711); the thumbnail states of listing items (AZ-3718); the
-//! move-versus-edit race and the stamp-last move (AZ-3713); the operator restore (AZ-3715); the integration pass with the real 01, 03 and 08 counterparts (AZ-3720); on a real PostgreSQL 18 (`DATABASE_URL`, a superuser
+//! move-versus-edit race and the stamp-last move (AZ-3713); the operator restore (AZ-3715); the integration pass with the real 01, 03 and 08 counterparts (AZ-3720); the
+//! tree of a share's member (AZ-4667); on a real PostgreSQL 18 (`DATABASE_URL`, a superuser
 //! URL).
 
 mod acceptance_stale_edit;
@@ -56,6 +57,8 @@ mod rls;
 mod security_idor;
 mod security_names;
 mod security_rls;
+mod shared_scope;
+mod shared_support;
 mod support;
 mod usage_concurrency;
 mod usage_deltas;

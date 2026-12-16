@@ -5,8 +5,9 @@
 //! listing and revision reads with the thumbnail states of a listing page and the live usage sum (`TreeReader`,
 //! `LiveUsageSource` on `PgTreeReader`), the account lifecycle hook with the blob owner cleanup
 //! (`PgTreeLifecycle`), the folder cascade and tombstone purge (`PgTreeMaintenance`) with their janitors
-//! (`TreeJanitor`), and the operator restore of a revision (`PgTreeRestore`); every change of a file's current
-//! revision applies its usage delta and queues the blob it unreferences in its own transaction.
+//! (`TreeJanitor`), the operator restore of a revision (`PgTreeRestore`), and the same reads and folder changes for a
+//! member of a share, kept inside the shared item (`SharedTree` on `PgSharedTree`, ADR-020); every change of a file's
+//! current revision applies its usage delta and queues the blob it unreferences in its own transaction.
 //! The schema is `src/migrations/*_create_tree_tables.*.sql`.
 
 mod config;
@@ -32,6 +33,8 @@ mod retry;
 mod revision_repo;
 mod service;
 mod service_queries;
+mod shared;
+mod shared_repo;
 mod vault_root;
 
 pub use config::{DEFAULT_MAINTENANCE_INTERVAL, DEFAULT_PURGE_BATCH_SIZE, TreeConfig};
@@ -49,3 +52,4 @@ pub use retry::{TxFailure, run_retrying};
 pub use revision_repo::{DEVICE_REVISIONS_SQL, LOOKUP_REVISIONS_SQL};
 pub use service::PgTreeService;
 pub use service_queries::MAX_REVISION_PAGE;
+pub use shared::PgSharedTree;

@@ -23,5 +23,6 @@ back, and the original ADR's `Superseded by` field is updated.
 | 015 | [Ports-only dependencies between components](015_ports-only-component-dependencies.md) | Accepted | 2026-11-04 | — |
 | 016 | [Staged releases v1.0, v1.1 and v1.2](016_staged-releases-v1-0-v1-1-v1-2.md) | Accepted | 2026-11-04 | — |
 | 017 | [Release signing and offline updater keys](017_release-signing-and-offline-updater-keys.md) | Accepted | 2026-11-04 | — |
-| 018 | [Shared folders are separate spaces, each owning its own tree](018_team-spaces-as-accounts.md) | Accepted | 2026-12-03 | — |
+| 018 | [Shared folders are separate spaces, each owning its own tree](018_team-spaces-as-accounts.md) | Superseded by 020 | 2026-12-03 | — |
 | 019 | [Optional data servers that keep everything and can take over by hand](019_standby-data-server-with-manual-takeover.md) | Accepted | 2026-12-05 | amends 002, 006, 014 |
+| 020 | [Users share files and folders in place, through a sharing table](020_sharing-with-users-in-place.md) | Accepted | 2026-12-16 | supersedes 018 |

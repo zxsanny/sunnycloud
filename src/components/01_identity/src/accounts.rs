@@ -26,7 +26,7 @@ const DELETING: &str = "deleting";
 /// scope, or system scope): row-level security hides the account's sessions, tokens and grants from any
 /// other scope.
 pub struct IdentityAccounts {
-    db: Db,
+    pub(crate) db: Db,
     clock: Arc<dyn Clock>,
 }
 

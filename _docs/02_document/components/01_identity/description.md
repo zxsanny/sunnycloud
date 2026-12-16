@@ -36,6 +36,9 @@ All methods are async; DB-touching methods take the unit-of-work handle `DbTx` (
 | `list_providers` | none | `[ProviderInfo{key, display_name, kind}]`, `setup_required` (`kind` is `github`, `oidc` or `apple`: a client tells Sign in with Apple by the kind, AZ-4024) | none |
 State row (`oauth_states` gets a nullable `code_challenge` column for mobile sign-in; the data model carries it): `state_hash = SHA-256(state ‖ browser_binding)`, so a state without the matching cookie is simply not found (case 3) without a schema change. Consumed by `DELETE … RETURNING`. Provider calls: 10 s timeout, no redirects, link-local/metadata ranges blocked, operator-configured issuers only.
 
+### PeopleDirectory (ADR-020)
+`find(caller, text)`: at most 20 active users by a part of their name, without the caller; `describe(caller, ids)`. Both return id, name and whether the account is active, never an email. Called by 06 and 11.
+
 ### SessionService
 `refresh(refresh_token) -> SessionTokens | ReuseDetected | Unauthenticated`; `revoke(account, session_id, reason)`; `revoke_all(account, reason)`; `list(account) -> [SessionInfo{id, label, client_kind, ip?, created_at, last_seen_at}]` (`ip` is `sessions.created_ip`, written at sign-in or at the mobile code exchange; NULL for older rows); `touch` (last_seen at most once a minute). Rotation per data model 4.3: four concurrent refreshes yield one successor; replay after `refresh_reuse_grace` revokes the family with reason `refresh_reuse` and audits it.
 
