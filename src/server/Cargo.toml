@@ -72,6 +72,14 @@ packbin = "=0.5.1"
 
 # The two devices of `pipeline_vault` (feature `vault`); never a normal dependency: the server has no vault key.
 vault-core = { path = "../vault-core", features = ["os-rng", "passphrase-policy"] }
+# The two phones of the same suite: the app's library with its own client, over TLS with a CA made for the run.
+mobile_vault = { path = "../mobile_vault" }
+sync-core = { path = "../sync-core", features = ["test-support"] }
+bytes = { workspace = true }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+rustls = { workspace = true }
+tempfile = "3"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 
 [features]
 # The `-test` image: one `OffsetClock` as every component's clock, 11's clock routes and `:9091` listener, and the

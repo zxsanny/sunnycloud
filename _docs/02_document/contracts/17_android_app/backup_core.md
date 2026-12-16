@@ -3,9 +3,9 @@
 **Component**: 17_android_app (crate `mobile_backup`, UniFFI to Kotlin and Swift, Rust crate API for 18)
 **Producer task**: E-27/c07 — `_docs/02_tasks/todo/B13-07_backup_core_surface.md` (UniFFI surface, `set_server`, `status`, `cancel`, wire-error mapping); contributors: E-27/c05 (`B13-05`, crate and library form, checkpoint states), E-27/c06 (`B13-06`, `run_backup`, `AssetSource`, `RunContext`, `BackupOutcome`), E-27/c08 (`B13-08`, `exchange_code`, `refresh`, `sign_out`, `CredentialProvider` over `TokenVault`), E-27/c12 (`B13-12`, `ServerCheck.trust`), E-27/c13 (`B13-13`, upload names and folder recovery), E-27/c14 (`B13-14`, `rebuild_checkpoint`, `RebuildReport`), E-27/c06b (`B13-35`, the [v1.1] iOS additions below); keys assigned at Step 4
 **Consumer tasks**: E-27/c09 (Kotlin `AssetSource`), c10 (entry points), c11 (first sync), c12, c15, c16 (channel bridge), c18 (binding drift check); E-28/c03 (Swift package, AZ-3975), E-28/c04 (PhotoKit `AssetSource`, AZ-3976), E-28/c05 (Keychain credentials, AZ-3977), E-28/c06..c10 (AZ-3978..AZ-3982); pipelines AZ-3672, AZ-3673, AZ-3674
-**Version**: 1.8.0
+**Version**: 1.8.1
 **Status**: draft
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-16
 
 ## Purpose
 
@@ -158,7 +158,7 @@ Decisions D33 and D34 (`_docs/02_task_plans/az-3998-reinstall/decisions.md`).
 ## Non-Goals
 
 - Not covered: the Flutter channel schema (`status_channel.md`), the upload protocol and token refresh rules (13 contracts), how hosts store tokens or read photos.
-- Not covered: v1.2 vault calls (`vault-core`, `contracts/19_vault_core/vault_core_api.md`).
+- Not covered: the vault calls of v1.2 (`phone_vault.md`). For them the Rust interface has `BackupCore::signed_in`, the connected client of the session; it is not exported to Kotlin or Swift.
 
 ## Versioning Rules
 
@@ -222,3 +222,4 @@ All optional for hosts: an Android host that never sets them behaves as before.
 | 1.6.0 | 2026-12-12 | iOS: `group_id`, `content_identifier`, `NeedsDownload`, `BackupStatus.needs_download`, `client_meta` `group` and `role` | AZ-4019 |
 | 1.7.0 | 2026-12-13 | `OpenError::NoSpace`, `BackupStatus.needs_space`; a lost network during a download is `NeedsDownload`; a `failed` asset is tried again at app open, at most 3 times | D43 |
 | 1.8.0 | 2026-12-13 | iOS lists every burst frame, and hidden photos while the Hidden album is not locked | D44 |
+| 1.8.1 | 2026-12-16 | Rust only: `signed_in`, `SignedIn`, for the vault of v1.2 (`phone_vault.md`) | AZ-4025 |

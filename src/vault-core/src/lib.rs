@@ -5,7 +5,7 @@
 
 extern crate alloc;
 // The browser and phone exports and the test harness need std; the core stays no_std.
-#[cfg(any(test, feature = "uniffi", feature = "wasm"))]
+#[cfg(any(test, feature = "session"))]
 extern crate std;
 
 pub mod constants;
@@ -27,7 +27,7 @@ mod prepare;
 mod random;
 mod recovery;
 mod secret;
-#[cfg(any(feature = "uniffi", feature = "wasm"))]
+#[cfg(feature = "session")]
 mod session;
 mod unlock;
 #[cfg(feature = "wasm")]
@@ -45,6 +45,8 @@ pub use os_random::OsRandom;
 #[cfg(feature = "passphrase-policy")]
 pub use passphrase::{check_passphrase, generate_passphrase};
 pub use random::RandomSource;
+#[cfg(feature = "session")]
+pub use session::{FileStream, Session};
 pub use unlock::{UnlockedVault, lock, unlock, unlock_with_recovery};
 
 #[cfg(feature = "uniffi")]

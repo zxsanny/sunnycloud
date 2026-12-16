@@ -44,6 +44,7 @@ pub use small::{
     new_batch, takes_staged_path,
 };
 pub use tls::ServerCertificates;
+pub use tree_ops::children_target;
 pub use upload::UploadRequest;
 pub use wire_table::map_problem;
 

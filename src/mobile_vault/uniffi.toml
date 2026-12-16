@@ -1,0 +1,3 @@
+# As in `../mobile_backup/uniffi.toml`: a field named `message` clashes with `Throwable.message` in Kotlin.
+[bindings.kotlin.rename]
+"PhoneVaultError.UpgradeRequired.message" = "userMessage"

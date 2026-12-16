@@ -38,6 +38,7 @@ members = [
     "desktop/settings",
     "desktop/settings/test-tools",
     "mobile_backup",
+    "mobile_vault",
     "vault-core",
 ]
 

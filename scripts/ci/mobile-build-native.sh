@@ -4,7 +4,7 @@
 # of src/.cargo/config.toml. Each library is copied to src/mobile/android/app/src/main/jniLibs/<abi>/
 # (gitignored build output) where Gradle packages it. Then the third-party notices of the same crate graph and the
 # hand-written phone entries go to src/mobile/assets/licences/notices.txt (gitignored; AZ-4621, owner decision D36).
-# Nothing here builds iOS (E-28/c03).
+# Nothing here builds iOS (E-28/c03). MOBILE_VAULT=1 builds the library of the v1.2 app (AZ-4025) into the same folder.
 # usage: mobile-build-native.sh
 set -euo pipefail
 
@@ -26,7 +26,7 @@ done
 rustup target add "${targets[@]}"
 target_dir="$(cargo_target_dir)"
 
-echo "$tag step 2/4: cargo build --release per ABI"
+echo "$tag step 2/4: cargo build --release per ABI ($library_package)"
 for entry in "${ABI_TABLE[@]}"; do
   IFS=: read -r abi target clang <<<"$entry"
   upper="$(echo "$target" | tr 'a-z-' 'A-Z_')"
@@ -34,13 +34,13 @@ for entry in "${ABI_TABLE[@]}"; do
   export "CARGO_TARGET_${upper}_LINKER=$bin/${clang}${ANDROID_API}-clang"
   export "CC_${target//-/_}=$bin/${clang}${ANDROID_API}-clang"
   export "AR_${target//-/_}=$bin/llvm-ar"
-  cargo build -v --locked --release --lib -p mobile_backup --features uniffi --target "$target"
+  cargo build -v --locked --release --lib -p "$library_package" --features uniffi --target "$target"
 done
 
 echo "$tag step 3/4: copy to jniLibs"
 for entry in "${ABI_TABLE[@]}"; do
   IFS=: read -r abi target _ <<<"$entry"
-  built="$target_dir/$target/release/$library_file"
+  built="$target_dir/$target/release/lib$library_package.so"
   [ -f "$built" ] || fail "cargo did not produce $built"
   install -D -m 0755 "$built" "$jni_libs_dir/$abi/$library_file"
   ls -l "$jni_libs_dir/$abi/$library_file"
@@ -50,5 +50,5 @@ echo "$tag step 4/4: third-party notices"
 about_targets=()
 for target in "${targets[@]}"; do about_targets+=(--target "$target"); done
 bash "$repo_root/scripts/licences/notices.sh" mobile "$notices_file" -- \
-  -m "$cargo_dir/mobile_backup/Cargo.toml" --features uniffi "${about_targets[@]}"
+  -m "$cargo_dir/$library_package/Cargo.toml" --features uniffi "${about_targets[@]}"
 echo "$tag OK: ${#ABI_TABLE[@]} libraries in $jni_libs_dir, notices in $notices_file"

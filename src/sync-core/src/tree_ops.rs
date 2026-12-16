@@ -28,17 +28,22 @@ pub(crate) async fn root_node(path: &RequestPath) -> Result<NodeView, SyncError>
     decode("root_node", send(path, "root_node", request).await?)
 }
 
-pub(crate) async fn list_children(
-    path: &RequestPath,
-    node: Uuid,
-    after: Option<&PageToken>,
-) -> Result<ListingPage, SyncError> {
+/// The path of one page of a folder's listing.
+pub fn children_target(node: Uuid, after: Option<&PageToken>) -> String {
     let mut target = format!("{NODES}/{node}/children");
     if let Some(PageToken(token)) = after {
         target.push_str("?after=");
         percent_encode(token, &mut target);
     }
-    let request = bodyless(path, Method::Get, target);
+    target
+}
+
+pub(crate) async fn list_children(
+    path: &RequestPath,
+    node: Uuid,
+    after: Option<&PageToken>,
+) -> Result<ListingPage, SyncError> {
+    let request = bodyless(path, Method::Get, children_target(node, after));
     decode("list_children", send(path, "list_children", request).await?)
 }
 

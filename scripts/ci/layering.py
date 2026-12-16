@@ -64,7 +64,7 @@ RATELIMIT_USERS = ["sc_observability", "sunnycloud-identity", "sunnycloud-server
 # `contracts` holds no HTTP type: the web framework is for the delivery layer, the ops listener and the worker.
 AXUM_USERS = ["sc_observability", "sunnycloud-http-api", "sunnycloud-worker"]
 # The native client is for the client crates only; `contracts` and the server never pull it in.
-SYNC_CORE_USERS = ["mobile_backup", "sunnycloud-daemon"]
+SYNC_CORE_USERS = ["mobile_backup", "mobile_vault", "sunnycloud-daemon"]
 
 WASM = "wasm32-unknown-unknown"
 HOST = "x86_64-unknown-linux-gnu"
@@ -171,6 +171,12 @@ def crate_rules():
             "mobile_backup with uniffi: sync-core and helpers only",
             "mobile_backup",
             deny=[*server_only, "vault-core"],
+            features="uniffi",
+        ),
+        Rule(
+            "mobile_vault with uniffi: the app's library from v1.2 on, no server crate",
+            "mobile_vault",
+            deny=server_only,
             features="uniffi",
         ),
     ]

@@ -35,11 +35,12 @@ fn guard(shared: &Shared) -> MutexGuard<'_, Option<Open>> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// An open vault. Every clone is the same one, and `lock` reaches all of them and their files.
 #[derive(Clone)]
-pub(crate) struct Session(Shared);
+pub struct Session(Shared);
 
 impl Session {
-    pub(crate) fn new(vault: UnlockedVault) -> Self {
+    pub fn new(vault: UnlockedVault) -> Self {
         Self(Arc::new(Mutex::new(Some(Open {
             vault,
             streams: BTreeMap::new(),
@@ -48,7 +49,7 @@ impl Session {
     }
 
     /// Runs `operation` on the open vault; a locked one is `Closed`.
-    pub(crate) fn with<T>(
+    pub fn with<T>(
         &self,
         operation: impl FnOnce(&UnlockedVault) -> Result<T, VaultError>,
     ) -> Result<T, VaultError> {
@@ -56,11 +57,11 @@ impl Session {
     }
 
     /// Wipes the vault key and the keys of all files still open. Locking twice is fine.
-    pub(crate) fn lock(&self) {
+    pub fn lock(&self) {
         guard(&self.0).take();
     }
 
-    pub(crate) fn begin_encrypt(
+    pub fn begin_encrypt(
         &self,
         file_id: &FileId,
         plaintext_len: u64,
@@ -75,7 +76,7 @@ impl Session {
         })
     }
 
-    pub(crate) fn begin_decrypt(
+    pub fn begin_decrypt(
         &self,
         file_id: &FileId,
         envelope: String,

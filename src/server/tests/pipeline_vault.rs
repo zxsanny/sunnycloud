@@ -10,6 +10,8 @@ mod root_support;
 #[cfg(feature = "vault")]
 mod serve_support;
 #[cfg(feature = "vault")]
+mod vault_phone;
+#[cfg(feature = "vault")]
 mod vault_support;
 
 #[cfg(feature = "vault")]
