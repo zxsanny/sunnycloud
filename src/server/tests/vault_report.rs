@@ -79,7 +79,7 @@ mod v12 {
         ];
         for needle in &needles {
             assert_eq!(
-                running.rows_containing(needle).await,
+                running.stack.rows_containing(needle).await,
                 Vec::<String>::new(),
                 "{needle}"
             );

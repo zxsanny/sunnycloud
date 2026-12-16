@@ -16,6 +16,24 @@ Tests of the server side of the vault: the opaque header with `ETag` and `If-Mat
 | RESTRICT-22, RESTRICT-23 | Server holds ciphertext and an opaque authenticated header only | IT-20-3, IT-20-6, ST-20-2 | Covered |
 | Owner decision "vault files cannot be link-shared in v1.2" (`canonical-names.md`) | A share of a vault file is refused | IT-20-4 | Covered (no AC; the decision is the source) |
 
+## Where each test lives (AZ-3928, 2026-12-16)
+
+The server parts were written with the tasks that built them. AZ-3928 added the two devices with the real `vault-core`.
+
+| Test | In |
+|------|----|
+| IT-20-1 | `20_vault_service/tests/vault/service_header.rs` (headers of 1 byte, 512 bytes, all 256 values, the cap; cap + 1 refused; read again after a restart) |
+| IT-20-2 | `service_header.rs`, `service_race.rs` (50 at once); over HTTP `server/tests/vault_http.rs` |
+| IT-20-3 | `server/tests/pipeline_vault.rs`: the old header is written back into the table, instead of an action of `e2e-ctl` |
+| IT-20-4 | `06_sharing/tests/sharing/share_vault.rs`; also in `pipeline_vault.rs` |
+| IT-20-5 | jobs: `02_tree/tests/tree/vault_membership.rs`; size: `03_transfer/tests/transfer/vault_size.rs` |
+| IT-20-6 | `pipeline_vault.rs`: names, the vault's name, passphrase and recovery key in no table, as text or as bytes, and the file's marker in nothing the server gives back. The stored blobs are encrypted a second time by the server; `04_blobstore` tests that |
+| IT-20-7 | `20_vault_service/tests/vault/service_root.rs` |
+| IT-20-8 | `20_vault_service/tests/vault/lifecycle.rs`, `02_tree/tests/tree/lifecycle_vault.rs` |
+| ST-20-1 | `11_http_api/tests/it/matrices/vault.rs`; device token and cross-origin `PUT` in `vault_http.rs` |
+| ST-20-2 | `service_unlock_failure.rs` (20 reports), `server/tests/vault_report.rs` (a body shaped like a secret is in no row and no log line) |
+| AT-20-1 | steps 1 to 4 in `pipeline_vault.rs`, step 5 as IT-20-8 |
+
 ## Blackbox Tests
 
 ### IT-20-1: Header round trip is byte-identical and the ETag is its SHA-256

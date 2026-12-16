@@ -7475,6 +7475,7 @@ dependencies = [
  "tower",
  "tracing",
  "uuid",
+ "vault-core",
 ]
 
 [[package]]

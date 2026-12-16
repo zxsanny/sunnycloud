@@ -113,34 +113,58 @@ fn files_of_every_edge_size_give_their_content_back() {
     }
 }
 
-/// The file limit of AC-14 through the public calls, one chunk in memory at a time.
+/// AT-19-1: what a person does with a vault, with the largest file it takes (AC-14).
+#[cfg(feature = "passphrase-policy")]
 #[test]
-fn a_100_mib_file_gives_its_content_back_chunk_by_chunk() {
+fn a_100_mib_file_opens_with_the_passphrase_and_with_the_recovery_key() {
+    use crate::{KdfParams, Platform, create_vault, generate_passphrase, lock};
+    use crate::{unlock, unlock_with_recovery};
+
     // Arrange
-    let mut source = seeded(3);
-    let vault = vault(&mut source);
-    let file_id = FileId::new(&mut source).expect("the seeded source never fails");
+    let source = &mut seeded(3);
+    let passphrase = generate_passphrase(source).expect("the seeded source never fails");
+    let new = create_vault(&passphrase, "", KdfParams::default(), source).expect("a new vault");
+    let file_id = FileId::new(source).expect("the seeded source never fails");
     let limit = DEFAULT_MAX_FILE_BYTES;
-    let (mut encryptor, envelope) =
-        begin_encrypt(&vault, &file_id, limit, limit, &mut source).expect("a file at the limit");
-    let mut decryptor = begin_decrypt(&vault, &file_id, &envelope).expect("its own envelope");
-    let chunk = encryptor.chunk_size() as usize;
-    let mut plaintext = content(chunk, 4);
-    let (mut before, mut after) = (blake3::Hasher::new(), blake3::Hasher::new());
+    let mut plaintext = content(1024 * 1024, 4);
 
     // Act
+    let (mut encryptor, envelope) =
+        begin_encrypt(&new.vault, &file_id, limit, limit, source).expect("a file at the limit");
+    let mut before = blake3::Hasher::new();
+    let mut sealed = Vec::new();
     for number in 0..100u8 {
         plaintext[0] = number;
         before.update(&plaintext);
-        let sealed = encryptor.next_chunk(&plaintext).expect("a full chunk");
-        assert_eq!(sealed.len(), decryptor.chunk_size() as usize);
-        after.update(&decryptor.next_chunk(&sealed).expect("an unchanged chunk"));
+        sealed.push(encryptor.next_chunk(&plaintext).expect("a full chunk"));
     }
+    encryptor.finish().expect("the whole file");
+    lock(new.vault);
+    let opened = [
+        unlock(&new.header_bytes, &passphrase, None, Platform::WebOrMobile),
+        unlock_with_recovery(
+            &new.header_bytes,
+            &new.recovery_key,
+            None,
+            Platform::WebOrMobile,
+        ),
+    ];
 
     // Assert
-    assert_eq!((chunk, envelope.plaintext_len()), (1024 * 1024, limit));
-    assert_eq!((encryptor.finish(), decryptor.finish()), (Ok(()), Ok(())));
-    assert_eq!(before.finalize(), after.finalize());
+    assert_eq!(envelope.plaintext_len(), limit);
+    assert!(sealed[99][..plaintext.len()] != plaintext);
+    for vault in opened {
+        let vault = vault.expect("its own header");
+        let mut decryptor = begin_decrypt(&vault, &file_id, &envelope).expect("its own envelope");
+        let mut after = blake3::Hasher::new();
+        for chunk in &sealed {
+            assert_eq!(chunk.len(), decryptor.chunk_size() as usize);
+            after.update(&decryptor.next_chunk(chunk).expect("an unchanged chunk"));
+        }
+        assert_eq!(decryptor.finish(), Ok(()));
+        assert_eq!(before.finalize(), after.finalize());
+        lock(vault);
+    }
 }
 
 #[test]

@@ -70,6 +70,9 @@ tokio-tungstenite = { version = "=0.29.0", default-features = false, features = 
 futures-util = { version = "0.3", default-features = false, features = ["alloc", "sink"] }
 packbin = "=0.5.1"
 
+# The two devices of `pipeline_vault` (feature `vault`); never a normal dependency: the server has no vault key.
+vault-core = { path = "../vault-core", features = ["os-rng", "passphrase-policy"] }
+
 [features]
 # The `-test` image: one `OffsetClock` as every component's clock, 11's clock routes and `:9091` listener, and the
 # `test_clock_addr` key. Release builds contain none of it (FT-N-35).
