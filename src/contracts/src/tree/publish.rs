@@ -106,6 +106,12 @@ pub enum PublishResult {
 pub enum TreeCommitError {
     #[error("account not active")]
     AccountNotActive,
+    /// Only through a share (`SharedTree::publish`): it ended, or the owner is not active.
+    #[error("not found")]
+    NotFound,
+    /// Only through a share: the member may only view.
+    #[error("forbidden")]
+    Forbidden,
     #[error("commit id reused")]
     CommitIdReused,
     #[error("effect failed: {}", .0.as_str())]

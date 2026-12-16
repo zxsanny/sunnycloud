@@ -55,6 +55,11 @@ Given an upload under way
 When the share ends
 Then the next start, block and commit are refused
 
+**AC-6: Quota**
+Given an owner near the limit
+When editors start uploads at once
+Then usage and reservations never exceed the owner's quota
+
 Each criterion has a component-level test of the product's own logic (owner, 2026-12-02).
 
 ## Flagged concerns

@@ -23,14 +23,17 @@ use sunnycloud_identity::{
     IdentityMaintenance, IdentitySessions, IdentitySignIn, MaxmindGeoLookup,
 };
 use sunnycloud_quota::{PgQuotaAdmin, PgQuotaLedger, QuotaConfig};
-use sunnycloud_sharing::{PgShareLifecycle, PgShareService, ShareConfig};
+use sunnycloud_sharing::{
+    PgShareGuard, PgShareLifecycle, PgShareService, PgUserShareService, ShareConfig,
+};
 use sunnycloud_sync_feed::{
     FeedConfig, InProcessNotifier, InProcessThumbNotifier, PgChangeFeed, PgEpochAdmin,
     PgFeedHorizon, PgFeedLifecycle, PgFeedReader, PgFeedStamp,
 };
 use sunnycloud_transfer::{PgTransferLifecycle, PgUploadService, TransferConfig, UploadPorts};
 use sunnycloud_tree::{
-    PgTreeLifecycle, PgTreeMaintenance, PgTreeReader, PgTreeRestore, PgTreeService, TreeConfig,
+    PgSharedTree, PgTreeLifecycle, PgTreeMaintenance, PgTreeReader, PgTreeRestore, PgTreeService,
+    TreeConfig,
 };
 
 use super::base::Shutdown;
@@ -84,6 +87,7 @@ pub struct Transfer {
 
 pub struct Sharing {
     pub service: Arc<PgShareService>,
+    pub users: Arc<PgUserShareService>,
     pub lifecycle: Arc<PgShareLifecycle>,
 }
 
@@ -186,6 +190,21 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
             let tree = services.get::<Tree>().await?;
             let limiter = services.get::<AbuseLimiter>().await?;
             let config = ShareConfig::from_settings(&base.settings);
+            let accounts = services.get::<IdentityAccounts>().await?;
+            let shared_tree = PgSharedTree::new(
+                tree.reader.clone(),
+                tree.service.clone(),
+                Arc::new(PgShareGuard),
+            );
+            let users = PgUserShareService::new(
+                base.db.clone(),
+                Arc::clone(&base.clock),
+                accounts.clone(),
+                accounts,
+                tree.reader.clone(),
+                Arc::new(shared_tree),
+                base.audit.clone(),
+            );
             let service = PgShareService::new(
                 base.db.clone(),
                 base.clock,
@@ -197,6 +216,7 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
             .map_err(|problem| CliError::Config(ConfigError::Invalid(vec![problem])))?;
             Ok(Arc::new(Sharing {
                 service: Arc::new(service),
+                users: Arc::new(users),
                 lifecycle: Arc::new(PgShareLifecycle::new(base.db)),
             }))
         })

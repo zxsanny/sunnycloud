@@ -1,7 +1,7 @@
 use axum::response::IntoResponse;
 use contracts::{
     AdminError, DerivedError, DeviceGrantError, DownloadError, PublicShareError, ShareError,
-    TreeReaderError, TreeServiceError, VaultError,
+    TreeReaderError, TreeServiceError, UserShareError, VaultError,
 };
 use http_body_util::BodyExt;
 use sc_error::CorrelationId;
@@ -82,6 +82,9 @@ async fn every_port_variant_meaning_missing_or_foreign_gives_byte_identical_bodi
         bytes_of(DownloadError::NotFound, id).await,
         bytes_of(ShareError::TargetNotFound, id).await,
         bytes_of(ShareError::NotFound, id).await,
+        bytes_of(UserShareError::TargetNotFound, id).await,
+        bytes_of(UserShareError::MemberNotFound, id).await,
+        bytes_of(UserShareError::NotFound, id).await,
         bytes_of(PublicShareError::NotFound, id).await,
         bytes_of(AdminError::NotFound, id).await,
         bytes_of(DeviceGrantError::NotFound, id).await,

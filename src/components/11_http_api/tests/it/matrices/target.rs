@@ -99,6 +99,8 @@ impl Target {
             change_feed: RecordingFeed::new(&script),
             shares: Gate::new(RecordingShares::new(&script), &world),
             public_shares: RecordingPublicShares::new(&script),
+            user_shares: Gate::new(RecordingUserShares::new(&script), &world),
+            people: RecordingPeople::new(&script),
             derived: Gate::new(RecordingDerived::new(&script), &world),
             thumbnail_states: RecordingThumbnailStates::new(&script),
             vault: Some(Gate::new(RecordingVault::new(&script), &world)),

@@ -21,6 +21,7 @@ mod maintenance;
 mod maintenance_repo;
 mod node_repo;
 mod publish;
+mod publish_file;
 mod publish_repo;
 mod publish_usage;
 mod reader;

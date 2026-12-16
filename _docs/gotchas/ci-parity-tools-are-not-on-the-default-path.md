@@ -33,6 +33,10 @@ pinned, checksum-verified binary in a folder of your choice:
 the index, so stage a regenerated snapshot and client (`git add` those paths) before running it, or that step fails on
 your own uncommitted change.
 
+The browser step of `web-ci.sh` starts with `playwright install --with-deps chromium`, which asks for `sudo` and stops in a
+session without a terminal. When the pinned Chromium is already in `~/.cache/ms-playwright` (compare with
+`src/web/node_modules/playwright-core/browsers.json`), run the rest of the script from `bun run test:ui` on.
+
 Run these legs one after another, never beside another cargo job of the same packages (FRICTION 2026-12-06).
 
 With a server of your own (another session uses `sunnycloud-pg18`): give it `-c max_connections=400` (the whole suite in one run holds about 270) and start a new one for each job, with `DATABASE_URL` on its `postgres` database. The database tests refuse a server that holds any other database than the built-in ones and their own `sc_testdb_` and `sc_db_` ones.

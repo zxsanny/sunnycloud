@@ -26,6 +26,7 @@
 | `TreeService`, `TreeReader` | 02_tree | folder, node and revision routes; `TreeReader::lookup_revisions` for `POST /api/v1/revisions:lookup` |
 | `UploadService`, `CommitService`, `DownloadService` | 03_transfer | transfer and content routes; derived and share downloads |
 | `ChangeFeed` | 05_sync_feed | changes, head, long-poll; shutdown wake |
+| `UserShareService`, `PeopleDirectory` | 06_sharing, 01_identity | shares between users (ADR-020): people lookup, members of an item, received shares |
 | `ShareService`, `PublicShareService` | 06_sharing | owner share routes; visitor routes (`open`, `verify_password`, `authorize_content`, `authorize_derived`) |
 | `AdminService`, `AccountService` (`view`, `quota_view`), `AccountDeletionService` | 07_admin | admin and account routes, `GET /api/v1/accounts/me/quota` |
 | `ThumbnailStateSource`, `DerivedOpener`, `WorkerAuthenticator`, `WorkerJobs` | 08_media_jobs | media and worker routes. `DerivedOpener` returns a `BlobRef` (defined in 04) that 11 passes to 03's `DownloadService::open_blob_content` |

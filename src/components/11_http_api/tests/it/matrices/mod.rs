@@ -7,6 +7,7 @@ mod csrf;
 mod document;
 mod gates;
 mod gates_identity;
+mod gates_user_shares;
 mod gates_vault;
 mod idor;
 mod plans;

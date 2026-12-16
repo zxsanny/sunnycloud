@@ -18,6 +18,16 @@ const IN_REACH: &str = "WITH RECURSIVE chain (id, parent_id, closed) AS ( \
     FROM nodes n JOIN chain c ON n.id = c.parent_id WHERE n.account_id = $3) \
     SELECT COALESCE(bool_or(id = $2) AND NOT bool_or(closed), false) FROM chain";
 
+// As `IN_REACH`, but what lies below the shared item may be deleted.
+const SAVEABLE: &str = "WITH RECURSIVE chain (id, parent_id, at_top, refused) AS ( \
+    SELECT id, parent_id, id = $2, vault_id IS NOT NULL OR (id = $2 AND deleted_at IS NOT NULL) FROM nodes \
+    WHERE id = $1 AND account_id = $3 \
+    UNION ALL \
+    SELECT n.id, n.parent_id, c.at_top OR n.id = $2, \
+    n.vault_id IS NOT NULL OR ((c.at_top OR n.id = $2) AND n.deleted_at IS NOT NULL) \
+    FROM nodes n JOIN chain c ON n.id = c.parent_id WHERE n.account_id = $3) \
+    SELECT COALESCE(bool_or(at_top) AND NOT bool_or(refused), false) FROM chain";
+
 // Walks down the live folders and stops at a vault root.
 const VAULT_BELOW: &str = "WITH RECURSIVE below (id, vault_id) AS ( \
     SELECT id, vault_id FROM nodes WHERE id = $1 AND account_id = $2 \
@@ -50,6 +60,21 @@ pub(crate) async fn in_reach(
     node: Uuid,
 ) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar(IN_REACH)
+        .bind(node)
+        .bind(top)
+        .bind(owner)
+        .fetch_one(tx.conn())
+        .await?)
+}
+
+/// Whether `node` is the live `top` or a node below it, deleted or not, outside every vault.
+pub(crate) async fn saveable(
+    tx: &mut DbTx,
+    owner: Uuid,
+    top: Uuid,
+    node: Uuid,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(SAVEABLE)
         .bind(node)
         .bind(top)
         .bind(owner)

@@ -57,6 +57,7 @@ mod rls;
 mod security_idor;
 mod security_names;
 mod security_rls;
+mod shared_commits;
 mod shared_scope;
 mod shared_support;
 mod support;

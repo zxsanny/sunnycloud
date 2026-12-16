@@ -23,7 +23,61 @@ type Row = (
     u16,
 );
 
-const ROWS: [Row; 14] = [
+const ROWS: [Row; 20] = [
+    (
+        HttpMethod::Get,
+        "/api/v1/people",
+        AuthClass::SessionOnly,
+        BodyClass::None,
+        false,
+        "PeopleDirectory::find",
+        200,
+    ),
+    (
+        HttpMethod::Get,
+        "/api/v1/nodes/{id}/members",
+        AuthClass::SessionOnly,
+        BodyClass::None,
+        false,
+        "UserShareService::list",
+        200,
+    ),
+    (
+        HttpMethod::Put,
+        "/api/v1/nodes/{id}/members/{member_id}",
+        AuthClass::SessionOnly,
+        BodyClass::Small,
+        true,
+        "UserShareService::grant",
+        204,
+    ),
+    (
+        HttpMethod::Delete,
+        "/api/v1/nodes/{id}/members/{member_id}",
+        AuthClass::SessionOnly,
+        BodyClass::None,
+        true,
+        "UserShareService::end",
+        204,
+    ),
+    (
+        HttpMethod::Get,
+        "/api/v1/received-shares",
+        AuthClass::SessionOnly,
+        BodyClass::None,
+        false,
+        "UserShareService::received",
+        200,
+    ),
+    (
+        HttpMethod::Delete,
+        "/api/v1/received-shares/{share_id}",
+        AuthClass::SessionOnly,
+        BodyClass::None,
+        true,
+        "UserShareService::leave",
+        204,
+    ),
     (
         HttpMethod::Post,
         "/api/v1/shares",

@@ -43,7 +43,7 @@ pub(super) fn update_node(body: &Value) -> Option<UpdateNode> {
     })
 }
 
-pub(super) fn node_view(node: &NodeView) -> Value {
+pub(in crate::registry) fn node_view(node: &NodeView) -> Value {
     json!({
         "node_id": node.id,
         "parent_id": node.parent_id,
@@ -123,7 +123,7 @@ pub(super) fn revision_matches(found: &[RevisionMatch]) -> Result<Value, serde_j
     Ok(Value::Array(items))
 }
 
-fn node_schema() -> Value {
+pub(in crate::registry) fn node_schema() -> Value {
     json!({
         "type": "object",
         "required": ["node_id", "kind", "name", "state", "created_at", "updated_at", "seq"],

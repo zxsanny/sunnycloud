@@ -3,9 +3,9 @@ use std::sync::Arc;
 use contracts::{
     AccountDeletionService, AccountService, AdminService, Authenticator, ChangeFeed, CommitService,
     CopySource, DataServerAuthenticator, DataServerEnrolment, DerivedOpener, DeviceGrantService,
-    DownloadService, InviteService, KeyDelivery, PrincipalRevalidator, PublicShareService,
-    ReadinessCheck, RepairIntake, SessionService, ShareService, SignInService,
-    ThumbnailStateSource, TreeReader, TreeService, UploadService, VaultService,
+    DownloadService, InviteService, KeyDelivery, PeopleDirectory, PrincipalRevalidator,
+    PublicShareService, ReadinessCheck, RepairIntake, SessionService, ShareService, SignInService,
+    ThumbnailStateSource, TreeReader, TreeService, UploadService, UserShareService, VaultService,
     WorkerAuthenticator, WorkerJobs,
 };
 use sc_clock::Clock;
@@ -42,6 +42,9 @@ pub struct ApiServices {
     pub change_feed: Arc<dyn ChangeFeed>,
     pub shares: Arc<dyn ShareService>,
     pub public_shares: Arc<dyn PublicShareService>,
+    /// Shares between users of this server, and the names to pick one from (ADR-020).
+    pub user_shares: Arc<dyn UserShareService>,
+    pub people: Arc<dyn PeopleDirectory>,
     pub admin: Arc<dyn AdminService>,
     pub accounts: Arc<dyn AccountService>,
     pub account_deletion: Arc<dyn AccountDeletionService>,

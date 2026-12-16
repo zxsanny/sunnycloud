@@ -19,6 +19,7 @@ mod spec;
 mod system;
 mod transfer;
 mod tree;
+mod user_shares;
 mod validate;
 mod vault;
 mod worker;
@@ -67,6 +68,7 @@ pub fn production_routes() -> Vec<RouteDef> {
     routes.extend(account::routes());
     routes.extend(admin::routes());
     routes.extend(sharing::routes());
+    routes.extend(user_shares::routes());
     routes.extend(media::routes());
     routes.extend(tree::routes());
     routes.extend(transfer::routes());

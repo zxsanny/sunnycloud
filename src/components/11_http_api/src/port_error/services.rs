@@ -1,6 +1,6 @@
 use contracts::{
-    AccountServiceError, AdminError, DeletionError, DerivedError, PublicShareError, ShareError,
-    ThumbnailStateError, VaultError, WorkerAuthError, WorkerJobError,
+    AccountServiceError, AdminError, DeletionError, DerivedError, PeopleError, PublicShareError,
+    ShareError, ThumbnailStateError, UserShareError, VaultError, WorkerAuthError, WorkerJobError,
 };
 use sc_error::{CorrelationId, DomainError, ErrorCode};
 
@@ -12,6 +12,25 @@ impl PortError for ShareError {
             Self::TargetNotFound | Self::NotFound => not_found(),
             Self::TargetNotShareable => business(ErrorCode::TargetNotShareable),
             Self::ExpiryOutOfRange => invalid_field("expires_in", "out_of_range"),
+            Self::Unexpected(source) => fault(source, request_id),
+        }
+    }
+}
+
+/// A person who cannot be shared with and an item that is not there answer alike.
+impl PortError for UserShareError {
+    fn into_domain(self, request_id: CorrelationId) -> DomainError {
+        match self {
+            Self::TargetNotFound | Self::MemberNotFound | Self::NotFound => not_found(),
+            Self::TargetNotShareable => business(ErrorCode::TargetNotShareable),
+            Self::Unexpected(source) => fault(source, request_id),
+        }
+    }
+}
+
+impl PortError for PeopleError {
+    fn into_domain(self, request_id: CorrelationId) -> DomainError {
+        match self {
             Self::Unexpected(source) => fault(source, request_id),
         }
     }

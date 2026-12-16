@@ -17,8 +17,9 @@ use crate::worker::support::Reply;
 /// Pairs whose uniform answer is not 404, because the port's outcome for an id the caller does not own is
 /// another one: 03 maps `UploadNotFound` to 410 and keys staged uploads per account, a delete names a base
 /// revision that is never current (409), a commit ignores a base revision the caller has none of (200), a batch fails per entry inside a 200, 06 lists none of the
-/// caller's links on another node, and 01's `SessionService::revoke` has no not-found outcome.
-pub const UNIFORM_NOT_404: [(&str, &str, u16); 12] = [
+/// caller's links or members on another node, ending or leaving a share that is not there changes nothing, and 01's
+/// `SessionService::revoke` has no not-found outcome.
+pub const UNIFORM_NOT_404: [(&str, &str, u16); 16] = [
     ("UploadService::get_upload", "upload_id", 410),
     ("UploadService::abort_upload", "upload_id", 410),
     ("UploadService::put_block", "upload_id", 410),
@@ -31,6 +32,10 @@ pub const UNIFORM_NOT_404: [(&str, &str, u16); 12] = [
     ("TreeService::delete_node", "base_revision", 409),
     ("SessionService::revoke", "id", 204),
     ("ShareService::list", "node_id", 200),
+    ("UserShareService::list", "id", 200),
+    ("UserShareService::end", "id", 204),
+    ("UserShareService::end", "member_id", 204),
+    ("UserShareService::leave", "share_id", 204),
 ];
 
 fn expected_status(case: &IdorCase) -> u16 {

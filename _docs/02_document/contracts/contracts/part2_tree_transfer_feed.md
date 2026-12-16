@@ -43,7 +43,7 @@ Conventions (ids, `Timestamp`, `DbTx`, error enums, object safety) are those of 
 | | `describe_blobs` (system scope) | `&[Uuid]` blob ids -> map blob id -> node paths | none |
 | | `describe_blob_revisions` (system scope) | `&[Uuid]` blob ids -> `Vec<BlobRevision{blob_id, account, revision_id, path: Option<String>}>`, one per revision row that holds one of them | none |
 | | `lookup_revisions` | `account, &[FileHash]` (at most 1000) -> `Vec<RevisionMatch{hash, node_id, revision_id, client_meta}>` | `BatchTooLarge` |
-| `TreeCommit` | `publish` | `CommitActor, Vec<PublishEntry>, Vec<Arc<dyn CommitEffect>>, now: Timestamp` -> `PublishResult{Published(Vec<EntryResult>) \| Replayed(StoredResponse)}` | whole call: `AccountNotActive`, `CommitIdReused`, `EffectFailed(ErrorCode)` |
+| `TreeCommit` | `publish` | `CommitActor, Vec<PublishEntry>, Vec<Arc<dyn CommitEffect>>, now: Timestamp` -> `PublishResult{Published(Vec<EntryResult>) \| Replayed(StoredResponse)}` | whole call: `AccountNotActive`, `CommitIdReused`, `EffectFailed(ErrorCode)`; `NotFound`, `Forbidden` only through `SharedTree::publish` |
 | `TreeRestore` | `restore_revision` | `account, NodeOrPath, at: Timestamp` -> `RestoreOutcome{restored_revision, placement: Original \| Restored}` | `BeyondRetention`, `FileMissing`, `NotFound` |
 | `TreeRestore` | `preview_restore` | same arguments and result; runs the restore transaction and rolls it back, so nothing is stored, reinstated, queued or announced (owner decision 2026-11-17, AZ-3796 AC-6) | the same refusals |
 | `LiveUsageSource` | `live_bytes` | `account` -> `i64` | none |

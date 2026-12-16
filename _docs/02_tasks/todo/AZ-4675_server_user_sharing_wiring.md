@@ -23,7 +23,8 @@ The parts are not connected in `serve`.
 
 ## Outcome
 
-- The services, the guard and the erase hook are wired; the doctor and the schema checks know the table.
+- The shared tree, the shared uploads and the live folder are wired to their routes; the doctor and the schema checks know the table.
+- Already done with AZ-4671, because `ApiServices` needs them: `PgUserShareService`, `PgSharedTree`, `PgShareGuard` and the people lookup. The erase of `node_shares` is in `PgShareLifecycle`, which was registered before.
 
 Excluded: Web.
 

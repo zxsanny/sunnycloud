@@ -294,6 +294,27 @@ fn prepare_shares(script: &Script, owner: &str) -> bool {
             Ok::<Vec<ShareInfo>, ShareError>(Vec::new()),
         ),
         "ShareService::revoke" => script.push("ShareService::revoke", Ok::<(), ShareError>(())),
+        "UserShareService::grant" => {
+            script.push("UserShareService::grant", Ok::<(), UserShareError>(()));
+        }
+        "UserShareService::end" => {
+            script.push("UserShareService::end", Ok::<(), UserShareError>(()));
+        }
+        "UserShareService::leave" => {
+            script.push("UserShareService::leave", Ok::<(), UserShareError>(()));
+        }
+        "UserShareService::list" => script.push(
+            "UserShareService::list",
+            Ok::<Vec<ShareMember>, UserShareError>(Vec::new()),
+        ),
+        "UserShareService::received" => script.push(
+            "UserShareService::received",
+            Ok::<Vec<ReceivedShare>, UserShareError>(Vec::new()),
+        ),
+        "PeopleDirectory::find" => script.push(
+            "PeopleDirectory::find",
+            Ok::<Vec<Person>, PeopleError>(Vec::new()),
+        ),
         "PublicShareService::open" => script.push(
             "PublicShareService::open",
             Ok::<_, PublicShareError>(ShareOpen::Available {

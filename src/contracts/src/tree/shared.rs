@@ -1,7 +1,12 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
+use sc_clock::Timestamp;
 use uuid::Uuid;
 
+use super::effect::CommitEffect;
 use super::model::{ListingPage, LiveFileLookup, NodeView, RevisionView};
+use super::publish::{PublishEntry, PublishResult, TreeCommitError};
 use super::service::{TreeReaderError, TreeServiceError};
 use crate::sharing::SharedScope;
 
@@ -66,4 +71,17 @@ pub trait SharedTree: Send + Sync {
         node_id: Uuid,
         base_revision: Option<Uuid>,
     ) -> Result<(), TreeServiceError>;
+
+    /// `TreeCommit::publish` into the owner's tree, with the member as the author of the new revisions and `label`
+    /// in the names of conflict copies. An entry whose file or folder is outside the share fails as for a random
+    /// id. A save brings back deleted folders below the shared item, never the item itself or a folder above it.
+    /// A conflict copy of a shared single file lands beside it, outside the share.
+    async fn publish(
+        &self,
+        scope: &SharedScope,
+        label: &str,
+        entries: Vec<PublishEntry>,
+        effects: Vec<Arc<dyn CommitEffect>>,
+        now: Timestamp,
+    ) -> Result<PublishResult, TreeCommitError>;
 }

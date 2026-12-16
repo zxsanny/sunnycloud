@@ -5,13 +5,15 @@
 use std::sync::Arc;
 
 use contracts::{
-    AccountGuardError, ListingPage, LiveFile, LiveFileLookup, NodeView, RevisionView, ShareGuard,
-    ShareGuardError, ShareRole, SharedScope, SharedTree, TreeReaderError, TreeServiceError,
-    async_trait,
+    AccountGuardError, CommitEffect, Fault, ListingPage, LiveFile, LiveFileLookup, NodeView,
+    PublishEntry, PublishResult, RevisionView, ShareGuard, ShareGuardError, ShareRole, SharedScope,
+    SharedTree, TreeCommitError, TreeReaderError, TreeServiceError, async_trait,
 };
-use sc_db::DbTx;
+use sc_clock::Timestamp;
+use sc_db::{DbError, DbTx};
 use uuid::Uuid;
 
+use crate::publish::Commit;
 use crate::reader::{PgTreeReader, live_file_in};
 use crate::service::{PgTreeService, unexpected};
 use crate::{maintenance_repo, node_repo, reader, revision_repo, shared_repo};
@@ -26,6 +28,34 @@ pub(crate) enum Access<'a> {
     },
 }
 
+/// Why a change does not start.
+pub(crate) enum Refused {
+    AccountNotActive,
+    NotFound,
+    Forbidden,
+    Unexpected(Fault),
+}
+
+impl Refused {
+    pub(crate) fn change(self) -> TreeServiceError {
+        match self {
+            Refused::AccountNotActive => TreeServiceError::AccountNotActive,
+            Refused::NotFound => TreeServiceError::NotFound,
+            Refused::Forbidden => TreeServiceError::Forbidden,
+            Refused::Unexpected(fault) => TreeServiceError::Unexpected(fault),
+        }
+    }
+
+    pub(crate) fn commit(self) -> TreeCommitError {
+        match self {
+            Refused::AccountNotActive => TreeCommitError::AccountNotActive,
+            Refused::NotFound => TreeCommitError::NotFound,
+            Refused::Forbidden => TreeCommitError::Forbidden,
+            Refused::Unexpected(fault) => TreeCommitError::Unexpected(fault),
+        }
+    }
+}
+
 impl PgTreeService {
     /// The first step of every change. For a member it also holds the share and takes the owner's lock, so that no
     /// end of the share and no move runs between the checks and the commit.
@@ -34,31 +64,53 @@ impl PgTreeService {
         tx: &mut DbTx,
         account: Uuid,
         access: Access<'_>,
-    ) -> Result<(), TreeServiceError> {
+    ) -> Result<(), Refused> {
         let active = self.guard.ensure_active(tx, account).await;
         let Access::Shared { scope, guard } = access else {
             return active.map_err(|error| match error {
-                AccountGuardError::AccountNotActive => TreeServiceError::AccountNotActive,
-                AccountGuardError::Unexpected(fault) => TreeServiceError::Unexpected(fault),
+                AccountGuardError::AccountNotActive => Refused::AccountNotActive,
+                AccountGuardError::Unexpected(fault) => Refused::Unexpected(fault),
             });
         };
         active.map_err(|error| match error {
-            AccountGuardError::AccountNotActive => TreeServiceError::NotFound,
-            AccountGuardError::Unexpected(fault) => TreeServiceError::Unexpected(fault),
+            AccountGuardError::AccountNotActive => Refused::NotFound,
+            AccountGuardError::Unexpected(fault) => Refused::Unexpected(fault),
         })?;
         guard
             .hold_for_write(tx, scope)
             .await
             .map_err(|error| match error {
-                ShareGuardError::Ended => TreeServiceError::NotFound,
-                ShareGuardError::ReadOnly => TreeServiceError::Forbidden,
-                ShareGuardError::Unexpected(fault) => TreeServiceError::Unexpected(fault),
+                ShareGuardError::Ended => Refused::NotFound,
+                ShareGuardError::ReadOnly => Refused::Forbidden,
+                ShareGuardError::Unexpected(fault) => Refused::Unexpected(fault),
             })?;
-        tx.advisory_lock_account(account).await.map_err(unexpected)
+        tx.advisory_lock_account(account)
+            .await
+            .map_err(|error| Refused::Unexpected(Box::new(error)))
     }
 }
 
 impl Access<'_> {
+    /// The member who writes; `None` for the account itself.
+    pub(crate) fn member(self) -> Option<Uuid> {
+        match self {
+            Access::Own => None,
+            Access::Shared { scope, .. } => Some(scope.member()),
+        }
+    }
+
+    /// Whether a save may go to this file, which may be deleted below the shared item. The caller reads the deleted
+    /// folders it will bring back before it asks: the owner's delete takes no account lock, and a shared folder
+    /// deleted in between is then refused here instead of brought back.
+    pub(crate) async fn may_save(self, tx: &mut DbTx, file: Uuid) -> Result<bool, DbError> {
+        match self {
+            Access::Own => Ok(true),
+            Access::Shared { scope, .. } => {
+                shared_repo::saveable(tx, scope.owner(), scope.top(), file).await
+            }
+        }
+    }
+
     /// The folder a node is added to.
     pub(crate) async fn check_parent(
         self,
@@ -147,9 +199,9 @@ impl PgSharedTree {
     }
 
     /// The role as it was when the scope was opened, before any node is read; `admit` reads it again.
-    fn access<'a>(&'a self, scope: &'a SharedScope) -> Result<Access<'a>, TreeServiceError> {
+    fn access<'a>(&'a self, scope: &'a SharedScope) -> Result<Access<'a>, Refused> {
         match scope.role() {
-            ShareRole::Viewer => Err(TreeServiceError::Forbidden),
+            ShareRole::Viewer => Err(Refused::Forbidden),
             ShareRole::Editor => Ok(Access::Shared {
                 scope,
                 guard: self.guard.as_ref(),
@@ -265,7 +317,7 @@ impl SharedTree for PgSharedTree {
         parent_id: Uuid,
         name: &str,
     ) -> Result<NodeView, TreeServiceError> {
-        let access = self.access(scope)?;
+        let access = self.access(scope).map_err(Refused::change)?;
         self.service
             .create_folder_as(scope.owner(), access, parent_id, name)
             .await
@@ -278,7 +330,7 @@ impl SharedTree for PgSharedTree {
         new_name: Option<&str>,
         new_parent: Option<Uuid>,
     ) -> Result<NodeView, TreeServiceError> {
-        let access = self.access(scope)?;
+        let access = self.access(scope).map_err(Refused::change)?;
         self.service
             .update_node_as(scope.owner(), access, node_id, new_name, new_parent)
             .await
@@ -290,10 +342,28 @@ impl SharedTree for PgSharedTree {
         node_id: Uuid,
         base_revision: Option<Uuid>,
     ) -> Result<(), TreeServiceError> {
-        let access = self.access(scope)?;
+        let access = self.access(scope).map_err(Refused::change)?;
         self.service
             .delete_node_as(scope.owner(), access, node_id, base_revision)
             .await
+    }
+
+    async fn publish(
+        &self,
+        scope: &SharedScope,
+        label: &str,
+        entries: Vec<PublishEntry>,
+        effects: Vec<Arc<dyn CommitEffect>>,
+        now: Timestamp,
+    ) -> Result<PublishResult, TreeCommitError> {
+        let access = self.access(scope).map_err(Refused::commit)?;
+        let commit = Commit {
+            account: scope.owner(),
+            label,
+            access,
+            now,
+        };
+        self.service.publish_as(&commit, &entries, &effects).await
     }
 }
 

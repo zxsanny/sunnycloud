@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use crate::node_repo::{self, CurrentContent, NewFolder, NodeChange, NodeRow};
 use crate::retry::run_retrying_each;
-use crate::shared::Access;
+use crate::shared::{Access, Refused};
 
 /// The unique index that keeps names unique per folder by `name_key`; it is the arbiter of a name conflict.
 const NAME_INDEX: &str = "nodes_parent_name_key";
@@ -78,7 +78,9 @@ impl PgTreeService {
         let (name, key) = (&name, &key);
         let view = run_retrying_each(&self.db, Scope::Account(account), || {
             async move |tx: &mut DbTx| {
-                self.admit(tx, account, access).await?;
+                self.admit(tx, account, access)
+                    .await
+                    .map_err(Refused::change)?;
                 access.check_parent(tx, parent_id).await?;
                 let parent = node_repo::lock_for_share(tx, account, parent_id)
                     .await
@@ -150,7 +152,9 @@ impl PgTreeService {
         let (new_name, new_key) = (&new_name, &new_key);
         let (view, stamped) = run_retrying_each(&self.db, Scope::Account(account), || {
             async move |tx: &mut DbTx| {
-                self.admit(tx, account, access).await?;
+                self.admit(tx, account, access)
+                    .await
+                    .map_err(Refused::change)?;
                 access
                     .check_changed(tx, node_id, new_parent.is_some())
                     .await?;
@@ -243,7 +247,9 @@ impl PgTreeService {
     ) -> Result<(), TreeServiceError> {
         let stamped = run_retrying_each(&self.db, Scope::Account(account), || {
             async move |tx: &mut DbTx| {
-                self.admit(tx, account, access).await?;
+                self.admit(tx, account, access)
+                    .await
+                    .map_err(Refused::change)?;
                 access.check_changed(tx, node_id, true).await?;
                 let node = node_repo::lock_for_update(tx, account, node_id)
                     .await

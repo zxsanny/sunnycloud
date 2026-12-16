@@ -9,25 +9,21 @@
 use std::sync::Arc;
 
 use contracts::{
-    AccountGuardError, Begin, CommitActor, CommitEffect, EffectError, EntryFailure, EntryOutcome,
-    EntryResult, FeedStampError, NodeKind, PublishEntry, PublishOutcome, PublishResult,
-    PublishedEntry, Seq, StoredResponse, Target, TouchedNodes, TreeCommit, TreeCommitError,
-    async_trait,
+    Begin, CommitActor, CommitEffect, EffectError, EntryFailure, EntryOutcome, EntryResult,
+    FeedStampError, PublishEntry, PublishOutcome, PublishResult, PublishedEntry, Seq,
+    StoredResponse, Target, TouchedNodes, TreeCommit, TreeCommitError, async_trait,
 };
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx, Scope};
 use sc_error::ErrorCode;
-use sc_ids::new_id;
-use sc_names::{name_key, validate_name};
 use uuid::Uuid;
 
-use crate::conflict::{Naming, insert_as_copy};
-use crate::conflict_repo;
-use crate::node_repo::{self, CurrentContent};
-use crate::publish_repo::{self, NewFile};
+use crate::conflict::Naming;
+use crate::node_repo::CurrentContent;
 use crate::publish_usage::usage;
 use crate::retry::run_retrying_each;
 use crate::service::PgTreeService;
+use crate::shared::{Access, Refused};
 
 enum Done {
     Replayed(StoredResponse),
@@ -59,10 +55,19 @@ pub(crate) struct Written {
     pub vault: bool,
 }
 
-/// What every step of one entry needs: the account, the entry, the inputs of conflict-copy names and the commit
-/// time of the rows.
+/// One call: the account whose tree changes, the label in conflict-copy names, who writes and the commit time.
+pub(crate) struct Commit<'a> {
+    pub account: Uuid,
+    pub label: &'a str,
+    pub access: Access<'a>,
+    pub now: Timestamp,
+}
+
+/// What every step of one entry needs: the account, who writes, the entry, the inputs of conflict-copy names and the
+/// commit time of the rows.
 pub(crate) struct Committing<'a> {
     pub account: Uuid,
+    pub access: Access<'a>,
     pub entry: &'a PublishEntry,
     pub naming: &'a Naming<'a>,
     pub now: Timestamp,
@@ -77,41 +82,54 @@ impl TreeCommit for PgTreeService {
         effects: Vec<Arc<dyn CommitEffect>>,
         now: Timestamp,
     ) -> Result<PublishResult, TreeCommitError> {
-        let account = actor.account_id;
-        let (actor, entries, effects) = (&actor, entries.as_slice(), effects.as_slice());
-        let done = run_retrying_each(&self.db, Scope::Account(account), || {
-            async move |tx: &mut DbTx| self.publish_in(tx, actor, entries, effects, now).await
+        let commit = Commit {
+            account: actor.account_id,
+            label: &actor.device_label,
+            access: Access::Own,
+            now,
+        };
+        self.publish_as(&commit, &entries, &effects).await
+    }
+}
+
+impl PgTreeService {
+    pub(crate) async fn publish_as(
+        &self,
+        commit: &Commit<'_>,
+        entries: &[PublishEntry],
+        effects: &[Arc<dyn CommitEffect>],
+    ) -> Result<PublishResult, TreeCommitError> {
+        let done = run_retrying_each(&self.db, Scope::Account(commit.account), || {
+            async move |tx: &mut DbTx| self.publish_in(tx, commit, entries, effects).await
         })
         .await?;
         match done {
             Done::Replayed(response) => Ok(PublishResult::Replayed(response)),
             Done::Published(results, seq) => {
                 if let Some(seq) = seq {
-                    self.notifier.notify(account, seq);
+                    self.notifier.notify(commit.account, seq);
                 }
                 Ok(PublishResult::Published(results))
             }
         }
     }
-}
 
-impl PgTreeService {
     async fn publish_in(
         &self,
         tx: &mut DbTx,
-        actor: &CommitActor,
+        commit: &Commit<'_>,
         entries: &[PublishEntry],
         effects: &[Arc<dyn CommitEffect>],
-        now: Timestamp,
     ) -> Result<Done, TreeCommitError> {
-        let account = actor.account_id;
-        self.guard
-            .ensure_active(tx, account)
+        let Commit {
+            account,
+            label,
+            access,
+            now,
+        } = *commit;
+        self.admit(tx, account, access)
             .await
-            .map_err(|error| match error {
-                AccountGuardError::AccountNotActive => TreeCommitError::AccountNotActive,
-                AccountGuardError::Unexpected(fault) => TreeCommitError::Unexpected(fault),
-            })?;
+            .map_err(Refused::commit)?;
         tx.advisory_lock_account(account)
             .await
             .map_err(|error| TreeCommitError::Unexpected(Box::new(error)))?;
@@ -122,13 +140,14 @@ impl PgTreeService {
         }
         let naming = Naming {
             at: self.clock.now_utc(),
-            device_label: &actor.device_label,
+            device_label: label,
         };
         let mut outcomes = Vec::with_capacity(entries.len());
         let mut revived = Vec::new();
         for (index, entry) in entries.iter().enumerate() {
             let at = Committing {
                 account,
+                access,
                 entry,
                 naming: &naming,
                 now,
@@ -221,133 +240,6 @@ impl PgTreeService {
         };
         Ok((result, written.revived))
     }
-
-    /// `Created`, or `CreatedAsCopy` under a conflict-copy name when the name is taken: never a name conflict.
-    /// The parent row is locked `FOR SHARE`, so nothing is added under a folder whose tombstone committed first,
-    /// and the file copies the parent's vault as read under that lock: a vault created on the parent meanwhile
-    /// (`crate::vault_root`) either saw nothing or committed first.
-    async fn create_file(
-        &self,
-        tx: &mut DbTx,
-        at: &Committing<'_>,
-        parent_id: Uuid,
-        name: &str,
-    ) -> Result<Written, EntryError> {
-        let (account, entry, now) = (at.account, at.entry, at.now);
-        let name = validate_name(name)
-            .map_err(|reason| EntryError::Failed(EntryFailure::NameInvalid(reason.to_string())))?;
-        let vault_id = match node_repo::lock_for_share(tx, account, parent_id).await? {
-            None => return Err(EntryError::Failed(EntryFailure::ParentNotFound)),
-            Some(parent) if parent.kind != NodeKind::Folder => {
-                return Err(EntryError::Failed(EntryFailure::NotAFolder));
-            }
-            Some(parent) if parent.deleted => {
-                return Err(EntryError::Failed(EntryFailure::ParentDeleted));
-            }
-            Some(parent) => parent.vault_id,
-        };
-        let key = name_key(&name);
-        let file = NewFile {
-            id: new_id(self.clock.as_ref()),
-            account,
-            parent_id,
-            vault_id,
-            name: name.as_str(),
-            name_key: key.as_str(),
-            revision_id: entry.revision.revision_id,
-            now,
-        };
-        let outcome = if publish_repo::insert_file(tx, &file).await? {
-            PublishOutcome::Created
-        } else {
-            insert_as_copy(tx, &file, at.naming).await?;
-            PublishOutcome::CreatedAsCopy { node: file.id }
-        };
-        insert_revision(tx, account, file.id, entry, now).await?;
-        Ok(Written {
-            outcome,
-            node_id: file.id,
-            revision_id: entry.revision.revision_id,
-            counted: None,
-            revived: Vec::new(),
-            vault: vault_id.is_some(),
-        })
-    }
-
-    /// `Revived` when the file or a folder above it is tombstoned (edit beats delete, whatever the base), else
-    /// `NoChange` (same content as the current revision, whatever the base), `Replaced` (no base), `Updated` (base
-    /// is the current revision) or `ConflictCopied` (stale base).
-    async fn add_revision(
-        &self,
-        tx: &mut DbTx,
-        at: &Committing<'_>,
-        node_id: Uuid,
-        base_revision: Option<Uuid>,
-    ) -> Result<Written, EntryError> {
-        let (account, entry, now) = (at.account, at.entry, at.now);
-        let file = publish_repo::lock_file(tx, account, node_id)
-            .await?
-            .filter(|file| file.kind == NodeKind::File)
-            .ok_or(EntryError::Failed(EntryFailure::NotFound))?;
-        let ancestors = match file.parent_id {
-            Some(parent) => conflict_repo::tombstoned_ancestors(tx, account, parent).await?,
-            None => Vec::new(),
-        };
-        if file.deleted || !ancestors.is_empty() {
-            return self.revive(tx, at, node_id, &file, ancestors).await;
-        }
-        let same_content =
-            file.current_hash.as_deref() == Some(entry.revision.content_hash.as_bytes().as_slice());
-        if let (true, Some(existing_revision)) = (same_content, file.current_revision_id) {
-            return Ok(Written {
-                outcome: PublishOutcome::NoChange { existing_revision },
-                node_id,
-                revision_id: existing_revision,
-                counted: None,
-                revived: Vec::new(),
-                vault: file.vault_id.is_some(),
-            });
-        }
-        // A live file always has a current revision; without one there is nothing a stale base could supersede.
-        let outcome = match (base_revision, file.current_revision_id) {
-            (Some(base), Some(current)) if base == current => PublishOutcome::Updated,
-            (Some(_), Some(superseded)) => {
-                return self
-                    .keep_superseded(tx, at, node_id, &file, superseded)
-                    .await;
-            }
-            (None, _) | (Some(_), None) => PublishOutcome::Replaced,
-        };
-        insert_revision(tx, account, node_id, entry, now).await?;
-        publish_repo::set_current(tx, account, node_id, entry.revision.revision_id, now).await?;
-        Ok(Written {
-            outcome,
-            node_id,
-            revision_id: entry.revision.revision_id,
-            counted: file.counted().copied(),
-            revived: Vec::new(),
-            vault: file.vault_id.is_some(),
-        })
-    }
-}
-
-/// The blob ownership check (AZ-3712): `revisions.blob_id` references `blobs (id, account_id)`, so an unknown blob
-/// and another account's blob fail the same foreign key in the entry's savepoint and give the same entry failure.
-/// `BlobCatalog::get_ref` cannot replace it: it reads outside this transaction and answers `None` for an own blob
-/// still `uploading` (no size yet), which every upload commit publishes.
-pub(crate) async fn insert_revision(
-    tx: &mut DbTx,
-    account: Uuid,
-    node: Uuid,
-    entry: &PublishEntry,
-    now: Timestamp,
-) -> Result<(), EntryError> {
-    publish_repo::insert_revision(tx, account, node, &entry.revision, now)
-        .await
-        .map_err(|error| match error {
-            DbError::ForeignKeyViolation => EntryError::Failed(EntryFailure::BlocklistMismatch),
-            other => EntryError::from(other),
-        })
 }
 
 /// The nodes the call changed, each once, in entry order, then the revived ancestors; `None` when nothing was

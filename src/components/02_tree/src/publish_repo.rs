@@ -57,10 +57,10 @@ const INSERT_FILE: &str = "INSERT INTO nodes (id, account_id, parent_id, kind, n
     ON CONFLICT (parent_id, name_key) WHERE deleted_at IS NULL DO NOTHING";
 
 const INSERT_REVISION: &str = "INSERT INTO revisions (id, account_id, node_id, blob_id, size, content_hash, \
-    blocklist, media_type, client_mtime, client_meta, created_at) \
+    blocklist, media_type, client_mtime, client_meta, created_at, created_by) \
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, \
     'epoch'::timestamptz + $9::bigint * interval '1 microsecond', $10::jsonb, \
-    'epoch'::timestamptz + $11::bigint * interval '1 microsecond')";
+    'epoch'::timestamptz + $11::bigint * interval '1 microsecond', $12)";
 
 const SET_CURRENT: &str = "UPDATE nodes SET current_revision_id = $3, \
     updated_at = 'epoch'::timestamptz + $4::bigint * interval '1 microsecond' \
@@ -113,13 +113,25 @@ pub(crate) async fn insert_file(tx: &mut DbTx, file: &NewFile<'_>) -> Result<boo
     Ok(done.rows_affected() == 1)
 }
 
+/// `author` is the member of a share who wrote it, `None` for the account itself.
+pub(crate) struct NewRevisionRow<'a> {
+    pub account: Uuid,
+    pub node: Uuid,
+    pub revision: &'a NewRevision,
+    pub author: Option<Uuid>,
+    pub now: Timestamp,
+}
+
+/// `client_meta` names the account's own devices and what they backed up, so a member's is not stored.
 pub(crate) async fn insert_revision(
     tx: &mut DbTx,
-    account: Uuid,
-    node: Uuid,
-    revision: &NewRevision,
-    now: Timestamp,
+    row: &NewRevisionRow<'_>,
 ) -> Result<(), DbError> {
+    let revision = row.revision;
+    let client_meta = match row.author {
+        None => revision.client_meta.as_deref(),
+        Some(_) => None,
+    };
     let blocklist: Vec<u8> = revision
         .blocklist
         .iter()
@@ -127,16 +139,17 @@ pub(crate) async fn insert_revision(
         .collect();
     sqlx::query(INSERT_REVISION)
         .bind(revision.revision_id)
-        .bind(account)
-        .bind(node)
+        .bind(row.account)
+        .bind(row.node)
         .bind(revision.blob_id)
         .bind(revision.size)
         .bind(revision.content_hash.as_bytes().as_slice())
         .bind(blocklist)
         .bind(revision.media_type.as_deref())
         .bind(revision.client_mtime.map(Timestamp::as_unix_micros))
-        .bind(revision.client_meta.as_deref())
-        .bind(now.as_unix_micros())
+        .bind(client_meta)
+        .bind(row.now.as_unix_micros())
+        .bind(row.author)
         .execute(tx.conn())
         .await?;
     Ok(())

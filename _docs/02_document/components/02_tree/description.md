@@ -27,7 +27,7 @@
 `update_node` carries no `base_revision`: rename and move never conflict with content, only with a name (`NameConflict`). A case-only rename keeps the node id. Creating under a tombstoned parent gives `ParentDeleted`; under a missing id `NotFound`; under a file `NotAFolder`. Restore is the separate `TreeRestore` port below.
 
 ### SharedTree (a member of a share, ADR-020)
-The reads and folder changes above for another user, kept inside the shared item: `PgSharedTree` (`shared.rs`, statements in `shared_repo`). Rules: `../../contracts/06_sharing/user_shares.md`. It runs the same mutations as `TreeService`, with the checks of `Access::Shared` in the same transaction.
+The reads and folder changes above for another user, kept inside the shared item: `PgSharedTree` (`shared.rs`, statements in `shared_repo`). Rules: `../../contracts/06_sharing/user_shares.md`. It runs the same mutations as `TreeService` and the same publish as `TreeCommit`, with the checks of `Access::Shared` in the same transaction. A revision a member saves carries `created_by`.
 
 ### TreeReader (reads; also the former `NodeResolver`)
 | Method | Output | Notes |

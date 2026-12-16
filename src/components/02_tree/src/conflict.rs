@@ -15,7 +15,8 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::conflict_repo::{self, Tombstoned};
-use crate::publish::{Committing, EntryError, Written, insert_revision};
+use crate::publish::{Committing, EntryError, Written};
+use crate::publish_file::insert_revision;
 use crate::publish_repo::{self, FileRow, NewFile};
 use crate::service::PgTreeService;
 
@@ -153,7 +154,7 @@ impl PgTreeService {
         };
         insert_as_copy(tx, &template, at.naming).await?;
         conflict_repo::reparent_revision(tx, account, superseded, copy_node).await?;
-        insert_revision(tx, account, node_id, entry, now).await?;
+        insert_revision(tx, at, node_id).await?;
         publish_repo::set_current(tx, account, node_id, entry.revision.revision_id, now).await?;
         Ok(Written {
             outcome: PublishOutcome::ConflictCopied { copy_node },
@@ -194,7 +195,7 @@ impl PgTreeService {
         } else {
             false
         };
-        insert_revision(tx, account, node_id, entry, now).await?;
+        insert_revision(tx, at, node_id).await?;
         publish_repo::set_current(tx, account, node_id, entry.revision.revision_id, now).await?;
         Ok(Written {
             outcome: if renamed {

@@ -3,8 +3,8 @@
 **Component**: 06_sharing (table, service, guard), 02_tree (the access check), 11_http_api (routes)
 **Producer tasks**: AZ-4666 (06), AZ-4667 and AZ-4668 (02)
 **Consumer tasks**: AZ-4670 (03), AZ-4671 to AZ-4674 and AZ-4676 (11), AZ-4675 (12), AZ-4677 to AZ-4679 (16)
-**Version**: 1.0.0
-**Status**: frozen for the server ports; the HTTP section is final when AZ-4671 to AZ-4673 land
+**Version**: 1.2.0
+**Status**: frozen for the server ports; the HTTP section is final for the management routes; the routes under `/received-shares/{share_id}/` follow with AZ-4672 and AZ-4673
 **Last Updated**: 2026-12-16
 
 ## Purpose
@@ -50,7 +50,7 @@ Row-level security: owner and member read and delete; only the owner inserts and
 
 **`PeopleDirectory`** (01): `find(caller, text)`, at most 20 active users by a part of their name; `describe(caller, ids)`. Id, name and whether the account is active, nothing else.
 
-**`CommitActor.share`**: a commit with a scope follows the rules below.
+**`SharedTree::publish(scope, label, entries, effects, now)`** (02): `TreeCommit::publish` into the owner's tree. `label` is the person's name, used in the names of conflict copies. Whole call: `Forbidden` (viewer), `NotFound` (the share ended, or the owner is not active). One entry outside the reach: `NotFound` for a file, `ParentNotFound` for a folder.
 
 ## Rules of 02
 
@@ -62,7 +62,7 @@ Row-level security: owner and member read and delete; only the owner inserts and
 6. **A save**: on a file in the reach by its revision, or a new file in a folder in the reach. It may bring back deleted folders below the top, never the top or anything above it.
 7. **Revisions**: only the current one of a file can be read; a kept older one is `NotFound`.
 8. **A shared single file**: its content may be saved. A conflict copy lands beside it, outside the reach.
-9. **Not shown**: the parent of the top, `client_meta`.
+9. **Not shown**: the parent of the top, `client_meta`. A member's save stores no `client_meta` either: it names the owner's devices.
 
 ## Invariants
 
@@ -81,6 +81,17 @@ Row-level security: owner and member read and delete; only the owner inserts and
 | `DELETE` | `/api/v1/received-shares/{share_id}` | `leave` |
 | as the personal routes | `/api/v1/received-shares/{share_id}/nodes/…`, `/uploads/…`, `/staged-uploads/…`, `/commits`, `/commits:batch` | `open`, then `SharedTree`, 03, 08 |
 
+| Route | Request | Answer |
+|-------|---------|--------|
+| `GET /people` | `name`, optional | 200 `{items: [{id, name}]}` |
+| `GET /nodes/{id}/members` | | 200 `{items: [{member_id, name, role, created_at}]}` |
+| `PUT .../members/{member_id}` | `{role}`: `viewer` or `editor` | 204 |
+| `DELETE .../members/{member_id}` | | 204 |
+| `GET /received-shares` | | 200 `{items: [{share_id, owner_id, owner_name, role, created_at, item}]}`, `item` as in `GET /nodes/{id}` |
+| `DELETE /received-shares/{share_id}` | | 204 |
+
+Refusals: `TargetNotFound`, `MemberNotFound` and `NotFound` 404 `not_found`; `TargetNotShareable` 422 `target_not_shareable`; a malformed id, name or body 400 `invalid_request`.
+
 Not offered under the prefix: `/revisions:lookup`, `/thumbnail-states`, `/changes`, `/revisions?client_device=`, kept old revisions.
 
 ## Change log
@@ -88,3 +99,5 @@ Not offered under the prefix: `/revisions:lookup`, `/thumbnail-states`, `/change
 | Version | Date | Change |
 |---------|------|--------|
 | 1.0.0 | 2026-12-16 | First version (AZ-4665) |
+| 1.1.0 | 2026-12-16 | `SharedTree::publish`, which stores no `client_meta`; repeating a delete is `NotFound`; vault creation takes the account lock (AZ-4667, AZ-4668) |
+| 1.2.0 | 2026-12-16 | Bodies, answers and codes of the management routes (AZ-4671) |

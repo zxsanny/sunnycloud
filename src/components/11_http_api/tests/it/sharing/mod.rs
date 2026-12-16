@@ -10,3 +10,4 @@ mod registry;
 mod share_thumbnail;
 pub mod support;
 mod uniform;
+mod users;

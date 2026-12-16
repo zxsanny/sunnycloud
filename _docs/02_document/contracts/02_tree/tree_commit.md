@@ -3,9 +3,9 @@
 **Component**: 02_tree
 **Producer task**: E-13/c05 — `_docs/02_tasks/todo/B03-05_tree_publish_core.md` (contributors: E-13/c06 conflict outcomes, E-13/c07 usage deltas, E-13/c08 blob ownership; contract-test plan from E-13/c01); keys assigned at Step 4
 **Consumer tasks**: E-14/c08, E-14/c09, E-14/c12, E-14/c15, E-13/c16 (this batch); E-18/c06 (08 media effect), E-22/c03 (composition root), resolved at Step 4
-**Version**: 1.4.0
+**Version**: 1.5.0
 **Status**: draft (frozen when the producer task passes review and E-13/c01 has completed the Test Cases)
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-16
 
 ## Purpose
 
@@ -42,7 +42,7 @@ Vault membership (v1.2, E-30/c01, AZ-3927): a new file copies its parent's `vaul
 
 Conflict-copy names come from helper 06 (`stem (conflict copy YYYY-MM-DD HH-MM device).ext`, UTC from the injected clock, `device` = `CommitActor.device_label`, 255-byte limit, ` (2)` suffix).
 
-Per-entry failures: `NameInvalid`, `ParentDeleted`, `ParentNotFound`, `NotAFolder`, `NotFound`, `BlocklistMismatch` (blob not owned by the account; also for an unknown blob, same value), `EffectFailed(code)`. Whole-call: `AccountNotActive`, `CommitIdReused` (from an effect), `EffectFailed`.
+Per-entry failures: `NameInvalid`, `ParentDeleted`, `ParentNotFound`, `NotAFolder`, `NotFound`, `BlocklistMismatch` (blob not owned by the account; also for an unknown blob, same value), `EffectFailed(code)`. Whole-call: `AccountNotActive`, `CommitIdReused` (from an effect), `EffectFailed`. Through a share only (`SharedTree::publish`, `../06_sharing/user_shares.md`): `NotFound`, `Forbidden`.
 
 `delete_node` of a file applies −current size once and queues its blob `deleted` after retention, in the tombstone's transaction; the cascade queues each marked file's blob `deleted` and applies one `adjust_used(−sum)` per account per transaction (AZ-3711).
 
@@ -97,3 +97,4 @@ Contract-test plan (completed 2026-11-11, AZ-3705): 02's real `publish` runs wit
 | 1.3.0 | 2026-11-14 | v1.2 vault membership: `vault_id` copied on create and conflict copy; `PublishedEntry.vault` OR-ed with the target's membership | AZ-3927 |
 | 1.4.0 | 2026-11-14 | `PublishedEntry.account_id` = `CommitActor::account_id` | AZ-4311 |
 | 1.2.0 | 2026-11-13 | Usage deltas of every outcome, delete and cascade applied through `QuotaLedger`, replaced and deleted blobs queued (`PgTreeService::new` takes `Arc<dyn GcQueue>`, `PgTreeMaintenance::new` takes `Arc<dyn QuotaLedger>`) | AZ-3711 |
+| 1.5.0 | 2026-12-16 | `TreeCommitError::NotFound` and `Forbidden`, only from `SharedTree::publish`; `revisions.created_by` | AZ-4668 |

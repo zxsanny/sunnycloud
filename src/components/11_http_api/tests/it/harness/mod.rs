@@ -126,6 +126,8 @@ pub fn stub_services(script: &Script, metrics: Arc<Metrics>) -> ApiServices {
         change_feed: ChangeFeedStub::new(script),
         shares: ShareStub::new(script),
         public_shares: PublicShareStub::new(script),
+        user_shares: UserShareStub::new(script),
+        people: PeopleStub::new(script),
         admin: AdminStub::new(script),
         accounts: AccountStub::new(script),
         account_deletion: AccountDeletionStub::new(script),

@@ -23,7 +23,7 @@ A save follows the revision it is based on to that revision's file, wherever it 
 
 ## Outcome
 
-- `TreeCommit::publish` with a scope follows the contract's rules.
+- `SharedTree::publish` follows the contract's rules.
 - `revisions.created_by` names the member.
 
 Excluded: Upload sessions (AZ-4670).
@@ -46,9 +46,10 @@ When an editor saves a file below them
 Then folders below the top come back; with the top deleted the entry is refused
 
 **AC-4: Quota**
-Given an owner near the limit
-When editors save at once
-Then usage never exceeds the owner's quota
+Given an editor's save with a reservation of the owner
+When it commits
+Then the owner's usage grows, the reservation is released and the editor's own usage is unchanged
+(corrected 2026-12-16: the limit itself is checked when an upload starts, AZ-4670 AC-6)
 
 **AC-5: Ended share**
 Given a scope opened before the end

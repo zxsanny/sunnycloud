@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "sharing with users (E-34) runs on dev since 2026-12-16 at the owner's request: batch 234 (AZ-4665, 4666, 4667, 4669) done; next batch 235 = AZ-4668, AZ-4671; cumulative review next after 236; the vault tasks are in worktree loop 2"
+  detail: "sharing with users (E-34) runs on dev since 2026-12-16 at the owner's request: batches 234 and 235 (AZ-4665 to 4669, 4671) done; next batch 236 = AZ-4670, AZ-4672; cumulative review next after 236; the vault tasks are in worktree loop 2"
 retry_count: 0
 tracker: jira
 loop: 1

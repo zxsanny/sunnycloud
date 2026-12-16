@@ -3,9 +3,9 @@ use std::time::Duration;
 use contracts::{
     AccountServiceError, AdminError, AuthenticatorError, ChangeFeedError, CommitServiceError,
     DeletionError, DerivedError, DeviceGrantError, DownloadError, EntryError, InviteError,
-    PublicShareError, ResyncReason, RevalidatorError, SessionError, ShareError, SignInError,
-    ThumbnailStateError, TreeReaderError, TreeServiceError, UploadError, VaultError,
-    WorkerAuthError, WorkerJobError,
+    PeopleError, PublicShareError, ResyncReason, RevalidatorError, SessionError, ShareError,
+    SignInError, ThumbnailStateError, TreeReaderError, TreeServiceError, UploadError,
+    UserShareError, VaultError, WorkerAuthError, WorkerJobError,
 };
 use sc_error::{CorrelationId, DomainError, ErrorCode};
 use sunnycloud_http_api::{PortError, entry_error_code};
@@ -160,6 +160,12 @@ fn service_rows(id: CorrelationId) -> Vec<Row> {
         Field("expires_in") => ShareError::ExpiryOutOfRange,
         Code(ErrorCode::NotFound) => ShareError::NotFound,
         Fault => ShareError::Unexpected(fault()),
+        Code(ErrorCode::NotFound) => UserShareError::TargetNotFound,
+        Code(ErrorCode::TargetNotShareable) => UserShareError::TargetNotShareable,
+        Code(ErrorCode::NotFound) => UserShareError::MemberNotFound,
+        Code(ErrorCode::NotFound) => UserShareError::NotFound,
+        Fault => UserShareError::Unexpected(fault()),
+        Fault => PeopleError::Unexpected(fault()),
         Code(ErrorCode::NotFound) => PublicShareError::NotFound,
         Code(ErrorCode::PasswordRequired) => PublicShareError::WrongPassword,
         Code(ErrorCode::PasswordRequired) => PublicShareError::PasswordRequired,

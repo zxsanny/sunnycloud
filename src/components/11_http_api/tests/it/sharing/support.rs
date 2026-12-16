@@ -15,8 +15,8 @@ use uuid::Uuid;
 use crate::auth::support::{DEVICE_TOKEN, MEMBER_TOKEN, ScriptedAuthenticator, ScriptedWorkerAuth};
 use crate::content::support::chunked;
 use crate::harness::recording::{
-    RecordingDerived, RecordingDownloads, RecordingPublicShares, RecordingShares,
-    RecordingThumbnailStates,
+    RecordingDerived, RecordingDownloads, RecordingPeople, RecordingPublicShares, RecordingShares,
+    RecordingThumbnailStates, RecordingUserShares,
 };
 use crate::harness::{
     EVENT_BOUND, SESSION_COOKIE, Script, default_config, new_metrics, stub_services,
@@ -67,6 +67,8 @@ impl Stack {
             worker_auth: Arc::new(ScriptedWorkerAuth::default()),
             shares: RecordingShares::new(&script),
             public_shares: RecordingPublicShares::new(&script),
+            user_shares: RecordingUserShares::new(&script),
+            people: RecordingPeople::new(&script),
             downloads: RecordingDownloads::new(&script),
             derived: RecordingDerived::new(&script),
             thumbnail_states: RecordingThumbnailStates::new(&script),

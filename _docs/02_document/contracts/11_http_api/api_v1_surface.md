@@ -3,9 +3,9 @@
 **Component**: 11_http_api
 **Producer task**: E-21/c11 — `_docs/02_tasks/todo/B07-11_route_registry_openapi.md` (contributors: E-21/c04 security headers, E-21/c05 body classes and timeouts, E-21/c07 auth classes and credential transport, E-21/c08 CSRF rule, E-21/c12, c13, c14 route rows; E-21/c15 worker and test-clock rows, `_docs/02_tasks/todo/AZ-3831_internal_router_test_clock.md`); keys assigned at Step 4
 **Consumer tasks**: E-21/c18 (CSRF and IDOR generators), E-15/c13 (scope declaration check), E-30/c06 (vault routes, v1.2), E-23 (`HttpSyncClient`, all operations it calls), E-26/c06 (generated `ApiClient`), E-24 and E-27/E-28 (through `sync-core` and `mobile_backup`), E-20/c03 (worker routes), E-31 (FT-P-70, NFT-SEC-09, NFT-SEC-13, NFT-SEC-50); resolved at Step 4
-**Version**: 1.15.0
+**Version**: 1.16.0
 **Status**: draft
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-16
 
 ## Purpose
 
@@ -194,6 +194,11 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | Sync (c13) | GET | `/api/v1/changes/head` | SoD | None | no | `ChangeFeed::head` |
 | Sharing (c14) | POST, GET | `/api/v1/shares` | SO | Small / None | yes / no | `ShareService::create` (201) / `list` |
 | Sharing (c14) | DELETE | `/api/v1/shares/{id}` | SO | None | yes | `ShareService::revoke` |
+| Sharing with users (E-34) | GET | `/api/v1/people?name=` | SO | None | no | `PeopleDirectory::find` |
+| Sharing with users (E-34) | GET | `/api/v1/nodes/{id}/members` | SO | None | no | `UserShareService::list` |
+| Sharing with users (E-34) | PUT, DELETE | `/api/v1/nodes/{id}/members/{member_id}` | SO | Small / None | yes | `UserShareService::grant` / `end` (204) |
+| Sharing with users (E-34) | GET | `/api/v1/received-shares` | SO | None | no | `UserShareService::received` |
+| Sharing with users (E-34) | DELETE | `/api/v1/received-shares/{share_id}` | SO | None | yes | `UserShareService::leave` (204) |
 | Sharing (c14) | GET | `/api/v1/public-shares/{token}` | Pub | None | no | `PublicShareService::open` (token, grant cookie, client address) |
 | Sharing (c14) | POST | `/api/v1/public-shares/{token}/password-verifications` | Pub | Auth | yes | `PublicShareService::verify_password` |
 | Sharing (c14) | GET, HEAD | `/api/v1/public-shares/{token}/content` | SG | None | no | `PublicShareService::authorize_content`, then `DownloadService` |
@@ -319,3 +324,4 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | 1.13.0 | 2026-11-22 | Additive: `GET /auth/providers` items gain `kind` (`github`, `oidc`, `apple`), so a client can tell that Sign in with Apple is enabled. No field removed or renamed, no request change | AZ-4024 |
 | 1.14.0 | 2026-11-23 | Additive: `GET /public-shares/{token}` (200) gains `content_hash`, so the web app verifies a share download like an owner's (`part3` 1.7.0). No field removed or renamed, no request change | AZ-4350 |
 | 1.15.0 | 2026-12-15 | `GET /api/v1/vaults` (v1.2 builds) | AZ-4661 |
+| 1.16.0 | 2026-12-16 | Additive: the routes that manage shares between users; bodies and answers in `06_sharing/user_shares.md` | AZ-4671 |
