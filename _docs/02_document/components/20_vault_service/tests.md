@@ -40,7 +40,7 @@ Tests of the server side of the vault: the opaque header with `ETag` and `If-Mat
 
 **Summary**: The server cannot make a client accept an older header, and a client with a stale ETag must re-read. **Traces to**: AC-61, RESTRICT-23
 
-**Description**: Devices A and B share one vault and use the real `vault-core`. A creates the vault (generation 1); B unlocks and pins 1. A changes the passphrase (`rewrap_header`, generation 2) and replaces the header with `If-Match`; B unlocks with pin 2. Then `e2e-ctl` acts as a malicious or restored server and writes the stored generation-1 bytes back into `vaults.header`; B opens again. In parallel C, holding the old ETag, tries to replace the header.
+**Description**: Devices A and B share one vault and use the real `vault-core`. A creates the vault (generation 1); B unlocks and remembers that header (known vault record). A changes the passphrase (`rewrap_header`, generation 2) and replaces the header with `If-Match`; B unlocks and remembers generation 2. Then `e2e-ctl` acts as a malicious or restored server and writes the stored generation-1 bytes back into `vaults.header`; B opens again. In parallel C, holding the old ETag, tries to replace the header.
 
 **Expected result**: A's replace 200; B unlocks the generation-2 header; after the rollback B's unlock returns `HeaderRolledBack{seen: 1, pinned: 2}` and opens no file; C's replace answers 412 and after re-reading C sees the current header and merges. A device that never saw the vault accepts the generation-1 header: this is the stated limit (19 section 3), recorded as expected, not a defect.
 

@@ -7,7 +7,7 @@ use crate::constants::*;
 use crate::kdf::{KdfParams, Platform};
 use crate::secret::Key;
 use crate::unlock::unlock_with;
-use crate::{ParamField, VaultError};
+use crate::{KnownVault, ParamField, VaultError};
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -26,13 +26,13 @@ fn header(m_cost: u32, t_cost: u32, p_cost: u32) -> Vec<u8> {
 }
 
 /// Opens `bytes` with a derivation that only counts: the error and how often a key would have been derived.
-fn opened(bytes: &[u8], pin: Option<u64>, platform: Platform) -> (VaultError, usize) {
+fn opened(bytes: &[u8], known: Option<&KnownVault>, platform: Platform) -> (VaultError, usize) {
     let mut derivations = 0;
     let mut kdf = |_: &[u8], _: &KdfParams, _: &[u8; 16]| {
         derivations += 1;
         Ok(Key::zeroed())
     };
-    let error = unlock_with(bytes, "any passphrase", pin, platform, &mut kdf)
+    let error = unlock_with(bytes, "any passphrase", known, platform, &mut kdf)
         .expect_err("a header without a real key must not open");
     (error, derivations)
 }
@@ -131,15 +131,21 @@ fn unknown_versions_and_wrong_lengths_are_refused_before_the_costs() {
 }
 
 #[test]
-fn an_older_header_than_the_pin_is_refused_before_the_derivation() {
+fn an_older_header_than_the_known_one_is_refused_before_the_derivation() {
     // Arrange: the header has generation 1.
     let bytes = header(65_536, 3, 1);
 
     // Act
-    let outcomes =
-        [None, Some(0), Some(1), Some(2)].map(|pin| opened(&bytes, pin, Platform::Native));
+    let outcomes = [0, 1, 2].map(|generation| {
+        let known = KnownVault {
+            vault_id: [0; 16],
+            generation,
+            seal: [0; 32],
+        };
+        opened(&bytes, Some(&known), Platform::Native)
+    });
 
     // Assert
     let rolled_back = VaultError::HeaderRolledBack { seen: 1, pinned: 2 };
-    assert_eq!(outcomes, [DERIVED, DERIVED, DERIVED, (rolled_back, 0)]);
+    assert_eq!(outcomes, [DERIVED, DERIVED, (rolled_back, 0)]);
 }

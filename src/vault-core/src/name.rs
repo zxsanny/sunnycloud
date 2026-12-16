@@ -25,6 +25,8 @@ const _: () = assert!(BYTES_LEN.is_multiple_of(3) && SEALED_NAME_LEN == BYTES_LE
 
 /// What a listed entry is. The server says it, and the name proves it: a file's name does not open as a folder's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "wasm", wasm_bindgen::prelude::wasm_bindgen)]
 pub enum EntryKind {
     File,
     Folder,
@@ -86,7 +88,7 @@ pub fn seal_name(
         bytes[1..].copy_from_slice(&seal::<SEALED_LEN>(
             &vault.key.derive(KEY_CONTEXT),
             &random(source)?,
-            binding(kind, &vault.vault_id).as_ref(),
+            binding(kind, &vault.known.vault_id).as_ref(),
             content.as_slice(),
         ));
         Ok(URL_SAFE_NO_PAD.encode(bytes))
@@ -115,7 +117,7 @@ pub fn open_name(
         let mut content = Zeroizing::new([0; CONTENT_LEN]);
         open(
             &vault.key.derive(KEY_CONTEXT),
-            binding(kind, &vault.vault_id).as_ref(),
+            binding(kind, &vault.known.vault_id).as_ref(),
             sealed,
             content.as_mut_slice(),
         )

@@ -53,10 +53,15 @@ pub enum VaultError {
     },
     Truncated,
     TrailingData,
+    /// Not the header this device knows (owner decision D53): another vault, or another header of the same age. Also
+    /// when the record of the device cannot be read.
+    NotTheKnownVault,
     /// A listed name that no holder of this vault's key sealed for an entry of this kind.
     NameRejected,
     /// The header is at the highest generation; a change would wrap the counter.
     GenerationExhausted,
+    /// Browser and phone exports only: the vault is locked, or the file is finished.
+    Closed,
     /// The memory for Argon2id could not be allocated.
     OutOfMemory,
 }
@@ -84,6 +89,8 @@ impl VaultError {
             VaultError::Truncated => "Truncated",
             VaultError::TrailingData => "TrailingData",
             VaultError::NameRejected => "NameRejected",
+            VaultError::NotTheKnownVault => "NotTheKnownVault",
+            VaultError::Closed => "Closed",
             VaultError::GenerationExhausted => "GenerationExhausted",
             VaultError::OutOfMemory => "OutOfMemory",
         }
@@ -112,7 +119,7 @@ impl fmt::Display for VaultError {
             VaultError::KeyCommitmentMismatch => f.write_str("key commitment mismatch"),
             VaultError::HeaderRolledBack { seen, pinned } => write!(
                 f,
-                "header generation {seen} is older than the pinned generation {pinned}"
+                "header generation {seen} is older than the known generation {pinned}"
             ),
             VaultError::RecoveryKeyInvalid => f.write_str("recovery key is invalid"),
             VaultError::TooLarge { limit } => write!(f, "size exceeds the limit of {limit} bytes"),
@@ -125,6 +132,10 @@ impl fmt::Display for VaultError {
             VaultError::Truncated => f.write_str("stream is truncated"),
             VaultError::TrailingData => f.write_str("data after the final chunk"),
             VaultError::NameRejected => f.write_str("encrypted name rejected"),
+            VaultError::NotTheKnownVault => {
+                f.write_str("not the vault header that this device knows")
+            }
+            VaultError::Closed => f.write_str("the vault is locked or the file is finished"),
             VaultError::GenerationExhausted => f.write_str("header generation cannot grow further"),
             VaultError::OutOfMemory => f.write_str("not enough memory for the key derivation"),
         }

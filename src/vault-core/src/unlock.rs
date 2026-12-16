@@ -3,31 +3,25 @@ use core::fmt;
 
 use zeroize::Zeroizing;
 
-use crate::VaultError;
-use crate::header::{UnverifiedHeader, VaultId, recovery_wrapping_key, unwrap_vault_key};
+use crate::header::{UnverifiedHeader, recovery_wrapping_key, unwrap_vault_key};
 use crate::kdf::{Kdf, Platform, argon2id};
 use crate::prepare::prepared;
 use crate::recovery::from_text;
 use crate::secret::{Key, on_wiped_stack};
+use crate::{KnownVault, VaultError};
 
 /// An open vault. It holds the vault key, so it can be moved but not cloned, `Debug` prints no secret, and the key
 /// is wiped when it is dropped.
 pub struct UnlockedVault {
     pub(crate) key: Key,
-    pub(crate) vault_id: VaultId,
-    pub(crate) generation: u64,
+    pub(crate) known: KnownVault,
     pub(crate) name: Zeroizing<String>,
 }
 
 impl UnlockedVault {
-    /// The random id the client gave the vault, which every file of it is bound to; not the server's id.
-    pub fn vault_id(&self) -> [u8; 16] {
-        self.vault_id
-    }
-
-    /// The generation of the header this vault was opened with; clients keep the highest one they saw.
-    pub fn generation(&self) -> u64 {
-        self.generation
+    /// What the app remembers of this vault and passes to the next [`unlock`].
+    pub fn known(&self) -> KnownVault {
+        self.known
     }
 
     /// The vault's name; empty when it has none.
@@ -39,40 +33,32 @@ impl UnlockedVault {
 impl fmt::Debug for UnlockedVault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("UnlockedVault")
-            .field("generation", &self.generation)
+            .field("generation", &self.known.generation)
             .finish_non_exhaustive()
     }
 }
 
-/// Opens a vault with its passphrase. The header comes from an untrusted server: its version, length, costs and
-/// generation are checked before any key derivation (AC-61). `pinned_generation` is the highest generation this
-/// client has seen; `None` accepts any.
+/// Opens a vault with its passphrase. The header comes from an untrusted server: its version, length and costs, and
+/// that it is the vault this device knows, are checked before any key derivation (AC-61). `known` is what the device
+/// remembers of the vault; `None`, for a device that never opened it, accepts any.
 pub fn unlock(
     header_bytes: &[u8],
     passphrase: &str,
-    pinned_generation: Option<u64>,
+    known: Option<&KnownVault>,
     platform: Platform,
 ) -> Result<UnlockedVault, VaultError> {
-    on_wiped_stack(|| {
-        unlock_with(
-            header_bytes,
-            passphrase,
-            pinned_generation,
-            platform,
-            &mut argon2id,
-        )
-    })
+    on_wiped_stack(|| unlock_with(header_bytes, passphrase, known, platform, &mut argon2id))
 }
 
 pub(crate) fn unlock_with(
     header_bytes: &[u8],
     passphrase: &str,
-    pinned_generation: Option<u64>,
+    known: Option<&KnownVault>,
     platform: Platform,
     kdf: Kdf<'_>,
 ) -> Result<UnlockedVault, VaultError> {
     let unverified = UnverifiedHeader::read(header_bytes, platform.m_cost_cap_kib())?;
-    unverified.check_generation(pinned_generation)?;
+    allow(known, &unverified)?;
     let header = &unverified.header;
     let passphrase_key = kdf(
         prepared(passphrase).as_bytes(),
@@ -88,12 +74,12 @@ pub(crate) fn unlock_with(
 pub fn unlock_with_recovery(
     header_bytes: &[u8],
     recovery_key: &str,
-    pinned_generation: Option<u64>,
+    known: Option<&KnownVault>,
     platform: Platform,
 ) -> Result<UnlockedVault, VaultError> {
     on_wiped_stack(|| {
         let unverified = UnverifiedHeader::read(header_bytes, platform.m_cost_cap_kib())?;
-        unverified.check_generation(pinned_generation)?;
+        allow(known, &unverified)?;
         let header = &unverified.header;
         let wrapping_key = recovery_wrapping_key(&from_text(recovery_key)?);
         let vault_key = unwrap_vault_key(&wrapping_key, &header.vault_id, &header.recovery_wrap);
@@ -107,9 +93,9 @@ pub fn unlock_with_recovery(
 ///
 /// ```
 /// fn close(vault: vault_core::UnlockedVault) {
-///     let generation = vault.generation();
+///     let known = vault.known();
 ///     vault_core::lock(vault);
-///     assert!(generation > 0);
+///     assert!(known.generation() > 0);
 /// }
 /// ```
 ///
@@ -118,20 +104,27 @@ pub fn unlock_with_recovery(
 /// ```compile_fail,E0382
 /// fn close(vault: vault_core::UnlockedVault) {
 ///     vault_core::lock(vault);
-///     assert!(vault.generation() > 0);
+///     assert!(vault.known().generation() > 0);
 /// }
 /// ```
 pub fn lock(vault: UnlockedVault) {
     drop(vault);
 }
 
+pub(crate) fn allow(
+    known: Option<&KnownVault>,
+    offered: &UnverifiedHeader,
+) -> Result<(), VaultError> {
+    known.map_or(Ok(()), |known| known.allows(&offered.known()))
+}
+
 fn open(unverified: UnverifiedHeader, vault_key: Option<Key>) -> Result<UnlockedVault, VaultError> {
     let key = vault_key.ok_or(VaultError::WrongPassphraseOrTampered)?;
+    let known = unverified.known();
     let header = unverified.verify(&key)?;
     Ok(UnlockedVault {
         name: header.open_name(&key)?,
-        vault_id: header.vault_id,
-        generation: header.generation,
+        known,
         key,
     })
 }

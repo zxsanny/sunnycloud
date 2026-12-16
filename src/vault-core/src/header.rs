@@ -7,12 +7,12 @@ use alloc::vec::Vec;
 
 use zeroize::Zeroizing;
 
-use crate::VaultError;
 use crate::constants::{FORMAT_VERSION, HEADER_LEN, VAULT_NAME_MAX_BYTES};
 use crate::kdf::{KdfParams, SALT_LEN};
 use crate::secret::{KEY_LEN, Key, MAC_LEN, Mac, SEAL_OVERHEAD, open};
 #[cfg(feature = "passphrase-policy")]
 use crate::secret::{NONCE_LEN, seal};
+use crate::{KnownVault, VaultError};
 
 const COMMIT_CONTEXT: &[u8] = b"sunnycloud vault commit v1";
 const WRAP_CONTEXT: &[u8] = b"sunnycloud vault key wrap v1";
@@ -117,12 +117,12 @@ impl UnverifiedHeader {
         })
     }
 
-    /// Refuses a header older than the newest one the client has seen.
-    pub(crate) fn check_generation(&self, pinned: Option<u64>) -> Result<(), VaultError> {
-        let seen = self.header.generation;
-        match pinned {
-            Some(pinned) if seen < pinned => Err(VaultError::HeaderRolledBack { seen, pinned }),
-            _ => Ok(()),
+    /// What a device that opens this header remembers of it.
+    pub(crate) fn known(&self) -> KnownVault {
+        KnownVault {
+            vault_id: self.header.vault_id,
+            generation: self.header.generation,
+            seal: self.seal,
         }
     }
 
@@ -190,9 +190,15 @@ impl Header {
 
 #[cfg(feature = "passphrase-policy")]
 impl Header {
-    /// The header as stored: its fields and the seal under the vault key.
-    pub(crate) fn sealed_bytes(&self, vault_key: &Key) -> Vec<u8> {
-        [&self.body()[..], self.seal(vault_key).bytes()].concat()
+    /// The header as stored, its fields and the seal under the vault key, and what a device remembers of it.
+    pub(crate) fn sealed(&self, vault_key: &Key) -> (Vec<u8>, KnownVault) {
+        let seal = *self.seal(vault_key).bytes();
+        let known = KnownVault {
+            vault_id: self.vault_id,
+            generation: self.generation,
+            seal,
+        };
+        ([&self.body()[..], &seal].concat(), known)
     }
 }
 

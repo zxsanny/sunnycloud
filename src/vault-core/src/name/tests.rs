@@ -7,6 +7,7 @@ use core::cell::Cell;
 use sc_names::{NameKey, NameLookup, conflict_copy_name, name_key, validate_name};
 
 use super::*;
+use crate::KnownVault;
 use crate::secret::Key;
 use crate::tests::{Seeded, seeded, vault};
 
@@ -62,9 +63,12 @@ fn known_names_are_byte_for_byte_those_of_the_written_format() {
     // Arrange
     let mut known = Replay(0);
     let vault = UnlockedVault {
-        vault_id: random(&mut known).expect("this source never fails"),
+        known: KnownVault {
+            vault_id: random(&mut known).expect("this source never fails"),
+            generation: 1,
+            seal: [0; 32],
+        },
         key: Key::random(&mut known).expect("this source never fails"),
-        generation: 1,
         name: Zeroizing::new(String::new()),
     };
     let id = FileId::new(&mut Replay(0xD0)).expect("this source never fails");
@@ -220,7 +224,7 @@ fn sealed_content_that_breaks_the_layout_is_refused() {
         bytes[1..].copy_from_slice(&seal::<SEALED_LEN>(
             &vault.key.derive(KEY_CONTEXT),
             &random(&mut source).expect("the seeded source never fails"),
-            binding(EntryKind::Folder, &vault.vault_id).as_ref(),
+            binding(EntryKind::Folder, &vault.known.vault_id).as_ref(),
             &content,
         ));
 

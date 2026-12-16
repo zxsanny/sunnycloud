@@ -16,7 +16,7 @@ fn resealed(bytes: &[u8], key: &Key, change: impl FnOnce(&mut Header)) -> Vec<u8
         .expect("a well-formed header")
         .header;
     change(&mut header);
-    header.sealed_bytes(key)
+    header.sealed(key).0
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn a_key_that_the_header_does_not_commit_to_is_refused() {
     let new = create_quick(13);
     let other = create_quick(14);
     let genuine = &new.header_bytes;
-    let id = new.vault.vault_id;
+    let id = new.vault.known.vault_id;
     let wrapping_key = recovery_wrapping_key(&from_text(&new.recovery_key).expect("its own text"));
     let foreign_in = |wrapping_key: &Key, id: &VaultId| {
         wrap_vault_key(wrapping_key, &[7; 24], id, &other.vault.key)
@@ -130,7 +130,7 @@ fn a_key_that_the_header_does_not_commit_to_is_refused() {
     });
     // The same vault key under the id of another vault, with the old commitment.
     let relabelled = resealed(genuine, &new.vault.key, |header| {
-        let id = other.vault.vault_id;
+        let id = other.vault.known.vault_id;
         header.vault_id = id;
         header.passphrase_wrap = wrap_vault_key(&passphrase_key, &[8; 24], &id, &new.vault.key);
         header.recovery_wrap = wrap_vault_key(&wrapping_key, &[9; 24], &id, &new.vault.key);
@@ -167,7 +167,7 @@ fn a_vault_id_of_another_vault_or_another_recovery_key_does_not_open() {
     // Arrange
     let (new, other) = (create_quick(15), create_quick(16));
     let mut relabelled = new.header_bytes.clone();
-    relabelled[VAULT_ID].copy_from_slice(&other.vault.vault_id);
+    relabelled[VAULT_ID].copy_from_slice(&other.vault.known.vault_id);
 
     // Act
     let outcomes = [
@@ -220,7 +220,7 @@ fn a_sealed_name_that_breaks_its_own_rules_is_malformed() {
     // Arrange
     let new = create_quick(18);
     let key = &new.vault.key;
-    let id = new.vault.vault_id;
+    let id = new.vault.known.vault_id;
     let name_key = key.derive("sunnycloud vault header name v1");
     let label = [&b"sunnycloud vault header name v1"[..], &id].concat();
     let header_with = |padded: [u8; 256]| {

@@ -41,6 +41,7 @@ export default defineConfig({
       $lib: fileURLToPath(new URL('./src/lib', import.meta.url)),
       // Output of scripts/build-wasm.sh (gitignored).
       $wasm: fileURLToPath(new URL('./wasm/pkg', import.meta.url)),
+      '$vault-wasm': fileURLToPath(new URL('./wasm/vault', import.meta.url)),
       '$vault-page': fileURLToPath(new URL(vaultPage, import.meta.url)),
     },
   },

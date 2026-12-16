@@ -111,4 +111,17 @@ describe('the lint rules that keep the bundle inside the CSP and the facade layo
     // Assert
     expect(rules).not.toContain('no-restricted-imports');
   });
+
+  it('forbids Math.random in the vault module, where random bytes become keys (ST-19-4)', async () => {
+    // Arrange
+    const code = 'export const x = () => Math.random();\n';
+
+    // Act
+    const inVault = await violations(code, 'src/lib/vault/seed.ts');
+    const elsewhere = await violations(code, 'src/lib/transfer/seed.ts');
+
+    // Assert
+    expect(inVault).toEqual(['no-restricted-properties']);
+    expect(elsewhere).toEqual([]);
+  });
 });

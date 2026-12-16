@@ -2,6 +2,7 @@
 //! `create::tests::known_header` (`_docs/03_implementation/spikes/AZ-4010_known_vault.py`).
 
 use super::*;
+use crate::KnownVault;
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -28,9 +29,12 @@ fn an_encrypted_file_is_byte_for_byte_that_of_the_written_format() {
     // Arrange
     let mut known = Replay(0);
     let vault = UnlockedVault {
-        vault_id: random(&mut known).expect("this source never fails"),
+        known: KnownVault {
+            vault_id: random(&mut known).expect("this source never fails"),
+            generation: 1,
+            seal: [0; 32],
+        },
         key: Key::random(&mut known).expect("this source never fails"),
-        generation: 1,
         name: Zeroizing::new(String::new()),
     };
     let file_id = FileId::new(&mut Replay(0xD0)).expect("this source never fails");

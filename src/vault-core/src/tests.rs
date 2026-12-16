@@ -5,7 +5,7 @@ use zeroize::Zeroizing;
 
 use crate::constants::*;
 use crate::secret::{Key, Mac, random};
-use crate::{ParamField, RandomSource, UnlockedVault, VaultError};
+use crate::{KnownVault, ParamField, RandomSource, UnlockedVault, VaultError};
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -27,8 +27,11 @@ pub(crate) fn seeded(seed: u8) -> Seeded {
 pub(crate) fn vault(source: &mut Seeded) -> UnlockedVault {
     UnlockedVault {
         key: Key::random(source).expect("the seeded source never fails"),
-        vault_id: random(source).expect("the seeded source never fails"),
-        generation: 1,
+        known: KnownVault {
+            vault_id: random(source).expect("the seeded source never fails"),
+            generation: 1,
+            seal: [0; 32],
+        },
         name: Zeroizing::new(String::new()),
     }
 }
@@ -59,6 +62,8 @@ fn every_variant() -> Vec<VaultError> {
         VaultError::Truncated,
         VaultError::TrailingData,
         VaultError::NameRejected,
+        VaultError::NotTheKnownVault,
+        VaultError::Closed,
         VaultError::GenerationExhausted,
         VaultError::OutOfMemory,
     ]
@@ -105,6 +110,8 @@ fn field_kinds(error: &VaultError) -> Vec<FieldKind> {
         | VaultError::Truncated
         | VaultError::TrailingData
         | VaultError::NameRejected
+        | VaultError::NotTheKnownVault
+        | VaultError::Closed
         | VaultError::GenerationExhausted
         | VaultError::OutOfMemory => alloc::vec![FieldKind::None],
     }
@@ -156,7 +163,7 @@ fn display_names_only_non_secret_fields() {
     // Assert
     assert_eq!(
         texts[0],
-        "header generation 1 is older than the pinned generation 2"
+        "header generation 1 is older than the known generation 2"
     );
     assert_eq!(texts[1], "parameter m_cost is out of bounds");
     assert_eq!(texts[2], "size exceeds the limit of 104857600 bytes");

@@ -5,6 +5,12 @@ import globals from 'globals';
 import ts from 'typescript-eslint';
 import svelteConfig from './svelte.config.js';
 
+const NO_COOKIES = {
+  object: 'document',
+  property: 'cookie',
+  message: 'The session is an HttpOnly cookie; the page never reads or writes cookies.',
+};
+
 export default defineConfig(
   { ignores: ['dist/', 'node_modules/', 'openapi/', 'wasm/', 'src/lib/api/generated/'] },
   js.configs.recommended,
@@ -42,14 +48,7 @@ export default defineConfig(
       // style-src 'self': a style attribute from markup is blocked, and the rendered DOM stays free of
       // style attributes altogether (task AZ-3956, AC-4); a varying size is an SVG attribute (ProgressBar).
       'svelte/no-inline-styles': ['error', { allowTransitions: true }],
-      'no-restricted-properties': [
-        'error',
-        {
-          object: 'document',
-          property: 'cookie',
-          message: 'The session is an HttpOnly cookie; the page never reads or writes cookies.',
-        },
-      ],
+      'no-restricted-properties': ['error', NO_COOKIES],
       'no-restricted-globals': [
         'error',
         { name: 'fetch', message: 'Call the server through the facade of $lib/api.' },
@@ -66,6 +65,17 @@ export default defineConfig(
             },
           ],
         },
+      ],
+    },
+  },
+  {
+    // Keys of the vault are made of random bytes: only the browser's secure generator may give them (ST-19-4).
+    files: ['src/lib/vault/**'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        NO_COOKIES,
+        { object: 'Math', property: 'random', message: 'Use randomFor of ./random.' },
       ],
     },
   },

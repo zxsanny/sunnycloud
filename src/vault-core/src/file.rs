@@ -28,6 +28,8 @@ type Stream = StreamBE32<XChaCha20Poly1305>;
 /// [`FileId::new`] when a file is added, and from the file's encrypted name afterwards. There is no way to get one
 /// out of a [`FileEnvelope`]: a client that trusted it would not notice two files swapped by the server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Object))]
+#[cfg_attr(feature = "wasm", wasm_bindgen::prelude::wasm_bindgen)]
 pub struct FileId(pub(crate) [u8; FILE_ID_LEN]);
 
 impl FileId {
@@ -232,10 +234,10 @@ fn begin_encrypt_with(
     let wrapped_key = seal(
         &vault.key,
         &random(source)?,
-        &key_binding(&vault.vault_id, file_id),
+        &key_binding(&vault.known.vault_id, file_id),
         file_key.bytes(),
     );
-    let chunks = Chunks::new(&vault.vault_id, file_id, header, &file_key);
+    let chunks = Chunks::new(&vault.known.vault_id, file_id, header, &file_key);
     Ok((
         FileEncryptor(chunks),
         FileEnvelope {
@@ -259,13 +261,13 @@ pub fn begin_decrypt(
         let mut file_key = Key::zeroed();
         open(
             &vault.key,
-            &key_binding(&vault.vault_id, file_id),
+            &key_binding(&vault.known.vault_id, file_id),
             &envelope.wrapped_key,
             file_key.bytes_mut(),
         )
         .ok_or(VaultError::WrappedKeyRejected)?;
         Ok(FileDecryptor(Chunks::new(
-            &vault.vault_id,
+            &vault.known.vault_id,
             file_id,
             envelope.header,
             &file_key,

@@ -83,9 +83,9 @@ RESTRICT-22 (recovery key) is covered by IT-19-10; RESTRICT-23 (construction) by
 
 **Summary**: A returning client never accepts an older header than it has seen. **Traces to**: AC-61
 
-**Description**: Create (generation 1), `rewrap_header` twice (2 and 3). Unlock each header with `pinned_generation` None, 1, 2, 3. Edit the generation field of a generation-1 header to 3 and of a generation-3 header to 1. Call `rewrap_header` on a header at `u64::MAX`.
+**Description**: Create (generation 1), `rewrap_header` twice (2 and 3). Unlock each header with no record and with the known vault record of each of the three. Offer the header of another vault with the same passphrase, and a second header of the same generation. Edit the generation field of a generation-1 header to 3 and of a generation-3 header to 1. Call `rewrap_header` on a header at `u64::MAX`.
 
-**Expected result**: header g with pin p: accepted when g >= p, `HeaderRolledBack{seen: g, pinned: p}` when g < p; pin None accepts any (the stated limit: a device that never saw the vault has nothing to pin); an edited generation field fails `HeaderAuthFailed` in both directions (the field is inside the authenticated header); `rewrap_header` at `u64::MAX` returns `GenerationExhausted` and never wraps to 0; after a rewrap the old passphrase fails, the new one works and the recovery key still unlocks every generation. **Max time**: 30 s.
+**Expected result**: header g with the record of header p: accepted when g >= p, `HeaderRolledBack{seen: g, pinned: p}` when g < p; another vault or a second header of the same generation is `NotTheKnownVault`, without a key derivation; no record accepts any (the stated limit: a device that never saw the vault remembers nothing); an edited generation field fails `HeaderAuthFailed` in both directions (the field is inside the authenticated header); `rewrap_header` at `u64::MAX` returns `GenerationExhausted` and never wraps to 0; after a rewrap the old passphrase fails, the new one works and the recovery key still unlocks every generation. **Max time**: 30 s.
 
 ### IT-19-9: Passphrase policy and generated passphrases
 

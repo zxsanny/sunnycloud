@@ -47,7 +47,7 @@ The five HTTP operations through which a client creates a vault, finds it, reads
 - A PUT changes the stored header only when `If-Match` equals the current ETag; among concurrent PUTs with the same `If-Match` exactly one succeeds and the rest get 412 (IT-20-2).
 - A missing `If-Match` never changes the stored header (428).
 - Every operation is account-scoped: another account's vault id gets 404, the same body as an unknown id apart from `request_id` (AC-59, ST-20-1).
-- The list names no vault but the caller's own. It is the server's word only: a client ties what it remembers of a vault to the account, never to an id from this answer (what it remembers is the open decision D53).
+- The list names no vault but the caller's own. It is the server's word only: a client ties what it remembers of a vault to the account, never to an id from this answer (`vault_core_api.md`, What a device remembers; owner decision D53).
 - A device token gets 403 on every vault operation: `Session` and `SessionOnly` both refuse it, and the desktop app has no vault access (ST-20-1 step 2); cookie-authenticated POST and PUT follow the CSRF rule of `api_v1_surface.md` (AC-58).
 - No response, error body or log line carries a passphrase, a key, plaintext or the body of an unlock-failure report (20 §7, ST-20-2).
 - The routes exist only in v1.2 builds; v1.0 and v1.1 builds expose no vault operation (FT-P-73 step 2, ADR-016).

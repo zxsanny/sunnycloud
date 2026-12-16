@@ -105,7 +105,7 @@ All operations are free functions or methods on `UnlockedVault`; no `contracts` 
 | `check_passphrase` | passphrase | `Ok` | `TooShort` (< 12 chars), `TooWeak` (zxcvbn < 4) |
 | `generate_passphrase` | `RandomSource` | 6 words (about 77 bits), always accepted by `check_passphrase` | `Rng` |
 | `create_vault` | passphrase, vault name, `KdfParams` (default 64 MiB, t=3, p=1), `RandomSource` | `NewVault{header_bytes, recovery_key (shown once), UnlockedVault}` | `Passphrase*`, `ParamsOutOfBounds`, `Rng` |
-| `unlock` | `header_bytes`, passphrase, `pinned_generation: Option<u64>` | `UnlockedVault` (carries `generation`) | `HeaderMalformed`, `UnknownVersion`, `ParamsOutOfBounds{field}`, `HeaderAuthFailed`, `WrongPassphraseOrTampered`, `KeyCommitmentMismatch`, `HeaderRolledBack{seen, pinned}` |
+| `unlock` | `header_bytes`, passphrase, `known: Option<KnownVault>` (D53) | `UnlockedVault` (carries `generation`) | `HeaderMalformed`, `UnknownVersion`, `ParamsOutOfBounds{field}`, `HeaderAuthFailed`, `WrongPassphraseOrTampered`, `KeyCommitmentMismatch`, `HeaderRolledBack{seen, pinned}` |
 | `unlock_with_recovery` | `header_bytes`, recovery key | `UnlockedVault` | same family plus `RecoveryKeyInvalid` |
 | `rewrap_header` | `UnlockedVault`, new passphrase | new `header_bytes`, `generation + 1` | as `create_vault` |
 | `begin_encrypt` | `UnlockedVault`, `FileId`, `plaintext_len`, `max_file_bytes`, `RandomSource` | `FileEncryptor` + `FileEnvelope{header, wrapped_file_key}` (fresh key per revision) | `TooLarge{limit}`, `Rng` |

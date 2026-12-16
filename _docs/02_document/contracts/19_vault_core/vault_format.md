@@ -3,8 +3,8 @@
 **Component**: 19_vault_core (crate `vault-core` owns the layout; 20 and the tree store it as opaque bytes)
 **Producer task**: E-29/c06 — `_docs/02_tasks/todo/B13-25_vault_header_format.md` (vault header, bounds); contributor: E-29/c08 (`B13-27`, file header, wrapped file key, chunk stream, JSON form); frozen by E-29/c01 (`B13-20`); envelope size agreed by E-29/c03 (`B13-22`); keys assigned at Step 4
 **Consumer tasks**: E-30/c01 (header cap default, B11-16), E-30/c02..c06 (opaque header storage and routes), E-13 owner (bound of `revisions.client_meta`, through E-29/c03), E-26/n01 (web vault page), E-29/c12 (vector oracle), E-29/c13 (fuzz targets), the external reviewer (E-29/c15)
-**Version**: 2.2.0
-**Status**: frozen for implementation as `format_version` 1 (owner decisions D48 to D52, 2026-12-15, and D54, 2026-12-16). The external review runs on the built code and may still change it before v1.2 ships; until then no vault exists, so a change needs no new `format_version`. After v1.2 every change does
+**Version**: 2.3.0
+**Status**: frozen for implementation as `format_version` 1 (owner decisions D48 to D52, 2026-12-15, and D53 and D54, 2026-12-16). The external review runs on the built code and may still change it before v1.2 ships; until then no vault exists, so a change needs no new `format_version`. After v1.2 every change does
 **Last Updated**: 2026-12-16
 
 ## Purpose
@@ -49,11 +49,23 @@ Keys and associated data:
 
 The wraps bind only the vault id, because a new passphrase changes the other fields while the recovery key, shown once and kept nowhere, must go on opening the same recovery wrap. The seal covers every byte instead (owner decision D49). The header carries no chunk size: each file states its own.
 
-Opening checks, in this order: not empty (`HeaderMalformed`), `format_version` (`UnknownVersion`), length 557 (`HeaderMalformed`), cost bounds (`ParamsOutOfBounds{field}`), `generation` against the pin (`HeaderRolledBack`); only then the recovery key text when one is used (`RecoveryKeyInvalid`), the key derivation and the unwrap (`WrongPassphraseOrTampered`), the commitment (`KeyCommitmentMismatch`), the seal (`HeaderAuthFailed`) and the name (`HeaderMalformed` when a correctly sealed name breaks its own rules).
+Opening checks, in this order: not empty (`HeaderMalformed`), `format_version` (`UnknownVersion`), length 557 (`HeaderMalformed`), cost bounds (`ParamsOutOfBounds{field}`), the known vault record when the device has one (`NotTheKnownVault`, `HeaderRolledBack`); only then the recovery key text when one is used (`RecoveryKeyInvalid`), the key derivation and the unwrap (`WrongPassphraseOrTampered`), the commitment (`KeyCommitmentMismatch`), the seal (`HeaderAuthFailed`) and the name (`HeaderMalformed` when a correctly sealed name breaks its own rules).
 
-A change (`rewrap_header`) reads the current header, checks commitment and seal with the open vault's key, replaces `generation`, the costs, `salt` and the passphrase wrap, keeps every other byte, and computes the seal again. A later change of the name would work the same way, without the passphrase.
+A change (`rewrap_header`) reads the current header, checks it against what the open vault was opened with and against the known vault record, then commitment and seal with the open vault's key, replaces `generation`, the costs, `salt` and the passphrase wrap, keeps every other byte, and computes the seal again. A later change of the name would work the same way, without the passphrase.
 
 Order of the random bytes in `create_vault`: `vault_id` 16, vault key 32, recovery key 32, `salt` 16, then the nonces of the passphrase wrap, the recovery wrap and the name, 24 each. In `rewrap_header`: `salt` 16, nonce 24. In `begin_encrypt`: file key 32, nonce prefix 19, nonce of the wrapped key 24.
+
+### Known vault record (owner decision D53)
+
+What a device keeps of a vault it has opened: 56 bytes, public data, never sent to the server.
+
+| Offset | Field | Width |
+|---|---|---|
+| 0 | `vault_id` | 16 bytes |
+| 16 | `generation` | u64 |
+| 24 | seal of that header | 32 bytes |
+
+A header is refused when its `vault_id` differs (`NotTheKnownVault`), when its `generation` is lower (`HeaderRolledBack{seen, pinned}`), or when its `generation` is equal and its seal differs (`NotTheKnownVault`: somebody answered one passphrase change with two headers). A record of another length is `NotTheKnownVault`, never "no record". The checks run before any key derivation.
 
 ### Recovery key text (owner decision D51)
 
@@ -159,3 +171,4 @@ Checks of a reader, in this order: at least 216 bytes whose first 216 are base64
 | 2.0.0 | 2026-12-15 | Frozen for implementation: vault header of 557 bytes with one seal under a key derived from the vault key, wraps bound to the vault id only, a client-made `vault_id`, the encrypted vault name, no chunk size (D49); `file_id` defined, envelope 120 bytes (D50); recovery key text (D51); prepared passphrase (D52); opening order and the order of random bytes written down | AZ-4009 |
 | 2.1.0 | 2026-12-15 | No byte changed. Said outright what two implementations could have read differently: the number of chunks, where the counter starts, the values of the flag, the checks of an envelope and their order, escapes in the JSON value, the order of the random bytes of a file | AZ-4011 |
 | 2.2.0 | 2026-12-16 | Encrypted names of files and folders: 162 bytes, 216 characters, names of at most 104 bytes (owner decision D54); Open point 9 closed. No byte of the header, the envelope or the stream changed | AZ-4659 |
+| 2.3.0 | 2026-12-16 | Known vault record: 56 bytes that a device keeps, in place of the bare counter (owner decision D53). No byte that the server stores changed | AZ-4013, AZ-4014 |

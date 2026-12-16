@@ -21,6 +21,8 @@ pub const DEFAULT_KDF_P_COST: u32 = KDF_P_COST;
 
 /// Length of a vault header (`vault_format.md`, Vault header).
 pub const HEADER_LEN: usize = 557;
+/// Length of the record a device keeps of a vault (`KnownVault`).
+pub const KNOWN_VAULT_LEN: usize = 56;
 /// Longest vault name in UTF-8 bytes.
 pub const VAULT_NAME_MAX_BYTES: usize = 255;
 /// Longest name of a file or folder in a vault, in UTF-8 bytes, extension included (owner decision D54).

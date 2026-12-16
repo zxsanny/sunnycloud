@@ -11,7 +11,7 @@ ENV RUSTUP_TOOLCHAIN=1.97.1 \
 RUN cargo install cargo-chef --version 0.1.78 --locked
 WORKDIR /build/src
 
-# sync-core-wasm for the web app's transfer Worker, built as CI builds it (src/web/scripts/build-wasm.sh) with the
+# sync-core-wasm for the web app's transfer Worker (and vault-core for a vault page), built as CI builds it (src/web/scripts/build-wasm.sh) with the
 # wasm-pack and wasm-bindgen pins of scripts/ci/install-tools.sh (SHA-256 checked) and the target of
 # src/rust-toolchain.toml; wasm-pack runs with --mode no-install and fetches nothing itself. The same script writes the
 # third-party notices of the WASM's crates (cargo-about, offline, scripts/licences and licences/ at the repository root).
@@ -30,9 +30,9 @@ FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a4203
 WORKDIR /build/web
 COPY src/web/package.json src/web/bun.lock src/web/bunfig.toml ./
 RUN bun install --frozen-lockfile
-# .dockerignore keeps a local build's dist and wasm/pkg out of the context: both come from this build only.
+# .dockerignore keeps a local build's dist and wasm out of the context: both come from this build only.
 COPY src/web/ ./
-COPY --from=wasm /build/src/web/wasm/pkg ./wasm/pkg
+COPY --from=wasm /build/src/web/wasm ./wasm
 # Vite copies public/ with the modes of the build context (a checkout with a default ACL gives 0660), and `serve`
 # runs as 10001 and refuses a bundle it cannot read whole: every file world-readable, nothing writable.
 # The bundle sends `X-Sunnycloud-Client: web/<version>` and the API's version gate compares it (AZ-4421): a release
