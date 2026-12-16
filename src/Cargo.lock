@@ -8688,6 +8688,8 @@ dependencies = [
  "getrandom 0.4.3",
  "icu_normalizer",
  "poly1305",
+ "sc_clock",
+ "sc_names",
  "sha2 0.11.1",
  "subtle",
  "uniffi",

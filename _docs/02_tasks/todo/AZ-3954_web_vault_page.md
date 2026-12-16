@@ -38,6 +38,8 @@ Owner decision 2026-11-04: the vault (F17, ADR-007) needs a web client in v1.2. 
 - Download from the vault: ciphertext through the download path, chunked decryption in the Worker, plaintext saved; tampered, truncated, reordered or wrong-vault data rejected and never saved as good.
 - Passphrase change: `rewrap_header`, then header replace with `If-Match`; 412 shows "changed elsewhere" and re-reads.
 - Lock: zeroise and end the Worker; the page returns to the locked state.
+- Names (owner decision D54, `vault_format.md`, Encrypted names): before sealing, the client applies the ordinary name rules (`sc_names` `validate_name`), because the server cannot read the name and no longer checks it; a name above 104 UTF-8 bytes is refused with a message that names the limit; before a create, rename, move or upload the client warns when the folder already lists that name (AC-42). A listed name is opened with `open_name`; the server's suffix of a conflict copy is shown before the extension and never read as one; an entry whose name does not open is listed as unreadable, and its content is not offered.
+- What a device remembers of a vault (owner decision D53, `vault_core_api.md`): the opaque record that the core gives out after a successful open or passphrase change, kept per server address and account. It is stored after an open, and after a passphrase change only once the server accepted the new header; a newer record is never replaced by an older one. It is given back at the next open, where the core refuses another vault, an older header, or a different header with the same counter. After such a refusal the person has one separate action, "I made a new vault, or the server was restored from a backup", which forgets the record. The record holds no key and no passphrase.
 - The page under a CSP with no `unsafe-inline` or `unsafe-eval`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`, and no third-party host.
 
 ### Excluded
@@ -100,6 +102,16 @@ Given a vault file
 When its row menu opens, and create-share is called for it through the API
 Then the page offers no share link, with the reason shown, and the API answers `TargetNotShareable`
 
+**AC-12: Names (AC-42, D54)**
+Given an unlocked vault
+When names are created, renamed and listed: a name of 104 and of 105 bytes, a name with `/`, a name that the folder already lists in another case, a conflict copy made by the server, and a name altered on the server
+Then the server stores only sealed names; the 105-byte name and the one with `/` are refused before any request with the reason; the repeated name brings a warning first; the conflict copy shows its own name with the server's suffix before the extension; the altered entry is listed as unreadable and the other entries still show
+
+**AC-13: A replaced or older vault is noticed (D53, AC-61)**
+Given a browser that has opened the vault before
+When the server offers another vault, an older header, or a different header with the same counter
+Then no passphrase check runs against it, the page says what is wrong, and only the separate action "I made a new vault, or the server was restored from a backup" forgets the record and allows a new open; a passphrase change that the server refused leaves the record as it was
+
 ## Non-Functional Requirements
 
 **Performance**
@@ -114,6 +126,8 @@ Then the page offers no share link, with the reason shown, and the API answers `
 |--------|-------------|-----------------|
 | AC-1 | Page passes the passphrase to the vault core's check and shows its reason | No second rule in the page; messages per reason |
 | AC-4 | Size check before upload | Refused above the limit; no request |
+| AC-12 | Name check, warning and suffix placement | Ordinary rules before sealing; one warning; suffix before the extension |
+| AC-13 | When the record is stored and forgotten | After an open; after an accepted change; never an older one; forgotten only by the action |
 | AC-6 | 412 handling on header replace | Re-read; no local overwrite |
 
 ## Blackbox Tests

@@ -1,12 +1,37 @@
-use alloc::string::ToString;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
+use zeroize::Zeroizing;
+
 use crate::constants::*;
-use crate::secret::{Key, Mac};
-use crate::{ParamField, VaultError};
+use crate::secret::{Key, Mac, random};
+use crate::{ParamField, RandomSource, UnlockedVault, VaultError};
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
+
+/// Deterministic random bytes: BLAKE3 in keyed XOF mode.
+pub(crate) struct Seeded(blake3::OutputReader);
+
+impl RandomSource for Seeded {
+    fn fill(&mut self, dest: &mut [u8]) -> Result<(), VaultError> {
+        self.0.fill(dest);
+        Ok(())
+    }
+}
+
+pub(crate) fn seeded(seed: u8) -> Seeded {
+    Seeded(blake3::Hasher::new_keyed(&[seed; 32]).finalize_xof())
+}
+
+pub(crate) fn vault(source: &mut Seeded) -> UnlockedVault {
+    UnlockedVault {
+        key: Key::random(source).expect("the seeded source never fails"),
+        vault_id: random(source).expect("the seeded source never fails"),
+        generation: 1,
+        name: Zeroizing::new(String::new()),
+    }
+}
 
 /// One value of every variant; the exhaustive match in `field_kinds` fails to compile when a variant is added.
 fn every_variant() -> Vec<VaultError> {
@@ -33,6 +58,7 @@ fn every_variant() -> Vec<VaultError> {
         VaultError::ChunkAuthFailed { index: 7 },
         VaultError::Truncated,
         VaultError::TrailingData,
+        VaultError::NameRejected,
         VaultError::GenerationExhausted,
         VaultError::OutOfMemory,
     ]
@@ -78,6 +104,7 @@ fn field_kinds(error: &VaultError) -> Vec<FieldKind> {
         | VaultError::WrappedKeyRejected
         | VaultError::Truncated
         | VaultError::TrailingData
+        | VaultError::NameRejected
         | VaultError::GenerationExhausted
         | VaultError::OutOfMemory => alloc::vec![FieldKind::None],
     }

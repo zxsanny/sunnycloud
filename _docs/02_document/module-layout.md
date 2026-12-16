@@ -337,7 +337,7 @@ Read top to bottom. A layer imports only what its row names. A lower layer never
 | 5. Delivery and client adapters | 11 `http_api`, `mobile_backup` | 11: 1 and `contracts`, never layer 3 or 4. `mobile_backup`: 1, `sync-core`, `vault-core` (v1.2) |
 | 4. Client cores | 13 `sync-core`, `sync-core-wasm` | 1, `sync-core-proto` |
 | 3. Server domain components | 01, 02, 03, 04, 05, 06, 07, 07a, 08, 20, 21 (proposed, ADR-019) | 1, `contracts` (08 also `media-shared`); never another layer-3 crate |
-| 2. Contracts and shared types | `contracts`, `media-shared`, `sync-core-proto`, `ipc_schema`, 19 `vault-core` | 1 only. `vault-core` imports nothing of sunnycloud |
+| 2. Contracts and shared types | `contracts`, `media-shared`, `sync-core-proto`, `ipc_schema`, 19 `vault-core` | 1 only. `vault-core` imports nothing of sunnycloud (its tests alone use the helpers names and clock, to check that a sealed name survives the server's name rules) |
 | 1. Shared / Foundation | `src/shared/{config,error,clock,ids_hashing,names,db,audit,ratelimit,observability}` | other layer-1 helpers, acyclic: `sc_ids` and `sc_names` use `sc_clock`; `sc_db` uses `sc_config`, `sc_clock`, `sc_error`; `sc_audit` uses `sc_db`, `sc_clock`; `sc_ratelimit` uses `sc_config`, `sc_clock`; `sc_observability` uses `sc_config`, `sc_error`, `sc_clock`, `sc_db`, `sc_audit`, `sc_ratelimit` and never `contracts` (owner decision 2026-11-05) |
 
 Violations of this table are **Architecture** findings in code-review Phase 7 and are High severity. The E-00 crate-graph test checks: no edge between crates under `src/components/`, nothing imports `src/server/`, no `sqlx` in 09, 10, 11, 12 (direct) or `media-shared`.

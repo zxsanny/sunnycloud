@@ -44,9 +44,12 @@ getrandom = { workspace = true, optional = true }
 uniffi = { version = "=0.32.2", default-features = false, optional = true }
 wasm-bindgen = { workspace = true, optional = true }
 
-# Test-only: pins the embedded word list to the SHA-256 of EFF's published file.
 [dev-dependencies]
+# Pins the embedded word list to the SHA-256 of EFF's published file.
 sha2 = { workspace = true }
+# The server's name rules, which a sealed name has to survive.
+sc_names = { path = "../shared/names" }
+sc_clock = { path = "../shared/clock", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "=0.3.80"

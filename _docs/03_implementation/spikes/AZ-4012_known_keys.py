@@ -46,5 +46,8 @@ KEYS = {
     "FILE_CIPHER_KEY": subkey(file_key, prefix),
     "WRAP_CIPHER_KEY": subkey(vault_key, random(235, 24)),
 }
+# The entry names (AZ-4659), sealed with a nonce of their own.
+KEYS["NAMES_KEY"] = known.derive_key(b"sunnycloud vault names v1", vault_key)
+KEYS["NAME_CIPHER_KEY"] = subkey(KEYS["NAMES_KEY"], random(400, 24))
 for name, key in KEYS.items():
     print(name, bytes(byte ^ MASK for byte in key).hex())

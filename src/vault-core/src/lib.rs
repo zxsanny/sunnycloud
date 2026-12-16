@@ -15,6 +15,7 @@ mod error;
 mod file;
 mod header;
 mod kdf;
+mod name;
 #[cfg(feature = "os-rng")]
 mod os_random;
 #[cfg(feature = "passphrase-policy")]
@@ -30,6 +31,7 @@ pub use create::{NewVault, RewrappedHeader, create_vault, rewrap_header};
 pub use error::{ParamField, VaultError};
 pub use file::{FileDecryptor, FileEncryptor, FileEnvelope, FileId, begin_decrypt, begin_encrypt};
 pub use kdf::{KdfParams, Platform};
+pub use name::{EntryKind, OpenedName, open_name, seal_name};
 #[cfg(feature = "os-rng")]
 pub use os_random::OsRandom;
 #[cfg(feature = "passphrase-policy")]

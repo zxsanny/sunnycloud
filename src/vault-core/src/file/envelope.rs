@@ -8,7 +8,7 @@ use crate::header::take;
 use crate::secret::{KEY_LEN, SEAL_OVERHEAD};
 use crate::{ParamField, VaultError};
 
-pub(super) const FILE_ID_LEN: usize = 16;
+pub(crate) const FILE_ID_LEN: usize = 16;
 const NONCE_PREFIX_LEN: usize = 19;
 const HEADER_LEN: usize = 1 + FILE_ID_LEN + 4 + 8 + NONCE_PREFIX_LEN;
 const WRAPPED_KEY_LEN: usize = KEY_LEN + SEAL_OVERHEAD;

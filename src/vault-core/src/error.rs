@@ -53,6 +53,8 @@ pub enum VaultError {
     },
     Truncated,
     TrailingData,
+    /// A listed name that no holder of this vault's key sealed for an entry of this kind.
+    NameRejected,
     /// The header is at the highest generation; a change would wrap the counter.
     GenerationExhausted,
     /// The memory for Argon2id could not be allocated.
@@ -81,6 +83,7 @@ impl VaultError {
             VaultError::ChunkAuthFailed { .. } => "ChunkAuthFailed",
             VaultError::Truncated => "Truncated",
             VaultError::TrailingData => "TrailingData",
+            VaultError::NameRejected => "NameRejected",
             VaultError::GenerationExhausted => "GenerationExhausted",
             VaultError::OutOfMemory => "OutOfMemory",
         }
@@ -121,6 +124,7 @@ impl fmt::Display for VaultError {
             }
             VaultError::Truncated => f.write_str("stream is truncated"),
             VaultError::TrailingData => f.write_str("data after the final chunk"),
+            VaultError::NameRejected => f.write_str("encrypted name rejected"),
             VaultError::GenerationExhausted => f.write_str("header generation cannot grow further"),
             VaultError::OutOfMemory => f.write_str("not enough memory for the key derivation"),
         }

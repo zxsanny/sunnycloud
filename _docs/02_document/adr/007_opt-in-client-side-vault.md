@@ -55,7 +55,7 @@ We will ship the vault in v1.2 as an opt-in, single-owner, end-to-end encrypted 
 
 ### Neutral / Open
 
-- File and folder names are ciphertext and an account has one vault (owner, 2026-11-11, `20_vault_service` section 10). The bytes of an encrypted name are not fixed yet; they must carry the file's id (D50).
+- File and folder names are ciphertext and an account has one vault (owner, 2026-11-11, `20_vault_service` section 10). The bytes of an encrypted name are in `vault_format.md`, Encrypted names (D50, D54); a name in a vault has at most 104 bytes.
 - `revisit-security` (D49, D50, 2026-12-15): the header seal, and the file id inside the encrypted name, are our own combinations of standard parts; the external review looks at both.
 - The passphrase threshold is zxcvbn score 4 or a generated passphrase (restrictions, F17 and `19_vault_core` agree after Step 4); the external reviewer may tighten it before release.
 - Vault link sharing beyond v1.2 would need its own key design and review.

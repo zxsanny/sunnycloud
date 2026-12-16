@@ -44,10 +44,12 @@ fn duration_micros(by: Duration) -> Option<i64> {
 pub struct MonotonicInstant(Duration);
 
 impl MonotonicInstant {
+    #[cfg(feature = "runtime")]
     pub(crate) const fn from_origin(since_origin: Duration) -> Self {
         Self(since_origin)
     }
 
+    #[cfg(feature = "runtime")]
     pub(crate) const fn since_origin(self) -> Duration {
         self.0
     }

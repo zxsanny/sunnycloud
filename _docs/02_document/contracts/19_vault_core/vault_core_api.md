@@ -3,9 +3,9 @@
 **Component**: 19_vault_core (crate `vault-core`; native, WebAssembly and UniFFI builds)
 **Producer task**: E-29/c04 — AZ-4007 (`_docs/02_tasks/todo/AZ-4007_vault_core_skeleton.md`; `RandomSource`, `VaultError`, constants, build targets); contributors: E-29/c05 (`B13-24`, passphrase policy), E-29/c07 (`B13-26`, create, unlock, rewrap), E-29/c08 (`B13-27`, file encryption), E-29/c09 (`B13-28`, lock and handle rules), E-29/c10 (`B13-29`, WASM exports), E-29/c11 (`B13-30`, UniFFI surface); keys assigned at Step 4
 **Consumer tasks**: E-26/n01 (web vault page, written by batch B12; WASM in a module Web Worker), E-29/c12, c13, c14, c15; pipeline AZ-3675; mobile vault callers in 17/18 are not planned (flagged on E-29/c11 and AZ-3675)
-**Version**: 3.1.0
+**Version**: 3.2.0
 **Status**: draft (the construction is a proposal for the external review; frozen by E-29/c01, changed only by a reviewed format bump)
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-16
 
 ## Purpose
 
@@ -30,6 +30,8 @@ Sources: `components/19_vault_core/description.md` §2, §3, §5, §6, §7; `com
 | `FileEnvelope::from_json` / `to_json` | `(client_meta text as the server returns it) -> FileEnvelope`, and back | `HeaderMalformed`, `UnknownVersion`, `ParamsOutOfBounds{chunk_size}`, `TooLarge{limit}` (more chunks than the 32-bit counter) | sync |
 | `begin_decrypt` | `(&UnlockedVault, &FileId, &FileEnvelope) -> FileDecryptor`; the id comes from the encrypted name, never from the envelope | `WrappedKeyRejected` (another file, another vault, altered) | sync |
 | `FileDecryptor::next_chunk` / `finish` | `(ciphertext chunk) -> plaintext chunk`; every chunk but the last holds `chunk_size()` bytes, tag included; `finish() -> Result<(), VaultError>` | `ChunkAuthFailed{index}` (altered, reordered, foreign, or a wrong final flag), `ChunkSize`, `Truncated`, `TrailingData`; after an error every later call returns the same one | sync |
+| `seal_name` | `(&UnlockedVault, name, Option<&FileId>, &mut dyn RandomSource) -> String`: the name of a file with its id, of a folder without; always 216 characters, different at every call. The caller first applies the ordinary name rules (`sc_names` `validate_name`), because the server cannot read the name, and warns when the folder already lists it (AC-42) | `TooLarge{limit: 104}`, `Rng` | sync |
+| `open_name` | `(&UnlockedVault, listed name, EntryKind) -> OpenedName{name, file_id: Option<FileId>, server_suffix}`; the kind is the one the listing states | `NameRejected` (altered, another vault, the other kind, or never sealed), `UnknownVersion` | sync |
 | `lock` | `(UnlockedVault)` (consumes it); a `FileEncryptor` or `FileDecryptor` still open keeps the key of its one file, so the caller drops those too | none | sync |
 
 ### Types
@@ -41,12 +43,13 @@ Sources: `components/19_vault_core/description.md` §2, §3, §5, §6, §7; `com
 | `UnlockedVault` | opaque handle carrying `vault_id`, `generation` and `name` | move-only, not `Clone`, no secret and no name in `Debug`, zeroized on `lock` and on drop |
 | `NewVault` | `{header_bytes, recovery_key, vault}` | `recovery_key` is the text to show (`vault_format.md`, Recovery key text), wiped on drop, returned once and never kept by the crate. `create_vault` has read it back before it returns |
 | `RewrappedHeader` | `{header_bytes, generation}` | the client pins `generation` once the server has accepted the header |
-| `FileId` | 16 random bytes, opaque | `FileId::new(source)` for a new file, otherwise from the decrypted name (AZ-4659); none can be taken out of a `FileEnvelope` (D50) |
+| `FileId` | 16 random bytes, opaque | `FileId::new(source)` for a new file, otherwise from `open_name`; none can be taken out of a `FileEnvelope` (D50) |
 | `FileEnvelope` | `{header, wrapped_file_key}`, public data; `plaintext_len()`; JSON form for `revisions.client_meta` | layout and JSON form: `vault_format.md` |
+| `EntryKind`, `OpenedName` | `File`, `Folder`; `{name, file_id, server_suffix}` | the name is wiped on drop and not in `Debug`; `server_suffix` is what the server added to a conflict copy, unproven text |
 | `RandomSource` | trait: fill a caller buffer with random bytes or fail with `Rng` | every key, salt and nonce comes from it; native builds have an OS source; WASM callers pass bytes from `crypto.getRandomValues` |
 | `max_file_bytes` | caller-supplied limit | default 104,857,600 bytes (100 MiB) |
 
-`VaultError` (complete set): `TooShort`, `TooWeak`, `Rng`, `ParamsOutOfBounds{field}`, `HeaderMalformed`, `UnknownVersion`, `HeaderAuthFailed`, `WrongPassphraseOrTampered`, `KeyCommitmentMismatch`, `HeaderRolledBack{seen, pinned}`, `RecoveryKeyInvalid`, `TooLarge{limit}`, `ChunkSize`, `LengthMismatch`, `WrappedKeyRejected`, `ChunkAuthFailed{index}`, `Truncated`, `TrailingData`, `GenerationExhausted`, `OutOfMemory` (the Argon2id memory could not be taken). No variant carries a secret, a passphrase or a header field value beyond the named bound field.
+`VaultError` (complete set): `TooShort`, `TooWeak`, `Rng`, `ParamsOutOfBounds{field}`, `HeaderMalformed`, `UnknownVersion`, `HeaderAuthFailed`, `WrongPassphraseOrTampered`, `KeyCommitmentMismatch`, `HeaderRolledBack{seen, pinned}`, `RecoveryKeyInvalid`, `TooLarge{limit}`, `ChunkSize`, `LengthMismatch`, `WrappedKeyRejected`, `ChunkAuthFailed{index}`, `Truncated`, `TrailingData`, `NameRejected`, `GenerationExhausted`, `OutOfMemory` (the Argon2id memory could not be taken). No variant carries a secret, a passphrase or a header field value beyond the named bound field.
 
 ### Crate surface (built by E-29/c04, AZ-4007)
 
@@ -58,6 +61,7 @@ What exists in `src/vault-core` before the operations above. The values are stat
 | Argon2id memory floor and default | `constants::KDF_M_COST_MIN_KIB`, `DEFAULT_KDF_M_COST_KIB: u32` (KiB) | `vault_format.md` row `m_cost`; row `KdfParams` above |
 | Argon2id memory caps | `constants::KDF_M_COST_NATIVE_CAP_KIB`, `KDF_M_COST_SHARED_CAP_KIB: u32` (KiB; the second one for WASM, mobile and every creation or rewrap) | `vault_format.md`, row `m_cost` |
 | Header length, longest name | `constants::HEADER_LEN`, `VAULT_NAME_MAX_BYTES: usize` | `vault_format.md`, Vault header |
+| Longest entry name, length of a sealed one | `constants::ENTRY_NAME_MAX_BYTES`, `SEALED_NAME_LEN: usize` | `vault_format.md`, Encrypted names |
 | Argon2id passes and lanes | `constants::KDF_T_COST_MIN`, `KDF_T_COST_MAX`, `KDF_P_COST`, `DEFAULT_KDF_T_COST`, `DEFAULT_KDF_P_COST: u32` | `vault_format.md` rows `t_cost`, `p_cost`; row `KdfParams` above |
 | Passphrase minimum | `constants::PASSPHRASE_MIN_CHARS: usize` (characters) | row `check_passphrase` above |
 | Passphrase policy (AZ-4008) | `constants::PASSPHRASE_MIN_ZXCVBN_SCORE: u8`; `GENERATED_PASSPHRASE_WORDS`, `PASSPHRASE_WORD_LIST_LEN: usize` | rows `check_passphrase` and `generate_passphrase` above |
@@ -110,7 +114,7 @@ Build targets are checked by `src/vault-core/ci/vault-core-ci.sh` (legs `native`
 ## Non-Goals
 
 - Not covered: the byte layout (`vault_format.md`); storage of the header (E-30, `contracts/20_vault_service/vault_http_api.md`); the vault page UI, unlock attempt limits and product text placement (E-26/n01).
-- Not covered yet: encrypted file and folder names (decided 2026-11-11, 20 `description.md` section 10; `vault_format.md` Open point 9). Not covered: share links for vault files (not in v1.2).
+- Not covered: share links for vault files (not in v1.2).
 
 ## Versioning Rules
 
@@ -157,3 +161,4 @@ Build targets are checked by `src/vault-core/ci/vault-core-ci.sh` (legs `native`
 | 2.0.0 | 2026-12-15 | `create_vault`, `unlock`, `unlock_with_recovery` and `rewrap_header` built: the crate makes `vault_id` and takes the vault's name; `Platform` names the memory cap; a rewrap takes the current header, the costs and the pin and returns the new generation; new errors `GenerationExhausted` and `OutOfMemory`; `passphrase-policy` also gates creation and rewrap; Open points 1 to 4 decided (D49 to D52) | AZ-4009, AZ-4010 |
 | 3.0.0 | 2026-12-15 | File encryption built: `begin_encrypt` takes the size limit, `FileId` is a type of its own, the last chunk comes from `next_chunk` and `finish` only confirms; `FileEnvelope::from_json` carries the checks of the envelope; error `Reordered` removed, because a reordered chunk looks like an altered one; Open point 11 added | AZ-4011 |
 | 3.1.0 | 2026-12-15 | `lock` built. No key is left in memory after an operation but the one copy an open vault, encryptor or decryptor holds; an open encryptor or decryptor outlives `lock` with the key of its one file; Open point 11 closed | AZ-4012 |
+| 3.2.0 | 2026-12-16 | `seal_name` and `open_name` built (owner decision D54), with the types `EntryKind` and `OpenedName` and the error `NameRejected` | AZ-4659 |

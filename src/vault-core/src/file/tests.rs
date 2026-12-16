@@ -9,35 +9,13 @@ use super::envelope::ENVELOPE_LEN;
 use super::*;
 use crate::ParamField;
 use crate::constants::*;
+use crate::tests::{Seeded, seeded, vault};
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
 mod known_file;
 mod tamper;
-
-/// Deterministic random bytes: BLAKE3 in keyed XOF mode.
-struct Seeded(blake3::OutputReader);
-
-impl RandomSource for Seeded {
-    fn fill(&mut self, dest: &mut [u8]) -> Result<(), VaultError> {
-        self.0.fill(dest);
-        Ok(())
-    }
-}
-
-fn seeded(seed: u8) -> Seeded {
-    Seeded(blake3::Hasher::new_keyed(&[seed; 32]).finalize_xof())
-}
-
-fn vault(source: &mut Seeded) -> UnlockedVault {
-    UnlockedVault {
-        key: Key::random(source).expect("the seeded source never fails"),
-        vault_id: random(source).expect("the seeded source never fails"),
-        generation: 1,
-        name: Zeroizing::new(String::new()),
-    }
-}
 
 fn content(length: usize, seed: u8) -> Vec<u8> {
     let mut bytes = alloc::vec![0; length];

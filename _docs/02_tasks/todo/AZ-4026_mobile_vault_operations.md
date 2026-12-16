@@ -28,7 +28,9 @@ Split from the planned "mobile vault screen" row: the operations and the screen 
 
 - Create: the passphrase is checked by the vault core's policy only; the core creates the vault key, recovery key and header; a vault root folder is created; the header is stored with `POST /api/v1/vaults`; the recovery key is returned once for display.
 - Unlock: the header is read; the core unlocks with the passphrase or the recovery key; a wrong passphrase decrypts nothing and sends exactly one unlock-failure report with no body content.
-- List: the children of a vault folder, with names as the server has them (name handling as fixed by E-30/c01).
+- List: the children of a vault folder, with names opened by the vault core.
+- Names (owner decision D54, `vault_format.md`, Encrypted names): before sealing, the client applies the ordinary name rules (`sc_names` `validate_name`), because the server cannot read the name and no longer checks it; a name above 104 UTF-8 bytes is refused with a message that names the limit; before a create, rename, move or upload the client warns when the folder already lists that name (AC-42). A listed name is opened with `open_name`; the server's suffix of a conflict copy is shown before the extension and never read as one; an entry whose name does not open is listed as unreadable, and its content is not offered.
+- What a device remembers of a vault (owner decision D53, `vault_core_api.md`): the opaque record that the core gives out after a successful open or passphrase change, kept per server address and account. It is stored after an open, and after a passphrase change only once the server accepted the new header; a newer record is never replaced by an older one. It is given back at the next open, where the core refuses another vault, an older header, or a different header with the same counter. After such a refusal the person has one separate action, "I made a new vault, or the server was restored from a backup", which forgets the record. The record holds no key and no passphrase.
 - Upload: the file size is checked against the vault limit; content is encrypted chunk by chunk and uploaded as ciphertext through sync-core's upload paths; the wrapped file key travels in `client_meta` in the same commit as the revision (F17 step 4), with the membership marker E-30/c01 fixes.
 - Download: ciphertext through sync-core's verified download; decryption chunk by chunk; tampered, truncated, reordered or wrong-vault data ends in a typed error, and no partial plaintext is left as a finished file.
 - Lock: the vault handle is locked and dropped; later calls fail with a typed error.
@@ -80,6 +82,16 @@ Then the app's memory peak is recorded with `dumpsys meminfo` and stays within 2
 Given a session that created, unlocked, used and locked a vault
 When the app's files, preferences, databases, the backup archive and the logs are searched for the passphrase, the recovery key and the key bytes
 Then 0 occurrences are found
+
+**AC-8: Names (AC-42, D54)**
+Given an unlocked vault
+When files and folders are created and listed with a name of 104 and of 105 bytes, a name with `/`, a name that the folder already lists in another case, a conflict copy made by the server, and a name altered on the server
+Then the server stores only sealed names; the 105-byte name and the one with `/` end in a typed error before any request; the repeated name is reported to the caller before the write; the conflict copy returns its name and the server's suffix apart; the altered entry is returned as unreadable and the others still open
+
+**AC-9: A replaced or older vault is noticed (D53, AC-61)**
+Given a device that has opened the vault before
+When the server offers another vault, an older header, or a different header with the same counter
+Then the open ends in a typed error before the passphrase is used, and only the separate "forget" call allows a new open
 
 ## Non-Functional Requirements
 
@@ -141,4 +153,4 @@ Emulator against the real v1.2 stack (harness E-27/c19); the timing and memory l
 | Passphrase change (header replace with `If-Match`, 412) is not in the mobile list; it is left to the web page | Owner | open | Low |
 | How the client learns the vault size limit before upload is not stated; AC-4 relies on the server's check at upload start (03) and its error | E-30 owner | open | Low |
 | The low-end Android phone of NFT-PERF-29 is owner-held and not yet named | Owner | open | Low |
-| Membership marker, name handling in vault folders and one or many vaults per account are decided by E-30/c01 (AZ-3913) | E-30/c01 | open | Medium |
+| Membership marker and one or many vaults per account are decided by E-30/c01 (AZ-3913); names are decided by D54 (AZ-4659) | E-30/c01 | open | Medium |

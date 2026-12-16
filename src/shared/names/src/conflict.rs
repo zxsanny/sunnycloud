@@ -14,7 +14,8 @@ const HEAD: &str = " (conflict copy ";
 const TAIL: &str = ")";
 
 /// Builds `stem (conflict copy YYYY-MM-DD HH-MM device).ext` (UTC); the one place conflict-copy names are
-/// made. The label has `/`, NUL, control and bidi characters replaced by `_`; the extension (from the last
+/// made. The label has `/`, `.`, NUL, control and bidi characters replaced by `_` (a dot would pass for the start of an
+/// extension when the copy is copied, and the name before it would be cut); the extension (from the last
 /// dot, when it is not the first character) is kept; the result is at most 255 bytes, the label being cut
 /// first and then the stem, on character boundaries; an empty label drops the label part. When the result
 /// is taken in the folder, ` (2)`, ` (3)` goes before the extension. Always passes `validate_name`. The
@@ -54,7 +55,7 @@ fn sanitise_label(label: &str) -> String {
     label
         .chars()
         .map(|c| {
-            if c == '/' || c == '\0' || c.is_control() || is_bidi_control(c) {
+            if matches!(c, '/' | '.' | '\0') || c.is_control() || is_bidi_control(c) {
                 '_'
             } else {
                 c

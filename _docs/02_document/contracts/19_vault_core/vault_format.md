@@ -3,9 +3,9 @@
 **Component**: 19_vault_core (crate `vault-core` owns the layout; 20 and the tree store it as opaque bytes)
 **Producer task**: E-29/c06 — `_docs/02_tasks/todo/B13-25_vault_header_format.md` (vault header, bounds); contributor: E-29/c08 (`B13-27`, file header, wrapped file key, chunk stream, JSON form); frozen by E-29/c01 (`B13-20`); envelope size agreed by E-29/c03 (`B13-22`); keys assigned at Step 4
 **Consumer tasks**: E-30/c01 (header cap default, B11-16), E-30/c02..c06 (opaque header storage and routes), E-13 owner (bound of `revisions.client_meta`, through E-29/c03), E-26/n01 (web vault page), E-29/c12 (vector oracle), E-29/c13 (fuzz targets), the external reviewer (E-29/c15)
-**Version**: 2.1.0
-**Status**: frozen for implementation as `format_version` 1 (owner decisions D48 to D52, 2026-12-15). The external review runs on the built code and may still change it before v1.2 ships; until then no vault exists, so a change needs no new `format_version`. After v1.2 every change does
-**Last Updated**: 2026-12-15
+**Version**: 2.2.0
+**Status**: frozen for implementation as `format_version` 1 (owner decisions D48 to D52, 2026-12-15, and D54, 2026-12-16). The external review runs on the built code and may still change it before v1.2 ships; until then no vault exists, so a change needs no new `format_version`. After v1.2 every change does
+**Last Updated**: 2026-12-16
 
 ## Purpose
 
@@ -84,7 +84,24 @@ Checks of a reader, in this order, before any content is decrypted: the JSON for
 
 ### File id (owner decision D50)
 
-16 random bytes that the client makes when a file is first added to the vault. It stays the same for every later revision, rename and move; a file added or copied as new gets a new one. It is kept twice: inside the encrypted file name, which is where a client learns which id to expect, and in the file header, where it rescues the content when a name is lost. A client never takes the expected id from the file header: the server could then swap two whole files unnoticed. The server's node id cannot be used: a new file has none, and a conflict copy or a restore gets another one. A conflict copy keeps the id of its file. How an encrypted name is laid out is not part of this version of the contract (Open point 9).
+16 random bytes that the client makes when a file is first added to the vault. It stays the same for every later revision, rename and move; a file added or copied as new gets a new one. It is kept twice: inside the encrypted file name, which is where a client learns which id to expect, and in the file header, where it rescues the content when a name is lost. A client never takes the expected id from the file header: the server could then swap two whole files unnoticed. The server's node id cannot be used: a new file has none, and a conflict copy or a restore gets another one. A conflict copy keeps the id of its file.
+
+### Encrypted names (owner decision D54)
+
+What a client sends to the server as the name of a file or folder in a vault: always 216 characters, base64url without padding (RFC 4648 §5) of these 162 bytes.
+
+| Offset | Field | Width | Rule |
+|---|---|---|---|
+| 0 | `format_version` | 1 byte | 1; others `UnknownVersion` |
+| 1 | nonce | 24 bytes | random at every sealing, so the same name never looks the same twice |
+| 25 | sealed content | 121 bytes | `file_id` 16 bytes (zeros for a folder), length of the name 1 byte, the name in UTF-8 (at most 104 bytes), zeros up to 104 |
+| 146 | tag | 16 bytes | |
+
+The key is `derive_key("sunnycloud vault names v1", vault_key)`. The associated data is `"file name" || vault_id` for a file and `"folder name" || vault_id` for a folder. The parent folder is not bound: a move needs no new name, and a server that swaps the names of two folders or sends an old name is not noticed (R35).
+
+The server puts up to 39 bytes after a name when it makes a conflict copy (` (conflict copy 2026-11-05 14-30) (999)` is 39) and never changes the first 216 bytes of a name without a dot (`sc_names.md`). A reader takes the first 216 characters as the sealed name and gives back the rest apart, as the server's suffix. The suffix is not proven: an app shows it as text and never takes an extension from it.
+
+Checks of a reader, in this order: at least 216 bytes whose first 216 are base64url (`NameRejected`); `format_version` (`UnknownVersion`); the tag under the key of this vault and the kind of the entry (`NameRejected`); a length of at most 104, zeros after the name, UTF-8 (`NameRejected`). One random value is drawn: the nonce, 24 bytes.
 
 ### Chunk stream (the uploaded ciphertext)
 
@@ -107,7 +124,7 @@ Checks of a reader, in this order, before any content is decrypted: the JSON for
 ## Non-Goals
 
 - Not covered: the API of the crate (`vault_core_api.md`); the HTTP wire encoding of the header (20 open point 1).
-- Not covered: name encryption (data model A6, undecided); share-link keys (not in v1.2).
+- Not covered: share-link keys (not in v1.2).
 
 ## Versioning Rules
 
@@ -122,13 +139,14 @@ Checks of a reader, in this order, before any content is decrypted: the JSON for
 | bounds-table | m 63/64/128/129/512/513 MiB, t 2/3/10/11, p 0/1/2, salt 15/17 bytes, version 0/2/255 | to open: 64 and 128 MiB everywhere, 129 and 512 MiB only native; to create or rewrap: 64 and 128 MiB only, on every platform; t 3 and 10, p 1, 16-byte salt and version 1 accepted | IT-19-5, FT-N-16 |
 | envelope-json | serialise and parse 1,000 envelopes | byte-equal round trip, constant length | IT-19-7 |
 | empty-file | 0-byte plaintext | one final chunk of 16 bytes | IT-19-2 |
+| names | 9 names in several scripts and at the limit; each of 216 characters changed; another vault, the other kind, plain names; copies of copies with device names that hold a dot | round trip with the file id; every change refused; every copy still opens | AZ-4659 |
 | oracle | the independent Python oracle builds headers, envelopes and streams from this file alone | equal to the crate's bytes | IT-19-1 |
 
 ## Open points
 
 1. If the review rejects `aead-stream`, libsodium `secretstream` replaces the chunk stream (R23).
 2. Decided 2026-12-15 (D49): field order, byte order, length, the vault name's place; D51: the recovery key text; D50: `file_id`; D48: the memory caps. Decided 2026-11-29 (D9): the JSON form of the envelope. Cards: `_docs/02_task_plans/vault-format-v1/decisions.md`, `_docs/02_task_plans/az-4005-vault-memory-limits/decisions.md`.
-9. The bytes of an encrypted file or folder name (names are ciphertext: owner, 2026-11-11, 20 `description.md` section 10). It must carry the `file_id`, survive the server's name rules (NFC, case folding, 255 bytes) and the suffix of a conflict copy. Settled by AZ-4659, before the vault pages (AZ-3954, AZ-4026).
+9. Decided 2026-12-16 (D54): Encrypted names. Before: the bytes of an encrypted file or folder name (names are ciphertext: owner, 2026-11-11, 20 `description.md` section 10). It must carry the `file_id`, survive the server's name rules (NFC, case folding, 255 bytes) and the suffix of a conflict copy. Settled by AZ-4659, before the vault pages (AZ-3954, AZ-4026).
 
 ## Change Log
 
@@ -140,3 +158,4 @@ Checks of a reader, in this order, before any content is decrypted: the JSON for
 | 1.3.0 | 2026-12-15 | Argon2 memory caps decided: WASM and mobile 128 MiB, creation and rewrap at most 128 MiB on every platform, native opens up to 512 MiB (owner decision D48); open point 5 closed | AZ-4005 |
 | 2.0.0 | 2026-12-15 | Frozen for implementation: vault header of 557 bytes with one seal under a key derived from the vault key, wraps bound to the vault id only, a client-made `vault_id`, the encrypted vault name, no chunk size (D49); `file_id` defined, envelope 120 bytes (D50); recovery key text (D51); prepared passphrase (D52); opening order and the order of random bytes written down | AZ-4009 |
 | 2.1.0 | 2026-12-15 | No byte changed. Said outright what two implementations could have read differently: the number of chunks, where the counter starts, the values of the flag, the checks of an envelope and their order, escapes in the JSON value, the order of the random bytes of a file | AZ-4011 |
+| 2.2.0 | 2026-12-16 | Encrypted names of files and folders: 162 bytes, 216 characters, names of at most 104 bytes (owner decision D54); Open point 9 closed. No byte of the header, the envelope or the stream changed | AZ-4659 |

@@ -65,10 +65,10 @@ fn time_is_utc_and_floored_to_the_minute() {
 
 #[test]
 fn label_is_sanitised_with_underscores() {
-    let label = "my/laptop\0\u{7}\u{202e}\u{61c}\u{2069}\u{85}x";
+    let label = "my/laptop\0\u{7}\u{202e}\u{61c}\u{2069}\u{85}v1.2";
     assert_eq!(
         copy("a.txt", label, &HashSet::new()),
-        "a (conflict copy 2026-11-05 14-30 my_laptop______x).txt"
+        "a (conflict copy 2026-11-05 14-30 my_laptop______v1_2).txt"
     );
 }
 
@@ -188,5 +188,39 @@ fn suffixed_names_still_fit_255_bytes() {
             taken.insert(name_key(&got)),
             "result must be new in round {round}"
         );
+    }
+}
+
+/// The vault's encrypted names are 216 characters without a dot (`sc_names.md`, Conflict copy): cutting one would make
+/// it unreadable for good.
+#[test]
+fn the_first_216_bytes_of_a_name_without_a_dot_survive_copies_of_copies() {
+    /// Reports the first names it is asked about as taken.
+    struct FirstTaken(std::cell::Cell<u32>);
+    impl sc_names::NameLookup for FirstTaken {
+        fn is_taken(&self, _: &NameKey) -> bool {
+            let left = self.0.get();
+            self.0.set(left.saturating_sub(1));
+            left > 0
+        }
+    }
+
+    // Arrange
+    let name = "Ab_-5678".repeat(27);
+    assert_eq!(name.len(), 216);
+    let long = "v1.2 ".repeat(60);
+
+    for label in ["", "laptop", "v1.2", ".", &long] {
+        for taken in [0, 1, 998] {
+            let mut copy = valid(&name);
+            for _ in 0..5 {
+                // Act
+                let taken = FirstTaken(std::cell::Cell::new(taken));
+                copy = conflict_copy_name(&copy, AT, label, &taken);
+
+                // Assert
+                assert!(copy.as_str().starts_with(&name), "{label:?}: {copy}");
+            }
+        }
     }
 }

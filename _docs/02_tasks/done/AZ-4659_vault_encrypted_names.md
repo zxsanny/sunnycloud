@@ -58,5 +58,5 @@ Then `TooLarge` with the limit is returned and nothing is sealed
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| The bytes and the text form of an encrypted name | Owner, before the code: D54 | open | High |
-| A shorter limit for names in a vault than outside it | Owner: D54 | open | Medium |
+| The bytes and the text form of an encrypted name | Owner, before the code: D54 | decided: A (owner, 2026-12-16) | High |
+| A shorter limit for names in a vault than outside it | Owner: D54 | decided: A, 104 bytes (owner, 2026-12-16) | Medium |

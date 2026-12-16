@@ -15,8 +15,9 @@ use crate::{RandomSource, UnlockedVault, VaultError};
 
 mod envelope;
 
+pub(crate) use envelope::FILE_ID_LEN;
 pub use envelope::FileEnvelope;
-use envelope::{FILE_ID_LEN, FileHeader, check_sizes};
+use envelope::{FileHeader, check_sizes};
 
 const KEY_AAD_LEN: usize = VAULT_ID_LEN + FILE_ID_LEN + 1;
 const CHUNK_AAD_LEN: usize = KEY_AAD_LEN + 4 + 8;
@@ -27,7 +28,7 @@ type Stream = StreamBE32<XChaCha20Poly1305>;
 /// [`FileId::new`] when a file is added, and from the file's encrypted name afterwards. There is no way to get one
 /// out of a [`FileEnvelope`]: a client that trusted it would not notice two files swapped by the server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FileId([u8; FILE_ID_LEN]);
+pub struct FileId(pub(crate) [u8; FILE_ID_LEN]);
 
 impl FileId {
     pub fn new(source: &mut dyn RandomSource) -> Result<Self, VaultError> {
