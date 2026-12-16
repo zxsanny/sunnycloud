@@ -93,6 +93,12 @@ pub enum UploadError {
     BlockConflict,
     #[error("overloaded")]
     Overloaded,
+    /// v1.3, through a share only: the share ended, or the owner's account is not active.
+    #[error("not found")]
+    NotFound,
+    /// v1.3, through a share only: the member may view, not edit.
+    #[error("forbidden")]
+    Forbidden,
     #[error("storage full")]
     StorageFull,
     #[error("storage failure")]

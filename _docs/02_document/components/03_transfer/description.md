@@ -56,6 +56,10 @@ Receipts exist for batch commits only. The large path (more than 2 MiB) is idemp
 
 **`client_key`** (opaque to the server, at most 256 bytes, unique per account; a different key means a new session): web `web:` + SHA-256 of parent id, name, size and `lastModified`; desktop `desk:` + volume id, file id, size and mtime of the local file; Android and iOS `asset:` + device id, MediaStore or Photos asset id and the file hash (the inputs of `derive_commit_id`). A file that changed on disk therefore gets a new key and a fresh session (AC-50). `staged_key` is a client UUID. **Batch retry rule**: the client persists the batch `commit_id` together with the list of `staged_key`s and entries before the first send and reuses all of it on every retry, so the request hash is identical and the stored receipt answers (FT-N-38). Entries that failed are re-sent in a new batch with a new `commit_id`.
 
+### Interface: SharedUploads
+
+The upload and commit operations above for a member of a share: `PgSharedUploads` (`shared.rs`) calls the same code of `PgUploadService` with `Access::Shared` (`access.rs`), which carries the scope, 02's `SharedTree` and 06's `ShareGuard`. Rules, limits and the two extra errors: `../../contracts/06_sharing/user_shares.md`, section Rules of 03.
+
 ### Interface: DownloadService
 
 | Method | Input | Output | Async | Errors |

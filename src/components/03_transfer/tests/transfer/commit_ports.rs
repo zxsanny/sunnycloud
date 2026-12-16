@@ -102,14 +102,14 @@ struct Pause {
 
 /// 02's real `publish`, optionally paused once before it delegates.
 pub struct PausingCommit {
-    inner: PgTreeService,
+    inner: Arc<PgTreeService>,
     pause: Mutex<Option<Pause>>,
 }
 
 impl PausingCommit {
     pub fn new(inner: PgTreeService) -> Self {
         PausingCommit {
-            inner,
+            inner: Arc::new(inner),
             pause: Mutex::new(None),
         }
     }
@@ -117,6 +117,10 @@ impl PausingCommit {
     /// The real 02 service: its `TreeService` mutations run on the rig's database.
     pub fn tree(&self) -> &PgTreeService {
         &self.inner
+    }
+
+    pub fn tree_service(&self) -> Arc<PgTreeService> {
+        Arc::clone(&self.inner)
     }
 
     /// Pauses the next `publish`; returns the signal that it was reached and the sender that lets it continue.

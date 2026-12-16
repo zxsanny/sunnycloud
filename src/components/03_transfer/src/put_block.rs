@@ -22,6 +22,7 @@ use sc_observability::{log_error, log_warn};
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::access::Access;
 use crate::blocks::expected_len;
 use crate::checkpoint::{CheckpointMark, CheckpointPolicy, rolled_expiry};
 use crate::progress::{BlockStart, SharedProgress};
@@ -47,7 +48,22 @@ impl PgUploadService {
         body: ByteStream,
         length: u64,
     ) -> Result<BlockAck, UploadError> {
-        let session = self.live_session(account, upload_id).await?;
+        let access = Access::Own(account);
+        self.put_block_as(access, upload_id, index, expected_hash, body, length)
+            .await
+    }
+
+    pub(crate) async fn put_block_as(
+        &self,
+        access: Access<'_>,
+        upload_id: Uuid,
+        index: u32,
+        expected_hash: Hash32,
+        body: ByteStream,
+        length: u64,
+    ) -> Result<BlockAck, UploadError> {
+        let account = access.account();
+        let session = self.live_session(access.sender(), upload_id).await?;
         let expected = expected_len(session.info().declared_size, index)
             .ok_or(UploadError::IndexOutOfRange)?;
         if length != expected {
@@ -73,7 +89,7 @@ impl PgUploadService {
         };
         let permit = self
             .caps
-            .admit(account, expected)
+            .admit(access.sender().person(), expected)
             .ok_or(UploadError::Overloaded)?;
         let block = read_block(body, expected).await?;
         if hash_block(&block) != expected_hash {
@@ -87,7 +103,7 @@ impl PgUploadService {
         if let Some(metrics) = self.metrics.as_ref().filter(|_| fresh) {
             metrics.block_received(expected);
         }
-        self.checkpoint_if_due(&session, upload_id, expected)
+        self.checkpoint_if_due(access, &session, upload_id, expected)
             .await?;
         Ok(BlockAck)
     }
@@ -111,10 +127,11 @@ impl PgUploadService {
     }
 
     /// Records `bytes` acknowledged bytes and, when a checkpoint is due, writes it in one short transaction
-    /// that first checks the account. A row that is gone (aborted, reaped, committed or expired) drops the
-    /// entry and answers `UploadNotFound`.
+    /// that first checks the account and the share. A row that is gone (aborted, reaped, committed or expired) drops
+    /// the entry and answers `UploadNotFound`.
     async fn checkpoint_if_due(
         &self,
+        access: Access<'_>,
         session: &SharedProgress,
         upload_id: Uuid,
         bytes: u64,
@@ -150,7 +167,7 @@ impl PgUploadService {
         let written = self
             .db
             .run(Scope::Account(account), async |tx| {
-                self.ensure_active(tx, account).await?;
+                self.admit(tx, access).await?;
                 session_repo::checkpoint(tx, &row).await.map_err(unexpected)
             })
             .await

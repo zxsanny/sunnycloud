@@ -3,6 +3,7 @@
 
 mod commit;
 mod download;
+mod shared;
 mod upload;
 
 pub use commit::{
@@ -13,6 +14,7 @@ pub use download::{
     Disposition, Download, DownloadError, DownloadOptions, DownloadService, DownloadStatus,
     ReservationError, ReservationSource, RevisionOrCurrent,
 };
+pub use shared::SharedUploads;
 pub use upload::{
     BlockAck, Staged, StartUpload, StartUploadOutcome, Started, UploadError, UploadService,
     UploadState,

@@ -4,9 +4,9 @@ use contracts::{
     AccountDeletionService, AccountService, AdminService, Authenticator, ChangeFeed, CommitService,
     CopySource, DataServerAuthenticator, DataServerEnrolment, DerivedOpener, DeviceGrantService,
     DownloadService, InviteService, KeyDelivery, PeopleDirectory, PrincipalRevalidator,
-    PublicShareService, ReadinessCheck, RepairIntake, SessionService, ShareService, SignInService,
-    ThumbnailStateSource, TreeReader, TreeService, UploadService, UserShareService, VaultService,
-    WorkerAuthenticator, WorkerJobs,
+    PublicShareService, ReadinessCheck, RepairIntake, SessionService, ShareService, SharedTree,
+    SignInService, ThumbnailStateSource, TreeReader, TreeService, UploadService, UserShareService,
+    VaultService, WorkerAuthenticator, WorkerJobs,
 };
 use sc_clock::Clock;
 use sc_observability::Metrics;
@@ -44,6 +44,8 @@ pub struct ApiServices {
     pub public_shares: Arc<dyn PublicShareService>,
     /// Shares between users of this server, and the names to pick one from (ADR-020).
     pub user_shares: Arc<dyn UserShareService>,
+    /// The tree as a member of such a share sees it.
+    pub shared_tree: Arc<dyn SharedTree>,
     pub people: Arc<dyn PeopleDirectory>,
     pub admin: Arc<dyn AdminService>,
     pub accounts: Arc<dyn AccountService>,

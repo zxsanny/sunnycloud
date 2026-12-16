@@ -67,6 +67,8 @@ impl PortError for UploadError {
             Self::HashMismatch => business(ErrorCode::BlockHashMismatch),
             Self::BlockConflict => business(ErrorCode::BlockConflict),
             Self::Overloaded => business(ErrorCode::Overloaded),
+            Self::NotFound => not_found(),
+            Self::Forbidden => business(ErrorCode::Forbidden),
             Self::Storage(source) | Self::Unexpected(source) => fault(source, request_id),
         }
     }
@@ -92,6 +94,8 @@ impl PortError for CommitServiceError {
             Self::AccountNotActive => business(ErrorCode::AccountNotActive),
             Self::BatchTooLarge => business(ErrorCode::BatchTooLarge),
             Self::CommitIdReused => business(ErrorCode::CommitIdReused),
+            Self::NotFound => not_found(),
+            Self::Forbidden => business(ErrorCode::Forbidden),
             Self::Unexpected(source) => fault(source, request_id),
         }
     }

@@ -10,13 +10,15 @@ use sc_clock::Timestamp;
 use sc_ids::{RawToken, TokenKind};
 use uuid::Uuid;
 
+use crate::auth::support::MEMBER_ACCOUNT;
 use crate::harness::Script;
-use crate::sharing::support::{allowed, derived, full, grant, shared_file};
+use crate::sharing::support::{SHARE_ACCOUNT, allowed, derived, full, grant, shared_file};
 
 const WHEN: Timestamp = Timestamp::from_unix_micros(1_793_956_272_123_456);
 const NODE: Uuid = Uuid::from_u128(0xD1);
 const REVISION: Uuid = Uuid::from_u128(0xD2);
 const VAULT: Uuid = Uuid::from_u128(0xD3);
+const SHARE: Uuid = Uuid::from_u128(0xF8);
 
 /// SHA-256 of one zero byte, the header the generated requests send.
 fn vault_etag() -> ETag {
@@ -44,6 +46,33 @@ fn node() -> NodeView {
         thumb_state: ThumbState::None,
         vault: false,
     }
+}
+
+fn revision() -> RevisionView {
+    RevisionView {
+        id: REVISION,
+        node_id: NODE,
+        blob_id: Uuid::from_u128(0xB10B),
+        size: 0,
+        content_hash: sc_ids::FileHash::from_bytes([0xAB; 32]),
+        blocklist: None,
+        media_type: None,
+        client_mtime: None,
+        client_meta: None,
+        created_at: WHEN,
+    }
+}
+
+/// A share of another account that is open for the member of the test authenticator.
+fn open_share(script: &Script) {
+    let scope = SharedScope::from_share(
+        SHARE,
+        SHARE_ACCOUNT,
+        MEMBER_ACCOUNT,
+        NODE,
+        ShareRole::Viewer,
+    );
+    script.push("UserShareService::open", Ok::<_, UserShareError>(scope));
 }
 
 fn quota() -> QuotaView {
@@ -188,18 +217,7 @@ fn prepare_files(script: &Script, owner: &str) -> bool {
         ),
         "TreeReader::get_revision" => script.push(
             "TreeReader::get_revision",
-            Ok::<_, TreeReaderError>(RevisionView {
-                id: REVISION,
-                node_id: NODE,
-                blob_id: uuid::Uuid::from_u128(0xB10B),
-                size: 0,
-                content_hash: sc_ids::FileHash::from_bytes([0xAB; 32]),
-                blocklist: None,
-                media_type: None,
-                client_mtime: None,
-                client_meta: None,
-                created_at: WHEN,
-            }),
+            Ok::<_, TreeReaderError>(revision()),
         ),
         "TreeReader::lookup_revisions" => script.push(
             "TreeReader::lookup_revisions",
@@ -311,6 +329,56 @@ fn prepare_shares(script: &Script, owner: &str) -> bool {
             "UserShareService::received",
             Ok::<Vec<ReceivedShare>, UserShareError>(Vec::new()),
         ),
+        "SharedTree::get_node" => {
+            open_share(script);
+            script.push("SharedTree::get_node", Ok::<_, TreeReaderError>(node()));
+        }
+        "SharedTree::list_children" => {
+            open_share(script);
+            script.push(
+                "SharedTree::list_children",
+                Ok::<_, TreeReaderError>(ListingPage {
+                    items: Vec::new(),
+                    next: None,
+                }),
+            );
+        }
+        "SharedTree::create_folder" | "SharedTree::update_node" => {
+            open_share(script);
+            script.push(static_key(owner), Ok::<_, TreeServiceError>(node()));
+        }
+        "SharedTree::delete_node" => {
+            open_share(script);
+            script.push("SharedTree::delete_node", Ok::<(), TreeServiceError>(()));
+        }
+        // The revision itself, and its content.
+        "SharedTree::get_revision" => {
+            open_share(script);
+            script.push(
+                "SharedTree::get_revision",
+                Ok::<_, TreeReaderError>(revision()),
+            );
+            download(script, "DownloadService::open_revision_content");
+        }
+        // The content, the thumbnail and the transcode of a file.
+        "SharedTree::resolve_live_file" => {
+            open_share(script);
+            script.push(
+                "SharedTree::resolve_live_file",
+                Ok::<_, TreeReaderError>(LiveFileLookup::Found(LiveFile {
+                    kind: NodeKind::File,
+                    revision: Some(revision()),
+                    blob_ref: Some(revision().blob_id),
+                    vault: false,
+                })),
+            );
+            script.push(
+                "DerivedOpener::open_derived_for",
+                Ok::<_, DerivedError>(derived("image/webp")),
+            );
+            download(script, "DownloadService::open_revision_content");
+            download(script, "DownloadService::open_blob_content");
+        }
         "PeopleDirectory::find" => script.push(
             "PeopleDirectory::find",
             Ok::<Vec<Person>, PeopleError>(Vec::new()),
@@ -390,13 +458,15 @@ fn committed() -> Committed {
 
 /// The `'static` key of an owner the match above names; the script keys calls by `&'static str`.
 fn static_key(owner: &str) -> &'static str {
-    const KEYS: [&str; 6] = [
+    const KEYS: [&str; 8] = [
         "AdminService::update_user",
         "AdminService::set_quota",
         "DeviceGrantService::decide",
         "DeviceGrantService::revoke_device",
         "TreeService::create_folder",
         "TreeService::update_node",
+        "SharedTree::create_folder",
+        "SharedTree::update_node",
     ];
     KEYS.into_iter()
         .find(|key| *key == owner)

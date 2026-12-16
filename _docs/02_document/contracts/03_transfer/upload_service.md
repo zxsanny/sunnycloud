@@ -3,9 +3,9 @@
 **Component**: 03_transfer
 **Producer task**: E-14/c04 — `_docs/02_tasks/todo/B03-20_transfer_start_upload.md` (contributors: E-14/c05 `put_block`, E-14/c06 `get_upload`/`abort_upload`, E-14/c07 `stage_small`, E-14/c11 `ReservationSource`; rule from spike E-14/c02); keys assigned at Step 4
 **Consumer tasks**: E-14/c13, E-14/c16 (this batch); E-21/c13 (11 handlers), E-22 (doctor, `recompute` caller), E-17 (07 `recompute` caller), E-23/E-26/E-27 through the HTTP API, resolved at Step 4
-**Version**: 1.10.0
+**Version**: 1.11.0
 **Status**: draft (the `NothingToSend` rule is recorded; frozen when the producer task passes review)
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-16
 
 ## Purpose
 
@@ -37,6 +37,10 @@ Signatures: part 2 (`UploadService`, `ReservationSource`). Behaviour per method:
 ### Vault file limit (v1.2, E-30/c01, AZ-3927)
 
 The parent check reads `TreeReader::get_node(parent)`; when its `NodeView::vault` is set (the parent is a vault root or was created under one: 02's membership answer, never a client flag and never a call to 20), a declared size above `max + 16 * ceil(max / 64 KiB)`, where `max` is `max_vault_file_bytes` (20's key, default 100 MiB, read into `TransferConfig`; 104,883,200 bytes then), is `VaultFileTooLarge` (413 `vault_file_too_large`, owner decision 2026-11-14), before the committed-key lookup, any reservation, row or file: no block can be sent. The limit is on the file itself; the server sees it encrypted, 16 bytes longer per chunk, and does not know the chunk size, so it allows for the smallest one (AZ-4660). The client applies the exact limit before it encrypts (`vault_core_api.md`, `begin_encrypt`). A declared size equal to that bound starts. Outside a vault the limit does not apply. The commit checks again (`commit_service.md`), because a commit names its own parent.
+
+### Uploads of a member of a share (ADR-020, AZ-4670)
+
+`SharedUploads` runs the same code for a member: keys, sessions, staged files and limits are the person's, quota and files are the owner's, and the guard transaction also holds the share. Two more errors, never on a person's own tree: `NotFound`, `Forbidden`. Rules: `06_sharing/user_shares.md`, section Rules of 03.
 
 ### `NothingToSend` rule (decided 2026-11-11, AZ-3732)
 
@@ -114,3 +118,4 @@ Constants and limits: block size 2 MiB (protocol constant); `lane_limit` = `max_
 | 1.7.0 | 2026-11-14 | Expiry rule in one place (expired row under a key reaped by the next start or stage), `SessionReaper`, `ReceiptJanitor`, `IdleFlush`, `ReservationSource`, advisory lock first on abort | AZ-3756 |
 | 1.6.0 | 2026-11-14 | `stage_small` implemented (order per row above; `QuotaAdmin` port added to `UploadPorts`; body above 2 MiB `LengthMismatch` proposed; bytes without a hash `HashMismatch`); `UploadService` implemented by `PgUploadService` | AZ-3737 |
 | 1.10.0 | 2026-12-15 | The vault file limit is on the file itself: the server accepts what encryption adds (16 bytes per 64 KiB) on top of `max_vault_file_bytes` | AZ-4660 |
+| 1.11.0 | 2026-12-16 | Uploads of a member of a share: rows and limits per person (`created_by`), errors `NotFound` and `Forbidden` | AZ-4670 |

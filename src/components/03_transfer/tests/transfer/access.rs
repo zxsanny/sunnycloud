@@ -44,7 +44,7 @@ async fn a_client_key_is_unique_per_account() {
         matches!(
             &second_for_a,
             Err(RunError::Closure(DbError::UniqueViolation { constraint: Some(name) }))
-                if name == "upload_sessions_account_id_client_key_key"
+                if name == "upload_sessions_sender_client_key_key"
         ),
         "{second_for_a:?}"
     );

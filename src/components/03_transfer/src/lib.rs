@@ -6,9 +6,11 @@
 //! head sniffer, `commit_batch` with its receipt and staged-row effects) and `DownloadService`
 //! (`open_revision_content`, `open_blob_content`), `ReservationSource`, the janitors `SessionReaper`,
 //! `ReceiptJanitor` and `IdleFlush`, the account erase hook `PgTransferLifecycle`, and the vault file size limit
-//! at upload start and commit (v1.2, `vault_limit`). The schema is
-//! `src/migrations/*_create_transfer_tables.*.sql` and `*_add_upload_session_commit.*.sql`.
+//! at upload start and commit (v1.2, `vault_limit`). [`PgSharedUploads`] runs the same uploads and commits for a
+//! member of a share (v1.3, ADR-020). The schema is `src/migrations/*_create_transfer_tables.*.sql`,
+//! `*_add_upload_session_commit.*.sql` and `*_add_upload_sender.*.sql`.
 
+mod access;
 mod batch;
 mod batch_effect;
 mod batch_response;
@@ -32,6 +34,7 @@ mod resume;
 mod service;
 mod serving;
 mod session_repo;
+mod shared;
 mod shortcut;
 mod sniff;
 mod stage;
@@ -49,4 +52,5 @@ pub use progress::{
     SessionProgress, SharedProgress,
 };
 pub use sc_ids::BLOCK_SIZE;
+pub use shared::PgSharedUploads;
 pub use upload::{PgUploadService, StartFault, UploadPorts};

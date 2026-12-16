@@ -7601,6 +7601,7 @@ dependencies = [
  "sunnycloud-blobstore",
  "sunnycloud-identity",
  "sunnycloud-quota",
+ "sunnycloud-sharing",
  "sunnycloud-sync-feed",
  "sunnycloud-testkit",
  "sunnycloud-tree",

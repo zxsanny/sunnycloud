@@ -34,6 +34,8 @@ uuid = { workspace = true }
 sunnycloud-tree = { path = "../02_tree" }
 sunnycloud-blobstore = { path = "../04_blobstore" }
 sunnycloud-quota = { path = "../07a_quota" }
+# The real guard of the shares that members upload through (AZ-4670).
+sunnycloud-sharing = { path = "../06_sharing" }
 # The real feed stamp and notifier (05) that 02's `publish` calls last in `commit_upload` tests.
 sunnycloud-sync-feed = { path = "../05_sync_feed" }
 # The audit writer the real 04 keyring takes.

@@ -95,7 +95,7 @@ async fn the_constraints_refuse_what_the_data_model_forbids() {
     // Assert
     let expected = [
         ("23505", "upload_sessions_blob_id_key"),
-        ("23505", "upload_sessions_account_id_client_key_key"),
+        ("23505", "upload_sessions_sender_client_key_key"),
         ("23503", "upload_sessions_blob_fkey"),
         ("23514", "upload_sessions_declared_size_check"),
         ("23514", "upload_sessions_reserved_bytes_check"),
@@ -179,7 +179,10 @@ async fn the_receipt_key_and_hash_length_are_enforced() {
     assert_eq!(
         refused,
         [
-            ("23505".to_owned(), "commit_receipts_pkey".to_owned()),
+            (
+                "23505".to_owned(),
+                "commit_receipts_sender_commit_id_key".to_owned()
+            ),
             (
                 "23514".to_owned(),
                 "commit_receipts_request_hash_check".to_owned()

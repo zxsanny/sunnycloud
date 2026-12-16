@@ -5,6 +5,8 @@
 mod handlers;
 pub(super) mod wire;
 
+pub(super) use handlers::corrupt;
+
 use axum::routing::on;
 use sc_error::ErrorCode;
 

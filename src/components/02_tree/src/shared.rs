@@ -311,6 +311,28 @@ impl SharedTree for PgSharedTree {
             .await
     }
 
+    async fn file_to_save(
+        &self,
+        scope: &SharedScope,
+        revision_id: Uuid,
+    ) -> Result<Option<Uuid>, TreeReaderError> {
+        self.reader
+            .read(scope.owner(), async |tx| {
+                let Some(revision) = revision_repo::revision(tx, scope.owner(), revision_id)
+                    .await
+                    .map_err(reader::unexpected)?
+                else {
+                    return Ok(None);
+                };
+                let saveable =
+                    shared_repo::saveable(tx, scope.owner(), scope.top(), revision.node_id)
+                        .await
+                        .map_err(reader::unexpected)?;
+                Ok(saveable.then_some(revision.node_id))
+            })
+            .await
+    }
+
     async fn create_folder(
         &self,
         scope: &SharedScope,

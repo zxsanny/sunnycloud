@@ -62,7 +62,7 @@ A space is an account nobody signs in to, whose top folder is shared through thi
 - An editor's deletion is real: users have no trash. The operator can restore within the retention (7 days by default).
 - The owner's desktop app applies what an editor does, deletions included.
 - Moving a private file into a shared folder shows it to everyone on that share at once. The web app warns.
-- An editor can fill the owner's storage.
+- An editor can fill the owner's storage. Uploads that an editor had started when the share ended keep their reserved space until they expire, up to 24 hours after their last progress; the owner cannot end them sooner.
 - After a restore from an older backup, ended shares come back and newer ones are gone: the owner reviews them.
 
 ## 7. Texts that change

@@ -36,7 +36,7 @@ impl<T> Gate<T> {
         self.world.admit(key, account, ids)
     }
 
-    fn owns(&self, account: Uuid, id: Uuid) -> bool {
+    pub(super) fn owns(&self, account: Uuid, id: Uuid) -> bool {
         self.world.owns(account, id)
     }
 }

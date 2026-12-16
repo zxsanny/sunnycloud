@@ -1,6 +1,6 @@
 //! `stage_small` (`upload_service.md`): a whole file of 0 to 2 MiB in one idempotent request, in this order:
 //!
-//! 1. one short transaction: the account guard, then the row `(account, staged_key)` names: an identical staged
+//! 1. one short transaction: the guards, then the sender's row `staged_key` names: an identical staged
 //!    row answers `Staged` with nothing read or written, any other row is `ClientKeyMismatch`, an expired row is
 //!    reaped (`crate::reaper`) and the key staged anew; then the staged-row cap (`StagedCapReached`);
 //! 2. the account in-flight cap (`Overloaded`, shared with `put_block`) and the free room of the quota
@@ -9,7 +9,7 @@
 //! 4. `BlobWriter::write_complete` writes and syncs the file; 04 checks the free-space floor before it creates
 //!    the file (`FreeSpaceFloor` writes nothing);
 //! 5. one short transaction: the account guard, `QuotaLedger::reserve` (the authoritative check; its row lock
-//!    serialises the account's stages, so the staged cap is checked again exactly), the `blobs` row `uploading`
+//!    serialises the stages into one tree, so the staged cap is checked again exactly), the `blobs` row `uploading`
 //!    and a completed `upload_sessions` row (`block_count` 0 or 1, its block received). When it refuses or fails
 //!    the file is discarded.
 //!
@@ -29,6 +29,7 @@ use sc_observability::{log_error, log_warn};
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::access::{Access, Sender};
 use crate::blocks::{block_count, need_blocks};
 use crate::put_block::read_block;
 use crate::session_repo::{self, NewSession, StagedKeyRow};
@@ -55,6 +56,25 @@ impl PgUploadService {
         body: ByteStream,
         length: u64,
     ) -> Result<Staged, UploadError> {
+        self.stage_small_as(
+            Access::Own(account),
+            staged_key,
+            expected_hash,
+            body,
+            length,
+        )
+        .await
+    }
+
+    pub(crate) async fn stage_small_as(
+        &self,
+        access: Access<'_>,
+        staged_key: Uuid,
+        expected_hash: Option<Hash32>,
+        body: ByteStream,
+        length: u64,
+    ) -> Result<Staged, UploadError> {
+        let account = access.account();
         if length > MAX_STAGED_LEN {
             return Err(UploadError::LengthMismatch);
         }
@@ -62,12 +82,12 @@ impl PgUploadService {
         let staged = Staged { staged_key, size };
         let key = staged_key.to_string();
         let claimed = claimed_hash(size, expected_hash.as_ref());
-        if self.precheck(account, &key, size, &claimed).await? {
+        if self.precheck(access, &key, size, &claimed).await? {
             return Ok(staged);
         }
         let permit = self
             .caps
-            .admit(account, length)
+            .admit(access.sender().person(), length)
             .ok_or(UploadError::Overloaded)?;
         self.check_room(account, size).await?;
         let bytes = read_block(body, length).await?;
@@ -79,14 +99,14 @@ impl PgUploadService {
             .map_err(|error| self.refused(account, blob_error(error)))?;
         drop(permit);
         let blob_id = written.plan.blob_id;
-        let Err(outcome) = self.record(account, &key, &written, hash.as_ref()).await else {
+        let Err(outcome) = self.record(access, &key, &written, hash.as_ref()).await else {
             return Ok(staged);
         };
         self.discard_staged(account, blob_id).await;
         match outcome {
             TxOutcome::Refused(error) => Err(self.refused(account, error)),
             // A concurrent stage with the same key committed its row first: answer by that row.
-            TxOutcome::KeyTaken => match self.read_staged_key(account, &key).await? {
+            TxOutcome::KeyTaken => match self.read_staged_key(access.sender(), &key).await? {
                 Some(row) => same_row(&row, size, &claimed).map(|()| staged),
                 // That row was committed and removed meanwhile; the client retries.
                 None => Err(UploadError::Overloaded),
@@ -98,17 +118,18 @@ impl PgUploadService {
     /// row under the key answers nothing: it is reaped here (its reservation released) and the key staged anew.
     async fn precheck(
         &self,
-        account: Uuid,
+        access: Access<'_>,
         key: &str,
         size: i64,
         claimed: &[u8],
     ) -> Result<bool, UploadError> {
+        let (account, sender) = (access.account(), access.sender());
         let now = self.clock.now_utc();
         let (answered, reaped) = self
             .db
             .run(Scope::Account(account), async |tx| {
-                self.ensure_active(tx, account).await?;
-                let row = session_repo::staged_by_key(tx, account, key)
+                self.admit(tx, access).await?;
+                let row = session_repo::staged_by_key(tx, sender, key)
                     .await
                     .map_err(unexpected)?;
                 let mut reaped = Vec::new();
@@ -117,11 +138,11 @@ impl PgUploadService {
                         return same_row(&row, size, claimed).map(|()| (true, reaped));
                     }
                     reaped = self
-                        .reap_in_tx(tx, account, Some(key), now, 1)
+                        .reap_in_tx(tx, account, Some((sender, key)), now, 1)
                         .await
                         .map_err(UploadError::Unexpected)?;
                 }
-                let staged = session_repo::count_staged(tx, account)
+                let staged = session_repo::count_staged(tx, sender)
                     .await
                     .map_err(unexpected)?;
                 self.below_staged_cap(staged)?;
@@ -135,12 +156,12 @@ impl PgUploadService {
 
     async fn read_staged_key(
         &self,
-        account: Uuid,
+        sender: Sender,
         key: &str,
     ) -> Result<Option<StagedKeyRow>, UploadError> {
         self.db
-            .run(Scope::Account(account), async |tx| {
-                session_repo::staged_by_key(tx, account, key)
+            .run(Scope::Account(sender.account), async |tx| {
+                session_repo::staged_by_key(tx, sender, key)
                     .await
                     .map_err(unexpected)
             })
@@ -175,11 +196,12 @@ impl PgUploadService {
     /// The row transaction of step 5.
     async fn record(
         &self,
-        account: Uuid,
+        access: Access<'_>,
         key: &str,
         written: &WrittenBlob,
         hash: Option<&Hash32>,
     ) -> Result<(), TxOutcome> {
+        let (account, sender) = (access.account(), access.sender());
         let now = self.clock.now_utc();
         let expires_at = now
             .checked_add(self.config.upload_session_ttl)
@@ -191,7 +213,7 @@ impl PgUploadService {
         let block_count = block_count(written.size).map_err(stop)?;
         let session = NewSession {
             id: new_id(self.clock.as_ref()),
-            account,
+            sender,
             blob_id: written.plan.blob_id,
             client_key: key,
             declared_size: written.size,
@@ -202,12 +224,12 @@ impl PgUploadService {
         let result = self
             .db
             .run(Scope::Account(account), async |tx| {
-                self.ensure_active(tx, account).await.map_err(stop)?;
+                self.admit(tx, access).await.map_err(stop)?;
                 self.quota
                     .reserve(tx, account, written.size)
                     .await
                     .map_err(|error| stop(quota_error(error)))?;
-                let staged = session_repo::count_staged(tx, account)
+                let staged = session_repo::count_staged(tx, sender)
                     .await
                     .map_err(|error| stop(unexpected(error)))?;
                 self.below_staged_cap(staged).map_err(stop)?;

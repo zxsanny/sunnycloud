@@ -353,3 +353,50 @@ async fn a_viewer_or_a_member_whose_share_ended_saves_nothing() {
     assert_eq!(world.rows().await, before);
     world.finish().await;
 }
+
+#[tokio::test]
+async fn a_revision_names_the_file_to_save_only_while_the_file_is_in_the_share() {
+    // Arrange: b.txt lies in a folder that is deleted below the shared one.
+    let world = World::new().await;
+    let found = world.shared.resolve_live_file(&world.scope, world.b).await;
+    let Ok(LiveFileLookup::Found(b)) = found else {
+        panic!("b.txt is not live: {found:?}");
+    };
+    let b_revision = b.revision.expect("a revision").id;
+    let delete = async |node| {
+        world
+            .tree
+            .service
+            .delete_node(world.tree.account, node, None)
+            .await
+            .expect("the owner deletes");
+    };
+    delete(world.sub).await;
+    let file_of = async |revision| {
+        world
+            .shared
+            .file_to_save(&world.scope, revision)
+            .await
+            .expect("answer")
+    };
+
+    // Act
+    let inside = [
+        file_of(world.a_revision).await,
+        file_of(world.a_old_revision).await,
+        file_of(b_revision).await,
+    ];
+    let outside = [
+        file_of(world.secret_revision).await,
+        file_of(world.vault_revision).await,
+        file_of(Uuid::new_v4()).await,
+    ];
+    delete(world.top).await;
+    let of_a_deleted_share = file_of(world.a_revision).await;
+
+    // Assert
+    assert_eq!(inside, [Some(world.a), Some(world.a), Some(world.b)]);
+    assert_eq!(outside, [None; 3]);
+    assert_eq!(of_a_deleted_share, None);
+    world.finish().await;
+}

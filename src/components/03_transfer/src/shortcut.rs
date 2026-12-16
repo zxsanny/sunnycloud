@@ -9,14 +9,34 @@ use sc_ids::FileHash;
 use sc_names::ValidName;
 use uuid::Uuid;
 
-/// A live folder of the account; `true` when it is in a vault (02's membership answer, E-30/c01). A tombstoned
-/// parent, or one under a tombstoned ancestor, is not found: the port has no `ParentDeleted`.
+use crate::access::Access;
+
+/// A live folder of the account, in the share when a member asks; `true` when it is in a vault (02's membership
+/// answer, E-30/c01). A tombstoned parent, or one under a tombstoned ancestor, is not found: the port has no
+/// `ParentDeleted`. It is not asked for when a member's `base_revision` names a file of the share: the parent of a
+/// shared file is outside the share, and a share holds no vault.
 pub(crate) async fn check_parent(
     tree: &dyn TreeReader,
-    account: Uuid,
+    access: Access<'_>,
     parent_id: Uuid,
+    base_revision: Option<Uuid>,
 ) -> Result<bool, UploadError> {
-    match tree.get_node(account, NodeSelector::Id(parent_id)).await {
+    let found = match access {
+        Access::Own(account) => tree.get_node(account, NodeSelector::Id(parent_id)).await,
+        Access::Shared { scope, tree, .. } => {
+            if let Some(base) = base_revision
+                && tree
+                    .file_to_save(scope, base)
+                    .await
+                    .map_err(tree_fault)?
+                    .is_some()
+            {
+                return Ok(false);
+            }
+            tree.get_node(scope, parent_id).await
+        }
+    };
+    match found {
         Ok(node) if node.state == NodeState::Tombstone => Err(UploadError::ParentNotFound),
         Ok(node) if node.kind != NodeKind::Folder => Err(UploadError::NotAFolder),
         Ok(node) => Ok(node.vault),
@@ -27,15 +47,29 @@ pub(crate) async fn check_parent(
 
 /// The current revision that already holds `content_hash`, if any: of the node owning `base_revision` when one
 /// is given, else of the live file at `(parent_id, name)` matched by `name_key`. A folder, a tombstone, another
-/// hash, no node, and an unknown or foreign base all give `None` (a session starts).
+/// hash, no node, and an unknown or foreign base all give `None` (a session starts). A member of a share is
+/// answered only for a base that is the current revision of a file in the share.
 pub(crate) async fn same_content(
     tree: &dyn TreeReader,
-    account: Uuid,
+    access: Access<'_>,
     parent_id: Uuid,
     name: &ValidName,
     base_revision: Option<Uuid>,
     content_hash: &FileHash,
 ) -> Result<Option<Uuid>, UploadError> {
+    let account = match access {
+        Access::Own(account) => account,
+        Access::Shared { scope, tree, .. } => {
+            let Some(base) = base_revision else {
+                return Ok(None);
+            };
+            return match tree.get_revision(scope, base).await {
+                Ok(current) => Ok((current.content_hash == *content_hash).then_some(current.id)),
+                Err(TreeReaderError::NotFound) => Ok(None),
+                Err(other) => Err(tree_fault(other)),
+            };
+        }
+    };
     let node = match base_revision {
         Some(base) => match tree.get_revision(account, base).await {
             Ok(revision) => revision.node_id,

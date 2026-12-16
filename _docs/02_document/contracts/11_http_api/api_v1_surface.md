@@ -3,7 +3,7 @@
 **Component**: 11_http_api
 **Producer task**: E-21/c11 — `_docs/02_tasks/todo/B07-11_route_registry_openapi.md` (contributors: E-21/c04 security headers, E-21/c05 body classes and timeouts, E-21/c07 auth classes and credential transport, E-21/c08 CSRF rule, E-21/c12, c13, c14 route rows; E-21/c15 worker and test-clock rows, `_docs/02_tasks/todo/AZ-3831_internal_router_test_clock.md`); keys assigned at Step 4
 **Consumer tasks**: E-21/c18 (CSRF and IDOR generators), E-15/c13 (scope declaration check), E-30/c06 (vault routes, v1.2), E-23 (`HttpSyncClient`, all operations it calls), E-26/c06 (generated `ApiClient`), E-24 and E-27/E-28 (through `sync-core` and `mobile_backup`), E-20/c03 (worker routes), E-31 (FT-P-70, NFT-SEC-09, NFT-SEC-13, NFT-SEC-50); resolved at Step 4
-**Version**: 1.16.0
+**Version**: 1.17.0
 **Status**: draft
 **Last Updated**: 2026-12-16
 
@@ -199,6 +199,14 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | Sharing with users (E-34) | PUT, DELETE | `/api/v1/nodes/{id}/members/{member_id}` | SO | Small / None | yes | `UserShareService::grant` / `end` (204) |
 | Sharing with users (E-34) | GET | `/api/v1/received-shares` | SO | None | no | `UserShareService::received` |
 | Sharing with users (E-34) | DELETE | `/api/v1/received-shares/{share_id}` | SO | None | yes | `UserShareService::leave` (204) |
+| Sharing with users (E-34) | GET | `/api/v1/received-shares/{share_id}/nodes/{id}` | SO | None | no | `UserShareService::open`, then `SharedTree::get_node` |
+| Sharing with users (E-34) | POST | `/api/v1/received-shares/{share_id}/nodes` | SO | Small | yes | `open`, then `SharedTree::create_folder` (201) |
+| Sharing with users (E-34) | PATCH, DELETE | `/api/v1/received-shares/{share_id}/nodes/{id}` | SO | Small / None | yes | `open`, then `SharedTree::update_node` / `delete_node` (204) |
+| Sharing with users (E-34) | GET | `/api/v1/received-shares/{share_id}/nodes/{id}/children?after=&limit=` | SO | None | no | `open`, then `SharedTree::list_children` |
+| Sharing with users (E-34) | GET | `/api/v1/received-shares/{share_id}/revisions/{id}` | SO | None | no | `open`, then `SharedTree::get_revision` |
+| Sharing with users (E-34) | GET, HEAD | `/api/v1/received-shares/{share_id}/nodes/{node_id}/content` | SO | None | no | `open`, `SharedTree::resolve_live_file`, then `DownloadService::open_revision_content(Revision)` as the owner |
+| Sharing with users (E-34) | GET, HEAD | `/api/v1/received-shares/{share_id}/revisions/{revision_id}/content` | SO | None | no | `open`, `SharedTree::get_revision`, then the same download; `retained_ok` never |
+| Sharing with users (E-34) | GET, HEAD | `/api/v1/received-shares/{share_id}/nodes/{node_id}/thumbnail?size=small\|preview`, `/transcode` | SO | None | no | `open`, `SharedTree::resolve_live_file`, `DerivedOpener::open_derived_for`, `DownloadService::open_blob_content` |
 | Sharing (c14) | GET | `/api/v1/public-shares/{token}` | Pub | None | no | `PublicShareService::open` (token, grant cookie, client address) |
 | Sharing (c14) | POST | `/api/v1/public-shares/{token}/password-verifications` | Pub | Auth | yes | `PublicShareService::verify_password` |
 | Sharing (c14) | GET, HEAD | `/api/v1/public-shares/{token}/content` | SG | None | no | `PublicShareService::authorize_content`, then `DownloadService` |
@@ -325,3 +333,4 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | 1.14.0 | 2026-11-23 | Additive: `GET /public-shares/{token}` (200) gains `content_hash`, so the web app verifies a share download like an owner's (`part3` 1.7.0). No field removed or renamed, no request change | AZ-4350 |
 | 1.15.0 | 2026-12-15 | `GET /api/v1/vaults` (v1.2 builds) | AZ-4661 |
 | 1.16.0 | 2026-12-16 | Additive: the routes that manage shares between users; bodies and answers in `06_sharing/user_shares.md` | AZ-4671 |
+| 1.17.0 | 2026-12-16 | Additive: the routes that open and change an item shared with the caller, with the bodies and answers of the personal routes | AZ-4672 |

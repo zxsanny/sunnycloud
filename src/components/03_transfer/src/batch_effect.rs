@@ -28,12 +28,13 @@ use sc_ids::{FileHash, Hash32};
 use sc_observability::log_error;
 use uuid::Uuid;
 
+use crate::access::Sender;
 use crate::batch_response::{assemble, encode};
 use crate::commit_effect::SESSION_GONE;
 use crate::{receipt_repo, session_repo, vault_limit};
 
 pub(crate) struct ReceiptEffect {
-    pub account: Uuid,
+    pub sender: Sender,
     pub commit_id: Uuid,
     pub request_hash: Hash32,
     /// Per request entry: `Some` when refused before `publish`, `None` for the next entry handed to it.
@@ -44,9 +45,9 @@ pub(crate) struct ReceiptEffect {
 #[async_trait]
 impl CommitEffect for ReceiptEffect {
     async fn on_begin(&self, tx: &mut DbTx) -> Result<Begin, EffectError> {
-        let found = receipt_repo::find(tx, self.account, self.commit_id)
+        let found = receipt_repo::find(tx, self.sender, self.commit_id)
             .await
-            .map_err(|error| batch_fault(self.account, &error))?;
+            .map_err(|error| batch_fault(self.sender.account, &error))?;
         match found {
             None => Ok(Begin::Proceed),
             Some(receipt) if receipt.request_hash == self.request_hash.as_bytes() => {
@@ -62,18 +63,18 @@ impl CommitEffect for ReceiptEffect {
 
     async fn on_batch(&self, tx: &mut DbTx, outcomes: &[EntryOutcome]) -> Result<(), EffectError> {
         let results = outcomes.iter().map(|outcome| &outcome.result);
-        let response =
-            assemble(&self.refused, results).map_err(|error| batch_fault(self.account, &error))?;
+        let response = assemble(&self.refused, results)
+            .map_err(|error| batch_fault(self.sender.account, &error))?;
         receipt_repo::insert(
             tx,
-            self.account,
+            self.sender,
             self.commit_id,
             &self.request_hash,
             &encode(&response),
             self.now,
         )
         .await
-        .map_err(|error| batch_fault(self.account, &error))
+        .map_err(|error| batch_fault(self.sender.account, &error))
     }
 }
 

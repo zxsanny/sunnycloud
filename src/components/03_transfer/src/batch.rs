@@ -15,16 +15,16 @@ use std::sync::Arc;
 use contracts::{
     BatchCommit, BatchEntry, BatchResult, BlobError, CommitActor, CommitEffect, CommitServiceError,
     EntryError, EntryResult, NewRevision, PublishEntry, PublishOutcome, PublishResult, Target,
-    UploadError,
 };
 use sc_db::Scope;
 use sc_ids::{FileHash, Hash32, rollup};
 use sc_observability::log_error;
 use uuid::Uuid;
 
+use crate::access::Access;
 use crate::batch_effect::{ReceiptEffect, StagedCommitEffect, StagedPlan};
 use crate::batch_response::{assemble, decode, request_hash};
-use crate::commit::{publish_error, unexpected};
+use crate::commit::{session_error, unexpected};
 use crate::session_repo::{self, StagedRow};
 use crate::sniff::{HEAD_LEN, sniff};
 use crate::upload::PgUploadService;
@@ -36,8 +36,18 @@ impl PgUploadService {
         actor: CommitActor,
         request: BatchCommit,
     ) -> Result<BatchResult, CommitServiceError> {
+        self.commit_batch_as(Access::Own(actor.account_id), &actor.device_label, request)
+            .await
+    }
+
+    pub(crate) async fn commit_batch_as(
+        &self,
+        access: Access<'_>,
+        label: &str,
+        request: BatchCommit,
+    ) -> Result<BatchResult, CommitServiceError> {
         let began = self.clock.monotonic();
-        let result = self.commit_many(actor, request).await;
+        let result = self.commit_many(access, label, request).await;
         if let Some(metrics) = &self.metrics {
             let elapsed = self.clock.monotonic().saturating_duration_since(began);
             let outcome = match &result {
@@ -52,22 +62,23 @@ impl PgUploadService {
 
     async fn commit_many(
         &self,
-        actor: CommitActor,
+        access: Access<'_>,
+        label: &str,
         request: BatchCommit,
     ) -> Result<BatchResult, CommitServiceError> {
         if u64::try_from(request.entries.len()).unwrap_or(u64::MAX) > self.config.batch_max_entries
         {
             return Err(CommitServiceError::BatchTooLarge);
         }
-        let account = actor.account_id;
+        let account = access.account();
         let request_hash = request_hash(&request.entries);
-        let mut rows = self.staged_rows(account, &request.entries).await?;
+        let mut rows = self.staged_rows(access, &request.entries).await?;
         let mut refused = Vec::with_capacity(request.entries.len());
         let mut entries = Vec::new();
         let mut plans = Vec::new();
         for entry in request.entries {
             let row = rows.remove(&entry.staged_key.to_string());
-            match self.prepare(account, entry, row).await? {
+            match self.prepare(access, entry, row).await? {
                 Some((publish, plan)) => {
                     refused.push(None);
                     entries.push(publish);
@@ -79,7 +90,7 @@ impl PgUploadService {
         let blobs: Vec<Uuid> = plans.iter().map(|plan| plan.blob_id).collect();
         let now = self.clock.now_utc();
         let receipt = ReceiptEffect {
-            account,
+            sender: access.sender(),
             commit_id: request.commit_id,
             request_hash,
             refused: refused.clone(),
@@ -93,11 +104,7 @@ impl PgUploadService {
         );
         let mut effects: Vec<Arc<dyn CommitEffect>> = vec![Arc::new(receipt), Arc::new(staged)];
         effects.extend(self.commit_effects.iter().cloned());
-        let published = self
-            .commit
-            .publish(actor, entries, effects, now)
-            .await
-            .map_err(publish_error)?;
+        let published = self.publish(access, label, entries, effects, now).await?;
         match published {
             PublishResult::Replayed(stored) => decode(&stored.0).map_err(unexpected),
             PublishResult::Published(results) => {
@@ -107,11 +114,11 @@ impl PgUploadService {
         }
     }
 
-    /// The open staged rows the entries name, by key, read behind the account guard. A key named twice is one
+    /// The open staged rows the entries name, by key, read behind the guards. A key named twice is one
     /// row: the first entry takes it and the second is refused with `UploadNotFound`.
     async fn staged_rows(
         &self,
-        account: Uuid,
+        access: Access<'_>,
         entries: &[BatchEntry],
     ) -> Result<HashMap<String, StagedRow>, CommitServiceError> {
         let keys: Vec<String> = entries
@@ -121,18 +128,15 @@ impl PgUploadService {
         let now = self.clock.now_utc();
         let rows = self
             .db
-            .run(Scope::Account(account), async |tx| {
-                self.ensure_active(tx, account).await?;
-                session_repo::staged_by_keys(tx, account, &keys, now)
+            .run(Scope::Account(access.account()), async |tx| {
+                self.admit(tx, access).await?;
+                session_repo::staged_by_keys(tx, access.sender(), &keys, now)
                     .await
                     .map_err(crate::upload::unexpected)
             })
             .await
             .map_err(crate::upload::run_error)
-            .map_err(|error| match error {
-                UploadError::AccountNotActive => CommitServiceError::AccountNotActive,
-                other => unexpected(other),
-            })?;
+            .map_err(session_error)?;
         Ok(rows
             .into_iter()
             .map(|row| (row.client_key.clone(), row))
@@ -143,7 +147,7 @@ impl PgUploadService {
     /// row or uploading blob is gone (`UploadNotFound`).
     async fn prepare(
         &self,
-        account: Uuid,
+        access: Access<'_>,
         entry: BatchEntry,
         row: Option<StagedRow>,
     ) -> Result<Option<(PublishEntry, StagedPlan)>, CommitServiceError> {
@@ -152,7 +156,7 @@ impl PgUploadService {
         };
         let Some(plan) = self
             .catalog
-            .get_uploading_plan(account, row.blob_id)
+            .get_uploading_plan(access.account(), row.blob_id)
             .await
             .map_err(unexpected)?
         else {
@@ -174,7 +178,7 @@ impl PgUploadService {
             Err(other) => return Err(unexpected(other)),
         };
         let target = self
-            .target(account, entry.parent_id, &entry.name, entry.base_revision)
+            .target(access, entry.parent_id, &entry.name, entry.base_revision)
             .await?;
         let blocklist = match <[u8; 32]>::try_from(row.first_hash.as_slice()) {
             Ok(bytes) => vec![Hash32::from_bytes(bytes)],

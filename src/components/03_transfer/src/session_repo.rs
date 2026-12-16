@@ -1,7 +1,8 @@
 //! The `upload_sessions` statements of `start_upload`, the `put_block` checkpoint, the lazy load,
 //! `abort_upload`, `stage_small`, the commit effects, the staged rows of `commit_batch`, the reaper, the account
 //! erase and `ReservationSource`. Every statement names the account, so a row of another account is never read or
-//! written even in system scope. Timestamps travel as Unix microseconds.
+//! written even in system scope; those that find or count rows for a caller also name who sends
+//! (`created_by`: a member of a share, NULL for the account itself). Timestamps travel as Unix microseconds.
 
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
@@ -9,23 +10,25 @@ use sc_ids::Hash32;
 use sqlx::Row;
 use uuid::Uuid;
 
-/// The unique key that makes a start idempotent by `(account, client_key)`.
-pub(crate) const CLIENT_KEY_INDEX: &str = "upload_sessions_account_id_client_key_key";
+use crate::access::Sender;
+
+/// The unique key that makes a start idempotent by account, sender and `client_key`.
+pub(crate) const CLIENT_KEY_INDEX: &str = "upload_sessions_sender_client_key_key";
 
 const BY_KEY: &str = "SELECT id, declared_size, block_count, received, \
      (extract(epoch FROM expires_at) * 1000000)::bigint, committed_revision_id \
-     FROM upload_sessions WHERE account_id = $1 AND client_key = $2";
+     FROM upload_sessions WHERE account_id = $1 AND client_key = $2 AND created_by IS NOT DISTINCT FROM $3";
 
 // The one "delete sessions" claim of the reaper and the account erase: rows of the account (open, staged or
-// committed), past `expires_at` when `$2` is set (the reaper; the erase takes every row), of one key when `$3` is
-// set, at most `$4`. The lock waits for a running checkpoint or commit and re-checks the expiry it rolled. A
-// committed row holds no reservation and its blob is the revision's; an open row returns what its deleter settles.
+// committed), past `expires_at` when `$2` is set (the reaper; the erase takes every row), of one key of the sender
+// `$5` when `$3` is set, at most `$4`. The lock waits for a running checkpoint or commit and re-checks the expiry it
+// rolled. A committed row holds no reservation and its blob is the revision's; an open row returns what its deleter settles.
 // The claim is a materialised CTE: as an `IN (... LIMIT)` subquery a rescan may pick another set of rows with the
 // same `expires_at` and delete more than `$4` (seen with 231 rows of one expiry and `$4 = 100`).
 const DELETE_ROWS: &str = "WITH picked AS MATERIALIZED ( \
      SELECT id FROM upload_sessions WHERE account_id = $1 \
      AND ($2::bigint IS NULL OR expires_at <= 'epoch'::timestamptz + $2::bigint * interval '1 microsecond') \
-     AND ($3::text IS NULL OR client_key = $3) \
+     AND ($3::text IS NULL OR (client_key = $3 AND created_by IS NOT DISTINCT FROM $5)) \
      ORDER BY expires_at LIMIT $4 FOR UPDATE) \
      DELETE FROM upload_sessions s USING picked WHERE s.account_id = $1 AND s.id = picked.id \
      RETURNING s.id, s.blob_id, s.reserved_bytes, s.committed_revision_id IS NULL, \
@@ -39,13 +42,13 @@ const OPEN_RESERVED: &str = "SELECT coalesce(sum(reserved_bytes), 0)::bigint FRO
 // block not yet received (a staged row is inserted with its block received). A one-block large session whose
 // block has arrived is indistinguishable from a staged row until a column tells them apart.
 const COUNT_OPEN_LARGE: &str = "SELECT count(*) FROM upload_sessions \
-     WHERE account_id = $1 AND committed_revision_id IS NULL \
+     WHERE account_id = $1 AND created_by IS NOT DISTINCT FROM $2 AND committed_revision_id IS NULL \
      AND (block_count > 1 OR received = '\\x00'::bytea)";
 
 // Staged rows: open, at most one block and every block received (the complement of COUNT_OPEN_LARGE among open
 // rows; see there for the one-block large session counted here until it commits).
 const COUNT_STAGED: &str = "SELECT count(*) FROM upload_sessions \
-     WHERE account_id = $1 AND committed_revision_id IS NULL \
+     WHERE account_id = $1 AND created_by IS NOT DISTINCT FROM $2 AND committed_revision_id IS NULL \
      AND block_count <= 1 AND received <> '\\x00'::bytea";
 
 // What a repeated `stage_small` compares: the first block hash only (a staged row has at most one), so a large
@@ -53,14 +56,14 @@ const COUNT_STAGED: &str = "SELECT count(*) FROM upload_sessions \
 const STAGED_BY_KEY: &str = "SELECT declared_size, block_count, received, \
      substring(block_hashes FROM 1 FOR 32), committed_revision_id IS NOT NULL, \
      (extract(epoch FROM expires_at) * 1000000)::bigint \
-     FROM upload_sessions WHERE account_id = $1 AND client_key = $2";
+     FROM upload_sessions WHERE account_id = $1 AND client_key = $2 AND created_by IS NOT DISTINCT FROM $3";
 
 const INSERT: &str = "INSERT INTO upload_sessions (id, account_id, blob_id, client_key, declared_size, \
-     block_count, reserved_bytes, received, block_hashes, created_at, last_checkpoint_at, expires_at) \
+     block_count, reserved_bytes, received, block_hashes, created_at, last_checkpoint_at, expires_at, created_by) \
      VALUES ($1, $2, $3, $4, $5, $6, $5, $7, $8, \
      'epoch'::timestamptz + $9::bigint * interval '1 microsecond', \
      'epoch'::timestamptz + $9::bigint * interval '1 microsecond', \
-     'epoch'::timestamptz + $10::bigint * interval '1 microsecond')";
+     'epoch'::timestamptz + $10::bigint * interval '1 microsecond', $11)";
 
 const DELETE_OPEN: &str = "DELETE FROM upload_sessions \
      WHERE id = $1 AND account_id = $2 AND committed_revision_id IS NULL";
@@ -77,18 +80,20 @@ const CHECKPOINT: &str = "UPDATE upload_sessions SET received = $3, block_hashes
 const OPEN_SESSION: &str = "SELECT blob_id, declared_size, block_count, received, block_hashes, \
      (extract(epoch FROM expires_at) * 1000000)::bigint \
      FROM upload_sessions WHERE id = $1 AND account_id = $2 AND committed_revision_id IS NULL \
-     AND expires_at > 'epoch'::timestamptz + $3::bigint * interval '1 microsecond'";
+     AND expires_at > 'epoch'::timestamptz + $3::bigint * interval '1 microsecond' \
+     AND created_by IS NOT DISTINCT FROM $4";
 
 // Abort: an open, unexpired row only (an expired one is the reaper's); the deleter settles the reservation.
 const DELETE_OPEN_RETURNING: &str = "DELETE FROM upload_sessions \
      WHERE id = $1 AND account_id = $2 AND committed_revision_id IS NULL \
      AND expires_at > 'epoch'::timestamptz + $3::bigint * interval '1 microsecond' \
-     RETURNING blob_id, reserved_bytes";
+     AND created_by IS NOT DISTINCT FROM $4 RETURNING blob_id, reserved_bytes";
 
 // `commit_batch`: the open, unexpired staged rows (see COUNT_STAGED) a batch names by key.
 const STAGED_BY_KEYS: &str = "SELECT id, client_key, blob_id, declared_size, reserved_bytes, \
      substring(block_hashes FROM 1 FOR 32) \
      FROM upload_sessions WHERE account_id = $1 AND client_key = ANY($2) \
+     AND created_by IS NOT DISTINCT FROM $4 \
      AND committed_revision_id IS NULL AND block_count <= 1 AND received <> '\\x00'::bytea \
      AND expires_at > 'epoch'::timestamptz + $3::bigint * interval '1 microsecond'";
 
@@ -117,7 +122,7 @@ pub(crate) struct KeyRow {
 /// [`insert_staged`] with its only block (if any) received.
 pub(crate) struct NewSession<'a> {
     pub id: Uuid,
-    pub account: Uuid,
+    pub sender: Sender,
     pub blob_id: Uuid,
     pub client_key: &'a str,
     pub declared_size: i64,
@@ -128,12 +133,13 @@ pub(crate) struct NewSession<'a> {
 
 pub(crate) async fn by_key(
     tx: &mut DbTx,
-    account: Uuid,
+    sender: Sender,
     client_key: &str,
 ) -> Result<Option<KeyRow>, DbError> {
     let row = sqlx::query(BY_KEY)
-        .bind(account)
+        .bind(sender.account)
         .bind(client_key)
+        .bind(sender.member)
         .fetch_optional(tx.conn())
         .await?;
     let Some(row) = row else {
@@ -167,20 +173,21 @@ pub(crate) struct DeletedRow {
     pub large: bool,
 }
 
-/// Deletes up to `limit` rows of `account` (of `client_key` alone when given), only those expired at `expired_at`
-/// when it is given.
+/// Deletes up to `limit` rows of `account` (of one `key` of one sender alone when given), only those expired at
+/// `expired_at` when it is given.
 pub(crate) async fn delete_rows(
     tx: &mut DbTx,
     account: Uuid,
-    client_key: Option<&str>,
+    key: Option<(Sender, &str)>,
     expired_at: Option<Timestamp>,
     limit: i64,
 ) -> Result<Vec<DeletedRow>, DbError> {
     let rows: Vec<(Uuid, Uuid, i64, bool, bool)> = sqlx::query_as(DELETE_ROWS)
         .bind(account)
         .bind(expired_at.map(Timestamp::as_unix_micros))
-        .bind(client_key)
+        .bind(key.map(|(_, client_key)| client_key))
         .bind(limit)
+        .bind(key.and_then(|(sender, _)| sender.member))
         .fetch_all(tx.conn())
         .await?;
     Ok(rows
@@ -203,9 +210,10 @@ pub(crate) async fn open_reserved(tx: &mut DbTx, account: Uuid) -> Result<i64, D
         .await?)
 }
 
-pub(crate) async fn count_staged(tx: &mut DbTx, account: Uuid) -> Result<i64, DbError> {
+pub(crate) async fn count_staged(tx: &mut DbTx, sender: Sender) -> Result<i64, DbError> {
     Ok(sqlx::query_scalar(COUNT_STAGED)
-        .bind(account)
+        .bind(sender.account)
+        .bind(sender.member)
         .fetch_one(tx.conn())
         .await?)
 }
@@ -224,12 +232,13 @@ pub(crate) struct StagedKeyRow {
 
 pub(crate) async fn staged_by_key(
     tx: &mut DbTx,
-    account: Uuid,
+    sender: Sender,
     client_key: &str,
 ) -> Result<Option<StagedKeyRow>, DbError> {
     let row = sqlx::query(STAGED_BY_KEY)
-        .bind(account)
+        .bind(sender.account)
         .bind(client_key)
+        .bind(sender.member)
         .fetch_optional(tx.conn())
         .await?;
     let Some(row) = row else {
@@ -257,17 +266,18 @@ pub(crate) struct StagedRow {
     pub first_hash: Vec<u8>,
 }
 
-/// The open staged rows among `keys` that have not expired at `now`.
+/// The open staged rows of the sender among `keys` that have not expired at `now`.
 pub(crate) async fn staged_by_keys(
     tx: &mut DbTx,
-    account: Uuid,
+    sender: Sender,
     keys: &[String],
     now: Timestamp,
 ) -> Result<Vec<StagedRow>, DbError> {
     let rows = sqlx::query(STAGED_BY_KEYS)
-        .bind(account)
+        .bind(sender.account)
         .bind(keys)
         .bind(now.as_unix_micros())
+        .bind(sender.member)
         .fetch_all(tx.conn())
         .await?;
     rows.into_iter()
@@ -284,9 +294,10 @@ pub(crate) async fn staged_by_keys(
         .collect()
 }
 
-pub(crate) async fn count_open_large(tx: &mut DbTx, account: Uuid) -> Result<i64, DbError> {
+pub(crate) async fn count_open_large(tx: &mut DbTx, sender: Sender) -> Result<i64, DbError> {
     Ok(sqlx::query_scalar(COUNT_OPEN_LARGE)
-        .bind(account)
+        .bind(sender.account)
+        .bind(sender.member)
         .fetch_one(tx.conn())
         .await?)
 }
@@ -322,7 +333,7 @@ async fn insert_row(
 ) -> Result<(), DbError> {
     sqlx::query(INSERT)
         .bind(session.id)
-        .bind(session.account)
+        .bind(session.sender.account)
         .bind(session.blob_id)
         .bind(session.client_key)
         .bind(session.declared_size)
@@ -331,6 +342,7 @@ async fn insert_row(
         .bind(block_hashes)
         .bind(session.now.as_unix_micros())
         .bind(session.expires_at.as_unix_micros())
+        .bind(session.sender.member)
         .execute(tx.conn())
         .await?;
     Ok(())
@@ -381,17 +393,19 @@ pub(crate) struct OpenRow {
     pub expires_at: Timestamp,
 }
 
-/// The open, unexpired session `id` of `account`; `None` when absent, foreign, committed or expired at `now`.
+/// The open, unexpired session `id` of the sender; `None` when absent, of someone else, committed or expired at
+/// `now`.
 pub(crate) async fn open_session(
     tx: &mut DbTx,
-    account: Uuid,
+    sender: Sender,
     id: Uuid,
     now: Timestamp,
 ) -> Result<Option<OpenRow>, DbError> {
     let row = sqlx::query(OPEN_SESSION)
         .bind(id)
-        .bind(account)
+        .bind(sender.account)
         .bind(now.as_unix_micros())
+        .bind(sender.member)
         .fetch_optional(tx.conn())
         .await?;
     let Some(row) = row else {
@@ -407,17 +421,19 @@ pub(crate) async fn open_session(
     }))
 }
 
-/// Deletes the open, unexpired session `id`; returns its `(blob_id, reserved_bytes)`, `None` when no row went.
+/// Deletes the open, unexpired session `id` of the sender; returns its `(blob_id, reserved_bytes)`, `None` when no
+/// row went.
 pub(crate) async fn delete_open_returning(
     tx: &mut DbTx,
-    account: Uuid,
+    sender: Sender,
     id: Uuid,
     now: Timestamp,
 ) -> Result<Option<(Uuid, i64)>, DbError> {
     Ok(sqlx::query_as(DELETE_OPEN_RETURNING)
         .bind(id)
-        .bind(account)
+        .bind(sender.account)
         .bind(now.as_unix_micros())
+        .bind(sender.member)
         .fetch_optional(tx.conn())
         .await?)
 }

@@ -1,5 +1,5 @@
-//! The in-flight caps shared by every block that is buffered before its write: per account, blocks in flight
-//! (large and staged) against `max_inflight_blocks_per_account`; process-wide, buffered bytes against
+//! The in-flight caps shared by every block that is buffered before its write: per person, blocks in flight
+//! (large and staged, in any tree) against `max_inflight_blocks_per_account`; process-wide, buffered bytes against
 //! `max_buffered_block_bytes`. A block is admitted before any body byte is read, or refused (`Overloaded`).
 //! The per-session lane cap lives with the session's progress (`SessionProgress::start_block`).
 
@@ -38,7 +38,7 @@ impl InflightCaps {
         }
     }
 
-    /// Admits one block of `bytes` for `account`; `None` when either cap would be exceeded.
+    /// Admits one block of `bytes` sent by the user `account`; `None` when either cap would be exceeded.
     pub(crate) fn admit(&self, account: Uuid, bytes: u64) -> Option<Permit<'_>> {
         let mut counts = self.lock();
         let blocks = counts.blocks.get(&account).copied().unwrap_or(0);

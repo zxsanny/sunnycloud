@@ -7,6 +7,7 @@ use sc_ids::Hash32;
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::access::Sender;
 use crate::checkpoint::{CheckpointMark, CheckpointState};
 
 const HASH_LEN: usize = 32;
@@ -275,8 +276,19 @@ impl SessionProgress {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionInfo {
     pub account: Uuid,
+    /// The member of a share who sends; `None` for the account itself.
+    pub member: Option<Uuid>,
     pub declared_size: i64,
     pub handle: BlobHandle,
+}
+
+impl SessionInfo {
+    pub(crate) fn sender(&self) -> Sender {
+        Sender {
+            account: self.account,
+            member: self.member,
+        }
+    }
 }
 
 /// One session's progress behind its own lock: the four lanes of a session serialise on it, other sessions do

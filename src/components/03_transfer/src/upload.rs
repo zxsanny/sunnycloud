@@ -12,7 +12,7 @@ use std::sync::Arc;
 use contracts::{
     AccountGuard, AccountGuardError, BlobCatalog, BlobError, BlobPlan, BlobReader, BlobRegistry,
     BlobWriter, CommitEffect, Fault, QuotaAdmin, QuotaLedger, QuotaLedgerError, RegisterState,
-    StartUpload, StartUploadOutcome, Started, TreeCommit, TreeReader, UploadError,
+    ShareGuardError, StartUpload, StartUploadOutcome, Started, TreeCommit, TreeReader, UploadError,
     WrittenOrPlanned,
 };
 use sc_clock::{Clock, Timestamp};
@@ -23,6 +23,7 @@ use sc_observability::{Metrics, ObsError, log_error, log_warn};
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::access::Access;
 use crate::blocks::{BLOCK_SIZE_U32, as_u32, block_count, need_blocks};
 use crate::caps::InflightCaps;
 use crate::checkpoint::CheckpointMark;
@@ -147,28 +148,37 @@ impl PgUploadService {
         account: Uuid,
         request: StartUpload,
     ) -> Result<StartUploadOutcome, UploadError> {
+        self.start_upload_as(Access::Own(account), request).await
+    }
+
+    pub(crate) async fn start_upload_as(
+        &self,
+        access: Access<'_>,
+        request: StartUpload,
+    ) -> Result<StartUploadOutcome, UploadError> {
+        let account = access.account();
         let size = request.declared_size;
         if u64::try_from(size).is_ok_and(|size| size > self.config.max_declared_size) {
             return Err(UploadError::SizeTooLarge);
         }
         check_request(&request)?;
         let name = validate_name(&request.name).map_err(|_| UploadError::InvalidName)?;
+        let base = request.base_revision;
         let in_vault =
-            shortcut::check_parent(self.tree.as_ref(), account, request.parent_id).await?;
+            shortcut::check_parent(self.tree.as_ref(), access, request.parent_id, base).await?;
         if in_vault && !within_vault_limit(size, self.config.max_vault_file_bytes) {
             return Err(UploadError::VaultFileTooLarge);
         }
         // Committed-key case of the `NothingToSend` rule and the resume by key, before the tree cases.
-        let mut known = self.read_key(account, &request.client_key).await?;
+        let mut known = self.read_key(access, &request.client_key).await?;
         if let Some(outcome) = self.answer_from_key(known.as_ref(), size)? {
             return Ok(outcome);
         }
         if let Some(hash) = &request.content_hash {
             let tree = self.tree.as_ref();
             let parent = request.parent_id;
-            let base = request.base_revision;
             if let Some(revision) =
-                shortcut::same_content(tree, account, parent, &name, base, hash).await?
+                shortcut::same_content(tree, access, parent, &name, base, hash).await?
             {
                 return Ok(StartUploadOutcome::NothingToSend { revision });
             }
@@ -178,13 +188,13 @@ impl PgUploadService {
         let blob_id = plan.blob_id;
         let started = loop {
             match self
-                .open_session(account, &request, block_count, &plan, known.as_ref())
+                .open_session(access, &request, block_count, &plan, known.as_ref())
                 .await
             {
                 Ok(started) => break started,
                 Err(TxOutcome::Refused(error)) => return Err(self.refused(account, error)),
                 Err(TxOutcome::KeyTaken) => {
-                    known = self.read_key(account, &request.client_key).await?;
+                    known = self.read_key(access, &request.client_key).await?;
                     if let Some(outcome) = self.answer_from_key(known.as_ref(), size)? {
                         return Ok(outcome);
                     }
@@ -201,6 +211,7 @@ impl PgUploadService {
         };
         let info = SessionInfo {
             account,
+            member: access.sender().member,
             declared_size: size,
             handle,
         };
@@ -216,16 +227,16 @@ impl PgUploadService {
         Ok(StartUploadOutcome::Started(started))
     }
 
-    /// The row the key names, read in its own short transaction behind the account guard.
+    /// The row the key names, read in its own short transaction behind the guards.
     async fn read_key(
         &self,
-        account: Uuid,
+        access: Access<'_>,
         client_key: &str,
     ) -> Result<Option<KeyRow>, UploadError> {
         self.db
-            .run(Scope::Account(account), async |tx| {
-                self.ensure_active(tx, account).await?;
-                session_repo::by_key(tx, account, client_key)
+            .run(Scope::Account(access.account()), async |tx| {
+                self.admit(tx, access).await?;
+                session_repo::by_key(tx, access.sender(), client_key)
                     .await
                     .map_err(unexpected)
             })
@@ -258,15 +269,16 @@ impl PgUploadService {
         }
     }
 
-    /// The session transaction: guard, quota reserve (the row lock), session cap, blob row, session row.
+    /// The session transaction: guards, quota reserve (the row lock), session cap, blob row, session row.
     async fn open_session(
         &self,
-        account: Uuid,
+        access: Access<'_>,
         request: &StartUpload,
         block_count: i32,
         plan: &BlobPlan,
         known: Option<&KeyRow>,
     ) -> Result<Started, TxOutcome> {
+        let (account, sender) = (access.account(), access.sender());
         let now = self.clock.now_utc();
         let expires_at = now
             .checked_add(self.config.upload_session_ttl)
@@ -277,7 +289,7 @@ impl PgUploadService {
             })?;
         let session = NewSession {
             id: new_id(self.clock.as_ref()),
-            account,
+            sender,
             blob_id: plan.blob_id,
             client_key: &request.client_key,
             declared_size: request.declared_size,
@@ -290,11 +302,11 @@ impl PgUploadService {
         let result = self
             .db
             .run(Scope::Account(account), async |tx| {
-                self.ensure_active(tx, account).await.map_err(stop)?;
+                self.admit(tx, access).await.map_err(stop)?;
                 let mut reaped = Vec::new();
                 if stale {
                     reaped = self
-                        .reap_in_tx(tx, account, Some(&request.client_key), now, 1)
+                        .reap_in_tx(tx, account, Some((sender, &request.client_key)), now, 1)
                         .await
                         .map_err(|fault| stop(UploadError::Unexpected(fault)))?;
                 }
@@ -302,7 +314,7 @@ impl PgUploadService {
                     .reserve(tx, account, request.declared_size)
                     .await
                     .map_err(|error| stop(quota_error(error)))?;
-                let open = session_repo::count_open_large(tx, account)
+                let open = session_repo::count_open_large(tx, sender)
                     .await
                     .map_err(|error| stop(unexpected(error)))?;
                 if u64::try_from(open).unwrap_or(u64::MAX) >= self.config.max_open_sessions {
@@ -356,17 +368,30 @@ impl PgUploadService {
         }
     }
 
-    pub(crate) async fn ensure_active(
-        &self,
-        tx: &mut DbTx,
-        account: Uuid,
-    ) -> Result<(), UploadError> {
+    /// The first step of every transaction that writes for a caller. For a member it also holds the share until the
+    /// transaction ends.
+    pub(crate) async fn admit(&self, tx: &mut DbTx, access: Access<'_>) -> Result<(), UploadError> {
+        let inactive = match access {
+            Access::Own(_) => UploadError::AccountNotActive,
+            Access::Shared { .. } => UploadError::NotFound,
+        };
         self.guard
-            .ensure_active(tx, account)
+            .ensure_active(tx, access.account())
             .await
             .map_err(|error| match error {
-                AccountGuardError::AccountNotActive => UploadError::AccountNotActive,
+                AccountGuardError::AccountNotActive => inactive,
                 AccountGuardError::Unexpected(fault) => UploadError::Unexpected(fault),
+            })?;
+        let Access::Shared { scope, guard, .. } = access else {
+            return Ok(());
+        };
+        guard
+            .hold_for_write(tx, scope)
+            .await
+            .map_err(|error| match error {
+                ShareGuardError::Ended => UploadError::NotFound,
+                ShareGuardError::ReadOnly => UploadError::Forbidden,
+                ShareGuardError::Unexpected(fault) => UploadError::Unexpected(fault),
             })
     }
 

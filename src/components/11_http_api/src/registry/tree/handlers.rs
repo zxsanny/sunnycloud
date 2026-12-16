@@ -165,6 +165,8 @@ pub(super) async fn lookup_revisions(
 }
 
 /// A port handed back `client_meta` text that is not JSON: its fault, answered as an opaque 500 and logged.
-fn corrupt(request_id: CorrelationId) -> impl FnOnce(serde_json::Error) -> ApiProblem {
+pub(in crate::registry) fn corrupt(
+    request_id: CorrelationId,
+) -> impl FnOnce(serde_json::Error) -> ApiProblem {
     move |failure| ApiProblem::new(DomainError::unexpected(failure, request_id), request_id)
 }

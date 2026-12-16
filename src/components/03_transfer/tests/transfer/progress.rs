@@ -25,6 +25,7 @@ fn hash_of(index: u32) -> Hash32 {
 fn info(blocks: u32) -> SessionInfo {
     SessionInfo {
         account: Uuid::new_v4(),
+        member: None,
         declared_size: i64::from(blocks) * BLOCK_SIZE as i64,
         handle: BlobHandle {
             plan: BlobPlan {

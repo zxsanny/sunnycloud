@@ -19,7 +19,7 @@ use crate::worker::support::Reply;
 /// revision that is never current (409), a commit ignores a base revision the caller has none of (200), a batch fails per entry inside a 200, 06 lists none of the
 /// caller's links or members on another node, ending or leaving a share that is not there changes nothing, and 01's
 /// `SessionService::revoke` has no not-found outcome.
-pub const UNIFORM_NOT_404: [(&str, &str, u16); 16] = [
+pub const UNIFORM_NOT_404: [(&str, &str, u16); 17] = [
     ("UploadService::get_upload", "upload_id", 410),
     ("UploadService::abort_upload", "upload_id", 410),
     ("UploadService::put_block", "upload_id", 410),
@@ -30,6 +30,7 @@ pub const UNIFORM_NOT_404: [(&str, &str, u16); 16] = [
     ("CommitService::commit_batch", "parent_id", 200),
     ("CommitService::commit_batch", "base_revision", 200),
     ("TreeService::delete_node", "base_revision", 409),
+    ("SharedTree::delete_node", "base_revision", 409),
     ("SessionService::revoke", "id", 204),
     ("ShareService::list", "node_id", 200),
     ("UserShareService::list", "id", 200),

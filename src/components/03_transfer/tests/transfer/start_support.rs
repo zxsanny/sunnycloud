@@ -217,6 +217,10 @@ impl Rig {
         self.service = Arc::new(self.instance());
     }
 
+    pub fn tree_reader(&self) -> Arc<PgTreeReader> {
+        Arc::clone(&self.parts.tree)
+    }
+
     pub async fn start(&self, request: StartUpload) -> Result<StartUploadOutcome, UploadError> {
         self.service.start_upload(self.account, request).await
     }

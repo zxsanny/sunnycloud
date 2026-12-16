@@ -4,7 +4,8 @@
 //! Outside any transaction, in time independent of the file size (AC-4): the session's progress entry (loaded from
 //! its checkpoint row when this process has none), the blocklist against the received hashes, the file hash as
 //! the roll-up of the 32-byte block hashes, and the media type sniffed from at most 64 KiB of the head (the only
-//! file bytes read). Then the target: `Existing` on the node of `base_revision`, else `New{parent_id, name}`;
+//! file bytes read). Then the target: `Existing` on the node of `base_revision`, else `New{parent_id, name}`; a file
+//! that leaves the share between the target and the commit is looked up once more and becomes a new one;
 //! `publish` runs [`BlobCommitEffect`] and the injected effects inside 02's transaction. After a commit the
 //! progress entry is evicted; after `NoChange` the unused upload file is discarded.
 
@@ -15,11 +16,13 @@ use contracts::{
     EntryFailure, EntryResult, NewRevision, PublishEntry, PublishOutcome, PublishResult, Target,
     TreeCommitError, TreeReaderError, UploadError,
 };
+use sc_clock::Timestamp;
 use sc_ids::{FileHash, Hash32, rollup};
 use sc_observability::log_error;
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::access::Access;
 use crate::commit_effect::{BlobCommitEffect, SESSION_GONE};
 use crate::progress::{SessionProgress, SharedProgress};
 use crate::sniff::{HEAD_LEN, sniff};
@@ -55,8 +58,18 @@ impl PgUploadService {
         actor: CommitActor,
         request: CommitUpload,
     ) -> Result<Committed, CommitServiceError> {
+        self.commit_upload_as(Access::Own(actor.account_id), &actor.device_label, request)
+            .await
+    }
+
+    pub(crate) async fn commit_upload_as(
+        &self,
+        access: Access<'_>,
+        label: &str,
+        request: CommitUpload,
+    ) -> Result<Committed, CommitServiceError> {
         let began = self.clock.monotonic();
-        let result = self.commit_one(actor, request).await;
+        let result = self.commit_one(access, label, request).await;
         if let Some(metrics) = &self.metrics {
             let elapsed = self.clock.monotonic().saturating_duration_since(began);
             let outcome = match &result {
@@ -71,24 +84,17 @@ impl PgUploadService {
 
     async fn commit_one(
         &self,
-        actor: CommitActor,
+        access: Access<'_>,
+        label: &str,
         request: CommitUpload,
     ) -> Result<Committed, CommitServiceError> {
-        let account = actor.account_id;
+        let account = access.account();
         let upload_id = request.upload_id;
         let session = self
-            .live_session(account, upload_id)
+            .live_session(access.sender(), upload_id)
             .await
             .map_err(session_error)?;
         let checked = self.check(&session, &request.blocklist).await?;
-        let target = self
-            .target(
-                account,
-                request.parent_id,
-                &request.name,
-                request.base_revision,
-            )
-            .await?;
         let now = self.clock.now_utc();
         let info = session.info();
         let revision_id = sc_ids::new_id(self.clock.as_ref());
@@ -104,31 +110,38 @@ impl PgUploadService {
                 .ok_or_else(|| unexpected(CommitFault::ExpiryOverflow))?,
             max_vault_file_bytes: self.config.max_vault_file_bytes,
         };
-        let entry = PublishEntry {
-            target,
-            revision: NewRevision {
-                revision_id,
-                blob_id: info.handle.plan.blob_id,
-                size: info.declared_size,
-                content_hash: checked.file_hash,
-                blocklist: checked.blocklist,
-                media_type: checked.media_type.map(str::to_owned),
-                client_mtime: request.client_mtime,
-                client_meta: request.client_meta,
-                // A large session reserves exactly its declared size (`session_repo::insert`) until its commit.
-                reserved_bytes: info.declared_size,
-                import_hint: request.import_hint,
-            },
-            vault: false,
+        let revision = NewRevision {
+            revision_id,
+            blob_id: info.handle.plan.blob_id,
+            size: info.declared_size,
+            content_hash: checked.file_hash,
+            blocklist: checked.blocklist,
+            media_type: checked.media_type.map(str::to_owned),
+            client_mtime: request.client_mtime,
+            client_meta: request.client_meta,
+            // A large session reserves exactly its declared size (`session_repo::insert`) until its commit.
+            reserved_bytes: info.declared_size,
+            import_hint: request.import_hint,
         };
         let mut effects: Vec<Arc<dyn CommitEffect>> = vec![Arc::new(effect)];
         effects.extend(self.commit_effects.iter().cloned());
-        let published = self
-            .commit
-            .publish(actor, vec![entry], effects, now)
-            .await
-            .map_err(publish_error)?;
-        let result = single(published)?;
+        let (parent, name, base) = (request.parent_id, &request.name, request.base_revision);
+        let mut looked_up_again = matches!(access, Access::Own(_));
+        let result = loop {
+            let entry = PublishEntry {
+                target: self.target(access, parent, name, base).await?,
+                revision: revision.clone(),
+                vault: false,
+            };
+            let effects = effects.clone();
+            let published = self.publish(access, label, vec![entry], effects, now);
+            match single(published.await?)? {
+                EntryResult::Failed(EntryFailure::NotFound) if !looked_up_again => {
+                    looked_up_again = true;
+                }
+                result => break result,
+            }
+        };
         self.settled(account, upload_id, info.handle.plan.blob_id, result)
             .await
     }
@@ -166,11 +179,36 @@ impl PgUploadService {
         })
     }
 
+    /// 02's `publish` into the sender's own tree or through the share.
+    pub(crate) async fn publish(
+        &self,
+        access: Access<'_>,
+        label: &str,
+        entries: Vec<PublishEntry>,
+        effects: Vec<Arc<dyn CommitEffect>>,
+        now: Timestamp,
+    ) -> Result<PublishResult, CommitServiceError> {
+        let published = match access {
+            Access::Own(account_id) => {
+                let actor = CommitActor {
+                    account_id,
+                    device_label: label.to_owned(),
+                };
+                self.commit.publish(actor, entries, effects, now).await
+            }
+            Access::Shared { scope, tree, .. } => {
+                tree.publish(scope, label, entries, effects, now).await
+            }
+        };
+        published.map_err(publish_error)
+    }
+
     /// `Existing` on the node of `base_revision`; without one, or when the account has no such revision (an
-    /// unknown or foreign base is ignored, as by `start_upload`), `New{parent_id, name}`.
+    /// unknown or foreign base is ignored, as by `start_upload`), `New{parent_id, name}`. For a member, a file that
+    /// is not in the share counts as unknown.
     pub(crate) async fn target(
         &self,
-        account: Uuid,
+        access: Access<'_>,
         parent_id: Uuid,
         name: &str,
         base_revision: Option<Uuid>,
@@ -182,14 +220,20 @@ impl PgUploadService {
         let Some(base) = base_revision else {
             return Ok(new());
         };
-        match self.tree.get_revision(account, base).await {
-            Ok(revision) => Ok(Target::Existing {
-                node_id: revision.node_id,
-                base_revision: Some(base),
-            }),
-            Err(TreeReaderError::NotFound) => Ok(new()),
-            Err(other) => Err(unexpected(other)),
-        }
+        let node = match access {
+            Access::Own(account) => match self.tree.get_revision(account, base).await {
+                Ok(revision) => Some(revision.node_id),
+                Err(TreeReaderError::NotFound) => None,
+                Err(other) => return Err(unexpected(other)),
+            },
+            Access::Shared { scope, tree, .. } => {
+                tree.file_to_save(scope, base).await.map_err(unexpected)?
+            }
+        };
+        Ok(node.map_or_else(new, |node_id| Target::Existing {
+            node_id,
+            base_revision: Some(base),
+        }))
     }
 
     /// Evicts the session after the commit (or when its row was gone) and maps the entry result.
@@ -297,13 +341,18 @@ pub(crate) fn publish_error(error: TreeCommitError) -> CommitServiceError {
     match error {
         TreeCommitError::AccountNotActive => CommitServiceError::AccountNotActive,
         TreeCommitError::CommitIdReused => CommitServiceError::CommitIdReused,
+        TreeCommitError::NotFound => CommitServiceError::NotFound,
+        TreeCommitError::Forbidden => CommitServiceError::Forbidden,
         TreeCommitError::Unexpected(fault) => CommitServiceError::Unexpected(fault),
         other => unexpected(other),
     }
 }
 
-fn session_error(error: UploadError) -> CommitServiceError {
+pub(crate) fn session_error(error: UploadError) -> CommitServiceError {
     match error {
+        UploadError::AccountNotActive => CommitServiceError::AccountNotActive,
+        UploadError::NotFound => CommitServiceError::NotFound,
+        UploadError::Forbidden => CommitServiceError::Forbidden,
         UploadError::UploadNotFound => CommitServiceError::UploadNotFound,
         UploadError::Unexpected(fault) => CommitServiceError::Unexpected(fault),
         other => unexpected(other),

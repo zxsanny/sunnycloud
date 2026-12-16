@@ -55,3 +55,68 @@ Added by the second opinion and checked: `src/components/03_transfer/src/commit.
 **Recommendation**: A, decided by automation; accounts exist only by invite, so the list is people the admin let in.
 **Second opinion**: B ("the grantee passes on their user id"): differs: nobody sees anyone's name, and the person must send an id first.
 **Outcome**: asked 2026-12-16, answer: "From a list of names" (A).
+
+### D3: how an open shared folder gets live updates
+
+**Needs attention because**: it decides what a member learns about the owner's account, and it adds frames that web clients will depend on.
+**Came up in**: AZ-4674, before batch 237.
+**Decision**: the socket reads the change feed of the caller's own account. A member's page gets nothing, and the owner's feed names every changed item of the owner, also the private ones.
+
+**Evidence**: `src/components/11_http_api/src/realtime/session.rs:213` (the feed of the caller's account); `src/contracts/src/feed.rs:108` (a change has the new parent only, and no vault mark); `_docs/02_document/contracts/11_http_api/realtime.md:85`, `:92` (numbers kept free for shares); `_docs/02_task_plans/user-sharing/design.md:54` (that folder only, over the existing socket); acceptance checks AC-86, AC-89.
+**Not verified**: the cost per change (not measured), behaviour under the machine's full load.
+
+| | A: the server remembers the open folder and pushes the difference | B: the server lists the folder again after each change and compares |
+|---|---|---|
+| Reversible | yes: new frame numbers, no stored data | yes, the same frames |
+| If it is wrong | leak: a member sees names and sizes of the owner's private files | the same |
+| Standard | snapshot and difference are common; the list per open folder is our own | the existing listing, read again |
+| Critical resource | none named; a few short reads per change, about 100 bytes of memory per listed item | none named; the whole folder read for every change anywhere in the owner's account |
+| Automation | by itself | by itself |
+
+**Simplest alternative**: B. Lost: a folder with 10,000 items is read in ten parts for every change, and a rename between two parts looks like a removal.
+
+**What goes wrong -> what happens**
+
+| who or what is wrong | A | B |
+|---|---|---|
+| a lost wake-up | late by up to 2 s, then the recheck finds it | the same |
+| the share ends | the page is told within about 2 s (limit 5 s) | the same |
+| a code bug in the comparison | a private name is pushed | less likely: only the listing is compared |
+| an editor fills the folder with files | a cap on the remembered items; above it the page has no live updates | longer reads |
+| a slow client | the socket is closed after 10 s and opened again | the same |
+
+**Recommendation**: A, decided by the cost per change; the comparison stays in 02, next to the check of the share, and returns only items of the open folder or items it had returned before.
+**Second opinion**: A, with the same mechanism: agrees. It added the frame for the end with its reason, the cap, previews in a frame of their own, and the 2 s recheck.
+**Outcome**: open, asked 2026-12-16.
+**Flagged**: `revisit-security`.
+
+### D4: what a save does after a conflict on a file shared on its own
+
+**Needs attention because**: it changes what a save through a share goes to, and the contract is silent about the case.
+**Came up in**: the independent read of batches 234 to 236 (finding 3 of `batch_236_loop1_review.md`).
+**Decision**: the owner saves over an older version, so the member's version moves to a copy beside the file. The copy is outside the share. The member's next save names that version and is refused with "parent not found". The text stays in the member's browser only.
+
+**Evidence**: `src/components/02_tree/src/conflict.rs:133` (the older content moves to a copy); `src/components/02_tree/src/shared.rs:314` (`file_to_save` finds the copy and refuses it); `src/components/03_transfer/src/shortcut.rs:26` and `src/components/03_transfer/src/commit.rs:223` (both fall back to a folder the member cannot reach); `src/components/02_tree/src/publish.rs:230` (the answer names the id of the copy, which is outside the share); `_docs/02_task_plans/user-sharing/design.md:50` and `_docs/02_document/contracts/06_sharing/user_shares.md:66`, `:74`; acceptance check AC-8 (a late save still becomes current, the other version is kept).
+**Not verified**: how the owner's desktop app shows several copies.
+
+| | A: save into the shared file, the other version becomes a copy at the owner | B: refuse with a clear answer, the member reloads and merges |
+|---|---|---|
+| Reversible | yes, no stored data; no client uses it yet | yes |
+| If it is wrong | wrong content in that one file, the other version is in the copy | the member's text is lost when the page is closed |
+| Standard | the rule for every other late save (AC-8) | own answer code; commits never answer that today |
+| Critical resource | none named | none named |
+| Automation | by itself | manual: the member merges by hand |
+
+**Simplest alternative**: B. Lost: the text exists only in the open page, and a member who copies it over the new version replaces that version without a copy.
+
+**What goes wrong -> what happens**
+
+| who or what is wrong | A | B |
+|---|---|---|
+| two people save at once | the later one is current, the earlier one is kept | the same, then one of them is refused |
+| a hostile editor | many copies in the owner's folder; possible today as well | the same |
+| an unknown or foreign version number | the save goes to the shared file | refused |
+
+**Recommendation**: A, because it loses nothing and is the rule everywhere else. The answer to the member no longer names the copy.
+**Second opinion**: A, with the same mechanism: agrees. It added that the answer names the id of the copy today.
+**Outcome**: open, asked 2026-12-16.

@@ -88,6 +88,7 @@ pub struct Transfer {
 pub struct Sharing {
     pub service: Arc<PgShareService>,
     pub users: Arc<PgUserShareService>,
+    pub shared_tree: Arc<PgSharedTree>,
     pub lifecycle: Arc<PgShareLifecycle>,
 }
 
@@ -191,18 +192,18 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
             let limiter = services.get::<AbuseLimiter>().await?;
             let config = ShareConfig::from_settings(&base.settings);
             let accounts = services.get::<IdentityAccounts>().await?;
-            let shared_tree = PgSharedTree::new(
+            let shared_tree = Arc::new(PgSharedTree::new(
                 tree.reader.clone(),
                 tree.service.clone(),
                 Arc::new(PgShareGuard),
-            );
+            ));
             let users = PgUserShareService::new(
                 base.db.clone(),
                 Arc::clone(&base.clock),
                 accounts.clone(),
                 accounts,
                 tree.reader.clone(),
-                Arc::new(shared_tree),
+                shared_tree.clone(),
                 base.audit.clone(),
             );
             let service = PgShareService::new(
@@ -217,6 +218,7 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
             Ok(Arc::new(Sharing {
                 service: Arc::new(service),
                 users: Arc::new(users),
+                shared_tree,
                 lifecycle: Arc::new(PgShareLifecycle::new(base.db)),
             }))
         })

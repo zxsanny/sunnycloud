@@ -94,6 +94,8 @@ All methods take the resolved account id first (from 11's authentication), never
 | | `open_blob_content` | `account, BlobRef, media_type?, same options` -> `Download` | as above |
 | `ReservationSource` | `open_reserved_bytes` | `account` -> `i64` | none |
 
+`SharedUploads` (ADR-020): the methods of `UploadService` and `CommitService` with a `SharedScope` in place of the account, the two commits with a `label` too, and the errors `NotFound` and `Forbidden`: `../06_sharing/user_shares.md`.
+
 `Download` = `status: Full \| Partial \| NotModified, total_size, range?, etag, media_type?, disposition: Inline \| Attachment, suggested_name, body: PlaintextStream`.
 
 ### 05 sync_feed

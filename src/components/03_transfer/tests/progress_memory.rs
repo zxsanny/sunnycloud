@@ -68,6 +68,7 @@ fn a_hundred_sessions_of_fifty_gib_fit_in_eighty_mebibytes() {
     for _ in 0..SESSIONS {
         let info = SessionInfo {
             account: Uuid::new_v4(),
+            member: None,
             declared_size: declared,
             handle: BlobHandle {
                 plan: BlobPlan {

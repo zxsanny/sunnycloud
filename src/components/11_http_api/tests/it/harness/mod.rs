@@ -10,6 +10,7 @@ pub mod recording_identity;
 pub mod recording_stream;
 pub mod router_server;
 pub mod script;
+pub mod shared_tree;
 mod stubs;
 
 use std::future::Future;
@@ -127,6 +128,7 @@ pub fn stub_services(script: &Script, metrics: Arc<Metrics>) -> ApiServices {
         shares: ShareStub::new(script),
         public_shares: PublicShareStub::new(script),
         user_shares: UserShareStub::new(script),
+        shared_tree: shared_tree::RecordingSharedTree::new(script),
         people: PeopleStub::new(script),
         admin: AdminStub::new(script),
         accounts: AccountStub::new(script),

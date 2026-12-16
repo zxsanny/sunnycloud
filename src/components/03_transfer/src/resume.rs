@@ -19,6 +19,7 @@ use sc_observability::log_error;
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::access::{Access, Sender};
 use crate::blocks::as_u32;
 use crate::checkpoint::CheckpointMark;
 use crate::progress::{Checkpoint, SessionInfo, SharedProgress};
@@ -39,7 +40,16 @@ impl PgUploadService {
         account: Uuid,
         upload_id: Uuid,
     ) -> Result<UploadState, UploadError> {
-        let session = self.live_session(account, upload_id).await?;
+        self.get_upload_of(Access::Own(account).sender(), upload_id)
+            .await
+    }
+
+    pub(crate) async fn get_upload_of(
+        &self,
+        sender: Sender,
+        upload_id: Uuid,
+    ) -> Result<UploadState, UploadError> {
+        let session = self.live_session(sender, upload_id).await?;
         // The checkpoint lock is never taken while the progress lock is held.
         let expires_at = session.expires_at();
         let progress = session.lock();
@@ -51,17 +61,26 @@ impl PgUploadService {
     }
 
     pub async fn abort_upload(&self, account: Uuid, upload_id: Uuid) -> Result<(), UploadError> {
+        self.abort_upload_as(Access::Own(account), upload_id).await
+    }
+
+    pub(crate) async fn abort_upload_as(
+        &self,
+        access: Access<'_>,
+        upload_id: Uuid,
+    ) -> Result<(), UploadError> {
+        let account = access.account();
         let now = self.clock.now_utc();
         let blob_id = self
             .db
             .run(Scope::Account(account), async |tx| {
-                self.ensure_active(tx, account).await?;
+                self.admit(tx, access).await?;
                 // The lock order of 02's `publish` and the reaper: an abort racing a commit waits, never deadlocks.
                 tx.advisory_lock_account(account)
                     .await
                     .map_err(unexpected)?;
                 let (blob_id, reserved) =
-                    session_repo::delete_open_returning(tx, account, upload_id, now)
+                    session_repo::delete_open_returning(tx, access.sender(), upload_id, now)
                         .await
                         .map_err(unexpected)?
                         .ok_or(UploadError::UploadNotFound)?;
@@ -100,17 +119,17 @@ impl PgUploadService {
         }
     }
 
-    /// The session's entry when it belongs to `account` and has not expired, loaded from its checkpoint row when
+    /// The session's entry when `sender` started it and it has not expired, loaded from its checkpoint row when
     /// this process has none. An expired entry is dropped.
     pub(crate) async fn live_session(
         &self,
-        account: Uuid,
+        sender: Sender,
         upload_id: Uuid,
     ) -> Result<Arc<SharedProgress>, UploadError> {
         let session = match self.progress.get(upload_id) {
-            Some(found) if found.info().account == account => found,
+            Some(found) if found.info().sender() == sender => found,
             Some(_) => return Err(UploadError::UploadNotFound),
-            None => self.load(account, upload_id).await?,
+            None => self.load(sender, upload_id).await?,
         };
         if session_repo::is_expired(session.expires_at(), self.clock.now_utc()) {
             self.evict(upload_id);
@@ -123,14 +142,15 @@ impl PgUploadService {
     /// request loaded meanwhile wins.
     async fn load(
         &self,
-        account: Uuid,
+        sender: Sender,
         upload_id: Uuid,
     ) -> Result<Arc<SharedProgress>, UploadError> {
+        let account = sender.account;
         let now = self.clock.now_utc();
         let row = self
             .db
             .run(Scope::Account(account), async |tx| {
-                session_repo::open_session(tx, account, upload_id, now)
+                session_repo::open_session(tx, sender, upload_id, now)
                     .await
                     .map_err(unexpected)
             })
@@ -155,6 +175,7 @@ impl PgUploadService {
             .map_err(blob_error)?;
         let info = SessionInfo {
             account,
+            member: sender.member,
             declared_size: row.declared_size,
             handle,
         };

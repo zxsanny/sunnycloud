@@ -13,15 +13,15 @@ use sc_clock::rfc3339;
 
 /// `listing_default_limit` of 02 (`tree_reader.md`): `TreeReader::list_children` takes a number, so 11 names
 /// the default for a request without `limit`. A page of `find_revisions` has the same default.
-pub(super) const DEFAULT_PAGE_LIMIT: u32 = 1000;
+pub(in crate::registry) const DEFAULT_PAGE_LIMIT: u32 = 1000;
 
-pub(super) struct CreateFolder {
-    pub(super) parent_id: Uuid,
-    pub(super) name: String,
+pub(in crate::registry) struct CreateFolder {
+    pub(in crate::registry) parent_id: Uuid,
+    pub(in crate::registry) name: String,
 }
 
 /// `{parent_id, name}`.
-pub(super) fn create_folder(body: &Value) -> Option<CreateFolder> {
+pub(in crate::registry) fn create_folder(body: &Value) -> Option<CreateFolder> {
     let members = json_body::object(body, &["parent_id", "name"])?;
     Some(CreateFolder {
         parent_id: required(members, "parent_id", uuid)?,
@@ -29,13 +29,13 @@ pub(super) fn create_folder(body: &Value) -> Option<CreateFolder> {
     })
 }
 
-pub(super) struct UpdateNode {
-    pub(super) name: Option<String>,
-    pub(super) parent_id: Option<Uuid>,
+pub(in crate::registry) struct UpdateNode {
+    pub(in crate::registry) name: Option<String>,
+    pub(in crate::registry) parent_id: Option<Uuid>,
 }
 
 /// `{name?, parent_id?}`; a `null` is the same as an absent member. 02 says what neither member means.
-pub(super) fn update_node(body: &Value) -> Option<UpdateNode> {
+pub(in crate::registry) fn update_node(body: &Value) -> Option<UpdateNode> {
     let members = json_body::object(body, &["name", "parent_id"])?;
     Some(UpdateNode {
         name: optional(members, "name", text)?,
@@ -76,13 +76,13 @@ pub(in crate::registry) fn state(state: NodeState) -> &'static str {
 }
 
 /// `{items, next}`; `next` is the opaque key for `after`, `null` on the last page.
-pub(super) fn listing(page: &ListingPage) -> Value {
+pub(in crate::registry) fn listing(page: &ListingPage) -> Value {
     let items: Vec<Value> = page.items.iter().map(node_view).collect();
     json!({"items": items, "next": page.next})
 }
 
 /// A revision with its blocklist. The `client_meta` text is JSON by 02's contract; text that is not is 02's fault.
-pub(super) fn revision_view(view: &RevisionView) -> Result<Value, serde_json::Error> {
+pub(in crate::registry) fn revision_view(view: &RevisionView) -> Result<Value, serde_json::Error> {
     let blocklist: Option<Vec<String>> = view
         .blocklist
         .as_ref()
@@ -145,12 +145,12 @@ pub(in crate::registry) fn node_schema() -> Value {
     })
 }
 
-pub(super) const NODE_VIEW: SchemaRef = SchemaRef {
+pub(in crate::registry) const NODE_VIEW: SchemaRef = SchemaRef {
     name: "NodeView",
     build: node_schema,
 };
 
-pub(super) const NODE_LISTING: SchemaRef = SchemaRef {
+pub(in crate::registry) const NODE_LISTING: SchemaRef = SchemaRef {
     name: "NodeListing",
     build: || {
         json!({
@@ -164,7 +164,7 @@ pub(super) const NODE_LISTING: SchemaRef = SchemaRef {
     },
 };
 
-pub(super) const REVISION_VIEW: SchemaRef = SchemaRef {
+pub(in crate::registry) const REVISION_VIEW: SchemaRef = SchemaRef {
     name: "RevisionView",
     build: || {
         json!({
@@ -227,7 +227,7 @@ pub(super) const REVISION_MATCHES: SchemaRef = SchemaRef {
     },
 };
 
-pub(super) const CREATE_FOLDER_REQUEST: SchemaRef = SchemaRef {
+pub(in crate::registry) const CREATE_FOLDER_REQUEST: SchemaRef = SchemaRef {
     name: "CreateFolderRequest",
     build: || {
         json!({
@@ -242,7 +242,7 @@ pub(super) const CREATE_FOLDER_REQUEST: SchemaRef = SchemaRef {
     },
 };
 
-pub(super) const UPDATE_NODE_REQUEST: SchemaRef = SchemaRef {
+pub(in crate::registry) const UPDATE_NODE_REQUEST: SchemaRef = SchemaRef {
     name: "UpdateNodeRequest",
     build: || {
         json!({

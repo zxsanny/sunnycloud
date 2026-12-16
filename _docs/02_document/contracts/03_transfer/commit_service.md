@@ -3,7 +3,7 @@
 **Component**: 03_transfer
 **Producer task**: E-14/c08 — `_docs/02_tasks/todo/B03-24_transfer_commit_upload.md` (contributor: E-14/c09 `B03-25_transfer_commit_batch.md`; response mapping decided by spike E-14/c01); keys assigned at Step 4
 **Consumer tasks**: E-13/c16, E-14/c12, E-14/c15, E-14/c16 (this batch); E-21/c02, E-21/c13 (11), E-22/c03 (composition root), E-23/E-26/E-27 through the HTTP API, resolved at Step 4
-**Version**: 1.7.0
+**Version**: 1.8.0
 **Status**: frozen for the response mapping (G-03-3 decided 2026-11-11); the producer task still passes review
 **Last Updated**: 2026-12-15
 
@@ -110,3 +110,4 @@ Vault file limit (v1.2, E-30/c01, AZ-3927): `BlobCommitEffect` and `StagedCommit
 | 1.2.0 | 2026-11-13 | Committed key kept until `upload_session_ttl` for lost-commit recovery (owner) | AZ-3949 |
 | 1.1.0 | 2026-11-11 | G-03-3 decided: fields per `PublishOutcome`; `CreatedAsCopy` repeats the node id in `conflict_copy`; `EditedSince` removed from commit | AZ-3731 |
 | 1.7.0 | 2026-12-15 | Vault file limit at commit: the same bound as at the start, `max_vault_file_bytes` plus what encryption adds | AZ-4660 |
+| 1.8.0 | 2026-12-16 | Commits of a member of a share (`SharedUploads`): receipts per person, errors `NotFound` and `Forbidden`; rules in `06_sharing/user_shares.md` | AZ-4670 |

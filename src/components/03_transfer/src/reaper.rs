@@ -19,6 +19,7 @@ use sc_db::{DbTx, RunError, Scope};
 use sc_observability::log_error;
 use uuid::Uuid;
 
+use crate::access::Sender;
 use crate::janitor_repo;
 use crate::session_repo::{self, DeletedRow};
 use crate::upload::PgUploadService;
@@ -31,19 +32,19 @@ const ACCOUNT_PAGE: i64 = 100;
 const REAP_BATCH: i64 = 100;
 
 impl PgUploadService {
-    /// In the caller's transaction: the account advisory lock, the rows of `account` (of `client_key` alone when
-    /// given) expired at `now`, at most `limit`, the release of exactly their reservations and the blob rows of
-    /// the open ones. The caller hands the rows to [`Self::reaped`] after COMMIT.
+    /// In the caller's transaction: the account advisory lock, the rows of `account` (of one `key` of one sender
+    /// alone when given) expired at `now`, at most `limit`, the release of exactly their reservations and the blob
+    /// rows of the open ones. The caller hands the rows to [`Self::reaped`] after COMMIT.
     pub(crate) async fn reap_in_tx(
         &self,
         tx: &mut DbTx,
         account: Uuid,
-        client_key: Option<&str>,
+        key: Option<(Sender, &str)>,
         now: Timestamp,
         limit: i64,
     ) -> Result<Vec<DeletedRow>, Fault> {
         tx.advisory_lock_account(account).await?;
-        let rows = session_repo::delete_rows(tx, account, client_key, Some(now), limit).await?;
+        let rows = session_repo::delete_rows(tx, account, key, Some(now), limit).await?;
         let reserved = rows
             .iter()
             .fold(0i64, |sum, row| sum.saturating_add(row.reserved_bytes));
