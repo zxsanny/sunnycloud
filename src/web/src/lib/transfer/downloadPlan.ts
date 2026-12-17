@@ -3,7 +3,9 @@ import type { DownloadFailure } from './protocol';
 /** `web.hash_verify_max_ff_safari`: the largest file Firefox and Safari check in the browser (a build constant). */
 export const HASH_VERIFY_MAX_FF_SAFARI = 2 * 1024 * 1024 * 1024;
 
-export type DownloadTarget = { nodeId: string; revisionId?: string } | { shareToken: string };
+/** A file of the person (or, with `shareId`, of a share they received), or the file of a public link. */
+export type DownloadTarget =
+  { nodeId: string; revisionId?: string; shareId?: string | null } | { shareToken: string };
 
 /** Why a file was saved without a check; the panel words each one. */
 export type UnverifiedReason =

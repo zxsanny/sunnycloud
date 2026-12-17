@@ -38,3 +38,4 @@
 - [Run acceptance-down.sh before acceptance-up.sh when the last run is old](acceptance-stack-keeps-old-data.md) — when starting the acceptance stack while its data folder already exists
 - [What keeps an object alive in a browser page: the test driver, Chromium's own table, or us](finding-what-keeps-an-object-alive-in-a-page.md) — when a browser test or a heap snapshot says the page still holds a `File`, an element or a buffer
 - [Test programs of older builds in src/target/llvm-cov-target lower the local coverage figure](old-test-programs-lower-the-local-coverage.md) — when check-coverage.sh reports less than the last batch or lists well tested code as not run
+- [The light browser specs of two checkouts cannot run at the same time](browser-specs-need-port-4173.md) — when `bun run test:ui` stops at once with "localhost:4173 is already used"

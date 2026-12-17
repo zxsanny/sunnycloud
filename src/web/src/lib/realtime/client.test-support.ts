@@ -7,12 +7,13 @@ import {
   type ChangeFrame,
   type RealtimeHandlers,
   type ResumePoint,
+  type SharedUpdate,
   type ThumbCode,
 } from '.';
 
 const vectors = loadVectors();
 export const frame = (name: string) => vectors.get(name) as Uint8Array;
-const hex = (bytes: Uint8Array) =>
+export const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 export const subscribeHex = (epoch: bigint, seq: bigint) => hex(encodeSubscribe(epoch, seq));
 
@@ -56,12 +57,14 @@ export interface Rig {
   log: string[];
   changes: ChangeFrame[];
   thumbs: [string, ThumbCode][];
+  shared: SharedUpdate[];
   handlers: RealtimeHandlers & {
     signedOut: number;
     protocolErrors: number;
     upgrades: number;
     checks: number;
     sessionAnswer: 'signed-out' | 'ok';
+    listed: boolean;
   };
   gates: { head: Promise<void> | null; listing: Promise<void> | null };
 }
@@ -70,6 +73,7 @@ export function rig(options: { random?: () => number } = {}): Rig {
   const log: string[] = [];
   const changes: ChangeFrame[] = [];
   const thumbs: [string, ThumbCode][] = [];
+  const shared: SharedUpdate[] = [];
   const gates: Rig['gates'] = { head: null, listing: null };
   const handlers = {
     signedOut: 0,
@@ -77,6 +81,7 @@ export function rig(options: { random?: () => number } = {}): Rig {
     upgrades: 0,
     checks: 0,
     sessionAnswer: 'ok' as 'signed-out' | 'ok',
+    listed: true,
     checkSession: async () => {
       handlers.checks += 1;
       return handlers.sessionAnswer;
@@ -89,13 +94,14 @@ export function rig(options: { random?: () => number } = {}): Rig {
     loadListing: async () => {
       log.push('loadListing');
       await gates.listing;
-      return true;
+      return handlers.listed;
     },
     refreshPendingThumbs: async () => {
       log.push('refreshPendingThumbs');
     },
     onChange: (f: ChangeFrame) => changes.push(f),
     onThumbState: (h: string, s: ThumbCode) => thumbs.push([h, s]),
+    onShared: (f: SharedUpdate) => shared.push(f),
     onSignedOut: () => {
       handlers.signedOut += 1;
     },
@@ -120,7 +126,7 @@ export function rig(options: { random?: () => number } = {}): Rig {
     },
     random: options.random ?? (() => 0),
   });
-  return { client, log, changes, thumbs, handlers, gates };
+  return { client, log, changes, thumbs, shared, handlers, gates };
 }
 
 /** Lets promises settle without moving the clock. */

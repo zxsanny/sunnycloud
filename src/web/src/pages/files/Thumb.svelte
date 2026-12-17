@@ -7,17 +7,20 @@
   import { folderStore, previewKind, thumbnailUrl } from '$lib/files';
   import { Skeleton } from '$lib/ui';
 
-  let { node, class: extra = '' }: { node: NodeView; class?: string } = $props();
+  /** `shareId`: the share that gives access to the item, when it is not one of the open folder. */
+  let {
+    node,
+    shareId = folderStore.shareId,
+    class: extra = '',
+  }: { node: NodeView; shareId?: string | null; class?: string } = $props();
 
   const kind = $derived(previewKind(node.media_type));
-  const hash = $derived(node.content_hash);
-  // Unknown state (the first-load answer has not arrived yet) looks like pending.
-  const shown = $derived(
-    node.kind === 'folder' || kind === 'none' || !hash
-      ? 'none'
-      : (folderStore.thumbs[hash] ?? 'pending'),
-  );
+  const shown = $derived(folderStore.thumbOf(node, shareId));
   let broken = $state(false);
+  // A picture that became ready later is asked for again.
+  $effect(() => {
+    if (shown !== 'ready') broken = false;
+  });
   const Placeholder = $derived(kind === 'video' ? Film : kind === 'image' ? ImageIcon : File);
 </script>
 
@@ -29,11 +32,14 @@
   {:else if shown === 'ready' && !broken}
     <img
       class="size-full object-cover"
-      src={thumbnailUrl(node.node_id, 'small')}
+      src={thumbnailUrl(node.node_id, 'small', shareId)}
       alt=""
       loading="lazy"
       decoding="async"
-      onerror={() => (broken = true)}
+      onerror={() => {
+        broken = true;
+        if (shareId !== null) folderStore.previewMissing(node);
+      }}
     />
     {#if kind === 'video'}
       <span

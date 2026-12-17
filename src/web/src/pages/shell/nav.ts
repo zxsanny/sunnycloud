@@ -5,6 +5,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
 import Mail from '@lucide/svelte/icons/mail';
 import User from '@lucide/svelte/icons/user';
 import Users from '@lucide/svelte/icons/users';
+import UsersRound from '@lucide/svelte/icons/users-round';
 import type { Component } from 'svelte';
 import { tabOf, type Tab } from '../admin/view';
 
@@ -26,6 +27,12 @@ export const SECTIONS: NavItem[] = [
     href: '/',
     icon: Folder,
     current: (path) => path === '/' || path.startsWith('/folders/'),
+  },
+  {
+    label: 'Shared with me',
+    href: '/shared',
+    icon: UsersRound,
+    current: (path) => path === '/shared' || path.startsWith('/shared/'),
   },
   { label: 'Account', href: '/account', icon: User, current: (path) => path === '/account' },
 ];

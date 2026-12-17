@@ -7,8 +7,9 @@
   import { onMount, untrack } from 'svelte';
   import { folderStore, opensInEditor, viewPreference } from '$lib/files';
   import { notices } from '$lib/notices';
-  import { route } from '$lib/router';
+  import { navigate, route } from '$lib/router';
   import { session } from '$lib/session';
+  import { ACCESS_TEXT, receivedShares } from '$lib/shares';
   import {
     MAX_SELECTION_FILES,
     tooManyFilesText,
@@ -23,6 +24,7 @@
   import FileList from './files/FileList.svelte';
   import Lightbox from './files/Lightbox.svelte';
   import NewFolderForm from './files/NewFolderForm.svelte';
+  import { canEdit } from './files/access.svelte';
   import { rowRefusals } from './files/refusals.svelte';
   import RowDialogs from './files/RowDialogs.svelte';
   import SelectionBar from './files/SelectionBar.svelte';
@@ -34,6 +36,10 @@
   import type { NodeView } from '$lib/api';
 
   const folderId = $derived(route.params.id ?? null);
+  /** Set on the page of a folder that somebody shared with the person. */
+  const shareId = $derived(route.params.share ?? null);
+  const share = $derived(receivedShares.find(shareId));
+  const editable = $derived(canEdit(shareId));
 
   let creating = $state(false);
   let opened = $state<NodeView | null>(null);
@@ -60,11 +66,21 @@
     creating = false;
     opened = null;
     const id = folderId;
+    const from = shareId;
     untrack(() => {
       selection.clear();
       rowRefusals.clear();
-      void folderStore.open(id);
+      void folderStore.open(id, from);
+      realtime.follow(from === null || id === null ? null : { shareId: from, folderId: id });
     });
+  });
+  // Whose folder it is and what the person may do there.
+  $effect(() => {
+    if (shareId !== null) untrack(() => void receivedShares.load());
+  });
+  // Nothing of a share that ended stays open over the page that says so.
+  $effect(() => {
+    if (folderStore.status === 'ended') opened = null;
   });
 
   onMount(() => {
@@ -144,9 +160,10 @@
   }
 
   function dropped(event: DragEvent) {
+    // Also where nothing can be uploaded: the browser would open the file in place of the page.
     event.preventDefault();
     dragging = false;
-    void uploadDropped(droppedOf(event.dataTransfer));
+    if (editable) void uploadDropped(droppedOf(event.dataTransfer));
   }
 
   /** Files and folders dropped on the page; a dropped empty folder is created too. */
@@ -168,25 +185,29 @@
   }
 </script>
 
+{#snippet back()}
+  <Button variant="primary" onclick={() => navigate('/shared')}>Back to Shared with me</Button>
+{/snippet}
+
 <AppShell>
   <div
     class="flex flex-col gap-5 rounded-card {dragging
       ? 'outline-2 outline-dashed outline-action'
       : ''}"
     role="region"
-    aria-label="Files"
+    aria-label={shareId === null ? 'Files' : 'Shared folder'}
     ondragover={(event) => {
       event.preventDefault();
-      dragging = true;
+      dragging = editable;
     }}
     ondragleave={() => (dragging = false)}
     ondrop={dropped}
   >
     <div class="flex flex-wrap items-center gap-3">
       {#if folderStore.trail.length > 0}
-        <Breadcrumb trail={folderStore.trail} />
+        <Breadcrumb trail={folderStore.trail} {shareId} />
       {:else}
-        <h1 class="min-w-0 flex-1 text-h1">Files</h1>
+        <h1 class="min-w-0 flex-1 text-h1">{shareId === null ? 'Files' : 'Shared with me'}</h1>
       {/if}
       <div
         class="inline-flex rounded-control border border-line bg-raised p-0.5"
@@ -214,30 +235,32 @@
           ><LayoutGrid class="size-4" aria-hidden="true" /></button
         >
       </div>
-      <Button
-        variant="secondary"
-        disabled={folderStore.folder === null}
-        disabledReason="Open a folder first."
-        onclick={() => (creating = true)}
-      >
-        <FolderPlus class="size-4" aria-hidden="true" />New folder
-      </Button>
-      <Button
-        variant="primary"
-        disabled={folderStore.folder === null}
-        disabledReason="Open a folder first."
-        onclick={() => openPicker()}
-      >
-        <Upload class="size-4" aria-hidden="true" />Upload files
-      </Button>
-      <Button
-        variant="secondary"
-        disabled={folderStore.folder === null}
-        disabledReason="Open a folder first."
-        onclick={() => folderPicker?.click()}
-      >
-        <FolderUp class="size-4" aria-hidden="true" />Upload folder
-      </Button>
+      {#if editable}
+        <Button
+          variant="secondary"
+          disabled={folderStore.folder === null}
+          disabledReason="Open a folder first."
+          onclick={() => (creating = true)}
+        >
+          <FolderPlus class="size-4" aria-hidden="true" />New folder
+        </Button>
+        <Button
+          variant="primary"
+          disabled={folderStore.folder === null}
+          disabledReason="Open a folder first."
+          onclick={() => openPicker()}
+        >
+          <Upload class="size-4" aria-hidden="true" />Upload files
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={folderStore.folder === null}
+          disabledReason="Open a folder first."
+          onclick={() => folderPicker?.click()}
+        >
+          <FolderUp class="size-4" aria-hidden="true" />Upload folder
+        </Button>
+      {/if}
       {#key pickKey}
         <input
           bind:this={picker}
@@ -261,6 +284,11 @@
       {/key}
     </div>
 
+    {#if share && folderStore.status !== 'ended'}
+      <p class="text-small text-ink-2">
+        Shared by {share.owner_name} · {ACCESS_TEXT[share.role]}
+      </p>
+    {/if}
     {#if creating}
       <NewFolderForm ondone={() => (creating = false)} />
     {/if}
@@ -286,11 +314,23 @@
       </Banner>
     {/if}
 
-    {#if folderStore.status === 'failed'}
+    {#if folderStore.status === 'ended'}
+      <div class="rounded-card border border-line bg-raised" role="status">
+        {#if folderStore.endedBy === 'share'}
+          <EmptyState title="This folder is not shared with you any more" action={back}>
+            The share has ended, so its files cannot be opened here.
+          </EmptyState>
+        {:else}
+          <EmptyState title="This folder is not available any more" action={back}>
+            It was deleted or moved, or it is not shared with you any more.
+          </EmptyState>
+        {/if}
+      </div>
+    {:else if folderStore.status === 'failed'}
       <Banner variant="danger">
         <strong class="font-bold">This folder could not be loaded.</strong>
         {#snippet action()}
-          <Button size="sm" onclick={() => folderStore.open(folderId)}>Retry</Button>
+          <Button size="sm" onclick={() => folderStore.open(folderId, shareId)}>Retry</Button>
         {/snippet}
       </Banner>
     {:else if folderStore.status !== 'ready'}
@@ -305,15 +345,19 @@
       </div>
     {:else if folderStore.items.length === 0}
       <div class="rounded-card border border-line bg-raised">
-        <EmptyState title="This folder is empty">
-          Drop files here or upload them. For large folders, the desktop app syncs faster and keeps
-          them up to date.
-          {#snippet action()}
-            <Button variant="primary" onclick={() => openPicker()}>
-              <Upload class="size-4" aria-hidden="true" />Upload files
-            </Button>
-          {/snippet}
-        </EmptyState>
+        {#if editable}
+          <EmptyState title="This folder is empty">
+            Drop files here or upload them. For large folders, the desktop app syncs faster and
+            keeps them up to date.
+            {#snippet action()}
+              <Button variant="primary" onclick={() => openPicker()}>
+                <Upload class="size-4" aria-hidden="true" />Upload files
+              </Button>
+            {/snippet}
+          </EmptyState>
+        {:else}
+          <EmptyState title="This folder is empty">New files appear here by themselves.</EmptyState>
+        {/if}
       </div>
     {:else}
       {#if viewPreference.mode === 'grid'}
@@ -324,13 +368,13 @@
           onopen={open}
         />
       {:else}
-        <SelectionBar {selection} loaded={folderStore.items} />
+        {#if editable}<SelectionBar {selection} loaded={folderStore.items} />{/if}
         <FileList
           items={folderStore.items}
           {more}
           onmore={() => void folderStore.loadMore()}
           onopen={open}
-          {selection}
+          selection={editable ? selection : undefined}
         />
       {/if}
       {#if folderStore.moreFailed}

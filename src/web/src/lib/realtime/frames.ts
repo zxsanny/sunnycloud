@@ -1,112 +1,7 @@
-import {
-  BinaryPacker,
-  bool,
-  bytes,
-  flags,
-  scheme,
-  u16,
-  u32,
-  u64,
-  u8,
-  utf8,
-  type SchemeHandler,
-} from 'packbin';
+import { BinaryPacker, type SchemeHandler } from 'packbin';
+import { schemes } from './schemes';
 
-/**
- * The frames of the realtime channel (contract realtime.md). A frame is one binary message, byte 0 is the scheme
- * number, integers are little-endian, `u64` is `bigint`. packbin reads member names from the source text of the
- * accessor lambdas, so every accessor below is the plain form `(x: Row) => x.member`, and a test runs the decoder
- * against a minified build to keep it that way.
- */
-
-// Row shapes: the member names are the field names of the contract.
-class SubscribeRow {
-  epoch = 0n;
-  seq = 0n;
-}
-class PingRow {
-  nonce = 0;
-}
-class HelloRow {
-  version = 0;
-  ping_interval_s = 0;
-  max_client_frame = 0;
-}
-class ChangeRow {
-  epoch = 0n;
-  seq = 0n;
-  node_id: Uint8Array = new Uint8Array(16);
-  kind = 0;
-  thumb = 0;
-  name = '';
-  parent_id: Uint8Array | null = null;
-  revision_id: Uint8Array | null = null;
-  size: bigint | null = null;
-  content_hash: Uint8Array | null = null;
-  media_type: string | null = null;
-  deleted: boolean | null = null;
-  end: boolean | null = null;
-}
-class ThumbStateRow {
-  content_hash: Uint8Array = new Uint8Array(32);
-  state = 0;
-}
-class ResetRow {
-  reason = 0;
-  epoch = 0n;
-  seq = 0n;
-}
-
-export const schemes = {
-  subscribe: scheme<SubscribeRow>(
-    0x01,
-    u64(0, (x: SubscribeRow) => x.epoch),
-    u64(1, (x: SubscribeRow) => x.seq),
-  ),
-  ping: scheme<PingRow>(
-    0x02,
-    u32(0, (x: PingRow) => x.nonce),
-  ),
-  hello: scheme<HelloRow>(
-    0x20,
-    u16(0, (x: HelloRow) => x.version),
-    u16(1, (x: HelloRow) => x.ping_interval_s),
-    u32(2, (x: HelloRow) => x.max_client_frame),
-  ),
-  change: scheme<ChangeRow>(
-    0x21,
-    u64(0, (x: ChangeRow) => x.epoch),
-    u64(1, (x: ChangeRow) => x.seq),
-    bytes(2, (x: ChangeRow) => x.node_id, 16),
-    u8(3, (x: ChangeRow) => x.kind),
-    u8(4, (x: ChangeRow) => x.thumb),
-    utf8(5, (x: ChangeRow) => x.name),
-    flags(6, [
-      bytes(6, (x: ChangeRow) => x.parent_id, 16),
-      bytes(7, (x: ChangeRow) => x.revision_id, 16),
-      u64(8, (x: ChangeRow) => x.size),
-      bytes(9, (x: ChangeRow) => x.content_hash, 32),
-      utf8(10, (x: ChangeRow) => x.media_type),
-      bool(11, (x: ChangeRow) => x.deleted),
-      bool(12, (x: ChangeRow) => x.end),
-    ]),
-  ),
-  thumbState: scheme<ThumbStateRow>(
-    0x22,
-    bytes(0, (x: ThumbStateRow) => x.content_hash, 32),
-    u8(1, (x: ThumbStateRow) => x.state),
-  ),
-  reset: scheme<ResetRow>(
-    0x23,
-    u8(0, (x: ResetRow) => x.reason),
-    u64(1, (x: ResetRow) => x.epoch),
-    u64(2, (x: ResetRow) => x.seq),
-  ),
-  pong: scheme<PingRow>(
-    0x24,
-    u32(0, (x: PingRow) => x.nonce),
-  ),
-};
+export { schemes };
 
 export type ThumbCode = 'none' | 'pending' | 'ready' | 'failed';
 
@@ -151,7 +46,56 @@ export interface PongFrame {
   type: 'pong';
   nonce: number;
 }
-export type ServerFrame = HelloFrame | ChangeFrame | ThumbStateFrame | ResetFrame | PongFrame;
+/** The server follows the folder from now on: its listing is read after this frame. */
+export interface SharedOpenedFrame {
+  type: 'sharedOpened';
+  folderId: string;
+}
+/** An item of the followed folder; its members mean what they mean in `ChangeFrame`. */
+export interface SharedChangeFrame extends Pick<
+  ChangeFrame,
+  | 'seq'
+  | 'nodeId'
+  | 'nodeKind'
+  | 'thumb'
+  | 'name'
+  | 'revisionId'
+  | 'size'
+  | 'contentHash'
+  | 'mediaType'
+> {
+  type: 'sharedChange';
+  folderId: string;
+}
+export interface SharedGoneFrame {
+  type: 'sharedGone';
+  folderId: string;
+  nodeId: string;
+  seq: bigint;
+}
+export interface SharedEndedFrame {
+  type: 'sharedEnded';
+  folderId: string;
+  /** 1 the share is over, 2 it is no live folder of the share, 3 it has too many items to be followed. */
+  reason: number;
+}
+export interface SharedThumbFrame {
+  type: 'sharedThumb';
+  folderId: string;
+  contentHash: string;
+  state: ThumbCode;
+}
+/** What the page of a shared folder is told after `SharedOpened`. */
+export type SharedUpdate =
+  SharedChangeFrame | SharedGoneFrame | SharedEndedFrame | SharedThumbFrame;
+export type ServerFrame =
+  | HelloFrame
+  | ChangeFrame
+  | ThumbStateFrame
+  | ResetFrame
+  | PongFrame
+  | SharedOpenedFrame
+  | SharedUpdate;
 
 export interface SubscribeFrame {
   type: 'subscribe';
@@ -162,7 +106,16 @@ export interface PingFrame {
   type: 'ping';
   nonce: number;
 }
-export type ClientFrame = SubscribeFrame | PingFrame;
+export interface OpenSharedFrame {
+  type: 'openShared';
+  shareId: string;
+  folderId: string;
+}
+export interface CloseSharedFrame {
+  type: 'closeShared';
+  folderId: string;
+}
+export type ClientFrame = SubscribeFrame | PingFrame | OpenSharedFrame | CloseSharedFrame;
 
 /** Why a message was not decoded. A refusal is a value: bytes from the network never throw. */
 export type Refusal =
@@ -179,6 +132,9 @@ function uuid(raw: Uint8Array): string {
   const h = hex(raw);
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
+
+const idBytes = (id: string) =>
+  Uint8Array.from(id.replaceAll('-', '').match(/../g) ?? [], (b) => parseInt(b, 16));
 
 const THUMBS: ThumbCode[] = ['none', 'pending', 'ready', 'failed'];
 const thumbOf = (code: number): ThumbCode => THUMBS[code] ?? 'none';
@@ -256,6 +212,42 @@ export function decodeServerFrame(message: ArrayBuffer | Uint8Array): Decoded<Se
       take({ type: 'reset', reason: row.reason, epoch: row.epoch, seq: row.seq }),
     ),
     schemes.pong.on((row) => take({ type: 'pong', nonce: row.nonce })),
+    schemes.sharedOpened.on((row) => take({ type: 'sharedOpened', folderId: uuid(row.folder_id) })),
+    schemes.sharedChange.on((row) => {
+      if (row.kind !== 0 && row.kind !== 1) return refuse(0x31, 'kind');
+      take({
+        type: 'sharedChange',
+        folderId: uuid(row.folder_id),
+        seq: row.seq,
+        nodeId: uuid(row.node_id),
+        nodeKind: row.kind === 0 ? 'file' : 'folder',
+        thumb: thumbOf(row.thumb),
+        name: row.name,
+        revisionId: present(row.revision_id) ? uuid(row.revision_id) : null,
+        size: present(row.size) ? row.size : null,
+        contentHash: present(row.content_hash) ? hex(row.content_hash) : null,
+        mediaType: present(row.media_type) ? row.media_type : null,
+      });
+    }),
+    schemes.sharedGone.on((row) =>
+      take({
+        type: 'sharedGone',
+        folderId: uuid(row.folder_id),
+        nodeId: uuid(row.node_id),
+        seq: row.seq,
+      }),
+    ),
+    schemes.sharedEnded.on((row) =>
+      take({ type: 'sharedEnded', folderId: uuid(row.folder_id), reason: row.reason }),
+    ),
+    schemes.sharedThumb.on((row) =>
+      take({
+        type: 'sharedThumb',
+        folderId: uuid(row.folder_id),
+        contentHash: hex(row.content_hash),
+        state: thumbOf(row.state),
+      }),
+    ),
   ] as unknown as [Handler, ...Handler[]];
   const outcome = dispatch(message, handlers);
   if (!outcome.ok) return outcome;
@@ -276,6 +268,16 @@ export function decodeClientFrame(message: ArrayBuffer | Uint8Array): Decoded<Cl
     schemes.ping.on((row) => {
       frame = { type: 'ping', nonce: row.nonce };
     }),
+    schemes.openShared.on((row) => {
+      frame = {
+        type: 'openShared',
+        shareId: uuid(row.share_id),
+        folderId: uuid(row.folder_id),
+      };
+    }),
+    schemes.closeShared.on((row) => {
+      frame = { type: 'closeShared', folderId: uuid(row.folder_id) };
+    }),
   ] as unknown as [Handler, ...Handler[]];
   const outcome = dispatch(message, handlers);
   if (!outcome.ok) return outcome;
@@ -291,4 +293,15 @@ export function encodeSubscribe(epoch: bigint, seq: bigint): Uint8Array {
 
 export function encodePing(nonce: number): Uint8Array {
   return BinaryPacker.pack(schemes.ping, { nonce });
+}
+
+export function encodeOpenShared(shareId: string, folderId: string): Uint8Array {
+  return BinaryPacker.pack(schemes.openShared, {
+    share_id: idBytes(shareId),
+    folder_id: idBytes(folderId),
+  });
+}
+
+export function encodeCloseShared(folderId: string): Uint8Array {
+  return BinaryPacker.pack(schemes.closeShared, { folder_id: idBytes(folderId) });
 }

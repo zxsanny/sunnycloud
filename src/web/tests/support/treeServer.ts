@@ -49,6 +49,8 @@ export class TreeServer {
   readonly root: Node;
   /** Answer of `POST /thumbnail-states`, by content hash; a hash not listed is left out of the answer. */
   thumbStates: Record<string, string> = {};
+  /** What others share with the signed-in person, by share id. */
+  readonly shares = new Map<string, { top: Node; role: 'viewer' | 'editor'; owner: string }>();
   /** The cursor `GET /changes/head` answers. */
   head = '1.100';
   /** Delays or fails a route: return a Response (or a promise of one) to answer instead. */
@@ -64,6 +66,14 @@ export class TreeServer {
     const node = makeNode({ ...partial, parent_id: parent.node_id });
     this.nodes.set(node.node_id, node);
     return node;
+  }
+
+  /** Somebody shares `item`, which is not in the tree of the signed-in person; answers the share id. */
+  share(item: Node, role: 'viewer' | 'editor' = 'viewer', owner = 'Kim Lee'): string {
+    const id = uuid();
+    this.nodes.set(item.node_id, item);
+    this.shares.set(id, { top: item, role, owner });
+    return id;
   }
 
   childrenOf(id: string): Node[] {
@@ -95,6 +105,9 @@ export class TreeServer {
     if (request.method === 'GET' && path === '/api/v1/changes/head')
       return json({ cursor: this.head });
     if (request.method === 'GET' && path === '/api/v1/nodes/root') return json(this.root);
+    const received = /^\/api\/v1\/received-shares(?:\/([^/]+)(\/.*)?)?$/.exec(path);
+    if (received)
+      return this.received(request.method, received[1], received[2] ?? '', url.searchParams);
     const children = /^\/api\/v1\/nodes\/([^/]+)\/children$/.exec(path);
     if (request.method === 'GET' && children)
       return this.listing(children[1] ?? '', url.searchParams);
@@ -120,6 +133,45 @@ export class TreeServer {
     const items = all.slice(start, start + limit);
     const end = start + limit;
     return json({ items, next: end < all.length ? `c:${end}` : null });
+  }
+
+  /** The routes of a share: the item and what is below it. Nothing tells an ended share from an unknown one. */
+  private received(
+    method: string,
+    shareId: string | undefined,
+    rest: string,
+    query: URLSearchParams,
+  ): Response {
+    if (shareId === undefined) {
+      const items = [...this.shares].map(([share_id, { top, role, owner }]) => ({
+        share_id,
+        owner_id: uuid(),
+        owner_name: owner,
+        role,
+        created_at: '2026-12-01T10:00:00Z',
+        item: { ...top, parent_id: null },
+      }));
+      return json({ items });
+    }
+    const share = this.shares.get(shareId);
+    if (method === 'DELETE' && rest === '') {
+      this.shares.delete(shareId);
+      return new Response(null, { status: 204 });
+    }
+    const [, id, children] = /^\/nodes\/([^/]+)(\/children)?$/.exec(rest) ?? [];
+    if (method !== 'GET' || id === undefined)
+      throw new Error(`unplanned request: ${method} share ${rest}`);
+    const node = this.nodes.get(id);
+    if (!share || !node || node.state !== 'live' || !this.isBelow(node, share.top))
+      return problem(404, 'not_found');
+    if (children !== undefined) return this.listing(id, query);
+    return json(node === share.top ? { ...node, parent_id: null } : node);
+  }
+
+  private isBelow(node: Node, top: Node): boolean {
+    for (let at: Node | undefined = node; at; at = this.nodes.get(at.parent_id ?? ''))
+      if (at === top) return true;
+    return false;
   }
 
   private node(method: string, id: string, query: URLSearchParams): Response {

@@ -40,6 +40,42 @@ export function changeBytes(spec: ChangeSpec): Uint8Array {
   });
 }
 
+/** An item of a shared folder, as the server pushes it to the page that follows the folder. */
+export function sharedChangeBytes(folderId: string, spec: Omit<ChangeSpec, 'parentId'>) {
+  return BinaryPacker.pack(schemes.sharedChange, {
+    folder_id: raw(folderId) as Uint8Array,
+    seq: BigInt(spec.seq),
+    node_id: raw(spec.nodeId) as Uint8Array,
+    kind: spec.kind === 'folder' ? 1 : 0,
+    thumb: spec.thumb ?? 0,
+    name: spec.name,
+    revision_id: raw('0190cccc-0000-7000-8000-000000000001'),
+    size: spec.size === undefined || spec.size === null ? null : BigInt(spec.size),
+    content_hash: spec.contentHash ? hashBytes(spec.contentHash) : null,
+    media_type: spec.mediaType ?? null,
+  });
+}
+
+export const sharedOpenedBytes = (folderId: string) =>
+  BinaryPacker.pack(schemes.sharedOpened, { folder_id: raw(folderId) as Uint8Array });
+
+export const sharedGoneBytes = (folderId: string, nodeId: string, seq: number) =>
+  BinaryPacker.pack(schemes.sharedGone, {
+    folder_id: raw(folderId) as Uint8Array,
+    node_id: raw(nodeId) as Uint8Array,
+    seq: BigInt(seq),
+  });
+
+export const sharedEndedBytes = (folderId: string, reason: number) =>
+  BinaryPacker.pack(schemes.sharedEnded, { folder_id: raw(folderId) as Uint8Array, reason });
+
+export const sharedThumbBytes = (folderId: string, contentHash: string, state: 2 | 3) =>
+  BinaryPacker.pack(schemes.sharedThumb, {
+    folder_id: raw(folderId) as Uint8Array,
+    content_hash: hashBytes(contentHash),
+    state,
+  });
+
 export function thumbStateBytes(contentHash: string, state: 2 | 3): Uint8Array {
   return BinaryPacker.pack(schemes.thumbState, { content_hash: hashBytes(contentHash), state });
 }

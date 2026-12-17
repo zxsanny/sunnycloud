@@ -55,7 +55,9 @@ export class ContentServer {
     const range = request.headers.get('Range');
     const route = request.method + ' ' + url.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ':id');
     this.requests.push({ route, range });
-    const [, , , kind, id, tail] = url.pathname.split('/');
+    // A file of a share has the same routes below the share.
+    const path = url.pathname.replace(/^(\/api\/v1)\/received-shares\/[^/]+/, '$1');
+    const [, , , kind, id, tail] = path.split('/');
     if (kind === 'nodes' && tail === undefined) return this.node(id as string);
     if (kind === 'nodes' && tail === 'content') {
       if (this.fault.hang === true) return new Promise<Response>(() => {});

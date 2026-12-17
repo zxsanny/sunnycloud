@@ -299,5 +299,6 @@ describe('the realtime frames in a minified production build', () => {
     expect(built.server.bad_server_hello_truncated).toContain('"ok":false');
     expect(built.encoded.subscribe).toBe(hexOf(vectors.get('subscribe') ?? new Uint8Array()));
     expect(built.encoded.ping).toBe(hexOf(vectors.get('ping') ?? new Uint8Array()));
+    expect(built.encoded.openShared).toBe(hexOf(vectors.get('open_shared') ?? new Uint8Array()));
   }, 120_000);
 });

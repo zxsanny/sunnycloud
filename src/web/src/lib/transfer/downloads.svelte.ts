@@ -1,5 +1,5 @@
 import { contentUrl } from '$lib/files';
-import type { ApiError, ContentRoute } from '$lib/api';
+import { treeOf, type ApiError, type ContentRoute } from '$lib/api';
 import { downloadFailureOf } from './download';
 import {
   HASH_VERIFY_MAX_FF_SAFARI,
@@ -149,7 +149,9 @@ export class DownloadQueue extends SelectionQueue {
         url: `/api/v1/public-shares/${encodeURIComponent(target.shareToken)}/content`,
       };
     }
-    const node = await api.getNode(target.nodeId);
+    const shareId = target.shareId ?? null;
+    const tree = treeOf(api, shareId);
+    const node = await tree.getNode(target.nodeId);
     if (!node.ok) return failureOfApi(node.error);
     if (node.value.kind !== 'file' || node.value.state !== 'live') return failed('NotFound');
     const name = node.value.name;
@@ -158,11 +160,11 @@ export class DownloadQueue extends SelectionQueue {
         name,
         size: node.value.size ?? 0,
         hash: node.value.content_hash ?? null,
-        route: { kind: 'node', id: target.nodeId },
-        url: contentUrl(target.nodeId),
+        route: { kind: 'node', id: target.nodeId, shareId },
+        url: contentUrl(target.nodeId, shareId),
       };
     }
-    const revision = await api.getRevision(target.revisionId);
+    const revision = await tree.getRevision(target.revisionId);
     if (!revision.ok) return failureOfApi(revision.error);
     if (revision.value.node_id !== target.nodeId) return failed('NotFound');
     return {

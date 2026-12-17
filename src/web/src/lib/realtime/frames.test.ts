@@ -62,6 +62,40 @@ function repack(frame: ReturnType<typeof expectFrame>): Uint8Array {
         deleted: frame.deleted ? true : null,
         end: frame.end ? true : null,
       });
+    case 'sharedOpened':
+      return BinaryPacker.pack(schemes.sharedOpened, {
+        folder_id: raw(frame.folderId) as Uint8Array,
+      });
+    case 'sharedChange':
+      return BinaryPacker.pack(schemes.sharedChange, {
+        folder_id: raw(frame.folderId) as Uint8Array,
+        seq: frame.seq,
+        node_id: raw(frame.nodeId) as Uint8Array,
+        kind: frame.nodeKind === 'file' ? 0 : 1,
+        thumb: ['none', 'pending', 'ready', 'failed'].indexOf(frame.thumb),
+        name: frame.name,
+        revision_id: raw(frame.revisionId),
+        size: frame.size,
+        content_hash: raw(frame.contentHash),
+        media_type: frame.mediaType,
+      });
+    case 'sharedGone':
+      return BinaryPacker.pack(schemes.sharedGone, {
+        folder_id: raw(frame.folderId) as Uint8Array,
+        node_id: raw(frame.nodeId) as Uint8Array,
+        seq: frame.seq,
+      });
+    case 'sharedEnded':
+      return BinaryPacker.pack(schemes.sharedEnded, {
+        folder_id: raw(frame.folderId) as Uint8Array,
+        reason: frame.reason,
+      });
+    case 'sharedThumb':
+      return BinaryPacker.pack(schemes.sharedThumb, {
+        folder_id: raw(frame.folderId) as Uint8Array,
+        content_hash: raw(frame.contentHash) as Uint8Array,
+        state: ['none', 'pending', 'ready', 'failed'].indexOf(frame.state),
+      });
   }
 }
 
@@ -219,6 +253,12 @@ describe('the server frames: the good vectors', () => {
     'change_file',
     'change_folder_tombstone',
     'change_root_child_minimal',
+    'shared_opened',
+    'shared_change_file',
+    'shared_change_folder',
+    'shared_gone',
+    'shared_ended_folder_gone',
+    'shared_thumb_ready',
   ])('packs the decoded fields of %s back to the bytes of the vector', (name) => {
     // Act
     const bytes = repack(expectFrame(vector(name)));
@@ -291,21 +331,25 @@ describe('the server frames: hostile input is refused, never thrown', () => {
     expect(decoded).toEqual({ ok: false, refusal: { reason: 'unknown_type', type: 0x01 } });
   });
 
-  it.each(['change_file', 'change_folder_tombstone', 'reset_below_horizon', 'thumb_state_ready'])(
-    'refuses every truncation of %s',
-    (name) => {
-      // Arrange
-      const full = vector(name);
+  it.each([
+    'change_file',
+    'change_folder_tombstone',
+    'reset_below_horizon',
+    'thumb_state_ready',
+    'shared_change_file',
+    'shared_gone',
+  ])('refuses every truncation of %s', (name) => {
+    // Arrange
+    const full = vector(name);
 
-      // Act
-      const results = Array.from({ length: full.length - 1 }, (_, n) =>
-        decodeServerFrame(full.subarray(0, n + 1)),
-      );
+    // Act
+    const results = Array.from({ length: full.length - 1 }, (_, n) =>
+      decodeServerFrame(full.subarray(0, n + 1)),
+    );
 
-      // Assert
-      expect(results.every((r) => !r.ok)).toBe(true);
-    },
-  );
+    // Assert
+    expect(results.every((r) => !r.ok)).toBe(true);
+  });
 
   it.each(['change_file', 'hello', 'pong', 'reset_below_horizon', 'thumb_state_ready'])(
     'refuses a trailing byte after %s',
@@ -360,7 +404,8 @@ describe('the server frames: hostile input is refused, never thrown', () => {
     // Act
     const throwing = Array.from({ length: 2000 }, () => {
       const bytes = Uint8Array.from({ length: next() % 80 }, next);
-      if (bytes.length > 0) bytes[0] = [0x20, 0x21, 0x22, 0x23, 0x24, next()][next() % 6] ?? 0x21;
+      if (bytes.length > 0)
+        bytes[0] = [0x20, 0x21, 0x22, 0x23, 0x24, 0x31, 0x32, next()][next() % 8] ?? 0x21;
       try {
         decodeServerFrame(bytes);
         return false;
