@@ -7,6 +7,8 @@ import { expect, test } from './harness/fixtures';
 
 const FOLDER = 'Holiday photos';
 
+test.skip(process.env.E2E_API_VARIANT === 'vault', 'v1.2 has the vault: vault-pipeline.spec.ts');
+
 test.afterEach(async ({ logs }) => {
   expect(logs.csp, 'securitypolicyviolation events').toEqual([]);
 });

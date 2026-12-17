@@ -1,0 +1,70 @@
+# Batch Report
+
+**Batch**: 241
+**Tasks**: AZ-3675_pipeline_vault
+**Date**: 2026-12-17
+**Tracker**: In Testing with this commit
+**Last cumulative review**: batches 240-241, with this batch
+
+The vault was tested as a whole: the real web page in Chromium and Firefox, the real server with its database and its workers, and
+back. It is the last task of the vault.
+
+## What changed
+
+1. **The test** `src/web/tests/e2e/vault-pipeline.spec.ts`, only for a server built with the vault:
+   `E2E_API_VARIANT=vault E2E_PLAYWRIGHT_ARGS=vault-pipeline tests/run.sh --profile web`.
+2. **A bug it found, fixed** (`src/web/src/lib/vault/vault.svelte.ts`): with the vault open in two tabs of one browser, a passphrase
+   changed in one tab left the other with "Something went wrong. Try again.", and trying again never helped. It says now that the
+   vault was changed elsewhere, reads the new state, and the next try works.
+3. **The control tool of the test server** can exchange the content of two vault files (`vault-swap`) and list what the server has
+   of vaults.
+
+## Task Results
+
+| Task | Status | Files Modified | Tests | Issues |
+|------|--------|---------------|-------|--------|
+| AZ-3675_pipeline_vault | Done | `src/web/tests/e2e/`, `src/web/src/lib/vault/`, `tests/tools/e2e-ctl/` | 3 tests in 2 browsers, 1 new unit test | None |
+
+## AC Coverage
+
+| AC | Test |
+|----|------|
+| AC-1, AC-2 | 10 MiB in and out, equal; the server serves neither the content nor the name; no media type, no job; a share is refused with `target_not_shareable` |
+| AC-3 | Two exchanged files are both refused and nothing is saved; a browser that gets a header with one changed byte does not open the vault |
+| AC-4 | 101 MiB is refused with the limit in words; a change over another browser's change gets 412 |
+| AC-5 | The report of a wrong passphrase is in the audit log without secrets; the vault is gone after the account was purged |
+| AC-6 | Searched once, below. No standing check was added: the owner wants tests of our own rules only (2026-12-02) |
+
+**AC-6, the callers in the shipped code**: `create_vault`, `get_header`, `replace_header` and `report_unlock_failure` from
+`components/11_http_api/src/registry/vault/handlers.rs`; the account hook from `server/src/root/vault.rs`; the vault flag of a folder
+from `components/03_transfer/src/upload.rs`; `create_vault`, `unlock`, `unlock_with_recovery`, `begin_encrypt`, `begin_decrypt`,
+`rewrap_header` and `lock` from `web/src/lib/vault/engine.ts`.
+
+## Measured by hand, against the same server
+
+| What | Chromium | Firefox | Limit |
+|------|----------|---------|-------|
+| Opening the vault, 20 times: median, p95 | 0.37 s, 0.90 s | 1.05 s, 1.12 s | 2 s |
+| A file of exactly 100 MiB into the vault, and out again | 2.4 s, 2.6 s, equal | 4.5 s, 3.5 s, equal | |
+
+This closes the two open measurements of batch 239 (AZ-3954 AC-2 and AC-4). On the workstation; Safari was not run (no Mac).
+
+## Deliberate breaks
+
+| Break | Outcome |
+|-------|---------|
+| The page without the fix for two tabs | `says so too when another tab of this browser changed the passphrase` fails |
+
+## Code Review Verdict: PASS
+
+`reviews/batch_241_loop2_review.md`, `cumulative_review_batches_240-241_loop2_report.md`
+
+## Test Suite
+
+@SUITE@
+
+## Commit
+
+`[AZ-3675] Vault: the whole way, in two browsers`
+
+## Next Batch: none. The loop closes.

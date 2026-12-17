@@ -323,4 +323,20 @@ describe('a vault that is not the one this browser knows (AC-13, D53)', () => {
     expect(again).toBe('changed');
     expect(localStorage.getItem('vault-known:account-1')).not.toBe(remembered);
   });
+
+  it('says so too when another tab of this browser changed the passphrase, and then works', async () => {
+    // Arrange
+    const { server, page } = await withVault();
+    const tab = browser(server);
+    await tab.store.load();
+    await tab.store.unlock(PASSPHRASE, 'passphrase');
+    await tab.store.changePassphrase(OTHER);
+
+    // Act
+    const stale = await page.store.changePassphrase('yet another horse battery staple');
+    const again = await page.store.changePassphrase('yet another horse battery staple');
+
+    // Assert
+    expect([stale, again]).toEqual(['changedElsewhere', 'changed']);
+  });
 });

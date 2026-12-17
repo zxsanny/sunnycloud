@@ -230,7 +230,12 @@ export class VaultStore {
     if (header === null || vaultId === null) return { code: 'Closed' };
     const known = this.record?.read() ?? null;
     const made = await client.call('changePassphrase', { header: header.bytes, passphrase, known });
-    if (!made.ok) return made.failure;
+    if (!made.ok) {
+      // Another tab of this browser changed it and remembered that, so the header of this tab is the old one.
+      const old = made.failure.code === 'HeaderRolledBack';
+      const newer = old && (await this.readHeader()) !== null && this.header?.etag !== header.etag;
+      return newer ? 'changedElsewhere' : made.failure;
+    }
     const put = await api.putVaultHeader(vaultId, toBase64(made.value.header), header.etag);
     if (put.ok) {
       this.header = { bytes: made.value.header, etag: put.value.etag };
