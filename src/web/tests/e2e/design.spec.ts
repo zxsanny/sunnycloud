@@ -187,7 +187,7 @@ async function adminRoutes(
   await expect(filesRegion(page).getByRole('button', { name: image, exact: true })).toBeVisible({
     timeout: 30_000,
   });
-  await (await openRowMenu(page, image)).getByRole('menuitem', { name: 'Share link…' }).click();
+  await (await openRowMenu(page, image)).getByRole('menuitem', { name: 'Share…' }).click();
   const dialog = page.getByRole('dialog', { name: /^Share / });
   await dialog.getByRole('button', { name: 'Create link' }).click();
   await expect(dialog.getByRole('heading', { name: 'Link created' })).toBeVisible();
@@ -239,7 +239,7 @@ test('AC-4 no inline style, script or handler on any route, both themes and at 3
     }
     await page.goto(folderPath);
     await folderLoaded(page);
-    await (await openRowMenu(page, image)).getByRole('menuitem', { name: 'Share link…' }).click();
+    await (await openRowMenu(page, image)).getByRole('menuitem', { name: 'Share…' }).click();
     await auditAt(page, `${scheme} share dialog`, problems);
     await page.keyboard.press('Escape');
     await filesRegion(page).getByRole('button', { name: image, exact: true }).click();
@@ -329,7 +329,7 @@ test.describe('AC-6 interaction states', () => {
     await opener.click();
     await page
       .getByRole('menu', { name: 'Actions for focus.txt' })
-      .getByRole('menuitem', { name: 'Share link…' })
+      .getByRole('menuitem', { name: 'Share…' })
       .click();
     const dialog = page.getByRole('dialog', { name: /^Share / });
     const inside = () => dialog.evaluate((d) => d.contains(document.activeElement));
@@ -382,17 +382,19 @@ test.describe('AC-6 interaction states', () => {
     expect([moving, still]).toEqual(['pulse-soft', 'none']);
   });
 
-  test("AC-6 (d) a folder's disabled share action looks disabled and says why", async ({
-    page,
-    account,
-  }) => {
+  test('AC-6 (d) a disabled button looks disabled and says why', async ({ page, account }) => {
     // Arrange
     await account.signIn(page);
     await openFilesPage(page);
-    await createFolderInUi(page, 'no-share-folder');
-    const action = (await openRowMenu(page, 'no-share-folder')).getByRole('menuitem', {
-      name: 'Share link…',
-    });
+    await uploadInUi(page, 'no-password.txt', Buffer.from('x\n'));
+    await (
+      await openRowMenu(page, 'no-password.txt')
+    )
+      .getByRole('menuitem', { name: 'Share…' })
+      .click();
+    const dialog = page.getByRole('dialog', { name: /^Share / });
+    await dialog.getByRole('switch', { name: 'Require a password' }).click();
+    const action = dialog.getByRole('button', { name: 'Create link' });
     const sunken = await tokenValue(page, '--bg-sunken', 'background-color');
 
     // Act
@@ -412,7 +414,7 @@ test.describe('AC-6 interaction states', () => {
       opacity: '1',
       background: sunken,
       cursor: 'not-allowed',
-      title: 'Folder sharing is not available in this version',
+      title: 'Enter a password, or turn the option off.',
     });
   });
 

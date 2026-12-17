@@ -93,7 +93,7 @@ impl PgUploadService {
             .ok_or(UploadError::Overloaded)?;
         let block = read_block(body, expected).await?;
         if hash_block(&block) != expected_hash {
-            log_warn!("block hash mismatch", account_id = account);
+            log_warn!("block hash mismatch", account_id = access.sender().person());
             return Err(UploadError::HashMismatch);
         }
         self.write_durable(account, &session.info().handle, index, block)

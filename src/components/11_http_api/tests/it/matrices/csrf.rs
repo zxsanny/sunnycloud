@@ -6,6 +6,7 @@ use super::plans::{CsrfPlan, csrf_plan, unlisted};
 use super::run::{csrf_controls, csrf_refusals, reads, refused_sets};
 use super::run_idor::failing_operations;
 use super::target::Target;
+use crate::harness::script::STATE_CHANGING_PORT_METHODS;
 
 /// Operations whose request the document cannot describe validly, so a case that needs the handler to run cannot:
 /// the parameter is declared `{"type": "string"}` with no pattern, and the server refuses a value of another
@@ -115,4 +116,12 @@ fn every_state_changing_operation_is_checked_or_has_no_cookie_caller() {
     for operation in &plan.cookieless {
         assert!(!operation.accepts_cookie(), "{}", operation.label());
     }
+    // A route whose port method the state counter does not know would pass the other cases unseen.
+    let uncounted: Vec<_> = doc
+        .operations
+        .iter()
+        .filter(|o| o.state_changing && !STATE_CHANGING_PORT_METHODS.contains(&o.owner.as_str()))
+        .map(|o| (o.label(), &o.owner))
+        .collect();
+    assert_eq!(uncounted, []);
 }

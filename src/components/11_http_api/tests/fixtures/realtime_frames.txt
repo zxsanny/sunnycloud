@@ -5,7 +5,7 @@
 # Rows: subscribe epoch 1 seq 42; ping and pong nonce 7; hello version 1, ping 30 s, client frames 1024 bytes;
 # thumb_state_ready hash 20..3f state 2; reset_below_horizon reason 2, epoch 1, seq 900; the three change_* rows:
 # node ids count up from the first id byte (01, 02, 03), parent 30..3f, revision 50..5f, hash 20..3f.
-# The shared folder frames (packed by Rust; the web app follows with AZ-4678): share 40..4f, folder 30..3f; shared_change_file is the file of change_file and
+# The shared folder frames: share 40..4f, folder 30..3f; shared_change_file is the file of change_file and
 # shared_change_folder the folder of change_root_child_minimal; shared_gone node 02.., seq 43; shared_ended_folder_gone
 # reason 2; shared_thumb_ready hash 20..3f state 2.
 # probe_all is the packbin check scheme 0x7f (not a frame): u8 kind 9, u32 n 300, u64 big 2^64-1, utf8 name

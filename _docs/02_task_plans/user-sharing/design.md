@@ -31,7 +31,7 @@ Row-level security: the owner and the member see the row and may delete it (a me
 2. The check reads the share by id and member: no row, 404. It yields a typed scope (owner, person, top item, role) that nothing else can build.
 3. The scope goes into the ports of 02 and 03 in place of the bare account id, and **02 checks inside its own transaction** that the item is the shared one or lies below it, else 404. A check at the door alone is not enough: a save with `base_revision` writes to that revision's file and ignores the folder in the request (`src/components/03_transfer/src/commit.rs:171`), and `get_revision` checks the account only (`src/components/02_tree/src/revision_repo.rs:21`).
 4. A viewer who writes gets 403. Both accounts must be active. Row-level security runs as the owner, so it does not protect the owner's other files here: the check of step 3 does.
-5. A write also locks the share row and takes the owner's account lock. A share that ended, or an item moved out, wins or loses against the write as a whole.
+5. A write takes the owner's account lock and then reads the share again. Ending a share takes effect at once, and the owner's call then waits for the one write that is running. An item moved out wins or loses against the write as a whole.
 6. Browser sessions only. A device token gets 403.
 7. Not offered under this prefix, because they answer for the owner's whole account: hash lookup, thumbnail states by hash, the change feed, search by device. Not shown: the parent of the shared item, `client_meta`, kept old revisions (also not to an admin).
 
@@ -63,6 +63,7 @@ A space is an account nobody signs in to, whose top folder is shared through thi
 - The owner's desktop app applies what an editor does, deletions included.
 - Moving a private file into a shared folder shows it to everyone on that share at once. The web app warns.
 - An editor can fill the owner's storage. Uploads that an editor had started when the share ended keep their reserved space until they expire, up to 24 hours after their last progress; the owner cannot end them sooner.
+- An editor can find out how much free storage the owner has, by trying uploads of different sizes (accepted by the owner, 2026-12-17).
 - After a restore from an older backup, ended shares come back and newer ones are gone: the owner reviews them.
 
 ## 7. Texts that change

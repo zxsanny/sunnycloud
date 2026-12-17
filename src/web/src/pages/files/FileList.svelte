@@ -11,7 +11,7 @@
   import { ListViewport } from './viewport.svelte';
   import { itemWindow, nearEnd, PLACEHOLDER_LINES, ROW_HEIGHT } from './virtualWindow';
 
-  /** `more`: the server has another page and it has not failed; `onmore` asks for it. */
+  /** `more`: the server has another page and it has not failed; `onmore` asks for it. No `selection`: no checkboxes. */
   let {
     items,
     more,
@@ -23,7 +23,7 @@
     more: boolean;
     onmore: () => void;
     onopen: (node: NodeView) => void;
-    selection: Selection;
+    selection?: Selection;
   } = $props();
 
   const viewport = new ListViewport();
@@ -59,7 +59,9 @@
   <table class="w-full table-fixed border-collapse text-left">
     <thead class="sticky top-0 z-10 bg-surface text-label text-ink-2 uppercase">
       <tr class="border-b border-line">
-        <th class="w-11 px-2 py-2" scope="col"><span class="sr-only">Select</span></th>
+        {#if selection}
+          <th class="w-11 px-2 py-2" scope="col"><span class="sr-only">Select</span></th>
+        {/if}
         <th class="px-2 py-2 font-bold" scope="col">Name</th>
         <th class="hidden w-24 px-2 py-2 text-right font-bold sm:table-cell" scope="col">Size</th>
         <th class="hidden w-32 px-2 py-2 font-bold md:table-cell" scope="col">Modified</th>
@@ -71,22 +73,24 @@
         <tr aria-hidden="true"><td colspan="5" height={win.before}></td></tr>
       {/if}
       {#each rows as node, at (node.node_id)}
-        {@const picked = selection.has(node.node_id)}
+        {@const picked = selection?.has(node.node_id) ?? false}
         {@const refusal = rowRefusals.byId[node.node_id]}
         <tr
           class="h-[52px] border-b border-line {picked ? 'bg-action-subtle' : 'hover:bg-hover'}"
           data-entry
           data-index={win.start + at}
         >
-          <td class="px-2">
-            <input
-              type="checkbox"
-              class="size-4"
-              checked={picked}
-              aria-label="Select {node.name}"
-              onchange={() => selection.toggle(node.node_id)}
-            />
-          </td>
+          {#if selection}
+            <td class="px-2">
+              <input
+                type="checkbox"
+                class="size-4"
+                checked={picked}
+                aria-label="Select {node.name}"
+                onchange={() => selection.toggle(node.node_id)}
+              />
+            </td>
+          {/if}
           <td class="px-2">
             <div class="flex min-w-0 items-center gap-3">
               <Thumb {node} class="size-10" />
@@ -108,7 +112,7 @@
           <td class="hidden px-2 text-small text-ink-2 md:table-cell"
             >{formatDate(node.updated_at) || '–'}</td
           >
-          <td class="px-2"><RowActions {node} /></td>
+          <td class="px-2"><RowActions {node} {onopen} /></td>
         </tr>
       {/each}
       {#each placeholders as slot (slot)}

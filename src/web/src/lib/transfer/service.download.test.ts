@@ -8,6 +8,7 @@ import { TransferService, VERIFIED_TEXT, type DownloadEnv } from '.';
 import type { DownloadSink } from './protocol';
 
 const NODE = '0190aaaa-0000-7000-8000-00000000d001';
+const SHARE = '0190aaaa-0000-7000-8000-00000000e001';
 
 interface Capabilities {
   picker?: 'chosen' | 'cancelled' | 'broken';
@@ -74,6 +75,36 @@ describe('download in Chromium: the save dialog, streamed and verified', () => {
       bytesDone: 9 * MIB,
       note: VERIFIED_TEXT,
     });
+  });
+
+  it('reads a file of a share through the share, in the page and in the Worker', async () => {
+    // Arrange
+    const { server, service } = setup({ picker: 'chosen' });
+    server.add(NODE, 3 * MIB, 'holiday.mov');
+
+    // Act
+    const outcome = await service.download({ nodeId: NODE, shareId: SHARE });
+
+    // Assert
+    expect(outcome).toEqual({ kind: 'VerifiedSaved' });
+    expect([...new Set(server.requests.map((r) => r.route))]).toEqual([
+      'GET /api/v1/received-shares/:id/nodes/:id',
+      'GET /api/v1/received-shares/:id/nodes/:id/content',
+    ]);
+  });
+
+  it("hands the browser the share's address of a file it saves by itself", async () => {
+    // Arrange
+    const { server, service, saved } = setup({});
+    server.add(NODE, 3 * MIB, 'holiday.mov');
+
+    // Act
+    await service.download({ nodeId: NODE, shareId: SHARE });
+
+    // Assert
+    expect(saved).toEqual([
+      { source: `/api/v1/received-shares/${SHARE}/nodes/${NODE}/content`, name: 'holiday.mov' },
+    ]);
   });
 
   it('keeps the dialog above the Firefox and Safari limit: Chromium verifies at any size', async () => {

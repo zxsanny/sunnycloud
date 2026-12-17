@@ -52,7 +52,7 @@ one commit kept whole, more changes, the next part at once): all 8 are caught.
 ## Test Suite
 
 The local run of `ci_cd_pipeline.md` passed on 2026-12-17: lint, the migrations applied, reverted and applied again on an
-empty database, the static gates, their own tests, 4,390 workspace tests with the coverage gate (), the server tests with
+empty database, the static gates, their own tests, 4,390 workspace tests with the coverage gate (89.14%), the server tests with
 the features `vault` and `test-clock`, and the web checks. The step that installs Chromium's system packages needs `sudo`, which
 this session does not have; the pinned Chromium was already installed, so the steps after it ran on their own.
 

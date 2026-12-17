@@ -16,14 +16,14 @@ describe('a disabled button (AC-6)', () => {
     render(Button, {
       variant: 'primary',
       disabled: true,
-      disabledReason: 'Folder sharing is not available in this version',
-      children: text('Share link'),
+      disabledReason: 'Enter a password, or turn the option off.',
+      children: text('Create link'),
     });
 
     // Assert
-    const button = screen.getByRole('button', { name: 'Share link' });
+    const button = screen.getByRole('button', { name: 'Create link' });
     expect(button).toBeDisabled();
-    expect(button).toHaveAccessibleDescription('Folder sharing is not available in this version');
+    expect(button).toHaveAccessibleDescription('Enter a password, or turn the option off.');
     expect(button).toHaveClass(
       'disabled:bg-sunken',
       'disabled:text-ink-3',

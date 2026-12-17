@@ -1,0 +1,132 @@
+<script lang="ts">
+  import Info from '@lucide/svelte/icons/info';
+  import User from '@lucide/svelte/icons/user';
+  import UserPlus from '@lucide/svelte/icons/user-plus';
+  import { onMount } from 'svelte';
+  import type { NodeView } from '$lib/api';
+  import type { Access, ItemPeople } from '$lib/shares';
+  import { Banner, Button, Field, Skeleton } from '$lib/ui';
+
+  let { people, kind }: { people: ItemPeople; kind: NodeView['kind'] } = $props();
+
+  const SELECT = 'h-10 rounded-control border border-line-strong bg-raised px-3 text-ink';
+  const LIST = 'divide-y divide-line overflow-hidden rounded-card border border-line';
+
+  let name = $state('');
+  let access = $state<Access>('viewer');
+
+  onMount(() => {
+    void people.load();
+    void people.find('');
+  });
+
+  async function change(select: HTMLSelectElement, member: string, before: Access) {
+    await people.share(member, select.value as Access);
+    // A refused change leaves the list as it was, so the field is set back by hand.
+    if (people.failure !== null) select.value = before;
+  }
+</script>
+
+{#snippet choices()}
+  <option value="viewer">Can view</option>
+  <option value="editor">Can edit</option>
+{/snippet}
+
+<section class="flex flex-col gap-3" aria-labelledby="people-h">
+  <h3 id="people-h" class="text-h3">People</h3>
+  <div class="flex flex-wrap items-start gap-3">
+    <div class="min-w-0 flex-1 basis-52">
+      <Field
+        label="Find a person"
+        bind:value={name}
+        autocomplete="off"
+        oninput={() => void people.find(name)}
+      />
+    </div>
+    <div class="flex flex-col gap-1.5">
+      <label class="text-small font-[650] text-ink" for="share-access">Access</label>
+      <select id="share-access" class={SELECT} bind:value={access}>{@render choices()}</select>
+    </div>
+  </div>
+  {#if people.searchFailed}
+    <p class="text-small font-semibold text-danger" role="alert">
+      The people could not be loaded. Type again to retry.
+    </p>
+  {:else if people.found !== null && people.candidates.length === 0}
+    <p class="text-small text-ink-2">
+      {name.trim() === '' ? 'There is nobody else to share with.' : 'Nobody else has this name.'}
+    </p>
+  {:else if people.candidates.length > 0}
+    <ul class="{LIST} max-h-52 overflow-y-auto" aria-label="People to share with">
+      {#each people.candidates as person (person.id)}
+        <li class="flex items-center gap-3 px-4 py-2">
+          <span class="min-w-0 flex-1 truncate text-row">{person.name}</span>
+          <Button
+            size="sm"
+            aria-label="Share with {person.name}"
+            loading={people.busy === person.id}
+            disabled={people.busy !== null}
+            onclick={() => void people.share(person.id, access)}
+          >
+            <UserPlus class="size-4" aria-hidden="true" />Share
+          </Button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  {#if people.failure}
+    <p class="text-small font-semibold text-danger" role="alert">{people.failure}</p>
+  {/if}
+
+  <h4 id="access-h" class="text-small font-[650]">Who has access</h4>
+  {#if people.status === 'loading'}
+    <Skeleton class="h-12 w-full" />
+  {:else if people.status === 'failed'}
+    <Banner variant="danger">
+      The people with access could not be loaded.
+      {#snippet action()}
+        <Button size="sm" onclick={() => void people.load()}>Try again</Button>
+      {/snippet}
+    </Banner>
+  {:else if people.members.length === 0}
+    <p class="text-small text-ink-2">Only you.</p>
+  {:else}
+    <ul class={LIST} aria-labelledby="access-h">
+      {#each people.members as member (member.member_id)}
+        <li class="flex flex-wrap items-center gap-3 px-4 py-2">
+          <User class="size-4 flex-none text-ink-2" aria-hidden="true" />
+          <!-- The basis keeps the name readable on a phone: the controls move to a line of their own. -->
+          <span class="min-w-0 flex-1 basis-40 truncate text-row">{member.name}</span>
+          <select
+            class={SELECT}
+            aria-label="Access of {member.name}"
+            value={member.role}
+            disabled={people.busy !== null}
+            onchange={(event) => void change(event.currentTarget, member.member_id, member.role)}
+          >
+            {@render choices()}
+          </select>
+          <Button
+            variant="danger-ghost"
+            size="sm"
+            aria-label="Remove {member.name}"
+            disabled={people.busy !== null}
+            onclick={() => void people.remove(member.member_id)}
+          >
+            Remove
+          </Button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  <p class="flex items-start gap-2 text-small text-ink-2">
+    <Info class="mt-0.5 size-4 flex-none" aria-hidden="true" />
+    {#if kind === 'folder'}
+      People who can edit can also delete what is in this folder, for good. The folder stays yours:
+      what they add uses your storage and is deleted with your account.
+    {:else}
+      People who can edit can replace the content of this file. The file stays yours: it uses your
+      storage and is deleted with your account.
+    {/if}
+  </p>
+</section>

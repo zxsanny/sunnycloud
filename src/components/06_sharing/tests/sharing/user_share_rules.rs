@@ -47,9 +47,9 @@ async fn write(world: &World, scope: &SharedScope) -> Result<(), RunError<ShareG
     world.harness.api.run(owner, hold).await
 }
 
-/// One write of the member has just taken the account lock, then the owner calls, then the member writes again. The
-/// first write goes on only when both others wait. Returns what the second write got.
-async fn write_behind(
+/// One write of the member runs and a second one waits for it, then the owner calls. The first write goes on only when
+/// both others wait for it. Returns what the second write got, which came before the owner's call.
+async fn write_before(
     world: &World,
     scope: &SharedScope,
     owner_call: impl Future<Output = Result<(), UserShareError>>,
@@ -58,33 +58,31 @@ async fn write_behind(
     let (release, released) = oneshot::channel();
     let owner = Scope::Account(world.owner.account);
     let first = world.harness.api.run(owner, async |tx| {
-        tx.advisory_lock_account(world.owner.account)
-            .await
-            .expect("the account lock");
+        PgShareGuard.hold_for_write(tx, scope).await?;
         held.send(()).expect("report the first write");
         released.await.expect("wait for the release");
-        PgShareGuard.hold_for_write(tx, scope).await
+        Ok::<_, ShareGuardError>(())
     });
-    let owner_call = async {
-        is_held.await.expect("the first write has the lock");
-        owner_call.await
-    };
     let second = async {
-        until_waiting(world, 1).await;
+        is_held.await.expect("the first write holds the share");
         write(world, scope).await
+    };
+    let owner_call = async {
+        until_waiting(world, 1).await;
+        owner_call.await
     };
     let letting_go = async {
         until_waiting(world, 2).await;
         release.send(()).expect("release the first write");
     };
     let (first, owner_call, second, ()) = tokio::join!(first, owner_call, second, letting_go);
-    first.expect("the first write comes before the owner's call");
+    first.expect("the write that runs is not cut");
     owner_call.expect("the owner's call");
     second
 }
 
 #[tokio::test]
-async fn the_owners_call_gets_its_turn_before_a_write_that_came_later() {
+async fn the_owners_call_stops_the_writes_that_wait_and_returns_after_the_one_that_runs() {
     // Arrange
     let world = World::new().await;
     let (owner, member, folder) = (world.owner.account, world.member, world.folder);
@@ -94,10 +92,10 @@ async fn the_owners_call_gets_its_turn_before_a_write_that_came_later() {
 
     // Act
     let lowered = shares.grant(owner, folder, member, ShareRole::Viewer);
-    let after_the_change = write_behind(&world, &scope, lowered).await;
+    let after_the_change = write_before(&world, &scope, lowered).await;
     world.grant(folder, member, ShareRole::Editor).await;
     let after_the_return = write(&world, &scope).await;
-    let after_the_end = write_behind(&world, &scope, shares.end(owner, folder, member)).await;
+    let after_the_end = write_before(&world, &scope, shares.end(owner, folder, member)).await;
 
     // Assert
     assert!(

@@ -1,8 +1,6 @@
 use sc_clock::Timestamp;
 
 use crate::consts::collision_suffix;
-use crate::key::NameKey;
-use crate::lookup::NameLookup;
 use crate::name::{MAX_NAME_BYTES, ValidName, is_bidi_control};
 use crate::utc::format_minute;
 
@@ -17,31 +15,28 @@ const TAIL: &str = ")";
 /// made. The label has `/`, `.`, NUL, control and bidi characters replaced by `_` (a dot would pass for the start of an
 /// extension when the copy is copied, and the name before it would be cut); the extension (from the last
 /// dot, when it is not the first character) is kept; the result is at most 255 bytes, the label being cut
-/// first and then the stem, on character boundaries; an empty label drops the label part. When the result
-/// is taken in the folder, ` (2)`, ` (3)` goes before the extension. Always passes `validate_name`. The
-/// search ends because folders are finite; a lookup that reports every name taken never returns.
+/// first and then the stem, on character boundaries; an empty label drops the label part. `number` 1 is the
+/// name without a number; ` (2)`, ` (3)` goes before the extension. Always passes `validate_name`, and two
+/// numbers never give the same name. The caller looks for a number that is free in its folder.
 pub fn conflict_copy_name(
     contested: &ValidName,
     at: Timestamp,
     device_label: &str,
-    taken: &dyn NameLookup,
+    number: u64,
 ) -> ValidName {
     let (stem, extension) = split_extension(contested.as_str());
-    let label = sanitise_label(device_label);
-    let when = format_minute(at);
-    let mut number = 1u64;
-    loop {
-        let suffix = if number == 1 {
-            String::new()
-        } else {
-            collision_suffix(number)
-        };
-        let candidate = assemble(stem, extension, &when, &label, &suffix);
-        if !taken.is_taken(&NameKey::from_name_str(&candidate)) {
-            return ValidName::new_unchecked(candidate);
-        }
-        number = number.saturating_add(1);
-    }
+    let suffix = if number == 1 {
+        String::new()
+    } else {
+        collision_suffix(number)
+    };
+    ValidName::new_unchecked(assemble(
+        stem,
+        extension,
+        &format_minute(at),
+        &sanitise_label(device_label),
+        &suffix,
+    ))
 }
 
 fn split_extension(name: &str) -> (&str, &str) {

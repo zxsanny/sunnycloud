@@ -10,6 +10,7 @@ import LicencesPage from '../pages/LicencesPage.svelte';
 import NotFoundPage from '../pages/NotFoundPage.svelte';
 import SetupPage from '../pages/SetupPage.svelte';
 import SharePublicPage from '../pages/SharePublicPage.svelte';
+import SharedWithMePage from '../pages/SharedWithMePage.svelte';
 import SignInPage from '../pages/SignInPage.svelte';
 import VaultPage from '$vault-page';
 
@@ -17,6 +18,9 @@ import VaultPage from '$vault-page';
 export const routes: RouteDef<PageComponent>[] = [
   { path: '/', component: FilesPage },
   { path: '/folders/:id', component: FilesPage },
+  // What others share with the person: the list, and a folder of one share.
+  { path: '/shared', component: SharedWithMePage },
+  { path: '/shared/:share/:id', component: FilesPage },
   { path: '/account', component: AccountPage },
   { path: '/admin', component: AdminPage },
   { path: '/device', component: DeviceApprovalPage },

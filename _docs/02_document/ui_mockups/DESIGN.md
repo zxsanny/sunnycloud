@@ -166,7 +166,7 @@ Touch targets at least 44px on sm; 36 to 40px controls on lg and up.
 - **Error**: inline message under the field with an alert icon; page-level errors as a danger banner with the correlation id in mono and a copy button. Mapped API errors: 401 to sign-in; 426 "A newer version is required" with reload; 429 "Try again in N seconds" with a live countdown; 507 "Storage quota reached" with the quota numbers.
 - **Hover**: background shift (`--bg-hover`) or one-step darker fill; links underline.
 - **Focus**: 2px `--focus-ring` with 2px offset on every interactive element (`:focus-visible`); never removed.
-- **Disabled**: `--text-tertiary` text, `--bg-sunken` fill, `cursor: not-allowed`, and a reason next to it or in `title` (e.g. "Folder sharing is not available in this version"). No opacity: Slint's software renderer has no layer opacity, so all clients use the explicit tokens.
+- **Disabled**: `--text-tertiary` text, `--bg-sunken` fill, `cursor: not-allowed`, and a reason next to it or in `title` (e.g. "Enter a password, or turn the option off."). No opacity: Slint's software renderer has no layer opacity, so all clients use the explicit tokens.
 - **Applied** (desktop settings): after a `set_settings` echo, a small check and "Applied" appear next to the control for 2 s; on failure the control reverts and shows the error inline.
 
 ## 7. Platform Mapping

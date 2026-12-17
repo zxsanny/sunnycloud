@@ -134,11 +134,7 @@ test('AC-7 at 375 px: a drawer closed by a resize leaves the share dialog workin
   await page.getByRole('button', { name: 'Open navigation' }).click();
   await page.setViewportSize({ width: 800, height: 812 });
   await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeHidden();
-  await (
-    await openRowMenu(page, 'mobile.txt')
-  )
-    .getByRole('menuitem', { name: 'Share link…' })
-    .click();
+  await (await openRowMenu(page, 'mobile.txt')).getByRole('menuitem', { name: 'Share…' }).click();
 
   // Assert
   expect([

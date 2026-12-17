@@ -74,7 +74,7 @@
               >
             {/if}
           </div>
-          <RowActions {node} />
+          <RowActions {node} {onopen} />
         </div>
       </li>
     {/each}

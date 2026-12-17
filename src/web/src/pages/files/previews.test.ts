@@ -313,7 +313,7 @@ describe('opening a file', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Download' }));
 
     // Assert
-    expect(download).toHaveBeenCalledWith({ nodeId: node.node_id });
+    expect(download).toHaveBeenCalledWith({ nodeId: node.node_id, shareId: null });
     expect(name).toHaveAttribute('href', `/api/v1/nodes/${node.node_id}/content`);
     expect(name).toHaveAttribute('download', 'backup.zip');
   });

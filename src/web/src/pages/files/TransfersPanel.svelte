@@ -12,8 +12,8 @@
   import { transfer, type JobProgress } from '$lib/transfer';
   import { Button, CopyButton, ProgressBar } from '$lib/ui';
 
-  /** Opens the file picker of the page for the stopped upload with this id. */
-  let { onselect }: { onselect: (id: string) => void } = $props();
+  /** Opens the file picker of the page for the stopped upload with this id; a page without a picker has none. */
+  let { onselect }: { onselect?: (id: string) => void } = $props();
 
   const active = $derived(
     transfer.jobs.filter(
@@ -86,7 +86,7 @@
                 >{job.files.done} of {job.files.total}</span
               >
             {/if}
-            {#if job.state === 'stopped'}
+            {#if job.state === 'stopped' && onselect}
               <Button
                 variant="secondary"
                 size="sm"

@@ -100,7 +100,7 @@ flowchart LR
 | `portable_check` | `&ValidName`, `FsProfile` | `Portable::Ok` or `NeedsEscape(Vec<Reason>)` | none |
 | `escape_name` | `&ValidName`, `FsProfile`, `&dyn NameLookup` | `EscapedName` | none |
 | `split_path` | `&str` | `Vec<ValidName>` | `NameError` for any component |
-| `conflict_copy_name` | contested `&ValidName`, `Timestamp`, `device_label: &str`, `&dyn NameLookup` | `ValidName` | none |
+| `conflict_copy_name` | contested `&ValidName`, `Timestamp`, `device_label: &str`, `number: u64` | `ValidName` | none |
 
 `NameLookup` (is this name taken in the folder) is defined here so callers pass a database-backed or in-memory implementation.
 

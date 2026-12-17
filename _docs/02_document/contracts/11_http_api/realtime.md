@@ -257,7 +257,7 @@ The vector lines are in the appendix; the phase 1 scratch programs (Rust, TypeSc
 
 Reconnect procedure (decision 1): after a reconnect the client subscribes at its stored resume point and, once `Hello` arrived (so the preview channel is registered), asks `POST /thumbnail-states` once for the hashes of its still pending nodes; ready or failed flips during the gap are not replayed. Still open: whether an upgraded socket keeps a `max_connections` slot (the connection future ends at the upgrade, so it probably does not; the account cap is the limit); the explicit wait for open sockets at shutdown (the 1001 close arrived before exit in every run, but nothing waits for it).
 
-## Appendix: byte vectors (produced by Rust and by TypeScript, identical; the shared folder rows by Rust, the web app follows with AZ-4678; the canonical copy is the fixture file named in the test plan)
+## Appendix: byte vectors (produced by Rust and by TypeScript, identical; the canonical copy is the fixture file named in the test plan)
 
 Rows: `subscribe` epoch 1 seq 42; `ping` and `pong` nonce 7; `hello` 1, 30, 1024; `thumb_state_ready` hash 20..3f; `reset_below_horizon` reason 2, epoch 1, seq 900; the three `change_*` rows as in the examples above (id bytes count up from the first byte shown); the shared folder rows use share 40..4f and folder 30..3f, the file and the folder of the `change_*` rows, `shared_gone` node 02.. at seq 43, reason 2, and hash 20..3f ready; `probe_all` is the packbin check scheme 0x7f (not a frame), kept to prove `list`, flags and `times` in both languages.
 
@@ -288,3 +288,4 @@ probe_all 7f092c010000ffffffffffffffff062bfcfee119b2020001000200055a00020a000000
 |---------|------|--------|
 | 0.1.0 | 2026-11-20 | First draft, phase 1: protocol, frames with verified bytes, test plan, open questions |
 | 0.4.0 | 2026-12-17 | Shared folders: frames 0x10, 0x11, 0x30 to 0x34 (AZ-4674) |
+| 0.4.1 | 2026-12-17 | The web app packs and reads the shared folder frames too (AZ-4678) |

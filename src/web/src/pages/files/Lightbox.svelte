@@ -5,14 +5,14 @@
   import { contentUrl, folderStore, lightboxSource } from '$lib/files';
   import { modalDialog } from '$lib/ui';
 
-  let { node, onclose }: { node: NodeView; onclose: () => void } = $props();
+  /** `shareId`: the share that gives access to the file, when it is not one of the open folder. */
+  let {
+    node,
+    onclose,
+    shareId = folderStore.shareId,
+  }: { node: NodeView; onclose: () => void; shareId?: string | null } = $props();
 
-  const source = $derived(
-    lightboxSource(
-      node,
-      node.content_hash ? (folderStore.thumbs[node.content_hash] ?? 'pending') : 'none',
-    ),
-  );
+  const source = $derived(lightboxSource(node, folderStore.thumbOf(node, shareId), shareId));
   // How many of a video's addresses the browser could not play.
   let failed = $state(0);
   const videoUrl = $derived(source.kind === 'video' ? source.urls[failed] : undefined);
@@ -31,7 +31,7 @@
       <h2 class="min-w-0 flex-1 truncate text-h3" title={node.name}>{node.name}</h2>
       <a
         class="inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-small font-[650] text-ink hover:bg-hover"
-        href={contentUrl(node.node_id)}
+        href={contentUrl(node.node_id, shareId)}
         download={node.name}
       >
         <Download class="size-4" aria-hidden="true" />Download
@@ -73,6 +73,9 @@
         class="max-h-[70vh] w-full rounded-card object-contain"
         src={source.url}
         alt={node.name}
+        onerror={() => {
+          if (shareId !== null) folderStore.previewMissing(node);
+        }}
       />
     {/if}
   </div>

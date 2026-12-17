@@ -4,6 +4,7 @@ import type { components, paths } from './generated/schema';
 import { type ServerLimits, serverLimitsOf } from './limits';
 import { uuidV7 } from './requestId';
 import { withRenewal } from './renewal';
+import { pathsOf, treeCalls, type Raw } from './tree';
 
 export type Account = components['schemas']['Account'];
 export type ProviderList = components['schemas']['ProviderList'];
@@ -40,9 +41,18 @@ export type DataServerKeyGate = components['schemas']['DataServerKeyGate'];
 export type ShareList = components['schemas']['ShareList'];
 export type ShareCreateRequest = components['schemas']['ShareCreateRequest'];
 export type CreatedShare = components['schemas']['CreatedShare'];
+export type PersonList = components['schemas']['PersonList'];
+export type ShareMemberList = components['schemas']['ShareMemberList'];
+export type ReceivedShare = components['schemas']['ReceivedShareList']['items'][number];
+type ShareRole = components['schemas']['ShareMemberRequest']['role'];
 
-/** A content route that answers Range: the node's current revision, one named revision, or a share link (`id` is its token). */
-export type ContentRoute = { kind: 'node' | 'revision' | 'share'; id: string };
+/**
+ * A content route that answers Range: the node's current revision, one named revision, or a share link (`id` is its
+ * token). `shareId`: the node or revision belongs to a share the caller received.
+ */
+export type ContentRoute =
+  | { kind: 'node' | 'revision'; id: string; shareId?: string | null }
+  | { kind: 'share'; id: string };
 
 /** The answer of one ranged content request: the status (206 for a range) and the body as a stream. */
 export interface ContentAnswer {
@@ -52,8 +62,6 @@ export interface ContentAnswer {
 
 /** A vault header changes only against the tag of the one before (`If-Match`). */
 const etagOf = (response: Response) => response.headers.get('ETag') ?? '';
-
-type Raw<T> = { data?: T; error?: unknown; response: Response };
 
 export interface ApiOptions {
   /** Receives the finished Request (openapi-fetch's contract); the default is the global fetch. */
@@ -112,11 +120,10 @@ export function createApi(options: ApiOptions = {}) {
     return fail(parseHttpError(raw.response, raw.error));
   }
 
-  /** Raw bytes as the request body: the generated type says string, the serializer passes bytes through. */
-  const bytes = { bodySerializer: (body: unknown) => body as BodyInit };
-  const octets = { 'Content-Type': 'application/octet-stream' };
-
   return {
+    ...treeCalls(client, send, null),
+    /** The same calls for the item of a share the caller received. */
+    received: (shareId: string) => treeCalls(client, send, shareId),
     /** True once the server answered 426: nothing more is sent until the page reloads. */
     upgradeRequired: () => upgradeRequired !== null,
     /** Runs the error handler for a failure that did not come through this client (a Worker's). */
@@ -215,10 +222,6 @@ export function createApi(options: ApiOptions = {}) {
     },
     getChangesHead: () => send(() => client.GET('/api/v1/changes/head')),
     getNodesRoot: () => send(() => client.GET('/api/v1/nodes/root')),
-    getNode: (id: string) =>
-      send(() => client.GET('/api/v1/nodes/{id}', { params: { path: { id } } })),
-    getRevision: (id: string) =>
-      send(() => client.GET('/api/v1/revisions/{id}', { params: { path: { id } } })),
     getPublicShare: (token: string) =>
       send(() => client.GET('/api/v1/public-shares/{token}', { params: { path: { token } } })),
     /** 204 sets the grant cookie (HttpOnly, path-scoped to this link); the password travels only in this body. */
@@ -236,6 +239,34 @@ export function createApi(options: ApiOptions = {}) {
     postShare: (body: ShareCreateRequest) => send(() => client.POST('/api/v1/shares', { body })),
     deleteShare: (id: string) =>
       send(() => client.DELETE('/api/v1/shares/{id}', { params: { path: { id } } })),
+    /** At most 20 people of this server whose name holds `name`, the caller left out. */
+    getPeople: (name: string) =>
+      send(() => client.GET('/api/v1/people', { params: { query: { name } } })),
+    /** Who has access to a file or folder of the caller. */
+    getMembers: (nodeId: string) =>
+      send(() => client.GET('/api/v1/nodes/{id}/members', { params: { path: { id: nodeId } } })),
+    putMember: (nodeId: string, memberId: string, role: ShareRole) =>
+      send(() =>
+        client.PUT('/api/v1/nodes/{id}/members/{member_id}', {
+          params: { path: { id: nodeId, member_id: memberId } },
+          body: { role },
+        }),
+      ),
+    deleteMember: (nodeId: string, memberId: string) =>
+      send(() =>
+        client.DELETE('/api/v1/nodes/{id}/members/{member_id}', {
+          params: { path: { id: nodeId, member_id: memberId } },
+        }),
+      ),
+    /** What others share with the caller, the newest first. */
+    getReceivedShares: () => send(() => client.GET('/api/v1/received-shares')),
+    /** The caller leaves the share; it changes nothing for anybody else. */
+    deleteReceivedShare: (shareId: string) =>
+      send(() =>
+        client.DELETE('/api/v1/received-shares/{share_id}', {
+          params: { path: { share_id: shareId } },
+        }),
+      ),
     /** Bytes `start..=end` of a file's content, as a stream: the body is never read into one buffer. */
     getContentRange: (route: ContentRoute, start: number, end: number, signal?: AbortSignal) =>
       send<ContentAnswer>(async () => {
@@ -244,9 +275,10 @@ export function createApi(options: ApiOptions = {}) {
           parseAs: 'stream' as const,
           signal,
         };
+        const at = pathsOf(route.kind === 'share' ? null : (route.shareId ?? null));
         const raw =
           route.kind === 'node'
-            ? await client.GET('/api/v1/nodes/{node_id}/content', {
+            ? await client.GET(at('/api/v1/nodes/{node_id}/content'), {
                 params: { path: { node_id: route.id } },
                 ...init,
               })
@@ -255,7 +287,7 @@ export function createApi(options: ApiOptions = {}) {
                   params: { path: { token: route.id } },
                   ...init,
                 })
-              : await client.GET('/api/v1/revisions/{revision_id}/content', {
+              : await client.GET(at('/api/v1/revisions/{revision_id}/content'), {
                   params: { path: { revision_id: route.id } },
                   ...init,
                 });
@@ -296,70 +328,10 @@ export function createApi(options: ApiOptions = {}) {
           body: undefined,
         }),
       ),
-    getNodeChildren: (id: string, after?: string | null, limit?: number) =>
-      send(() =>
-        client.GET('/api/v1/nodes/{id}/children', {
-          params: { path: { id }, query: { after: after ?? undefined, limit } },
-        }),
-      ),
-    postNode: (parentId: string, name: string) =>
-      send(() => client.POST('/api/v1/nodes', { body: { parent_id: parentId, name } })),
-    deleteNode: (id: string, baseRevision?: string | null) =>
-      send(() =>
-        client.DELETE('/api/v1/nodes/{id}', {
-          params: { path: { id }, query: { base_revision: baseRevision ?? undefined } },
-        }),
-      ),
-    /** Rename (`name`), move (`parent_id`) or both in one call; the answer is the node as the server now has it. */
-    patchNode: (id: string, body: UpdateNodeRequest) =>
-      send(() => client.PATCH('/api/v1/nodes/{id}', { params: { path: { id } }, body })),
     postThumbnailStates: (contentHashes: string[]) =>
       send(() =>
         client.POST('/api/v1/thumbnail-states', { body: { content_hashes: contentHashes } }),
       ),
-    postUploads: (body: StartUploadRequest, signal?: AbortSignal) =>
-      send(() => client.POST('/api/v1/uploads', { body, signal })),
-    getUpload: (uploadId: string, signal?: AbortSignal) =>
-      send(() =>
-        client.GET('/api/v1/uploads/{upload_id}', {
-          params: { path: { upload_id: uploadId } },
-          signal,
-        }),
-      ),
-    deleteUpload: (uploadId: string) =>
-      send(() =>
-        client.DELETE('/api/v1/uploads/{upload_id}', { params: { path: { upload_id: uploadId } } }),
-      ),
-    putBlock: (
-      uploadId: string,
-      index: number,
-      block: Uint8Array,
-      hashHex: string,
-      signal?: AbortSignal,
-    ) =>
-      send(() =>
-        client.PUT('/api/v1/uploads/{upload_id}/blocks/{index}', {
-          params: { path: { upload_id: uploadId, index }, header: { 'x-blake3': hashHex } },
-          body: block as unknown as string,
-          headers: octets,
-          signal,
-          ...bytes,
-        }),
-      ),
-    postCommits: (body: CommitUploadRequest, signal?: AbortSignal) =>
-      send(() => client.POST('/api/v1/commits', { body, signal })),
-    putStaged: (key: string, body: Uint8Array, hashHex: string, signal?: AbortSignal) =>
-      send(() =>
-        client.PUT('/api/v1/staged-uploads/{staged_key}', {
-          params: { path: { staged_key: key }, header: { 'x-blake3': hashHex } },
-          body: body as unknown as string,
-          headers: octets,
-          signal,
-          ...bytes,
-        }),
-      ),
-    postCommitsBatch: (body: BatchCommitRequest, signal?: AbortSignal) =>
-      send(() => client.POST('/api/v1/commits:batch', { body, signal })),
   };
 }
 

@@ -6,6 +6,7 @@ import Lock from '@lucide/svelte/icons/lock';
 import Mail from '@lucide/svelte/icons/mail';
 import User from '@lucide/svelte/icons/user';
 import Users from '@lucide/svelte/icons/users';
+import UsersRound from '@lucide/svelte/icons/users-round';
 import type { Component } from 'svelte';
 import { tabOf, type Tab } from '../admin/view';
 
@@ -27,6 +28,12 @@ export const SECTIONS: NavItem[] = [
     href: '/',
     icon: Folder,
     current: (path) => path === '/' || path.startsWith('/folders/'),
+  },
+  {
+    label: 'Shared with me',
+    href: '/shared',
+    icon: UsersRound,
+    current: (path) => path === '/shared' || path.startsWith('/shared/'),
   },
   // Only in a build that has the vault page (vite.config.ts).
   ...(__VAULT_PAGE__

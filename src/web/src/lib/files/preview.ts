@@ -12,18 +12,30 @@ export function previewKind(mediaType: string | null | undefined): PreviewKind {
   return 'none';
 }
 
-export const thumbnailUrl = (nodeId: string, size: 'small' | 'preview') =>
-  `/api/v1/nodes/${encodeURIComponent(nodeId)}/thumbnail?size=${size}`;
+/** The address of a node's own routes: in the person's own tree, or below the share that gives access to it. */
+const nodeUrl = (nodeId: string, shareId: string | null) =>
+  `/api/v1${shareId === null ? '' : `/received-shares/${encodeURIComponent(shareId)}`}/nodes/${encodeURIComponent(nodeId)}`;
 
-export const contentUrl = (nodeId: string) => `/api/v1/nodes/${encodeURIComponent(nodeId)}/content`;
+export const thumbnailUrl = (
+  nodeId: string,
+  size: 'small' | 'preview',
+  shareId: string | null = null,
+) => `${nodeUrl(nodeId, shareId)}/thumbnail?size=${size}`;
+
+export const contentUrl = (nodeId: string, shareId: string | null = null) =>
+  `${nodeUrl(nodeId, shareId)}/content`;
+
+/** The page of a folder: one of the person's own, or one that is reached through a share. */
+export const folderHref = (nodeId: string, shareId: string | null = null) =>
+  shareId === null ? `/folders/${nodeId}` : `/shared/${shareId}/${nodeId}`;
 
 export type LightboxSource =
   | { kind: 'image'; url: string }
   | { kind: 'video'; urls: string[]; poster?: string }
   | { kind: 'none' };
 
-export const transcodeUrl = (nodeId: string) =>
-  `/api/v1/nodes/${encodeURIComponent(nodeId)}/transcode`;
+export const transcodeUrl = (nodeId: string, shareId: string | null = null) =>
+  `${nodeUrl(nodeId, shareId)}/transcode`;
 
 /**
  * What the lightbox may show for a file. A video: the server's MP4, then the original when it is already MP4 or
@@ -31,20 +43,24 @@ export const transcodeUrl = (nodeId: string) =>
  * a ready thumbnail (a server-made WebP), otherwise the original, but only one whose server media type is on the
  * allowlist. Nothing else is ever put in an image, frame or video element.
  */
-export function lightboxSource(node: NodeView, thumb: ThumbState): LightboxSource {
+export function lightboxSource(
+  node: NodeView,
+  thumb: ThumbState,
+  shareId: string | null = null,
+): LightboxSource {
   const kind = previewKind(node.media_type);
   if (kind === 'video') {
-    const urls = [transcodeUrl(node.node_id)];
-    if (renderMode(node.media_type) === 'inline') urls.push(contentUrl(node.node_id));
+    const urls = [transcodeUrl(node.node_id, shareId)];
+    if (renderMode(node.media_type) === 'inline') urls.push(contentUrl(node.node_id, shareId));
     // A video's poster is its `thumb`: no `preview` size exists for it.
-    const poster = thumb === 'ready' ? thumbnailUrl(node.node_id, 'small') : undefined;
+    const poster = thumb === 'ready' ? thumbnailUrl(node.node_id, 'small', shareId) : undefined;
     return { kind: 'video', urls, poster };
   }
   if (thumb === 'ready' && kind === 'image') {
-    return { kind: 'image', url: thumbnailUrl(node.node_id, 'preview') };
+    return { kind: 'image', url: thumbnailUrl(node.node_id, 'preview', shareId) };
   }
   if (kind === 'image' && renderMode(node.media_type) === 'inline') {
-    return { kind: 'image', url: contentUrl(node.node_id) };
+    return { kind: 'image', url: contentUrl(node.node_id, shareId) };
   }
   return { kind: 'none' };
 }

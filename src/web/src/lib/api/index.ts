@@ -23,11 +23,14 @@ export type {
   LoginAttemptRequest,
   NodeListing,
   NodeView,
+  PersonList,
   ProviderList,
   Quota,
+  ReceivedShare,
   RevisionView,
   SessionList,
   ShareList,
+  ShareMemberList,
   ShareOpen,
   StartUploadOutcome,
   ThumbnailStates,
@@ -35,6 +38,8 @@ export type {
   UploadState,
 } from './client';
 export type { ServerLimits } from './limits';
+export { treeOf } from './tree';
+export type { TreeApi } from './tree';
 export { isAppLevelError, isTransientError } from './errors';
 export type { ApiError, Result } from './errors';
 export { uuidV7 } from './requestId';

@@ -1,9 +1,12 @@
 import {
   decodeServerFrame,
+  encodeCloseShared,
+  encodeOpenShared,
   encodePing,
   encodeSubscribe,
   type ChangeFrame,
   type ResetFrame,
+  type SharedUpdate,
   type ThumbCode,
 } from './frames';
 
@@ -16,6 +19,12 @@ export interface ResumePoint {
   seq: bigint;
 }
 
+/** A folder of a share somebody gave to the person. */
+export interface SharedFolder {
+  shareId: string;
+  folderId: string;
+}
+
 /** What the client asks of the app: the REST reads of the first load and the places frames go. */
 export interface RealtimeHandlers {
   /** `GET /changes/head`: the resume point of a first load. Null when the read failed. */
@@ -26,6 +35,8 @@ export interface RealtimeHandlers {
   refreshPendingThumbs(): Promise<void>;
   onChange(frame: ChangeFrame): void;
   onThumbState(contentHash: string, state: ThumbCode): void;
+  /** A pushed frame of the folder given to `follow`; a late frame of another folder never gets here. */
+  onShared(frame: SharedUpdate): void;
   /** Close code 4401: the session ended. */
   onSignedOut(): void;
   /** Close code 1002: the two sides disagree about a frame; a bug, not a network problem. */
@@ -100,6 +111,9 @@ interface Connection {
  * Order of a first connection: open, wait for Hello, then the REST first load (the resume point first, then the
  * listing, so a change between the two is re-sent), then Subscribe at that resume point. After a drop it
  * subscribes at the last point it applied (a Change with `end`) and asks once for the pending thumbnail states.
+ *
+ * A page that shows a shared folder names it with `follow`. The server follows that one folder next to the account's
+ * own feed, and its listing is read after each `SharedOpened`, so nothing between the two is missed.
  */
 export class RealtimeClient {
   state = $state<ConnectionState>('idle');
@@ -114,6 +128,7 @@ export class RealtimeClient {
   private sessionChecked = false;
   private resetting = false;
   private pendingReset: ResetFrame | null = null;
+  private followed: SharedFolder | null = null;
   private readonly random: () => number;
   private readonly open: (url: string) => SocketLike;
 
@@ -135,8 +150,23 @@ export class RealtimeClient {
     this.dropConnection(1000, 'leaving');
     // Coming back later is a first connection again: the folder may be another one.
     this.resume = null;
+    this.followed = null;
     this.everSubscribed = false;
     this.state = 'idle';
+  }
+
+  /** The shared folder on the page, or null for a folder of the person's own. It replaces the one before. */
+  follow(folder: SharedFolder | null) {
+    const before = this.followed;
+    this.followed = folder;
+    const conn = this.conn;
+    if (conn === null || !conn.subscribed || conn.ws.readyState !== OPEN) return;
+    if (folder !== null) this.openShared(conn, folder);
+    else if (before !== null) conn.ws.send(encodeCloseShared(before.folderId));
+  }
+
+  private openShared(conn: Connection, folder: SharedFolder) {
+    conn.ws.send(encodeOpenShared(folder.shareId, folder.folderId));
   }
 
   private connect() {
@@ -204,6 +234,15 @@ export class RealtimeClient {
       case 'reset':
         void this.reset(conn, frame);
         break;
+      case 'sharedOpened':
+        if (frame.folderId === this.followed?.folderId) void this.readShared(conn);
+        break;
+      case 'sharedChange':
+      case 'sharedGone':
+      case 'sharedEnded':
+      case 'sharedThumb':
+        if (frame.folderId === this.followed?.folderId) this.options.handlers.onShared(frame);
+        break;
       case 'pong':
         if (frame.nonce === conn.nonce && conn.pongTimer !== null) {
           clearTimeout(conn.pongTimer);
@@ -243,7 +282,9 @@ export class RealtimeClient {
     if (this.resume === null) {
       const head = await handlers.loadHead();
       if (this.conn !== conn) return;
-      if (head === null || !(await handlers.loadListing()) || this.conn !== conn) {
+      // The listing of a shared folder is read when the server follows it.
+      const listed = this.followed !== null || (head !== null && (await handlers.loadListing()));
+      if (head === null || !listed || this.conn !== conn) {
         if (this.conn === conn) this.dead(conn, 'first load failed');
         return;
       }
@@ -256,9 +297,15 @@ export class RealtimeClient {
   private subscribe(conn: Connection, at: ResumePoint) {
     if (conn.ws.readyState !== OPEN) return;
     conn.ws.send(encodeSubscribe(at.epoch, at.seq));
+    if (!conn.subscribed && this.followed !== null) this.openShared(conn, this.followed);
     conn.subscribed = true;
     this.everSubscribed = true;
     this.state = 'live';
+  }
+
+  private async readShared(conn: Connection) {
+    if (await this.options.handlers.loadListing()) return;
+    this.dead(conn, 'the shared folder could not be read');
   }
 
   /** The listing is read once over REST and the subscription restarts at the head the Reset names. */

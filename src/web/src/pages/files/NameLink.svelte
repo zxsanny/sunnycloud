@@ -1,25 +1,25 @@
 <script lang="ts">
   import type { NodeView } from '$lib/api';
-  import { contentUrl, folderStore, lightboxSource, opensInEditor } from '$lib/files';
+  import { contentUrl, folderHref, folderStore } from '$lib/files';
+  import { opensHere } from './access.svelte';
 
-  let { node, onopen }: { node: NodeView; onopen: (node: NodeView) => void } = $props();
-
-  const thumb = $derived(
-    node.content_hash ? (folderStore.thumbs[node.content_hash] ?? 'pending') : 'none',
-  );
-  // The viewer goes by the server's media type and thumbnail; only the text editor goes by the name.
-  const viewable = $derived(lightboxSource(node, thumb).kind !== 'none' || opensInEditor(node));
+  /** `shareId`: the share that gives access to the item, when it is not one of the open folder. */
+  let {
+    node,
+    onopen,
+    shareId = folderStore.shareId,
+  }: { node: NodeView; onopen: (node: NodeView) => void; shareId?: string | null } = $props();
 </script>
 
 {#if node.kind === 'folder'}
   <a
     class="truncate font-medium text-ink hover:underline"
-    href="/folders/{node.node_id}"
+    href={folderHref(node.node_id, shareId)}
     title={node.name}
   >
     {node.name}
   </a>
-{:else if viewable}
+{:else if opensHere(node, shareId)}
   <button
     type="button"
     class="truncate text-left font-medium text-ink hover:underline"
@@ -31,7 +31,7 @@
 {:else}
   <a
     class="truncate font-medium text-ink hover:underline"
-    href={contentUrl(node.node_id)}
+    href={contentUrl(node.node_id, shareId)}
     download={node.name}
     title={node.name}
   >

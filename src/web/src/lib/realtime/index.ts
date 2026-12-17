@@ -4,8 +4,15 @@ export type {
   RealtimeHandlers,
   RealtimeOptions,
   ResumePoint,
+  SharedFolder,
   SocketLike,
 } from './client.svelte';
-export { decodeServerFrame, encodePing, encodeSubscribe } from './frames';
-export type { ChangeFrame, ServerFrame, ThumbCode } from './frames';
+export {
+  decodeServerFrame,
+  encodeCloseShared,
+  encodeOpenShared,
+  encodePing,
+  encodeSubscribe,
+} from './frames';
+export type { ChangeFrame, ServerFrame, SharedUpdate, ThumbCode } from './frames';
 export { parseCursor } from './cursor';

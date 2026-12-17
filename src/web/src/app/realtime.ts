@@ -7,25 +7,21 @@ import {
   realtimeUrl,
   type ChangeFrame,
   type RealtimeOptions,
+  type SharedUpdate,
 } from '$lib/realtime';
 
-/**
- * A Change frame is the latest state of one node. It lands in the open folder when the node's parent is that folder;
- * a tombstone, or a node that moved to another folder, leaves it. The thumbnail state it carries goes to the same
- * place as a ThumbState frame.
- */
-export function applyChange(frame: ChangeFrame) {
-  const folder = folderStore.folder;
-  if (frame.contentHash !== null) folderStore.setThumbState(frame.contentHash, frame.thumb);
-  if (folder === null) return;
-  if (frame.deleted || frame.parentId !== folder.node_id) {
-    folderStore.remove(frame.nodeId, Number(frame.seq));
-    return;
-  }
+/** The reasons of `SharedEnded` (realtime.md); any other one means that the folder is not in the share. */
+const SHARE_OVER = 1;
+const TOO_MANY_ITEMS = 3;
+
+type RowFrame = Omit<Extract<SharedUpdate, { type: 'sharedChange' }>, 'type' | 'folderId'>;
+
+/** The row of the open folder `parentId` that a pushed frame describes. */
+function rowOf(frame: RowFrame, parentId: string): NodeView {
   const held = folderStore.items.find((item) => item.node_id === frame.nodeId);
-  const node: NodeView = {
+  return {
     node_id: frame.nodeId,
-    parent_id: frame.parentId,
+    parent_id: parentId,
     kind: frame.nodeKind,
     name: frame.name,
     state: 'live',
@@ -39,7 +35,51 @@ export function applyChange(frame: ChangeFrame) {
     updated_at: held?.updated_at ?? '',
     seq: Number(frame.seq),
   };
-  folderStore.upsert(node);
+}
+
+/**
+ * A Change frame is the latest state of one node. It lands in the open folder when the node's parent is that folder;
+ * a tombstone, or a node that moved to another folder, leaves it. The thumbnail state it carries goes to the same
+ * place as a ThumbState frame. While a shared folder is open the person's own changes have nothing to update there.
+ */
+export function applyChange(frame: ChangeFrame) {
+  const folder = folderStore.folder;
+  if (folderStore.shareId !== null) return;
+  if (frame.contentHash !== null) folderStore.setThumbState(frame.contentHash, frame.thumb);
+  if (folder === null) return;
+  if (frame.deleted || frame.parentId !== folder.node_id) {
+    folderStore.remove(frame.nodeId, Number(frame.seq));
+    return;
+  }
+  folderStore.upsert(rowOf(frame, folder.node_id));
+}
+
+/** What the server pushes about the shared folder on the page. */
+export function applyShared(frame: SharedUpdate) {
+  switch (frame.type) {
+    case 'sharedChange':
+      if (frame.contentHash !== null) folderStore.setThumbState(frame.contentHash, frame.thumb);
+      folderStore.upsert(rowOf(frame, frame.folderId));
+      break;
+    case 'sharedGone':
+      folderStore.remove(frame.nodeId, Number(frame.seq));
+      break;
+    case 'sharedThumb':
+      folderStore.setThumbState(frame.contentHash, frame.state);
+      break;
+    case 'sharedEnded':
+      if (frame.reason !== TOO_MANY_ITEMS) {
+        folderStore.end(frame.reason === SHARE_OVER ? 'share' : 'folder');
+        break;
+      }
+      notices.show({
+        key: 'shared-without-live',
+        variant: 'info',
+        title: 'This folder has no live updates.',
+        text: 'It holds too many items for them. Reload the page to see what changed.',
+        dismissible: true,
+      });
+  }
 }
 
 const SESSION_ENDED: ApiError = {
@@ -74,6 +114,7 @@ export function createRealtime(socket?: RealtimeOptions['socket']) {
       refreshPendingThumbs: () => folderStore.refreshPendingThumbs(),
       onChange: applyChange,
       onThumbState: (hash, state) => folderStore.setThumbState(hash, state),
+      onShared: applyShared,
       checkSession,
       onSignedOut: () => api.report(SESSION_ENDED),
       onProtocolError: () =>

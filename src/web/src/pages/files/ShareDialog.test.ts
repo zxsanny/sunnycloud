@@ -8,10 +8,11 @@ import RowHarness from './fixtures/RowHarness.svelte';
 
 const NOW = '2026-11-21T10:00:00.000Z';
 const FILE = makeNode({ name: 'beach-sunset.jpg', kind: 'file', media_type: 'image/jpeg' });
-const FOLDER = makeNode({ name: 'Trips', kind: 'folder' });
 const TOKEN = 'sc_shr_Q7mVb4LpT8wZr1NcY6dHs3EjA5uG0oRkWiPqXe9fK2x';
 const SHARES = 'GET /api/v1/shares';
 const SERVER_INFO = 'GET /api/v1/server-info';
+const PEOPLE = 'GET /api/v1/people';
+const MEMBERS = `GET /api/v1/nodes/${FILE.node_id}/members`;
 const DAY = 86_400;
 
 const serverInfo = (over: Record<string, unknown> = {}) => ({
@@ -46,13 +47,19 @@ const created = (over: Record<string, unknown> = {}) => ({
 });
 
 function serve(extra: Record<string, Reply> = {}) {
-  return stubServer({ [SHARES]: json({ items: [] }), [SERVER_INFO]: json(serverInfo()), ...extra });
+  return stubServer({
+    [SHARES]: json({ items: [] }),
+    [SERVER_INFO]: json(serverInfo()),
+    [PEOPLE]: json({ items: [] }),
+    [MEMBERS]: json({ items: [] }),
+    ...extra,
+  });
 }
 
-/** The row menu's "Share link…" item (AZ-3938 row menu). */
+/** The row menu's "Share…" item (AZ-3938 row menu). */
 async function openShare(user: ReturnType<typeof userEvent.setup>, node: { name: string }) {
   await user.click(screen.getByRole('button', { name: `Actions for ${node.name}` }));
-  await user.click(screen.getByRole('menuitem', { name: 'Share link…' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Share…' }));
 }
 
 /** Opens the dialog and waits for the server's limits to have reached the expiry field. */
@@ -270,24 +277,7 @@ describe('the share dialog: the expiry (AC-2)', () => {
   });
 });
 
-describe('the share dialog: folders and refusals (AC-3)', () => {
-  it('disables Share link on a folder row with its reason and opens no dialog', async () => {
-    // Arrange
-    serve();
-    const user = userEvent.setup();
-    render(RowHarness, { node: FOLDER });
-
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Actions for Trips' }));
-    const share = screen.getByRole('menuitem', { name: 'Share link…' });
-    await user.click(share);
-
-    // Assert
-    expect(share).toBeDisabled();
-    expect(share).toHaveAttribute('title', 'Folder sharing is not available in this version');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
+describe('the share dialog: refusals (AC-3)', () => {
   it('shows a server TargetNotShareable as such and leaves the list unchanged', async () => {
     // Arrange
     serve({ 'POST /api/v1/shares': problem(422, 'target_not_shareable') });
@@ -394,7 +384,8 @@ describe('the share dialog: the list of a file (AC-5)', () => {
 
     // Assert
     await within(dialog).findByText(/Created 20 Nov 2026/);
-    expect(server.calls[0]?.url.searchParams.get('node_id')).toBe(FILE.node_id);
+    const asked = server.calls.find((call) => call.url.pathname === '/api/v1/shares');
+    expect(asked?.url.searchParams.get('node_id')).toBe(FILE.node_id);
     expect(
       within(dialog).getByText(
         /Links follow the file: they keep working after you rename or move it/,

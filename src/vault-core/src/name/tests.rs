@@ -2,9 +2,8 @@
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use core::cell::Cell;
 
-use sc_names::{NameKey, NameLookup, conflict_copy_name, is_sealed_name, name_key, validate_name};
+use sc_names::{conflict_copy_name, is_sealed_name, name_key, validate_name};
 
 use super::*;
 use crate::tests::{Seeded, seeded, vault};
@@ -29,17 +28,6 @@ fn sealed(
         let text = seal_name(vault, name, id.as_ref(), source).expect("a name within the limit");
         (text, kind, id)
     })
-}
-
-/// Reports the first `0` names it is asked about as taken.
-struct FirstTaken(Cell<u32>);
-
-impl NameLookup for FirstTaken {
-    fn is_taken(&self, _: &NameKey) -> bool {
-        let left = self.0.get();
-        self.0.set(left.saturating_sub(1));
-        left > 0
-    }
 }
 
 #[test]
@@ -84,28 +72,26 @@ fn names_come_back_after_the_servers_name_rules() {
 
 #[test]
 fn copies_of_copies_made_by_the_server_stay_readable() {
-    // Arrange: labels that a device can have, and a folder where the first names are taken.
+    // Arrange: labels that a device can have, and the numbers of the first, second and last copy that keep the name whole.
     let mut source = seeded(2);
     let vault = vault(&mut source);
     let at = sc_clock::Timestamp::from_unix_micros(1_793_889_059_000_000);
     let long = "Ноутбук ".repeat(30);
     let labels = ["", "v1.2", "laptop", "a.b.c.d", ".", &long];
 
-    for first_taken in [0, 1, 998] {
+    for number in [1, 2, 999] {
         for label in labels {
             for (text, kind, id) in sealed(&vault, LONGEST, &mut source) {
                 let mut listed = validate_name(&text).expect("the server accepts a sealed name");
                 for copy in 1..=5 {
-                    let taken = FirstTaken(Cell::new(first_taken));
-
                     // Act
-                    listed = conflict_copy_name(&listed, at, label, &taken);
+                    listed = conflict_copy_name(&listed, at, label, number);
                     let opened = open_name(&vault, listed.as_str(), kind);
 
                     // Assert
                     assert!(is_sealed_name(listed.as_str()), "the server takes it again");
                     let opened = opened.unwrap_or_else(|error| {
-                        panic!("copy {copy} for {label:?}, {first_taken} taken: {error}")
+                        panic!("copy {copy} for {label:?}, number {number}: {error}")
                     });
                     assert_eq!(opened.name.as_str(), LONGEST);
                     assert_eq!(opened.file_id, id);

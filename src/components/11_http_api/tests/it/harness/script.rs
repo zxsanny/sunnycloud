@@ -77,7 +77,7 @@ impl Script {
 
 /// The port methods of the recording stubs that write state, from the owners' port contracts (`contracts`).
 /// Reads, and the visitor checks of 06 whose only write is an access audit, are not listed.
-pub const STATE_CHANGING_PORT_METHODS: [&str; 41] = [
+pub const STATE_CHANGING_PORT_METHODS: [&str; 60] = [
     "TreeService::create_folder",
     "TreeService::update_node",
     "TreeService::delete_node",
@@ -90,6 +90,18 @@ pub const STATE_CHANGING_PORT_METHODS: [&str; 41] = [
     "ShareService::create",
     "ShareService::revoke",
     "PublicShareService::verify_password",
+    "UserShareService::grant",
+    "UserShareService::end",
+    "UserShareService::leave",
+    "SharedTree::create_folder",
+    "SharedTree::update_node",
+    "SharedTree::delete_node",
+    "SharedUploads::start_upload",
+    "SharedUploads::put_block",
+    "SharedUploads::abort_upload",
+    "SharedUploads::stage_small",
+    "SharedUploads::commit_upload",
+    "SharedUploads::commit_batch",
     "SignInService::begin",
     "SignInService::complete",
     "SignInService::begin_link",
@@ -119,6 +131,13 @@ pub const STATE_CHANGING_PORT_METHODS: [&str; 41] = [
     "KeyDelivery::confirm",
     "KeyDelivery::override_gate",
     "RepairIntake::offer_piece",
+    "WorkerJobs::claim",
+    "WorkerJobs::extend_lease",
+    "WorkerJobs::release",
+    "WorkerJobs::fail",
+    "WorkerJobs::accept_output",
+    "WorkerJobs::complete_skipped",
+    "WorkerJobs::record_status",
 ];
 
 pub fn unscripted(key: &'static str) -> Fault {
