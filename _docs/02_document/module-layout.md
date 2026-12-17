@@ -181,7 +181,7 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 ### Component: 17_android_app
 - **Epic**: AZ-3637 (E-27) · **Directory**: `src/mobile/` (Flutter project; scaffold created by E-27): Dart UI in `lib/`, Kotlin layer in `android/`, tests in `test/`
 - **Public API**: none (the native-to-Flutter Method/EventChannel contract is internal to 17 and 18) · **Internal**: Flutter UI, Kotlin workers (`BackupWorker`, `MediaTriggerWorker`, `CatchUpWorker`, `FirstSyncJob`, `AppOpenKick`), `AssetSource`, `TokenVault`, `TlsTrustBridge`
-- **Owns**: `src/mobile/**` except `src/mobile/ios/**` (17 also owns the `mobile_backup` and `mobile_vault` entries below)
+- **Owns**: `src/mobile/**` except `src/mobile/ios/**`; `android/app/src/vault/` and `src/testVault/` are only in the v1.2 app, `android/app/src/noVault/` only in the one before it (17 also owns the `mobile_backup` and `mobile_vault` entries below)
 - **Imports from**: `mobile_backup` (v1.2: `mobile_vault`, which contains it) through UniFFI, from Kotlin only; Dart never calls Rust
 - **Consumed by**: 18 (shared Flutter `lib/`, read-only for 18 except its sections in `PlatformParts` by AZ-3980, and `mobile_backup`)
 > See ADR 013_shared-rust-uploader-behind-uniffi-for-mobile

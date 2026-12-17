@@ -213,7 +213,7 @@ async fn two_phones_share_a_vault_through_the_real_server() {
     add(&a, folder, "Empty.txt", b"").await;
 
     // Assert
-    assert_eq!(before, Ok(VaultState::None));
+    assert!(matches!(before, Ok(VaultState::None { .. })));
     for secret in [
         "Scan.pdf",
         "Note.txt",

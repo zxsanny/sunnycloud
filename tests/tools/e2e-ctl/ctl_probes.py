@@ -84,6 +84,11 @@ PROBES = {
     "share_link_columns": (LIST,
                            "SELECT coalesce(string_agg(column_name, ',' ORDER BY column_name), '') "
                            "FROM information_schema.columns WHERE table_name = 'share_links'"),
+    # The vault (AZ-3675): the ids of all vaults; the reported failed unlocks and the jobs of files inside a vault (none).
+    "vaults": (LIST, "SELECT coalesce(string_agg(id::text, ','), '') FROM vaults"),
+    "vault_rows": (("failures", "jobs"),
+                   "SELECT (SELECT count(*) FROM audit_log WHERE event = 'vault_failure'), "
+                   "(SELECT count(*) FROM jobs j JOIN revisions r ON r.id = j.revision_id WHERE r.client_meta ? 'vault_envelope')"),
     # The distinct keys of the detail of those events: the audit log holds ids, codes and integers, so a key that
     # names a secret or a person would show here.
     "audit_detail_keys": (LIST,

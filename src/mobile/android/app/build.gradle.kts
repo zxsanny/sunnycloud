@@ -67,8 +67,10 @@ android {
     // Native libraries stay page-aligned and uncompressed in the APK (extractNativeLibs=false in the manifest).
     packaging { jniLibs { useLegacyPackaging = false } }
 
+    // Each of the two has the function `vaultPartOf`, through which the app finds its vault or none.
+    sourceSets.getByName("main").kotlin.srcDir(if (withVault) "src/vault/kotlin" else "src/noVault/kotlin")
     if (withVault) {
-        sourceSets.getByName("main").kotlin.srcDir("src/vault/kotlin")
+        sourceSets.getByName("test").kotlin.srcDir("src/testVault/kotlin")
         // The test and the vectors of vault-core itself, run against the library in the app.
         sourceSets.getByName("androidTest") {
             kotlin.srcDirs("src/androidTestVault/kotlin", "../../../vault-core/tests/uniffi/kotlin")

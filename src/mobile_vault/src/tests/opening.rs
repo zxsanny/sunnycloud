@@ -25,7 +25,8 @@ async fn a_vault_is_made_once_and_only_with_a_strong_passphrase() {
     let second = device.create().await;
 
     // Assert
-    assert_eq!(none, Ok(VaultState::None));
+    let max_file_bytes = 100 << 20;
+    assert_eq!(none, Ok(VaultState::None { max_file_bytes }));
     assert_eq!(
         refused,
         [

@@ -10,12 +10,14 @@ COMPOSE_FILE="$ROOT/tests/compose.test.yml"
 H2_COMPOSE_FILE="$ROOT/tests/compose.h2.yml"
 RESULTS="$ROOT/e2e-results"
 STATE_FILE="$RESULTS/.stack-state"
-PROJECT="sunnycloud-e2e"
+# A second stack on one machine (another worktree) takes a name of its own and a free /24: E2E_STACK=vault E2E_PROXY_NET=172.29.12
+export E2E_STACK="${E2E_STACK:-}" E2E_PROXY_NET="${E2E_PROXY_NET:-172.29.11}"
+PROJECT="sunnycloud-e2e${E2E_STACK:+-$E2E_STACK}"
 PGDATA_VOLUME="${PROJECT}_pgdata"
 GOLDEN_VOLUME="${PROJECT}-pgdata-golden"
 BLOBS_VOLUME="${PROJECT}_blobs"
 GOLDEN_BLOBS_VOLUME="${PROJECT}-blobs-golden"
-CONSUMER_IMAGE="sunnycloud-e2e-consumer:local"
+CONSUMER_IMAGE="sunnycloud-e2e-consumer:local${E2E_STACK:+-$E2E_STACK}"
 CTL_PORT="${E2E_CTL_PORT:-8088}"
 READY_TIMEOUT_SECONDS=120
 RESET_BUDGET_SECONDS="${E2E_RESET_BUDGET_SECONDS:-60}"
@@ -54,18 +56,20 @@ profiles: ${KNOWN_PROFILES// /, }
   reset    stop api, worker and the database, restore the database and blob volumes from the golden snapshot taken after 'up', start them (< ${RESET_BUDGET_SECONDS} s)
   down     tear down the stack, the ctl stub and the generated secrets
 
-environment: E2E_PYTEST_ARGS narrows the consumer run (e.g. "suites/media"); E2E_PLAYWRIGHT_ARGS narrows the web run (e.g. "--project=chromium smoke"); E2E_ANDROID_ARGS narrows the android-emu run (e.g. "android/test_app.py"); E2E_API_VARIANT=release runs the release api image (with E2E_PYTEST_ARGS="suites/http_api"); E2E_KEEP_ON_FAILURE=1 leaves the stack up when the run fails (read the logs, then 'down'); SEED_FAIL=1 adds one failing self-test (proves that a FAIL fails the run); E2E_CTL_PORT (default 8088)
+environment: E2E_PYTEST_ARGS narrows the consumer run (e.g. "suites/media"); E2E_PLAYWRIGHT_ARGS narrows the web run (e.g. "--project=chromium smoke"); E2E_ANDROID_ARGS narrows the android-emu run (e.g. "android/test_app.py"); E2E_API_VARIANT=release runs the release api image (with E2E_PYTEST_ARGS="suites/http_api"), E2E_API_VARIANT=vault the api image and web page of v1.2 (with E2E_PLAYWRIGHT_ARGS="vault-pipeline"); E2E_STACK and E2E_PROXY_NET name a second stack beside one that is up; E2E_KEEP_ON_FAILURE=1 leaves the stack up when the run fails (read the logs, then 'down'); SEED_FAIL=1 adds one failing self-test (proves that a FAIL fails the run); E2E_CTL_PORT (default 8088)
 results: e2e-results/report.csv, metrics.json, not-run.csv, ctl-audit.log
 USAGE
 }
 
-# The api image of the stack: `test` (feature test-clock, the default) or `release` (no feature; the suites that move
-# the test clock cannot run on it, so narrow the run with E2E_PYTEST_ARGS, e.g. "suites/http_api").
+# The api image of the stack: `test` (feature test-clock, the default), `vault` (the same with the vault of v1.2: server
+# and web page) or `release` (no feature; the suites that move the test clock cannot run on it, so narrow the run with
+# E2E_PYTEST_ARGS, e.g. "suites/http_api").
 E2E_API_VARIANT="${E2E_API_VARIANT:-test}"
 case "$E2E_API_VARIANT" in
   test) export E2E_API_FEATURES=test-clock E2E_API_TEST_CLOCK=true ;;
+  vault) export E2E_API_FEATURES=test-clock,vault E2E_API_TEST_CLOCK=true ;;
   release) export E2E_API_FEATURES="" E2E_API_TEST_CLOCK=false ;;
-  *) printf 'E2E_API_VARIANT is test or release, not %s\n' "$E2E_API_VARIANT" >&2; exit 2 ;;
+  *) printf 'E2E_API_VARIANT is test, vault or release, not %s\n' "$E2E_API_VARIANT" >&2; exit 2 ;;
 esac
 export E2E_API_VARIANT
 export E2E_ANDROID_IMAGE="${E2E_ANDROID_IMAGE:-34}"

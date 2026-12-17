@@ -3,9 +3,9 @@
 **Component**: 17_android_app (crate `mobile_vault`, UniFFI to Kotlin and Swift)
 **Producer tasks**: AZ-4025 (the library), AZ-4026 (the calls)
 **Consumer tasks**: AZ-4027 (Android vault screen); the iOS vault
-**Version**: 1.0.0
+**Version**: 1.1.0
 **Status**: draft
-**Last Updated**: 2026-12-16
+**Last Updated**: 2026-12-17
 
 ## Purpose
 
@@ -24,7 +24,7 @@ Every call is async except the constructor and `lock`. Text goes in as it was ty
 | Call | Answer | What it does |
 |---|---|---|
 | `new(core, directory)` | handle | `directory` is the app's own and in no backup of the phone |
-| `state()` | `None`, `Locked`, `Open{root}` | whether the account has a vault, and the folder of an open one |
+| `state()` | `None{max_file_bytes}`, `Locked`, `Open{root}` | whether the account has a vault, the largest file of a new one, and the folder of an open one |
 | `create(passphrase, name)` | the recovery key | the core's passphrase rules, a new folder in the root, the header. The vault is then open. The key is answered once and kept nowhere |
 | `unlock(passphrase)`, `unlock_with_recovery(key)` | the vault's folder | a wrong passphrase or key is reported to the server once, without what was typed |
 | `forget_known_vault()` | `()` | after `NotTheKnownVault`, when the person says the vault is expected to be another one |
@@ -54,7 +54,7 @@ Progress counts both halves of a file: encryption and upload, or download and de
 
 ## Invariants
 
-- No passphrase, recovery key, vault key, readable name or readable content is written to the app's files or logs, or crosses to Dart. The working files hold encrypted content only and are deleted when the call ends; what a killed app left is deleted when the app starts again.
+- No passphrase, recovery key, vault key, readable name or readable content is written to the app's files or logs. No key of the vault and no content crosses to Dart; names, the typed passphrase and the recovery key that is shown once do (`vault_channel.md`). The working files hold encrypted content only and are deleted when the call ends; what a killed app left is deleted when the app starts again.
 - `target` gets nothing before the whole file was downloaded and its hash checked. If a later piece does not decrypt, `finish(false)` tells the host to delete what it has.
 - The size limit is the server's, read when the vault is opened, and a larger file is refused before anything is sent.
 - A vault upload carries its envelope in `client_meta` of the same commit and no `client_mtime` (D24).
@@ -66,7 +66,7 @@ Progress counts both halves of a file: encryption and upload, or download and de
 
 - Changing the passphrase: on the web page only.
 - Camera backup into the vault: never.
-- When the app locks the vault by itself, and the screens: AZ-4027.
+- When the app locks the vault by itself, and the screens: `vault_channel.md`.
 
 ## Tests
 
@@ -81,3 +81,4 @@ Progress counts both halves of a file: encryption and upload, or download and de
 | Version | Date | Change | Author |
 |---|---|---|---|
 | 1.0.0 | 2026-12-16 | Initial contract | AZ-4025, AZ-4026 |
+| 1.1.0 | 2026-12-17 | `None` has the size limit; what crosses to Dart | AZ-4027 |

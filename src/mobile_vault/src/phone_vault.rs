@@ -29,8 +29,10 @@ const PLATFORM: Platform = Platform::WebOrMobile;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum VaultState {
-    /// The account has no vault yet.
-    None,
+    /// The account has no vault yet. A file in a new one can have up to `max_file_bytes`.
+    None {
+        max_file_bytes: u64,
+    },
     Locked,
     /// `root` is the vault's own folder.
     Open {
@@ -300,8 +302,12 @@ impl PhoneVault {
             Err(PhoneVaultError::Locked) => {}
             Err(error) => return Err(error),
         }
-        let vault = self.accounts.server().await?.find_vault().await?;
-        Ok(vault.map_or(VaultState::None, |_| VaultState::Locked))
+        let server = self.accounts.server().await?;
+        if server.find_vault().await?.is_some() {
+            return Ok(VaultState::Locked);
+        }
+        let max_file_bytes = server.max_file_bytes().await?;
+        Ok(VaultState::None { max_file_bytes })
     }
 
     /// Makes the account's vault and leaves it open, unless it was locked meanwhile. The answer is the recovery key: it

@@ -612,6 +612,9 @@ jobs:
       - name: flutter analyze, flutter test, Kotlin unit tests (BackupCore.status without a server)
         if: matrix.vault == '0'
         run: scripts/ci/watchdog.sh --name mobile-test -- scripts/ci/mobile-test.sh
+      - name: Kotlin unit tests of the vault channel
+        if: matrix.vault == '1'
+        run: scripts/ci/watchdog.sh --name mobile-test-vault -- scripts/ci/mobile-test.sh
       # Also after a red step, so a later failure does not lose the dependencies, but only once the debug build got
       # through: a build that failed while resolving would store a partial cache under the final key, and a cache under
       # a key is never overwritten. Last step, so it holds what the release build and the Kotlin tests fetched too.

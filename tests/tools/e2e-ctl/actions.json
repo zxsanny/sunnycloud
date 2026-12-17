@@ -28,6 +28,7 @@
     "worker-variant",
     "cpu-limit",
     "api-variant",
-    "quota-drift"
+    "quota-drift",
+    "vault-swap"
   ]
 }

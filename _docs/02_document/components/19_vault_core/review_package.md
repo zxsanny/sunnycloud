@@ -19,6 +19,7 @@ the owner (2026-11-12) is in `description.md` section 11, point 1.
 | 7 | Keys in memory after a lock; memory and time | `src/vault-core/tests/{wiping,memory}.rs`, `_docs/03_implementation/spikes/{AZ-4005_argon2_timing,AZ-4013_vault_in_a_worker}.md` | AZ-4012, AZ-4017 |
 | 8 | Two devices with this crate on the real server: what the server stores, swapped files, a changed passphrase, an old header | `src/server/tests/pipeline_vault.rs` | AZ-3928 |
 | 9 | The decisions that shaped the format: D9, D48 to D54 | `_docs/02_task_plans/{vault-format-v1,az-4005-vault-memory-limits}/decisions.md`, change log of item 1, ADR-007, risk R35 | 2026-12-16 |
+| 10 | The two clients: what they do with keys, passphrase and recovery key, and when they lock | `src/web/src/lib/vault/`, `src/mobile_vault/`, `src/mobile/android/app/src/vault/`; `../../contracts/17_android_app/vault_channel.md` | AZ-3954, AZ-4027 |
 
 How to run items 5 to 7: `src/vault-core/ci/vault-core-ci.sh native` and `wasm`; `src/vault-core/fuzz/run.sh header` and `entry`.
 
@@ -36,6 +37,9 @@ How to run items 5 to 7: `src/vault-core/ci/vault-core-ci.sh native` and `wasm`;
 5. The browser: the memory of the module cannot be wiped for certain, so the page ends the Worker at each lock. zxcvbn copies a
    new passphrase and does not wipe the copies.
 6. Argon2id at 64 MiB, 3 passes, one lane, instead of the 4 lanes of RFC 9106: WebAssembly has no threads here.
+7. The Android app: after the lock the vault key is gone from the memory of the process, but the typed passphrase and the
+   recovery key are not. They pass through Flutter's text field, its messages and the Android keyboard interface, which have
+   no way to wipe a text. Is that acceptable, or must the two be typed in a field of our own outside Flutter?
 
 ## Results
 
@@ -48,6 +52,8 @@ How to run items 5 to 7: `src/vault-core/ci/vault-core-ci.sh native` and `wasm`;
 | Memory for a file | one encrypted and one decrypted chunk (below 3 MiB at 1 MiB chunks) | 2026-12-16 |
 | A 100 MiB file encrypted, opened again with the passphrase and with the recovery key (AT-19-1) | equal content both times | 2026-12-16 |
 | Two devices on the real server: names, content, passphrase and recovery key in its tables | none found | 2026-12-16 |
+| Memory of the Android app (every writable page, debug build, Android 14 emulator): the vault key | 1 copy while the vault is open, none after the lock | 2026-12-17 |
+| The same memory after the lock: the typed passphrase; the recovery key shown when the vault was made | 10 copies (7 half a minute later, with the app sent to the back and opened again); 1 copy | 2026-12-17 |
 | Unlock, p95 | Chromium 163 ms, WebKit 198 ms on the workstation; moto g24 0.45 s | 2026-12-15, 2026-12-16 |
 | Unlock on the server's CPU; Safari; Swift | `NOT-RUN(HW-REF)`, `NOT-RUN(H-MAC)`, `NOT-RUN(H-MAC)` | |
 

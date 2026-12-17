@@ -14,6 +14,8 @@ class MainActivity : FlutterActivity(), Front {
 
     private val statusChannel get() = (application as BackupApplication).statusChannel
 
+    private val vaultPart get() = (application as BackupApplication).vaultPart
+
     override fun onResume() {
         super.onResume()
         (application as BackupApplication).opened(this)
@@ -27,6 +29,12 @@ class MainActivity : FlutterActivity(), Front {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         statusChannel.register(flutterEngine.dartExecutor.binaryMessenger, this)
+        vaultPart?.register(flutterEngine.dartExecutor.binaryMessenger, this)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        vaultPart?.chosen(requestCode, data?.data?.takeIf { resultCode == RESULT_OK })
     }
 
     override fun ask(permissions: Permissions) {
@@ -68,6 +76,7 @@ class MainActivity : FlutterActivity(), Front {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        vaultPart?.unregister()
         statusChannel.unregister()
         super.cleanUpFlutterEngine(flutterEngine)
     }

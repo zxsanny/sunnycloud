@@ -2442,10 +2442,16 @@ public object FfiConverterTypePhoneVaultError : FfiConverterRustBuffer<PhoneVaul
 sealed class VaultState {
     
     /**
-     * The account has no vault yet.
+     * The account has no vault yet. A file in a new one can have up to `max_file_bytes`.
      */
-    object None : VaultState()
-    
+    data class None(
+        val `maxFileBytes`: kotlin.ULong) : VaultState()
+        
+    {
+        
+
+        companion object
+    }
     
     object Locked : VaultState()
     
@@ -2478,7 +2484,9 @@ sealed class VaultState {
 public object FfiConverterTypeVaultState : FfiConverterRustBuffer<VaultState>{
     override fun read(buf: ByteBuffer): VaultState {
         return when(buf.getInt()) {
-            1 -> VaultState.None
+            1 -> VaultState.None(
+                FfiConverterULong.read(buf),
+                )
             2 -> VaultState.Locked
             3 -> VaultState.Open(
                 FfiConverterTypeUuid.read(buf),
@@ -2492,6 +2500,7 @@ public object FfiConverterTypeVaultState : FfiConverterRustBuffer<VaultState>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
+                + FfiConverterULong.allocationSize(value.`maxFileBytes`)
             )
         }
         is VaultState.Locked -> {
@@ -2513,6 +2522,7 @@ public object FfiConverterTypeVaultState : FfiConverterRustBuffer<VaultState>{
         when(value) {
             is VaultState.None -> {
                 buf.putInt(1)
+                FfiConverterULong.write(value.`maxFileBytes`, buf)
                 Unit
             }
             is VaultState.Locked -> {
