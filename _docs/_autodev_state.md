@@ -9,11 +9,11 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "sharing with users (E-34) is built on dev: batches 234 to 242 (AZ-4665 to 4681), all In Testing, cumulative reviews up to 242 done; the vault tasks are in worktree loop 2; everything else waits for the needs below"
+  detail: "sharing with users (E-34) is built on dev: batches 234 to 242 (AZ-4665 to 4681), all In Testing, cumulative reviews up to 242 done; the vault (v1.2, worktree loop 2) is merged; next: the ready queue"
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: D53 and D54 block only the vault tasks (worktree loop 2 reports both answered, recorded on its branch); needs N6, N7, N8, N9, N13, N16, N19
+waiting_on: needs N6, N7, N8, N9, N13, N16, N19
 branch:
 plan_artifact:
 plan_confirmed: false
@@ -33,4 +33,4 @@ assess_round: 0
 - sunnycloud-loop-2-vault
   - branch: loop/2-vault
   - tasks: AZ-4659, AZ-4662, AZ-4013 to AZ-4018, AZ-3954, AZ-4025 to AZ-4027, AZ-3928, AZ-3675
-  - status: in_progress (registered 2026-12-16T16:09Z, expected done 2026-12-17T06:00Z)
+  - status: merged (2026-12-17T13:32Z, e6c8cf89)
