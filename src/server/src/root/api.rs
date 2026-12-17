@@ -51,6 +51,7 @@ pub async fn api_services(services: &ServiceContext) -> Result<ApiServices, CliE
         public_shares: sharing.service.clone(),
         user_shares: sharing.users.clone(),
         shared_tree: sharing.shared_tree.clone(),
+        shared_uploads: sharing.shared_uploads.clone(),
         people: identity.accounts.clone(),
         admin: admin.admin.clone(),
         accounts: admin.accounts.clone(),

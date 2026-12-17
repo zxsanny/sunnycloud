@@ -30,7 +30,9 @@ use sunnycloud_sync_feed::{
     FeedConfig, InProcessNotifier, InProcessThumbNotifier, PgChangeFeed, PgEpochAdmin,
     PgFeedHorizon, PgFeedLifecycle, PgFeedReader, PgFeedStamp,
 };
-use sunnycloud_transfer::{PgTransferLifecycle, PgUploadService, TransferConfig, UploadPorts};
+use sunnycloud_transfer::{
+    PgSharedUploads, PgTransferLifecycle, PgUploadService, TransferConfig, UploadPorts,
+};
 use sunnycloud_tree::{
     PgSharedTree, PgTreeLifecycle, PgTreeMaintenance, PgTreeReader, PgTreeRestore, PgTreeService,
     TreeConfig,
@@ -89,6 +91,7 @@ pub struct Sharing {
     pub service: Arc<PgShareService>,
     pub users: Arc<PgUserShareService>,
     pub shared_tree: Arc<PgSharedTree>,
+    pub shared_uploads: Arc<PgSharedUploads>,
     pub lifecycle: Arc<PgShareLifecycle>,
 }
 
@@ -189,6 +192,7 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
         .register::<Sharing, _, _>(|services| async move {
             let base = Base::get(&services).await?;
             let tree = services.get::<Tree>().await?;
+            let transfer = services.get::<Transfer>().await?;
             let limiter = services.get::<AbuseLimiter>().await?;
             let config = ShareConfig::from_settings(&base.settings);
             let accounts = services.get::<IdentityAccounts>().await?;
@@ -197,6 +201,11 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
                 tree.service.clone(),
                 Arc::new(PgShareGuard),
             ));
+            let shared_uploads = PgSharedUploads::new(
+                transfer.service.clone(),
+                shared_tree.clone(),
+                Arc::new(PgShareGuard),
+            );
             let users = PgUserShareService::new(
                 base.db.clone(),
                 Arc::clone(&base.clock),
@@ -219,6 +228,7 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
                 service: Arc::new(service),
                 users: Arc::new(users),
                 shared_tree,
+                shared_uploads: Arc::new(shared_uploads),
                 lifecycle: Arc::new(PgShareLifecycle::new(base.db)),
             }))
         })

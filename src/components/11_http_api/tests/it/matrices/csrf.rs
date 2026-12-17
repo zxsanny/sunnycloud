@@ -11,7 +11,10 @@ use super::target::Target;
 /// the parameter is declared `{"type": "string"}` with no pattern, and the server refuses a value of another
 /// shape with 400 `invalid_request` or 422 `invalid_cursor`. Reported as gaps of the document, not worked around.
 /// `X-Blake3` must be 64 hex digits.
-pub const SCHEMA_GAPS: [&str; 1] = ["PUT /api/v1/uploads/{upload_id}/blocks/{index}"];
+pub const SCHEMA_GAPS: [&str; 2] = [
+    "PUT /api/v1/received-shares/{share_id}/uploads/{upload_id}/blocks/{index}",
+    "PUT /api/v1/uploads/{upload_id}/blocks/{index}",
+];
 
 /// As [`SCHEMA_GAPS`], for reads: `cursor` must be `epoch.seq`, `user_code` a device user code, and a plain GET
 /// on the WebSocket route is not an upgrade (400).

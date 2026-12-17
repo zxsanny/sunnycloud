@@ -14,6 +14,7 @@ mod naming;
 mod request;
 mod sessions;
 mod shared_files;
+mod shared_uploads;
 mod sharing;
 mod signin;
 mod spec;
@@ -71,6 +72,7 @@ pub fn production_routes() -> Vec<RouteDef> {
     routes.extend(sharing::routes());
     routes.extend(user_shares::routes());
     routes.extend(shared_files::routes());
+    routes.extend(shared_uploads::routes());
     routes.extend(media::routes());
     routes.extend(tree::routes());
     routes.extend(transfer::routes());

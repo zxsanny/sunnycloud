@@ -87,8 +87,8 @@ Added by the second opinion and checked: `src/components/03_transfer/src/commit.
 
 **Recommendation**: A, decided by the cost per change; the comparison stays in 02, next to the check of the share, and returns only items of the open folder or items it had returned before.
 **Second opinion**: A, with the same mechanism: agrees. It added the frame for the end with its reason, the cap, previews in a frame of their own, and the 2 s recheck.
-**Outcome**: open, asked 2026-12-16.
-**Flagged**: `revisit-security`.
+**Outcome**: asked 2026-12-17, answer: "Remember the open folder" (A).
+**Flagged**: `revisit-security`: the comparison in 02 decides which of the owner's items a member hears about.
 
 ### D4: what a save does after a conflict on a file shared on its own
 
@@ -119,4 +119,4 @@ Added by the second opinion and checked: `src/components/03_transfer/src/commit.
 
 **Recommendation**: A, because it loses nothing and is the rule everywhere else. The answer to the member no longer names the copy.
 **Second opinion**: A, with the same mechanism: agrees. It added that the answer names the id of the copy today.
-**Outcome**: open, asked 2026-12-16.
+**Outcome**: asked 2026-12-17, answer: "Save it, keep a copy" (A).

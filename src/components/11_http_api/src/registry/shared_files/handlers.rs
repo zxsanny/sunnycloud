@@ -181,7 +181,7 @@ pub(super) async fn transcode(
 }
 
 /// The share the path names, when it is open for the caller. Read from the database on every request.
-async fn open(
+pub(in crate::registry) async fn open(
     services: &Services,
     user: &User,
     params: &RawPathParams,

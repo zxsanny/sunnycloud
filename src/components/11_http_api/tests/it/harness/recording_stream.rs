@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::script::{Script, unscripted};
 
-async fn drain(mut body: ByteStream) -> usize {
+pub(super) async fn drain(mut body: ByteStream) -> usize {
     let mut bytes = 0;
     while let Some(chunk) = poll_fn(|cx| body.as_mut().poll_next(cx)).await {
         bytes += chunk

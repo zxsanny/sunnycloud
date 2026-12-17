@@ -3,8 +3,8 @@
 **Component**: 06_sharing (table, service, guard), 02_tree (the access check), 03_transfer (uploads), 11_http_api (routes)
 **Producer tasks**: AZ-4666 (06), AZ-4667 and AZ-4668 (02), AZ-4670 (03)
 **Consumer tasks**: AZ-4671 to AZ-4674 and AZ-4676 (11), AZ-4675 (12), AZ-4677 to AZ-4679 (16)
-**Version**: 1.3.0
-**Status**: frozen for the server ports; the HTTP section is final for the management routes and for opening and changing an item; the upload routes follow with AZ-4673
+**Version**: 1.4.0
+**Status**: frozen for the server ports; the HTTP section is final
 **Last Updated**: 2026-12-16
 
 ## Purpose
@@ -92,7 +92,7 @@ Row-level security: owner and member read and delete; only the owner inserts and
 | `DELETE` | `/api/v1/received-shares/{share_id}` | `leave` |
 | `GET` (files also `HEAD`) | `/api/v1/received-shares/{share_id}/nodes/{id}`, its `/children`, `/content`, `/thumbnail`, `/transcode`; `/revisions/{id}`, its `/content` | `open`, then `SharedTree`, 03, 08 |
 | `POST`; `PATCH`, `DELETE` | `/api/v1/received-shares/{share_id}/nodes`; `/nodes/{id}` | `open`, then `SharedTree` |
-| as the personal routes | `/api/v1/received-shares/{share_id}/uploads/…`, `/staged-uploads/…`, `/commits`, `/commits:batch` | `open`, then `SharedTree`, 03, 08 |
+| as the personal routes | `/api/v1/received-shares/{share_id}/uploads/…`, `/staged-uploads/…`, `/commits`, `/commits:batch` | `open`, then `SharedUploads`; the `label` of a commit is the caller's name from `PeopleDirectory::describe` |
 
 | Route | Request | Answer |
 |-------|---------|--------|
@@ -117,3 +117,4 @@ Not offered under the prefix: `/revisions:lookup`, `/thumbnail-states`, `/change
 | 1.1.0 | 2026-12-16 | `SharedTree::publish`, which stores no `client_meta`; repeating a delete is `NotFound`; vault creation takes the account lock (AZ-4667, AZ-4668) |
 | 1.2.0 | 2026-12-16 | Bodies, answers and codes of the management routes (AZ-4671) |
 | 1.3.0 | 2026-12-16 | `SharedUploads` and the rules of 03; `SharedTree::file_to_save` (AZ-4670); the routes that open and change an item (AZ-4672) |
+| 1.4.0 | 2026-12-17 | The upload and commit routes (AZ-4673) |
