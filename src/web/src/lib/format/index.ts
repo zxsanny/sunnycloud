@@ -1,2 +1,2 @@
 export { formatBytes } from './bytes';
-export { formatDate } from './date';
+export { formatDate, formatDateTime } from './date';

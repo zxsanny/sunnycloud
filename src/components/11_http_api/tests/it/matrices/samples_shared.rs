@@ -30,6 +30,7 @@ pub(super) fn prepare_shared(script: &Script, owner: &str) -> bool {
             id: MEMBER_ACCOUNT,
             name: "Mia".to_owned(),
             active: true,
+            joined_at: None,
         }]),
     );
     match owner {

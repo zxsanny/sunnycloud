@@ -1,4 +1,5 @@
 import type { Api, ApiError, PersonList, ShareMemberList } from '$lib/api';
+import { formatDate, formatDateTime } from '$lib/format';
 
 export type Person = PersonList['items'][number];
 export type ItemMember = ShareMemberList['items'][number];
@@ -49,6 +50,22 @@ export class ItemPeople {
     if (question !== this.asked) return;
     this.searchFailed = !result.ok;
     if (result.ok) this.found = result.value.items;
+  }
+
+  /**
+   * `joined 3 Dec 2026`, for a person whose name another account has too; null for everybody else. Two of one name who
+   * joined on the same day are shown with the time.
+   */
+  joined(one: Pick<Person, 'name' | 'joined_at'>): string | null {
+    if (one.joined_at === null) return null;
+    const day = formatDate(one.joined_at);
+    const sameDay = [...this.members, ...(this.found ?? [])].some(
+      (other) =>
+        other.name.toLowerCase() === one.name.toLowerCase() &&
+        other.joined_at !== one.joined_at &&
+        formatDate(other.joined_at) === day,
+    );
+    return `joined ${sameDay ? formatDateTime(one.joined_at) : day}`;
   }
 
   /** Gives the person access, or changes the access they have. */

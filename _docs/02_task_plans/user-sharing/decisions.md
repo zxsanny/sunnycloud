@@ -184,3 +184,12 @@ names, so a private `IMG_0001.MOV` could go to a folder of somebody else.
 **Came up in**: the same security read, finding M2 (Medium, Security). Reading a large dropped folder takes seconds, and the target was the
 folder that was open afterwards.
 **Outcome**: asked 2026-12-17, answer: "Fix it". The target is taken at the moment of the drop. Built in AZ-4679.
+
+### D9: Two people with one name
+
+**Came up in**: the same security read, finding N1 (Low). The share dialog shows names only (D2). Two accounts with one name look the same,
+so a folder can go to the wrong person. Names come from the sign-in provider.
+**Options**: A the date the account was made; B the sign-in address, which everybody on the server would see and not every account has; C nothing.
+**Outcome**: asked 2026-12-17 (D55 in `OPERATOR_TODO.md`), answer: "account date" (A). The server sends the date only for a name that exists
+more than once. Two who joined on one day are shown with the time. Built in AZ-4682.
+**Not covered**: names that only look the same, for example with a Latin `a` in a Cyrillic name.

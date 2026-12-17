@@ -72,6 +72,7 @@ fn name_of_the_member(stack: &Stack) {
         id: MEMBER_ACCOUNT,
         name: "Mia".to_owned(),
         active: true,
+        joined_at: None,
     };
     stack.script.push(NAMES, Ok::<_, PeopleError>(vec![person]));
 }

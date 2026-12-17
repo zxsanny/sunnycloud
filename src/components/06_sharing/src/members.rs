@@ -226,6 +226,7 @@ impl UserShareService for PgUserShareService {
                 Some(ShareMember {
                     member_id: share.member,
                     name: person.name,
+                    joined_at: person.joined_at,
                     role: share.role,
                     created_at: share.created_at,
                 })

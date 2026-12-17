@@ -2079,6 +2079,11 @@ export interface components {
             items: {
                 /** Format: uuid */
                 id: string;
+                /**
+                 * Format: date-time
+                 * @description When the account was made; null when no other account has this name.
+                 */
+                joined_at: string | null;
                 name: string;
             }[];
         };
@@ -2266,6 +2271,11 @@ export interface components {
             items: {
                 /** Format: date-time */
                 created_at: string;
+                /**
+                 * Format: date-time
+                 * @description When the account was made; null when no other account has this name.
+                 */
+                joined_at: string | null;
                 /** Format: uuid */
                 member_id: string;
                 name: string;

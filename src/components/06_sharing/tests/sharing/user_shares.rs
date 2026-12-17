@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use contracts::{NodeKind, ShareRole, SharedScope, UserShareError, UserShareService};
+use contracts::{NodeKind, ShareMember, ShareRole, SharedScope, UserShareError, UserShareService};
 use uuid::Uuid;
 
 use crate::content_support::Owner;
@@ -59,6 +59,32 @@ async fn a_second_grant_changes_the_role_of_the_one_share_and_each_step_is_audit
             assert!(detail.contains(&part), "{detail}");
         }
     }
+    world.finish().await;
+}
+
+#[tokio::test]
+async fn two_members_with_one_name_are_listed_with_the_time_their_account_was_made() {
+    // Arrange
+    let mut world = World::new().await;
+    let (owner, folder) = (world.owner.account, world.folder);
+    world.grant(folder, world.member, ShareRole::Viewer).await;
+    let alone = world.shares.list(owner, folder).await.expect("list");
+    sqlx::query("UPDATE accounts SET display_name = 'Mia' WHERE id = $1")
+        .bind(world.other)
+        .execute(world.owner.probe())
+        .await
+        .expect("give both one name");
+
+    // Act
+    world.grant(folder, world.other, ShareRole::Editor).await;
+    let both = world.shares.list(owner, folder).await.expect("list");
+
+    // Assert
+    let joined = |members: &[ShareMember]| -> Vec<_> {
+        members.iter().map(|member| member.joined_at).collect()
+    };
+    assert_eq!(joined(&alone), [None]);
+    assert_eq!(joined(&both), [Some(START), Some(START)]);
     world.finish().await;
 }
 

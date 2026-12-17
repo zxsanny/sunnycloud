@@ -3,7 +3,7 @@
 **Component**: 06_sharing (table, service, guard), 02_tree (the access check), 03_transfer (uploads), 11_http_api (routes)
 **Producer tasks**: AZ-4666 (06), AZ-4667 and AZ-4668 (02), AZ-4670 (03)
 **Consumer tasks**: AZ-4671 to AZ-4674 and AZ-4676 (11), AZ-4675 (12), AZ-4677 to AZ-4679 (16)
-**Version**: 1.7.0
+**Version**: 1.8.0
 **Status**: frozen for the server ports; the HTTP section is final
 **Last Updated**: 2026-12-17
 
@@ -50,7 +50,7 @@ Row-level security: owner and member read and delete; only the owner inserts and
 
 **`SharedTree::watch_folder(scope, folder)`, `folder_changes(scope, watch)`** (02): what the page of an open shared folder is told. `FolderWatch` is what the page holds: the folder, the owner's newest change it knows, and the live items with their content hashes; the caller keeps it. One call reads the owner's next 500 changes, and all that share the last number; `more` says that the caller asks again at once. `NotFound`: not a live folder in the reach. `TooLarge`: more than 50,000 items.
 
-**`PeopleDirectory`** (01): `find(caller, text)`, at most 20 active users by a part of their name; `describe(caller, ids)`. Id, name and whether the account is active, nothing else.
+**`PeopleDirectory`** (01): `find(caller, text)`, at most 20 active users by a part of their name; `describe(caller, ids)`. Id, name, whether the account is active, and `joined_at`, when the account was made: only while another account, in any state, has the same name in any case (D9, 2026-12-17). Nothing else.
 
 **`SharedTree::publish(scope, label, entries, effects, now)`** (02): `TreeCommit::publish` into the owner's tree. `label` is the person's name, used in the names of conflict copies. Whole call: `Forbidden` (viewer), `NotFound` (the share ended, or the owner is not active). One entry outside the reach: `NotFound` for a file, `ParentNotFound` for a folder.
 
@@ -100,8 +100,8 @@ Row-level security: owner and member read and delete; only the owner inserts and
 
 | Route | Request | Answer |
 |-------|---------|--------|
-| `GET /people` | `name`, optional | 200 `{items: [{id, name}]}` |
-| `GET /nodes/{id}/members` | | 200 `{items: [{member_id, name, role, created_at}]}` |
+| `GET /people` | `name`, optional | 200 `{items: [{id, name, joined_at}]}`; `joined_at` is null when no other account has the name |
+| `GET /nodes/{id}/members` | | 200 `{items: [{member_id, name, joined_at, role, created_at}]}`; `joined_at` as above, `created_at` is the share's |
 | `PUT .../members/{member_id}` | `{role}`: `viewer` or `editor` | 204 |
 | `DELETE .../members/{member_id}` | | 204 |
 | `GET /received-shares` | | 200 `{items: [{share_id, owner_id, owner_name, role, created_at, item}]}`, `item` as in `GET /nodes/{id}` |
@@ -127,3 +127,4 @@ Live updates of an open folder: frames 0x10, 0x11 and 0x30 to 0x34 of `11_http_a
 | 1.5.0 | 2026-12-17 | `hold_for_write`, `grant` and `end` wait in one queue; a late save to a file shared on its own is kept (AZ-4680) |
 | 1.6.0 | 2026-12-17 | `watch_folder` and `folder_changes`, rule 10 of 02 (AZ-4674) |
 | 1.7.0 | 2026-12-17 | A share ends or becomes view only at once, and the call then waits for the running write; `hold_for_write` locks no row (AZ-4681) |
+| 1.8.0 | 2026-12-17 | `joined_at` of a person whose name another account has too (AZ-4682) |

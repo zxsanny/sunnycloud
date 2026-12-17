@@ -166,6 +166,7 @@ describe('moving an own item into a shared folder (AC-2)', () => {
     const people = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((name): Member => ({
       member_id: name,
       name,
+      joined_at: null,
       role: 'viewer',
       created_at: '',
     }));

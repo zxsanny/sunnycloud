@@ -31,7 +31,7 @@ No Critical or High finding, and none on the server. The reader ran nothing; eve
 
 ## Carried forward
 
-- N1 above. Backlog: `_docs/02_tasks/backlog/tell-same-names-apart-when-sharing.md`; the owner decides what is shown.
+- N1 above: decided (D9) and built in AZ-4682, batch 243.
 - A person can occupy all database connections with requests that wait for a lock. Backlog:
   `_docs/02_tasks/backlog/waiting-requests-per-person.md`.
 - Space reserved by a former member's uploads stays up to 24 hours; no limit on the number of items shared with one person.

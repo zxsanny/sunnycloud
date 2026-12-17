@@ -143,6 +143,7 @@ export class TreeServer {
     const items = (this.members.get(id) ?? []).map((member) => ({
       ...member,
       member_id: `id of ${member.name}`,
+      joined_at: null,
       created_at: '2026-12-01T10:00:00Z',
     }));
     return json({ items });

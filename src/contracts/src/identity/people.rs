@@ -1,15 +1,18 @@
 use async_trait::async_trait;
+use sc_clock::Timestamp;
 use thiserror::Error;
 use uuid::Uuid;
 
 use crate::common::Fault;
 
-/// A user of the server as other users see them: no email, role or date.
+/// A user of the server as other users see them: no email and no role.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Person {
     pub id: Uuid,
     pub name: String,
     pub active: bool,
+    /// When the account was made, to tell people with one name apart: `None` while no other account has this name.
+    pub joined_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Error)]

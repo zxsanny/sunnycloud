@@ -77,6 +77,8 @@ impl SharedScope {
 pub struct ShareMember {
     pub member_id: Uuid,
     pub name: String,
+    /// As in `Person`.
+    pub joined_at: Option<Timestamp>,
     pub role: ShareRole,
     pub created_at: Timestamp,
 }

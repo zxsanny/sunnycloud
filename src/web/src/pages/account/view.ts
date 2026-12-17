@@ -1,5 +1,5 @@
 import type { ApiError, DeviceList, Quota, SessionList } from '$lib/api';
-import { formatBytes, formatDate } from '$lib/format';
+import { formatBytes, formatDate, formatDateTime } from '$lib/format';
 
 export interface QuotaView {
   used: string;
@@ -195,12 +195,9 @@ export function linkOutcome(query: URLSearchParams): LinkOutcome | null {
   return null;
 }
 
-const DEADLINE = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-
 /** `21 Nov 2026, 14:30` from the deadline the server sent; an unreadable value is shown as it came. */
 export function deadlineText(iso: string): string {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? iso : DEADLINE.format(at);
+  return formatDateTime(iso) || iso;
 }
 
 /** The server's own words for a refusal, never a rewrite: its title, or a plain fallback when it sent none. */

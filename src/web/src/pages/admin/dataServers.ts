@@ -1,4 +1,5 @@
 import type { DataServerKeyGate, DataServerList } from '$lib/api';
+import { formatDateTime } from '$lib/format';
 
 export type DataServer = DataServerList['items'][number];
 export type DataServerState = DataServer['state'];
@@ -9,14 +10,9 @@ export const STATE_TEXT: Record<DataServerState, string> = {
   revoked: 'Revoked',
 };
 
-/** The one date-and-time shape the page uses for a last contact and for a join code expiry. */
-const WHEN = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-
 /** `5 Dec 2026, 10:30` from an RFC 3339 time; a missing time is `fallback`, an unreadable one too. */
 export function formatWhen(iso: string | null | undefined, fallback = 'Never'): string {
-  if (!iso) return fallback;
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? fallback : WHEN.format(at);
+  return formatDateTime(iso) || fallback;
 }
 
 /** The key ids a data server confirmed, as one line; none is said in words. */

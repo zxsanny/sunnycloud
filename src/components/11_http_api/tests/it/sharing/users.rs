@@ -82,6 +82,7 @@ async fn an_owner_finds_a_person_shares_an_item_sees_who_has_it_and_stops() {
             id: PERSON,
             name: "Olena".to_owned(),
             active: true,
+            joined_at: Some(WHEN),
         }]),
     );
     stack.script.push(GRANT, ok());
@@ -91,6 +92,7 @@ async fn an_owner_finds_a_person_shares_an_item_sees_who_has_it_and_stops() {
         Ok::<_, UserShareError>(vec![ShareMember {
             member_id: PERSON,
             name: "Olena".to_owned(),
+            joined_at: None,
             role: ShareRole::Editor,
             created_at: WHEN,
         }]),
@@ -113,7 +115,7 @@ async fn an_owner_finds_a_person_shares_an_item_sees_who_has_it_and_stops() {
     assert_eq!(found.status, 200);
     assert_eq!(
         found.json(),
-        json!({"items": [{"id": PERSON, "name": "Olena"}]})
+        json!({"items": [{"id": PERSON, "name": "Olena", "joined_at": WHEN_TEXT}]})
     );
     assert_eq!((view.status, edit.status, end.status), (204, 204, 204));
     assert_eq!(
@@ -121,7 +123,10 @@ async fn an_owner_finds_a_person_shares_an_item_sees_who_has_it_and_stops() {
         (
             200,
             json!({"items": [
-                {"member_id": PERSON, "name": "Olena", "role": "editor", "created_at": WHEN_TEXT}
+                {
+                    "member_id": PERSON, "name": "Olena", "joined_at": null, "role": "editor",
+                    "created_at": WHEN_TEXT
+                }
             ]})
         )
     );

@@ -30,7 +30,13 @@ pub(super) fn grant_request(body: &Value) -> Option<ShareRole> {
 pub(super) fn person_list(people: &[Person]) -> Value {
     let items: Vec<Value> = people
         .iter()
-        .map(|person| json!({"id": person.id, "name": person.name}))
+        .map(|person| {
+            json!({
+                "id": person.id,
+                "name": person.name,
+                "joined_at": person.joined_at.map(rfc3339),
+            })
+        })
         .collect();
     json!({"items": items})
 }
@@ -42,6 +48,7 @@ pub(super) fn member_list(members: &[ShareMember]) -> Value {
             json!({
                 "member_id": member.member_id,
                 "name": member.name,
+                "joined_at": member.joined_at.map(rfc3339),
                 "role": role(member.role),
                 "created_at": rfc3339(member.created_at),
             })
@@ -71,6 +78,14 @@ fn role_schema() -> Value {
     json!({"type": "string", "enum": [VIEWER, EDITOR]})
 }
 
+fn joined_schema() -> Value {
+    json!({
+        "type": ["string", "null"],
+        "format": "date-time",
+        "description": "When the account was made; null when no other account has this name."
+    })
+}
+
 /// `{items: [...]}` whose items are objects with `properties`.
 fn list_schema(required: &[&str], properties: &Value) -> Value {
     json!({
@@ -89,10 +104,11 @@ pub(super) const PERSON_LIST: SchemaRef = SchemaRef {
     name: "PersonList",
     build: || {
         list_schema(
-            &["id", "name"],
+            &["id", "name", "joined_at"],
             &json!({
                 "id": {"type": "string", "format": "uuid"},
-                "name": {"type": "string"}
+                "name": {"type": "string"},
+                "joined_at": joined_schema()
             }),
         )
     },
@@ -102,10 +118,11 @@ pub(super) const MEMBER_LIST: SchemaRef = SchemaRef {
     name: "ShareMemberList",
     build: || {
         list_schema(
-            &["member_id", "name", "role", "created_at"],
+            &["member_id", "name", "joined_at", "role", "created_at"],
             &json!({
                 "member_id": {"type": "string", "format": "uuid"},
                 "name": {"type": "string"},
+                "joined_at": joined_schema(),
                 "role": role_schema(),
                 "created_at": {"type": "string", "format": "date-time"}
             }),

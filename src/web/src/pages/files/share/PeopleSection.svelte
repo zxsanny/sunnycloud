@@ -26,7 +26,17 @@
     if (people.failure !== null)
       select.value = people.members.find((one) => one.member_id === member)?.role ?? before;
   }
+
+  /** The name for a screen reader, with what tells the person apart from another of that name. */
+  const spoken = (one: { name: string; joined_at: string | null }) =>
+    [one.name, people.joined(one)].filter(Boolean).join(', ');
 </script>
+
+{#snippet who(one: { name: string; joined_at: string | null })}
+  {@const joined = people.joined(one)}
+  <span class="block truncate text-row">{one.name}</span>
+  {#if joined}<span class="block truncate text-small text-ink-2">{joined}</span>{/if}
+{/snippet}
 
 {#snippet choices()}
   <option value="viewer">Can view</option>
@@ -61,10 +71,10 @@
     <ul class="{LIST} max-h-52 overflow-y-auto" aria-label="People to share with">
       {#each people.candidates as person (person.id)}
         <li class="flex items-center gap-3 px-4 py-2">
-          <span class="min-w-0 flex-1 truncate text-row">{person.name}</span>
+          <div class="min-w-0 flex-1">{@render who(person)}</div>
           <Button
             size="sm"
-            aria-label="Share with {person.name}"
+            aria-label="Share with {spoken(person)}"
             loading={people.busy === person.id}
             disabled={people.busy !== null}
             onclick={() => void people.share(person.id, access)}
@@ -97,10 +107,10 @@
         <li class="flex flex-wrap items-center gap-3 px-4 py-2">
           <User class="size-4 flex-none text-ink-2" aria-hidden="true" />
           <!-- The basis keeps the name readable on a phone: the controls move to a line of their own. -->
-          <span class="min-w-0 flex-1 basis-40 truncate text-row">{member.name}</span>
+          <div class="min-w-0 flex-1 basis-40">{@render who(member)}</div>
           <select
             class={SELECT}
-            aria-label="Access of {member.name}"
+            aria-label="Access of {spoken(member)}"
             value={member.role}
             disabled={people.busy !== null}
             onchange={(event) => void change(event.currentTarget, member.member_id, member.role)}
@@ -110,7 +120,7 @@
           <Button
             variant="danger-ghost"
             size="sm"
-            aria-label="Remove {member.name}"
+            aria-label="Remove {spoken(member)}"
             disabled={people.busy !== null}
             onclick={() => void people.remove(member.member_id)}
           >

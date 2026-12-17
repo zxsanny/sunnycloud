@@ -69,15 +69,28 @@ const DELETE_OWNED: [&str; 5] = [
 
 const DELETE_ACCOUNT: &str = "DELETE FROM accounts WHERE id = $1";
 
-// `strpos` takes the text as it is, so `%` and `_` are ordinary characters. The collation is named because the
-// database's own may fold ASCII letters only.
-const FIND_PEOPLE: &str = "SELECT id, display_name, true FROM accounts \
-    WHERE state = 'active' AND id <> $1 \
-    AND strpos(lower(display_name COLLATE \"pg_c_utf8\"), lower($2 COLLATE \"pg_c_utf8\")) > 0 \
-    ORDER BY lower(display_name COLLATE \"pg_c_utf8\"), id LIMIT $3";
+// The date only of a name that another account has too, in any state: both can be in a list of members. The collation is
+// named because the database's own may fold ASCII letters only.
+macro_rules! select_people {
+    ($rest:literal) => {
+        concat!(
+            "SELECT id, display_name, state = 'active', \
+             CASE WHEN EXISTS (SELECT 1 FROM accounts other WHERE other.id <> accounts.id \
+             AND lower(other.display_name COLLATE \"pg_c_utf8\") = lower(accounts.display_name COLLATE \"pg_c_utf8\")) \
+             THEN (extract(epoch FROM created_at) * 1000000)::bigint END FROM accounts ",
+            $rest
+        )
+    };
+}
 
-const DESCRIBE_PEOPLE: &str =
-    "SELECT id, display_name, state = 'active' FROM accounts WHERE id = ANY($1)";
+// `strpos` takes the text as it is, so `%` and `_` are ordinary characters.
+const FIND_PEOPLE: &str = select_people!(
+    "WHERE state = 'active' AND id <> $1 \
+     AND strpos(lower(display_name COLLATE \"pg_c_utf8\"), lower($2 COLLATE \"pg_c_utf8\")) > 0 \
+     ORDER BY lower(display_name COLLATE \"pg_c_utf8\"), id LIMIT $3"
+);
+
+const DESCRIBE_PEOPLE: &str = select_people!("WHERE id = ANY($1)");
 
 const DISPLAY_NAME: &str = "SELECT display_name FROM accounts WHERE id = $1";
 
@@ -368,8 +381,15 @@ pub(crate) async fn identities_of(
     )
 }
 
-fn person((id, name, active): (Uuid, String, bool)) -> Person {
-    Person { id, name, active }
+type PersonTuple = (Uuid, String, bool, Option<i64>);
+
+fn person((id, name, active, joined_micros): PersonTuple) -> Person {
+    Person {
+        id,
+        name,
+        active,
+        joined_at: joined_micros.map(Timestamp::from_unix_micros),
+    }
 }
 
 /// Up to `limit` active accounts other than `caller` whose name contains `text`, in name order.
@@ -379,7 +399,7 @@ pub(crate) async fn find_people(
     text: &str,
     limit: i64,
 ) -> Result<Vec<Person>, DbError> {
-    let rows: Vec<(Uuid, String, bool)> = sqlx::query_as(FIND_PEOPLE)
+    let rows: Vec<PersonTuple> = sqlx::query_as(FIND_PEOPLE)
         .bind(caller)
         .bind(text)
         .bind(limit)
@@ -389,7 +409,7 @@ pub(crate) async fn find_people(
 }
 
 pub(crate) async fn describe_people(tx: &mut DbTx, ids: &[Uuid]) -> Result<Vec<Person>, DbError> {
-    let rows: Vec<(Uuid, String, bool)> = sqlx::query_as(DESCRIBE_PEOPLE)
+    let rows: Vec<PersonTuple> = sqlx::query_as(DESCRIBE_PEOPLE)
         .bind(ids)
         .fetch_all(tx.conn())
         .await?;

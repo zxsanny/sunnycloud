@@ -4,33 +4,36 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json, problem, stubServer, type Reply } from '../../../tests/support/http';
 import { makeNode } from '../../../tests/support/treeServer';
 import { api } from '$lib/api';
+import { formatDateTime } from '$lib/format';
 import RowHarness from './fixtures/RowHarness.svelte';
 
 const FOLDER = makeNode({ name: 'Trips', kind: 'folder' });
 const FILE = makeNode({ name: 'plan.txt', kind: 'file' });
-const MIA = { id: '0190aaaa-0000-7000-8000-0000000000c1', name: 'Mia' };
-const OLE = { id: '0190aaaa-0000-7000-8000-0000000000c2', name: 'Ole' };
+type Known = { id: string; name: string; joined_at: string | null };
+const MIA: Known = { id: '0190aaaa-0000-7000-8000-0000000000c1', name: 'Mia', joined_at: null };
+const OLE: Known = { id: '0190aaaa-0000-7000-8000-0000000000c2', name: 'Ole', joined_at: null };
 const PEOPLE = 'GET /api/v1/people';
 const MEMBERS = `GET /api/v1/nodes/${FOLDER.node_id}/members`;
 const member = (id: string) => `/api/v1/nodes/${FOLDER.node_id}/members/${id}`;
 const none = () => new Response(null, { status: 204 });
 
-/** A server with two people, which keeps who has access to the folder. */
-function serve(extra: Record<string, Reply> = {}) {
+/** A server with two people, which keeps who has access to the folder; only Mia's access can change. */
+function serve(extra: Record<string, Reply> = {}, known: Known[] = [MIA, OLE]) {
   const access = new Map<string, string>();
   const server = stubServer({
     [PEOPLE]: () => {
       const asked = server.calls.at(-1)?.url.searchParams.get('name') ?? '';
-      const named = [MIA, OLE].filter((p) => p.name.toLowerCase().includes(asked.toLowerCase()));
+      const named = known.filter((p) => p.name.toLowerCase().includes(asked.toLowerCase()));
       return json({ items: named });
     },
     [MEMBERS]: () =>
       json({
-        items: [MIA, OLE]
+        items: known
           .filter((person) => access.has(person.id))
           .map((person) => ({
             member_id: person.id,
             name: person.name,
+            joined_at: person.joined_at,
             role: access.get(person.id),
             created_at: '2026-12-17T10:00:00Z',
           })),
@@ -86,6 +89,59 @@ describe('the share dialog: people (AZ-4677)', () => {
     expect(within(dialog).queryByText('New link')).toBeNull();
   });
 
+  it('tells two people with one name apart by the day they joined, also once one of them has access', async () => {
+    // Arrange
+    const early = { ...OLE, name: 'Olena Koval', joined_at: '2026-12-03T10:05:00Z' };
+    const late = { ...MIA, name: 'olena koval', joined_at: '2026-12-09T10:05:00Z' };
+    const server = serve({}, [early, late, { ...OLE, id: 'ole' }]);
+    const { user, dialog } = await openDialog();
+    const people = await within(dialog).findByRole('list', { name: 'People to share with' });
+    const offered = within(people)
+      .getAllByRole('listitem')
+      .map((row) => row.textContent?.replace('Share', '').trim());
+
+    // Act
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Share with olena koval, joined 9 Dec 2026' }),
+    );
+
+    // Assert
+    const access = await within(dialog).findByRole('list', { name: 'Who has access' });
+    expect(offered).toEqual([
+      'Olena Koval joined 3 Dec 2026',
+      'olena koval joined 9 Dec 2026',
+      'Ole',
+    ]);
+    expect(server.calls.find((call) => call.method === 'PUT')?.url.pathname).toBe(member(late.id));
+    expect(within(access).getByText('joined 9 Dec 2026')).toBeVisible();
+    expect(
+      within(access).getByRole('button', { name: 'Remove olena koval, joined 9 Dec 2026' }),
+    ).toBeEnabled();
+  });
+
+  it('adds the time when both joined on one day, one of them with access already', async () => {
+    // Arrange
+    const first = { ...MIA, name: 'Olena', joined_at: '2026-12-03T10:05:00Z' };
+    const second = { ...OLE, name: 'Olena', joined_at: '2026-12-03T10:20:00Z' };
+    serve({}, [first, second]);
+    const { user, dialog } = await openDialog();
+    const buttons = await within(dialog).findAllByRole('button', { name: /^Share with Olena/ });
+
+    // Act
+    await user.click(buttons[0] as HTMLElement);
+
+    // Assert
+    const shown = () =>
+      within(dialog)
+        .getAllByText(/^joined/)
+        .map((text) => text.textContent);
+    await within(dialog).findByRole('list', { name: 'Who has access' });
+    expect(shown()).toEqual(
+      [second, first].map((one) => `joined ${formatDateTime(one.joined_at)}`),
+    );
+    expect(new Set(shown()).size).toBe(2);
+  });
+
   it('shows the new access after a change, and nobody after the person is removed', async () => {
     // Arrange
     serve();
@@ -119,7 +175,15 @@ describe('the share dialog: people (AZ-4677)', () => {
       [MEMBERS]: () =>
         json({
           items: server.calls.some((call) => call.method === 'PUT')
-            ? [{ member_id: MIA.id, name: 'Mia', role: stored, created_at: '2026-12-17T10:00:00Z' }]
+            ? [
+                {
+                  member_id: MIA.id,
+                  name: 'Mia',
+                  joined_at: null,
+                  role: stored,
+                  created_at: '2026-12-17T10:00:00Z',
+                },
+              ]
             : [],
         }),
     });
@@ -149,6 +213,7 @@ describe('the share dialog: people (AZ-4677)', () => {
                 {
                   member_id: MIA.id,
                   name: 'Mia',
+                  joined_at: null,
                   role: 'viewer',
                   created_at: '2026-12-17T10:00:00Z',
                 },
