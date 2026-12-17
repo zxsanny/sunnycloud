@@ -20,7 +20,7 @@ mod trust;
 
 pub use api::{BackupApi, SessionApi};
 pub use backup::Backup;
-pub use backup_core::{BackupCore, is_valid_device_label};
+pub use backup_core::{BackupCore, SignedIn, is_valid_device_label};
 pub use checkpoint::{CheckpointDb, DbError, SCHEMA_VERSION, SqliteCheckpointStore};
 pub use config::AndroidConfig;
 pub use error::BackupError;

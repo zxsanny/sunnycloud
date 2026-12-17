@@ -52,6 +52,13 @@ pub fn client_key_for_mobile(
     Ok(pure::client_key_for_mobile(device_id, asset_id, file_hash)?.to_string())
 }
 
+/// The server's rule that `name` breaks, as `Empty`, `TooLong`, `Dots`, `Slash` or `Control`; `undefined` for a good
+/// name. The vault page asks before it encrypts a name: the server cannot read it and so cannot refuse it.
+#[wasm_bindgen]
+pub fn name_problem(name: &str) -> Option<String> {
+    pure::name_problem(name).map(str::to_owned)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

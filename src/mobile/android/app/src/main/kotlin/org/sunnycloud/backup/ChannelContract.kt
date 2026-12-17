@@ -42,6 +42,7 @@ object Fields {
     const val ACCESS_LEVEL = "access_level"
     const val LOCATION_REDACTED = "location_redacted"
     const val BATTERY_EXEMPT = "battery_exempt"
+    const val VAULT = "vault"
     const val SETTINGS = "settings"
     const val LAST_BACKUP_AT = "last_backup_at"
     const val ACCOUNT_NAME = "account_name"

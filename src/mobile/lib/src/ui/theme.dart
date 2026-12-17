@@ -22,6 +22,8 @@ class SunnyTokens extends ThemeExtension<SunnyTokens> {
     required this.warningFill,
     required this.onWarningFill,
     required this.danger,
+    required this.dangerFill,
+    required this.onDangerFill,
   });
 
   static const light = SunnyTokens(
@@ -44,6 +46,8 @@ class SunnyTokens extends ThemeExtension<SunnyTokens> {
     warningFill: Color(0xFFFDEBDD),
     onWarningFill: Color(0xFF8F3409),
     danger: Color(0xFFB42318),
+    dangerFill: Color(0xFFFDE7E5),
+    onDangerFill: Color(0xFF912018),
   );
 
   static const dark = SunnyTokens(
@@ -66,6 +70,8 @@ class SunnyTokens extends ThemeExtension<SunnyTokens> {
     warningFill: Color(0xFF3A2216),
     onWarningFill: Color(0xFFFFB98F),
     danger: Color(0xFFFF7A70),
+    dangerFill: Color(0xFF3D1C1C),
+    onDangerFill: Color(0xFFFF9A92),
   );
 
   final Color page;
@@ -87,6 +93,8 @@ class SunnyTokens extends ThemeExtension<SunnyTokens> {
   final Color warningFill;
   final Color onWarningFill;
   final Color danger;
+  final Color dangerFill;
+  final Color onDangerFill;
 
   @override
   SunnyTokens copyWith() => this;

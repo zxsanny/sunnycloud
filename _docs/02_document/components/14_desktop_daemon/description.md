@@ -13,7 +13,7 @@
 
 ### Scope
 In: server address setting, watcher hints, own 2 s settle, rescans, echo suppression, rename-over and directory-rename tracking, LocalIndex, mass-delete guard and root sentinel, first-sync merge, placeholder skipping, lock retry, include/exclude rules, pairs, safe local writes (remote deletes go to the OS trash), device login (RFC 8628 client), token storage, local IPC server, tray, autostart installers, update check with signature verification.
-Out: HTTP framing, hashing loops, lanes, resume, long-poll mechanics, token refresh (13); settings screens and dialogs (15); files-on-demand placeholders (out of product scope); vault (v1.2, not on desktop in v1.0); sharing UI (web).
+Out: HTTP framing, hashing loops, lanes, resume, long-poll mechanics, token refresh (13); settings screens and dialogs (15); files-on-demand placeholders (out of product scope); vault (not on the desktop: the app has no key, so what has an encrypted name is left out of the sync and the vault is an empty folder there); sharing UI (web).
 
 ## 2. Internal Interfaces
 

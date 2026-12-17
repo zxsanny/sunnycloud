@@ -34,10 +34,17 @@ mobile_dir="$src_dir/mobile"
 # The Flutter asset with the Rust and hand-written third-party notices (mobile-build-native.sh, lib/src/licences.dart).
 notices_file="$mobile_dir/assets/licences/notices.txt"
 bindings_dir="$mobile_dir/android/app/src/main/kotlin/uniffi"
+vault_bindings_dir="$mobile_dir/android/app/src/vault/kotlin/uniffi"
 jni_libs_dir="$mobile_dir/android/app/src/main/jniLibs"
 ios_package_dir="$mobile_dir/ios/MobileBackup"
 swift_bindings_dir="$ios_package_dir/Sources/MobileBackup"
 library_file=libmobile_backup.so
+# MOBILE_VAULT=1 makes the v1.2 app (ADR-016): its library is `mobile_vault`, which contains `mobile_backup` and the vault
+# core. The file keeps its name, so the Kotlin is the same for both and the app loads one library. Gradle reads the same
+# variable (app/build.gradle.kts).
+export MOBILE_VAULT="${MOBILE_VAULT:-0}"
+library_package=mobile_backup
+if [ "$MOBILE_VAULT" = 1 ]; then library_package=mobile_vault; fi
 
 fail() { echo "$tag FAILED: $*" >&2; exit 1; }
 

@@ -19,6 +19,7 @@ use uuid::Uuid;
 use crate::node_repo::{self, CurrentContent, NewFolder, NodeChange, NodeRow};
 use crate::retry::run_retrying_each;
 use crate::shared::{Access, Refused};
+use crate::vault_form::check_name;
 
 /// The unique index that keeps names unique per folder by `name_key`; it is the arbiter of a name conflict.
 const NAME_INDEX: &str = "nodes_parent_name_key";
@@ -86,6 +87,7 @@ impl PgTreeService {
                     .await
                     .map_err(unexpected)?;
                 let vault_id = usable_parent(parent)?;
+                check_name(vault_id, name)?;
                 let now = self.clock.now_utc();
                 let id = new_id(self.clock.as_ref());
                 let folder = NewFolder {
@@ -198,6 +200,13 @@ impl PgTreeService {
                     }
                     None => current_parent,
                 };
+                // The parent's vault, not the node's: the vault root keeps a name everybody can read.
+                if let (Some(name), Some(_)) = (new_name, node.vault_id) {
+                    let vault = node_repo::vault_of(tx, account, parent_id)
+                        .await
+                        .map_err(unexpected)?;
+                    check_name(vault, name)?;
+                }
                 let change = NodeChange {
                     id: node_id,
                     account,

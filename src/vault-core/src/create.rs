@@ -13,7 +13,8 @@ use crate::passphrase::check_prepared;
 use crate::prepare::prepared;
 use crate::recovery::{from_text, to_text};
 use crate::secret::{Key, on_wiped_stack, random};
-use crate::{RandomSource, UnlockedVault, VaultError};
+use crate::unlock::allow;
+use crate::{KnownVault, RandomSource, UnlockedVault, VaultError};
 
 /// A vault just made.
 pub struct NewVault {
@@ -36,8 +37,8 @@ impl fmt::Debug for NewVault {
 #[derive(Debug)]
 pub struct RewrappedHeader {
     pub header_bytes: Vec<u8>,
-    /// What the client pins once the server has accepted the header.
-    pub generation: u64,
+    /// What the app remembers once the server has accepted the header, and not before.
+    pub known: KnownVault,
 }
 
 /// Makes a vault: a random vault key, locked once with the passphrase and once with a random recovery key. The
@@ -86,12 +87,12 @@ pub(crate) fn create_vault_with(
         name: sealed_name,
         commitment: *commitment(&key, &vault_id).bytes(),
     };
+    let (header_bytes, known) = header.sealed(&key);
     Ok(NewVault {
-        header_bytes: header.sealed_bytes(&key),
+        header_bytes,
         recovery_key: recovery_text,
         vault: UnlockedVault {
-            vault_id,
-            generation: header.generation,
+            known,
             name: Zeroizing::new(String::from(name)),
             key,
         },
@@ -99,14 +100,14 @@ pub(crate) fn create_vault_with(
 }
 
 /// Changes the passphrase: takes the newest header, as the server has it, and returns the next one. The vault key,
-/// the recovery key and every file stay as they are. The header must belong to the open vault and must not be older
-/// than the vault or than `pinned_generation`.
+/// the recovery key and every file stay as they are. The header must be the one that the vault was opened with
+/// or a newer one, and the same holds for `known`, what the device remembers of the vault.
 pub fn rewrap_header(
     vault: &UnlockedVault,
     header_bytes: &[u8],
     new_passphrase: &str,
     params: KdfParams,
-    pinned_generation: Option<u64>,
+    known: Option<&KnownVault>,
     source: &mut dyn RandomSource,
 ) -> Result<RewrappedHeader, VaultError> {
     on_wiped_stack(|| {
@@ -115,7 +116,7 @@ pub fn rewrap_header(
             header_bytes,
             new_passphrase,
             params,
-            pinned_generation,
+            known,
             source,
             &mut argon2id,
         )
@@ -127,15 +128,15 @@ pub(crate) fn rewrap_header_with(
     header_bytes: &[u8],
     new_passphrase: &str,
     params: KdfParams,
-    pinned_generation: Option<u64>,
+    known: Option<&KnownVault>,
     source: &mut dyn RandomSource,
     kdf: Kdf<'_>,
 ) -> Result<RewrappedHeader, VaultError> {
     params.check(KDF_M_COST_SHARED_CAP_KIB)?;
     // The old costs are replaced and never used here, so the widest cap is enough.
     let unverified = UnverifiedHeader::read(header_bytes, KDF_M_COST_NATIVE_CAP_KIB)?;
-    let newest = pinned_generation.map_or(vault.generation, |pin| pin.max(vault.generation));
-    unverified.check_generation(Some(newest))?;
+    allow(Some(&vault.known), &unverified)?;
+    allow(known, &unverified)?;
     let current = unverified.verify(&vault.key)?;
     let generation = current
         .generation
@@ -153,9 +154,10 @@ pub(crate) fn rewrap_header_with(
         passphrase_wrap: wrap_vault_key(&passphrase_key, &nonce, &current.vault_id, &vault.key),
         ..current
     };
+    let (header_bytes, known) = next.sealed(&vault.key);
     Ok(RewrappedHeader {
-        header_bytes: next.sealed_bytes(&vault.key),
-        generation,
+        header_bytes,
+        known,
     })
 }
 

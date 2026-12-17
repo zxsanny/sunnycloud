@@ -18,7 +18,8 @@ answering `not_implemented` in `e2e_ctl.py`.
     interrupted-upgrade  revert the latest migrations, or apply the pending ones, with the product's own `migrate`
     scratch-fill         leftover job trees and a stray file in a decoder scratch volume, as a supervisor that died leaves them
     bit-flip, job-row-edit, worker-variant, cpu-limit   the input faults and the decoder CPU quota of the worker suite (`ctl_worker.py`)
-    api-variant, quota-drift   the api recreated with a variant of its settings, a drift in a quota row (`ctl_operator.py`)
+    api-variant, quota-drift, vault-swap   the api recreated with a variant of its settings, a drift in a quota row, the
+                         ciphertexts of two vault files exchanged (`ctl_operator.py`)
 """
 import http.client
 import ipaddress
@@ -169,6 +170,7 @@ class Actions(WorkerSuiteActions, SecurityActions, OperatorSuiteActions):
             "cpu-limit": self.cpu_limit,
             "api-variant": self.api_variant,
             "quota-drift": self.quota_drift,
+            "vault-swap": self.vault_swap,
         }
 
     def _compose(self, *args, extra_files=()):

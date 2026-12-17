@@ -1,5 +1,6 @@
 import type { BrowserContext, Route, WebSocketRoute } from '@playwright/test';
 import { ContentServer } from '../support/contentServer';
+import { json, problem } from '../support/http';
 import { changeBytes, helloBytes } from '../support/realtimeFrames';
 import { TreeServer } from '../support/treeServer';
 import { UploadServer, type ServerOptions } from '../support/uploadServer';
@@ -19,6 +20,9 @@ export class FakeApi {
   readonly uploads: UploadServer;
   readonly content = new ContentServer();
   readonly sockets: WebSocketRoute[] = [];
+  /** The account's vault as the server keeps it. */
+  vault: { id: string; root: string; header: string; changes: number; failures: number } | null =
+    null;
   private mirrored = 0;
   private seq = 200;
 
@@ -62,6 +66,7 @@ export class FakeApi {
     if (/^\/api\/v1\/(server-info|staged-uploads|uploads|commits)/.test(path)) {
       return this.uploads.fetch(request);
     }
+    if (path.startsWith('/api/v1/vaults')) return this.vaultRoute(request, path);
     if (/^\/api\/v1\/nodes\/[^/]+\/thumbnail/.test(path)) {
       return new Response(PNG, { headers: { 'Content-Type': 'image/png' } });
     }
@@ -70,6 +75,32 @@ export class FakeApi {
       return this.content.fetch(request);
     }
     return this.tree.fetch(request);
+  }
+
+  private async vaultRoute(request: Request, path: string): Promise<Response> {
+    const body = request.method === 'GET' ? {} : JSON.parse((await request.text()) || '{}');
+    if (path === '/api/v1/vaults' && request.method === 'POST') {
+      const { root_node_id: root, header } = body;
+      this.vault = { id: 'vault-1', root, header, changes: 0, failures: 0 };
+    }
+    const { vault } = this;
+    if (path === '/api/v1/vaults' && request.method === 'GET') {
+      return json({ items: vault ? [{ id: vault.id, root_node_id: vault.root }] : [] });
+    }
+    if (vault === null) return problem(404, 'not_found');
+    if (path.endsWith('/unlock-failures')) {
+      vault.failures += 1;
+      return new Response(null, { status: 204 });
+    }
+    if (request.method === 'PUT') {
+      if (request.headers.get('If-Match') !== `"${vault.changes}"`)
+        return problem(412, 'precondition_failed');
+      vault.header = body.header;
+      vault.changes += 1;
+    }
+    const answer = json({ id: vault.id, root_node_id: vault.root, header: vault.header });
+    answer.headers.set('ETag', `"${vault.changes}"`);
+    return answer;
   }
 
   /** A committed upload becomes a file of its folder, as the real server's listing shows it. */
@@ -85,13 +116,19 @@ export class FakeApi {
           size: upload.size,
           content_hash: upload.contentHash,
           media_type: MEDIA[extension] ?? 'application/octet-stream',
+          ...(upload.revision && { current_revision: upload.revision.id }),
         });
+        if (upload.revision) {
+          const { id, bytes, clientMeta } = upload.revision;
+          this.content.files.set(id, { name: upload.name, bytes, clientMeta });
+        }
         const mediaType = MEDIA[extension] ?? 'application/octet-stream';
         this.seq += 1;
         this.push(
           changeBytes({
             seq: this.seq,
             nodeId: upload.nodeId,
+            revisionId: upload.revision?.id,
             parentId: upload.parentId,
             name: upload.name,
             contentHash: upload.contentHash,

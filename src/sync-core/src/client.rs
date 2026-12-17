@@ -203,8 +203,7 @@ impl HttpSyncClient {
         Self::establish(config, credentials, roots).await
     }
 
-    /// The request path every operation sends through.
-    #[cfg(feature = "test-support")]
+    /// The request path every operation sends through, for routes that this crate has no operation for (the vault's).
     pub fn request_path(&self) -> &RequestPath {
         &self.path
     }

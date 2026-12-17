@@ -23,7 +23,7 @@ RESTRICT-22 (recovery key) is covered by IT-19-10; RESTRICT-23 (construction) by
 
 **Summary**: Every primitive and the full serialisation give the same bytes on all targets and as an independent implementation. **Traces to**: AC-13, AC-60, AC-61
 
-**Description**: `vectors/vault-v1.json` is made once by an oracle sharing no code with the crate (Python: `argon2-cffi`, `PyNaCl` XChaCha20-Poly1305, `blake3`, and a short STREAM BE32 routine written from the spec); it is a committed fixture and a CI gate. A deterministic `RandomSource` replays the bytes listed in the file. Vectors: Argon2id v0x13 (m=64 MiB, t=3, p=1; 2 vectors) and the RFC 9106 vector (m=32 KiB, t=3, p=4) through the internal KDF function that sits behind the bounds check; the vault key wrapped under the KEK and under the key derived from the recovery key (fixed 24-byte nonce, AAD of `vault_format.md`); the key commitment, the encrypted vault name and the header seal; the text of two recovery keys; prepared passphrases (composed and decomposed letters, a no-break space, spaces at the ends); a file key wrapped with AAD `vault_id || file_id || format_version`; content for an empty file, one chunk, 150,000 bytes at 64 KiB chunks (65,536 + 65,536 + 18,928) and 3 chunks at 4 MiB (fixed 19-byte nonce prefix, SHA-256 of the ciphertext); full headers at generation 1 and 2.
+**Description**: `src/vault-core/vectors/vault-v1.json` is made by `src/vault-core/oracle/vault_oracle.py`, a second implementation written from `vault_format.md` without any code of the crate (Python; Argon2id and XChaCha20-Poly1305 from the system's libsodium, BLAKE3 and the chunk stream written out). The file is a committed fixture; CI makes it again and compares (AZ-4015). A deterministic `RandomSource` replays the bytes listed in the file. Vectors: Argon2id v0x13 at the default costs and at the most memory of a new vault, from prepared passphrases (decomposed letters, a no-break space, spaces at the ends); a whole header at generation 1 and the same vault after a passphrase change at generation 2, which fix both wraps, the key commitment, the encrypted vault name and the seal; the text of the recovery key; the envelope and the SHA-256 of the content for an empty file, one full chunk, 150,000 bytes at 64 KiB chunks (65,536 + 65,536 + 18,928) and 3 chunks at 4 MiB; three encrypted names. The RFC 9106 vector (p = 4) is not here: the crate takes only p = 1, and the two vectors above come from another implementation of Argon2id.
 
 **Expected result**: every output byte-identical to the file on native, WASM, Kotlin and (release gate) Swift; decrypting the vector ciphertext returns the vector plaintext. **Max time**: 60 s per target.
 
@@ -47,7 +47,7 @@ RESTRICT-22 (recovery key) is covered by IT-19-10; RESTRICT-23 (construction) by
 
 **Summary**: Any altered header byte is refused; bounds fields give typed errors, others fail authentication. **Traces to**: AC-61 (FT-N-16, NFT-SEC-41 at crate level)
 
-**Description**: A valid generation-1 header. (a) Replace each byte at every offset, one at a time, by three values (xor 0x01, xor 0xFF, 0x00 where that changes it), wraps, name, commitment and seal included, and open the result with the passphrase and with the recovery key. (b) The DS-19 corpus, 10,000 seeded mutations. (c) Swap the passphrase-wrapped and recovery-wrapped blobs.
+**Description**: A valid generation-1 header. (a) and (b) 10,000 damaged forms, the same on every run: every bit flipped, one at a time, wraps, name, commitment and seal included; cut at every length; longer by 1 byte up to twice as long; 2 to 16 bytes written over at random places. Each is opened with the passphrase and with the recovery key, and the list of errors is the same natively and in V8 (AZ-4016). (c) Swap the passphrase-wrapped and recovery-wrapped blobs.
 
 **Expected result**: accepted headers = 0 in all cases; malformed length: `HeaderMalformed`; version byte: `UnknownVersion`; every other byte: `WrongPassphraseOrTampered`, `KeyCommitmentMismatch` or `HeaderAuthFailed`; KDF fields: IT-19-5; error text carries no field value or secret. **Max time**: 600 s (the harness derives the KEK once and reuses it for mutations outside the KDF fields through the test-only KDF hook).
 
@@ -83,9 +83,9 @@ RESTRICT-22 (recovery key) is covered by IT-19-10; RESTRICT-23 (construction) by
 
 **Summary**: A returning client never accepts an older header than it has seen. **Traces to**: AC-61
 
-**Description**: Create (generation 1), `rewrap_header` twice (2 and 3). Unlock each header with `pinned_generation` None, 1, 2, 3. Edit the generation field of a generation-1 header to 3 and of a generation-3 header to 1. Call `rewrap_header` on a header at `u64::MAX`.
+**Description**: Create (generation 1), `rewrap_header` twice (2 and 3). Unlock each header with no record and with the known vault record of each of the three. Offer the header of another vault with the same passphrase, and a second header of the same generation. Edit the generation field of a generation-1 header to 3 and of a generation-3 header to 1. Call `rewrap_header` on a header at `u64::MAX`.
 
-**Expected result**: header g with pin p: accepted when g >= p, `HeaderRolledBack{seen: g, pinned: p}` when g < p; pin None accepts any (the stated limit: a device that never saw the vault has nothing to pin); an edited generation field fails `HeaderAuthFailed` in both directions (the field is inside the authenticated header); `rewrap_header` at `u64::MAX` returns `GenerationExhausted` and never wraps to 0; after a rewrap the old passphrase fails, the new one works and the recovery key still unlocks every generation. **Max time**: 30 s.
+**Expected result**: header g with the record of header p: accepted when g >= p, `HeaderRolledBack{seen: g, pinned: p}` when g < p; another vault or a second header of the same generation is `NotTheKnownVault`, without a key derivation; no record accepts any (the stated limit: a device that never saw the vault remembers nothing); an edited generation field fails `HeaderAuthFailed` in both directions (the field is inside the authenticated header); `rewrap_header` at `u64::MAX` returns `GenerationExhausted` and never wraps to 0; after a rewrap the old passphrase fails, the new one works and the recovery key still unlocks every generation. **Max time**: 30 s.
 
 ### IT-19-9: Passphrase policy and generated passphrases
 
@@ -196,7 +196,7 @@ The 250 MB totals on iOS Safari and Android are NFT-RES-LIM-08.
 
 **Attack vector**: malicious server data.
 
-**Test procedure**: cargo-fuzz targets for the header parser and the chunk decryptor, seeded from DS-19 and IT-19-3. CI smoke 10 minutes per target, nightly 2 hours; the same corpus replays in V8 through the WASM build.
+**Test procedure**: every run of the crate's tests, natively and in V8: 10,000 damaged headers (IT-19-4) and 10,000 damaged files, with one digest of all errors for both platforms. Before a release and after a change of the parsers, by hand: `src/vault-core/fuzz/run.sh header` and `run.sh entry` (libFuzzer on the pinned stable toolchain, limits 1 s and 512 MiB per input), 10 minutes each. No CI or nightly fuzz job (owner direction of 2026-12-02, AZ-4016); a finding becomes a case of the tests.
 
 **Pass criteria**: panics, out-of-memory kills and inputs running over 1 s = 0 (typed errors only). **Fail criteria**: any crash.
 
@@ -225,17 +225,17 @@ The 250 MB totals on iOS Safari and Android are NFT-RES-LIM-08.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Hand over the specification, vector file, fuzz corpus and the open points of 19 sections 3 and 11 | Review report received |
+| 1 | Hand over the specification, vector file with its second implementation, fuzz targets and the open points of 19 sections 3 and 11 | Review report received |
 | 2 | Record unresolved findings | 0 unresolved; report stored with the release (manual, `EXT`) |
 
 ## Test Data Management
 
 | Data Set | Description | Source | Size |
 |----------|-------------|--------|------|
-| vector file | known answers from the independent oracle | committed fixture from `tools/vault-oracle` | < 1 MB |
+| vector file | known answers from the second implementation | `src/vault-core/vectors/vault-v1.json`, made by `src/vault-core/oracle/vault_oracle.py` (`--write`) | 8 KB |
 | vault-file (DS-18) | 100 MiB, 101 MiB, empty, 1, 2, 16 chunks at 64 KiB and 4 MiB | generated, seeded | about 210 MiB |
-| vault-fuzz (DS-19) | 10,000 mutated headers | generated from a header written by `vault-header-gen` | about 2 MB |
+| vault-fuzz (DS-19) | 10,000 damaged headers and 10,000 damaged files | made by `damaged()` in `src/vault-core/src/tests.rs` at each run | none on disk |
 | zxcvbn fixtures | the five passphrases of IT-19-9 (11 characters, empty, 12 emoji of 48 bytes, score 3, score 4), scores checked against the reference implementation (Dropbox zxcvbn 4.4.2) and the linked zxcvbn-rs 3.1.1: same score and guesses in both; no fixture contains a year (zxcvbn rates years against the current one) | constants in `src/vault-core/src/passphrase/tests.rs` (AZ-4008) | < 1 KB |
 | word list | the EFF large wordlist, unmodified (owner decision D13): 7,776 lines `<5 dice digits>\t<word>`, SHA-256 `addd35536511597a02fa0a9ff1e5284677b8883b83e986e43f15a3db996b903e`, CC BY 4.0 | `src/vault-core/data/eff_large_wordlist.txt` (source and attribution: `eff_large_wordlist.LICENSE.md` beside it); pinned by `src/vault-core/src/passphrase/tests/word_list.rs` | 108,800 bytes |
 
-**Setup**: `make test-data SET=vault` writes DS-18 and DS-19 into `tests/data-cache/`; the oracle regenerates the vector file only when the format version changes (a reviewed commit). **Teardown**: none (temporary directories only). **Isolation**: pure functions with injected randomness; each test builds its own vault; no shared mutable state.
+**Setup**: `make test-data SET=vault` writes DS-18 into `tests/data-cache/`; the oracle regenerates the vector file only when the format version changes (a reviewed commit). **Teardown**: none (temporary directories only). **Isolation**: pure functions with injected randomness; each test builds its own vault; no shared mutable state.

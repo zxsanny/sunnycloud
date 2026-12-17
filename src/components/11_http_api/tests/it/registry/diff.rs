@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::process::{Command, Output};
 
 use serde_json::{Value, json};
-use sunnycloud_http_api::{Breaking, current_document, diff_documents};
+use sunnycloud_http_api::{Breaking, current_document, diff_documents, vault_document};
 
 const RELEASE: &str = include_str!("../../fixtures/openapi_release.json");
 
@@ -305,9 +305,9 @@ fn the_tool_exits_0_on_additive_changes_1_on_breaking_ones_and_2_on_bad_input() 
 }
 
 #[test]
-fn the_tool_prints_the_document_of_this_build_in_every_process() {
+fn the_tool_prints_the_document_with_the_vault_in_every_process() {
     // Arrange
-    let expected = current_document();
+    let expected = vault_document();
 
     // Act
     let first = run(&["print"]);

@@ -3,9 +3,9 @@
 **Component**: 17_android_app (Kotlin side and Dart side of the Method/EventChannel; 18 implements the same channel in Swift)
 **Producer task**: E-27/c16 — `_docs/02_tasks/done/AZ-4000_flutter_channel_bridge.md`; keys assigned at Step 4
 **Consumer tasks**: E-27/c15 (Flutter screens), E-27/c17 (help and diagnostics), E-27/c12 (user-CA warning); E-28/c08 (iOS Flutter UI with the Swift channel, B09-28) and the other E-28 Swift tasks that send status; pipelines AZ-3672, AZ-3673, AZ-3674
-**Version**: 1.5.0
+**Version**: 1.6.0
 **Status**: draft
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-17
 
 ## Purpose
 
@@ -36,6 +36,7 @@ Each event is a full snapshot, sent on every change and once when Dart subscribe
 | `access_level` | `full` \| `limited` \| `denied` | yes | `limited` shows `"{N} photos visible, tap to allow more"` with N = `visible_now`, or `visible` before the first run | `BackupStatus.access_level` |
 | `location_redacted` | bool | yes | originals with location could not be read | `BackupStatus.location_redacted` |
 | `battery_exempt` | bool | yes | battery optimisation exemption granted | Android power manager |
+| `vault` | bool | no | the app has the encrypted vault and the channel of `vault_channel.md` (from v1.2 on, Android); without it there is no Vault tab | the build |
 | `settings` | `{unmetered_only, charging_only, buckets, icloud_download?}` | yes | current user settings; `icloud_download` (bool) is sent by iOS only | native settings store |
 | `last_backup_at` | int | no | end of the last run that looked at every photo, also when nothing was new; Unix milliseconds | `BackupStatus.last_backup_ms` |
 | `account_name` | string | no | display name of the signed-in account | `BackupStatus.account_name` |
@@ -112,3 +113,4 @@ EventChannel `org.sunnycloud.backup/status`; MethodChannel `org.sunnycloud.backu
 | 1.3.0 | 2026-12-12 | Default albums Camera and Screenshots; `listAlbums`; optional `visible_now`, the number of the limited-access banner | AZ-3999 (D35) |
 | 1.4.0 | 2026-12-13 | Optional setting `icloud_download` and count `needs_download`, both iOS only | AZ-3980, AZ-3981 |
 | 1.5.0 | 2026-12-13 | Optional count `needs_space`, iOS only | D43 |
+| 1.6.0 | 2026-12-17 | Optional `vault` | AZ-4027 |

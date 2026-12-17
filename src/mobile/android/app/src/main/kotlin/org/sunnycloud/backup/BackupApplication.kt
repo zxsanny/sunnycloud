@@ -22,7 +22,7 @@ import uniffi.mobile_backup.libraryVersion
  * The process also owns the one `BackupCore` handle (ADR-013) and the status channel that Flutter talks to.
  */
 class BackupApplication : Application() {
-    val vault: TokenVault by lazy { TokenVault(File(noBackupFilesDir, "session"), changed = { statusChannel.publish() }) }
+    val vault: TokenVault by lazy { TokenVault(File(noBackupFilesDir, "session"), changed = ::signedInOrOut) }
 
     val core: BackupCore by lazy {
         val directory = Files.createDirectories(File(filesDir, "backup").toPath())
@@ -47,9 +47,12 @@ class BackupApplication : Application() {
         val state = AndroidNativeState(this, vault, Build.MODEL.takeIf(::isValidDeviceLabel)) { runner.running }
         StatusChannel(
             core, settings, state, AndroidPlatform(), ::settingsChanged, ::startLargeBackup, ::signIn, photos::albums,
-            diagnostics = { diagnostics(logs.toString()) },
+            diagnostics = { diagnostics(logs.toString()) }, hasVault = vaultPart != null,
         )
     }
+
+    /** The encrypted vault, which only the app of v1.2 has. */
+    val vaultPart: VaultPart? by lazy { vaultPartOf(this) }
 
     val browserSignIn: SignIn by lazy { SignIn(core) }
 
@@ -58,11 +61,17 @@ class BackupApplication : Application() {
 
     private val signedIn get() = vault.load() != null
 
+    private fun signedInOrOut() {
+        if (!signedIn) vaultPart?.lock()
+        statusChannel.publish()
+    }
+
     /** The app came to the front, also from the photo permission dialog: new access is backed up at once. A sign-in
      *  whose answer did not come before this has none. */
     fun opened(activity: Activity) {
         front = activity
         browserSignIn.cancel()
+        vaultPart?.opened()
         // The user may come back from the battery settings: the snapshot reads the exemption anew.
         statusChannel.publish()
         if (signedIn) schedule.start()
@@ -92,6 +101,7 @@ class BackupApplication : Application() {
     }
 
     fun left() {
+        vaultPart?.left()
         front = null
     }
 

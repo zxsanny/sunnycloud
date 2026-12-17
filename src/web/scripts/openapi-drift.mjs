@@ -65,7 +65,7 @@ function main(documentPath) {
   if (drift.otherChanges)
     console.error('  the operations are equal; components or metadata differ');
   console.error(
-    '  fix: cargo build -p sunnycloud-server, then `bun run gen:api --refresh <target>/debug/sunnycloud`, commit both',
+    '  fix: cargo build -p sunnycloud-server --features vault, then `bun run gen:api --refresh <target>/debug/sunnycloud`, commit both',
   );
   return 1;
 }

@@ -3,7 +3,7 @@
 **Component**: 02_tree
 **Producer task**: E-13/c05 — `_docs/02_tasks/todo/B03-05_tree_publish_core.md` (contributors: E-13/c06 conflict outcomes, E-13/c07 usage deltas, E-13/c08 blob ownership; contract-test plan from E-13/c01); keys assigned at Step 4
 **Consumer tasks**: E-14/c08, E-14/c09, E-14/c12, E-14/c15, E-13/c16 (this batch); E-18/c06 (08 media effect), E-22/c03 (composition root), resolved at Step 4
-**Version**: 1.5.0
+**Version**: 1.6.0
 **Status**: draft (frozen when the producer task passes review and E-13/c01 has completed the Test Cases)
 **Last Updated**: 2026-12-16
 
@@ -98,3 +98,4 @@ Contract-test plan (completed 2026-11-11, AZ-3705): 02's real `publish` runs wit
 | 1.4.0 | 2026-11-14 | `PublishedEntry.account_id` = `CommitActor::account_id` | AZ-4311 |
 | 1.2.0 | 2026-11-13 | Usage deltas of every outcome, delete and cascade applied through `QuotaLedger`, replaced and deleted blobs queued (`PgTreeService::new` takes `Arc<dyn GcQueue>`, `PgTreeMaintenance::new` takes `Arc<dyn QuotaLedger>`) | AZ-3711 |
 | 1.5.0 | 2026-12-16 | `TreeCommitError::NotFound` and `Forbidden`, only from `SharedTree::publish`; `revisions.created_by` | AZ-4668 |
+| 1.6.0 | 2026-12-16 | v1.2: a new file or a revision in a vault without the form of an encrypted one fails its entry with `VaultEntryNotEncrypted`, before its blob is touched (`tree_service.md`, Encrypted entries) | AZ-4662 |

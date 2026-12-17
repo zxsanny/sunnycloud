@@ -21,8 +21,14 @@ pub const DEFAULT_KDF_P_COST: u32 = KDF_P_COST;
 
 /// Length of a vault header (`vault_format.md`, Vault header).
 pub const HEADER_LEN: usize = 557;
+/// Length of the record a device keeps of a vault (`KnownVault`).
+pub const KNOWN_VAULT_LEN: usize = 56;
 /// Longest vault name in UTF-8 bytes.
 pub const VAULT_NAME_MAX_BYTES: usize = 255;
+/// Longest name of a file or folder in a vault, in UTF-8 bytes, extension included (owner decision D54).
+pub const ENTRY_NAME_MAX_BYTES: usize = 104;
+/// Characters of every sealed name. The server may add up to 39 bytes to a name of at most 255.
+pub const SEALED_NAME_LEN: usize = 216;
 
 /// Shortest passphrase `check_passphrase` accepts, in characters (19 §3).
 pub const PASSPHRASE_MIN_CHARS: usize = 12;

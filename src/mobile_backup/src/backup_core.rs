@@ -10,8 +10,9 @@ use std::task::Poll;
 
 use sc_clock::SystemClock;
 use sc_config::Secret;
-use sync_core::{Credential, CredentialProvider, SyncError};
+use sync_core::{Credential, CredentialProvider, HttpSyncClient, SyncError};
 use tracing::{error, info, warn};
+use uuid::Uuid;
 
 use crate::api::{BackupApi, SessionApi};
 use crate::backup::Backup;
@@ -32,6 +33,9 @@ const CHECKPOINT_FILE: &str = "checkpoint.db";
 /// The connected client of the signed-in session. The process has one, because the single-flight refresh is the
 /// client's own: two clients could rotate the same tokens at once.
 struct Connected {
+    server_url: String,
+    /// The root folder of the account.
+    account_root: Uuid,
     api: Arc<dyn SessionApi>,
     credentials: Arc<SessionCredentials>,
     backup: Arc<Backup>,
@@ -58,6 +62,11 @@ pub struct BackupCore {
 
 fn lock<T>(slot: &Mutex<T>) -> MutexGuard<'_, T> {
     slot.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn client_of(connected: &Connected) -> Result<Arc<HttpSyncClient>, BackupError> {
+    let client = Arc::clone(&connected.api).sync_client();
+    client.ok_or(BackupError::ServerUnreachable)
 }
 
 fn checkpoint_failed(cause: DbError) -> BackupError {
@@ -135,6 +144,8 @@ impl BackupCore {
         ));
         self.attach(Arc::clone(&backup));
         let connected = Arc::new(Connected {
+            server_url: session.server_url,
+            account_root: account.root_node_id,
             api,
             credentials,
             backup,
@@ -213,6 +224,14 @@ impl BackupCore {
         *lock(&self.backup) = None;
     }
 
+    /// Drops `cancelled`, unless another client took its place already.
+    fn replace(&self, cancelled: &Arc<Connected>) {
+        let current = lock(&self.connected).clone();
+        if current.is_some_and(|current| Arc::ptr_eq(&current, cancelled)) {
+            self.disconnect();
+        }
+    }
+
     /// Ends the run in progress and answers once it is over; no other starts while the guard is held.
     async fn stop_runs(&self) -> tokio::sync::MutexGuard<'_, ()> {
         let mut turn = pin!(self.run.lock());
@@ -271,7 +290,7 @@ impl BackupCore {
         let ended = connected.backup.run_backup(ctx, source).await;
         if self.cancels.load(Ordering::Acquire) != cancels {
             // A cancelled sync client stays cancelled for good.
-            self.disconnect();
+            self.replace(&connected);
         }
         match ended {
             Ok(outcome) => Ok(outcome),
@@ -379,7 +398,52 @@ impl BackupCore {
     }
 }
 
+/// The signed-in client for another crate of the app's library (the vault, v1.2). It is the backup's own client, so the
+/// tokens have one owner; the backup ends it when a run is cancelled, and the next call gets a new one.
+pub struct SignedIn {
+    core: Arc<BackupCore>,
+    connected: Arc<Connected>,
+    client: Arc<HttpSyncClient>,
+}
+
+impl SignedIn {
+    pub fn client(&self) -> &HttpSyncClient {
+        &self.client
+    }
+
+    pub fn server_url(&self) -> &str {
+        &self.connected.server_url
+    }
+
+    /// The root folder of the account.
+    pub fn account_root(&self) -> Uuid {
+        self.connected.account_root
+    }
+
+    /// What a failed request means for the sign-in: a refused session is signed out, as after a backup.
+    pub fn refused(&self, error: SyncError) -> BackupError {
+        self.core
+            .request_failed(&self.connected.credentials, error)
+            .unwrap_or_else(|store| store)
+    }
+}
+
 impl BackupCore {
+    pub async fn signed_in(self: &Arc<Self>) -> Result<SignedIn, BackupError> {
+        let mut connected = self.connected().await?;
+        let mut client = client_of(&connected)?;
+        if client.request_path().check() == Err(SyncError::Cancelled) {
+            self.replace(&connected);
+            connected = self.connected().await?;
+            client = client_of(&connected)?;
+        }
+        Ok(SignedIn {
+            core: Arc::clone(self),
+            connected,
+            client,
+        })
+    }
+
     async fn revoke(&self) -> Result<(), BackupError> {
         let (session, credentials) = self.keeper.open()?;
         let (api, _) = self.connect(&session.server_url, credentials).await?;

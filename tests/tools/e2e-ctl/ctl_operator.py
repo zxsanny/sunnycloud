@@ -28,6 +28,16 @@ QUOTA_DRIFT_BYTES = 777
 QUOTA_DRIFT_EDIT = ("UPDATE quota SET used_bytes = used_bytes + " + str(QUOTA_DRIFT_BYTES) +
                     " WHERE account_id = '{account}' RETURNING account_id")
 
+# `vault-swap` (environment.md, Vault swap): what a server that lies about two files of a vault would do. Each file gets
+# the ciphertext of the other and keeps its own wrapped key (`client_meta`). The ids are parsed as UUIDs before they
+# reach the statement; no free-form SQL.
+VAULT_SWAP = ("WITH pair AS (SELECT n.id AS node, r.id AS revision, r.client_meta AS meta FROM nodes n "
+              "JOIN revisions r ON r.id = n.current_revision_id WHERE n.id IN ('{first}', '{second}')), "
+              "moved AS (UPDATE revisions r SET node_id = other.node, client_meta = other.meta FROM pair mine, pair other "
+              "WHERE r.id = mine.revision AND other.node <> mine.node), "
+              "pointed AS (UPDATE nodes n SET current_revision_id = other.revision FROM pair other "
+              "WHERE n.id IN ('{first}', '{second}') AND other.node <> n.id RETURNING n.id) SELECT count(*) FROM pointed")
+
 
 class OperatorSuiteActions:
     """Uses `_checked`, `_compose`, `_container` and `_wait_healthy` of the class it is mixed into."""
@@ -81,3 +91,11 @@ class OperatorSuiteActions:
         out = self._checked(self._compose("exec", "-T", "db", "psql", "-U", "postgres", "-d", "sunnycloud", "-At",
                                           "-c", QUOTA_DRIFT_EDIT.format(account=account)))
         return {"account": account, "edited": sum(1 for line in out.splitlines() if line.strip() == account)}
+
+    def vault_swap(self, params):
+        """`{"first", "second"}` (the ids of two files of a vault): their ciphertexts change places; `swapped` is 2, or 0
+        when one of them does not exist."""
+        pair = {key: _uuid(params.get(key), key) for key in ("first", "second")}
+        out = self._checked(self._compose("exec", "-T", "db", "psql", "-U", "postgres", "-d", "sunnycloud", "-At",
+                                          "-c", VAULT_SWAP.format(**pair)))
+        return {"swapped": int(out.strip())}

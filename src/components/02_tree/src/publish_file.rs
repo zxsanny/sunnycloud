@@ -13,6 +13,7 @@ use crate::node_repo;
 use crate::publish::{Committing, EntryError, Written};
 use crate::publish_repo::{self, NewFile, NewRevisionRow};
 use crate::service::PgTreeService;
+use crate::vault_form::check_entry;
 
 impl PgTreeService {
     /// `Created`, or `CreatedAsCopy` under a conflict-copy name when the name is taken: never a name conflict.
@@ -49,6 +50,7 @@ impl PgTreeService {
             }
             Some(parent) => parent.vault_id,
         };
+        check_entry(vault_id, Some(&name), entry).map_err(EntryError::Failed)?;
         let key = name_key(&name);
         let file = NewFile {
             id: new_id(self.clock.as_ref()),
@@ -99,6 +101,8 @@ impl PgTreeService {
         if !at.access.may_save(tx, node_id).await? {
             return Err(EntryError::Failed(EntryFailure::NotFound));
         }
+        // After the access check: who may not see the file does not learn that it is in a vault.
+        check_entry(file.vault_id, None, entry).map_err(EntryError::Failed)?;
         if file.deleted || !ancestors.is_empty() {
             return self.revive(tx, at, node_id, &file, ancestors).await;
         }

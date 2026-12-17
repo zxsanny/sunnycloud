@@ -55,7 +55,7 @@ pub struct Real {
     pub gc: Arc<GcQueue>,
     pub account: Uuid,
     pub root: Uuid,
-    dir: PathBuf,
+    pub dir: PathBuf,
 }
 
 pub fn media_config() -> MediaConfig {

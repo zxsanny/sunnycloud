@@ -4128,6 +4128,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobile_vault"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "bytes",
+ "mobile_backup",
+ "sc_clock",
+ "sc_ids",
+ "sc_names",
+ "serde",
+ "serde_json",
+ "sync-core",
+ "sync-core-proto",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uniffi",
+ "uuid",
+ "vault-core",
+ "zeroize",
+]
+
+[[package]]
 name = "module-lattice"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7437,6 +7461,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.23.1",
+ "bytes",
  "chrono",
  "clap",
  "contracts",
@@ -7445,7 +7470,10 @@ dependencies = [
  "hyper",
  "hyper-util",
  "media-api",
+ "mobile_vault",
  "packbin",
+ "rcgen",
+ "rustls",
  "sc_audit",
  "sc_clock",
  "sc_config",
@@ -7468,13 +7496,17 @@ dependencies = [
  "sunnycloud-transfer",
  "sunnycloud-tree",
  "sunnycloud-vault-service",
+ "sync-core",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "tokio-util",
  "tower",
  "tracing",
  "uuid",
+ "vault-core",
 ]
 
 [[package]]
@@ -7628,6 +7660,8 @@ dependencies = [
  "sc_names",
  "sc_observability",
  "sc_testdb",
+ "serde",
+ "serde_json",
  "sqlx",
  "sunnycloud-blobstore",
  "sunnycloud-identity",
@@ -7783,6 +7817,7 @@ dependencies = [
 name = "sync-core-wasm"
 version = "0.1.0"
 dependencies = [
+ "sc_names",
  "sync-core-proto",
  "uuid",
  "wasm-bindgen",
@@ -8688,6 +8723,9 @@ dependencies = [
  "getrandom 0.4.3",
  "icu_normalizer",
  "poly1305",
+ "sc_clock",
+ "sc_names",
+ "serde_json",
  "sha2 0.11.1",
  "subtle",
  "uniffi",

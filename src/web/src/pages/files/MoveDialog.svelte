@@ -15,17 +15,27 @@
     nodes,
     onclose,
     onmoved,
-  }: { nodes: NodeView[]; onclose: () => void; onmoved?: (moved: NodeView[]) => void } = $props();
+    start = folderStore.trail,
+    nameOf = (node) =>
+      folderStore.shareId === null && node.parent_id === null ? 'Files' : node.name,
+    prepare,
+  }: {
+    nodes: NodeView[];
+    onclose: () => void;
+    onmoved?: (moved: NodeView[]) => void;
+    /** The folders above the open one, from the topmost that can be chosen. The vault page gives its own. */
+    start?: NodeView[];
+    nameOf?: (node: NodeView) => string;
+    /** Runs before a page of folders is shown: the vault page opens their names. */
+    prepare?: (nodes: NodeView[]) => Promise<void>;
+  } = $props();
 
   // Within a share an item moves only below the shared folder, so the picker never goes above it.
   const { tree, shareId } = folderStore;
   // The picker starts in the open folder; every step is read from the server by folder id.
+  // svelte-ignore state_referenced_locally
   let trail = $state<NodeView[]>(
-    folderStore.trail.length > 0
-      ? [...folderStore.trail]
-      : folderStore.folder
-        ? [folderStore.folder]
-        : [],
+    start.length > 0 ? [...start] : folderStore.folder ? [folderStore.folder] : [],
   );
   let folders = $state<NodeView[]>([]);
   let next = $state<string | null>(null);
@@ -33,8 +43,9 @@
   let moving = $state(false);
   // Who may see the moved items in the folder on the page, and could not before; null: it could not be found out.
   let gaining = $state<Member[] | null>([]);
-  // Only the owner of a folder knows whom it is shared with.
-  const people = shareId === null ? new FolderPeople(api) : null;
+  // Only the owner of a folder knows whom it is shared with. Nothing in the vault can be shared (`prepare`).
+  // svelte-ignore state_referenced_locally
+  const people = shareId === null && prepare === undefined ? new FolderPeople(api) : null;
   let generation = 0;
 
   const target = $derived(trail[trail.length - 1] ?? null);
@@ -46,7 +57,7 @@
     target !== null && nodes.every((node) => node.parent_id === target.node_id),
   );
   const title = $derived(
-    nodes.length === 1 ? `Move ${nodes[0]?.name}` : `Move ${nodes.length} items`,
+    nodes.length === 1 ? `Move ${nodes[0] ? nameOf(nodes[0]) : ''}` : `Move ${nodes.length} items`,
   );
 
   onMount(() => {
@@ -77,6 +88,7 @@
       tree.getNodeChildren(folder.node_id, after, PAGE_SIZE),
       people?.gaining(source, trail) ?? [],
     ]);
+    if (page.ok) await prepare?.(page.value.items);
     if (run !== generation) return;
     gaining = found;
     if (!page.ok) {
@@ -126,9 +138,6 @@
     onmoved?.(moved);
     onclose();
   }
-
-  const label = (node: NodeView) =>
-    shareId === null && node.parent_id === null ? 'Files' : node.name;
 </script>
 
 {#snippet footer()}
@@ -151,15 +160,17 @@
         <li class="flex min-w-0 items-center gap-1">
           {#if at > 0}<ChevronRight class="size-4 flex-none" aria-hidden="true" />{/if}
           {#if at === trail.length - 1}
-            <span class="truncate font-semibold text-ink" aria-current="location" title={node.name}
-              >{label(node)}</span
+            <span
+              class="truncate font-semibold text-ink"
+              aria-current="location"
+              title={nameOf(node)}>{nameOf(node)}</span
             >
           {:else}
             <button
               type="button"
               class="truncate rounded-control text-link hover:underline"
-              title={node.name}
-              onclick={() => back(at)}>{label(node)}</button
+              title={nameOf(node)}
+              onclick={() => back(at)}>{nameOf(node)}</button
             >
           {/if}
         </li>
@@ -198,11 +209,11 @@
           <button
             type="button"
             class="flex h-10 w-full min-w-0 items-center gap-3 rounded-control px-2 text-left text-row hover:bg-hover"
-            title={folder.name}
+            title={nameOf(folder)}
             onclick={() => enter(folder)}
           >
             <Folder class="size-4 flex-none text-action" aria-hidden="true" />
-            <span class="truncate">{folder.name}</span>
+            <span class="truncate">{nameOf(folder)}</span>
           </button>
         </li>
       {/each}

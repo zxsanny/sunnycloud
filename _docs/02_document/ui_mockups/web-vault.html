@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vault · sunnycloud mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400..800&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/mockup.css">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="assets/tw-config.js"></script>
+<script src="assets/mockup.js" defer></script>
+</head>
+<body>
+<div class="review-bar" role="region" aria-label="Mockup controls">
+  <strong>Mockup · Web vault (v1.2)</strong>
+  <a href="index.html">All screens</a>
+  <span>Theme</span>
+  <div class="seg"><button data-theme-set="system">System</button><button data-theme-set="light">Light</button><button data-theme-set="dark">Dark</button></div>
+  <span>State</span>
+  <div class="seg"><button data-show="default">1 No vault</button><button data-show="create">2 Create</button><button data-show="recovery">3 Recovery key</button><button data-show="locked">4 Locked</button><button data-show="replaced">5 Not the same vault</button><button data-show="open">6 Open</button><button data-show="change">7 Change passphrase</button></div>
+</div>
+
+<div class="shell">
+  <aside class="sidebar" aria-label="Main">
+    <a class="brand mb-6 px-3" href="#">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle class="sun" cx="20.5" cy="11.5" r="7"/><path class="cloud" d="M9 26a6 6 0 0 1-.7-11.96A8 8 0 0 1 23.6 15.6 5.2 5.2 0 0 1 23 26z"/></svg>
+      sunnycloud
+    </a>
+    <nav class="flex flex-col gap-1" aria-label="Sections">
+      <a class="nav-item" href="web-files.html"><i data-icon="folder"></i>Files</a>
+      <a class="nav-item" href="#" aria-current="page"><i data-icon="lock"></i>Vault</a>
+      <a class="nav-item" href="#"><i data-icon="link"></i>Shared links</a>
+      <a class="nav-item" href="web-account.html#devices"><i data-icon="laptop"></i>Devices</a>
+      <a class="nav-item" href="web-account.html"><i data-icon="user"></i>Account</a>
+    </nav>
+    <section class="mt-auto card p-4" aria-labelledby="storage-h">
+      <div class="flex items-baseline justify-between">
+        <h2 id="storage-h" class="t-label">Storage</h2>
+        <span class="t-small num">38%</span>
+      </div>
+      <p class="t-row num mt-2 mb-2">38.2 GB <span class="t-small">of 100 GB</span></p>
+      <div class="progress" role="progressbar" aria-valuenow="38" aria-valuemin="0" aria-valuemax="100" aria-label="Storage used"><span style="width:38%"></span></div>
+    </section>
+  </aside>
+
+  <div class="main-panel">
+    <header class="topbar">
+      <button class="btn btn-ghost btn-icon menu-button" aria-label="Open navigation"><i data-icon="menu"></i></button>
+      <nav aria-label="Breadcrumb" class="min-w-0 flex-1">
+        <ol class="flex items-center gap-1 t-small min-w-0">
+          <li data-state="default create recovery locked replaced" aria-current="page" class="truncate-1 text-ink font-semibold">Vault</li>
+          <li data-state="open change"><a href="#">Vault</a></li>
+          <li data-state="open change" aria-hidden="true"><i data-icon="chevron-right" class="icon-sm"></i></li>
+          <li data-state="open change" aria-current="page" class="truncate-1 text-ink font-semibold">Documents</li>
+        </ol>
+      </nav>
+      <button class="btn btn-ghost btn-sm gap-2" aria-label="Account menu for Marta Hryn">
+        <span class="grid place-items-center w-8 h-8 rounded-full bg-sun-fill text-sun-on font-bold text-sm">MH</span>
+        <span class="hidden md:inline">Marta Hryn</span><i data-icon="chevron-down" class="icon-sm"></i>
+      </button>
+    </header>
+
+    <main class="flex-1 px-4 lg:px-8 py-6 flex flex-col gap-5">
+
+      <!-- 1. No vault yet -->
+      <section data-state="default" class="max-w-[560px] w-full mx-auto mt-6 flex flex-col gap-5" aria-labelledby="none-h">
+        <span class="thumb thumb-folder" style="width:56px;height:56px"><i data-icon="lock"></i></span>
+        <h1 id="none-h" class="t-h1">Keep some files to yourself</h1>
+        <p>Files in the vault are encrypted in this browser before they are sent. The server keeps them, but it cannot read their content or their names. Neither can the person who runs it.</p>
+        <ul class="flex flex-col gap-3">
+          <li class="flex gap-3"><i data-icon="key"></i><span>You open the vault with a passphrase that only you know.</span></li>
+          <li class="flex gap-3"><i data-icon="alert"></i><span><strong>Nobody can reset it.</strong> If you lose both the passphrase and the recovery key, the files are gone.</span></li>
+          <li class="flex gap-3"><i data-icon="info"></i><span>Files in the vault have no previews, no share links and no desktop sync. One file can be up to 100 MB.</span></li>
+        </ul>
+        <div><button class="btn btn-primary">Create a vault</button></div>
+        <p class="t-small">The server still sees how many files there are, how big they are and when they change.</p>
+      </section>
+
+      <!-- 2. Create: the passphrase -->
+      <section data-state="create" class="max-w-[560px] w-full mx-auto mt-6 flex flex-col gap-5" aria-labelledby="create-h">
+        <h1 id="create-h" class="t-h1">Choose a passphrase</h1>
+        <p>You type it each time you open the vault. The easiest strong one is six random words.</p>
+        <div class="card p-4 flex flex-col gap-3">
+          <p class="t-label">Suggested for you</p>
+          <p class="mono" style="font-size:1rem">cactus ripple harbor unwind tidal mosaic</p>
+          <div class="flex flex-wrap gap-2">
+            <button class="btn btn-secondary btn-sm"><i data-icon="check" class="icon-sm"></i>Use this one</button>
+            <button class="btn btn-ghost btn-sm"><i data-icon="refresh" class="icon-sm"></i>Another</button>
+          </div>
+        </div>
+        <label class="field"><span class="label">Passphrase</span>
+          <input class="input" type="password" value="summer2026!!" aria-invalid="true" aria-describedby="pass-e">
+          <span id="pass-e" class="field-error"><i data-icon="alert-circle" class="icon-sm"></i>Too easy to guess. Add more words, or use the suggested one.</span>
+        </label>
+        <label class="field"><span class="label">Passphrase again</span><input class="input" type="password"></label>
+        <label class="field"><span class="label">Name of the vault</span><input class="input" value="Vault"><span class="helper">The server can read this name, unlike the names inside the vault.</span></label>
+        <div class="flex gap-2"><button class="btn btn-primary" disabled>Create the vault</button><button class="btn btn-ghost">Cancel</button></div>
+        <p class="t-small">At least 12 characters. The check runs here; the passphrase never leaves this browser.</p>
+      </section>
+
+      <!-- 3. The recovery key, shown once -->
+      <section data-state="recovery" class="max-w-[620px] w-full mx-auto mt-6 flex flex-col gap-5" aria-labelledby="rec-h">
+        <h1 id="rec-h" class="t-h1">Save your recovery key</h1>
+        <p>It opens the vault if you forget the passphrase. It is shown only now, and nobody can show it again.</p>
+        <div class="card p-5" style="background:var(--sun-subtle, var(--bg-sunken))">
+          <p class="mono" style="font-size:1.0625rem;line-height:2;word-spacing:0.5em">60RK 4CSM 6MV3 EE1S 78XK<br>RF9Y 7X04 2GJ3 8H2M CHT8<br>9554 PK2D 9S7Z 851Y</p>
+          <div class="flex flex-wrap gap-2 mt-3">
+            <button class="btn btn-secondary btn-sm"><i data-icon="download" class="icon-sm"></i>Save as a text file</button>
+            <button class="btn btn-secondary btn-sm"><i data-icon="copy" class="icon-sm"></i>Copy</button>
+          </div>
+        </div>
+        <p>Print it or write it down, and keep it away from this computer. Anyone who has it can open the vault.</p>
+        <label class="check"><input type="checkbox" checked><span>I have saved the recovery key</span></label>
+        <div><button class="btn btn-primary">Open the vault</button></div>
+      </section>
+
+      <!-- 4. Locked -->
+      <section data-state="locked" class="max-w-[440px] w-full mx-auto mt-6 flex flex-col gap-5" aria-labelledby="lock-h">
+        <span class="thumb thumb-folder" style="width:56px;height:56px"><i data-icon="lock"></i></span>
+        <h1 id="lock-h" class="t-h1">The vault is locked</h1>
+        <label class="field"><span class="label">Passphrase</span>
+          <input class="input" type="password" value="wrong passphrase" aria-invalid="true" aria-describedby="lock-e">
+          <span id="lock-e" class="field-error"><i data-icon="alert-circle" class="icon-sm"></i>This passphrase does not open the vault.</span>
+        </label>
+        <div class="flex flex-wrap items-center gap-3"><button class="btn btn-primary">Open</button><button class="btn btn-ghost">Use the recovery key</button></div>
+        <p class="t-small">Opening takes a second or two. That is on purpose: it slows down anyone who tries to guess.</p>
+      </section>
+
+      <!-- 5. The server offers another vault, or an older one, than this browser opened before -->
+      <section data-state="replaced" class="max-w-[560px] w-full mx-auto mt-6 flex flex-col gap-5" aria-labelledby="rep-h">
+        <div class="banner banner-danger" role="alert"><i data-icon="alert"></i>
+          <div><h1 id="rep-h" class="t-h3">This is not the vault you opened here before</h1>
+          <p class="mt-1">The server now offers an older copy of it, or a different one. Your passphrase was not tried on it.</p></div></div>
+        <p>If you did not expect this, stop here and ask the person who runs the server. An old copy could still accept a passphrase that you have changed.</p>
+        <p>It is expected after you made a new vault, or after the server was restored from a backup.</p>
+        <div><button class="btn btn-danger-ghost">I made a new vault, or the server was restored from a backup</button></div>
+      </section>
+
+      <!-- 6. Open; 7. Change the passphrase over it -->
+      <div data-state="open change" class="flex flex-col gap-5">
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="basis-full sm:basis-auto sm:flex-1 min-w-0">
+            <h1 class="t-h1">Documents</h1>
+            <p class="t-small num">1 folder, 4 files · 38.4 MB</p>
+          </div>
+          <button class="btn btn-secondary"><i data-icon="folder-plus"></i>New folder</button>
+          <button class="btn btn-primary"><i data-icon="upload"></i>Add files</button>
+          <button class="btn btn-secondary"><i data-icon="lock"></i>Lock</button>
+          <button class="btn btn-ghost btn-icon" aria-label="More: change the passphrase"><i data-icon="more"></i></button>
+        </div>
+        <div class="banner banner-warning" role="status"><i data-icon="alert"></i><div><strong>Holiday.mov was not added.</strong> It is 412 MB. A file in the vault can be up to 100 MB.</div></div>
+        <div class="card">
+          <table class="ftable">
+            <thead><tr><th>Name</th><th class="col-hide-sm" style="width:130px">Size</th><th class="col-hide-sm" style="width:170px">Added</th><th style="width:72px"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              <tr><td><span class="name"><span class="thumb thumb-folder"><i data-icon="folder"></i></span><span class="truncate-1">Taxes</span></span></td><td class="col-hide-sm">–</td><td class="col-hide-sm num">12 Dec 2026</td><td><button class="btn btn-ghost btn-icon btn-sm" aria-label="Actions for Taxes"><i data-icon="more"></i></button></td></tr>
+              <tr><td><span class="name"><span class="thumb"><i data-icon="file-text"></i></span><span class="truncate-1">Passport scan.pdf</span></span></td><td class="col-hide-sm num">2.1 MB</td><td class="col-hide-sm num">14 Dec 2026</td><td><button class="btn btn-ghost btn-icon btn-sm" aria-label="Actions for Passport scan.pdf"><i data-icon="more"></i></button></td></tr>
+              <tr><td><span class="name"><span class="thumb"><i data-icon="file-text"></i></span><span class="truncate-1">Will (conflict copy 2026-12-15 18-04 phone).odt</span></span></td><td class="col-hide-sm num">48 KB</td><td class="col-hide-sm num">15 Dec 2026</td><td><button class="btn btn-ghost btn-icon btn-sm" aria-label="Actions for Will"><i data-icon="more"></i></button></td></tr>
+              <tr><td><span class="name"><span class="thumb"><i data-icon="upload"></i></span><span class="min-w-0 flex-1"><span class="truncate-1 block">Medical records.zip</span><span class="progress block mt-1" role="progressbar" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100" aria-label="Encrypting and sending Medical records.zip"><span style="width:62%"></span></span></span></span></td><td class="col-hide-sm num">36.2 MB</td><td class="col-hide-sm">Encrypting and sending</td><td><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancel Medical records.zip"><i data-icon="x"></i></button></td></tr>
+              <tr><td><span class="name"><span class="thumb thumb-failed"><i data-icon="alert-circle"></i></span><span class="min-w-0"><span class="truncate-1 block">A name that cannot be read</span><span class="t-small block truncate-1">Changed or damaged on the server. It cannot be opened.</span></span></span></td><td class="col-hide-sm num">1.0 MB</td><td class="col-hide-sm num">9 Dec 2026</td><td><button class="btn btn-ghost btn-icon btn-sm" aria-label="Actions for the unreadable entry"><i data-icon="more"></i></button></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="menu self-end" role="menu" aria-label="Actions for Passport scan.pdf" data-state="open">
+          <button class="menu-item" role="menuitem"><i data-icon="download"></i>Download</button>
+          <button class="menu-item" role="menuitem"><i data-icon="file-text"></i>Rename</button>
+          <button class="menu-item" role="menuitem"><i data-icon="folder"></i>Move inside the vault</button>
+          <button class="menu-item" role="menuitem" aria-disabled="true"><i data-icon="link"></i>No links to vault files</button>
+          <button class="menu-item is-danger" role="menuitem"><i data-icon="trash"></i>Delete</button>
+        </div>
+        <p class="t-small">The vault locks when you press Lock, and when you leave, close or reload this page.</p>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div data-state="change" class="fixed inset-0 z-30 grid place-items-center p-4">
+  <div class="scrim"></div>
+  <form class="modal p-6 flex flex-col gap-4" role="dialog" aria-modal="true" aria-labelledby="chg-h">
+    <h2 id="chg-h" class="t-h2">Change the passphrase</h2>
+    <p class="t-small">Your files and your recovery key stay as they are. Other devices ask for the new passphrase the next time.</p>
+    <label class="field"><span class="label">New passphrase</span><input class="input" type="password"></label>
+    <label class="field"><span class="label">New passphrase again</span><input class="input" type="password"></label>
+    <div class="banner banner-warning" role="alert"><i data-icon="alert"></i><div><strong>Changed on another device.</strong> The passphrase was changed elsewhere while this window was open. Yours was not saved. Try again if you still want to change it.</div></div>
+    <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost">Cancel</button><button type="button" class="btn btn-primary">Change</button></div>
+  </form>
+</div>
+</body>
+</html>

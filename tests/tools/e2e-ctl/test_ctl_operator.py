@@ -16,6 +16,7 @@ SCOPE = "system.slice/docker-0123abcd.scope"
 CGROUP_LINE = f"0::/{SCOPE}\n"
 CPU_STAT = "usage_usec 2500000\nuser_usec 2000000\nsystem_usec 500000\nnr_periods 0\n"
 ACCOUNT = "0193b2a4-5c6d-4e7f-8a9b-0c1d2e3f4a5b"
+OTHER = "0193b2a4-5c6d-4e7f-8a9b-0c1d2e3f4a5c"
 STACK_COMPOSE = Path(__file__).resolve().parents[2] / "compose.test.yml"
 INTERVAL_KEY = re.compile(r"^\s+(SUNNYCLOUD_\w+_INTERVAL):", re.MULTILINE)
 WEB_PACKAGE = Path(__file__).resolve().parents[3] / "src" / "web" / "package.json"
@@ -270,13 +271,27 @@ class OperatorActionsTest(unittest.TestCase):
         # Assert
         self.assertEqual((outcomes, self.docker.calls), ([(400, "bad_request")] * 3, []))
 
+    def test_vault_swap_takes_two_uuids_and_counts_the_files_it_changed(self):
+        # Arrange
+        self.docker.psql = "2\n"
+
+        # Act
+        result = self.actions.vault_swap({"first": ACCOUNT.upper(), "second": OTHER})
+        calls = len(self.docker.calls)
+        refused = self.refused(self.actions.vault_swap, {"first": ACCOUNT, "second": "x' OR '1'='1"})
+
+        # Assert
+        self.assertEqual(result, {"swapped": 2})
+        self.assertEqual(self.docker.calls[-1][-1], ctl_operator.VAULT_SWAP.format(first=ACCOUNT, second=OTHER))
+        self.assertEqual((refused, len(self.docker.calls)), ((400, "bad_request"), calls))
+
     def test_the_new_actions_are_listed_and_served(self):
         # Act
         handlers = self.actions.handlers()
 
         # Assert
         listed = json.loads((Path(ctl_actions.__file__).with_name("actions.json")).read_text(encoding="utf-8"))["actions"]
-        self.assertLessEqual({"api-variant", "quota-drift"}, set(listed) & set(handlers))
+        self.assertLessEqual({"api-variant", "quota-drift", "vault-swap"}, set(listed) & set(handlers))
 
 
 if __name__ == "__main__":

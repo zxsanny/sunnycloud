@@ -223,7 +223,7 @@ does nothing for case 2.
 **Recommendation**: A, decided by losing no data and by having the check once, in the crate
 **Second opinion**: one small opaque record of vault id, counter and seal, made and checked by the crate, stored per
 account: the same as A; it also found that no client task stores anything today
-**Outcome**: open
+**Outcome**: A, owner, 2026-12-16
 **Whatever the answer**: AZ-3954 and AZ-4026 must say what a device stores, when, and what a person can do after a refusal
 
 ### D54: how long a file name in the vault can be, and how it is written down
@@ -281,7 +281,7 @@ which leaves 56 bytes, 28 Ukrainian letters.
 **Recommendation**: A, decided by the standard construction; B gains 8 Ukrainian letters for an own invention
 **Second opinion**: B in base32 (93 bytes), with the id encrypted as its fallback (77 bytes); the same 216 characters, server
 change, fixed length and handling of equal names. It did not consider base64url, which gives A more room than its own B
-**Outcome**: open
+**Outcome**: A, owner, 2026-12-16
 
 ## Applied without asking
 

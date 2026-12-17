@@ -4,6 +4,7 @@
 //! `resolve_live_file`; it never calls 20.
 
 use contracts::{ShareError, ShareService};
+use sunnycloud_testkit::sealed_name;
 use uuid::Uuid;
 
 use crate::content_support::Owner;
@@ -24,8 +25,10 @@ async fn a_vault_file_and_the_vault_root_are_not_shareable_and_a_file_beside_the
     let mut owner = Owner::new(&harness).await;
     let vault_root = owner.folder(owner.root, "Vault").await;
     owner.make_vault(&harness, vault_root).await;
-    let inner = owner.folder(vault_root, "inner").await;
-    let vault_file = owner.new_file(&harness, inner, "secret.jpg").await;
+    let inner = owner.folder(vault_root, &sealed_name("inner")).await;
+    let vault_file = owner
+        .new_file(&harness, inner, &sealed_name("secret"))
+        .await;
     let beside = owner.new_file(&harness, owner.root, "plain.jpg").await;
     let shares = harness.shares();
 

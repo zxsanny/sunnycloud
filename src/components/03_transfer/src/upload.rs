@@ -18,7 +18,7 @@ use contracts::{
 use sc_clock::{Clock, Timestamp};
 use sc_db::{Db, DbError, DbTx, RunError, Scope};
 use sc_ids::new_id;
-use sc_names::validate_name;
+use sc_names::{is_sealed_name, validate_name};
 use sc_observability::{Metrics, ObsError, log_error, log_warn};
 use thiserror::Error;
 use uuid::Uuid;
@@ -168,6 +168,11 @@ impl PgUploadService {
             shortcut::check_parent(self.tree.as_ref(), access, request.parent_id, base).await?;
         if in_vault && !within_vault_limit(size, self.config.max_vault_file_bytes) {
             return Err(UploadError::VaultFileTooLarge);
+        }
+        // Before any block is sent: what a client uploads under a readable name is a readable file (02 checks the
+        // envelope too, at commit).
+        if in_vault && request.base_revision.is_none() && !is_sealed_name(name.as_str()) {
+            return Err(UploadError::VaultEntryNotEncrypted);
         }
         // Committed-key case of the `NothingToSend` rule and the resume by key, before the tree cases.
         let mut known = self.read_key(access, &request.client_key).await?;

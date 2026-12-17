@@ -9,7 +9,9 @@ Every rule looks at normal and build edges only (`--exclude-dev`): a dev-depende
     anywhere in it.
 
 Which features a release build turns on is not checked here: cargo's metadata unifies the features of the
-dev-dependencies, so the test-only features always look enabled (`check-release-symbols.sh` checks the images).
+dev-dependencies, so the test-only features always look enabled (`check-release-symbols.sh` checks the images). For the
+same reason a crate that only one feature brings in is looked for with `cargo tree` (`absent`), which resolves the features
+of the one package.
 
 Usage: layering.py WORKSPACE_DIR. Exit 0 all rules hold, 1 a rule is broken. Needs cargo-deny.
 """
@@ -62,7 +64,7 @@ RATELIMIT_USERS = ["sc_observability", "sunnycloud-identity", "sunnycloud-server
 # `contracts` holds no HTTP type: the web framework is for the delivery layer, the ops listener and the worker.
 AXUM_USERS = ["sc_observability", "sunnycloud-http-api", "sunnycloud-worker"]
 # The native client is for the client crates only; `contracts` and the server never pull it in.
-SYNC_CORE_USERS = ["mobile_backup", "sunnycloud-daemon"]
+SYNC_CORE_USERS = ["mobile_backup", "mobile_vault", "sunnycloud-daemon"]
 
 WASM = "wasm32-unknown-unknown"
 HOST = "x86_64-unknown-linux-gnu"
@@ -103,6 +105,7 @@ class Rule:
     features: str = ""
     no_default_features: bool = False
     target: str = ""
+    absent: list = field(default_factory=list)
 
 
 def workspace_rule():
@@ -170,6 +173,12 @@ def crate_rules():
             deny=[*server_only, "vault-core"],
             features="uniffi",
         ),
+        Rule(
+            "mobile_vault with uniffi: the app's library from v1.2 on, no server crate",
+            "mobile_vault",
+            deny=server_only,
+            features="uniffi",
+        ),
     ]
     protocol_never = [
         *server_only, "reqwest", "mio", "hyper", "sync-core", "sync-core-wasm", "media-shared",
@@ -212,7 +221,8 @@ def crate_rules():
             Rule(
                 f"vault-core core build ({target}): pure, no system randomness, no std, exact pins",
                 "vault-core",
-                deny=[*vault_local, *NETWORK, *FILE_IO, "getrandom", "rayon", *VAULT_PINS],
+                deny=[*vault_local, *NETWORK, *FILE_IO, "rayon", *VAULT_PINS],
+                absent=["getrandom"],
                 features_denied=no_std,
                 no_default_features=True,
                 target=target,
@@ -230,7 +240,8 @@ def crate_rules():
         Rule(
             "vault-core wasm: pure, no getrandom",
             "vault-core",
-            deny=[*vault_local, *NETWORK, *FILE_IO, "getrandom", *VAULT_PINS],
+            deny=[*vault_local, *NETWORK, *FILE_IO, *VAULT_PINS],
+            absent=["getrandom"],
             features="wasm,passphrase-policy",
             no_default_features=True,
             target=WASM,
@@ -260,17 +271,35 @@ def toml_for(rule):
     return "\n".join(lines) + "\n"
 
 
-def command(rule, workspace, config):
-    manifest = workspace / rule.package_dir / "Cargo.toml"
-    line = ["cargo", "deny", "--manifest-path", str(manifest), "--config", str(config), "--locked", "--exclude-dev"]
+def selection(rule, workspace):
+    """The package, features and target of the rule, as cargo-deny and cargo take them."""
+    line = ["--manifest-path", str(workspace / rule.package_dir / "Cargo.toml"), "--locked"]
     if rule.no_default_features:
         line.append("--no-default-features")
     if rule.features:
         line += ["--features", rule.features]
     if rule.target:
         line += ["--target", rule.target]
+    return line
+
+
+def bans_hold(rule, workspace, config):
+    line = ["cargo", "deny", *selection(rule, workspace), "--config", str(config), "--exclude-dev"]
     # A wrapper list names who may depend on a crate; one that does not today is not a fault.
-    return [*line, "--log-level", "error", "check", "--allow", "unused-wrapper", "bans"]
+    line += ["--log-level", "error", "check", "--allow", "unused-wrapper", "bans"]
+    return subprocess.run(line, check=False).returncode == 0
+
+
+def absent_ones_are_absent(rule, workspace):
+    if not rule.absent:
+        return True
+    line = ["cargo", "tree", *selection(rule, workspace), "--edges", "normal,build", "--prefix", "none"]
+    listed = subprocess.run(line, check=True, stdout=subprocess.PIPE, text=True).stdout
+    linked = {package.split()[0] for package in listed.splitlines() if package}
+    found = sorted(linked.intersection(rule.absent))
+    for crate in found:
+        print(f"[layering] {crate} is linked", file=sys.stderr)
+    return not found
 
 
 def main(arguments):
@@ -285,7 +314,7 @@ def main(arguments):
             config = Path(scratch) / f"rule-{number}.toml"
             config.write_text(toml_for(rule))
             print(f"[layering] {number + 1}/{len(rules)} {rule.name}", flush=True)
-            if subprocess.run(command(rule, workspace, config), check=False).returncode != 0:
+            if not (bans_hold(rule, workspace, config) and absent_ones_are_absent(rule, workspace)):
                 broken.append(rule.name)
     if broken:
         print("[layering] FAILED:\n  " + "\n  ".join(broken), file=sys.stderr)

@@ -14,6 +14,9 @@ export type {
   JobProgress,
   ResumeOutcome,
   ResumeResult,
+  SealedUpload,
+  SealedUploadEnd,
+  SealedUploadStarted,
   UploadSelection,
   UploadSource,
   WorkerLike,
@@ -25,6 +28,7 @@ export { matchesRecord } from './resume';
 export type { ResumeRecord } from './resume';
 export { TransferService } from './service.svelte';
 export type { SaveResult, SaveTarget } from './saves';
+export { browserDownloadEnv } from './browserEnv';
 
 /** The page-facing transfer service. Its Worker starts with the first upload. */
 export const transfer = new TransferService({

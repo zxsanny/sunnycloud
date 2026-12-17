@@ -3,7 +3,7 @@
 **Component**: 13_sync_core (crate `sync-core-wasm`, a wasm-bindgen build of `sync-core-proto`)
 **Producer task**: E-23/c16 — AZ-3969 (`_docs/02_tasks/done/AZ-3969_sync_core_wasm_vectors.md`)
 **Consumer tasks**: other batches: E-26 (16 web transfer Worker; pipeline AZ-3671), E-27 (vector file in the UniFFI leg), E-04 (block vectors of `sc_ids` stay the base cases); resolved at Step 4
-**Version**: 1.1.0
+**Version**: 1.2.0
 **Status**: implemented
 **Last Updated**: 2026-11-13
 
@@ -23,6 +23,7 @@ Build: `wasm32-unknown-unknown`, wasm-bindgen `=0.2.130`, packaged with wasm-pac
 | `rollup` | `(block_hashes: Uint8Array) -> Uint8Array` (32 bytes; input is n x 32 bytes, empty = zero-length file) | `InvalidLength` if not a multiple of 32 | |
 | `new_commit_id` | `(unix_ms: number, random: Uint8Array /* 10 bytes */) -> string` (UUIDv7) | `InvalidTime` (not whole ms in 0..2^48), `InvalidLength` | pure: the Worker passes `Date.now()` and `crypto.getRandomValues(new Uint8Array(10))`; decided 2026-11-13 (owner: time from the browser; random bytes also from the caller so the module stays pure and the vectors can check the id) |
 | `client_key_for_mobile` | `(device_id: string, asset_id: string, file_hash: Uint8Array) -> string` | `InvalidUuid`, `InvalidLength` | the mobile `client_key` derivation, exported so the key cases are compared; the web itself does not use it |
+| `name_problem` | `(name: string) -> string \| undefined` | | the server's rule that a name breaks (`Empty`, `TooLong`, `Dots`, `Slash`, `Control`), or `undefined`; for the vault page (v1.2), whose names the server cannot read |
 | `block_size` | `() -> number` (2097152) | | a function: wasm-bindgen 0.2.130 exports no constants |
 | `UploadPlanner` | class: `new(block_count, need_blocks: Uint32Array \| number[], lanes_max, retry_base_ms, retry_max_ms, max_attempts)`; `next_actions() -> Action[]`; `on_result(i, {kind, retry_after_ms?})`; `on_session(need_blocks)`; `on_commit({kind, list?})` | `InvalidResult` for a malformed result object | the same state machine as `sync-core-proto` (`sync_core_proto.md`); `Action` has getters `kind` (including `GiveUp`), `i`, `ms` (u32 milliseconds) and `toJSON`; the `.d.ts` carries `BlockResult` and `CommitResult` |
 
@@ -82,3 +83,4 @@ The file stays under 1 MB. As built: `src/sync-core-wasm/vectors/sync_core_vecto
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B09) |
 | 1.1.0 | 2026-11-13 | As built (AZ-3969): `new_commit_id`, `client_key_for_mobile`, `block_size()`, planner errors, vector file path and format, gate | batch 58 |
+| 1.2.0 | 2026-12-16 | `name_problem` for the vault page | AZ-3954 |

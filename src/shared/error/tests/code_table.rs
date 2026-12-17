@@ -63,6 +63,7 @@ const EXPECTED: &[(u16, &[&str])] = &[
             "block_length_mismatch",
             "output_type_rejected",
             "output_kind_rejected",
+            "vault_entry_not_encrypted",
         ],
     ),
     (426, &["upgrade_required"]),

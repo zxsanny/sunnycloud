@@ -158,6 +158,7 @@ class BackupStatus {
     required this.accessLevel,
     required this.locationRedacted,
     required this.batteryExempt,
+    this.hasVault = false,
     required this.settings,
     this.lastBackupAt,
     this.accountName,
@@ -185,6 +186,7 @@ class BackupStatus {
       accessLevel: _enum(AccessLevel.values, map, 'access_level'),
       locationRedacted: _bool(map, 'location_redacted'),
       batteryExempt: _bool(map, 'battery_exempt'),
+      hasVault: map['vault'] != null && _bool(map, 'vault'),
       settings: BackupSettings.fromMap(_map(map, 'settings')),
       lastBackupAt: map['last_backup_at'] == null
           ? null
@@ -217,6 +219,9 @@ class BackupStatus {
   final AccessLevel accessLevel;
   final bool locationRedacted;
   final bool batteryExempt;
+
+  /// Whether this build of the app has the encrypted vault (v1.2).
+  final bool hasVault;
   final BackupSettings settings;
 
   /// The end of the last run that looked at every photo, also when there was nothing new.

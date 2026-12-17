@@ -60,7 +60,7 @@ test('drops 20 small files and one large file: one batch, up to four lanes, 21 l
   page,
 }) => {
   // Arrange
-  const api = new FakeApi({ blockDelayMs: 40 });
+  const api = new FakeApi({ blockDelayMs: 200 });
   const small = Array.from({ length: 20 }, (_, i) =>
     onDisk(`note-${String(i).padStart(2, '0')}.txt`, Buffer.from(`note ${i}\n`)),
   );

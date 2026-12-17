@@ -115,6 +115,7 @@ fn entry_result(result: &EntryResult) -> BatchEntryResult {
             EntryFailure::ParentDeleted => EntryError::ParentGone,
             EntryFailure::ParentNotFound => EntryError::ParentNotFound,
             EntryFailure::NotAFolder => EntryError::NotAFolder,
+            EntryFailure::VaultEntryNotEncrypted => EntryError::VaultEntryNotEncrypted,
             EntryFailure::BlocklistMismatch
             | EntryFailure::EffectFailed(ErrorCode::UploadSessionGone) => {
                 EntryError::UploadNotFound
@@ -173,11 +174,15 @@ pub(crate) fn decode(stored: &[u8]) -> Result<BatchResult, ResponseFault> {
     Ok(BatchResult { per_entry })
 }
 
-const ERROR_NAMES: [(&str, EntryError); 6] = [
+const ERROR_NAMES: [(&str, EntryError); 7] = [
     ("invalid_name", EntryError::InvalidName),
     ("parent_gone", EntryError::ParentGone),
     ("parent_not_found", EntryError::ParentNotFound),
     ("not_a_folder", EntryError::NotAFolder),
+    (
+        "vault_entry_not_encrypted",
+        EntryError::VaultEntryNotEncrypted,
+    ),
     ("blocklist_mismatch", EntryError::BlocklistMismatch),
     ("upload_not_found", EntryError::UploadNotFound),
 ];

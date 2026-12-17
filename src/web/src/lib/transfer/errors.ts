@@ -13,6 +13,7 @@ export type UploadError =
   | 'NoAccess'
   | 'TooManyFiles'
   | 'StagedCapReached'
+  | 'VaultEntryNotEncrypted'
   | 'FileUnreadable'
   | 'FileChanged'
   | 'UploadSessionGone'
@@ -31,6 +32,7 @@ const BY_CODE: Record<string, UploadError> = {
   not_a_folder: 'ParentNotFound',
   account_not_active: 'AccountNotActive',
   staged_cap_reached: 'StagedCapReached',
+  vault_entry_not_encrypted: 'VaultEntryNotEncrypted',
 };
 
 export function uploadErrorOfCode(code: string): UploadError {
@@ -68,6 +70,7 @@ export const UPLOAD_ERROR_TEXT: Record<UploadError, string> = {
   NoAccess: 'You can no longer change files here.',
   TooManyFiles: 'Too many files in one selection.',
   StagedCapReached: 'The server holds too many uploads waiting to be committed.',
+  VaultEntryNotEncrypted: 'This folder is in the vault. Add files to it on the Vault page.',
   FileUnreadable: 'The file could not be read. It may have been moved or deleted.',
   FileChanged: 'The file changed while it was uploading.',
   UploadSessionGone:

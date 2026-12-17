@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone vault · sunnycloud mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400..800&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/mockup.css">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="assets/tw-config.js"></script>
+<script src="assets/mockup.js" defer></script>
+<style>
+/* Flutter, Material 3 widgets restyled with the tokens: pill buttons, 44px+ touch targets, sun pill on the active tab */
+.phone .btn { height: 44px; border-radius: var(--radius-full); }
+.phone .input { height: 48px; }
+.phone.is-long { height: auto; }
+.appbar { display: flex; align-items: center; gap: 12px; height: 56px; flex: none; padding: 0 16px; }
+.appbar h3 { font-size: 1.375rem; font-weight: 700; letter-spacing: -0.01em; }
+.screen { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 16px; font-size: 0.9375rem; }
+.m-card { background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px; }
+.m-list { background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.m-list > * + * { border-top: 1px solid var(--border); }
+.m-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 16px; }
+.m-row .sub { font-size: 0.8125rem; color: var(--text-secondary); }
+.botnav { display: grid; grid-template-columns: 1fr 1fr 1fr; flex: none; height: 72px; background: var(--bg-surface); border-top: 1px solid var(--border); }
+.bn-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-secondary); font-size: 0.75rem; font-weight: 650; text-decoration: none; }
+.bn-pill { display: grid; place-items: center; width: 56px; height: 30px; border-radius: var(--radius-full); }
+.bn-item[aria-current="page"] { color: var(--text-primary); font-weight: 750; }
+.bn-item[aria-current="page"] .bn-pill { background: var(--sun-fill); color: var(--on-sun); }
+.big-num { font-size: 1.75rem; font-weight: 750; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.good-sun { display: grid; place-items: center; width: 72px; height: 72px; border-radius: var(--radius-full); background: var(--sun-fill); color: var(--on-sun); }
+.good-sun .icon { width: 40px; height: 40px; }
+.banner-btn { width: 100%; border: 0; text-align: left; font: inherit; cursor: pointer; align-items: center; }
+.notif { background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-raised); padding: 12px 14px; }
+.sheet { background: var(--bg-raised); border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg); border-top: 1px solid var(--border); padding: 8px 0 12px; flex: none; }
+.phone .btn-sm { height: 36px; }
+</style>
+</head>
+<body>
+<div class="review-bar" role="region" aria-label="Mockup controls">
+  <strong>Mockup · Phone vault (v1.2)</strong>
+  <a href="index.html">All screens</a>
+  <span>Theme</span>
+  <div class="seg"><button data-theme-set="system">System</button><button data-theme-set="light">Light</button><button data-theme-set="dark">Dark</button></div>
+</div>
+
+<main class="px-4 lg:px-8 py-6 max-w-[1240px] mx-auto flex flex-col gap-6">
+  <header class="max-w-3xl">
+    <h1 class="t-h1">Phone vault</h1>
+    <p class="t-small mt-1">The third tab of the phone app from v1.2 on. It opens the same vault as the web page. Changing the passphrase stays on the web page.</p>
+  </header>
+
+  <div class="grid gap-x-6 gap-y-10 justify-items-center grid-cols-[repeat(auto-fill,minmax(min(100%,360px),1fr))]">
+
+    <!-- 1 No vault yet -->
+    <section class="w-full max-w-[360px] flex flex-col gap-3" aria-labelledby="v1-h">
+      <h2 id="v1-h" class="t-h3">1 · No vault yet</h2>
+      <div class="phone">
+        <div class="phone-status"><span class="num">9:41</span><span class="flex items-center gap-1"><i data-icon="wifi" class="icon-sm"></i><i data-icon="battery" class="icon-sm"></i></span></div>
+        <header class="appbar"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle class="sun" cx="20.5" cy="11.5" r="7"/><path class="cloud" d="M9 26a6 6 0 0 1-.7-11.96A8 8 0 0 1 23.6 15.6 5.2 5.2 0 0 1 23 26z"/></svg><h3 class="flex-1 truncate-1">Vault</h3></header>
+        <div class="screen">
+          <span class="thumb thumb-folder mt-2" style="width:56px;height:56px"><i data-icon="lock"></i></span>
+          <p class="t-h2">Keep some files to yourself</p>
+          <p>Files in the vault are encrypted on this phone before they are sent. The server keeps them, but it cannot read their content or their names.</p>
+          <p class="flex gap-3"><i data-icon="key"></i><span>You open the vault with a passphrase that only you know.</span></p>
+          <p class="flex gap-3"><i data-icon="alert"></i><span><strong>Nobody can reset it.</strong> If you lose both the passphrase and the recovery key, the files are gone.</span></p>
+          <p class="flex gap-3"><i data-icon="info"></i><span>The camera backup never goes into the vault. One file can be up to 100 MB.</span></p>
+          <button class="btn btn-primary btn-block mt-2">Create a vault</button>
+        </div>
+        <nav class="botnav" aria-label="Main"><a class="bn-item" href="#"><span class="bn-pill"><i data-icon="cloud"></i></span>Backup</a><a class="bn-item" href="#" aria-current="page"><span class="bn-pill"><i data-icon="lock"></i></span>Vault</a><a class="bn-item" href="#"><span class="bn-pill"><i data-icon="sliders"></i></span>Settings</a></nav>
+      </div>
+      <p class="t-small">The Vault tab is in the v1.2 app only. The words are the same as on the web page.</p>
+    </section>
+
+    <!-- 2 Choose a passphrase -->
+    <section class="w-full max-w-[360px] flex flex-col gap-3" aria-labelledby="v2-h">
+      <h2 id="v2-h" class="t-h3">2 · Choose a passphrase</h2>
+      <div class="phone is-long">
+        <div class="phone-status"><span class="num">9:41</span><span class="flex items-center gap-1"><i data-icon="wifi" class="icon-sm"></i><i data-icon="battery" class="icon-sm"></i></span></div>
+        <header class="appbar"><button class="btn btn-ghost btn-icon" aria-label="Back"><i data-icon="chevron-left"></i></button><h3 class="flex-1 truncate-1">New vault</h3></header>
+        <div class="screen">
+          <p>You type it each time you open the vault. The easiest strong one is six random words.</p>
+          <section class="m-card flex flex-col gap-3" aria-label="Suggested passphrase">
+            <p class="t-label">Suggested for you</p>
+            <p class="mono">cactus ripple harbor unwind tidal mosaic</p>
+            <div class="flex gap-2"><button class="btn btn-secondary btn-sm">Use this one</button><button class="btn btn-ghost btn-sm">Another</button></div>
+          </section>
+          <label class="field"><span class="label">Passphrase</span><input class="input" type="password" value="summer2026!!" aria-invalid="true" aria-describedby="v2-e"><span id="v2-e" class="field-error"><i data-icon="alert-circle" class="icon-sm"></i>Too easy to guess. Add more words, or use the suggested one.</span></label>
+          <label class="field"><span class="label">Passphrase again</span><input class="input" type="password"></label>
+          <button class="btn btn-primary btn-block" disabled>Create the vault</button>
+          <p class="t-small">At least 12 characters. The check runs on this phone; the passphrase never leaves it.</p>
+        </div>
+        
+      </div>
+      <p class="t-small">The vault gets the name “Vault”; the web page can make one with another name. The keyboard is told not to learn what is typed.</p>
+    </section>
+
+    <!-- 3 The recovery key, shown once -->
+    <section class="w-full max-w-[360px] flex flex-col gap-3" aria-labelledby="v3-h">
+      <h2 id="v3-h" class="t-h3">3 · The recovery key, shown once</h2>
+      <div class="phone">
+        <div class="phone-status"><span class="num">9:41</span><span class="flex items-center gap-1"><i data-icon="wifi" class="icon-sm"></i><i data-icon="battery" class="icon-sm"></i></span></div>
+        <header class="appbar"><h3 class="flex-1 truncate-1">Recovery key</h3></header>
+        <div class="screen">
+          <p>It opens the vault if you forget the passphrase. It is shown only now, and nobody can show it again.</p>
+          <section class="m-card" aria-label="Recovery key"><p class="mono" style="font-size:1.0625rem;line-height:1.9;word-spacing:0.4em">60RK 4CSM 6MV3<br>EE1S 78XK RF9Y<br>7X04 2GJ3 8H2M<br>CHT8 9554 PK2D<br>9S7Z 851Y</p></section>
+          <p><strong>Write it on paper</strong> and keep it away from this phone. Anyone who has it can open the vault.</p>
+          <label class="check"><input type="checkbox" checked><span>I have written it down</span></label>
+          <button class="btn btn-primary btn-block">Open the vault</button>
+        </div>
+        
+      </div>
+      <p class="t-small">No copy button and no file: what is copied on a phone is seen by the keyboard and other devices. Android makes no screenshot of this screen.</p>
+    </section>
+
+    <!-- 4 Locked -->
+    <section class="w-full max-w-[360px] flex flex-col gap-3" aria-labelledby="v4-h">
+      <h2 id="v4-h" class="t-h3">4 · Locked</h2>
+      <div class="phone">
+        <div class="phone-status"><span class="num">9:41</span><span class="flex items-center gap-1"><i data-icon="wifi" class="icon-sm"></i><i data-icon="battery" class="icon-sm"></i></span></div>
+        <header class="appbar"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle class="sun" cx="20.5" cy="11.5" r="7"/><path class="cloud" d="M9 26a6 6 0 0 1-.7-11.96A8 8 0 0 1 23.6 15.6 5.2 5.2 0 0 1 23 26z"/></svg><h3 class="flex-1 truncate-1">Vault</h3></header>
+        <div class="screen">
+          <span class="thumb thumb-folder mt-2" style="width:56px;height:56px"><i data-icon="lock"></i></span>
+          <p class="t-h2">The vault is locked</p>
+          <label class="field"><span class="label">Passphrase</span><input class="input" type="password" value="wrong passphrase" aria-invalid="true" aria-describedby="v4-e"><span id="v4-e" class="field-error"><i data-icon="alert-circle" class="icon-sm"></i>This passphrase does not open the vault.</span></label>
+          <button class="btn btn-primary btn-block">Open</button>
+          <button class="btn btn-ghost btn-block">Use the recovery key</button>
+          <p class="t-small">Opening takes a second or two. That is on purpose: it slows down anyone who tries to guess.</p>
+        </div>
+        <nav class="botnav" aria-label="Main"><a class="bn-item" href="#"><span class="bn-pill"><i data-icon="cloud"></i></span>Backup</a><a class="bn-item" href="#" aria-current="page"><span class="bn-pill"><i data-icon="lock"></i></span>Vault</a><a class="bn-item" href="#"><span class="bn-pill"><i data-icon="sliders"></i></span>Settings</a></nav>
+      </div>
+      <p class="t-small">The passphrase is asked each time. The phone does not keep it, so there is no fingerprint unlock in v1.2.</p>
+    </section>
+
+    <!-- 5 Not the vault opened before -->
+    <section class="w-full max-w-[360px] flex flex-col gap-3" aria-labelledby="v5-h">
+      <h2 id="v5-h" class="t-h3">5 · Not the vault opened before</h2>
+      <div class="phone">
+        <div class="phone-status"><span class="num">9:41</span><span class="flex items-center gap-1"><i data-icon="wifi" class="icon-sm"></i><i data-icon="battery" class="icon-sm"></i></span></div>
+        <header class="appbar"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle class="sun" cx="20.5" cy="11.5" r="7"/><path class="cloud" d="M9 26a6 6 0 0 1-.7-11.96A8 8 0 0 1 23.6 15.6 5.2 5.2 0 0 1 23 26z"/></svg><h3 class="flex-1 truncate-1">Vault</h3></header>
+        <div class="screen">
+          <div class="banner banner-danger" role="alert"><i data-icon="alert"></i><div><strong>This is not the vault you opened here before</strong><p class="mt-1">The server now offers an older copy of it, or a different one. Your passphrase was not tried on it.</p></div></div>
+          <p>If you did not expect this, stop here and ask the person who runs the server.</p>
+          <p>It is expected after you made a new vault, or after the server was restored from a backup.</p>
+          <button class="btn btn-danger-ghost btn-block" style="height:auto;min-height:44px;white-space:normal;padding-block:10px">I made a new vault, or the server was restored</button>
+        </div>
+        <nav class="botnav" aria-label="Main"><a class="bn-item" href="#"><span class="bn-pill"><i data-icon="cloud"></i></span>Backup</a><a class="bn-item" href="#" aria-current="page"><span class="bn-pill"><i data-icon="lock"></i></span>Vault</a><a class="bn-item" href="#"><span class="bn-pill"><i data-icon="sliders"></i></span>Settings</a></nav>
+      </div>
+      <p class="t-small">The phone remembers which vault it opened last (decision D53). Only this button makes it forget.</p>
+    </section>
+
+    <!-- 6 Open -->
+    <section class="w-full max-w-[360px] flex flex-col gap-3" aria-labelledby="v6-h">
+      <h2 id="v6-h" class="t-h3">6 · Open</h2>
+      <div class="phone">
+        <div class="phone-status"><span class="num">9:41</span><span class="flex items-center gap-1"><i data-icon="wifi" class="icon-sm"></i><i data-icon="battery" class="icon-sm"></i></span></div>
+        <header class="appbar"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle class="sun" cx="20.5" cy="11.5" r="7"/><path class="cloud" d="M9 26a6 6 0 0 1-.7-11.96A8 8 0 0 1 23.6 15.6 5.2 5.2 0 0 1 23 26z"/></svg><h3 class="flex-1 truncate-1">Vault</h3><button class="btn btn-secondary btn-sm"><i data-icon="lock" class="icon-sm"></i>Lock</button></header>
+        <div class="screen">
+          <div class="banner banner-warning" role="status"><i data-icon="alert"></i><div><strong>Holiday.mov was not added.</strong> It is 412 MB. A file in the vault can be up to 100 MB.</div></div>
+          <div class="m-list">
+            <div class="m-row"><i data-icon="folder" class="text-ink-2"></i><span class="flex-1 min-w-0"><span class="block truncate-1">Taxes</span><span class="sub block num">2 files</span></span><button class="btn btn-ghost btn-icon" aria-label="Open Taxes"><i data-icon="chevron-right"></i></button></div>
+            <div class="m-row"><i data-icon="file-text" class="text-ink-2"></i><span class="flex-1 min-w-0"><span class="block truncate-1">Passport scan.pdf</span><span class="sub block num">2.1 MB · 14 Dec 2026</span></span><button class="btn btn-ghost btn-icon" aria-label="Actions for Passport scan.pdf"><i data-icon="more"></i></button></div>
+            <div class="m-row"><i data-icon="upload" class="text-action"></i><span class="flex-1 min-w-0"><span class="block truncate-1">Medical records.zip</span><span class="progress block mt-1" role="progressbar" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100" aria-label="Encrypting and sending Medical records.zip"><span style="width:62%"></span></span></span><button class="btn btn-ghost btn-icon" aria-label="Cancel Medical records.zip"><i data-icon="x"></i></button></div>
+            <div class="m-row"><i data-icon="alert-circle" class="text-danger"></i><span class="flex-1 min-w-0"><span class="block truncate-1">A name that cannot be read</span><span class="sub block num">Changed or damaged on the server</span></span></div>
+          </div>
+          <button class="btn btn-primary btn-block mt-auto"><i data-icon="plus"></i>Add a file</button>
+        </div>
+        <nav class="botnav" aria-label="Main"><a class="bn-item" href="#"><span class="bn-pill"><i data-icon="cloud"></i></span>Backup</a><a class="bn-item" href="#" aria-current="page"><span class="bn-pill"><i data-icon="lock"></i></span>Vault</a><a class="bn-item" href="#"><span class="bn-pill"><i data-icon="sliders"></i></span>Settings</a></nav>
+      </div>
+      <p class="t-small">“Add a file” opens Android’s own file picker, so the app needs no new permission. The vault locks with Lock, when the app is closed, and after 5 minutes away from the app.</p>
+    </section>
+
+    <!-- 7 One file -->
+    <section class="w-full max-w-[360px] flex flex-col gap-3" aria-labelledby="v7-h">
+      <h2 id="v7-h" class="t-h3">7 · One file</h2>
+      <div class="phone">
+        <div class="phone-status"><span class="num">9:41</span><span class="flex items-center gap-1"><i data-icon="wifi" class="icon-sm"></i><i data-icon="battery" class="icon-sm"></i></span></div>
+        <header class="appbar"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle class="sun" cx="20.5" cy="11.5" r="7"/><path class="cloud" d="M9 26a6 6 0 0 1-.7-11.96A8 8 0 0 1 23.6 15.6 5.2 5.2 0 0 1 23 26z"/></svg><h3 class="flex-1 truncate-1">Vault</h3><button class="btn btn-secondary btn-sm"><i data-icon="lock" class="icon-sm"></i>Lock</button></header>
+        <div class="screen">
+          <div class="m-list">
+            <div class="m-row"><i data-icon="folder" class="text-ink-2"></i><span class="flex-1 min-w-0"><span class="block truncate-1">Taxes</span><span class="sub block num">2 files</span></span><button class="btn btn-ghost btn-icon" aria-label="Open Taxes"><i data-icon="chevron-right"></i></button></div><div class="m-row"><i data-icon="file-text" class="text-ink-2"></i><span class="flex-1 min-w-0"><span class="block truncate-1">Passport scan.pdf</span><span class="sub block num">2.1 MB · 14 Dec 2026</span></span><button class="btn btn-ghost btn-icon" aria-label="Actions for Passport scan.pdf"><i data-icon="more"></i></button></div>
+          </div>
+          <div class="banner banner-danger mt-auto" role="alert"><i data-icon="alert"></i><div><strong>Will.odt was not saved.</strong> It was changed or damaged on the server.</div></div>
+        </div>
+        <div class="sheet" role="menu" aria-label="Actions for Passport scan.pdf">
+          <p class="px-4 pt-2 pb-1 t-label">Passport scan.pdf</p>
+          <button class="m-row w-full border-0 bg-transparent font-[inherit] text-left text-ink cursor-pointer" role="menuitem"><i data-icon="download"></i><span class="flex-1"><span class="block">Save to this phone</span><span class="sub block">Other apps can read the saved file</span></span></button>
+          <button class="m-row w-full border-0 bg-transparent font-[inherit] text-left text-ink cursor-pointer" role="menuitem"><i data-icon="file-text"></i>Rename</button>
+          <button class="m-row w-full border-0 bg-transparent font-[inherit] text-left text-danger cursor-pointer" role="menuitem"><i data-icon="trash"></i>Delete</button>
+        </div>
+      </div>
+      <p class="t-small">Save asks where, with Android’s own dialog. The app keeps no readable copy; a saved file is an ordinary file and no longer protected. A damaged file is never saved, not even in part.</p>
+    </section>
+  </div>
+</main>
+</body>
+</html>

@@ -54,6 +54,8 @@ pub enum EntryError {
     ParentGone,
     ParentNotFound,
     NotAFolder,
+    /// v1.2: the target is in a vault, and the new name or the content is not encrypted.
+    VaultEntryNotEncrypted,
     BlocklistMismatch,
     /// The staged upload is unknown or expired.
     UploadNotFound,
@@ -92,6 +94,9 @@ pub enum CommitServiceError {
     /// v1.2: the target is in a vault and the file is above `max_vault_file_bytes` (E-30/c01).
     #[error("vault file too large")]
     VaultFileTooLarge,
+    /// v1.2: the target is in a vault, and the new name or the content is not encrypted.
+    #[error("vault entry not encrypted")]
+    VaultEntryNotEncrypted,
     #[error("account not active")]
     AccountNotActive,
     #[error("batch too large")]

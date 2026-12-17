@@ -1,4 +1,4 @@
-//! IT-19-8 and the passphrase change: generations, the pin, and what a new passphrase keeps.
+//! IT-19-8, the passphrase change, and what a device remembers of a vault (owner decision D53).
 
 use super::*;
 
@@ -9,7 +9,7 @@ fn rewrap(
     vault: &UnlockedVault,
     header: &[u8],
     passphrase: &str,
-    pin: Option<u64>,
+    known: Option<&KnownVault>,
 ) -> Result<RewrappedHeader, VaultError> {
     let params = KdfParams::default();
     rewrap_header_with(
@@ -17,7 +17,7 @@ fn rewrap(
         header,
         passphrase,
         params,
-        pin,
+        known,
         &mut seeded(21),
         &mut quick,
     )
@@ -33,20 +33,18 @@ fn a_new_passphrase_replaces_the_old_one_and_keeps_the_recovery_key() {
     let third = rewrap(&new.vault, &second.header_bytes, FIRST, None).expect("a valid change");
 
     // Assert
-    assert_eq!((second.generation, third.generation), (2, 3));
-    for (header, generation, opens, refused) in [
-        (&new.header_bytes, 1, FIRST, SECOND),
-        (&second.header_bytes, 2, SECOND, FIRST),
-        (&third.header_bytes, 3, FIRST, SECOND),
+    assert_eq!(
+        [second.known, third.known].map(|known| known.generation()),
+        [2, 3]
+    );
+    for (header, known, opens, refused) in [
+        (&new.header_bytes, new.vault.known(), FIRST, SECOND),
+        (&second.header_bytes, second.known, SECOND, FIRST),
+        (&third.header_bytes, third.known, FIRST, SECOND),
     ] {
         let by_passphrase = unlock_quick(header, opens, None).expect("the current passphrase");
         let by_recovery = recover(header, &new.recovery_key).expect("the recovery key");
-        let expected = (
-            *new.vault.key.bytes(),
-            new.vault.vault_id,
-            generation,
-            "Papers",
-        );
+        let expected = (*new.vault.key.bytes(), known, "Papers");
         assert_eq!(identity(&by_passphrase), expected);
         assert_eq!(identity(&by_recovery), expected);
         assert_eq!(
@@ -59,28 +57,97 @@ fn a_new_passphrase_replaces_the_old_one_and_keeps_the_recovery_key() {
 }
 
 #[test]
-fn a_header_opens_only_at_or_above_the_pin() {
+fn a_device_opens_the_header_it_knows_or_a_newer_one() {
     // Arrange
     let new = create_quick(22);
     let second = rewrap(&new.vault, &new.header_bytes, FIRST, None).expect("a valid change");
     let third = rewrap(&new.vault, &second.header_bytes, FIRST, None).expect("a valid change");
+    let remembered = [new.vault.known(), second.known, third.known];
     let headers = [new.header_bytes, second.header_bytes, third.header_bytes];
 
     for (header, seen) in headers.iter().zip(1u64..) {
-        for pin in [None, Some(1), Some(2), Some(3)] {
+        for (known, pinned) in remembered.iter().zip(1u64..) {
             // Act
             let outcomes = [
-                unlock_quick(header, FIRST, pin),
-                unlock_with_recovery(header, &new.recovery_key, pin, Platform::Native),
+                unlock_quick(header, FIRST, Some(known)),
+                unlock_with_recovery(header, &new.recovery_key, Some(known), Platform::Native),
             ];
 
             // Assert
-            let expected = pin
-                .filter(|pinned| seen < *pinned)
-                .map(|pinned| VaultError::HeaderRolledBack { seen, pinned });
-            assert_eq!(outcomes.map(error), [expected; 2], "{seen} {pin:?}");
+            let expected = (seen < pinned).then_some(VaultError::HeaderRolledBack { seen, pinned });
+            assert_eq!(outcomes.map(error), [expected; 2], "{seen} {pinned}");
         }
     }
+}
+
+#[test]
+fn another_vault_and_a_second_header_of_the_same_age_are_refused_before_the_derivation() {
+    // Arrange: another vault of the same person with the same passphrase, and two answers to one passphrase change.
+    let new = create_quick(28);
+    let other = create_quick(29);
+    let second = rewrap(&new.vault, &new.header_bytes, FIRST, None).expect("a valid change");
+    let twin = rewrap_header_with(
+        &new.vault,
+        &new.header_bytes,
+        FIRST,
+        KdfParams::default(),
+        None,
+        &mut seeded(30),
+        &mut quick,
+    )
+    .expect("a valid change");
+    let mut derivations = 0;
+    let mut open = |header: &[u8], known: Option<&KnownVault>| {
+        let mut counting = |passphrase: &[u8], params: &KdfParams, salt: &[u8; 16]| {
+            derivations += 1;
+            quick(passphrase, params, salt)
+        };
+        error(unlock_with(
+            header,
+            FIRST,
+            known,
+            Platform::Native,
+            &mut counting,
+        ))
+    };
+
+    // Act
+    let refused = [
+        open(&other.header_bytes, Some(&new.vault.known())),
+        open(&twin.header_bytes, Some(&second.known)),
+    ];
+    let forgotten = [
+        open(&other.header_bytes, None),
+        open(&twin.header_bytes, None),
+    ];
+    let changes = [
+        rewrap(&new.vault, &other.header_bytes, SECOND, None),
+        rewrap(&new.vault, &twin.header_bytes, SECOND, Some(&second.known)),
+    ];
+
+    // Assert
+    let expected = [Some(VaultError::NotTheKnownVault); 2];
+    assert_eq!(refused, expected);
+    assert_eq!(forgotten, [None; 2], "a device without a memory opens both");
+    assert_eq!(derivations, 2, "a refused header costs no derivation");
+    assert_eq!(changes.map(error), expected);
+}
+
+#[test]
+fn what_a_device_remembers_comes_back_from_its_bytes() {
+    // Arrange
+    let known = create_quick(31).vault.known();
+    let bytes = known.to_bytes();
+
+    // Act
+    let same = KnownVault::from_bytes(&bytes);
+    let damaged = [&bytes[..0], &bytes[..55], &[&bytes[..], &[0]].concat()]
+        .map(|bytes| error(KnownVault::from_bytes(bytes)));
+
+    // Assert: id, counter and seal, in this order (`vault_format.md`).
+    assert_eq!(same, Ok(known));
+    assert_eq!(bytes[16..24], 1u64.to_be_bytes());
+    assert_eq!(damaged, [Some(VaultError::NotTheKnownVault); 3]);
 }
 
 #[test]
@@ -118,16 +185,16 @@ fn a_change_needs_the_newest_genuine_header_of_the_same_vault() {
         .expect("a well-formed header")
         .header;
     last.generation = u64::MAX;
-    let last = last.sealed_bytes(&new.vault.key);
-    let rolled_back = |pinned| VaultError::HeaderRolledBack { seen: 1, pinned };
+    let last = last.sealed(&new.vault.key).0;
+    let rolled_back = VaultError::HeaderRolledBack { seen: 1, pinned: 2 };
 
     // Act
     let outcomes = [
         rewrap(&new.vault, &other.header_bytes, SECOND, None),
         rewrap(&new.vault, &tampered, SECOND, None),
-        // Older than the header the vault was opened with, and older than the caller's pin.
+        // Older than the header the vault was opened with, and older than the one the device knows.
         rewrap(&reopened, &new.header_bytes, SECOND, None),
-        rewrap(&new.vault, &new.header_bytes, SECOND, Some(5)),
+        rewrap(&new.vault, &new.header_bytes, SECOND, Some(&second.known)),
         rewrap(&new.vault, &last, SECOND, None),
         rewrap(&new.vault, &new.header_bytes, "bluehousecar", None),
     ];
@@ -136,10 +203,10 @@ fn a_change_needs_the_newest_genuine_header_of_the_same_vault() {
     assert_eq!(
         outcomes.map(error),
         [
-            Some(VaultError::KeyCommitmentMismatch),
+            Some(VaultError::NotTheKnownVault),
             Some(VaultError::HeaderAuthFailed),
-            Some(rolled_back(2)),
-            Some(rolled_back(5)),
+            Some(rolled_back),
+            Some(rolled_back),
             Some(VaultError::GenerationExhausted),
             Some(VaultError::TooWeak),
         ]

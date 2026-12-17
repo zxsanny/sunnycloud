@@ -3,7 +3,7 @@
 **Component**: 16_web_app
 **Producer task**: E-26/c09 — `_docs/02_tasks/todo/B12-10_transfer_service_small_path.md` (facade, `enqueueUpload`, `cancelUpload`, `progress`); contributors E-26/c10 `B12-11_worker_large_upload.md` (Worker protocol, large path), E-26/c11 `B12-12_resume_edit_detection.md` (`resumeUpload`, resume record), E-26/c12 `B12-13_download_strategies.md` (`download`); keys assigned at Step 4
 **Consumer tasks**: E-26/c08 (file browser row actions), E-26/c13 (public share page download), E-26/c17 (open action download offer), E-26/c19b (50 GiB runs), E-26/n01 (vault page, v1.2, needs the minor version below), pipeline `AZ-3671_pipeline_web_transfer`; resolved at Step 4
-**Version**: 1.2.1
+**Version**: 1.4.0
 **Status**: draft
 **Last Updated**: 2026-12-15
 
@@ -88,6 +88,7 @@ interface TransferService {
   cancelUpload(job: UploadJobId): Promise<void>;
   download(target: DownloadTarget): Promise<DownloadOutcome>;
   saveFile(content: Blob, target: SaveTarget): Promise<SaveResult>;   // an edited file written back (1.2.0)
+  uploadSealed(file: SealedUpload): Promise<SealedUploadStarted>;     // an encrypted file of the vault (1.3.0)
   jobs: JobProgress[];                               // Svelte 5 `$state`, read reactively by the panel (was a store up to 1.0.2)
 }
 ```
@@ -98,6 +99,8 @@ type SaveResult =
   | { ok: true; value: { nodeId: NodeId; revisionId: string; conflictCopy: boolean } }
   | { ok: false; error: { code: UploadError; text: string } };
 ```
+
+`uploadSealed` sends what the vault page encrypted (`{content, name, clientMeta, parentId}`) like any other file, small or large: `name` is the sealed name, `clientMeta` the wrapped key, in the same commit; no modified time is sent. It answers `{ok: true, id, ended}` or a refusal; `ended` resolves to `done`, `cancelled` or the `UploadError`. Its row in `jobs` is named "Encrypted file for the vault" and goes when the upload ends. It leaves no resume record, because encrypting the same file again gives other bytes.
 
 `saveFile` takes the small path of an upload: a staged upload, then a batch of one with `baseRevision`, with the same commit ID on every retry. It has no row in `jobs`: the caller waits for the answer. Content above `ServerLimits.smallFileMax` is refused with `SizeTooLarge` and nothing is sent. `conflictCopy` means the file had changed since `baseRevision`, and one of the two contents now has a conflict-copy name (AC-83).
 
@@ -166,13 +169,13 @@ Stored per account: the key is `(accountId, clientKey)`, and a listing reads one
 
 ## Non-Goals
 
-- Not covered: vault uploads and downloads (v1.2). A vault commit marker and the wrapped file key in `client_meta` need an optional `enqueueUpload` argument once E-30/c01 fixes the membership mechanism; that is a later minor version owned by E-26/n01.
+- Not covered: encryption. The vault page (v1.2, AZ-3954) encrypts a file itself and gives the ciphertext to `uploadSealed`; it decrypts what the parts of the verified download (`lib/transfer/parts`) bring to its own Worker.
 - Not covered: change-feed sync (the browser does not sync), thumbnail states (pushed `ThumbState` frames over the realtime channel, E-26/c15, AZ-3945).
 
 ## Versioning Rules
 
 - **Breaking**: a method, field or union member removed or renamed; a routing threshold no longer read from `ServerLimits`.
-- **Non-breaking**: a new optional argument (vault context), a new `JobProgress` field, a new error member pages already show as a generic message.
+- **Non-breaking**: a new method or optional argument, a new `JobProgress` field, a new error member pages already show as a generic message.
 
 ## Test Cases
 
@@ -198,3 +201,4 @@ Stored per account: the key is `(accountId, clientKey)`, and a listing reads one
 | 1.2.0 | 2026-12-14 | `saveFile`: an edited text file written back with `base_revision`, outside the transfer panel | AZ-4635 |
 | 1.2.1 | 2026-12-15 | The page keeps a file's handle (not its bytes) until the upload is done or cancelled, because Retry needs it; the earlier text said it keeps none after hand-off (owner decision D47). Docs only, no message or type changed | AZ-3940 |
 | 1.3.0 | 2026-12-17 | Uploads and saves into a shared folder: optional `shareId` of `enqueueUpload`, `SaveTarget.shareId`, the share in the Worker messages, the resume record and `JobProgress`, one share per batch, `NoAccess`; `resumeSame`: files picked for all stopped uploads continue only their own upload | AZ-4679 |
+| 1.4.0 | 2026-12-17 | `uploadSealed`: one encrypted file of the vault, with its sealed name and wrapped key, without a modified time and without a resume record | AZ-3954 |

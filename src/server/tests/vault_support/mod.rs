@@ -138,15 +138,28 @@ impl Running {
         header
     }
 
-    /// `table: n` for every table of the schema with a row whose text contains `needle`. One literal statement:
-    /// `query_to_xml` runs the per-table count, with the table named by `%I` and the needle quoted by `%L`.
+    /// Stops the binary and drops the database; returns the binary's output lines.
+    pub async fn finish(mut self) -> Vec<String> {
+        self.server.signal("TERM");
+        let exited = self.server.wait_exit(WITHIN);
+        assert_eq!(exited.code, Some(0), "{}", exited.stderr_text());
+        self.stack.finish().await;
+        exited.stderr
+    }
+}
+
+impl Stack {
+    /// `table: n` for every table of the schema with a row that contains `needle`, as text or inside a
+    /// `bytea` (which a row's text gives in hex). One literal statement: `query_to_xml` runs the per-table
+    /// count, with the table named by `%I` and the needle quoted by `%L`.
     pub async fn rows_containing(&self, needle: &str) -> Vec<String> {
-        let mut admin = self.stack.root.db.admin().await;
+        let mut admin = self.root.db.admin().await;
         let found: Vec<(String, i32)> = sqlx::query_as(
             "SELECT table_name::text, n FROM ( \
                SELECT table_name, (xpath('/row/n/text()', query_to_xml(format( \
-                 'SELECT count(*) AS n FROM %I.%I AS r WHERE strpos(r::text, %L) > 0', \
-                 table_schema, table_name, $1), false, true, '')))[1]::text::int AS n \
+                 'SELECT count(*) AS n FROM %I.%I AS r WHERE strpos(r::text, %L) > 0 OR strpos(r::text, %L) > 0', \
+                 table_schema, table_name, $1, encode(convert_to($1, 'UTF8'), 'hex')), \
+                 false, true, '')))[1]::text::int AS n \
                FROM information_schema.tables \
                WHERE table_schema = 'public' AND table_type = 'BASE TABLE') AS counts \
              WHERE n > 0 ORDER BY table_name",
@@ -160,15 +173,6 @@ impl Running {
             .into_iter()
             .map(|(table, count)| format!("{table}: {count}"))
             .collect()
-    }
-
-    /// Stops the binary and drops the database; returns the binary's output lines.
-    pub async fn finish(mut self) -> Vec<String> {
-        self.server.signal("TERM");
-        let exited = self.server.wait_exit(WITHIN);
-        assert_eq!(exited.code, Some(0), "{}", exited.stderr_text());
-        self.stack.finish().await;
-        exited.stderr
     }
 }
 

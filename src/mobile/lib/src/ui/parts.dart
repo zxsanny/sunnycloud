@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'theme.dart';
 
@@ -62,6 +63,7 @@ class SunnyRow extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.under,
     this.icon,
     this.iconColor,
     this.trailing,
@@ -71,6 +73,9 @@ class SunnyRow extends StatelessWidget {
 
   final String title;
   final String? subtitle;
+
+  /// Under the title, where a line of text is not enough.
+  final Widget? under;
   final IconData? icon;
   final Color? iconColor;
   final Widget? trailing;
@@ -95,6 +100,7 @@ class SunnyRow extends StatelessWidget {
                 children: [
                   Text(title, style: context.texts.bodyMedium?.copyWith(color: color)),
                   if (subtitle != null) Text(subtitle!, style: context.texts.bodySmall),
+                  ?under,
                 ],
               ),
             ),
@@ -152,11 +158,18 @@ class SunnyChip extends StatelessWidget {
 }
 
 class SunnyProgress extends StatelessWidget {
-  const SunnyProgress({super.key, required this.done, required this.total, this.paused = false});
+  const SunnyProgress({
+    super.key,
+    required this.done,
+    required this.total,
+    this.paused = false,
+    this.label = 'Photos backed up',
+  });
 
   final int done;
   final int total;
   final bool paused;
+  final String label;
 
   @override
   Widget build(BuildContext context) => LinearProgressIndicator(
@@ -165,6 +178,55 @@ class SunnyProgress extends StatelessWidget {
     borderRadius: BorderRadius.circular(3),
     backgroundColor: context.tokens.sunken,
     color: paused ? context.tokens.warning : context.tokens.action,
-    semanticsLabel: paused ? 'Photos backed up, paused' : 'Photos backed up',
+    semanticsLabel: paused ? '$label, paused' : label,
   );
+}
+
+/// A message that stands in the page: [title] in bold, then what it means.
+class SunnyBanner extends StatelessWidget {
+  const SunnyBanner(this.title, this.text, {super.key, this.danger = false});
+
+  final String title;
+  final String text;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final ink = danger ? t.onDangerFill : t.onWarningFill;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: danger ? t.dangerFill : t.warningFill,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              Icon(LucideIcons.triangleAlert, size: 20, color: ink),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    text: title,
+                    style: context.texts.titleMedium?.copyWith(color: ink),
+                    children: [
+                      TextSpan(
+                        text: ' $text',
+                        style: context.texts.bodyMedium?.copyWith(color: ink),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

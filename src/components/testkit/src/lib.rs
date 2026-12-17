@@ -2,5 +2,7 @@
 
 mod account_repo;
 mod guard;
+mod vault;
 
 pub use guard::StateGuard;
+pub use vault::{envelope, sealed_name};

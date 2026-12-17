@@ -23,10 +23,10 @@ vitest's forks pool (`child.channel.unref is not a function`), and under the thr
 | `bun run format` / `bun run format:fix` | `prettier --check` / `prettier --write`.                                                                                                                                                                                                                          |
 | `bun run typecheck`                     | `svelte-check`, failing on warnings (types for `.svelte` and `.ts`).                                                                                                                                                                                              |
 | `bun run test`                          | Vitest, verbose. Includes a real production build and its CSP scan.                                                                                                                                                                                               |
-| `bun run build:wasm`                    | Builds `sync-core-wasm` (wasm-pack) into `wasm/pkg` (gitignored). Needed before `build`, `typecheck` and `test`.                                                                                                                                                  |
+| `bun run build:wasm`                    | Builds `sync-core-wasm` into `wasm/pkg` and `vault-core` into `wasm/vault` (both gitignored). Needed before `build`, `typecheck` and `test`.                                                                                                                      |
 | `bun run test:ui`                       | Light browser specs (AZ-3671): one Chromium on the built app with the unit tests' fake servers, no stack: 21-file drop, resume after a reload, changed file, thumbnail push, verified and refused download. About 15 s. Needs `playwright install chromium` once. |
 | `bun run check:large`                   | Manual: pushes a generated file (1 GiB; `LARGE_CHECK_MIB`) through the Worker code path against a fake server and prints the peak RSS. Runs under Node (it uses `fs.openAsBlob`).                                                                                 |
-| `bun run gen:api`                       | Regenerates the typed client sources from `openapi/openapi.json`; `bun run gen:api --refresh <path/to/sunnycloud>` first replaces the snapshot with the output of `<binary> openapi`.                                                                             |
+| `bun run gen:api`                       | Regenerates the typed client sources from `openapi/openapi.json`; `bun run gen:api --refresh <path/to/sunnycloud>` first replaces the snapshot with the output of `<binary> openapi`; build that binary with `--features vault`.                                  |
 | `bun audit --audit-level=high`          | Known advisories of the lockfile.                                                                                                                                                                                                                                 |
 | `src/web/ci/web-ci.sh`                  | All of the above in CI order, plus client drift. The `web` job in `ci.yml` runs it.                                                                                                                                                                               |
 
@@ -206,4 +206,11 @@ page. Download is `transfer.download({ shareToken })`, which ends "not verified"
 
 `/` and `/folders/:id` (the file browser), `/login`, `/invite#<token>` (the sign-in page in its invite state; the format follows the
 placeholder in the mockup and is an open point of AZ-3936), `/setup`, `/s/:token` (public share page; `/s` after the token was removed). Not built yet: device approval, admin, account
-page, vault, rename and move, folder uploads, resume across reloads, downloads with verification.
+page, rename and move, folder uploads, resume across reloads, downloads with verification.
+
+## The vault page (v1.2)
+
+A build has the page only with `WEB_VAULT_PAGE=1`, which the image sets for a server with the vault (`FEATURES=vault`). All
+cryptography runs in `vault-core` inside a Worker of its own (`src/lib/vault/vault.worker.ts`); the keys never leave it, and
+locking the vault ends the Worker. The page sends and gets encrypted files through the transfer service like any other file. What
+this browser remembers of a vault (no key) is in `localStorage`. `tests/ui/vault.ui.spec.ts` runs a whole visit in Chromium.

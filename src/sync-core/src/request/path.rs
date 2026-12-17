@@ -83,7 +83,7 @@ impl RequestPath {
     }
 
     /// Sends allowed to an operation without a reason of its own to differ: `sync.max_attempts_per_block`, at least 1.
-    pub(crate) fn default_attempts(&self) -> u32 {
+    pub fn default_attempts(&self) -> u32 {
         self.policy.max_attempts_per_block.max(1)
     }
 

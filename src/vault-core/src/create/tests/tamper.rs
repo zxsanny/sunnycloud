@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::header::VaultId;
+use crate::tests::{Errors, damaged};
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
@@ -16,11 +17,12 @@ fn resealed(bytes: &[u8], key: &Key, change: impl FnOnce(&mut Header)) -> Vec<u8
         .expect("a well-formed header")
         .header;
     change(&mut header);
-    header.sealed_bytes(key)
+    header.sealed(key).0
 }
 
+/// IT-19-4 (b), AC-61 and ST-19-5: the same errors in the same order natively and in V8.
 #[test]
-fn no_changed_byte_is_accepted_at_any_offset() {
+fn none_of_ten_thousand_damaged_headers_opens() {
     // Arrange
     let new = create_quick(10);
     let genuine = &new.header_bytes;
@@ -32,32 +34,26 @@ fn no_changed_byte_is_accepted_at_any_offset() {
         VaultError::HeaderAuthFailed => offset > 0,
         _ => false,
     };
-    let mut tried = 0;
+    let mut errors = Errors::new();
 
-    for offset in 0..HEADER_LEN {
-        let byte = genuine[offset];
-        for value in [byte ^ 0x01, byte ^ 0xFF, 0x00] {
-            if value == byte {
-                continue;
-            }
-            let mut changed = genuine.clone();
-            changed[offset] = value;
+    for (nth, header) in damaged(genuine, 19).enumerate() {
+        // Act
+        let outcomes = [
+            unlock_quick(&header, FIRST, None),
+            recover(&header, &new.recovery_key),
+        ];
 
-            // Act
-            let outcomes = [
-                unlock_quick(&changed, FIRST, None),
-                recover(&changed, &new.recovery_key),
-            ];
-
-            // Assert
-            for outcome in outcomes {
-                let error = outcome.expect_err("a changed header opened");
-                assert!(allowed(offset, error), "offset {offset}: {error:?}");
-            }
-            tried += 1;
+        // Assert
+        for outcome in outcomes {
+            let error = outcome.expect_err("a damaged header opened");
+            assert!(
+                nth / 8 >= HEADER_LEN || allowed(nth / 8, error),
+                "bit {nth}: {error:?}"
+            );
+            errors.add(error);
         }
     }
-    assert!(tried >= 2 * HEADER_LEN, "{tried}");
+    assert_eq!(errors.digest(), "caa84e05129fbce2");
     assert!(unlock_quick(genuine, FIRST, None).is_ok());
 }
 
@@ -111,7 +107,7 @@ fn a_key_that_the_header_does_not_commit_to_is_refused() {
     let new = create_quick(13);
     let other = create_quick(14);
     let genuine = &new.header_bytes;
-    let id = new.vault.vault_id;
+    let id = new.vault.known.vault_id;
     let wrapping_key = recovery_wrapping_key(&from_text(&new.recovery_key).expect("its own text"));
     let foreign_in = |wrapping_key: &Key, id: &VaultId| {
         wrap_vault_key(wrapping_key, &[7; 24], id, &other.vault.key)
@@ -130,7 +126,7 @@ fn a_key_that_the_header_does_not_commit_to_is_refused() {
     });
     // The same vault key under the id of another vault, with the old commitment.
     let relabelled = resealed(genuine, &new.vault.key, |header| {
-        let id = other.vault.vault_id;
+        let id = other.vault.known.vault_id;
         header.vault_id = id;
         header.passphrase_wrap = wrap_vault_key(&passphrase_key, &[8; 24], &id, &new.vault.key);
         header.recovery_wrap = wrap_vault_key(&wrapping_key, &[9; 24], &id, &new.vault.key);
@@ -167,7 +163,7 @@ fn a_vault_id_of_another_vault_or_another_recovery_key_does_not_open() {
     // Arrange
     let (new, other) = (create_quick(15), create_quick(16));
     let mut relabelled = new.header_bytes.clone();
-    relabelled[VAULT_ID].copy_from_slice(&other.vault.vault_id);
+    relabelled[VAULT_ID].copy_from_slice(&other.vault.known.vault_id);
 
     // Act
     let outcomes = [
@@ -220,7 +216,7 @@ fn a_sealed_name_that_breaks_its_own_rules_is_malformed() {
     // Arrange
     let new = create_quick(18);
     let key = &new.vault.key;
-    let id = new.vault.vault_id;
+    let id = new.vault.known.vault_id;
     let name_key = key.derive("sunnycloud vault header name v1");
     let label = [&b"sunnycloud vault header name v1"[..], &id].concat();
     let header_with = |padded: [u8; 256]| {

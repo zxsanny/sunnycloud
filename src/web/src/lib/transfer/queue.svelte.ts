@@ -76,7 +76,8 @@ export class UploadQueue {
     this.jobs.push({
       id: job.id,
       direction: 'upload',
-      name: job.name,
+      // Only the vault page can say which file it is.
+      name: job.sealed ? 'Encrypted file for the vault' : job.name,
       parentId: job.parentId,
       shareId: job.shareId,
       size: job.size,
@@ -172,7 +173,8 @@ export class UploadQueue {
           parentId: job.parentId,
           name: job.name,
           lanes: limits.lanes,
-          clientMtime: job.lastModified,
+          clientMtime: job.sealed ? undefined : job.lastModified,
+          clientMeta: job.sealed?.clientMeta,
         };
         const saved = job.resuming;
         this.send(
@@ -226,7 +228,8 @@ export class UploadQueue {
         stagedKey: job.stagedKey as string,
         parentId: job.parentId,
         name: job.name,
-        clientMtime: job.lastModified,
+        clientMtime: job.sealed ? undefined : job.lastModified,
+        clientMeta: job.sealed?.clientMeta,
       })),
     });
   }

@@ -8,15 +8,16 @@ use std::hint::black_box;
 use std::os::unix::fs::FileExt;
 
 use vault_core::{
-    FileId, KdfParams, Platform, RandomSource, UnlockedVault, VaultError, begin_decrypt,
-    begin_encrypt, create_vault, lock, rewrap_header, unlock, unlock_with_recovery,
+    EntryKind, FileId, KdfParams, Platform, RandomSource, UnlockedVault, VaultError, begin_decrypt,
+    begin_encrypt, create_vault, lock, open_name, rewrap_header, seal_name, unlock,
+    unlock_with_recovery,
 };
 
 /// A key with every byte XORed with [`MASK`]. The test never holds a key itself: it would find its own copy.
 type Masked = [u8; 32];
 const MASK: u8 = 0xA5;
 
-// Made outside the crate by `_docs/03_implementation/spikes/AZ-4012_known_keys.py`.
+// Made outside the crate: `oracle/vault_oracle.py --keys`.
 const CONTROL: Masked = [
     0x06, 0x5b, 0x70, 0x15, 0xa2, 0x47, 0x1c, 0xb1, 0x49, 0xe0, 0xbb, 0x52, 0xf5, 0x8c, 0x27, 0xfe,
     0x91, 0x28, 0xc3, 0x1a, 0x3d, 0xd4, 0x6f, 0x06, 0xd8, 0x81, 0xee, 0x57, 0xbc, 0xe5, 0x42, 0xab,
@@ -53,8 +54,16 @@ const WRAP_CIPHER_KEY: Masked = [
     0x67, 0x83, 0x43, 0x66, 0x08, 0x6e, 0x52, 0xc3, 0xc7, 0xae, 0xcd, 0x27, 0x47, 0x46, 0x59, 0xa4,
     0xcc, 0x3c, 0x6d, 0xf4, 0xf3, 0x8f, 0x82, 0x00, 0xb8, 0x93, 0x52, 0x92, 0xcf, 0x34, 0x16, 0x41,
 ];
+const NAMES_KEY: Masked = [
+    0x07, 0x23, 0xc6, 0x13, 0x71, 0xfb, 0xbe, 0xd4, 0xce, 0x46, 0xda, 0xcc, 0x6d, 0xd0, 0x4b, 0xa1,
+    0x0d, 0x61, 0xd0, 0xe1, 0xb3, 0xc0, 0x2c, 0xa6, 0x4d, 0x37, 0x5f, 0x7a, 0xaa, 0x43, 0xd2, 0x19,
+];
+const NAME_CIPHER_KEY: Masked = [
+    0x1c, 0xa5, 0xab, 0x29, 0xaf, 0x69, 0x95, 0x9f, 0xee, 0x19, 0xd3, 0x3c, 0xf3, 0xd9, 0xd7, 0x83,
+    0x27, 0x38, 0x7c, 0xc8, 0x20, 0xe3, 0x45, 0x05, 0x7d, 0x22, 0x2a, 0xcd, 0xff, 0xc3, 0x1e, 0x42,
+];
 
-const SECRETS: [Masked; 8] = [
+const SECRETS: [Masked; 10] = [
     VAULT_KEY,
     FILE_KEY,
     RECOVERY_KEY,
@@ -63,6 +72,8 @@ const SECRETS: [Masked; 8] = [
     SEAL_KEY,
     FILE_CIPHER_KEY,
     WRAP_CIPHER_KEY,
+    NAMES_KEY,
+    NAME_CIPHER_KEY,
 ];
 const PASSPHRASE: &str = "correct horse battery staple wagon";
 
@@ -165,7 +176,7 @@ fn no_key_is_left_in_memory_after_a_vault_is_locked_or_dropped() {
         // nothing else. After every operation: the next one may overwrite what it left.
         let mut expect = |vaults: usize, files: usize, after: &str| {
             let found = memory.count(SECRETS);
-            let expected = [4 * vaults, 4 * files, 0, 0, 0, 0, 0, 0];
+            let expected = [4 * vaults, 4 * files, 0, 0, 0, 0, 0, 0, 0, 0];
             assert_eq!(found, expected, "{way}, after {after}");
         };
         let mut source = Known(0);
@@ -195,6 +206,11 @@ fn no_key_is_left_in_memory_after_a_vault_is_locked_or_dropped() {
         expect(1, 0, "unlock");
         source.0 = 168;
         let file_id = FileId::new(&mut source).expect("the known source never fails");
+        let name = seal_name(&vault, "Papers.pdf", Some(&file_id), &mut Known(400));
+        let name = name.expect("a short name");
+        expect(1, 0, "seal_name");
+        drop(open_name(&vault, &name, EntryKind::File).expect("its own name"));
+        expect(1, 0, "open_name");
         let (mut encryptor, envelope) =
             begin_encrypt(&vault, &file_id, 5, 5, &mut source).expect("a small file");
         expect(1, 1, "begin_encrypt");

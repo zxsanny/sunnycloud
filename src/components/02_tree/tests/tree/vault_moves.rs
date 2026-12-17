@@ -5,20 +5,18 @@
 //! vault root moves with its vault between folders outside every vault.
 
 use contracts::{TreeServiceError, VaultError};
+use sunnycloud_testkit::{envelope, sealed_name};
 use uuid::Uuid;
 
 use crate::real_ports::jpeg;
 use crate::real_support::Real;
 
-const WRAPPED_KEY_1: &str = r#"{"device": "laptop", "vault_key": "d3JhcHBlZC0x"}"#;
-const WRAPPED_KEY_2: &str = r#"{"device": "laptop", "vault_key": "d3JhcHBlZC0y"}"#;
-
 /// A vault rooted at `Vault` under the account root, with the folders `a` and `b` in it.
 async fn vault_with_two_folders(real: &Real) -> (Uuid, Uuid, Uuid, Uuid) {
     let root = real.make_folder(real.root, "Vault").await;
     let vault = real.create_vault(root).await;
-    let a = real.make_folder(root, "a").await;
-    let b = real.make_folder(root, "b").await;
+    let a = real.make_folder(root, &sealed_name("a")).await;
+    let b = real.make_folder(root, &sealed_name("b")).await;
     (vault, root, a, b)
 }
 
@@ -28,15 +26,21 @@ async fn a_move_inside_one_vault_keeps_the_node_its_revisions_their_client_meta_
     let real = Real::new().await;
     let (vault, _, a, b) = vault_with_two_folders(&real).await;
     let first = real
-        .commit_to(a, "secret.jpg", &jpeg("one"), None, Some(WRAPPED_KEY_1))
+        .commit_to(
+            a,
+            &sealed_name("secret"),
+            &jpeg("one"),
+            None,
+            Some(&envelope('a')),
+        )
         .await;
     let second = real
         .commit_to(
             a,
-            "secret.jpg",
+            &sealed_name("secret"),
             &jpeg("two"),
             Some(first.revision_id),
-            Some(WRAPPED_KEY_2),
+            Some(&envelope('b')),
         )
         .await;
     let before = real.revisions_of(first.node_id).await;
@@ -50,10 +54,10 @@ async fn a_move_inside_one_vault_keeps_the_node_its_revisions_their_client_meta_
     let later = real
         .commit_to(
             b,
-            "secret.jpg",
+            &sealed_name("secret"),
             &jpeg("three"),
             Some(second.revision_id),
-            None,
+            Some(&envelope('c')),
         )
         .await;
 
@@ -82,7 +86,13 @@ async fn a_move_into_or_out_of_a_vault_is_vault_boundary_and_changes_nothing() {
         .await;
     let folder = real.make_folder(real.root, "folder").await;
     let secret = real
-        .commit_to(a, "secret.jpg", &jpeg("secret"), None, Some(WRAPPED_KEY_1))
+        .commit_to(
+            a,
+            &sealed_name("secret"),
+            &jpeg("secret"),
+            None,
+            Some(&envelope('a')),
+        )
         .await;
     let rows = real.rows().await;
 
@@ -183,7 +193,13 @@ async fn a_vault_root_moves_with_its_vault_between_folders_outside_every_vault()
     let real = Real::new().await;
     let (vault, vault_root, a, _) = vault_with_two_folders(&real).await;
     let secret = real
-        .commit_to(a, "secret.jpg", &jpeg("secret"), None, Some(WRAPPED_KEY_1))
+        .commit_to(
+            a,
+            &sealed_name("secret"),
+            &jpeg("secret"),
+            None,
+            Some(&envelope('a')),
+        )
         .await;
     let shelf = real.make_folder(real.root, "shelf").await;
 

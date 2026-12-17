@@ -1,0 +1,43 @@
+[package]
+name = "mobile_vault"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# The one library of the Android app from v1.2 on: `mobile_backup`, sync-core and the vault core in one file. Before
+# v1.2 the app is built from `mobile_backup`, which cannot contain vault code because it does not depend on it.
+[lib]
+crate-type = ["lib", "cdylib"]
+
+[features]
+uniffi = ["dep:uniffi", "mobile_backup/uniffi", "sync-core/uniffi", "vault-core/uniffi"]
+# Debug builds only, as in `mobile_backup`.
+allow-plain-http = ["mobile_backup/allow-plain-http"]
+
+[dependencies]
+mobile_backup = { path = "../mobile_backup" }
+sc_clock = { path = "../shared/clock" }
+sc_ids = { path = "../shared/ids_hashing" }
+sc_names = { path = "../shared/names" }
+sync-core = { path = "../sync-core" }
+sync-core-proto = { path = "../sync-core-proto" }
+vault-core = { path = "../vault-core", features = ["os-rng", "passphrase-policy", "session"] }
+base64 = { workspace = true }
+bytes = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+uuid = { workspace = true }
+zeroize = { workspace = true }
+uniffi = { workspace = true, features = ["tokio"], optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }

@@ -48,6 +48,7 @@ pub(super) fn http_config(settings: &Settings) -> HttpConfig {
                 .to_owned(),
             share_default_ttl: settings.share_default_ttl.get(),
             share_max_ttl: settings.share_max_ttl.get(),
+            max_vault_file_bytes: settings.max_vault_file_bytes.bytes(),
             version: build_info::VERSION.to_owned(),
         },
         min_client_version,

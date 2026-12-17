@@ -44,6 +44,7 @@ export const PROBLEM_CODES: ReadonlySet<string> = new Set([
   'block_length_mismatch',
   'output_type_rejected',
   'output_kind_rejected',
+  'vault_entry_not_encrypted',
   'upgrade_required',
   'precondition_required',
   'rate_limited',

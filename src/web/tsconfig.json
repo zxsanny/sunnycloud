@@ -15,7 +15,8 @@
     "noEmit": true,
     "paths": {
       "$lib/*": ["./src/lib/*"],
-      "$wasm/*": ["./wasm/pkg/*"]
+      "$wasm/*": ["./wasm/pkg/*"],
+      "$vault-wasm/*": ["./wasm/vault/*"]
     }
   },
   "include": [

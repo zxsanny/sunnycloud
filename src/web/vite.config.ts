@@ -34,18 +34,22 @@ export default defineConfig({
     svelte(),
     svelteTesting(),
     // third-party-licences.txt in every production build (owner decision D36, scripts/notices.mjs).
-    thirdPartyNotices(fileURLToPath(new URL('.', import.meta.url))),
+    thirdPartyNotices(fileURLToPath(new URL('.', import.meta.url)), {
+      vaultPage: vaultFlag === '1',
+    }),
   ],
   resolve: {
     alias: {
       $lib: fileURLToPath(new URL('./src/lib', import.meta.url)),
       // Output of scripts/build-wasm.sh (gitignored).
       $wasm: fileURLToPath(new URL('./wasm/pkg', import.meta.url)),
+      '$vault-wasm': fileURLToPath(new URL('./wasm/vault', import.meta.url)),
       '$vault-page': fileURLToPath(new URL(vaultPage, import.meta.url)),
     },
   },
   define: {
     __APP_VERSION__: JSON.stringify(clientVersion),
+    __VAULT_PAGE__: JSON.stringify(vaultFlag === '1'),
   },
   build: {
     target: 'esnext',

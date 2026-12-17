@@ -126,8 +126,13 @@ impl Real {
         .expect("commit upload")
     }
 
-    /// Each `(parent, name, data)` staged and committed in one batch; returns the committed entries in order.
-    pub async fn batch_to(&self, files: &[(Uuid, &str, &[u8])]) -> Vec<Committed> {
+    /// Each `(parent, name, data)` staged and committed in one batch, all with `client_meta`; returns the
+    /// committed entries in order.
+    pub async fn batch_to(
+        &self,
+        files: &[(Uuid, &str, &[u8])],
+        client_meta: Option<&str>,
+    ) -> Vec<Committed> {
         let mut entries = Vec::with_capacity(files.len());
         for &(parent, name, data) in files {
             entries.push(BatchEntry {
@@ -136,7 +141,7 @@ impl Real {
                 name: name.to_owned(),
                 base_revision: None,
                 client_mtime: None,
-                client_meta: None,
+                client_meta: client_meta.map(str::to_owned),
                 import_hint: false,
             });
         }

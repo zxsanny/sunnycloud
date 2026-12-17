@@ -329,6 +329,7 @@ fn entry_error(failure: EntryFailure) -> CommitServiceError {
         EntryFailure::ParentDeleted => CommitServiceError::ParentGone,
         EntryFailure::ParentNotFound => CommitServiceError::ParentNotFound,
         EntryFailure::NotAFolder => CommitServiceError::NotAFolder,
+        EntryFailure::VaultEntryNotEncrypted => CommitServiceError::VaultEntryNotEncrypted,
         EntryFailure::BlocklistMismatch => CommitServiceError::UploadNotFound,
         EntryFailure::NotFound => unexpected(CommitFault::TargetGone),
         // The session stays open: the entry's savepoint rolled the effects back.

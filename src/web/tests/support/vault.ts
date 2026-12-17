@@ -1,0 +1,176 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import * as core from '$vault-wasm/vault_core';
+import type { Api, ApiError, NodeView } from '$lib/api';
+import type { SealedUpload, SealedUploadEnd } from '$lib/transfer';
+import { VaultClient, type VaultWorkerLike } from '$lib/vault/client';
+import { VaultEngine } from '$lib/vault/engine';
+import { KnownRecord } from '$lib/vault/known';
+import type { FromVault, Request } from '$lib/vault/protocol';
+import { VaultStore } from '$lib/vault/vault.svelte';
+import { fileHashOf } from './contentServer';
+import { hex, wasm } from './wasm';
+
+core.initSync({ module: readFileSync(join(process.cwd(), 'wasm/vault/vault_core_bg.wasm')) });
+
+const ROOT = 'root';
+const ok = <T>(value: T) => Promise.resolve({ ok: true as const, value });
+const refused = (code: string, status = 409) =>
+  Promise.resolve({
+    ok: false as const,
+    error: { kind: 'http', code, status, retryAfterSeconds: null } as ApiError,
+  });
+
+const lost = () =>
+  Promise.resolve({
+    ok: false as const,
+    error: { kind: 'network', code: 'network', status: null, retryAfterSeconds: null } as ApiError,
+  });
+
+interface Content {
+  meta: Record<string, unknown>;
+  bytes: Uint8Array<ArrayBuffer>;
+}
+
+/** What a server keeps of a vault, in memory, with the routes the vault page calls. */
+export class VaultServer {
+  vault: { id: string; root: string; header: string } | null = null;
+  nodes: NodeView[] = [];
+  contents = new Map<string, Content>();
+  unlockFailures = 0;
+  calls: string[] = [];
+  fileLimit = 100 * 1024 * 1024;
+  /** The server makes the vault, but its answer does not arrive. */
+  loseAnswer = false;
+  private counter = 0;
+
+  readonly api = {
+    getServerLimits: () => ok({ vaultFileMax: this.fileLimit }),
+    getNodesRoot: () => ok({ node_id: ROOT } as NodeView),
+    getVaults: () =>
+      ok({ items: this.vault ? [{ id: this.vault.id, root_node_id: this.vault.root }] : [] }),
+    postNode: (parent: string, name: string) => ok(this.add(parent, name, 'folder')),
+    deleteNode: (id: string) => {
+      this.nodes = this.nodes.filter((node) => node.node_id !== id);
+      return ok(undefined);
+    },
+    postVault: ({ root_node_id: root, header }: { root_node_id: string; header: string }) => {
+      if (this.vault) return refused('vault_exists');
+      this.vault = { id: this.id('vault'), root, header };
+      if (this.loseAnswer) return lost();
+      return ok({ id: this.vault.id, etag: this.etag() });
+    },
+    getVault: () => ok({ header: this.vault?.header ?? '', etag: this.etag() }),
+    putVaultHeader: (_id: string, header: string, etag: string) => {
+      if (this.vault === null || etag !== this.etag()) return refused('precondition_failed', 412);
+      this.vault.header = header;
+      return ok({ etag: this.etag() });
+    },
+    postVaultUnlockFailure: () => {
+      this.unlockFailures += 1;
+      return ok(undefined);
+    },
+    getRevision: (id: string) => {
+      const { meta, bytes } = this.contents.get(id) as Content;
+      const content_hash = fileHashOf(bytes);
+      return ok({ revision_id: id, size: bytes.length, content_hash, client_meta: meta });
+    },
+    getContentRange: (route: { id: string }, start: number, end: number) => {
+      const { bytes } = this.contents.get(route.id) as Content;
+      return ok({ status: 206, body: new Response(bytes.slice(start, end + 1)).body });
+    },
+  };
+
+  /** What an upload leaves on the server. */
+  async upload({ content, name, clientMeta, parentId }: SealedUpload): Promise<NodeView> {
+    const bytes = new Uint8Array(await content.arrayBuffer());
+    const node = this.add(parentId, name, 'file');
+    node.current_revision = this.id('revision');
+    node.size = bytes.length;
+    this.contents.set(node.current_revision, { meta: clientMeta, bytes });
+    return node;
+  }
+
+  contentOf(node: NodeView): Content {
+    return this.contents.get(node.current_revision ?? '') as Content;
+  }
+
+  private add(parent_id: string, name: string, kind: 'file' | 'folder'): NodeView {
+    const node = {
+      node_id: this.id(kind),
+      parent_id,
+      name,
+      kind,
+      state: 'live',
+      seq: 1,
+    } as NodeView;
+    this.nodes.push(node);
+    return node;
+  }
+
+  private id(what: string): string {
+    this.counter += 1;
+    return `${what}-${this.counter}`;
+  }
+
+  private etag(): string {
+    return `"${hex(wasm.hash_block(new TextEncoder().encode(this.vault?.header)))}"`;
+  }
+}
+
+/** One browser: its page, the vault Worker's engine run in this process, and its storage. */
+export function browser(server: VaultServer, storage: Storage = localStorage) {
+  const saved: { name: string; file: File }[] = [];
+  const workers: { asked: Request[]; ended: boolean }[] = [];
+  const api = server.api as unknown as Api;
+  const connect = (): VaultWorkerLike => {
+    const log = { asked: [] as Request[], ended: false };
+    workers.push(log);
+    const post = (data: FromVault) => {
+      if (!log.ended) worker.onmessage?.({ data });
+    };
+    const openSink = () => Promise.reject(new Error('no save dialog in this test'));
+    const engine = new VaultEngine({ core, wasm, api, post, openSink });
+    const worker: VaultWorkerLike = {
+      onmessage: null,
+      onerror: null,
+      terminate: () => (log.ended = true),
+      postMessage(request) {
+        log.asked.push(request);
+        void engine.handle(request);
+      },
+    };
+    queueMicrotask(() => post({ type: 'ready' }));
+    return worker;
+  };
+  const uploads: SealedUpload[] = [];
+  const store = new VaultStore({
+    api,
+    client: new VaultClient(connect),
+    accountId: () => Promise.resolve('account-1'),
+    record: (accountId) => new KnownRecord(accountId, storage),
+    async upload(file) {
+      uploads.push(file);
+      await server.upload(file);
+      return { ok: true, id: 'up-1', ended: Promise.resolve<SealedUploadEnd>('done') };
+    },
+    cancelUpload: () => {},
+    uploaded: () => 0,
+    download: {
+      opfsVerified: () => false,
+      freeStorage: () => Promise.resolve(null),
+      saveFile: (file, name) => saved.push({ name, file: file as File }),
+    },
+  });
+  return { store, saved, workers, uploads };
+}
+
+/** A `Storage` of its own, for a second browser. */
+export function freshStorage(): Storage {
+  const items = new Map<string, string>();
+  return {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
+  } as Storage;
+}

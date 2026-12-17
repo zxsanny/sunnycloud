@@ -20,6 +20,9 @@ sc_error = { path = "../../shared/error" }
 sc_names = { path = "../../shared/names" }
 sc_clock = { path = "../../shared/clock" }
 sc_ids = { path = "../../shared/ids_hashing" }
+# The form of the envelope in `client_meta` of a vault file (`vault_form`).
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
 sqlx = { workspace = true, features = ["postgres", "runtime-tokio", "tls-none", "uuid"] }
 thiserror = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }

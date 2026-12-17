@@ -2,10 +2,11 @@
 # v1.2 vault-core matrix legs (AZ-4007 AC-2, AC-3, AC-5). Run by the `vault-core` job of .github/workflows/ci.yml;
 # the same commands run on a laptop. No v1.0 or v1.1 release build calls this script (ADR-016, FT-P-73).
 # usage: vault-core-ci.sh LEG     LEG: native | wasm | uniffi | swift | licences
-#   native    clippy and verbose tests (default features, then every native feature, then the memory search of
+#   native    the known-answer vectors against their independent implementation (oracle/vault_oracle.py, needs python3
+#             and libsodium), clippy and verbose tests (default features, then every native feature, then the memory search of
 #             AZ-4012 in the optimised build that ships)
-#   wasm      wasm32-unknown-unknown build and wasm-pack test --node, without
-#             and with passphrase-policy
+#   wasm      wasm32-unknown-unknown builds, the tests in V8 (wasm-pack test --node), and the module for the vault
+#             page, which must not ask the browser for random bytes
 #   uniffi    Kotlin bindings from the cdylib, compiled and run on a JVM against the native library
 #   swift     Swift bindings smoke on macOS; elsewhere prints only NOT-RUN(H-MAC) (exit 0, no OK line), never PASS
 #   licences  cargo deny licence allowlist for the iOS build graph (aarch64-apple-ios, mobile features)
@@ -100,22 +101,24 @@ bindings() {
 }
 
 leg_native() {
-  echo "$tag step 1/4: cargo clippy (every native feature) -D warnings"
+  # A vector or a rule of the format that changes fails here by name; the tests then compare the crate with the file.
+  echo "$tag step 1/5: vectors/vault-v1.json is what the written format gives"
+  python3 "$crate_dir/oracle/vault_oracle.py"
+  echo "$tag step 2/5: cargo clippy (every native feature) -D warnings"
   cargo clippy -p vault-core --all-targets --locked --features "$native_features" -- -D warnings
-  echo "$tag step 2/4: cargo test -v (default features)"
+  echo "$tag step 3/5: cargo test -v (default features)"
   cargo test -v -p vault-core --locked --no-fail-fast
-  echo "$tag step 3/4: cargo test -v (features $native_features)"
+  echo "$tag step 4/5: cargo test -v (features $native_features)"
   cargo test -v -p vault-core --locked --no-fail-fast --features "$native_features"
-  echo "$tag step 4/4: cargo test -v --release --test wiping (an optimised build leaves other copies behind)"
+  echo "$tag step 5/5: cargo test -v --release --test wiping (an optimised build leaves other copies behind)"
   cargo test -v --release -p vault-core --locked --features "$native_features" --test wiping
 }
 
 leg_wasm() {
-  echo "$tag step 1/3: cargo build --target wasm32-unknown-unknown (default, wasm, then wasm,passphrase-policy)"
+  echo "$tag step 1/4: cargo build --target wasm32-unknown-unknown (default, then wasm)"
   cargo build -v -p vault-core --locked --target wasm32-unknown-unknown
   cargo build -v -p vault-core --locked --target wasm32-unknown-unknown --features wasm
-  cargo build -v -p vault-core --locked --target wasm32-unknown-unknown --features wasm,passphrase-policy
-  echo "$tag step 2/3: pinned wasm-pack $WASM_PACK_VERSION and wasm-bindgen $WASM_BINDGEN_VERSION"
+  echo "$tag step 2/4: pinned wasm-pack $WASM_PACK_VERSION and wasm-bindgen $WASM_BINDGEN_VERSION"
   [ -n "$host_triple" ] || fail "no pinned wasm-pack and wasm-bindgen for $(uname -s) $(uname -m)"
   local pack="wasm-pack-v$WASM_PACK_VERSION-$host_triple"
   local bindgen="wasm-bindgen-$WASM_BINDGEN_VERSION-$host_triple"
@@ -126,9 +129,19 @@ leg_wasm() {
   export PATH="$tools_dir/$bindgen:$tools_dir/$pack:$PATH"
   wasm-pack --version
   wasm-bindgen --version
-  echo "$tag step 3/3: wasm-pack test --node (feature wasm, then wasm,passphrase-policy: IT-19-9 verdicts in V8)"
+  echo "$tag step 3/4: wasm-pack test --node"
   (cd "$crate_dir" && wasm-pack test --node -- --locked --features wasm)
-  (cd "$crate_dir" && wasm-pack test --node -- --locked --features wasm,passphrase-policy)
+  local out="$target_dir/vault-wasm"
+  echo "$tag step 4/4: the release module for the vault page, in $out"
+  rm -rf "$out"
+  cargo rustc -p vault-core --lib --locked --release --target wasm32-unknown-unknown --features wasm --crate-type cdylib
+  wasm-bindgen --target web --out-dir "$out" "$target_dir/wasm32-unknown-unknown/release/vault_core.wasm"
+  # Random bytes are an argument of every call that needs them (ST-19-4): a key made of bytes that the page did not
+  # choose would also differ from the known-answer vectors.
+  if grep -rnE 'getRandomValues|randomFillSync|Math\.random' "$out"; then
+    fail "the module asks JavaScript for random bytes"
+  fi
+  echo "$tag $(wc -c <"$out/vault_core_bg.wasm") bytes of wasm, $(gzip -9 -c "$out/vault_core_bg.wasm" | wc -c) with gzip"
 }
 
 leg_uniffi() {
@@ -149,10 +162,11 @@ leg_uniffi() {
   fi
   [ -x "$kotlin_home/kotlinc/bin/kotlinc" ] || fail "the Kotlin compiler archive did not provide kotlinc/bin/kotlinc"
   java -version
-  echo "$tag step 4/4: compile the bindings with the smoke test and run it on the JVM"
-  "$kotlin_home/kotlinc/bin/kotlinc" -include-runtime -cp "$jna" -d "$out/smoke.jar" \
-    "$out/uniffi/vault_core/vault_core.kt" "$crate_dir/tests/uniffi/kotlin/Smoke.kt"
-  java -Djna.library.path="$(dirname "$lib")" -cp "$out/smoke.jar:$jna" uniffi.vault_core.SmokeKt
+  echo "$tag step 4/4: compile the bindings with the vault test and run it on the JVM"
+  "$kotlin_home/kotlinc/bin/kotlinc" -include-runtime -cp "$jna" -d "$out/vault.jar" \
+    "$out/uniffi/vault_core/vault_core.kt" "$crate_dir/tests/uniffi/kotlin/Vault.kt"
+  java -Djna.library.path="$(dirname "$lib")" -cp "$out/vault.jar:$jna" uniffi.vault_core.VaultKt \
+    "$crate_dir/vectors/vault-v1.json"
 }
 
 leg_swift() {
@@ -166,10 +180,10 @@ leg_swift() {
   local lib="$target_dir/debug/libvault_core.dylib" out="$target_dir/vault-uniffi/swift"
   echo "$tag step 2/3: Swift bindings"
   bindings swift "$lib" "$out"
-  echo "$tag step 3/3: compile the bindings with the smoke test and run it"
+  echo "$tag step 3/3: compile the bindings with the vault test and run it"
   swiftc -module-name vault_core -I "$out" -Xcc -fmodule-map-file="$out/vault_coreFFI.modulemap" \
-    -L "$(dirname "$lib")" -lvault_core -o "$out/smoke" "$out/vault_core.swift" "$crate_dir/tests/uniffi/swift/main.swift"
-  DYLD_LIBRARY_PATH="$(dirname "$lib")" "$out/smoke"
+    -L "$(dirname "$lib")" -lvault_core -o "$out/vault" "$out/vault_core.swift" "$crate_dir/tests/uniffi/swift/main.swift"
+  DYLD_LIBRARY_PATH="$(dirname "$lib")" "$out/vault"
 }
 
 leg_licences() {

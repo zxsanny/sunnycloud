@@ -34,7 +34,7 @@ disagrees with the component description, the description wins; flag the differe
 - Hashing and every upload request run in the module Worker of `lib/transfer`, never on the main thread. The engine
   (`engine.ts`) takes its WASM, API client and `post` function as arguments, so Node tests and the manual large-file
   check run the same code without a Worker.
-- `sync-core-wasm` is built by `scripts/build-wasm.sh` into `wasm/pkg` (gitignored) and imported through `$wasm/...`.
+- `sync-core-wasm` is built by `scripts/build-wasm.sh` into `wasm/pkg` (gitignored) and imported through `$wasm/...`; `vault-core` into `wasm/vault`, imported through `$vault-wasm/...` and only by the vault page.
   The `.wasm` stays a separate content-hashed file (`?url`, `assetsInlineLimit: 0`); a bundle test fails if it is inlined.
 - Block hashes, roll-ups, commit IDs and the upload planner come only from that module; do not write a JavaScript copy.
 

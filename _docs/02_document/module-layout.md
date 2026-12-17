@@ -172,7 +172,7 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 
 ### Component: 16_web_app
 - **Epic**: AZ-3632 (E-26) · **Directory**: `src/web/` (Svelte 5 + Vite + TypeScript SPA; scaffold created by E-26, not E-00)
-- **Public API** (to its own pages; paths proposed, confirmed by the E-26 scaffold): `src/web/src/lib/transfer/index.ts` (`TransferService`), `src/web/src/lib/api/index.ts` (generated `ApiClient` and wrapper) · **Internal**: the transfer Worker and its protocol, WASM glue, pages, `renderMode`; pages import only the two facades
+- **Public API** (to its own pages; paths proposed, confirmed by the E-26 scaffold): `src/web/src/lib/transfer/index.ts` (`TransferService`), `src/web/src/lib/api/index.ts` (generated `ApiClient` and wrapper) · **Internal**: the transfer Worker and its protocol, WASM glue, pages, `renderMode`; pages import only the two facades; the vault page of v1.2 also `src/web/src/lib/vault/index.ts`, whose Worker alone imports `src/web/src/lib/transfer/parts.ts`
 - **Owns**: `src/web/**`
 - **Imports from**: 11's OpenAPI document (generates `ApiClient`), `sync-core-wasm` build output (13), `vault-core` WASM (19, v1.2 only)
 - **Consumed by**: none (release: the API serves the built assets from the api image, `/usr/share/sunnycloud/web`, `web_root`; the MVP's Caddy serves them from `/srv/web`)
@@ -181,8 +181,8 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 ### Component: 17_android_app
 - **Epic**: AZ-3637 (E-27) · **Directory**: `src/mobile/` (Flutter project; scaffold created by E-27): Dart UI in `lib/`, Kotlin layer in `android/`, tests in `test/`
 - **Public API**: none (the native-to-Flutter Method/EventChannel contract is internal to 17 and 18) · **Internal**: Flutter UI, Kotlin workers (`BackupWorker`, `MediaTriggerWorker`, `CatchUpWorker`, `FirstSyncJob`, `AppOpenKick`), `AssetSource`, `TokenVault`, `TlsTrustBridge`
-- **Owns**: `src/mobile/**` except `src/mobile/ios/**` (17 also owns the `mobile_backup` entry below)
-- **Imports from**: `mobile_backup` through UniFFI, from Kotlin only; Dart never calls Rust
+- **Owns**: `src/mobile/**` except `src/mobile/ios/**`; `android/app/src/vault/` and `src/testVault/` are only in the v1.2 app, `android/app/src/noVault/` only in the one before it (17 also owns the `mobile_backup` and `mobile_vault` entries below)
+- **Imports from**: `mobile_backup` (v1.2: `mobile_vault`, which contains it) through UniFFI, from Kotlin only; Dart never calls Rust
 - **Consumed by**: 18 (shared Flutter `lib/`, read-only for 18 except its sections in `PlatformParts` by AZ-3980, and `mobile_backup`)
 > See ADR 013_shared-rust-uploader-behind-uniffi-for-mobile
 
@@ -190,9 +190,17 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 - **Epic**: AZ-3637 (E-27) · **Directory**: `src/mobile_backup/` (`cdylib` on Android, static library on iOS)
 - **Public API**: `src/mobile_backup/src/lib.rs` (`BackupCore`, the `AssetSource` callback trait, UniFFI exports) · **Internal**: checkpoint DB, run mutex, asset-to-node mapping
 - **Owns**: `src/mobile_backup/**`
-- **Imports from**: `sync-core`; helpers config, error, ids_hashing, names; `vault-core` (v1.2 only)
-- **Consumed by**: 17 (Kotlin), 18 (Swift)
+- **Imports from**: `sync-core`; helpers config, error, ids_hashing, names; never `vault-core`
+- **Consumed by**: 17 (Kotlin), 18 (Swift), `mobile_vault`
 > See ADR 013_shared-rust-uploader-behind-uniffi-for-mobile, ADR 015_ports-only-component-dependencies (`BackupCore` defined here)
+
+### Crate: mobile_vault (component 17, v1.2)
+- **Epic**: AZ-3637 (E-27) · **Directory**: `src/mobile_vault/` (`cdylib` on Android): the app's one library from v1.2 on, `mobile_backup` included
+- **Public API**: `src/mobile_vault/src/lib.rs` (`PhoneVault`, UniFFI exports) · **Internal**: what the phone remembers of a vault, working files, the server's answers
+- **Owns**: `src/mobile_vault/**`
+- **Imports from**: `mobile_backup`, `sync-core`, `sync-core-proto`, `vault-core`; helpers clock, ids_hashing, names
+- **Consumed by**: 17 (Kotlin, v1.2); the suite `pipeline_vault` of 12 (tests only)
+> See ADR 007_opt-in-client-side-vault, ADR 016_staged-releases-v1-0-v1-1-v1-2
 
 ### Component: 18_ios_app (v1.1)
 - **Epic**: AZ-3641 (E-28) · **Directory**: `src/mobile/ios/` (Swift layer of the shared Flutter project)
@@ -207,7 +215,7 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 - **Public API**: `src/vault-core/src/lib.rs` (vault create, unlock, rewrap, file encrypt and decrypt) · **Internal**: KDF, wrapping, header format
 - **Owns**: `src/vault-core/**`
 - **Imports from**: no sunnycloud crate (third-party crypto crates only, exact pins)
-- **Consumed by**: 16 (WASM), `mobile_backup` (17, 18); never a server crate
+- **Consumed by**: 16 (WASM), `mobile_vault` (17); never a server crate (its tests only)
 > See ADR 007_opt-in-client-side-vault, ADR 016_staged-releases-v1-0-v1-1-v1-2
 
 ### Component: 20_vault_service (v1.2)
@@ -333,11 +341,11 @@ Read top to bottom. A layer imports only what its row names. A lower layer never
 
 | Layer | Components | May import from |
 |-------|------------|-----------------|
-| 6. Entry points | 12 `server`, 09 `worker`, 10 `decoder`, 14 `desktop/daemon`, 15 `desktop/settings`, 16 `web`, 17 and 18 `mobile` | 12: layers 1-5 on the server side; it is the only crate that imports layer-3 crates and 11. 09: 1, `media-shared`. 10: 1 (config, error), `media-shared`. 14: 1, `ipc_schema`, `sync-core`. 15: 1 (config), `ipc_schema`. 16: `sync-core-wasm` output, `vault-core` WASM (v1.2), 11's OpenAPI. 17 and 18: `mobile_backup` through UniFFI |
-| 5. Delivery and client adapters | 11 `http_api`, `mobile_backup` | 11: 1 and `contracts`, never layer 3 or 4. `mobile_backup`: 1, `sync-core`, `vault-core` (v1.2) |
+| 6. Entry points | 12 `server`, 09 `worker`, 10 `decoder`, 14 `desktop/daemon`, 15 `desktop/settings`, 16 `web`, 17 and 18 `mobile` | 12: layers 1-5 on the server side; it is the only crate that imports layer-3 crates and 11. 09: 1, `media-shared`. 10: 1 (config, error), `media-shared`. 14: 1, `ipc_schema`, `sync-core`. 15: 1 (config), `ipc_schema`. 16: `sync-core-wasm` output, `vault-core` WASM (v1.2), 11's OpenAPI. 17 and 18: `mobile_backup`, or `mobile_vault` (v1.2), through UniFFI |
+| 5. Delivery and client adapters | 11 `http_api`, `mobile_backup`, `mobile_vault` (v1.2) | 11: 1 and `contracts`, never layer 3 or 4. `mobile_backup`: 1, `sync-core`. `mobile_vault`: 1, `sync-core`, `sync-core-proto`, `vault-core`, and `mobile_backup` of its own layer |
 | 4. Client cores | 13 `sync-core`, `sync-core-wasm` | 1, `sync-core-proto` |
 | 3. Server domain components | 01, 02, 03, 04, 05, 06, 07, 07a, 08, 20, 21 (proposed, ADR-019) | 1, `contracts` (08 also `media-shared`); never another layer-3 crate |
-| 2. Contracts and shared types | `contracts`, `media-shared`, `sync-core-proto`, `ipc_schema`, 19 `vault-core` | 1 only. `vault-core` imports nothing of sunnycloud |
+| 2. Contracts and shared types | `contracts`, `media-shared`, `sync-core-proto`, `ipc_schema`, 19 `vault-core` | 1 only. `vault-core` imports nothing of sunnycloud (its tests alone use the helpers names and clock, to check that a sealed name survives the server's name rules) |
 | 1. Shared / Foundation | `src/shared/{config,error,clock,ids_hashing,names,db,audit,ratelimit,observability}` | other layer-1 helpers, acyclic: `sc_ids` and `sc_names` use `sc_clock`; `sc_db` uses `sc_config`, `sc_clock`, `sc_error`; `sc_audit` uses `sc_db`, `sc_clock`; `sc_ratelimit` uses `sc_config`, `sc_clock`; `sc_observability` uses `sc_config`, `sc_error`, `sc_clock`, `sc_db`, `sc_audit`, `sc_ratelimit` and never `contracts` (owner decision 2026-11-05) |
 
 Violations of this table are **Architecture** findings in code-review Phase 7 and are High severity. The E-00 crate-graph test checks: no edge between crates under `src/components/`, nothing imports `src/server/`, no `sqlx` in 09, 10, 11, 12 (direct) or `media-shared`.
@@ -350,12 +358,12 @@ Violations of this table are **Architecture** findings in code-review Phase 7 an
    > See ADR 001_rust-for-server-workers-and-desktop
 2. **The composition root imports every component crate.** Rule 4 forbids imports between components; ADR-015 makes `sunnycloud-server` (12) the single exception. That is why 12 lives in `src/server/`, outside `src/components/`, and why no crate may import it.
    > See ADR 015_ports-only-component-dependencies
-3. **Components with more than one directory.** 13 owns `sync-core`, `sync-core-proto` and `sync-core-wasm`: the client traits live in `sync-core`, and the WASM build must not pull tokio. 14 owns `ipc_schema`, so 15 depends on nothing else of 14. 17 owns `mobile_backup`, the one Rust uploader shared with 18. 08 and 10 split `media-shared` by module (`decoder_protocol` belongs to 10).
+3. **Components with more than one directory.** 13 owns `sync-core`, `sync-core-proto` and `sync-core-wasm`: the client traits live in `sync-core`, and the WASM build must not pull tokio. 14 owns `ipc_schema`, so 15 depends on nothing else of 14. 17 owns `mobile_backup`, the one Rust uploader shared with 18, and `mobile_vault` (v1.2). 08 and 10 split `media-shared` by module (`decoder_protocol` belongs to 10).
    > See ADR 015_ports-only-component-dependencies, ADR 012_native-desktop-daemon-with-separate-slint-settings, ADR 013_shared-rust-uploader-behind-uniffi-for-mobile, ADR 009_sandboxed-media-pipeline-with-api-only-workers
 4. **Shared crates outside `src/shared/`.** `contracts`, `media-shared`, `sync-core-proto` and `ipc_schema` have owning components or epics and carry ports and types, not helpers, so they sit at `src/<name>/` as E-00 lists them. `contracts` is server-only and never a client dependency.
    > See ADR 015_ports-only-component-dependencies
 5. **Two ports declared in a helper.** Resolved by owner decision 2026-11-05: `HealthContributor` and `ReadinessCheck` (with their items) are declared in `sc_observability` and re-exported by `contracts`; `sc_observability` imports no `contracts`. No helper imports `contracts`, so layer 1 stays below it.
-6. **Vault crates are separate and not shipped in v1.0 or v1.1.** `vault-core` and `20_vault_service` are their own directories so v1.0 and v1.1 builds can leave them out. 12's import of 20 and `mobile_backup`'s import of `vault-core` must not be linked into v1.0 or v1.1 release builds. For 12 this is decided (owner, 2026-11-14): 20 is an optional dependency behind the `vault` Cargo feature of `sunnycloud-server`, off by default, and the root registers 20's service and erase hook only with that feature (`crate_graph` checks the default build links no vault crate). How `mobile_backup` leaves out `vault-core` is still for E-27 and E-29 (open point 6). 20 never imports `vault-core`.
+6. **Vault crates are separate and not shipped in v1.0 or v1.1.** `vault-core` and `20_vault_service` are their own directories so v1.0 and v1.1 builds can leave them out. 12's import of 20 and the phones' import of `vault-core` must not be linked into v1.0 or v1.1 release builds. For 12 this is decided (owner, 2026-11-14): 20 is an optional dependency behind the `vault` Cargo feature of `sunnycloud-server`, off by default, and the root registers 20's service and erase hook only with that feature (`crate_graph` checks the default build links no vault crate). The phones have a crate of their own for it, `mobile_vault`; `mobile_backup` does not depend on `vault-core` (AZ-4025). 20 never imports `vault-core`.
    > See ADR 016_staged-releases-v1-0-v1-1-v1-2, ADR 007_opt-in-client-side-vault
 
 No Accepted ADR is contradicted, and none needs the supersede flow. ADR-005 (conflict rules) and ADR-008 (sign-in design) change behaviour only; their owners are 02 and 01.
@@ -369,7 +377,7 @@ The owner approved this layout and the readings below on 2026-11-04; they are no
 3. 12's package is `sunnycloud-server` (`architecture.md`, `deployment/containerization.md`, E-00 notes), while E-00 scope calls it "the `sunnycloud` binary crate". This layout reads both as package `sunnycloud-server` with binary target `sunnycloud`.
 4. Helper 07 (`common-helpers/07_helper_db.md`) lists 11 as a `sc_db` user for readiness, but `components/11_http_api/description.md` lists no db helper. This layout follows 11: 12 registers a database `ReadinessCheck` (`root::DatabaseReady`, `database` on `/readyz`, over helper 07's `Db::health`).
 5. Helper 05 lists 19 as a `sc_ids` user, but `components/19_vault_core/description.md` says 19 has no sunnycloud dependency, so that its WASM stays small and auditable. This layout follows 19.
-6. `components/12_operator_cli/description.md` lists "helper 04" as a `Janitor` provider, which would make `sc_audit` import `contracts`. This layout keeps helpers free of `contracts` instead: 12 wraps `sc_audit`'s purge call in a `Janitor` adapter. The vault feature-gating mechanism (exception 6) is decided for 12 (the `vault` feature, owner 2026-11-14) and still open for `mobile_backup`.
+6. `components/12_operator_cli/description.md` lists "helper 04" as a `Janitor` provider, which would make `sc_audit` import `contracts`. This layout keeps helpers free of `contracts` instead: 12 wraps `sc_audit`'s purge call in a `Janitor` adapter. The vault feature-gating mechanism (exception 6) is decided for 12 (the `vault` feature, owner 2026-11-14) and for the phones (the crate `mobile_vault`, AZ-4025).
 7. `vault-core` (E-00, ADR-007) and `vault_core` (ADR-001, ADR-013, ADR-016) name the same crate (Cargo treats `-` and `_` as the same). The directory is `src/vault-core/`.
 8. E-00 lists `deploy/compose/`, while `deployment/containerization.md` and `environment_strategy.md` name `deploy/compose.yml`. Either way it is under `deploy/` and owned by E-00.
 

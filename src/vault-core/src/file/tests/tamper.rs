@@ -206,7 +206,7 @@ fn a_thousand_revisions_of_one_file_open_only_with_their_own_envelope() {
         .iter()
         .map(|revision| {
             let mut key = Key::zeroed();
-            let binding = key_binding(&vault.vault_id, &file_id);
+            let binding = key_binding(&vault.known.vault_id, &file_id);
             let wrapped = &revision.envelope.wrapped_key;
             open(&vault.key, &binding, wrapped, key.bytes_mut()).expect("a genuine wrap");
             *key.bytes()

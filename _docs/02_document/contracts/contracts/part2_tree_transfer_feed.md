@@ -3,9 +3,9 @@
 **Component**: `contracts` (server-only port crate, E-00)
 **Producer task**: E-00/c04 — `_docs/02_tasks/todo/B01-13_contracts_part2.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: E-00/c05 (part 3); other batches: E-11..E-14, E-16..E-18, E-21, E-22, E-30
-**Version**: 1.4.0
+**Version**: 1.5.0
 **Status**: draft (frozen when the producer task is accepted)
-**Last Updated**: 2026-11-14
+**Last Updated**: 2026-12-16
 
 ## Purpose
 
@@ -28,8 +28,8 @@ Conventions (ids, `Timestamp`, `DbTx`, error enums, object safety) are those of 
 
 | Port | Method | Input -> Output | Errors |
 |---|---|---|---|
-| `TreeService` | `create_folder` | `account, parent_id, name` -> `NodeView` | `NameInvalid(reason)`, `NameConflict`, `ParentDeleted`, `NotFound`, `NotAFolder` |
-| | `update_node` | `account, node_id, new_name?, new_parent?` -> `NodeView` | `NameInvalid`, `NameConflict`, `Cycle`, `VaultBoundary` (v1.2), `ParentDeleted`, `NotAFolder`, `IsRoot`, `NotFound` |
+| `TreeService` | `create_folder` | `account, parent_id, name` -> `NodeView` | `NameInvalid(reason)`, `NameConflict`, `ParentDeleted`, `NotFound`, `NotAFolder`, `VaultEntryNotEncrypted` (v1.2) |
+| | `update_node` | `account, node_id, new_name?, new_parent?` -> `NodeView` | `NameInvalid`, `NameConflict`, `Cycle`, `VaultBoundary` and `VaultEntryNotEncrypted` (v1.2), `ParentDeleted`, `NotAFolder`, `IsRoot`, `NotFound` |
 | | `delete_node` | `account, node_id, base_revision?` -> `()` (idempotent) | `EditedSince{current_revision}`, `IsRoot`, `NotFound` |
 | | `resolve_path` | `account, path` -> `Uuid` | `NotFound` |
 | | `find_revisions` | `account, client_device filter, page` -> `Vec<RevisionRef>` | `InvalidCursor` |
@@ -83,12 +83,12 @@ All methods take the resolved account id first (from 11's authentication), never
 
 | Port | Method | Input -> Output | Errors |
 |---|---|---|---|
-| `UploadService` | `start_upload` | `account, StartUpload{parent_id, name, declared_size, client_key, content_hash?, base_revision?, client_meta?}` -> `Started{upload_id, need_blocks, block_size, lane_limit, expires_at}` or `NothingToSend{revision}` | `InvalidName`, `ParentNotFound`, `NotAFolder`, `SizeTooLarge`, `VaultFileTooLarge` (v1.2), `QuotaExceeded`, `SessionCapReached`, `FreeSpaceFloor`, `ClientKeyMismatch`, `AccountNotActive` |
+| `UploadService` | `start_upload` | `account, StartUpload{parent_id, name, declared_size, client_key, content_hash?, base_revision?, client_meta?}` -> `Started{upload_id, need_blocks, block_size, lane_limit, expires_at}` or `NothingToSend{revision}` | `InvalidName`, `ParentNotFound`, `NotAFolder`, `SizeTooLarge`, `VaultFileTooLarge` and `VaultEntryNotEncrypted` (v1.2), `QuotaExceeded`, `SessionCapReached`, `FreeSpaceFloor`, `ClientKeyMismatch`, `AccountNotActive` |
 | | `get_upload` | `account, upload_id` -> `UploadState{need_blocks, received_count, expires_at}` | `UploadNotFound` |
 | | `put_block` | `account, upload_id, index, expected_hash: Hash32, body: ByteStream, length` -> `BlockAck` | `UploadNotFound`, `IndexOutOfRange`, `LengthMismatch`, `HashMismatch`, `BlockConflict`, `Overloaded`, `StorageFull`, `Storage` |
 | | `abort_upload` | `account, upload_id` -> `()` | `UploadNotFound` |
 | | `stage_small` | `account, staged_key, expected_hash?, body: ByteStream, length (0..=2 MiB)` -> `Staged{staged_key, size}` | `QuotaExceeded`, `StagedCapReached`, `HashMismatch`, `LengthMismatch`, `ClientKeyMismatch`, `FreeSpaceFloor`, `Overloaded`, `AccountNotActive`, `Storage` |
-| `CommitService` | `commit_upload` | `CommitActor, CommitUpload{upload_id, parent_id, name, base_revision?, blocklist, client_mtime?, client_meta?, import_hint}` -> `Committed{node_id, revision_id, conflict_copy?}` | `NeedBlocks(list)`, `BlocklistMismatch`, `UploadNotFound`, `InvalidName`, `ParentGone`, `ParentNotFound`, `NotAFolder`, `VaultFileTooLarge` (v1.2), `AccountNotActive` |
+| `CommitService` | `commit_upload` | `CommitActor, CommitUpload{upload_id, parent_id, name, base_revision?, blocklist, client_mtime?, client_meta?, import_hint}` -> `Committed{node_id, revision_id, conflict_copy?}` | `NeedBlocks(list)`, `BlocklistMismatch`, `UploadNotFound`, `InvalidName`, `ParentGone`, `ParentNotFound`, `NotAFolder`, `VaultFileTooLarge` and `VaultEntryNotEncrypted` (v1.2), `AccountNotActive` |
 | | `commit_batch` | `CommitActor, BatchCommit{commit_id, entries}` (entry `{staged_key, parent_id, name, base_revision?, client_mtime?, client_meta?, import_hint}`) -> `BatchResult{per_entry: Committed \| EntryError}` | `BatchTooLarge`, `CommitIdReused`, `AccountNotActive` |
 | `DownloadService` | `open_revision_content` | `account, RevisionOrCurrent{Revision(revision_id) \| Current(node_id)}, retained_ok, range: Option<ByteRange>, if_range?, if_none_match?` -> `Download` | `NotFound`, `RangeNotSatisfiable`, `ContentUnavailable`, `Storage` |
 | | `open_blob_content` | `account, BlobRef, media_type?, same options` -> `Download` | as above |
@@ -162,3 +162,4 @@ All methods take the resolved account id first (from 11's authentication), never
 | 1.2.0 | 2026-11-14 | `EditedSince` removed from `CommitServiceError` and `EntryError` (commits never answer it: a stale base becomes a conflict copy, an unknown or foreign base is ignored; `commit_service.md`); 11 and 03 updated, `edited_since` stays a `delete_node` error | AZ-3738 |
 | 1.4.0 | 2026-11-14 | `PublishedEntry.account_id` (the committing account, filled by 02's `publish`; owner decision 2026-11-14). Additive field; every construction updated | AZ-4311 |
 | 1.3.0 | 2026-11-14 | Vault membership (v1.2, additive): `NodeView::vault`, `LiveFile::vault`, `TreeServiceError::VaultBoundary` (409 `vault_boundary`), port `VaultRoots::claim_root` (joins 20's transaction), `UploadError::VaultFileTooLarge` and `CommitServiceError::VaultFileTooLarge` (413 `vault_file_too_large`, owner decision 2026-11-14); `PublishEntry::vault` is OR-ed with the target's membership by 02 | AZ-3927 |
+| 1.5.0 | 2026-12-16 | `VaultEntryNotEncrypted` (v1.2, additive) on `create_folder`, `update_node`, `start_upload`, `commit_upload`, the batch entry and `EntryFailure` | AZ-4662 |

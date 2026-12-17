@@ -26,6 +26,7 @@ class StatusChannel(
     private val browserSignIn: (serverUrl: String, deviceLabel: String, done: (Result<Unit>) -> Unit) -> Boolean,
     private val albums: () -> List<Album>,
     private val diagnostics: () -> String,
+    private val hasVault: Boolean = false,
 ) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
     // Both are touched on the main thread only (see Platform.runOnMain).
     private var sink: EventChannel.EventSink? = null
@@ -211,6 +212,7 @@ class StatusChannel(
             Fields.ACCESS_LEVEL to status.accessLevel.name.lowercase(),
             Fields.LOCATION_REDACTED to status.locationRedacted,
             Fields.BATTERY_EXEMPT to state.batteryExempt,
+            Fields.VAULT to hasVault,
             Fields.SETTINGS to settings.read().toWire(),
             Fields.LAST_BACKUP_AT to status.lastBackupMs,
             Fields.ACCOUNT_NAME to status.accountName,

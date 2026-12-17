@@ -1,5 +1,5 @@
 //! `create_vault`, `unlock`, `unlock_with_recovery` and `rewrap_header` together. Argon2id itself runs in
-//! [`a_vault_opens_with_its_passphrase_and_its_recovery_key`] and `tests/header_bounds.rs`; the tables use a quick
+//! [`a_vault_opens_with_its_passphrase_and_its_recovery_key`] and `tests/memory.rs`; the tables use a quick
 //! derivation, because what they check does not depend on it.
 
 use alloc::format;
@@ -14,7 +14,6 @@ use crate::{ParamField, check_passphrase};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
-mod known_header;
 mod rewrap;
 mod tamper;
 
@@ -63,9 +62,9 @@ fn create_quick(seed: u8) -> NewVault {
 fn unlock_quick(
     header: &[u8],
     passphrase: &str,
-    pin: Option<u64>,
+    known: Option<&KnownVault>,
 ) -> Result<UnlockedVault, VaultError> {
-    unlock_with(header, passphrase, pin, Platform::Native, &mut quick)
+    unlock_with(header, passphrase, known, Platform::Native, &mut quick)
 }
 
 fn recover(header: &[u8], recovery_key: &str) -> Result<UnlockedVault, VaultError> {
@@ -73,13 +72,8 @@ fn recover(header: &[u8], recovery_key: &str) -> Result<UnlockedVault, VaultErro
 }
 
 /// What tells two open vaults apart.
-fn identity(vault: &UnlockedVault) -> ([u8; KEY_LEN], [u8; 16], u64, &str) {
-    (
-        *vault.key.bytes(),
-        vault.vault_id(),
-        vault.generation(),
-        vault.name(),
-    )
+fn identity(vault: &UnlockedVault) -> ([u8; KEY_LEN], KnownVault, &str) {
+    (*vault.key.bytes(), vault.known(), vault.name())
 }
 
 fn error<T>(outcome: Result<T, VaultError>) -> Option<VaultError> {
@@ -96,14 +90,23 @@ fn a_vault_opens_with_its_passphrase_and_its_recovery_key() {
     // Act
     let new = create_vault(typed, "Папери", params, &mut seeded(1)).expect("a valid passphrase");
     let header = &new.header_bytes;
-    let same = unlock(header, typed, Some(1), Platform::WebOrMobile).expect("the same text");
+    let same = unlock(
+        header,
+        typed,
+        Some(&new.vault.known()),
+        Platform::WebOrMobile,
+    )
+    .expect("the same text");
     let other = unlock(header, elsewhere, None, Platform::Native).expect("the other byte form");
     let recovered = recover(header, &new.recovery_key).expect("the recovery key");
     let wrong = unlock(header, FIRST, None, Platform::Native);
 
     // Assert
     assert_eq!(header.len(), HEADER_LEN);
-    assert_eq!((new.vault.generation(), new.vault.name()), (1, "Папери"));
+    assert_eq!(
+        (new.vault.known().generation(), new.vault.name()),
+        (1, "Папери")
+    );
     for opened in [&same, &other, &recovered] {
         assert_eq!(identity(opened), identity(&new.vault));
     }

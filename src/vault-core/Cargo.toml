@@ -15,9 +15,12 @@ default = []
 passphrase-policy = ["dep:zxcvbn"]
 # The OS-backed RandomSource; native targets only (getrandom has no wasm32-unknown-unknown backend).
 os-rng = ["dep:getrandom"]
-uniffi = ["dep:uniffi"]
-# The WASM adapter (19 §5, wasm-bindgen =0.2.130, --target web); its exports come with E-29/c10.
-wasm = ["dep:wasm-bindgen"]
+# An open vault that any holder can lock (src/session.rs); needs std.
+session = []
+# The exports for Kotlin and Swift (src/phone.rs).
+uniffi = ["dep:uniffi", "os-rng", "passphrase-policy", "session"]
+# The exports for the vault page's Worker (src/web.rs; 19 §5, wasm-bindgen =0.2.130, --target web).
+wasm = ["dep:wasm-bindgen", "passphrase-policy", "session"]
 # Only for the uniffi-bindgen binary that generates the Kotlin and Swift bindings in CI.
 uniffi-cli = ["uniffi", "uniffi/cli", "uniffi/cargo-metadata"]
 
@@ -44,9 +47,14 @@ getrandom = { workspace = true, optional = true }
 uniffi = { version = "=0.32.2", default-features = false, optional = true }
 wasm-bindgen = { workspace = true, optional = true }
 
-# Test-only: pins the embedded word list to the SHA-256 of EFF's published file.
 [dev-dependencies]
+# Pins the embedded word list to the SHA-256 of EFF's published file.
 sha2 = { workspace = true }
+# Reads the known-answer vectors, `vectors/vault-v1.json`.
+serde_json = { workspace = true }
+# The server's name rules, which a sealed name has to survive.
+sc_names = { path = "../shared/names" }
+sc_clock = { path = "../shared/clock", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "=0.3.80"

@@ -79,6 +79,11 @@ pub trait SessionApi: BackupApi {
     /// What the server showed to prove who it is; `None` over the plain HTTP of a debug build.
     fn server_certificates(&self) -> Option<ServerCertificates>;
 
+    /// The client itself, for the calls of the vault; a test double has none.
+    fn sync_client(self: Arc<Self>) -> Option<Arc<HttpSyncClient>> {
+        None
+    }
+
     /// Needs no credential.
     fn exchange_code<'a>(
         &'a self,
@@ -95,6 +100,10 @@ pub trait SessionApi: BackupApi {
 impl SessionApi for HttpSyncClient {
     fn server_certificates(&self) -> Option<ServerCertificates> {
         HttpSyncClient::server_certificates(self)
+    }
+
+    fn sync_client(self: Arc<Self>) -> Option<Arc<HttpSyncClient>> {
+        Some(self)
     }
 
     fn exchange_code<'a>(

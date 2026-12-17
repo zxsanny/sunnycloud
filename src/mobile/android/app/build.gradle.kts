@@ -9,6 +9,9 @@ plugins {
 val nativeAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 val nativeLibrary = "libmobile_backup.so"
 
+// The v1.2 app (ADR-016): MOBILE_VAULT=1, as for scripts/ci/mobile-build-native.sh, which then puts the vault in the library.
+val withVault = providers.environmentVariable("MOBILE_VAULT").orNull == "1"
+
 // Release signing: android/key.properties (gitignored; keys are the owner's, R18) names storeFile, storePassword,
 // keyAlias and keyPassword. Without the file the release build is signed with the debug key and is not shippable.
 val keyProperties = Properties().apply {
@@ -63,6 +66,17 @@ android {
 
     // Native libraries stay page-aligned and uncompressed in the APK (extractNativeLibs=false in the manifest).
     packaging { jniLibs { useLegacyPackaging = false } }
+
+    // Each of the two has the function `vaultPartOf`, through which the app finds its vault or none.
+    sourceSets.getByName("main").kotlin.srcDir(if (withVault) "src/vault/kotlin" else "src/noVault/kotlin")
+    if (withVault) {
+        sourceSets.getByName("test").kotlin.srcDir("src/testVault/kotlin")
+        // The test and the vectors of vault-core itself, run against the library in the app.
+        sourceSets.getByName("androidTest") {
+            kotlin.srcDirs("src/androidTestVault/kotlin", "../../../vault-core/tests/uniffi/kotlin")
+            assets.srcDir("../../../vault-core/vectors")
+        }
+    }
 
     testOptions {
         unitTests.all {

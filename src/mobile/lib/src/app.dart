@@ -11,6 +11,9 @@ import 'ui/messages.dart';
 import 'ui/settings_screen.dart';
 import 'ui/sign_in_screen.dart';
 import 'ui/theme.dart';
+import 'ui/vault/vault_screen.dart';
+import 'vault_channel.dart';
+import 'vault_model.dart';
 
 /// What one platform adds to the shared screens (component 18 for iOS).
 class PlatformParts {
@@ -73,7 +76,10 @@ class _Shell extends StatefulWidget {
 /// of each in the status; nothing asks on a timer.
 class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   late final StreamSubscription<BackupStatus> _listening;
-  var _tab = 0;
+  var _tab = _Tab.backup;
+
+  /// Of the signed-in account, in an app that has a vault (v1.2).
+  VaultModel? _vault;
   BackupStatus? _status;
   Object? _failure;
   Future<List<Album>>? _albums;
@@ -94,6 +100,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_listening.cancel());
+    _vault?.dispose();
     super.dispose();
   }
 
@@ -102,6 +109,7 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed) return;
     widget.platform.progressNote?.reset();
     if (_status?.signedIn ?? false) _listAlbums();
+    if (_tab == _Tab.vault) unawaited(_vault?.refresh());
   }
 
   void _statusChanged(BackupStatus status) {
@@ -109,6 +117,13 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     setState(() {
       _status = status;
       _failure = null;
+      if (status.signedIn && status.hasVault) {
+        _vault ??= VaultModel(VaultChannel());
+      } else {
+        _vault?.dispose();
+        _vault = null;
+        if (_tab == _Tab.vault) _tab = _Tab.backup;
+      }
     });
     final seen = (status.signedIn, status.running, status.accessLevel, status.settings);
     if (seen == _seen) return;
@@ -151,14 +166,13 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
     final status = _status;
     if (status == null) return const Scaffold();
     if (!status.signedIn) {
-      return SignInScreen(
-        channel: widget.channel,
-        deviceLabel: status.deviceLabel ?? 'Phone',
-      );
+      return SignInScreen(channel: widget.channel, deviceLabel: status.deviceLabel ?? 'Phone');
     }
+    final vault = _vault;
+    final tabs = [_Tab.backup, if (vault != null) _Tab.vault, _Tab.settings];
     return Scaffold(
       body: switch (_tab) {
-        0 => BackupScreen(
+        _Tab.backup => BackupScreen(
           channel: widget.channel,
           status: status,
           albums: _listed,
@@ -166,7 +180,8 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
           largeBackup: widget.platform.largeBackup,
           progressNote: widget.platform.progressNote?.of(status),
         ),
-        _ => SettingsScreen(
+        _Tab.vault => VaultScreen(model: vault!),
+        _Tab.settings => SettingsScreen(
           channel: widget.channel,
           status: status,
           onAlbums: () => _openAlbums(status.settings),
@@ -175,15 +190,23 @@ class _ShellState extends State<_Shell> with WidgetsBindingObserver {
         ),
       },
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (tab) => setState(() => _tab = tab),
-        destinations: const [
-          NavigationDestination(icon: Icon(LucideIcons.cloud), label: 'Backup'),
-          NavigationDestination(icon: Icon(LucideIcons.slidersHorizontal), label: 'Settings'),
-        ],
+        selectedIndex: tabs.indexOf(_tab),
+        onDestinationSelected: (tab) => setState(() => _tab = tabs[tab]),
+        destinations: [for (final tab in tabs) NavigationDestination(icon: Icon(tab.icon), label: tab.label)],
       ),
     );
   }
+}
+
+enum _Tab {
+  backup(LucideIcons.cloud, 'Backup'),
+  vault(LucideIcons.lock, 'Vault'),
+  settings(LucideIcons.slidersHorizontal, 'Settings');
+
+  const _Tab(this.icon, this.label);
+
+  final IconData icon;
+  final String label;
 }
 
 /// The status could not be read. The next status takes its place.

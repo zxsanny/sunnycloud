@@ -1,6 +1,7 @@
 //! The rules behind the exports as plain Rust, so the native tests run them without a JavaScript host.
 //! Every function calls `sync-core-proto` (and through it `sc_ids`); nothing is re-implemented here.
 
+use sc_names::{NameError, validate_name};
 use sync_core_proto::{FileHash, Hash32};
 use uuid::{Builder, Uuid};
 
@@ -52,6 +53,17 @@ pub fn client_key_for_mobile(
     Ok(sync_core_proto::client_key_for_mobile(
         device, asset_id, &file_hash,
     ))
+}
+
+/// The rule that `name` breaks, or `None`.
+pub fn name_problem(name: &str) -> Option<&'static str> {
+    validate_name(name).err().map(|problem| match problem {
+        NameError::Empty => "Empty",
+        NameError::TooLong(_) => "TooLong",
+        NameError::Dot | NameError::DotDot => "Dots",
+        NameError::ContainsSlash => "Slash",
+        NameError::ContainsNul | NameError::ControlChar | NameError::BidiControl => "Control",
+    })
 }
 
 fn hash32(bytes: &[u8]) -> Result<[u8; 32], ExportError> {

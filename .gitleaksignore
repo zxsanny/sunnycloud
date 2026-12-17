@@ -1,4 +1,10 @@
-# One finding of the history scan (scripts/ci/secret-scan.sh), exempted by its exact fingerprint, not by file or rule.
+# Findings of the history scan (scripts/ci/secret-scan.sh), each exempted by its exact fingerprint, not by file or rule.
 # AZ-4419: a made-up value a test planted to see `serve` refuse a plain secret variable (checked 2026-12-03: a hyphenated
 # fake phrase). The test has since been merged away; the value remains only in this commit. Approved by the owner 2026-12-03.
 844fa3078fa224d97736990a28e46aad565972d7:src/server/tests/config_binary.rs:generic-api-key:152
+# AZ-4015, AZ-4027: the published test values of the vault (test vectors, and the same recovery key in the phone's test). They
+# are made up for the tests and open no real vault (checked 2026-12-17). Approved by the owner 2026-12-17.
+1eea79f5c17dea73ddebf74b7c02f12c3c092755:src/vault-core/vectors/vault-v1.json:generic-api-key:11
+1eea79f5c17dea73ddebf74b7c02f12c3c092755:src/vault-core/vectors/vault-v1.json:generic-api-key:20
+1eea79f5c17dea73ddebf74b7c02f12c3c092755:src/vault-core/vectors/vault-v1.json:generic-api-key:30
+46d2fc601725cf228d87ec8d22161e02f6af1f7d:src/mobile/test/vault_side.dart:generic-api-key:40

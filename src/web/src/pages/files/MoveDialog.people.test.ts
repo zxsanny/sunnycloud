@@ -131,6 +131,25 @@ describe('moving an own item into a shared folder (AC-2)', () => {
     expect(warning(dialog)).toContain('Kim (can view)');
   });
 
+  it('asks nobody on the vault page, where nothing can be shared', async () => {
+    // Arrange: the picker starts at the folder of the vault, not at the top.
+    const file = server.add(secret, { name: 'a.txt', kind: 'file' });
+    await folderStore.open(secret.node_id);
+
+    // Act
+    render(MoveDialog, {
+      nodes: [file],
+      start: [secret],
+      prepare: async () => {},
+      onclose: () => {},
+    });
+    await screen.findByText('This folder has no folders inside.');
+
+    // Assert
+    expect(screen.queryByText(/who else can see this folder/)).toBeNull();
+    expect(server.requests.filter(({ path }) => path.endsWith('/members'))).toEqual([]);
+  });
+
   it('does not name people from a path whose top is not known', async () => {
     // Arrange: somebody could reach the folder from above the first known one
     const people = new FolderPeople(api);

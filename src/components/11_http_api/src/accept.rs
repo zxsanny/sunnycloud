@@ -266,6 +266,7 @@ mod tests {
                 min_client_version: String::new(),
                 share_default_ttl: Duration::from_secs(604_800),
                 share_max_ttl: Duration::from_secs(31_536_000),
+                max_vault_file_bytes: 104_857_600,
                 version: "0.0.0-test".to_owned(),
             },
             credentials: crate::CredentialFormat {

@@ -31,7 +31,7 @@ networks:
   # Fixed, as in the release layout (containerization.md: `proxy` 172.29.1.0/24, caddy .2), so the api can trust Caddy's
   # address; a range of its own so a release install on the same host does not collide.
   # Dynamic addresses come from the upper half, so Caddy's fixed .2 is never handed to a container that starts first.
-  proxy: { ipam: { config: [{ subnet: 172.29.11.0/24, ip_range: 172.29.11.128/25 }] } }
+  proxy: { ipam: { config: [{ subnet: "${E2E_PROXY_NET:-172.29.11}.0/24", ip_range: "${E2E_PROXY_NET:-172.29.11}.128/25" }] } }
   backend: {}
 
 volumes:
@@ -57,7 +57,7 @@ x-sunnycloud-env: &sunnycloud-env
   SUNNYCLOUD_ALLOW_PLAIN_HTTP_DEV: "true"
   SUNNYCLOUD_PUBLIC_URL: https://sunnycloud.test
   # Caddy's fixed address on `proxy` (as a release install trusts its Caddy): client addresses come from its header.
-  SUNNYCLOUD_TRUSTED_PROXIES: 172.29.11.2/32
+  SUNNYCLOUD_TRUSTED_PROXIES: ${E2E_PROXY_NET:-172.29.11}.2/32
   SUNNYCLOUD_OIDC_ISSUER: http://idp.test:9000
   SUNNYCLOUD_OIDC_CLIENT_ID: sunnycloud-e2e
   SUNNYCLOUD_PROVIDER_OIDC_CLIENT_SECRET_FILE: /run/secrets/provider_oidc_client_secret
@@ -87,7 +87,7 @@ x-sunnycloud-env: &sunnycloud-env
 # The test image: the same build as the release image plus the clock control (features test-clock).
 x-api-image: &api-image
   # E2E_API_VARIANT=release (tests/run.sh) builds the release image instead: no feature, no clock control (AZ-3835 AC-2).
-  image: sunnycloud-api:e2e-${E2E_API_VARIANT:-test}
+  image: sunnycloud-api:e2e-${E2E_API_VARIANT:-test}${E2E_STACK:+-${E2E_STACK}}
   build:
     context: ..
     dockerfile: deploy/docker/api.Dockerfile
@@ -107,7 +107,7 @@ x-decoder-image: &decoder-image
       # The commit time of the tree under test: the operator's "image age" is then a few days, not 1970.
       BUILD_TIMESTAMP: ${E2E_BUILD_TIMESTAMP:-1}
       BUILD_DATE: ${E2E_BUILD_DATE:-19700101}
-  image: sunnycloud-decoder:e2e
+  image: sunnycloud-decoder:e2e${E2E_STACK:+-${E2E_STACK}}
 
 services:
   db:
@@ -134,7 +134,7 @@ services:
 
   consumer:
     build: { context: ./consumer, target: consumer }
-    image: sunnycloud-e2e-consumer:local
+    image: sunnycloud-e2e-consumer:local${E2E_STACK:+-${E2E_STACK}}
     profiles: [core]
     user: "${E2E_UID:-1000}:${E2E_GID:-1000}"
     read_only: true
@@ -188,6 +188,7 @@ services:
       XDG_CACHE_HOME: /tmp/home/.cache
       E2E_RESULTS_DIR: /results
       E2E_PROFILE: web
+      E2E_API_VARIANT: ${E2E_API_VARIANT:-test}
       E2E_BASE_URL: https://sunnycloud.test
       E2E_IDP_URL: http://idp.test:9000
       E2E_CA_FILE: /certs/root.pem
@@ -209,7 +210,7 @@ services:
   # sunnycloud.test and idp.test through the container's resolver. The SDK (emulator, system images) is the host's.
   android-emulator:
     build: { context: ./consumer, target: android, args: { RUN_UID: "${E2E_UID:-1000}" } }
-    image: sunnycloud-e2e-android:local
+    image: sunnycloud-e2e-android:local${E2E_STACK:+-${E2E_STACK}}
     profiles: [android]
     user: "${E2E_UID:-1000}:${E2E_GID:-1000}"
     group_add: ["${E2E_KVM_GID:-0}"]
@@ -228,6 +229,7 @@ services:
       ANDROID_HOME: /opt/android-sdk
       E2E_RESULTS_DIR: /results
       E2E_PROFILE: android-emu
+      E2E_API_VARIANT: ${E2E_API_VARIANT:-test}
       E2E_ANDROID_IMAGE: ${E2E_ANDROID_IMAGE:-34}
       E2E_ANDROID_LIBRARY: ${E2E_ANDROID_LIBRARY:-}
       E2E_BASE_URL: https://sunnycloud.test
@@ -323,7 +325,7 @@ services:
         TEST_CLOCK: "true"
         VERSION: e2e
         REVISION: ${REVISION:-e2e}
-    image: sunnycloud-worker:e2e-test
+    image: sunnycloud-worker:e2e-test${E2E_STACK:+-${E2E_STACK}}
     profiles: [core]
     # The decoder socket is mode 0660 owned by the decoder uid and its group; the worker reaches it as a member of that group.
     group_add: ["10003"]
@@ -403,7 +405,7 @@ services:
   # The mock identity provider approves anyone: it sits on the two isolated test networks and is never published.
   mock-idp:
     build: ./mocks/idp
-    image: sunnycloud-e2e-mock-idp:local
+    image: sunnycloud-e2e-mock-idp:local${E2E_STACK:+-${E2E_STACK}}
     profiles: [core]
     <<: *hardened
     read_only: true
@@ -445,7 +447,7 @@ services:
     networks:
       client-net: { aliases: [sunnycloud.test] }
       # The api resolves the public name to Caddy here (the doctor's public URL check, AZ-4023).
-      proxy: { aliases: [sunnycloud.test], ipv4_address: 172.29.11.2 }
+      proxy: { aliases: [sunnycloud.test], ipv4_address: "${E2E_PROXY_NET:-172.29.11}.2" }
     depends_on:
       api: { condition: service_healthy }
     healthcheck:

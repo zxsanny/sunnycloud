@@ -6,7 +6,15 @@ import {
   uploadErrorOf,
   uploadErrorText,
 } from './errors';
-import { refuse, remove, type Job, type ResumeResult } from './jobs';
+import {
+  refuse,
+  remove,
+  type Job,
+  type ResumeResult,
+  type SealedUpload,
+  type SealedUploadEnd,
+  type SealedUploadStarted,
+} from './jobs';
 import type { FromWorker } from './protocol';
 import { DownloadQueue } from './downloads.svelte';
 import { Saves, type SaveResult, type SaveTarget } from './saves';
@@ -30,6 +38,40 @@ export class TransferService extends DownloadQueue {
       return refuse('SizeTooLarge', 'The text is too large to save from the browser (over 2 MB).');
     }
     return this.saves.start(content, target);
+  }
+
+  /**
+   * Sends a file that the vault page has encrypted. Its row goes when the upload ends, however that was: the vault page
+   * tells the person, and trying again means encrypting the file again.
+   */
+  async uploadSealed(file: SealedUpload): Promise<SealedUploadStarted> {
+    const limits = await this.loadLimits();
+    if ('ok' in limits) return limits;
+    const { content, name, parentId, clientMeta } = file;
+    const id = `up-${(this.counter += 1)}`;
+    const ended = new Promise<SealedUploadEnd>((resolve) => {
+      const job: Job = {
+        id,
+        file: new File([content], name),
+        parentId,
+        name,
+        size: content.size,
+        lastModified: 0,
+        small: content.size <= limits.smallFileMax,
+        accountId: this.deps.accountId?.() ?? null,
+        shareId: null,
+        sealed: { clientMeta, ended: resolve },
+      };
+      this.addRow(job, 'queued');
+      this.enter(job);
+      this.pump();
+    });
+    return { ok: true, id, ended: ended.finally(() => this.dismiss(id)) };
+  }
+
+  protected override settled(job: Job, state: 'done' | 'failed' | 'cancelled') {
+    super.settled(job, state);
+    job.sealed?.ended(state === 'failed' ? (this.rows.get(job.id)?.error ?? 'Failed') : state);
   }
 
   /**
@@ -194,7 +236,7 @@ export class TransferService extends DownloadQueue {
     const job = 'job' in m ? this.internal.get(m.job) : undefined;
     switch (m.type) {
       case 'session':
-        if (!job) return;
+        if (!job || job.sealed) return;
         job.clientKey = m.clientKey;
         job.record = {
           fileName: job.name,

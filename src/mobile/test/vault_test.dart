@@ -1,0 +1,269 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sunnycloud_mobile/src/app.dart';
+
+import 'native_side.dart';
+import 'vault_side.dart';
+
+void main() {
+  late VaultSide vault;
+
+  Future<void> open(WidgetTester tester, VaultSide side) async {
+    vault = side;
+    tester.view.physicalSize = const Size(1080, 3000);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    NativeSide(statusEvent({'vault': true}));
+    await tester.pumpWidget(SunnyCloudApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Vault'));
+    await tester.pumpAndSettle();
+  }
+
+  Finder field(String label) => find.descendant(
+    of: find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.label == label),
+    matching: find.byType(TextField),
+  );
+
+  Future<void> press(WidgetTester tester, String button) async {
+    await tester.tap(find.text(button));
+    await tester.pumpAndSettle();
+  }
+
+  bool enabled(WidgetTester tester, String button) => tester
+      .widget<ButtonStyleButton>(find.ancestor(of: find.text(button), matching: find.bySubtype<ButtonStyleButton>()))
+      .enabled;
+
+  testWidgets('only an app with the vault has the tab', (tester) async {
+    // Arrange
+    NativeSide(statusEvent({}));
+
+    // Act
+    await tester.pumpWidget(SunnyCloudApp());
+    await tester.pumpAndSettle();
+
+    // Assert
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Vault'), findsNothing);
+  });
+
+  testWidgets('a new vault: the reason of a refusal comes from native code, the recovery key is shown once', (
+    tester,
+  ) async {
+    // Arrange
+    await open(tester, VaultSide(state: 'none'));
+    final limit = find.textContaining('One file can be up to 100 MB', findRichText: true);
+    expect(limit, findsOneWidget);
+    await press(tester, 'Create a vault');
+
+    // Act: a weak one first, then the suggestion.
+    await tester.enterText(field('Passphrase'), 'summer2026!!');
+    await tester.enterText(field('Passphrase again'), 'summer');
+    await tester.pump();
+    final whileDifferent = enabled(tester, 'Create the vault');
+    await tester.enterText(field('Passphrase again'), 'summer2026!!');
+    await tester.pump();
+    vault.refuse['create'] = refusal('PassphraseTooWeak');
+    await press(tester, 'Create the vault');
+    final reason = find.text('Too easy to guess. Add more words, or use the suggested one.').evaluate().length;
+    await press(tester, 'Use this one');
+    await press(tester, 'Create the vault');
+
+    // Assert
+    expect(whileDifferent, isFalse);
+    expect(reason, 1);
+    expect(vault.calls('create').map((call) => (call.arguments as Map)['passphrase']), [
+      'summer2026!!',
+      VaultSide.suggestion,
+    ]);
+    expect(find.text('60RK 4CSM 6MV3\nEE1S 78XK RF9Y\n7X04 2GJ3 8H2M\nCHT8 9554 PK2D\n9S7Z 851Y'), findsOneWidget);
+    expect(enabled(tester, 'Open the vault'), isFalse);
+
+    // Act: the phone's own way back does not take the key away.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await press(tester, 'I have written it down');
+    await press(tester, 'Open the vault');
+
+    // Assert
+    expect(vault.calls('recoveryKeyClosed'), hasLength(1));
+    expect(find.textContaining('60RK'), findsNothing);
+    expect(find.text('Add a file'), findsOneWidget);
+  });
+
+  testWidgets('a wrong passphrase leaves the vault closed, the recovery key opens it', (tester) async {
+    // Arrange
+    await open(tester, VaultSide());
+
+    // Act
+    vault.refuse['unlock'] = refusal('WrongPassphrase');
+    await tester.enterText(field('Passphrase'), 'wrong passphrase');
+    await tester.pump();
+    await press(tester, 'Open');
+    final refused = find.text('This passphrase does not open the vault.').evaluate().length;
+    expect(tester.getSemantics(field('Passphrase')).label, contains('Passphrase'));
+    await press(tester, 'Use the recovery key');
+    await tester.enterText(field('Recovery key'), VaultSide.recoveryKey);
+    await tester.pump();
+    await press(tester, 'Open');
+
+    // Assert
+    expect(refused, 1);
+    expect((vault.calls('unlockWithRecovery').single.arguments as Map)['recovery_key'], VaultSide.recoveryKey);
+    expect(find.text('Lock'), findsOneWidget);
+  });
+
+  testWidgets('another vault than before is opened only after the person says it is expected', (tester) async {
+    // Arrange
+    await open(tester, VaultSide());
+    vault.refuse['unlock'] = refusal('NotTheKnownVault');
+    await tester.enterText(field('Passphrase'), 'a passphrase');
+    await tester.pump();
+    await press(tester, 'Open');
+    final warned = find.textContaining('This is not the vault you opened here before', findRichText: true);
+    expect(warned, findsOneWidget);
+
+    // Act: neither another tab nor time makes the app forget it.
+    await press(tester, 'Backup');
+    await press(tester, 'Vault');
+    expect(warned, findsOneWidget);
+    expect(vault.calls('forgetKnownVault'), isEmpty);
+    await press(tester, 'I made a new vault, or the server was restored');
+
+    // Assert
+    expect(vault.calls('forgetKnownVault'), hasLength(1));
+    expect(find.text('The vault is locked'), findsOneWidget);
+  });
+
+  testWidgets('the rows: folders, files, files on their way and names that cannot be read', (tester) async {
+    // Arrange
+    final side = VaultSide(state: 'open');
+    side.folders['root'] = [row('t', 'Taxes', folder: true), row('p', 'Passport scan.pdf'), row('x', null)];
+    side.folders['t'] = [row('i', 'Invoice.pdf')];
+    await open(tester, side);
+
+    // Act
+    await vault.send(
+      transfers: [
+        {'id': 1, 'name': 'Medical records.zip', 'adding': true, 'done': 62, 'total': 100},
+      ],
+    );
+    await tester.pumpAndSettle();
+
+    // Assert
+    expect(find.text('2.1 MB · Dec 14, 2026'), findsOneWidget);
+    expect(find.text('A name that cannot be read'), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 0.62);
+
+    // Act
+    await tester.tap(find.byTooltip('Cancel Medical records.zip'));
+    await tester.tap(find.byTooltip('Open Taxes'));
+    await tester.pumpAndSettle();
+    final inside = find.text('Invoice.pdf').evaluate().length;
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    // Assert
+    expect((vault.calls('cancelTransfer').single.arguments as Map)['id'], 1);
+    expect(inside, 1);
+    expect(find.text('Passport scan.pdf'), findsOneWidget);
+  });
+
+  testWidgets('a file that is too large or damaged is named with the reason, a closed dialog is not', (tester) async {
+    // Arrange
+    final side = VaultSide(state: 'open');
+    side.folders['root'] = [row('w', 'Will.odt')];
+    await open(tester, side);
+    final problem = find.textContaining('was not', findRichText: true);
+
+    // Act, Assert
+    vault.refuse['addFile'] = refusal('FileTooLarge', {'name': 'Holiday.mov', 'size': 412000000, 'limit': 104857600});
+    await press(tester, 'Add a file');
+    expect(
+      find.text(
+        'Holiday.mov was not added. It is 412 MB. A file in the vault can be up to 100 MB.',
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
+
+    vault.refuse['saveFile'] = refusal('FileDamaged', {'name': 'Will.odt'});
+    await press(tester, 'Will.odt');
+    await press(tester, 'Save to this phone');
+    expect(
+      find.text('Will.odt was not saved. It was changed or damaged on the server.', findRichText: true),
+      findsOneWidget,
+    );
+    expect(problem, findsOneWidget);
+
+    vault.refuse['addFile'] = refusal('Cancelled');
+    await press(tester, 'Add a file');
+    expect(problem, findsNothing);
+  });
+
+  testWidgets('rename starts from the name and stays open with the reason of a refusal', (tester) async {
+    // Arrange
+    final side = VaultSide(state: 'open');
+    side.folders['root'] = [row('w', 'Will.odt')];
+    await open(tester, side);
+    await press(tester, 'Will.odt');
+    await press(tester, 'Rename');
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('Will.odt')), findsOneWidget);
+
+    // Act
+    vault.refuse['rename'] = refusal('NameTaken');
+    await tester.enterText(field('Name'), 'Passport.pdf');
+    await tester.tap(find.widgetWithText(TextButton, 'Rename'));
+    await tester.pumpAndSettle();
+    final refused = find.text('The folder has this name already.').evaluate().length;
+    await tester.tap(find.widgetWithText(TextButton, 'Rename'));
+    await tester.pumpAndSettle();
+
+    // Assert
+    expect(refused, 1);
+    expect(vault.calls('rename').last.arguments, {'id': 'w', 'name': 'Passport.pdf'});
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('the lock takes every name off the screen, also from an open menu', (tester) async {
+    // Arrange
+    final side = VaultSide(state: 'open');
+    side.folders['root'] = [row('w', 'Will.odt')];
+    await open(tester, side);
+    await press(tester, 'Will.odt');
+
+    // Act: native code locks it by itself.
+    vault.state = 'locked';
+    await vault.send();
+    await tester.pumpAndSettle();
+
+    // Assert
+    expect(find.text('Will.odt'), findsNothing);
+    // A screen reader hears the heading by itself, not as a part of the field below it.
+    expect(
+      tester.getSemantics(find.text('The vault is locked')),
+      isSemantics(label: 'The vault is locked', isHeader: true),
+    );
+  });
+
+  test('no rule for passphrases, no key and no cipher is in the Dart code', () {
+    // Arrange
+    final sources = Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((file) => file.path.endsWith('.dart'));
+
+    // Act
+    final found = [
+      for (final file in sources)
+        for (final pattern in ['zxcvbn', 'package:crypto', 'pointycastle', 'argon', r'\.length\s*[<>]=?\s*12\b'])
+          if (RegExp(pattern, caseSensitive: false).hasMatch(file.readAsStringSync())) '${file.path}: $pattern',
+    ];
+
+    // Assert
+    expect(sources, isNotEmpty);
+    expect(found, isEmpty);
+  });
+}

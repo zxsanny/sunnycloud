@@ -2,6 +2,7 @@
 # Release image: --build-arg VERSION=X.Y.Z (MAJOR.MINOR.PATCH, no `v`: the web app sends it as its client version; a non-release value such
 # as CI's 0.0.0-ci or `dev` keeps package.json's version; a value that looks like a release but is not strict semver
 # (`v1.2.3`, `1.2`, `1.2.3-rc.1`) fails the web build). Test image: --build-arg FEATURES=test-clock --build-arg TEST_CLOCK=true
+# An image with the vault (v1.2): --build-arg FEATURES=vault; the server and the web app get it together.
 # The image carries the web app bundle (src/web) at /usr/share/sunnycloud/web, the default `web_root` that `serve`
 # hands to the API's SPA fallback (AZ-3935): one artefact, always in lockstep with the API version.
 FROM rust:1.97.1-trixie@sha256:b1b3c9c0d921d7fa0a6d1f9ec7e4eab87f8c8ec97644c3d791450f131dec813f AS chef
@@ -11,7 +12,7 @@ ENV RUSTUP_TOOLCHAIN=1.97.1 \
 RUN cargo install cargo-chef --version 0.1.78 --locked
 WORKDIR /build/src
 
-# sync-core-wasm for the web app's transfer Worker, built as CI builds it (src/web/scripts/build-wasm.sh) with the
+# sync-core-wasm for the web app's transfer Worker (and vault-core for a vault page), built as CI builds it (src/web/scripts/build-wasm.sh) with the
 # wasm-pack and wasm-bindgen pins of scripts/ci/install-tools.sh (SHA-256 checked) and the target of
 # src/rust-toolchain.toml; wasm-pack runs with --mode no-install and fetches nothing itself. The same script writes the
 # third-party notices of the WASM's crates (cargo-about, offline, scripts/licences and licences/ at the repository root).
@@ -30,9 +31,9 @@ FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a4203
 WORKDIR /build/web
 COPY src/web/package.json src/web/bun.lock src/web/bunfig.toml ./
 RUN bun install --frozen-lockfile
-# .dockerignore keeps a local build's dist and wasm/pkg out of the context: both come from this build only.
+# .dockerignore keeps a local build's dist and wasm out of the context: both come from this build only.
 COPY src/web/ ./
-COPY --from=wasm /build/src/web/wasm/pkg ./wasm/pkg
+COPY --from=wasm /build/src/web/wasm ./wasm
 # Vite copies public/ with the modes of the build context (a checkout with a default ACL gives 0660), and `serve`
 # runs as 10001 and refuses a bundle it cannot read whole: every file world-readable, nothing writable.
 # The bundle sends `X-Sunnycloud-Client: web/<version>` and the API's version gate compares it (AZ-4421): a release
@@ -41,7 +42,9 @@ COPY --from=wasm /build/src/web/wasm/pkg ./wasm/pkg
 # is not strict semver, fails the build (src/web/scripts/version.mjs).
 ARG VERSION=0.0.0-dev
 ARG WEB_VERSION=
-RUN IMAGE_VERSION="${VERSION}" WEB_VERSION="${WEB_VERSION}" bun run build && chmod -R a+rX,go-w dist
+ARG FEATURES=
+RUN case ",${FEATURES}," in *,vault,*) export WEB_VAULT_PAGE=1 ;; *) export WEB_VAULT_PAGE=0 ;; esac; \
+    IMAGE_VERSION="${VERSION}" WEB_VERSION="${WEB_VERSION}" bun run build && chmod -R a+rX,go-w dist
 
 FROM chef AS planner
 COPY src/ ./

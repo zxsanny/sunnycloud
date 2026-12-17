@@ -190,11 +190,13 @@ As built in the web app (AZ-3956, recorded facts, the design above unchanged): t
 | `web-device-approval.html` | enter code, location match, mismatch warning, approved, denied, expired | 16, 01; AC-57 |
 | `web-sign-in.html` | providers (AC-19: GitHub + OIDC/Google v1.0, Apple v1.1), invite, not invited, deactivated, first-run setup token and step 2 | 16, 01; AC-19, AC-23 |
 | `web-account.html` | profile, storage, devices and sessions with revoke | 16, 01 |
+| `web-vault.html` | v1.2, approved by the owner 2026-12-17: no vault yet, create, recovery key shown once, locked, another or older vault than before (D53), open with unreadable and conflict entries, change the passphrase with a stale header | 16, 19; AC-13, AC-14, AC-61, AC-62 |
 | `web-admin.html` | users, invites, quotas, health (`?tab=` opens a tab); last-admin refusal, invite created, no invites, health degraded | 16, 07, 07a |
 | `desktop-settings.html` | account and device sign-in, folders, rules, settings, status, attention (mass-delete hold), daemon not running, tray menu | 15, 14; AC-16, AC-17, AC-29, AC-66 |
 | `android-backup.html` | sign-in, backup status, limited access, paused (quota), settings with battery guidance | 17 (18 reuses); AC-9, AC-53 |
+| `android-vault.html` | v1.2, approved by the owner 2026-12-17: no vault yet, create, recovery key shown once, locked, another or older vault than before (D53), open with an unreadable entry, save a file to the phone | 17 (18 reuses), 19; AC-13, AC-14 |
 
-Not drawn: vault page (v1.2 placeholder only), iOS-specific screens (v1.1, same Flutter UI with the Sign in with Apple rule).
+Not drawn: iOS-specific screens (v1.1, same Flutter UI with the Sign in with Apple rule).
 
 ## 9. Spec Findings From the Mockups (2026-11-04)
 

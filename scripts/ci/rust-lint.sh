@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rust-lint job body: rustfmt, clippy with -D warnings (default features, then the server with `vault` and with `test-clock`, then `sunnycloud-http-api` with `test-clock`, then `decoder-runner` with `test-freeze`, then `mobile_backup` with `uniffi`), then the
+# rust-lint job body: rustfmt, clippy with -D warnings (default features, then the server with `vault` and with `test-clock`, then `sunnycloud-http-api` with `test-clock`, then `decoder-runner` with `test-freeze`, then `mobile_backup` and `mobile_vault` with `uniffi`), then the
 # offline sqlx data check.
 # Needs DATABASE_URL (an empty PostgreSQL 18 database), sqlx-cli 0.9 (scripts/ci/install-tools.sh sqlx-cli) and the pinned toolchain.
 set -euo pipefail
@@ -29,8 +29,9 @@ cargo clippy -p sunnycloud-http-api --all-targets --locked --features test-clock
 echo "$tag step 6/9: cargo clippy -p decoder-runner --all-targets --locked --features test-freeze -- -D warnings"
 cargo clippy -p decoder-runner --all-targets --locked --features test-freeze -- -D warnings
 
-echo "$tag step 7/9: cargo clippy -p mobile_backup --all-targets --locked --features uniffi -- -D warnings"
-cargo clippy -p mobile_backup --all-targets --locked --features uniffi -- -D warnings
+phone_crates=(-p mobile_backup -p mobile_vault --features "mobile_backup/uniffi,mobile_vault/uniffi")
+echo "$tag step 7/9: cargo clippy ${phone_crates[*]} --all-targets --locked -- -D warnings"
+cargo clippy "${phone_crates[@]}" --all-targets --locked -- -D warnings
 
 echo "$tag step 8/9: create the application roles, apply migrations to the PG 18 service (input of the offline data check)"
 "$repo_root/scripts/ci/ensure-db-roles.sh"

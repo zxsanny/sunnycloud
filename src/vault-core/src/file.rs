@@ -15,8 +15,9 @@ use crate::{RandomSource, UnlockedVault, VaultError};
 
 mod envelope;
 
+pub(crate) use envelope::FILE_ID_LEN;
 pub use envelope::FileEnvelope;
-use envelope::{FILE_ID_LEN, FileHeader, check_sizes};
+use envelope::{FileHeader, check_sizes};
 
 const KEY_AAD_LEN: usize = VAULT_ID_LEN + FILE_ID_LEN + 1;
 const CHUNK_AAD_LEN: usize = KEY_AAD_LEN + 4 + 8;
@@ -27,7 +28,9 @@ type Stream = StreamBE32<XChaCha20Poly1305>;
 /// [`FileId::new`] when a file is added, and from the file's encrypted name afterwards. There is no way to get one
 /// out of a [`FileEnvelope`]: a client that trusted it would not notice two files swapped by the server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FileId([u8; FILE_ID_LEN]);
+#[cfg_attr(feature = "uniffi", derive(uniffi::Object))]
+#[cfg_attr(feature = "wasm", wasm_bindgen::prelude::wasm_bindgen)]
+pub struct FileId(pub(crate) [u8; FILE_ID_LEN]);
 
 impl FileId {
     pub fn new(source: &mut dyn RandomSource) -> Result<Self, VaultError> {
@@ -212,7 +215,7 @@ pub fn begin_encrypt(
 }
 
 /// [`begin_encrypt`] with a chunk size of the caller's choice, for the tests of the format's bounds.
-fn begin_encrypt_with(
+pub(crate) fn begin_encrypt_with(
     vault: &UnlockedVault,
     file_id: &FileId,
     plaintext_len: u64,
@@ -231,10 +234,10 @@ fn begin_encrypt_with(
     let wrapped_key = seal(
         &vault.key,
         &random(source)?,
-        &key_binding(&vault.vault_id, file_id),
+        &key_binding(&vault.known.vault_id, file_id),
         file_key.bytes(),
     );
-    let chunks = Chunks::new(&vault.vault_id, file_id, header, &file_key);
+    let chunks = Chunks::new(&vault.known.vault_id, file_id, header, &file_key);
     Ok((
         FileEncryptor(chunks),
         FileEnvelope {
@@ -258,13 +261,13 @@ pub fn begin_decrypt(
         let mut file_key = Key::zeroed();
         open(
             &vault.key,
-            &key_binding(&vault.vault_id, file_id),
+            &key_binding(&vault.known.vault_id, file_id),
             &envelope.wrapped_key,
             file_key.bytes_mut(),
         )
         .ok_or(VaultError::WrappedKeyRejected)?;
         Ok(FileDecryptor(Chunks::new(
-            &vault.vault_id,
+            &vault.known.vault_id,
             file_id,
             envelope.header,
             &file_key,

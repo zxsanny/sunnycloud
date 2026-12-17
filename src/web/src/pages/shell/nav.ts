@@ -2,6 +2,7 @@ import Activity from '@lucide/svelte/icons/activity';
 import Database from '@lucide/svelte/icons/database';
 import Folder from '@lucide/svelte/icons/folder';
 import HardDrive from '@lucide/svelte/icons/hard-drive';
+import Lock from '@lucide/svelte/icons/lock';
 import Mail from '@lucide/svelte/icons/mail';
 import User from '@lucide/svelte/icons/user';
 import Users from '@lucide/svelte/icons/users';
@@ -34,6 +35,17 @@ export const SECTIONS: NavItem[] = [
     icon: UsersRound,
     current: (path) => path === '/shared' || path.startsWith('/shared/'),
   },
+  // Only in a build that has the vault page (vite.config.ts).
+  ...(__VAULT_PAGE__
+    ? [
+        {
+          label: 'Vault',
+          href: '/vault',
+          icon: Lock,
+          current: (path: string) => path === '/vault' || path.startsWith('/vault/'),
+        },
+      ]
+    : []),
   { label: 'Account', href: '/account', icon: User, current: (path) => path === '/account' },
 ];
 
