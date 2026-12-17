@@ -59,9 +59,23 @@ export interface Job {
   resuming?: ResumeRecord;
   /** The selection this file came from, while it counts there (a failed file leaves it and gets its own row). */
   group?: Group;
+  /** A vault file: already encrypted, sent with the wrapped key and without a modified time. It has no resume record:
+   * the same file encrypted again is different bytes. */
+  sealed?: { clientMeta: Record<string, unknown>; ended: (end: SealedUploadEnd) => void };
   /** Cancelled while its request was on the wire: whatever comes back, nothing further is sent for it. */
   cancelled?: boolean;
 }
+
+/** An encrypted file of the vault, with its encrypted name. */
+export interface SealedUpload {
+  content: Blob;
+  name: string;
+  clientMeta: Record<string, unknown>;
+  parentId: string;
+}
+export type SealedUploadEnd = 'done' | 'cancelled' | UploadError;
+export type SealedUploadStarted =
+  { ok: true; id: string; ended: Promise<SealedUploadEnd> } | Refusal;
 
 /** A file of a selection, as the contract gives it: `relativePath` for folder uploads (`Top/sub/name.txt`). */
 export interface UploadSource {

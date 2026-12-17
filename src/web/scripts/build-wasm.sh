@@ -30,7 +30,7 @@ echo "$tag wasm-bindgen pin of src/Cargo.lock: $pinned; on PATH: $installed"
 rm -rf "$pkg"
 wasm-pack build "$crate" --mode no-install --target web --release --out-dir "$pkg" --out-name sync_core_wasm -- --locked
 
-for export in "function hash_block" "function rollup" "function new_commit_id" "function block_size" "class UploadPlanner"; do
+for export in "function hash_block" "function rollup" "function new_commit_id" "function block_size" "function name_problem" "class UploadPlanner"; do
   grep -q "export $export" "$pkg/sync_core_wasm.d.ts" || { echo "$tag FAILED: package lacks export $export" >&2; exit 1; }
 done
 bash "$web_dir/../../scripts/licences/notices.sh" web "$pkg/rust-licences.txt" -- \

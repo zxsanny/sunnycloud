@@ -127,10 +127,10 @@ Emulator against the real v1.2 stack (harness E-27/c19).
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| Mobile screens must be approved before implementation; drawn in `ui_mockups/android-vault.html` | Owner (design) | drawn 2026-12-16, waiting for approval | Medium |
-| Where a picked file comes from and where a saved file goes on Android. Drawn: Android's own file picker and save dialog, no new permission, no readable copy kept by the app | Owner | proposed with the drawings | Medium |
+| Mobile screens must be approved before implementation; drawn in `ui_mockups/android-vault.html` | Owner (design) | approved 2026-12-17 | Medium |
+| Where a picked file comes from and where a saved file goes on Android. Drawn: Android's own file picker and save dialog, no new permission, no readable copy kept by the app | Owner | approved 2026-12-17 | Medium |
 | The passphrase typed in Flutter crosses the channel and may stay in the Dart heap; neither 17 nor 19 states a rule for it, and Dart strings cannot be wiped | Owner / reviewer | open | Medium |
-| Whether the vault locks itself. Drawn: with Lock, when the app is closed, and after 5 minutes away from the app | Owner | proposed with the drawings | Low |
+| Whether the vault locks itself. Drawn: with Lock, when the app is closed, and after 5 minutes away from the app | Owner | approved 2026-12-17 | Low |
 | iOS (18) reuses the shared shell, but its Swift side of these commands and the iOS library with the vault core are E-28 work that has no task | E-28 owner | open | Medium |
 | One or many vaults per account (E-30/c01) changes the screen layout | E-30/c01 | open | Medium |
 | AZ-3675 (vault pipeline) should list E-27/n01, E-27/n02 and this task once they have keys | Parent (Step 4) | open | Low |

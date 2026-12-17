@@ -22,6 +22,7 @@ export const routes: RouteDef<PageComponent>[] = [
   { path: '/device', component: DeviceApprovalPage },
   // The v1.0 placeholder, or the v1.2 vault page in a build with WEB_VAULT_PAGE=1 (vite.config.ts, E-26/c18).
   { path: '/vault', component: VaultPage },
+  { path: '/vault/:id', component: VaultPage },
   { path: '/login', component: SignInPage, public: true },
   { path: '/invite', component: SignInPage, public: true },
   { path: '/setup', component: SetupPage, public: true },

@@ -34,7 +34,9 @@ export default defineConfig({
     svelte(),
     svelteTesting(),
     // third-party-licences.txt in every production build (owner decision D36, scripts/notices.mjs).
-    thirdPartyNotices(fileURLToPath(new URL('.', import.meta.url))),
+    thirdPartyNotices(fileURLToPath(new URL('.', import.meta.url)), {
+      vaultPage: vaultFlag === '1',
+    }),
   ],
   resolve: {
     alias: {
@@ -47,6 +49,7 @@ export default defineConfig({
   },
   define: {
     __APP_VERSION__: JSON.stringify(clientVersion),
+    __VAULT_PAGE__: JSON.stringify(vaultFlag === '1'),
   },
   build: {
     target: 'esnext',

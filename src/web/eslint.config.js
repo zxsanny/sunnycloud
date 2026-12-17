@@ -18,7 +18,9 @@ export default defineConfig(
   svelte.configs.recommended,
   svelte.configs.prettier,
   {
-    languageOptions: { globals: { ...globals.browser, __APP_VERSION__: 'readonly' } },
+    languageOptions: {
+      globals: { ...globals.browser, __APP_VERSION__: 'readonly', __VAULT_PAGE__: 'readonly' },
+    },
   },
   {
     files: ['**/*.svelte', '**/*.svelte.ts'],
@@ -60,7 +62,7 @@ export default defineConfig(
         {
           patterns: [
             {
-              group: ['$lib/*/*'],
+              group: ['$lib/*/*', '!$lib/transfer/parts'],
               message: 'Import a module through its barrel: $lib/<module>.',
             },
           ],

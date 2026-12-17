@@ -10,6 +10,7 @@ const hashBytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (b) =
 export interface ChangeSpec {
   seq: number;
   nodeId: string;
+  revisionId?: string;
   parentId: string | null;
   name: string;
   kind?: 'file' | 'folder';
@@ -31,7 +32,9 @@ export function changeBytes(spec: ChangeSpec): Uint8Array {
     thumb: spec.thumb ?? 0,
     name: spec.name,
     parent_id: raw(spec.parentId),
-    revision_id: spec.deleted ? null : raw('0190cccc-0000-7000-8000-000000000001'),
+    revision_id: spec.deleted
+      ? null
+      : raw(spec.revisionId ?? '0190cccc-0000-7000-8000-000000000001'),
     size: spec.size === undefined || spec.size === null ? null : BigInt(spec.size),
     content_hash: spec.contentHash ? hashBytes(spec.contentHash) : null,
     media_type: spec.mediaType ?? null,

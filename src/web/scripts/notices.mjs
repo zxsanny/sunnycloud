@@ -1,7 +1,8 @@
 // The web app's third-party notices (owner decision D36): every production build emits third-party-licences.txt with
 // the npm packages reachable from package.json `dependencies` (each with its licence file), followed by the notices of
 // the Rust crates the WASM links and the hand-written web entries, which src/web/scripts/build-wasm.sh writes to
-// wasm/pkg/rust-licences.txt. A build without that file fails: notices are never silently incomplete. The dev server
+// wasm/pkg/rust-licences.txt; a build with the vault page takes wasm/vault/rust-licences.txt, which names the crates
+// of both modules. A build without that file fails: notices are never silently incomplete. The dev server
 // serves the same text, with a note in place of the Rust part when build:wasm has not run.
 // Listing every runtime `dependencies` entry may list a package that only the build uses (tailwindcss): more than ships,
 // never less. Entries have the shape of scripts/licences/notices.sh, which scripts/licences/check-notices.sh reads.
@@ -77,9 +78,9 @@ export function npmNotices(webDir) {
     .join('\n');
 }
 
-/** The whole file: the npm entries, then wasm/pkg/rust-licences.txt. Throws without it when `requireRust` is set. */
-export function noticesText(webDir, { requireRust }) {
-  const rustFile = join(webDir, 'wasm', 'pkg', 'rust-licences.txt');
+/** The whole file: the npm entries, then the Rust crates. Throws without those when `requireRust` is set. */
+export function noticesText(webDir, { requireRust, vaultPage }) {
+  const rustFile = join(webDir, 'wasm', vaultPage ? 'vault' : 'pkg', 'rust-licences.txt');
   let rust;
   if (existsSync(rustFile)) {
     rust = readFileSync(rustFile, 'utf8');
@@ -94,20 +95,20 @@ export function noticesText(webDir, { requireRust }) {
 }
 
 /** The Vite plugin: emits the file into every production build and serves it from the dev server. */
-export function thirdPartyNotices(webDir) {
+export function thirdPartyNotices(webDir, { vaultPage }) {
   return {
     name: 'sunnycloud-third-party-notices',
     configureServer(server) {
       server.middlewares.use(`/${NOTICES_FILE}`, (_request, response) => {
         response.setHeader('Content-Type', 'text/plain; charset=utf-8');
-        response.end(noticesText(webDir, { requireRust: false }));
+        response.end(noticesText(webDir, { requireRust: false, vaultPage }));
       });
     },
     generateBundle() {
       this.emitFile({
         type: 'asset',
         fileName: NOTICES_FILE,
-        source: noticesText(webDir, { requireRust: true }),
+        source: noticesText(webDir, { requireRust: true, vaultPage }),
       });
     },
   };

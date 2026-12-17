@@ -18,6 +18,7 @@ export interface StoredFile {
   state?: 'live' | 'tombstone';
   /** What the metadata says; the default is the real hash of `bytes`. */
   hash?: string;
+  clientMeta?: unknown;
   /** The size the metadata says, for a file too big to build (a path that reads no byte needs no bytes). */
   declaredSize?: number;
 }
@@ -97,6 +98,7 @@ export class ContentServer {
       node_id: id.replace(/^rev-/, ''),
       size: file.bytes.length,
       content_hash: file.hash ?? fileHashOf(file.bytes),
+      client_meta: file.clientMeta ?? null,
       created_at: '2026-11-21T10:00:00Z',
     });
   }

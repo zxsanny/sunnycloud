@@ -2,6 +2,7 @@
 # Release image: --build-arg VERSION=X.Y.Z (MAJOR.MINOR.PATCH, no `v`: the web app sends it as its client version; a non-release value such
 # as CI's 0.0.0-ci or `dev` keeps package.json's version; a value that looks like a release but is not strict semver
 # (`v1.2.3`, `1.2`, `1.2.3-rc.1`) fails the web build). Test image: --build-arg FEATURES=test-clock --build-arg TEST_CLOCK=true
+# An image with the vault (v1.2): --build-arg FEATURES=vault; the server and the web app get it together.
 # The image carries the web app bundle (src/web) at /usr/share/sunnycloud/web, the default `web_root` that `serve`
 # hands to the API's SPA fallback (AZ-3935): one artefact, always in lockstep with the API version.
 FROM rust:1.97.1-trixie@sha256:b1b3c9c0d921d7fa0a6d1f9ec7e4eab87f8c8ec97644c3d791450f131dec813f AS chef
@@ -41,7 +42,9 @@ COPY --from=wasm /build/src/web/wasm ./wasm
 # is not strict semver, fails the build (src/web/scripts/version.mjs).
 ARG VERSION=0.0.0-dev
 ARG WEB_VERSION=
-RUN IMAGE_VERSION="${VERSION}" WEB_VERSION="${WEB_VERSION}" bun run build && chmod -R a+rX,go-w dist
+ARG FEATURES=
+RUN case ",${FEATURES}," in *,vault,*) export WEB_VAULT_PAGE=1 ;; *) export WEB_VAULT_PAGE=0 ;; esac; \
+    IMAGE_VERSION="${VERSION}" WEB_VERSION="${WEB_VERSION}" bun run build && chmod -R a+rX,go-w dist
 
 FROM chef AS planner
 COPY src/ ./

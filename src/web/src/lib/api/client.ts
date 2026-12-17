@@ -50,6 +50,9 @@ export interface ContentAnswer {
   body: ReadableStream<Uint8Array> | null;
 }
 
+/** A vault header changes only against the tag of the one before (`If-Match`). */
+const etagOf = (response: Response) => response.headers.get('ETag') ?? '';
+
 type Raw<T> = { data?: T; error?: unknown; response: Response };
 
 export interface ApiOptions {
@@ -262,6 +265,37 @@ export function createApi(options: ApiOptions = {}) {
           data: { status: raw.response.status, body: raw.response.body },
         };
       }),
+    /** The account's vault, or no entry. */
+    getVaults: () => send(() => client.GET('/api/v1/vaults')),
+    postVault: (body: { root_node_id: string; header: string }) =>
+      send<{ id: string; etag: string }>(async () => {
+        const { data, error, response } = await client.POST('/api/v1/vaults', { body });
+        return { error, response, data: data && { id: data.id, etag: etagOf(response) } };
+      }),
+    getVault: (id: string) =>
+      send<{ header: string; etag: string }>(async () => {
+        const path = { id };
+        const { data, error, response } = await client.GET('/api/v1/vaults/{id}', {
+          params: { path },
+        });
+        return { error, response, data: data && { header: data.header, etag: etagOf(response) } };
+      }),
+    putVaultHeader: (id: string, header: string, etag: string) =>
+      send<{ etag: string }>(async () => {
+        const { error, response } = await client.PUT('/api/v1/vaults/{id}/header', {
+          params: { path: { id }, header: { 'If-Match': etag } },
+          body: { header },
+        });
+        return { error, response, data: { etag: etagOf(response) } };
+      }),
+    /** Ids only: nothing that was typed leaves the browser. */
+    postVaultUnlockFailure: (id: string) =>
+      send(() =>
+        client.POST('/api/v1/vaults/{id}/unlock-failures', {
+          params: { path: { id } },
+          body: undefined,
+        }),
+      ),
     getNodeChildren: (id: string, after?: string | null, limit?: number) =>
       send(() =>
         client.GET('/api/v1/nodes/{id}/children', {

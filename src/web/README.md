@@ -206,4 +206,11 @@ page. Download is `transfer.download({ shareToken })`, which ends "not verified"
 
 `/` and `/folders/:id` (the file browser), `/login`, `/invite#<token>` (the sign-in page in its invite state; the format follows the
 placeholder in the mockup and is an open point of AZ-3936), `/setup`, `/s/:token` (public share page; `/s` after the token was removed). Not built yet: device approval, admin, account
-page, vault, rename and move, folder uploads, resume across reloads, downloads with verification.
+page, rename and move, folder uploads, resume across reloads, downloads with verification.
+
+## The vault page (v1.2)
+
+A build has the page only with `WEB_VAULT_PAGE=1`, which the image sets for a server with the vault (`FEATURES=vault`). All
+cryptography runs in `vault-core` inside a Worker of its own (`src/lib/vault/vault.worker.ts`); the keys never leave it, and
+locking the vault ends the Worker. The page sends and gets encrypted files through the transfer service like any other file. What
+this browser remembers of a vault (no key) is in `localStorage`. `tests/ui/vault.ui.spec.ts` runs a whole visit in Chromium.

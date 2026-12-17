@@ -7817,6 +7817,7 @@ dependencies = [
 name = "sync-core-wasm"
 version = "0.1.0"
 dependencies = [
+ "sc_names",
  "sync-core-proto",
  "uuid",
  "wasm-bindgen",

@@ -172,7 +172,7 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 
 ### Component: 16_web_app
 - **Epic**: AZ-3632 (E-26) · **Directory**: `src/web/` (Svelte 5 + Vite + TypeScript SPA; scaffold created by E-26, not E-00)
-- **Public API** (to its own pages; paths proposed, confirmed by the E-26 scaffold): `src/web/src/lib/transfer/index.ts` (`TransferService`), `src/web/src/lib/api/index.ts` (generated `ApiClient` and wrapper) · **Internal**: the transfer Worker and its protocol, WASM glue, pages, `renderMode`; pages import only the two facades
+- **Public API** (to its own pages; paths proposed, confirmed by the E-26 scaffold): `src/web/src/lib/transfer/index.ts` (`TransferService`), `src/web/src/lib/api/index.ts` (generated `ApiClient` and wrapper) · **Internal**: the transfer Worker and its protocol, WASM glue, pages, `renderMode`; pages import only the two facades; the vault page of v1.2 also `src/web/src/lib/vault/index.ts`, whose Worker alone imports `src/web/src/lib/transfer/parts.ts`
 - **Owns**: `src/web/**`
 - **Imports from**: 11's OpenAPI document (generates `ApiClient`), `sync-core-wasm` build output (13), `vault-core` WASM (19, v1.2 only)
 - **Consumed by**: none (release: the API serves the built assets from the api image, `/usr/share/sunnycloud/web`, `web_root`; the MVP's Caddy serves them from `/srv/web`)

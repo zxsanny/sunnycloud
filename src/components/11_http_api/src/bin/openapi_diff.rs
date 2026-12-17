@@ -1,10 +1,11 @@
-//! `openapi_diff print` writes the document of this build to stdout; `openapi_diff diff OLD NEW` compares two
+//! `openapi_diff print` writes the document with every operation, the vault's too, to stdout: the web client is made
+//! from it, and a server without the vault answers those routes with 404; `openapi_diff diff OLD NEW` compares two
 //! document files and exits 1 when `NEW` removes or tightens anything `OLD` offered (exit 2 on a read error).
 
 use std::process::ExitCode;
 
 use serde_json::Value;
-use sunnycloud_http_api::{current_document, diff_documents};
+use sunnycloud_http_api::{diff_documents, vault_document};
 
 fn load(path: &str) -> Result<Value, String> {
     let bytes = std::fs::read(path).map_err(|failure| format!("cannot read {path}: {failure}"))?;
@@ -14,7 +15,7 @@ fn load(path: &str) -> Result<Value, String> {
 fn run(args: &[String]) -> Result<ExitCode, String> {
     match args {
         [command] if command == "print" => {
-            let document = current_document();
+            let document = vault_document();
             println!("{}", String::from_utf8_lossy(document.as_bytes()));
             Ok(ExitCode::SUCCESS)
         }

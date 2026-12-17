@@ -142,6 +142,7 @@ export class UploadEngine {
         client_mtime:
           entry.clientMtime === undefined ? undefined : new Date(entry.clientMtime).toISOString(),
         base_revision: entry.baseRevision,
+        client_meta: entry.clientMeta,
       })),
     });
     if (!result.ok) {
@@ -422,6 +423,7 @@ export class UploadEngine {
                   blocklist,
                   client_mtime:
                     m.clientMtime === undefined ? undefined : new Date(m.clientMtime).toISOString(),
+                  client_meta: m.type === 'upload' ? m.clientMeta : undefined,
                 },
                 signal,
               );

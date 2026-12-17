@@ -7,6 +7,8 @@ export interface BatchEntry {
   parentId: string;
   name: string;
   clientMtime?: number;
+  /** Set for a vault file: the wrapped key of its content. */
+  clientMeta?: Record<string, unknown>;
   /** Set for an edit of an existing file: the revision the new content was made from. */
   baseRevision?: string;
 }
@@ -53,6 +55,7 @@ export type ToWorker =
       lanes: number;
       clientKey?: string;
       clientMtime?: number;
+      clientMeta?: Record<string, unknown>;
     }
   /**
    * The file of a stopped large upload, selected again: read the session, send only the blocks it lacks. The

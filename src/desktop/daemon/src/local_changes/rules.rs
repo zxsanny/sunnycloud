@@ -2,6 +2,7 @@
 
 use ignore::Match;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use sc_names::is_sealed_name;
 
 use crate::delete_guard::SENTINEL_NAME;
 use crate::platform_fs::TEMP_PREFIX;
@@ -60,7 +61,9 @@ impl Rules {
     /// `rel_path` is `/`-separated and relative to the pair root. As in git, nothing below an excluded
     /// directory can be brought back by a later `!` rule.
     pub fn excludes(&self, rel_path: &str, is_dir: bool) -> bool {
-        if rel_path == SENTINEL_NAME || rel_path.split('/').any(|p| p.starts_with(TEMP_PREFIX)) {
+        // Everything in a vault has an encrypted name, and this app has no key for it: the vault stays an empty folder.
+        let never = |part: &str| part.starts_with(TEMP_PREFIX) || is_sealed_name(part);
+        if rel_path == SENTINEL_NAME || rel_path.split('/').any(never) {
             return true;
         }
         rel_path
