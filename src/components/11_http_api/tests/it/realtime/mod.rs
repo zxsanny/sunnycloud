@@ -5,5 +5,6 @@
 mod handshake;
 mod limits;
 mod session;
+mod shared_folder;
 mod support;
 mod thumbs;

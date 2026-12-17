@@ -5,8 +5,8 @@
 | # | Severity | Category | File:Line | Title |
 |---|----------|----------|-----------|-------|
 | 1 | Low (documented) | Security | `11_http_api/src/registry/shared_files/handlers.rs`, `serve_revision` | A started download outlives the share |
-| 2 | Medium (open, asked) | Security | `06_sharing/src/member_repo.rs:29`, `:35`; `06_sharing/src/members.rs`, `end`, `grant` | An editor who writes without a pause can hold off the end of the share |
-| 3 | Medium (open, asked) | Bug | `02_tree/src/conflict.rs:133`; `02_tree/src/shared.rs`, `file_to_save`; `03_transfer/src/shortcut.rs` | After a conflict on a file shared on its own, the member cannot save |
+| 2 | Medium (owner 2026-12-17: fix) | Security | `06_sharing/src/member_repo.rs:29`, `:35`; `06_sharing/src/members.rs`, `end`, `grant` | An editor who writes without a pause can hold off the end of the share |
+| 3 | Medium (owner 2026-12-17: save and keep a copy) | Bug | `02_tree/src/conflict.rs:133`; `02_tree/src/shared.rs`, `file_to_save`; `03_transfer/src/shortcut.rs` | After a conflict on a file shared on its own, the member cannot save |
 | 4 | Low (documented) | Bug | `03_transfer/src/reaper.rs`, `resume.rs` | Space reserved by a former member counts against the owner for up to 24 hours |
 | 5 | Low (documented) | Security | `11_http_api/src/registry/tree/wire.rs:60` | The change number shows how much the owner changes |
 | 6 | Low (documented) | Security | `02_tree/src/service.rs:100`, `02_tree/src/publish_file.rs:63` | An editor can guess the name of a hidden vault |

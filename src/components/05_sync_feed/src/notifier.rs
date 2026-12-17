@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::future::pending;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use contracts::{FeedNotifier, Seq};
+use contracts::{FeedNotifier, FeedWake, Seq, async_trait};
 use tokio::sync::watch;
 use uuid::Uuid;
 
@@ -91,6 +91,13 @@ impl Subscription {
     /// The highest `seq` notified for the account since its entry was created.
     pub fn notified_seq(&self) -> Seq {
         *self.sender.borrow()
+    }
+}
+
+#[async_trait]
+impl FeedWake for Subscription {
+    async fn next(&mut self) {
+        self.notified().await;
     }
 }
 

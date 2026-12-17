@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use axum::http::HeaderValue;
 use contracts::{
-    ChangeFeed, ChangeFeedError, ChangeItem, ChangePage, Cursor, NodeKind, NodeState, Principal,
-    PrincipalRevalidator, ThumbEvent, ThumbNotifier, ThumbSubscription, ThumbWake,
+    ChangeFeed, ChangeFeedError, ChangeItem, ChangePage, Cursor, FeedWake, NodeKind, NodeState,
+    Principal, PrincipalRevalidator, ThumbEvent, ThumbNotifier, ThumbSubscription, ThumbWake,
 };
 use futures_util::{SinkExt, StreamExt};
 use sunnycloud_http_api::registry::{Routers, document, mount, production_routes};
@@ -35,6 +35,7 @@ pub struct ScriptedFeed {
     answers: AsyncMutex<mpsc::UnboundedReceiver<Answer>>,
     cursors: Mutex<Vec<Cursor>>,
     head: Mutex<Cursor>,
+    wakes: Mutex<Vec<(Uuid, mpsc::UnboundedSender<()>)>>,
 }
 
 /// The test's end of a [`ScriptedFeed`].
@@ -54,6 +55,26 @@ impl FeedHandle {
             .head
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = head;
+    }
+
+    /// Wakes everybody who waits for the feed of `account`.
+    pub fn wake(&self, account: Uuid) {
+        for (_, waiting) in self.waiting(account) {
+            // A socket that closed its folder in the meantime has nobody to wake.
+            let _delivered = waiting.send(()).is_ok();
+        }
+    }
+
+    /// How many wait for the feed of `account`.
+    pub fn wakes(&self, account: Uuid) -> usize {
+        self.waiting(account).len()
+    }
+
+    fn waiting(&self, account: Uuid) -> Vec<(Uuid, mpsc::UnboundedSender<()>)> {
+        let wakes = self.feed.wakes.lock();
+        let mut waiting = wakes.unwrap_or_else(PoisonError::into_inner).clone();
+        waiting.retain(|(of, sender)| *of == account && !sender.is_closed());
+        waiting
     }
 
     /// Waits until `read` was called `count` times and returns every cursor it was called with.
@@ -105,6 +126,26 @@ impl ChangeFeed for ScriptedFeed {
     async fn head(&self, _account: Uuid) -> Result<Cursor, ChangeFeedError> {
         Ok(*self.head.lock().unwrap_or_else(PoisonError::into_inner))
     }
+
+    fn wake(&self, account: Uuid) -> Box<dyn FeedWake> {
+        let (sender, receiver) = mpsc::unbounded_channel();
+        self.wakes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((account, sender));
+        Box::new(TestWake(receiver))
+    }
+}
+
+struct TestWake(mpsc::UnboundedReceiver<()>);
+
+#[contracts::async_trait]
+impl FeedWake for TestWake {
+    async fn next(&mut self) {
+        if self.0.recv().await.is_none() {
+            std::future::pending::<()>().await;
+        }
+    }
 }
 
 /// The public router of the production registry over the scripted feed and authenticator.
@@ -129,6 +170,7 @@ impl Realtime {
             answers: AsyncMutex::new(receiver),
             cursors: Mutex::default(),
             head: Mutex::new(Cursor { epoch: 1, seq: 0 }),
+            wakes: Mutex::default(),
         });
         let shutdown = CancellationToken::new();
         let script = Script::default();

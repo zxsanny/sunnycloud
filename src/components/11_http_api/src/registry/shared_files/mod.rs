@@ -4,6 +4,8 @@
 
 mod handlers;
 
+pub(super) use handlers::open;
+
 use axum::routing::on;
 use sc_error::ErrorCode;
 

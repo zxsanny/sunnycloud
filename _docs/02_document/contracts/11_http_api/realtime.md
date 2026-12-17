@@ -3,9 +3,9 @@
 **Component**: 11_http_api (adapter code in 05_sync_feed and 08_media_jobs for the hooks of the section "What the server builds")
 **Producer**: MVP roadmap `_docs/02_document/mvp_roadmap.md`, decision D5, package 5E
 **Consumers**: web app (AZ-3938 file browser, AZ-3945 previews), tests of both languages
-**Version**: 0.3.0 (protocol version in `Hello`: 1)
+**Version**: 0.4.0 (protocol version in `Hello`: 1)
 **Status**: implemented (stages 1 and 2): handshake, session loop, every frame of this document, close codes, limits, `media_type`, `ThumbState` pushes
-**Last Updated**: 2026-11-20
+**Last Updated**: 2026-12-17
 
 ## Purpose
 
@@ -82,14 +82,21 @@ Conventions: a frame is one binary WebSocket message; byte 0 is the `packbin` sc
 | 0x01 | client to server | `Subscribe` |
 | 0x02 | client to server | `Ping` |
 | 0x03 to 0x0F | client to server | free (core) |
-| 0x10 to 0x1F | client to server | reserved: upload progress, share actions |
+| 0x10 | client to server | `OpenShared` |
+| 0x11 | client to server | `CloseShared` |
+| 0x12 to 0x1F | client to server | reserved: upload progress, share actions |
 | 0x20 | server to client | `Hello` |
 | 0x21 | server to client | `Change` |
 | 0x22 | server to client | `ThumbState` |
 | 0x23 | server to client | `Reset` |
 | 0x24 | server to client | `Pong` |
 | 0x25 to 0x2F | server to client | free (core) |
-| 0x30 to 0x3F | server to client | reserved: upload progress, share events |
+| 0x30 | server to client | `SharedOpened` |
+| 0x31 | server to client | `SharedChange` |
+| 0x32 | server to client | `SharedGone` |
+| 0x33 | server to client | `SharedEnded` |
+| 0x34 | server to client | `SharedThumb` |
+| 0x35 to 0x3F | server to client | reserved: upload progress, share events |
 | 0x40 to 0x5F | both | reserved: vault (v1.2) |
 
 Everything from 0x60 to 0xFF is unassigned. The server closes on an unknown first byte from the client (1002). **The client ignores a frame with an unknown first byte** (logs it), so a newer server can add frames for a newer SPA without breaking a cached older one.
@@ -163,6 +170,25 @@ minimal folder, 39 bytes, present = 00:
 
 `23 | 02 | 01 00 00 00 00 00 00 00 | 84 03 00 00 00 00 00 00` = reason 2, head 1.900. After a `Reset` the server sends nothing until a new `Subscribe`. The client reloads its listing and thumbnail states once over REST (first load) and subscribes at the `Reset` position: changes between that head and the reload are re-sent (duplicates, idempotent), none is lost.
 
+### Shared folders, 0x10 and 0x11 (C to S), 0x30 to 0x34 (S to C)
+
+A page that shows a folder of somebody else (`06_sharing/user_shares.md`) follows that one folder. `Subscribe` stays as it is: it is the caller's own account, and a socket without it is closed as idle.
+
+| Frame | Fields | Meaning |
+|-------|--------|---------|
+| `OpenShared` 0x10 | `share_id` id, `folder_id` id | follow this folder of the share; replaces the folder followed before |
+| `CloseShared` 0x11 | `folder_id` id | stop; ignored when another folder is open |
+| `SharedOpened` 0x30 | `folder_id` id | the server follows the folder from now on: read its listing over REST **after** this frame. Sent again when pushed events were lost; then read the listing again |
+| `SharedChange` 0x31 | `folder_id` id, `seq` u64, `node_id` id, `kind` u8, `thumb` u8, `name` utf8, `present` flags: bit 0 `revision_id` id, 1 `size` u64, 2 `content_hash` hash, 3 `media_type` utf8 | an item of the folder: new, renamed, moved in or with new content. Values as in `Change` |
+| `SharedGone` 0x32 | `folder_id` id, `node_id` id, `seq` u64 | the item is not in the folder any more. The frame is the same for a deleted item, a moved one and a folder that became a vault. It may name an item that the client does not have |
+| `SharedEnded` 0x33 | `folder_id` id, `reason` u8 | the folder is not followed (any more): 1 the share is over, 2 it is no live folder of the share, 3 it has more than 50,000 items and works without live updates |
+| `SharedThumb` 0x34 | `folder_id` id, `content_hash` hash, `state` u8 | as `ThumbState`, for a file of the folder |
+
+- **What a member learns.** Only items that are in the open folder now, and the removal of items that were (02, rule 10). An unknown share and an unknown folder are answered as ended ones. `seq` is the owner's counter, so it shows how much the owner changes (named in `user_shares.md`, rule 9 of 02).
+- **When.** At each wake of the owner's feed (`ChangeFeed::wake`) and at least every 2 s the server checks the session, opens the share again and reads what changed. An end of the share stops the pushes with the next look, so within about 2 s. One look reads at most 500 changes of the owner (and all that share the last number); when more wait, the next look follows at once. All frames of one look share one send timeout of 10 s, so a client that reads slowly may get what was read before the end for that long, and is then dropped (4429).
+- **Order.** Frames of the folder do not move the resume point of `Subscribe`. Within one look the removals come first. The client applies a frame only if its `seq` is not older than the one it holds for that item.
+- **Not told.** A new name of the open folder itself, and what happens in folders below it.
+
 ## Semantics
 
 - **Order.** Frames of one connection follow the feed order of the account: `seq` never decreases, items of one `seq` are ordered by node id. `Change` frames and `ThumbState` frames come from one task in the order it handles them.
@@ -172,7 +198,7 @@ minimal folder, 39 bytes, present = 00:
 - **Client procedure** (first load): open the socket and wait for `Hello` (live pushes are registered from that moment, so a REST read after it cannot miss a later change), then `GET /changes/head`, then the listing (the head is read first, so a change in between is sent again and none is lost), then `Subscribe` at that head, and for the visible media `POST /thumbnail-states` once. This order was ambiguous in v0.3.0 (an earlier text put the REST reads before the socket) and is settled by the web client's implementation. A client that never reaches `Hello` three times in a row does one session check through REST, because a browser reports a refused handshake only as close code 1006. After a reconnect: `Subscribe` at the stored resume point and one `POST /thumbnail-states` for the still pending hashes (ready flips during the gap are not replayed, section "Open questions", 1).
 - **Malformed input.** An unknown first byte, a frame that does not unpack, an empty message, a value that does not fit (`seq` above `i64::MAX`) or a server-only type from the client closes with 1002; a text message 1003; a message above `max_client_frame` 1009. The close reason is a fixed word, never the bytes received. No frame is answered with an error frame: an error means the client has a bug or a version mismatch.
 - **Slow consumer, backpressure.** There is no per-connection queue. One task per connection sends inline; a client that stops reading stops that task (TCP backpressure), so memory per connection is one page of frames. Each send has a 10 s timeout, then the connection is dropped (4429 when the close frame can still be sent); the socket's 60 s write-idle timer (`write_idle.rs`) is a second guard. Pushed `ThumbState` events wait in a bounded broadcast channel (1,024 events); a receiver that lags loses events and the connection gets `Reset` reason 4. A drop never blocks any other connection.
-- **Frame size.** All client frames are at most 17 bytes; the limit 1,024 leaves room for the reserved client frames. Server frames are at most about 700 bytes (name 255 bytes, media type from the fixed sniffed set).
+- **Frame size.** All client frames are at most 33 bytes; the limit 1,024 leaves room for the reserved client frames. Server frames are at most about 700 bytes (name 255 bytes, media type from the fixed sniffed set).
 
 ## What the server builds (each item outside `src/components/11_http_api/src/realtime/` is named)
 
@@ -209,6 +235,7 @@ Status: RT-01 to RT-09, RT-13 (with RT-13b failed and RT-13c isolation), RT-14 a
 | RT-14 | SIGTERM | close 1001 |
 | RT-15 | force a lagged broadcast receiver | `Reset` reason 4 |
 | RT-16 | the same commit read by `GET /changes` and by the socket | identical node fields |
+| RT-18 | shared folder (`realtime/shared_folder.rs` in 11, `shared_watch.rs` in 02) | changes at the owner's wake; the end without a wake; the three reasons; one folder at a time; previews of its files only; nothing about private files, vaults or new places |
 | RT-17 | OpenAPI document and registry parity | the operation exists, success 101, existing parity tests green |
 | V-01 | **shared vector file** `src/components/11_http_api/tests/fixtures/realtime_frames.txt` (`name hex` lines, the 9 frame vectors of this document plus the probe) | Rust and TypeScript both pack the rows to exactly those bytes and unpack the bytes to those rows |
 | V-02 | hostile lines of the same file (`bad_*`: empty, `7e`, truncated, trailing byte, `Change` name length that lies) | both languages refuse, naming the field; no panic or throw |
@@ -230,9 +257,9 @@ The vector lines are in the appendix; the phase 1 scratch programs (Rust, TypeSc
 
 Reconnect procedure (decision 1): after a reconnect the client subscribes at its stored resume point and, once `Hello` arrived (so the preview channel is registered), asks `POST /thumbnail-states` once for the hashes of its still pending nodes; ready or failed flips during the gap are not replayed. Still open: whether an upgraded socket keeps a `max_connections` slot (the connection future ends at the upgrade, so it probably does not; the account cap is the limit); the explicit wait for open sockets at shutdown (the 1001 close arrived before exit in every run, but nothing waits for it).
 
-## Appendix: byte vectors (produced by Rust and by TypeScript, identical; the canonical copy is the fixture file named in the test plan)
+## Appendix: byte vectors (produced by Rust and by TypeScript, identical; the shared folder rows by Rust, the web app follows with AZ-4678; the canonical copy is the fixture file named in the test plan)
 
-Rows: `subscribe` epoch 1 seq 42; `ping` and `pong` nonce 7; `hello` 1, 30, 1024; `thumb_state_ready` hash 20..3f; `reset_below_horizon` reason 2, epoch 1, seq 900; the three `change_*` rows as in the examples above (id bytes count up from the first byte shown); `probe_all` is the packbin check scheme 0x7f (not a frame), kept to prove `list`, flags and `times` in both languages.
+Rows: `subscribe` epoch 1 seq 42; `ping` and `pong` nonce 7; `hello` 1, 30, 1024; `thumb_state_ready` hash 20..3f; `reset_below_horizon` reason 2, epoch 1, seq 900; the three `change_*` rows as in the examples above (id bytes count up from the first byte shown); the shared folder rows use share 40..4f and folder 30..3f, the file and the folder of the `change_*` rows, `shared_gone` node 02.. at seq 43, reason 2, and hash 20..3f ready; `probe_all` is the packbin check scheme 0x7f (not a frame), kept to prove `list`, flags and `times` in both languages.
 
 ```
 subscribe 0101000000000000002a00000000000000
@@ -244,6 +271,14 @@ reset_below_horizon 230201000000000000008403000000000000
 change_file 2101000000000000002a000000000000000102030405060708090a0b0c0d0e0f1000010d2bfffadf8fff7fa888a3f542ec5f303132333435363738393a3b3c3d3e3f505152535455565758595a5b5c5d5e5fceca230000000000202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f08696e9c0ffe950bb0
 change_folder_tombstone 2101000000000000002b0000000000000002030405060708090a0b0c0d0e0f101101000883e59cab21fc676021303132333435363738393a3b3c3d3e3f
 change_root_child_minimal 2101000000000000002c00000000000000030405060708090a0b0c0d0e0f101112010002106100
+open_shared 10404142434445464748494a4b4c4d4e4f303132333435363738393a3b3c3d3e3f
+close_shared 11303132333435363738393a3b3c3d3e3f
+shared_opened 30303132333435363738393a3b3c3d3e3f
+shared_change_file 31303132333435363738393a3b3c3d3e3f2a000000000000000102030405060708090a0b0c0d0e0f1000010d2bfffadf8fff7fa888a3f542ec0f505152535455565758595a5b5c5d5e5fceca230000000000202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f08696e9c0ffe950bb0
+shared_change_folder 31303132333435363738393a3b3c3d3e3f2c00000000000000030405060708090a0b0c0d0e0f101112010002106100
+shared_gone 32303132333435363738393a3b3c3d3e3f02030405060708090a0b0c0d0e0f10112b00000000000000
+shared_ended_folder_gone 33303132333435363738393a3b3c3d3e3f02
+shared_thumb_ready 34303132333435363738393a3b3c3d3e3f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f02
 probe_all 7f092c010000ffffffffffffffff062bfcfee119b2020001000200055a00020a000000140000001e0000002800000007
 ```
 
@@ -252,3 +287,4 @@ probe_all 7f092c010000ffffffffffffffff062bfcfee119b2020001000200055a00020a000000
 | Version | Date | Change |
 |---------|------|--------|
 | 0.1.0 | 2026-11-20 | First draft, phase 1: protocol, frames with verified bytes, test plan, open questions |
+| 0.4.0 | 2026-12-17 | Shared folders: frames 0x10, 0x11, 0x30 to 0x34 (AZ-4674) |

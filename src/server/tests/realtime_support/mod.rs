@@ -1,6 +1,8 @@
 //! A WebSocket client and the frame decoder of `realtime.md` for the pipeline tests: the schemes are written out
 //! again here, from the contract, so a drift between them and the server's is a failing test.
 
+#![allow(dead_code)]
+
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -55,6 +57,21 @@ pub enum Frame {
     },
     Pong {
         nonce: u32,
+    },
+    SharedOpened {
+        folder_id: Uuid,
+    },
+    SharedChange {
+        folder_id: Uuid,
+        seq: u64,
+        node_id: Uuid,
+        name: String,
+        revision_id: Option<Uuid>,
+        size: Option<u64>,
+    },
+    SharedEnded {
+        folder_id: Uuid,
+        reason: u8,
     },
 }
 
@@ -184,6 +201,53 @@ pub fn decode(frame: &[u8]) -> Frame {
                 nonce: number(&v, "nonce") as u32,
             }
         }
+        0x30 => {
+            let v = read(MapScheme::new(0x30, vec![bytes("folder_id", 16)]));
+            Frame::SharedOpened {
+                folder_id: id(&v, "folder_id").expect("folder id"),
+            }
+        }
+        0x31 => {
+            let v = read(MapScheme::new(
+                0x31,
+                vec![
+                    bytes("folder_id", 16),
+                    u64("seq"),
+                    bytes("node_id", 16),
+                    u8("kind"),
+                    u8("thumb"),
+                    utf8("name"),
+                    flags(
+                        6,
+                        "present",
+                        vec![
+                            bytes("revision_id", 16),
+                            u64("size"),
+                            bytes("content_hash", 32),
+                            utf8("media_type"),
+                        ],
+                    ),
+                ],
+            ));
+            Frame::SharedChange {
+                folder_id: id(&v, "folder_id").expect("folder id"),
+                seq: number(&v, "seq"),
+                node_id: id(&v, "node_id").expect("node id"),
+                name: text(&v, "name").expect("name"),
+                revision_id: id(&v, "revision_id"),
+                size: get(&v, "size").map(|_| number(&v, "size")),
+            }
+        }
+        0x33 => {
+            let v = read(MapScheme::new(
+                0x33,
+                vec![bytes("folder_id", 16), u8("reason")],
+            ));
+            Frame::SharedEnded {
+                folder_id: id(&v, "folder_id").expect("folder id"),
+                reason: number(&v, "reason") as u8,
+            }
+        }
         other => panic!("unknown server frame {other:#x}"),
     }
 }
@@ -192,6 +256,14 @@ pub fn subscribe(epoch: u64, seq: u64) -> Vec<u8> {
     let mut frame = vec![0x01];
     frame.extend(epoch.to_le_bytes());
     frame.extend(seq.to_le_bytes());
+    frame
+}
+
+/// `OpenShared` (0x10).
+pub fn open_shared(share: Uuid, folder: Uuid) -> Vec<u8> {
+    let mut frame = vec![0x10];
+    frame.extend(share.as_bytes());
+    frame.extend(folder.as_bytes());
     frame
 }
 

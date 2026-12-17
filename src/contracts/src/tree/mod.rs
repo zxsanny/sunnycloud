@@ -7,6 +7,7 @@ mod publish;
 mod service;
 mod shared;
 mod vault_root;
+mod watch;
 
 pub use effect::{Begin, CommitEffect, EffectError, EntryOutcome, PublishedEntry};
 pub use maintenance::{
@@ -24,3 +25,4 @@ pub use publish::{
 pub use service::{NodeOrPath, TreeReader, TreeReaderError, TreeService, TreeServiceError};
 pub use shared::SharedTree;
 pub use vault_root::{VaultRootError, VaultRoots};
+pub use watch::{FolderChanges, FolderWatch, FolderWatchError};

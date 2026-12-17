@@ -5,8 +5,8 @@ use contracts::{
     CopySource, DataServerAuthenticator, DataServerEnrolment, DerivedOpener, DeviceGrantService,
     DownloadService, InviteService, KeyDelivery, PeopleDirectory, PrincipalRevalidator,
     PublicShareService, ReadinessCheck, RepairIntake, SessionService, ShareService, SharedTree,
-    SignInService, ThumbnailStateSource, TreeReader, TreeService, UploadService, UserShareService,
-    VaultService, WorkerAuthenticator, WorkerJobs,
+    SharedUploads, SignInService, ThumbnailStateSource, TreeReader, TreeService, UploadService,
+    UserShareService, VaultService, WorkerAuthenticator, WorkerJobs,
 };
 use sc_clock::Clock;
 use sc_observability::Metrics;
@@ -46,6 +46,8 @@ pub struct ApiServices {
     pub user_shares: Arc<dyn UserShareService>,
     /// The tree as a member of such a share sees it.
     pub shared_tree: Arc<dyn SharedTree>,
+    /// The uploads of a member into it.
+    pub shared_uploads: Arc<dyn SharedUploads>,
     pub people: Arc<dyn PeopleDirectory>,
     pub admin: Arc<dyn AdminService>,
     pub accounts: Arc<dyn AccountService>,

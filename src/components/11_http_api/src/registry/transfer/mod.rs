@@ -5,7 +5,9 @@
 mod commits;
 mod content;
 mod uploads;
-mod wire;
+pub(super) mod wire;
+
+pub(super) use uploads::{BlockRequest, StagedRequest, UPLOAD_PARAM};
 
 use axum::routing::on;
 use sc_error::ErrorCode;
@@ -23,8 +25,8 @@ const BATCH: &str = "/api/v1/commits:batch";
 const NODE_CONTENT: &str = "/api/v1/nodes/{node_id}/content";
 const REVISION_CONTENT: &str = "/api/v1/revisions/{revision_id}/content";
 
-const UPLOAD_ID: Param = Param::id(ParamLocation::Path, "upload_id", ParamType::Uuid);
-const HASH_HEADER: Param = Param {
+pub(super) const UPLOAD_ID: Param = Param::id(ParamLocation::Path, "upload_id", ParamType::Uuid);
+pub(super) const HASH_HEADER: Param = Param {
     name: "x-blake3",
     location: ParamLocation::Header,
     ty: ParamType::String,

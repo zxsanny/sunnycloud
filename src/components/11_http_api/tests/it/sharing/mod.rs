@@ -8,6 +8,7 @@ mod range;
 mod received;
 mod received_changes;
 mod received_support;
+mod received_uploads;
 mod redaction;
 mod registry;
 mod share_thumbnail;

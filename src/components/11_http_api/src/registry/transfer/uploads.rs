@@ -10,6 +10,7 @@ use axum::response::IntoResponse;
 use hyper::body::Body as HttpBody;
 use sc_error::{CorrelationId, ErrorCode};
 use sc_ids::Hash32;
+use uuid::Uuid;
 
 use super::wire;
 use crate::json_body::{self, malformed};
@@ -18,7 +19,7 @@ use crate::registry::request::{
     Answer, BODY_LIMIT, Services, User, byte_stream, content_length, digest, refused, uuid_param,
 };
 
-const UPLOAD_PARAM: &str = "upload_id";
+pub(in crate::registry) const UPLOAD_PARAM: &str = "upload_id";
 const INDEX_PARAM: &str = "index";
 const STAGED_PARAM: &str = "staged_key";
 const HASH_HEADER: &str = "x-blake3";
@@ -70,14 +71,17 @@ pub(super) async fn put_block(
     headers: HeaderMap,
     body: Body,
 ) -> Answer {
-    let upload = uuid_param(&params, UPLOAD_PARAM, user.request_id)?;
-    let index = index_param(&params, user.request_id)?;
-    let hash = block_hash(&headers, user.request_id)?
-        .ok_or_else(|| ApiProblem::validation(HASH_HEADER, "required", user.request_id))?;
-    let length = declared_length(&headers, &body, user.request_id)?;
+    let block = BlockRequest::read(&params, &headers, &body, user.request_id)?;
     services
         .uploads
-        .put_block(user.account, upload, index, hash, byte_stream(body), length)
+        .put_block(
+            user.account,
+            block.upload,
+            block.index,
+            block.hash,
+            byte_stream(body),
+            block.length,
+        )
         .await
         .map_err(refused(user.request_id))?;
     Ok(StatusCode::NO_CONTENT.into_response())
@@ -92,15 +96,66 @@ pub(super) async fn stage_small(
     headers: HeaderMap,
     body: Body,
 ) -> Answer {
-    let staged_key = uuid_param(&params, STAGED_PARAM, user.request_id)?;
-    let hash = block_hash(&headers, user.request_id)?;
-    let length = declared_length(&headers, &body, user.request_id)?;
+    let file = StagedRequest::read(&params, &headers, &body, user.request_id)?;
     let staged = services
         .uploads
-        .stage_small(user.account, staged_key, hash, byte_stream(body), length)
+        .stage_small(
+            user.account,
+            file.key,
+            file.hash,
+            byte_stream(body),
+            file.length,
+        )
         .await
         .map_err(refused(user.request_id))?;
     Ok(Json(wire::staged(&staged)).into_response())
+}
+
+/// What the path and the headers of a block say.
+pub(in crate::registry) struct BlockRequest {
+    pub(in crate::registry) upload: Uuid,
+    pub(in crate::registry) index: u32,
+    pub(in crate::registry) hash: Hash32,
+    pub(in crate::registry) length: u64,
+}
+
+impl BlockRequest {
+    pub(in crate::registry) fn read(
+        params: &RawPathParams,
+        headers: &HeaderMap,
+        body: &Body,
+        request_id: CorrelationId,
+    ) -> Result<Self, ApiProblem> {
+        Ok(Self {
+            upload: uuid_param(params, UPLOAD_PARAM, request_id)?,
+            index: index_param(params, request_id)?,
+            hash: block_hash(headers, request_id)?
+                .ok_or_else(|| ApiProblem::validation(HASH_HEADER, "required", request_id))?,
+            length: declared_length(headers, body, request_id)?,
+        })
+    }
+}
+
+/// What the path and the headers of a staged file say.
+pub(in crate::registry) struct StagedRequest {
+    pub(in crate::registry) key: Uuid,
+    pub(in crate::registry) hash: Option<Hash32>,
+    pub(in crate::registry) length: u64,
+}
+
+impl StagedRequest {
+    pub(in crate::registry) fn read(
+        params: &RawPathParams,
+        headers: &HeaderMap,
+        body: &Body,
+        request_id: CorrelationId,
+    ) -> Result<Self, ApiProblem> {
+        Ok(Self {
+            key: uuid_param(params, STAGED_PARAM, request_id)?,
+            hash: block_hash(headers, request_id)?,
+            length: declared_length(headers, body, request_id)?,
+        })
+    }
 }
 
 fn index_param(params: &RawPathParams, request_id: CorrelationId) -> Result<u32, ApiProblem> {

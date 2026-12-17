@@ -3,7 +3,7 @@
 **Component**: 11_http_api
 **Producer task**: E-21/c11 — `_docs/02_tasks/todo/B07-11_route_registry_openapi.md` (contributors: E-21/c04 security headers, E-21/c05 body classes and timeouts, E-21/c07 auth classes and credential transport, E-21/c08 CSRF rule, E-21/c12, c13, c14 route rows; E-21/c15 worker and test-clock rows, `_docs/02_tasks/todo/AZ-3831_internal_router_test_clock.md`); keys assigned at Step 4
 **Consumer tasks**: E-21/c18 (CSRF and IDOR generators), E-15/c13 (scope declaration check), E-30/c06 (vault routes, v1.2), E-23 (`HttpSyncClient`, all operations it calls), E-26/c06 (generated `ApiClient`), E-24 and E-27/E-28 (through `sync-core` and `mobile_backup`), E-20/c03 (worker routes), E-31 (FT-P-70, NFT-SEC-09, NFT-SEC-13, NFT-SEC-50); resolved at Step 4
-**Version**: 1.17.0
+**Version**: 1.18.0
 **Status**: draft
 **Last Updated**: 2026-12-16
 
@@ -207,6 +207,12 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | Sharing with users (E-34) | GET, HEAD | `/api/v1/received-shares/{share_id}/nodes/{node_id}/content` | SO | None | no | `open`, `SharedTree::resolve_live_file`, then `DownloadService::open_revision_content(Revision)` as the owner |
 | Sharing with users (E-34) | GET, HEAD | `/api/v1/received-shares/{share_id}/revisions/{revision_id}/content` | SO | None | no | `open`, `SharedTree::get_revision`, then the same download; `retained_ok` never |
 | Sharing with users (E-34) | GET, HEAD | `/api/v1/received-shares/{share_id}/nodes/{node_id}/thumbnail?size=small\|preview`, `/transcode` | SO | None | no | `open`, `SharedTree::resolve_live_file`, `DerivedOpener::open_derived_for`, `DownloadService::open_blob_content` |
+| Sharing with users (E-34) | POST | `/api/v1/received-shares/{share_id}/uploads` | SO | Small | yes | `open`, then `SharedUploads::start_upload` |
+| Sharing with users (E-34) | GET, DELETE | `/api/v1/received-shares/{share_id}/uploads/{upload_id}` | SO | None | no / yes | `open`, then `SharedUploads::get_upload` / `abort_upload` |
+| Sharing with users (E-34) | PUT | `/api/v1/received-shares/{share_id}/uploads/{upload_id}/blocks/{index}` | SO | Block | yes | `open`, then `SharedUploads::put_block` (`X-Blake3`, 204) |
+| Sharing with users (E-34) | PUT | `/api/v1/received-shares/{share_id}/staged-uploads/{staged_key}` | SO | Staged | yes | `open`, then `SharedUploads::stage_small` |
+| Sharing with users (E-34) | POST | `/api/v1/received-shares/{share_id}/commits` | SO | Commit | yes | `open`, `PeopleDirectory::describe`, then `SharedUploads::commit_upload` |
+| Sharing with users (E-34) | POST | `/api/v1/received-shares/{share_id}/commits:batch` | SO | Batch | yes | `open`, `PeopleDirectory::describe`, then `SharedUploads::commit_batch` |
 | Sharing (c14) | GET | `/api/v1/public-shares/{token}` | Pub | None | no | `PublicShareService::open` (token, grant cookie, client address) |
 | Sharing (c14) | POST | `/api/v1/public-shares/{token}/password-verifications` | Pub | Auth | yes | `PublicShareService::verify_password` |
 | Sharing (c14) | GET, HEAD | `/api/v1/public-shares/{token}/content` | SG | None | no | `PublicShareService::authorize_content`, then `DownloadService` |
@@ -334,3 +340,4 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | 1.15.0 | 2026-12-15 | `GET /api/v1/vaults` (v1.2 builds) | AZ-4661 |
 | 1.16.0 | 2026-12-16 | Additive: the routes that manage shares between users; bodies and answers in `06_sharing/user_shares.md` | AZ-4671 |
 | 1.17.0 | 2026-12-16 | Additive: the routes that open and change an item shared with the caller, with the bodies and answers of the personal routes | AZ-4672 |
+| 1.18.0 | 2026-12-17 | Additive: the upload and commit routes for an item shared with the caller, with the bodies and answers of the personal routes | AZ-4673 |

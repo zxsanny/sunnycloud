@@ -56,6 +56,8 @@ const CONTRACT_PATHS: &[&str] = &[
     "/api/v1/nodes/{id}/members/{member_id}",
     "/api/v1/received-shares",
     "/api/v1/received-shares/{share_id}",
+    "/api/v1/received-shares/{share_id}/commits",
+    "/api/v1/received-shares/{share_id}/commits:batch",
     "/api/v1/received-shares/{share_id}/nodes",
     "/api/v1/received-shares/{share_id}/nodes/{id}",
     "/api/v1/received-shares/{share_id}/nodes/{id}/children",
@@ -64,6 +66,10 @@ const CONTRACT_PATHS: &[&str] = &[
     "/api/v1/received-shares/{share_id}/nodes/{node_id}/transcode",
     "/api/v1/received-shares/{share_id}/revisions/{id}",
     "/api/v1/received-shares/{share_id}/revisions/{revision_id}/content",
+    "/api/v1/received-shares/{share_id}/staged-uploads/{staged_key}",
+    "/api/v1/received-shares/{share_id}/uploads",
+    "/api/v1/received-shares/{share_id}/uploads/{upload_id}",
+    "/api/v1/received-shares/{share_id}/uploads/{upload_id}/blocks/{index}",
     "/api/v1/public-shares/{token}",
     "/api/v1/public-shares/{token}/password-verifications",
     "/api/v1/public-shares/{token}/content",
@@ -170,7 +176,14 @@ fn only_two_colon_forms_exist_in_the_document() {
         .collect();
 
     // Assert
-    assert_eq!(colon, ["/api/v1/commits:batch", "/api/v1/revisions:lookup"]);
+    assert_eq!(
+        colon,
+        [
+            "/api/v1/commits:batch",
+            "/api/v1/received-shares/{share_id}/commits:batch",
+            "/api/v1/revisions:lookup",
+        ]
+    );
 }
 
 #[test]

@@ -4,11 +4,14 @@
 //! The handshake is an ordinary registry route (session auth, the version gate, then this handler): the
 //! `Origin` of a cookie-authenticated handshake must equal `public_url`, and a per-account cap bounds the open
 //! sockets. After the upgrade one task per socket reads the feed through the same `ChangeFeed::read` as
-//! `GET /changes`, so there is one source of truth.
+//! `GET /changes`, so there is one source of truth. A socket can also follow one folder that somebody shares with the
+//! caller (`shared.rs`).
 
 mod cap;
+mod changes;
 mod frames;
 mod session;
+mod shared;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -69,6 +72,8 @@ pub struct RealtimeLimits {
     pub send_timeout: Duration,
     /// The largest message the server reads (1009 above it).
     pub max_client_frame: usize,
+    /// An open shared folder is looked at this often without a wake, so that the end of a share is noticed.
+    pub shared_recheck: Duration,
 }
 
 impl Default for RealtimeLimits {
@@ -80,6 +85,7 @@ impl Default for RealtimeLimits {
             subscribe_timeout: Duration::from_secs(10),
             send_timeout: Duration::from_secs(10),
             max_client_frame: 1024,
+            shared_recheck: Duration::from_secs(2),
         }
     }
 }

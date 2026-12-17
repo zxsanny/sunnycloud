@@ -226,8 +226,12 @@ impl PgTreeService {
                 })?;
         }
         // 03 reads `conflict_copy` as the node holding the older content, or the committed node itself when that
-        // node got a conflict-copy name (`commit_service.md`, G-03-3).
+        // node got a conflict-copy name (`commit_service.md`, G-03-3). A member who saves a file shared on its own gets
+        // that file instead of the copy, which is outside the share.
         let conflict_copy = match written.outcome {
+            PublishOutcome::ConflictCopied { .. } if at.access.is_top(written.node_id) => {
+                Some(written.node_id)
+            }
             PublishOutcome::ConflictCopied { copy_node } => Some(copy_node),
             PublishOutcome::CreatedAsCopy { node } => Some(node),
             _ => None,

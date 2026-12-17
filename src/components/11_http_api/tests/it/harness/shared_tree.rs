@@ -64,6 +64,25 @@ impl SharedTree for RecordingSharedTree {
         self.answer(key, scope, arguments, TreeReaderError::Unexpected)
     }
 
+    async fn watch_folder(
+        &self,
+        scope: &SharedScope,
+        folder_id: Uuid,
+    ) -> Result<FolderWatch, FolderWatchError> {
+        let key = "SharedTree::watch_folder";
+        self.answer(key, scope, (folder_id,), FolderWatchError::Unexpected)
+    }
+
+    async fn folder_changes(
+        &self,
+        scope: &SharedScope,
+        watch: &mut FolderWatch,
+    ) -> Result<FolderChanges, FolderWatchError> {
+        let key = "SharedTree::folder_changes";
+        let arguments = (watch.folder_id, watch.seq);
+        self.answer(key, scope, arguments, FolderWatchError::Unexpected)
+    }
+
     async fn resolve_live_file(
         &self,
         scope: &SharedScope,

@@ -34,7 +34,7 @@ fn import_hint(members: &Map<String, Value>) -> Option<bool> {
 
 /// `{parent_id, name, declared_size, client_key, content_hash?, base_revision?, client_meta?}`; an unknown
 /// member, a wrong type or a negative size is `None`. A `null` is the same as an absent optional member.
-pub(super) fn start_upload(body: &Value) -> Option<StartUpload> {
+pub(in crate::registry) fn start_upload(body: &Value) -> Option<StartUpload> {
     let members = json_body::object(
         body,
         &[
@@ -59,7 +59,7 @@ pub(super) fn start_upload(body: &Value) -> Option<StartUpload> {
 }
 
 /// `{upload_id, parent_id, name, blocklist: [64 hex], base_revision?, client_mtime?, client_meta?, import_hint?}`.
-pub(super) fn commit_upload(body: &Value) -> Option<CommitUpload> {
+pub(in crate::registry) fn commit_upload(body: &Value) -> Option<CommitUpload> {
     let members = json_body::object(
         body,
         &[
@@ -90,7 +90,7 @@ pub(super) fn commit_upload(body: &Value) -> Option<CommitUpload> {
 
 /// `{commit_id, entries: [{staged_key, parent_id, name, base_revision?, client_mtime?, client_meta?,
 /// import_hint?}]}`. How many entries are too many is 03's to say.
-pub(super) fn batch_commit(body: &Value) -> Option<BatchCommit> {
+pub(in crate::registry) fn batch_commit(body: &Value) -> Option<BatchCommit> {
     let members = json_body::object(body, &["commit_id", "entries"])?;
     let entries = required(members, "entries", |list| {
         list.as_array()?.iter().map(batch_entry).collect()
@@ -125,7 +125,7 @@ fn batch_entry(entry: &Value) -> Option<BatchEntry> {
     })
 }
 
-pub(super) fn start_outcome(outcome: &StartUploadOutcome) -> Value {
+pub(in crate::registry) fn start_outcome(outcome: &StartUploadOutcome) -> Value {
     match outcome {
         StartUploadOutcome::Started(started) => json!({
             "outcome": "session",
@@ -141,7 +141,7 @@ pub(super) fn start_outcome(outcome: &StartUploadOutcome) -> Value {
     }
 }
 
-pub(super) fn upload_state(upload_id: Uuid, state: &UploadState) -> Value {
+pub(in crate::registry) fn upload_state(upload_id: Uuid, state: &UploadState) -> Value {
     json!({
         "upload_id": upload_id,
         "need_blocks": state.need_blocks,
@@ -150,12 +150,12 @@ pub(super) fn upload_state(upload_id: Uuid, state: &UploadState) -> Value {
     })
 }
 
-pub(super) fn staged(staged: &Staged) -> Value {
+pub(in crate::registry) fn staged(staged: &Staged) -> Value {
     json!({"staged_key": staged.staged_key, "size": staged.size})
 }
 
 /// A commit that lost the race to a newer edit says which node holds the copy of the replaced content.
-pub(super) fn committed(committed: &Committed) -> Value {
+pub(in crate::registry) fn committed(committed: &Committed) -> Value {
     match committed.conflict_copy {
         Some(copy) => json!({
             "outcome": "conflict_copy",
@@ -172,7 +172,7 @@ pub(super) fn committed(committed: &Committed) -> Value {
 }
 
 /// One result per entry, in entry order: the committed ids, or the wire code of the entry's failure.
-pub(super) fn batch_result(result: &BatchResult) -> Value {
+pub(in crate::registry) fn batch_result(result: &BatchResult) -> Value {
     let entries: Vec<Value> = result
         .per_entry
         .iter()
@@ -206,7 +206,7 @@ fn entry_properties() -> Value {
     })
 }
 
-pub(super) const START_REQUEST: SchemaRef = SchemaRef {
+pub(in crate::registry) const START_REQUEST: SchemaRef = SchemaRef {
     name: "StartUploadRequest",
     build: || {
         json!({
@@ -226,7 +226,7 @@ pub(super) const START_REQUEST: SchemaRef = SchemaRef {
     },
 };
 
-pub(super) const START_RESPONSE: SchemaRef = SchemaRef {
+pub(in crate::registry) const START_RESPONSE: SchemaRef = SchemaRef {
     name: "StartUploadOutcome",
     build: || {
         json!({
@@ -245,7 +245,7 @@ pub(super) const START_RESPONSE: SchemaRef = SchemaRef {
     },
 };
 
-pub(super) const UPLOAD_STATE: SchemaRef = SchemaRef {
+pub(in crate::registry) const UPLOAD_STATE: SchemaRef = SchemaRef {
     name: "UploadState",
     build: || {
         json!({
@@ -261,7 +261,7 @@ pub(super) const UPLOAD_STATE: SchemaRef = SchemaRef {
     },
 };
 
-pub(super) const STAGED: SchemaRef = SchemaRef {
+pub(in crate::registry) const STAGED: SchemaRef = SchemaRef {
     name: "Staged",
     build: || {
         json!({
@@ -272,7 +272,7 @@ pub(super) const STAGED: SchemaRef = SchemaRef {
     },
 };
 
-pub(super) const COMMIT_REQUEST: SchemaRef = SchemaRef {
+pub(in crate::registry) const COMMIT_REQUEST: SchemaRef = SchemaRef {
     name: "CommitUploadRequest",
     build: || {
         let mut properties = entry_properties();
@@ -292,7 +292,7 @@ pub(super) const COMMIT_REQUEST: SchemaRef = SchemaRef {
     },
 };
 
-pub(super) const COMMITTED: SchemaRef = SchemaRef {
+pub(in crate::registry) const COMMITTED: SchemaRef = SchemaRef {
     name: "Committed",
     build: || {
         json!({
@@ -308,7 +308,7 @@ pub(super) const COMMITTED: SchemaRef = SchemaRef {
     },
 };
 
-pub(super) const BATCH_REQUEST: SchemaRef = SchemaRef {
+pub(in crate::registry) const BATCH_REQUEST: SchemaRef = SchemaRef {
     name: "BatchCommitRequest",
     build: || {
         let mut properties = entry_properties();
@@ -335,7 +335,7 @@ pub(super) const BATCH_REQUEST: SchemaRef = SchemaRef {
     },
 };
 
-pub(super) const BATCH_RESULT: SchemaRef = SchemaRef {
+pub(in crate::registry) const BATCH_RESULT: SchemaRef = SchemaRef {
     name: "BatchCommitResult",
     build: || {
         json!({

@@ -5,14 +5,16 @@
 use std::sync::Arc;
 
 use contracts::{
-    AccountGuardError, CommitEffect, Fault, ListingPage, LiveFile, LiveFileLookup, NodeView,
-    PublishEntry, PublishResult, RevisionView, ShareGuard, ShareGuardError, ShareRole, SharedScope,
-    SharedTree, TreeCommitError, TreeReaderError, TreeServiceError, async_trait,
+    AccountGuardError, CommitEffect, Fault, FolderChanges, FolderWatch, FolderWatchError,
+    ListingPage, LiveFile, LiveFileLookup, NodeKind, NodeView, PublishEntry, PublishResult,
+    RevisionView, ShareGuard, ShareGuardError, ShareRole, SharedScope, SharedTree, TreeCommitError,
+    TreeReaderError, TreeServiceError, async_trait,
 };
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
 use uuid::Uuid;
 
+use crate::folder_watch::{CHANGE_BATCH, WATCH_LIMIT};
 use crate::publish::Commit;
 use crate::reader::{PgTreeReader, live_file_in};
 use crate::service::{PgTreeService, unexpected};
@@ -111,6 +113,11 @@ impl Access<'_> {
         }
     }
 
+    /// Whether `node` is the shared item itself: a copy made beside it is outside the share.
+    pub(crate) fn is_top(self, node: Uuid) -> bool {
+        matches!(self, Access::Shared { scope, .. } if scope.top() == node)
+    }
+
     /// The folder a node is added to.
     pub(crate) async fn check_parent(
         self,
@@ -180,9 +187,11 @@ async fn require_readable(
 }
 
 pub struct PgSharedTree {
-    reader: Arc<PgTreeReader>,
+    pub(crate) reader: Arc<PgTreeReader>,
     service: Arc<PgTreeService>,
     guard: Arc<dyn ShareGuard>,
+    pub(crate) watch_limit: usize,
+    pub(crate) change_batch: usize,
 }
 
 impl PgSharedTree {
@@ -195,6 +204,8 @@ impl PgSharedTree {
             reader,
             service,
             guard,
+            watch_limit: WATCH_LIMIT,
+            change_batch: CHANGE_BATCH,
         }
     }
 
@@ -266,6 +277,22 @@ impl SharedTree for PgSharedTree {
             .await
     }
 
+    async fn watch_folder(
+        &self,
+        scope: &SharedScope,
+        folder_id: Uuid,
+    ) -> Result<FolderWatch, FolderWatchError> {
+        self.start_watch(scope, folder_id).await
+    }
+
+    async fn folder_changes(
+        &self,
+        scope: &SharedScope,
+        watch: &mut FolderWatch,
+    ) -> Result<FolderChanges, FolderWatchError> {
+        self.changes_since(scope, watch).await
+    }
+
     async fn resolve_live_file(
         &self,
         scope: &SharedScope,
@@ -318,6 +345,16 @@ impl SharedTree for PgSharedTree {
     ) -> Result<Option<Uuid>, TreeReaderError> {
         self.reader
             .read(scope.owner(), async |tx| {
+                let (owner, top) = (scope.owner(), scope.top());
+                let shared = node_repo::view(tx, owner, top)
+                    .await
+                    .map_err(reader::unexpected)?;
+                if shared.is_some_and(|node| node.kind == NodeKind::File) {
+                    let live = shared_repo::in_reach(tx, owner, top, top)
+                        .await
+                        .map_err(reader::unexpected)?;
+                    return Ok(live.then_some(top));
+                }
                 let Some(revision) = revision_repo::revision(tx, scope.owner(), revision_id)
                     .await
                     .map_err(reader::unexpected)?

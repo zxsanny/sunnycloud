@@ -166,6 +166,10 @@ impl UserShareService for PgUserShareService {
                         AccountGuardError::AccountNotActive => GrantError::MemberNotActive,
                         other => GrantError::Guard(other),
                     })?;
+                // The queue of `hold_for_write`: a lowered role gets its turn between the member's writes.
+                tx.advisory_lock_account(owner)
+                    .await
+                    .map_err(TxError::from)?;
                 if let Some(id) = member_repo::grant(tx, &share)
                     .await
                     .map_err(TxError::from)?
@@ -222,6 +226,8 @@ impl UserShareService for PgUserShareService {
     async fn end(&self, owner: Uuid, node_id: Uuid, member: Uuid) -> Result<(), UserShareError> {
         self.db
             .run(Scope::Account(owner), async |tx| {
+                // The queue of `hold_for_write`: the end gets its turn between the member's writes.
+                tx.advisory_lock_account(owner).await?;
                 if let Some(id) = member_repo::end(tx, owner, node_id, member).await? {
                     let event =
                         share_event(AuditEventKind::ShareRevoked, owner, id, node_id, member);
@@ -327,15 +333,22 @@ impl ShareGuard for PgShareGuard {
         tx: &mut DbTx,
         scope: &SharedScope,
     ) -> Result<(), ShareGuardError> {
-        let role = member_repo::hold(
-            tx,
-            scope.share_id(),
-            scope.owner(),
-            scope.member(),
-            scope.top(),
-        )
-        .await
-        .map_err(|error| ShareGuardError::Unexpected(Box::new(error)))?;
+        let held = async {
+            // PostgreSQL lets a new `FOR SHARE` pass a waiting DELETE or UPDATE, so overlapping writes could keep the
+            // owner from ending the share. The account lock is a queue that the owner's call waits in as well.
+            tx.advisory_lock_account(scope.owner()).await?;
+            member_repo::hold(
+                tx,
+                scope.share_id(),
+                scope.owner(),
+                scope.member(),
+                scope.top(),
+            )
+            .await
+        };
+        let role = held
+            .await
+            .map_err(|error| ShareGuardError::Unexpected(Box::new(error)))?;
         match role {
             None => Err(ShareGuardError::Ended),
             Some(ShareRole::Viewer) => Err(ShareGuardError::ReadOnly),

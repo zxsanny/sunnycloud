@@ -10,8 +10,9 @@ use sc_ids::Hash32;
 use uuid::Uuid;
 
 use super::script::{Script, unscripted};
+use super::stubs::NoWake;
 
-async fn drain(mut body: ByteStream) -> usize {
+pub(super) async fn drain(mut body: ByteStream) -> usize {
     let mut bytes = 0;
     while let Some(chunk) = poll_fn(|cx| body.as_mut().poll_next(cx)).await {
         bytes += chunk
@@ -131,5 +132,10 @@ impl ChangeFeed for RecordingFeed {
     async fn head(&self, account: Uuid) -> Result<Cursor, ChangeFeedError> {
         self.0.record(format!("ChangeFeed::head ({account})"));
         self.next("ChangeFeed::head")
+    }
+
+    /// Nobody wakes a recorded feed.
+    fn wake(&self, _account: Uuid) -> Box<dyn FeedWake> {
+        Box::new(NoWake)
     }
 }

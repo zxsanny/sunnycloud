@@ -14,6 +14,7 @@ mod config;
 mod conflict;
 mod conflict_repo;
 mod error;
+mod folder_watch;
 mod janitor;
 mod lifecycle;
 mod lifecycle_repo;

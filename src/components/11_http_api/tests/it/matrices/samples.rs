@@ -10,15 +10,14 @@ use sc_clock::Timestamp;
 use sc_ids::{RawToken, TokenKind};
 use uuid::Uuid;
 
-use crate::auth::support::MEMBER_ACCOUNT;
+use super::samples_shared::prepare_shared;
 use crate::harness::Script;
-use crate::sharing::support::{SHARE_ACCOUNT, allowed, derived, full, grant, shared_file};
+use crate::sharing::support::{allowed, derived, full, grant, shared_file};
 
-const WHEN: Timestamp = Timestamp::from_unix_micros(1_793_956_272_123_456);
-const NODE: Uuid = Uuid::from_u128(0xD1);
-const REVISION: Uuid = Uuid::from_u128(0xD2);
+pub(super) const WHEN: Timestamp = Timestamp::from_unix_micros(1_793_956_272_123_456);
+pub(super) const NODE: Uuid = Uuid::from_u128(0xD1);
+pub(super) const REVISION: Uuid = Uuid::from_u128(0xD2);
 const VAULT: Uuid = Uuid::from_u128(0xD3);
-const SHARE: Uuid = Uuid::from_u128(0xF8);
 
 /// SHA-256 of one zero byte, the header the generated requests send.
 fn vault_etag() -> ETag {
@@ -28,7 +27,7 @@ fn vault_etag() -> ETag {
 /// Owners whose operation calls no port: nothing to script.
 const PORTLESS: [&str; 2] = ["HttpServer::openapi", "ServerInfo::value"];
 
-fn node() -> NodeView {
+pub(super) fn node() -> NodeView {
     NodeView {
         id: NODE,
         parent_id: None,
@@ -48,7 +47,7 @@ fn node() -> NodeView {
     }
 }
 
-fn revision() -> RevisionView {
+pub(super) fn revision() -> RevisionView {
     RevisionView {
         id: REVISION,
         node_id: NODE,
@@ -61,18 +60,6 @@ fn revision() -> RevisionView {
         client_meta: None,
         created_at: WHEN,
     }
-}
-
-/// A share of another account that is open for the member of the test authenticator.
-fn open_share(script: &Script) {
-    let scope = SharedScope::from_share(
-        SHARE,
-        SHARE_ACCOUNT,
-        MEMBER_ACCOUNT,
-        NODE,
-        ShareRole::Viewer,
-    );
-    script.push("UserShareService::open", Ok::<_, UserShareError>(scope));
 }
 
 fn quota() -> QuotaView {
@@ -92,13 +79,16 @@ fn cursor() -> Cursor {
     Cursor { epoch: 1, seq: 1 }
 }
 
-fn download(script: &Script, key: &'static str) {
+pub(super) fn download(script: &Script, key: &'static str) {
     script.push(key, Ok::<_, DownloadError>(full("image/png", 4)));
 }
 
 /// Scripts the success of every port call the operation owned by `owner` makes; `false` when there is no case
 /// data for that owner.
 pub fn prepare(script: &Script, owner: &str) -> bool {
+    if owner.starts_with("SharedTree::") || owner.starts_with("SharedUploads::") {
+        return prepare_shared(script, owner);
+    }
     match owner {
         "AccountDeletionService::request" => script.push(
             "AccountDeletionService::request",
@@ -329,56 +319,6 @@ fn prepare_shares(script: &Script, owner: &str) -> bool {
             "UserShareService::received",
             Ok::<Vec<ReceivedShare>, UserShareError>(Vec::new()),
         ),
-        "SharedTree::get_node" => {
-            open_share(script);
-            script.push("SharedTree::get_node", Ok::<_, TreeReaderError>(node()));
-        }
-        "SharedTree::list_children" => {
-            open_share(script);
-            script.push(
-                "SharedTree::list_children",
-                Ok::<_, TreeReaderError>(ListingPage {
-                    items: Vec::new(),
-                    next: None,
-                }),
-            );
-        }
-        "SharedTree::create_folder" | "SharedTree::update_node" => {
-            open_share(script);
-            script.push(static_key(owner), Ok::<_, TreeServiceError>(node()));
-        }
-        "SharedTree::delete_node" => {
-            open_share(script);
-            script.push("SharedTree::delete_node", Ok::<(), TreeServiceError>(()));
-        }
-        // The revision itself, and its content.
-        "SharedTree::get_revision" => {
-            open_share(script);
-            script.push(
-                "SharedTree::get_revision",
-                Ok::<_, TreeReaderError>(revision()),
-            );
-            download(script, "DownloadService::open_revision_content");
-        }
-        // The content, the thumbnail and the transcode of a file.
-        "SharedTree::resolve_live_file" => {
-            open_share(script);
-            script.push(
-                "SharedTree::resolve_live_file",
-                Ok::<_, TreeReaderError>(LiveFileLookup::Found(LiveFile {
-                    kind: NodeKind::File,
-                    revision: Some(revision()),
-                    blob_ref: Some(revision().blob_id),
-                    vault: false,
-                })),
-            );
-            script.push(
-                "DerivedOpener::open_derived_for",
-                Ok::<_, DerivedError>(derived("image/webp")),
-            );
-            download(script, "DownloadService::open_revision_content");
-            download(script, "DownloadService::open_blob_content");
-        }
         "PeopleDirectory::find" => script.push(
             "PeopleDirectory::find",
             Ok::<Vec<Person>, PeopleError>(Vec::new()),
@@ -448,7 +388,7 @@ fn prepare_shares(script: &Script, owner: &str) -> bool {
     true
 }
 
-fn committed() -> Committed {
+pub(super) fn committed() -> Committed {
     Committed {
         node_id: NODE,
         revision_id: REVISION,
@@ -458,15 +398,13 @@ fn committed() -> Committed {
 
 /// The `'static` key of an owner the match above names; the script keys calls by `&'static str`.
 fn static_key(owner: &str) -> &'static str {
-    const KEYS: [&str; 8] = [
+    const KEYS: [&str; 6] = [
         "AdminService::update_user",
         "AdminService::set_quota",
         "DeviceGrantService::decide",
         "DeviceGrantService::revoke_device",
         "TreeService::create_folder",
         "TreeService::update_node",
-        "SharedTree::create_folder",
-        "SharedTree::update_node",
     ];
     KEYS.into_iter()
         .find(|key| *key == owner)

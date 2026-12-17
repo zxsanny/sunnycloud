@@ -2,7 +2,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use contracts::{
-    ChangeFeed, ChangeFeedError, ChangePage, Cursor, Principal, PrincipalRevalidator, async_trait,
+    ChangeFeed, ChangeFeedError, ChangePage, Cursor, FeedWake, Principal, PrincipalRevalidator,
+    async_trait,
 };
 use sc_clock::{CancellationToken, Clock};
 use sc_observability::{Counter, NoLabels};
@@ -124,5 +125,9 @@ impl ChangeFeed for PgChangeFeed {
 
     async fn head(&self, account: Uuid) -> Result<Cursor, ChangeFeedError> {
         self.reader.head(account).await
+    }
+
+    fn wake(&self, account: Uuid) -> Box<dyn FeedWake> {
+        Box::new(self.notifier.subscribe(account))
     }
 }

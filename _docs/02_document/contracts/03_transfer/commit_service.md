@@ -3,7 +3,7 @@
 **Component**: 03_transfer
 **Producer task**: E-14/c08 — `_docs/02_tasks/todo/B03-24_transfer_commit_upload.md` (contributor: E-14/c09 `B03-25_transfer_commit_batch.md`; response mapping decided by spike E-14/c01); keys assigned at Step 4
 **Consumer tasks**: E-13/c16, E-14/c12, E-14/c15, E-14/c16 (this batch); E-21/c02, E-21/c13 (11), E-22/c03 (composition root), E-23/E-26/E-27 through the HTTP API, resolved at Step 4
-**Version**: 1.9.0
+**Version**: 1.10.0
 **Status**: frozen for the response mapping (G-03-3 decided 2026-11-11); the producer task still passes review
 **Last Updated**: 2026-12-16
 
@@ -33,7 +33,7 @@ Outcome mapping to `Committed{node_id, revision_id, conflict_copy?}` (decided 20
 | `PublishOutcome` | `node_id` | `conflict_copy` |
 |---|---|---|
 | `Created`, `Updated`, `Replaced`, `Revived` | the committed file | absent (02 never reports `Revived` for a taken name: it reports `CreatedAsCopy`) |
-| `ConflictCopied{copy_node}` (stale base) | the committed file, which holds the new content as its current revision | `copy_node`, the sibling named `name (conflict copy ...)` that holds the superseded content |
+| `ConflictCopied{copy_node}` (stale base) | the committed file, which holds the new content as its current revision | `copy_node`, the sibling named `name (conflict copy ...)` that holds the superseded content; for a member who saves a file shared on its own the same id as `node_id`, because the sibling is outside the share |
 | `CreatedAsCopy{node}` (name taken) | the new file, which carries the conflict-copy name | `node`, the same id as `node_id`: it means "saved under a conflict-copy name", so the client re-reads the name |
 | `NoChange{existing_revision}` | the file | absent; `revision_id` = existing revision |
 
@@ -111,4 +111,5 @@ Vault file limit (v1.2, E-30/c01, AZ-3927): `BlobCommitEffect` and `StagedCommit
 | 1.1.0 | 2026-11-11 | G-03-3 decided: fields per `PublishOutcome`; `CreatedAsCopy` repeats the node id in `conflict_copy`; `EditedSince` removed from commit | AZ-3731 |
 | 1.7.0 | 2026-12-15 | Vault file limit at commit: the same bound as at the start, `max_vault_file_bytes` plus what encryption adds | AZ-4660 |
 | 1.8.0 | 2026-12-16 | Commits of a member of a share (`SharedUploads`): receipts per person, errors `NotFound` and `Forbidden`; rules in `06_sharing/user_shares.md` | AZ-4670 |
-| 1.9.0 | 2026-12-16 | v1.2: 02's `VaultEntryNotEncrypted` passed on by `commit_upload` and as a batch entry's error | AZ-4662 |
+| 1.9.0 | 2026-12-17 | `conflict_copy` of a save to a file shared on its own is the file itself | AZ-4680 |
+| 1.10.0 | 2026-12-16 | v1.2: 02's `VaultEntryNotEncrypted` passed on by `commit_upload` and as a batch entry's error | AZ-4662 |

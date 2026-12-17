@@ -29,6 +29,7 @@ use crate::harness::recording::*;
 use crate::harness::recording_identity::*;
 use crate::harness::recording_stream::{RecordingFeed, RecordingUploads};
 use crate::harness::shared_tree::RecordingSharedTree;
+use crate::harness::shared_uploads::RecordingSharedUploads;
 use crate::harness::{
     EVENT_BOUND, SESSION_COOKIE, Script, default_config, new_metrics, stub_services,
 };
@@ -102,6 +103,7 @@ impl Target {
             public_shares: RecordingPublicShares::new(&script),
             user_shares: Gate::new(RecordingUserShares::new(&script), &world),
             shared_tree: Gate::new(RecordingSharedTree::new(&script), &world),
+            shared_uploads: Gate::new(RecordingSharedUploads::new(&script), &world),
             people: RecordingPeople::new(&script),
             derived: Gate::new(RecordingDerived::new(&script), &world),
             thumbnail_states: RecordingThumbnailStates::new(&script),
