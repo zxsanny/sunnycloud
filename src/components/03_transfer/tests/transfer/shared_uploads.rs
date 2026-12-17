@@ -283,6 +283,62 @@ async fn a_shared_single_file_takes_new_content_and_no_other_file() {
     world.finish().await;
 }
 
+#[tokio::test]
+async fn a_save_after_a_conflict_on_a_shared_single_file_goes_to_that_file() {
+    // Arrange: the member saves, then the owner saves over the version before that.
+    let world = Shared::new().await;
+    let (file, old) = (world.file.node_id, world.file.revision_id);
+    let scope = share(&world.rig, file, ShareRole::Editor).await;
+    let unknown = Uuid::new_v4();
+    let save = async |key: &'static str, data: &[u8], base| {
+        let start = StartUpload {
+            base_revision: Some(base),
+            ..request(unknown, "f.txt", data.len().try_into().expect("size"), key)
+        };
+        let id = started(world.start(&scope, start).await).upload_id;
+        let upload = crate::put_support::Upload {
+            id,
+            blob: world.rig.blob_of(id).await,
+            data: data.to_vec(),
+        };
+        world.send_all(&scope, &upload).await;
+        world
+            .commit(
+                &scope,
+                commit_request(&upload, unknown, "f.txt", Some(base)),
+            )
+            .await
+            .expect("saved")
+    };
+    let mine = save("one", b"member", old).await;
+    let upload = world
+        .rig
+        .upload_bytes("f.txt", "owner-2", b"owner".to_vec())
+        .await;
+    world.rig.send_all(&upload).await;
+    let theirs = world
+        .rig
+        .commit(commit_request(&upload, world.folder, "f.txt", Some(old)))
+        .await
+        .expect("the owner's save");
+
+    // Act
+    let again = save("two", b"member again", mine.revision_id).await;
+
+    // Assert
+    assert_eq!((again.node_id, again.conflict_copy), (file, Some(file)));
+    assert_eq!(world.current(file).await.0, hash_of(b"member again"));
+    let first_copy = theirs.conflict_copy.expect("a copy of the member's save");
+    assert_eq!(world.current(first_copy).await.0, hash_of(b"member"));
+    let kept = format!(
+        "SELECT count(*) FROM nodes WHERE parent_id = '{}' AND id NOT IN ('{file}', '{first_copy}') \
+         AND current_revision_id = '{}'",
+        world.folder, theirs.revision_id
+    );
+    assert_eq!(world.rig.count(&kept).await, 1, "the owner's save is kept");
+    world.finish().await;
+}
+
 /// The errors of every call that writes for `scope`, as they leave 03. `block` is one not sent before: a repeated block
 /// is acknowledged from memory and writes nothing.
 async fn every_write(

@@ -48,8 +48,9 @@ pub trait SharedTree: Send + Sync {
         revision_id: Uuid,
     ) -> Result<RevisionView, TreeReaderError>;
 
-    /// The file that a save based on `revision_id`, current or old, goes to. It is the shared file or a file below
-    /// the shared folder, which may be deleted. `None` for any other revision, also of a file moved out.
+    /// The file that a save based on `revision_id`, current or old, goes to: a file below the shared folder, which
+    /// may be deleted. `None` for any other revision, also of a file moved out. For a file shared on its own it is
+    /// that file whatever `revision_id` names: a conflict moves the member's own revision to a copy outside the share.
     async fn file_to_save(
         &self,
         scope: &SharedScope,

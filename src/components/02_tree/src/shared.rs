@@ -5,9 +5,9 @@
 use std::sync::Arc;
 
 use contracts::{
-    AccountGuardError, CommitEffect, Fault, ListingPage, LiveFile, LiveFileLookup, NodeView,
-    PublishEntry, PublishResult, RevisionView, ShareGuard, ShareGuardError, ShareRole, SharedScope,
-    SharedTree, TreeCommitError, TreeReaderError, TreeServiceError, async_trait,
+    AccountGuardError, CommitEffect, Fault, ListingPage, LiveFile, LiveFileLookup, NodeKind,
+    NodeView, PublishEntry, PublishResult, RevisionView, ShareGuard, ShareGuardError, ShareRole,
+    SharedScope, SharedTree, TreeCommitError, TreeReaderError, TreeServiceError, async_trait,
 };
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
@@ -109,6 +109,11 @@ impl Access<'_> {
                 shared_repo::saveable(tx, scope.owner(), scope.top(), file).await
             }
         }
+    }
+
+    /// Whether `node` is the shared item itself: a copy made beside it is outside the share.
+    pub(crate) fn is_top(self, node: Uuid) -> bool {
+        matches!(self, Access::Shared { scope, .. } if scope.top() == node)
     }
 
     /// The folder a node is added to.
@@ -318,6 +323,16 @@ impl SharedTree for PgSharedTree {
     ) -> Result<Option<Uuid>, TreeReaderError> {
         self.reader
             .read(scope.owner(), async |tx| {
+                let (owner, top) = (scope.owner(), scope.top());
+                let shared = node_repo::view(tx, owner, top)
+                    .await
+                    .map_err(reader::unexpected)?;
+                if shared.is_some_and(|node| node.kind == NodeKind::File) {
+                    let live = shared_repo::in_reach(tx, owner, top, top)
+                        .await
+                        .map_err(reader::unexpected)?;
+                    return Ok(live.then_some(top));
+                }
                 let Some(revision) = revision_repo::revision(tx, scope.owner(), revision_id)
                     .await
                     .map_err(reader::unexpected)?

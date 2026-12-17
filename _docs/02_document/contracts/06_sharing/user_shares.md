@@ -3,7 +3,7 @@
 **Component**: 06_sharing (table, service, guard), 02_tree (the access check), 03_transfer (uploads), 11_http_api (routes)
 **Producer tasks**: AZ-4666 (06), AZ-4667 and AZ-4668 (02), AZ-4670 (03)
 **Consumer tasks**: AZ-4671 to AZ-4674 and AZ-4676 (11), AZ-4675 (12), AZ-4677 to AZ-4679 (16)
-**Version**: 1.4.0
+**Version**: 1.5.0
 **Status**: frozen for the server ports; the HTTP section is final
 **Last Updated**: 2026-12-16
 
@@ -44,7 +44,7 @@ Row-level security: owner and member read and delete; only the owner inserts and
 
 **`SharedScope`**: share id, owner, member, top, role. Only `open` builds one in production code (`scripts/ci/check-db-gates.sh`, gate `shared-scope`).
 
-**`ShareGuard::hold_for_write(tx, scope)`** (06, called by 02 and 03): reads the share row `FOR SHARE` in the caller's transaction. `Ended` when it is gone, `ReadOnly` when its role is now `viewer`.
+**`ShareGuard::hold_for_write(tx, scope)`** (06, called by 02 and 03): takes the owner's account lock, then reads the share row `FOR SHARE`, both in the caller's transaction. `grant` and `end` take the same lock first. The lock is a queue: PostgreSQL lets a new `FOR SHARE` pass a waiting `DELETE`, so without it a member who writes without a pause could keep the owner from ending the share. `Ended` when it is gone, `ReadOnly` when its role is now `viewer`.
 
 **`SharedTree`** (02): `live_tops` (the live ones among many shared items), and `get_node`, `list_children`, `resolve_live_file`, `get_revision`, `file_to_save`, `create_folder`, `update_node`, `delete_node`, each with a `SharedScope` in place of the account id.
 
@@ -56,14 +56,14 @@ Row-level security: owner and member read and delete; only the owner inserts and
 
 ## Rules of 02
 
-1. **Order of a write**: role in the scope (`viewer` is `Forbidden`, before any node is read), `ensure_active(owner)` (an inactive owner is `NotFound`), `hold_for_write`, the owner's account lock, then the checks, then the change.
+1. **Order of a write**: role in the scope (`viewer` is `Forbidden`, before any node is read), `ensure_active(owner)` (an inactive owner is `NotFound`), `hold_for_write` with the owner's account lock, then the checks, then the change.
 2. **Reach**: every node named by the caller, and the node of every named revision, lies in the reach. Otherwise the answer is the one for a random id. A deleted item is outside the reach, so repeating a delete is `NotFound`.
 3. **The top**: never renamed, moved or deleted through a share (`Forbidden`). A top that is deleted, or lies in a deleted folder, makes every answer `NotFound`.
 4. **Moves**: the node and its new parent are both in the reach.
 5. **Vaults**: not in the reach and not listed. Deleting or moving a folder with a vault below it is `VaultBoundary`. 20 creates a vault under the owner's account lock, so this check holds until the commit.
 6. **A save**: on a file in the reach by its revision, or a new file in a folder in the reach. It may bring back deleted folders below the top, never the top or anything above it.
 7. **Revisions**: only the current one of a file can be read; a kept older one is `NotFound`.
-8. **A shared single file**: its content may be saved. A conflict copy lands beside it, outside the reach.
+8. **A shared single file**: its content may be saved. A conflict copy lands beside it, outside the reach, and the answer does not name it: `conflict_copy` is the shared file itself. `file_to_save` answers the shared file for every revision id, because a conflict moves the member's own revision to such a copy; a save based on it then becomes current and keeps the other content (D4, 2026-12-17).
 9. **Not shown**: the parent of the top, `client_meta`. A member's save stores no `client_meta` either: it names the owner's devices. Two things can be inferred: `seq` is one counter for the whole account, so it shows how much the owner changes; and a new name that a hidden vault has is refused or becomes a copy.
 
 ## Rules of 03
@@ -71,7 +71,7 @@ Row-level security: owner and member read and delete; only the owner inserts and
 1. **Own work**: a session, a staged file and a commit id belong to the owner's account and the person who sent them (`upload_sessions.created_by`, `commit_receipts.created_by`; NULL is the owner). To anyone else a session is `UploadNotFound`, and the same key or commit id starts their own.
 2. **Limits**: open sessions and staged files count per person and tree, blocks in flight per person in all trees. The quota is the owner's: every reservation goes through the owner's quota row.
 3. **Order**: role in the scope, `ensure_active(owner)`, `hold_for_write`, then the rows. This is the first step of every transaction that writes for a caller: start, staged file, abort, the block that saves the progress, commit.
-4. **What a save goes to**: with a `base_revision`, the file from `SharedTree::file_to_save`: in the share, or deleted below the top. A file that has left the share is no such file, so the content becomes a new file under `parent_id`; when it leaves between that question and the commit, `commit_upload` asks once more. In a batch such an entry fails with `not_found`, and sending it again saves the new file.
+4. **What a save goes to**: with a `base_revision`, the file from `SharedTree::file_to_save`: in the share, or deleted below the top. For a file shared on its own it is always that file. A file that has left a shared folder is no such file, so the content becomes a new file under `parent_id`; when it leaves between that question and the commit, `commit_upload` asks once more. In a batch such an entry fails with `not_found`, and sending it again saves the new file.
 5. **Start**: `parent_id` is not looked at when `base_revision` names a file of the share. `NothingToSend` is answered for that file's current revision and for the person's own committed key, never by name.
 6. **After the end of a share**: an upload under way expires as usual and its reservation is released then. The owner cannot abort it.
 
@@ -118,3 +118,4 @@ Not offered under the prefix: `/revisions:lookup`, `/thumbnail-states`, `/change
 | 1.2.0 | 2026-12-16 | Bodies, answers and codes of the management routes (AZ-4671) |
 | 1.3.0 | 2026-12-16 | `SharedUploads` and the rules of 03; `SharedTree::file_to_save` (AZ-4670); the routes that open and change an item (AZ-4672) |
 | 1.4.0 | 2026-12-17 | The upload and commit routes (AZ-4673) |
+| 1.5.0 | 2026-12-17 | `hold_for_write`, `grant` and `end` wait in one queue; a late save to a file shared on its own is kept (AZ-4680) |

@@ -53,7 +53,8 @@ pub trait SharedUploads: Send + Sync {
     ) -> Result<Staged, UploadError>;
 
     /// `label` names the member in conflict copies. A `base_revision` whose file has left the share is ignored: the
-    /// file is saved as a new one under `parent_id`.
+    /// file is saved as a new one under `parent_id`. For a file shared on its own every save with a `base_revision`
+    /// goes to that file; `conflict_copy` is then the file itself, because the copy is outside the share.
     async fn commit_upload(
         &self,
         scope: &SharedScope,

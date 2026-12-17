@@ -4,86 +4,102 @@
 use std::time::Duration;
 
 use contracts::{
-    AccountLifecycleHook, ShareGuard, ShareGuardError, ShareRole, SharedScope, UserShareService,
+    AccountLifecycleHook, ShareGuard, ShareGuardError, ShareRole, SharedScope, UserShareError,
+    UserShareService,
 };
-use sc_db::{DbError, RunError, Scope};
+use sc_db::{DbError, DbTx, RunError, Scope};
 use sqlx::Connection;
 use sunnycloud_sharing::{PgShareGuard, PgShareLifecycle};
+use tokio::sync::oneshot;
 use uuid::Uuid;
 
 use crate::user_share_support::World;
 
-const WAITING_ON_A_ROW: &str = "SELECT count(*) FROM pg_stat_activity \
+const WAITING_FOR_A_LOCK: &str = "SELECT count(*) FROM pg_stat_activity \
     WHERE datname = current_database() AND wait_event_type = 'Lock'";
 const POLL: Duration = Duration::from_millis(10);
 const POLL_LIMIT: u32 = 500;
 
+/// Returns once `expected` sessions wait for a lock. Only a superuser sees what another role's session waits for.
+async fn until_waiting(world: &World, expected: i64) {
+    let mut admin = world.harness.db.admin().await;
+    let mut waiting = 0i64;
+    for _ in 0..POLL_LIMIT {
+        waiting = sqlx::query_scalar(WAITING_FOR_A_LOCK)
+            .fetch_one(&mut admin)
+            .await
+            .expect("read pg_stat_activity");
+        if waiting >= expected {
+            break;
+        }
+        tokio::time::sleep(POLL).await;
+    }
+    admin.close().await.expect("close the admin connection");
+    assert!(
+        waiting >= expected,
+        "{waiting} of {expected} sessions wait for a lock"
+    );
+}
+
+async fn write(world: &World, scope: &SharedScope) -> Result<(), RunError<ShareGuardError>> {
+    let owner = Scope::Account(world.owner.account);
+    let hold = async |tx: &mut DbTx| PgShareGuard.hold_for_write(tx, scope).await;
+    world.harness.api.run(owner, hold).await
+}
+
+/// One write of the member has just taken the account lock, then the owner calls, then the member writes again. The
+/// first write goes on only when both others wait. Returns what the second write got.
+async fn write_behind(
+    world: &World,
+    scope: &SharedScope,
+    owner_call: impl Future<Output = Result<(), UserShareError>>,
+) -> Result<(), RunError<ShareGuardError>> {
+    let (held, is_held) = oneshot::channel();
+    let (release, released) = oneshot::channel();
+    let owner = Scope::Account(world.owner.account);
+    let first = world.harness.api.run(owner, async |tx| {
+        tx.advisory_lock_account(world.owner.account)
+            .await
+            .expect("the account lock");
+        held.send(()).expect("report the first write");
+        released.await.expect("wait for the release");
+        PgShareGuard.hold_for_write(tx, scope).await
+    });
+    let owner_call = async {
+        is_held.await.expect("the first write has the lock");
+        owner_call.await
+    };
+    let second = async {
+        until_waiting(world, 1).await;
+        write(world, scope).await
+    };
+    let letting_go = async {
+        until_waiting(world, 2).await;
+        release.send(()).expect("release the first write");
+    };
+    let (first, owner_call, second, ()) = tokio::join!(first, owner_call, second, letting_go);
+    first.expect("the first write comes before the owner's call");
+    owner_call.expect("the owner's call");
+    second
+}
+
 #[tokio::test]
-async fn an_end_waits_for_the_write_that_holds_the_share_and_a_later_write_is_refused() {
+async fn the_owners_call_gets_its_turn_before_a_write_that_came_later() {
     // Arrange
     let world = World::new().await;
     let (owner, member, folder) = (world.owner.account, world.member, world.folder);
     world.grant(folder, member, ShareRole::Editor).await;
     let scope = world.scope().await;
-    let api = world.harness.api.clone();
-    let hold = async |scope: &SharedScope| {
-        api.run(Scope::Account(owner), async |tx| {
-            PgShareGuard.hold_for_write(tx, scope).await
-        })
-        .await
-    };
-    let mut writer = world.harness.fixture_conn().await;
-    // Only a superuser sees what another role's session waits for.
-    let mut admin = world.harness.db.admin().await;
-    let mut held = writer.begin().await.expect("begin the write");
-    // The row lock of `hold_for_write`, kept open by the test.
-    sqlx::query("SELECT role FROM node_shares WHERE id = $1 FOR SHARE")
-        .bind(scope.share_id())
-        .execute(&mut *held)
-        .await
-        .expect("hold the share");
+    let shares = &world.shares;
 
     // Act
-    let other_writer = hold(&scope).await;
-    let shares = &world.shares;
-    let ended = async { shares.end(owner, folder, member).await };
-    let (ended, rows_while_held) = tokio::join!(ended, async {
-        let mut waiting = 0i64;
-        for _ in 0..POLL_LIMIT {
-            waiting = sqlx::query_scalar(WAITING_ON_A_ROW)
-                .fetch_one(&mut admin)
-                .await
-                .expect("read pg_stat_activity");
-            if waiting > 0 {
-                break;
-            }
-            tokio::time::sleep(POLL).await;
-        }
-        assert!(waiting > 0, "the end did not wait for the write");
-        let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM node_shares")
-            .fetch_one(&mut admin)
-            .await
-            .expect("count shares");
-        held.commit().await.expect("commit the write");
-        rows
-    });
-    let after_the_end = hold(&scope).await;
+    let lowered = shares.grant(owner, folder, member, ShareRole::Viewer);
+    let after_the_change = write_behind(&world, &scope, lowered).await;
     world.grant(folder, member, ShareRole::Editor).await;
-    let editor = world.scope().await;
-    world.grant(folder, member, ShareRole::Viewer).await;
-    let after_the_change = hold(&editor).await;
+    let after_the_return = write(&world, &scope).await;
+    let after_the_end = write_behind(&world, &scope, shares.end(owner, folder, member)).await;
 
     // Assert
-    other_writer.expect("two writes hold the share at once");
-    ended.expect("the end succeeds after the write");
-    assert_eq!(rows_while_held, 1);
-    assert!(
-        matches!(
-            after_the_end,
-            Err(RunError::Closure(ShareGuardError::Ended))
-        ),
-        "{after_the_end:?}"
-    );
     assert!(
         matches!(
             after_the_change,
@@ -91,9 +107,14 @@ async fn an_end_waits_for_the_write_that_holds_the_share_and_a_later_write_is_re
         ),
         "{after_the_change:?}"
     );
-    writer.close().await.expect("close the writer");
-    admin.close().await.expect("close the admin connection");
-    drop(api);
+    after_the_return.expect("an editor writes again");
+    assert!(
+        matches!(
+            after_the_end,
+            Err(RunError::Closure(ShareGuardError::Ended))
+        ),
+        "{after_the_end:?}"
+    );
     world.finish().await;
 }
 

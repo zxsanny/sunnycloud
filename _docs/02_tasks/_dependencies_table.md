@@ -1,8 +1,8 @@
 # Dependencies Table
 
 **Date**: 2026-11-05
-**Total Tasks**: 415
-**Total Complexity Points**: 1430
+**Total Tasks**: 416
+**Total Complexity Points**: 1432
 
 Recommended execution order (topological; ties by key). Test-epic refs (E-31) are noted in each task and decomposed at greenfield Step 9.
 
@@ -515,3 +515,4 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4677 | web_share_people | 3 | AZ-4671 | AZ-4664 |
 | AZ-4678 | web_shared_with_me | 5 | AZ-4674, AZ-4675 | AZ-4664 |
 | AZ-4679 | web_shared_editing | 5 | AZ-4678 | AZ-4664 |
+| AZ-4680 | share_end_and_late_save | 2 | AZ-4673 | AZ-4664 |

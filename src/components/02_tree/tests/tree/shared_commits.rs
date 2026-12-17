@@ -308,6 +308,14 @@ async fn a_shared_file_takes_new_content_and_its_conflict_copy_stays_outside_the
     let copy = world.shared.resolve_live_file(&scope, copy_node).await;
     assert!(matches!(copy, Ok(LiveFileLookup::Gone)), "{copy:?}");
     assert!(is_live(&world, copy_node).await);
+    let EntryResult::Published { conflict_copy, .. } = &conflicted[0] else {
+        panic!("published: {conflicted:?}");
+    };
+    assert_eq!(
+        *conflict_copy,
+        Some(world.secret),
+        "the member learns no id outside the share"
+    );
     world.finish().await;
 }
 
@@ -398,5 +406,38 @@ async fn a_revision_names_the_file_to_save_only_while_the_file_is_in_the_share()
     assert_eq!(inside, [Some(world.a), Some(world.a), Some(world.b)]);
     assert_eq!(outside, [None; 3]);
     assert_eq!(of_a_deleted_share, None);
+    world.finish().await;
+}
+
+#[tokio::test]
+async fn every_base_names_the_shared_file_when_a_file_is_shared_on_its_own() {
+    // Arrange
+    let world = World::new().await;
+    let member = world.scope.member();
+    let scope = share(&world.tree, world.secret, member, ShareRole::Editor).await;
+    let file_of = async |revision| {
+        world
+            .shared
+            .file_to_save(&scope, revision)
+            .await
+            .expect("answer")
+    };
+
+    // Act
+    let mut live = Vec::new();
+    for revision in [world.secret_revision, world.a_revision, Uuid::new_v4()] {
+        live.push(file_of(revision).await);
+    }
+    world
+        .tree
+        .service
+        .delete_node(world.tree.account, world.secret, None)
+        .await
+        .expect("the owner deletes the file");
+    let deleted = file_of(world.secret_revision).await;
+
+    // Assert
+    assert_eq!(live, [Some(world.secret); 3]);
+    assert_eq!(deleted, None);
     world.finish().await;
 }

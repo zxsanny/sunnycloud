@@ -153,7 +153,8 @@ pub enum ShareGuardError {
 /// Holds a share for the length of a write. 02 calls it in the write's transaction, which runs in the owner's scope.
 #[async_trait]
 pub trait ShareGuard: Send + Sync {
-    /// Until the transaction ends, the share can be neither ended nor changed.
+    /// Until the transaction ends, the share can be neither ended nor changed. Takes the owner's account lock first, so
+    /// the owner's end of the share waits for one write at most; call it before any other lock than the account rows.
     async fn hold_for_write(
         &self,
         tx: &mut DbTx,

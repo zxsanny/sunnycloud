@@ -47,7 +47,7 @@ Row-level security: the owner and the member see the row and may delete it (a me
 | Shared item itself | an editor cannot rename, move or delete it, or move anything out of it |
 | Saving a file that was deleted meanwhile | brings it back below the shared folder; never the shared folder itself or anything above it |
 | Saving a file that was moved out meanwhile | becomes a new file inside the shared folder; the moved file is not touched |
-| A shared single file | content only, always based on a known revision; a conflict copy lands in the owner's folder |
+| A shared single file | content only, always based on a revision; a conflict copy lands in the owner's folder. A save based on an older or unknown revision becomes current and the other content is kept as a copy (D4) |
 | Sharing onward | only the owner |
 | Vaults | a vault cannot be shared; inside a shared folder it is hidden, and an editor cannot delete or move a folder that contains one |
 | Account deleted | the owner's deletion ends the shares with the files; the member's deletion removes the rows that name them, and what they wrote into other people's folders stays there |
@@ -71,4 +71,4 @@ ADR-020 supersedes ADR-018. AC-59 and AC-27 have the exception; AC-84 to AC-89 c
 
 ## 8. Work
 
-15 tasks, 57 points (epic E-34): server 44, web 13. Least certain: live updates of one folder (AZ-4674).
+16 tasks, 59 points (epic E-34): server 46, web 13. Least certain: live updates of one folder (AZ-4674).
