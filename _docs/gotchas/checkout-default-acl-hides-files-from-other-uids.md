@@ -27,3 +27,6 @@ bundle file is world-readable.
 A linked worktree inherits the same ACL (2026-12-14, AZ-4635): `scripts/dev/acceptance-up.sh` run from one fails with
 "the database did not become ready in 90 s" (`ls: cannot open directory '/docker-entrypoint-initdb.d/'` in
 `docker logs sunnycloud-acc-db`). `chmod o+rx deploy/postgres/initdb.d deploy/postgres/initdb.d/10-roles.sh`.
+
+The test stack too (2026-12-17, AZ-4027): `tests/run.sh` from a new worktree ends with "db not healthy after 120 s (last status:
+unhealthy)", for the same folder, and takes the container with its log away. Once per worktree: `chmod -R o+rX deploy tests`.

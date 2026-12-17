@@ -61,7 +61,16 @@ This closes the two open measurements of batch 239 (AZ-3954 AC-2 and AC-4). On t
 
 ## Test Suite
 
-@SUITE@
+On the workstation, 2026-12-17, after `dev` of that day was merged into the branch (uploads into shared folders, live updates):
+
+- **Green**: 4,482 server tests with the coverage limits, the server built with the vault, with the test clock and with both, the vault
+  core natively, in V8 and through Kotlin, the web job (1,163 unit tests, 8 in a real browser, the client equals the server's document),
+  lint, layering, dependencies and licences, the checks of the Android app with and without the vault.
+- **Red**: the secret scan, with the same three published test values as in batch 239 (`src/vault-core/vectors/vault-v1.json`, commit
+  `1eea79f`). It needs the owner's word for an exemption.
+- **Found by this run**: the server test of the tool that prints the API document still expected it without the vault. Batch 239 had
+  changed the tool and had not run the server tests. The test has the new rule now.
+- 68 server tests are marked as not for every run and were not run. Safari, the iPhone and Swift were not run (no Mac).
 
 ## Commit
 
