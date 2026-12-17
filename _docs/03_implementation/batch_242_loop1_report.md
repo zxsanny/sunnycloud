@@ -29,8 +29,8 @@
 
 - The independent reader found two ways to send a private file into somebody else's folder by accident. Both were asked and fixed
   (D7 and D8 in `user-sharing/decisions.md`).
-- Looked at in Chromium, light and dark, at 1200 and 375 px, with a stand-in server. The end-to-end suite (`web/tests/e2e`) needs the whole
-  stack and was not run here.
+- Looked at in Chromium, light and dark, at 1200 and 375 px, with a stand-in server. The end-to-end suites (`web/tests/e2e`) need the
+  whole stack; no CI job runs them. They ran after the commit, see the test section.
 
 ## Deliberate breaks
 
@@ -49,6 +49,15 @@ Every local check of `ci_cd_pipeline.md` ran on the finished code. Passed on 202
 - web: typecheck, lint, 1,228 unit tests, 7 browser specs, build, client drift, audit.
 
 The step that installs Chromium's system packages needs `sudo`, which this session does not have; the steps after it ran on their own.
+
+**Whole stack** (`tests/run.sh --profile web`, after the commit, Chromium, Firefox and WebKit): 148 passed, 7 failed. The 7 are three
+tests, each in two or three browsers:
+
+- "a disabled button looks disabled" (batch 240) read the colour while it was still changing. The test now waits for it.
+- "storage blocked": the sign-in page does not load when the browser blocks storage. A real defect, older than sharing (AZ-4612).
+- "MP4 control" expects a picture where the app plays videos since AZ-4633. Also older than sharing.
+
+The last two are in `_docs/02_tasks/backlog/web-sign-in-without-storage.md`.
 
 ## Commit
 

@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "sharing with users (E-34) is built on dev: batches 234 to 242 (AZ-4665 to 4681), all In Testing, cumulative reviews up to 242 done; the vault tasks are in worktree loop 2; next: the ready queue"
+  detail: "sharing with users (E-34) is built on dev: batches 234 to 242 (AZ-4665 to 4681), all In Testing, cumulative reviews up to 242 done; the vault tasks are in worktree loop 2; everything else waits for the needs below"
 retry_count: 0
 tracker: jira
 loop: 1

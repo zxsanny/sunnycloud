@@ -393,29 +393,18 @@ test.describe('AC-6 interaction states', () => {
       .getByRole('menuitem', { name: 'Share…' })
       .click();
     const dialog = page.getByRole('dialog', { name: /^Share / });
-    await dialog.getByRole('switch', { name: 'Require a password' }).click();
     const action = dialog.getByRole('button', { name: 'Create link' });
     const sunken = await tokenValue(page, '--bg-sunken', 'background-color');
 
-    // Act
-    const seen = await action.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return {
-        opacity: s.opacity,
-        background: s.backgroundColor,
-        cursor: s.cursor,
-        title: el.getAttribute('title'),
-      };
-    });
+    // Act: the button loses its password while the dialog is open, so its colour changes over 150 ms.
+    await dialog.getByRole('switch', { name: 'Require a password' }).click();
 
     // Assert
     await expect(action).toBeDisabled();
-    expect(seen).toEqual({
-      opacity: '1',
-      background: sunken,
-      cursor: 'not-allowed',
-      title: 'Enter a password, or turn the option off.',
-    });
+    await expect(action).toHaveCSS('background-color', sunken);
+    await expect(action).toHaveCSS('opacity', '1');
+    await expect(action).toHaveCSS('cursor', 'not-allowed');
+    await expect(action).toHaveAttribute('title', 'Enter a password, or turn the option off.');
   });
 
   test('AC-6 (e) group X: a bad setup token marks the field invalid with a linked message and icon', async ({
