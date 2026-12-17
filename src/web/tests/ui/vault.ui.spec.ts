@@ -67,6 +67,7 @@ test('a vault is made, used, locked and opened again, and nothing readable is le
   const recoveryKey = (await page.locator('[data-recovery-key]').textContent()) ?? '';
   await page.getByLabel('I have saved the recovery key').check();
   await page.getByRole('button', { name: 'Open the vault' }).click();
+  await expect(page.getByRole('button', { name: 'Add files' })).toBeEnabled();
   await page.locator('[data-vault-picker]').setInputFiles({
     name: 'Salary.pdf',
     mimeType: 'application/pdf',
@@ -115,4 +116,33 @@ test('a vault is made, used, locked and opened again, and nothing readable is le
     () => (window as unknown as { refusedByPolicy: string[] }).refusedByPolicy,
   );
   expect(refused).toEqual([]);
+});
+
+test('a file that comes before the folder is open is named as not added', async ({ page }) => {
+  // Arrange: the vault is open, the answer about its folder is still on its way.
+  await open(page, new FakeApi());
+  await page.getByRole('button', { name: 'Create a vault' }).click();
+  await page.getByRole('button', { name: 'Use this one' }).click();
+  await page.getByRole('button', { name: 'Create the vault' }).click();
+  await page.getByLabel('I have saved the recovery key').check();
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/api/v1/nodes/**', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.getByRole('button', { name: 'Open the vault' }).click();
+  await expect(page.getByRole('button', { name: 'Add files' })).toBeDisabled();
+
+  // Act
+  await page.locator('[data-vault-picker]').setInputFiles({
+    name: 'Salary.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('early'),
+  });
+
+  // Assert
+  await expect(page.getByText('Salary.pdf was not added.')).toBeVisible();
+  answer();
+  await expect(page.getByRole('button', { name: 'Add files' })).toBeEnabled();
 });

@@ -70,6 +70,10 @@ On the workstation, 2026-12-17, after `dev` of that day was merged into the bran
   `1eea79f`). It needs the owner's word for an exemption.
 - **Found by this run**: the server test of the tool that prints the API document still expected it without the vault. Batch 239 had
   changed the tool and had not run the server tests. The test has the new rule now.
+- **Found by the two-browser test on the merged code**: a file that reached the page while the vault's folder was still loading (a
+  drop; the button is disabled then) was lost without a message. The page names it as not added now (`refuseFiles`), with a test in
+  `tests/ui/vault.ui.spec.ts` that fails without the fix. Afterwards `vault-pipeline.spec.ts` ran three times over in Chromium and
+  Firefox: 18 of 18; the web job again: 1,163 unit tests and 9 in a real browser. The server's code did not change after its run.
 - 68 server tests are marked as not for every run and were not run. Safari, the iPhone and Swift were not run (no Mac).
 
 ## Commit

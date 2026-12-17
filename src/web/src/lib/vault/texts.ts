@@ -56,6 +56,8 @@ export function limitText(limit: number): string {
   return whole > 0 ? `${whole} MB` : formatBytes(limit);
 }
 
+export const NOT_OPEN_TEXT = 'The folder was not open yet. Add the file again.';
+
 export function tooLargeText(limit: number, size?: number): string {
   const own = size === undefined ? '' : `It is ${formatBytes(size)}. `;
   return `${own}A file in the vault can be up to ${limitText(limit)}.`;

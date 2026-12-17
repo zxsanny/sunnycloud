@@ -51,6 +51,7 @@ async function add(page: Page, name: string, content: Buffer): Promise<void> {
   // Through a file: Playwright takes no buffer above 50 MB.
   const path = test.info().outputPath(name);
   writeFileSync(path, content);
+  await expect(inVault(page, 'Add files')).toBeEnabled();
   await page.locator('[data-vault-picker]').setInputFiles(path);
 }
 

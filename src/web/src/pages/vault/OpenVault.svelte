@@ -68,8 +68,8 @@
   });
 
   function add(files: globalThis.File[]) {
-    const folder = folderStore.folder;
-    if (folder === null || !inside || files.length === 0) return;
+    const folder = inside ? folderStore.folder : null;
+    if (folder === null) return vault.refuseFiles(files);
     const taken = files.map((file) => file.name).filter((name) => isTaken(entries, name));
     if (taken.length > 0) dialog = { kind: 'taken', files, taken };
     else vault.addFiles(files, folder.node_id);
@@ -78,6 +78,7 @@
   function addAnyway(files: globalThis.File[]) {
     dialog = null;
     if (folderStore.folder) vault.addFiles(files, folderStore.folder.node_id);
+    else vault.refuseFiles(files);
   }
 
   function picked(event: Event & { currentTarget: HTMLInputElement }) {

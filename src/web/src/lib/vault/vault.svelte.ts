@@ -6,7 +6,7 @@ import type { VaultClient } from './client';
 import type { KnownRecord } from './known';
 import { labelOf, sortEntries, type VaultEntry } from './names';
 import type { OpenedName, VaultFailure } from './protocol';
-import { failureText, tooLargeText } from './texts';
+import { failureText, NOT_OPEN_TEXT, tooLargeText } from './texts';
 
 export type VaultPhase =
   'loading' | 'failed' | 'none' | 'create' | 'recovery' | 'locked' | 'replaced' | 'open';
@@ -313,6 +313,12 @@ export class VaultStore {
       else this.waiting.push({ job, file });
     }
     void this.pump();
+  }
+
+  /** Files that came while no folder of the vault was open, dropped on the page too early for example. */
+  refuseFiles(files: File[]) {
+    for (const { name, size } of files)
+      this.fail(this.addJob({ name, parentId: '', direction: 'in', size }), NOT_OPEN_TEXT);
   }
 
   dismiss(id: string) {
