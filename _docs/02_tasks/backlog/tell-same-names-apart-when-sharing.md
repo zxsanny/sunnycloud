@@ -5,7 +5,8 @@ source: cumulative review of batches 240-242, finding N1 (independent security r
 origin: review
 severity: low
 depends_on: []
-status: ready
+status: blocked
+blocked_on: D55 (owner: what is shown beside a name)
 created: 2026-12-17
 ---
 # When sharing, two people with the same name must be told apart

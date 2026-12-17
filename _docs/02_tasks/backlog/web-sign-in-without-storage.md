@@ -33,4 +33,4 @@ A unit test in which touching `sessionStorage` throws: the sign-in options appea
 none
 
 ## Constraints
-No new test infrastructure (owner, 2026-12-02).
+No new test infrastructure and no new browser tests (owner, 2026-12-02): the two old ones are only brought up to date.

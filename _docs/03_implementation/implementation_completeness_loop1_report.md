@@ -35,3 +35,7 @@ No spec has a stub, passthrough or fake standing in for a promised capability. E
 ## Next
 
 The single largest unlock is the E-31 compose test stack: 15 tasks above wait on it, and the leftovers of AZ-3835, 3990, 4000 and 3941 name it. Then the Linux-buildable web partials, then Android, desktop and vault cores.
+
+## Sharing with users (E-34, 2026-12-17)
+
+PASS, every pipeline WIRED: `implementation_report_user-sharing_loop1.md`.
