@@ -34,5 +34,6 @@ folder. The script was thrown away: the owner wants no new integration tests (20
 
 - Web app only. Shared folders are not synced to a computer and not shown in the phone apps (E-34, "Not in this epic").
 - An editor can find out roughly how much free storage the owner has (D6, accepted).
-- After a restore from an older backup, shares that had ended since are back; the owner of the server reviews them.
+- After a restore from an older backup, shares that had ended since are back; the people who share look through them
+  (`deployment_procedures.md`, "Backup and restore").
 - Open points and ideas: `cumulative_review_batches_240-242_loop1_report.md`, "Carried forward".

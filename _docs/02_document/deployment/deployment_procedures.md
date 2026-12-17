@@ -81,6 +81,7 @@ What must be backed up, in this order of importance:
 - Keep the **backup interval shorter than the retention** (daily backups with 7 days leaves slack). `doctor --backup-interval` checks the setting.
 - **A backup older than the retention** may reference blobs that GC already removed. After restoring such a backup `scrub` reports them as missing and lists the affected files; those files must be re-uploaded from devices. Do not rely on a backup older than the retention for anything but disaster recovery.
 - Restoring a file deleted by mistake without a full restore: `docker compose exec api sunnycloud admin restore --account <id> --path <path> --at <time>` works while the blob is inside the retention window. The file returns to its original folder; if that folder was deleted, it goes into a folder named `Restored` at the root of the account (decision 4). Account deletion is immediate and not recoverable this way (AC-27).
+- **Shares come back as they were at the time of the dump** (links and shares with users, ADR-020): one that was ended later works again, and a newer one is gone. Tell the users after a restore to look through what they share.
 - Setting retention to 0 turns the safety net off; then a snapshot-capable file system is the only protection.
 
 **Restore procedure** (onto a clean host or after loss; also the CI drill):
