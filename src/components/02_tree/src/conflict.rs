@@ -4,8 +4,6 @@
 //! clock, the committing device's label); every name write runs inside the entry's savepoint, so the unique name
 //! index never aborts the transaction, and a race lost on it moves on to the next free name.
 
-use std::collections::HashSet;
-
 use contracts::{PublishOutcome, TreeCommitError};
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
@@ -31,6 +29,13 @@ const MAX_LOST_RACES: u32 = 8;
 #[error("no free conflict-copy name after {0} races lost on the name index")]
 struct NameRacesLost(u32);
 
+/// Numbers of copy names that are tried one after the other before the search takes larger steps.
+const ONE_BY_ONE: u64 = 8;
+
+#[derive(Debug, Error)]
+#[error("no free number for a conflict-copy name")]
+struct NoFreeNumber;
+
 #[derive(Debug, Error)]
 #[error("tree row breaks an invariant: {0}")]
 struct BrokenRow(&'static str);
@@ -42,13 +47,46 @@ pub(crate) struct Naming<'a> {
     pub device_label: &'a str,
 }
 
-/// The conflict-copy names of one contested name in one folder. The keys found taken are kept, so the helper
-/// moves on to the next ` (n)` suffix.
+/// Looks for the number of a free copy name. A commit of many files with one name asks for each of them while it holds
+/// the account's lock, so a folder with thousands of copies must cost few lookups: the number is doubled until a name
+/// is free, and then halved back to the first free one after a taken one.
+#[derive(Debug, Default)]
+struct NumberSearch {
+    /// The highest number below `free` that is known to be taken; 0 before the first.
+    taken: u64,
+    free: Option<u64>,
+}
+
+impl NumberSearch {
+    /// The free number, once the one before it is known to be taken.
+    fn found(&self) -> Option<u64> {
+        self.free.filter(|free| *free == self.taken + 1)
+    }
+
+    /// The number to look up next. `None` when no larger number exists.
+    fn next(&self) -> Option<u64> {
+        match self.free {
+            Some(free) => Some(self.taken + (free - self.taken) / 2),
+            None if self.taken < ONE_BY_ONE => Some(self.taken + 1),
+            None => self.taken.checked_mul(2),
+        }
+    }
+
+    fn answer(&mut self, number: u64, taken: bool) {
+        if taken {
+            self.taken = number;
+        } else {
+            self.free = Some(number);
+        }
+    }
+}
+
+/// The conflict-copy names of one contested name in one folder.
 struct CopyNamer<'a> {
     contested: ValidName,
     naming: &'a Naming<'a>,
     parent: Uuid,
-    taken: HashSet<NameKey>,
+    search: NumberSearch,
     races: u32,
 }
 
@@ -59,47 +97,46 @@ impl<'a> CopyNamer<'a> {
             contested,
             naming,
             parent,
-            taken: HashSet::new(),
+            search: NumberSearch::default(),
             races: 0,
         })
     }
 
-    /// The first conflict-copy name no live node of the folder holds, with its key.
+    /// A conflict-copy name no live node of the folder holds, with its key.
     async fn next(
         &mut self,
         tx: &mut DbTx,
         account: Uuid,
-    ) -> Result<(ValidName, NameKey), DbError> {
+    ) -> Result<(ValidName, NameKey), EntryError> {
         loop {
-            let (name, key) = self.candidate();
-            if !conflict_repo::name_taken(tx, account, self.parent, key.as_str()).await? {
-                return Ok((name, key));
+            if let Some(number) = self.search.found() {
+                return Ok(self.named(number));
             }
-            self.taken.insert(key);
+            let number = self.search.next().ok_or_else(|| {
+                EntryError::Call(TreeCommitError::Unexpected(Box::new(NoFreeNumber)))
+            })?;
+            let (_, key) = self.named(number);
+            let taken = conflict_repo::name_taken(tx, account, self.parent, key.as_str()).await?;
+            self.search.answer(number, taken);
         }
     }
 
-    /// The helper's first name outside the keys known to be taken.
-    fn candidate(&self) -> (ValidName, NameKey) {
-        let name = conflict_copy_name(
-            &self.contested,
-            self.naming.at,
-            self.naming.device_label,
-            &self.taken,
-        );
+    fn named(&self, number: u64) -> (ValidName, NameKey) {
+        let (at, label) = (self.naming.at, self.naming.device_label);
+        let name = conflict_copy_name(&self.contested, at, label, number);
         let key = name_key(&name);
         (name, key)
     }
 
-    /// `key` was taken between the lookup and the write; the next call picks the following name.
-    fn lost(&mut self, key: NameKey) -> Result<(), EntryError> {
+    /// The name of the last call was taken between the lookup and the write; the next call finds it taken and goes on.
+    fn lost(&mut self) -> Result<(), EntryError> {
         self.races += 1;
         if self.races > MAX_LOST_RACES {
             return Err(EntryError::Call(TreeCommitError::Unexpected(Box::new(
                 NameRacesLost(MAX_LOST_RACES),
             ))));
         }
-        self.taken.insert(key);
+        self.search.free = None;
         Ok(())
     }
 }
@@ -122,7 +159,7 @@ pub(crate) async fn insert_as_copy(
         if publish_repo::insert_file(tx, &copy).await? {
             return Ok(());
         }
-        namer.lost(key)?;
+        namer.lost()?;
     }
 }
 
@@ -230,7 +267,7 @@ pub(crate) async fn revive_node(
         if try_revive(tx, account, node.id, rename, now).await? {
             return Ok(true);
         }
-        namer.lost(key)?;
+        namer.lost()?;
     }
 }
 
@@ -273,27 +310,50 @@ mod tests {
         }
     }
 
+    /// The found number and how many lookups it took, in a folder where `taken` answers for each number.
+    fn search(taken: impl Fn(u64) -> bool) -> (Option<u64>, u32) {
+        let mut search = NumberSearch::default();
+        let mut lookups = 0;
+        while search.found().is_none() {
+            let Some(number) = search.next() else {
+                return (None, lookups);
+            };
+            search.answer(number, taken(number));
+            lookups += 1;
+        }
+        (search.found(), lookups)
+    }
+
     #[test]
-    fn a_name_the_lookup_reports_taken_moves_the_helper_to_its_numeric_suffix() {
+    fn the_next_number_is_found_with_few_lookups_however_many_are_taken() {
         // Arrange
-        let naming = naming();
-        let mut namer = CopyNamer::new("report.docx", &naming, Uuid::new_v4())
-            .unwrap_or_else(|_| panic!("a valid contested name"));
-        let (first, first_key) = namer.candidate();
+        let copies = [0, 1, 2, 7, 8, 9, 31, 32, 499, 100_000];
 
         // Act
-        namer.taken.insert(first_key);
-        let (second, _) = namer.candidate();
+        let found = copies.map(|copies| search(|number| number <= copies));
 
         // Assert
         assert_eq!(
-            first.as_str(),
-            "report (conflict copy 2026-11-04 09-07 phone-2).docx"
+            found.map(|(number, _)| number),
+            copies.map(|copies| Some(copies + 1))
         );
-        assert_eq!(
-            second.as_str(),
-            "report (conflict copy 2026-11-04 09-07 phone-2) (2).docx"
-        );
+        let lookups = found.map(|(_, lookups)| lookups);
+        assert!(lookups.iter().all(|lookups| *lookups <= 40), "{lookups:?}");
+    }
+
+    #[test]
+    fn a_number_with_a_gap_before_it_is_free_and_the_search_always_ends() {
+        // Arrange: 9 to 15 are free, and then a folder made to keep the search going.
+        let gap = |number: u64| number <= 8 || number == 16;
+        let hostile = |number: u64| number <= 8 || number.is_power_of_two();
+
+        // Act
+        let (behind_the_gap, _) = search(gap);
+        let (none, lookups) = search(hostile);
+
+        // Assert
+        assert_eq!(behind_the_gap, Some(17));
+        assert_eq!((none, lookups), (None, 68));
     }
 
     #[test]
@@ -304,10 +364,8 @@ mod tests {
             .unwrap_or_else(|_| panic!("a valid contested name"));
 
         // Act
-        let within: Vec<bool> = (0..MAX_LOST_RACES)
-            .map(|_| namer.lost(namer.candidate().1).is_ok())
-            .collect();
-        let beyond = namer.lost(namer.candidate().1);
+        let within: Vec<bool> = (0..MAX_LOST_RACES).map(|_| namer.lost().is_ok()).collect();
+        let beyond = namer.lost();
 
         // Assert
         assert!(within.iter().all(|ok| *ok), "{within:?}");

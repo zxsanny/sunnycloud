@@ -31,23 +31,16 @@ fn conflict_copy_names_always_validate() {
     for round in 0..ROUNDS {
         let contested = random_valid_name(&mut rng, 120);
         let label = random_string(&mut rng, 140);
-        let mut taken: HashSet<NameKey> = HashSet::new();
-        for _ in 0..rng.below(4) {
-            let earlier =
-                conflict_copy_name(&contested, random_timestamp(&mut rng), &label, &taken);
-            taken.insert(name_key(&earlier));
-        }
         let at = random_timestamp(&mut rng);
-        let copy = conflict_copy_name(&contested, at, &label, &taken);
+        let number = 1 + (rng.next_u64() >> (1 + rng.below(63)));
+        let copy = conflict_copy_name(&contested, at, &label, number);
+        let next = conflict_copy_name(&contested, at, &label, number + 1);
         assert!(
             validate_name(copy.as_str()).is_ok(),
             "round {round}: {copy:?}"
         );
         assert!(copy.as_str().len() <= 255, "round {round}");
-        assert!(
-            !taken.contains(&name_key(&copy)),
-            "round {round}: result is already taken"
-        );
+        assert_ne!(name_key(&copy), name_key(&next), "round {round}");
         assert!(copy.as_str().contains("(conflict copy "), "round {round}");
     }
 }
@@ -67,7 +60,7 @@ fn conflict_copy_keeps_a_short_extension() {
             &contested,
             random_timestamp(&mut rng),
             &random_string(&mut rng, 200),
-            &HashSet::new(),
+            1,
         );
         assert!(
             copy.as_str().ends_with(&format!(".{ext}")),

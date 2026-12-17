@@ -1,6 +1,8 @@
 export { PUBLIC_SHARE_PATH, removeTokenFromAddress, shareContentUrl, tokenOfPath } from './address';
 export { durationText, expiryOptions } from './expiry';
 export type { ExpiryOption, ExpiryOptions, ShareTtl } from './expiry';
+export { ItemPeople } from './itemPeople.svelte';
+export type { Access } from './itemPeople.svelte';
 export { OwnerShares } from './ownerShares.svelte';
 export type { CreateFailure, NewLink, ShareInfo } from './ownerShares.svelte';
 export { PublicShareState } from './publicShare.svelte';

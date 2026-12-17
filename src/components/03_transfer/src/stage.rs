@@ -89,14 +89,14 @@ impl PgUploadService {
             .caps
             .admit(access.sender().person(), length)
             .ok_or(UploadError::Overloaded)?;
-        self.check_room(account, size).await?;
+        self.check_room(access.sender(), size).await?;
         let bytes = read_block(body, length).await?;
         let hash = verified(&bytes, expected_hash)?;
         let written = self
             .writer
             .write_complete(account, size, one_chunk(bytes))
             .await
-            .map_err(|error| self.refused(account, blob_error(error)))?;
+            .map_err(|error| self.refused(access.sender(), blob_error(error)))?;
         drop(permit);
         let blob_id = written.plan.blob_id;
         let Err(outcome) = self.record(access, &key, &written, hash.as_ref()).await else {
@@ -104,7 +104,7 @@ impl PgUploadService {
         };
         self.discard_staged(account, blob_id).await;
         match outcome {
-            TxOutcome::Refused(error) => Err(self.refused(account, error)),
+            TxOutcome::Refused(error) => Err(self.refused(access.sender(), error)),
             // A concurrent stage with the same key committed its row first: answer by that row.
             TxOutcome::KeyTaken => match self.read_staged_key(access.sender(), &key).await? {
                 Some(row) => same_row(&row, size, &claimed).map(|()| staged),
@@ -177,10 +177,10 @@ impl PgUploadService {
     }
 
     /// The pre-check of the quota; `reserve` in the row transaction stays the authoritative one.
-    async fn check_room(&self, account: Uuid, size: i64) -> Result<(), UploadError> {
+    async fn check_room(&self, sender: Sender, size: i64) -> Result<(), UploadError> {
         let view = self
             .quota_admin
-            .view(account)
+            .view(sender.account)
             .await
             .map_err(|error| UploadError::Unexpected(Box::new(error)))?;
         let room = view
@@ -188,7 +188,7 @@ impl PgUploadService {
             .saturating_sub(view.used)
             .saturating_sub(view.reserved);
         if room < size {
-            return Err(self.refused(account, UploadError::QuotaExceeded));
+            return Err(self.refused(sender, UploadError::QuotaExceeded));
         }
         Ok(())
     }

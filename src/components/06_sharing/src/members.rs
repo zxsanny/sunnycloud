@@ -130,6 +130,19 @@ fn run_unexpected<E: std::error::Error + Send + Sync + 'static>(
     }
 }
 
+impl PgUserShareService {
+    /// Returns when the write that holds the owner's account lock has ended. Called after a share was ended or lowered:
+    /// that write may have read the share before, and every later one reads it as it is now (`hold_for_write`).
+    async fn running_write_ended(&self, owner: Uuid) -> Result<(), UserShareError> {
+        self.db
+            .run(Scope::Account(owner), async |tx| {
+                tx.advisory_lock_account(owner).await
+            })
+            .await
+            .map_err(run_unexpected)
+    }
+}
+
 #[async_trait]
 impl UserShareService for PgUserShareService {
     async fn grant(
@@ -166,10 +179,6 @@ impl UserShareService for PgUserShareService {
                         AccountGuardError::AccountNotActive => GrantError::MemberNotActive,
                         other => GrantError::Guard(other),
                     })?;
-                // The queue of `hold_for_write`: a lowered role gets its turn between the member's writes.
-                tx.advisory_lock_account(owner)
-                    .await
-                    .map_err(TxError::from)?;
                 if let Some(id) = member_repo::grant(tx, &share)
                     .await
                     .map_err(TxError::from)?
@@ -186,6 +195,7 @@ impl UserShareService for PgUserShareService {
             })
             .await;
         match stored {
+            Ok(()) if role == ShareRole::Viewer => self.running_write_ended(owner).await,
             Ok(()) => Ok(()),
             Err(RunError::Closure(GrantError::MemberNotActive)) => {
                 Err(UserShareError::MemberNotFound)
@@ -226,8 +236,6 @@ impl UserShareService for PgUserShareService {
     async fn end(&self, owner: Uuid, node_id: Uuid, member: Uuid) -> Result<(), UserShareError> {
         self.db
             .run(Scope::Account(owner), async |tx| {
-                // The queue of `hold_for_write`: the end gets its turn between the member's writes.
-                tx.advisory_lock_account(owner).await?;
                 if let Some(id) = member_repo::end(tx, owner, node_id, member).await? {
                     let event =
                         share_event(AuditEventKind::ShareRevoked, owner, id, node_id, member);
@@ -236,7 +244,9 @@ impl UserShareService for PgUserShareService {
                 Ok::<_, TxError>(())
             })
             .await
-            .map_err(run_unexpected)
+            .map_err(run_unexpected)?;
+        // Also when nothing was deleted: the call may repeat one whose wait failed.
+        self.running_write_ended(owner).await
     }
 
     async fn leave(&self, member: Uuid, share_id: Uuid) -> Result<(), UserShareError> {
@@ -334,8 +344,8 @@ impl ShareGuard for PgShareGuard {
         scope: &SharedScope,
     ) -> Result<(), ShareGuardError> {
         let held = async {
-            // PostgreSQL lets a new `FOR SHARE` pass a waiting DELETE or UPDATE, so overlapping writes could keep the
-            // owner from ending the share. The account lock is a queue that the owner's call waits in as well.
+            // The lock first, then the share as it is now: one write at a time has read it, and the owner's call waits
+            // for that one after it has ended the share (`running_write_ended`).
             tx.advisory_lock_account(scope.owner()).await?;
             member_repo::hold(
                 tx,

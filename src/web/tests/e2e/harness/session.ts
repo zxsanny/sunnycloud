@@ -48,7 +48,7 @@ export async function fullSession(
   const saved = await downloads.save(await download);
   expect(statSync(saved).size).toBe(bytes.length);
 
-  await (await openRowMenu(page, file)).getByRole('menuitem', { name: 'Share link…' }).click();
+  await (await openRowMenu(page, file)).getByRole('menuitem', { name: 'Share…' }).click();
   const dialog = page.getByRole('dialog', { name: `Share ${file}` });
   await dialog.getByRole('button', { name: 'Create link' }).click();
   await expect(dialog.getByRole('heading', { name: 'Link created' })).toBeVisible();

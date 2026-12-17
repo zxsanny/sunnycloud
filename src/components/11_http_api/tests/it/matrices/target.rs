@@ -182,6 +182,11 @@ impl Target {
             .to_string()
     }
 
+    /// An id of the account that shares one item with B, outside that item.
+    pub fn id_of_share_owner(&self) -> String {
+        self.stub.world.mint(Some(SHARE_ACCOUNT)).to_string()
+    }
+
     /// An id owned by account B, the member of the test authenticator.
     pub fn id_b(&self) -> String {
         self.stub.world.mint(Some(MEMBER_ACCOUNT)).to_string()

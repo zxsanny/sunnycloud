@@ -1,4 +1,5 @@
-//! The one runner, two-account half (AC-59): B's credential with A's id, then with a random id, for every
+//! The one runner, two-account half (AC-59, AC-84): B's credential with an id of A, who shares nothing with B, with an
+//! id of the account that shares one item with B (the shared routes act in its name), and with a random id, for every
 //! generated (operation, ID parameter) pair; the admin refusal (G-S6); and A's `account_id` in a body.
 
 use std::collections::HashMap;
@@ -85,9 +86,9 @@ async fn call(
     Ok(target.send(&built, extra).await)
 }
 
-/// Mode S: every per-account fake call came with B's account, A's account reached no port, and A's id reached a
+/// Mode S: every per-account fake call came with B's account, A's account reached no port, and the foreign id reached a
 /// per-account fake (so the 404 is the account scoping, not an earlier refusal).
-fn account_scoping(seen: &Seen, a_id: &str) -> Option<String> {
+fn account_scoping(seen: &Seen, foreign: &str) -> Option<String> {
     let a_account = ACCOUNT_A.to_string();
     if let Some(call) = seen
         .gate_calls
@@ -105,14 +106,52 @@ fn account_scoping(seen: &Seen, a_id: &str) -> Option<String> {
     let reached = seen
         .gate_calls
         .iter()
-        .any(|call| !call.owned && call.ids.iter().any(|id| id.to_string() == a_id));
-    (!reached).then(|| "A's id reached no per-account fake that refused it".to_owned())
+        .any(|call| !call.owned && call.ids.iter().any(|id| id.to_string() == foreign));
+    (!reached).then(|| "the id reached no per-account fake that refused it".to_owned())
 }
 
 fn no_port_call(seen: Option<Seen>) -> Option<String> {
     let seen = seen?;
     (!seen.log.is_empty() || !seen.gate_calls.is_empty())
         .then(|| format!("ports were called: {:?} {:?}", seen.log, seen.gate_calls))
+}
+
+/// `foreign`, an id that is not B's, gets the answer of a random id, and no port acts on it.
+async fn like_a_random_id(
+    doc: &Document,
+    target: &Target,
+    case: &IdorCase,
+    own: &HashMap<String, String>,
+    foreign: &str,
+) -> Result<(), String> {
+    let member = vec![bearer(&target.credentials.member)];
+    let mark = target.mark();
+    let random = target.random_id();
+    let with_foreign = call(doc, target, case, own, foreign, &member).await?;
+    let with_random = call(doc, target, case, own, &random, &member).await?;
+    let (f, r) = (shape(&with_foreign, foreign), shape(&with_random, &random));
+    if f != r {
+        return Err(format!("answers {f:?}, a random id {r:?}"));
+    }
+    let expected = match case.category {
+        Category::Account => expected_status(case),
+        _ => 403,
+    };
+    if with_foreign.status != expected {
+        return Err(format!(
+            "{} {}, expected {expected}",
+            with_foreign.status,
+            code(&with_foreign)
+        ));
+    }
+    let problem = match (case.category, target.seen_since(mark)) {
+        (Category::Account, Some(seen)) if expected >= 400 && seen.state_changes > 0 => {
+            Some(format!("refused, but something changed: {:?}", seen.log))
+        }
+        (Category::Account, Some(seen)) => account_scoping(&seen, foreign),
+        (_, seen) => no_port_call(seen),
+    };
+    problem.map_or(Ok(()), Err)
 }
 
 async fn run_case(doc: &Document, target: &Target, case: &IdorCase) -> Result<(), String> {
@@ -125,37 +164,22 @@ async fn run_case(doc: &Document, target: &Target, case: &IdorCase) -> Result<()
     {
         own.insert(param.name.clone(), target.id_b());
     }
-    let a_id = target.id_a();
-    let member = bearer(&target.credentials.member);
-    let mark = target.mark();
     match case.category {
         Category::Account | Category::Admin | Category::Worker | Category::DataServer => {
-            let random = target.random_id();
-            let with_a = call(doc, target, case, &own, &a_id, &vec![member.clone()]).await?;
-            let with_random = call(doc, target, case, &own, &random, &vec![member]).await?;
-            let (a, r) = (shape(&with_a, &a_id), shape(&with_random, &random));
-            if a != r {
-                return Err(format!("A's id answers {a:?}, a random id {r:?}"));
+            for (whose, id) in [
+                ("A's", target.id_a()),
+                ("the share owner's", target.id_of_share_owner()),
+            ] {
+                like_a_random_id(doc, target, case, &own, &id)
+                    .await
+                    .map_err(|detail| format!("{whose} id: {detail}"))?;
             }
-            let expected = match case.category {
-                Category::Account => expected_status(case),
-                _ => 403,
-            };
-            if with_a.status != expected {
-                return Err(format!(
-                    "{} {}, expected {expected}",
-                    with_a.status,
-                    code(&with_a)
-                ));
-            }
-            let seen = target.seen_since(mark);
-            let problem = match (case.category, seen) {
-                (Category::Account, Some(seen)) => account_scoping(&seen, &a_id),
-                (_, seen) => no_port_call(seen),
-            };
-            problem.map_or(Ok(()), Err)
+            Ok(())
         }
         Category::Capability => {
+            let a_id = target.id_a();
+            let member = bearer(&target.credentials.member);
+            let mark = target.mark();
             let with_b = call(doc, target, case, &own, &a_id, &vec![member]).await?;
             let anonymous = call(doc, target, case, &own, &a_id, &Vec::new()).await?;
             let (b, none) = (comparable(&with_b), comparable(&anonymous));

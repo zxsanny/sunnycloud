@@ -3,9 +3,9 @@
 **Component**: shared/names (crate `sc_names`; pure, builds native and `wasm32-unknown-unknown`)
 **Producer task**: E-05/c01 — `_docs/02_tasks/todo/B01-11_sc_names.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: other batches: 02 (E-13), 03 (E-14), 12 (E-22), `sync-core-proto` and `sync-core` (E-23), 14 (E-24), `mobile_backup` (E-27), 16 tests (E-26)
-**Version**: 1.0.0
+**Version**: 2.0.0
 **Status**: draft
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-17
 
 ## Purpose
 
@@ -23,7 +23,7 @@ Sources: `common-helpers/06_helper_names.md`, `epics/E-05_cross-cutting-name-rul
 | `portable_check` | `fn portable_check(name: &ValidName, profile: FsProfile) -> Portable` | none | sync, pure |
 | `escape_name` | `fn escape_name(name: &ValidName, profile: FsProfile, existing: &dyn NameLookup) -> EscapedName` | none | sync, pure |
 | `split_path` | `fn split_path(path: &str) -> Result<Vec<ValidName>, NameError>` (relative, `/`-separated) | `NameError` for any component | sync, pure |
-| `conflict_copy_name` | `fn conflict_copy_name(contested: &ValidName, at: Timestamp, device_label: &str, taken: &dyn NameLookup) -> ValidName` | none | sync, pure |
+| `conflict_copy_name` | `fn conflict_copy_name(contested: &ValidName, at: Timestamp, device_label: &str, number: u64) -> ValidName` (1 is the name without a number) | none | sync, pure |
 | `NameLookup` | trait: `fn is_taken(&self, key: &NameKey) -> bool` (is this name taken in the folder; database-backed or in-memory) | | |
 
 | Type | Shape |
@@ -37,7 +37,7 @@ Sources: `common-helpers/06_helper_names.md`, `epics/E-05_cross-cutting-name-rul
 
 Format rules:
 - Server rejects only: whole name `.` or `..`; `/`; NUL; Unicode Cc; bidi controls U+061C, U+200E, U+200F, U+202A-U+202E, U+2066-U+2069; empty; over 255 bytes.
-- Conflict copy: `stem (conflict copy YYYY-MM-DD HH-MM device).ext`, UTC; `device` sanitised (`/`, NUL, control and bidi characters become `_`); extension kept; truncation on a character boundary within 255 bytes, label cut first; on collision ` (2)`, ` (3)` before the extension.
+- Conflict copy: `stem (conflict copy YYYY-MM-DD HH-MM device).ext`, UTC; `device` sanitised (`/`, NUL, control and bidi characters become `_`); extension kept; truncation on a character boundary within 255 bytes, label cut first; from number 2 on ` (2)`, ` (3)` before the extension. The caller (02) looks for a number that is free in the folder.
 - Escape: each offending scalar becomes `%` plus the uppercase hex of its UTF-8 bytes (`a:b` -> `a%3Ab`); proposed defaults still open with the owner, kept as named constants: reserved device name gets `%5F` (`CON.txt` -> `CON%5F.txt`), collision suffix ` (2)`.
 - Shared corpus `names_corpus.json`: 40 hostile cases per OS, consumed by server, daemon and web tests.
 
@@ -80,3 +80,4 @@ Format rules:
 | Version | Date | Change | Author |
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B01) |
+| 2.0.0 | 2026-12-17 | `conflict_copy_name` takes the number instead of a `NameLookup`: trying every number in turn took 84 s for 500 files with one name | AZ-4681 |

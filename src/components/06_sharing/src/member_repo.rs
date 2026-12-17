@@ -31,9 +31,9 @@ const END: &str = "DELETE FROM node_shares WHERE account_id = $1 AND node_id = $
 
 const LEAVE: &str = "DELETE FROM node_shares WHERE id = $1 AND member_id = $2 RETURNING node_id";
 
-// Waits for an end or a role change in flight, and makes a later one wait for this transaction.
+// Without a row lock: the owner's end of the share must not wait for a write of the member.
 const HOLD: &str = "SELECT role FROM node_shares \
-    WHERE id = $1 AND account_id = $2 AND member_id = $3 AND node_id = $4 FOR SHARE";
+    WHERE id = $1 AND account_id = $2 AND member_id = $3 AND node_id = $4";
 
 const DELETE_BATCH: &str = "DELETE FROM node_shares WHERE id IN (SELECT id FROM node_shares \
     WHERE account_id = $1 OR member_id = $1 ORDER BY id LIMIT $2)";

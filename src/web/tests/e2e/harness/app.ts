@@ -21,7 +21,7 @@ export function entry(page: Page, name: string): Locator {
     .or(files.getByRole('button', { name, exact: true }));
 }
 
-/** Opens an entry's row menu (Download, Share link…, Rename…, Move to…, Delete) and returns the menu. */
+/** Opens an entry's row menu (Download, Share…, Rename…, Move to…, Delete) and returns the menu. */
 export async function openRowMenu(page: Page, name: string): Promise<Locator> {
   await filesRegion(page)
     .getByRole('button', { name: `Actions for ${name}`, exact: true })

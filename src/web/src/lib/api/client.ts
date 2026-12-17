@@ -40,6 +40,9 @@ export type DataServerKeyGate = components['schemas']['DataServerKeyGate'];
 export type ShareList = components['schemas']['ShareList'];
 export type ShareCreateRequest = components['schemas']['ShareCreateRequest'];
 export type CreatedShare = components['schemas']['CreatedShare'];
+export type PersonList = components['schemas']['PersonList'];
+export type ShareMemberList = components['schemas']['ShareMemberList'];
+type ShareRole = components['schemas']['ShareMemberRequest']['role'];
 
 /** A content route that answers Range: the node's current revision, one named revision, or a share link (`id` is its token). */
 export type ContentRoute = { kind: 'node' | 'revision' | 'share'; id: string };
@@ -233,6 +236,25 @@ export function createApi(options: ApiOptions = {}) {
     postShare: (body: ShareCreateRequest) => send(() => client.POST('/api/v1/shares', { body })),
     deleteShare: (id: string) =>
       send(() => client.DELETE('/api/v1/shares/{id}', { params: { path: { id } } })),
+    /** At most 20 people of this server whose name holds `name`, the caller left out. */
+    getPeople: (name: string) =>
+      send(() => client.GET('/api/v1/people', { params: { query: { name } } })),
+    /** Who has access to a file or folder of the caller. */
+    getMembers: (nodeId: string) =>
+      send(() => client.GET('/api/v1/nodes/{id}/members', { params: { path: { id: nodeId } } })),
+    putMember: (nodeId: string, memberId: string, role: ShareRole) =>
+      send(() =>
+        client.PUT('/api/v1/nodes/{id}/members/{member_id}', {
+          params: { path: { id: nodeId, member_id: memberId } },
+          body: { role },
+        }),
+      ),
+    deleteMember: (nodeId: string, memberId: string) =>
+      send(() =>
+        client.DELETE('/api/v1/nodes/{id}/members/{member_id}', {
+          params: { path: { id: nodeId, member_id: memberId } },
+        }),
+      ),
     /** Bytes `start..=end` of a file's content, as a stream: the body is never read into one buffer. */
     getContentRange: (route: ContentRoute, start: number, end: number, signal?: AbortSignal) =>
       send<ContentAnswer>(async () => {

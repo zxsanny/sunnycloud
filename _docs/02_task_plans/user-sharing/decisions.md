@@ -120,3 +120,39 @@ Added by the second opinion and checked: `src/components/03_transfer/src/commit.
 **Recommendation**: A, because it loses nothing and is the rule everywhere else. The answer to the member no longer names the copy.
 **Second opinion**: A, with the same mechanism: agrees. It added that the answer names the id of the copy today.
 **Outcome**: asked 2026-12-17, answer: "Save it, keep a copy" (A).
+
+### D5: An editor must not be able to delay the end of a share
+
+**Needs attention because**: it decides when a person loses access to somebody's files, and a mistake lets a write through after the end.
+**Came up in**: the independent security read of batches 237-239, finding 1 (High, Security).
+**Decision**: the owner's end of a share waits in the same queue as the member's writes. An editor decides how many writes wait there and how long one takes. A commit of 500 new files with one name takes 84 s (measured 2026-12-17, optimised build: 200 files 8 s, 400 files 41 s), because every file searches its free name from number 1. The owner's call gives up after 30 s (`db_statement_timeout`), the share stays, and the editor can send the same commit again.
+
+**Evidence**: the wait `06_sharing/src/members.rs` (`grant`, `end`, `hold_for_write`), the row lock `06_sharing/src/member_repo.rs` (`HOLD`), the name search `02_tree/src/conflict.rs` (`CopyNamer::next`) and `shared/names/src/conflict.rs`, the limit `shared/config/src/table.rs` (`db_statement_timeout`, `batch_max_entries`). The rule that must hold: `contracts/06_sharing/user_shares.md`, Invariants ("A write commits before `end` returns, or is refused"), AC-86. Tests: `user_share_rules.rs`, `shared_scope.rs`, AZ-4680 AC-1.
+**Not verified**: a real attack against a running server.
+
+| | A: end first, then wait | B: A, and a 10 s limit for a member's save | C: leave it |
+|---|---|---|---|
+| Reversible | yes: no stored data, no route changes | yes | yes |
+| If it is wrong | wrong data: a late write of the member commits | the same, and an honest large save on a slow server never goes through | outage: the owner cannot end the share while the editor keeps sending |
+| Standard | the existing account lock; "revoke, then wait for running work" | plus a PostgreSQL setting that the code does not use yet | today's behaviour |
+| Database connections and lock time | one connection, for the rest of one running save; 500 files with one name about 1 s instead of 84 s (expected, to be measured) | the same, at most 10 s | up to 30 s, then an error |
+| Automation | by itself; when the wait itself fails the share has ended, and the owner sees an error and a list without the person | the same | the owner has to block the editor's account |
+
+**Simplest alternative**: only make the name search fast. It lost because waits add up: many short saves in the queue still pass 30 s.
+
+**What goes wrong → what happens**
+
+| | A | B | C |
+|---|---|---|---|
+| the editor fills the queue | their waiting saves are refused at once when their turn comes | the same | the end fails |
+| the server stops between the two steps | the share has ended; one running save may have stopped with it | the same | nothing changed |
+| a save is slow for an honest reason | the end waits for it, at most 60 s in two calls | it is cut at 10 s and cannot succeed | the end waits |
+
+**Second opinion**: agrees on the mechanism (end first, then wait for the running save, no lock on the share's row). Differs: it adds the 10 s limit and calls the faster name search "nice to have". Recommended is A with the name search, because a fast commit needs no limit that can hit an honest one.
+**Priority**: simplicity, then the owner's control.
+**Outcome**: asked 2026-12-17, answer: "End access first" (A). Built as AZ-4681. Measured afterwards with the same test: 500 files with one name 1.6 s instead of 84 s, 400 files 1.2 s instead of 41 s.
+
+### D6: An editor can find out how much free storage the owner has
+
+**Came up in**: the same security read, finding 6 (Low, Security). An editor can start uploads of different sizes and see which one is refused for lack of space.
+**Outcome**: asked 2026-12-17, answer: "Accept, write it down". Nothing changes in the product; it is listed in `design.md` section 6 and in rule 9 of the contract.

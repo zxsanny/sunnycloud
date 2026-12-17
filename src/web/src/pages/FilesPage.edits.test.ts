@@ -328,7 +328,7 @@ describe('the file browser: rename and move', () => {
 
     // Act
     await user.keyboard('{ArrowDown}');
-    expect(screen.getByRole('menuitem', { name: 'Share link…' })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: 'Share…' })).toHaveFocus();
     await user.keyboard('{Escape}');
 
     // Assert

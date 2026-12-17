@@ -23,7 +23,7 @@ use sc_observability::{Metrics, ObsError, log_error, log_warn};
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::access::Access;
+use crate::access::{Access, Sender};
 use crate::blocks::{BLOCK_SIZE_U32, as_u32, block_count, need_blocks};
 use crate::caps::InflightCaps;
 use crate::checkpoint::CheckpointMark;
@@ -192,7 +192,7 @@ impl PgUploadService {
                 .await
             {
                 Ok(started) => break started,
-                Err(TxOutcome::Refused(error)) => return Err(self.refused(account, error)),
+                Err(TxOutcome::Refused(error)) => return Err(self.refused(access.sender(), error)),
                 Err(TxOutcome::KeyTaken) => {
                     known = self.read_key(access, &request.client_key).await?;
                     if let Some(outcome) = self.answer_from_key(known.as_ref(), size)? {
@@ -206,7 +206,7 @@ impl PgUploadService {
             Err(error) => {
                 self.compensate(account, started.upload_id, blob_id, size)
                     .await;
-                return Err(self.refused(account, blob_error(error)));
+                return Err(self.refused(access.sender(), blob_error(error)));
             }
         };
         let info = SessionInfo {
@@ -405,8 +405,9 @@ impl PgUploadService {
         }
     }
 
-    /// Counts and logs a quota, cap or floor refusal (ids only); every other error passes through as it is.
-    pub(crate) fn refused(&self, account: Uuid, error: UploadError) -> UploadError {
+    /// Counts and logs a quota, cap or floor refusal (the id of the person who sends, also in a tree of somebody else);
+    /// every other error passes through as it is.
+    pub(crate) fn refused(&self, sender: Sender, error: UploadError) -> UploadError {
         let reason = match error {
             UploadError::QuotaExceeded => Rejection::Quota,
             UploadError::SessionCapReached => Rejection::SessionCap,
@@ -416,7 +417,7 @@ impl PgUploadService {
         if let Some(metrics) = &self.metrics {
             metrics.rejected(reason);
         }
-        log_warn!("upload refused", account_id = account, err = &error);
+        log_warn!("upload refused", account_id = sender.person(), err = &error);
         error
     }
 }

@@ -2,18 +2,22 @@
   import Info from '@lucide/svelte/icons/info';
   import { onMount } from 'svelte';
   import { api, type NodeView } from '$lib/api';
-  import { OwnerShares } from '$lib/shares';
+  import { ItemPeople, OwnerShares } from '$lib/shares';
   import { Banner, Button, Modal, Skeleton } from '$lib/ui';
   import CreatedPanel from './share/CreatedPanel.svelte';
   import LinkList from './share/LinkList.svelte';
   import NewLinkForm from './share/NewLinkForm.svelte';
+  import PeopleSection from './share/PeopleSection.svelte';
 
   let { node, onclose }: { node: NodeView; onclose: () => void } = $props();
 
   // svelte-ignore state_referenced_locally
   const shares = new OwnerShares(api, node.node_id, globalThis.location.origin);
+  // svelte-ignore state_referenced_locally
+  const people = new ItemPeople(api, node.node_id);
 
   onMount(() => {
+    if (node.kind !== 'file') return;
     void shares.load();
     void shares.loadLimits();
   });
@@ -28,11 +32,23 @@
   width={560}
   closeLabel="Close share dialog"
   {onclose}
-  footer={shares.created ? done : undefined}
+  footer={shares.created || node.kind === 'folder' ? done : undefined}
 >
   {#if shares.created}
     <CreatedPanel created={shares.created} />
   {:else}
+    <PeopleSection {people} kind={node.kind} />
+    <hr class="border-line" />
+  {/if}
+  {#if node.kind === 'file'}
+    {@render links()}
+  {:else}
+    <p class="text-small text-ink-2">Links work for files only.</p>
+  {/if}
+</Modal>
+
+{#snippet links()}
+  {#if !shares.created}
     <NewLinkForm {shares} oncancel={onclose} />
     <hr class="border-line" />
   {/if}
@@ -55,4 +71,4 @@
       working after you rename or move it. Deleting the file ends its links.
     </p>
   </section>
-</Modal>
+{/snippet}

@@ -2,9 +2,9 @@
   import Download from '@lucide/svelte/icons/download';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import FolderInput from '@lucide/svelte/icons/folder-input';
-  import Link from '@lucide/svelte/icons/link';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import UserPlus from '@lucide/svelte/icons/user-plus';
   import { tick } from 'svelte';
   import type { NodeView } from '$lib/api';
   import { folderStore } from '$lib/files';
@@ -131,21 +131,10 @@
           <button type="button" class={ITEM} role="menuitem" onclick={() => choose('download')}>
             <Download class="size-4" aria-hidden="true" />Download
           </button>
-          <!-- Links are for files in v1.0 (06, decision 15); a folder keeps the item and says why it is off. -->
-          <button type="button" class={ITEM} role="menuitem" onclick={() => choose('share')}>
-            <Link class="size-4" aria-hidden="true" />Share link…
-          </button>
-        {:else}
-          <button
-            type="button"
-            class={ITEM}
-            role="menuitem"
-            disabled
-            title="Folder sharing is not available in this version"
-          >
-            <Link class="size-4" aria-hidden="true" />Share link…
-          </button>
         {/if}
+        <button type="button" class={ITEM} role="menuitem" onclick={() => choose('share')}>
+          <UserPlus class="size-4" aria-hidden="true" />Share…
+        </button>
         <button type="button" class={ITEM} role="menuitem" onclick={() => choose('rename')}>
           <Pencil class="size-4" aria-hidden="true" />Rename…
         </button>

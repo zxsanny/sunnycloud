@@ -5,14 +5,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use contracts::PublishOutcome;
+use contracts::{PublishOutcome, TreeCommit};
 use sc_clock::{ManualClock, Timestamp};
 use sqlx::Connection;
 use uuid::Uuid;
 
 use crate::conflict_support::{Done, publish_as};
 use crate::mutation_support::{Tree, close};
-use crate::publish_support::{existing, new_file};
+use crate::publish_support::{actor, existing, new_file};
 use crate::support::node;
 
 /// 2026-11-04 09:07:30 UTC.
@@ -83,12 +83,12 @@ async fn a_stale_base_makes_the_new_revision_current_and_moves_the_superseded_ro
 }
 
 #[tokio::test]
-async fn a_taken_conflict_copy_name_gets_a_numeric_suffix() {
+async fn a_conflict_copy_name_taken_in_any_case_gets_a_numeric_suffix() {
     // Arrange
     let tree = Tree::with_clock(Arc::new(ManualClock::new(AT_0907))).await;
     let blobs = tree.blobs(4).await;
     let (n, r1, _) = edited_once(&tree, "report.docx", &blobs).await;
-    let taken = "report (conflict copy 2026-11-04 09-07 phone-2).docx";
+    let taken = "REPORT (Conflict Copy 2026-11-04 09-07 Phone-2).DOCX";
     publish_as(&tree, "laptop", new_file(tree.root, taken, blobs[3])).await;
 
     // Act
@@ -165,6 +165,38 @@ async fn a_new_file_whose_name_is_taken_is_created_as_a_copy_also_when_two_commi
         ("A.txt", Some(original.revision))
     );
     assert_eq!(tree.nodes().await, 5, "the root and four files");
+    tree.finish().await;
+}
+
+#[tokio::test]
+async fn files_of_one_commit_with_one_name_are_numbered_without_a_gap() {
+    // Arrange
+    let tree = Tree::new().await;
+    let blobs = tree.blobs(40).await;
+    let entries = blobs.iter().map(|blob| new_file(tree.root, "a.txt", *blob));
+
+    // Act
+    tree.service
+        .publish(
+            actor(tree.account),
+            entries.collect(),
+            Vec::new(),
+            sc_testdb::START,
+        )
+        .await
+        .expect("publish");
+
+    // Assert: the file itself, its first copy without a number, and the copies 2 to 39.
+    let numbered: Vec<String> = (2..=39)
+        .map(|number| format!("'a (conflict copy 2026-11-07 12-00 laptop) ({number}).txt'"))
+        .collect();
+    let first = "'a.txt', 'a (conflict copy 2026-11-07 12-00 laptop).txt'";
+    let expected = format!(
+        "SELECT count(DISTINCT name) FROM nodes WHERE name IN ({first}, {})",
+        numbered.join(", ")
+    );
+    assert_eq!(tree.count(&expected).await, 40);
+    assert_eq!(tree.nodes().await, 41, "the root and forty files");
     tree.finish().await;
 }
 
