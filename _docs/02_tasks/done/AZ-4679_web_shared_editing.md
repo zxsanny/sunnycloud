@@ -45,4 +45,4 @@ Each criterion has a component-level test of the product's own logic (owner, 202
 
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
-| none | — | resolved | Low |
+| revisit-security: a file picked for a stopped upload, or dropped, must not reach a folder other people see by accident (D7, D8 in `user-sharing/decisions.md`) | Security audit | open | Medium |

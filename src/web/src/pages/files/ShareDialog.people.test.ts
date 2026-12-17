@@ -106,6 +106,37 @@ describe('the share dialog: people (AZ-4677)', () => {
     expect(await shareWithMia(dialog)).toBeEnabled();
   });
 
+  it('shows the access the server holds when the answer to a change was lost', async () => {
+    // Arrange: the change is stored, but the connection ends before the answer
+    let stored = 'viewer';
+    let lost = false;
+    const server = serve({
+      [`PUT ${member(MIA.id)}`]: () => {
+        if (!lost) return none();
+        stored = 'editor';
+        throw new TypeError('connection lost');
+      },
+      [MEMBERS]: () =>
+        json({
+          items: server.calls.some((call) => call.method === 'PUT')
+            ? [{ member_id: MIA.id, name: 'Mia', role: stored, created_at: '2026-12-17T10:00:00Z' }]
+            : [],
+        }),
+    });
+    const { user, dialog } = await openDialog();
+    await user.click(await shareWithMia(dialog));
+    const access = await within(dialog).findByLabelText('Access of Mia');
+    lost = true;
+
+    // Act
+    await user.selectOptions(access, 'Can edit');
+
+    // Assert
+    expect(await within(dialog).findByRole('alert')).toBeVisible();
+    await waitFor(() => expect(access).toBeEnabled());
+    expect(access).toHaveDisplayValue('Can edit');
+  });
+
   it('keeps the old access and says so when the server refuses the change', async () => {
     // Arrange
     let refuse = false;

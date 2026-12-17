@@ -1,6 +1,9 @@
 import type { ApiError } from '$lib/api';
 
-/** What the page hands to the transfer Worker, and what comes back. Everything here is structured-clone data. */
+/**
+ * What the page hands to the transfer Worker, and what comes back. Everything here is structured-clone data.
+ * `shareId`: the share that gives access to the target; null for the person's own files.
+ */
 
 export interface BatchEntry {
   stagedKey: string;
@@ -42,13 +45,20 @@ export type ToWorker =
       sink: DownloadSink;
     }
   /** Small file (at most one block): hash, then `PUT /staged-uploads/{key}`. */
-  | { type: 'stage'; job: string; file: Blob; stagedKey?: string }
+  | { type: 'stage'; job: string; shareId: string | null; file: Blob; stagedKey?: string }
   /** `POST /commits:batch`. The commit ID is made here (sync-core-wasm) and handed back so a retry reuses it. */
-  | { type: 'batch'; batch: string; commitId?: string; entries: BatchEntry[] }
+  | {
+      type: 'batch';
+      batch: string;
+      shareId: string | null;
+      commitId?: string;
+      entries: BatchEntry[];
+    }
   /** Large file: hash every block, open a session, send blocks on up to `lanes` lanes, commit. */
   | {
       type: 'upload';
       job: string;
+      shareId: string | null;
       file: Blob;
       parentId: string;
       name: string;
@@ -64,6 +74,7 @@ export type ToWorker =
   | {
       type: 'resume';
       job: string;
+      shareId: string | null;
       file: Blob;
       parentId: string;
       name: string;

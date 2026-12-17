@@ -77,6 +77,22 @@ describe('download in Chromium: the save dialog, streamed and verified', () => {
     });
   });
 
+  it('reads an old version of a file of a share through the share', async () => {
+    // Arrange
+    const { server, service } = setup({ picker: 'chosen' });
+    server.add(NODE, 3 * MIB, 'holiday.mov');
+
+    // Act
+    const target = { nodeId: NODE, revisionId: `rev-${NODE}`, shareId: SHARE };
+    const outcome = await service.download(target);
+
+    // Assert
+    expect(outcome).toEqual({ kind: 'VerifiedSaved' });
+    expect(
+      server.requests.map((r) => r.route).filter((r) => !r.includes('/received-shares/')),
+    ).toEqual([]);
+  });
+
   it('reads a file of a share through the share, in the page and in the Worker', async () => {
     // Arrange
     const { server, service } = setup({ picker: 'chosen' });

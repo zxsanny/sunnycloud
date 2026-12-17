@@ -1,8 +1,10 @@
+import { treeOf } from '$lib/api';
 import {
   CHANGED_SINCE_LAST_TIME_TEXT,
   STOPPED_TEXT,
   UPLOAD_ERROR_TEXT,
   uploadErrorOf,
+  uploadErrorText,
 } from './errors';
 import {
   refuse,
@@ -57,6 +59,7 @@ export class TransferService extends DownloadQueue {
         lastModified: 0,
         small: content.size <= limits.smallFileMax,
         accountId: this.deps.accountId?.() ?? null,
+        shareId: null,
         sealed: { clientMeta, ended: resolve },
       };
       this.addRow(job, 'queued');
@@ -119,6 +122,31 @@ export class TransferService extends DownloadQueue {
     });
   }
 
+  /**
+   * Continues every stopped upload whose own file is among `files`, and gives the names of the rest: `changed` when a
+   * stopped upload has the name of the file but not its size or date. Such a file is not sent: it can be another file
+   * of that name, and the upload may go to a folder that other people see. `resumeUpload` takes it for a row.
+   */
+  resumeSame(files: File[]): { changed: string[]; unknown: string[] } {
+    const open = this.jobs.filter((row) => row.state === 'stopped');
+    const rest: string[] = [];
+    for (const file of files) {
+      const at = open.findIndex((row) => {
+        const record = this.internal.get(row.id)?.record;
+        return record !== undefined && matchesRecord(file, record);
+      });
+      const [row] = at === -1 ? [] : open.splice(at, 1);
+      // The row shows what came of it: its progress, or the error that ended it.
+      if (row) void this.resumeUpload(file, row.id);
+      else rest.push(file.name);
+    }
+    const stopped = open.map((row) => row.name);
+    return {
+      changed: rest.filter((name) => stopped.includes(name)),
+      unknown: rest.filter((name) => !stopped.includes(name)),
+    };
+  }
+
   /** Lists this account's resume records as stopped rows; the Files page calls it once the account is known. */
   async loadStopped(): Promise<void> {
     const accountId = this.deps.accountId?.() ?? null;
@@ -139,6 +167,7 @@ export class TransferService extends DownloadQueue {
       const job: Job = {
         id: `up-${(this.counter += 1)}`,
         file: null,
+        shareId: record.shareId,
         parentId: record.parentId,
         name: record.fileName,
         size: record.size,
@@ -217,6 +246,7 @@ export class TransferService extends DownloadQueue {
           clientKey: m.clientKey,
           blocklist: m.blocklist,
           parentId: job.parentId,
+          shareId: job.shareId,
         };
         if (job.accountId !== null) void this.deps.resume?.put(job.accountId, job.record);
         return;
@@ -252,7 +282,7 @@ export class TransferService extends DownloadQueue {
    */
   private largeFailed(job: Job, m: Extract<FromWorker, { type: 'failed' }>) {
     const error = uploadErrorOf(m.failure);
-    this.resumeAnswer(job.id, refuse(error, UPLOAD_ERROR_TEXT[error]));
+    this.resumeAnswer(job.id, refuse(error, uploadErrorText(error, job.shareId)));
     if ((error === 'FileUnreadable' || error === 'FileChanged') && job.record) {
       this.stop(job, STOPPED_TEXT[error]);
     } else if (error === 'UploadSessionGone') {
@@ -293,7 +323,7 @@ export class TransferService extends DownloadQueue {
     const record = job.record;
     if (!record) return;
     this.forget(job);
-    const result = await this.deps.api.deleteUpload(record.sessionId);
+    const result = await treeOf(this.deps.api, record.shareId).deleteUpload(record.sessionId);
     if (!result.ok) {
       console.warn(
         'The upload session could not be aborted; the server will expire it.',

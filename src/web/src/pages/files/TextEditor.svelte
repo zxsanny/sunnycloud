@@ -2,13 +2,27 @@
   import Download from '@lucide/svelte/icons/download';
   import X from '@lucide/svelte/icons/x';
   import { onMount } from 'svelte';
-  import { api, type NodeView } from '$lib/api';
+  import { api, treeOf, type NodeView } from '$lib/api';
   import { contentUrl, encodeText, folderStore, openText, type OpenedText } from '$lib/files';
   import { guardLeave } from '$lib/router';
   import { transfer } from '$lib/transfer';
   import { Banner, Button, modalDialog } from '$lib/ui';
 
-  let { node, onclose }: { node: NodeView; onclose: () => void } = $props();
+  interface Props {
+    node: NodeView;
+    /** The share that gives access to the file; null for the person's own. */
+    shareId?: string | null;
+    onclose: () => void;
+    /** Brings the page behind the editor up to date. */
+    onsaved?: () => void;
+  }
+
+  let {
+    node,
+    shareId = null,
+    onclose,
+    onsaved = () => void folderStore.reload(),
+  }: Props = $props();
 
   type Status = 'loading' | 'ready' | Extract<OpenedText, { ok: false }>['reason'];
   const REFUSED = {
@@ -16,7 +30,7 @@
     NotText: 'This file is not plain text, so it cannot be edited here. Download it to open it.',
   };
   const CONFLICT =
-    'This file had changed elsewhere. Your text is saved, and nothing was lost: one of the two versions is now a conflict copy beside it.';
+    'This file had changed elsewhere. Your text is saved, and nothing was lost: one of the two versions is now a conflict copy';
 
   // svelte-ignore state_referenced_locally
   let file = $state(node);
@@ -31,10 +45,12 @@
   let baseRevision = '';
   let format = { crlf: false, bom: false };
   const dirty = $derived(text !== saved);
+  // Only the file itself was shared: the person does not see the folder it lies in, nor a copy there.
+  const alone = $derived(shareId !== null && file.parent_id === null);
 
   async function load() {
     status = 'loading';
-    const opened = await openText(api, node.node_id);
+    const opened = await openText(api, node.node_id, shareId);
     if (!opened.ok) {
       status = opened.reason;
       return;
@@ -62,7 +78,9 @@
     notice = null;
     const sent = text;
     const result = await transfer.saveFile(encodeText({ ...format, text: sent }), {
-      parentId: file.parent_id as string,
+      shareId,
+      // Such a file has no folder to name; its revision says where the text goes.
+      parentId: file.parent_id ?? file.node_id,
       name: file.name,
       baseRevision,
     });
@@ -70,11 +88,11 @@
       baseRevision = result.value.revisionId;
       saved = sent;
       if (result.value.conflictCopy) {
-        notice = CONFLICT;
-        const found = await api.getNode(result.value.nodeId);
+        notice = `${CONFLICT} ${alone ? 'in the folder of its owner, where you cannot see it' : 'beside it'}.`;
+        const found = await treeOf(api, shareId).getNode(result.value.nodeId);
         if (found.ok) file = found.value;
       }
-      void folderStore.reload();
+      onsaved();
     } else {
       error = result.error.text;
     }
@@ -114,7 +132,7 @@
       <h2 class="min-w-0 flex-1 truncate text-h3" title={file.name}>{file.name}</h2>
       <a
         class="inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-small font-[650] text-ink hover:bg-hover"
-        href={contentUrl(file.node_id)}
+        href={contentUrl(file.node_id, shareId)}
         download={file.name}
       >
         <Download class="size-4" aria-hidden="true" />Download

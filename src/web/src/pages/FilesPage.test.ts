@@ -359,6 +359,7 @@ describe('the file browser: views and uploads', () => {
         [{ file: loose }, { file: nested, relativePath: 'Trip/day-1/n.txt' }],
         server.root.node_id,
         ['Trip/empty'],
+        null,
       ),
     );
   });

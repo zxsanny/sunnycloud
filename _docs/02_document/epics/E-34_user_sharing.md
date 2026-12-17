@@ -8,11 +8,11 @@
 
 A user shares a file or folder with another user of the server, who may view or edit it in the web app (ADR-020, `_docs/02_task_plans/user-sharing/design.md`). Started on 2026-12-16 at the owner's request; the release is not fixed.
 
-### Tasks (15, 57 points)
+### Tasks (17, 62 points)
 
 | Slice | Tasks | Points |
 |-------|-------|--------|
-| Server | AZ-4665 to AZ-4676 | 44 |
+| Server | AZ-4665 to AZ-4676, AZ-4680, AZ-4681 | 49 |
 | Web | AZ-4677 to AZ-4679 | 13 |
 
 ### Not in this epic

@@ -75,6 +75,7 @@ describe('a large file through the Worker code path, with the fake server', () =
       await engine.handle({
         type: 'upload',
         job: 'large',
+        shareId: null,
         file,
         parentId: PARENT,
         name: 'large.bin',

@@ -22,8 +22,9 @@
 
   async function change(select: HTMLSelectElement, member: string, before: Access) {
     await people.share(member, select.value as Access);
-    // A refused change leaves the list as it was, so the field is set back by hand.
-    if (people.failure !== null) select.value = before;
+    // The field shows what the server holds: a refused change is undone by hand, one whose answer was lost is kept.
+    if (people.failure !== null)
+      select.value = people.members.find((one) => one.member_id === member)?.role ?? before;
   }
 </script>
 

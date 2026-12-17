@@ -1,4 +1,4 @@
-import type { Api } from '$lib/api';
+import { treeOf, type Api } from '$lib/api';
 import {
   Cancelled,
   Mailbox,
@@ -110,7 +110,12 @@ export class UploadEngine {
     try {
       const body = await readSlice(m.file, 0, m.file.size);
       const hash = hex(this.deps.wasm.hash_block(body));
-      const result = await this.deps.api.putStaged(stagedKey, body, hash, controller.signal);
+      const result = await treeOf(this.deps.api, m.shareId).putStaged(
+        stagedKey,
+        body,
+        hash,
+        controller.signal,
+      );
       if (result.ok) {
         this.deps.post({ type: 'staged', job: m.job, stagedKey });
       } else if (controller.signal.aborted) {
@@ -133,7 +138,7 @@ export class UploadEngine {
 
   private async batch(m: Extract<ToWorker, { type: 'batch' }>) {
     const commitId = m.commitId ?? this.newId();
-    const result = await this.deps.api.postCommitsBatch({
+    const result = await treeOf(this.deps.api, m.shareId).postCommitsBatch({
       commit_id: commitId,
       entries: m.entries.map((entry) => ({
         staged_key: entry.stagedKey,
@@ -191,7 +196,7 @@ export class UploadEngine {
       throw new Stopped({ kind: 'local', reason: 'RestartLimit' });
     } catch (cause) {
       if (cause instanceof Cancelled) {
-        await this.abortSession(progress.sessionId);
+        await this.abortSession(progress.sessionId, m.shareId);
         this.deps.post({ type: 'cancelled', job: m.job });
       } else if (cause instanceof Stopped) {
         this.deps.post({ type: 'failed', job: m.job, clientKey, failure: cause.failure });
@@ -203,9 +208,9 @@ export class UploadEngine {
     }
   }
 
-  private async abortSession(sessionId: string | null) {
+  private async abortSession(sessionId: string | null, shareId: string | null) {
     if (sessionId === null) return;
-    const result = await this.deps.api.deleteUpload(sessionId);
+    const result = await treeOf(this.deps.api, shareId).deleteUpload(sessionId);
     if (!result.ok) {
       console.warn(
         'The upload session could not be aborted; the server will expire it.',
@@ -255,7 +260,7 @@ export class UploadEngine {
     }
     // A file that cannot be read stops the job before the server is asked anything.
     await readSlice(m.file, 0, Math.min(1, m.file.size));
-    const state = await this.deps.api.getUpload(m.sessionId, signal);
+    const state = await treeOf(this.deps.api, m.shareId).getUpload(m.sessionId, signal);
     if (!state.ok) {
       if (signal.aborted) throw new Cancelled();
       if (state.error.code === 'upload_session_gone') {
@@ -281,7 +286,7 @@ export class UploadEngine {
     signal: AbortSignal,
     progress: { sessionId: string | null },
   ): Promise<OpenSession | SessionEnd> {
-    const { wasm, api } = this.deps;
+    const { wasm } = this.deps;
     const size = m.file.size;
     const hashes = new Uint8Array(count * 32);
     let lastPost = 0;
@@ -294,7 +299,7 @@ export class UploadEngine {
     const blocklist = Array.from({ length: count }, (_, i) =>
       hex(hashes.subarray(i * 32, (i + 1) * 32)),
     );
-    const started = await api.postUploads(
+    const started = await treeOf(this.deps.api, m.shareId).postUploads(
       {
         parent_id: m.parentId,
         name: m.name,
@@ -352,7 +357,8 @@ export class UploadEngine {
     signal: AbortSignal,
     stamp: FileStamp,
   ): Promise<SessionEnd> {
-    const { wasm, api } = this.deps;
+    const { wasm } = this.deps;
+    const api = treeOf(this.deps.api, m.shareId);
     const { hashes, blocklist, uploadId, need } = opened;
     const size = m.file.size;
     const blockEnd = (i: number) => Math.min(size, (i + 1) * blockSize);

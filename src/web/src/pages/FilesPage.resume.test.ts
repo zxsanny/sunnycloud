@@ -81,11 +81,9 @@ describe('uploads stopped when the tab closed', () => {
     expect(await screen.findByText('1 upload stopped when the tab closed.')).toBeInTheDocument();
   });
 
-  it('sends each file chosen with the banner to the stopped upload of the same name', async () => {
+  it('continues only the uploads whose own files are chosen with the banner', async () => {
     // Arrange
-    const resume = vi
-      .spyOn(transfer, 'resumeUpload')
-      .mockResolvedValue({ ok: true, value: { kind: 'Resumed', resentBytes: 0 } });
+    const resume = vi.spyOn(transfer, 'resumeSame').mockReturnValue({ changed: [], unknown: [] });
     const user = userEvent.setup();
     await openWith(stopped('up-1', 'archive-2019.zip'), stopped('up-2', 'video.mov'));
     const video = new File(['v'], 'video.mov');
@@ -96,9 +94,8 @@ describe('uploads stopped when the tab closed', () => {
     await user.upload(screen.getByLabelText('Choose files to upload'), [video, archive]);
 
     // Assert
-    expect(resume).toHaveBeenCalledTimes(2);
-    expect(resume).toHaveBeenCalledWith(video, 'up-2');
-    expect(resume).toHaveBeenCalledWith(archive, 'up-1');
+    expect(resume).toHaveBeenCalledExactlyOnceWith([video, archive]);
+    expect(notices.items).toEqual([]);
   });
 
   it('sends the file chosen on a row to that row, whatever its name', async () => {
@@ -117,6 +114,44 @@ describe('uploads stopped when the tab closed', () => {
 
     // Assert
     expect(resume).toHaveBeenCalledExactlyOnceWith(renamed, 'up-2');
+  });
+
+  it('does not send a file that only has the name of a stopped upload, and names the way to send it', async () => {
+    // Arrange
+    const resume = vi.spyOn(transfer, 'resumeUpload');
+    const user = userEvent.setup();
+    await openWith(stopped('up-1', 'IMG_0001.MOV'));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Select file' }));
+    await user.upload(
+      screen.getByLabelText('Choose files to upload'),
+      new File(['private'], 'IMG_0001.MOV'),
+    );
+
+    // Assert
+    expect(resume).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText('Not sent: the size or date differs from the stopped upload.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^IMG_0001.MOV\. To upload a changed file .* Select file on its row\.$/),
+    ).toBeInTheDocument();
+  });
+
+  it('says on each row where its file goes, so that two of one name can be told apart', async () => {
+    // Arrange
+    await openWith(
+      { ...stopped('up-1', 'IMG_0001.MOV'), shareId: 'share-1' },
+      { ...stopped('up-2', 'IMG_0001.MOV'), shareId: null },
+    );
+
+    // Act
+    const rows = await screen.findAllByRole('button', { name: 'Select file for IMG_0001.MOV' });
+
+    // Assert
+    expect(rows[0]).toHaveAccessibleDescription(/ MB, goes to a folder shared with you$/);
+    expect(rows[1]).toHaveAccessibleDescription(/ MB, goes to your own files$/);
   });
 
   it('says so when a chosen file matches no stopped upload, and resumes nothing', async () => {

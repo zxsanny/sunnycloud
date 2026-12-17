@@ -44,6 +44,8 @@ export class UploadServer {
   /** Content of published nodes by node id (only with `keepBodies`). */
   readonly contents = new Map<string, Uint8Array>();
   readonly requests: string[] = [];
+  /** Which tree the requests went to: a share id, or null for the person's own. */
+  readonly trees = new Set<string | null>();
   readonly batches: { commitId: string; entries: number }[] = [];
   readonly deleted: string[] = [];
   /** Every block the server accepted: its index, exact length and the X-Blake3 it carried. */
@@ -59,6 +61,8 @@ export class UploadServer {
   readonly fetch = async (request: Request): Promise<Response> => {
     const route = this.routeOf(request);
     this.requests.push(route);
+    if (!route.endsWith('/server-info'))
+      this.trees.add(/\/received-shares\/([^/]+)/.exec(request.url)?.[1] ?? null);
     for (const fault of this.faults) {
       const answer = fault(request, route);
       if (answer !== undefined) return answer;
@@ -81,8 +85,10 @@ export class UploadServer {
   }
 
   private async route(request: Request, url: URL, route: string): Promise<Response> {
-    const lastId = url.pathname.split('/').find((part) => /^[0-9a-f]{8}-/.test(part)) ?? '';
-    switch (route) {
+    // The routes of a share take and answer the same as the personal ones.
+    const inner = url.pathname.replace(/\/received-shares\/[^/]+/, '');
+    const lastId = inner.split('/').find((part) => /^[0-9a-f]{8}-/.test(part)) ?? '';
+    switch (route.replace('/received-shares/:id', '')) {
       case 'GET /api/v1/server-info':
         return json({
           block_size: 2 * 1024 * 1024,

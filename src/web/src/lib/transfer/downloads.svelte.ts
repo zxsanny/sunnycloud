@@ -1,4 +1,4 @@
-import { contentUrl } from '$lib/files';
+import { contentUrl, revisionContentUrl } from '$lib/files';
 import { treeOf, type ApiError, type ContentRoute } from '$lib/api';
 import { downloadFailureOf } from './download';
 import {
@@ -171,8 +171,8 @@ export class DownloadQueue extends SelectionQueue {
       name,
       size: revision.value.size,
       hash: revision.value.content_hash,
-      route: { kind: 'revision', id: target.revisionId },
-      url: `/api/v1/revisions/${encodeURIComponent(target.revisionId)}/content`,
+      route: { kind: 'revision', id: target.revisionId, shareId },
+      url: revisionContentUrl(target.revisionId, shareId),
     };
   }
 

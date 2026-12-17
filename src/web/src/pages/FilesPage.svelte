@@ -44,7 +44,7 @@
   let creating = $state(false);
   let opened = $state<NodeView | null>(null);
   // Not cleared when the folder changes (the Back button): the editor may hold text that is not saved yet.
-  let editing = $state<NodeView | null>(null);
+  let editing = $state<{ node: NodeView; shareId: string | null } | null>(null);
   let uploadError = $state<string | null>(null);
   let dragging = $state(false);
   const selection = new Selection();
@@ -74,8 +74,9 @@
       realtime.follow(from === null || id === null ? null : { shareId: from, folderId: id });
     });
   });
-  // Whose folder it is and what the person may do there.
+  // Whose folder it is and what the person may do there; asked again when the server refused a change.
   $effect(() => {
+    void folderStore.refusedChanges;
     if (shareId !== null) untrack(() => void receivedShares.load());
   });
   // Nothing of a share that ended stays open over the page that says so.
@@ -92,22 +93,31 @@
   });
 
   function open(node: NodeView) {
-    if (opensInEditor(node)) editing = node;
+    if (opensInEditor(node)) editing = { node, shareId: folderStore.shareId };
     else opened = node;
   }
 
-  async function upload(selection: UploadSelection, emptyFolders: string[] = []) {
+  /** Where an upload goes: the folder that is open at this moment; null while it is loading. */
+  const openFolder = () =>
+    folderStore.folder && { parentId: folderStore.folder.node_id, shareId: folderStore.shareId };
+
+  async function upload(
+    selection: UploadSelection,
+    emptyFolders: string[] = [],
+    target = openFolder(),
+  ) {
     if (selection.length === 0 && emptyFolders.length === 0) return;
-    const parent = folderStore.folder;
-    if (!parent) {
+    if (!target) {
       uploadError = 'The folder is still loading. Choose the files again in a moment.';
       return;
     }
     uploadError = null;
-    const result =
-      emptyFolders.length === 0
-        ? await transfer.enqueueUpload(selection, parent.node_id)
-        : await transfer.enqueueUpload(selection, parent.node_id, emptyFolders);
+    const result = await transfer.enqueueUpload(
+      selection,
+      target.parentId,
+      emptyFolders,
+      target.shareId,
+    );
     if (!result.ok) uploadError = result.error.text;
   }
 
@@ -133,30 +143,24 @@
     void upload(files);
   }
 
-  /** Each selected file goes to the stopped upload of the same name (or to the one the row named). */
+  /** A file picked on a row goes to that upload; files picked with the banner go only to the uploads they belong to. */
   function resumeStopped(files: File[], id: string | null) {
-    const open = id === null ? [...stopped] : stopped.filter((job) => job.id === id);
-    const unmatched: string[] = [];
-    for (const file of files) {
-      const at = open.findIndex((job) => id !== null || job.name === file.name);
-      const job = open[at];
-      if (!job) {
-        unmatched.push(file.name);
-        continue;
-      }
-      open.splice(at, 1);
-      // The row shows what came of it: a restart note, or the error that ended it.
-      void transfer.resumeUpload(file, job.id);
-    }
-    if (unmatched.length > 0) {
-      notices.show({
-        key: 'resume-unmatched',
-        variant: 'info',
-        title: 'No stopped upload has that name.',
-        text: unmatched.join(', '),
-        dismissible: true,
-      });
-    }
+    const [first, ...others] = files;
+    if (id !== null && first) void transfer.resumeUpload(first, id);
+    const { changed, unknown } =
+      id === null
+        ? transfer.resumeSame(files)
+        : { changed: [], unknown: others.map((file) => file.name) };
+    const tell = (key: string, title: string, text: string) =>
+      notices.show({ key, variant: 'info', title, text, dismissible: true });
+    if (changed.length > 0)
+      tell(
+        'resume-changed',
+        'Not sent: the size or date differs from the stopped upload.',
+        `${changed.join(', ')}. To upload a changed file from the start, use Select file on its row.`,
+      );
+    if (unknown.length > 0)
+      tell('resume-unmatched', 'No stopped upload has that name.', unknown.join(', '));
   }
 
   function dropped(event: DragEvent) {
@@ -169,6 +173,8 @@
   /** Files and folders dropped on the page; a dropped empty folder is created too. */
   async function uploadDropped(drop: Dropped) {
     if (drop.files.length === 0 && drop.folders.length === 0) return;
+    // Reading a large folder takes a while; the files go where they were dropped, whatever is open by then.
+    const target = openFolder();
     let read: DropRead;
     try {
       read = await readDropped(drop, MAX_SELECTION_FILES);
@@ -181,7 +187,7 @@
       uploadError = tooManyFilesText(read.count, MAX_SELECTION_FILES);
       return;
     }
-    await upload(read.sources, read.emptyFolders);
+    await upload(read.sources, read.emptyFolders, target);
   }
 </script>
 
@@ -347,8 +353,10 @@
       <div class="rounded-card border border-line bg-raised">
         {#if editable}
           <EmptyState title="This folder is empty">
-            Drop files here or upload them. For large folders, the desktop app syncs faster and
-            keeps them up to date.
+            Drop files here or upload them.
+            {#if shareId === null}
+              For large folders, the desktop app syncs faster and keeps them up to date.
+            {/if}
             {#snippet action()}
               <Button variant="primary" onclick={() => openPicker()}>
                 <Upload class="size-4" aria-hidden="true" />Upload files
@@ -395,7 +403,8 @@
   {/if}
   {#if editing}
     <TextEditor
-      node={editing}
+      node={editing.node}
+      shareId={editing.shareId}
       onclose={() => {
         editing = null;
         // A session that ended while the editor held the page stopped live updates; a running client ignores this.

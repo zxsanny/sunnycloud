@@ -13,6 +13,8 @@ export interface ResumeRecord {
   blocklist: string[];
   /** The folder the file goes to; the session read of the server does not return it. */
   parentId: string;
+  /** The share that gives access to the folder; null for the person's own. */
+  shareId: string | null;
 }
 
 /** The three members of a record that say whether a selected file is the one that was uploading. */
@@ -59,6 +61,8 @@ export class ResumeStore implements ResumePort {
       clientKey: row.clientKey,
       blocklist: row.blocklist,
       parentId: row.parentId,
+      // Records from before shared folders have none.
+      shareId: row.shareId ?? null,
     }));
   }
 
@@ -73,6 +77,7 @@ export class ResumeStore implements ResumePort {
       clientKey: record.clientKey,
       blocklist: record.blocklist,
       parentId: record.parentId,
+      shareId: record.shareId,
     };
     await this.run('readwrite', (store) => store.put(stored));
   }
@@ -139,7 +144,7 @@ export class ResumeStore implements ResumePort {
   }
 }
 
-type Stored = ResumeRecord & { accountId: string };
+type Stored = Omit<ResumeRecord, 'shareId'> & { accountId: string; shareId?: string | null };
 
 /** The part of a record the Worker needs to continue its session. */
 export const savedSession = (record: ResumeRecord) => ({

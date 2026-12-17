@@ -28,6 +28,7 @@ describe('stopped uploads belong to one account', () => {
       clientKey: `0190bbbb-0000-7000-8000-00000000000${i + 1}`,
       blocklist: [],
       parentId: PARENT,
+      shareId: null,
     }));
     for (const record of records) await w.records.put('account-a', record);
     const owner = w.tab('account-a');
@@ -56,6 +57,7 @@ describe('stopped uploads belong to one account', () => {
       clientKey: '0190bbbb-0000-7000-8000-000000000001',
       blocklist: [],
       parentId: PARENT,
+      shareId: null,
     });
     let account = 'account-a';
     const service = new TransferService({

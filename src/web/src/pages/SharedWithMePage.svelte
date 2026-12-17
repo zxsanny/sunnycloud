@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { ReceivedShare } from '$lib/api';
-  import { folderStore } from '$lib/files';
+  import { folderStore, opensInEditor } from '$lib/files';
   import { formatDate } from '$lib/format';
   import { ACCESS_TEXT, receivedShares } from '$lib/shares';
   import { Banner, Button, EmptyState } from '$lib/ui';
@@ -11,10 +11,17 @@
   import { rowRefusals } from './files/refusals.svelte';
   import RowActions from './files/RowActions.svelte';
   import SkeletonRow from './files/SkeletonRow.svelte';
+  import TextEditor from './files/TextEditor.svelte';
   import Thumb from './files/Thumb.svelte';
   import TransfersPanel from './files/TransfersPanel.svelte';
 
   let opened = $state<ReceivedShare | null>(null);
+  let editing = $state<ReceivedShare | null>(null);
+
+  function open(share: ReceivedShare) {
+    if (opensInEditor(share.item)) editing = share;
+    else opened = share;
+  }
 
   async function load() {
     await receivedShares.load();
@@ -82,7 +89,7 @@
                     <NameLink
                       node={share.item}
                       shareId={share.share_id}
-                      onopen={() => (opened = share)}
+                      onopen={() => open(share)}
                     />
                     {#if refusal}
                       <span
@@ -112,7 +119,7 @@
                 <RowActions
                   node={share.item}
                   shareId={share.share_id}
-                  onopen={() => (opened = share)}
+                  onopen={() => open(share)}
                   onleave={() => receivedShares.leave(share.share_id)}
                 />
               </td>
@@ -125,6 +132,14 @@
 
   {#if opened}
     <Lightbox node={opened.item} shareId={opened.share_id} onclose={() => (opened = null)} />
+  {/if}
+  {#if editing}
+    <TextEditor
+      node={editing.item}
+      shareId={editing.share_id}
+      onsaved={load}
+      onclose={() => (editing = null)}
+    />
   {/if}
   {#snippet panel()}
     <TransfersPanel />

@@ -10,6 +10,7 @@ const record = (over: Partial<ResumeRecord> = {}): ResumeRecord => ({
   clientKey: '0190bbbb-0000-7000-8000-000000000001',
   blocklist: ['aa'.repeat(32), 'bb'.repeat(32)],
   parentId: '0190aaaa-0000-7000-8000-00000000f001',
+  shareId: null,
   ...over,
 });
 
@@ -120,11 +121,30 @@ describe('the resume records of IndexedDB', () => {
         'fileName',
         'lastModified',
         'parentId',
+        'shareId',
         'sessionId',
         'size',
       ].sort(),
     );
     expect(JSON.stringify(dump)).not.toMatch(/secret-token|hunter2|__Host-session/);
+  });
+
+  it('keeps the share of an upload, and reads a record from before shared folders as one of the own tree', async () => {
+    // Arrange
+    const { store: records } = store();
+    const old: Partial<ResumeRecord> = record({ clientKey: 'old' });
+    delete old.shareId;
+    await records.put('account-a', old as ResumeRecord);
+    await records.put('account-a', record({ clientKey: 'shared', shareId: 'share-1' }));
+
+    // Act
+    const listed = await records.list('account-a');
+
+    // Assert
+    expect(listed.map((found) => [found.clientKey, found.shareId])).toEqual([
+      ['old', null],
+      ['shared', 'share-1'],
+    ]);
   });
 
   it('says once that records are unavailable when the browser has no IndexedDB', async () => {

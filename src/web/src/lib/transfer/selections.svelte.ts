@@ -1,5 +1,5 @@
-import type { ServerLimits } from '$lib/api';
-import { UPLOAD_ERROR_TEXT, tooManyFilesText, type UploadError } from './errors';
+import { treeOf, type ServerLimits } from '$lib/api';
+import { UPLOAD_ERROR_TEXT, tooManyFilesText, uploadErrorText, type UploadError } from './errors';
 import { FolderMaker, fileOf, folderOf, relativePathOf } from './folders';
 import {
   MAX_INFLIGHT_FILES,
@@ -16,12 +16,13 @@ import {
 import { UploadQueue } from './queue.svelte';
 
 /**
- * Refusals about the account, not the file: every other file of the selection would get the same answer, so the
- * selection stops at the first one (16 §5; batch 150 review F3).
+ * Refusals about the account or the target, not the file: every other file of the selection would get the same
+ * answer, so the selection stops at the first one (16 §5; batch 150 review F3).
  */
 const ACCOUNT_WIDE: UploadError[] = [
   'QuotaExceeded',
   'AccountNotActive',
+  'NoAccess',
   'FreeSpaceFloor',
   'SessionCapReached',
 ];
@@ -50,12 +51,14 @@ export class SelectionQueue extends UploadQueue {
 
   /**
    * Queues `selection` for `parentId`. A `FileList` is read lazily, so pass it as it is. `emptyFolders` are relative
-   * folder paths to create although no file goes into them (an empty folder dropped on the page).
+   * folder paths to create although no file goes into them (an empty folder dropped on the page). `shareId` is the
+   * share that gives access to the target folder.
    */
   async enqueueUpload(
     selection: UploadSelection,
     parentId: string,
     emptyFolders: string[] = [],
+    shareId: string | null = null,
   ): Promise<EnqueueResult> {
     if (selection.length > MAX_SELECTION_FILES) {
       return refuse('TooManyFiles', tooManyFilesText(selection.length, MAX_SELECTION_FILES));
@@ -65,13 +68,13 @@ export class SelectionQueue extends UploadQueue {
     if (selection.length === 0 && emptyFolders.length === 0) return { ok: true, value: [] };
     const first = selection.length === 1 && emptyFolders.length === 0 ? selection[0] : undefined;
     if (first !== undefined && relativePathOf(first) === '') {
-      const job = this.newJob(fileOf(first), parentId, limits);
+      const job = this.newJob(fileOf(first), parentId, shareId, limits);
       this.addRow(job, 'queued');
       this.intake.push({ kind: 'one', job });
       this.pump();
       return { ok: true, value: [job.id] };
     }
-    const group = this.newGroup(selection, parentId, emptyFolders);
+    const group = this.newGroup(selection, parentId, emptyFolders, shareId);
     this.groups.set(group.id, group);
     this.intake.push({ kind: 'group', group });
     this.pump();
@@ -169,7 +172,7 @@ export class SelectionQueue extends UploadQueue {
       return;
     }
     this.holding.delete(job);
-    this.failGroup(group, refuse(error, UPLOAD_ERROR_TEXT[error]));
+    this.failGroup(group, refuse(error, uploadErrorText(error, group.shareId)));
     this.dropHeld(group);
     // A large file of the selection already has its own row: it shows the error too.
     if (this.rows.has(job.id)) {
@@ -201,7 +204,7 @@ export class SelectionQueue extends UploadQueue {
       return true;
     }
     group.next += 1;
-    const job = this.newJob(fileOf(item), parentId, limits);
+    const job = this.newJob(fileOf(item), parentId, group.shareId, limits);
     job.group = group;
     group.open += 1;
     group.row.state = 'running';
@@ -307,10 +310,11 @@ export class SelectionQueue extends UploadQueue {
     group.items = [];
   }
 
-  private newJob(file: File, parentId: string, limits: ServerLimits): Job {
+  private newJob(file: File, parentId: string, shareId: string | null, limits: ServerLimits): Job {
     return {
       id: `up-${(this.counter += 1)}`,
       file,
+      shareId,
       parentId,
       name: file.name,
       size: file.size,
@@ -320,7 +324,12 @@ export class SelectionQueue extends UploadQueue {
     };
   }
 
-  private newGroup(items: UploadSelection, parentId: string, emptyFolders: string[]): Group {
+  private newGroup(
+    items: UploadSelection,
+    parentId: string,
+    emptyFolders: string[],
+    shareId: string | null,
+  ): Group {
     const total = items.length;
     // A folder upload is named after its top folder; plain files only by their count.
     const firstPath =
@@ -346,10 +355,11 @@ export class SelectionQueue extends UploadQueue {
     return {
       id,
       row,
+      shareId,
       items,
       next: 0,
       emptyFolders: emptyFolders.map((path) => path.split('/').filter(Boolean).join('/')),
-      folders: new FolderMaker(this.deps.api, parentId),
+      folders: new FolderMaker(treeOf(this.deps.api, shareId), parentId),
       open: 0,
       failed: 0,
       cancelled: false,

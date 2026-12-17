@@ -91,6 +91,7 @@
                 variant="secondary"
                 size="sm"
                 aria-label="Select file for {job.name}"
+                aria-describedby="target-{job.id}"
                 onclick={() => onselect(job.id)}
               >
                 Select file
@@ -191,6 +192,12 @@
             {/if}
           {:else if job.state === 'stopped'}
             <p class="text-small text-ink-2">{job.errorText}</p>
+            <!-- Two stopped uploads can have one name: the size and the target tell them apart. -->
+            <p id="target-{job.id}" class="text-small text-ink-2">
+              {formatBytes(job.size)}, goes to {job.shareId
+                ? 'a folder shared with you'
+                : 'your own files'}
+            </p>
           {:else if job.state === 'queued'}
             <p class="text-small text-ink-2">Waiting</p>
           {:else if job.state === 'failed'}
