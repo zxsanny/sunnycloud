@@ -72,9 +72,9 @@ pub use data_server::{
 };
 pub use feed::{
     ChangeFeed, ChangeFeedError, ChangeItem, ChangePage, Cursor, EpochAdmin, EpochAdminError,
-    FeedHorizon, FeedHorizonError, FeedNotifier, FeedStamp, FeedStampError, HeadReport, Marker,
-    MarkerStatus, ResyncReason, Seq, ThumbEvent, ThumbNotifier, ThumbSubscription, ThumbWake,
-    TouchedNodes,
+    FeedHorizon, FeedHorizonError, FeedNotifier, FeedStamp, FeedStampError, FeedWake, HeadReport,
+    Marker, MarkerStatus, ResyncReason, Seq, ThumbEvent, ThumbNotifier, ThumbSubscription,
+    ThumbWake, TouchedNodes,
 };
 pub use identity::*;
 pub use media::{
@@ -107,11 +107,12 @@ pub use transfer::{
 };
 pub use tree::{
     Begin, BlobRevision, CommitActor, CommitEffect, EffectError, EntryFailure, EntryOutcome,
-    EntryResult, ListingPage, LiveFile, LiveFileLookup, LiveUsageError, LiveUsageSource,
-    MaintenanceError, NewRevision, NodeKind, NodeOrPath, NodeRef, NodeSelector, NodeState,
-    NodeView, Placement, PublishEntry, PublishOutcome, PublishResult, PublishedEntry, RestoreError,
-    RestoreOutcome, RevisionMatch, RevisionRef, RevisionView, SharedTree, StoredResponse, Target,
-    TreeCommit, TreeCommitError, TreeMaintenance, TreeReader, TreeReaderError, TreeRestore,
-    TreeService, TreeServiceError, VaultRootError, VaultRoots,
+    EntryResult, FolderChanges, FolderWatch, FolderWatchError, ListingPage, LiveFile,
+    LiveFileLookup, LiveUsageError, LiveUsageSource, MaintenanceError, NewRevision, NodeKind,
+    NodeOrPath, NodeRef, NodeSelector, NodeState, NodeView, Placement, PublishEntry,
+    PublishOutcome, PublishResult, PublishedEntry, RestoreError, RestoreOutcome, RevisionMatch,
+    RevisionRef, RevisionView, SharedTree, StoredResponse, Target, TreeCommit, TreeCommitError,
+    TreeMaintenance, TreeReader, TreeReaderError, TreeRestore, TreeService, TreeServiceError,
+    VaultRootError, VaultRoots,
 };
 pub use vault::{CreatedVault, ETag, VaultError, VaultHeader, VaultRef, VaultService};

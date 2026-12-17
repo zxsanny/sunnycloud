@@ -2,7 +2,7 @@
 //! feed (`realtime.md`, Connection lifecycle). No per-connection queue: the task sends inline, so a client that
 //! stops reading stops its own task, and each send has a timeout.
 
-use std::collections::{HashMap, HashSet};
+use std::convert::Infallible;
 use std::future::{Future, pending};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -11,26 +11,26 @@ use std::time::Duration;
 use axum::body::Bytes;
 use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use contracts::{
-    ChangeFeedError, ChangeItem, ChangePage, Cursor, NodeKind, NodeState, Principal, ThumbEvent,
-    ThumbNotifier, ThumbState, ThumbSubscription, ThumbWake,
+    ChangeFeedError, ChangePage, Cursor, Principal, ThumbEvent, ThumbNotifier, ThumbSubscription,
+    ThumbWake,
 };
 use sc_error::CorrelationId;
-use sc_ids::FileHash;
 use sc_observability::{log_debug, log_error, log_warn};
 use tokio::time::{Instant, interval_at, sleep_until, timeout};
+use uuid::Uuid;
 
 use super::RealtimeLimits;
 use super::cap::ConnectionPermit;
+use super::changes::{change_frames, thumb_number};
 use super::frames::{
-    ChangeFrame, ClientFrame, FrameError, ResetReason, decode_client, encode_change, encode_hello,
-    encode_pong, encode_reset, encode_thumb_state,
+    ClientFrame, FrameError, ResetReason, decode_client, encode_hello, encode_pong, encode_reset,
+    encode_shared_thumb, encode_thumb_state,
 };
+use super::shared::{self, OpenFolder};
 use crate::services::ApiServices;
 
 /// The longest a held read waits; the feed clamps it to `longpoll_wait_max`.
 const READ_WAIT: Duration = Duration::from_secs(55);
-/// The thumbnail port is asked for at most this many hashes at once (the cap of `POST /thumbnail-states`).
-const STATE_BATCH: usize = 1_000;
 /// How long each step of the close handshake may take before the socket is dropped.
 const CLOSE_WAIT: Duration = Duration::from_secs(1);
 
@@ -47,7 +47,7 @@ pub(super) struct Connection {
 
 /// How a connection ends.
 #[derive(Debug, PartialEq, Eq)]
-enum End {
+pub(super) enum End {
     /// The server closes with this code; the reason is a fixed word.
     Close(u16, &'static str),
     /// A send did not finish in time: the client stopped reading.
@@ -65,7 +65,7 @@ struct Subscription {
 }
 
 pub(super) async fn run(mut socket: WebSocket, connection: Connection) {
-    let end = drive(&mut socket, &connection).await;
+    let Err(end) = drive(&mut socket, &connection).await;
     let account = connection.principal.account_id;
     match end {
         End::Close(code, reason) => send_close(&mut socket, code, reason).await,
@@ -100,25 +100,22 @@ async fn send_close(socket: &mut WebSocket, code: u16, reason: &'static str) {
     }
 }
 
-async fn drive(socket: &mut WebSocket, connection: &Connection) -> End {
+async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infallible, End> {
     let limits = &connection.limits;
     // Registered before `Hello`: a preview that lands after the client sees `Hello` is pushed, never missed.
     let mut thumbs = connection
         .thumbs
         .as_ref()
         .map(|notifier| notifier.subscribe());
-    let hello = match encode_hello(limits.ping_interval_secs(), limits.max_client_frame_bytes()) {
-        Ok(hello) => hello,
-        Err(error) => return internal("hello did not pack", &error),
-    };
-    if let Err(end) = send_binary(socket, hello, limits.send_timeout).await {
-        return end;
-    }
+    let hello = encode_hello(limits.ping_interval_secs(), limits.max_client_frame_bytes())
+        .map_err(|error| internal("hello did not pack", &error))?;
+    send_binary(socket, hello, limits.send_timeout).await?;
     let started = Instant::now();
     let mut last_inbound = started;
     let mut keepalive = interval_at(started + limits.ping_interval, limits.ping_interval);
     let mut subscription = Subscription::default();
     let mut subscribed = false;
+    let mut folder: Option<OpenFolder> = None;
     loop {
         let deadline = if subscribed {
             last_inbound + limits.idle_timeout
@@ -128,43 +125,59 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> End {
         tokio::select! {
             biased;
             () = connection.services.feed_shutdown.cancelled() => {
-                return End::Close(1001, "going away");
+                return Err(End::Close(1001, "going away"));
             }
-            () = sleep_until(deadline) => return End::Close(4408, "idle"),
+            () = sleep_until(deadline) => return Err(End::Close(4408, "idle")),
             message = socket.recv() => {
                 last_inbound = Instant::now();
-                let outcome = match message {
-                    Some(Ok(message)) => inbound(socket, connection, message).await,
-                    Some(Err(error)) => return on_socket_error(&error),
-                    None => return End::Gone,
+                let message = match message {
+                    Some(Ok(message)) => message,
+                    Some(Err(error)) => return Err(on_socket_error(&error)),
+                    None => return Err(End::Gone),
                 };
-                match outcome {
-                    Ok(Some(cursor)) => {
+                match inbound(socket, connection, message).await? {
+                    Ask::Nothing => {}
+                    Ask::Subscribe(cursor) => {
                         subscribed = true;
                         subscription.read = Some(arm(connection, cursor));
                     }
-                    Ok(None) => {}
-                    Err(end) => return end,
+                    // One folder per socket: the next one replaces it.
+                    Ask::Open { share_id, folder_id } => {
+                        folder = shared::open(socket, connection, share_id, folder_id).await?;
+                    }
+                    Ask::Close { folder_id } => {
+                        folder = folder.filter(|open| open.ids().1 != folder_id);
+                    }
                 }
             }
             _ = keepalive.tick() => {
-                if let Err(end) = send_message(socket, Message::Ping(Bytes::new()), limits.send_timeout).await {
-                    return end;
-                }
+                send_message(socket, Message::Ping(Bytes::new()), limits.send_timeout).await?;
             }
-            wake = next_thumb(&mut thumbs) => {
-                match thumb_wake(socket, connection, wake).await {
-                    Ok(true) => subscription.read = None,
-                    Ok(false) => {}
-                    Err(end) => return end,
+            wake = next_thumb(&mut thumbs) => match wake {
+                ThumbWake::Event(event) => {
+                    let frame = thumb_frame(connection, folder.as_ref(), &event)?;
+                    if let Some(frame) = frame {
+                        send_binary(socket, frame, limits.send_timeout).await?;
+                    }
                 }
-            }
+                // The own subscription is over until the client subscribes again; an open folder starts anew.
+                ThumbWake::Lagged => {
+                    reset(socket, connection, ResetReason::Lagged).await?;
+                    subscription.read = None;
+                    if let Some((share_id, folder_id)) = folder.take().map(|open| open.ids()) {
+                        folder = shared::open(socket, connection, share_id, folder_id).await?;
+                    }
+                }
+            },
             page = next_page(&mut subscription.read) => {
                 subscription.read = None;
-                match deliver(socket, connection, page).await {
-                    Ok(Some(cursor)) => subscription.read = Some(arm(connection, cursor)),
-                    Ok(None) => {}
-                    Err(end) => return end,
+                if let Some(cursor) = deliver(socket, connection, page).await? {
+                    subscription.read = Some(arm(connection, cursor));
+                }
+            }
+            () = shared::due(&mut folder) => {
+                if let Some(open) = folder.take() {
+                    folder = shared::look(socket, connection, open).await?;
                 }
             }
         }
@@ -179,30 +192,25 @@ async fn next_thumb(thumbs: &mut Option<Box<dyn ThumbSubscription>>) -> ThumbWak
     }
 }
 
-/// An event of this account becomes a `ThumbState` frame (other accounts' events are not this socket's). A lag
-/// is a `Reset` (`true`: the subscription is over until the client subscribes again).
-async fn thumb_wake(
-    socket: &mut WebSocket,
+/// An event of this account is a `ThumbState` frame, one about a file in the open shared folder a `SharedThumb`; the
+/// others are not this socket's.
+fn thumb_frame(
     connection: &Connection,
-    wake: ThumbWake,
-) -> Result<bool, End> {
-    match wake {
-        ThumbWake::Event(ThumbEvent {
-            account,
-            content_hash,
-            state,
-        }) if account == connection.principal.account_id => {
-            let frame = encode_thumb_state(content_hash.into_bytes(), thumb_number(state))
-                .map_err(|error| internal("thumb state did not pack", &error))?;
-            send_binary(socket, frame, connection.limits.send_timeout).await?;
-            Ok(false)
-        }
-        ThumbWake::Event(_) => Ok(false),
-        ThumbWake::Lagged => {
-            reset(socket, connection, ResetReason::Lagged).await?;
-            Ok(true)
-        }
-    }
+    folder: Option<&OpenFolder>,
+    event: &ThumbEvent,
+) -> Result<Option<Vec<u8>>, End> {
+    let hash = event.content_hash.into_bytes();
+    let state = thumb_number(event.state);
+    let frame = if event.account == connection.principal.account_id {
+        encode_thumb_state(hash, state)
+    } else if let Some(open) = folder.filter(|open| open.shows(event)) {
+        encode_shared_thumb(open.ids().1, hash, state)
+    } else {
+        return Ok(None);
+    };
+    frame
+        .map(Some)
+        .map_err(|error| internal("thumb state did not pack", &error))
 }
 
 /// Resolves when the held read of the subscription does; never while there is none.
@@ -230,12 +238,19 @@ fn arm(connection: &Connection, cursor: Cursor) -> Read {
     })
 }
 
-/// One client message. `Some(cursor)` is a `Subscribe` to start reading from.
+/// What a client message asks of the loop. A `Ping` is answered on the spot.
+enum Ask {
+    Nothing,
+    Subscribe(Cursor),
+    Open { share_id: Uuid, folder_id: Uuid },
+    Close { folder_id: Uuid },
+}
+
 async fn inbound(
     socket: &mut WebSocket,
     connection: &Connection,
     message: Message,
-) -> Result<Option<Cursor>, End> {
+) -> Result<Ask, End> {
     match message {
         Message::Binary(bytes) => {
             if bytes.len() > connection.limits.max_client_frame {
@@ -244,7 +259,7 @@ async fn inbound(
             match decode_client(&bytes) {
                 Ok(ClientFrame::Subscribe { epoch, seq }) => {
                     match (i64::try_from(epoch), i64::try_from(seq)) {
-                        (Ok(epoch), Ok(seq)) => Ok(Some(Cursor { epoch, seq })),
+                        (Ok(epoch), Ok(seq)) => Ok(Ask::Subscribe(Cursor { epoch, seq })),
                         _ => Err(End::Close(1002, "bad value")),
                     }
                 }
@@ -252,13 +267,21 @@ async fn inbound(
                     let pong = encode_pong(nonce)
                         .map_err(|error| internal("pong did not pack", &error))?;
                     send_binary(socket, pong, connection.limits.send_timeout).await?;
-                    Ok(None)
+                    Ok(Ask::Nothing)
                 }
+                Ok(ClientFrame::OpenShared {
+                    share_id,
+                    folder_id,
+                }) => Ok(Ask::Open {
+                    share_id,
+                    folder_id,
+                }),
+                Ok(ClientFrame::CloseShared { folder_id }) => Ok(Ask::Close { folder_id }),
                 Err(error) => Err(malformed(connection, &error)),
             }
         }
         Message::Text(_) => Err(End::Close(1003, "binary frames only")),
-        Message::Ping(_) | Message::Pong(_) => Ok(None),
+        Message::Ping(_) | Message::Pong(_) => Ok(Ask::Nothing),
         Message::Close(_) => Err(End::Gone),
     }
 }
@@ -287,7 +310,7 @@ fn on_socket_error(error: &axum::Error) -> End {
     }
 }
 
-fn internal(what: &'static str, error: &dyn std::fmt::Debug) -> End {
+pub(super) fn internal(what: &'static str, error: &dyn std::fmt::Debug) -> End {
     log_error!(
         "realtime internal failure",
         err = &Debugged(format!("{what}: {error:?}"))
@@ -361,79 +384,11 @@ async fn reset(
     send_binary(socket, frame, connection.limits.send_timeout).await
 }
 
-/// The `Change` frames of one page, in page order, the last of each `seq` batch marked `end`. One thumbnail
-/// state call per 1,000 distinct content hashes fills `thumb`.
-async fn change_frames(
-    connection: &Connection,
-    epoch: u64,
-    items: &[ChangeItem],
-) -> Result<Vec<Vec<u8>>, End> {
-    let states = thumb_states(connection, items).await?;
-    let mut frames = Vec::with_capacity(items.len());
-    for (index, item) in items.iter().enumerate() {
-        let end = items.get(index + 1).is_none_or(|next| next.seq != item.seq);
-        let frame = ChangeFrame {
-            epoch,
-            seq: u64::try_from(item.seq).map_err(|error| internal("seq", &error))?,
-            node_id: item.node_id,
-            folder: item.kind == NodeKind::Folder,
-            thumb: item
-                .content_hash
-                .and_then(|hash| states.get(&hash))
-                .map_or(0, |state| thumb_number(*state)),
-            name: item.name.clone(),
-            parent_id: item.parent_id,
-            revision_id: item.revision_id,
-            size: item
-                .size
-                .map(u64::try_from)
-                .transpose()
-                .map_err(|error| internal("size", &error))?,
-            content_hash: item.content_hash.map(FileHash::into_bytes),
-            media_type: item.media_type.clone(),
-            deleted: item.state == NodeState::Tombstone,
-            end,
-        };
-        frames
-            .push(encode_change(&frame).map_err(|error| internal("change did not pack", &error))?);
-    }
-    Ok(frames)
-}
-
-async fn thumb_states(
-    connection: &Connection,
-    items: &[ChangeItem],
-) -> Result<HashMap<FileHash, ThumbState>, End> {
-    let mut seen = HashSet::new();
-    let hashes: Vec<FileHash> = items
-        .iter()
-        .filter(|item| item.kind == NodeKind::File && is_media(item))
-        .filter_map(|item| item.content_hash)
-        .filter(|hash| seen.insert(*hash))
-        .collect();
-    let mut states = HashMap::with_capacity(hashes.len());
-    for batch in hashes.chunks(STATE_BATCH) {
-        let part = connection
-            .services
-            .thumbnail_states
-            .states(connection.principal.account_id, batch)
-            .await
-            .map_err(|error| internal("thumbnail states failed", &error))?;
-        states.extend(part);
-    }
-    Ok(states)
-}
-
-const fn thumb_number(state: ThumbState) -> u8 {
-    match state {
-        ThumbState::None => 0,
-        ThumbState::Pending => 1,
-        ThumbState::Ready => 2,
-        ThumbState::Failed => 3,
-    }
-}
-
-async fn send_binary(socket: &mut WebSocket, frame: Vec<u8>, limit: Duration) -> Result<(), End> {
+pub(super) async fn send_binary(
+    socket: &mut WebSocket,
+    frame: Vec<u8>,
+    limit: Duration,
+) -> Result<(), End> {
     send_message(socket, Message::Binary(frame.into()), limit).await
 }
 
@@ -454,13 +409,4 @@ async fn send_message(
             Err(End::Slow)
         }
     }
-}
-
-/// A file whose sniffed type is an image or a video is the only kind that has a preview; the same rule as the
-/// tree listing's. Without a type (a feed that does not know it) the file is asked about.
-fn is_media(item: &ChangeItem) -> bool {
-    item.media_type.as_deref().is_none_or(|media| {
-        let top = media.split('/').next().unwrap_or_default();
-        top.eq_ignore_ascii_case("image") || top.eq_ignore_ascii_case("video")
-    })
 }

@@ -262,6 +262,72 @@ fn the_shared_vector_file_holds_what_the_server_packs_and_reads() {
 }
 
 #[test]
+fn the_vector_file_holds_the_shared_folder_frames_the_server_packs_and_reads() {
+    // Arrange
+    let (share_id, folder_id) = (id_of(0x40), id_of(0x30));
+    let folder = SharedItem {
+        folder_id,
+        seq: 44,
+        node_id: id_of(0x03),
+        folder: true,
+        thumb: 0,
+        name: "a".to_owned(),
+        revision_id: None,
+        size: None,
+        content_hash: None,
+        media_type: None,
+    };
+    let file = SharedItem {
+        seq: 42,
+        node_id: id_of(0x01),
+        folder: false,
+        thumb: 1,
+        name: "IMG_0001.HEIC".to_owned(),
+        revision_id: Some(id_of(0x50)),
+        size: Some(2_345_678),
+        content_hash: Some(hash(0x20)),
+        media_type: Some("image/heic".to_owned()),
+        ..folder.clone()
+    };
+
+    // Act
+    let packed = [
+        ("shared_opened", encode_shared_opened(folder_id)),
+        ("shared_change_file", encode_shared_change(&file)),
+        ("shared_change_folder", encode_shared_change(&folder)),
+        (
+            "shared_gone",
+            encode_shared_gone(folder_id, id_of(0x02), 43),
+        ),
+        (
+            "shared_ended_folder_gone",
+            encode_shared_ended(folder_id, EndReason::FolderGone),
+        ),
+        (
+            "shared_thumb_ready",
+            encode_shared_thumb(folder_id, hash(0x20), 2),
+        ),
+    ];
+    let read = [
+        decode_client(&vector("open_shared")),
+        decode_client(&vector("close_shared")),
+    ];
+
+    // Assert
+    for (name, bytes) in packed {
+        assert_eq!(bytes, Ok(vector(name)), "{name}");
+    }
+    assert_eq!(
+        read[0],
+        Ok(ClientFrame::OpenShared {
+            share_id,
+            folder_id
+        })
+    );
+    assert_eq!(read[1], Ok(ClientFrame::CloseShared { folder_id }));
+}
+
+#[test]
 fn every_hostile_client_vector_is_refused_and_the_server_ones_are_server_frames() {
     // Arrange
     let client = vector_names("bad_client_");
@@ -274,7 +340,7 @@ fn every_hostile_client_vector_is_refused_and_the_server_ones_are_server_frames(
         .collect();
 
     // Assert
-    assert_eq!(client.len(), 6);
+    assert_eq!(client.len(), 9);
     assert!(refused.iter().all(Result::is_err), "{refused:?}");
     assert_eq!(server.len(), 3);
     assert!(

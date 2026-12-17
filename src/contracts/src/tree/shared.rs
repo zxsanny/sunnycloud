@@ -8,6 +8,7 @@ use super::effect::CommitEffect;
 use super::model::{ListingPage, LiveFileLookup, NodeView, RevisionView};
 use super::publish::{PublishEntry, PublishResult, TreeCommitError};
 use super::service::{TreeReaderError, TreeServiceError};
+use super::watch::{FolderChanges, FolderWatch, FolderWatchError};
 use crate::sharing::SharedScope;
 
 /// The tree as a member of a share sees it (contract `user_shares.md`): only the shared item and the live items
@@ -34,6 +35,21 @@ pub trait SharedTree: Send + Sync {
         after_name_key: Option<&str>,
         limit: u32,
     ) -> Result<ListingPage, TreeReaderError>;
+
+    /// The picture that a page of `folder_id` starts from. The page lists the folder after this call.
+    async fn watch_folder(
+        &self,
+        scope: &SharedScope,
+        folder_id: Uuid,
+    ) -> Result<FolderWatch, FolderWatchError>;
+
+    /// What changed in the folder since the last call, and `watch` moved on. Names nothing that is not in the folder
+    /// now or was in `watch`. After an error the watch is not to be used again.
+    async fn folder_changes(
+        &self,
+        scope: &SharedScope,
+        watch: &mut FolderWatch,
+    ) -> Result<FolderChanges, FolderWatchError>;
 
     async fn resolve_live_file(
         &self,

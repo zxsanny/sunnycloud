@@ -46,6 +46,15 @@ pub trait FeedNotifier: Send + Sync {
     fn notify(&self, account: Uuid, seq: Seq);
 }
 
+/// The wakes of one account's feed, for a reader that holds no read open: a page of a shared folder, which follows the
+/// feed of another account.
+#[async_trait]
+pub trait FeedWake: Send {
+    /// Completes when the feed moved since the last completion, or since this wake was made. One call may stand for
+    /// several changes. Dropping the future loses nothing.
+    async fn next(&mut self);
+}
+
 /// A preview that reached a final state. Derived outputs are keyed by account and content hash, not by node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ThumbEvent {
@@ -166,6 +175,10 @@ pub trait ChangeFeed: Send + Sync {
     ) -> Result<ChangePage, ChangeFeedError>;
 
     async fn head(&self, account: Uuid) -> Result<Cursor, ChangeFeedError>;
+
+    /// Sees every change committed after this call returns. It says that something changed and not what; a lost wake is
+    /// healed by the caller's own recheck, as for held reads.
+    fn wake(&self, account: Uuid) -> Box<dyn FeedWake>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

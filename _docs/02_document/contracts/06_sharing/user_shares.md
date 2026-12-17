@@ -3,9 +3,9 @@
 **Component**: 06_sharing (table, service, guard), 02_tree (the access check), 03_transfer (uploads), 11_http_api (routes)
 **Producer tasks**: AZ-4666 (06), AZ-4667 and AZ-4668 (02), AZ-4670 (03)
 **Consumer tasks**: AZ-4671 to AZ-4674 and AZ-4676 (11), AZ-4675 (12), AZ-4677 to AZ-4679 (16)
-**Version**: 1.5.0
+**Version**: 1.6.0
 **Status**: frozen for the server ports; the HTTP section is final
-**Last Updated**: 2026-12-16
+**Last Updated**: 2026-12-17
 
 ## Purpose
 
@@ -48,6 +48,8 @@ Row-level security: owner and member read and delete; only the owner inserts and
 
 **`SharedTree`** (02): `live_tops` (the live ones among many shared items), and `get_node`, `list_children`, `resolve_live_file`, `get_revision`, `file_to_save`, `create_folder`, `update_node`, `delete_node`, each with a `SharedScope` in place of the account id.
 
+**`SharedTree::watch_folder(scope, folder)`, `folder_changes(scope, watch)`** (02): what the page of an open shared folder is told. `FolderWatch` is what the page holds: the folder, the owner's newest change it knows, and the live items with their content hashes; the caller keeps it. One call reads the owner's next 500 changes, and all that share the last number; `more` says that the caller asks again at once. `NotFound`: not a live folder in the reach. `TooLarge`: more than 50,000 items.
+
 **`PeopleDirectory`** (01): `find(caller, text)`, at most 20 active users by a part of their name; `describe(caller, ids)`. Id, name and whether the account is active, nothing else.
 
 **`SharedTree::publish(scope, label, entries, effects, now)`** (02): `TreeCommit::publish` into the owner's tree. `label` is the person's name, used in the names of conflict copies. Whole call: `Forbidden` (viewer), `NotFound` (the share ended, or the owner is not active). One entry outside the reach: `NotFound` for a file, `ParentNotFound` for a folder.
@@ -65,6 +67,8 @@ Row-level security: owner and member read and delete; only the owner inserts and
 7. **Revisions**: only the current one of a file can be read; a kept older one is `NotFound`.
 8. **A shared single file**: its content may be saved. A conflict copy lands beside it, outside the reach, and the answer does not name it: `conflict_copy` is the shared file itself. `file_to_save` answers the shared file for every revision id, because a conflict moves the member's own revision to such a copy; a save based on it then becomes current and keeps the other content (D4, 2026-12-17).
 9. **Not shown**: the parent of the top, `client_meta`. A member's save stores no `client_meta` either: it names the owner's devices. Two things can be inferred: `seq` is one counter for the whole account, so it shows how much the owner changes; and a new name that a hidden vault has is refused or becomes a copy.
+
+10. **An open folder**: `folder_changes` names an item only when it lies in the folder at that moment, or when the watch held it. The first is told with its name and content, the second as gone with its id and the number of the change; whether it was deleted, moved or made a vault is not told. An item that the watch did not hold is told as gone only when it was deleted in the folder: it came and went between two calls, and the page may have listed it. One that came and was moved away in that time is not told, because its id would be news of a private item; the page shows it until the folder is opened again. The reach is checked in the statement that reads the changes, and the name of a node outside the folder never leaves the database.
 
 ## Rules of 03
 
@@ -109,6 +113,8 @@ Opening and changing an item: bodies, headers and codes are those of the persona
 
 Not offered under the prefix: `/revisions:lookup`, `/thumbnail-states`, `/changes`, `/revisions?client_device=`, kept old revisions.
 
+Live updates of an open folder: frames 0x10, 0x11 and 0x30 to 0x34 of `11_http_api/realtime.md`.
+
 ## Change log
 
 | Version | Date | Change |
@@ -119,3 +125,4 @@ Not offered under the prefix: `/revisions:lookup`, `/thumbnail-states`, `/change
 | 1.3.0 | 2026-12-16 | `SharedUploads` and the rules of 03; `SharedTree::file_to_save` (AZ-4670); the routes that open and change an item (AZ-4672) |
 | 1.4.0 | 2026-12-17 | The upload and commit routes (AZ-4673) |
 | 1.5.0 | 2026-12-17 | `hold_for_write`, `grant` and `end` wait in one queue; a late save to a file shared on its own is kept (AZ-4680) |
+| 1.6.0 | 2026-12-17 | `watch_folder` and `folder_changes`, rule 10 of 02 (AZ-4674) |

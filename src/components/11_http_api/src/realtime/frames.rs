@@ -12,11 +12,18 @@ use uuid::Uuid;
 
 pub(super) const SUBSCRIBE: u8 = 0x01;
 pub(super) const PING: u8 = 0x02;
+pub(super) const OPEN_SHARED: u8 = 0x10;
+pub(super) const CLOSE_SHARED: u8 = 0x11;
 pub(super) const HELLO: u8 = 0x20;
 pub(super) const CHANGE: u8 = 0x21;
 pub(super) const THUMB_STATE: u8 = 0x22;
 pub(super) const RESET: u8 = 0x23;
 pub(super) const PONG: u8 = 0x24;
+pub(super) const SHARED_OPENED: u8 = 0x30;
+pub(super) const SHARED_CHANGE: u8 = 0x31;
+pub(super) const SHARED_GONE: u8 = 0x32;
+pub(super) const SHARED_ENDED: u8 = 0x33;
+pub(super) const SHARED_THUMB: u8 = 0x34;
 
 /// The version in `Hello`; a released frame never changes its field list (`realtime.md`).
 pub(super) const PROTOCOL_VERSION: u16 = 1;
@@ -26,6 +33,8 @@ pub(super) const PROTOCOL_VERSION: u16 = 1;
 pub(super) enum ClientFrame {
     Subscribe { epoch: u64, seq: u64 },
     Ping { nonce: u32 },
+    OpenShared { share_id: Uuid, folder_id: Uuid },
+    CloseShared { folder_id: Uuid },
 }
 
 /// Why a client message is not a frame. Each is a close 1002 whose reason is a fixed word, never the bytes.
@@ -61,6 +70,32 @@ pub(super) enum ResetReason {
     Lagged = 4,
 }
 
+/// `SharedEnded.reason`: why a shared folder is not followed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum EndReason {
+    /// The share was ended, or there is none with this id for the caller.
+    ShareOver = 1,
+    /// Not a folder of the share, or not any more.
+    FolderGone = 2,
+    /// More items than the server remembers; the page works without live updates.
+    TooLarge = 3,
+}
+
+/// One item of an open shared folder, as `SharedChange` carries it. It has no parent: that is the open folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct SharedItem {
+    pub folder_id: Uuid,
+    pub seq: u64,
+    pub node_id: Uuid,
+    pub folder: bool,
+    pub thumb: u8,
+    pub name: String,
+    pub revision_id: Option<Uuid>,
+    pub size: Option<u64>,
+    pub content_hash: Option<[u8; 32]>,
+    pub media_type: Option<String>,
+}
+
 /// One node's latest state, as `Change` carries it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ChangeFrame {
@@ -87,6 +122,13 @@ struct Schemes {
     thumb_state: MapScheme,
     reset: MapScheme,
     pong: MapScheme,
+    open_shared: MapScheme,
+    close_shared: MapScheme,
+    shared_opened: MapScheme,
+    shared_change: MapScheme,
+    shared_gone: MapScheme,
+    shared_ended: MapScheme,
+    shared_thumb: MapScheme,
 }
 
 /// Field ids are the position of a value; a flags anchor is the id of its first member (packbin 0.5.1).
@@ -135,6 +177,49 @@ fn schemes() -> Schemes {
             vec![u8("reason"), u64("epoch"), u64("seq")],
         ),
         pong: MapScheme::new(i32::from(PONG), vec![u32("nonce")]),
+        open_shared: MapScheme::new(
+            i32::from(OPEN_SHARED),
+            vec![bytes("share_id", 16), bytes("folder_id", 16)],
+        ),
+        close_shared: MapScheme::new(i32::from(CLOSE_SHARED), vec![bytes("folder_id", 16)]),
+        shared_opened: MapScheme::new(i32::from(SHARED_OPENED), vec![bytes("folder_id", 16)]),
+        shared_change: MapScheme::new(
+            i32::from(SHARED_CHANGE),
+            vec![
+                bytes("folder_id", 16),
+                u64("seq"),
+                bytes("node_id", 16),
+                u8("kind"),
+                u8("thumb"),
+                utf8("name"),
+                flags(
+                    6,
+                    "present",
+                    vec![
+                        bytes("revision_id", 16),
+                        u64("size"),
+                        bytes("content_hash", 32),
+                        utf8("media_type"),
+                    ],
+                ),
+            ],
+        ),
+        shared_gone: MapScheme::new(
+            i32::from(SHARED_GONE),
+            vec![bytes("folder_id", 16), bytes("node_id", 16), u64("seq")],
+        ),
+        shared_ended: MapScheme::new(
+            i32::from(SHARED_ENDED),
+            vec![bytes("folder_id", 16), u8("reason")],
+        ),
+        shared_thumb: MapScheme::new(
+            i32::from(SHARED_THUMB),
+            vec![
+                bytes("folder_id", 16),
+                bytes("content_hash", 32),
+                u8("state"),
+            ],
+        ),
     }
 }
 
@@ -159,6 +244,19 @@ pub(super) fn decode_client(message: &[u8]) -> Result<ClientFrame, FrameError> {
             let values = read(&schemes.ping, message)?;
             Ok(ClientFrame::Ping {
                 nonce: number_u32(&values, "nonce")?,
+            })
+        }
+        OPEN_SHARED => {
+            let values = read(&schemes.open_shared, message)?;
+            Ok(ClientFrame::OpenShared {
+                share_id: id(&values, "share_id")?,
+                folder_id: id(&values, "folder_id")?,
+            })
+        }
+        CLOSE_SHARED => {
+            let values = read(&schemes.close_shared, message)?;
+            Ok(ClientFrame::CloseShared {
+                folder_id: id(&values, "folder_id")?,
             })
         }
         HELLO..=0x3f => Err(FrameError::ServerOnlyType(number)),
@@ -257,6 +355,85 @@ pub(super) fn encode_change(frame: &ChangeFrame) -> Result<Vec<u8>, PackError> {
     })
 }
 
+pub(super) fn encode_shared_opened(folder_id: Uuid) -> Result<Vec<u8>, PackError> {
+    SCHEMES.with(|schemes| {
+        let mut values = Values::new();
+        insert(&mut values, "folder_id", Some(id_value(folder_id)));
+        pack(&schemes.shared_opened, &values)
+    })
+}
+
+pub(super) fn encode_shared_change(item: &SharedItem) -> Result<Vec<u8>, PackError> {
+    SCHEMES.with(|schemes| {
+        let mut values = Values::new();
+        let mut put = |name: &str, value: Value| insert(&mut values, name, Some(value));
+        put("folder_id", id_value(item.folder_id));
+        put("seq", Value::U64(item.seq));
+        put("node_id", id_value(item.node_id));
+        put("kind", Value::U8(u8::from(item.folder)));
+        put("thumb", Value::U8(item.thumb));
+        put("name", Value::Str(item.name.clone()));
+        if let Some(id) = item.revision_id {
+            put("revision_id", id_value(id));
+        }
+        if let Some(size) = item.size {
+            put("size", Value::U64(size));
+        }
+        if let Some(hash) = item.content_hash {
+            put("content_hash", Value::Bytes(hash.to_vec()));
+        }
+        if let Some(media_type) = &item.media_type {
+            put("media_type", Value::Str(media_type.clone()));
+        }
+        pack(&schemes.shared_change, &values)
+    })
+}
+
+pub(super) fn encode_shared_gone(
+    folder_id: Uuid,
+    node_id: Uuid,
+    seq: u64,
+) -> Result<Vec<u8>, PackError> {
+    SCHEMES.with(|schemes| {
+        let mut values = Values::new();
+        insert(&mut values, "folder_id", Some(id_value(folder_id)));
+        insert(&mut values, "node_id", Some(id_value(node_id)));
+        insert(&mut values, "seq", Some(Value::U64(seq)));
+        pack(&schemes.shared_gone, &values)
+    })
+}
+
+pub(super) fn encode_shared_ended(
+    folder_id: Uuid,
+    reason: EndReason,
+) -> Result<Vec<u8>, PackError> {
+    SCHEMES.with(|schemes| {
+        let mut values = Values::new();
+        insert(&mut values, "folder_id", Some(id_value(folder_id)));
+        insert(&mut values, "reason", Some(Value::U8(reason as u8)));
+        pack(&schemes.shared_ended, &values)
+    })
+}
+
+pub(super) fn encode_shared_thumb(
+    folder_id: Uuid,
+    content_hash: [u8; 32],
+    state: u8,
+) -> Result<Vec<u8>, PackError> {
+    SCHEMES.with(|schemes| {
+        let mut values = Values::new();
+        insert(&mut values, "folder_id", Some(id_value(folder_id)));
+        let hash = Value::Bytes(content_hash.to_vec());
+        insert(&mut values, "content_hash", Some(hash));
+        insert(&mut values, "state", Some(Value::U8(state)));
+        pack(&schemes.shared_thumb, &values)
+    })
+}
+
+fn id_value(id: Uuid) -> Value {
+    Value::Bytes(id.as_bytes().to_vec())
+}
+
 fn read(scheme: &MapScheme, message: &[u8]) -> Result<Values, FrameError> {
     unpack(scheme, message)
         .map_err(|error: UnpackError| FrameError::Malformed(format!("{error:?}")))
@@ -272,6 +449,15 @@ fn number_u64(values: &Values, name: &str) -> Result<u64, FrameError> {
 fn number_u32(values: &Values, name: &str) -> Result<u32, FrameError> {
     match values.get(name) {
         Some(Some(Value::U32(number))) => Ok(*number),
+        other => Err(FrameError::Malformed(format!("{name}: {other:?}"))),
+    }
+}
+
+fn id(values: &Values, name: &str) -> Result<Uuid, FrameError> {
+    match values.get(name) {
+        Some(Some(Value::Bytes(raw))) => {
+            Uuid::from_slice(raw).map_err(|error| FrameError::Malformed(format!("{name}: {error}")))
+        }
         other => Err(FrameError::Malformed(format!("{name}: {other:?}"))),
     }
 }

@@ -260,7 +260,7 @@ fn staged_path(file: &File) -> String {
 }
 
 /// The octet-stream type and, for a non-empty file, its `X-Blake3`.
-fn staged_headers(file: &File) -> Vec<(&'static str, String)> {
+pub fn staged_headers(file: &File) -> Vec<(&'static str, String)> {
     let mut headers = vec![("Content-Type", "application/octet-stream".to_owned())];
     if !file.bytes.is_empty() {
         headers.push(("X-Blake3", hash_block(&file.bytes).to_string()));
@@ -285,6 +285,6 @@ fn stage_on(public: SocketAddr, device: &str, file: &File) -> Response {
     )
 }
 
-fn json_type() -> (&'static str, String) {
+pub fn json_type() -> (&'static str, String) {
     ("Content-Type", "application/json".to_owned())
 }

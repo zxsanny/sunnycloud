@@ -5,14 +5,16 @@
 use std::sync::Arc;
 
 use contracts::{
-    AccountGuardError, CommitEffect, Fault, ListingPage, LiveFile, LiveFileLookup, NodeKind,
-    NodeView, PublishEntry, PublishResult, RevisionView, ShareGuard, ShareGuardError, ShareRole,
-    SharedScope, SharedTree, TreeCommitError, TreeReaderError, TreeServiceError, async_trait,
+    AccountGuardError, CommitEffect, Fault, FolderChanges, FolderWatch, FolderWatchError,
+    ListingPage, LiveFile, LiveFileLookup, NodeKind, NodeView, PublishEntry, PublishResult,
+    RevisionView, ShareGuard, ShareGuardError, ShareRole, SharedScope, SharedTree, TreeCommitError,
+    TreeReaderError, TreeServiceError, async_trait,
 };
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
 use uuid::Uuid;
 
+use crate::folder_watch::{CHANGE_BATCH, WATCH_LIMIT};
 use crate::publish::Commit;
 use crate::reader::{PgTreeReader, live_file_in};
 use crate::service::{PgTreeService, unexpected};
@@ -185,9 +187,11 @@ async fn require_readable(
 }
 
 pub struct PgSharedTree {
-    reader: Arc<PgTreeReader>,
+    pub(crate) reader: Arc<PgTreeReader>,
     service: Arc<PgTreeService>,
     guard: Arc<dyn ShareGuard>,
+    pub(crate) watch_limit: usize,
+    pub(crate) change_batch: usize,
 }
 
 impl PgSharedTree {
@@ -200,6 +204,8 @@ impl PgSharedTree {
             reader,
             service,
             guard,
+            watch_limit: WATCH_LIMIT,
+            change_batch: CHANGE_BATCH,
         }
     }
 
@@ -269,6 +275,22 @@ impl SharedTree for PgSharedTree {
         self.reader
             .list(scope.owner(), Some(scope), folder_id, after_name_key, limit)
             .await
+    }
+
+    async fn watch_folder(
+        &self,
+        scope: &SharedScope,
+        folder_id: Uuid,
+    ) -> Result<FolderWatch, FolderWatchError> {
+        self.start_watch(scope, folder_id).await
+    }
+
+    async fn folder_changes(
+        &self,
+        scope: &SharedScope,
+        watch: &mut FolderWatch,
+    ) -> Result<FolderChanges, FolderWatchError> {
+        self.changes_since(scope, watch).await
     }
 
     async fn resolve_live_file(

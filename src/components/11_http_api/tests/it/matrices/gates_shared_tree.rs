@@ -42,6 +42,22 @@ impl SharedTree for Gate<RecordingSharedTree> {
             .await
     }
 
+    async fn watch_folder(
+        &self,
+        scope: &SharedScope,
+        folder_id: Uuid,
+    ) -> Result<FolderWatch, FolderWatchError> {
+        self.inner.watch_folder(scope, folder_id).await
+    }
+
+    async fn folder_changes(
+        &self,
+        scope: &SharedScope,
+        watch: &mut FolderWatch,
+    ) -> Result<FolderChanges, FolderWatchError> {
+        self.inner.folder_changes(scope, watch).await
+    }
+
     async fn resolve_live_file(
         &self,
         scope: &SharedScope,

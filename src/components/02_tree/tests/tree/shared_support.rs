@@ -147,7 +147,7 @@ pub async fn share(tree: &Tree, node: Uuid, member: Uuid, role: ShareRole) -> Sh
     SharedScope::from_share(id, tree.account, member, node, role)
 }
 
-async fn make(tree: &Tree, parent: Uuid, name: &str) -> Uuid {
+pub async fn make(tree: &Tree, parent: Uuid, name: &str) -> Uuid {
     tree.service
         .create_folder(tree.account, parent, name)
         .await
@@ -192,7 +192,7 @@ async fn publish(tree: &Tree, entry: PublishEntry) -> (Uuid, Uuid) {
 }
 
 /// Makes the empty folder the root of a vault, as 20's `create_vault` does.
-async fn make_vault(tree: &Tree, folder: Uuid) {
+pub async fn make_vault(tree: &Tree, folder: Uuid) {
     let (account, vault) = (tree.account, Uuid::new_v4());
     tree.fixture
         .api

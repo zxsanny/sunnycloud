@@ -145,12 +145,52 @@ stub_port!(DownloadStub: DownloadService, DownloadError, {
         options: DownloadOptions) -> Result<Download, DownloadError>;
 });
 
-stub_port!(ChangeFeedStub: ChangeFeed, ChangeFeedError, {
-    async fn read(&self, principal: &Principal, revalidator: &dyn PrincipalRevalidator,
-        cursor: Cursor, wait: Option<Duration>, limit: Option<u32>)
-        -> Result<ChangePage, ChangeFeedError>;
-    async fn head(&self, account: Uuid) -> Result<Cursor, ChangeFeedError>;
-});
+/// Written out, because `wake` is not asynchronous and has no result to script.
+pub struct ChangeFeedStub(Script);
+
+impl ChangeFeedStub {
+    pub fn new(script: &Script) -> Arc<Self> {
+        Arc::new(Self(script.clone()))
+    }
+
+    fn next<T: 'static>(&self, key: &'static str) -> Result<T, ChangeFeedError> {
+        self.0
+            .take(key)
+            .unwrap_or_else(|| Err(ChangeFeedError::Unexpected(unscripted(key))))
+    }
+}
+
+#[contracts::async_trait]
+impl ChangeFeed for ChangeFeedStub {
+    async fn read(
+        &self,
+        _principal: &Principal,
+        _revalidator: &dyn PrincipalRevalidator,
+        _cursor: Cursor,
+        _wait: Option<Duration>,
+        _limit: Option<u32>,
+    ) -> Result<ChangePage, ChangeFeedError> {
+        self.next("ChangeFeed::read")
+    }
+
+    async fn head(&self, _account: Uuid) -> Result<Cursor, ChangeFeedError> {
+        self.next("ChangeFeed::head")
+    }
+
+    fn wake(&self, _account: Uuid) -> Box<dyn FeedWake> {
+        Box::new(NoWake)
+    }
+}
+
+/// A feed that never moves.
+pub struct NoWake;
+
+#[contracts::async_trait]
+impl FeedWake for NoWake {
+    async fn next(&mut self) {
+        std::future::pending().await
+    }
+}
 
 stub_port!(ShareStub: ShareService, ShareError, {
     async fn create(&self, account: Uuid, node_id: Uuid, expires_in: Option<Duration>,
