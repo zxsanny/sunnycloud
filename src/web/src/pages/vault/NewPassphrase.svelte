@@ -13,11 +13,14 @@
     error,
   }: { passphrase: string; again: string; label?: string; error?: string } = $props();
 
+  /** Null while the vault core loads, and for good when it cannot. */
   let suggestion = $state<string | null>(null);
+  let failed = $state(false);
   const differs = $derived(again !== '' && again !== passphrase);
 
   async function suggest() {
     suggestion = await vault.suggestPassphrase();
+    failed = suggestion === null;
   }
 
   function use() {
@@ -27,15 +30,16 @@
   onMount(() => void suggest());
 </script>
 
-{#if suggestion !== null}
+<!-- It has its place from the start: coming later, it would push the form down under a click. -->
+{#if !failed}
   <div class="flex flex-col gap-3 rounded-card border border-line bg-raised p-4">
     <p class="text-small font-[650] text-ink-2">Suggested for you</p>
-    <p class="font-code break-words">{suggestion}</p>
+    <p class="min-h-[3lh] font-code break-words sm:min-h-[2lh]">{suggestion}</p>
     <div class="flex flex-wrap gap-2">
-      <Button size="sm" onclick={use}>
+      <Button size="sm" disabled={suggestion === null} onclick={use}>
         <Check class="size-4" aria-hidden="true" />Use this one
       </Button>
-      <Button size="sm" variant="ghost" onclick={suggest}>
+      <Button size="sm" variant="ghost" disabled={suggestion === null} onclick={suggest}>
         <RefreshCw class="size-4" aria-hidden="true" />Another
       </Button>
     </div>

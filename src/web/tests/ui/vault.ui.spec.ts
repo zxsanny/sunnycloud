@@ -1,6 +1,7 @@
 // The vault page in one real Chromium (AZ-3954): its Worker, the WASM of the vault core and the release
 // Content-Security-Policy are real, the API is the fake of tests/ui/fakeApi.ts. The rules of the page are proved by
 // src/lib/vault/vault.test.ts; this is the one path that needs a browser.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { patternBytes } from '../support/files';
@@ -33,11 +34,13 @@ async function open(page: Page, api: FakeApi) {
   await page.goto('/vault');
 }
 
-const savedBytes = (page: Page) =>
+/** A checksum, not the bytes: a million numbers take the test tool many seconds on a busy machine. */
+const savedHash = (page: Page) =>
   page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
-    const file = await root.getFileHandle('saved', { create: true });
-    return [...new Uint8Array(await (await file.getFile()).arrayBuffer())];
+    const file = await (await root.getFileHandle('saved', { create: true })).getFile();
+    const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
   });
 
 /** Everything the page still holds as text after a garbage collection. */
@@ -74,10 +77,10 @@ test('a vault is made, used, locked and opened again, and nothing readable is le
     buffer: Buffer.from(content),
   });
   await page.getByRole('button', { name: 'Salary.pdf', exact: true }).click();
-  await expect.poll(async () => (await savedBytes(page)).length).toBe(content.length);
 
   // Assert
-  expect(Buffer.from(await savedBytes(page)).equals(Buffer.from(content))).toBe(true);
+  const hash = createHash('sha256').update(content).digest('hex');
+  await expect.poll(() => savedHash(page)).toBe(hash);
   const inVault = api.tree.childrenOf(api.vault?.root ?? '');
   expect(inVault.map((node) => node.name.length)).toEqual([216]);
   const stored = api.content.files.get(inVault[0]?.current_revision ?? '');
@@ -118,19 +121,43 @@ test('a vault is made, used, locked and opened again, and nothing readable is le
   expect(refused).toEqual([]);
 });
 
-test('a file that comes before the folder is open is named as not added', async ({ page }) => {
-  // Arrange: the vault is open, the answer about its folder is still on its way.
-  await open(page, new FakeApi());
-  await page.getByRole('button', { name: 'Create a vault' }).click();
-  await page.getByRole('button', { name: 'Use this one' }).click();
-  await page.getByRole('button', { name: 'Create the vault' }).click();
-  await page.getByLabel('I have saved the recovery key').check();
-  let answer = () => {};
-  const held = new Promise<void>((resolve) => (answer = resolve));
-  await page.route('**/api/v1/nodes/**', async (route) => {
+/** Keeps the answers to these addresses back until the returned function is called. */
+async function hold(page: Page, url: string) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.context().route(url, async (route) => {
     await held;
     await route.fallback();
   });
+  return release;
+}
+
+test('a slow start moves nothing under a click and loses no file without a word', async ({
+  page,
+}) => {
+  // Arrange: the form is open, the vault core is still on its way.
+  await open(page, new FakeApi());
+  const loadCore = await hold(page, '**/vault_core_bg*');
+  await page.getByRole('button', { name: 'Create a vault' }).click();
+  const create = page.getByRole('button', { name: 'Create the vault' });
+  // From the heading: the test tool may scroll the page.
+  const below = async () => {
+    const heading = page.getByRole('heading', { name: 'Choose a passphrase' });
+    return (await create.boundingBox())!.y - (await heading.boundingBox())!.y;
+  };
+  const before = await below();
+
+  // Act
+  loadCore();
+  await page.getByRole('button', { name: 'Use this one' }).click();
+
+  // Assert
+  expect(await below()).toBeCloseTo(before, 0);
+
+  // Arrange: the vault is open, the answer about its folder is still on its way.
+  await create.click();
+  await page.getByLabel('I have saved the recovery key').check();
+  const answer = await hold(page, '**/api/v1/nodes/**');
   await page.getByRole('button', { name: 'Open the vault' }).click();
   await expect(page.getByRole('button', { name: 'Add files' })).toBeDisabled();
 
