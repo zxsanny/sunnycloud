@@ -8,11 +8,12 @@
 
   const close = () => (rowDialog.current = null);
 
-  // A dialog belongs to the folder it was opened in: opening another folder closes it.
+  // A dialog belongs to the folder it was opened in: opening another folder closes it, and so does the end of a share.
   $effect(() => {
     const open = rowDialog.current;
     const folder = folderStore.folder;
-    if (open && folder && open.node.parent_id !== folder.node_id) close();
+    const left = folder !== null && open?.node.parent_id !== folder.node_id;
+    if (open && (left || folderStore.status === 'ended')) close();
   });
   onDestroy(close);
 </script>

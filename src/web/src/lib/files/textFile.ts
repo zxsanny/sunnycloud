@@ -1,4 +1,4 @@
-import type { Api, NodeView } from '$lib/api';
+import { treeOf, type Api, type NodeView } from '$lib/api';
 import { previewKind } from './preview';
 
 /** The most the editor opens and saves (AC-83): one staged upload carries it. */
@@ -60,10 +60,14 @@ export type OpenedText =
 
 /**
  * Reads a file for editing. The bytes come from the very revision that a save will name as its base, so a change
- * made between the two requests cannot be overwritten unnoticed.
+ * made between the two requests cannot be overwritten unnoticed. `shareId`: the share that gives access to the file.
  */
-export async function openText(api: Api, nodeId: string): Promise<OpenedText> {
-  const found = await api.getNode(nodeId);
+export async function openText(
+  api: Api,
+  nodeId: string,
+  shareId: string | null,
+): Promise<OpenedText> {
+  const found = await treeOf(api, shareId).getNode(nodeId);
   if (!found.ok) return { ok: false, reason: 'Failed' };
   const node = found.value;
   const revisionId = node.current_revision;
@@ -73,7 +77,11 @@ export async function openText(api: Api, nodeId: string): Promise<OpenedText> {
 
   let bytes = new Uint8Array();
   if (size > 0) {
-    const content = await api.getContentRange({ kind: 'revision', id: revisionId }, 0, size - 1);
+    const content = await api.getContentRange(
+      { kind: 'revision', id: revisionId, shareId },
+      0,
+      size - 1,
+    );
     if (!content.ok || !content.value.body) return { ok: false, reason: 'Failed' };
     try {
       bytes = new Uint8Array(await new Response(content.value.body).arrayBuffer());

@@ -5,6 +5,7 @@ import { UploadServer } from '../../../tests/support/uploadServer';
 import { TransferService, type WorkerLike } from '.';
 
 const target = {
+  shareId: null,
   parentId: '0190aaaa-0000-7000-8000-00000000f001',
   name: 'notes.txt',
   baseRevision: '0190aaaa-0000-7000-8000-00000000f002',

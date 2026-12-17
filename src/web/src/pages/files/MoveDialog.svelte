@@ -5,6 +5,7 @@
   import { api, type NodeView } from '$lib/api';
   import { folderStore } from '$lib/files';
   import { Banner, Button, Modal, Skeleton } from '$lib/ui';
+  import { FolderPeople, peopleText, type Member } from './folderPeople';
   import { refusalText, rowRefusals } from './refusals.svelte';
 
   const PAGE_SIZE = 200;
@@ -16,6 +17,8 @@
     onmoved,
   }: { nodes: NodeView[]; onclose: () => void; onmoved?: (moved: NodeView[]) => void } = $props();
 
+  // Within a share an item moves only below the shared folder, so the picker never goes above it.
+  const { tree, shareId } = folderStore;
   // The picker starts in the open folder; every step is read from the server by folder id.
   let trail = $state<NodeView[]>(
     folderStore.trail.length > 0
@@ -28,9 +31,15 @@
   let next = $state<string | null>(null);
   let status = $state<'loading' | 'ready' | 'failed'>('loading');
   let moving = $state(false);
+  // Who may see the moved items in the folder on the page, and could not before; null: it could not be found out.
+  let gaining = $state<Member[] | null>([]);
+  // Only the owner of a folder knows whom it is shared with.
+  const people = shareId === null ? new FolderPeople(api) : null;
   let generation = 0;
 
   const target = $derived(trail[trail.length - 1] ?? null);
+  // svelte-ignore state_referenced_locally
+  const source = [...trail];
   // svelte-ignore state_referenced_locally
   const movingIds = new Set(nodes.map((node) => node.node_id));
   const alreadyThere = $derived(
@@ -63,8 +72,13 @@
       folders = [];
       next = null;
     }
-    const page = await api.getNodeChildren(folder.node_id, after, PAGE_SIZE);
+    // The button waits for both answers: nobody moves an item before the dialog says who will see it.
+    const [page, found] = await Promise.all([
+      tree.getNodeChildren(folder.node_id, after, PAGE_SIZE),
+      people?.gaining(source, trail) ?? [],
+    ]);
     if (run !== generation) return;
+    gaining = found;
     if (!page.ok) {
       status = 'failed';
       return;
@@ -113,7 +127,8 @@
     onclose();
   }
 
-  const label = (node: NodeView) => (node.parent_id === null ? 'Files' : node.name);
+  const label = (node: NodeView) =>
+    shareId === null && node.parent_id === null ? 'Files' : node.name;
 </script>
 
 {#snippet footer()}
@@ -151,6 +166,15 @@
       {/each}
     </ol>
   </nav>
+
+  {#if status === 'ready' && gaining === null}
+    <Banner variant="warning">It could not be checked who else can see this folder.</Banner>
+  {:else if status === 'ready' && gaining && gaining.length > 0}
+    <Banner variant="warning">
+      <strong class="font-bold">This folder is shared.</strong>
+      What you move here will be open to: {peopleText(gaining)}.
+    </Banner>
+  {/if}
 
   {#if status === 'failed'}
     <Banner variant="danger">

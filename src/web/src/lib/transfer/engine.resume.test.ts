@@ -68,6 +68,7 @@ async function stoppedUpload(server: UploadServer, file: File, held: number[]) {
     clientKey: KEY,
     blocklist: hashes.map(hex),
     parentId: PARENT,
+    shareId: null,
   };
   return record;
 }
@@ -76,6 +77,7 @@ const resumeMessage = (record: ResumeRecord, file: Blob, over: Partial<Resume> =
   type: 'resume',
   job: 'j1',
   file,
+  shareId: record.shareId,
   parentId: record.parentId,
   name: record.fileName,
   lanes: 4,
@@ -233,6 +235,7 @@ describe('resuming a stopped upload in the engine', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file: patternFile(SIZE, 'big.bin'),
       parentId: PARENT,
       name: 'big.bin',
@@ -284,6 +287,7 @@ describe('a file edited before commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file,
       parentId: PARENT,
       name: 'big.bin',
@@ -305,6 +309,7 @@ describe('a file edited before commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file: patternFile(SIZE, 'big.bin'),
       parentId: PARENT,
       name: 'big.bin',

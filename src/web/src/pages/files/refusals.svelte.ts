@@ -9,6 +9,7 @@ const TEXTS: Record<Action, Record<string, string>> = {
     invalid_name: 'This name is not allowed.',
     not_found: 'This item no longer exists.',
     parent_deleted: 'This folder was deleted.',
+    forbidden: 'You cannot rename this item.',
   },
   move: {
     name_conflict: 'That folder already has an item with this name.',
@@ -17,6 +18,7 @@ const TEXTS: Record<Action, Record<string, string>> = {
     not_found: 'This item or that folder no longer exists.',
     parent_deleted: 'That folder was deleted.',
     not_a_folder: 'That is not a folder.',
+    forbidden: 'You cannot move this item.',
   },
   delete: {
     edited_since: 'This file changed elsewhere. Reload the folder and try again.',

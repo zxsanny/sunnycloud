@@ -89,7 +89,7 @@ Generated from the coverage indexes of the five scenario files; `UNCOVERED` rows
 | AC-82 | v1.0 | The web app plays a video in its viewer: the server's MP4, or an MP4 or WebM original; otherwise it says so and offers the download. | `preview.test.ts`, `previews.test.ts`, `smoke.spec.ts` | Covered (unit; playback in the browser smoke) |
 | AC-83 | v1.0 | The web app opens a text file of at most 2 MiB of UTF-8 in an editor; a save makes a new revision, keeps CRLF and the byte-order mark, keeps another change as a conflict copy; unsaved changes are never dropped without asking. | `textFile.test.ts`, `saves.test.ts`, `TextEditor.test.ts`, `handleApiError.test.ts` | Covered (unit) |
 | AC-84 | sharing | A user shares a file or folder with another user; everything outside the shared item answers 404 and nothing changes. | `shared_scope.rs` (02), `user_shares.rs`, `user_share_rules.rs` (06), `sharing/received.rs`, `sharing/received_changes.rs` (11), `matrices/idor.rs` with the share owner's ids (11), `pipeline_shared_folder.rs` (12), `ShareDialog.people.test.ts`, `SharedWithMe.test.ts` (16) | Covered |
-| AC-85 | sharing | A viewer gets 403 on writes; an editor changes what lies below the shared item, not the item itself. | `shared_scope.rs`, `shared_commits.rs` (02), `sharing/received_changes.rs`, `sharing/received_uploads.rs` (11) | Covered |
+| AC-85 | sharing | A viewer gets 403 on writes; an editor changes what lies below the shared item, not the item itself. | `shared_scope.rs`, `shared_commits.rs` (02), `sharing/received_changes.rs`, `sharing/received_uploads.rs` (11), `SharedEditing.test.ts`, `service.shared.test.ts` (16) | Covered |
 | AC-86 | sharing | After a share ended or an item moved out, reads and uncommitted writes are refused; an open page stops receiving changes within 5 s. | `shared_scope.rs`, `shared_watch.rs` (02), `user_shares.rs`, `user_share_rules.rs` (06), `realtime/shared_folder.rs` (11), `client.shared.test.ts`, `SharedWithMe.test.ts` (16) | Covered |
 | AC-87 | sharing | An editor's files count against the owner's quota, and each revision names its author. | `shared_commits.rs` (02), `shared_limits.rs` (03) | Covered (server ports) |
 | AC-88 | sharing | Two editors uploading the same name and size get two sessions and two files. | `shared_uploads.rs` (03) | Covered (server ports) |
@@ -168,7 +168,7 @@ Owner = owning component per `interaction-risks.md` (section "Component-owned in
 | AC-82 | v1.0 | 16 web_app | web unit tests, browser smoke |
 | AC-83 | v1.0 | 16 web_app | web unit tests |
 | AC-84 | sharing | 02 tree, 06 sharing, 11 http_api, 16 web_app | component tests |
-| AC-85 | sharing | 02 tree | component tests |
+| AC-85 | sharing | 02 tree, 16 web app | component tests |
 | AC-86 | sharing | 02 tree, 05 sync_feed, 06 sharing, 11 http_api | component tests |
 | AC-87 | sharing | 02 tree | component tests |
 | AC-88 | sharing | 03 transfer | component tests |

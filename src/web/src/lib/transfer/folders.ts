@@ -1,6 +1,6 @@
-import type { Api, ApiError } from '$lib/api';
+import type { ApiError, TreeApi } from '$lib/api';
 import { nameKey } from '$lib/files';
-import { UPLOAD_ERROR_TEXT, uploadErrorOfCode } from './errors';
+import { UPLOAD_ERROR_TEXT, uploadErrorOf } from './errors';
 import { refuse, type Refusal, type UploadSelection } from './jobs';
 
 export type FolderResult = { ok: true; value: string } | Refusal;
@@ -35,7 +35,7 @@ export class FolderMaker {
   private readonly making = new Map<string, Promise<FolderResult>>();
 
   constructor(
-    private readonly api: Api,
+    private readonly api: TreeApi,
     private readonly targetId: string,
   ) {}
 
@@ -105,6 +105,6 @@ export class FolderMaker {
 }
 
 function refusal(name: string, error: ApiError): Refusal {
-  const code = error.kind === 'network' ? 'Network' : uploadErrorOfCode(error.code);
+  const code = uploadErrorOf({ kind: 'api', error });
   return refuse(code, `The folder "${name}" could not be created: ${UPLOAD_ERROR_TEXT[code]}`);
 }

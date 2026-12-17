@@ -1,10 +1,18 @@
 import { isTransientError } from '$lib/api';
-import { UPLOAD_ERROR_TEXT, uploadErrorOf, uploadErrorOfCode, type UploadError } from './errors';
+import {
+  reportFailure,
+  uploadErrorOf,
+  uploadErrorOfCode,
+  uploadErrorText,
+  type UploadError,
+} from './errors';
 import { BATCH_ATTEMPTS, BATCH_RETRY_MS, refuse, type Refusal, type TransferDeps } from './jobs';
 import type { Failure, FromWorker, ToWorker } from './protocol';
 
 /** The file an edit is written back to. `baseRevision` names the file itself and the content the edit started from. */
 export interface SaveTarget {
+  /** The share that gives access to the file; null for the person's own. */
+  shareId: string | null;
   parentId: string;
   name: string;
   baseRevision: string;
@@ -25,10 +33,10 @@ interface Save extends SaveTarget {
 }
 
 // "The upload failed" would be an odd answer to Save; the other texts read well for both.
-const refusal = (error: UploadError) =>
+const refusal = (error: UploadError, { shareId }: SaveTarget) =>
   refuse(
     error,
-    error === 'Failed' ? 'The server did not accept the change.' : UPLOAD_ERROR_TEXT[error],
+    error === 'Failed' ? 'The server did not accept the change.' : uploadErrorText(error, shareId),
   );
 
 /**
@@ -48,7 +56,7 @@ export class Saves {
     const id = `save-${(this.counter += 1)}`;
     return new Promise((answer) => {
       this.open.set(id, { ...target, attempts: 1, answer });
-      this.send({ type: 'stage', job: id, file: content });
+      this.send({ type: 'stage', job: id, shareId: target.shareId, file: content });
     });
   }
 
@@ -68,7 +76,7 @@ export class Saves {
       case 'batchDone': {
         const entry = m.entries[0];
         if (entry?.status !== 'committed') {
-          this.end(id, save, refusal(uploadErrorOfCode(entry?.code ?? 'internal')));
+          this.end(id, save, refusal(uploadErrorOfCode(entry?.code ?? 'internal'), save));
           break;
         }
         const { nodeId, revisionId, conflictCopy } = entry;
@@ -88,13 +96,14 @@ export class Saves {
 
   /** The Worker is gone: no save that waits for it will be answered. */
   failAll() {
-    for (const [id, save] of this.open) this.end(id, save, refusal('Network'));
+    for (const [id, save] of this.open) this.end(id, save, refusal('Network', save));
   }
 
   private commit(id: string, save: Save) {
     this.send({
       type: 'batch',
       batch: id,
+      shareId: save.shareId,
       commitId: save.commitId,
       entries: [
         {
@@ -124,8 +133,8 @@ export class Saves {
   }
 
   private fail(id: string, save: Save, failure: Failure) {
-    if (failure.kind === 'api') this.deps.api.report(failure.error);
-    this.end(id, save, refusal(uploadErrorOf(failure)));
+    reportFailure(this.deps.api, failure, save.shareId);
+    this.end(id, save, refusal(uploadErrorOf(failure), save));
   }
 
   private end(id: string, save: Save, result: SaveResult) {

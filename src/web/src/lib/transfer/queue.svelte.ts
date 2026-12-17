@@ -1,5 +1,12 @@
 import { type ServerLimits, isTransientError } from '$lib/api';
-import { UPLOAD_ERROR_TEXT, uploadErrorOf, uploadErrorOfCode, type UploadError } from './errors';
+import {
+  UPLOAD_ERROR_TEXT,
+  reportFailure,
+  uploadErrorOf,
+  uploadErrorOfCode,
+  uploadErrorText,
+  type UploadError,
+} from './errors';
 import {
   BATCH_ATTEMPTS,
   BATCH_RETRY_MS,
@@ -71,6 +78,7 @@ export class UploadQueue {
       direction: 'upload',
       name: job.name,
       parentId: job.parentId,
+      shareId: job.shareId,
       size: job.size,
       state,
       phase: null,
@@ -144,7 +152,13 @@ export class UploadQueue {
       if (!job) break;
       this.staging += 1;
       this.setRunning(job);
-      this.send({ type: 'stage', job: job.id, file: job.file as File, stagedKey: job.stagedKey });
+      this.send({
+        type: 'stage',
+        job: job.id,
+        shareId: job.shareId,
+        file: job.file as File,
+        stagedKey: job.stagedKey,
+      });
     }
     if (this.largeActive < LARGE_PARALLEL) {
       const job = this.queuedLarge.shift();
@@ -153,6 +167,7 @@ export class UploadQueue {
         this.setRunning(job);
         const start = {
           job: job.id,
+          shareId: job.shareId,
           file: job.file as File,
           parentId: job.parentId,
           name: job.name,
@@ -180,7 +195,8 @@ export class UploadQueue {
 
   /**
    * Commits what is staged once a batch is full, or once no other small file can be staged before a commit frees
-   * room: none is coming, the staging cap holds, or the in-flight cap does.
+   * room: none is coming, the staging cap holds, or the in-flight cap does. A commit goes to one tree, so the files
+   * of another share wait for the next one.
    */
   private flush() {
     const limits = this.limits;
@@ -191,7 +207,11 @@ export class UploadQueue {
     const canTake = this.holding.size < MAX_INFLIGHT_FILES && this.moreToTake();
     const moreComing = this.staging > 0 || canStage || canTake;
     if (this.pending.length < limits.batchMaxEntries && moreComing && !this.capHold) return;
-    const jobs = this.pending.splice(0, limits.batchMaxEntries);
+    const shareId = this.pending[0]?.shareId ?? null;
+    const jobs = this.pending
+      .filter((job) => job.shareId === shareId)
+      .slice(0, limits.batchMaxEntries);
+    for (const job of jobs) remove(this.pending, job);
     this.batch = { id: `batch-${(this.counter += 1)}`, jobs, attempts: 1 };
     this.sendBatch(this.batch);
   }
@@ -200,6 +220,7 @@ export class UploadQueue {
     this.send({
       type: 'batch',
       batch: batch.id,
+      shareId: batch.jobs[0]?.shareId ?? null,
       commitId: batch.commitId,
       entries: batch.jobs.map((job) => ({
         stagedKey: job.stagedKey as string,
@@ -343,7 +364,7 @@ export class UploadQueue {
     const batch = this.batch;
     if (!batch) return;
     batch.commitId = commitId;
-    if (failure.kind === 'api') this.deps.api.report(failure.error);
+    reportFailure(this.deps.api, failure, batch.jobs[0]?.shareId ?? null);
     if (
       failure.kind === 'api' &&
       isTransientError(failure.error) &&
@@ -386,7 +407,7 @@ export class UploadQueue {
   }
 
   protected fail(job: Job, failure: Failure, report = true) {
-    if (report && failure.kind === 'api') this.deps.api.report(failure.error);
+    if (report) reportFailure(this.deps.api, failure, job.shareId);
     this.failWith(job, uploadErrorOf(failure));
   }
 
@@ -399,7 +420,7 @@ export class UploadQueue {
     row.phase = null;
     row.lanes = 0;
     row.error = error;
-    row.errorText = UPLOAD_ERROR_TEXT[error];
+    row.errorText = uploadErrorText(error, job.shareId);
     this.settled(job, 'failed');
   }
 

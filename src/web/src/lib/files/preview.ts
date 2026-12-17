@@ -12,9 +12,12 @@ export function previewKind(mediaType: string | null | undefined): PreviewKind {
   return 'none';
 }
 
-/** The address of a node's own routes: in the person's own tree, or below the share that gives access to it. */
+/** Where the addresses of a tree start: the person's own, or the share that gives access to it. */
+const treeUrl = (shareId: string | null) =>
+  shareId === null ? '/api/v1' : `/api/v1/received-shares/${encodeURIComponent(shareId)}`;
+
 const nodeUrl = (nodeId: string, shareId: string | null) =>
-  `/api/v1${shareId === null ? '' : `/received-shares/${encodeURIComponent(shareId)}`}/nodes/${encodeURIComponent(nodeId)}`;
+  `${treeUrl(shareId)}/nodes/${encodeURIComponent(nodeId)}`;
 
 export const thumbnailUrl = (
   nodeId: string,
@@ -24,6 +27,9 @@ export const thumbnailUrl = (
 
 export const contentUrl = (nodeId: string, shareId: string | null = null) =>
   `${nodeUrl(nodeId, shareId)}/content`;
+
+export const revisionContentUrl = (revisionId: string, shareId: string | null = null) =>
+  `${treeUrl(shareId)}/revisions/${encodeURIComponent(revisionId)}/content`;
 
 /** The page of a folder: one of the person's own, or one that is reached through a share. */
 export const folderHref = (nodeId: string, shareId: string | null = null) =>

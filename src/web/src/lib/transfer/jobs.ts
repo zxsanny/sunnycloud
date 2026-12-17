@@ -18,6 +18,8 @@ export interface JobProgress {
   direction: 'upload' | 'download';
   name: string;
   parentId: string;
+  /** Uploads: the share the target folder is reached through; null for the person's own folders. */
+  shareId?: string | null;
   size: number;
   /** `stopped`: a large upload that ended with the tab (or its file) and keeps its resume record. */
   state: 'queued' | 'running' | 'committing' | 'done' | 'failed' | 'stopped' | 'cancelled';
@@ -44,6 +46,8 @@ export type ResumeResult = { ok: true; value: ResumeOutcome } | Refusal;
 export interface Job {
   id: string;
   file: File | null;
+  /** The share the target folder is reached through; null for the person's own folders. */
+  shareId: string | null;
   parentId: string;
   name: string;
   size: number;
@@ -79,6 +83,7 @@ export type UploadSelection = ArrayLike<File | UploadSource>;
 export interface Group {
   id: string;
   row: JobProgress;
+  shareId: string | null;
   items: UploadSelection;
   /** The next item to take. */
   next: number;

@@ -25,9 +25,10 @@ interface UploadSource { file: File; relativePath?: string }   // relativePath f
 
 type UploadError =
   | 'InvalidName' | 'QuotaExceeded' | 'SizeTooLarge' | 'SessionCapReached'
-  | 'FreeSpaceFloor' | 'ParentNotFound' | 'AccountNotActive' | 'TooManyFiles'
+  | 'FreeSpaceFloor' | 'ParentNotFound' | 'AccountNotActive' | 'NoAccess' | 'TooManyFiles'
   | 'StagedCapReached' | 'FileUnreadable' | 'FileChanged' | 'UploadSessionGone' | 'Network'
   | 'Failed';   // Failed: any other refusal, including a folder of a selection that cannot be created (1.1.0)
+// NoAccess: a whole request was refused with 403 or 404; the share has ended or the person may only view now (1.3.0).
 // A refusal carries the code and the text the page shows: { ok: false, error: { code: UploadError; text: string } }.
 type ResumeError = 'FileUnreadable' | 'UploadSessionGone';
 type DownloadFailure = 'HashMismatch' | 'Forbidden' | 'NotFound' | 'Network' | 'SaveFailed' | 'Cancelled';
@@ -58,6 +59,7 @@ interface JobProgress {
   direction: 'upload' | 'download';
   name: string;
   parentId: NodeId;
+  shareId?: string | null;                       // uploads: the share of the target folder (1.3.0)
   size: number;                                  // bytes of the file (of the selection's files for a selection row)
   state: 'queued' | 'running' | 'committing' | 'done' | 'failed' | 'stopped' | 'cancelled';
   phase: 'preparing' | 'sending' | null;         // `preparing`: the hash pass of a large file
@@ -79,8 +81,10 @@ interface TransferService {
     sources: ArrayLike<File | UploadSource>,
     targetFolder: NodeId,
     emptyFolders?: string[],
+    shareId?: string | null,                         // the share that gives access to `targetFolder` (1.3.0)
   ): Promise<{ ok: true; value: UploadJobId[] } | { ok: false; error: { code: UploadError; text: string } }>;
   resumeUpload(file: File, job: UploadJobId): Promise<Result<ResumeOutcome, ResumeError>>;
+  resumeSame(files: File[]): { changed: string[]; unknown: string[] };   // files picked for all stopped uploads (1.3.0)
   cancelUpload(job: UploadJobId): Promise<void>;
   download(target: DownloadTarget): Promise<DownloadOutcome>;
   saveFile(content: Blob, target: SaveTarget): Promise<SaveResult>;   // an edited file written back (1.2.0)
@@ -89,13 +93,15 @@ interface TransferService {
 ```
 
 ```ts
-interface SaveTarget { parentId: NodeId; name: string; baseRevision: string }
+interface SaveTarget { shareId: string | null; parentId: NodeId; name: string; baseRevision: string }
 type SaveResult =
   | { ok: true; value: { nodeId: NodeId; revisionId: string; conflictCopy: boolean } }
   | { ok: false; error: { code: UploadError; text: string } };
 ```
 
 `saveFile` takes the small path of an upload: a staged upload, then a batch of one with `baseRevision`, with the same commit ID on every retry. It has no row in `jobs`: the caller waits for the answer. Content above `ServerLimits.smallFileMax` is refused with `SizeTooLarge` and nothing is sent. `conflictCopy` means the file had changed since `baseRevision`, and one of the two contents now has a conflict-copy name (AC-83).
+
+Uploads into a shared folder (1.3.0): with a `shareId` every request of the job, from the first to the abort, goes to the same path below `/api/v1/received-shares/{share_id}`. The id travels in each Worker message that sends something (`stage`, `batch`, `upload`, `resume`) and in the resume record, so an upload goes on in the share after the tab was closed; a record without the field is one of the person's own tree. A batch commits to one tree: files of different shares never go into the same batch. `QuotaExceeded` means the storage of the folder's owner and says so. A file that was shared on its own is saved with its own node id as `parentId`, because the person does not see its folder.
 
 `state: 'stopped'` is a large upload that ended with the tab or a suspended page and has a resume record. The state names are proposed here and confirmed by E-26/c09.
 
@@ -115,7 +121,7 @@ Rules: no whole-file `Blob` or buffer on any path (one 2 MiB block at a time); a
 
 A file of at most `ServerLimits.smallFileMax` bytes (2 MiB) takes the small path: `PUT /api/v1/staged-uploads/{client_key}`, then `POST /api/v1/commits:batch` (at most `batchMaxEntries` entries, one random UUIDv7 commit ID per batch, kept in memory and reused on every retry). A larger file goes to the module Worker. `uploadsEnabled: false` refuses every upload.
 
-Selections (1.1.0): a folder upload creates each folder once with `POST /api/v1/nodes`, parents before children and before any file of it; a name already held by a folder with the same server name key (NFC and case fold, `src/shared/names/src/key.rs`) is reused, a file holding it refuses that folder and the selection. A refusal about one file (`InvalidName`, `SizeTooLarge`, `ParentNotFound`) puts that file on a row of its own with Retry; a refusal about the account (`QuotaExceeded`, `AccountNotActive`, `FreeSpaceFloor`, `SessionCapReached`) ends the whole selection with that error on its row and no further file is sent. A selection ends `failed` when any of its files was not uploaded.
+Selections (1.1.0): a folder upload creates each folder once with `POST /api/v1/nodes`, parents before children and before any file of it; a name already held by a folder with the same server name key (NFC and case fold, `src/shared/names/src/key.rs`) is reused, a file holding it refuses that folder and the selection. A refusal about one file (`InvalidName`, `SizeTooLarge`, `ParentNotFound`) puts that file on a row of its own with Retry; a refusal about the account (`QuotaExceeded`, `AccountNotActive`, `FreeSpaceFloor`, `SessionCapReached`) or the access (`NoAccess`) ends the whole selection with that error on its row and no further file is sent. A selection ends `failed` when any of its files was not uploaded.
 
 ### Worker protocol (page to module Worker, structured clone; the page keeps a file's handle, never its bytes, until its upload has ended)
 
@@ -141,10 +147,13 @@ Selections (1.1.0): a folder upload creates each folder once with `POST /api/v1/
 | `clientKey` | string | random UUIDv7 created with the session, reused on every resume |
 | `blocklist` | block hashes | avoids re-hashing on resume; the server re-verifies every block |
 | `parentId` | string | the folder the file goes to; the session read (`GET /uploads/{id}`) returns only the received-block list and expiry, so the commit's parent must come from here (added by AZ-3941) |
+| `shareId` | string or null | the share that gives access to that folder; missing in records from before 1.3.0, which are read as null |
 
 Stored per account: the key is `(accountId, clientKey)`, and a listing reads one account's records only. Written when the session is created; removed on commit, on cancel and when the server reports the session gone. Never holds a token, password or cookie. If IndexedDB is unavailable, uploads still complete, no record is kept and one notice says resume is not offered.
 
-`resumeUpload(file, job)` applies to a job in state `stopped`: a file with the record's `fileName`, `size` and `lastModified` continues the session (the Worker `resume` message: read the session, send only missing blocks, no hash pass); any difference ends the old session (`DELETE /uploads/{id}`), drops the record and uploads the file from the start (`Restarted{ChangedSinceLastTime}`). `Resumed.resentBytes` is an upper bound for what the stopped run may have sent: the missing blocks before the last block the server holds, plus the first `lanes` missing blocks after it. A browser `File` is a snapshot: before commit the Worker re-reads `size` and `lastModified` and reads one byte; a change, or a refused read (the browser's answer to a file edited on disk), stops the job as `stopped` with the record kept, and selecting the file again restarts it. A page that is hidden or put away (`pagehide`) stops its large uploads the same way.
+`resumeSame(files)` takes files that were picked for all stopped uploads at once (owner, 2026-12-17). It continues an upload only with its own file: name, size and modified time are the record's. Any other file is not sent, because two files can have one name and the other upload may go to a folder that other people see. The answer names those files: `changed` have the name of a stopped upload, `unknown` have not.
+
+`resumeUpload(file, job)` is for a file picked on the row of one upload. It applies to a job in state `stopped`: a file with the record's `fileName`, `size` and `lastModified` continues the session (the Worker `resume` message: read the session, send only missing blocks, no hash pass); any difference ends the old session (`DELETE /uploads/{id}`), drops the record and uploads the file from the start (`Restarted{ChangedSinceLastTime}`). `Resumed.resentBytes` is an upper bound for what the stopped run may have sent: the missing blocks before the last block the server holds, plus the first `lanes` missing blocks after it. A browser `File` is a snapshot: before commit the Worker re-reads `size` and `lastModified` and reads one byte; a change, or a refused read (the browser's answer to a file edited on disk), stops the job as `stopped` with the record kept, and selecting the file again restarts it. A page that is hidden or put away (`pagehide`) stops its large uploads the same way.
 
 ## Invariants
 
@@ -188,3 +197,4 @@ Stored per account: the key is `(accountId, clientKey)`, and a listing reads one
 | 1.1.1 | 2026-11-30 | Shape as built (docs only): `UploadError` lists every code the service returns; refusals carry `{code, text}`; `JobProgress` names (`size`, `phase`, `parentId`, `errorText`, `note`); progress is the reactive `jobs` array | cumulative review 149-151 |
 | 1.2.0 | 2026-12-14 | `saveFile`: an edited text file written back with `base_revision`, outside the transfer panel | AZ-4635 |
 | 1.2.1 | 2026-12-15 | The page keeps a file's handle (not its bytes) until the upload is done or cancelled, because Retry needs it; the earlier text said it keeps none after hand-off (owner decision D47). Docs only, no message or type changed | AZ-3940 |
+| 1.3.0 | 2026-12-17 | Uploads and saves into a shared folder: optional `shareId` of `enqueueUpload`, `SaveTarget.shareId`, the share in the Worker messages, the resume record and `JobProgress`, one share per batch, `NoAccess`; `resumeSame`: files picked for all stopped uploads continue only their own upload | AZ-4679 |

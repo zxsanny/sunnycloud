@@ -68,6 +68,7 @@ describe('the resume record while an upload runs', () => {
         'fileName',
         'lastModified',
         'parentId',
+        'shareId',
         'sessionId',
         'size',
       ].sort(),
@@ -77,6 +78,7 @@ describe('the resume record while an upload runs', () => {
       size: SIZE,
       lastModified: file.lastModified,
       parentId: PARENT,
+      shareId: null,
     });
     expect(record?.blocklist).toHaveLength(6);
     release();

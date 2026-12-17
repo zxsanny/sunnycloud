@@ -88,6 +88,7 @@ describe('the text editor', () => {
     const written = new Uint8Array((await content?.arrayBuffer()) ?? new ArrayBuffer(0));
     expect([...written]).toEqual([...new TextEncoder().encode('\uFEFFone\r\ntwo\r\n')]);
     expect(target).toEqual({
+      shareId: null,
       parentId: server.root.node_id,
       name: 'notes.txt',
       baseRevision: REVISION,

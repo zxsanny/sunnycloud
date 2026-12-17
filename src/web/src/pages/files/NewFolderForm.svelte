@@ -13,6 +13,8 @@
     invalid_name: 'This name is not allowed.',
     parent_deleted: 'This folder was deleted.',
     parent_not_found: 'This folder no longer exists.',
+    not_found: 'This folder is not available any more.',
+    forbidden: 'You can only view this folder.',
   };
 
   async function create(event: SubmitEvent) {

@@ -156,3 +156,31 @@ Added by the second opinion and checked: `src/components/03_transfer/src/commit.
 
 **Came up in**: the same security read, finding 6 (Low, Security). An editor can start uploads of different sizes and see which one is refused for lack of space.
 **Outcome**: asked 2026-12-17, answer: "Accept, write it down". Nothing changes in the product; it is listed in `design.md` section 6 and in rule 9 of the contract.
+
+### D7: A file that only has the name of a stopped upload
+
+**Needs attention because**: a wrong choice shows a private file to other people, and what was seen cannot be taken back.
+**Came up in**: the independent security read of batches 240-242, finding M1 (Medium, Security).
+**Decision**: large uploads that stopped with their tab are continued by picking the files again. One button picks for all of them, and it
+matched by name only. When size or date differed, the upload started again with the picked file in the target of that upload. Cameras repeat
+names, so a private `IMG_0001.MOV` could go to a folder of somebody else.
+
+**Evidence**: `web/src/pages/FilesPage.svelte` (`resumeStopped`), `web/src/lib/transfer/service.svelte.ts` (`resumeUpload`),
+`web/src/lib/transfer/resume.ts` (`matchesRecord`); AC-50 asks for a restart of a file that was edited, which the row keeps.
+
+| | A: only the same file | B: ask before sending | C: leave it |
+|---|---|---|---|
+| Reversible | yes: web code only, no stored data changes | yes | yes |
+| If it is wrong | one more click for a changed file | a question that is clicked away | a private file in front of others |
+| Standard | the rule that already decides whether an upload can go on | a dialog per file | today's behaviour |
+| Automation | the button on the row stays for a changed file | the person answers for every file | none |
+
+**Second opinion**: A, with the target named on each row. It added that two correct files picked in the other order were swapped too.
+**Priority**: nobody's private file is sent by accident, then few clicks.
+**Outcome**: asked 2026-12-17, answer: "Only the same file" (A). Built in AZ-4679.
+
+### D8: Where dropped files go
+
+**Came up in**: the same security read, finding M2 (Medium, Security). Reading a large dropped folder takes seconds, and the target was the
+folder that was open afterwards.
+**Outcome**: asked 2026-12-17, answer: "Fix it". The target is taken at the moment of the drop. Built in AZ-4679.

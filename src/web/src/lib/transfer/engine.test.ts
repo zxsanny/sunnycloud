@@ -51,7 +51,7 @@ describe('the small path: staged PUT and batch commit', () => {
       const bytes = patternBytes(length);
 
       // Act
-      await engine.handle({ type: 'stage', job: 'j1', file: new Blob([bytes]) });
+      await engine.handle({ type: 'stage', job: 'j1', shareId: null, file: new Blob([bytes]) });
 
       // Assert
       const key = last('staged')?.stagedKey ?? '';
@@ -69,7 +69,7 @@ describe('the small path: staged PUT and batch commit', () => {
     const { engine, last } = rig(server);
 
     // Act
-    await engine.handle({ type: 'stage', job: 'j1', file: patternFile(10) });
+    await engine.handle({ type: 'stage', job: 'j1', shareId: null, file: patternFile(10) });
 
     // Assert
     expect(last('stageFailed')?.failure).toMatchObject({
@@ -90,7 +90,7 @@ describe('the small path: staged PUT and batch commit', () => {
     } as unknown as Blob;
 
     // Act
-    await engine.handle({ type: 'stage', job: 'j1', file: gone });
+    await engine.handle({ type: 'stage', job: 'j1', shareId: null, file: gone });
 
     // Assert
     expect(last('stageFailed')?.failure).toEqual({ kind: 'local', reason: 'FileUnreadable' });
@@ -101,13 +101,19 @@ describe('the small path: staged PUT and batch commit', () => {
     // Arrange
     const server = new UploadServer();
     const { engine, last } = rig(server);
-    await engine.handle({ type: 'stage', job: 'j1', file: patternFile(100, 'a.bin') });
+    await engine.handle({
+      type: 'stage',
+      job: 'j1',
+      shareId: null,
+      file: patternFile(100, 'a.bin'),
+    });
     const stagedKey = last('staged')?.stagedKey ?? '';
 
     // Act
     await engine.handle({
       type: 'batch',
       batch: 'b1',
+      shareId: null,
       entries: [{ stagedKey, parentId: PARENT, name: 'a.bin' }],
     });
 
@@ -122,7 +128,12 @@ describe('the small path: staged PUT and batch commit', () => {
     // Arrange
     const server = new UploadServer();
     const { engine, last } = rig(server);
-    await engine.handle({ type: 'stage', job: 'j1', file: patternFile(100, 'a.bin') });
+    await engine.handle({
+      type: 'stage',
+      job: 'j1',
+      shareId: null,
+      file: patternFile(100, 'a.bin'),
+    });
     const entries = [
       { stagedKey: last('staged')?.stagedKey ?? '', parentId: PARENT, name: 'a.bin' },
     ];
@@ -136,9 +147,15 @@ describe('the small path: staged PUT and batch commit', () => {
     });
 
     // Act
-    await engine.handle({ type: 'batch', batch: 'b1', entries });
+    await engine.handle({ type: 'batch', batch: 'b1', shareId: null, entries });
     const failed = last('batchFailed');
-    await engine.handle({ type: 'batch', batch: 'b1', commitId: failed?.commitId, entries });
+    await engine.handle({
+      type: 'batch',
+      batch: 'b1',
+      shareId: null,
+      commitId: failed?.commitId,
+      entries,
+    });
 
     // Assert
     expect(failed?.failure).toMatchObject({ kind: 'api', error: { kind: 'network' } });
@@ -158,6 +175,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file: new Blob([bytes]),
       parentId: PARENT,
       name: 'big.bin',
@@ -186,6 +204,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file: new Blob([bytes]),
       parentId: PARENT,
       name: 'five.bin',
@@ -210,6 +229,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file: patternFile(5 * 2 * MIB),
       parentId: PARENT,
       name: 'f.bin',
@@ -230,6 +250,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file: patternFile(3 * 2 * MIB),
       parentId: PARENT,
       name: 'f.bin',
@@ -257,6 +278,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file: patternFile(2 * MIB + 5),
       parentId: PARENT,
       name: 'f.bin',
@@ -283,6 +305,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file: patternFile(2 * MIB + 5),
       parentId: PARENT,
       name: 'f.bin',
@@ -309,6 +332,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file: patternFile(2 * MIB + 5),
       parentId: PARENT,
       name: 'f.bin',
@@ -331,6 +355,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file: patternFile(2 * MIB + 5),
       parentId: PARENT,
       name: 'f.bin',
@@ -354,6 +379,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file: patternFile(2 * MIB + 5),
       parentId: PARENT,
       name: 'f.bin',
@@ -376,6 +402,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file,
       parentId: PARENT,
       name: 'f.bin',
@@ -387,6 +414,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j2',
+      shareId: null,
       file,
       parentId: PARENT,
       name: 'f.bin',
@@ -413,6 +441,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file: patternFile(2 * MIB + 5),
       parentId: PARENT,
       name: 'f.bin',
@@ -437,6 +466,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     const running = engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file: patternFile(3 * 2 * MIB),
       parentId: PARENT,
       name: 'f.bin',
@@ -476,6 +506,7 @@ describe('the large path: session, blocks on lanes, commit', () => {
     await engine.handle({
       type: 'upload',
       job: 'j1',
+      shareId: null,
       file: flaky,
       parentId: PARENT,
       name: 'f.bin',

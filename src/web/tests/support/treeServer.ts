@@ -51,6 +51,8 @@ export class TreeServer {
   thumbStates: Record<string, string> = {};
   /** What others share with the signed-in person, by share id. */
   readonly shares = new Map<string, { top: Node; role: 'viewer' | 'editor'; owner: string }>();
+  /** Whom the signed-in person shares a folder with, by folder id. */
+  readonly members = new Map<string, { name: string; role: 'viewer' | 'editor' }[]>();
   /** The cursor `GET /changes/head` answers. */
   head = '1.100';
   /** Delays or fails a route: return a Response (or a promise of one) to answer instead. */
@@ -107,10 +109,12 @@ export class TreeServer {
     if (request.method === 'GET' && path === '/api/v1/nodes/root') return json(this.root);
     const received = /^\/api\/v1\/received-shares(?:\/([^/]+)(\/.*)?)?$/.exec(path);
     if (received)
-      return this.received(request.method, received[1], received[2] ?? '', url.searchParams);
+      return this.received(request.method, received[1], received[2] ?? '', url.searchParams, body);
     const children = /^\/api\/v1\/nodes\/([^/]+)\/children$/.exec(path);
     if (request.method === 'GET' && children)
       return this.listing(children[1] ?? '', url.searchParams);
+    const members = /^\/api\/v1\/nodes\/([^/]+)\/members$/.exec(path);
+    if (request.method === 'GET' && members) return this.membersOf(members[1] ?? '');
     const one = /^\/api\/v1\/nodes\/([^/]+)$/.exec(path);
     if (one) return this.node(request.method, one[1] ?? '', url.searchParams);
     if (request.method === 'POST' && path === '/api/v1/nodes') return this.create(body);
@@ -135,12 +139,22 @@ export class TreeServer {
     return json({ items, next: end < all.length ? `c:${end}` : null });
   }
 
+  private membersOf(id: string): Response {
+    const items = (this.members.get(id) ?? []).map((member) => ({
+      ...member,
+      member_id: `id of ${member.name}`,
+      created_at: '2026-12-01T10:00:00Z',
+    }));
+    return json({ items });
+  }
+
   /** The routes of a share: the item and what is below it. Nothing tells an ended share from an unknown one. */
   private received(
     method: string,
     shareId: string | undefined,
     rest: string,
     query: URLSearchParams,
+    body: unknown,
   ): Response {
     if (shareId === undefined) {
       const items = [...this.shares].map(([share_id, { top, role, owner }]) => ({
@@ -158,14 +172,29 @@ export class TreeServer {
       this.shares.delete(shareId);
       return new Response(null, { status: 204 });
     }
+    const reach = (id: string | undefined) => {
+      const node = this.nodes.get(id ?? '');
+      return share && node?.state === 'live' && this.isBelow(node, share.top) ? node : undefined;
+    };
+    if (!share) return problem(404, 'not_found');
+    if (method !== 'GET' && share.role !== 'editor') return problem(403, 'forbidden');
+    if (method === 'POST' && rest === '/nodes')
+      return reach((body as { parent_id: string }).parent_id)
+        ? this.create(body)
+        : problem(404, 'not_found');
     const [, id, children] = /^\/nodes\/([^/]+)(\/children)?$/.exec(rest) ?? [];
-    if (method !== 'GET' || id === undefined)
-      throw new Error(`unplanned request: ${method} share ${rest}`);
-    const node = this.nodes.get(id);
-    if (!share || !node || node.state !== 'live' || !this.isBelow(node, share.top))
-      return problem(404, 'not_found');
+    if (id === undefined) throw new Error(`unplanned request: ${method} share ${rest}`);
+    const node = reach(id);
+    if (!node) return problem(404, 'not_found');
     if (children !== undefined) return this.listing(id, query);
-    return json(node === share.top ? { ...node, parent_id: null } : node);
+    if (method === 'GET') return json(node === share.top ? { ...node, parent_id: null } : node);
+    if (node === share.top) return problem(403, 'forbidden');
+    if (method === 'DELETE') return this.node(method, id, query);
+    const { name, parent_id } = body as { name?: string; parent_id?: string };
+    if (parent_id !== undefined && !reach(parent_id)) return problem(404, 'not_found');
+    Object.assign(node, { name: name ?? node.name, parent_id: parent_id ?? node.parent_id });
+    node.seq += 1000;
+    return json(node);
   }
 
   private isBelow(node: Node, top: Node): boolean {

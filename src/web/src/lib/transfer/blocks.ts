@@ -1,4 +1,4 @@
-import { isTransientError, type Api, type ApiError } from '$lib/api';
+import { isTransientError, type TreeApi, type ApiError } from '$lib/api';
 import type { Failure } from './protocol';
 
 export const hex = (bytes: Uint8Array) =>
@@ -70,7 +70,7 @@ export async function readSlice(file: Blob, start: number, end: number): Promise
 
 /** One block, one request, no streaming body. Never throws: the outcome goes to the mailbox. */
 export async function sendBlock(
-  api: Api,
+  api: TreeApi,
   file: Blob,
   i: number,
   end: number,

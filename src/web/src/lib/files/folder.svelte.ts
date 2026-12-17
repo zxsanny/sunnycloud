@@ -65,6 +65,8 @@ class FolderStore {
   next = $state<string | null>(null);
   loadingMore = $state(false);
   moreFailed = $state(false);
+  /** How often a change was refused because the person may only view; the page then asks for its access again. */
+  refusedChanges = $state(0);
   /** Thumbnail state by content hash. */
   thumbs = $state<Record<string, ThumbState>>({});
 
@@ -76,7 +78,8 @@ class FolderStore {
    */
   private paging = 0;
   private openedId: string | null = null;
-  private tree: TreeApi = api;
+  /** The calls for the open folder: the person's own tree, or the share. */
+  tree: TreeApi = api;
   /**
    * How a row left the open folder (moved away, deleted), by node id: an older answer or frame for that node is stale
    * and does not bring the row back. A `held` removal (a row the store held, or a node this client deleted, marked
@@ -346,7 +349,7 @@ class FolderStore {
     if (!parent) throw new Error('createFolder needs an open folder');
     const created = await this.tree.postNode(parent.node_id, name);
     if (created.ok) this.upsert(created.value);
-    return created;
+    return this.noted(created);
   }
 
   async deleteNode(node: NodeView): Promise<Result<unknown, ApiError>> {
@@ -357,6 +360,12 @@ class FolderStore {
       if (at !== -1) this.items.splice(at, 1);
       this.remember(node.node_id, node.seq, true, true);
     }
+    return this.noted(result);
+  }
+
+  private noted<R extends Result<unknown>>(result: R): R {
+    if (!result.ok && this.shareId !== null && result.error.status === 403)
+      this.refusedChanges += 1;
     return result;
   }
 
@@ -382,7 +391,7 @@ class FolderStore {
     try {
       const result = await this.tree.patchNode(node.node_id, body);
       if (result.ok) this.place(result.value, true);
-      return result;
+      return this.noted(result);
     } finally {
       this.settle();
     }

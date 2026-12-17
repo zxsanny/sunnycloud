@@ -1,3 +1,4 @@
+import type { Api } from '$lib/api';
 import type { UnverifiedReason } from './downloadPlan';
 import type { DownloadFailure, Failure, LocalReason } from './protocol';
 
@@ -9,6 +10,7 @@ export type UploadError =
   | 'FreeSpaceFloor'
   | 'ParentNotFound'
   | 'AccountNotActive'
+  | 'NoAccess'
   | 'TooManyFiles'
   | 'StagedCapReached'
   | 'FileUnreadable'
@@ -44,9 +46,15 @@ const LOCAL: Record<LocalReason, UploadError> = {
   Internal: 'Failed',
 };
 
+/** A whole request refused with one of these: the share has ended, or the person may only view now. */
+const NO_ACCESS = ['not_found', 'forbidden'];
+
 export function uploadErrorOf(failure: Failure): UploadError {
   if (failure.kind === 'local') return LOCAL[failure.reason];
-  return failure.error.kind === 'network' ? 'Network' : uploadErrorOfCode(failure.error.code);
+  if (failure.error.kind === 'network') return 'Network';
+  return NO_ACCESS.includes(failure.error.code)
+    ? 'NoAccess'
+    : uploadErrorOfCode(failure.error.code);
 }
 
 export const UPLOAD_ERROR_TEXT: Record<UploadError, string> = {
@@ -57,6 +65,7 @@ export const UPLOAD_ERROR_TEXT: Record<UploadError, string> = {
   FreeSpaceFloor: 'The server is almost out of disk space.',
   ParentNotFound: 'The folder no longer exists.',
   AccountNotActive: 'This account is not active.',
+  NoAccess: 'You can no longer change files here.',
   TooManyFiles: 'Too many files in one selection.',
   StagedCapReached: 'The server holds too many uploads waiting to be committed.',
   FileUnreadable: 'The file could not be read. It may have been moved or deleted.',
@@ -66,6 +75,19 @@ export const UPLOAD_ERROR_TEXT: Record<UploadError, string> = {
   Network: 'The connection was lost.',
   Failed: 'The upload failed.',
 };
+
+/** Tells the whole app of a failure, but not of a full storage that is not the person's: the notice gives their own. */
+export function reportFailure(api: Pick<Api, 'report'>, failure: Failure, shareId: string | null) {
+  if (failure.kind !== 'api') return;
+  if (shareId === null || failure.error.status !== 507) api.report(failure.error);
+}
+
+/** The text of an error; files in a shared folder count against the storage of its owner. */
+export function uploadErrorText(error: UploadError, shareId: string | null): string {
+  return error === 'QuotaExceeded' && shareId !== null
+    ? 'The storage of the folder’s owner is full.'
+    : UPLOAD_ERROR_TEXT[error];
+}
 
 /** Wording fixed by the design (16 section 5, "Selection limit"). */
 export function tooManyFilesText(count: number, limit: number): string {
