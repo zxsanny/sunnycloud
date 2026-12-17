@@ -61,11 +61,12 @@ This closes the two open measurements of batch 239 (AZ-3954 AC-2 and AC-4). On t
 
 ## Test Suite
 
-On the workstation, 2026-12-17, after `dev` of that day was merged into the branch twice, the second time with the pages for sharing
-(`8f6d7f8`):
+On the workstation, 2026-12-17, after `dev` of that day was merged into the branch three times, the last time with editing in shared
+folders (`61cdae9`). The last merge changed only the web app: after it the web job, lint, the rule checks and the two-browser test ran
+again, the server's checks did not.
 
 - **Green**: 4,483 server tests with the coverage limits, the server built with the vault, with the test clock and with both, the vault
-  core natively, in V8 and through Kotlin, the web job (1,205 unit tests, 9 in a real browser, the client equals the server's document),
+  core natively, in V8 and through Kotlin, the web job (1,244 unit tests, 9 in a real browser, the client equals the server's document),
   lint, layering, dependencies and licences, the checks of the Android app with and without the vault.
 - **The secret scan** named four places: the published test values of batch 239 (`src/vault-core/vectors/vault-v1.json`, commit `1eea79f`,
   lines 11, 20, 30) and the same test recovery key in `src/mobile/test/vault_side.dart` (batch 240, commit `46d2fc6`, line 40). None opens
@@ -79,9 +80,13 @@ On the workstation, 2026-12-17, after `dev` of that day was merged into the bran
   2. The card with the suggested passphrase came when the vault core had loaded and pushed the form 154 px down; a click on "Create the
      vault" in that moment was lost. The card has its place from the start now. The phone has the core built in and no such wait.
      A long suggestion takes a second line (a third on a phone); that room is kept too.
-  Before the second fix one of 12 runs of `vault-pipeline.spec.ts` failed in Firefox, after it 30 of 30 passed.
+  Before the second fix one of 12 runs of `vault-pipeline.spec.ts` failed in Firefox, after it 30 of 30 passed, and 12 of 12 on the
+  final code.
 - **The light browser test of the vault** failed once under a load of 67 from other sessions: it carried the 1.2 MB file back as single
   numbers, which took longer than its limit. It compares a checksum now and takes 3.5 s instead of 15 s.
+- **Found by reading the merge**: the move dialog of the files page now asks who can see the target folder. On the vault page it would
+  always have warned that this could not be checked. It does not ask there, as nothing in a vault can be shared (test in
+  `MoveDialog.people.test.ts`).
 - 68 server tests are marked as not for every run and were not run. Safari, the iPhone and Swift were not run (no Mac).
 
 ## Commit
