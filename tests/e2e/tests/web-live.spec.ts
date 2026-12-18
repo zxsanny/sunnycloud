@@ -73,7 +73,7 @@ test("B opens the same folder as A, is Live, and stays idle", async ({ browser }
   await a.getByRole("button", { name: "New folder" }).click();
   await a.getByLabel("Folder name").fill(LIVE_FOLDER);
   await a.getByRole("button", { name: "Create" }).click();
-  await region(a).getByRole("link", { name: LIVE_FOLDER, exact: true }).click();
+  await region(a).getByRole("row", { name: LIVE_FOLDER, exact: true }).dblclick();
   await expect(a.getByText("This folder is empty")).toBeVisible();
   const folderUrl = a.url();
 
@@ -145,7 +145,7 @@ test("(2) a delete and a move-out in A remove the row in B without a reload", as
   await a.getByLabel("Folder name").fill(ARCHIVE);
   await a.getByRole("button", { name: "Create" }).click();
   await expect(rowOf(b, ARCHIVE), "the new folder appears in B").toBeVisible(WAIT);
-  const archiveId = (await rowOf(a, ARCHIVE).getByRole("link", { name: ARCHIVE, exact: true }).getAttribute("href"))!.split("/").pop()!;
+  const archiveId = (await rowOf(a, ARCHIVE).getAttribute("id"))!.replace(/^entry-/, "");
   const heicId = (await rowOf(a, "shot.heic").getByRole("link", { name: "Download shot.heic" }).getAttribute("href"))!.split("/")[4];
 
   // Act 1: delete through the UI in A.

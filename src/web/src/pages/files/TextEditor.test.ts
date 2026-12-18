@@ -63,7 +63,7 @@ describe('the text editor', () => {
     const user = userEvent.setup();
 
     // Act
-    await user.click(await screen.findByRole('button', { name: 'notes.txt' }));
+    await user.dblClick(await screen.findByRole('row', { name: 'notes.txt' }));
 
     // Assert
     expect(await textbox()).toHaveValue('hello\n');

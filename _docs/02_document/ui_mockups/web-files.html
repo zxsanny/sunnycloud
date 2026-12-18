@@ -110,25 +110,24 @@
 
       <!-- File list (list view) -->
       <div class="card" data-state="default errors loading">
-        <table class="ftable">
+        <table class="ftable" role="grid" aria-label="Files" aria-multiselectable="true" tabindex="0">
           <thead><tr>
-            <th scope="col" class="w-11"><span class="sr-only">Select</span></th>
             <th scope="col">Name</th>
             <th scope="col" class="col-hide-sm w-24">Size</th>
             <th scope="col" class="col-hide-sm w-32">Modified</th>
             <th scope="col" class="w-14"><span class="sr-only">Actions</span></th>
           </tr></thead>
           <tbody data-state="default errors">
-            <tr><td><input type="checkbox" class="w-4 h-4" aria-label="Select Trips"></td>
+            <tr>
               <td><div class="name"><span class="thumb thumb-folder"><i data-icon="folder"></i></span><span class="min-w-0"><span class="block truncate-1">Trips</span><span class="block md:hidden t-small">Folder · 2 Nov</span></span></div></td>
               <td class="col-hide-sm">—</td><td class="col-hide-sm num">2 Nov 2026</td>
               <td><button class="btn btn-ghost btn-icon btn-sm" aria-label="Actions for Trips"><i data-icon="more"></i></button></td></tr>
-            <tr><td><input type="checkbox" class="w-4 h-4" aria-label="Select Screenshots"></td>
+            <tr>
               <td><div class="name"><span class="thumb thumb-folder"><i data-icon="folder"></i></span><span class="min-w-0"><span class="block truncate-1">Screenshots</span><span class="block md:hidden t-small">Folder · 28 Oct</span></span></div></td>
               <td class="col-hide-sm">—</td><td class="col-hide-sm num">28 Oct 2026</td>
               <td><button class="btn btn-ghost btn-icon btn-sm" aria-label="Actions for Screenshots"><i data-icon="more"></i></button></td></tr>
             <!-- Thumbnail colours below are photo content, not UI colours -->
-            <tr aria-selected="true"><td><input type="checkbox" class="w-4 h-4" checked aria-label="Select beach-sunset.jpg"></td>
+            <tr aria-selected="true">
               <td><div class="name"><span class="thumb thumb-img"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="#F4A259"/><rect y="22" width="40" height="18" fill="#3D6E99"/><circle cx="20" cy="22" r="7" fill="#FFE29A"/><rect y="22" width="40" height="2" fill="#F7C978"/></svg></span>
                 <span class="min-w-0"><span class="block truncate-1">beach-sunset.jpg</span><span class="block md:hidden t-small num">4.1 MB · 3 Nov</span></span>
                 <span class="chip chip-info"><i data-icon="link"></i>Shared</span></div></td>
@@ -142,27 +141,27 @@
                   <hr class="divider my-1">
                   <button class="menu-item is-danger" role="menuitem"><i data-icon="trash"></i>Delete</button>
                 </div></td></tr>
-            <tr><td><input type="checkbox" class="w-4 h-4" aria-label="Select lake-morning.jpg"></td>
+            <tr>
               <td><div class="name"><span class="thumb thumb-img"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="#BFD7EA"/><path d="M0 26 10 12l7 9 6-7 17 12v14H0z" fill="#5C7A6B"/><rect y="28" width="40" height="12" fill="#7FA7C9"/></svg></span>
                 <span class="min-w-0"><span class="block truncate-1">lake-morning.jpg</span><span class="block md:hidden t-small num">3.8 MB · 3 Nov</span></span></div></td>
               <td class="col-hide-sm num">3.8 MB</td><td class="col-hide-sm num">3 Nov 2026</td>
               <td><button class="btn btn-ghost btn-icon btn-sm" aria-label="Actions for lake-morning.jpg"><i data-icon="more"></i></button></td></tr>
-            <tr><td><input type="checkbox" class="w-4 h-4" aria-label="Select holiday-2026.mp4"></td>
+            <tr>
               <td><div class="name"><span class="thumb"><span class="skeleton absolute inset-0 rounded-none"></span></span>
                 <span class="min-w-0"><span class="block truncate-1">holiday-2026.mp4</span><span class="block t-small">Preview pending</span></span></div></td>
               <td class="col-hide-sm num">4.2 GB</td><td class="col-hide-sm num">3 Nov 2026</td>
               <td><button class="btn btn-ghost btn-icon btn-sm" aria-label="Actions for holiday-2026.mp4"><i data-icon="more"></i></button></td></tr>
-            <tr><td><input type="checkbox" class="w-4 h-4" aria-label="Select scan-0042.heic"></td>
+            <tr>
               <td><div class="name"><span class="thumb thumb-failed" title="A preview could not be made for this file"><i data-icon="image"></i></span>
                 <span class="min-w-0"><span class="block truncate-1">scan-0042.heic</span><span class="block t-small">No preview</span></span></div></td>
               <td class="col-hide-sm num">2.6 MB</td><td class="col-hide-sm num">1 Nov 2026</td>
               <td><button class="btn btn-ghost btn-icon btn-sm" aria-label="Actions for scan-0042.heic"><i data-icon="more"></i></button></td></tr>
-            <tr><td><input type="checkbox" class="w-4 h-4" aria-label="Select budget conflict copy"></td>
+            <tr>
               <td><div class="name"><span class="thumb"><i data-icon="file-text"></i></span>
                 <span class="min-w-0"><span class="block truncate-1" title="budget (conflict copy, zx-thinkpad, 2026-11-03).ods">budget (conflict copy, zx-thinkpad, 2026-11-03).ods</span><span class="block md:hidden t-small num">48 KB · 3 Nov</span></span></div></td>
               <td class="col-hide-sm num">48 KB</td><td class="col-hide-sm num">3 Nov 2026</td>
               <td><button class="btn btn-ghost btn-icon btn-sm" aria-label="Actions for budget conflict copy"><i data-icon="more"></i></button></td></tr>
-            <tr><td><input type="checkbox" class="w-4 h-4" aria-label="Select tax-return-2025.pdf"></td>
+            <tr>
               <td><div class="name"><span class="thumb"><i data-icon="file"></i></span>
                 <span class="min-w-0"><span class="block truncate-1">tax-return-2025.pdf</span><span class="block md:hidden t-small num">1.2 MB · 30 Oct</span></span></div></td>
               <td class="col-hide-sm num">1.2 MB</td><td class="col-hide-sm num">30 Oct 2026</td>
@@ -170,13 +169,13 @@
           </tbody>
           <!-- Next keyset page loading, and the initial load -->
           <tbody aria-hidden="true" data-state="default errors loading">
-            <tr><td></td><td><div class="name"><span class="thumb skeleton"></span><span class="flex-1 flex flex-col gap-2"><span class="skeleton h-3 w-2/5"></span><span class="skeleton h-2.5 w-1/5 md:hidden"></span></span></div></td><td class="col-hide-sm"><span class="skeleton h-3 w-14"></span></td><td class="col-hide-sm"><span class="skeleton h-3 w-20"></span></td><td></td></tr>
-            <tr><td></td><td><div class="name"><span class="thumb skeleton"></span><span class="flex-1 flex flex-col gap-2"><span class="skeleton h-3 w-1/3"></span><span class="skeleton h-2.5 w-1/5 md:hidden"></span></span></div></td><td class="col-hide-sm"><span class="skeleton h-3 w-12"></span></td><td class="col-hide-sm"><span class="skeleton h-3 w-20"></span></td><td></td></tr>
+            <tr><td><div class="name"><span class="thumb skeleton"></span><span class="flex-1 flex flex-col gap-2"><span class="skeleton h-3 w-2/5"></span><span class="skeleton h-2.5 w-1/5 md:hidden"></span></span></div></td><td class="col-hide-sm"><span class="skeleton h-3 w-14"></span></td><td class="col-hide-sm"><span class="skeleton h-3 w-20"></span></td><td></td></tr>
+            <tr><td><div class="name"><span class="thumb skeleton"></span><span class="flex-1 flex flex-col gap-2"><span class="skeleton h-3 w-1/3"></span><span class="skeleton h-2.5 w-1/5 md:hidden"></span></span></div></td><td class="col-hide-sm"><span class="skeleton h-3 w-12"></span></td><td class="col-hide-sm"><span class="skeleton h-3 w-20"></span></td><td></td></tr>
           </tbody>
           <tbody aria-hidden="true" data-state="loading">
-            <tr><td></td><td><div class="name"><span class="thumb skeleton"></span><span class="flex-1 flex flex-col gap-2"><span class="skeleton h-3 w-1/2"></span></span></div></td><td class="col-hide-sm"><span class="skeleton h-3 w-14"></span></td><td class="col-hide-sm"><span class="skeleton h-3 w-20"></span></td><td></td></tr>
-            <tr><td></td><td><div class="name"><span class="thumb skeleton"></span><span class="flex-1 flex flex-col gap-2"><span class="skeleton h-3 w-1/4"></span></span></div></td><td class="col-hide-sm"><span class="skeleton h-3 w-10"></span></td><td class="col-hide-sm"><span class="skeleton h-3 w-20"></span></td><td></td></tr>
-            <tr><td></td><td><div class="name"><span class="thumb skeleton"></span><span class="flex-1 flex flex-col gap-2"><span class="skeleton h-3 w-2/5"></span></span></div></td><td class="col-hide-sm"><span class="skeleton h-3 w-12"></span></td><td class="col-hide-sm"><span class="skeleton h-3 w-20"></span></td><td></td></tr>
+            <tr><td><div class="name"><span class="thumb skeleton"></span><span class="flex-1 flex flex-col gap-2"><span class="skeleton h-3 w-1/2"></span></span></div></td><td class="col-hide-sm"><span class="skeleton h-3 w-14"></span></td><td class="col-hide-sm"><span class="skeleton h-3 w-20"></span></td><td></td></tr>
+            <tr><td><div class="name"><span class="thumb skeleton"></span><span class="flex-1 flex flex-col gap-2"><span class="skeleton h-3 w-1/4"></span></span></div></td><td class="col-hide-sm"><span class="skeleton h-3 w-10"></span></td><td class="col-hide-sm"><span class="skeleton h-3 w-20"></span></td><td></td></tr>
+            <tr><td><div class="name"><span class="thumb skeleton"></span><span class="flex-1 flex flex-col gap-2"><span class="skeleton h-3 w-2/5"></span></span></div></td><td class="col-hide-sm"><span class="skeleton h-3 w-12"></span></td><td class="col-hide-sm"><span class="skeleton h-3 w-20"></span></td><td></td></tr>
           </tbody>
         </table>
       </div>

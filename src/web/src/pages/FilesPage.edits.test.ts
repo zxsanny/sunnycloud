@@ -73,7 +73,7 @@ describe('the file browser: folders and deleting', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
     // Assert
-    expect(await screen.findByRole('link', { name: 'Trips' })).toBeInTheDocument();
+    expect(await screen.findByRole('row', { name: 'Trips' })).toBeInTheDocument();
     expect(
       server.requests.filter((r) => r.method === 'POST' && r.path === '/api/v1/nodes'),
     ).toHaveLength(1);
@@ -96,7 +96,7 @@ describe('the file browser: folders and deleting', () => {
       await screen.findByText('A file or folder with this name already exists here.'),
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Folder name')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getAllByRole('link', { name: 'Trips' })).toHaveLength(1);
+    expect(screen.getAllByRole('row', { name: 'Trips' })).toHaveLength(1);
   });
 
   it('deletes a file only after the inline confirmation, with its revision as the base', async () => {
@@ -353,17 +353,14 @@ describe('the file browser: selection of loaded rows', () => {
     await screen.findByText('s-0000');
 
     // Assert
-    const table = screen.getByRole('table');
-    expect(table.querySelector('thead input')).toBeNull();
+    const table = screen.getByRole('grid', { name: 'Files' });
+    expect(table).toHaveAttribute('aria-multiselectable', 'true');
     expect(screen.queryByRole('button', { name: /select all/i })).toBeNull();
-    expect(screen.queryByRole('checkbox', { name: /select all/i })).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
     expect(folderStore.next).not.toBeNull();
-    expect(table.querySelectorAll('input[type="checkbox"]').length).toBe(
-      document.querySelectorAll('[data-entry]').length,
-    );
   });
 
-  it('deletes only the ticked loaded rows, one call each, after the inline confirmation', async () => {
+  it('deletes only the selected loaded rows, one call each, after the inline confirmation', async () => {
     // Arrange
     const nodes = addMany(300);
     const user = userEvent.setup();
@@ -371,8 +368,10 @@ describe('the file browser: selection of loaded rows', () => {
     await screen.findByText('s-0000');
 
     // Act
-    await user.click(screen.getByRole('checkbox', { name: 'Select s-0001' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Select s-0003' }));
+    await user.click(screen.getByRole('row', { name: 's-0001' }));
+    await user.keyboard('{Control>}');
+    await user.click(screen.getByRole('row', { name: 's-0003' }));
+    await user.keyboard('{/Control}');
     const bar = screen.getByRole('toolbar', { name: 'Selected items' });
     expect(bar).toHaveTextContent('2 items selected');
     await user.click(within(bar).getByRole('button', { name: 'Delete' }));
@@ -394,7 +393,7 @@ describe('the file browser: selection of loaded rows', () => {
     expect(screen.queryByRole('toolbar', { name: 'Selected items' })).toBeNull();
   });
 
-  it('moves only the ticked rows that are still loaded', async () => {
+  it('moves only the selected rows that are still loaded', async () => {
     // Arrange
     servePatch();
     const target = server.add(server.root, { name: 'a-target', kind: 'folder' });
@@ -402,8 +401,10 @@ describe('the file browser: selection of loaded rows', () => {
     const user = userEvent.setup();
     open();
     await screen.findByText('s-0000');
-    await user.click(screen.getByRole('checkbox', { name: 'Select s-0000' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Select s-0002' }));
+    await user.click(screen.getByRole('row', { name: 's-0000' }));
+    await user.keyboard('{Control>}');
+    await user.click(screen.getByRole('row', { name: 's-0002' }));
+    await user.keyboard('{/Control}');
     folderStore.remove(nodes[2]?.node_id ?? '');
 
     // Act

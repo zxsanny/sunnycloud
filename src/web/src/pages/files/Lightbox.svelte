@@ -1,22 +1,72 @@
 <script lang="ts">
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Download from '@lucide/svelte/icons/download';
   import X from '@lucide/svelte/icons/x';
+  import { untrack } from 'svelte';
   import type { NodeView } from '$lib/api';
   import { contentUrl, folderStore, lightboxSource } from '$lib/files';
   import { modalDialog } from '$lib/ui';
 
-  /** `shareId`: the share that gives access to the file, when it is not one of the open folder. */
+  /**
+   * `shareId`: the share that gives access to the file, when it is not one of the open folder. `sequence`: the files
+   * the arrows step through, in listing order (AZ-4701); `onshow` shows another one of them, `onmore` asks for the
+   * next page when the last loaded one is near. Without a sequence there are no arrows.
+   */
   let {
     node,
     onclose,
     shareId = folderStore.shareId,
-  }: { node: NodeView; onclose: () => void; shareId?: string | null } = $props();
+    sequence = [],
+    onshow,
+    onmore,
+  }: {
+    node: NodeView;
+    onclose: () => void;
+    shareId?: string | null;
+    sequence?: NodeView[];
+    onshow?: (node: NodeView) => void;
+    onmore?: () => void;
+  } = $props();
+
+  const at = $derived(sequence.findIndex((item) => item.node_id === node.node_id));
+  const previous = $derived(at > 0 ? (sequence[at - 1] ?? null) : null);
+  const next = $derived(at >= 0 ? (sequence[at + 1] ?? null) : null);
+  const stepping = $derived(at >= 0 && sequence.length > 1);
+  $effect(() => {
+    if (at >= 0 && at >= sequence.length - 2) untrack(() => onmore?.());
+  });
+
+  const ARROW =
+    'fixed top-1/2 z-50 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-raised text-ink shadow-popup hover:bg-hover disabled:invisible';
+
+  function show(item: NodeView | null) {
+    if (item) onshow?.(item);
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    // A focused video seeks with these keys.
+    if (event.target instanceof HTMLVideoElement || event.altKey || event.ctrlKey || event.metaKey)
+      return;
+    if (event.key === 'ArrowLeft') show(previous);
+    else if (event.key === 'ArrowRight') show(next);
+    else return;
+    event.preventDefault();
+  }
 
   const source = $derived(lightboxSource(node, folderStore.thumbOf(node, shareId), shareId));
   // How many of a video's addresses the browser could not play.
   let failed = $state(0);
+  // Another file starts with its first address again.
+  $effect(() => {
+    void node.node_id;
+    failed = 0;
+  });
   const videoUrl = $derived(source.kind === 'video' ? source.urls[failed] : undefined);
 </script>
+
+<!-- On the window: an arrow button that reached an end is disabled and drops the focus out of the dialog. -->
+<svelte:window {onkeydown} />
 
 <div class="fixed inset-0 z-40 grid place-items-center bg-overlay p-4" role="presentation">
   <div
@@ -77,6 +127,27 @@
           if (shareId !== null) folderStore.previewMissing(node);
         }}
       />
+    {/if}
+    <!-- Fixed to the window's edges, inside the dialog so that its focus trap keeps them. -->
+    {#if stepping}
+      <button
+        type="button"
+        class="{ARROW} left-2"
+        aria-label="Previous file"
+        disabled={previous === null}
+        onclick={() => show(previous)}
+      >
+        <ChevronLeft class="size-6" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        class="{ARROW} right-2"
+        aria-label="Next file"
+        disabled={next === null}
+        onclick={() => show(next)}
+      >
+        <ChevronRight class="size-6" aria-hidden="true" />
+      </button>
     {/if}
   </div>
 </div>

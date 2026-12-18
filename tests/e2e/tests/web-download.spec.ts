@@ -85,7 +85,7 @@ test("a folder with a 256 MiB, a 64 MiB and a 6 MiB file", async () => {
   await main.getByRole("button", { name: "New folder" }).click();
   await main.getByLabel("Folder name").fill(FOLDER);
   await main.getByRole("button", { name: "Create" }).click();
-  await main.getByRole("region", { name: "Files" }).getByRole("link", { name: FOLDER, exact: true }).click();
+  await main.getByRole("region", { name: "Files" }).getByRole("row", { name: FOLDER, exact: true }).dblclick();
   await expect(main.getByText("This folder is empty")).toBeVisible();
   folderUrl = main.url();
   for (const [name, mib] of [[BIG, 256], [MID, 64], [SMALL, 6]] as const) {

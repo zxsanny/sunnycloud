@@ -38,10 +38,10 @@ function sampleList(page: Page, scroll: boolean) {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const rows = [...document.querySelectorAll('[data-entry]')].map(
       (row) =>
-        [
-          Number(row.getAttribute('data-index')),
-          row.querySelector('input[type="checkbox"]')?.getAttribute('aria-label') ?? '',
-        ] as [number, string],
+        [Number(row.getAttribute('data-index')), row.getAttribute('aria-label') ?? ''] as [
+          number,
+          string,
+        ],
     );
     const bottom = window.scrollY + window.innerHeight;
     return {
@@ -97,7 +97,7 @@ test('IT-16-16 listing half (AC-1, AC-5): 10,000 entries once each, <= 200 rows,
     const sample = await sampleList(page, scroll);
     most = Math.max(most, sample.bodyRows);
     mostEntries = Math.max(mostEntries, sample.rows.length);
-    for (const [index, label] of sample.rows) seen.set(index, label.replace(/^Select /, ''));
+    for (const [index, label] of sample.rows) seen.set(index, label);
     if (sample.placeholders > 0) {
       await page.waitForFunction(
         () => document.querySelectorAll('[data-placeholder]').length === 0,
@@ -122,11 +122,13 @@ test('IT-16-16 listing half (AC-1, AC-5): 10,000 entries once each, <= 200 rows,
   expect(walk.length).toBe(Math.ceil(10_000 / 200));
   for (let i = 1; i < walk.length; i += 1) expect(walk[i]).toBe(nexts.get(walk[i - 1] ?? null));
 
-  // Act (AC-5): back at the top, tick two loaded rows and delete the selection
+  // Act (AC-5): back at the top, select two loaded rows (click, Ctrl+click) and delete the selection
   await page.evaluate(() => window.scrollTo(0, 0));
   const region = filesRegion(page);
-  await region.getByRole('checkbox', { name: 'Select e-00001', exact: true }).check();
-  await region.getByRole('checkbox', { name: 'Select e-00003', exact: true }).check();
+  await region.getByRole('row', { name: 'e-00001', exact: true }).click();
+  await region
+    .getByRole('row', { name: 'e-00003', exact: true })
+    .click({ modifiers: ['ControlOrMeta'] });
   const bar = region.getByRole('toolbar', { name: 'Selected items' });
   await expect(bar).toContainText('2 items selected');
   await bar.getByRole('button', { name: 'Delete' }).click();
@@ -137,9 +139,8 @@ test('IT-16-16 listing half (AC-1, AC-5): 10,000 entries once each, <= 200 rows,
   await expect(entry(page, 'e-00003')).toBeHidden();
 
   // Assert (AC-5)
-  expect(await region.locator('thead input').count()).toBe(0);
+  await expect(region.getByRole('checkbox')).toHaveCount(0);
   await expect(region.getByText(/select all/i)).toHaveCount(0);
-  expect(await region.getByRole('checkbox').count()).toBeLessThanOrEqual(200);
   expect(deletes.sort()).toEqual(
     [`/api/v1/nodes/${ids.get('e-00001')}`, `/api/v1/nodes/${ids.get('e-00003')}`].sort(),
   );

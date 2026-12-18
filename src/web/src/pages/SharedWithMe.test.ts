@@ -113,7 +113,7 @@ describe('Shared with me: the list and browsing (AC-1)', () => {
     openHoliday();
 
     // Act
-    await userEvent.click(await screen.findByRole('link', { name: 'Day 1' }));
+    await userEvent.dblClick(await screen.findByRole('row', { name: 'Day 1' }));
     await screen.findByTitle('morning.jpg');
 
     // Assert
@@ -131,6 +131,19 @@ describe('Shared with me: the list and browsing (AC-1)', () => {
     expect(own).toEqual([]);
   });
 
+  it('selects a row in a folder shared for viewing, with no Move or Delete (AZ-4701 AC-6)', async () => {
+    // Arrange
+    openHoliday();
+    await screen.findByTitle('beach.jpg');
+
+    // Act
+    await userEvent.click(screen.getByRole('row', { name: 'beach.jpg' }));
+
+    // Assert
+    expect(screen.getByRole('row', { name: 'beach.jpg' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('toolbar', { name: 'Selected items' })).toBeNull();
+  });
+
   it('reads previews, the opened picture and downloads through the share', async () => {
     // Arrange
     const download = vi.spyOn(transfer, 'download').mockResolvedValue({ kind: 'VerifiedSaved' });
@@ -142,7 +155,7 @@ describe('Shared with me: the list and browsing (AC-1)', () => {
     // Act
     await userEvent.click(screen.getByRole('button', { name: 'Actions for beach.jpg' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Download' }));
-    await userEvent.click(screen.getByRole('button', { name: 'beach.jpg' }));
+    await userEvent.dblClick(screen.getByRole('row', { name: 'beach.jpg' }));
 
     // Assert
     expect(small).toBe(`${base}/thumbnail?size=small`);
@@ -362,7 +375,7 @@ describe('Shared with me: live updates and the end of a share (AC-3)', () => {
   it('says that the share ended, shows nothing of it and leads back', async () => {
     // Arrange
     const socket = await goLive();
-    await userEvent.click(screen.getByRole('button', { name: 'beach.jpg' }));
+    await userEvent.dblClick(screen.getByRole('row', { name: 'beach.jpg' }));
     server.shares.delete(share);
 
     // Act

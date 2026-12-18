@@ -105,7 +105,10 @@ describe('editing below a shared folder (AC-1)', () => {
     ]);
     expect(screen.getByRole('button', { name: 'Upload files' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Upload folder' })).toBeEnabled();
-    expect(screen.getByRole('checkbox', { name: 'Select plan.txt' })).toBeInTheDocument();
+    await user.click(screen.getByRole('row', { name: 'plan.txt' }));
+    expect(screen.getByRole('toolbar', { name: 'Selected items' })).toHaveTextContent(
+      '1 item selected',
+    );
   });
 
   it('offers nothing that changes the shared item itself, only leaving it', async () => {
@@ -235,7 +238,7 @@ describe('editing below a shared folder (AC-1)', () => {
     // Arrange
     const save = saved();
     await openHoliday();
-    await user.click(screen.getByRole('button', { name: 'plan.txt' }));
+    await user.dblClick(screen.getByRole('row', { name: 'plan.txt' }));
     await user.type(await screen.findByRole('textbox'), '!');
 
     // Act

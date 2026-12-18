@@ -46,7 +46,7 @@ test('AC-2: create, rename, move and delete each make one call and show the serv
   await openFilesPage(page);
   const home = `ops-${Date.now()}`;
   await createFolderInUi(page, home);
-  await entry(page, home).click();
+  await entry(page, home).dblclick();
   await folderLoaded(page);
   const homeId = new URL(page.url()).pathname.replace('/folders/', '');
   await uploadInUi(page, 'one.txt', Buffer.from('one\n'));
@@ -102,7 +102,7 @@ test('AC-2: a refused rename (name taken, invalid name, item gone) is shown next
   await openFilesPage(page);
   const home = `refusals-${Date.now()}`;
   await createFolderInUi(page, home);
-  await entry(page, home).click();
+  await entry(page, home).dblclick();
   await folderLoaded(page);
   const homeId = new URL(page.url()).pathname.replace('/folders/', '');
   await createFolderInUi(page, 'taken');

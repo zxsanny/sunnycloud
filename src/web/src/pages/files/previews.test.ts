@@ -188,7 +188,7 @@ describe('opening a file', () => {
     const photo = add('beach.jpg', 'image/jpeg', 'ready');
     const user = userEvent.setup();
     open();
-    await user.click(await screen.findByRole('button', { name: 'beach.jpg' }));
+    await user.dblClick(await screen.findByRole('row', { name: 'beach.jpg' }));
 
     // Act
     const dialog = await screen.findByRole('dialog', { name: 'beach.jpg' });
@@ -204,13 +204,13 @@ describe('opening a file', () => {
     );
   });
 
-  it('closes on Escape and returns focus to the control that opened it', async () => {
+  it('closes on Escape and returns focus to the list that opened it', async () => {
     // Arrange
     add('beach.jpg', 'image/jpeg', 'ready');
     const user = userEvent.setup();
     open();
-    const opener = await screen.findByRole('button', { name: 'beach.jpg' });
-    await user.click(opener);
+    await user.dblClick(await screen.findByRole('row', { name: 'beach.jpg' }));
+    const opener = screen.getByRole('grid', { name: 'Files' });
     await screen.findByRole('dialog');
     expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
 
@@ -227,7 +227,7 @@ describe('opening a file', () => {
     add('beach.jpg', 'image/jpeg', 'ready');
     const user = userEvent.setup();
     open();
-    await user.click(await screen.findByRole('button', { name: 'beach.jpg' }));
+    await user.dblClick(await screen.findByRole('row', { name: 'beach.jpg' }));
     const dialog = await screen.findByRole('dialog');
 
     // Act
@@ -244,7 +244,7 @@ describe('opening a file', () => {
     const clip = add('holiday.mov', 'video/quicktime', 'ready');
     const user = userEvent.setup();
     const { container } = open();
-    await user.click(await screen.findByRole('button', { name: 'holiday.mov' }));
+    await user.dblClick(await screen.findByRole('row', { name: 'holiday.mov' }));
     const dialog = await screen.findByRole('dialog');
     const video = container.querySelector('video') as HTMLVideoElement;
     expect(video).toHaveAttribute('src', `/api/v1/nodes/${clip.node_id}/transcode`);
@@ -262,7 +262,7 @@ describe('opening a file', () => {
     const photo = add('fresh.png', 'image/png', 'pending');
     const user = userEvent.setup();
     open();
-    await user.click(await screen.findByRole('button', { name: 'fresh.png' }));
+    await user.dblClick(await screen.findByRole('row', { name: 'fresh.png' }));
 
     // Act
     const dialog = await screen.findByRole('dialog');
@@ -280,41 +280,41 @@ describe('opening a file', () => {
     { name: 'logo.svg', media: 'image/svg+xml' },
     { name: 'x.png', media: 'text/html' },
   ])(
-    'offers $name ($media) as a download only: no dialog, no image, no frame',
+    'offers $name ($media) as a download only: no preview, no image, no frame',
     async ({ name, media }) => {
       // Arrange
       const node = add(name, media, 'failed');
       const user = userEvent.setup();
       const { container } = open();
-      const link = await screen.findByRole('link', { name });
+      const row = await screen.findByRole('row', { name });
 
       // Act
-      await user.click(link);
+      await user.dblClick(row);
 
       // Assert
+      const dialog = await screen.findByRole('dialog', { name });
+      expect(within(dialog).getByText(/No preview is available/)).toBeInTheDocument();
+      const link = within(dialog).getByRole('link', { name: /Download/ });
       expect(link).toHaveAttribute('href', `/api/v1/nodes/${node.node_id}/content`);
       expect(link).toHaveAttribute('download', name);
-      expect(screen.queryByRole('dialog')).toBeNull();
-      expect(rowNamed(name).querySelector('img')).toBeNull();
+      expect(within(dialog).queryByRole('img')).toBeNull();
+      expect(row.querySelector('img')).toBeNull();
       expect(container.querySelector('iframe, object, embed, video')).toBeNull();
     },
   );
 
-  it('offers Download in the row menu, handed to the transfer service, and a plain download link on the name', async () => {
+  it('offers Download in the row menu, handed to the transfer service', async () => {
     // Arrange
     const node = add('backup.zip', 'application/octet-stream');
     const download = vi.spyOn(transfer, 'download').mockResolvedValue(undefined as never);
     const user = userEvent.setup();
     open();
-    const name = await screen.findByRole('link', { name: 'backup.zip' });
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Actions for backup.zip' }));
+    await user.click(await screen.findByRole('button', { name: 'Actions for backup.zip' }));
     await user.click(screen.getByRole('menuitem', { name: 'Download' }));
 
     // Assert
     expect(download).toHaveBeenCalledWith({ nodeId: node.node_id, shareId: null });
-    expect(name).toHaveAttribute('href', `/api/v1/nodes/${node.node_id}/content`);
-    expect(name).toHaveAttribute('download', 'backup.zip');
   });
 });

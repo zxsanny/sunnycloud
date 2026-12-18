@@ -74,7 +74,7 @@ test('drops 20 small files and one large file: one batch, up to four lanes, 21 l
   // Assert
   await expect.poll(() => api.uploads.nodes.length).toBe(21);
   await expect(page.getByText(/^note-\d\d\.txt$/)).toHaveCount(20);
-  await expect(page.getByRole('link', { name: 'movie.bin' })).toBeVisible();
+  await expect(page.getByRole('row', { name: 'movie.bin' })).toBeVisible();
   expect(api.uploads.batches.map((batch) => batch.entries)).toEqual([20]);
   expect(api.uploads.blockLog).toHaveLength(6);
   expect(api.uploads.maxConcurrentBlocks).toBeGreaterThan(1);

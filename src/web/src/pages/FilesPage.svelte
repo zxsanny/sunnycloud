@@ -5,7 +5,7 @@
   import List from '@lucide/svelte/icons/list';
   import Upload from '@lucide/svelte/icons/upload';
   import { onMount, untrack } from 'svelte';
-  import { folderStore, opensInEditor, viewPreference } from '$lib/files';
+  import { folderHref, folderStore, opensInEditor, viewPreference } from '$lib/files';
   import { notices } from '$lib/notices';
   import { navigate, route } from '$lib/router';
   import { session } from '$lib/session';
@@ -68,7 +68,7 @@
     const id = folderId;
     const from = shareId;
     untrack(() => {
-      selection.clear();
+      selection.reset();
       rowRefusals.clear();
       void folderStore.open(id, from);
       realtime.follow(from === null || id === null ? null : { shareId: from, folderId: id });
@@ -92,9 +92,23 @@
     return () => realtime.stop();
   });
 
+  const editsHere = (node: NodeView) => opensInEditor(node) && editable;
+  /** The files the viewer steps through: the loaded ones in listing order, but not those that open in the editor. */
+  const viewable = $derived(
+    folderStore.items.filter((node) => node.kind === 'file' && !editsHere(node)),
+  );
+
+  /** A double click, Enter or a tap: a folder is entered, a text file edited, any other file shown (AZ-4701). */
   function open(node: NodeView) {
-    if (opensInEditor(node)) editing = { node, shareId: folderStore.shareId };
+    if (node.kind === 'folder') navigate(folderHref(node.node_id, folderStore.shareId));
+    else if (editsHere(node)) editing = { node, shareId: folderStore.shareId };
     else opened = node;
+  }
+
+  /** The viewer moved to another file: it is the selected one when the viewer closes. */
+  function show(node: NodeView) {
+    opened = node;
+    selection.only(node.node_id, true);
   }
 
   /** Where an upload goes: the folder that is open at this moment; null while it is loading. */
@@ -369,11 +383,13 @@
       </div>
     {:else}
       {#if viewPreference.mode === 'grid'}
+        {#if editable}<SelectionBar {selection} loaded={folderStore.items} />{/if}
         <FileGrid
           items={folderStore.items}
           {more}
           onmore={() => void folderStore.loadMore()}
           onopen={open}
+          {selection}
         />
       {:else}
         {#if editable}<SelectionBar {selection} loaded={folderStore.items} />{/if}
@@ -382,7 +398,7 @@
           {more}
           onmore={() => void folderStore.loadMore()}
           onopen={open}
-          selection={editable ? selection : undefined}
+          {selection}
         />
       {/if}
       {#if folderStore.moreFailed}
@@ -399,7 +415,15 @@
   </div>
 
   {#if opened}
-    <Lightbox node={opened} onclose={() => (opened = null)} />
+    <Lightbox
+      node={opened}
+      sequence={viewable}
+      onshow={show}
+      onmore={() => {
+        if (more) void folderStore.loadMore();
+      }}
+      onclose={() => (opened = null)}
+    />
   {/if}
   {#if editing}
     <TextEditor
