@@ -1,0 +1,121 @@
+# Data server compose (AZ-4517, ADR-019).
+# Runs the same sunnycloud release in data-server role. The api connects out to the main server,
+# receives a replicated database, copies every stored file, and can take over on the admin's switch.
+#
+# Variables (.env next to this file):
+#   SUNNYCLOUD_VERSION         required. The release tag, matching the main server.
+#   API_IMAGE_DIGEST           required. sha256 digest of the api image (from images.lock).
+#   SUNNYCLOUD_DATA_SERVER_MAIN_URL     required. Main server's web address.
+#   SUNNYCLOUD_DATA_SERVER_CONNECT_URL  optional. Private path to the main server.
+#   SUNNYCLOUD_DATA_SERVER_SPACE        required. Space limit (e.g. 500G).
+#   SUNNYCLOUD_DATA_SERVER_BLOB_PATH    required. Host path of the blob volume.
+#   SUNNYCLOUD_DATA_SERVER_CREDENTIALS  required. Host path of the credentials folder.
+#   SUNNYCLOUD_DATA_SERVER_STATE        required. Host path of the state folder.
+#   DB_DATA_PATH               required. Host path of the database data.
+#   BLOB_PATH                  required. Host path of the blob volume (same as DATA_SERVER_BLOB_PATH).
+name: sunnycloud-data
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  init: true
+  logging: *logging
+
+x-env-file: &env-file
+  - { path: .env, required: false }
+
+secrets:
+  master_key:       { file: ./secrets/master_key }
+  master_key_file:  { file: ./secrets/master_key_file }
+  db_api_url:       { file: ./secrets/db_api_url }
+  postgres_password: { file: ./secrets/postgres_password }
+
+networks:
+  backend:
+    ipam:
+      config:
+        - { subnet: 172.30.0.0/24, ip_range: 172.30.0.128/25 }
+
+volumes:
+  pgdata:
+    driver_opts:
+      type: none
+      o: bind
+      device: ${DB_DATA_PATH:?set DB_DATA_PATH in .env}
+
+services:
+  volumes-init:
+    image: postgres:18-trixie
+    <<: *hardened
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        chown -R 10001:10001 /blobs 2>/dev/null || true
+        chmod 1777 /scratch 2>/dev/null || true
+    volumes:
+      - ${BLOB_PATH:?set BLOB_PATH in .env}:/blobs
+    networks: [backend]
+
+  db:
+    image: postgres:18-trixie
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=200"]
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: sunnycloud
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      PGDATA: /var/lib/postgresql/data
+    secrets: [postgres_password, db_api_url]
+    volumes:
+      - pgdata:/var/lib/postgresql
+    networks: [backend]
+    cpu_shares: 2048
+    shm_size: 256m
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sunnycloud -d sunnycloud"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
+  api:
+    image: ghcr.io/zxsanny/sunnycloud-api@${API_IMAGE_DIGEST:?set API_IMAGE_DIGEST (images.lock)}
+    <<: *hardened
+    read_only: true
+    tmpfs: [/tmp]
+    env_file: *env-file
+    environment:
+      SUNNYCLOUD_BLOB_ROOT: /var/lib/sunnycloud/blobs
+      SUNNYCLOUD_OPS_ADDR: 172.30.0.2:9090
+      SUNNYCLOUD_DATA_SERVER: "true"
+    secrets:
+      - master_key
+      - master_key_file
+      - db_api_url
+    volumes:
+      - ${BLOB_PATH:?set BLOB_PATH in .env}:/var/lib/sunnycloud/blobs
+      - ${SUNNYCLOUD_DATA_SERVER_CREDENTIALS:?set in .env}:/var/lib/sunnycloud/credentials:ro
+      - ${SUNNYCLOUD_DATA_SERVER_STATE:?set in .env}:/var/lib/sunnycloud/state
+    networks:
+      backend:
+        ipv4_address: 172.30.0.2
+    cpu_shares: 2048
+    ulimits:
+      nofile: 1048576
+    stop_grace_period: 120s
+    depends_on:
+      volumes-init: { condition: service_completed_successfully }
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "sunnycloud", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
