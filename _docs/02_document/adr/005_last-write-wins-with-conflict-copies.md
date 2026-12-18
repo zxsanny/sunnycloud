@@ -4,7 +4,7 @@
 - **Date**: 2026-11-04
 - **Deciders**: the project owner
 - **Supersedes**: —
-- **Superseded by**: —
+- **Superseded by**: ADR-008 for the user trash only (2026-12-18)
 
 ## Context
 

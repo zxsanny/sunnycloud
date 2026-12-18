@@ -41,3 +41,4 @@ Dependency note: an epic lists as hard dependencies only epics with a lower id. 
 | E-32 | [AZ-4473](https://denyspopov.atlassian.net/browse/AZ-4473) | [Team spaces — shared folders as separate spaces (on hold, ADR-020)](epics/E-32_team_spaces.md) | feature | XL | 94 | v1.0 and v1.1 tasks | — |
 | E-33 | [AZ-4508](https://denyspopov.atlassian.net/browse/AZ-4508) | [Second data server that can take over](epics/E-33_second_data_server.md) | feature | XL | 66 | ADR-019 accepted (AZ-4509); need N7 | — |
 | E-34 | [AZ-4664](https://denyspopov.atlassian.net/browse/AZ-4664) | [Sharing with users — files and folders, view or edit](epics/E-34_user_sharing.md) | feature | L | 57 | ADR-020 accepted | — |
+| E-35 | [AZ-4697](https://denyspopov.atlassian.net/browse/AZ-4697) | [User trash — restore and delete forever](epics/E-35_user_trash.md) | feature | M | 18 | ADR-008 accepted | — |

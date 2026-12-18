@@ -117,9 +117,13 @@ Numeric targets are initial defaults refined by research (`_docs/00_research/00_
 - AC-87 [sharing]: What an editor writes counts against the owner's storage and never takes it over the quota (AC-74), and each stored revision names the person who wrote it.
 - AC-88 [sharing]: Two editors who upload a file of the same name and size into the same shared folder at once get two sessions and two files, one under a conflict-copy name, never a mixed file.
 - AC-89 [sharing]: A vault, and anything in it, cannot be shared, is not shown inside a shared folder, and cannot be deleted or moved by an editor, also not with the folder that contains it.
+- AC-90 [trash]: A user's Trash lists what that user deleted within the retention period (default 30 days): a deleted file or folder, not the contents of a deleted folder one by one. Trashed bytes do not count against the quota.
+- AC-91 [trash]: Restoring a folder from the Trash brings back the folder and everything deleted with it, under the same node ids, in its old place (a taken name gets a conflict-copy name; a deleted parent puts it in a root `Restored` folder); every device sees it come back through the feed. A restore that would exceed the quota is refused and changes nothing.
+- AC-92 [trash]: "Delete forever" on an item, and "Empty trash", make the items unrestorable at once and end their share links; for the vault it frees the account to create a new vault.
+- AC-93 [trash]: A deleted vault is listed as one item, with no names from inside it; the vault page of an account whose vault is in the Trash offers to restore it.
 
 ## Out of scope
-- Version history, user-facing trash and restore.
+- Version history (a user Trash is in scope since ADR-008).
 - Adaptive video streaming (HLS, DASH). The web app plays the server's MP4 (AC-82).
 - Local passwords.
 - Facebook sign-in.

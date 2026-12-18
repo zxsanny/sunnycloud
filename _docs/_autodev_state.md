@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "rebuild of AZ-4517..4521: AZ-4518-4520 code complete; AZ-4521 parts 1-5 (batches 260-264), next 265 the component test (AC-4..8). Then operator asked (2026-12-18): finish the vault and sharing backlog, then deploy to prod (ask before)"
+  detail: "Owner 2026-12-18 before prod deploy: user Trash epic AZ-4697 (AZ-4698 restore, AZ-4699 delete forever, AZ-4700 web + vault row; ADR-008) and new-recovery-key-for-a-vault; then ask before the deploy. Team spaces and ios-vault after"
 retry_count: 0
 tracker: jira
 loop: 1
@@ -34,3 +34,10 @@ assess_round: 0
   - branch: loop/2-vault
   - tasks: AZ-4659, AZ-4662, AZ-4013 to AZ-4018, AZ-3954, AZ-4025 to AZ-4027, AZ-3928, AZ-3675
   - status: merged (2026-12-17T13:32Z, e6c8cf89)
+- sunnycloud-loop-3-drive-like-files
+  - path: /develop/zxsanny/sunnycloud-loop-3-drive-like-files
+  - branch: loop/3-drive-like-files
+  - session: uds:/run/user/1000/cc-socks/2724563.sock
+  - tasks: drive-like-files The Files page works like Google Drive: click selection, keyboard, viewer arrows (5 pts)
+  - expected done: 2026-12-19T12:00Z
+  - status: in progress

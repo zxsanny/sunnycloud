@@ -518,3 +518,6 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4680 | share_end_and_late_save | 2 | AZ-4673 | AZ-4664 |
 | AZ-4681 | share_ends_at_once | 3 | AZ-4680 | AZ-4664 |
 | AZ-4682 | people_with_one_name | 2 | AZ-4669, AZ-4671, AZ-4677 | AZ-4664 |
+| AZ-4698 | trash_listing_and_folder_restore | 8 | — | AZ-4697 |
+| AZ-4699 | trash_delete_forever | 5 | AZ-4698 | AZ-4697 |
+| AZ-4700 | web_trash_and_vault_row | 5 | AZ-4698, AZ-4699 | AZ-4697 |
