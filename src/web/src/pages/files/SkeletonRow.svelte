@@ -11,7 +11,6 @@
   aria-hidden="true"
   data-placeholder={placeholder || undefined}
 >
-  <td class="px-2"></td>
   <td class="px-2">
     <div class="flex items-center gap-3">
       <Skeleton class="size-10 flex-none" />

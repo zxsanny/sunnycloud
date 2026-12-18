@@ -75,7 +75,7 @@ describe('the file browser: listing and navigation', () => {
     );
   });
 
-  it('opens a folder by its id from a link and shows the trail', async () => {
+  it('opens a folder by its id on a double click and shows the trail', async () => {
     // Arrange
     const photos = server.add(server.root, { name: 'Photos', kind: 'folder' });
     server.add(photos, { name: 'beach.jpg', kind: 'file', media_type: 'image/jpeg' });
@@ -83,7 +83,7 @@ describe('the file browser: listing and navigation', () => {
     open();
 
     // Act
-    await user.click(await screen.findByRole('link', { name: 'Photos' }));
+    await user.dblClick(await screen.findByRole('row', { name: 'Photos' }));
 
     // Assert
     expect(await screen.findByText('beach.jpg')).toBeInTheDocument();
@@ -120,7 +120,7 @@ describe('the file browser: listing and navigation', () => {
     const sample = () => {
       expect(rowCount()).toBeLessThanOrEqual(200);
       for (const row of document.querySelectorAll('[data-entry]'))
-        seen.add(row.querySelector('input[type="checkbox"]')?.getAttribute('aria-label') ?? '');
+        seen.add(row.getAttribute('aria-label') ?? '');
     };
 
     // Act: down the list a window at a time, waiting where the next page is due

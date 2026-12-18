@@ -83,7 +83,7 @@ test('IT-16-13 page half @webkit: state-changing calls carry the origin headers 
 
   // Act
   await createFolderInUi(page, 'headers-folder');
-  await entry(page, 'headers-folder').click();
+  await entry(page, 'headers-folder').dblclick();
   await folderLoaded(page);
   await uploadInUi(page, 'headers.txt', Buffer.from('header check\n'));
   await expect(entry(page, 'headers.txt')).toBeVisible();

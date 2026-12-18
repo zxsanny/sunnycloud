@@ -143,7 +143,7 @@ Touch targets at least 44px on sm; 36 to 40px controls on lg and up.
 
 **Chips and badges** (24px, radius full, Label type): neutral (`--bg-sunken`), highlight (`--sun-fill` / `--on-sun`: "Admin", "This browser", "New"), status (success/warning/danger bg with matching text and an icon, never colour alone).
 
-**File list** (table on lg, list on sm): sticky header in Label type, row 52px, 40px rounded thumbnail at the start, name in Row type, meta in Small type, hover `--bg-hover`, selected `--action-subtle` with a checkbox. Folders first. Untrusted names are text only and truncate with an ellipsis plus the full name in `title`.
+**File list** (table on lg, list on sm): sticky header in Label type, row 52px, 40px rounded thumbnail at the start, name in Row type, meta in Small type, hover `--bg-hover`, selected `--action-subtle`, no checkbox (selection by click, Ctrl, Shift and the arrow keys; double click opens; AZ-4701). Folders first. Untrusted names are text only and truncate with an ellipsis plus the full name in `title`.
 
 **Thumbnails**: `ready` shows the image (radius md, `object-fit: cover`); `pending` shows a skeleton pulse; `failed` and `none` show the type icon on `--bg-sunken`. Video tiles add a duration chip; non-inline types never get an `<img>`.
 

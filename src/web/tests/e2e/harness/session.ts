@@ -2,6 +2,7 @@ import { statSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import {
   createFolderInUi,
+  downloadFromViewer,
   entry,
   filesRegion,
   folderLoaded,
@@ -33,7 +34,7 @@ export async function fullSession(
   const file = 'session-notes.bin';
   await openFilesPage(page);
   await createFolderInUi(page, folder);
-  await entry(page, folder).click();
+  await entry(page, folder).dblclick();
   await expect(filesRegion(page).getByRole('navigation', { name: 'Breadcrumb' })).toContainText(
     folder,
   );
@@ -43,8 +44,8 @@ export async function fullSession(
   await expect(entry(page, file)).toBeVisible();
 
   const download = page.waitForEvent('download');
-  // A non-previewable file's name is a plain download link, so the browser's own download event fires.
-  await entry(page, file).click();
+  // The viewer's Download is a plain download link, so the browser's own download event fires.
+  await downloadFromViewer(page, file);
   const saved = await downloads.save(await download);
   expect(statSync(saved).size).toBe(bytes.length);
 

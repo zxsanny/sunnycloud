@@ -178,7 +178,7 @@ async function adminRoutes(
   await openFilesPage(page);
   const folder = `design-${Date.now()}`;
   await createFolderInUi(page, folder);
-  await entry(page, folder).click();
+  await entry(page, folder).dblclick();
   await folderLoaded(page);
   const folderPath = new URL(page.url()).pathname;
   const image = 'design-dot.png';

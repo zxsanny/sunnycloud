@@ -11,14 +11,18 @@ export function filesRegion(page: Page): Locator {
 }
 
 /**
- * The name of an entry of the open folder's listing (list view: the name in its row). It is a link, or a button where
- * a click opens the file in the app (image, video, text).
+ * An entry of the open folder's listing: its row in the list view, its tile in the grid view. A click selects it and a
+ * double click opens it (AZ-4701).
  */
 export function entry(page: Page, name: string): Locator {
-  const files = filesRegion(page);
-  return files
-    .getByRole('link', { name, exact: true })
-    .or(files.getByRole('button', { name, exact: true }));
+  return filesRegion(page).getByRole('row', { name, exact: true });
+}
+
+/** Downloads a file by the Download link of the viewer, which a double click on its entry opens, and closes it. */
+export async function downloadFromViewer(page: Page, name: string) {
+  await entry(page, name).dblclick();
+  await page.getByRole('dialog', { name }).getByRole('link', { name: 'Download' }).click();
+  await page.keyboard.press('Escape');
 }
 
 /** Opens an entry's row menu (Download, Share…, Rename…, Move to…, Delete) and returns the menu. */

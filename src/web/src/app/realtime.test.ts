@@ -464,8 +464,8 @@ describe('the Modified column', () => {
     const pushed = (await screen.findByText('pushed.txt')).closest('tr') as HTMLElement;
 
     // Assert
-    // Columns: select, name, size, modified, actions.
-    const modified = (row: HTMLElement) => within(row).getAllByRole('cell')[3];
+    // Columns: name, size, modified, actions.
+    const modified = (row: HTMLElement) => within(row).getAllByRole('cell')[2];
     expect(modified(pushed)).toHaveTextContent('–');
     const listed = screen.getByText('listed.txt').closest('tr') as HTMLElement;
     expect(modified(listed)).toHaveTextContent('30 Oct 2026');

@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import {
   createFolderInUi,
+  downloadFromViewer,
   entry,
   notice,
   openFilesPage,
@@ -190,8 +191,8 @@ test.describe('AC-5 isolation and teardown', () => {
     await page.getByLabel('Choose files to upload').setInputFiles(file);
     await expect(entry(page, 'source.bin')).toBeVisible();
     const download = page.waitForEvent('download');
-    // A non-previewable file's name is a plain download link (the row menu's Download is the checked path).
-    await entry(page, 'source.bin').click();
+    // The viewer's Download is a plain download link (the row menu's Download is the checked path).
+    await downloadFromViewer(page, 'source.bin');
     const downloadPath = await downloads.save(await download);
 
     // Assert
