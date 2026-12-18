@@ -186,3 +186,31 @@ async fn privilege_check_names_each_failed_attribute() {
     assert_eq!(owner, Ok(Some("the API role owns the application schema")));
     db.drop_db().await;
 }
+
+/// The data server's replica pool (AZ-4521): built with no database running, connecting on first use.
+#[tokio::test]
+async fn a_replica_pool_is_built_before_its_database_runs_and_connects_on_first_use() {
+    // Arrange
+    let db = TestDb::empty().await;
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = closed.local_addr().expect("address").port();
+    drop(closed);
+    let absent = DbConfig {
+        db_api_url: Secret::new(format!("postgres://{API}@127.0.0.1:{port}/x")),
+        db_acquire_timeout: Duration::from_millis(500),
+        ..db.config()
+    };
+
+    // Act
+    let before = Db::replica(&absent).expect("built without a database");
+    let unreachable = before.health().await;
+    let running = Db::replica(&config_as(&db, API)).expect("built");
+    let reachable = running.health().await;
+
+    // Assert
+    assert!(!unreachable.reachable);
+    assert!(reachable.reachable);
+    running.close().await;
+    before.close().await;
+    db.drop_db().await;
+}

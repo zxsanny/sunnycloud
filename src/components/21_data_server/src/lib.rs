@@ -46,6 +46,7 @@ mod owner_files;
 mod receiver;
 mod removal;
 mod replication;
+mod role;
 mod scram;
 mod standby;
 mod start_check;
@@ -75,6 +76,7 @@ pub use removal::{
     RemovalSettingsError, ReplicaLag, clear_old_enrolments,
 };
 pub use replication::MainReplication;
+pub use role::{DataServerRole, EnrolError, RoleParts, RoleSettings, enrol};
 pub use scram::{ScramFailure, verifier as scram_verifier};
 pub use standby::{
     LagState, LagWatch, LocalStandby, PgStandby, RebuildReason, SlotProbe, StandbyError,

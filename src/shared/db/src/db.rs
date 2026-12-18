@@ -38,9 +38,25 @@ impl Db {
         Ok(db)
     }
 
-    /// The pool of [`Db::connect`] without the role check; only `inspect` may use a pool that was not verified.
-    pub(crate) async fn open(cfg: &DbConfig, role: DbRole) -> Result<Db, DbError> {
-        let options = cfg
+    /// A pool that opens no connection until its first use, and does not check the role: only for a data server's
+    /// read-only replica, whose URL the data server makes itself (its standby's private socket, ADR-019) and which is
+    /// not running yet when the services are built. Every statement fails until the replica runs.
+    pub fn replica(cfg: &DbConfig) -> Result<Db, DbError> {
+        let options = Db::options(cfg, DbRole::Api)?;
+        let pool = PgPoolOptions::new()
+            .max_connections(cfg.db_pool_max)
+            .acquire_timeout(cfg.db_acquire_timeout)
+            .connect_lazy_with(options);
+        Ok(Db {
+            pool,
+            role: DbRole::Api,
+            acquire_timeout: cfg.db_acquire_timeout,
+            stats: Arc::default(),
+        })
+    }
+
+    fn options(cfg: &DbConfig, role: DbRole) -> Result<PgConnectOptions, DbError> {
+        Ok(cfg
             .url(role)?
             .parse::<PgConnectOptions>()
             .map_err(|_| DbError::Other("the database URL is not a valid postgres URL".into()))?
@@ -53,7 +69,12 @@ impl Db {
                     "idle_in_transaction_session_timeout",
                     cfg.db_idle_in_tx_timeout.as_millis().to_string(),
                 ),
-            ]);
+            ]))
+    }
+
+    /// The pool of [`Db::connect`] without the role check; only `inspect` may use a pool that was not verified.
+    pub(crate) async fn open(cfg: &DbConfig, role: DbRole) -> Result<Db, DbError> {
+        let options = Db::options(cfg, role)?;
         let pool = PgPoolOptions::new()
             .max_connections(cfg.db_pool_max)
             .acquire_timeout(cfg.db_acquire_timeout)

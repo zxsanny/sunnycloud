@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "rebuild of AZ-4517..4521: AZ-4518, 4519, 4520 code complete; AZ-4521 part 1 (main server side, batch 260) done, next the data server role run loop"
+  detail: "rebuild of AZ-4517..4521: AZ-4518, 4519, 4520 code complete; AZ-4521 parts 1-3 (batches 260-262: main side, link, role loop), next 12 data-server commands and settings"
 retry_count: 0
 tracker: jira
 loop: 1
