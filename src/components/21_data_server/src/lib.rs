@@ -47,11 +47,12 @@ mod replication;
 mod scram;
 mod standby;
 mod start_check;
+mod status;
 mod tunnel_client;
 
 pub use copy::{
-    CopyEngine, CopyLink, CopyPorts, CopySettings, LinkError, MAX_RANGE_SIZE, MAX_WANTED_PAGE,
-    MainCopySource, MainRepairIntake, SpaceGauge, StoredSpace,
+    CopyEngine, CopyLink, CopyPorts, CopySettings, CopyTally, LinkError, MAX_RANGE_SIZE,
+    MAX_WANTED_PAGE, MainCopySource, MainRepairIntake, SpaceGauge, StoredSpace,
 };
 pub use credential::{JOIN_CODE_PREFIX, TOKEN_PREFIX};
 pub use credentials::DataServerCredentials;
@@ -76,4 +77,5 @@ pub use standby::{
     StandbyKeeper, StandbyPorts, StandbySample, StandbySettings, StandbyStep,
 };
 pub use start_check::{MissingKey, OVERRIDE_COMMAND, RotationGateError, check_current_key};
+pub use status::{CheckInMessage, StatusBook, StatusInputs, StatusSettings};
 pub use tunnel_client::{ReplicationTunnelClient, TunnelAddressError};

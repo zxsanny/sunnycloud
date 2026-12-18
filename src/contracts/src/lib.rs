@@ -61,8 +61,8 @@ pub use blobstore::{
 };
 pub use common::{Fault, Page};
 pub use data_server::{
-    AddedDataServer, AlarmCode, CheckInOutcome, Confirmed, CopySource, CopySourceError,
-    CopyStatusItem, CopyStepSummary, DataServerAuthError, DataServerAuthenticator,
+    ActiveAlarm, AddedDataServer, AlarmCode, CheckInOutcome, Confirmed, CopySource,
+    CopySourceError, CopyStatusItem, CopyStepSummary, DataServerAuthError, DataServerAuthenticator,
     DataServerEnrolment, DataServerIdentity, DataServerPublicKey, DataServerRun,
     DataServerRunError, DataServerState, DataServerView, Enrolled, EnrolmentError, Holder,
     KeyDelivery, KeyDeliveryError, KeyGate, KeyRefresh, MAX_COPY_PIECE, PieceOutcome,

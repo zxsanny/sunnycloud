@@ -22,6 +22,6 @@ pub use model::{
 };
 pub use replication::{ReplicationAccess, ReplicationAccessError, ReplicationLogin, ScramVerifier};
 pub use server_role::{
-    AlarmCode, CheckInOutcome, CopyStatusItem, CopyStepSummary, DataServerRun, DataServerRunError,
-    KeyRefresh, RemovalStepSummary, RepairStepSummary, SelfCheckSummary,
+    ActiveAlarm, AlarmCode, CheckInOutcome, CopyStatusItem, CopyStepSummary, DataServerRun,
+    DataServerRunError, KeyRefresh, RemovalStepSummary, RepairStepSummary, SelfCheckSummary,
 };

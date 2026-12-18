@@ -12,7 +12,7 @@ use super::settings::CopySettings;
 use super::transfer::{self, NotCounted, Planned};
 use crate::fault;
 
-enum Plan {
+pub(super) enum Plan {
     /// Held already, no listed holder, or no record in the replica yet: nothing to do in this step.
     Skip,
     WaitingForKey,
@@ -126,7 +126,7 @@ impl Walk {
                 }
                 scanned += 1;
                 let blob_id = item.blob_id;
-                match self.plan(&item).await? {
+                match plan(&self.shared, &item).await? {
                     Plan::Skip => {}
                     Plan::WaitingForKey => report.waiting_for_key += 1,
                     Plan::Fetch(record) => {
@@ -195,38 +195,6 @@ impl Walk {
         }
     }
 
-    async fn plan(&self, item: &WantedBlob) -> Result<Plan, StepError> {
-        let id = self.shared.data_server_id;
-        let stored = &self.shared.ports.stored;
-        if item.holders.is_empty() {
-            return Ok(Plan::Skip);
-        }
-        match stored.stored_len(item.blob_id).await {
-            Ok(_) => return Ok(Plan::Skip),
-            Err(BlobError::BlobMissing) => {}
-            Err(error) => return Err(unexpected("held file not read", id, error)),
-        }
-        let record = record_repo::record(&self.shared.ports.replica, item.blob_id)
-            .await
-            .map_err(|error| {
-                let error = match error {
-                    sc_db::RunError::Closure(error) | sc_db::RunError::Db(error) => error,
-                };
-                unexpected("record not read", id, error)
-            })?;
-        let Some(record) = record else {
-            return Ok(Plan::Skip);
-        };
-        // 04 looks the key id up before it reads any file, so for an absent file this answers "key not held" or
-        // "missing" without fetching anything (D22).
-        match stored.check_held(&record.blob).await {
-            Ok(StoredCheck::KeyNotHeld) => Ok(Plan::WaitingForKey),
-            Ok(StoredCheck::Passed) => Ok(Plan::Skip),
-            Ok(StoredCheck::Failed) | Err(BlobError::BlobMissing) => Ok(Plan::Fetch(record)),
-            Err(error) => Err(unexpected("key check failed", id, error)),
-        }
-    }
-
     async fn room(&self) -> Result<Room, StepError> {
         let usage = self
             .shared
@@ -236,6 +204,39 @@ impl Walk {
             .await
             .map_err(StepError::Unexpected)?;
         Ok(Room { usage, planned: 0 })
+    }
+}
+
+/// What a listed file needs; the copy walk and the tally (AZ-4520) decide it the same way.
+pub(super) async fn plan(shared: &Shared, item: &WantedBlob) -> Result<Plan, StepError> {
+    let id = shared.data_server_id;
+    let stored = &shared.ports.stored;
+    if item.holders.is_empty() {
+        return Ok(Plan::Skip);
+    }
+    match stored.stored_len(item.blob_id).await {
+        Ok(_) => return Ok(Plan::Skip),
+        Err(BlobError::BlobMissing) => {}
+        Err(error) => return Err(unexpected("held file not read", id, error)),
+    }
+    let record = record_repo::record(&shared.ports.replica, item.blob_id)
+        .await
+        .map_err(|error| {
+            let error = match error {
+                sc_db::RunError::Closure(error) | sc_db::RunError::Db(error) => error,
+            };
+            unexpected("record not read", id, error)
+        })?;
+    let Some(record) = record else {
+        return Ok(Plan::Skip);
+    };
+    // 04 looks the key id up before it reads any file, so for an absent file this answers "key not held" or
+    // "missing" without fetching anything (D22).
+    match stored.check_held(&record.blob).await {
+        Ok(StoredCheck::KeyNotHeld) => Ok(Plan::WaitingForKey),
+        Ok(StoredCheck::Passed) => Ok(Plan::Skip),
+        Ok(StoredCheck::Failed) | Err(BlobError::BlobMissing) => Ok(Plan::Fetch(record)),
+        Err(error) => Err(unexpected("key check failed", id, error)),
     }
 }
 

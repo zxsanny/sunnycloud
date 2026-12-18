@@ -13,6 +13,7 @@ mod settings;
 mod source;
 mod source_repo;
 mod staging;
+mod tally;
 mod transfer;
 mod walk;
 
@@ -21,3 +22,4 @@ pub use intake::MainRepairIntake;
 pub use link::{CopyLink, LinkError, SpaceGauge, StoredSpace};
 pub use settings::{CopySettings, MAX_RANGE_SIZE};
 pub use source::{MAX_WANTED_PAGE, MainCopySource};
+pub use tally::CopyTally;

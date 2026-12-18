@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "rebuild of AZ-4517..4521: AZ-4518 and AZ-4519 code complete (batches 250-256; real-host checks wait on AZ-4517/4521); next AZ-4520"
+  detail: "rebuild of AZ-4517..4521: AZ-4518, AZ-4519 code complete; AZ-4520 part 1 of 3 (batch 257), next part 2: main server keeps reports and lists status"
 retry_count: 0
 tracker: jira
 loop: 1

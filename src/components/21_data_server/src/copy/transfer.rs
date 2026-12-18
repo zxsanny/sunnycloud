@@ -136,6 +136,7 @@ async fn copy_file(shared: &Shared, planned: Planned) -> Result<FileOutcome, Ste
         blob: record,
         account_id,
         kind,
+        ..
     } = record;
     let (id, blob_id, len) = (shared.data_server_id, item.blob_id, item.stored_len);
     let mut staged = staging(shared, move |staging| staging.len(blob_id)).await?;

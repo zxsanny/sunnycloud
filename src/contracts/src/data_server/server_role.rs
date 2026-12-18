@@ -7,24 +7,107 @@ use uuid::Uuid;
 
 use crate::common::Fault;
 
-/// What needs attention. "Waiting for key" is a status count, never an alarm and never damage (AC-80).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// What needs attention (AZ-4520 AC-3). "Waiting for key" is a status count, never an alarm and never damage (AC-80).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum AlarmCode {
+    /// A file has waited longer than the configured time for its copy.
     CopyBehind,
     DatabaseBehind,
     MassDeleteFreeze,
     SpaceFull,
+    /// A damaged copy could not be repaired.
     DamagedCopy,
     ClockSkew,
     DatedCopyFailed,
     /// The last sealed key bundle was rejected (it did not open, was older than the one held, or its ring did not
     /// match this server's key check file); the keys held before stay in use.
     KeyBundleRejected,
+    /// No contact between the main server and this data server for longer than the configured time.
+    NoContact,
+    /// The main server and this data server run different releases.
+    ReleaseDiffers,
     /// The status could not be evaluated; never reported as "all well".
     StatusUnknown,
 }
 
-/// One data server's copy status. `None` for a value that could not be read.
+impl AlarmCode {
+    /// The code as the check-in and the admin surfaces carry it.
+    pub fn name(self) -> &'static str {
+        match self {
+            AlarmCode::CopyBehind => "copy_behind",
+            AlarmCode::DatabaseBehind => "database_behind",
+            AlarmCode::MassDeleteFreeze => "mass_delete_freeze",
+            AlarmCode::SpaceFull => "space_full",
+            AlarmCode::DamagedCopy => "damaged_copy",
+            AlarmCode::ClockSkew => "clock_skew",
+            AlarmCode::DatedCopyFailed => "dated_copy_failed",
+            AlarmCode::KeyBundleRejected => "key_bundle_rejected",
+            AlarmCode::NoContact => "no_contact",
+            AlarmCode::ReleaseDiffers => "release_differs",
+            AlarmCode::StatusUnknown => "status_unknown",
+        }
+    }
+
+    /// The code `name` gives, for a report read back.
+    pub fn from_name(name: &str) -> Option<AlarmCode> {
+        AlarmCode::ALL.into_iter().find(|code| code.name() == name)
+    }
+
+    pub const ALL: [AlarmCode; 11] = [
+        AlarmCode::CopyBehind,
+        AlarmCode::DatabaseBehind,
+        AlarmCode::MassDeleteFreeze,
+        AlarmCode::SpaceFull,
+        AlarmCode::DamagedCopy,
+        AlarmCode::ClockSkew,
+        AlarmCode::DatedCopyFailed,
+        AlarmCode::KeyBundleRejected,
+        AlarmCode::NoContact,
+        AlarmCode::ReleaseDiffers,
+        AlarmCode::StatusUnknown,
+    ];
+
+    /// What the admin does about it.
+    pub fn advice(self) -> &'static str {
+        match self {
+            AlarmCode::CopyBehind => {
+                "check the data server's link to the main server and its space"
+            }
+            AlarmCode::DatabaseBehind => {
+                "check the data server is running and can reach the main server"
+            }
+            AlarmCode::MassDeleteFreeze => {
+                "review the deletions, then release the stop on the data server"
+            }
+            AlarmCode::SpaceFull => "free space on the data server or raise its space limit",
+            AlarmCode::DamagedCopy => {
+                "check the data server's disk; the damaged files are in its log"
+            }
+            AlarmCode::ClockSkew => "set both machines' clocks right",
+            AlarmCode::DatedCopyFailed => "check the data server's disk and its database copy",
+            AlarmCode::KeyBundleRejected => {
+                "check the data server's log, and enrol it again if it persists"
+            }
+            AlarmCode::NoContact => {
+                "check that the data server is on and can reach the main server"
+            }
+            AlarmCode::ReleaseDiffers => "upgrade both machines to the same release",
+            AlarmCode::StatusUnknown => "check the machine's log; its status could not be read",
+        }
+    }
+}
+
+/// An alarm in force: since when, and how many things it counts (files, deletions; 1 when it counts nothing).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ActiveAlarm {
+    pub code: AlarmCode,
+    pub since: Timestamp,
+    pub count: u64,
+}
+
+/// One data server's copy status, by its id; ids and counts only, never a file name. `None` for a value that could not
+/// be read. `as_of` is when the figures were last true: the data server's evaluation, as the main server last received
+/// it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CopyStatusItem {
     pub data_server_id: Uuid,
@@ -32,8 +115,13 @@ pub struct CopyStatusItem {
     pub bytes_missing: Option<u64>,
     pub waiting_for_key: Option<u64>,
     pub database_lag_seconds: Option<u64>,
+    pub space_used: Option<u64>,
+    pub space_limit: Option<u64>,
     pub last_contact_at: Option<Timestamp>,
-    pub alarms: Vec<AlarmCode>,
+    pub as_of: Option<Timestamp>,
+    /// The release the data server runs.
+    pub release: Option<String>,
+    pub alarms: Vec<ActiveAlarm>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

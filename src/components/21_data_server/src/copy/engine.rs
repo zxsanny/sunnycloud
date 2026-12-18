@@ -29,6 +29,7 @@ use uuid::Uuid;
 use super::link::{CopyLink, LinkError, SpaceGauge};
 use super::settings::CopySettings;
 use super::staging::Staging;
+use super::tally::{self, CopyTally, TallyState};
 use super::walk::Walk;
 use super::{repair, self_check};
 use crate::fault;
@@ -94,6 +95,10 @@ struct StepState {
     repair_cursor: Option<Uuid>,
     /// The self-check continues after this held id.
     check_cursor: Option<Uuid>,
+    /// Damaged copies not repaired in the self-check pass in progress, and in the last finished one.
+    unrepaired_running: u64,
+    unrepaired_done: Option<u64>,
+    tally: TallyState,
 }
 
 impl StepState {
@@ -213,6 +218,11 @@ impl CopyEngine {
         let checked = self_check::run(&self.shared, limit, state.check_cursor, may_fetch)
             .await
             .map_err(DataServerRunError::Unexpected)?;
+        let summary = checked.summary;
+        state.unrepaired_running += summary.damaged.saturating_sub(summary.refetched);
+        if checked.cursor.is_none() {
+            state.unrepaired_done = Some(std::mem::take(&mut state.unrepaired_running));
+        }
         state.check_cursor = checked.cursor;
         if let Some(halt) = checked.halt {
             self.pause(&mut state, now, halt);
@@ -220,6 +230,31 @@ impl CopyEngine {
             state.pause = None;
         }
         Ok(checked.summary)
+    }
+
+    /// Counts up to `scan_budget` more listed files of the tally's pass (AZ-4520), and returns the latest finished
+    /// pass. While the main server is paused the pass waits and the last finished one is returned.
+    pub async fn tally_step(&self) -> Result<Option<CopyTally>, DataServerRunError> {
+        let mut state = self.state.lock().await;
+        let ports = &self.shared.ports;
+        let now = ports.clock.monotonic();
+        if state.paused(now).is_err() {
+            return Ok(state.tally.done);
+        }
+        let started = ports.clock.now_utc();
+        let mut tally = std::mem::take(&mut state.tally);
+        let ran = tally::run(&self.shared, &mut tally, started).await;
+        state.tally = tally;
+        match ran {
+            Ok(()) => Ok(state.tally.done),
+            Err(error) => Err(self.failed(&mut state, now, error)),
+        }
+    }
+
+    /// Damaged copies the last finished self-check pass could not repair (the `DamagedCopy` alarm); `None` before
+    /// the first pass ends.
+    pub async fn unrepaired(&self) -> Option<u64> {
+        self.state.lock().await.unrepaired_done
     }
 
     /// The step's error; a halt starts or lengthens the pause.

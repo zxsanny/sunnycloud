@@ -7,6 +7,7 @@
 //! but only of a file the main server keeps: a file being collected at once is never checked or offered (AC-6).
 
 use contracts::BlobRef;
+use sc_clock::Timestamp;
 use sc_db::{Db, DbError, RunError};
 use uuid::Uuid;
 
@@ -15,14 +16,16 @@ use crate::removal::owners::Kind;
 /// A record a copy may be checked against: a committed or retained file with a known size.
 const RECORD: &str = "SELECT b.size, b.wrapped_key, b.master_key_id, b.account_id, \
      (EXISTS (SELECT 1 FROM derived d WHERE d.blob_id = b.id) \
-     OR EXISTS (SELECT 1 FROM blob_gc g WHERE g.blob_id = b.id AND g.reason = 'derived_removed')) \
+     OR EXISTS (SELECT 1 FROM blob_gc g WHERE g.blob_id = b.id AND g.reason = 'derived_removed')), \
+     (EXTRACT(EPOCH FROM b.created_at) * 1000000)::bigint \
      FROM blobs b WHERE b.id = $1 AND b.size IS NOT NULL AND b.state IN ('committed', 'gc_pending')";
 
 /// The same record, only while the main server keeps the file: committed, or kept for its retention time after a
 /// replacement or a deletion.
 const KEPT: &str = "SELECT b.size, b.wrapped_key, b.master_key_id, b.account_id, \
      (EXISTS (SELECT 1 FROM derived d WHERE d.blob_id = b.id) \
-     OR EXISTS (SELECT 1 FROM blob_gc g WHERE g.blob_id = b.id AND g.reason = 'derived_removed')) \
+     OR EXISTS (SELECT 1 FROM blob_gc g WHERE g.blob_id = b.id AND g.reason = 'derived_removed')), \
+     (EXTRACT(EPOCH FROM b.created_at) * 1000000)::bigint \
      FROM blobs b WHERE b.id = $1 AND b.size IS NOT NULL AND (b.state = 'committed' \
      OR (b.state = 'gc_pending' AND EXISTS (SELECT 1 FROM blob_gc g \
      WHERE g.blob_id = b.id AND g.reason IN ('replaced', 'deleted'))))";
@@ -32,6 +35,8 @@ pub(super) struct Record {
     pub blob: BlobRef,
     pub account_id: Uuid,
     pub kind: Kind,
+    /// When the main server first recorded the file, on its clock: how long a missing copy has waited (AZ-4520).
+    pub created_at: Timestamp,
 }
 
 /// `None` when the replica has no such record (yet, or no longer).
@@ -55,7 +60,7 @@ async fn read(
     statement: &'static str,
     blob_id: Uuid,
 ) -> Result<Option<Record>, RunError<DbError>> {
-    let row: Option<(i64, Vec<u8>, i16, Uuid, bool)> = replica
+    let row: Option<(i64, Vec<u8>, i16, Uuid, bool, i64)> = replica
         .run_system("data_server_copy_record", async |tx| {
             sqlx::query_as(statement)
                 .bind(blob_id)
@@ -65,7 +70,7 @@ async fn read(
         })
         .await?;
     Ok(row.map(
-        |(size, wrapped_key, master_key_id, account_id, derived)| Record {
+        |(size, wrapped_key, master_key_id, account_id, derived, created_us)| Record {
             blob: BlobRef {
                 blob_id,
                 size,
@@ -74,6 +79,7 @@ async fn read(
             },
             account_id,
             kind: if derived { Kind::Derived } else { Kind::User },
+            created_at: Timestamp::from_unix_micros(created_us),
         },
     ))
 }
