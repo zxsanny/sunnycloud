@@ -17,6 +17,7 @@ use contracts::{
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter};
 use sc_clock::Clock;
 use sc_db::Db;
+use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
@@ -65,6 +66,19 @@ impl MainKeyDelivery {
         }
     }
 
+    /// The enrolled data servers that would lose replication if the database stopped using `certificate` (PEM, as in
+    /// the certificate folder): those whose last confirmed bundle does not carry it, counted as at the key gate. A
+    /// renewal retires the old certificate only once this is empty for the new one (AZ-4518, D25).
+    pub async fn lacking_certificate(
+        &self,
+        certificate: &[u8],
+    ) -> Result<Vec<Uuid>, KeyDeliveryError> {
+        let db_epoch = self.db_epoch().await?;
+        key_repo::lacking_certificate(&self.db, &Sha256::digest(certificate), db_epoch)
+            .await
+            .map_err(|error| unexpected(fault::caused("certificate gate not read", None, error)))
+    }
+
     /// The database epoch an enrolment counts under at the gate (05).
     async fn db_epoch(&self) -> Result<i64, KeyDeliveryError> {
         self.epoch
@@ -95,18 +109,23 @@ impl KeyDelivery for MainKeyDelivery {
             .map_err(|failure| unexpected(fault::event(failure.what(), id)))?;
         let verifier = scram::new_verifier(&password)
             .map_err(|failure| unexpected(fault::event(failure.what(), id)))?;
-        // No row: revoked since the raise, or a newer bundle already waits (the caller fetches again).
-        let staged = key_repo::stage_password(&self.db, data_server_id, version, &verifier)
-            .await
-            .map_err(|error| {
-                unexpected(fault::caused("replication password not staged", id, error))
-            })?;
-        if !staged {
-            return Err(KeyDeliveryError::NotFound);
-        }
         let db_certificates = self.db_certificates.read().await.map_err(|error| {
             unexpected(fault::caused("database certificates not read", id, error))
         })?;
+        let cert_digests: Vec<Vec<u8>> = db_certificates
+            .iter()
+            .map(|certificate| Sha256::digest(certificate).to_vec())
+            .collect();
+        // No row: revoked since the raise, or a newer bundle already waits (the caller fetches again).
+        let staged =
+            key_repo::stage_password(&self.db, data_server_id, version, &verifier, &cert_digests)
+                .await
+                .map_err(|error| {
+                    unexpected(fault::caused("replication password not staged", id, error))
+                })?;
+        if !staged {
+            return Err(KeyDeliveryError::NotFound);
+        }
         let extra = BundleExtra {
             replication_password: password,
             db_certificates,

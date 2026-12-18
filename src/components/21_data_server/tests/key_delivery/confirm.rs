@@ -1,7 +1,8 @@
 //! AC-5 on the main server (D21): a confirmation applies the pending replication verifier only for the pending
 //! version and answers "live"; an older or overtaken version answers "not live" and applies nothing; the live version
 //! again answers "live" and applies nothing; a revoked server's confirmation applies nothing. Also the ids and version
-//! a confirmation records (D20).
+//! a confirmation records (D20). A database certificate counts as delivered to a data server only once a bundle
+//! carrying it is confirmed (AZ-4518, D25).
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -9,7 +10,9 @@ use std::time::Duration;
 
 use contracts::{Confirmed, KeyDelivery, KeyDeliveryError};
 
-use crate::support::{DataServer, Env, KEY_ONE, KEY_TWO, same_password};
+use crate::support::{
+    DB_CERTIFICATE, DataServer, Env, KEY_ONE, KEY_TWO, NEXT_DB_CERTIFICATE, same_password,
+};
 
 const LIVE: Confirmed = Confirmed {
     password_live: true,
@@ -249,6 +252,54 @@ async fn a_late_confirmation_of_an_older_version_lowers_nothing_and_applies_noth
     let (_, _, live, confirmed) = env.passwords(id).await;
     assert_eq!((live, confirmed), (Some(2), Some(2)));
     assert_eq!(env.row(id).await.1, vec![1, 2], "version 2's key ids stay");
+    drop(delivery);
+    env.finish().await;
+}
+
+#[tokio::test]
+async fn a_new_certificate_counts_as_delivered_only_once_its_bundle_is_confirmed() {
+    // Arrange
+    let env = Env::new().await;
+    let delivery = env.delivery(env.main_keyring("main", &[&KEY_ONE, &KEY_TWO]).await);
+    let ds = DataServer::new(&env, "ds");
+    let id = env.data_server_row("enrolled", &ds.public, &[]).await;
+    let renewed: &[u8] = b"-----BEGIN CERTIFICATE-----\nMIIBrenewed\n-----END CERTIFICATE-----\n";
+    let first = delivery.sealed_bundle(id).await.expect("seal 1");
+    delivery
+        .confirm(id, first.version, &[1, 2])
+        .await
+        .expect("confirm 1");
+    let lacking = async |certificate: &[u8]| {
+        delivery
+            .lacking_certificate(certificate)
+            .await
+            .expect("certificate gate")
+    };
+    let before = (
+        lacking(DB_CERTIFICATE).await,
+        lacking(NEXT_DB_CERTIFICATE).await,
+        lacking(renewed).await,
+    );
+
+    // Act
+    std::fs::write(env.certificate_folder().join("renewed.crt"), renewed)
+        .expect("renewed certificate");
+    let second = delivery.sealed_bundle(id).await.expect("seal 2");
+    let sealed_only = lacking(renewed).await;
+    delivery
+        .confirm(id, second.version, &[1, 2])
+        .await
+        .expect("confirm 2");
+    let confirmed = lacking(renewed).await;
+
+    // Assert
+    assert_eq!(before, (Vec::new(), Vec::new(), vec![id]));
+    assert_eq!(
+        sealed_only,
+        vec![id],
+        "a sealed bundle is not yet a delivered one"
+    );
+    assert!(confirmed.is_empty(), "{confirmed:?}");
     drop(delivery);
     env.finish().await;
 }

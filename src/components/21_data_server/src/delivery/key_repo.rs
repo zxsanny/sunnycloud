@@ -14,10 +14,11 @@ use uuid::Uuid;
 const NEXT_BUNDLE: &str = "UPDATE data_servers SET bundle_version = COALESCE(bundle_version, 0) + 1 \
      WHERE id = $1 AND state = 'enrolled' RETURNING bundle_version, public_key";
 
-/// Keeps the verifier of bundle `$2`'s replication password as pending (D21), replacing an older pending one. A
-/// revoked row, a newer pending version or a newer live version matches no row.
+/// Keeps the verifier of bundle `$2`'s replication password as pending (D21), with the digests of the database
+/// certificates sealed into it (`$4`, D25), replacing an older pending one. A revoked row, a newer pending version or
+/// a newer live version matches no row.
 const STAGE_PASSWORD: &str = "UPDATE data_servers SET pending_password_verifier = $3, \
-     pending_password_version = $2 \
+     pending_password_version = $2, pending_db_cert_digests = $4 \
      WHERE id = $1 AND state = 'enrolled' \
      AND (pending_password_version IS NULL OR pending_password_version < $2) \
      AND (live_password_version IS NULL OR live_password_version < $2)";
@@ -29,19 +30,24 @@ const CONFIRM_READ: &str = "SELECT bundle_version, pending_password_version, pen
 /// Records what an enrolled data server holds and the version it confirmed, unless a newer version is already
 /// confirmed (then only the contact); when `$5` (the pending verifier of version `$2` was applied) also the live
 /// version, never lowering it, and clears the pending verifier only if it is still version `$2`'s (a newer seal's
-/// stays). A version newer than the last one sealed matches no row. Every SET expression reads the row as it was, so
-/// both pending columns clear together and the ids follow the version they belong to.
+/// stays), moving that version's certificate digests to the confirmed ones. A version newer than the last one sealed
+/// matches no row. Every SET expression reads the row as it was, so the pending columns clear together and the ids
+/// and digests follow the version they belong to.
 const CONFIRM: &str = "UPDATE data_servers SET \
      confirmed_key_ids = CASE WHEN confirmed_bundle_version IS NULL OR confirmed_bundle_version <= $2 THEN $3 \
      ELSE confirmed_key_ids END, \
      confirmed_bundle_version = GREATEST(confirmed_bundle_version, $2), \
      last_contact_at = 'epoch'::timestamptz + $4::bigint * interval '1 microsecond', \
+     confirmed_db_cert_digests = CASE WHEN $5 AND pending_password_version = $2 \
+     THEN COALESCE(pending_db_cert_digests, '{}') ELSE confirmed_db_cert_digests END, \
      live_password_version = CASE WHEN $5 AND (live_password_version IS NULL OR live_password_version < $2) \
      THEN $2 ELSE live_password_version END, \
      pending_password_verifier = CASE WHEN $5 AND pending_password_version = $2 THEN NULL \
      ELSE pending_password_verifier END, \
      pending_password_version = CASE WHEN $5 AND pending_password_version = $2 THEN NULL \
-     ELSE pending_password_version END \
+     ELSE pending_password_version END, \
+     pending_db_cert_digests = CASE WHEN $5 AND pending_password_version = $2 THEN NULL \
+     ELSE pending_db_cert_digests END \
      WHERE id = $1 AND state = 'enrolled' AND bundle_version IS NOT NULL AND $2 <= bundle_version";
 
 /// Enrolled data servers that confirmed keys at least once and lack key `$1`. Waiting and revoked rows never count;
@@ -51,6 +57,12 @@ const MISSING: &str = "SELECT id FROM data_servers \
      WHERE state = 'enrolled' AND cardinality(confirmed_key_ids) > 0 \
      AND epoch_at_enrol IS NOT NULL AND epoch_at_enrol >= $2 \
      AND NOT ($1 = ANY (confirmed_key_ids)) ORDER BY id";
+
+/// Enrolled data servers, counted as in `MISSING`, whose confirmed bundle lacks the certificate of digest `$1`.
+const LACKING_CERTIFICATE: &str = "SELECT id FROM data_servers \
+     WHERE state = 'enrolled' AND cardinality(confirmed_key_ids) > 0 \
+     AND epoch_at_enrol IS NOT NULL AND epoch_at_enrol >= $2 \
+     AND NOT ($1 = ANY (confirmed_db_cert_digests)) ORDER BY id";
 
 const OVERRIDDEN: &str =
     "SELECT EXISTS (SELECT 1 FROM data_server_key_overrides WHERE master_key_id = $1)";
@@ -83,12 +95,14 @@ pub(super) async fn stage_password(
     data_server_id: Uuid,
     version: i64,
     verifier: &ScramVerifier,
+    cert_digests: &[Vec<u8>],
 ) -> Result<bool, RunError<DbError>> {
     db.run_system("data_server_password_staged", async |tx| {
         let done = sqlx::query(STAGE_PASSWORD)
             .bind(data_server_id)
             .bind(version)
             .bind(verifier.0.as_str())
+            .bind(cert_digests)
             .execute(tx.conn())
             .await
             .map_err(DbError::from)?;
@@ -155,6 +169,23 @@ pub(super) async fn confirm(
             .await
             .map_err(DbError::from)?;
         Ok::<_, DbError>(done.rows_affected() == 1)
+    })
+    .await
+}
+
+/// The data servers enrolled under `db_epoch` or later whose confirmed bundle lacks the certificate of `digest`.
+pub(super) async fn lacking_certificate(
+    db: &Db,
+    digest: &[u8],
+    db_epoch: i64,
+) -> Result<Vec<Uuid>, RunError<DbError>> {
+    db.run_system("data_server_certificate_gate", async |tx| {
+        sqlx::query_scalar(LACKING_CERTIFICATE)
+            .bind(digest)
+            .bind(db_epoch)
+            .fetch_all(tx.conn())
+            .await
+            .map_err(DbError::from)
     })
     .await
 }
