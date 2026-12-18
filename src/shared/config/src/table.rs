@@ -83,6 +83,10 @@ settings_table! {
 
     // HTTP (11)
     max_connections: Count = dflt("4096", A);
+    // Writes under way per person before the next is 503 `overloaded` (11 `write_cap`, AZ-4704): a write waiting for
+    // its account's lock holds one of the `db_pool_max` connections, so it protects only while below that. 16 of 50
+    // is the owner's choice of 2026-12-18.
+    max_writes_per_account: Count = dflt("16", A).range("1", "1000");
     h1_header_timeout: Dur = dflt("10s", A);
     h2_stream_window: Size = dflt("4MiB", A);
     h2_conn_window: Size = dflt("32MiB", A);

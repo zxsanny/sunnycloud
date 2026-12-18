@@ -53,6 +53,8 @@ pub struct RouteContext {
     pub version_gate: Arc<VersionGate>,
     pub csrf: Arc<CsrfGuard>,
     pub body_limits: Arc<BodyLimits>,
+    /// The writes under way per person; applied to the routes `write_cap::counts` selects.
+    pub write_cap: Arc<crate::write_cap::WriteCap>,
     pub realtime: crate::realtime::RealtimeLimits,
     /// The preview events the realtime sockets push as `ThumbState`; `None` pushes none.
     pub thumb_events: Option<Arc<dyn contracts::ThumbNotifier>>,

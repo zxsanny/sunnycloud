@@ -50,4 +50,4 @@ Numbers and the exact counted set: `decisions.md` beside this file and the task 
 
 | concern | policy / owner | status | severity |
 |---------|----------------|--------|----------|
-| The cap is a number: too low refuses legitimate clients, too high leaves the pool open to one person | design decision, `decisions.md` | open | medium |
+| The cap is a number: too low refuses legitimate clients, too high leaves the pool open to one person | WR-1 in `decisions.md`: 16, operator 2026-12-18 | resolved | medium |

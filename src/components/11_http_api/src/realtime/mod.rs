@@ -7,7 +7,6 @@
 //! `GET /changes`, so there is one source of truth. A socket can also follow one folder that somebody shares with the
 //! caller (`shared.rs`).
 
-mod cap;
 mod changes;
 mod frames;
 mod session;
@@ -25,13 +24,13 @@ use axum::routing::on;
 use contracts::ThumbNotifier;
 use sc_error::{BusinessError, BusinessParams, CorrelationId, DomainError, ErrorCode};
 
-use self::cap::ConnectionCap;
 use self::session::Connection;
 use super::auth::{Authenticated, CredentialSource};
 use super::csrf::CsrfGuard;
 use super::problem::ApiProblem;
 use super::registry::{AuthClass, BodyClass, HttpMethod, RouteContext, RouteDef, RouteSpec};
 use super::services::ApiServices;
+use crate::account_cap::AccountCap;
 
 const PATH: &str = "/api/v1/realtime";
 
@@ -103,7 +102,7 @@ impl RealtimeLimits {
 struct Realtime {
     services: Arc<ApiServices>,
     csrf: Arc<CsrfGuard>,
-    cap: Arc<ConnectionCap>,
+    cap: Arc<AccountCap>,
     limits: RealtimeLimits,
     thumbs: Option<Arc<dyn ThumbNotifier>>,
 }
@@ -113,7 +112,7 @@ impl Realtime {
         Realtime {
             services: Arc::clone(&context.services),
             csrf: Arc::clone(&context.csrf),
-            cap: ConnectionCap::new(context.realtime.max_connections_per_account),
+            cap: AccountCap::new(context.realtime.max_connections_per_account),
             limits: context.realtime,
             thumbs: context.thumb_events.clone(),
         }

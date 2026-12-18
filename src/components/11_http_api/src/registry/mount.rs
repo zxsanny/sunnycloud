@@ -63,6 +63,8 @@ fn router_for(defs: &[RouteDef], context: &RouteContext, listener: ListenerKind)
             .body_limits
             .guard((def.mount)(context, def.spec.method.filter()), &def.spec);
         let handler = context.csrf.guard(handler, def.spec.method);
+        // Inside auth (it needs the caller), outside the body limits (a refused write reads no body byte).
+        let handler = context.write_cap.guard(handler, &def.spec);
         let handler = protect(
             handler,
             def.spec.auth,

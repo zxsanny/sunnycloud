@@ -3,9 +3,9 @@
 **Component**: 11_http_api
 **Producer task**: E-21/c11 — `_docs/02_tasks/todo/B07-11_route_registry_openapi.md` (contributors: E-21/c04 security headers, E-21/c05 body classes and timeouts, E-21/c07 auth classes and credential transport, E-21/c08 CSRF rule, E-21/c12, c13, c14 route rows; E-21/c15 worker and test-clock rows, `_docs/02_tasks/todo/AZ-3831_internal_router_test_clock.md`); keys assigned at Step 4
 **Consumer tasks**: E-21/c18 (CSRF and IDOR generators), E-15/c13 (scope declaration check), E-30/c06 (vault routes, v1.2), E-23 (`HttpSyncClient`, all operations it calls), E-26/c06 (generated `ApiClient`), E-24 and E-27/E-28 (through `sync-core` and `mobile_backup`), E-20/c03 (worker routes), E-31 (FT-P-70, NFT-SEC-09, NFT-SEC-13, NFT-SEC-50); resolved at Step 4
-**Version**: 1.18.0
+**Version**: 1.19.0
 **Status**: draft
-**Last Updated**: 2026-12-16
+**Last Updated**: 2026-12-18
 
 ## Purpose
 
@@ -57,6 +57,22 @@ No credential on a protected route gives 401; a revoked, expired or unknown cred
 | Errors | `problem_details.md` |
 | Content | `content_serving_headers.md` |
 | Naming | plural lowercase kebab nouns, no trailing slash, filters in the query; only `commits:batch` and `revisions:lookup` use the colon form; no route outside `/api` except ops, test-clock and the SPA fallback |
+
+### Writes under way per person (AZ-4704)
+
+A write waiting for its account's lock holds one of the `db_pool_max` database connections, so each person (the
+account of the session or device token) has at most `max_writes_per_account` (default 16, owner 2026-12-18) counted
+requests under way. Counted: every state-changing operation on the public listener whose auth class names a person
+(`Session`, `SessionOnly`, `SessionOrDevice`, `DeviceOnly`, `Admin`), except the `Block` and `Staged` uploads, which
+03 caps per person already (`client_protocol.md`). Not counted: reads, `Public`, `ShareGrant`, `Worker`, `DataServer`.
+
+- The check runs after auth and before the body limits: one more is 503 `overloaded` with `retry_after` 1 and
+  `Retry-After: 1`, with no body byte read, no handler run and no database connection taken. Another person is never
+  refused by it.
+- A place is given back when the request's answer is ready or the request is dropped (client gone, panic), so a
+  refused write succeeds when repeated after any of the person's writes ends. Counts are per server process and
+  start at zero on a restart.
+- Every counted operation lists `overloaded` (503) in the OpenAPI document; no other operation gains it.
 
 ### Body classes and time limits
 
@@ -341,3 +357,4 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | 1.16.0 | 2026-12-16 | Additive: the routes that manage shares between users; bodies and answers in `06_sharing/user_shares.md` | AZ-4671 |
 | 1.17.0 | 2026-12-16 | Additive: the routes that open and change an item shared with the caller, with the bodies and answers of the personal routes | AZ-4672 |
 | 1.18.0 | 2026-12-17 | Additive: the upload and commit routes for an item shared with the caller, with the bodies and answers of the personal routes | AZ-4673 |
+| 1.19.0 | 2026-12-18 | Additive: writes under way per person (`max_writes_per_account`); every counted operation may answer 503 `overloaded` | AZ-4704 |

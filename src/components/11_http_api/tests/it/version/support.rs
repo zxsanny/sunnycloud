@@ -117,6 +117,10 @@ impl Gated {
             .expect("gate builds");
         let csrf = CsrfGuard::new(&config.public_url, services.clock.clone()).expect("origin");
         let body_limits = BodyLimits::new(&config, http_metrics, services.clock.clone());
+        let write_cap = sunnycloud_http_api::WriteCap::new(
+            config.max_writes_per_account,
+            services.clock.clone(),
+        );
         let defs: Vec<RouteDef> = class_routes()
             .into_iter()
             .chain(production_routes())
@@ -130,6 +134,7 @@ impl Gated {
             version_gate,
             csrf,
             body_limits,
+            write_cap,
             realtime: sunnycloud_http_api::RealtimeLimits::default(),
             thumb_events: None,
             data_servers: None,

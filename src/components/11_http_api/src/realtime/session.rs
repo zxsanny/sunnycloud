@@ -20,13 +20,13 @@ use tokio::time::{Instant, interval_at, sleep_until, timeout};
 use uuid::Uuid;
 
 use super::RealtimeLimits;
-use super::cap::ConnectionPermit;
 use super::changes::{change_frames, thumb_number};
 use super::frames::{
     ClientFrame, FrameError, ResetReason, decode_client, encode_hello, encode_pong, encode_reset,
     encode_shared_thumb, encode_thumb_state,
 };
 use super::shared::{self, OpenFolder};
+use crate::account_cap::AccountPermit;
 use crate::services::ApiServices;
 
 /// The longest a held read waits; the feed clamps it to `longpoll_wait_max`.
@@ -42,7 +42,7 @@ pub(super) struct Connection {
     /// The preview events of the process; `None` where nothing announces them (no `ThumbState` is pushed).
     pub thumbs: Option<Arc<dyn ThumbNotifier>>,
     /// Held for as long as the socket is open.
-    pub _permit: ConnectionPermit,
+    pub _permit: AccountPermit,
 }
 
 /// How a connection ends.

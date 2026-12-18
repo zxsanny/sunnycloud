@@ -239,6 +239,7 @@ mod tests {
             #[cfg(feature = "test-clock")]
             test_clock_addr: ([127, 0, 0, 1], 0).into(),
             max_connections: 7,
+            max_writes_per_account: 16,
             h1_header_timeout: Duration::from_millis(1_234),
             h2_stream_window: 1_111_111,
             h2_conn_window: 2_222_222,

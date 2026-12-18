@@ -22,6 +22,7 @@ pub struct Answer {
     pub status: u16,
     pub content_type: Option<String>,
     pub content_length: Option<String>,
+    pub retry_after: Option<String>,
     pub body: Vec<u8>,
 }
 
@@ -65,6 +66,7 @@ pub async fn request_with(
             .map(|value| value.to_str().expect("header text").to_owned())
     };
     let (content_type, content_length) = (header("content-type"), header("content-length"));
+    let retry_after = header("retry-after");
     let body = response
         .into_body()
         .collect()
@@ -76,6 +78,7 @@ pub async fn request_with(
         status,
         content_type,
         content_length,
+        retry_after,
         body,
     }
 }
@@ -100,6 +103,8 @@ pub fn route_context_for(
     let csrf = CsrfGuard::new(&config.public_url, services.clock.clone())
         .expect("the public url is an origin");
     let body_limits = BodyLimits::new(&config, http_metrics, services.clock.clone());
+    let write_cap =
+        sunnycloud_http_api::WriteCap::new(config.max_writes_per_account, services.clock.clone());
     RouteContext {
         services: Arc::new(services),
         public_url: config.public_url,
@@ -109,6 +114,7 @@ pub fn route_context_for(
         version_gate,
         csrf,
         body_limits,
+        write_cap,
         realtime: sunnycloud_http_api::RealtimeLimits::default(),
         thumb_events: None,
         data_servers: None,

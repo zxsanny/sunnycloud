@@ -42,6 +42,7 @@
 //! the grace (the order of the steps is on [`BoundServer::serve`]).
 
 mod accept;
+mod account_cap;
 mod auth;
 mod config;
 mod content;
@@ -68,6 +69,7 @@ mod test_clock;
 #[cfg(feature = "test-clock")]
 pub mod test_hold;
 mod version;
+mod write_cap;
 mod write_idle;
 
 pub use accept::AcceptLoop;
@@ -95,3 +97,4 @@ pub use server_info::ServerInfo;
 pub use services::{ApiServices, DataServerServices};
 pub use spa::SpaBundle;
 pub use version::{CLIENT_HEADER, ClientFamily, VersionGate};
+pub use write_cap::WriteCap;

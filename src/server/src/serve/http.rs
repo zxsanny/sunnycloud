@@ -20,6 +20,8 @@ pub(super) fn http_config(settings: &Settings) -> HttpConfig {
         #[cfg(feature = "test-clock")]
         test_clock_addr: settings.test_clock_addr.get(),
         max_connections: usize::try_from(settings.max_connections).unwrap_or(usize::MAX),
+        max_writes_per_account: usize::try_from(settings.max_writes_per_account)
+            .unwrap_or(usize::MAX),
         h1_header_timeout: settings.h1_header_timeout.get(),
         h2_stream_window: saturated(settings.h2_stream_window.bytes()),
         h2_conn_window: saturated(settings.h2_conn_window.bytes()),

@@ -47,6 +47,7 @@ pub fn default_config() -> HttpConfig {
         #[cfg(feature = "test-clock")]
         test_clock_addr: loopback,
         max_connections: 4096,
+        max_writes_per_account: 16,
         h1_header_timeout: Duration::from_secs(10),
         h2_stream_window: 4 << 20,
         h2_conn_window: 32 << 20,
