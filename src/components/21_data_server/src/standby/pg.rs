@@ -302,6 +302,8 @@ impl StandbyPorts for PgStandby {
             format!("unix_socket_directories={}", run.display()),
             format!("hba_file={}", run.join(LOCAL_HBA).display()),
             "hot_standby=on".to_owned(),
+            // A dated copy (AZ-4519) reads for minutes; without this, cleanup on the main server cancels it.
+            "hot_standby_feedback=on".to_owned(),
             format!("max_connections={}", self.settings.max_connections),
             format!("primary_conninfo={conninfo}"),
             format!("primary_slot_name={slot}"),

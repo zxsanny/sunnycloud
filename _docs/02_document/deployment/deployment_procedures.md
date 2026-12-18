@@ -99,6 +99,10 @@ What must be backed up, in this order of importance:
 
 **Scrub (AC-24)**: runs as a janitor inside `sunnycloud serve` on the configured interval, throttled so transfers keep at least 90% of their baseline; each run leaves a `scrub_summary` audit event and metrics (no table). Any mismatch raises an alert; the repair is: restore that blob from the blob backup (same ID, same bytes), run `sunnycloud scrub run`, and file a report.
 
+### Dated copies on a data server (AZ-4519, D12)
+
+Each data server keeps its own daily copy of its replica database (`pg_dump -Fc` over the standby's private socket, read back whole, `copy-<unix µs>.dump`, 0600 in an owner-only folder), for the removal delay plus 7 days (37 days by default; a retention under the delay plus one day is refused at start). Expiry pauses during a mass-delete stop and after a failed copy (alarm `DatedCopyFailed`; a failed copy is retried after an hour). To open a file removed on the main server within the delay, restore the copy from before the removal into a scratch database by hand (`pg_restore -d <scratch> copy-<µs>.dump`); the drill (17) tries it.
+
 ## Scratch sizing and worker secret rotation (E-20)
 
 **Scratch sizing** (arithmetic in `components/09_worker_supervisor/description.md` section 6):

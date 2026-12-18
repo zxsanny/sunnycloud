@@ -34,6 +34,7 @@ mod admin;
 mod copy;
 mod credential;
 mod credentials;
+mod dated;
 mod db_certificates;
 mod delivery;
 mod enrolment;
@@ -54,6 +55,10 @@ pub use copy::{
 };
 pub use credential::{JOIN_CODE_PREFIX, TOKEN_PREFIX};
 pub use credentials::DataServerCredentials;
+pub use dated::{
+    DatedCopyError, DatedCopyKeeper, DatedCopyPorts, DatedCopySettings, DatedCopySettingsError,
+    DatedCopyStep, PgDatedCopies,
+};
 pub use db_certificates::DatabaseCertificates;
 pub use delivery::MainKeyDelivery;
 pub use enrolment::{
