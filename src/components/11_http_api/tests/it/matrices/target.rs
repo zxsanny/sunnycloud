@@ -108,6 +108,7 @@ impl Target {
             derived: Gate::new(RecordingDerived::new(&script), &world),
             thumbnail_states: RecordingThumbnailStates::new(&script),
             vault: Some(Gate::new(RecordingVault::new(&script), &world)),
+            trash: Gate::new(RecordingTrash::new(&script), &world),
             ..stub_services(&script, new_metrics())
         };
         let config = default_config();

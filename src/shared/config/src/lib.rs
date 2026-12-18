@@ -46,7 +46,7 @@
 //! change, and the matching row to `_docs/02_document/common-helpers/01_helper_config.md`:
 //!
 //! ```text
-//! retention: Dur = dflt("7d", A).range("0s", "90d");
+//! retention: Dur = dflt("30d", A).range("0s", "90d");
 //! ```
 //!
 //! - the name is the flat snake case key; the field type decides the syntax (`Count`, `Size`,

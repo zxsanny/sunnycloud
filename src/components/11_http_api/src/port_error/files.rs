@@ -1,6 +1,6 @@
 use contracts::{
-    ChangeFeedError, CommitServiceError, DownloadError, EntryError, ResyncReason, TreeReaderError,
-    TreeServiceError, UploadError,
+    ChangeFeedError, CommitServiceError, DownloadError, EntryError, ResyncReason, TrashError,
+    TreeReaderError, TreeServiceError, UploadError,
 };
 use sc_error::{
     BusinessError, BusinessParams, CorrelationId, DomainError, ErrorCode,
@@ -31,6 +31,18 @@ impl PortError for TreeServiceError {
             Self::InvalidCursor => business(ErrorCode::InvalidCursor),
             Self::AccountNotActive => business(ErrorCode::AccountNotActive),
             Self::Forbidden => business(ErrorCode::Forbidden),
+            Self::Unexpected(source) => fault(source, request_id),
+        }
+    }
+}
+
+/// Content already collected reads as gone from the trash: the same answer as an unknown item.
+impl PortError for TrashError {
+    fn into_domain(self, request_id: CorrelationId) -> DomainError {
+        match self {
+            Self::NotFound | Self::ContentGone => not_found(),
+            Self::InvalidCursor => business(ErrorCode::InvalidCursor),
+            Self::QuotaExceeded { .. } => business(ErrorCode::QuotaExceeded),
             Self::Unexpected(source) => fault(source, request_id),
         }
     }

@@ -202,7 +202,7 @@ settings_table! {
 
     // Blobstore (04)
     blob_root: Opt<Text> = unset(A);
-    retention: Dur = dflt("7d", A).range("0s", "90d");
+    retention: Dur = dflt("30d", A).range("0s", "90d");
     orphan_sweep_age: Dur = dflt("48h", A).range("1m", "30d");
     orphan_mode: Text = dflt("delete", A);
     orphan_sweep_interval: Dur = dflt("24h", A);

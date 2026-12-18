@@ -6,7 +6,8 @@ use contracts::{
     DeviceGrantService, DownloadService, InviteService, KeyDelivery, PeopleDirectory,
     PrincipalRevalidator, PublicShareService, ReadinessCheck, RepairIntake, SessionService,
     ShareService, SharedTree, SharedUploads, SignInService, ThumbnailStateSource, TreeReader,
-    TreeService, UploadService, UserShareService, VaultService, WorkerAuthenticator, WorkerJobs,
+    TreeService, TreeTrash, UploadService, UserShareService, VaultService, WorkerAuthenticator,
+    WorkerJobs,
 };
 use sc_clock::Clock;
 use sc_observability::Metrics;
@@ -43,6 +44,8 @@ pub struct ApiServices {
     pub invites: Arc<dyn InviteService>,
     pub tree: Arc<dyn TreeService>,
     pub tree_reader: Arc<dyn TreeReader>,
+    /// The user trash (ADR-008).
+    pub trash: Arc<dyn TreeTrash>,
     pub uploads: Arc<dyn UploadService>,
     pub commits: Arc<dyn CommitService>,
     pub downloads: Arc<dyn DownloadService>,

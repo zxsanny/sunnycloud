@@ -295,7 +295,7 @@ fn defaults_match_the_key_table() {
     assert_eq!(section.internal_addr.get().to_string(), "0.0.0.0:8081");
     assert_eq!(section.h2_stream_window.bytes(), 4 << 20);
     assert_eq!(section.upload_session_ttl.get().as_secs(), 24 * 3600);
-    assert_eq!(section.retention.get().as_secs(), 7 * 86_400);
+    assert_eq!(section.retention.get().as_secs(), 30 * 86_400);
     assert_eq!(section.blob_sync_coalesce_delay.get().as_millis(), 0);
     assert!(section.blob_preallocate);
     assert!(section.cli_confirm_required);

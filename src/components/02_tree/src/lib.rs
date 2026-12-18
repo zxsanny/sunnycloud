@@ -37,6 +37,8 @@ mod service;
 mod service_queries;
 mod shared;
 mod shared_repo;
+mod trash;
+mod trash_repo;
 mod vault_form;
 mod vault_root;
 

@@ -46,7 +46,13 @@ The server has no key and checks the form only: a client that sends 216 characte
 
 ## Non-Goals
 
-- Not covered: file creation and content changes (`tree_commit.md`); restore (`TreeRestore`, CLI only).
+- Not covered: file creation and content changes (`tree_commit.md`); restore of a revision (`TreeRestore`, CLI only).
+
+## User trash (`TreeTrash`, ADR-008)
+
+- `PgTreeRestore` implements `TreeTrash`. An item is a deleted node whose folder is live or has another `deleted_at`, deleted within the blob `retention`, outside a vault unless it is the vault root. The cascade gives a folder's descendants the folder's own `deleted_at`, so what was deleted with a folder is not an item.
+- `list_trash`: newest first by `(deleted_at, id)`, key `<micros>_<id>`; `restorable_until = deleted_at + retention`.
+- `restore_from_trash`: one account-scope transaction under the account advisory lock. It revives the item and everything with its `deleted_at`, under the same ids; reinstates every file's blob (a collected one is `ContentGone`); reserves the bytes against the quota (`QuotaExceeded`), then books them as used; places the item in its folder, or in the root folder `Restored` when that folder is deleted, under a conflict-copy name when its own is taken; stamps every revived node. Any refusal changes nothing.
 
 ## Versioning Rules
 
@@ -80,3 +86,4 @@ The server has no key and checks the form only: a client that sends 216 characte
 | 1.3.0 | 2026-11-17 | `TreeRestore::preview_restore`: the restore transaction always rolled back (additive) | AZ-3796 |
 | 1.3.0 | 2026-11-14 | v1.2 vault membership: `create_folder` copies the parent's `vault_id`; a move across the vault boundary is `VaultBoundary` (409 `vault_boundary`); `VaultRoots::claim_root` on `PgTreeService` (part 2) | AZ-3927 |
 | 1.4.0 | 2026-12-16 | v1.2: entries of a vault must have the form of encrypted ones, `VaultEntryNotEncrypted` (422 `vault_entry_not_encrypted`) from `create_folder` and `update_node` | AZ-4662 |
+| 1.5.0 | 2026-12-18 | `TreeTrash` (list, restore whole); the cascade copies the folder's `deleted_at` | AZ-4698 |

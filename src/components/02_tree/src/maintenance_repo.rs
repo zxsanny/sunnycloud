@@ -23,13 +23,14 @@ const CLAIM_PENDING: &str = "SELECT id, account_id FROM nodes WHERE cascade_pend
 
 // Children are locked without SKIP LOCKED: a skipped live child would let the flag clear with the child still live.
 // A subfolder gets `cascade_pending` itself, so the next level is marked by a later claim. No `seq` is written.
+// Children take the folder's own `deleted_at`, so the trash tells what was deleted with it (ADR-008).
 // The pick is a materialized CTE, evaluated once: as an `IN (... LIMIT)` subquery the planner may rescan it while the update
 // runs and mark more than the limit. One row per marked node, with the blob and size of a file's current revision.
 const MARK_CHILDREN: &str = "WITH picked AS MATERIALIZED ( \
     SELECT id FROM nodes WHERE account_id = $1 AND parent_id = $2 AND deleted_at IS NULL \
     ORDER BY id LIMIT $4 FOR UPDATE), \
     marked AS (UPDATE nodes n SET \
-    deleted_at = 'epoch'::timestamptz + $3::bigint * interval '1 microsecond', \
+    deleted_at = (SELECT f.deleted_at FROM nodes f WHERE f.id = $2 AND f.account_id = $1), \
     updated_at = 'epoch'::timestamptz + $3::bigint * interval '1 microsecond', \
     cascade_pending = (n.kind = 'folder') \
     FROM picked WHERE n.account_id = $1 AND n.id = picked.id \

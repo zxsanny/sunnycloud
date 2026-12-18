@@ -111,8 +111,9 @@ pub use tree::{
     LiveFileLookup, LiveUsageError, LiveUsageSource, MaintenanceError, NewRevision, NodeKind,
     NodeOrPath, NodeRef, NodeSelector, NodeState, NodeView, Placement, PublishEntry,
     PublishOutcome, PublishResult, PublishedEntry, RestoreError, RestoreOutcome, RevisionMatch,
-    RevisionRef, RevisionView, SharedTree, StoredResponse, Target, TreeCommit, TreeCommitError,
-    TreeMaintenance, TreeReader, TreeReaderError, TreeRestore, TreeService, TreeServiceError,
-    VaultRootError, VaultRoots,
+    RevisionRef, RevisionView, SharedTree, StoredResponse, Target, TrashError, TrashItem,
+    TrashPage, TrashRestored, TreeCommit, TreeCommitError, TreeMaintenance, TreeReader,
+    TreeReaderError, TreeRestore, TreeService, TreeServiceError, TreeTrash, VaultRootError,
+    VaultRoots,
 };
 pub use vault::{CreatedVault, ETag, VaultError, VaultHeader, VaultRef, VaultService};

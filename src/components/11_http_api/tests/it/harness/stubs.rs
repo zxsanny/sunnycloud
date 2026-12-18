@@ -236,6 +236,13 @@ stub_port!(AccountDeletionStub: AccountDeletionService, DeletionError, {
     async fn request_as_operator(&self, account: Uuid) -> Result<DeletionAccepted, DeletionError>;
 });
 
+stub_port!(TrashStub: TreeTrash, TrashError, {
+    async fn list_trash(&self, account: Uuid, after: Option<&str>, limit: u32)
+        -> Result<TrashPage, TrashError>;
+    async fn restore_from_trash(&self, account: Uuid, node_id: Uuid)
+        -> Result<TrashRestored, TrashError>;
+});
+
 stub_port!(ThumbnailStateStub: ThumbnailStateSource, ThumbnailStateError, {
     async fn states(&self, account: Uuid, hashes: &[FileHash])
         -> Result<HashMap<FileHash, ThumbState>, ThumbnailStateError>;

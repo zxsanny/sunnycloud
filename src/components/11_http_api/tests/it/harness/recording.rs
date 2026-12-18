@@ -211,6 +211,13 @@ impl PublicShareService for RecordingPublicShares {
     }
 }
 
+recording_port!(RecordingTrash: TreeTrash, TrashError, {
+    async fn list_trash(&self, account: Uuid, after: Option<&str>, limit: u32)
+        -> Result<TrashPage, TrashError>;
+    async fn restore_from_trash(&self, account: Uuid, node_id: Uuid)
+        -> Result<TrashRestored, TrashError>;
+});
+
 recording_port!(RecordingVault: VaultService, VaultError, {
     async fn create_vault(&self, account: Uuid, header: &[u8], root_node_id: Uuid)
         -> Result<CreatedVault, VaultError>;

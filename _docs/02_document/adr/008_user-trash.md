@@ -64,6 +64,12 @@ What exists already:
   forever and the vault.
 - The cascade and restore must give revived descendants feed positions; today the cascade writes none.
 - A longer default `retention` keeps deleted bytes on disk longer; the operator sees it in the disk plan.
+- A file is listed only while its content still waits for collection, until its own due time: content deleted before
+  the longer retention keeps its earlier due time (AZ-4698 review).
+- Transitional: folders deleted before this release had their contents marked with the cascade's own time, so they
+  restore empty and their contents are listed as separate items. Nothing is lost.
+- v1 limits: a folder restore needs every file's content (one collected file refuses the whole restore), and it runs in
+  one transaction under the account lock, one reinstate per file.
 
 ## Notes
 

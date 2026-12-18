@@ -4,7 +4,7 @@ Companion to `architecture.md` (the Architecture Vision is not changed here). Ev
 
 **Conventions**
 - Endpoint paths are indicative (all under `/api/v1`); the OpenAPI document is authoritative. Only `commits:batch` and `changes` are fixed by the solution.
-- Durations (settle 2 s, lease 5 min, session TTL 24 h, retention 7 d, tombstones 90 d, code TTL 10 min, long-poll 30 s) are configuration; tests use short values and the injectable clock.
+- Durations (settle 2 s, lease 5 min, session TTL 24 h, retention 30 d (the user trash window, ADR-008), tombstones 90 d, code TTL 10 min, long-poll 30 s) are configuration; tests use short values and the injectable clock.
 - "Counter" is the per-account `epoch.seq` advance, always the last statement before COMMIT, so feed order equals commit order.
 - Every request is scoped to the caller's account (404 across accounts, AC-59) and carries the client version (below the minimum gives an upgrade message, AC-64).
 - Session-only operations (approve-device, create-share, delete-account, link-provider) return 403 for device tokens (AC-57).
@@ -24,7 +24,7 @@ Companion to `architecture.md` (the Architecture Vision is not changed here). Ev
 | F9 | Desktop watcher cycle | Local file event, first pair connect, feed event | 14 desktop_daemon, LocalIndex, 11 http_api | High | v1.0 |
 | F10 | Media pipeline | Commit of a photo or video | 02 tree, 08 media_jobs, 09 worker_supervisor, 10 decoder, 11 http_api (worker listener `:8081`), PostgreSQL | High | v1.0 (GPU v1.1) |
 | F11 | Share link create, open, revoke | Owner action or visitor opens link | 16 web_app, 11 http_api, 06 sharing, 03 transfer, PostgreSQL | Medium | v1.0 |
-| F12 | Deletion, blob GC, retention, operator restore | Delete or overwrite; timer; operator command | 02 tree, 04 blobstore, scheduler (12), 12 operator_cli, PostgreSQL | High | v1.0 |
+| F12 | Deletion, blob GC, retention, user trash (ADR-008) and operator restore | Delete or overwrite; timer; operator command | 02 tree, 04 blobstore, scheduler (12), 12 operator_cli, PostgreSQL | High | v1.0 |
 | F13 | Account deletion | User request | 07 admin, 01 identity, lifecycle-hook owners (02 tree, 03 transfer, 05 sync_feed, 06 sharing, 07a quota, 08 media_jobs), 04 blobstore (GC) | Medium | v1.0 |
 | F14 | Database restore, epoch bump, resync | Operator restores a backup | 12 operator_cli, 05 sync_feed, 04 blobstore, 11 http_api, all clients | High | v1.0 |
 | F15 | Scrub | Schedule or operator command | 04 blobstore (scheduler in 12), blob volume, PostgreSQL | Medium | v1.0 |

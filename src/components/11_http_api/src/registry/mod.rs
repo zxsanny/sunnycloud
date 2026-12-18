@@ -20,6 +20,7 @@ mod signin;
 mod spec;
 mod system;
 mod transfer;
+mod trash;
 mod tree;
 mod user_shares;
 mod validate;
@@ -75,6 +76,7 @@ pub fn production_routes() -> Vec<RouteDef> {
     routes.extend(shared_uploads::routes());
     routes.extend(media::routes());
     routes.extend(tree::routes());
+    routes.extend(trash::routes());
     routes.extend(transfer::routes());
     routes.extend(feed::routes());
     routes.extend(crate::realtime::routes());

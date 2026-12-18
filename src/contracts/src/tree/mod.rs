@@ -6,6 +6,7 @@ mod model;
 mod publish;
 mod service;
 mod shared;
+mod trash;
 mod vault_root;
 mod watch;
 
@@ -24,5 +25,6 @@ pub use publish::{
 };
 pub use service::{NodeOrPath, TreeReader, TreeReaderError, TreeService, TreeServiceError};
 pub use shared::SharedTree;
+pub use trash::{TrashError, TrashItem, TrashPage, TrashRestored, TreeTrash};
 pub use vault_root::{VaultRootError, VaultRoots};
 pub use watch::{FolderChanges, FolderWatch, FolderWatchError};

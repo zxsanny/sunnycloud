@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "Owner 2026-12-18 before prod deploy: user Trash epic AZ-4697 (AZ-4698 restore, AZ-4699 delete forever, AZ-4700 web + vault row; ADR-008) and new-recovery-key-for-a-vault; then ask before the deploy. Team spaces and ios-vault after"
+  detail: "Trash epic AZ-4697: AZ-4698 done (batch 268); next AZ-4699 delete forever, AZ-4700 web + vault row; then new-recovery-key-for-a-vault; then ask before the prod deploy"
 retry_count: 0
 tracker: jira
 loop: 1

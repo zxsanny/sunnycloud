@@ -52,7 +52,7 @@ enum RestoreFault {
 /// The restore of the operator CLI. It reuses the service's database, quota ledger, queue, stamp, notifier and
 /// clock, and adds the blob registry (reinstate) that no request-path operation needs.
 pub struct PgTreeRestore {
-    tree: Arc<PgTreeService>,
+    pub(crate) tree: Arc<PgTreeService>,
     registry: Arc<dyn BlobRegistry>,
     retention: Duration,
 }
@@ -70,6 +70,14 @@ impl PgTreeRestore {
             registry,
             retention,
         }
+    }
+
+    pub(crate) fn registry(&self) -> &dyn BlobRegistry {
+        self.registry.as_ref()
+    }
+
+    pub(crate) fn retention(&self) -> Duration {
+        self.retention
     }
 
     async fn restore_in(
@@ -267,7 +275,7 @@ impl PgTreeRestore {
     }
 
     /// The live root folder `Restored`, created when absent: `(id, created)`.
-    async fn restored_folder(
+    pub(crate) async fn restored_folder(
         &self,
         tx: &mut DbTx,
         account: Uuid,

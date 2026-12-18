@@ -377,6 +377,23 @@ fn prepare_shares(script: &Script, owner: &str) -> bool {
                 Ok::<_, VaultError>(vault_etag()),
             );
         }
+        "TreeTrash::list_trash" => script.push(
+            "TreeTrash::list_trash",
+            Ok::<_, TrashError>(TrashPage {
+                items: Vec::new(),
+                next: None,
+            }),
+        ),
+        "TreeTrash::restore_from_trash" => script.push(
+            "TreeTrash::restore_from_trash",
+            Ok::<_, TrashError>(TrashRestored {
+                node_id: NODE,
+                parent_id: NODE,
+                name: "Docs".to_owned(),
+                placement: Placement::Original,
+                nodes: 1,
+            }),
+        ),
         "VaultService::report_unlock_failure" => script.push(
             "VaultService::report_unlock_failure",
             Ok::<(), VaultError>(()),
