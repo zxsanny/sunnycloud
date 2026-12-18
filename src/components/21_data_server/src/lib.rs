@@ -71,14 +71,14 @@ pub use enrolment::{
     DEFAULT_JOIN_CODE_TTL, EnrolmentMetrics, EnrolmentPorts, MainAuthenticator, MainEnrolment,
 };
 pub use https::AddressError;
-pub use main_link::MainLink;
-pub use receiver::{KeyBundleReceiver, ReceivedBundle};
+pub use main_link::{MainLink, MainReadiness};
+pub use receiver::{Held, KeyBundleReceiver, ReceivedBundle};
 pub use removal::{
     DELAY_FLOOR, MainClockSkew, MassDeleteStop, RemovalKeeper, RemovalPorts, RemovalSettings,
     RemovalSettingsError, ReplicaLag, clear_old_enrolments,
 };
 pub use replication::MainReplication;
-pub use role::{DataServerRole, EnrolError, RoleParts, RoleSettings, enrol};
+pub use role::{DataServerRole, EnrolError, Missing, RoleParts, RoleSettings, enrol};
 pub use scram::{ScramFailure, verifier as scram_verifier};
 pub use standby::{
     LagState, LagWatch, LocalStandby, PgStandby, RebuildReason, SlotProbe, StandbyError,

@@ -29,6 +29,8 @@ pub struct DataServerServices {
     /// `host:port` of the API's own database, the one address the replication tunnel connects to (AZ-4518): taken
     /// from the API's database URL by 12, never from a request.
     pub database_address: String,
+    /// The release this main server runs, on the readiness route a data server's check compares with (AZ-4517).
+    pub release: String,
 }
 
 /// Everything 11 calls, built by 12. 11 constructs none of it.

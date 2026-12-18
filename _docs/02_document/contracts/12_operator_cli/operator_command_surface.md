@@ -83,6 +83,7 @@ Destructive commands: `admin user delete`, `admin rewrap`, `admin epoch-bump`, `
 | `data-server run` | none (a data server; the keys of `DataServerConfig` and 04's volume, no database URL, no master key file) | `enrol` then `DataServerRole::run` until SIGTERM | data server id on stop | 0 on stop; not enrolled, join refused or revoked 2 | AZ-4521 |
 | `data-server release-freeze` | `--yes` (the configuration of `data-server run`, `data_server_main_url` included) | `RemovalKeeper::release` | data server id, whether a stop was in force | 0; not enrolled 2; no `--yes` on non-TTY 3 | AZ-4521 |
 | `data-server keep-files` | none (the configuration of `data-server run`) | `RemovalKeeper::keep_files` | data server id, copies kept | 0; not enrolled 2 | AZ-4521 |
+| `data-server check` | none (the configuration of `data-server run`) | `DataServerRole::missing` | data server id, each missing item (code, detail): key, key check, secret, token, key bundle, newest key, release, main unreachable | 0 nothing missing; 2 any missing or not enrolled | AZ-4517 |
 | `doctor` | `[--pre-flight] [--json] [--backup-interval <duration, e.g. 24h>] [--attest-backup]` | every registered `DoctorCheck` | findings: check, level, message, remedy | 0 ok; 1 warnings only; 2 any Fail | E-22/c14a |
 | `healthcheck` | none | probe of `127.0.0.1:9090/readyz` | none required | 0 on 200; non-zero otherwise | E-22/c15 |
 | `openapi` | none | `HttpServer` route registry | the OpenAPI document | 0 | E-22/c15 |

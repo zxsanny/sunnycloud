@@ -3,6 +3,7 @@
 //! start. 12 builds the parts from configuration and calls nothing else.
 
 mod enrol;
+mod ready;
 mod run;
 
 use std::sync::Arc;
@@ -18,6 +19,7 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 pub use enrol::{EnrolError, enrol};
+pub use ready::Missing;
 
 use crate::copy::{CopyEngine, CopyTally, SpaceGauge};
 use crate::dated::DatedCopyKeeper;

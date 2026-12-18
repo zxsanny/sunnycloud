@@ -82,6 +82,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
         "/cli/data-server-release-freeze",
     ),
     ("data-server keep-files", "/cli/data-server-keep-files"),
+    ("data-server check", "/cli/data-server-check"),
     (
         "doctor --pre-flight --backup-interval 24h --attest-backup",
         "/cli/doctor",

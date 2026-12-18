@@ -29,6 +29,7 @@ use crate::removal::MainClockSkew;
 
 const ENROLMENTS: &str = "/api/v1/data-server-enrolments";
 const BUNDLE: &str = "/api/v1/data-server/key-bundles/current";
+const READINESS: &str = "/api/v1/data-server/readiness";
 const WANTED: &str = "/api/v1/data-server/wanted-blobs";
 const NEEDS: &str = "/api/v1/data-server/repair-needs";
 const STATUS_REPORT: &str = "/api/v1/data-server/status-report";
@@ -39,6 +40,16 @@ const LIMITS: Limits = Limits {
     read: Duration::from_secs(60),
     total: None,
 };
+
+/// What the main server says of this data server for the completeness check.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MainReadiness {
+    /// The release the main server runs.
+    pub release: String,
+    /// Whether this data server confirmed the newest master key of the main server's ring (false also before its
+    /// first confirmation).
+    pub newest_key_held: bool,
+}
 
 pub struct MainLink {
     client: Client,
@@ -101,10 +112,19 @@ impl MainLink {
         Ok(enrolled.id)
     }
 
-    /// This data server's sealed bundle, current version.
+    /// This data server's sealed bundle, current version. Each call seals a new version with a new replication
+    /// password on the main server: only the key refresh calls it.
     pub async fn key_bundle(&self) -> Result<SealedBundle, LinkError> {
         let answer = self.call(Method::GET, BUNDLE, None, Payload::Empty).await?;
         wire::bundle(&read_json(answer).await?).ok_or_else(malformed)
+    }
+
+    /// The main server's view of this data server for the completeness check (AZ-4517); reads only.
+    pub async fn readiness(&self) -> Result<MainReadiness, LinkError> {
+        let answer = self
+            .call(Method::GET, READINESS, None, Payload::Empty)
+            .await?;
+        wire::readiness(&read_json(answer).await?).ok_or_else(malformed)
     }
 
     /// Confirms bundle `version` holding `key_ids`; the answer says whether its replication password is live.

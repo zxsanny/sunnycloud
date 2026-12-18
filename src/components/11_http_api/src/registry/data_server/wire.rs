@@ -224,6 +224,24 @@ pub(super) const CONFIRM_REQUEST: SchemaRef = SchemaRef {
     },
 };
 
+pub(super) fn readiness(release: &str, newest_key_held: bool) -> Value {
+    json!({"release": release, "newest_key_held": newest_key_held})
+}
+
+pub(super) const READINESS: SchemaRef = SchemaRef {
+    name: "DataServerReadiness",
+    build: || {
+        json!({
+            "type": "object",
+            "required": ["release", "newest_key_held"],
+            "properties": {
+                "release": {"type": "string", "description": "The release the main server runs."},
+                "newest_key_held": {"type": "boolean", "description": "Whether the calling data server confirmed the newest master key of the main server's ring; false before its first confirmation."}
+            }
+        })
+    },
+};
+
 pub(super) const CONFIRMED: SchemaRef = SchemaRef {
     name: "DataServerKeyConfirmed",
     build: || {

@@ -479,6 +479,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data-server/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** For the calling data server's completeness check: the main server's release, and whether it confirmed the newest master key; reads only */
+        get: operations["get_data_server_readiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/data-server/repair-needs": {
         parameters: {
             query?: never;
@@ -1950,6 +1967,12 @@ export interface components {
                 /** @enum {string} */
                 state: "waiting_for_join" | "enrolled" | "revoked";
             }[];
+        };
+        DataServerReadiness: {
+            /** @description Whether the calling data server confirmed the newest master key of the main server's ring; false before its first confirmation. */
+            newest_key_held: boolean;
+            /** @description The release the main server runs. */
+            release: string;
         };
         DataServerRepairNeedsPage: {
             items: {
@@ -4621,6 +4644,44 @@ export interface operations {
             };
             /** @description Size too large */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_data_server_readiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataServerReadiness"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

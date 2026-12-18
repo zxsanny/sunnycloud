@@ -46,7 +46,7 @@ fn data_server_routes_are_public_listener_routes_under_their_own_tree_and_no_oth
     // Assert
     assert_eq!(
         own.len(),
-        8,
+        9,
         "{:?}",
         own.iter().map(|s| s.path).collect::<Vec<_>>()
     );

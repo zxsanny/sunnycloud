@@ -130,6 +130,9 @@ impl Handler for Commands {
                 Command::DataServer {
                     command: DataServerCommand::KeepFiles,
                 } => data_server_commands::keep_files(call.services).await,
+                Command::DataServer {
+                    command: DataServerCommand::Check,
+                } => data_server_commands::check(call.services).await,
                 Command::Scrub {
                     command: ScrubCommand::Run { full, rate },
                 } => scrub_commands::run(*full, *rate, &call).await,

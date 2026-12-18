@@ -41,6 +41,13 @@ pub struct KeyBundleReceiver {
     one_at_a_time: Mutex<()>,
 }
 
+/// The bundle version and the missing secrets of [`KeyBundleReceiver::held`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    pub version: Option<i64>,
+    pub missing_secrets: Vec<&'static str>,
+}
+
 impl KeyBundleReceiver {
     /// `transfer` is this data server's running keyring with its key folder; `state_root` holds one folder per
     /// enrolment, `<state_root>/<data_server_id>`, with the bundle version, the replication passwords and the
@@ -158,6 +165,25 @@ impl KeyBundleReceiver {
                     error,
                 ))
             })
+    }
+
+    /// What the state folder holds for the completeness check: the bundle version and the secrets it lacks.
+    pub async fn held(&self) -> Result<Held, DataServerRunError> {
+        let _one = self.one_at_a_time.lock().await;
+        self.in_folder(|folder| {
+            Ok::<_, std::io::Error>(Held {
+                version: state::read_version(folder)?,
+                missing_secrets: state::missing_secrets(folder)?,
+            })
+        })
+        .await?
+        .map_err(|error| {
+            DataServerRunError::Unexpected(fault::caused(
+                "key state not read",
+                Some(self.data_server_id),
+                error,
+            ))
+        })
     }
 
     /// Runs `work` on the state folder on the blocking pool.

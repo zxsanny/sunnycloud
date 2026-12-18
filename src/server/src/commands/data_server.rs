@@ -11,6 +11,8 @@ pub enum DataServerCommand {
     ReleaseFreeze(ConfirmArgs),
     /// Keep every file a mass-delete stop holds, and end the stop.
     KeepFiles,
+    /// List what a takeover would lack: key, key check, secrets, token, newest key bundle, matching release.
+    Check,
 }
 
 impl DataServerCommand {
@@ -19,6 +21,7 @@ impl DataServerCommand {
             DataServerCommand::Run => "/cli/data-server-run",
             DataServerCommand::ReleaseFreeze(_) => "/cli/data-server-release-freeze",
             DataServerCommand::KeepFiles => "/cli/data-server-keep-files",
+            DataServerCommand::Check => "/cli/data-server-check",
         }
     }
 
@@ -29,7 +32,9 @@ impl DataServerCommand {
                 action: "Release the mass-delete stop (the files it holds are removed after their delay)"
                     .to_owned(),
             }),
-            DataServerCommand::Run | DataServerCommand::KeepFiles => None,
+            DataServerCommand::Run | DataServerCommand::KeepFiles | DataServerCommand::Check => {
+                None
+            }
         }
     }
 }

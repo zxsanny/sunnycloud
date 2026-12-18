@@ -47,6 +47,13 @@ pub(super) fn bundle(value: &Value) -> Option<SealedBundle> {
     })
 }
 
+pub(super) fn readiness(value: &Value) -> Option<super::MainReadiness> {
+    Some(super::MainReadiness {
+        release: text(value, "release")?.to_owned(),
+        newest_key_held: value.get("newest_key_held")?.as_bool()?,
+    })
+}
+
 pub(super) fn confirm_request(key_ids: &[i16]) -> Value {
     json!({"key_ids": key_ids})
 }

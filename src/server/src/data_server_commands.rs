@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::context::ServiceContext;
 use crate::error::CliError;
 use crate::exit::Exit;
-use crate::outcome::Outcome;
+use crate::outcome::{Class, Outcome};
 use crate::root::{DataServerMachine, DataServers};
 
 /// Runs until the process is told to stop; the first start joins with the setup's join code.
@@ -61,6 +61,34 @@ pub(crate) async fn keep_files(services: &ServiceContext) -> Result<Outcome, Cli
     Ok(Outcome::success()
         .field("data_server", id.to_string())
         .field("kept", kept))
+}
+
+/// AC-5 of AZ-4517: every item a takeover would lack, or none; nothing is changed.
+pub(crate) async fn check(services: &ServiceContext) -> Result<Outcome, CliError> {
+    let (machine, id) = enrolled(services).await?;
+    let missing = machine
+        .role(id)
+        .await?
+        .missing()
+        .await
+        .map_err(run_failure)?;
+    let rows: Vec<Value> = missing
+        .iter()
+        .map(|item| {
+            let mut object = Map::new();
+            object.insert("code".to_owned(), Value::from(item.code()));
+            object.insert("detail".to_owned(), Value::from(item.to_string()));
+            Value::Object(object)
+        })
+        .collect();
+    let class = if missing.is_empty() {
+        Class::Success
+    } else {
+        Class::Findings
+    };
+    Ok(Outcome::new(class)
+        .field("data_server", id.to_string())
+        .field("missing", rows))
 }
 
 pub(crate) async fn list(services: &ServiceContext) -> Result<Outcome, CliError> {

@@ -101,6 +101,7 @@ fn each_command_asks_only_for_the_keys_of_what_it_builds() {
         &["data-server", "run"][..],
         &["data-server", "release-freeze", "--yes"],
         &["data-server", "keep-files"],
+        &["data-server", "check"],
     ] {
         assert_eq!(check_of(args), data_server, "{args:?}");
     }

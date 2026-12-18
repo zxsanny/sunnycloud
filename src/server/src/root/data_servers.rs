@@ -50,6 +50,7 @@ impl DataServers {
             repair_intake: self.repair_intake.clone(),
             status_board: self.board.clone(),
             database_address: self.database_address.clone(),
+            release: build_info::VERSION.to_owned(),
         }
     }
 }

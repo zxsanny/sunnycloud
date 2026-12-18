@@ -32,6 +32,19 @@ pub(super) async fn key_bundle(State(hub): State<Arc<Hub>>, caller: Caller) -> A
     Ok(Json(wire::bundle(&bundle)).into_response())
 }
 
+/// Reads only: the gate of the newest key names the enrolled data servers that confirmed keys but not that one; one
+/// that never confirmed is not in it, so the bundle version it holds decides (its check lists "no key bundle").
+pub(super) async fn readiness(State(hub): State<Arc<Hub>>, caller: Caller) -> Answer {
+    let ports = hub.ports(caller.request_id)?;
+    let gate = ports
+        .key_delivery
+        .newest_gate()
+        .await
+        .map_err(refused(caller.request_id))?;
+    let held = !gate.missing.contains(&caller.data_server_id);
+    Ok(Json(wire::readiness(&ports.release, held)).into_response())
+}
+
 pub(super) async fn confirm_keys(
     State(hub): State<Arc<Hub>>,
     caller: Caller,

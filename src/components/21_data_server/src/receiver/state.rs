@@ -108,6 +108,21 @@ pub(super) fn promote(folder: &Path, version: i64) -> io::Result<bool> {
     Ok(true)
 }
 
+/// The secrets a takeover needs that the folder lacks or holds empty: the live replication password, the replication
+/// login and slot names.
+pub(super) fn missing_secrets(folder: &Path) -> io::Result<Vec<&'static str>> {
+    let mut missing = Vec::new();
+    for name in [PASSWORD, LOGIN, SLOT] {
+        match fs::metadata(folder.join(name)) {
+            Ok(found) if found.len() > 0 => {}
+            Ok(_) => missing.push(name),
+            Err(error) if error.kind() == ErrorKind::NotFound => missing.push(name),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(missing)
+}
+
 fn read_number(folder: &Path, name: &str) -> io::Result<Option<i64>> {
     match fs::read_to_string(folder.join(name)) {
         Ok(text) => text

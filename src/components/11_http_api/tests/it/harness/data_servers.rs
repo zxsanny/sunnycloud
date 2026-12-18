@@ -76,6 +76,7 @@ async fn drain(mut body: ByteStream) -> usize {
 
 /// Where the replication tunnel connects in these tests: nothing listens there unless a test starts a listener.
 pub const DATABASE_ADDRESS: &str = "127.0.0.1:9";
+pub const RELEASE: &str = "0.0.0-test";
 
 /// The recording stubs of the four ports over `script`, with the authenticator `auth`.
 pub fn data_server_services(
@@ -90,6 +91,7 @@ pub fn data_server_services(
         repair_intake: Arc::new(Stub(script.clone())),
         status_board: Arc::new(Stub(script.clone())),
         database_address: DATABASE_ADDRESS.to_owned(),
+        release: RELEASE.to_owned(),
     }
 }
 

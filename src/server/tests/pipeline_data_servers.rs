@@ -442,7 +442,17 @@ async fn two_data_servers_join_copy_repair_survive_a_revoke_and_restarts() {
         (status.files_missing, status.bytes_missing),
         (Some(0), Some(0))
     );
+    let missing = second
+        .role
+        .as_ref()
+        .expect("running")
+        .missing()
+        .await
+        .expect("the completeness check");
+    assert_eq!(missing, Vec::new(), "AZ-4517 AC-5: nothing missing");
     first.finish().await;
     second.finish().await;
+    // The revoke drops its replication slot, which the PostgreSQL cluster of the test run shares.
+    revoke(&pipeline, second_id);
     pipeline.finish().await;
 }

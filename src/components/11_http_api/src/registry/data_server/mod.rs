@@ -36,6 +36,7 @@ const NEEDS: &str = "/api/v1/data-server/repair-needs";
 const PIECE: &str = "/api/v1/data-server/repair-offers/{blob_id}/pieces/{offset}";
 const TUNNEL: &str = "/api/v1/data-server/replication-tunnel";
 const STATUS_REPORT: &str = "/api/v1/data-server/status-report";
+const READINESS: &str = "/api/v1/data-server/readiness";
 const STATUSES: &str = "/api/v1/admin/data-server-statuses";
 const SERVERS: &str = "/api/v1/admin/data-servers";
 const SERVER: &str = "/api/v1/admin/data-servers/{id}";
@@ -259,6 +260,16 @@ const REPORT_STATUS: RouteSpec = RouteSpec::new(
 .errors(REPORT_ERRORS)
 .request(status::REPORT);
 
+const DATA_SERVER_READINESS: RouteSpec = RouteSpec::new(
+    HttpMethod::Get,
+    READINESS,
+    "KeyDelivery::newest_gate",
+    AuthClass::DataServer,
+    BodyClass::None,
+)
+.summary("For the calling data server's completeness check: the main server's release, and whether it confirmed the newest master key; reads only")
+.response(wire::READINESS);
+
 const SITE_STATUS: RouteSpec = RouteSpec::new(
     HttpMethod::Get,
     STATUSES,
@@ -341,6 +352,9 @@ pub(super) fn routes() -> Vec<RouteDef> {
         }),
         RouteDef::new(SITE_STATUS, |context, filter| {
             on(filter, status::site).with_state(hub(context))
+        }),
+        RouteDef::new(DATA_SERVER_READINESS, |context, filter| {
+            on(filter, handlers::readiness).with_state(hub(context))
         }),
     ]
 }
