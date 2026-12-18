@@ -44,7 +44,9 @@ mod receiver;
 mod removal;
 mod replication;
 mod scram;
+mod standby;
 mod start_check;
+mod tunnel_client;
 
 pub use copy::{
     CopyEngine, CopyLink, CopyPorts, CopySettings, LinkError, MAX_RANGE_SIZE, MAX_WANTED_PAGE,
@@ -64,4 +66,6 @@ pub use removal::{
 };
 pub use replication::MainReplication;
 pub use scram::{ScramFailure, verifier as scram_verifier};
+pub use standby::{LagState, LagWatch, StandbySample};
 pub use start_check::{MissingKey, OVERRIDE_COMMAND, RotationGateError, check_current_key};
+pub use tunnel_client::{ReplicationTunnelClient, TunnelAddressError};

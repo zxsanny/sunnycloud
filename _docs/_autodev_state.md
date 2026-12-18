@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "rebuild of AZ-4517..4521 after the revert of 245-249: batches 250-252 = AZ-4518 parts A-C, cumulative review 250-252 done; next AZ-4518 part D (data server side)"
+  detail: "rebuild of AZ-4517..4521: batches 250-253 = AZ-4518 parts A-D1; D2 (the standby) waits on the owner's choice of where it runs"
 retry_count: 0
 tracker: jira
 loop: 1
