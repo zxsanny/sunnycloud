@@ -19,6 +19,8 @@ const QUIET_LIMIT: Duration = Duration::from_secs(10 * 60);
 const LAG_LIMIT: Duration = Duration::from_secs(60);
 /// Files one copy step and one repair step handle at most; copies one self-check step checks at most.
 const STEP_FILES: u32 = 500;
+/// 04's default `orphan_sweep_interval`; 12 sets the configured one.
+const STAGE_SWEEP: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Debug, Clone)]
 pub struct DataServerConfig {
@@ -42,7 +44,7 @@ impl DataServerConfig {
         DataServerConfig {
             main_url: settings.data_server_main_url.clone(),
             root: PathBuf::from(&settings.data_server_root),
-            check_in_url: settings.data_server_check_in_url.clone(),
+            check_in_url: settings.check_in_url.clone(),
             pg_bin: PathBuf::from(&settings.data_server_pg_bin),
             tunnel_port: settings.data_server_tunnel_port,
             max_connections: settings.data_server_max_connections,
@@ -171,6 +173,7 @@ impl DataServerConfig {
             clock_limit: RemovalSettings::default().clock_limit,
             space_limit: self.space_limit,
             tunnel_port: self.tunnel_port(),
+            stage_sweep: STAGE_SWEEP,
         }
     }
 

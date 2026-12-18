@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "rebuild of AZ-4517..4521: AZ-4518-4520 code complete; AZ-4521 parts 1-4 (batches 260-263), next 264 main check-in, stage sweep, compose and docs, then the component test. Then operator asked (2026-12-18): finish the vault and sharing backlog, then deploy to prod (ask before)"
+  detail: "rebuild of AZ-4517..4521: AZ-4518-4520 code complete; AZ-4521 parts 1-5 (batches 260-264), next 265 the component test (AC-4..8). Then operator asked (2026-12-18): finish the vault and sharing backlog, then deploy to prod (ask before)"
 retry_count: 0
 tracker: jira
 loop: 1

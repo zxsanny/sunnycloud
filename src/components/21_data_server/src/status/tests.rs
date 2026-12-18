@@ -271,6 +271,40 @@ fn the_check_in_says_all_well_only_without_alarms_and_with_a_status() {
     );
 }
 
+/// AC-8 on the main server: every data server's alarms, counts added per code.
+#[test]
+fn the_main_check_in_adds_up_the_alarms_of_every_data_server() {
+    // Arrange
+    let book = book();
+    let quiet = book.evaluate(at(1), &healthy(at(1)));
+    let mut damaged = healthy(at(30));
+    damaged.unrepaired = Some(3);
+    let first = book.evaluate(at(30), &damaged);
+    let mut more = healthy(at(30));
+    more.unrepaired = Some(2);
+    more.space_full = true;
+    let second = book.evaluate(at(30), &more);
+
+    // Act
+    let messages = [
+        CheckInMessage::from_site(Some(&[])),
+        CheckInMessage::from_site(Some(&[quiet])),
+        CheckInMessage::from_site(Some(&[first, second])),
+        CheckInMessage::from_site(None),
+    ];
+
+    // Assert
+    assert_eq!(
+        messages,
+        [
+            CheckInMessage::AllWell,
+            CheckInMessage::AllWell,
+            CheckInMessage::Failure("damaged_copy 5\nspace_full 1".to_owned()),
+            CheckInMessage::Failure("status_unknown 1".to_owned()),
+        ]
+    );
+}
+
 #[test]
 fn every_alarm_name_reads_back() {
     for code in AlarmCode::ALL {

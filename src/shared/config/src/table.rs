@@ -233,6 +233,9 @@ settings_table! {
     data_server_repair_root: Text = dflt("/var/lib/sunnycloud/data-server-repairs", A);
     // The database's TLS certificates, sealed into each key bundle; unset, bundles carry none.
     db_certificate_folder: Opt<Text> = unset(A);
+    // This machine's outside check-in address (D14), main server or data server; unset, nothing is sent and no
+    // check-in runs. Never logged.
+    check_in_url: Opt<Sec> = unset(A);
 
     // The data server role (21, AZ-4521), read only by `sunnycloud data-server ...`; a main server sets none of them.
     // The main server's web address, or a private address for it (D8); required by `data-server run`.
@@ -240,8 +243,6 @@ settings_table! {
     // Everything the data server keeps outside 04's blob root, one subfolder each: credentials, key folder, state,
     // staging, owners book, the database copy and its dated copies.
     data_server_root: Text = dflt("/var/lib/sunnycloud/data-server", A);
-    // The outside check-in address (D14); unset, nothing is sent. Never logged.
-    data_server_check_in_url: Opt<Sec> = unset(A);
     // PostgreSQL's programs for the standby and the dated copies (D26).
     data_server_pg_bin: Text = dflt("/usr/lib/postgresql/18/bin", A);
     // The local port of the replication tunnel the standby connects to.

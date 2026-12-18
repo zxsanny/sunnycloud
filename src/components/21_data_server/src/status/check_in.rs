@@ -26,4 +26,27 @@ impl CheckInMessage {
             .collect();
         CheckInMessage::Failure(lines.join("\n"))
     }
+
+    /// The main server's message: every data server's alarms, counts added up per code, so one data server's
+    /// alarm is the main machine's failure too. `None`: the site status could not be read, never "all well".
+    pub fn from_site(items: Option<&[CopyStatusItem]>) -> Self {
+        let Some(items) = items else {
+            return CheckInMessage::from_status(None);
+        };
+        let mut counts: Vec<(AlarmCode, u64)> = Vec::new();
+        for alarm in items.iter().flat_map(|item| &item.alarms) {
+            match counts.iter_mut().find(|(code, _)| *code == alarm.code) {
+                Some((_, count)) => *count = count.saturating_add(alarm.count),
+                None => counts.push((alarm.code, alarm.count)),
+            }
+        }
+        if counts.is_empty() {
+            return CheckInMessage::AllWell;
+        }
+        let lines: Vec<String> = counts
+            .iter()
+            .map(|(code, count)| format!("{} {count}", code.name()))
+            .collect();
+        CheckInMessage::Failure(lines.join("\n"))
+    }
 }

@@ -16,6 +16,7 @@ use sunnycloud_blobstore::{
     BlobHealthContributor, BlobstoreConfig, GcSweeper, KeyDoctorCheck, OrphanSweeper,
     RetentionCheck, ScrubJanitor, VolumeCheck,
 };
+use sunnycloud_data_server::{CheckIn, MainCheckIn};
 use sunnycloud_http_api::{ProbeTls, ProxyCheck, PublicUrlCheck};
 use sunnycloud_identity::{
     IdentityAccounts, IdentityConfig, IdentityError, IdentityProvidersCheck, IdentitySetupCheck,
@@ -307,6 +308,9 @@ async fn account_hooks(
     Ok(hooks)
 }
 
+/// D14: the outside check-in is called every minute.
+const CHECK_IN_INTERVAL: Duration = Duration::from_secs(60);
+
 async fn janitors(services: &ServiceContext) -> Result<Janitors, CliError> {
     let settings = services.get::<ServeSettings>().await?;
     let db = Db::clone(&*services.get::<Db>().await?);
@@ -337,7 +341,8 @@ async fn janitors(services: &ServiceContext) -> Result<Janitors, CliError> {
     .map_err(|error| failed("the deletion purger metrics", error))?;
     let media = &planning.config;
     let every = |janitor: Arc<dyn Janitor>, interval: Duration| Scheduled { janitor, interval };
-    Ok(Janitors(vec![
+    let check_in_clock = Arc::clone(&clock);
+    let mut list = vec![
         every(
             Arc::new(SessionReaper::new(transfer.service.clone())),
             transfer.config.session_reap_interval,
@@ -397,5 +402,16 @@ async fn janitors(services: &ServiceContext) -> Result<Janitors, CliError> {
             )),
             settings.audit_retention_interval.get(),
         ),
-    ]))
+    ];
+    // D14: only with a check-in address (AC-2 of AZ-4521: the list is unchanged without one).
+    if let Some(address) = &settings.check_in_url {
+        let check_in = CheckIn::new(Some(address.expose().as_str()), Arc::clone(&check_in_clock))
+            .map_err(|error| failed("the check-in", error))?;
+        let data_servers = services.get::<DataServers>().await?;
+        list.push(every(
+            Arc::new(MainCheckIn::new(data_servers.board.clone(), check_in)),
+            CHECK_IN_INTERVAL,
+        ));
+    }
+    Ok(Janitors(list))
 }

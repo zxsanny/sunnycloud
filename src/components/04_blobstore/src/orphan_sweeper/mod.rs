@@ -67,6 +67,9 @@ pub struct OrphanSweeper {
     root: PathBuf,
     mode: OrphanMode,
     age: Duration,
+    /// A data server's volume (AZ-4521): only stale staging files are looked at. Its held copies have no `blobs` row
+    /// while they wait out the removal delay, so the orphan half must never run there.
+    stages_only: bool,
     probe: Probe,
 }
 
@@ -114,8 +117,16 @@ impl OrphanSweeper {
             root: root.into(),
             mode,
             age: config.orphan_sweep_age,
+            stages_only: false,
             probe: Probe::new(),
         })
+    }
+
+    /// The sweeper of a data server's volume: stale staging files only, never a blob file (see `stages_only`).
+    /// `db` is never queried.
+    pub fn stages_only(mut self) -> Self {
+        self.stages_only = true;
+        self
     }
 
     #[cfg(feature = "sync-hook")]
@@ -197,7 +208,7 @@ impl OrphanSweeper {
                     scanned.stale.push(stage);
                 }
             }
-            if listing.blobs.is_empty() {
+            if self.stages_only || listing.blobs.is_empty() {
                 continue;
             }
             let (lo, hi) = scan::id_range(prefix);

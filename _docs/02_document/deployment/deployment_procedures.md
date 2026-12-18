@@ -99,6 +99,16 @@ What must be backed up, in this order of importance:
 
 **Scrub (AC-24)**: runs as a janitor inside `sunnycloud serve` on the configured interval, throttled so transfers keep at least 90% of their baseline; each run leaves a `scrub_summary` audit event and metrics (no table). Any mismatch raises an alert; the repair is: restore that blob from the blob backup (same ID, same bytes), run `sunnycloud scrub run`, and file a report.
 
+### Data servers (ADR-019, AZ-4521)
+
+A main server needs no step and no setting for data servers: the admin page's Data servers tab, the join exchange and the status work from the first start, and nothing runs until one is added (AC-2). The installer of a data server is task AZ-4517.
+
+- **Data server:** `sunnycloud data-server run` (keys `data_server_*` and 04's volume keys; no database URL, no master key file). The first start reads the join code the setup left in `<data_server_root>/join-code`, joins, removes the file and clears the folders of any earlier enrolment. Every start fetches the sealed key bundle; then one pass a minute (`data_server_tick`): the standby, then copy, removals, repair, self-check and dated copy steps one after another, the status report and the check-in. A revoked credential ends the command with exit 2; re-run the setup with a new join code.
+- **Mass-delete stop:** on the data server, `sunnycloud data-server keep-files` keeps every file the stop holds, or `sunnycloud data-server release-freeze --yes` lets their removals go on. Either waits for a running removal step.
+- **Status:** the admin page's Health tab, or `sunnycloud admin data-servers` on the main server.
+- **Key rotation:** a new master key becomes current only when every data server confirmed it. To go ahead without one, `sunnycloud admin key-gate-override --key-id <id> --yes`; that server's files under the key wait until it fetches its bundle.
+- **Check-in (D14):** set `check_in_url` (a secret file, `SUNNYCLOUD_CHECK_IN_URL_FILE`) on any machine to have it call that address every minute: "all well" or the alarm codes and counts (the main server sends every data server's alarms). Unset, no check-in runs.
+
 ### Dated copies on a data server (AZ-4519, D12)
 
 Each data server keeps its own daily copy of its replica database (`pg_dump -Fc` over the standby's private socket, read back whole, `copy-<unix µs>.dump`, 0600 in an owner-only folder), for the removal delay plus 7 days (37 days by default; a retention under the delay plus one day is refused at start). Expiry pauses during a mass-delete stop and after a failed copy (alarm `DatedCopyFailed`; a failed copy is retried after an hour). To open a file removed on the main server within the delay, restore the copy from before the removal into a scratch database by hand (`pg_restore -d <scratch> copy-<µs>.dump`); the drill (17) tries it.

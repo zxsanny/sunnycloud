@@ -9,8 +9,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use contracts::{
-    CheckInOutcome, CopyStatusItem, CopyStepSummary, DataServerRun, DataServerRunError, KeyRefresh,
-    MasterKeyring, RemovalStepSummary, RepairStepSummary, SelfCheckSummary, async_trait,
+    CheckInOutcome, CopyStatusItem, CopyStepSummary, DataServerRun, DataServerRunError, Janitor,
+    KeyRefresh, MasterKeyring, RemovalStepSummary, RepairStepSummary, SelfCheckSummary,
+    async_trait,
 };
 use sc_clock::Clock;
 use tokio::sync::Mutex;
@@ -46,6 +47,8 @@ pub struct RoleSettings {
     pub space_limit: Option<u64>,
     /// The tunnel client's local port, which the standby connects to.
     pub tunnel_port: u16,
+    /// How often the volume is swept of stale staging files (04's `orphan_sweep_interval`).
+    pub stage_sweep: Duration,
 }
 
 /// What 12 builds for one enrolled data server.
@@ -63,6 +66,8 @@ pub struct RoleParts {
     pub lag: Arc<LagWatch>,
     pub tunnel: Arc<ReplicationTunnelClient>,
     pub space: Arc<dyn SpaceGauge>,
+    /// 04's sweeper of the volume in its stages-only form: a copy cut off mid-write leaves a staging file (AZ-4564).
+    pub stage_sweeper: Arc<dyn Janitor>,
     pub book: StatusBook,
     pub check_in: CheckIn,
     pub clock: Arc<dyn Clock>,

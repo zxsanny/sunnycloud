@@ -86,7 +86,7 @@ pub use standby::{
 };
 pub use start_check::{MissingKey, OVERRIDE_COMMAND, RotationGateError, check_current_key};
 pub use status::{
-    CheckIn, CheckInMessage, CheckInSetupError, DataServerHealth, MainStatusBoard, StatusBook,
-    StatusInputs, StatusSettings,
+    CheckIn, CheckInMessage, CheckInSetupError, DataServerHealth, MainCheckIn, MainStatusBoard,
+    StatusBook, StatusInputs, StatusSettings,
 };
 pub use tunnel_client::{ReplicationTunnelClient, TunnelAddressError};

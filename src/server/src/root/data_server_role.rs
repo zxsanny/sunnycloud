@@ -10,12 +10,12 @@ use sc_audit::AuditWriter;
 use sc_clock::Clock;
 use sc_config::Secret;
 use sc_db::{Db, DbConfig};
-use sunnycloud_blobstore::{BlobstoreConfig, FileStoredBlobs, MasterKeyring};
+use sunnycloud_blobstore::{BlobstoreConfig, FileStoredBlobs, MasterKeyring, OrphanSweeper};
 use sunnycloud_data_server::{
     CopyEngine, CopyPorts, DATABASE, DataServerConfig, DataServerCredentials, DataServerRole,
     DatedCopyKeeper, DatedCopySettings, KeyBundleReceiver, LagWatch, MainLink, PgDatedCopies,
-    PgStandby, RemovalKeeper, RemovalPorts, ReplicationTunnelClient, RoleParts, StandbyKeeper,
-    StatusBook, StatusSettings, StoredSpace,
+    PgStandby, RemovalKeeper, RemovalPorts, ReplicationTunnelClient, RoleParts, RoleSettings,
+    StandbyKeeper, StatusBook, StatusSettings, StoredSpace,
 };
 use uuid::Uuid;
 
@@ -159,6 +159,10 @@ impl DataServerMachine {
             Arc::clone(clock),
         )
         .map_err(|error| failed("the check-in", error))?;
+        let stage_sweeper =
+            OrphanSweeper::new(&self.blobs, self.replica.clone(), Arc::clone(clock))
+                .map_err(|error| failed("the stale stage sweep", error))?
+                .stages_only();
         Ok(DataServerRole::new(RoleParts {
             id,
             link: self.link.clone(),
@@ -172,11 +176,15 @@ impl DataServerMachine {
             lag,
             tunnel: Arc::new(tunnel),
             space,
+            stage_sweeper: Arc::new(stage_sweeper),
             book: StatusBook::new(id, StatusSettings::default(), clock.now_utc()),
             check_in,
             clock: Arc::clone(clock),
             release: build_info::VERSION.to_owned(),
-            settings: config.role(),
+            settings: RoleSettings {
+                stage_sweep: self.blobs.orphan_sweep_interval,
+                ..config.role()
+            },
         }))
     }
 

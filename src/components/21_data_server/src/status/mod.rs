@@ -6,6 +6,7 @@
 mod board;
 mod board_repo;
 mod check_in;
+mod main_check_in;
 mod sender;
 
 use std::collections::BTreeMap;
@@ -18,6 +19,7 @@ use uuid::Uuid;
 
 pub use board::{DataServerHealth, MainStatusBoard};
 pub use check_in::CheckInMessage;
+pub use main_check_in::MainCheckIn;
 pub use sender::{CheckIn, CheckInSetupError};
 
 use crate::copy::CopyTally;

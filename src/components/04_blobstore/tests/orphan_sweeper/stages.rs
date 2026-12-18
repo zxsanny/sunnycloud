@@ -158,3 +158,24 @@ async fn a_staging_file_written_to_after_the_scan_is_kept() {
     drop(sweeper);
     scene.finish().await;
 }
+
+/// A data server's volume (AZ-4521): its held copies have no row, and only the stale staging file goes.
+#[tokio::test]
+async fn a_stages_only_sweep_removes_an_old_staging_file_and_keeps_an_old_rowless_blob() {
+    // Arrange
+    let scene = Scene::new().await;
+    let held = blob_id(5, 1);
+    scene.file_aged(held, START, 10 * AGE);
+    let stage = put_stage(&scene, blob_id(5, 2), "00000000000000b1", 10 * AGE);
+    let sweeper = scene.sweeper("delete", AGE).stages_only();
+
+    // Act
+    let swept = Scene::run(&sweeper, START).await;
+
+    // Assert
+    assert_eq!(swept, stats(0, 1, 1));
+    assert!(!stage.exists(), "the old staging file is removed");
+    assert!(scene.has_file(held), "the rowless blob file stays");
+    drop(sweeper);
+    scene.finish().await;
+}

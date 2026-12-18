@@ -37,6 +37,7 @@ impl DataServerRole {
         });
         tokio::pin!(stop);
         let mut keys_at: Option<Instant> = None;
+        let mut swept_at: Option<Instant> = None;
         let ended = loop {
             if keys_at.is_none_or(|at| at.elapsed() >= settings.key_refresh) {
                 match self.refresh_keys().await {
@@ -51,6 +52,17 @@ impl DataServerRole {
                             break ended;
                         }
                     }
+                }
+            }
+            if swept_at.is_none_or(|at| at.elapsed() >= settings.stage_sweep) {
+                swept_at = Some(Instant::now());
+                let now = self.parts.clock.now_utc();
+                if let Err(error) = self.parts.stage_sweeper.run_cycle(now).await {
+                    log_warn!(
+                        "stale stages not swept",
+                        err_code = "stage_sweep_failed",
+                        err = &error
+                    );
                 }
             }
             if let Err(ended) = self.pass().await {

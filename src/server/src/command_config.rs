@@ -158,7 +158,7 @@ impl KeyGroup {
             KeyGroup::DataServer => &[
                 "data_server_main_url",
                 "data_server_root",
-                "data_server_check_in_url",
+                "check_in_url",
                 "data_server_pg_bin",
                 "data_server_tunnel_port",
                 "data_server_max_connections",
