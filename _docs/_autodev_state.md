@@ -40,4 +40,4 @@ assess_round: 0
   - session: uds:/run/user/1000/cc-socks/2724563.sock
   - tasks: drive-like-files The Files page works like Google Drive: click selection, keyboard, viewer arrows (5 pts)
   - expected done: 2026-12-19T12:00Z
-  - status: in progress
+  - status: merged (2026-12-18T15:55Z, 4a3ccc66)
