@@ -5,14 +5,15 @@
 //! The data server routes never take the data server from the path, query or body: the token check names it. When
 //! 12 wired no data server ports, every one of these routes answers the same 403.
 //!
-//! The replication tunnel (AZ-4518) is a data server route too: `tunnel.rs`. Not here: the status report (its business
-//! port comes with AZ-4520).
+//! The replication tunnel (AZ-4518) is a data server route too: `tunnel.rs`. The status report and the admin's
+//! whole-site status (AZ-4520): `status.rs`.
 
 mod admin;
 mod handlers;
 mod hub;
 mod join;
 mod range;
+mod status;
 mod tunnel;
 mod wire;
 
@@ -34,6 +35,8 @@ const STORED: &str = "/api/v1/data-server/stored-blobs/{blob_id}";
 const NEEDS: &str = "/api/v1/data-server/repair-needs";
 const PIECE: &str = "/api/v1/data-server/repair-offers/{blob_id}/pieces/{offset}";
 const TUNNEL: &str = "/api/v1/data-server/replication-tunnel";
+const STATUS_REPORT: &str = "/api/v1/data-server/status-report";
+const STATUSES: &str = "/api/v1/admin/data-server-statuses";
 const SERVERS: &str = "/api/v1/admin/data-servers";
 const SERVER: &str = "/api/v1/admin/data-servers/{id}";
 const ROTATIONS: &str = "/api/v1/admin/data-servers/{id}/token-rotations";
@@ -76,6 +79,7 @@ const STORED_ERRORS: &[ErrorCode] = &[
 ];
 const PIECE_ERRORS: &[ErrorCode] = &[ErrorCode::InvalidRequest, ErrorCode::PreconditionFailed];
 const ADD_ERRORS: &[ErrorCode] = &[ErrorCode::InvalidName, ErrorCode::InvalidRequest];
+const REPORT_ERRORS: &[ErrorCode] = &[ErrorCode::InvalidRequest];
 const TARGET_ERRORS: &[ErrorCode] = &[ErrorCode::InvalidRequest, ErrorCode::NotFound];
 
 const ENROL: RouteSpec = RouteSpec::new(
@@ -242,6 +246,29 @@ const NEWEST_KEY_GATE: RouteSpec = RouteSpec::new(
 .summary("The gate of the newest master key of the main server's ring (the key that becomes current next), with the data servers that have not confirmed holding it")
 .response(wire::KEY_GATE);
 
+const REPORT_STATUS: RouteSpec = RouteSpec::new(
+    HttpMethod::Put,
+    STATUS_REPORT,
+    "DataServerStatusBoard::report",
+    AuthClass::DataServer,
+    BodyClass::Small,
+)
+.summary(
+    "Replace the calling data server's last status report: figures and alarms, ids and counts only",
+)
+.errors(REPORT_ERRORS)
+.request(status::REPORT);
+
+const SITE_STATUS: RouteSpec = RouteSpec::new(
+    HttpMethod::Get,
+    STATUSES,
+    "DataServerStatusBoard::site",
+    AuthClass::Admin,
+    BodyClass::None,
+)
+.summary("Every enrolled data server's status: what it still misses, how far its database copy is behind, its space and the alarms in force")
+.response(status::SITE);
+
 const KEY_GATE_OVERRIDE: RouteSpec = RouteSpec::new(
     HttpMethod::Put,
     OVERRIDE,
@@ -308,6 +335,12 @@ pub(super) fn routes() -> Vec<RouteDef> {
         }),
         RouteDef::new(KEY_GATE_OVERRIDE, |context, filter| {
             on(filter, admin::override_gate).with_state(hub(context))
+        }),
+        RouteDef::new(REPORT_STATUS, |context, filter| {
+            on(filter, status::report).with_state(hub(context))
+        }),
+        RouteDef::new(SITE_STATUS, |context, filter| {
+            on(filter, status::site).with_state(hub(context))
         }),
     ]
 }

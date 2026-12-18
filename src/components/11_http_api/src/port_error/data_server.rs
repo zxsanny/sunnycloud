@@ -4,6 +4,7 @@
 
 use contracts::{
     CopySourceError, DataServerAuthError, EnrolmentError, KeyDeliveryError, RepairIntakeError,
+    StatusBoardError,
 };
 use sc_error::{CorrelationId, DomainError, ErrorCode};
 
@@ -53,6 +54,16 @@ impl PortError for KeyDeliveryError {
         match self {
             Self::NotFound => not_found(),
             Self::Forbidden => business(ErrorCode::Forbidden),
+            Self::Unexpected(source) => fault(source, request_id),
+        }
+    }
+}
+
+impl PortError for StatusBoardError {
+    fn into_domain(self, request_id: CorrelationId) -> DomainError {
+        match self {
+            Self::Forbidden => business(ErrorCode::Forbidden),
+            Self::Invalid => business(ErrorCode::InvalidRequest),
             Self::Unexpected(source) => fault(source, request_id),
         }
     }

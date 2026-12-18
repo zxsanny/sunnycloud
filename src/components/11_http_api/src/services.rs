@@ -2,18 +2,18 @@ use std::sync::Arc;
 
 use contracts::{
     AccountDeletionService, AccountService, AdminService, Authenticator, ChangeFeed, CommitService,
-    CopySource, DataServerAuthenticator, DataServerEnrolment, DerivedOpener, DeviceGrantService,
-    DownloadService, InviteService, KeyDelivery, PeopleDirectory, PrincipalRevalidator,
-    PublicShareService, ReadinessCheck, RepairIntake, SessionService, ShareService, SharedTree,
-    SharedUploads, SignInService, ThumbnailStateSource, TreeReader, TreeService, UploadService,
-    UserShareService, VaultService, WorkerAuthenticator, WorkerJobs,
+    CopySource, DataServerAuthenticator, DataServerEnrolment, DataServerStatusBoard, DerivedOpener,
+    DeviceGrantService, DownloadService, InviteService, KeyDelivery, PeopleDirectory,
+    PrincipalRevalidator, PublicShareService, ReadinessCheck, RepairIntake, SessionService,
+    ShareService, SharedTree, SharedUploads, SignInService, ThumbnailStateSource, TreeReader,
+    TreeService, UploadService, UserShareService, VaultService, WorkerAuthenticator, WorkerJobs,
 };
 use sc_clock::Clock;
 use sc_observability::Metrics;
 use tokio_util::sync::CancellationToken;
 
 /// The ports of the data server routes (AZ-4516): the join exchange, the data server bearer check, the sealed key
-/// bundle, the copy source and the repair intake, and the admin side of enrolment. Kept apart from [`ApiServices`] and
+/// bundle, the copy source and the repair intake, the status board, and the admin side of enrolment. Kept apart from [`ApiServices`] and
 /// handed to the server with `HttpServer::with_data_servers`. 12 always wires them on the main server: the admin routes
 /// and the join exchange must work before the first data server exists; only the data server role of a machine is
 /// optional (AZ-4521). A server without them answers every one of these routes with the same 403, so no caller learns
@@ -24,6 +24,8 @@ pub struct DataServerServices {
     pub key_delivery: Arc<dyn KeyDelivery>,
     pub copy_source: Arc<dyn CopySource>,
     pub repair_intake: Arc<dyn RepairIntake>,
+    /// Whole-site status (AZ-4520): each data server's report and the admin's view.
+    pub status_board: Arc<dyn DataServerStatusBoard>,
     /// `host:port` of the API's own database, the one address the replication tunnel connects to (AZ-4518): taken
     /// from the API's database URL by 12, never from a request.
     pub database_address: String,

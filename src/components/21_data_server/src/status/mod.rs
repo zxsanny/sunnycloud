@@ -3,6 +3,8 @@
 //! clears when its condition ends. The start times live in memory: after a restart an alarm still in force starts
 //! again at the first evaluation. Ids and counts only, never a file name.
 
+mod board;
+mod board_repo;
 mod check_in;
 
 use std::collections::BTreeMap;
@@ -13,6 +15,7 @@ use contracts::{ActiveAlarm, AlarmCode, CopyStatusItem, VolumeUsage};
 use sc_clock::Timestamp;
 use uuid::Uuid;
 
+pub use board::{DataServerHealth, MainStatusBoard};
 pub use check_in::CheckInMessage;
 
 use crate::copy::CopyTally;

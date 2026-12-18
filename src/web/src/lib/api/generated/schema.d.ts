@@ -35,6 +35,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/data-server-statuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every enrolled data server's status: what it still misses, how far its database copy is behind, its space and the alarms in force */
+        get: operations["get_admin_data_server_statuses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/data-servers": {
         parameters: {
             query?: never;
@@ -506,6 +523,23 @@ export interface paths {
         /** A WebSocket carrying one PostgreSQL replication connection (TLS inside) to the main database and back */
         get: operations["get_data_server_replication_tunnel"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/data-server/status-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace the calling data server's last status report: figures and alarms, ids and counts only */
+        put: operations["put_data_server_status_report"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1937,6 +1971,42 @@ export interface components {
             /** @enum {string} */
             status: "staged" | "done";
         };
+        DataServerSiteStatus: {
+            items: {
+                alarms: {
+                    advice: string;
+                    code: string;
+                    count: number;
+                    since: string;
+                }[];
+                as_of?: string | null;
+                bytes_missing?: number | null;
+                /** Format: uuid */
+                data_server_id: string;
+                database_lag_seconds?: number | null;
+                files_missing?: number | null;
+                last_contact_at?: string | null;
+                release?: string | null;
+                space_limit?: number | null;
+                space_used?: number | null;
+                waiting_for_key?: number | null;
+            }[];
+        };
+        DataServerStatusReport: {
+            alarms: {
+                code: string;
+                count: number;
+                since: string;
+            }[];
+            as_of?: string | null;
+            bytes_missing?: number | null;
+            database_lag_seconds?: number | null;
+            files_missing?: number | null;
+            release?: string | null;
+            space_limit?: number | null;
+            space_used?: number | null;
+            waiting_for_key?: number | null;
+        };
         DataServerWantedPage: {
             items: {
                 /** Format: uuid */
@@ -2588,6 +2658,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Quota"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_admin_data_server_statuses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataServerSiteStatus"];
                 };
             };
             /** @description Authentication required */
@@ -4655,6 +4781,64 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_data_server_status_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataServerStatusReport"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Size too large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

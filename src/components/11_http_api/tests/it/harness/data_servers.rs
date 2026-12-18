@@ -1,5 +1,5 @@
 //! Stubs of the data server ports (AZ-4516): the scripted data server authenticator, and recording stubs of the
-//! enrolment, key delivery, copy source and repair intake ports. Each call is one line of the ordered log of the
+//! enrolment, key delivery, copy source, repair intake and status board ports. Each call is one line of the ordered log of the
 //! [`Script`]; a piece body is drained and logged as its byte count. A call nothing scripted fails as `Unexpected`.
 
 use std::future::poll_fn;
@@ -88,6 +88,7 @@ pub fn data_server_services(
         key_delivery: Arc::new(Stub(script.clone())),
         copy_source: Arc::new(Stub(script.clone())),
         repair_intake: Arc::new(Stub(script.clone())),
+        status_board: Arc::new(Stub(script.clone())),
         database_address: DATABASE_ADDRESS.to_owned(),
     }
 }
@@ -243,5 +244,28 @@ impl RepairIntake for Stub {
             "RepairIntake::offer_piece ({data_server_id}, {blob_id}, {stored_len}, {offset}, {bytes} bytes)"
         ));
         self.next("RepairIntake::offer_piece", RepairIntakeError::Unexpected)
+    }
+}
+
+#[contracts::async_trait]
+impl DataServerStatusBoard for Stub {
+    async fn report(
+        &self,
+        data_server_id: Uuid,
+        report: &CopyStatusItem,
+    ) -> Result<(), StatusBoardError> {
+        self.0.record(format!(
+            "DataServerStatusBoard::report ({data_server_id}, {report:?})"
+        ));
+        self.next(
+            "DataServerStatusBoard::report",
+            StatusBoardError::Unexpected,
+        )
+    }
+
+    async fn site(&self, actor: &Actor) -> Result<Vec<CopyStatusItem>, StatusBoardError> {
+        self.0
+            .record(format!("DataServerStatusBoard::site ({actor:?})"));
+        self.next("DataServerStatusBoard::site", StatusBoardError::Unexpected)
     }
 }

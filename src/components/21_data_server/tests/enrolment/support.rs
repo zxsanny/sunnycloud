@@ -145,3 +145,20 @@ pub fn audit_rows(action: &str, id: Uuid) -> String {
          AND subject_type = 'data_server' AND subject_id = '{id}'"
     )
 }
+
+/// Sets the row's last contact, as the authenticator records it on each call.
+pub async fn contact(env: &Env, id: Uuid, at: Timestamp) {
+    let mut conn = env.db.conn_as(sc_testdb::MIGRATOR).await;
+    sqlx::query(
+        "UPDATE data_servers SET last_contact_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' \
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(at.as_unix_micros())
+    .execute(&mut conn)
+    .await
+    .expect("set last contact");
+    sqlx::Connection::close(conn)
+        .await
+        .expect("close owner connection");
+}

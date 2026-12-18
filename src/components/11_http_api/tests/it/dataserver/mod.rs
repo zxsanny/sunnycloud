@@ -8,5 +8,6 @@ mod pieces;
 mod registry;
 mod rotated;
 mod routes;
+mod status;
 mod support;
 mod unwired;

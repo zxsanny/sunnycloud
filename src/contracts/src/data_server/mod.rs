@@ -14,7 +14,8 @@ mod server_role;
 pub use keys::{Confirmed, KeyDelivery, KeyDeliveryError, KeyGate, SealedBundle};
 pub use main_role::{
     CopySource, CopySourceError, DataServerAuthError, DataServerAuthenticator, DataServerEnrolment,
-    EnrolmentError, MAX_COPY_PIECE, PieceOutcome, RepairIntake, RepairIntakeError, RepairOutcome,
+    DataServerStatusBoard, EnrolmentError, MAX_COPY_PIECE, PieceOutcome, RepairIntake,
+    RepairIntakeError, RepairOutcome, StatusBoardError,
 };
 pub use model::{
     AddedDataServer, DataServerIdentity, DataServerPublicKey, DataServerState, DataServerView,

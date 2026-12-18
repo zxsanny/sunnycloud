@@ -8,6 +8,7 @@ use super::model::{
     AddedDataServer, DataServerIdentity, DataServerPublicKey, DataServerView, Enrolled, RepairPage,
     WantedPage,
 };
+use super::server_role::CopyStatusItem;
 use crate::admin::Actor;
 use crate::blob::{ByteRange, ByteStream};
 use crate::common::Fault;
@@ -70,6 +71,33 @@ pub enum DataServerAuthError {
     Forbidden,
     #[error("unexpected failure")]
     Unexpected(#[source] Fault),
+}
+
+#[derive(Debug, Error)]
+pub enum StatusBoardError {
+    /// Not an administrator.
+    #[error("forbidden")]
+    Forbidden,
+    /// The report is not one this server keeps (a figure out of range, too many alarms, a release name too long).
+    #[error("invalid status report")]
+    Invalid,
+    #[error("unexpected failure")]
+    Unexpected(#[source] Fault),
+}
+
+/// Whole-site status on the main server (AZ-4520, S1-4): each data server's last report, with the alarms the main
+/// server sees from its side (no contact, a different release). Never affects readiness (AC-5).
+#[async_trait]
+pub trait DataServerStatusBoard: Send + Sync {
+    /// Keeps the calling data server's report; `data_server_id` comes from its token, never from the report.
+    async fn report(
+        &self,
+        data_server_id: Uuid,
+        report: &CopyStatusItem,
+    ) -> Result<(), StatusBoardError>;
+
+    /// Every enrolled data server's status, for an administrator.
+    async fn site(&self, actor: &Actor) -> Result<Vec<CopyStatusItem>, StatusBoardError>;
 }
 
 /// Checked on every data server request and when the replication tunnel opens. Records the last contact.

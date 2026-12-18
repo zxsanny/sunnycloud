@@ -29,3 +29,4 @@ src/components/21_data_server/src/copy/source_repo.rs
 src/components/21_data_server/src/copy/record_repo.rs
 src/components/21_data_server/src/removal/replica_repo.rs
 src/components/21_data_server/src/replication/repo.rs
+src/components/21_data_server/src/status/board_repo.rs

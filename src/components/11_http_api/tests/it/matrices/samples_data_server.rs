@@ -66,6 +66,26 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
                 ..gate()
             }),
         ),
+        "DataServerStatusBoard::site" => script.push(
+            "DataServerStatusBoard::site",
+            Ok::<_, StatusBoardError>(vec![CopyStatusItem {
+                data_server_id: Uuid::from_u128(0xD5),
+                files_missing: Some(3),
+                bytes_missing: Some(30_000),
+                waiting_for_key: Some(0),
+                database_lag_seconds: Some(2),
+                space_used: Some(1 << 30),
+                space_limit: None,
+                last_contact_at: Some(WHEN),
+                as_of: Some(WHEN),
+                release: Some("1.4.0".to_owned()),
+                alarms: vec![ActiveAlarm {
+                    code: AlarmCode::CopyBehind,
+                    since: WHEN,
+                    count: 3,
+                }],
+            }]),
+        ),
         _ => return false,
     }
     true
