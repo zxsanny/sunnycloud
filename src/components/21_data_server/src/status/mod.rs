@@ -6,6 +6,7 @@
 mod board;
 mod board_repo;
 mod check_in;
+mod sender;
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
@@ -17,6 +18,7 @@ use uuid::Uuid;
 
 pub use board::{DataServerHealth, MainStatusBoard};
 pub use check_in::CheckInMessage;
+pub use sender::{CheckIn, CheckInSetupError};
 
 use crate::copy::CopyTally;
 use crate::removal::MassDeleteStop;
