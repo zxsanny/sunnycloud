@@ -97,10 +97,14 @@ impl KeyDelivery for MainKeyDelivery {
     /// versions and nothing else.
     async fn sealed_bundle(&self, data_server_id: Uuid) -> Result<SealedBundle, KeyDeliveryError> {
         let id = Some(data_server_id);
-        let (version, public_key) = key_repo::next_bundle(&self.db, data_server_id)
+        let next = key_repo::next_bundle(&self.db, data_server_id)
             .await
             .map_err(|error| unexpected(fault::caused("bundle version not raised", id, error)))?
             .ok_or(KeyDeliveryError::NotFound)?;
+        let (version, public_key) = (next.version, next.public_key);
+        let login = next
+            .login
+            .ok_or_else(|| unexpected(fault::event("enrolled row has no replication login", id)))?;
         let recipient: [u8; RECIPIENT_PUBLIC_KEY_LEN] = public_key
             .as_slice()
             .try_into()
@@ -128,6 +132,7 @@ impl KeyDelivery for MainKeyDelivery {
         }
         let extra = BundleExtra {
             replication_password: password,
+            replication_login: Some(login),
             db_certificates,
             takeover_secrets: Vec::new(),
         }

@@ -3,7 +3,7 @@
 //! system scope; none is held across sealing, the replication login (`ReplicationAccess::set_verifier`) or any other
 //! I/O.
 
-use contracts::ScramVerifier;
+use contracts::{ReplicationLogin, ScramVerifier};
 use sc_audit::{AuditError, AuditEvent, AuditWriter};
 use sc_clock::Timestamp;
 use sc_db::{Db, DbError, RunError};
@@ -12,7 +12,8 @@ use uuid::Uuid;
 /// Raises the version of an enrolled data server's bundle by one and reads its public key in the same statement.
 /// A row that has never had a bundle starts at 1.
 const NEXT_BUNDLE: &str = "UPDATE data_servers SET bundle_version = COALESCE(bundle_version, 0) + 1 \
-     WHERE id = $1 AND state = 'enrolled' RETURNING bundle_version, public_key";
+     WHERE id = $1 AND state = 'enrolled' \
+     RETURNING bundle_version, public_key, replication_login, replication_slot";
 
 /// Keeps the verifier of bundle `$2`'s replication password as pending (D21), with the digests of the database
 /// certificates sealed into it (`$4`, D25), replacing an older pending one. A revoked row, a newer pending version or
@@ -72,18 +73,41 @@ const OVERRIDE: &str = "INSERT INTO data_server_key_overrides (master_key_id, ov
      VALUES ($1, 'epoch'::timestamptz + $2::bigint * interval '1 microsecond', $3) \
      ON CONFLICT (master_key_id) DO NOTHING";
 
-/// The new bundle version and the stored public key; `None` for an unknown, waiting or revoked data server.
+/// A raised bundle version with what the bundle is sealed to and names.
+pub(super) struct NextBundle {
+    pub version: i64,
+    pub public_key: Vec<u8>,
+    /// `None` for a row enrolled without them, which no enrolment writes.
+    pub login: Option<ReplicationLogin>,
+}
+
+/// `bundle_version`, `public_key`, `replication_login`, `replication_slot`.
+type NextBundleRow = (i64, Option<Vec<u8>>, Option<String>, Option<String>);
+
+/// The new bundle version, the stored public key and the replication login's names; `None` for an unknown, waiting
+/// or revoked data server.
 pub(super) async fn next_bundle(
     db: &Db,
     data_server_id: Uuid,
-) -> Result<Option<(i64, Vec<u8>)>, RunError<DbError>> {
+) -> Result<Option<NextBundle>, RunError<DbError>> {
     db.run_system("data_server_bundle_version", async |tx| {
-        let row: Option<(i64, Option<Vec<u8>>)> = sqlx::query_as(NEXT_BUNDLE)
+        let row: Option<NextBundleRow> = sqlx::query_as(NEXT_BUNDLE)
             .bind(data_server_id)
             .fetch_optional(tx.conn())
             .await
             .map_err(DbError::from)?;
-        Ok::<_, DbError>(row.and_then(|(version, key)| key.map(|key| (version, key))))
+        Ok::<_, DbError>(row.and_then(|(version, key, login_name, slot_name)| {
+            Some(NextBundle {
+                version,
+                public_key: key?,
+                login: login_name
+                    .zip(slot_name)
+                    .map(|(login_name, slot_name)| ReplicationLogin {
+                        login_name,
+                        slot_name,
+                    }),
+            })
+        }))
     })
     .await
 }

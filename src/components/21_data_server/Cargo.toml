@@ -35,7 +35,8 @@ sqlx = { workspace = true, features = ["postgres", "runtime-tokio", "tls-none", 
 thiserror = { workspace = true }
 # The state folder is written on the blocking pool; one bundle is received at a time. The copy engine runs its lanes
 # as tasks of a `JoinSet` and hands the staged file to 04 through a channel.
-tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+# `process` and `fs`: the standby keeper runs PostgreSQL's own programs as children (D26).
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "sync", "time"] }
 # The replication tunnel's data server end (AZ-4518): one WebSocket per standby connection to the main server, over
 # rustls with the ring provider and the platform's trust store, as 01's outbound client.
 futures-util = { version = "0.3", default-features = false, features = ["alloc", "sink"] }

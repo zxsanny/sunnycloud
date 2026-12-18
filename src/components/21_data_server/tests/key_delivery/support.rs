@@ -231,12 +231,15 @@ impl Env {
         let mut conn = self.db.conn_as(MIGRATOR).await;
         sqlx::query(
             "INSERT INTO data_servers (id, name, state, added_at, join_code_hash, join_code_expires_at, \
-             enrolled_at, token_hash, public_key, confirmed_key_ids, revoked_at, epoch_at_enrol) \
+             enrolled_at, token_hash, public_key, confirmed_key_ids, revoked_at, epoch_at_enrol, \
+             replication_login, replication_slot) \
              VALUES ($1, 'fixture', $2, '2026-11-05T12:00:00Z', $3, \
              CASE WHEN $3::bytea IS NULL THEN NULL ELSE '2026-11-06T12:00:00Z'::timestamptz END, \
              CASE WHEN $2 = 'enrolled' THEN '2026-11-05T12:00:00Z'::timestamptz END, $4, $5, $6, \
              CASE WHEN $7 THEN '2026-11-05T13:00:00Z'::timestamptz END, \
-             CASE WHEN $2 = 'enrolled' THEN $8::bigint END)",
+             CASE WHEN $2 = 'enrolled' THEN $8::bigint END, \
+             CASE WHEN $2 <> 'waiting_for_join' THEN 'ds_repl_' || replace($1::text, '-', '') END, \
+             CASE WHEN $2 <> 'waiting_for_join' THEN 'ds_slot_' || replace($1::text, '-', '') END)",
         )
         .bind(id)
         .bind(state)

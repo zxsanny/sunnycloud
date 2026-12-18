@@ -147,11 +147,23 @@ async fn the_bundle_carries_ring_current_id_key_check_and_a_fresh_password() {
         [DB_CERTIFICATE, NEXT_DB_CERTIFICATE, b"\n"].concat(),
         "the database certificate travels in the bundle (D25)"
     );
+    let hex = id.simple().to_string();
+    assert_eq!(
+        ds.state_file(id, "replication_login"),
+        Some(format!("ds_repl_{hex}")),
+        "the login name travels in the bundle (D26)"
+    );
+    assert_eq!(
+        ds.state_file(id, "replication_slot"),
+        Some(format!("ds_slot_{hex}"))
+    );
     let mode = |path| fs::metadata(path).expect("metadata").permissions().mode() & 0o777;
     assert_eq!(mode(ds.state_of(id)), 0o700);
     for name in [
         "replication_password.pending",
         "db_certificates.pem",
+        "replication_login",
+        "replication_slot",
         "pending_version",
         "bundle_version",
     ] {

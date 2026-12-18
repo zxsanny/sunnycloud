@@ -3,8 +3,11 @@
 
 mod keeper;
 mod lag;
+mod pg;
+mod repo;
 
 pub use keeper::{
     LocalStandby, RebuildReason, SlotProbe, StandbyError, StandbyKeeper, StandbyPorts, StandbyStep,
 };
 pub use lag::{LagState, LagWatch, StandbySample};
+pub use pg::{PgStandby, StandbySettings};

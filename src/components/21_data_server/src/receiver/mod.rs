@@ -60,8 +60,8 @@ impl KeyBundleReceiver {
         }
     }
 
-    /// This enrolment's state folder: the replication connection reads `replication_password` and
-    /// `db_certificates.pem` (its `sslrootcert`) there (AZ-4518, AZ-4521).
+    /// This enrolment's state folder: the standby reads `replication_password`, `replication_login`,
+    /// `replication_slot` and `db_certificates.pem` (its `sslrootcert`) there (AZ-4518, D26).
     pub fn state_folder(&self) -> &Path {
         &self.state_folder
     }
@@ -107,6 +107,7 @@ impl KeyBundleReceiver {
         let received = Received {
             version: bundle.version,
             replication_password: extra.replication_password,
+            replication_login: extra.replication_login,
             db_certificates: extra.db_certificates,
         };
         self.in_folder(move |folder| state::write_received(folder, &received))

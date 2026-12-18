@@ -3,14 +3,15 @@
 //! bound to its id and the bundle version.
 //!
 //! Format 2 (written): magic `SCKB`, format byte `2`, the replication password (u16 big endian length || UTF-8), the
-//! database certificates (u8 count, per entry u16 length || one PEM certificate; two while a renewal is under way), and
+//! replication login and slot names the standby uses (each u8 length || UTF-8, D26), the database certificates (u8 count, per entry u16 length || one PEM certificate; two while a renewal is under way), and
 //! the named takeover secrets (u16 count, per entry u8 name length || name || u16 value length || value). Nothing may
 //! follow.
 //!
-//! Format 1 (read only): the same with, instead of the certificates, a certificate fingerprint (one byte 0 or 1, then
-//! u16 length || bytes when 1). libpq cannot pin a fingerprint (decision D25), so a format 1 bundle reads as one
-//! without certificates.
+//! Format 1 (read only): the same without the names and with, instead of the certificates, a certificate fingerprint
+//! (one byte 0 or 1, then u16 length || bytes when 1). libpq cannot pin a fingerprint (decision D25), so a format 1
+//! bundle reads as one without names and certificates.
 
+use contracts::ReplicationLogin;
 use zeroize::Zeroizing;
 
 const MAGIC: &[u8; 4] = b"SCKB";
@@ -20,6 +21,8 @@ const FORMAT_FINGERPRINT: u8 = 1;
 /// What a bundle carries for 21. `Debug` prints placeholders for the secrets.
 pub(crate) struct BundleExtra {
     pub replication_password: Zeroizing<String>,
+    /// The login and slot the standby replicates with (made at enrolment, AZ-4511); `None` from a format 1 bundle.
+    pub replication_login: Option<ReplicationLogin>,
     /// The main database's TLS certificates, PEM, that the standby trusts (`sslrootcert`, D25): the current one, and
     /// the next one too while a renewal is under way. Empty when the main server has none.
     pub db_certificates: Vec<Vec<u8>>,
@@ -31,31 +34,35 @@ impl std::fmt::Debug for BundleExtra {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("BundleExtra")
             .field("replication_password", &"<redacted>")
+            .field("replication_login", &self.replication_login)
             .field("db_certificates", &self.db_certificates.len())
             .field("takeover_secrets", &self.takeover_secrets.len())
             .finish()
     }
 }
 
-/// A part longer than its length field can say.
+/// A part longer than its length field can say, or no replication login to write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct TooLarge;
+pub(crate) struct Unwritable;
 
 impl BundleExtra {
-    pub(crate) fn encode(&self) -> Result<Zeroizing<Vec<u8>>, TooLarge> {
+    pub(crate) fn encode(&self) -> Result<Zeroizing<Vec<u8>>, Unwritable> {
         let mut bytes = Zeroizing::new(Vec::new());
         bytes.extend_from_slice(MAGIC);
         bytes.push(FORMAT_VERSION);
         put_u16_part(&mut bytes, self.replication_password.as_bytes())?;
-        let certificates = u8::try_from(self.db_certificates.len()).map_err(|_| TooLarge)?;
+        let login = self.replication_login.as_ref().ok_or(Unwritable)?;
+        put_u8_part(&mut bytes, login.login_name.as_bytes())?;
+        put_u8_part(&mut bytes, login.slot_name.as_bytes())?;
+        let certificates = u8::try_from(self.db_certificates.len()).map_err(|_| Unwritable)?;
         bytes.push(certificates);
         for certificate in &self.db_certificates {
             put_u16_part(&mut bytes, certificate)?;
         }
-        let count = u16::try_from(self.takeover_secrets.len()).map_err(|_| TooLarge)?;
+        let count = u16::try_from(self.takeover_secrets.len()).map_err(|_| Unwritable)?;
         bytes.extend_from_slice(&count.to_be_bytes());
         for (name, value) in &self.takeover_secrets {
-            let name_len = u8::try_from(name.len()).map_err(|_| TooLarge)?;
+            let name_len = u8::try_from(name.len()).map_err(|_| Unwritable)?;
             bytes.push(name_len);
             bytes.extend_from_slice(name.as_bytes());
             put_u16_part(&mut bytes, value)?;
@@ -68,9 +75,18 @@ impl BundleExtra {
         let (format, body) = bytes.strip_prefix(MAGIC.as_slice())?.split_first()?;
         let (password, body) = take_u16_part(body)?;
         let replication_password = Zeroizing::new(String::from_utf8(password.to_vec()).ok()?);
-        let (db_certificates, body) = match *format {
-            FORMAT_VERSION => take_certificates(body)?,
-            FORMAT_FINGERPRINT => (Vec::new(), skip_fingerprint(body)?),
+        let (replication_login, db_certificates, body) = match *format {
+            FORMAT_VERSION => {
+                let (login_name, body) = take_u8_text(body)?;
+                let (slot_name, body) = take_u8_text(body)?;
+                let (certificates, body) = take_certificates(body)?;
+                let login = ReplicationLogin {
+                    login_name,
+                    slot_name,
+                };
+                (Some(login), certificates, body)
+            }
+            FORMAT_FINGERPRINT => (None, Vec::new(), skip_fingerprint(body)?),
             _ => return None,
         };
         let (count, mut body) = body.split_first_chunk::<2>()?;
@@ -90,6 +106,7 @@ impl BundleExtra {
         }
         Some(BundleExtra {
             replication_password,
+            replication_login,
             db_certificates,
             takeover_secrets,
         })
@@ -116,8 +133,20 @@ fn skip_fingerprint(body: &[u8]) -> Option<&[u8]> {
     }
 }
 
-fn put_u16_part(bytes: &mut Vec<u8>, part: &[u8]) -> Result<(), TooLarge> {
-    let len = u16::try_from(part.len()).map_err(|_| TooLarge)?;
+fn put_u8_part(bytes: &mut Vec<u8>, part: &[u8]) -> Result<(), Unwritable> {
+    bytes.push(u8::try_from(part.len()).map_err(|_| Unwritable)?);
+    bytes.extend_from_slice(part);
+    Ok(())
+}
+
+fn take_u8_text(bytes: &[u8]) -> Option<(String, &[u8])> {
+    let (len, rest) = bytes.split_first()?;
+    let (text, rest) = rest.split_at_checked(usize::from(*len))?;
+    Some((String::from_utf8(text.to_vec()).ok()?, rest))
+}
+
+fn put_u16_part(bytes: &mut Vec<u8>, part: &[u8]) -> Result<(), Unwritable> {
+    let len = u16::try_from(part.len()).map_err(|_| Unwritable)?;
     bytes.extend_from_slice(&len.to_be_bytes());
     bytes.extend_from_slice(part);
     Ok(())
@@ -135,6 +164,10 @@ mod tests {
     fn extra(certificates: Vec<Vec<u8>>) -> BundleExtra {
         BundleExtra {
             replication_password: Zeroizing::new("p4ss-word".to_owned()),
+            replication_login: Some(ReplicationLogin {
+                login_name: "ds_repl_abc".to_owned(),
+                slot_name: "ds_slot_abc".to_owned(),
+            }),
             db_certificates: certificates,
             takeover_secrets: vec![("fence".to_owned(), Zeroizing::new(vec![1, 2, 3]))],
         }
@@ -158,6 +191,7 @@ mod tests {
 
             // Assert
             assert_eq!(*read.replication_password, *written.replication_password);
+            assert_eq!(read.replication_login, written.replication_login);
             assert_eq!(read.db_certificates, written.db_certificates);
             assert_eq!(read.takeover_secrets.len(), 1);
             assert_eq!(read.takeover_secrets[0].0, "fence");
@@ -191,6 +225,7 @@ mod tests {
 
             // Assert
             assert_eq!(*read.replication_password, "p4ss-word");
+            assert!(read.replication_login.is_none());
             assert!(read.db_certificates.is_empty());
             assert!(read.takeover_secrets.is_empty());
         }
