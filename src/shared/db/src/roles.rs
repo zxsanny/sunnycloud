@@ -38,10 +38,17 @@ pub(crate) async fn problem(
 pub(crate) async fn api_privilege_problem(
     conn: &mut PgConnection,
 ) -> Result<Option<&'static str>, DbError> {
-    let (superuser, bypass_rls, owns_schema): (bool, bool, bool) = sqlx::query_as(
-        "SELECT r.rolsuper, r.rolbypassrls, pg_has_role(r.oid, n.nspowner, 'MEMBER') \
-         FROM pg_roles r, pg_namespace n \
-         WHERE r.rolname = current_user AND n.nspname = 'public'",
+    let (superuser, bypass_rls, owns_schema, createrole, replication): (
+        bool,
+        bool,
+        bool,
+        bool,
+        bool,
+    ) = sqlx::query_as(
+        "SELECT r.rolsuper, r.rolbypassrls, pg_has_role(r.oid, n.nspowner, 'MEMBER'), \
+                    r.rolcreaterole, r.rolreplication \
+             FROM pg_roles r, pg_namespace n \
+             WHERE r.rolname = current_user AND n.nspname = 'public'",
     )
     .fetch_one(conn)
     .await?;
@@ -51,6 +58,10 @@ pub(crate) async fn api_privilege_problem(
         Some("the API role has BYPASSRLS")
     } else if owns_schema {
         Some("the API role owns the application schema")
+    } else if createrole {
+        Some("the API role has CREATEROLE")
+    } else if replication {
+        Some("the API role has REPLICATION")
     } else {
         None
     })

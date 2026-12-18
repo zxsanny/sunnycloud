@@ -5,13 +5,14 @@
 //! The data server routes never take the data server from the path, query or body: the token check names it. When
 //! 12 wired no data server ports, every one of these routes answers the same 403.
 //!
-//! Not here: the replication tunnel (AZ-4518) and the status report (its business port comes with AZ-4520).
+//! Not here: the status report (its business port comes with AZ-4520).
 
 mod admin;
 mod handlers;
 mod hub;
 mod join;
 mod range;
+mod tunnel;
 mod wire;
 
 use std::sync::Arc;
@@ -31,6 +32,7 @@ const WANTED: &str = "/api/v1/data-server/wanted-blobs";
 const STORED: &str = "/api/v1/data-server/stored-blobs/{blob_id}";
 const NEEDS: &str = "/api/v1/data-server/repair-needs";
 const PIECE: &str = "/api/v1/data-server/repair-offers/{blob_id}/pieces/{offset}";
+const TUNNEL: &str = "/api/v1/data-server/replication-tunnel";
 const SERVERS: &str = "/api/v1/admin/data-servers";
 const SERVER: &str = "/api/v1/admin/data-servers/{id}";
 const ROTATIONS: &str = "/api/v1/admin/data-servers/{id}/token-rotations";
@@ -159,6 +161,15 @@ const REPAIR_PIECE: RouteSpec = RouteSpec::new(
 .errors(PIECE_ERRORS)
 .response(wire::PIECE_ANSWER);
 
+const REPLICATION_TUNNEL: RouteSpec = RouteSpec::new(
+    HttpMethod::Get,
+    TUNNEL,
+    "DataServer::replication_tunnel",
+    AuthClass::DataServer,
+    BodyClass::None,
+)
+.summary("WebSocket tunnel: the data server's standby replicates through here (AZ-4518)");
+
 const ADD_SERVER: RouteSpec = RouteSpec::new(
     HttpMethod::Post,
     SERVERS,
@@ -270,6 +281,9 @@ pub(super) fn routes() -> Vec<RouteDef> {
         }),
         RouteDef::new(REPAIR_PIECE, |context, filter| {
             on(filter, handlers::repair_piece).with_state(hub(context))
+        }),
+        RouteDef::new(REPLICATION_TUNNEL, |context, filter| {
+            on(filter, tunnel::replication).with_state(hub(context))
         }),
         RouteDef::new(ADD_SERVER, |context, filter| {
             on(filter, admin::add).with_state(hub(context))

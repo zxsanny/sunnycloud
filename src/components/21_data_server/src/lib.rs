@@ -35,9 +35,11 @@ mod delivery;
 mod enrolment;
 mod extra;
 mod fault;
+mod lag;
 mod owner_files;
 mod receiver;
 mod removal;
+mod replication;
 mod scram;
 mod start_check;
 
@@ -51,10 +53,12 @@ pub use delivery::MainKeyDelivery;
 pub use enrolment::{
     DEFAULT_JOIN_CODE_TTL, EnrolmentMetrics, EnrolmentPorts, MainAuthenticator, MainEnrolment,
 };
+pub use lag::{LagAlarm, LagEvaluator, LagSample, RebuildDecision, rebuild_decision};
 pub use receiver::{KeyBundleReceiver, ReceivedBundle};
 pub use removal::{
     DELAY_FLOOR, MainClockSkew, MassDeleteStop, RemovalKeeper, RemovalPorts, RemovalSettings,
     RemovalSettingsError, ReplicaLag, clear_old_enrolments,
 };
+pub use replication::MainReplication;
 pub use scram::{ScramFailure, verifier as scram_verifier};
 pub use start_check::{MissingKey, OVERRIDE_COMMAND, RotationGateError, check_current_key};
