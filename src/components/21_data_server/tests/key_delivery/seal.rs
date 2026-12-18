@@ -8,7 +8,9 @@ use std::os::unix::fs::PermissionsExt;
 use contracts::{DataServerRunError, KeyDelivery, KeyDeliveryError, SealedBundle};
 use uuid::Uuid;
 
-use crate::support::{DataServer, Env, KEY_ONE, KEY_TWO, same_password};
+use crate::support::{
+    DB_CERTIFICATE, DataServer, Env, KEY_ONE, KEY_TWO, NEXT_DB_CERTIFICATE, same_password,
+};
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack
@@ -140,14 +142,16 @@ async fn the_bundle_carries_ring_current_id_key_check_and_a_fresh_password() {
         "nothing live yet"
     );
     assert_eq!(ds.state_file(id, "bundle_version").as_deref(), Some("2"));
-    assert!(
-        !ds.state_of(id).join("db_cert_fingerprint").exists(),
-        "no fingerprint until AZ-4518"
+    assert_eq!(
+        fs::read(ds.state_of(id).join("db_certificates.pem")).expect("certificates kept"),
+        [DB_CERTIFICATE, NEXT_DB_CERTIFICATE, b"\n"].concat(),
+        "the database certificate travels in the bundle (D25)"
     );
     let mode = |path| fs::metadata(path).expect("metadata").permissions().mode() & 0o777;
     assert_eq!(mode(ds.state_of(id)), 0o700);
     for name in [
         "replication_password.pending",
+        "db_certificates.pem",
         "pending_version",
         "bundle_version",
     ] {

@@ -34,6 +34,7 @@ mod admin;
 mod copy;
 mod credential;
 mod credentials;
+mod db_certificates;
 mod delivery;
 mod enrolment;
 mod extra;
@@ -51,6 +52,7 @@ pub use copy::{
 };
 pub use credential::{JOIN_CODE_PREFIX, TOKEN_PREFIX};
 pub use credentials::DataServerCredentials;
+pub use db_certificates::DatabaseCertificates;
 pub use delivery::MainKeyDelivery;
 pub use enrolment::{
     DEFAULT_JOIN_CODE_TTL, EnrolmentMetrics, EnrolmentPorts, MainAuthenticator, MainEnrolment,

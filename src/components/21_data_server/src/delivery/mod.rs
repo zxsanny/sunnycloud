@@ -21,6 +21,7 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::admin;
+use crate::db_certificates::DatabaseCertificates;
 use crate::extra::BundleExtra;
 use crate::fault;
 use crate::scram;
@@ -34,7 +35,7 @@ pub struct MainKeyDelivery {
     transfer: Arc<dyn KeyringTransfer>,
     replication: Arc<dyn ReplicationAccess>,
     epoch: Arc<dyn EpochAdmin>,
-    db_cert_fingerprint: Option<Vec<u8>>,
+    db_certificates: DatabaseCertificates,
     /// Held from a confirmation's read to its record, across `set_verifier`.
     one_confirmation: Mutex<()>,
 }
@@ -42,8 +43,7 @@ pub struct MainKeyDelivery {
 impl MainKeyDelivery {
     /// `transfer` is the main server's loaded keyring; `replication` re-passwords the data servers' replication
     /// logins (AZ-4518); `epoch` gives the database epoch an enrolment must have been made under to count at the
-    /// rotation gate (05); `db_cert_fingerprint` is the database certificate's fingerprint the data servers pin
-    /// (`None` until AZ-4518 provides it).
+    /// rotation gate (05); `db_certificates` are the database's TLS certificates each bundle carries (AZ-4518, D25).
     pub fn new(
         db: Db,
         audit: AuditWriter,
@@ -51,7 +51,7 @@ impl MainKeyDelivery {
         transfer: Arc<dyn KeyringTransfer>,
         replication: Arc<dyn ReplicationAccess>,
         epoch: Arc<dyn EpochAdmin>,
-        db_cert_fingerprint: Option<Vec<u8>>,
+        db_certificates: DatabaseCertificates,
     ) -> Self {
         MainKeyDelivery {
             db,
@@ -60,7 +60,7 @@ impl MainKeyDelivery {
             transfer,
             replication,
             epoch,
-            db_cert_fingerprint,
+            db_certificates,
             one_confirmation: Mutex::new(()),
         }
     }
@@ -104,9 +104,12 @@ impl KeyDelivery for MainKeyDelivery {
         if !staged {
             return Err(KeyDeliveryError::NotFound);
         }
+        let db_certificates = self.db_certificates.read().await.map_err(|error| {
+            unexpected(fault::caused("database certificates not read", id, error))
+        })?;
         let extra = BundleExtra {
             replication_password: password,
-            db_cert_fingerprint: self.db_cert_fingerprint.clone(),
+            db_certificates,
             takeover_secrets: Vec::new(),
         }
         .encode()

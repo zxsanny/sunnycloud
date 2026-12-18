@@ -824,10 +824,14 @@ an independent second opinion (Opus, read-only, given the situation without thes
   the retry path. An in-process cancel by data server id is added only if the real-host check of AC-9 shows a case this
   misses (database unreachable during the revoke).
 
-**Open for the certificate part (found by the second opinion)**: libpq cannot pin a certificate fingerprint; the standby
-checks the server with `sslrootcert` and `sslmode=verify-ca`. The sealed bundle therefore has to carry the certificate
-(or certificates during a renewal), not only its fingerprint as AZ-4518's scope and the extra-format-2 note say. Settle
-when that part starts.
+**The certificate (settled 2026-12-18, batch 252)**: libpq cannot pin a certificate fingerprint (found by the second
+opinion); the standby checks the server with `sslrootcert` and `sslmode=verify-ca`. So the sealed bundle carries the
+certificates themselves, not a fingerprint: bundle extra format 2 holds a list of PEM certificates (two while a renewal
+is under way), read from the certificate folder at each seal (`DatabaseCertificates`); the reader still takes format 1
+and drops its fingerprint. Same guarantee as the scope's fingerprint (the standby trusts exactly the main database's
+certificate, delivered sealed to it), with the mechanism libpq offers. The one-shot `db-tls` makes an EC P-256 key and a
+self-signed ten-year certificate once (key: volume `db_tls_key`, db only, uid 999, 0600; certificate: volume `db_certs`,
+db and later the API).
 
 **Not covered**: the MVP stack runs the API as a host process (`deploy/compose/compose.mvp.yml`), so its address is the
 Docker gateway; data servers are supported on the release and rig stacks only until that stack gets its own address rule.

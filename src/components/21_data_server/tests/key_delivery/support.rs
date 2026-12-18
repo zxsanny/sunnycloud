@@ -24,11 +24,17 @@ use sc_db::Db;
 use sc_testdb::{MIGRATOR, TestDb, clock_at_start};
 use sqlx::Connection;
 use sunnycloud_blobstore::{BlobstoreConfig, MasterKeyring};
-use sunnycloud_data_server::{KeyBundleReceiver, MainKeyDelivery};
+use sunnycloud_data_server::{DatabaseCertificates, KeyBundleReceiver, MainKeyDelivery};
 use tokio::sync::Notify;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+/// The main database's certificate as its folder holds it (only its bytes matter here).
+pub const DB_CERTIFICATE: &[u8] =
+    b"-----BEGIN CERTIFICATE-----\nMIIBtest\n-----END CERTIFICATE-----\n";
+/// The certificate of a renewal under way, saved without a final newline.
+pub const NEXT_DB_CERTIFICATE: &[u8] =
+    b"-----BEGIN CERTIFICATE-----\nMIIBnext\n-----END CERTIFICATE-----";
 pub const KEY_ONE: [u8; 32] = [0x11; 32];
 pub const KEY_TWO: [u8; 32] = [0x22; 32];
 pub const OTHER_KEY: [u8; 32] = [0x99; 32];
@@ -179,9 +185,20 @@ impl Env {
             Arc::new(keyring),
             replication.clone(),
             self.epoch.clone(),
-            None,
+            DatabaseCertificates::in_folder(self.certificate_folder()),
         );
         (delivery, replication)
+    }
+
+    /// The main server's database certificate folder: [`DB_CERTIFICATE`] as `current.crt`, [`NEXT_DB_CERTIFICATE`] as
+    /// `next.crt` (a renewal under way) and a file that is not a certificate.
+    pub fn certificate_folder(&self) -> PathBuf {
+        let folder = self.scratch.join("db-certificates");
+        fs::create_dir_all(&folder).expect("certificate folder");
+        fs::write(folder.join("current.crt"), DB_CERTIFICATE).expect("certificate");
+        fs::write(folder.join("next.crt"), NEXT_DB_CERTIFICATE).expect("next certificate");
+        fs::write(folder.join("server.key.not-a-certificate"), b"ignored").expect("other file");
+        folder
     }
 
     /// A main server on its own volume folder `name`, with key `i + 1` read from `keys[i]`, loaded and verified.

@@ -2,7 +2,7 @@
 //! holds, hands the bundle to 04's `KeyringTransfer::install_sealed_ring` with this server's secret, id and the clear
 //! version (04 opens it, anchors it with this server's own key check file, installs the new keys and reloads the
 //! running ring), parses 21's extra bytes, then keeps the version, the replication password as pending and the
-//! certificate fingerprint in its state folder, `<state root>/<data server id>`: a new enrolment (a new id, whose
+//! certificates in its state folder, `<state root>/<data server id>`: a new enrolment (a new id, whose
 //! bundles start again at version 1) starts with an empty folder, and an earlier id's folder is left as it was. The
 //! main server's answer to the confirmation decides whether the pending password becomes the live one. The run loop's `refresh_keys` (AZ-4521) calls [`KeyBundleReceiver::receive`],
 //! confirms over the link, then calls [`KeyBundleReceiver::confirmed`]; at start it re-confirms
@@ -44,7 +44,7 @@ pub struct KeyBundleReceiver {
 impl KeyBundleReceiver {
     /// `transfer` is this data server's running keyring with its key folder; `state_root` holds one folder per
     /// enrolment, `<state_root>/<data_server_id>`, with the bundle version, the replication passwords and the
-    /// fingerprint, readable by this server's own account only.
+    /// certificates, readable by this server's own account only.
     pub fn new(
         data_server_id: Uuid,
         secret: RecipientSecret,
@@ -61,7 +61,7 @@ impl KeyBundleReceiver {
     }
 
     /// This enrolment's state folder: the replication connection reads `replication_password` and
-    /// `db_cert_fingerprint` there (AZ-4518, AZ-4521).
+    /// `db_certificates.pem` (its `sslrootcert`) there (AZ-4518, AZ-4521).
     pub fn state_folder(&self) -> &Path {
         &self.state_folder
     }
@@ -107,7 +107,7 @@ impl KeyBundleReceiver {
         let received = Received {
             version: bundle.version,
             replication_password: extra.replication_password,
-            db_cert_fingerprint: extra.db_cert_fingerprint,
+            db_certificates: extra.db_certificates,
         };
         self.in_folder(move |folder| state::write_received(folder, &received))
             .await?

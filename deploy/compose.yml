@@ -69,6 +69,9 @@ networks:
 
 volumes:
   pgdata: {}
+  # The database's TLS key (db only) and its certificates (db, and the api, which puts them into data server bundles).
+  db_tls_key: {}
+  db_certs: {}
   caddy_data: {}
   caddy_config: {}
   sock_interactive: {}
@@ -100,6 +103,35 @@ services:
       - sock_interactive:/v/sock-interactive
       - sock_general:/v/sock-general
       - scratch_general:/v/scratch-general
+
+  # One-shot before `db` (AZ-4518, decision D25): makes the database's TLS key and a self-signed certificate once, when
+  # the key volume has none, and gives the key to the postgres user (uid 999, mode 0600, as PostgreSQL demands). The
+  # standby of a data server trusts exactly this certificate: it travels in the sealed key bundle. Ten years; a renewal
+  # keeps both certificates in the bundles until every data server confirmed the new one.
+  db-tls:
+    image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+    user: "0:0"
+    restart: "no"
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        set -e; umask 077;
+        if [ ! -s /key/server.key ]; then
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj /CN=sunnycloud-db
+        -keyout /key/server.key -out /certs/current.crt;
+        elif [ ! -s /certs/current.crt ]; then
+        echo 'db-tls FAILED: the database key exists but db_certs has no current.crt; restore it, never re-key silently' >&2;
+        exit 1; fi;
+        chmod 0755 /certs; chmod 0644 /certs/current.crt; chmod 0600 /key/server.key; chown 999:999 /key /key/server.key
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - db_tls_key:/key
+      - db_certs:/certs
 
   caddy:
     image: caddy:2@sha256:4fcafa98afd1c2e642e353e3c5cf9ddbe892fcee14bc990e7ba2c5b78e51f9cf
@@ -212,7 +244,7 @@ services:
     # max_slot_wal_keep_size caps the history kept for an absent data server (AZ-4518 AC-4, AC-7): bounded before any
     # slot exists, and the replication functions refuse to make a login while it is not. DB_SLOT_HISTORY_CAP is
     # optional (.env), so an installation without a data server needs no new setting.
-    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=200", "-c", "max_slot_wal_keep_size=${DB_SLOT_HISTORY_CAP:-2GB}", "-c", "hba_file=/etc/sunnycloud/pg_hba.conf"]
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=200", "-c", "max_slot_wal_keep_size=${DB_SLOT_HISTORY_CAP:-2GB}", "-c", "hba_file=/etc/sunnycloud/pg_hba.conf", "-c", "ssl=on", "-c", "ssl_cert_file=/etc/sunnycloud/db-certs/current.crt", "-c", "ssl_key_file=/etc/sunnycloud/db-tls-key/server.key"]
     restart: unless-stopped
     logging: *logging
     environment:
@@ -224,6 +256,11 @@ services:
       - ./initdb.d:/docker-entrypoint-initdb.d:ro
       # Client authentication from the release, read on every start (decision D25): replication only through the tunnel.
       - ./pg_hba.conf:/etc/sunnycloud/pg_hba.conf:ro
+      # TLS for the replication connections that come through the tunnel (D25); made once by db-tls.
+      - db_tls_key:/etc/sunnycloud/db-tls-key:ro
+      - db_certs:/etc/sunnycloud/db-certs:ro
+    depends_on:
+      db-tls: { condition: service_completed_successfully }
     networks: [backend]
     cpu_shares: 2048
     shm_size: 256m

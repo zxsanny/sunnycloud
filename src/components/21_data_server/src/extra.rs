@@ -2,20 +2,27 @@
 //! them back after the install (`InstalledRing::extra`), so they reach the data server only sealed to its key and
 //! bound to its id and the bundle version.
 //!
-//! Format 1: magic `SCKB`, format byte `1`, the replication password (u16 big endian length || UTF-8), the database
-//! certificate fingerprint (one byte 0 or 1, then u16 length || bytes when 1), and the named takeover secrets (u16
-//! count, per entry u8 name length || name || u16 value length || value). Nothing may follow.
+//! Format 2 (written): magic `SCKB`, format byte `2`, the replication password (u16 big endian length || UTF-8), the
+//! database certificates (u8 count, per entry u16 length || one PEM certificate; two while a renewal is under way), and
+//! the named takeover secrets (u16 count, per entry u8 name length || name || u16 value length || value). Nothing may
+//! follow.
+//!
+//! Format 1 (read only): the same with, instead of the certificates, a certificate fingerprint (one byte 0 or 1, then
+//! u16 length || bytes when 1). libpq cannot pin a fingerprint (decision D25), so a format 1 bundle reads as one
+//! without certificates.
 
 use zeroize::Zeroizing;
 
 const MAGIC: &[u8; 4] = b"SCKB";
-const FORMAT_VERSION: u8 = 1;
+const FORMAT_VERSION: u8 = 2;
+const FORMAT_FINGERPRINT: u8 = 1;
 
 /// What a bundle carries for 21. `Debug` prints placeholders for the secrets.
 pub(crate) struct BundleExtra {
     pub replication_password: Zeroizing<String>,
-    /// Opaque until AZ-4518 fixes its form; `None` until then.
-    pub db_cert_fingerprint: Option<Vec<u8>>,
+    /// The main database's TLS certificates, PEM, that the standby trusts (`sslrootcert`, D25): the current one, and
+    /// the next one too while a renewal is under way. Empty when the main server has none.
+    pub db_certificates: Vec<Vec<u8>>,
     /// Named secrets a takeover needs; empty until the takeover tasks fill it (AZ-4522 to AZ-4525).
     pub takeover_secrets: Vec<(String, Zeroizing<Vec<u8>>)>,
 }
@@ -24,7 +31,7 @@ impl std::fmt::Debug for BundleExtra {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("BundleExtra")
             .field("replication_password", &"<redacted>")
-            .field("db_cert_fingerprint", &self.db_cert_fingerprint.is_some())
+            .field("db_certificates", &self.db_certificates.len())
             .field("takeover_secrets", &self.takeover_secrets.len())
             .finish()
     }
@@ -40,12 +47,10 @@ impl BundleExtra {
         bytes.extend_from_slice(MAGIC);
         bytes.push(FORMAT_VERSION);
         put_u16_part(&mut bytes, self.replication_password.as_bytes())?;
-        match &self.db_cert_fingerprint {
-            None => bytes.push(0),
-            Some(fingerprint) => {
-                bytes.push(1);
-                put_u16_part(&mut bytes, fingerprint)?;
-            }
+        let certificates = u8::try_from(self.db_certificates.len()).map_err(|_| TooLarge)?;
+        bytes.push(certificates);
+        for certificate in &self.db_certificates {
+            put_u16_part(&mut bytes, certificate)?;
         }
         let count = u16::try_from(self.takeover_secrets.len()).map_err(|_| TooLarge)?;
         bytes.extend_from_slice(&count.to_be_bytes());
@@ -60,19 +65,12 @@ impl BundleExtra {
 
     /// Reads the bytes front to back; `None` on another magic or format, any shape error or trailing bytes.
     pub(crate) fn decode(bytes: &[u8]) -> Option<BundleExtra> {
-        let body = bytes
-            .strip_prefix(MAGIC.as_slice())?
-            .strip_prefix(&[FORMAT_VERSION])?;
+        let (format, body) = bytes.strip_prefix(MAGIC.as_slice())?.split_first()?;
         let (password, body) = take_u16_part(body)?;
         let replication_password = Zeroizing::new(String::from_utf8(password.to_vec()).ok()?);
-        let (flag, mut body) = body.split_first()?;
-        let db_cert_fingerprint = match flag {
-            0 => None,
-            1 => {
-                let (fingerprint, rest) = take_u16_part(body)?;
-                body = rest;
-                Some(fingerprint.to_vec())
-            }
+        let (db_certificates, body) = match *format {
+            FORMAT_VERSION => take_certificates(body)?,
+            FORMAT_FINGERPRINT => (Vec::new(), skip_fingerprint(body)?),
             _ => return None,
         };
         let (count, mut body) = body.split_first_chunk::<2>()?;
@@ -92,9 +90,29 @@ impl BundleExtra {
         }
         Some(BundleExtra {
             replication_password,
-            db_cert_fingerprint,
+            db_certificates,
             takeover_secrets,
         })
+    }
+}
+
+fn take_certificates(body: &[u8]) -> Option<(Vec<Vec<u8>>, &[u8])> {
+    let (count, mut body) = body.split_first()?;
+    let mut certificates = Vec::new();
+    for _ in 0..*count {
+        let (certificate, rest) = take_u16_part(body)?;
+        certificates.push(certificate.to_vec());
+        body = rest;
+    }
+    Some((certificates, body))
+}
+
+/// Format 1's fingerprint flag and part, read past and dropped.
+fn skip_fingerprint(body: &[u8]) -> Option<&[u8]> {
+    match body.split_first()? {
+        (0, rest) => Some(rest),
+        (1, rest) => take_u16_part(rest).map(|(_, rest)| rest),
+        _ => None,
     }
 }
 
@@ -114,10 +132,10 @@ fn take_u16_part(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
 mod tests {
     use super::*;
 
-    fn extra(fingerprint: Option<Vec<u8>>) -> BundleExtra {
+    fn extra(certificates: Vec<Vec<u8>>) -> BundleExtra {
         BundleExtra {
             replication_password: Zeroizing::new("p4ss-word".to_owned()),
-            db_cert_fingerprint: fingerprint,
+            db_certificates: certificates,
             takeover_secrets: vec![("fence".to_owned(), Zeroizing::new(vec![1, 2, 3]))],
         }
     }
@@ -125,7 +143,11 @@ mod tests {
     #[test]
     fn the_extra_bytes_read_back_as_written_and_refuse_any_other_length() {
         // Arrange
-        let cases = [extra(None), extra(Some(vec![0xab; 32]))];
+        let cases = [
+            extra(Vec::new()),
+            extra(vec![b"current".to_vec()]),
+            extra(vec![b"current".to_vec(), b"next".to_vec()]),
+        ];
 
         for written in cases {
             // Act
@@ -136,7 +158,7 @@ mod tests {
 
             // Assert
             assert_eq!(*read.replication_password, *written.replication_password);
-            assert_eq!(read.db_cert_fingerprint, written.db_cert_fingerprint);
+            assert_eq!(read.db_certificates, written.db_certificates);
             assert_eq!(read.takeover_secrets.len(), 1);
             assert_eq!(read.takeover_secrets[0].0, "fence");
             assert_eq!(*read.takeover_secrets[0].1, vec![1, 2, 3]);
@@ -151,17 +173,42 @@ mod tests {
         }
     }
 
+    /// A bundle of format 1 (a fingerprint in place of the certificates) still installs, without certificates.
     #[test]
-    fn another_magic_format_or_flag_is_refused() {
+    fn a_format_1_bundle_reads_without_certificates() {
         // Arrange
-        let encoded = extra(None).encode().expect("encode");
+        let password = b"p4ss-word";
+        let mut with_fingerprint = b"SCKB\x01".to_vec();
+        with_fingerprint.extend_from_slice(&(password.len() as u16).to_be_bytes());
+        with_fingerprint.extend_from_slice(password);
+        let mut without = with_fingerprint.clone();
+        with_fingerprint.extend_from_slice(&[1, 0, 2, 0xab, 0xcd, 0, 0]);
+        without.extend_from_slice(&[0, 0, 0]);
+
+        for bytes in [with_fingerprint, without] {
+            // Act
+            let read = BundleExtra::decode(&bytes).expect("format 1 decodes");
+
+            // Assert
+            assert_eq!(*read.replication_password, "p4ss-word");
+            assert!(read.db_certificates.is_empty());
+            assert!(read.takeover_secrets.is_empty());
+        }
+    }
+
+    #[test]
+    fn another_magic_format_or_fingerprint_flag_is_refused() {
+        // Arrange
+        let encoded = extra(Vec::new()).encode().expect("encode");
         let changed = |index: usize, value: u8| {
             let mut bytes = encoded.to_vec();
             bytes[index] = value;
             bytes
         };
-        let flag_index = 4 + 1 + 2 + "p4ss-word".len();
-        let cases = [changed(0, b'X'), changed(4, 2), changed(flag_index, 2)];
+        let after_password = 4 + 1 + 2 + "p4ss-word".len();
+        let mut bad_flag = changed(4, 1);
+        bad_flag[after_password] = 2;
+        let cases = [changed(0, b'X'), changed(4, 3), bad_flag];
 
         for bytes in cases {
             // Act
@@ -175,7 +222,7 @@ mod tests {
     #[test]
     fn debug_of_the_extra_prints_no_secret() {
         // Arrange
-        let written = extra(Some(vec![0xab; 32]));
+        let written = extra(vec![b"current".to_vec()]);
 
         // Act
         let printed = format!("{written:?}");
