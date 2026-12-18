@@ -142,6 +142,25 @@ services:
     networks: [backend]
     depends_on:
       db: { condition: service_healthy }
+      db-roles: { condition: service_completed_successfully }
+
+  # One-shot before `migrate`, on every deploy (AZ-4518, decision D24): applies initdb.d/20-replication-admin.sql as the
+  # database superuser, so an existing volume gets the replication admin role and its functions and a new release their
+  # new bodies (a new volume already ran it through initdb). Idempotent. Without a data server they are never called:
+  # a NOLOGIN role and four functions, no login, no slot, no step for the operator (AZ-4521 AC-2).
+  db-roles:
+    image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+    <<: *hardened
+    user: postgres
+    restart: "no"
+    read_only: true
+    entrypoint: ["sh", "-c", "PGPASSWORD=\"$$(cat /run/secrets/postgres_password)\" exec psql -v ON_ERROR_STOP=1 -q -h db -U postgres -d sunnycloud -f /initdb.d/20-replication-admin.sql"]
+    secrets: [postgres_password]
+    volumes:
+      - ./initdb.d:/initdb.d:ro
+    networks: [backend]
+    depends_on:
+      db: { condition: service_healthy }
 
   api:
     image: ghcr.io/zxsanny/sunnycloud-api@${API_IMAGE_DIGEST:?set API_IMAGE_DIGEST (images.lock)}
@@ -190,7 +209,10 @@ services:
 
   db:
     image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
-    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=200"]
+    # max_slot_wal_keep_size caps the history kept for an absent data server (AZ-4518 AC-4, AC-7): bounded before any
+    # slot exists, and the replication functions refuse to make a login while it is not. DB_SLOT_HISTORY_CAP is
+    # optional (.env), so an installation without a data server needs no new setting.
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=200", "-c", "max_slot_wal_keep_size=${DB_SLOT_HISTORY_CAP:-2GB}"]
     restart: unless-stopped
     logging: *logging
     environment:

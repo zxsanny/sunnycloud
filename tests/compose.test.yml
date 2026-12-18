@@ -113,7 +113,8 @@ services:
   db:
     image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
     profiles: [core]
-    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=100"]
+    # The history cap of AZ-4518 (as deploy/compose.yml): the replication functions refuse to make a login without it.
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=100", "-c", "max_slot_wal_keep_size=${DB_SLOT_HISTORY_CAP:-2GB}"]
     environment:
       POSTGRES_DB: sunnycloud
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password

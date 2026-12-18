@@ -773,3 +773,29 @@ rejected B and C for the reasons above.
 its row is gone and an `account_deleted` audit row names it; an audit row naming a live account that is not `deleting`
 is ignored (the API role can insert audit rows). Nothing is ever erased because rows are merely missing. A data server
 offline longer than the audit retention falls back to AC-7: the account's copies wait the delay.
+
+### D24: where the replication admin role's functions are created and kept up to date (AZ-4518 rebuild, 2026-12-18)
+
+**Settled by** ADR-019 (`_docs/02_document/adr/019_standby-data-server-with-manual-takeover.md:102`: "The role is set up by an
+automatic step at deploy that uses the database superuser password, before `migrate`") and D16's automation row (this file,
+line 526: "a Compose service before `migrate`"). Not asked: a settled line, no new guarantee.
+
+**What follows from it**: the SECURITY DEFINER functions are owned by `sunnycloud_replication_admin`, and the migrator cannot
+hand a function to a role it cannot `SET ROLE` to (the reverted migration 20261218100000 failed in CI on this). So the same
+superuser step creates them: one idempotent file `deploy/postgres/replication-admin.sql` (role, schema `sc_replication` owned
+by the role, the four functions with `CREATE OR REPLACE`, `SET search_path = pg_catalog, pg_temp`, every name qualified,
+`REVOKE ... FROM PUBLIC`, `GRANT USAGE`/`EXECUTE` to `sunnycloud`). Its callers: `10-roles.sh` (empty volume), a one-shot
+Compose service that `migrate` waits for (existing volumes, every deploy), `scripts/ci/ensure-db-roles.sh` (CI), and
+`src/shared/testdb/src/cluster.rs` (test template, part of its hash). No migration names the role.
+
+**Small choices inside it** (no new privilege): the sweep takes the enrolled ids from the API (`sweep(keep uuid[])`) instead
+of a grant on `data_servers`; an API that holds the role's EXECUTE can already remove any login, so the list adds no power.
+Removal terminates walsenders with `pg_terminate_backend(pid, timeout)` and the functions run with
+`createrole_self_grant = 'inherit'` so the role holds its logins' privileges; one test against the real roles proves the
+PostgreSQL 16+ rules (the spec's named exception to the no-infrastructure-tests direction). The start check also refuses an
+API role that is a member of the replication admin role.
+
+**Second opinion** (independent, Opus, 2026-12-18): agrees on the mechanism; it raised the termination rule, the shared test
+cluster (one database's sweep must not drop another's logins), a standby skipping the step (`pg_is_in_recovery()`), and that
+rolling the new step out on rig needs the owner's OK (spec). AZ-4521 AC-2 says "no new service"; its check is "no
+difference in required steps", which an automatic one-shot meets, and ADR-019 names the step.

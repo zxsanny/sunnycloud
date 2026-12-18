@@ -25,6 +25,9 @@
 //! [`ReplicaLag`] and [`MainClockSkew`]. [`clear_old_enrolments`] clears the folders of earlier enrolments. Statements:
 //! `removal/replica_repo.rs`.
 //!
+//! Replication (AZ-4518, D16, D24): [`MainReplication`] is the main server's `ReplicationAccess`, calling the SECURITY
+//! DEFINER functions of `sunnycloud_replication_admin` (`deploy/postgres/initdb.d/20-replication-admin.sql`).
+//!
 //! Contracts: `_docs/02_document/contracts/21_data_server/`.
 
 mod admin;
@@ -38,6 +41,7 @@ mod fault;
 mod owner_files;
 mod receiver;
 mod removal;
+mod replication;
 mod scram;
 mod start_check;
 
@@ -56,5 +60,6 @@ pub use removal::{
     DELAY_FLOOR, MainClockSkew, MassDeleteStop, RemovalKeeper, RemovalPorts, RemovalSettings,
     RemovalSettingsError, ReplicaLag, clear_old_enrolments,
 };
+pub use replication::MainReplication;
 pub use scram::{ScramFailure, verifier as scram_verifier};
 pub use start_check::{MissingKey, OVERRIDE_COMMAND, RotationGateError, check_current_key};

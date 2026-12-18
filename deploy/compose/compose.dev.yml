@@ -86,7 +86,8 @@ volumes:
 services:
   db:
     image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
-    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=200"]
+    # The history cap of AZ-4518 (as deploy/compose.yml): the replication functions refuse to make a login without it.
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=200", "-c", "max_slot_wal_keep_size=${DB_SLOT_HISTORY_CAP:-2GB}"]
     environment:
       POSTGRES_DB: sunnycloud
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
@@ -136,6 +137,22 @@ services:
     restart: "no"
     environment: *sunnycloud-env
     secrets: [db_migrator_url]
+    networks: [backend]
+    depends_on:
+      db: { condition: service_healthy }
+      db-roles: { condition: service_completed_successfully }
+
+  # As in deploy/compose.yml: the replication admin role and its functions on an existing volume (AZ-4518, D24).
+  db-roles:
+    image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
+    <<: *hardened
+    user: postgres
+    restart: "no"
+    read_only: true
+    entrypoint: ["sh", "-c", "PGPASSWORD=\"$$(cat /run/secrets/postgres_password)\" exec psql -v ON_ERROR_STOP=1 -q -h db -U postgres -d sunnycloud -f /initdb.d/20-replication-admin.sql"]
+    secrets: [postgres_password]
+    volumes:
+      - ../postgres/initdb.d:/initdb.d:ro
     networks: [backend]
     depends_on:
       db: { condition: service_healthy }

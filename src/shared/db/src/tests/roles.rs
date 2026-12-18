@@ -1,6 +1,9 @@
 //! AC-1: wrong role refused.
 
-use super::support::{self, API, BYPASS, MIGRATOR, OWNER, SUPER, TestDb};
+use super::support::{
+    self, API, BYPASS, CREATE_ROLE, MIGRATOR, OWNER, REPLICATION, REPLICATION_ADMIN_MEMBER, SUPER,
+    TestDb,
+};
 use crate::{Db, DbConfig, DbError, DbRole, roles};
 use sc_config::Secret;
 use std::time::Duration;
@@ -144,6 +147,12 @@ async fn privilege_check_names_each_failed_attribute() {
     let cases = [
         (SUPER, Some("the API role is a superuser")),
         (BYPASS, Some("the API role has BYPASSRLS")),
+        (CREATE_ROLE, Some("the API role has CREATEROLE")),
+        (REPLICATION, Some("the API role has REPLICATION")),
+        (
+            REPLICATION_ADMIN_MEMBER,
+            Some("the API role is a member of the replication admin role"),
+        ),
         (API, None),
     ];
 

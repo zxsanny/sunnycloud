@@ -26,6 +26,10 @@ pub const MIGRATOR: &str = "sunnycloud_migrator";
 pub const SUPER: &str = "sc_test_super";
 pub const BYPASS: &str = "sc_test_bypass";
 pub const OWNER: &str = "sc_test_owner";
+pub const CREATE_ROLE: &str = "sc_test_createrole";
+pub const REPLICATION: &str = "sc_test_replication";
+/// A member of `sunnycloud_replication_admin` (AZ-4518), which the API role must never be.
+pub const REPLICATION_ADMIN_MEMBER: &str = "sc_test_repl_admin_member";
 
 const NOTES_SCHEMA: &str = r"
 CREATE TABLE notes (
@@ -117,6 +121,9 @@ async fn create_roles(conn: &mut PgConnection) {
         (SUPER, "LOGIN SUPERUSER"),
         (BYPASS, "LOGIN NOSUPERUSER BYPASSRLS"),
         (OWNER, app),
+        (CREATE_ROLE, "LOGIN NOSUPERUSER CREATEROLE"),
+        (REPLICATION, "LOGIN NOSUPERUSER REPLICATION"),
+        (REPLICATION_ADMIN_MEMBER, app),
     ];
     for (role, attributes) in roles {
         exec(
@@ -129,6 +136,17 @@ async fn create_roles(conn: &mut PgConnection) {
         )
         .await;
     }
+    // The role exists on every deployed server (deploy/postgres/initdb.d/20-replication-admin.sql); here only its name
+    // matters, for the membership the start check refuses.
+    exec(
+        conn,
+        format!(
+            "DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'sunnycloud_replication_admin') \
+             THEN CREATE ROLE sunnycloud_replication_admin NOLOGIN; END IF; END $$; \
+             GRANT sunnycloud_replication_admin TO {REPLICATION_ADMIN_MEMBER}"
+        ),
+    )
+    .await;
 }
 
 /// Test databases are named `sc_db_t_<unix seconds>_<uuid>`; one left by a panicked test is dropped by the

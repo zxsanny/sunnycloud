@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "batches 245-249 reverted (owner 2026-12-18); rebuild AZ-4517..4521 from todo/, audit in _docs/03_implementation/audit_batches_245-249_loop1.md"
+  detail: "rebuild of AZ-4517..4521 after the revert of 245-249: batch 250 = AZ-4518 part A (db side); next AZ-4518 part B (tunnel route)"
 retry_count: 0
 tracker: jira
 loop: 1

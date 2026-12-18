@@ -76,6 +76,10 @@ log "ACME CA: ${ACME_CA:-Lets Encrypt STAGING (default)}"
 
 log "starting postgres and caddy"
 compose up -d --wait db caddy
+# The replication admin role and its functions on an existing volume (AZ-4518, D24; a new one ran it through initdb).
+log "applying the replication admin role and functions"
+compose exec -T --user postgres db psql -v ON_ERROR_STOP=1 -q -U postgres -d sunnycloud \
+  -f /docker-entrypoint-initdb.d/20-replication-admin.sql < /dev/null
 
 sunnycloud="$(binary_of api)"
 "$sunnycloud" migrate

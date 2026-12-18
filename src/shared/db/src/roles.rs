@@ -34,12 +34,23 @@ pub(crate) async fn problem(
 }
 
 /// Why the current user may not serve as the API role, if it may not. The application schema is `public`
-/// (`deploy/postgres/initdb.d/10-roles.sh`); a member of its owner role counts as the owner.
+/// (`deploy/postgres/initdb.d/10-roles.sh`); a member of its owner role counts as the owner. The API role may only
+/// execute the replication admin's functions (ADR-019 row 014, AZ-4518): CREATEROLE, REPLICATION or a membership in
+/// `sunnycloud_replication_admin` would let it make replication logins and slots of its own.
 pub(crate) async fn api_privilege_problem(
     conn: &mut PgConnection,
 ) -> Result<Option<&'static str>, DbError> {
-    let (superuser, bypass_rls, owns_schema): (bool, bool, bool) = sqlx::query_as(
-        "SELECT r.rolsuper, r.rolbypassrls, pg_has_role(r.oid, n.nspowner, 'MEMBER') \
+    let (superuser, bypass_rls, owns_schema, create_role, replication, replication_admin): (
+        bool,
+        bool,
+        bool,
+        bool,
+        bool,
+        bool,
+    ) = sqlx::query_as(
+        "SELECT r.rolsuper, r.rolbypassrls, pg_has_role(r.oid, n.nspowner, 'MEMBER'), r.rolcreaterole, \
+         r.rolreplication, EXISTS (SELECT FROM pg_roles a WHERE a.rolname = 'sunnycloud_replication_admin' \
+         AND pg_has_role(r.oid, a.oid, 'MEMBER')) \
          FROM pg_roles r, pg_namespace n \
          WHERE r.rolname = current_user AND n.nspname = 'public'",
     )
@@ -51,6 +62,12 @@ pub(crate) async fn api_privilege_problem(
         Some("the API role has BYPASSRLS")
     } else if owns_schema {
         Some("the API role owns the application schema")
+    } else if create_role {
+        Some("the API role has CREATEROLE")
+    } else if replication {
+        Some("the API role has REPLICATION")
+    } else if replication_admin {
+        Some("the API role is a member of the replication admin role")
     } else {
         None
     })

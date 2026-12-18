@@ -105,7 +105,7 @@ start_db() {
     -v "$REPO_ROOT/deploy/postgres/initdb.d:/docker-entrypoint-initdb.d:ro" \
     --tmpfs /var/lib/postgresql:rw,size=2g \
     -p "127.0.0.1:$ACC_DB_PORT:5432" \
-    "$image" postgres -c max_connections=100 > /dev/null
+    "$image" postgres -c max_connections=100 -c max_slot_wal_keep_size=1GB > /dev/null
   # TCP, not the socket: the init phase listens on the socket only.
   local waited=0
   until docker exec "$ACC_DB_CONTAINER" pg_isready -q -h 127.0.0.1 -U sunnycloud -d acceptance; do

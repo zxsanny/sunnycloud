@@ -75,6 +75,7 @@ The stack is now reachable on rig's loopback only. The public name works after t
 - `rig-deploy.sh rollback [sha]` re-ups an earlier release (default `previous-good`) from its kept images, with no build. A release that applied a database migration cannot be rolled back this way: the api refuses an older schema and the way back is a restore (`deployment_procedures.md`).
 - A failed deploy leaves the running stack as it was while the build fails; once `up` has started, a failed health wait prints how to roll back and does not roll back by itself.
 - `rig-deploy.sh logs [service] [lines]`, `rig-deploy.sh status`.
+- The replication admin role (AZ-4518, decision D24): every deploy runs the one-shot `db-roles` before `migrate`; it applies `postgres/initdb.d/20-replication-admin.sql` as the database superuser (idempotent; a NOLOGIN role, the schema `sc_replication` and four functions, no login and no slot until a data server joins). The first deploy that carries it also adds `max_slot_wal_keep_size` (default `2GB`, `DB_SLOT_HISTORY_CAP` in `.env` to change it) to the database's start settings, so Compose recreates the `db` container: announce the short outage, and roll it out only with the owner's OK.
 - Never run `docker compose down -v` or `docker volume rm` on this project: the database (`sunnycloud_pgdata`) and the blobs are the data. The master key (`shared/secrets/master_key`) must be backed up separately from the data, in two places (`environment_strategy.md`, master-key backup rule).
 
 ## Not verified without rig (for the first run)

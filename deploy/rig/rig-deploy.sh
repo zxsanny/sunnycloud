@@ -258,7 +258,7 @@ up() { # up <sha>
     || die "compose up failed for ${1:0:12}: the stack may be half started; read 'rig-deploy.sh status' and 'logs', then 'rig-deploy.sh rollback' to the last good release"
 }
 
-wait_healthy() { # wait_healthy <sha>: every service up and healthy, migrate and volumes-init finished with 0
+wait_healthy() { # wait_healthy <sha>: every service up and healthy, the one-shots (migrate, volumes-init, db-roles) finished with 0
   local sha="$1" deadline out svc state health code ok bad count
   deadline=$(($(date +%s) + HEALTH_TIMEOUT))
   while true; do
@@ -267,7 +267,7 @@ wait_healthy() { # wait_healthy <sha>: every service up and healthy, migrate and
       while IFS='|' read -r svc state health code; do
         [[ -n "$svc" ]] || continue
         count=$((count + 1))
-        if [[ "$svc" == migrate || "$svc" == volumes-init ]]; then
+        if [[ "$svc" == migrate || "$svc" == volumes-init || "$svc" == db-roles ]]; then
           if [[ "$state" != exited ]]; then ok=0; elif [[ "$code" != 0 ]]; then bad+=" $svc(exit $code)"; fi
         else
           if [[ "$state" == exited || "$state" == dead ]]; then bad+=" $svc($state)"; fi

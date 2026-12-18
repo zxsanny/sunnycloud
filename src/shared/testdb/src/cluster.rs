@@ -79,7 +79,17 @@ fn migrations_hash() -> String {
         hasher.write(path.file_name().expect("file name").as_encoded_bytes());
         hasher.write(&std::fs::read(&path).expect("read migration"));
     }
+    hasher.write(replication_admin_sql().as_bytes());
     format!("{:016x}", hasher.finish())
+}
+
+/// `deploy/postgres/initdb.d/20-replication-admin.sql`, which every deployed database gets from the superuser before
+/// `migrate` (AZ-4518, decision D24); each template gets it the same way.
+fn replication_admin_sql() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../deploy/postgres/initdb.d/20-replication-admin.sql");
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()))
 }
 
 pub(crate) fn template_name() -> String {
@@ -129,7 +139,13 @@ async fn setup_cluster() {
 async fn relax_durability(conn: &mut PgConnection) {
     // `synchronous_commit` stays on: with it off, hint bits wait for the commit record to be flushed, so the `VACUUM`
     // right after a bulk insert cannot mark pages all-visible and the plan tests (index-only scans) see other plans.
-    const SETTINGS: [(&str, &str); 2] = [("fsync", "off"), ("full_page_writes", "off")];
+    // `max_slot_wal_keep_size` is not about durability: the replication functions refuse to make a slot while it is
+    // unbounded (AZ-4518 AC-7), as every deployed database bounds it, so the test server bounds it too.
+    const SETTINGS: [(&str, &str); 3] = [
+        ("fsync", "off"),
+        ("full_page_writes", "off"),
+        ("max_slot_wal_keep_size", "1GB"),
+    ];
     let mut changed = false;
     for (name, value) in SETTINGS {
         let current: String = sqlx::query_scalar("SELECT current_setting($1)")
@@ -138,7 +154,7 @@ async fn relax_durability(conn: &mut PgConnection) {
             .await
             .unwrap_or_else(|error| panic!("read {name}: {error}"));
         if current != value {
-            exec(conn, format!("ALTER SYSTEM SET {name} = {value}")).await;
+            exec(conn, format!("ALTER SYSTEM SET {name} = '{value}'")).await;
             changed = true;
         }
     }
@@ -226,6 +242,12 @@ async fn ensure_template(conn: &mut PgConnection) {
     .await;
     exec(conn, format!("CREATE DATABASE {build}")).await;
     prepare_schema(&build).await;
+    let mut admin = admin_conn(&build).await;
+    exec(&mut admin, replication_admin_sql()).await;
+    admin
+        .close()
+        .await
+        .expect("close replication admin setup connection");
     let migrator = Db::connect(&db_config(&build), DbRole::Migrator)
         .await
         .expect("connect the template build as the migrator");
