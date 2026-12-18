@@ -33,7 +33,7 @@ serde_json = { workspace = true }
 packbin = "=0.5.1"
 hyper-util = { version = "0.1", features = ["server-auto", "service", "tokio"] }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-util = { workspace = true }
 # Same spec as sc_observability: `Instrument` carries the request span across awaits.
 tracing = { version = "0.1", default-features = false, features = ["std"] }

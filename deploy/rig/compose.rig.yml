@@ -11,7 +11,8 @@
 #                certificate); no network alias for PUBLIC_HOST (Caddy serves no TLS here, so the api's public-URL probe goes out
 #                to Cloudflare and back through nginx); Caddyfile.rig mounted in place of the release Caddyfile.
 #   secrets      the secret files live in ${RIG_SHARED_DIR}/secrets (outside the release folder, kept across releases).
-#   db, db-roles the init script folder is deploy/postgres/initdb.d (the release bundle has it at ./initdb.d).
+#   db, db-roles the init script folder is deploy/postgres/initdb.d (the release bundle has it at ./initdb.d), and
+#                pg_hba.conf is deploy/postgres/pg_hba.conf (./pg_hba.conf in the bundle).
 # Build-time variables come from the deploy script (rig-deploy.sh), not from rig.env: RIG_TAG (the first 12 characters of the
 # commit), RIG_REVISION (the commit), RIG_BUILD_TIMESTAMP and RIG_BUILD_DATE (its commit time, for the decoder's image age).
 
@@ -80,6 +81,7 @@ services:
   db:
     volumes:
       - ./postgres/initdb.d:/docker-entrypoint-initdb.d:ro
+      - ./postgres/pg_hba.conf:/etc/sunnycloud/pg_hba.conf:ro
 
   db-roles:
     volumes:

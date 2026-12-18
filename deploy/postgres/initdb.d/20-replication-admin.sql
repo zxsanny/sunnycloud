@@ -86,6 +86,8 @@ END
 $$;
 
 -- Creates the login (no usable password until set_verifier) and its slot, reserving history from now on. Idempotent.
+-- At most 4 connections per login: a base copy takes 2, the standby 1; a data server cannot exhaust max_connections
+-- through its tunnel.
 CREATE OR REPLACE FUNCTION sc_replication.create_login(ds uuid) RETURNS TABLE (login text, slot text)
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
@@ -99,7 +101,7 @@ BEGIN
     PERFORM sc_replication.require_cap();
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles r WHERE r.rolname = v_login) THEN
         EXECUTE pg_catalog.format(
-            'CREATE ROLE %I LOGIN REPLICATION NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD NULL',
+            'CREATE ROLE %I LOGIN REPLICATION NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT CONNECTION LIMIT 4 PASSWORD NULL',
             v_login);
     END IF;
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_replication_slots s WHERE s.slot_name = v_slot) THEN

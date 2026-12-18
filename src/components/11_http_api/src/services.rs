@@ -24,6 +24,9 @@ pub struct DataServerServices {
     pub key_delivery: Arc<dyn KeyDelivery>,
     pub copy_source: Arc<dyn CopySource>,
     pub repair_intake: Arc<dyn RepairIntake>,
+    /// `host:port` of the API's own database, the one address the replication tunnel connects to (AZ-4518): taken
+    /// from the API's database URL by 12, never from a request.
+    pub database_address: String,
 }
 
 /// Everything 11 calls, built by 12. 11 constructs none of it.

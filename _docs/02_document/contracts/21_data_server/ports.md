@@ -150,6 +150,7 @@ Implemented in 11 (`registry/data_server/`), the delivery layer of the ports abo
 | GET | `/data-server/stored-blobs/{blob_id}` (`Range`) | DataServer (download) | `CopySource::open_stored` |
 | GET | `/data-server/repair-needs?after&limit` | DataServer | `CopySource::needs_repair` |
 | PUT | `/data-server/repair-offers/{blob_id}/pieces/{offset}?stored_len=N` | DataServer (Piece: pieces up to `MAX_COPY_PIECE`, idle timer, no total cap) | `RepairIntake::offer_piece` |
+| GET (WebSocket, 101) | `/data-server/replication-tunnel` | DataServer | none: binary frames carry one PostgreSQL replication connection (TLS inside) to `DataServerServices::database_address` and back; ends both sides when either ends (AZ-4518, D25) |
 | POST | `/admin/data-servers` | Admin | `DataServerEnrolment::add` (the join code is in this answer only) |
 | GET | `/admin/data-servers` | Admin | `DataServerEnrolment::list` (`needs_new_enrolment` per entry) |
 | POST | `/admin/data-servers/{id}/token-rotations` (204) | Admin (Small, `{}`) | `DataServerEnrolment::rotate` |

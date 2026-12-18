@@ -73,7 +73,7 @@ async fn create_makes_a_replication_login_and_its_slot_once() {
         format!(
             "SELECT count(*) FROM pg_authid WHERE rolname = '{}' AND rolcanlogin AND rolreplication \
              AND NOT rolsuper AND NOT rolcreaterole AND NOT rolbypassrls AND NOT rolinherit \
-             AND rolpassword IS NULL",
+             AND rolconnlimit = 4 AND rolpassword IS NULL",
             first.login_name
         ),
     )

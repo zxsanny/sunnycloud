@@ -799,3 +799,35 @@ API role that is a member of the replication admin role.
 cluster (one database's sweep must not drop another's logins), a standby skipping the step (`pg_is_in_recovery()`), and that
 rolling the new step out on rig needs the owner's OK (spec). AZ-4521 AC-2 says "no new service"; its check is "no
 difference in required steps", which an automatic one-shot meets, and ADR-019 names the step.
+
+### D25 (2026-12-18): how the database admits replication, and how a revoke closes a tunnel (AZ-4518)
+
+**Settles**: the open point at the end of D16 ("How `pg_hba` admits replication on an existing volume"), and AC-9's
+mechanism. Label: safe to accept unread (standard PostgreSQL configuration, reversible by a deploy, nothing new to run);
+an independent second opinion (Opus, read-only, given the situation without these options) proposed the same design.
+
+**Decision**:
+- The client authentication rules live in the repository, `deploy/postgres/pg_hba.conf`, mounted read-only and named by
+  `-c hba_file=...` on the `db` command line, so every start of an existing volume reads them; no initdb step, no
+  operator step. Rules, first match wins: local connections as the image gives them; `hostssl replication /^ds_repl_
+  172.29.0.2/32 scram-sha-256` (only the API's fixed backend address, `deploy/compose.yml:194`, only over TLS, only the
+  per-data-server logins); every other replication connection rejected; a `ds_repl_` login rejected for any ordinary or
+  logical session; everything else as today (`host all all all scram-sha-256`). AC-7: with no data server no login
+  matches, and no other user can replicate over the network.
+- TLS for those connections comes with the certificate part of AZ-4518 (`ssl=on`, key and certificate made once by a
+  one-shot step in a small volume; a Compose secret cannot give the key the 0600 postgres ownership PostgreSQL demands).
+  Until then `hostssl` admits nothing, which is the safe state. The application's own connections are unchanged: sqlx is
+  built with `tls-none` (`src/shared/db/Cargo.toml:15`).
+- A revoke closes an open tunnel without a watch or a registry: `revoke` commits the row as revoked first (the token is
+  refused from then on, so no new tunnel opens), then `remove_login` ends the login's backends; PostgreSQL closes their
+  sockets and the tunnel ends both directions on end-of-stream from either side (which AC-5 needs anyway). The sweep is
+  the retry path. An in-process cancel by data server id is added only if the real-host check of AC-9 shows a case this
+  misses (database unreachable during the revoke).
+
+**Open for the certificate part (found by the second opinion)**: libpq cannot pin a certificate fingerprint; the standby
+checks the server with `sslrootcert` and `sslmode=verify-ca`. The sealed bundle therefore has to carry the certificate
+(or certificates during a renewal), not only its fingerprint as AZ-4518's scope and the extra-format-2 note say. Settle
+when that part starts.
+
+**Not covered**: the MVP stack runs the API as a host process (`deploy/compose/compose.mvp.yml`), so its address is the
+Docker gateway; data servers are supported on the release and rig stacks only until that stack gets its own address rule.

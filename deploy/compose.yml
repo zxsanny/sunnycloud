@@ -1,5 +1,5 @@
 # Operator install: the release compose file (containerization.md, "Docker Compose - Operator install"; AZ-4447).
-# One file, no overlays. Install layout: /opt/sunnycloud/{compose.yml,Caddyfile,initdb.d/,seccomp/,.env,secrets/}; the paths
+# One file, no overlays. Install layout: /opt/sunnycloud/{compose.yml,Caddyfile,initdb.d/,pg_hba.conf,seccomp/,.env,secrets/}; the paths
 # below that start with ./ are relative to this file in that folder, not to the repository.
 #
 # Variables (.env next to this file; .env.example lists them, environment_strategy.md "Required for an operator install"):
@@ -212,7 +212,7 @@ services:
     # max_slot_wal_keep_size caps the history kept for an absent data server (AZ-4518 AC-4, AC-7): bounded before any
     # slot exists, and the replication functions refuse to make a login while it is not. DB_SLOT_HISTORY_CAP is
     # optional (.env), so an installation without a data server needs no new setting.
-    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=200", "-c", "max_slot_wal_keep_size=${DB_SLOT_HISTORY_CAP:-2GB}"]
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=200", "-c", "max_slot_wal_keep_size=${DB_SLOT_HISTORY_CAP:-2GB}", "-c", "hba_file=/etc/sunnycloud/pg_hba.conf"]
     restart: unless-stopped
     logging: *logging
     environment:
@@ -222,6 +222,8 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql
       - ./initdb.d:/docker-entrypoint-initdb.d:ro
+      # Client authentication from the release, read on every start (decision D25): replication only through the tunnel.
+      - ./pg_hba.conf:/etc/sunnycloud/pg_hba.conf:ro
     networks: [backend]
     cpu_shares: 2048
     shm_size: 256m
