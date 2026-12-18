@@ -95,7 +95,7 @@ test("creates a folder and opens it", async () => {
   await page.getByRole("button", { name: "New folder" }).click();
   await page.getByLabel("Folder name").fill(FOLDER);
   await page.getByRole("button", { name: "Create" }).click();
-  await files().getByRole("link", { name: FOLDER, exact: true }).click();
+  await files().getByRole("row", { name: FOLDER, exact: true }).dblclick();
 
   // Assert
   await expect(page).toHaveURL(/\/folders\/[0-9a-f-]+$/);
@@ -142,7 +142,7 @@ test("after a reload every image and video shows a real thumbnail and the list h
 test("the lightbox opens the 1440 px preview of an image", async () => {
   // Act
   const photo = media.find((m) => m.name === "photo.jpg")!;
-  await rowOf(photo.name).getByRole("button", { name: photo.name, exact: true }).click();
+  await rowOf(photo.name).dblclick();
   const dialog = page.getByRole("dialog", { name: photo.name });
   const preview = dialog.locator("img");
 
@@ -170,8 +170,8 @@ test("a hostile file name is shown as text, never as markup", async () => {
   await page.reload();
   const row = rowOf(HOSTILE_NAME);
   await expect(row).toBeVisible();
-  // A .txt name opens the text editor, so it is a button, not a download link.
-  const link = row.getByRole("button", { name: HOSTILE_NAME, exact: true });
+  // The name is plain text in its entry (AZ-4701: a double click opens it).
+  const link = row.getByTitle(HOSTILE_NAME, { exact: true });
 
   // Assert
   await expect(link).toHaveText(HOSTILE_NAME);
@@ -194,7 +194,7 @@ test("the lightbox plays a video, its poster first", async () => {
   await page.reload();
 
   // Act
-  await rowOf(clip.name).getByRole("button", { name: clip.name, exact: true }).click();
+  await rowOf(clip.name).dblclick();
   const video = page.getByRole("dialog", { name: clip.name }).locator("video");
   await expect(video).toHaveAttribute("poster", /\/thumbnail\?size=small$/);
   await video.evaluate((element) => {

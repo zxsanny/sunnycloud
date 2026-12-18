@@ -131,7 +131,7 @@ test("a folder for the resume tests", async () => {
   await main.getByRole("button", { name: "New folder" }).click();
   await main.getByLabel("Folder name").fill(FOLDER);
   await main.getByRole("button", { name: "Create" }).click();
-  await region(main).getByRole("link", { name: FOLDER, exact: true }).click();
+  await region(main).getByRole("row", { name: FOLDER, exact: true }).dblclick();
 
   // Assert
   await expect(main.getByText("This folder is empty")).toBeVisible();

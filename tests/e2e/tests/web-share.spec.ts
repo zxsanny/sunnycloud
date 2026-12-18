@@ -73,7 +73,7 @@ test("a folder with a JPEG, an MP4, two PDFs, a movable PDF, an HTML file, an SV
   await main.getByRole("button", { name: "New folder" }).click();
   await main.getByLabel("Folder name").fill(FOLDER);
   await main.getByRole("button", { name: "Create" }).click();
-  await main.getByRole("region", { name: "Files" }).getByRole("link", { name: FOLDER, exact: true }).click();
+  await main.getByRole("region", { name: "Files" }).getByRole("row", { name: FOLDER, exact: true }).dblclick();
   await expect(main.getByText("This folder is empty")).toBeVisible();
   folderUrl = main.url();
   folderId = folderUrl.split("/").pop() as string;

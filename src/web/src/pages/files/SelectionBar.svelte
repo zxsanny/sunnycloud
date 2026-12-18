@@ -48,51 +48,62 @@
   }
 </script>
 
-{#if picked.length > 0 || outcome}
-  <div
-    class="flex flex-wrap items-center gap-3 rounded-card border border-line bg-action-subtle px-4 py-2"
-    role="toolbar"
-    aria-label="Selected items"
-  >
-    {#if picked.length > 0}
-      <span class="text-small font-semibold text-action-on-subtle"
-        >{count(picked.length)} selected</span
-      >
-      {#if confirming}
-        <div
-          class="flex items-center gap-2"
-          role="group"
-          aria-label="Confirm delete of the selection"
+<!-- The slot keeps its height when nothing is selected: the bar appearing on the first click of a double click
+     would move the list under the pointer, and the second click would land on another row (AZ-4701). -->
+<div class="min-h-[50px]">
+  {#if picked.length > 0 || outcome}
+    <div
+      class="flex flex-wrap items-center gap-3 rounded-card border border-line bg-action-subtle px-4 py-2"
+      role="toolbar"
+      aria-label="Selected items"
+    >
+      {#if picked.length > 0}
+        <span class="text-small font-semibold text-action-on-subtle"
+          >{count(picked.length)} selected</span
         >
-          <span class="text-small text-ink-2">Delete {count(picked.length)}?</span>
-          <Button variant="danger" size="sm" loading={deleting} onclick={remove}>Delete</Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={deleting}
-            onclick={() => (confirming = false)}
+        {#if confirming}
+          <div
+            class="flex items-center gap-2"
+            role="group"
+            aria-label="Confirm delete of the selection"
           >
-            Cancel
+            <span class="text-small text-ink-2">Delete {count(picked.length)}?</span>
+            <Button variant="danger" size="sm" loading={deleting} onclick={remove}>Delete</Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={deleting}
+              onclick={() => (confirming = false)}
+            >
+              Cancel
+            </Button>
+          </div>
+        {:else}
+          <Button size="sm" onclick={() => (moving = [...picked])}>
+            <FolderInput class="size-4" aria-hidden="true" />Move to…
           </Button>
-        </div>
-      {:else}
-        <Button size="sm" onclick={() => (moving = [...picked])}>
-          <FolderInput class="size-4" aria-hidden="true" />Move to…
-        </Button>
-        <Button variant="danger-ghost" size="sm" onclick={() => (confirming = true)}>
-          <Trash2 class="size-4" aria-hidden="true" />Delete
-        </Button>
-        <Button variant="ghost" size="sm" onclick={() => selection.clear()}>
-          <X class="size-4" aria-hidden="true" />Clear selection
-        </Button>
+          <Button variant="danger-ghost" size="sm" onclick={() => (confirming = true)}>
+            <Trash2 class="size-4" aria-hidden="true" />Delete
+          </Button>
+          <Button variant="ghost" size="sm" onclick={() => selection.clear()}>
+            <X class="size-4" aria-hidden="true" />Clear selection
+          </Button>
+        {/if}
       {/if}
-    {/if}
-    {#if outcome}
-      <p class="text-small font-semibold text-danger" role="alert">{outcome}</p>
-      <Button variant="ghost" size="sm" onclick={() => (outcome = null)}>Dismiss</Button>
-    {/if}
-  </div>
-{/if}
+      {#if outcome}
+        <p class="text-small font-semibold text-danger" role="alert">{outcome}</p>
+        <Button variant="ghost" size="sm" onclick={() => (outcome = null)}>Dismiss</Button>
+      {/if}
+    </div>
+  {:else}
+    <p class="flex h-[50px] items-center px-4 text-small text-ink-2">
+      <span class="pointer-coarse:hidden"
+        >Click to select, Ctrl or Shift to select more, double-click to open.</span
+      >
+      <span class="hidden pointer-coarse:inline">Tap to open, press and hold to select.</span>
+    </p>
+  {/if}
+</div>
 {#if moving}
   <MoveDialog nodes={moving} onmoved={moved} onclose={() => (moving = null)} />
 {/if}
