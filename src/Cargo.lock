@@ -7344,6 +7344,7 @@ dependencies = [
  "sha2 0.11.1",
  "sqlx",
  "sunnycloud-blobstore",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
