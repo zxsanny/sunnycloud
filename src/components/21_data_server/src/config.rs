@@ -132,7 +132,7 @@ impl DataServerConfig {
                 encoded.push_str(&format!("%{byte:02X}"));
             }
         }
-        format!("postgres://sunnycloud@/{DATABASE}?host={encoded}")
+        format!("postgres://sunnycloud@localhost/{DATABASE}?host={encoded}")
     }
 
     pub fn standby(&self, state_folder: &Path) -> StandbySettings {
@@ -192,4 +192,45 @@ impl DataServerConfig {
 
 fn budget(value: u64) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    use sqlx::postgres::PgConnectOptions;
+
+    use super::*;
+
+    /// The replica's URL parses and points at the standby's socket folder (a space in the root included).
+    #[test]
+    fn the_replica_url_names_the_standby_socket_folder() {
+        // Arrange
+        let config = DataServerConfig {
+            main_url: None,
+            root: PathBuf::from("/srv/data server"),
+            check_in_url: None,
+            pg_bin: PathBuf::new(),
+            tunnel_port: 1,
+            max_connections: 1,
+            tick: Duration::from_secs(1),
+            key_refresh: Duration::from_secs(1),
+            removal_delay: Duration::from_secs(1),
+            space_limit: None,
+            free_floor: 0,
+            scan_budget: 1,
+            check_budget: 1,
+        };
+
+        // Act
+        let options: PgConnectOptions = config.replica_url().parse().expect("a postgres URL");
+
+        // Assert
+        assert_eq!(
+            options.get_socket(),
+            Some(&PathBuf::from("/srv/data server/standby-run"))
+        );
+        assert_eq!(options.get_database(), Some(DATABASE));
+    }
 }

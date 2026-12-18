@@ -28,7 +28,7 @@ use crate::error::CliError;
 
 pub use api::api_services;
 pub use base::{DatabaseReady, MigrationsReady, Shutdown};
-pub use data_server_role::DataServerMachine;
+pub use data_server_role::{DataServerMachine, LocalDatabase};
 pub use data_servers::DataServers;
 pub use domain::{Admin, Feed, Identity, Quota, Sharing, Transfer, Tree};
 pub use lists::{

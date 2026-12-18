@@ -335,7 +335,10 @@ pub(crate) async fn check(command: &Command, services: &ServiceContext) -> Resul
 }
 
 /// The settings of a [`ConfigCheck::Services`] command, bound with its `keys` only.
-fn load_scoped(sources: &ConfigSources, keys: &[&str]) -> Result<Arc<ServeSettings>, ConfigError> {
+pub fn load_scoped(
+    sources: &ConfigSources,
+    keys: &[&str],
+) -> Result<Arc<ServeSettings>, ConfigError> {
     let scoped = load_keys::<ScopedSettings>(sources, keys)?;
     let scoped =
         Arc::into_inner(scoped).expect("load_keys hands over the only reference to its section");

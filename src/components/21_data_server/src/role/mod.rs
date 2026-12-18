@@ -24,7 +24,7 @@ use crate::dated::DatedCopyKeeper;
 use crate::main_link::{MainLink, run_error};
 use crate::receiver::KeyBundleReceiver;
 use crate::removal::RemovalKeeper;
-use crate::standby::{LagWatch, PgStandby, StandbyKeeper};
+use crate::standby::{LagWatch, StandbyKeeper, StandbyPorts};
 use crate::status::{CheckIn, CheckInMessage, StatusBook};
 use crate::tunnel_client::ReplicationTunnelClient;
 
@@ -62,7 +62,8 @@ pub struct RoleParts {
     pub removal: RemovalKeeper,
     pub dated: DatedCopyKeeper,
     pub standby: StandbyKeeper,
-    pub postgres: Arc<PgStandby>,
+    /// The standby's programs, stopped when the loop ends.
+    pub postgres: Arc<dyn StandbyPorts>,
     pub lag: Arc<LagWatch>,
     pub tunnel: Arc<ReplicationTunnelClient>,
     pub space: Arc<dyn SpaceGauge>,

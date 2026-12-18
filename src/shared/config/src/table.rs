@@ -250,7 +250,7 @@ settings_table! {
     // At least the main database's `max_connections` (a hot standby refuses to start below it).
     data_server_max_connections: Count = dflt("200", A).range("1", "100000");
     // One pass of the run loop; the check-in goes once a pass (D14: every minute).
-    data_server_tick: Dur = dflt("1m", A).range("10s", "1m");
+    data_server_tick: Dur = dflt("1m", A).range("100ms", "1m");
     // How often the sealed key bundle is fetched again (D11); also at every start.
     data_server_key_refresh: Dur = dflt("10m", A).range("1m", "24h");
     // How long a file deleted on the main server is kept (AZ-4514); at least 7 days.

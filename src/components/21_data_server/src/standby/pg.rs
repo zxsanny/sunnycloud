@@ -141,12 +141,6 @@ impl PgStandby {
         }
     }
 
-    /// A fast shutdown of the standby, for the data server's own shutdown (otherwise the child is killed when the
-    /// process ends, and the next start runs crash recovery).
-    pub async fn shutdown(&self) -> Result<(), StandbyError> {
-        self.stop().await
-    }
-
     /// A base copy finished (its `standby.signal` is written last) but cut before it replaced the old one is put in
     /// place; `true` when a copy is in place.
     async fn copy_in_place(&self) -> bool {
@@ -231,6 +225,10 @@ impl StandbyPorts for PgStandby {
             running,
             sample,
         }
+    }
+
+    async fn shutdown(&self) -> Result<(), StandbyError> {
+        self.stop().await
     }
 
     async fn slot(&self) -> SlotProbe {

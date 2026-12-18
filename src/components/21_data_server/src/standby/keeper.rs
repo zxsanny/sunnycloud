@@ -88,6 +88,8 @@ pub trait StandbyPorts: Send + Sync {
     async fn base_copy(&self) -> Result<(), StandbyError>;
     /// Starts the standby on the copy in place.
     async fn start(&self) -> Result<(), StandbyError>;
+    /// A fast stop, for the data server's own shutdown (otherwise the next start runs crash recovery).
+    async fn shutdown(&self) -> Result<(), StandbyError>;
 }
 
 pub struct StandbyKeeper {
@@ -216,6 +218,9 @@ mod tests {
         }
         async fn start(&self) -> Result<(), StandbyError> {
             self.calls.lock().unwrap().push("start");
+            Ok(())
+        }
+        async fn shutdown(&self) -> Result<(), StandbyError> {
             Ok(())
         }
     }

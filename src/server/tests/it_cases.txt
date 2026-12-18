@@ -16,6 +16,7 @@ IT-12-6   serve_start a_database_newer a_missing_master_key a_31_byte a_pending_
 IT-12-7   serve_start start_steps_are_logged
 IT-12-7   composition_root hook_list_follows
 IT-12-7   data_servers_root with_no_data_server
+IT-12-7   pipeline_data_servers two_data_servers_join
 IT-12-7   composition_scheduling every_registered_janitor readiness_list_is
 IT-12-8   serve_stop sigint_runs sigterm_runs the_pool_closes_last
 IT-12-8   sigint sigint_triggers
