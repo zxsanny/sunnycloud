@@ -15,6 +15,7 @@ use sc_config::{
 use sc_db::{DbConfig, DbRole};
 use sunnycloud_admin::AdminConfig;
 use sunnycloud_blobstore::BlobstoreConfig;
+use sunnycloud_data_server::DataServerConfig;
 use sunnycloud_identity::IdentityConfig;
 use sunnycloud_quota::QuotaConfig;
 use sunnycloud_sharing::ShareConfig;
@@ -89,8 +90,11 @@ impl ConfigSection for ScopedSettings {
 
     fn validate(&self, _environment: Environment) -> Vec<KeyProblem> {
         let half_provider = IdentityConfig::from_settings(&self.0).missing_provider_keys;
+        // 21's rules bind `data-server ...` alone (its keys are bound by no other command), so they are not owner
+        // problems of `serve`.
         owner_problems(&self.0)
             .into_iter()
+            .chain(DataServerConfig::from_settings(&self.0).validate())
             .filter(|problem| {
                 problem.key != PROVIDERS_RULE
                     && !(problem.reason == Reason::MissingRequired
@@ -110,6 +114,10 @@ pub enum KeyGroup {
     Blobstore,
     /// 01's `IdentityConfig`, provider keys included (each is optional).
     Identity,
+    /// 21's `DataServerConfig`: the data server role (AZ-4521).
+    DataServer,
+    /// 04's `BlobstoreConfig` without the master key: a data server's volume (its keys come in sealed bundles).
+    BlobVolume,
 }
 
 impl KeyGroup {
@@ -134,6 +142,42 @@ impl KeyGroup {
                 "master_key_file",
                 "master_key_ring",
                 "master_key_current",
+                "retention",
+                "gc_batch",
+                "gc_claim_lease",
+                "gc_cycle_budget",
+                "gc_interval",
+                "orphan_mode",
+                "orphan_sweep_age",
+                "orphan_sweep_interval",
+                "scrub_cycle_budget",
+                "scrub_interval",
+                "scrub_max_rate",
+                "scrub_pause_active_streams",
+            ],
+            KeyGroup::DataServer => &[
+                "data_server_main_url",
+                "data_server_root",
+                "data_server_check_in_url",
+                "data_server_pg_bin",
+                "data_server_tunnel_port",
+                "data_server_max_connections",
+                "data_server_tick",
+                "data_server_key_refresh",
+                "data_server_removal_delay",
+                "data_server_space_limit",
+                "data_server_free_floor",
+                "data_server_scan_budget",
+                "data_server_check_budget",
+            ],
+            KeyGroup::BlobVolume => &[
+                "blob_root",
+                "blob_free_reserve",
+                "blob_free_reserve_percent",
+                "blob_io_threads",
+                "blob_preallocate",
+                "blob_read_ahead_chunks",
+                "blob_sync_coalesce_delay",
                 "retention",
                 "gc_batch",
                 "gc_claim_lease",
@@ -186,6 +230,9 @@ const KEYRING: &[KeyGroup] = &[KeyGroup::Database, KeyGroup::Blobstore];
 /// The groups of `admin setup-token|create|reset` and `admin invite ...`: the API database pool, the audit writer
 /// and 01's invites (`root/domain.rs`), without the sign-in service.
 const INVITES: &[KeyGroup] = &[KeyGroup::Database, KeyGroup::Identity];
+/// The groups of `data-server ...`: the role and its volume; a data server has no main database and no master key
+/// file (`root/data_server_role.rs`).
+const DATA_SERVER: &[KeyGroup] = &[KeyGroup::DataServer, KeyGroup::BlobVolume];
 
 /// What a command asks of configuration before its handler runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -248,6 +295,7 @@ impl Command {
                 Some(MigrateAction::Status) => ConfigCheck::AnyDatabaseUrl,
             },
             Command::KeyCheck => ConfigCheck::Services(KEYRING),
+            Command::DataServer { .. } => ConfigCheck::Services(DATA_SERVER),
             Command::Admin { command } => match command {
                 AdminCommand::KeycheckInit | AdminCommand::Rewrap(_) => {
                     ConfigCheck::Services(KEYRING)
@@ -256,6 +304,9 @@ impl Command {
                 | AdminCommand::Create
                 | AdminCommand::Reset { .. }
                 | AdminCommand::Invite { .. } => ConfigCheck::Services(INVITES),
+                AdminCommand::DataServers | AdminCommand::KeyGateOverride { .. } => {
+                    ConfigCheck::Server
+                }
                 _ => ConfigCheck::Unrestricted,
             },
             _ => ConfigCheck::Unrestricted,

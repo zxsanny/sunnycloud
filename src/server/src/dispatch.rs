@@ -8,7 +8,10 @@ use sunnycloud_http_api::vault_document as build_document;
 use crate::audit_commands;
 use crate::build_info;
 use crate::command_config;
-use crate::commands::{AdminCommand, AuditCommand, Command, ScrubCommand, UserCommand};
+use crate::commands::{
+    AdminCommand, AuditCommand, Command, DataServerCommand, ScrubCommand, UserCommand,
+};
+use crate::data_server_commands;
 use crate::dev_seed_commands;
 use crate::doctor_command;
 use crate::error::CliError;
@@ -112,6 +115,21 @@ impl Handler for Commands {
                 Command::Admin {
                     command: AdminCommand::MediaStats,
                 } => media_commands::stats(call.services).await,
+                Command::Admin {
+                    command: AdminCommand::DataServers,
+                } => data_server_commands::list(call.services).await,
+                Command::Admin {
+                    command: AdminCommand::KeyGateOverride { key_id, .. },
+                } => data_server_commands::key_gate_override(*key_id, call.services).await,
+                Command::DataServer {
+                    command: DataServerCommand::Run,
+                } => data_server_commands::run(call.services, call.cancel).await,
+                Command::DataServer {
+                    command: DataServerCommand::ReleaseFreeze(_),
+                } => data_server_commands::release_freeze(call.services).await,
+                Command::DataServer {
+                    command: DataServerCommand::KeepFiles,
+                } => data_server_commands::keep_files(call.services).await,
                 Command::Scrub {
                     command: ScrubCommand::Run { full, rate },
                 } => scrub_commands::run(*full, *rate, &call).await,

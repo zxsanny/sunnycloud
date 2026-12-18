@@ -53,6 +53,15 @@ pub enum AdminCommand {
     },
     /// Show media queue depth per lane and status.
     MediaStats,
+    /// List the data servers with their copy status and alarms.
+    DataServers,
+    /// Let a master key become current although some data servers have not confirmed holding it.
+    KeyGateOverride {
+        #[arg(long, value_name = "ID")]
+        key_id: i16,
+        #[command(flatten)]
+        confirm: ConfirmArgs,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -148,6 +157,8 @@ impl AdminCommand {
             AdminCommand::Rewrap(_) => "/cli/admin-rewrap",
             AdminCommand::MediaRequeue { .. } => "/cli/admin-media-requeue",
             AdminCommand::MediaStats => "/cli/admin-media-stats",
+            AdminCommand::DataServers => "/cli/admin-data-servers",
+            AdminCommand::KeyGateOverride { .. } => "/cli/admin-key-gate-override",
         }
     }
 
@@ -166,6 +177,12 @@ impl AdminCommand {
             AdminCommand::Rewrap(args) => Some(Confirmation {
                 yes: args.confirm.yes,
                 action: "Re-encrypt every blob key under the current master key".to_owned(),
+            }),
+            AdminCommand::KeyGateOverride { key_id, confirm } => Some(Confirmation {
+                yes: confirm.yes,
+                action: format!(
+                    "Let master key {key_id} become current; files under it wait on the data servers that lack it"
+                ),
             }),
             _ => None,
         }

@@ -1,6 +1,7 @@
 //! The command tree: names, arguments and help text of `operator_command_surface.md`, one module per group.
 
 mod admin;
+mod data_server;
 mod doctor;
 mod migrate;
 mod scrub;
@@ -10,6 +11,7 @@ use std::time::Duration;
 use clap::{Args, Parser, Subcommand};
 
 pub use admin::{AdminCommand, AuditCommand, InviteCommand, RestoreArgs, RewrapArgs, UserCommand};
+pub use data_server::DataServerCommand;
 pub use doctor::DoctorArgs;
 pub use migrate::{MigrateAction, MigrateArgs};
 pub use scrub::ScrubCommand;
@@ -39,6 +41,11 @@ pub enum Command {
     Admin {
         #[command(subcommand)]
         command: AdminCommand,
+    },
+    /// Run a data server, or act on its mass-delete stop.
+    DataServer {
+        #[command(subcommand)]
+        command: DataServerCommand,
     },
     /// Verify stored blobs against their hashes.
     Scrub {
@@ -77,6 +84,7 @@ impl Command {
             Command::Doctor(_) => "/cli/doctor",
             Command::KeyCheck => "/cli/key-check",
             Command::Admin { command } => command.route(),
+            Command::DataServer { command } => command.route(),
             Command::Scrub { command } => command.route(),
             Command::Healthcheck => "/cli/healthcheck",
             Command::Openapi => "/cli/openapi",
@@ -88,6 +96,7 @@ impl Command {
         match self {
             Command::Migrate(args) => migrate::confirmation(args),
             Command::Admin { command } => command.confirmation(),
+            Command::DataServer { command } => command.confirmation(),
             _ => None,
         }
     }

@@ -18,6 +18,7 @@ use super::owners::Kind;
 use crate::owner_files;
 
 const WAITING: &str = "waiting";
+const LOCK: &str = ".lock";
 const STOP: &str = "stop";
 const RELEASED: &str = "released";
 
@@ -47,6 +48,19 @@ impl Book {
         Book {
             folder: book_root.join(data_server_id.to_string()),
         }
+    }
+
+    /// Holds this book against another process (an operator command beside the run loop) until the file drops: a
+    /// step reads the waiting list and writes it back later, so the two must not overlap.
+    pub fn lock(&self) -> io::Result<std::fs::File> {
+        owner_files::create_folder(&self.folder)?;
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.folder.join(LOCK))?;
+        rustix::fs::flock(&file, rustix::fs::FlockOperation::LockExclusive)?;
+        Ok(file)
     }
 
     pub fn waiting(&self) -> io::Result<BTreeMap<Uuid, Entry>> {

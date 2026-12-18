@@ -9,6 +9,7 @@
 
 mod api;
 mod base;
+mod data_server_role;
 mod data_servers;
 mod domain;
 mod lists;
@@ -27,6 +28,7 @@ use crate::error::CliError;
 
 pub use api::api_services;
 pub use base::{DatabaseReady, MigrationsReady, Shutdown};
+pub use data_server_role::DataServerMachine;
 pub use data_servers::DataServers;
 pub use domain::{Admin, Feed, Identity, Quota, Sharing, Transfer, Tree};
 pub use lists::{
@@ -59,6 +61,7 @@ pub fn register(builder: ContextBuilder, clock: Arc<dyn Clock>) -> ContextBuilde
     let builder = domain::register(builder);
     let builder = media::register(builder);
     let builder = data_servers::register(builder);
+    let builder = data_server_role::register(builder);
     let builder = seed::register(builder);
     #[cfg(feature = "vault")]
     let builder = vault::register(builder);

@@ -58,6 +58,12 @@ pub(super) enum Failure {
 }
 
 impl Shared {
+    /// The book's lock across processes ([`Book::lock`]), taken on the blocking pool.
+    pub async fn locked(&self) -> Result<std::fs::File, Failure> {
+        self.files("removal book not locked", |book, _| book.lock())
+            .await
+    }
+
     /// Runs `job` on the owners and removal files on the blocking pool.
     pub async fn files<T, F>(&self, what: &'static str, job: F) -> Result<T, Failure>
     where
@@ -132,6 +138,7 @@ impl RemovalKeeper {
     /// One removal step. One step (or release, or keep) runs at a time.
     pub async fn removal_step(&self) -> Result<RemovalStepSummary, DataServerRunError> {
         let mut cursor = self.cursor.lock().await;
+        let _book = self.shared.locked().await.map_err(unexpected)?;
         let mut summary = RemovalStepSummary::default();
         match self.step(&mut cursor, &mut summary).await {
             Ok(()) => Ok(summary),
@@ -158,6 +165,7 @@ impl RemovalKeeper {
     /// was in force.
     pub async fn release(&self) -> Result<bool, DataServerRunError> {
         let _one = self.cursor.lock().await;
+        let _book = self.shared.locked().await.map_err(unexpected)?;
         let now = self.shared.ports.clock.now_utc();
         self.shared
             .files("removal stop not released", move |book, _| {
@@ -177,6 +185,7 @@ impl RemovalKeeper {
     /// the copies kept; 0 and nothing changed when no stop was in force.
     pub async fn keep_files(&self) -> Result<u64, DataServerRunError> {
         let _one = self.cursor.lock().await;
+        let _book = self.shared.locked().await.map_err(unexpected)?;
         self.shared
             .files("removal files not kept", |book, _| {
                 let Some(stop) = book.stop()? else {

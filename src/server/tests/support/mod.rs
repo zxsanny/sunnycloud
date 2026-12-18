@@ -71,6 +71,17 @@ pub const COMMANDS: &[(&str, &str)] = &[
         "/cli/admin-media-requeue",
     ),
     ("admin media-stats", "/cli/admin-media-stats"),
+    ("admin data-servers", "/cli/admin-data-servers"),
+    (
+        "admin key-gate-override --key-id 2 --yes",
+        "/cli/admin-key-gate-override",
+    ),
+    ("data-server run", "/cli/data-server-run"),
+    (
+        "data-server release-freeze --yes",
+        "/cli/data-server-release-freeze",
+    ),
+    ("data-server keep-files", "/cli/data-server-keep-files"),
     (
         "doctor --pre-flight --backup-interval 24h --attest-backup",
         "/cli/doctor",

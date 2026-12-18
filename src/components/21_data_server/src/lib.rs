@@ -31,6 +31,7 @@
 //! Contracts: `_docs/02_document/contracts/21_data_server/`.
 
 mod admin;
+mod config;
 mod copy;
 mod credential;
 mod credentials;
@@ -53,6 +54,7 @@ mod start_check;
 mod status;
 mod tunnel_client;
 
+pub use config::{DATABASE, DataServerConfig};
 pub use copy::{
     CopyEngine, CopyLink, CopyPorts, CopySettings, CopyTally, LinkError, MAX_RANGE_SIZE,
     MAX_WANTED_PAGE, MainCopySource, MainRepairIntake, SpaceGauge, StoredSpace,

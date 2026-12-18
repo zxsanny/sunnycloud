@@ -96,6 +96,19 @@ fn each_command_asks_only_for_the_keys_of_what_it_builds() {
         ConfigCheck::AnyDatabaseUrl
     );
     assert_eq!(check_of(&["serve"]), ConfigCheck::Server);
+    let data_server = ConfigCheck::Services(&[KeyGroup::DataServer, KeyGroup::BlobVolume]);
+    for args in [
+        &["data-server", "run"][..],
+        &["data-server", "release-freeze", "--yes"],
+        &["data-server", "keep-files"],
+    ] {
+        assert_eq!(check_of(args), data_server, "{args:?}");
+    }
+    assert_eq!(check_of(&["admin", "data-servers"]), ConfigCheck::Server);
+    assert_eq!(
+        check_of(&["admin", "key-gate-override", "--key-id", "2", "--yes"]),
+        ConfigCheck::Server
+    );
 }
 
 /// The table keys an owner's configuration source reads: every `settings.<key>` in the file.
@@ -128,6 +141,17 @@ fn each_key_group_lists_exactly_the_keys_its_owner_reads() {
             KeyGroup::Blobstore,
             "../components/04_blobstore/src/config.rs",
             &[],
+        ),
+        (
+            KeyGroup::DataServer,
+            "../components/21_data_server/src/config.rs",
+            &[],
+        ),
+        (
+            KeyGroup::BlobVolume,
+            "../components/04_blobstore/src/config.rs",
+            // A data server's keys come in sealed bundles into its key folder, not from a master key file.
+            &["master_key_file", "master_key_ring", "master_key_current"][..],
         ),
         (
             KeyGroup::Identity,
@@ -356,6 +380,7 @@ fn a_plain_secret_variable_refuses_every_command_that_binds_keys() {
         ConfigCheck::AnyDatabaseUrl,
         ConfigCheck::Services(&[KeyGroup::Database, KeyGroup::Blobstore]),
         ConfigCheck::Services(&[KeyGroup::Database, KeyGroup::Identity]),
+        ConfigCheck::Services(&[KeyGroup::DataServer, KeyGroup::BlobVolume]),
         ConfigCheck::Server,
     ];
 

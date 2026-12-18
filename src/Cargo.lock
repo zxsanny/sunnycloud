@@ -7340,6 +7340,7 @@ dependencies = [
  "hmac 0.13.0",
  "httpdate",
  "reqwest",
+ "rustix 1.1.6",
  "rustls",
  "rustls-platform-verifier",
  "sc_audit",

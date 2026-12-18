@@ -10,6 +10,7 @@ pub mod build_info;
 mod command_config;
 pub mod commands;
 mod context;
+mod data_server_commands;
 mod database_check;
 mod dev_seed_commands;
 mod dev_seed_login;

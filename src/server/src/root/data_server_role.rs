@@ -1,0 +1,187 @@
+//! 21 on a data server (ADR-019, AZ-4521): the parts of `sunnycloud data-server ...`, built from the data server
+//! keys and 04's blob volume keys only (no main database, no master key file). Nothing connects while it is built:
+//! the replica is a pool that connects on first use, once the standby runs.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use contracts::{KeyringTransfer, StoredBlobs};
+use sc_audit::AuditWriter;
+use sc_clock::Clock;
+use sc_config::Secret;
+use sc_db::{Db, DbConfig};
+use sunnycloud_blobstore::{BlobstoreConfig, FileStoredBlobs, MasterKeyring};
+use sunnycloud_data_server::{
+    CopyEngine, CopyPorts, DATABASE, DataServerConfig, DataServerCredentials, DataServerRole,
+    DatedCopyKeeper, DatedCopySettings, KeyBundleReceiver, LagWatch, MainLink, PgDatedCopies,
+    PgStandby, RemovalKeeper, RemovalPorts, ReplicationTunnelClient, RoleParts, StandbyKeeper,
+    StatusBook, StatusSettings, StoredSpace,
+};
+use uuid::Uuid;
+
+use super::failed;
+use crate::build_info;
+use crate::command_config::ServeSettings;
+use crate::context::{ContextBuilder, ServiceContext};
+use crate::error::CliError;
+use crate::exit::Exit;
+
+/// What a data server builds before it knows its enrolment: the configuration, the credentials and the link.
+pub struct DataServerMachine {
+    pub config: DataServerConfig,
+    pub credentials: Arc<DataServerCredentials>,
+    pub link: Arc<MainLink>,
+    blobs: BlobstoreConfig,
+    keyring: Arc<MasterKeyring>,
+    replica: Db,
+    clock: Arc<dyn Clock>,
+}
+
+pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
+    builder.register::<DataServerMachine, _, _>(|services| async move {
+        machine(&services).await.map(Arc::new)
+    })
+}
+
+async fn machine(services: &ServiceContext) -> Result<DataServerMachine, CliError> {
+    let settings = services.get::<ServeSettings>().await?;
+    let clock = services.get::<dyn Clock>().await?;
+    let config = DataServerConfig::from_settings(&settings);
+    let blobs = BlobstoreConfig::from_settings(&settings);
+    let replica = Db::replica(&DbConfig {
+        db_api_url: Secret::new(config.replica_url()),
+        ..DbConfig::from_settings(&settings)
+    })
+    .map_err(|error| failed("the database copy's pool", error))?;
+    // The keyring's database and audit writer serve only operator paths a data server never takes.
+    let keyring = Arc::new(MasterKeyring::with_key_folder(
+        blobs.clone(),
+        config.key_folder(),
+        replica.clone(),
+        AuditWriter::new(replica.clone(), Arc::clone(&clock)),
+    ));
+    let transfer: Arc<dyn KeyringTransfer> = keyring.clone();
+    let credentials = Arc::new(DataServerCredentials::new(
+        config.credentials_folder(),
+        transfer,
+    ));
+    let link = MainLink::new(config.main_url(), credentials.clone(), Arc::clone(&clock))
+        .map_err(|error| failed("the link to the main server", error))?;
+    Ok(DataServerMachine {
+        config,
+        credentials,
+        link: Arc::new(link),
+        blobs,
+        keyring,
+        replica,
+        clock,
+    })
+}
+
+impl DataServerMachine {
+    /// The role of enrolment `id`.
+    pub async fn role(&self, id: Uuid) -> Result<DataServerRole, CliError> {
+        let config = &self.config;
+        let clock = &self.clock;
+        let secret = self
+            .credentials
+            .secret()
+            .await
+            .map_err(|error| failed("the data server's key pair", error))?
+            .ok_or_else(|| CliError::Operator {
+                code: "not_enrolled",
+                detail: "this data server's key pair is missing; run its setup again with a new join code"
+                    .to_owned(),
+                exit: Exit::Failed,
+            })?;
+        let transfer: Arc<dyn KeyringTransfer> = self.keyring.clone();
+        let receiver = KeyBundleReceiver::new(id, secret, transfer, &config.state_root());
+        let stored: Arc<dyn StoredBlobs> = Arc::new(
+            FileStoredBlobs::new(&self.blobs, Arc::clone(&self.keyring))
+                .map_err(|error| failed("the data server's volume", error))?,
+        );
+        let space = Arc::new(StoredSpace(Arc::clone(&stored)));
+        let lag = Arc::new(LagWatch::new(Arc::clone(clock), config.lag_limit()));
+        let postgres = Arc::new(PgStandby::new(config.standby(receiver.state_folder())));
+        let standby = StandbyKeeper::new(
+            postgres.clone(),
+            lag.clone(),
+            Arc::clone(clock),
+            config.quiet_limit(),
+        );
+        let engine = CopyEngine::new(
+            id,
+            &config.staging_root(),
+            &config.book_root(),
+            CopyPorts {
+                link: self.link.clone(),
+                stored: Arc::clone(&stored),
+                replica: self.replica.clone(),
+                space: space.clone(),
+                clock: Arc::clone(clock),
+            },
+            config.copy(),
+        );
+        let removal = RemovalKeeper::new(
+            id,
+            &config.book_root(),
+            RemovalPorts {
+                stored,
+                replica: self.replica.clone(),
+                lag: lag.clone(),
+                main_clock: self.link.clone(),
+                clock: Arc::clone(clock),
+            },
+            config.removal(),
+        )
+        .map_err(|error| failed("the removal keeper", error))?;
+        let dated_settings = DatedCopySettings::for_delay(config.removal_delay);
+        dated_settings
+            .check(config.removal_delay)
+            .map_err(|error| failed("the dated database copies", error))?;
+        let dated = DatedCopyKeeper::new(
+            Arc::new(PgDatedCopies::new(
+                config.pg_bin.clone(),
+                config.run_dir(),
+                DATABASE.to_owned(),
+                config.dated_folder(),
+            )),
+            Arc::clone(clock),
+            dated_settings,
+        );
+        let tunnel = ReplicationTunnelClient::new(config.main_url(), self.credentials.clone())
+            .map_err(|error| failed("the replication tunnel", error))?;
+        let check_in = sunnycloud_data_server::CheckIn::new(
+            config
+                .check_in_url
+                .as_ref()
+                .map(|url| url.expose().as_str()),
+            Arc::clone(clock),
+        )
+        .map_err(|error| failed("the check-in", error))?;
+        Ok(DataServerRole::new(RoleParts {
+            id,
+            link: self.link.clone(),
+            receiver,
+            keyring: self.keyring.clone(),
+            engine,
+            removal,
+            dated,
+            standby,
+            postgres,
+            lag,
+            tunnel: Arc::new(tunnel),
+            space,
+            book: StatusBook::new(id, StatusSettings::default(), clock.now_utc()),
+            check_in,
+            clock: Arc::clone(clock),
+            release: build_info::VERSION.to_owned(),
+            settings: config.role(),
+        }))
+    }
+
+    /// The folders cleared of other enrolments after a join.
+    pub fn enrolment_roots(&self) -> [PathBuf; 3] {
+        self.config.enrolment_roots()
+    }
+}

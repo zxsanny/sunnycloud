@@ -234,6 +234,35 @@ settings_table! {
     // The database's TLS certificates, sealed into each key bundle; unset, bundles carry none.
     db_certificate_folder: Opt<Text> = unset(A);
 
+    // The data server role (21, AZ-4521), read only by `sunnycloud data-server ...`; a main server sets none of them.
+    // The main server's web address, or a private address for it (D8); required by `data-server run`.
+    data_server_main_url: Opt<Text> = unset(A);
+    // Everything the data server keeps outside 04's blob root, one subfolder each: credentials, key folder, state,
+    // staging, owners book, the database copy and its dated copies.
+    data_server_root: Text = dflt("/var/lib/sunnycloud/data-server", A);
+    // The outside check-in address (D14); unset, nothing is sent. Never logged.
+    data_server_check_in_url: Opt<Sec> = unset(A);
+    // PostgreSQL's programs for the standby and the dated copies (D26).
+    data_server_pg_bin: Text = dflt("/usr/lib/postgresql/18/bin", A);
+    // The local port of the replication tunnel the standby connects to.
+    data_server_tunnel_port: Count = dflt("15432", A).range("1", "65535");
+    // At least the main database's `max_connections` (a hot standby refuses to start below it).
+    data_server_max_connections: Count = dflt("200", A).range("1", "100000");
+    // One pass of the run loop; the check-in goes once a pass (D14: every minute).
+    data_server_tick: Dur = dflt("1m", A).range("10s", "1m");
+    // How often the sealed key bundle is fetched again (D11); also at every start.
+    data_server_key_refresh: Dur = dflt("10m", A).range("1m", "24h");
+    // How long a file deleted on the main server is kept (AZ-4514); at least 7 days.
+    data_server_removal_delay: Dur = dflt("30d", A).range("7d", "365d");
+    // Bytes the held copies may take; unset, the volume's free space is the only limit.
+    data_server_space_limit: Opt<Size> = unset(A);
+    // Bytes that must stay free on the data server's volume.
+    data_server_free_floor: Size = dflt("10GiB", A).range("0B", "1024TiB");
+    // Listed files one copy or removal step looks at.
+    data_server_scan_budget: Count = dflt("10000", A).range("1", "10000000");
+    // Stored bytes one self-check step reads.
+    data_server_check_budget: Size = dflt("512MiB", A).range("1B", "1TiB");
+
     // Media jobs (08)
     job_lease: Dur = dflt("5m", A).range("5s", "1h");
     job_attempts: Count = dflt("3", A).range("1", "10");
