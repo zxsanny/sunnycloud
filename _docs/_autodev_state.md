@@ -9,11 +9,11 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "sharing with users (E-34) is built on dev: batches 234 to 243 (AZ-4665 to 4682), all In Testing, cumulative reviews up to 242 done; the vault (v1.2, worktree loop 2) is merged; next: the ready queue"
+  detail: "batches 245-249 (AZ-4517..4521) failed audit (_docs/03_implementation/audit_batches_245-249_loop1.md); tickets back to In Progress; dev CI red"
 retry_count: 0
 tracker: jira
 loop: 1
-waiting_on: needs N6, N7, N8, N9, N13, N16, N19
+waiting_on: 2026-12-18 owner: revert or fix forward batches 245-249; gitleaks exemption for OPERATOR_TODO line 14; needs N6, N7, N9, N13, N19, N20
 branch:
 plan_artifact:
 plan_confirmed: false
