@@ -1,0 +1,22 @@
+# The data server's systemd user unit (AZ-4517), installed by data-server.sh for the data server's account; lingering
+# starts it at boot with nobody logged in (AC-4). @FILES_MOUNT@ and @HOME@ are filled in by the installer.
+[Unit]
+Description=Sunnycloud data server
+After=docker.service
+Requires=docker.service
+# Nothing runs, and nothing is written anywhere, while the file disk is not mounted; the journal says why (AC-4).
+AssertPathIsMountPoint=@FILES_MOUNT@
+
+[Service]
+WorkingDirectory=@HOME@
+Environment=DOCKER_HOST=unix://%t/docker.sock
+ExecStart=/usr/bin/docker compose -f compose.yml up --no-log-prefix --abort-on-container-exit --exit-code-from data-server
+ExecStop=/usr/bin/docker compose -f compose.yml stop
+Restart=on-failure
+RestartSec=60
+# 2: revoked, not enrolled or a refused join (the operator runs the setup again with a new join code); 3: usage.
+RestartPreventExitStatus=2 3
+TimeoutStopSec=90
+
+[Install]
+WantedBy=default.target

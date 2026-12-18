@@ -70,6 +70,23 @@ COPY src/ ./
 ARG VERSION=0.0.0-dev
 RUN SUNNYCLOUD_BUILD_VERSION="${VERSION}" cargo build --release --locked -p sunnycloud-server --features "${FEATURES:-}"
 
+# The data server's image (ADR-019, D26, AZ-4517): the same binary on the main database's pinned PostgreSQL image, whose
+# programs run the standby and the dated copies as children of `sunnycloud data-server run`. Built with
+# `--target data-server` (deploy/data-server/data-server.sh); the last stage below stays the api image, the default target.
+FROM postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583 AS data-server
+ARG VERSION=0.0.0-dev
+ARG REVISION=unknown
+LABEL org.opencontainers.image.source="https://github.com/zxsanny/sunnycloud" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
+COPY --from=builder /build/src/target/release/sunnycloud /usr/local/bin/sunnycloud
+# PostgreSQL refuses to run as root; `postgres` (999) owns the data server's folders (the installer maps them).
+USER postgres
+ENTRYPOINT ["sunnycloud"]
+CMD ["data-server", "run"]
+STOPSIGNAL SIGTERM
+
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:08476c244888bfb425bae1ae4dd7c17f093e972aab8426883d97f3c6f280f7c1
 ARG VERSION=0.0.0-dev
 ARG REVISION=unknown

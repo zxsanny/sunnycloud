@@ -101,7 +101,7 @@ What must be backed up, in this order of importance:
 
 ### Data servers (ADR-019, AZ-4521)
 
-A main server needs no step and no setting for data servers: the admin page's Data servers tab, the join exchange and the status work from the first start, and nothing runs until one is added (AC-2). The installer of a data server is task AZ-4517.
+A main server needs no step and no setting for data servers: the admin page's Data servers tab, the join exchange and the status work from the first start, and nothing runs until one is added (AC-2). Installing a data server (account, rootless engine, questions, image, start at boot): `_docs/04_deploy/data_server_install.md`.
 
 - **Data server:** `sunnycloud data-server run` (keys `data_server_*` and 04's volume keys; no database URL, no master key file). The first start reads the join code the setup left in `<data_server_root>/join-code`, joins, removes the file and clears the folders of any earlier enrolment. Every start fetches the sealed key bundle; then one pass a minute (`data_server_tick`): the standby, then copy, removals, repair, self-check and dated copy steps one after another, the status report and the check-in. A revoked credential ends the command with exit 2; re-run the setup with a new join code.
 - **Mass-delete stop:** on the data server, `sunnycloud data-server keep-files` keeps every file the stop holds, or `sunnycloud data-server release-freeze --yes` lets their removals go on. Either waits for a running removal step.

@@ -1,0 +1,26 @@
+# A data server (ADR-019, AZ-4517) under its own account's rootless Docker engine, never the shared rootful one (D10).
+# data-server.sh installs this file into the account's home with `.env` (the interpolation below) and `data-server.env`
+# (the settings, 0600); the systemd user unit sunnycloud-data-server.service starts it, and only while the file disk is
+# mounted (AC-4), so compose itself never restarts it.
+name: sunnycloud-data-server
+services:
+  data-server:
+    image: sunnycloud-data-server:${SC_DS_TAG:?set by data-server.sh}
+    restart: "no"
+    env_file: data-server.env
+    # The image's `postgres` user: the standby refuses root. The installer gives both folders to the host uid this maps to.
+    user: "999:999"
+    # Never created when missing: an unmounted disk must stop the start, not get a fresh folder on the system disk.
+    volumes:
+      - type: bind
+        source: ${SC_DS_ROOT:?set by data-server.sh}
+        target: /var/lib/sunnycloud/data-server
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${SC_DS_FILES:?set by data-server.sh}
+        target: /srv/sunnycloud-files
+        bind: {create_host_path: false}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # The standby's fast shutdown runs at SIGTERM; give it time before a kill (otherwise the next start runs recovery).
+    stop_grace_period: 60s
