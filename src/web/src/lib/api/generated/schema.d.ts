@@ -2157,6 +2157,8 @@ export interface components {
                 state: "live" | "tombstone";
                 /** Format: date-time */
                 updated_at: string;
+                /** @description Present and true only for a vault root and what lies under it (v1.2); a server without vaults never sends it. */
+                vault?: boolean;
             }[];
             /** @description Pass as `after` for the next page. */
             next: string | null;
@@ -2184,6 +2186,8 @@ export interface components {
             state: "live" | "tombstone";
             /** Format: date-time */
             updated_at: string;
+            /** @description Present and true only for a vault root and what lies under it (v1.2); a server without vaults never sends it. */
+            vault?: boolean;
         };
         PersonList: {
             items: {
@@ -2261,6 +2265,8 @@ export interface components {
                     state: "live" | "tombstone";
                     /** Format: date-time */
                     updated_at: string;
+                    /** @description Present and true only for a vault root and what lies under it (v1.2); a server without vaults never sends it. */
+                    vault?: boolean;
                 };
                 /** Format: uuid */
                 owner_id: string;

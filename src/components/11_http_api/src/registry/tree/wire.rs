@@ -44,7 +44,7 @@ pub(in crate::registry) fn update_node(body: &Value) -> Option<UpdateNode> {
 }
 
 pub(in crate::registry) fn node_view(node: &NodeView) -> Value {
-    json!({
+    let mut view = json!({
         "node_id": node.id,
         "parent_id": node.parent_id,
         "kind": kind(node.kind),
@@ -58,7 +58,14 @@ pub(in crate::registry) fn node_view(node: &NodeView) -> Value {
         "created_at": rfc3339(node.created_at),
         "updated_at": rfc3339(node.updated_at),
         "seq": node.seq,
-    })
+    });
+    // Only vault members carry the member, so a server without vaults answers as before (v1.2).
+    if node.vault
+        && let Some(object) = view.as_object_mut()
+    {
+        object.insert("vault".to_owned(), Value::Bool(true));
+    }
+    view
 }
 
 pub(in crate::registry) fn kind(kind: NodeKind) -> &'static str {
@@ -140,7 +147,8 @@ pub(in crate::registry) fn node_schema() -> Value {
             "client_mtime": {"type": ["string", "null"], "format": "date-time"},
             "created_at": {"type": "string", "format": "date-time"},
             "updated_at": {"type": "string", "format": "date-time"},
-            "seq": {"type": "integer"}
+            "seq": {"type": "integer"},
+            "vault": {"type": "boolean", "description": "Present and true only for a vault root and what lies under it (v1.2); a server without vaults never sends it."}
         }
     })
 }
