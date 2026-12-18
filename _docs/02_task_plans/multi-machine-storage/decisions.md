@@ -835,3 +835,30 @@ db and later the API).
 
 **Not covered**: the MVP stack runs the API as a host process (`deploy/compose/compose.mvp.yml`), so its address is the
 Docker gateway; data servers are supported on the release and rig stacks only until that stack gets its own address rule.
+
+### D26 (2026-12-18): where the data server's standby runs and who rebuilds it (AZ-4518 part D)
+
+**Chosen by the owner** ("One container (Recommended)"), after an independent second opinion that proposed the same.
+
+The data server's image is built on the pinned `postgres:18-trixie` image (the main database's digest), and the data
+server process starts the standby as its own child process under the same account. The standby reads the replication
+password (through a `passfile` the process writes from `replication_password`) and `db_certificates.pem` straight from
+the private state folder; libpq reads both again at each connection, so a new password or certificate needs no reload.
+The standby listens on a private socket only (`listen_addresses=''`), so only the data server's account reaches the
+copy (AC-3), and a hot standby refuses writes (AC-6).
+
+The data server's run loop decides, in tested Rust over a port: start the standby; take the first base copy
+(`pg_basebackup -X stream -C -S <slot> --checkpoint=fast` into a new folder, renamed in place, AC-8); and, when the
+standby has not streamed for a while, probe the slot over the tunnel (`READ_REPLICATION_SLOT`): a slot that is absent
+or invalidated past `max_slot_wal_keep_size` means a rebuild (AC-4), which drops the dead slot
+(`DROP_REPLICATION_SLOT`) and takes a fresh base copy. A present slot never does (a physical slot's history moves on
+only when the standby confirms it; review of batch 254), and an unreachable main server never rebuilds. Whether PG18's
+`READ_REPLICATION_SLOT` shows an invalidated slot is checked in AC-4's manual run with a small cap.
+
+**Rejected**: a separate standby container. The data server process cannot restart another container without
+root-like access to the engine, so the rebuild would be a shell loop on a marker file (not unit-testable), with a shared
+folder and matching user ids.
+
+**Costs accepted**: the data server role has its own image, pinned like the main database, and the major versions must
+match. A replication login drops and creates its own slot on the normal path; any replication login can already drop
+any slot (revisit-security, AZ-4518 flagged concerns). A rebuild briefly needs about twice the database's disk.

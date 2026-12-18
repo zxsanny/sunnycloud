@@ -66,6 +66,9 @@ pub use removal::{
 };
 pub use replication::MainReplication;
 pub use scram::{ScramFailure, verifier as scram_verifier};
-pub use standby::{LagState, LagWatch, StandbySample};
+pub use standby::{
+    LagState, LagWatch, LocalStandby, RebuildReason, SlotProbe, StandbyError, StandbyKeeper,
+    StandbyPorts, StandbySample, StandbyStep,
+};
 pub use start_check::{MissingKey, OVERRIDE_COMMAND, RotationGateError, check_current_key};
 pub use tunnel_client::{ReplicationTunnelClient, TunnelAddressError};

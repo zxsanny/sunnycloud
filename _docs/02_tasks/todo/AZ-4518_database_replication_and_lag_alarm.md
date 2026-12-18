@@ -147,6 +147,7 @@ Then the record holds the replication delay idle and under a burst of writes, th
 | Concern | Policy / owner | Status | Severity |
 |---------|----------------|--------|----------|
 | revisit-security: a route towards database replication on a public address and one replication login per data server (D8; ADR-019 amends ADR-014) | Security audit | open | High |
+| revisit-security: the data server drops and recreates its own replication slot over the replication protocol when it rebuilds (D26); any replication login can drop any slot, so a compromised data server could drop another's | Security audit | open | Medium |
 | E3 "travels encrypted": the CDN proxy ends TLS (T4) and rig's database has `ssl=off`; settled in AZ-4509 (2026-12-05) by PostgreSQL TLS inside the tunnel with the certificate fingerprint in the sealed bundle (AC-3). The tokens and the file list still cross the proxy as user sessions do today | Parent, AZ-4509 | settled | High |
 | E3 is proposed, not confirmed | Owner | open | Low |
 | A replica repeats a wrong deletion within seconds (ADR-019 C3) | settled by D12, task AZ-4519 | closed | High |
