@@ -40,6 +40,8 @@ mod delivery;
 mod enrolment;
 mod extra;
 mod fault;
+mod https;
+mod main_link;
 mod owner_files;
 mod receiver;
 mod removal;
@@ -54,7 +56,7 @@ pub use copy::{
     CopyEngine, CopyLink, CopyPorts, CopySettings, CopyTally, LinkError, MAX_RANGE_SIZE,
     MAX_WANTED_PAGE, MainCopySource, MainRepairIntake, SpaceGauge, StoredSpace,
 };
-pub use credential::{JOIN_CODE_PREFIX, TOKEN_PREFIX};
+pub use credential::{JOIN_CODE_PREFIX, TOKEN_PREFIX, presented};
 pub use credentials::DataServerCredentials;
 pub use dated::{
     DatedCopyError, DatedCopyKeeper, DatedCopyPorts, DatedCopySettings, DatedCopySettingsError,
@@ -65,6 +67,8 @@ pub use delivery::MainKeyDelivery;
 pub use enrolment::{
     DEFAULT_JOIN_CODE_TTL, EnrolmentMetrics, EnrolmentPorts, MainAuthenticator, MainEnrolment,
 };
+pub use https::AddressError;
+pub use main_link::MainLink;
 pub use receiver::{KeyBundleReceiver, ReceivedBundle};
 pub use removal::{
     DELAY_FLOOR, MainClockSkew, MassDeleteStop, RemovalKeeper, RemovalPorts, RemovalSettings,

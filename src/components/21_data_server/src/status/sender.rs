@@ -11,14 +11,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use contracts::CheckInOutcome;
-use reqwest::{Client, Url, redirect};
-use rustls::ClientConfig;
-use rustls::crypto::ring;
-use rustls_platform_verifier::Verifier;
+use reqwest::{Client, Url};
 use sc_clock::{Clock, Timestamp};
 use sc_observability::{log_info, log_warn};
 
 use super::CheckInMessage;
+use crate::https::{self, AddressError, Limits};
 
 /// A check-in that does not answer within this is a failed one; the next comes a minute later.
 const CALL_LIMIT: Duration = Duration::from_secs(10);
@@ -137,39 +135,21 @@ fn fail_url(address: &Url) -> Url {
 }
 
 fn target(address: &str) -> Result<(Client, Url), CheckInSetupError> {
-    let url = Url::parse(address).map_err(|_| CheckInSetupError::Invalid)?;
-    let host = url.host_str().ok_or(CheckInSetupError::Invalid)?;
-    let bare = host.trim_start_matches('[').trim_end_matches(']');
-    let loopback = bare == "localhost"
-        || bare
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback());
-    match url.scheme() {
-        "https" => {}
-        "http" if loopback => {}
-        "http" => return Err(CheckInSetupError::PlainHttp),
-        _ => return Err(CheckInSetupError::Invalid),
-    }
-    Ok((client().map_err(CheckInSetupError::Client)?, url))
-}
-
-fn client() -> Result<Client, Box<dyn std::error::Error + Send + Sync>> {
-    let provider = Arc::new(ring::default_provider());
-    let verifier = Verifier::new(Arc::clone(&provider))?;
-    // `dangerous()` is rustls's name for installing any verifier; this one is the platform verifier.
-    let mut tls = ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()?
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(verifier))
-        .with_no_client_auth();
-    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
-    Ok(Client::builder()
-        .tls_backend_preconfigured(tls)
-        .http1_only()
-        .redirect(redirect::Policy::none())
-        .no_proxy()
-        .timeout(CALL_LIMIT)
-        .build()?)
+    let url = https::checked(address).map_err(|error| match error {
+        AddressError::PlainHttp => CheckInSetupError::PlainHttp,
+        AddressError::Invalid => CheckInSetupError::Invalid,
+        AddressError::Client(source) => CheckInSetupError::Client(source),
+    })?;
+    let client = https::client(Limits {
+        connect: CALL_LIMIT,
+        read: CALL_LIMIT,
+        total: Some(CALL_LIMIT),
+    })
+    .map_err(|error| match error {
+        AddressError::Client(source) => CheckInSetupError::Client(source),
+        _ => CheckInSetupError::Invalid,
+    })?;
+    Ok((client, url))
 }
 
 #[cfg(test)]

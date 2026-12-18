@@ -10,5 +10,6 @@ mod admin;
 mod auth;
 mod credentials;
 mod join;
+mod main_link;
 mod status_board;
 mod support;
