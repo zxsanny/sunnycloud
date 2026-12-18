@@ -183,10 +183,16 @@ fn responses(spec: &RouteSpec) -> Value {
         .implied_errors()
         .iter()
         .chain(spec.body.implied_errors());
+    let capped: &[ErrorCode] = if crate::write_cap::counts(spec) {
+        &[ErrorCode::Overloaded]
+    } else {
+        &[]
+    };
     for code in spec
         .errors
         .iter()
         .chain(implied)
+        .chain(capped)
         .chain([&ErrorCode::Internal])
     {
         if codes.insert(code.as_str()) {

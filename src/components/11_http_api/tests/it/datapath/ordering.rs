@@ -12,10 +12,12 @@ use contracts::{
     Committed,
 };
 use serde_json::json;
+use sunnycloud_http_api::HttpConfig;
 use uuid::Uuid;
 
 use super::support::*;
 use crate::auth::support::MEMBER_TOKEN;
+use crate::harness::default_config;
 use crate::harness::script::unscripted;
 use crate::worker::support::send;
 
@@ -140,7 +142,15 @@ async fn ac2_a_thousand_commits_from_fifty_clients_each_get_their_own_seq_in_the
  {
     // Arrange
     let commits = DelayedCommits::new();
-    let stack = Stack::start_with(|_, services| contracts_with(services, commits.clone())).await;
+    // One person's fifty clients at once: above the writes-under-way cap, which this test is not about (AZ-4704).
+    let config = HttpConfig {
+        max_writes_per_account: CLIENTS as usize,
+        ..default_config()
+    };
+    let stack = Stack::start_with_config(config, |_, services| {
+        contracts_with(services, commits.clone())
+    })
+    .await;
 
     // Act
     let clients: Vec<_> = (0..CLIENTS)

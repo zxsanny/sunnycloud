@@ -169,7 +169,7 @@ fn each_vault_operation_declares_its_classes_owner_id_params_and_statuses() {
         [
             json!({"auth": "SessionOnly", "body": "Small", "mutates": true,
                 "owner": "VaultService::create_vault", "ids": [{"name": "root_node_id", "in": "body"}],
-                "statuses": ["201", "400", "401", "403", "404", "409", "413", "426", "500"]}),
+                "statuses": ["201", "400", "401", "403", "404", "409", "413", "426", "500", "503"]}),
             json!({"auth": "Session", "body": "None", "mutates": false,
                 "owner": "VaultService::find_vault", "ids": [],
                 "statuses": ["200", "401", "403", "426", "500"]}),
@@ -178,10 +178,10 @@ fn each_vault_operation_declares_its_classes_owner_id_params_and_statuses() {
                 "statuses": ["200", "400", "401", "403", "404", "426", "500"]}),
             json!({"auth": "SessionOnly", "body": "Small", "mutates": true,
                 "owner": "VaultService::replace_header", "ids": path_id,
-                "statuses": ["200", "400", "401", "403", "404", "412", "413", "426", "428", "500"]}),
+                "statuses": ["200", "400", "401", "403", "404", "412", "413", "426", "428", "500", "503"]}),
             json!({"auth": "Session", "body": "Small", "mutates": true,
                 "owner": "VaultService::report_unlock_failure", "ids": path_id,
-                "statuses": ["204", "400", "401", "403", "404", "413", "426", "500"]}),
+                "statuses": ["204", "400", "401", "403", "404", "413", "426", "500", "503"]}),
         ]
     );
     let problem = &document["paths"]["/api/v1/vaults/{id}/header"]["put"]["responses"]["412"];
