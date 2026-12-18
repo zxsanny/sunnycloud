@@ -55,7 +55,6 @@ pub(super) async fn start(services: &ServiceContext) -> Result<Started, CliError
     log_info!("serve start: epoch marker");
 
     let api = root::api_services(services).await?;
-    let data_servers = root::data_server_services(services).await?;
     log_info!("serve start: services");
 
     let root = settings.web_root.clone();
@@ -72,8 +71,7 @@ pub(super) async fn start(services: &ServiceContext) -> Result<Started, CliError
     let thumbs = services.get::<dyn ThumbNotifier>().await?;
     let mut server = HttpServer::new(api, config)
         .map_err(http_refusal)?
-        .with_thumb_events(thumbs)
-        .with_data_servers(data_servers);
+        .with_thumb_events(thumbs);
     if let Some(files) = web {
         server = server.with_spa(files.into_spa());
     }

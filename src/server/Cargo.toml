@@ -29,7 +29,6 @@ sunnycloud-admin = { path = "../components/07_admin" }
 sunnycloud-quota = { path = "../components/07a_quota" }
 media-api = { path = "../components/08_media_jobs" }
 sunnycloud-http-api = { path = "../components/11_http_api" }
-sunnycloud-data-server = { path = "../components/21_data_server" }
 # v1.2 only: linked with feature `vault` (module-layout exception 6, owner decision 2026-11-14).
 sunnycloud-vault-service = { path = "../components/20_vault_service", optional = true }
 chrono = { version = "0.4", default-features = false }

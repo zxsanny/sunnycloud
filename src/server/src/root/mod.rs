@@ -8,7 +8,6 @@
 
 mod api;
 mod base;
-mod data_server;
 mod domain;
 mod lists;
 mod media;
@@ -26,7 +25,6 @@ use crate::error::CliError;
 
 pub use api::api_services;
 pub use base::{DatabaseReady, MigrationsReady, Shutdown};
-pub use data_server::data_server_services;
 pub use domain::{Admin, Feed, Identity, Quota, Sharing, Transfer, Tree};
 pub use lists::{
     AccountHooks, BlobCleanups, CommitEffects, DoctorChecks, HealthContributors, Janitors,

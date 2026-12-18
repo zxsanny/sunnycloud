@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Creates the application roles of ADR-014 and the replication admin of D16 on an empty data directory
-# (the postgres image runs initdb.d only then). Grants to `sunnycloud` ship in migrations.
+# Creates the two application roles of ADR-014 on an empty data directory (the postgres image runs
+# initdb.d only then). Roles only: grants to `sunnycloud` ship in migrations.
 #
 # Secret choice (open question of AZ-3741, decided here): the role passwords are read from the
 # `db_migrator_url` and `db_api_url` secret files, the same files the migrate and api services use to
@@ -53,11 +53,6 @@ WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'sunnycloud_migrator') \g
 
 SELECT format('CREATE ROLE sunnycloud LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD %L', :'api_pw')
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'sunnycloud') \gexec
-
--- D16 (AZ-4518): a NOLOGIN role that owns the SECURITY DEFINER functions managing replication logins and slots.
--- It can CREATE ROLE and use REPLICATION, but it cannot log in. The API role calls its functions and can neither.
-SELECT 'CREATE ROLE sunnycloud_replication_admin NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB CREATEROLE REPLICATION'
-WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'sunnycloud_replication_admin') \gexec
 
 -- The application schema is `public` of the application database; the migrator owns it and all DDL.
 -- `sunnycloud` keeps USAGE through PUBLIC and gets no CREATE.

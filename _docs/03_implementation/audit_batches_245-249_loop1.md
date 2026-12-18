@@ -4,7 +4,7 @@
 **Why**: the five batches were committed and pushed between 09:41 and 10:19 UTC by a session that did not hold the
 autodev lock. They have no batch reports, no reviews and no CI-parity run, and their specs were never archived. The
 tickets went to In Testing. CI on `dev` is red.
-**Verdict**: none of the five tasks is done. The tickets go back to In Progress, and the specs stay in `in_progress/`.
+**Verdict**: none of the five tasks is done. The tickets go back to In Progress. The owner chose to revert the five commits (2026-12-18) and rebuild; the specs are back in `todo/`.
 
 ## CI on dev
 

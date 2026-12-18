@@ -85,7 +85,6 @@ pub fn data_server_services(
         key_delivery: Arc::new(Stub(script.clone())),
         copy_source: Arc::new(Stub(script.clone())),
         repair_intake: Arc::new(Stub(script.clone())),
-        replication_db_addr: "127.0.0.1:5432".to_owned(),
     }
 }
 

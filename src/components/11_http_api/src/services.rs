@@ -24,9 +24,6 @@ pub struct DataServerServices {
     pub key_delivery: Arc<dyn KeyDelivery>,
     pub copy_source: Arc<dyn CopySource>,
     pub repair_intake: Arc<dyn RepairIntake>,
-    /// The database host:port for replication tunnel TCP connections (AZ-4518). The tunnel route opens a raw TCP
-    /// connection here and forwards the WebSocket bytes; the data server's standby negotiates replication itself.
-    pub replication_db_addr: String,
 }
 
 /// Everything 11 calls, built by 12. 11 constructs none of it.
