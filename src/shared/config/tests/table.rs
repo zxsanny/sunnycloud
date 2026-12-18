@@ -321,6 +321,8 @@ fn duration_ranges_cover_the_helper_table_floors_and_ceilings() {
         ("job_lease", "5s", "1h"),
         ("desktop_settle", "200ms", "30s"),
         ("desktop_rescan_interval", "10s", "24h"),
+        ("join_code_ttl", "1m", "24h"),
+        ("data_server_contact_limit", "2m", "24h"),
     ];
     for (key, min, max) in expected {
         let spec = TABLE.iter().find(|s| s.key == key).expect(key);

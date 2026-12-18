@@ -1,6 +1,7 @@
 //! The composition root (E-22/c03): one lazy builder per component service on the [`ServiceContext`], each built
 //! once on first use, and the late lists (account hooks, 03's commit effects, blob-owner cleanups, janitors, doctor
-//! checks, health contributors, readiness checks) in their documented order.
+//! checks, health contributors, readiness checks) in their documented order. 21's main server side is built on every
+//! main server (`data_servers`).
 //!
 //! Wiring only: every builder calls owner constructors and hands over ports; no SQL, blob I/O, crypto or business
 //! rule lives here. The vault service (20) is compiled only with feature `vault`. [`api_services`] assembles what
@@ -8,6 +9,7 @@
 
 mod api;
 mod base;
+mod data_servers;
 mod domain;
 mod lists;
 mod media;
@@ -25,6 +27,7 @@ use crate::error::CliError;
 
 pub use api::api_services;
 pub use base::{DatabaseReady, MigrationsReady, Shutdown};
+pub use data_servers::DataServers;
 pub use domain::{Admin, Feed, Identity, Quota, Sharing, Transfer, Tree};
 pub use lists::{
     AccountHooks, BlobCleanups, CommitEffects, DoctorChecks, HealthContributors, Janitors,
@@ -55,6 +58,7 @@ pub fn register(builder: ContextBuilder, clock: Arc<dyn Clock>) -> ContextBuilde
     let builder = storage::register(builder);
     let builder = domain::register(builder);
     let builder = media::register(builder);
+    let builder = data_servers::register(builder);
     let builder = seed::register(builder);
     #[cfg(feature = "vault")]
     let builder = vault::register(builder);

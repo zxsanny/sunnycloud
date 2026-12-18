@@ -202,3 +202,7 @@ Implemented in 11 (`registry/data_server/`), the delivery layer of the ports abo
 
 - Takeover, the serving authority and fencing (ADR-019 OP-7 to OP-10, AZ-4522 to AZ-4525).
 - HTTP shapes of the routes (11, AZ-4516) and the web page (16, AZ-4530).
+
+## Wiring on the main server (AZ-4521, batch 260)
+
+12's `root::DataServers` builds the main server side on every main server, with or without a data server: `MainEnrolment`, `MainAuthenticator`, `MainKeyDelivery` (certificates from `db_certificate_folder`, none when unset), `MainCopySource` and `MainRepairIntake` over one `FileStoredBlobs` with unavailable marks (staging under `data_server_repair_root`), `MainStatusBoard` with `data_server_contact_limit` and the build's release. `serve` checks the rotation gate right after the key check (`key_not_confirmed` names the data servers and the override command) and hands `DataServerServices` to 11; `DataServerHealth` is the last Health tab item. The tunnel's database address is the host and port of `db_api_url` (empty for a socket URL: the tunnel then fails to connect and logs it). Compose mounts `db_certs` read-only and a `data_server_repairs` volume (owner 10001, mode 0700) on the api.

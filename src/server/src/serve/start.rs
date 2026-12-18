@@ -1,5 +1,5 @@
 //! The start of `serve` (E-22/c05), in this order: configuration, database role, schema version, key check,
-//! epoch marker, services, web app bundle, listeners, late lists, scheduler. Every refusal returns before the listeners are
+//! rotation gate, epoch marker, services, web app bundle, listeners, late lists, scheduler. Every refusal returns before the listeners are
 //! bound, with the fix in its text; one INFO line marks each step that passed.
 
 use std::sync::Arc;
@@ -8,8 +8,9 @@ use contracts::ThumbNotifier;
 use contracts::{EpochAdmin, KeyError, Marker, MarkerStatus};
 use sc_db::{Db, DbError, MigrationError, Migrator, SchemaState};
 use sc_error::ErrorCode;
-use sc_observability::log_info;
+use sc_observability::{log_info, log_warn};
 use sunnycloud_blobstore::{MasterKeyring, operator_message};
+use sunnycloud_data_server::{RotationGateError, check_current_key};
 use sunnycloud_http_api::{BoundServer, HttpServer, HttpServerError};
 use sunnycloud_sync_feed::PgEpochAdmin;
 
@@ -21,7 +22,7 @@ use crate::error::CliError;
 use crate::exit::Exit;
 use crate::janitor::Scheduler;
 use crate::key_commands::key_kind;
-use crate::root::{self, AccountHooks, Janitors};
+use crate::root::{self, AccountHooks, DataServers, Janitors};
 
 /// What a started `serve` holds until its shutdown.
 pub(super) struct Started {
@@ -41,8 +42,24 @@ pub(super) async fn start(services: &ServiceContext) -> Result<Started, CliError
     log_info!("serve start: schema version");
 
     let keyring = services.get::<MasterKeyring>().await?;
-    keyring.load_and_verify().await.map_err(key_refusal)?;
+    let keys = keyring.load_and_verify().await.map_err(key_refusal)?;
     log_info!("serve start: key check");
+
+    // D11: the configured current key only when every data server holding keys confirmed it (or the admin overrode
+    // the gate for it); with no data server this passes at once.
+    let data_servers = services.get::<DataServers>().await?;
+    check_current_key(data_servers.key_delivery.as_ref(), keys.current_key_id)
+        .await
+        .map_err(gate_refusal)?;
+    log_info!("serve start: rotation gate");
+    // Best effort: what an earlier failed revocation left; a failure is logged and the next start tries again.
+    if let Err(error) = data_servers.replication.sweep().await {
+        log_warn!(
+            "replication sweep at start failed",
+            err_code = "replication_sweep_failed",
+            err = &error
+        );
+    }
 
     let epoch = services.get::<PgEpochAdmin>().await?;
     let status = epoch.marker_status().await.map_err(|error| {
@@ -71,7 +88,8 @@ pub(super) async fn start(services: &ServiceContext) -> Result<Started, CliError
     let thumbs = services.get::<dyn ThumbNotifier>().await?;
     let mut server = HttpServer::new(api, config)
         .map_err(http_refusal)?
-        .with_thumb_events(thumbs);
+        .with_thumb_events(thumbs)
+        .with_data_servers(data_servers.services());
     if let Some(files) = web {
         server = server.with_spa(files.into_spa());
     }
@@ -85,6 +103,16 @@ pub(super) async fn start(services: &ServiceContext) -> Result<Started, CliError
     let scheduler = root::start_scheduler(services).await?;
     log_info!("serve start: scheduler");
     Ok(Started { server, scheduler })
+}
+
+fn gate_refusal(error: RotationGateError) -> CliError {
+    match error {
+        RotationGateError::Missing(missing) => refusal("key_not_confirmed", missing.to_string()),
+        RotationGateError::Unexpected(fault) => refusal(
+            ErrorCode::Internal.as_str(),
+            format!("rotation gate check failed: {fault}"),
+        ),
+    }
 }
 
 pub(super) fn refusal(code: &'static str, detail: String) -> CliError {

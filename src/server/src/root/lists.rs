@@ -24,6 +24,7 @@ use sunnycloud_transfer::{IdleFlush, ReceiptJanitor, SessionReaper};
 use sunnycloud_tree::TreeJanitor;
 
 use super::base::{DatabaseReady, MigrationsReady, Shutdown};
+use super::data_servers::DataServers;
 use super::domain::{Admin, Feed, Identity, Quota, Sharing, Transfer, Tree};
 use super::failed;
 use super::media::{Media, MediaPlanning};
@@ -151,9 +152,11 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
         .register::<HealthContributors, _, _>(|services| async move {
             let blobs = services.get::<Blobstore>().await?;
             let media = services.get::<Media>().await?;
+            let data_servers = services.get::<DataServers>().await?;
             Ok(Arc::new(HealthContributors(vec![
                 Arc::new(BlobHealthContributor::new(blobs.health.clone())),
                 media.health.clone(),
+                data_servers.health.clone(),
             ])))
         })
         .register::<PreFlightChecks, _, _>(|services| async move {

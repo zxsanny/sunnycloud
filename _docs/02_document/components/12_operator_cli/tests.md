@@ -76,7 +76,7 @@ Harness `H2` (Compose `core` stack, test image): services `db`, `migrate`, `api`
 **Dependencies**: stack, ctl
 
 ### IT-12-7: `serve` start sequence and late registration
-**Summary**: start order is config, role, schema, key check, epoch marker, services, listeners, late lists, scheduler; every hook and janitor is registered.
+**Summary**: start order is config, role, schema, key check, rotation gate (D11), epoch marker, services, listeners, late lists, scheduler; every hook and janitor is registered.
 **Traces to**: AC-27, AC-68, AC-72
 **Input data**: start with `SUNNYCLOUD_LOG=json`; then create an account with data in every owner (nodes, revisions and shares, an upload session with staged rows and reservation, feed rows, a photo with jobs and derived rows, a quota row, [v1.2 vault rows skipped]); `admin user delete --yes`; run the janitor list check through `/metrics` (`janitor_cycles_total{name}`).
 **Expected result**: log events appear in the documented order with increasing timestamps; listeners open only after the key and epoch checks; `/readyz` includes `scheduler_alive`; after deletion the table sweep (every table with `account_id`, plus identity tables) shows 0 rows within the deadline, so 06, 02, 03, 08, 05, 07a hooks were all registered; derived rows of a GC'd blob disappear (`BlobOwnerCleanup` for 08 registered); janitors present: 03 (session reaper, receipt janitor, staged expiry), 04 (GC sweeper, orphan sweep, scrub), 02 (tombstone purge, folder cascade), 07 (purger), 01 (grants, oauth states, sessions), 08 (`JobReaper`, `DerivedJanitor`), helper 04 (audit retention): each name has a nonzero cycle counter within 10 s at 200 ms intervals.

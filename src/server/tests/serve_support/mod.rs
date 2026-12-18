@@ -23,11 +23,12 @@ pub const PROBE_EVERY: Duration = Duration::from_millis(100);
 const PROBE_TIMEOUT: Duration = Duration::from_millis(50);
 
 /// The start steps of `serve`, in their documented order (AC-1).
-pub const START_STEPS: [&str; 11] = [
+pub const START_STEPS: [&str; 12] = [
     "serve start: configuration",
     "serve start: database role",
     "serve start: schema version",
     "serve start: key check",
+    "serve start: rotation gate",
     "serve start: epoch marker",
     "serve start: services",
     "serve start: listeners",

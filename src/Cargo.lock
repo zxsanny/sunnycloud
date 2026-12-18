@@ -7494,6 +7494,7 @@ dependencies = [
  "sqlx",
  "sunnycloud-admin",
  "sunnycloud-blobstore",
+ "sunnycloud-data-server",
  "sunnycloud-http-api",
  "sunnycloud-identity",
  "sunnycloud-quota",

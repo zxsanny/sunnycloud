@@ -224,6 +224,16 @@ settings_table! {
     master_key_ring: Opt<Text> = unset(A);
     master_key_current: Opt<Count> = unset(A);
 
+    // Data servers (21, ADR-019), main server side. None is needed without a data server (AC-22): the defaults serve an
+    // installation that never adds one.
+    join_code_ttl: Dur = dflt("15m", A).range("1m", "24h");
+    // Silence after which the main server raises `no_contact` for a data server (AZ-4520).
+    data_server_contact_limit: Dur = dflt("10m", A).range("2m", "24h");
+    // Where a data server's repair offer is staged before 04 checks it; the main server's own, apart from the blobs.
+    data_server_repair_root: Text = dflt("/var/lib/sunnycloud/data-server-repairs", A);
+    // The database's TLS certificates, sealed into each key bundle; unset, bundles carry none.
+    db_certificate_folder: Opt<Text> = unset(A);
+
     // Media jobs (08)
     job_lease: Dur = dflt("5m", A).range("5s", "1h");
     job_attempts: Count = dflt("3", A).range("1", "10");

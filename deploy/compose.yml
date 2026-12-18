@@ -72,6 +72,8 @@ volumes:
   # The database's TLS key (db only) and its certificates (db, and the api, which puts them into data server bundles).
   db_tls_key: {}
   db_certs: {}
+  # Where a data server's repair offer waits for 04's check (AZ-4521); empty on an installation without one.
+  data_server_repairs: {}
   caddy_data: {}
   caddy_config: {}
   sock_interactive: {}
@@ -92,7 +94,7 @@ services:
     image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
     user: "0:0"
     restart: "no"
-    entrypoint: ["sh", "-c", "chown 10001:10001 /v/blobs && chmod 1777 /v/sock-interactive /v/sock-general /v/scratch-general"]
+    entrypoint: ["sh", "-c", "chown 10001:10001 /v/blobs /v/data-server-repairs && chmod 0700 /v/data-server-repairs && chmod 1777 /v/sock-interactive /v/sock-general /v/scratch-general"]
     network_mode: none
     read_only: true
     cap_drop: [ALL]
@@ -103,6 +105,7 @@ services:
       - sock_interactive:/v/sock-interactive
       - sock_general:/v/sock-general
       - scratch_general:/v/scratch-general
+      - data_server_repairs:/v/data-server-repairs
 
   # One-shot before `db` (AZ-4518, decision D25): makes the database's TLS key and a self-signed certificate once, when
   # the key volume has none, and gives the key to the postgres user (uid 999, mode 0600, as PostgreSQL demands). The
@@ -206,6 +209,8 @@ services:
       # (containerization.md, "Ports"); `sunnycloud healthcheck` probes the ops address it reads here.
       SUNNYCLOUD_INTERNAL_ADDR: 172.29.0.2:8081
       SUNNYCLOUD_OPS_ADDR: 172.29.0.2:9090
+      # The database's certificates go into each data server's sealed key bundle (AZ-4518, AZ-4521).
+      SUNNYCLOUD_DB_CERTIFICATE_FOLDER: /etc/sunnycloud/db-certs
     secrets:
       - master_key
       - master_key_file
@@ -218,6 +223,8 @@ services:
       - apple_p8
     volumes:
       - ${BLOB_PATH:?set BLOB_PATH in .env}:/var/lib/sunnycloud/blobs
+      - data_server_repairs:/var/lib/sunnycloud/data-server-repairs
+      - db_certs:/etc/sunnycloud/db-certs:ro
     # No extra_hosts: the public name reaches Caddy through its alias on `proxy`, so the request still passes the
     # Caddyfile (routes, CSP, body limit) and the api has no way around it.
     networks:
