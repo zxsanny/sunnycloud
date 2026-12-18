@@ -92,7 +92,8 @@ describe('the Files page as a file manager (AZ-4701)', () => {
     await user.click(screen.getByRole('button', { name: 'Previous file' }));
     const dialog = screen.getByRole('dialog', { name: 'a.jpg' });
     const previousOff = within(dialog).getByRole('button', { name: 'Previous file' });
-    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await user.keyboard('{ArrowRight}{ArrowLeft}');
+    await user.click(screen.getByRole('button', { name: 'Close' }));
 
     // Assert
     expect(afterKey).toBe('c.jpg');

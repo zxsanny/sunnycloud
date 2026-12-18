@@ -55,6 +55,11 @@
   });
 
   let root: HTMLDivElement | undefined = $state();
+  /** The focused tile, named only while it is rendered: the virtual list drops tiles out of sight. */
+  const active = $derived.by(() => {
+    const at = selection.indexOf(items);
+    return at !== null && at >= win.start && at < win.end ? `entry-${selection.cursor}` : undefined;
+  });
   const handlers = browseHandlers({
     items: () => items,
     selection: () => selection,
@@ -82,7 +87,7 @@
     role="grid"
     aria-label="Photo grid"
     aria-multiselectable="true"
-    aria-activedescendant={selection.cursor ? `entry-${selection.cursor}` : undefined}
+    aria-activedescendant={active}
     tabindex="0"
     {...handlers}
   >

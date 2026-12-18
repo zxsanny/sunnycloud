@@ -81,8 +81,9 @@ export function browseHandlers(options: BrowseOptions) {
     onpointerup: cancelPress,
     onpointercancel: cancelPress,
     oncontextmenu(event: MouseEvent) {
-      // A long press on a phone also asks for the browser's menu.
-      if (pressed) event.preventDefault();
+      // A long press on a phone also asks for the browser's menu, maybe before the timer: never on an entry.
+      if (pressed || (pointer === 'touch' && typeof entryOf(event.target) === 'number'))
+        event.preventDefault();
     },
     onclick(event: MouseEvent) {
       if (pressed) {

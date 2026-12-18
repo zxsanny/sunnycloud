@@ -65,6 +65,9 @@
   const videoUrl = $derived(source.kind === 'video' ? source.urls[failed] : undefined);
 </script>
 
+<!-- On the window: an arrow button that reached an end is disabled and drops the focus out of the dialog. -->
+<svelte:window {onkeydown} />
+
 <div class="fixed inset-0 z-40 grid place-items-center bg-overlay p-4" role="presentation">
   <div
     class="flex max-h-full w-full max-w-[960px] flex-col gap-3 rounded-dialog bg-raised p-4 shadow-popup"
@@ -72,7 +75,6 @@
     aria-modal="true"
     aria-label={node.name}
     tabindex="-1"
-    {onkeydown}
     {@attach modalDialog(() => onclose())}
   >
     <header class="flex items-center gap-2">

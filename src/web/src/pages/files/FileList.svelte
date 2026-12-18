@@ -63,12 +63,22 @@
   $effect(() => {
     if (selection.revealed === 0) return;
     const at = untrack(() => selection.indexOf(items));
-    void tick().then(() => reveal(root, at, at === null ? 0 : at * ROW_HEIGHT));
+    void tick().then(() => {
+      // The sticky header sits above the first row.
+      const header = root?.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+      reveal(root, at, header + (at ?? 0) * ROW_HEIGHT);
+    });
   });
 
   /** The focus ring of the focused row, shown while the table has the keyboard focus. */
   const FOCUSED =
     'group-focus-visible:outline-2 group-focus-visible:-outline-offset-2 group-focus-visible:outline-focus';
+
+  /** The focused row, named only while it is rendered: the virtual list drops rows out of sight. */
+  const active = $derived.by(() => {
+    const at = selection.indexOf(items);
+    return at !== null && at >= win.start && at < win.end ? `entry-${selection.cursor}` : undefined;
+  });
 
   const size = (node: NodeView) =>
     node.kind === 'file' && node.size !== null && node.size !== undefined
@@ -85,7 +95,7 @@
     role="grid"
     aria-label="Files"
     aria-multiselectable="true"
-    aria-activedescendant={selection.cursor ? `entry-${selection.cursor}` : undefined}
+    aria-activedescendant={active}
     tabindex="0"
     {...handlers}
   >
