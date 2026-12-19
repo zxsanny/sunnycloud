@@ -80,4 +80,4 @@ assess_round: 0
   - session: uds:/run/user/1000/cc-socks/4083122.sock
   - tasks: admin-folder-import The server owner imports a folder on the server into a person's files (3 pts)
   - expected done: 2026-12-20T00:00Z
-  - status: in progress
+  - status: merged (2026-12-19, 419037d9; merge gate green: 4620 tests, 8 sync-feed failures from the dev DB connection limit passed on re-run with -j 2; coverage 86.50% overall, start.rs 90.40%; real import on the local stack not run, leftover 2026-12-19_folder-import-not-run-checks.md)
