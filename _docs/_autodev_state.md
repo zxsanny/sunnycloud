@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "Deployed a9c3da1c to drive.zxsanny.com with the vault on (2026-12-19); next: team spaces AZ-4474..4500, then the iOS vault"
+  detail: "Deployed a9c3da1c with the vault on (2026-12-19); team spaces wait on D56 (re-plan on ADR-020); next: ios-vault"
 retry_count: 0
 tracker: jira
 loop: 1
