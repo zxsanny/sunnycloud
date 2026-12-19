@@ -42,7 +42,8 @@ ACC_DB_PORT=$((ACC_PORT_BASE + 6))
 # that address, so it is reachable from the LAN, over https with a self-signed certificate made for that address:
 # Chromium keeps a Secure cookie only from https or localhost (its secure-origin flag does not change that).
 # acceptance-up.sh records it in acceptance.env, so down, status and api-ctl address the stack the way it was started.
-ACC_HOST="${ACC_HOST:-$(sed -n 's/^ACC_HOST=//p' "$ACC_DATA/acceptance.env" 2> /dev/null)}"
+# No acceptance.env before the first start (or after `down`): localhost, without stopping the caller's `set -e`.
+ACC_HOST="${ACC_HOST:-$(if [ -f "$ACC_DATA/acceptance.env" ]; then sed -n 's/^ACC_HOST=//p' "$ACC_DATA/acceptance.env"; fi)}"
 ACC_HOST="${ACC_HOST:-localhost}"
 if [ "$ACC_HOST" = localhost ]; then ACC_SCHEME=http; else ACC_SCHEME=https; fi
 ACC_ORIGIN="$ACC_SCHEME://$ACC_HOST:$ACC_WEB_PORT"
