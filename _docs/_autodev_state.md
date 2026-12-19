@@ -74,3 +74,10 @@ assess_round: 0
   - tasks: replace-published-mvp-secrets Replace the secrets whose encrypted copies are public (3 pts)
   - expected done: 2026-12-20T18:00Z
   - status: in progress
+- sunnycloud-loop-9-admin-folder-import
+  - path: /develop/zxsanny/sunnycloud-loop-9-admin-folder-import
+  - branch: loop/9-admin-folder-import
+  - session: uds:/run/user/1000/cc-socks/4083122.sock
+  - tasks: admin-folder-import The server owner imports a folder on the server into a person's files (3 pts)
+  - expected done: 2026-12-20T00:00Z
+  - status: in progress
