@@ -55,7 +55,10 @@ CI-parity: PASS.
   that run's data: PASS; `server/src/serve/start.rs` 90.40 % (179 / 198) by the gate's count.
 - Web: `bun run lint`, `bun run typecheck` (0 errors, 0 warnings), `bun run test` (106 files, 1291 tests, exit 0),
   `bun run test:ui` (9 of 9): PASS.
-- Whole-stack browser suites `tests/run.sh --profile web` (Chromium, Firefox): see the line below.
+- Whole-stack browser suites `tests/run.sh --profile web` (Chromium, Firefox):
+  - before the spec updates: 128 passed, 27 failed, 6 skipped. The failing specs still clicked name buttons and read `list` roles that the file-manager Files page (AZ-4701) replaced, and seeded 32 writes at once against the 16-writes cap (AZ-4704).
+  - after them: 154 passed, 1 failed, 6 skipped. The failure was a race in the Firefox heap helper (it read Firefox's `incomplete-…` report file just as Firefox renamed it); fixed in `harness/heap.ts`, then 3/3 passes of that test alone.
+  - final full run: see the line below.
 
 ## Discovered during implementation
 
