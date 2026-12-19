@@ -12,6 +12,7 @@ import SetupPage from '../pages/SetupPage.svelte';
 import SharePublicPage from '../pages/SharePublicPage.svelte';
 import SharedWithMePage from '../pages/SharedWithMePage.svelte';
 import SignInPage from '../pages/SignInPage.svelte';
+import TrashPage from '../pages/TrashPage.svelte';
 import VaultPage from '$vault-page';
 
 /** `/invite#<token>` is the sign-in page in its invite state. */
@@ -21,6 +22,8 @@ export const routes: RouteDef<PageComponent>[] = [
   // What others share with the person: the list, and a folder of one share.
   { path: '/shared', component: SharedWithMePage },
   { path: '/shared/:share/:id', component: FilesPage },
+  // What the person deleted and can still restore (ADR-008).
+  { path: '/trash', component: TrashPage },
   { path: '/account', component: AccountPage },
   { path: '/admin', component: AdminPage },
   { path: '/device', component: DeviceApprovalPage },

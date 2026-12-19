@@ -70,6 +70,23 @@ export class VaultServer {
       this.unlockFailures += 1;
       return ok(undefined);
     },
+    getNode: (id: string) => {
+      const node = this.nodes.find((each) => each.node_id === id);
+      return node ? ok(node) : refused('not_found', 404);
+    },
+    /** The trash restores the vault's folder when it was deleted on its own (`trashRoot`). */
+    postTrashRestoration: (id: string) => {
+      const node = this.nodes.find((each) => each.node_id === id);
+      if (node?.state !== 'tombstone') return refused('not_found', 404);
+      node.state = 'live';
+      return ok({
+        node_id: id,
+        parent_id: node.parent_id,
+        name: node.name,
+        placement: 'original',
+        nodes: 1,
+      });
+    },
     getRevision: (id: string) => {
       const { meta, bytes } = this.contents.get(id) as Content;
       const content_hash = fileHashOf(bytes);
@@ -80,6 +97,12 @@ export class VaultServer {
       return ok({ status: 206, body: new Response(bytes.slice(start, end + 1)).body });
     },
   };
+
+  /** The vault's folder deleted, as the Files page does: it waits in the trash. */
+  trashRoot() {
+    const root = this.nodes.find((node) => node.node_id === this.vault?.root);
+    if (root) root.state = 'tombstone';
+  }
 
   /** What an upload leaves on the server. */
   async upload({ content, name, clientMeta, parentId }: SealedUpload): Promise<NodeView> {

@@ -34,6 +34,9 @@ export type {
   ShareOpen,
   StartUploadOutcome,
   ThumbnailStates,
+  TrashItem,
+  TrashPage,
+  TrashRestored,
   UpdateNodeRequest,
   UploadState,
 } from './client';

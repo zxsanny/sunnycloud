@@ -100,6 +100,8 @@
       (item) =>
         item.kind === 'folder' &&
         item.state === 'live' &&
+        // Nothing moves into the vault from Files: it is encrypted in the browser on the vault page.
+        (prepare !== undefined || !item.vault) &&
         !movingIds.has(item.node_id) &&
         !known.has(item.node_id),
     );

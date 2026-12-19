@@ -8,11 +8,14 @@
   import MoveDialog from './MoveDialog.svelte';
   import { refusalText, rowRefusals } from './refusals.svelte';
   import type { Selection } from './selection.svelte';
+  import VaultDeleteWarning from './VaultDeleteWarning.svelte';
+  import { hasVault } from './vaultRow';
 
   /** `loaded`: the rows on the page; the actions reach only the ticked ones among them. */
   let { selection, loaded }: { selection: Selection; loaded: NodeView[] } = $props();
 
   const picked = $derived(selection.pick(loaded));
+  const withVault = $derived(hasVault(picked));
   let confirming = $state(false);
   let deleting = $state(false);
   let moving = $state<NodeView[] | null>(null);
@@ -61,7 +64,15 @@
         <span class="text-small font-semibold text-action-on-subtle"
           >{count(picked.length)} selected</span
         >
-        {#if confirming}
+        {#if confirming && withVault}
+          <div class="rounded-card border border-line bg-raised">
+            <VaultDeleteWarning
+              busy={deleting}
+              ondelete={remove}
+              oncancel={() => (confirming = false)}
+            />
+          </div>
+        {:else if confirming}
           <div
             class="flex items-center gap-2"
             role="group"
@@ -79,9 +90,11 @@
             </Button>
           </div>
         {:else}
-          <Button size="sm" onclick={() => (moving = [...picked])}>
-            <FolderInput class="size-4" aria-hidden="true" />Move to…
-          </Button>
+          {#if !withVault}
+            <Button size="sm" onclick={() => (moving = [...picked])}>
+              <FolderInput class="size-4" aria-hidden="true" />Move to…
+            </Button>
+          {/if}
           <Button variant="danger-ghost" size="sm" onclick={() => (confirming = true)}>
             <Trash2 class="size-4" aria-hidden="true" />Delete
           </Button>

@@ -8,8 +8,17 @@ import { labelOf, sortEntries, type VaultEntry } from './names';
 import type { OpenedName, VaultFailure } from './protocol';
 import { failureText, NOT_OPEN_TEXT, tooLargeText } from './texts';
 
+/** `trashed`: the vault's folder was deleted and can still be restored from the trash (ADR-008). */
 export type VaultPhase =
-  'loading' | 'failed' | 'none' | 'create' | 'recovery' | 'locked' | 'replaced' | 'open';
+  | 'loading'
+  | 'failed'
+  | 'none'
+  | 'create'
+  | 'recovery'
+  | 'locked'
+  | 'replaced'
+  | 'open'
+  | 'trashed';
 
 /** A file on its way into the vault or out of it. */
 export interface VaultJob {
@@ -91,7 +100,29 @@ export class VaultStore {
     const [vault] = vaults.value.items;
     this.vaultId = vault?.id ?? null;
     this.rootId = vault?.root_node_id ?? null;
-    this.phase = vault === undefined ? 'none' : 'locked';
+    if (vault === undefined) {
+      this.phase = 'none';
+      return;
+    }
+    const root = await this.deps.api.getNode(vault.root_node_id);
+    this.phase = root.ok && root.value.state === 'tombstone' ? 'trashed' : 'locked';
+  }
+
+  /** Brings the vault's folder back from the trash, with everything deleted with it. */
+  async restoreFromTrash() {
+    if (this.rootId === null) return;
+    this.problem = null;
+    const restored = await this.deps.api.postTrashRestoration(this.rootId);
+    if (restored.ok) {
+      await this.load();
+      return;
+    }
+    this.problem =
+      restored.error.code === 'not_found'
+        ? 'The vault was deleted together with the folder above it. Restore that folder in the Trash.'
+        : restored.error.code === 'quota_exceeded'
+          ? 'There is not enough free storage to restore the vault. Free some space and try again.'
+          : 'The vault could not be restored. Try again.';
   }
 
   get fileLimit() {

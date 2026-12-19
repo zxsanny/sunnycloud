@@ -340,3 +340,43 @@ describe('a vault that is not the one this browser knows (AC-13, D53)', () => {
     expect([stale, again]).toEqual(['changedElsewhere', 'changed']);
   });
 });
+
+describe('a vault in the trash (AZ-4700)', () => {
+  it('offers the restore while the vault folder is in the trash, and opens the vault as before after it', async () => {
+    // Arrange
+    const { server, page } = await withVault();
+    server.trashRoot();
+    const fresh = browser(server);
+    await fresh.store.load();
+    const before = fresh.store.phase;
+
+    // Act
+    await fresh.store.restoreFromTrash();
+
+    // Assert
+    expect(before).toBe('trashed');
+    expect(fresh.store.phase).toBe('locked');
+    expect(fresh.store.problem).toBeNull();
+    expect(page.store.phase).toBe('open');
+  });
+
+  it('says what to do when the vault went with the folder above it', async () => {
+    // Arrange
+    const { server } = await withVault();
+    server.trashRoot();
+    const fresh = browser(server);
+    await fresh.store.load();
+    server.api.postTrashRestoration = () =>
+      Promise.resolve({
+        ok: false as const,
+        error: { kind: 'http', code: 'not_found', status: 404, retryAfterSeconds: null },
+      }) as never;
+
+    // Act
+    await fresh.store.restoreFromTrash();
+
+    // Assert
+    expect(fresh.store.phase).toBe('trashed');
+    expect(fresh.store.problem).toMatch(/Restore that folder in the Trash/);
+  });
+});

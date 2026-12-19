@@ -208,3 +208,10 @@ FT-P-09, FT-P-20 (thumbnail state), FT-P-36 to FT-P-39, FT-P-62, FT-P-64, FT-P-6
 3. `wasm-unsafe-eval` versus the v1.2 CSP target (AC-62): Firefox 159.0, Chromium 158 and Playwright WebKit 27.2 fail to instantiate without it (measured); Safari not run.
 4. iOS Safari memory ceilings for hashing very large files.
 5. Size of `sync-core-wasm`: the split is confirmed, trimming it is a risk-register item.
+
+## Trash and the vault row (AZ-4700, ADR-008)
+
+- `/trash` (nav item "Trash"): the list of `GET /api/v1/trash-items`, newest first, "Show more" by the server's cursor; per row Restore (a banner says where the item is now, with a link) and Delete forever (second click; for the vault it says its files cannot be recovered); "Empty trash" with a confirmation. Read at every visit; nothing is pushed. Store: `$lib/trash`.
+- Files page: a node with `vault: true` shows a lock and the line "Encrypted. Opens on the Vault page"; opening it goes to `/vault`; its menu has only "Open vault" and "Delete"; deleting it, alone or among selected rows, asks the two-step vault question (a tick box, then "Delete vault"). The move picker on Files never offers a vault folder, and "Move to…" is hidden when the selection holds the vault.
+- Vault page: when the vault's folder is a tombstone, the phase `trashed` offers "Restore vault" (`POST /trash-items/{id}/restorations`); a vault deleted with the folder above it points to the Trash.
+

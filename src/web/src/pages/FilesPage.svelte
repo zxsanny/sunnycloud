@@ -100,7 +100,9 @@
 
   /** A double click, Enter or a tap: a folder is entered, a text file edited, any other file shown (AZ-4701). */
   function open(node: NodeView) {
-    if (node.kind === 'folder') navigate(folderHref(node.node_id, folderStore.shareId));
+    // The vault's folder holds encrypted names: it opens on the vault page.
+    if (node.vault) navigate('/vault');
+    else if (node.kind === 'folder') navigate(folderHref(node.node_id, folderStore.shareId));
     else if (editsHere(node)) editing = { node, shareId: folderStore.shareId };
     else opened = node;
   }

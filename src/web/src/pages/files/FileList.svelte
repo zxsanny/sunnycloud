@@ -8,6 +8,7 @@
   import type { Selection } from './selection.svelte';
   import SkeletonRow from './SkeletonRow.svelte';
   import Thumb from './Thumb.svelte';
+  import { VAULT_HINT } from './vaultRow';
   import { ListViewport } from './viewport.svelte';
   import { itemWindow, nearEnd, PLACEHOLDER_LINES, ROW_HEIGHT } from './virtualWindow';
 
@@ -135,6 +136,8 @@
                     role="alert"
                     title={refusal}>{refusal}</span
                   >
+                {:else if node.vault}
+                  <span class="truncate text-small text-ink-2">{VAULT_HINT}</span>
                 {:else}
                   <span class="text-small text-ink-2 sm:hidden">{size(node)}</span>
                 {/if}

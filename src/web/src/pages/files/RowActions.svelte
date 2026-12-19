@@ -4,6 +4,7 @@
   import Eye from '@lucide/svelte/icons/eye';
   import FolderInput from '@lucide/svelte/icons/folder-input';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
+  import Lock from '@lucide/svelte/icons/lock';
   import LogOut from '@lucide/svelte/icons/log-out';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -17,6 +18,7 @@
   import { canEdit, opensHere } from './access.svelte';
   import { refusalText, rowRefusals } from './refusals.svelte';
   import { rowDialog } from './rowDialog.svelte';
+  import VaultDeleteWarning from './VaultDeleteWarning.svelte';
 
   interface Props {
     node: NodeView;
@@ -30,6 +32,8 @@
   let { node, shareId = folderStore.shareId, onopen, onleave }: Props = $props();
 
   const editable = $derived(canEdit(shareId) && onleave === undefined);
+  // The vault opens on its own page; from here it can only be opened or deleted (AZ-4700).
+  const isVault = $derived(node.vault === true);
 
   let open = $state(false);
   let confirming = $state<'delete' | 'leave' | null>(null);
@@ -69,6 +73,11 @@
     hide();
     if (node.kind === 'folder') navigate(folderHref(node.node_id, shareId));
     else onopen?.(node);
+  }
+
+  function openVault() {
+    hide();
+    navigate('/vault');
   }
 
   async function ask(question: 'delete' | 'leave') {
@@ -166,6 +175,8 @@
             <Button variant="ghost" size="sm" disabled={busy} onclick={hide}>Cancel</Button>
           </div>
         </div>
+      {:else if confirming === 'delete' && isVault}
+        <VaultDeleteWarning {busy} ondelete={remove} oncancel={hide} />
       {:else if confirming === 'delete'}
         <div class="flex flex-col gap-2 px-3 py-2" role="group" aria-label="Confirm delete">
           <span class="text-small text-ink-2">Delete this {node.kind}?</span>
@@ -174,6 +185,21 @@
             <Button variant="ghost" size="sm" disabled={busy} onclick={hide}>Cancel</Button>
           </div>
         </div>
+      {:else if isVault}
+        <button type="button" class={ITEM} role="menuitem" onclick={openVault}>
+          <Lock class="size-4" aria-hidden="true" />Open vault
+        </button>
+        {#if editable}
+          <hr class="my-1 border-line" />
+          <button
+            type="button"
+            class="{ITEM} text-danger"
+            role="menuitem"
+            onclick={() => ask('delete')}
+          >
+            <Trash2 class="size-4" aria-hidden="true" />Delete
+          </button>
+        {/if}
       {:else}
         {#if shareId !== null && (node.kind === 'folder' || opensHere(node, shareId))}
           <button type="button" class={ITEM} role="menuitem" onclick={openItem}>

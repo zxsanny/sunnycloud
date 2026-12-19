@@ -15,6 +15,8 @@ export interface Node {
   created_at: string;
   updated_at: string;
   seq: number;
+  /** A vault's folder or a node in it; absent elsewhere, as the server answers. */
+  vault?: boolean;
 }
 
 let counter = 0;

@@ -7,6 +7,7 @@
   import RowActions from './RowActions.svelte';
   import type { Selection } from './selection.svelte';
   import Thumb from './Thumb.svelte';
+  import { VAULT_HINT } from './vaultRow';
   import { ListViewport } from './viewport.svelte';
   import { itemWindow, nearEnd, PLACEHOLDER_LINES } from './virtualWindow';
 
@@ -121,6 +122,8 @@
                 <span class="truncate font-semibold text-danger" role="alert" title={refusal}
                   >{refusal}</span
                 >
+              {:else if node.vault}
+                <span class="truncate text-ink-2">{VAULT_HINT}</span>
               {/if}
             </div>
             <div data-row-menu><RowActions {node} {onopen} /></div>

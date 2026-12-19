@@ -12,6 +12,7 @@
   import OpenVault from './vault/OpenVault.svelte';
   import RecoveryKey from './vault/RecoveryKey.svelte';
   import ReplacedVault from './vault/ReplacedVault.svelte';
+  import TrashedVault from './vault/TrashedVault.svelte';
   import UnlockVault from './vault/UnlockVault.svelte';
 
   onMount(() => {
@@ -50,6 +51,8 @@
       <UnlockVault />
     {:else if vault.phase === 'replaced'}
       <ReplacedVault />
+    {:else if vault.phase === 'trashed'}
+      <TrashedVault />
     {:else}
       <OpenVault />
     {/if}

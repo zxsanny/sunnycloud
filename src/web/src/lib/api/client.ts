@@ -44,6 +44,9 @@ export type CreatedShare = components['schemas']['CreatedShare'];
 export type PersonList = components['schemas']['PersonList'];
 export type ShareMemberList = components['schemas']['ShareMemberList'];
 export type ReceivedShare = components['schemas']['ReceivedShareList']['items'][number];
+export type TrashPage = components['schemas']['TrashPage'];
+export type TrashItem = TrashPage['items'][number];
+export type TrashRestored = components['schemas']['TrashRestored'];
 type ShareRole = components['schemas']['ShareMemberRequest']['role'];
 
 /**
@@ -267,6 +270,26 @@ export function createApi(options: ApiOptions = {}) {
           params: { path: { share_id: shareId } },
         }),
       ),
+    /** What the caller deleted and can still restore, newest first (ADR-008). */
+    getTrashItems: (after?: string | null, limit?: number) =>
+      send(() =>
+        client.GET('/api/v1/trash-items', {
+          params: { query: { after: after ?? undefined, limit } },
+        }),
+      ),
+    /** Brings the item back with everything deleted with it. */
+    postTrashRestoration: (id: string) =>
+      send(() =>
+        client.POST('/api/v1/trash-items/{id}/restorations', {
+          params: { path: { id } },
+          body: undefined,
+        }),
+      ),
+    /** Deletes the item and everything deleted with it for good. */
+    deleteTrashItem: (id: string) =>
+      send(() => client.DELETE('/api/v1/trash-items/{id}', { params: { path: { id } } })),
+    /** Deletes every trash item for good. */
+    deleteTrashItems: () => send(() => client.DELETE('/api/v1/trash-items')),
     /** Bytes `start..=end` of a file's content, as a stream: the body is never read into one buffer. */
     getContentRange: (route: ContentRoute, start: number, end: number, signal?: AbortSignal) =>
       send<ContentAnswer>(async () => {

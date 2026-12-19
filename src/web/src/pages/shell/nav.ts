@@ -4,6 +4,7 @@ import Folder from '@lucide/svelte/icons/folder';
 import HardDrive from '@lucide/svelte/icons/hard-drive';
 import Lock from '@lucide/svelte/icons/lock';
 import Mail from '@lucide/svelte/icons/mail';
+import Trash2 from '@lucide/svelte/icons/trash-2';
 import User from '@lucide/svelte/icons/user';
 import Users from '@lucide/svelte/icons/users';
 import UsersRound from '@lucide/svelte/icons/users-round';
@@ -46,6 +47,7 @@ export const SECTIONS: NavItem[] = [
         },
       ]
     : []),
+  { label: 'Trash', href: '/trash', icon: Trash2, current: (path) => path === '/trash' },
   { label: 'Account', href: '/account', icon: User, current: (path) => path === '/account' },
 ];
 

@@ -2,6 +2,7 @@
   import File from '@lucide/svelte/icons/file';
   import Film from '@lucide/svelte/icons/film';
   import Folder from '@lucide/svelte/icons/folder';
+  import Lock from '@lucide/svelte/icons/lock';
   import ImageIcon from '@lucide/svelte/icons/image';
   import type { NodeView } from '$lib/api';
   import { folderStore, previewKind, thumbnailUrl } from '$lib/files';
@@ -27,7 +28,9 @@
 <span
   class="relative grid flex-none place-items-center overflow-hidden rounded-card bg-sunken text-ink-3 {extra}"
 >
-  {#if node.kind === 'folder'}
+  {#if node.vault}
+    <Lock class="size-1/2 text-action" aria-label="Vault" />
+  {:else if node.kind === 'folder'}
     <Folder class="size-1/2 text-action" aria-label="Folder" />
   {:else if shown === 'ready' && !broken}
     <img
