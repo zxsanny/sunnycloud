@@ -6,7 +6,7 @@ branch: loop/9-admin-folder-import
 
 **Task**: AZ-4718_admin_folder_import
 **Name**: Admin folder import
-**Description**: `sunnycloud admin import <folder> --user <account> [--into <path>]` copies a server folder into a person's files through the upload and commit path.
+**Description**: `sunnycloud admin import <folder> --account <account id> [--into <path>]` copies a server folder into a person's files through the upload and commit path.
 **Complexity**: 5 points
 **Dependencies**: None
 **Component**: 03 transfer (new `FolderImport`), 12 operator CLI (the command), contracts
@@ -20,7 +20,7 @@ the desktop sync app cannot be given a folder. Plan: `_docs/02_task_plans/admin-
 decisions D1-D6, scenarios).
 
 ## Outcome
-- On the server: `sunnycloud admin import <folder> --user <account> [--into "<path>"]`, beside a running `serve`.
+- On the server: `sunnycloud admin import <folder> --account <account id> [--into "<path>"]`, beside a running `serve`.
 - Files arrive as uploads do: encrypted, counted in the person's space, thumbnails queued (bulk priority), history shows
   the device "import", the source modification time kept.
 - Progress at least every 10 s; at the end, totals and every skipped file with its reason. A re-run skips what is there.

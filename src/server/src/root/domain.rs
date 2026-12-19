@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use contracts::{
-    AccountDeletionService, AdminService, EpochAdmin, ErasedNodesHook, InviteService,
+    AccountDeletionService, AdminService, EpochAdmin, ErasedNodesHook, FolderImport, InviteService,
     OperatorIdentityOps, ThumbNotifier, TreeRestore,
 };
 use sc_audit::AuditWriter;
@@ -31,7 +31,8 @@ use sunnycloud_sync_feed::{
     PgFeedHorizon, PgFeedLifecycle, PgFeedReader, PgFeedStamp,
 };
 use sunnycloud_transfer::{
-    PgSharedUploads, PgTransferLifecycle, PgUploadService, TransferConfig, UploadPorts,
+    PgFolderImport, PgSharedUploads, PgTransferLifecycle, PgUploadService, TransferConfig,
+    UploadPorts,
 };
 use sunnycloud_tree::{
     PgSharedTree, PgTreeLifecycle, PgTreeMaintenance, PgTreeReader, PgTreeRestore, PgTreeService,
@@ -189,6 +190,21 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
         .register::<Transfer, _, _>(
             |services| async move { transfer(&services).await.map(Arc::new) },
         )
+        // `admin import` (AZ-4718): 03's uploads and commits, with the tree's folders and the space view.
+        .register::<dyn FolderImport, _, _>(|services| async move {
+            let base = Base::get(&services).await?;
+            let tree = services.get::<Tree>().await?;
+            let transfer = services.get::<Transfer>().await?;
+            let quota = services.get::<Quota>().await?;
+            let import: Arc<dyn FolderImport> = Arc::new(PgFolderImport::new(
+                transfer.service.clone(),
+                tree.reader.clone(),
+                tree.service.clone(),
+                quota.admin.clone(),
+                base.clock,
+            ));
+            Ok(import)
+        })
         .register::<Sharing, _, _>(|services| async move {
             let base = Base::get(&services).await?;
             let tree = services.get::<Tree>().await?;

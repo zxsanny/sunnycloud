@@ -53,6 +53,8 @@ pub enum AdminCommand {
     },
     /// Show media queue depth per lane and status.
     MediaStats,
+    /// Copy a folder on this server into a person's files, as uploads (re-run to continue or catch up).
+    Import(ImportArgs),
     /// List the data servers with their copy status and alarms.
     DataServers,
     /// Let a master key become current although some data servers have not confirmed holding it.
@@ -107,6 +109,18 @@ pub enum AuditCommand {
 }
 
 #[derive(Debug, Args)]
+pub struct ImportArgs {
+    /// The folder on this server to copy; it is only read, and links in it are not followed.
+    pub folder: std::path::PathBuf,
+    /// Id of the person whose files receive the copy.
+    #[arg(long)]
+    pub account: String,
+    /// Folder in their files to copy into, `/`-separated; created when missing. Default: the top of their files.
+    #[arg(long, default_value = "")]
+    pub into: String,
+}
+
+#[derive(Debug, Args)]
 pub struct RestoreArgs {
     #[arg(long)]
     pub account: String,
@@ -157,6 +171,7 @@ impl AdminCommand {
             AdminCommand::Rewrap(_) => "/cli/admin-rewrap",
             AdminCommand::MediaRequeue { .. } => "/cli/admin-media-requeue",
             AdminCommand::MediaStats => "/cli/admin-media-stats",
+            AdminCommand::Import(_) => "/cli/admin-import",
             AdminCommand::DataServers => "/cli/admin-data-servers",
             AdminCommand::KeyGateOverride { .. } => "/cli/admin-key-gate-override",
         }

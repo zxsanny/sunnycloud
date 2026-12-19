@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand};
 
-pub use admin::{AdminCommand, AuditCommand, InviteCommand, RestoreArgs, RewrapArgs, UserCommand};
+pub use admin::{
+    AdminCommand, AuditCommand, ImportArgs, InviteCommand, RestoreArgs, RewrapArgs, UserCommand,
+};
 pub use data_server::DataServerCommand;
 pub use doctor::DoctorArgs;
 pub use migrate::{MigrateAction, MigrateArgs};

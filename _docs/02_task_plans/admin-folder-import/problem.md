@@ -8,7 +8,7 @@ source: queue_item.md (operator, chat 2026-12-19)
 The owner has ~400 GB on Google Drive to bring into sunnycloud on rig. Today every file must come in through an app that
 uploads it (web, desktop sync, phone), so a large collection is downloaded to a machine with a screen and uploaded
 again over that machine's line; on rig, which has no screen, the desktop sync app cannot be given a folder. The loop adds
-`sunnycloud admin import <folder> --user <account> [--into "<path>"]`: run on the server (next to rclone, which fetches
+`sunnycloud admin import <folder> --account <account id> [--into "<path>"]`: run on the server (next to rclone, which fetches
 Drive into a local folder), it copies every file under `<folder>` into that person's files through the same upload and
 commit services an upload uses (03 transfer `UploadService` / `CommitService` with 02's `TreeCommit` and the late commit
 effects, so 04 encrypts, 07a counts, 08 queues thumbnails with `import_hint`). No second writer of the tree.

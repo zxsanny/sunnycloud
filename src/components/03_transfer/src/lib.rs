@@ -23,6 +23,7 @@ mod config;
 mod download;
 mod error;
 mod flush;
+mod import;
 mod janitor_repo;
 mod janitors;
 mod lifecycle;
@@ -45,6 +46,7 @@ mod vault_limit;
 pub use checkpoint::CheckpointMark;
 pub use config::TransferConfig;
 pub use error::TransferError;
+pub use import::PgFolderImport;
 pub use janitors::{IdleFlush, ReceiptJanitor, SessionReaper};
 pub use lifecycle::PgTransferLifecycle;
 pub use progress::{

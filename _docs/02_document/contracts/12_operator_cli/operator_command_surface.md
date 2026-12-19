@@ -3,9 +3,9 @@
 **Component**: 12_operator_cli
 **Producer task**: B08-02_cli_skeleton (E-22/c02) for the streams, the `--json` envelope, the exit codes and the confirmation rule; each command row is implemented by the task named in its row
 **Consumer tasks**: this batch: E-22/c03, E-22/c04, E-22/c05, E-22/c07..c13, E-22/c14a, E-22/c15, E-22/c16, E-22/c17; other batches: the E-22 pipelines p01..p14 (they run the commands), E-31 system tests (FT-P-64, FT-P-65, FT-P-78, FT-N-25, FT-N-39, FT-N-46, FT-P-69, FT-P-71, FT-P-72, NFT-RES-13, NFT-RES-14, NFT-RES-37 and others), E-00/c08 (`e2e-ctl exec-operator`), E-00 Compose and deployment docs (`migrate` step, `healthcheck`)
-**Version**: 1.4.0
+**Version**: 1.6.0
 **Status**: draft (freezes when the open points below are answered)
-**Last Updated**: 2026-11-08
+**Last Updated**: 2026-12-19
 
 ## Purpose
 
@@ -78,6 +78,7 @@ Destructive commands: `admin user delete`, `admin rewrap`, `admin epoch-bump`, `
 | `scrub status` | none | `Scrubber::status` | oldest scrub time, unscrubbed count, open findings | 0 | E-22/c12 |
 | `admin media-requeue` | `[--account] [--kind]` | `MediaAdmin::requeue_dead` | count | 0 | E-22/c13 |
 | `admin media-stats` | none | `MediaAdmin::stats` | queue depth per lane and status | 0 | E-22/c13 |
+| `admin import` | `<FOLDER> --account <ID> [--into <PATH>]` (beside a running `serve`; the master key file is read first) | walks FOLDER without following links, then `FolderImport::plan`, `prepare`, and `import_file` per file, one at a time (`../03_transfer/folder_import.md`) | a line every `cli_progress_interval` from the first phase on (entries found, then files and bytes of the total); the totals and every skipped entry with its reason, also when the run stops on a refusal; `--json`: `files_found`, `imported`, `conflict_copies`, `already_there`, `folders_created`, `bytes_read`, `skipped[]`, `interrupted` | 0; skips do not change it; SIGINT 130 after the file under way; account not found, unreadable FOLDER, target invalid, a file or in a vault 3; no space (`quota_exceeded`, needed and free bytes), storage full, busy (`overloaded`), tree changed (`edited_since`) 2 | AZ-4718 |
 | `admin data-servers` | none | `MainStatusBoard::status` | one row per data server: missing files and bytes, files waiting for a key, database lag, space, last contact, release, alarm codes | 0 | AZ-4521 |
 | `admin key-gate-override` | `--key-id ID --yes` | `KeyDelivery::override_gate` (`Actor::Operator`) | key id, overridden, the data servers still missing it | 0; unknown key id 2; no `--yes` on non-TTY 3 | AZ-4521 |
 | `data-server run` | none (a data server; the keys of `DataServerConfig` and 04's volume, no database URL, no master key file) | `enrol` then `DataServerRole::run` until SIGTERM | data server id on stop | 0 on stop; not enrolled, join refused or revoked 2 | AZ-4521 |
@@ -172,3 +173,4 @@ Open points added by AZ-3811: 10. The probe timeout of `healthcheck` is not stat
 | 1.3.0 | 2026-11-08 | Records the `healthcheck`, `openapi` and `version` behaviour | AZ-3811 |
 | 1.4.0 | 2026-11-26 | Keyring and invite commands bind only their owners' keys; the provider rule binds `serve` alone | AZ-3813 |
 | 1.5.0 | 2026-12-02 | `healthcheck` probes the configured `ops_addr` (wildcard host on loopback); open point 12 resolved | AZ-4449 |
+| 1.6.0 | 2026-12-19 | Adds `admin import` (a server folder into a person's files); the header version caught up with the log | AZ-4718 |

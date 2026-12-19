@@ -21,7 +21,7 @@ Copying files into `blobs/` by hand is not an option: only 04 blobstore writes t
 not know about them.
 
 ## Outcome
-On the server: `sunnycloud admin import <folder> --user <account> [--into "<path in their files>"]`. It copies every file
+On the server: `sunnycloud admin import <folder> --account <account id> [--into "<path in their files>"]`. It copies every file
 under `<folder>` into that person's files, the way an upload does: encrypted by 04, committed through 02's tree, counted
 in their space, thumbnails queued by 08. It prints progress (files and bytes done of the total, time left) and ends with a
 list of skipped files, each with its reason. Run again, it skips what is already there, so a stopped import goes on
