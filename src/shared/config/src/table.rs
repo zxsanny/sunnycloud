@@ -125,6 +125,9 @@ settings_table! {
     setup_token_ttl: Dur = dflt("7d", A);
     provider_timeout: Dur = dflt("10s", A).range("1s", "30s");
     allowlist_emails: Opt<List> = unset(A);
+    // Open sign-up (AZ-4709, owner 2026-12-19): an identity without an invite gets an account while fewer
+    // accounts exist; 0 makes the server invite-only.
+    sign_up_account_limit: Count = dflt("50", A);
     github_client_id: Opt<Text> = unset(A);
     oidc_issuer: Opt<Text> = unset(A);
     oidc_client_id: Opt<Text> = unset(A);
@@ -196,6 +199,8 @@ settings_table! {
     health_check_timeout: Opt<Dur> = unset(A);
     admin_list_page_size: Opt<Count> = unset(A);
     default_quota: Size = dflt("100GiB", A);
+    // The own limit of an account that signed itself up (AZ-4709).
+    sign_up_quota: Size = dflt("5GiB", A);
     audit_retention: Dur = dflt("365d", A);
     // How often 12 runs the audit-retention janitor (owner decision 2026-11-14).
     audit_retention_interval: Dur = dflt("1h", A);

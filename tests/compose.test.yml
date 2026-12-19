@@ -56,6 +56,8 @@ x-sunnycloud-env: &sunnycloud-env
   SUNNYCLOUD_ENVIRONMENT: development
   SUNNYCLOUD_ALLOW_PLAIN_HTTP_DEV: "true"
   SUNNYCLOUD_PUBLIC_URL: https://sunnycloud.test
+  # The suites assert the invite-only refusals of AC-23; open sign-up (AZ-4709) is covered by the identity tests.
+  SUNNYCLOUD_SIGN_UP_ACCOUNT_LIMIT: "0"
   # Caddy's fixed address on `proxy` (as a release install trusts its Caddy): client addresses come from its header.
   SUNNYCLOUD_TRUSTED_PROXIES: ${E2E_PROXY_NET:-172.29.11}.2/32
   SUNNYCLOUD_OIDC_ISSUER: http://idp.test:9000

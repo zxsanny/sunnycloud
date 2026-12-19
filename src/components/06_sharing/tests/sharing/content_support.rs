@@ -77,6 +77,7 @@ impl Owner {
         );
         let ledger = Arc::new(PgQuotaLedger::new(QuotaConfig {
             default_quota_bytes: 1 << 40,
+            sign_up_quota_bytes: 1 << 40,
         }));
         let tree = Arc::new(PgTreeService::new(
             harness.api.clone(),

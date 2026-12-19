@@ -14,7 +14,7 @@ export function describeLoginError(reason: string | null): LoginErrorView | null
     return {
       variant: 'danger',
       title: 'This account is not invited.',
-      text: 'No account was created. Ask your administrator for an invite link, then sign in again.',
+      text: 'No account was created: this server takes no new sign-ups right now. Ask your administrator for an invite link, then sign in again.',
     };
   }
   if (reason === 'account_not_active') {

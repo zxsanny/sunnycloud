@@ -165,6 +165,7 @@ impl Rig {
         let registry = BlobRegistry::new(&blob_config, clock.clone()).expect("registry");
         let quota = QuotaConfig {
             default_quota_bytes: 10 * GIB,
+            sign_up_quota_bytes: 10 * GIB,
         };
         let ledger = Arc::new(FaultyLedger::new(PgQuotaLedger::new(quota)));
         let gc = GcQueue::new(&blob_config, fixture.api.clone(), clock.clone()).expect("gc queue");

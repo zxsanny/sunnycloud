@@ -43,7 +43,7 @@ async fn a_created_account_writes_one_account_created_event_with_ids_and_the_gra
         details,
         vec![
             Some(format!(
-                r#"{{"role": "admin", "action": "account_created", "invite_id": "{invite}", "identity_id": "{identity}"}}"#
+                r#"{{"role": "admin", "action": "account_created", "origin": "invite", "invite_id": "{invite}", "identity_id": "{identity}"}}"#
             )),
             Some(r#"{"action": "session_started"}"#.to_owned()),
         ]

@@ -31,6 +31,7 @@ impl CounterDrift {
 pub struct PgQuotaAdmin {
     db: Db,
     default_quota_bytes: i64,
+    sign_up_quota_bytes: i64,
 }
 
 impl PgQuotaAdmin {
@@ -38,6 +39,7 @@ impl PgQuotaAdmin {
         PgQuotaAdmin {
             db,
             default_quota_bytes: config.default_quota_bytes,
+            sign_up_quota_bytes: config.sign_up_quota_bytes,
         }
     }
 
@@ -155,6 +157,21 @@ impl AccountLifecycleHook for PgQuotaAdmin {
     async fn initialize(&self, tx: &mut DbTx, account: Uuid) -> Result<(), LifecycleError> {
         admin_repo::insert(tx, account)
             .await
+            .map_err(lifecycle_error)
+    }
+
+    /// The account's own limit is the sign-up quota, so a later change of `default_quota` does not raise it.
+    async fn initialize_signed_up(
+        &self,
+        tx: &mut DbTx,
+        account: Uuid,
+    ) -> Result<(), LifecycleError> {
+        admin_repo::insert(tx, account)
+            .await
+            .map_err(lifecycle_error)?;
+        admin_repo::set_limit(tx, account, Some(self.sign_up_quota_bytes))
+            .await
+            .map(drop)
             .map_err(lifecycle_error)
     }
 

@@ -62,7 +62,7 @@ No cache. One row per account. **Rollback**: none; `recompute` repairs drift.
 **Libraries**: sqlx 0.9 only. **Errors**: typed enums above.
 
 ## 6. Configuration keys
-`default_quota_bytes` (operator-set). Durations: none.
+`default_quota_bytes` (operator-set); `sign_up_quota_bytes` (`sign_up_quota`, 5 GiB): the own limit `initialize_signed_up` writes for an account that signed itself up (AZ-4709), so a later change of `default_quota` does not raise it. Durations: none.
 
 ## 7. Security notes
 Every query is scoped by `account_id`; `set_limit` is reachable only through 07 (`Scope::Admin`) or the operator CLI. A `QuotaExceeded` maps to problem code `quota_exceeded` in 11, with nothing reserved. No PII is stored.

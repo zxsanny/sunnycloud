@@ -102,6 +102,7 @@ pub async fn insert_quota(
 pub fn ledger(default_quota_bytes: i64) -> PgQuotaLedger {
     PgQuotaLedger::new(QuotaConfig {
         default_quota_bytes,
+        sign_up_quota_bytes: default_quota_bytes,
     })
 }
 
@@ -130,6 +131,7 @@ pub fn admin(db: &Db, default_quota_bytes: i64) -> PgQuotaAdmin {
         db.clone(),
         QuotaConfig {
             default_quota_bytes,
+            sign_up_quota_bytes: default_quota_bytes,
         },
     )
 }

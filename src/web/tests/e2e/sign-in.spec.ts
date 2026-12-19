@@ -214,7 +214,9 @@ test('AC-3 and AC-7 (FT-N-21, ST-16-2): the invite state, the token only in the 
   expect(refused).toBe(`${origin}/login?error=invitation_required`);
   await expect(page.getByText('This account is not invited.')).toBeVisible();
   await expect(
-    page.getByText(/This account is not invited\. No account was created\./),
+    page.getByText(
+      /This account is not invited\. No account was created: this server takes no new sign-ups/,
+    ),
   ).toBeVisible();
   expect(afterSecond.filter((id) => !afterFirst.includes(id))).toEqual([]);
   expect(await signedInId(page)).toBeNull();

@@ -80,6 +80,8 @@ pub struct IdentitySignIn {
     provider_timeout: Duration,
     /// Empty when no allowlist is configured; then no email is read at all.
     email_allowlist: Vec<String>,
+    /// How many accounts open sign-up fills the server up to; 0 means invite-only (AZ-4709).
+    sign_up_account_limit: u64,
     /// Set once by the composition root; account creation fails closed while it is unset.
     hooks: OnceLock<Vec<Arc<dyn AccountLifecycleHook>>>,
 }
@@ -114,6 +116,7 @@ impl IdentitySignIn {
             refresh_token_ttl: config.refresh_token_ttl,
             provider_timeout: config.provider_timeout,
             email_allowlist: config.email_allowlist.clone(),
+            sign_up_account_limit: config.sign_up_account_limit,
             hooks: OnceLock::new(),
         })
     }

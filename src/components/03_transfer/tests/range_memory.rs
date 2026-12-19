@@ -189,6 +189,7 @@ async fn service(db: &TestDb, dir: &std::path::Path) -> PgUploadService {
         FileBlobWriter::new(&config, keyring, SyncBarrier::new(Duration::ZERO)).expect("writer");
     let quota = QuotaConfig {
         default_quota_bytes: 10 * GIB,
+        sign_up_quota_bytes: 10 * GIB,
     };
     let ledger = Arc::new(PgQuotaLedger::new(quota));
     let gc = GcQueue::new(&config, api.clone(), clock.clone()).expect("gc queue");

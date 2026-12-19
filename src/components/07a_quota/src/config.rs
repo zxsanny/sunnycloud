@@ -8,27 +8,36 @@ pub const MAX_LIMIT_BYTES: i64 = 1 << 53;
 pub struct QuotaConfig {
     /// Limit of an account whose `limit_bytes` is NULL. Saturates at `i64::MAX`, which `validate` refuses.
     pub default_quota_bytes: i64,
+    /// The own limit written for an account that signed itself up without an invite (AZ-4709). Saturates as
+    /// `default_quota_bytes`.
+    pub sign_up_quota_bytes: i64,
 }
 
 impl QuotaConfig {
     pub fn from_settings(settings: &Settings) -> Self {
         QuotaConfig {
             default_quota_bytes: i64::try_from(settings.default_quota.bytes()).unwrap_or(i64::MAX),
+            sign_up_quota_bytes: i64::try_from(settings.sign_up_quota.bytes()).unwrap_or(i64::MAX),
         }
     }
 
     /// Start validation: every problem, each naming its key.
     pub fn validate(&self) -> Vec<KeyProblem> {
-        let mut problems = Vec::new();
-        if !(0..=MAX_LIMIT_BYTES).contains(&self.default_quota_bytes) {
-            problems.push(KeyProblem::new(
-                "default_quota",
+        [
+            ("default_quota", self.default_quota_bytes),
+            ("sign_up_quota", self.sign_up_quota_bytes),
+        ]
+        .into_iter()
+        .filter(|(_, bytes)| !(0..=MAX_LIMIT_BYTES).contains(bytes))
+        .map(|(key, _)| {
+            KeyProblem::new(
+                key,
                 Reason::OutOfRange {
                     min: "0B".to_owned(),
                     max: "8192TiB".to_owned(),
                 },
-            ));
-        }
-        problems
+            )
+        })
+        .collect()
     }
 }

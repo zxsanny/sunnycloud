@@ -8,6 +8,10 @@
 //!   lock it is redeemed, the target's identities are replaced by the signing-in one, and the mandatory
 //!   `identity_rebound` event is written.
 //!
+//! - with no token at all, an open sign-up (AZ-4709) creates a `user` account while at least one and fewer than
+//!   `sign_up_account_limit` accounts exist, running every hook's `initialize_signed_up`, then the mandatory
+//!   `account_created` event without an invite.
+//!
 //! Any failure rolls all of it back, so the token stays redeemable.
 
 use std::sync::Arc;
@@ -23,11 +27,10 @@ use crate::account_repo::{self, NewIdentity};
 use crate::audit_events;
 use crate::invite_repo::{self, OpenToken};
 
-/// An unknown identity that presented a token: the rows identity writes and what the provider said about the
-/// user. `account_id` and `identity.account_id` are the id of the account a creating token makes; a re-bind
-/// invite uses its target instead.
+/// An unknown identity: the rows identity writes and what the provider said about the user. `account_id` and
+/// `identity.account_id` are the id of the account a creating token or a sign-up makes; a re-bind invite uses
+/// its target instead.
 pub(crate) struct NewRegistration<'a> {
-    pub invite_token_hash: &'a [u8],
     pub account_id: Uuid,
     pub display_name: &'a str,
     pub identity: NewIdentity<'a>,
@@ -48,6 +51,9 @@ pub(crate) enum CreateError {
     /// No open token for the hash, a setup token while an account exists, or a concurrent redemption won.
     #[error("the invite is not redeemable")]
     InviteNotRedeemable,
+    /// A sign-up without a token while no account exists, or with the sign-up cap reached.
+    #[error("sign-up is closed")]
+    SignUpClosed,
     /// An account would be created while the composition root has not registered the hook list.
     #[error("account lifecycle hooks are not registered")]
     HooksNotRegistered,
@@ -63,6 +69,9 @@ pub(crate) enum CreateError {
     Db(#[from] DbError),
 }
 
+/// The role of an account that signed itself up.
+const USER_ROLE: &str = "user";
+
 /// The audit code of an invite's `grants_role`.
 fn role_code(role: &str) -> Option<&'static str> {
     match role {
@@ -72,15 +81,16 @@ fn role_code(role: &str) -> Option<&'static str> {
     }
 }
 
-/// Redeems the token of `registration`. `hooks` is `None` while the list is unregistered: only a re-bind can
-/// then succeed, a creation fails closed.
+/// Redeems the token that hashes to `token_hash` for `registration`. `hooks` is `None` while the list is
+/// unregistered: only a re-bind can then succeed, a creation fails closed.
 pub(crate) async fn redeem(
     tx: &mut DbTx,
+    token_hash: &[u8],
     registration: &NewRegistration<'_>,
     hooks: Option<&[Arc<dyn AccountLifecycleHook>]>,
     audit: &AuditWriter,
 ) -> Result<Redeemed, CreateError> {
-    let token = invite_repo::open_token(tx, registration.invite_token_hash, registration.now)
+    let token = invite_repo::open_token(tx, token_hash, registration.now)
         .await?
         .ok_or(CreateError::InviteNotRedeemable)?;
     match token.target_account_id {
@@ -124,7 +134,35 @@ async fn create(
         return Err(CreateError::InviteNotRedeemable);
     }
     let role = role_code(&token.grants_role).ok_or(CreateError::UnexpectedRole)?;
-    let event = audit_events::account_created(account, registration.identity.id, token.id, role);
+    let event =
+        audit_events::account_created(account, registration.identity.id, Some(token.id), role);
+    audit.record_in(tx, event).await.map_err(CreateError::Audit)
+}
+
+/// Creates a `user` account for an identity that came without a token. The first account stays the setup
+/// token's, and the count caps how many accounts sign-up fills the server with; sign-ups that run at the same
+/// moment may pass the count together (accepted, AZ-4709).
+pub(crate) async fn sign_up(
+    tx: &mut DbTx,
+    registration: &NewRegistration<'_>,
+    account_limit: u64,
+    hooks: Option<&[Arc<dyn AccountLifecycleHook>]>,
+    audit: &AuditWriter,
+) -> Result<(), CreateError> {
+    let count = u64::try_from(account_repo::count_accounts(tx).await?).unwrap_or(0);
+    if count == 0 || count >= account_limit {
+        return Err(CreateError::SignUpClosed);
+    }
+    let hooks = hooks.ok_or(CreateError::HooksNotRegistered)?;
+    let (account, now) = (registration.account_id, registration.now);
+    account_repo::insert_account(tx, account, registration.display_name, USER_ROLE, now).await?;
+    account_repo::insert_identity(tx, &registration.identity).await?;
+    for hook in hooks {
+        hook.initialize_signed_up(tx, account)
+            .await
+            .map_err(CreateError::Hook)?;
+    }
+    let event = audit_events::account_created(account, registration.identity.id, None, USER_ROLE);
     audit.record_in(tx, event).await.map_err(CreateError::Audit)
 }
 

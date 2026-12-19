@@ -79,6 +79,7 @@ pub fn tree_on(db: &Db) -> (PgTreeService, PgTreeMaintenance) {
     let queue = Arc::new(GcQueue::new(&gc_config(), db.clone(), clock.clone()).expect("gc queue"));
     let ledger = Arc::new(PgQuotaLedger::new(QuotaConfig {
         default_quota_bytes: 1 << 40,
+        sign_up_quota_bytes: 1 << 40,
     }));
     let service = PgTreeService::new(
         db.clone(),
