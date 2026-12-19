@@ -34,7 +34,7 @@ where it stopped. The source folder is only read.
 
 ## Acceptance checks
 Unit tests of the core logic only (owner, 2026-12-02): the plan of one run, given the source listing and what the
-person already has. Each file is new, already there (same size and hash: skipped), or skipped with a reason (a name
+person already has. Each file is new, already there (same size and modification time: skipped, D2), or skipped with a reason (a name
 sunnycloud refuses, a link that points outside the folder, not readable, no space left). The space check refuses the
 start when the total does not fit, before any byte is written.
 
@@ -43,7 +43,7 @@ none
 
 ## Constraints
 - Never into a vault: vault content is encrypted on the person's devices, and the server cannot do that.
-- Follows no link out of the source folder; writes nothing in it.
+- Follows no link (each is skipped, D3); writes nothing in the source folder.
 - The space check runs first; a run that would go over the person's limit does not start.
 - Files arrive with their modification time from the source.
 - Docs, Sheets and Slides from Google are already ordinary files by the time this command sees them (rclone exports them).
