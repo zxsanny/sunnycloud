@@ -76,6 +76,7 @@ impl Tree {
             self.fixture.api.clone(),
             QuotaConfig {
                 default_quota_bytes: DEFAULT_QUOTA,
+                sign_up_quota_bytes: DEFAULT_QUOTA,
             },
         )
     }

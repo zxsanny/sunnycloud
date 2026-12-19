@@ -34,6 +34,8 @@ pub struct IdentityConfig {
     pub public_url: String,
     pub providers: Vec<ProviderConfig>,
     pub email_allowlist: Vec<String>,
+    /// Open sign-up creates accounts while fewer than this many exist; 0 makes the server invite-only.
+    pub sign_up_account_limit: u64,
     pub access_token_ttl: Duration,
     pub refresh_token_ttl: Duration,
     pub refresh_reuse_grace: Duration,
@@ -65,6 +67,7 @@ impl IdentityConfig {
             public_url: settings.public_url.clone(),
             providers,
             email_allowlist: settings.allowlist_emails.clone().unwrap_or_default(),
+            sign_up_account_limit: settings.sign_up_account_limit,
             access_token_ttl: settings.access_token_ttl.get(),
             refresh_token_ttl: settings.refresh_token_ttl.get(),
             refresh_reuse_grace: settings.refresh_reuse_grace.get(),

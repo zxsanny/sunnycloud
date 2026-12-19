@@ -522,3 +522,4 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4699 | trash_delete_forever | 5 | AZ-4698 | AZ-4697 |
 | AZ-4700 | web_trash_and_vault_row | 5 | AZ-4698, AZ-4699 | AZ-4697 |
 | AZ-4701 | files_page_like_a_file_manager | 5 | None | AZ-3632 |
+| AZ-4709 | open_sign_up | 3 | None | — |

@@ -41,6 +41,7 @@ async fn open_reserved_bytes_matches_the_ledger_through_a_random_history() {
         rig.fixture.api.clone(),
         QuotaConfig {
             default_quota_bytes: 10 * GIB,
+            sign_up_quota_bytes: 10 * GIB,
         },
     );
     let live = PgTreeReader::new(rig.fixture.api.clone(), &tree_config());

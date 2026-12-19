@@ -194,6 +194,7 @@ impl KeyGroup {
             KeyGroup::Identity => &[
                 "public_url",
                 "allowlist_emails",
+                "sign_up_account_limit",
                 "allow_plain_http_dev",
                 "access_token_ttl",
                 "refresh_token_ttl",

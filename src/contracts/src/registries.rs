@@ -54,6 +54,16 @@ pub struct EraseProgress {
 pub trait AccountLifecycleHook: Send + Sync {
     async fn initialize(&self, tx: &mut DbTx, account: Uuid) -> Result<(), LifecycleError>;
 
+    /// `initialize` for an account that signed itself up without an invite (AZ-4709). Only a component whose
+    /// rows differ for such an account overrides it (07a writes the smaller sign-up quota).
+    async fn initialize_signed_up(
+        &self,
+        tx: &mut DbTx,
+        account: Uuid,
+    ) -> Result<(), LifecycleError> {
+        self.initialize(tx, account).await
+    }
+
     async fn erase_batch(&self, account: Uuid, limit: u32)
     -> Result<EraseProgress, LifecycleError>;
 }

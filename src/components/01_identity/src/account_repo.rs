@@ -21,6 +21,7 @@ const OWNS_IDENTITY: &str = "SELECT EXISTS (SELECT 1 FROM identities \
     WHERE account_id = $1 AND provider = $2 AND provider_user_id = $3)";
 
 const ANY_ACCOUNT: &str = "SELECT EXISTS (SELECT 1 FROM accounts)";
+const COUNT_ACCOUNTS: &str = "SELECT count(*) FROM accounts";
 
 const TOUCH_IDENTITY: &str = "UPDATE identities \
     SET last_login_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' WHERE id = $1";
@@ -179,6 +180,13 @@ pub(crate) async fn owns_identity(
 /// Whether any account exists (in any state); the setup state of the provider list.
 pub(crate) async fn any_account(tx: &mut DbTx) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar(ANY_ACCOUNT).fetch_one(tx.conn()).await?)
+}
+
+/// Every account row, deleting ones included: the sign-up cap counts what the server holds.
+pub(crate) async fn count_accounts(tx: &mut DbTx) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(COUNT_ACCOUNTS)
+        .fetch_one(tx.conn())
+        .await?)
 }
 
 pub(crate) async fn touch_identity(

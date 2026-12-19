@@ -84,6 +84,7 @@ impl Tree {
             guard.clone(),
             Arc::new(PgQuotaLedger::new(QuotaConfig {
                 default_quota_bytes: DEFAULT_QUOTA,
+                sign_up_quota_bytes: DEFAULT_QUOTA,
             })),
             queue.clone(),
             Arc::new(PgFeedStamp),

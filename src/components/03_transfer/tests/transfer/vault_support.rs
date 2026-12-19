@@ -36,6 +36,7 @@ impl Rig {
             Arc::new(StateGuard::default()),
             Arc::new(PgQuotaLedger::new(QuotaConfig {
                 default_quota_bytes: 10 * GIB,
+                sign_up_quota_bytes: 10 * GIB,
             })),
             Arc::new(gc),
             Arc::new(PgFeedStamp),

@@ -39,22 +39,27 @@ pub(crate) async fn record_logged(audit: &AuditWriter, event: AuditEvent) {
     }
 }
 
-/// An account created from an invite (mandatory, in the account-creation transaction). `role` is the code of
-/// the role the invite granted.
+/// An account created (mandatory, in the account-creation transaction): from `invite`, or by an open sign-up
+/// when it is `None` (AZ-4709, `origin` tells them apart). `role` is the code of the role granted.
 pub(crate) fn account_created(
     account: Uuid,
     identity: Uuid,
-    invite: Uuid,
+    invite: Option<Uuid>,
     role: &'static str,
 ) -> AuditEvent {
+    let detail = AuditDetail::new()
+        .with_code("action", "account_created")
+        .with_id("identity_id", identity);
+    let detail = match invite {
+        Some(invite) => detail
+            .with_id("invite_id", invite)
+            .with_code("origin", "invite"),
+        None => detail.with_code("origin", "sign_up"),
+    };
     AuditEvent {
         actor_account_id: Some(account),
         subject: Some(subject(ACCOUNT, account)),
-        detail: AuditDetail::new()
-            .with_code("action", "account_created")
-            .with_id("identity_id", identity)
-            .with_id("invite_id", invite)
-            .with_code("role", role),
+        detail: detail.with_code("role", role),
         ..AuditEvent::new(AuditEventKind::SignIn)
     }
 }
@@ -202,7 +207,8 @@ mod tests {
 
         // Act
         let events = [
-            account_created(a, b, c, "admin"),
+            account_created(a, b, Some(c), "admin"),
+            account_created(a, b, None, "user"),
             admin_reset(a, c),
             identity_rebound(a, b, c),
             provider_linked(&approver, b),

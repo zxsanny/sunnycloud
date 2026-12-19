@@ -303,12 +303,28 @@ pub(crate) async fn identity_by_provider_id(
 /// before any account is known, and the feed hook reads the installation epoch from the other accounts' rows.
 pub(crate) async fn redeem_invite(
     db: &Db,
+    token_hash: &[u8],
     registration: &NewRegistration<'_>,
     hooks: Option<&[Arc<dyn AccountLifecycleHook>]>,
     audit: &AuditWriter,
 ) -> Result<Redeemed, RunError<CreateError>> {
     db.run_system("account_create", async |tx| {
-        registration_repo::redeem(tx, registration, hooks, audit).await
+        registration_repo::redeem(tx, token_hash, registration, hooks, audit).await
+    })
+    .await
+}
+
+/// Creates the account of an identity that came without a token (`registration_repo::sign_up`). `accounts`
+/// belongs to no account yet: system scope, as `redeem_invite`.
+pub(crate) async fn sign_up(
+    db: &Db,
+    registration: &NewRegistration<'_>,
+    account_limit: u64,
+    hooks: Option<&[Arc<dyn AccountLifecycleHook>]>,
+    audit: &AuditWriter,
+) -> Result<(), RunError<CreateError>> {
+    db.run_system("account_sign_up", async |tx| {
+        registration_repo::sign_up(tx, registration, account_limit, hooks, audit).await
     })
     .await
 }

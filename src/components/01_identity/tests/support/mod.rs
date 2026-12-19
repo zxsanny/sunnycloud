@@ -71,6 +71,8 @@ pub fn load_settings(extra: &[(&str, &str)]) -> Arc<ApiSettings> {
 /// A valid identity section from `settings`, its providers pointed at the mock identity provider.
 pub fn identity_config(settings: &ApiSettings) -> IdentityConfig {
     let mut config = IdentityConfig::from_settings(settings);
+    // The invite tests run invite-only, as before AZ-4709; the sign-up tests turn open sign-up on themselves.
+    config.sign_up_account_limit = 0;
     let url = mock_idp_url();
     for provider in &mut config.providers {
         provider.issuer = Some(url.clone());
