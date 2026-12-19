@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { api, type ApiError } from '$lib/api';
+  import { realtime } from '../../app/realtime';
   import { Banner, Button, EmptyState, Modal, Skeleton } from '$lib/ui';
   import SectionError from '../account/SectionError.svelte';
   import AddDataServer from './AddDataServer.svelte';
@@ -11,6 +12,8 @@
     canRotate,
     confirmedKeysText,
     formatWhen,
+    mergePushed,
+    withPushed,
     type DataServer,
   } from './dataServers';
 
@@ -22,14 +25,27 @@
   let actionError = $state<ApiError | null>(null);
   let rotated = $state<string | null>(null);
 
-  // Live state and last contact need a data server frame on the realtime channel; the server has none
-  // yet, so this list is read when the tab opens and after the admin's own action. Live push is a later
-  // task: do not stand in for it with a timer.
+  /** Rows pushed while a REST read is on its way, oldest first: the answer must not put an older copy back. */
+  let pushedDuringLoad: DataServer[] = [];
+
+  // The list is read once when the tab opens; from then on the server pushes each row that changed over the
+  // realtime channel (AZ-4554). No timer here asks for it.
   async function load() {
     loadError = null;
+    pushedDuringLoad = [];
     const result = await api.getAdminDataServers();
-    if (result.ok) servers = result.value.items;
+    if (result.ok) servers = mergePushed(result.value.items, pushedDuringLoad);
     else loadError = result.error;
+  }
+
+  function pushed(server: DataServer) {
+    pushedDuringLoad.push(server);
+    if (servers !== null) servers = withPushed(servers, server);
+  }
+
+  /** After the admin's own change: the server looks at once when the socket is live, else the list is read. */
+  async function refresh() {
+    if (!realtime.watchDataServers(pushed)) await load();
   }
 
   async function confirm() {
@@ -49,10 +65,14 @@
       return;
     }
     if (action === 'rotate') rotated = server.name;
-    await load();
+    await refresh();
   }
 
-  onMount(() => void load());
+  onMount(() => {
+    realtime.watchDataServers(pushed);
+    void load();
+  });
+  onDestroy(() => realtime.watchDataServers(null));
 </script>
 
 <div
@@ -61,7 +81,7 @@
   aria-labelledby="data-servers-tab"
   class="flex flex-col gap-5"
 >
-  <AddDataServer onadded={load} />
+  <AddDataServer onadded={refresh} />
 
   {#if rotated}
     <Banner variant="success">

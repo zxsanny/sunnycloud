@@ -61,5 +61,5 @@ Numbers and the exact behaviour: `decisions.md` beside this file and the task sp
 
 | concern | policy / owner | status | severity |
 |---------|----------------|--------|----------|
-| Data server names, ids and key ids go over a channel every signed-in user holds: a socket of a non-admin, or of an admin who lost the role, must get none | DS-1 in `decisions.md` | open | high |
-| A new frame kind is a wire format; a released frame never changes its field list | DS-2 in `decisions.md` | open | medium |
+| Data server names, ids and key ids go over a channel every signed-in user holds: a socket of a non-admin, or of an admin who lost the role, must get none | DS-1 in `decisions.md`: a role change ends the account's browser sessions; admin check at watch, session check before each push (operator 2026-12-19); `revisit-security` | resolved | high |
+| A new frame kind is a wire format; a released frame never changes its field list | DS-2 in `decisions.md`: per-socket look every 5 s, full-row frames, diff per socket (operator 2026-12-19) | resolved | medium |

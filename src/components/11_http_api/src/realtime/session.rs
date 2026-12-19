@@ -21,13 +21,14 @@ use uuid::Uuid;
 
 use super::RealtimeLimits;
 use super::changes::{change_frames, thumb_number};
+use super::data_servers::{self, Watch};
 use super::frames::{
     ClientFrame, FrameError, ResetReason, decode_client, encode_hello, encode_pong, encode_reset,
     encode_shared_thumb, encode_thumb_state,
 };
 use super::shared::{self, OpenFolder};
 use crate::account_cap::AccountPermit;
-use crate::services::ApiServices;
+use crate::services::{ApiServices, DataServerServices};
 
 /// The longest a held read waits; the feed clamps it to `longpoll_wait_max`.
 const READ_WAIT: Duration = Duration::from_secs(55);
@@ -41,6 +42,8 @@ pub(super) struct Connection {
     pub limits: RealtimeLimits,
     /// The preview events of the process; `None` where nothing announces them (no `ThumbState` is pushed).
     pub thumbs: Option<Arc<dyn ThumbNotifier>>,
+    /// The data server ports; `None` refuses every `WatchDataServers`.
+    pub data_servers: Option<Arc<DataServerServices>>,
     /// Held for as long as the socket is open.
     pub _permit: AccountPermit,
 }
@@ -116,6 +119,7 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
     let mut subscription = Subscription::default();
     let mut subscribed = false;
     let mut folder: Option<OpenFolder> = None;
+    let mut watch: Option<Watch> = None;
     loop {
         let deadline = if subscribed {
             last_inbound + limits.idle_timeout
@@ -148,6 +152,10 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
                     Ask::Close { folder_id } => {
                         folder = folder.filter(|open| open.ids().1 != folder_id);
                     }
+                    Ask::Watch(true) => {
+                        watch = data_servers::start(socket, connection, watch.take()).await?;
+                    }
+                    Ask::Watch(false) => watch = None,
                 }
             }
             _ = keepalive.tick() => {
@@ -178,6 +186,11 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
             () = shared::due(&mut folder) => {
                 if let Some(open) = folder.take() {
                     folder = shared::look(socket, connection, open).await?;
+                }
+            }
+            () = data_servers::due(&mut watch) => {
+                if let Some(current) = watch.take() {
+                    watch = data_servers::look(socket, connection, current).await?;
                 }
             }
         }
@@ -244,6 +257,7 @@ enum Ask {
     Subscribe(Cursor),
     Open { share_id: Uuid, folder_id: Uuid },
     Close { folder_id: Uuid },
+    Watch(bool),
 }
 
 async fn inbound(
@@ -277,6 +291,7 @@ async fn inbound(
                     folder_id,
                 }),
                 Ok(ClientFrame::CloseShared { folder_id }) => Ok(Ask::Close { folder_id }),
+                Ok(ClientFrame::WatchDataServers { watch }) => Ok(Ask::Watch(watch)),
                 Err(error) => Err(malformed(connection, &error)),
             }
         }

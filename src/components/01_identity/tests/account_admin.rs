@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use contracts::{
     AccountAdmin, AccountAdminError, AccountGuard, AccountGuardError, AccountState, Authenticator,
-    AuthenticatorError, DeviceGrantError, DeviceGrantService, PrincipalRevalidator,
+    AuthenticatorError, DeviceGrantError, DeviceGrantService, PrincipalRevalidator, Role,
 };
 use sc_clock::Clock;
 use sc_db::{RunError, Scope};
@@ -344,4 +344,65 @@ async fn begin_deletion_rolled_back_changes_nothing_and_repeating_it_keeps_the_f
     assert_eq!(stamped, first);
     drop(admin);
     f.finish().await;
+}
+
+/// `set_role(role)` in a caller transaction that commits.
+async fn commit_set_role(
+    harness: &Harness,
+    account: Uuid,
+    role: Role,
+) -> Result<(), AccountAdminError> {
+    let admin = accounts(harness);
+    harness
+        .api
+        .run(Scope::Account(account), async |tx| {
+            admin.set_role(tx, account, role).await
+        })
+        .await
+        .map_err(|error| match error {
+            RunError::Closure(error) => error,
+            other => panic!("the transaction ran: {other:?}"),
+        })
+}
+
+#[tokio::test]
+async fn a_role_change_ends_the_accounts_sessions_and_keeps_its_device_tokens() {
+    // Arrange
+    let mut f = fixture().await;
+    let account = seed(&mut f.conn, "a").await;
+    let other = seed(&mut f.conn, "b").await;
+
+    // Act
+    commit_set_role(&f.harness, account, Role::Admin)
+        .await
+        .expect("set_role commits");
+
+    // Assert
+    assert_eq!(revoked(&mut f.conn, account).await, (2, 0));
+    assert_eq!(revoke_reasons(&mut f.conn, account).await, ["admin"]);
+    assert_eq!(revoked(&mut f.conn, other).await, (0, 0));
+    let device = authenticator(&f.harness)
+        .authenticate(device(&device_token("a", 1)))
+        .await;
+    assert!(device.is_ok(), "{device:?}");
+}
+
+#[tokio::test]
+async fn setting_the_role_an_account_already_has_ends_nothing_and_an_unknown_account_is_not_found()
+{
+    // Arrange
+    let mut f = fixture().await;
+    let account = seed(&mut f.conn, "a").await;
+
+    // Act
+    let same = commit_set_role(&f.harness, account, Role::User).await;
+    let unknown = commit_set_role(&f.harness, Uuid::new_v4(), Role::Admin).await;
+
+    // Assert
+    assert!(same.is_ok(), "{same:?}");
+    assert_eq!(revoked(&mut f.conn, account).await, (0, 0));
+    assert!(
+        matches!(unknown, Err(AccountAdminError::NotFound)),
+        "{unknown:?}"
+    );
 }

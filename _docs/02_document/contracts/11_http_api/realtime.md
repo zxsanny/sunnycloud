@@ -2,10 +2,10 @@
 
 **Component**: 11_http_api (adapter code in 05_sync_feed and 08_media_jobs for the hooks of the section "What the server builds")
 **Producer**: MVP roadmap `_docs/02_document/mvp_roadmap.md`, decision D5, package 5E
-**Consumers**: web app (AZ-3938 file browser, AZ-3945 previews), tests of both languages
-**Version**: 0.4.0 (protocol version in `Hello`: 1)
+**Consumers**: web app (AZ-3938 file browser, AZ-3945 previews, AZ-4554 admin data servers tab), tests of both languages
+**Version**: 0.5.0 (protocol version in `Hello`: 1)
 **Status**: implemented (stages 1 and 2): handshake, session loop, every frame of this document, close codes, limits, `media_type`, `ThumbState` pushes
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-19
 
 ## Purpose
 
@@ -98,8 +98,12 @@ Conventions: a frame is one binary WebSocket message; byte 0 is the `packbin` sc
 | 0x34 | server to client | `SharedThumb` |
 | 0x35 to 0x3F | server to client | reserved: upload progress, share events |
 | 0x40 to 0x5F | both | reserved: vault (v1.2) |
+| 0x60 | client to server | `WatchDataServers` (admin) |
+| 0x61 to 0x6F | client to server | free (admin) |
+| 0x70 | server to client | `DataServerRow` (admin) |
+| 0x71 to 0x7F | server to client | free (admin) |
 
-Everything from 0x60 to 0xFF is unassigned. The server closes on an unknown first byte from the client (1002). **The client ignores a frame with an unknown first byte** (logs it), so a newer server can add frames for a newer SPA without breaking a cached older one.
+Everything from 0x80 to 0xFF is unassigned. The server closes on an unknown first byte from the client (1002). **The client ignores a frame with an unknown first byte** (logs it), so a newer server can add frames for a newer SPA without breaking a cached older one.
 
 ### `Subscribe` 0x01 (C to S)
 
@@ -189,6 +193,20 @@ A page that shows a folder of somebody else (`06_sharing/user_shares.md`) follow
 - **Order.** Frames of the folder do not move the resume point of `Subscribe`. Within one look the removals come first. The client applies a frame only if its `seq` is not older than the one it holds for that item.
 - **Not told.** A new name of the open folder itself, and what happens in folders below it.
 
+### Data servers (admin), 0x60 (C to S), 0x70 (S to C)
+
+The data servers tab of the admin page (`registry/data_server`, `GET /api/v1/data-servers`) shows each server's state and last contact live (AZ-4554). It reads the list once over REST and then watches it on this socket.
+
+| Frame | Fields | Meaning |
+|-------|--------|---------|
+| `WatchDataServers` 0x60 | `watch` u8 | 1: watch the data servers, and look at once (also when already watching: the page sends it again after its own change). 0: stop, and forget what was sent. Any other value closes 1002 |
+| `DataServerRow` 0x70 | `id` id, `state` u8, `added_at` u64, `name` utf8, `confirmed_key_ids` list of u16, `present` flags (anchor 4): bit 0 `enrolled_at` u64, 1 `revoked_at` u64, 2 `last_contact_at` u64, 3 `bundle_version` u64, 4 `needs_new_enrolment` (an empty group: the bit alone) | one data server as the REST list gives it. `state` 1 waiting for its join, 2 enrolled, 3 revoked; another value is a bad value. Times are microseconds since 1970 UTC; the web writes them as the REST API does (`2026-11-06T10:11:12.123456Z`) |
+
+- **Who.** Only an admin gets rows. The server asks 21 (`DataServerEnrolment::list`) with the socket's principal as `Actor::Admin`; a refusal (`Forbidden`) sends nothing and keeps the socket open, so a page that is not an admin's learns nothing and breaks nothing. A role change ends the person's sessions (01, `account_admin_and_guard.md`), so a socket never keeps a role its session lost: before each look the server checks the session, and a session that ended closes 4401.
+- **When.** While watching, at once and then every 5 s (`RealtimeLimits::data_server_look`). Each look reads the list once and sends one `DataServerRow` for each server whose row differs from the one this socket sent last (a new server too); nothing when nothing changed, and nothing for zero servers. There are no write hooks: last contact is written by the data servers' own requests, and a 5 s look keeps that one place. A look that fails (database) is skipped and logged; the socket stays and the next look tries again. All frames of one look share one send timeout of 10 s, as above.
+- **The page.** It sends `WatchDataServers 1` once its socket is live and again after every reconnect; a REST answer never puts back an older copy of a row that was pushed while the read was on its way. After the admin's own change (add, rotate, revoke) the page sends `WatchDataServers 1` again, so the row comes within about a second; without a live socket it reads the list over REST instead. The page stops the watch when the tab closes. The key gate panel reads its REST answer again only when a server's state, re-enrolment mark or confirmed keys changed, not for a new last contact.
+- **Not a poll of the client.** The timer runs in the server's connection task and pushes data; no client asks "anything changed?" (rule of the project).
+
 ## Semantics
 
 - **Order.** Frames of one connection follow the feed order of the account: `seq` never decreases, items of one `seq` are ordered by node id. `Change` frames and `ThumbState` frames come from one task in the order it handles them.
@@ -236,8 +254,9 @@ Status: RT-01 to RT-09, RT-13 (with RT-13b failed and RT-13c isolation), RT-14 a
 | RT-15 | force a lagged broadcast receiver | `Reset` reason 4 |
 | RT-16 | the same commit read by `GET /changes` and by the socket | identical node fields |
 | RT-18 | shared folder (`realtime/shared_folder.rs` in 11, `shared_watch.rs` in 02) | changes at the owner's wake; the end without a wake; the three reasons; one folder at a time; previews of its files only; nothing about private files, vaults or new places |
+| RT-19 | data servers (`realtime/data_servers.rs` in 11; `account_admin.rs` in 01) | an admin's watch gets every row, then only the changed row; no row when nothing changed; a non-admin gets none and keeps the socket; an ended session closes 4401 with no row; a failed look is skipped; stop then watch sends all again; the timed look; no look without a watch. A role change ends the sessions and keeps the device tokens; the same role ends nothing |
 | RT-17 | OpenAPI document and registry parity | the operation exists, success 101, existing parity tests green |
-| V-01 | **shared vector file** `src/components/11_http_api/tests/fixtures/realtime_frames.txt` (`name hex` lines, the 9 frame vectors of this document plus the probe) | Rust and TypeScript both pack the rows to exactly those bytes and unpack the bytes to those rows |
+| V-01 | **shared vector file** `src/components/11_http_api/tests/fixtures/realtime_frames.txt` (`name hex` lines, the frame vectors of this document plus the probe) | Rust and TypeScript both pack the rows to exactly those bytes and unpack the bytes to those rows |
 | V-02 | hostile lines of the same file (`bad_*`: empty, `7e`, truncated, trailing byte, `Change` name length that lies) | both languages refuse, naming the field; no panic or throw |
 | V-03 | V-01 and V-02 run in the web unit tests and against the Vite production bundle | minification does not change the bytes |
 
@@ -259,7 +278,7 @@ Reconnect procedure (decision 1): after a reconnect the client subscribes at its
 
 ## Appendix: byte vectors (produced by Rust and by TypeScript, identical; the canonical copy is the fixture file named in the test plan)
 
-Rows: `subscribe` epoch 1 seq 42; `ping` and `pong` nonce 7; `hello` 1, 30, 1024; `thumb_state_ready` hash 20..3f; `reset_below_horizon` reason 2, epoch 1, seq 900; the three `change_*` rows as in the examples above (id bytes count up from the first byte shown); the shared folder rows use share 40..4f and folder 30..3f, the file and the folder of the `change_*` rows, `shared_gone` node 02.. at seq 43, reason 2, and hash 20..3f ready; `probe_all` is the packbin check scheme 0x7f (not a frame), kept to prove `list`, flags and `times` in both languages.
+Rows: `subscribe` epoch 1 seq 42; `ping` and `pong` nonce 7; `hello` 1, 30, 1024; `thumb_state_ready` hash 20..3f; `reset_below_horizon` reason 2, epoch 1, seq 900; the three `change_*` rows as in the examples above (id bytes count up from the first byte shown); the shared folder rows use share 40..4f and folder 30..3f, the file and the folder of the `change_*` rows, `shared_gone` node 02.. at seq 43, reason 2, and hash 20..3f ready; the data server rows (ids 01.., 02.., 03.., added 1,765,000,000,000,000 µs, enrolled 100 s, last contact 200 s and revoked 300 s later): `zxstation` enrolled with keys 1 and 2 at bundle 3, `Backup` waiting for its join, `Офіс` revoked with key 1 at bundle 1 and marked to enrol again; `probe_all` is the packbin check scheme 0x7f (not a frame), kept to prove `list`, flags and `times` in both languages.
 
 ```
 subscribe 0101000000000000002a00000000000000
@@ -279,6 +298,11 @@ shared_change_folder 31303132333435363738393a3b3c3d3e3f2c00000000000000030405060
 shared_gone 32303132333435363738393a3b3c3d3e3f02030405060708090a0b0c0d0e0f10112b00000000000000
 shared_ended_folder_gone 33303132333435363738393a3b3c3d3e3f02
 shared_thumb_ready 34303132333435363738393a3b3c3d3e3f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f02
+watch_data_servers_start 6001
+watch_data_servers_stop 6000
+data_server_row_active 700102030405060708090a0b0c0d0e0f10020050071642450600074bfcfee25255d80200010002000d0031fd1b424506000012f321424506000300000000000000
+data_server_row_waiting 7002030405060708090a0b0c0d0e0f1011010050071642450600060bcf49b7beb9000000
+data_server_row_revoked_must_enrol 70030405060708090a0b0c0d0e0f1011120300500716424506000583e37f2560010001001f0031fd1b4245060000f3e827424506000012f321424506000100000000000000
 probe_all 7f092c010000ffffffffffffffff062bfcfee119b2020001000200055a00020a000000140000001e0000002800000007
 ```
 
@@ -289,3 +313,4 @@ probe_all 7f092c010000ffffffffffffffff062bfcfee119b2020001000200055a00020a000000
 | 0.1.0 | 2026-11-20 | First draft, phase 1: protocol, frames with verified bytes, test plan, open questions |
 | 0.4.0 | 2026-12-17 | Shared folders: frames 0x10, 0x11, 0x30 to 0x34 (AZ-4674) |
 | 0.4.1 | 2026-12-17 | The web app packs and reads the shared folder frames too (AZ-4678) |
+| 0.5.0 | 2026-12-19 | Admin block: `WatchDataServers` 0x60 and `DataServerRow` 0x70, a 5 s server-side look while an admin watches, 4401 when the session ended (AZ-4554) |

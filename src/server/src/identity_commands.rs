@@ -20,6 +20,9 @@ use crate::secret::OneTimeSecret;
 use crate::user_commands;
 
 const HINT: &str = "sign in with this token; it can be used once";
+/// A role change ends the person's browser sessions (01 `set_role`, AZ-4554); their devices stay signed in.
+const ROLE_NOTE: &str =
+    "a changed role signs the person out of the web app; their devices stay signed in";
 
 pub(crate) async fn setup_token(services: &ServiceContext) -> Result<Outcome, CliError> {
     let ops = services.get::<dyn OperatorIdentityOps>().await?;
@@ -59,13 +62,15 @@ pub(crate) async fn set_role(
         .update_user(&Actor::Operator, account, Some(role), None)
         .await
         .map_err(user_commands::failure)?;
-    Ok(Outcome::success().field(
-        "role",
-        match role {
-            Role::Admin => "admin",
-            Role::User => "user",
-        },
-    ))
+    Ok(Outcome::success()
+        .field(
+            "role",
+            match role {
+                Role::Admin => "admin",
+                Role::User => "user",
+            },
+        )
+        .field("note", ROLE_NOTE))
 }
 
 pub(crate) async fn invite(

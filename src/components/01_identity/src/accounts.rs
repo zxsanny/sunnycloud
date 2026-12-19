@@ -42,12 +42,7 @@ impl IdentityAccounts {
         at: Timestamp,
         reason: RevokeReason,
     ) -> Result<(), AccountAdminError> {
-        let reason = match reason {
-            RevokeReason::Admin => "admin",
-            RevokeReason::AccountDeleted => "account_deleted",
-            RevokeReason::User => "user",
-            RevokeReason::RefreshReuse => "refresh_reuse",
-        };
+        let reason = revoke_reason(reason);
         session_repo::revoke_all(tx, account, at, reason)
             .await
             .map_err(unexpected)?;
@@ -62,6 +57,15 @@ impl IdentityAccounts {
             .await
             .map_err(unexpected)?
             .ok_or(AccountAdminError::NotFound)
+    }
+}
+
+const fn revoke_reason(reason: RevokeReason) -> &'static str {
+    match reason {
+        RevokeReason::Admin => "admin",
+        RevokeReason::AccountDeleted => "account_deleted",
+        RevokeReason::User => "user",
+        RevokeReason::RefreshReuse => "refresh_reuse",
     }
 }
 
@@ -198,14 +202,19 @@ impl AccountAdmin for IdentityAccounts {
         account: Uuid,
         role: Role,
     ) -> Result<(), AccountAdminError> {
-        if account_repo::set_role(tx, account, role_text(role))
+        let changed = account_repo::set_role(tx, account, role_text(role))
             .await
             .map_err(unexpected)?
-        {
-            Ok(())
-        } else {
-            Err(AccountAdminError::NotFound)
+            .ok_or(AccountAdminError::NotFound)?;
+        // A live session's role never changes: the sessions end with the change, so whatever holds one (a realtime
+        // socket's principal, the session cache) cannot keep the old role. Device tokens never pass an admin check.
+        if changed {
+            let reason = revoke_reason(RevokeReason::Admin);
+            session_repo::revoke_all(tx, account, self.clock.now_utc(), reason)
+                .await
+                .map_err(unexpected)?;
         }
+        Ok(())
     }
 
     /// A `deleting` account stays `deleting`: the change is refused.

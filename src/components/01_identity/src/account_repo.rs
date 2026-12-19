@@ -37,7 +37,10 @@ const LOCK_ROLE_STATE: &str = "SELECT role, state FROM accounts WHERE id = $1 FO
 
 const DELETE_IDENTITIES: &str = "DELETE FROM identities WHERE account_id = $1";
 
-const SET_ROLE: &str = "UPDATE accounts SET role = $2 WHERE id = $1";
+/// Sets the role and says whether it changed: `old` is the row as it was before this statement (its lock is the
+/// update's own), so an unknown account returns no row.
+const SET_ROLE: &str = "WITH old AS (SELECT id, role FROM accounts WHERE id = $1 FOR UPDATE) \
+     UPDATE accounts a SET role = $2 FROM old WHERE a.id = old.id RETURNING old.role <> $2";
 
 const SET_STATE: &str = "UPDATE accounts SET state = $2 WHERE id = $1";
 
@@ -252,15 +255,17 @@ pub(crate) async fn delete_identities(tx: &mut DbTx, account: Uuid) -> Result<()
     Ok(())
 }
 
-/// Whether the account exists (and so had its role set).
-pub(crate) async fn set_role(tx: &mut DbTx, account: Uuid, role: &str) -> Result<bool, DbError> {
-    Ok(sqlx::query(SET_ROLE)
+/// Sets the role: `None` for an unknown account, else whether the role changed.
+pub(crate) async fn set_role(
+    tx: &mut DbTx,
+    account: Uuid,
+    role: &str,
+) -> Result<Option<bool>, DbError> {
+    Ok(sqlx::query_scalar(SET_ROLE)
         .bind(account)
         .bind(role)
-        .execute(tx.conn())
-        .await?
-        .rows_affected()
-        == 1)
+        .fetch_optional(tx.conn())
+        .await?)
 }
 
 pub(crate) async fn set_state(tx: &mut DbTx, account: Uuid, state: &str) -> Result<(), DbError> {

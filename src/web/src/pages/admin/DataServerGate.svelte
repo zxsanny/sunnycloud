@@ -3,7 +3,7 @@
   import { api, type ApiError, type DataServerKeyGate, type Result } from '$lib/api';
   import { Banner, Button, Field, Modal } from '$lib/ui';
   import SectionError from '../account/SectionError.svelte';
-  import { missingNames, parseKeyId, type DataServer } from './dataServers';
+  import { gateSignature, missingNames, parseKeyId, type DataServer } from './dataServers';
 
   let { servers }: { servers: DataServer[] } = $props();
 
@@ -21,6 +21,8 @@
   let latest = 0;
 
   const names = $derived(gate ? missingNames(gate, servers) : []);
+  /** Equal while only last contact times change, so a pushed contact does not read the gate again. */
+  const signature = $derived(gateSignature(servers));
   const waiting = $derived(gate !== null && gate.missing.length > 0);
 
   /** Reads the gate the main server answers: of the key asked for, or of its newest key. Never a guessed key. */
@@ -59,9 +61,9 @@
     void refresh();
   }
 
-  // Reads when the tab opens and again after the admin's own action changed the list; no timer.
+  // Reads when the tab opens and again when a server's state, mark or confirmed keys changed; no timer.
   $effect(() => {
-    void servers;
+    void signature;
     untrack(() => void refresh());
   });
 

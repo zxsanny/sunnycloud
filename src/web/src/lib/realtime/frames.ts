@@ -1,4 +1,5 @@
 import { BinaryPacker, type SchemeHandler } from 'packbin';
+import type { DataServerList } from '$lib/api';
 import { schemes } from './schemes';
 
 export { schemes };
@@ -85,6 +86,11 @@ export interface SharedThumbFrame {
   contentHash: string;
   state: ThumbCode;
 }
+/** A data server as the REST list gives it (`GET /api/v1/data-servers`), pushed to a socket that watches. */
+export interface DataServerRowFrame {
+  type: 'dataServerRow';
+  server: DataServerList['items'][number];
+}
 /** What the page of a shared folder is told after `SharedOpened`. */
 export type SharedUpdate =
   SharedChangeFrame | SharedGoneFrame | SharedEndedFrame | SharedThumbFrame;
@@ -95,7 +101,8 @@ export type ServerFrame =
   | ResetFrame
   | PongFrame
   | SharedOpenedFrame
-  | SharedUpdate;
+  | SharedUpdate
+  | DataServerRowFrame;
 
 export interface SubscribeFrame {
   type: 'subscribe';
@@ -115,7 +122,12 @@ export interface CloseSharedFrame {
   type: 'closeShared';
   folderId: string;
 }
-export type ClientFrame = SubscribeFrame | PingFrame | OpenSharedFrame | CloseSharedFrame;
+export interface WatchDataServersFrame {
+  type: 'watchDataServers';
+  watch: boolean;
+}
+export type ClientFrame =
+  SubscribeFrame | PingFrame | OpenSharedFrame | CloseSharedFrame | WatchDataServersFrame;
 
 /** Why a message was not decoded. A refusal is a value: bytes from the network never throw. */
 export type Refusal =
@@ -138,6 +150,16 @@ const idBytes = (id: string) =>
 
 const THUMBS: ThumbCode[] = ['none', 'pending', 'ready', 'failed'];
 const thumbOf = (code: number): ThumbCode => THUMBS[code] ?? 'none';
+
+const SERVER_STATES = ['waiting_for_join', 'enrolled', 'revoked'] as const;
+
+/** Microseconds since 1970 as the REST API writes a time: `2026-11-06T10:11:12.123456Z`. */
+export function rfc3339(micros: bigint): string {
+  const millis = micros / 1000n - (micros % 1000n < 0n ? 1n : 0n);
+  const sub = ((micros % 1_000_000n) + 1_000_000n) % 1_000_000n;
+  const iso = new Date(Number(millis)).toISOString();
+  return `${iso.slice(0, 19)}.${sub.toString().padStart(6, '0')}Z`;
+}
 
 function present<T>(value: T | null | undefined): value is T {
   return value !== null && value !== undefined;
@@ -248,6 +270,27 @@ export function decodeServerFrame(message: ArrayBuffer | Uint8Array): Decoded<Se
         state: thumbOf(row.state),
       }),
     ),
+    schemes.dataServerRow.on((row) => {
+      const state = SERVER_STATES[row.state - 1];
+      if (state === undefined) return refuse(0x70, 'state');
+      const time = (micros: bigint | null | undefined) =>
+        present(micros) ? rfc3339(micros) : null;
+      take({
+        type: 'dataServerRow',
+        server: {
+          id: uuid(row.id),
+          name: row.name,
+          state,
+          added_at: rfc3339(row.added_at),
+          enrolled_at: time(row.enrolled_at),
+          revoked_at: time(row.revoked_at),
+          last_contact_at: time(row.last_contact_at),
+          bundle_version: present(row.bundle_version) ? Number(row.bundle_version) : null,
+          confirmed_key_ids: [...row.confirmed_key_ids],
+          needs_new_enrolment: row.needs_new_enrolment === true,
+        },
+      });
+    }),
   ] as unknown as [Handler, ...Handler[]];
   const outcome = dispatch(message, handlers);
   if (!outcome.ok) return outcome;
@@ -278,6 +321,9 @@ export function decodeClientFrame(message: ArrayBuffer | Uint8Array): Decoded<Cl
     schemes.closeShared.on((row) => {
       frame = { type: 'closeShared', folderId: uuid(row.folder_id) };
     }),
+    schemes.watchDataServers.on((row) => {
+      frame = { type: 'watchDataServers', watch: row.watch === 1 };
+    }),
   ] as unknown as [Handler, ...Handler[]];
   const outcome = dispatch(message, handlers);
   if (!outcome.ok) return outcome;
@@ -304,4 +350,9 @@ export function encodeOpenShared(shareId: string, folderId: string): Uint8Array 
 
 export function encodeCloseShared(folderId: string): Uint8Array {
   return BinaryPacker.pack(schemes.closeShared, { folder_id: idBytes(folderId) });
+}
+
+/** 1 starts the watch (and asks the server to look at once when it runs), 0 stops it. */
+export function encodeWatchDataServers(watch: boolean): Uint8Array {
+  return BinaryPacker.pack(schemes.watchDataServers, { watch: watch ? 1 : 0 });
 }

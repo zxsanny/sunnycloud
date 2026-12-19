@@ -3,9 +3,9 @@
 **Component**: 01_identity
 **Producer task**: B04-10_account_admin_and_guard (E-15/c10)
 **Consumer tasks**: E-17/c03, E-17/c04, E-17/c05, E-17/c06 (07 `AdminService`, last-admin guard, `AccountService` and `AccountDeletionService`, `DeletionPurger`, AZ-3820); E-13/c04, E-13/c05 (02 commit and node mutations call the guard)
-**Version**: 1.3.0
+**Version**: 1.5.0
 **Status**: draft (open points in Non-Goals)
-**Last Updated**: 2026-11-14
+**Last Updated**: 2026-12-19
 
 ## Purpose
 
@@ -30,6 +30,7 @@ The account operations 07 combines with its own policy checks in one transaction
 ## Invariants
 
 - Methods that take `&mut DbTx` never open, commit or roll back a transaction; the caller's rollback undoes every change, including revocations.
+- `set_role` to a different role revokes the account's sessions (reason `admin`) in the same transaction, so no live session, cache or realtime socket keeps the old role; its device tokens stay, since they never pass an admin check. Setting the role the account already has revokes nothing (owner decision DS-1, 2026-12-19, AZ-4554; `revisit-security`).
 - `set_state(disabled)` revokes the account's sessions and device tokens in the same transaction; after commit `authenticate` fails within `session_cache_ttl` + 50 ms.
 - `begin_deletion` takes the account row for update, sets `deleting` and `deletion_requested_at`, and revokes sessions, device tokens and grants. From commit on, `authenticate` fails and `ensure_active` returns `AccountNotActive`.
 - `finalize_deletion` deletes `identities`, `sessions`, `device_tokens`, `device_grants`, `login_codes` and the account row. Identity does not check that the erase hooks finished; 07 calls it only after every hook reports `remaining = 0`.
@@ -56,6 +57,7 @@ The account operations 07 combines with its own policy checks in one transaction
 |------|-------|----------|-------|
 | disable-rollback | `set_state(disabled)` then caller rollback | nothing changed | IT-01-15 |
 | disable-commit | `set_state(disabled)` committed | credentials fail within the cache bound | IT-01-15, IT-01-2 |
+| role-change | `set_role(admin)` on a user with 2 sessions and 2 device tokens; then the same role; an unknown account | sessions revoked (`admin`), device tokens live, other accounts untouched; same role revokes nothing; `NotFound` | `01_identity/tests/account_admin.rs` |
 | finalize | after hooks report 0 | 0 rows in the six tables | IT-01-15 |
 | profile | account with a Google (email) and a GitHub (no email) identity; a second account | name and both identities oldest first; the second account's identity absent; unknown account `Unexpected` | `01_identity/tests/account_profile.rs` |
 | lock-retry | an admin row held by another transaction, `lock_timeout` 100 ms | `Unexpected` after two attempts (>= 200 ms); the transaction still usable | `01_identity/tests/account_guard.rs` |
@@ -70,4 +72,5 @@ The account operations 07 combines with its own policy checks in one transaction
 | 1.1.0 | 2026-11-14 | `profile(account)`: display name and linked identities for 07's account view (owner decision 2026-11-14; additive) | AZ-3819 |
 | 1.2.0 | 2026-11-14 | `lock_active_admins`: one retry of a lost lock race inside a savepoint (owner decision 2026-11-14, AZ-3818); no signature change | AZ-3818 |
 | 1.3.0 | 2026-11-14 | `lock_deleting(tx, account) -> bool`, the purger's claim with `FOR NO KEY UPDATE SKIP LOCKED` (CC-1, owner decision 2026-11-14); `AccountInfo.deletion_requested_at` in the listing. Additive | AZ-3820 |
+| 1.5.0 | 2026-12-19 | `set_role` revokes the account's sessions when the role really changes (not its device tokens), in the caller's transaction; owner decision DS-1 | AZ-4554 |
 | 1.4.0 | 2026-11-18 | `AccountAdminError::NotFound` from `set_role`, `set_state` and `begin_deletion` for an unknown account (was `Unexpected`); owner decision 2026-11-18 for 07's operator deletion | cumulative review 79-85 |

@@ -2,6 +2,7 @@
 //! frames, the close codes and the timing limits. The real feed on PostgreSQL is `pipeline_realtime` of the
 //! server crate.
 
+mod data_servers;
 mod handshake;
 mod limits;
 mod session;

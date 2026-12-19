@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use packbin::{
-    MapScheme, Value, Values, bytes, flags, group, to_hex, u8, u16, u32, u64, unpack, utf8,
+    MapScheme, Value, Values, bytes, flags, group, list, to_hex, u8, u16, u32, u64, unpack, utf8,
 };
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -72,6 +72,13 @@ pub enum Frame {
     SharedEnded {
         folder_id: Uuid,
         reason: u8,
+    },
+    /// The admin block (AZ-4554): the fields the pipeline test reads.
+    DataServerRow {
+        id: Uuid,
+        state: u8,
+        name: String,
+        last_contact_at: Option<u64>,
     },
 }
 
@@ -248,6 +255,35 @@ pub fn decode(frame: &[u8]) -> Frame {
                 reason: number(&v, "reason") as u8,
             }
         }
+        0x70 => {
+            let v = read(MapScheme::new(
+                0x70,
+                vec![
+                    bytes("id", 16),
+                    u8("state"),
+                    u64("added_at"),
+                    utf8("name"),
+                    list("confirmed_key_ids", u16("key_id")),
+                    flags(
+                        4,
+                        "present",
+                        vec![
+                            u64("enrolled_at"),
+                            u64("revoked_at"),
+                            u64("last_contact_at"),
+                            u64("bundle_version"),
+                            group(8, "needs_new_enrolment", vec![]),
+                        ],
+                    ),
+                ],
+            ));
+            Frame::DataServerRow {
+                id: id(&v, "id").expect("id"),
+                state: number(&v, "state") as u8,
+                name: text(&v, "name").expect("name"),
+                last_contact_at: get(&v, "last_contact_at").map(|_| number(&v, "last_contact_at")),
+            }
+        }
         other => panic!("unknown server frame {other:#x}"),
     }
 }
@@ -330,6 +366,17 @@ impl Socket {
                 Some(Message::Binary(bytes)) => return decode(&bytes),
                 Some(Message::Ping(_) | Message::Pong(_)) => {}
                 other => panic!("expected a frame, got {other:?}"),
+            }
+        }
+    }
+
+    /// The code of the Close frame that ends the connection; `None` when it ended without one.
+    pub async fn close_code(&mut self) -> Option<u16> {
+        loop {
+            match self.next().await {
+                Some(Message::Close(frame)) => return frame.map(|frame| u16::from(frame.code)),
+                Some(_) => {}
+                None => return None,
             }
         }
     }

@@ -4,7 +4,9 @@ import {
   encodeOpenShared,
   encodePing,
   encodeSubscribe,
+  encodeWatchDataServers,
   type ChangeFrame,
+  type DataServerRowFrame,
   type ResetFrame,
   type SharedUpdate,
   type ThumbCode,
@@ -49,6 +51,9 @@ export interface RealtimeHandlers {
    */
   checkSession(): Promise<'signed-out' | 'ok'>;
 }
+
+/** The admin page's receiver of pushed data server rows. */
+export type DataServerListener = (server: DataServerRowFrame['server']) => void;
 
 /** The members of a WebSocket the client uses; tests give it a fake. */
 export interface SocketLike {
@@ -129,6 +134,7 @@ export class RealtimeClient {
   private resetting = false;
   private pendingReset: ResetFrame | null = null;
   private followed: SharedFolder | null = null;
+  private dataServers: DataServerListener | null = null;
   private readonly random: () => number;
   private readonly open: (url: string) => SocketLike;
 
@@ -151,6 +157,7 @@ export class RealtimeClient {
     // Coming back later is a first connection again: the folder may be another one.
     this.resume = null;
     this.followed = null;
+    this.dataServers = null;
     this.everSubscribed = false;
     this.state = 'idle';
   }
@@ -163,6 +170,21 @@ export class RealtimeClient {
     if (conn === null || !conn.subscribed || conn.ws.readyState !== OPEN) return;
     if (folder !== null) this.openShared(conn, folder);
     else if (before !== null) conn.ws.send(encodeCloseShared(before.folderId));
+  }
+
+  /**
+   * The admin page watches the data servers: each row the server finds changed goes to `listener`; null stops. Asking
+   * again while watching makes the server look at once (after the page's own change). True when the request went out
+   * on a live socket; otherwise the page reads the list over REST, and the watch starts when the socket is live.
+   */
+  watchDataServers(listener: DataServerListener | null): boolean {
+    const before = this.dataServers;
+    this.dataServers = listener;
+    const conn = this.conn;
+    if (conn === null || !conn.subscribed || conn.ws.readyState !== OPEN) return false;
+    if (listener !== null) conn.ws.send(encodeWatchDataServers(true));
+    else if (before !== null) conn.ws.send(encodeWatchDataServers(false));
+    return true;
   }
 
   private openShared(conn: Connection, folder: SharedFolder) {
@@ -243,6 +265,9 @@ export class RealtimeClient {
       case 'sharedThumb':
         if (frame.folderId === this.followed?.folderId) this.options.handlers.onShared(frame);
         break;
+      case 'dataServerRow':
+        this.dataServers?.(frame.server);
+        break;
       case 'pong':
         if (frame.nonce === conn.nonce && conn.pongTimer !== null) {
           clearTimeout(conn.pongTimer);
@@ -298,6 +323,7 @@ export class RealtimeClient {
     if (conn.ws.readyState !== OPEN) return;
     conn.ws.send(encodeSubscribe(at.epoch, at.seq));
     if (!conn.subscribed && this.followed !== null) this.openShared(conn, this.followed);
+    if (!conn.subscribed && this.dataServers !== null) conn.ws.send(encodeWatchDataServers(true));
     conn.subscribed = true;
     this.everSubscribed = true;
     this.state = 'live';

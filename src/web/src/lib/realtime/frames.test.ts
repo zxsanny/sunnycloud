@@ -96,6 +96,23 @@ function repack(frame: ReturnType<typeof expectFrame>): Uint8Array {
         content_hash: raw(frame.contentHash) as Uint8Array,
         state: ['none', 'pending', 'ready', 'failed'].indexOf(frame.state),
       });
+    case 'dataServerRow': {
+      const { server } = frame;
+      const micros = (iso: string | null | undefined) =>
+        iso ? BigInt(Date.parse(`${iso.slice(0, 19)}Z`)) * 1000n + BigInt(iso.slice(20, 26)) : null;
+      return BinaryPacker.pack(schemes.dataServerRow, {
+        id: raw(server.id) as Uint8Array,
+        state: ['waiting_for_join', 'enrolled', 'revoked'].indexOf(server.state) + 1,
+        added_at: micros(server.added_at) as bigint,
+        name: server.name,
+        confirmed_key_ids: server.confirmed_key_ids,
+        enrolled_at: micros(server.enrolled_at),
+        revoked_at: micros(server.revoked_at),
+        last_contact_at: micros(server.last_contact_at),
+        bundle_version: server.bundle_version == null ? null : BigInt(server.bundle_version),
+        needs_new_enrolment: server.needs_new_enrolment ? true : null,
+      });
+    }
   }
 }
 
@@ -259,6 +276,9 @@ describe('the server frames: the good vectors', () => {
     'shared_gone',
     'shared_ended_folder_gone',
     'shared_thumb_ready',
+    'data_server_row_active',
+    'data_server_row_waiting',
+    'data_server_row_revoked_must_enrol',
   ])('packs the decoded fields of %s back to the bytes of the vector', (name) => {
     // Act
     const bytes = repack(expectFrame(vector(name)));

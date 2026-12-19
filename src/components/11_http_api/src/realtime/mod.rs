@@ -5,9 +5,11 @@
 //! `Origin` of a cookie-authenticated handshake must equal `public_url`, and a per-account cap bounds the open
 //! sockets. After the upgrade one task per socket reads the feed through the same `ChangeFeed::read` as
 //! `GET /changes`, so there is one source of truth. A socket can also follow one folder that somebody shares with the
-//! caller (`shared.rs`).
+//! caller (`shared.rs`), and an admin's socket can follow the data servers (`data_servers.rs`).
 
+mod admin_frames;
 mod changes;
+mod data_servers;
 mod frames;
 mod session;
 mod shared;
@@ -29,7 +31,7 @@ use super::auth::{Authenticated, CredentialSource};
 use super::csrf::CsrfGuard;
 use super::problem::ApiProblem;
 use super::registry::{AuthClass, BodyClass, HttpMethod, RouteContext, RouteDef, RouteSpec};
-use super::services::ApiServices;
+use super::services::{ApiServices, DataServerServices};
 use crate::account_cap::AccountCap;
 
 const PATH: &str = "/api/v1/realtime";
@@ -73,6 +75,8 @@ pub struct RealtimeLimits {
     pub max_client_frame: usize,
     /// An open shared folder is looked at this often without a wake, so that the end of a share is noticed.
     pub shared_recheck: Duration,
+    /// A socket that follows the data servers looks at them this often (`WatchDataServers`).
+    pub data_server_look: Duration,
 }
 
 impl Default for RealtimeLimits {
@@ -85,6 +89,7 @@ impl Default for RealtimeLimits {
             send_timeout: Duration::from_secs(10),
             max_client_frame: 1024,
             shared_recheck: Duration::from_secs(2),
+            data_server_look: Duration::from_secs(5),
         }
     }
 }
@@ -105,6 +110,7 @@ struct Realtime {
     cap: Arc<AccountCap>,
     limits: RealtimeLimits,
     thumbs: Option<Arc<dyn ThumbNotifier>>,
+    data_servers: Option<Arc<DataServerServices>>,
 }
 
 impl Realtime {
@@ -115,6 +121,7 @@ impl Realtime {
             cap: AccountCap::new(context.realtime.max_connections_per_account),
             limits: context.realtime,
             thumbs: context.thumb_events.clone(),
+            data_servers: context.data_servers.clone(),
         }
     }
 }
@@ -151,6 +158,7 @@ async fn connect(
         request_id,
         limits: realtime.limits,
         thumbs: realtime.thumbs.clone(),
+        data_servers: realtime.data_servers.clone(),
         _permit: permit,
     };
     upgrade

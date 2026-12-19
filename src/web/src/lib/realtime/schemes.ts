@@ -1,4 +1,4 @@
-import { bool, bytes, flags, scheme, u16, u32, u64, u8, utf8 } from 'packbin';
+import { bool, bytes, flags, group, list, scheme, u16, u32, u64, u8, utf8 } from 'packbin';
 
 /**
  * The byte layouts of the frames of the realtime channel (contract realtime.md). A frame is one binary message, byte
@@ -71,6 +71,22 @@ class SharedThumbRow {
   folder_id: Uint8Array = new Uint8Array(16);
   content_hash: Uint8Array = new Uint8Array(32);
   state = 0;
+}
+class WatchDataServersRow {
+  watch = 0;
+}
+/** Times are microseconds since 1970 (UTC). */
+class DataServerRow {
+  id: Uint8Array = new Uint8Array(16);
+  state = 0;
+  added_at = 0n;
+  name = '';
+  confirmed_key_ids: number[] = [];
+  enrolled_at: bigint | null = null;
+  revoked_at: bigint | null = null;
+  last_contact_at: bigint | null = null;
+  bundle_version: bigint | null = null;
+  needs_new_enrolment: boolean | null = null;
 }
 class ResetRow {
   reason = 0;
@@ -171,5 +187,28 @@ export const schemes = {
     bytes(0, (x: SharedThumbRow) => x.folder_id, 16),
     bytes(1, (x: SharedThumbRow) => x.content_hash, 32),
     u8(2, (x: SharedThumbRow) => x.state),
+  ),
+  watchDataServers: scheme<WatchDataServersRow>(
+    0x60,
+    u8(0, (x: WatchDataServersRow) => x.watch),
+  ),
+  // A list takes no field id: the `flags` after it is anchored at 4, as in the server's scheme.
+  dataServerRow: scheme<DataServerRow>(
+    0x70,
+    bytes(0, (x: DataServerRow) => x.id, 16),
+    u8(1, (x: DataServerRow) => x.state),
+    u64(2, (x: DataServerRow) => x.added_at),
+    utf8(3, (x: DataServerRow) => x.name),
+    list(
+      (x: DataServerRow) => x.confirmed_key_ids,
+      u16(0, (x: number) => x),
+    ),
+    flags(4, [
+      u64(4, (x: DataServerRow) => x.enrolled_at),
+      u64(5, (x: DataServerRow) => x.revoked_at),
+      u64(6, (x: DataServerRow) => x.last_contact_at),
+      u64(7, (x: DataServerRow) => x.bundle_version),
+      group(8, (x: DataServerRow) => x.needs_new_enrolment),
+    ]),
   ),
 };

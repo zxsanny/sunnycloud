@@ -46,3 +46,38 @@ export function parseKeyId(text: string): KeyParse {
   if (!/^\d{1,9}$/.test(typed)) return { ok: false };
   return { ok: true, key: Number(typed) };
 }
+
+/** `servers` with `pushed` in place of the row of its id, or added at the end when the list has no such row. */
+export function withPushed(servers: readonly DataServer[], pushed: DataServer): DataServer[] {
+  const at = servers.findIndex((server) => server.id === pushed.id);
+  return at === -1 ? [...servers, pushed] : servers.with(at, pushed);
+}
+
+/**
+ * A REST answer with the rows pushed while it was on its way (oldest first): a pushed row is never older than the
+ * answer, and a later push of a server wins over an earlier one.
+ */
+export function mergePushed(
+  answer: readonly DataServer[],
+  pushed: readonly DataServer[],
+): DataServer[] {
+  return pushed.reduce(withPushed, [...answer]);
+}
+
+/**
+ * What the key gate depends on: each server's state, re-enrolment mark and confirmed keys. A pushed last contact
+ * leaves it equal, so the gate is not read again for it.
+ */
+export function gateSignature(servers: readonly DataServer[]): string {
+  return servers
+    .map((server) =>
+      [
+        server.id,
+        server.state,
+        server.needs_new_enrolment,
+        [...server.confirmed_key_ids].sort((a, b) => a - b).join(','),
+      ].join('|'),
+    )
+    .sort()
+    .join(';');
+}

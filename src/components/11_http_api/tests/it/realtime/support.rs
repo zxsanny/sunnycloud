@@ -20,7 +20,8 @@ use tokio_tungstenite::{WebSocketStream, client_async};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::auth::support::{MEMBER_TOKEN, ScriptedAuthenticator};
+use crate::auth::support::{ADMIN_TOKEN, MEMBER_TOKEN, ScriptedAuthenticator};
+use crate::harness::data_servers::{ScriptedDataServerAuth, data_server_services};
 use crate::harness::router_server::{RouterServer, route_context_with};
 use crate::harness::{EVENT_BOUND, SESSION_COOKIE, Script, new_metrics, stub_services};
 
@@ -165,6 +166,19 @@ impl Realtime {
         limits: RealtimeLimits,
         thumbs: Option<Arc<dyn ThumbNotifier>>,
     ) -> Realtime {
+        Self::start_full(limits, thumbs, false).await
+    }
+
+    /// With the recording data server ports over the script (`DataServerEnrolment::list` answers a watch).
+    pub async fn start_with_data_servers(limits: RealtimeLimits) -> Realtime {
+        Self::start_full(limits, None, true).await
+    }
+
+    async fn start_full(
+        limits: RealtimeLimits,
+        thumbs: Option<Arc<dyn ThumbNotifier>>,
+        data_servers: bool,
+    ) -> Realtime {
         let (sender, receiver) = mpsc::unbounded_channel();
         let feed = Arc::new(ScriptedFeed {
             answers: AsyncMutex::new(receiver),
@@ -185,6 +199,12 @@ impl Realtime {
             services: Arc::new(services),
             realtime: limits,
             thumb_events: thumbs,
+            data_servers: data_servers.then(|| {
+                Arc::new(data_server_services(
+                    &script,
+                    Arc::new(ScriptedDataServerAuth::default()),
+                ))
+            }),
             ..route_context_with(document(&defs), &script)
         };
         let Routers { public, .. } = mount(&defs, &context, None);
@@ -213,6 +233,14 @@ impl Realtime {
     pub async fn stop(self) {
         self.server.stop().await;
     }
+}
+
+/// A socket of the admin's session cookie from the web app's origin.
+pub fn admin_headers() -> Vec<(&'static str, String)> {
+    vec![
+        ("Cookie", format!("{SESSION_COOKIE}={ADMIN_TOKEN}")),
+        ("Origin", ORIGIN.to_owned()),
+    ]
 }
 
 pub fn member_headers() -> Vec<(&'static str, String)> {
