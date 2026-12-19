@@ -5,7 +5,9 @@ source: batch 169 review (AZ-4530); tracker AZ-4554
 origin: agent
 severity: medium
 depends_on: [AZ-4520]
-status: ready
+status: claimed
+loop: 7
+branch: loop/7-data-server-live-status
 blocked_on:
 created: 2026-12-06
 scanned: 2026-12-07
