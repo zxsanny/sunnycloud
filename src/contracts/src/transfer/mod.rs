@@ -3,6 +3,7 @@
 
 mod commit;
 mod download;
+mod import;
 mod shared;
 mod upload;
 
@@ -13,6 +14,10 @@ pub use commit::{
 pub use download::{
     Disposition, Download, DownloadError, DownloadOptions, DownloadService, DownloadStatus,
     ReservationError, ReservationSource, RevisionOrCurrent,
+};
+pub use import::{
+    ExistingFile, FileOutcome, FolderImport, ImportError, ImportPlan, PlannedFile, ReadyFile,
+    SkipReason, Skipped, SourceEntry, SourceKind, SourcePath,
 };
 pub use shared::SharedUploads;
 pub use upload::{

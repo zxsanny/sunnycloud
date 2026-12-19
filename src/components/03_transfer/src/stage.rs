@@ -315,6 +315,6 @@ impl Stream for OneChunk {
     }
 }
 
-fn one_chunk(bytes: Vec<u8>) -> ByteStream {
+pub(crate) fn one_chunk(bytes: Vec<u8>) -> ByteStream {
     Box::pin(OneChunk(Some(Bytes::from(bytes))))
 }

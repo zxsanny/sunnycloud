@@ -38,8 +38,8 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 - **Epic**: AZ-3643 (E-14) · **Directory**: `src/components/03_transfer/` (library `sunnycloud-transfer`, proposed)
 - **Public API**: `src/components/03_transfer/src/lib.rs` · **Internal**: every other file in the directory
 - **Owns**: `src/components/03_transfer/**`, `src/migrations/*_transfer_*.sql`
-- **Imports from**: `contracts`; helpers config, error, clock, ids_hashing, names, db. Ports used: `TreeCommit`, `TreeReader` (02), `QuotaLedger`, `QuotaAdmin::view` (07a), `BlobWriter`, `BlobReader`, `BlobRegistry`, `BlobCatalog`, `GcQueue` (04), `CommitEffect` from 08 (injected)
-- **Consumed by** (ports): 11 (`UploadService`, `CommitService`, `DownloadService`), 02 (`CommitEffect`), 07 and 12 (`ReservationSource`), 12 (`Janitor`), 01 and 07 (`AccountLifecycleHook`)
+- **Imports from**: `contracts`; helpers config, error, clock, ids_hashing, names, db. Ports used: `TreeCommit`, `TreeReader`, `TreeService` (02; `TreeService::create_folder` for the folder import only), `QuotaLedger`, `QuotaAdmin::view` (07a), `BlobWriter`, `BlobReader`, `BlobRegistry`, `BlobCatalog`, `GcQueue` (04), `CommitEffect` from 08 (injected)
+- **Consumed by** (ports): 11 (`UploadService`, `CommitService`, `DownloadService`), 02 (`CommitEffect`), 07 and 12 (`ReservationSource`), 12 (`Janitor`, `FolderImport`), 01 and 07 (`AccountLifecycleHook`)
 > See ADR 015_ports-only-component-dependencies, ADR 004_blocklist-sync-over-http2-with-server-ordered-feed
 
 ### Component: 04_blobstore

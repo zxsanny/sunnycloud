@@ -19,6 +19,7 @@ use crate::exit::Exit;
 use crate::handler::{BoxFuture, Call, Handler};
 use crate::healthcheck;
 use crate::identity_commands;
+use crate::import_commands;
 use crate::key_commands;
 use crate::maintenance_commands;
 use crate::media_commands;
@@ -115,6 +116,9 @@ impl Handler for Commands {
                 Command::Admin {
                     command: AdminCommand::MediaStats,
                 } => media_commands::stats(call.services).await,
+                Command::Admin {
+                    command: AdminCommand::Import(args),
+                } => import_commands::run(args, &call).await,
                 Command::Admin {
                     command: AdminCommand::DataServers,
                 } => data_server_commands::list(call.services).await,

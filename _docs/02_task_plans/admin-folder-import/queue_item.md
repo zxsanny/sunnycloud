@@ -5,7 +5,9 @@ source: operator, chat 2026-12-19 ("near 400 GB on Google Drive, move them to ri
 origin: operator
 severity: medium
 depends_on: []
-status: ready
+status: claimed
+loop: 9
+branch: loop/9-admin-folder-import
 created: 2026-12-19
 ---
 # The server owner imports a folder on the server into a person's files
@@ -19,7 +21,7 @@ Copying files into `blobs/` by hand is not an option: only 04 blobstore writes t
 not know about them.
 
 ## Outcome
-On the server: `sunnycloud admin import <folder> --user <account> [--into "<path in their files>"]`. It copies every file
+On the server: `sunnycloud admin import <folder> --account <account id> [--into "<path in their files>"]`. It copies every file
 under `<folder>` into that person's files, the way an upload does: encrypted by 04, committed through 02's tree, counted
 in their space, thumbnails queued by 08. It prints progress (files and bytes done of the total, time left) and ends with a
 list of skipped files, each with its reason. Run again, it skips what is already there, so a stopped import goes on
@@ -32,7 +34,7 @@ where it stopped. The source folder is only read.
 
 ## Acceptance checks
 Unit tests of the core logic only (owner, 2026-12-02): the plan of one run, given the source listing and what the
-person already has. Each file is new, already there (same size and hash: skipped), or skipped with a reason (a name
+person already has. Each file is new, already there (same size and modification time: skipped, D2), or skipped with a reason (a name
 sunnycloud refuses, a link that points outside the folder, not readable, no space left). The space check refuses the
 start when the total does not fit, before any byte is written.
 
@@ -41,7 +43,7 @@ none
 
 ## Constraints
 - Never into a vault: vault content is encrypted on the person's devices, and the server cannot do that.
-- Follows no link out of the source folder; writes nothing in it.
+- Follows no link (each is skipped, D3); writes nothing in the source folder.
 - The space check runs first; a run that would go over the person's limit does not start.
 - Files arrive with their modification time from the source.
 - Docs, Sheets and Slides from Google are already ordinary files by the time this command sees them (rclone exports them).

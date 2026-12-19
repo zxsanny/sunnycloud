@@ -101,9 +101,11 @@ pub use sharing::{
 pub use transfer::{
     BatchCommit, BatchEntry, BatchEntryResult, BatchResult, BlockAck, CommitService,
     CommitServiceError, CommitUpload, Committed, Disposition, Download, DownloadError,
-    DownloadOptions, DownloadService, DownloadStatus, EntryError, ReservationError,
-    ReservationSource, RevisionOrCurrent, SharedUploads, Staged, StartUpload, StartUploadOutcome,
-    Started, UploadError, UploadService, UploadState,
+    DownloadOptions, DownloadService, DownloadStatus, EntryError, ExistingFile, FileOutcome,
+    FolderImport, ImportError, ImportPlan, PlannedFile, ReadyFile, ReservationError,
+    ReservationSource, RevisionOrCurrent, SharedUploads, SkipReason, Skipped, SourceEntry,
+    SourceKind, SourcePath, Staged, StartUpload, StartUploadOutcome, Started, UploadError,
+    UploadService, UploadState,
 };
 pub use tree::{
     Begin, BlobRevision, CommitActor, CommitEffect, EffectError, EntryFailure, EntryOutcome,

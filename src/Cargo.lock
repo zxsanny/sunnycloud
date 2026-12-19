@@ -7477,6 +7477,7 @@ dependencies = [
  "chrono",
  "clap",
  "contracts",
+ "futures-core",
  "futures-util",
  "http-body-util",
  "hyper",
