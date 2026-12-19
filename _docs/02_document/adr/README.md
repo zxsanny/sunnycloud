@@ -26,3 +26,4 @@ back, and the original ADR's `Superseded by` field is updated.
 | 018 | [Shared folders are separate spaces, each owning its own tree](018_team-spaces-as-accounts.md) | Superseded by 020 | 2026-12-03 | — |
 | 019 | [Optional data servers that keep everything and can take over by hand](019_standby-data-server-with-manual-takeover.md) | Accepted | 2026-12-05 | amends 002, 006, 014 |
 | 020 | [Users share files and folders in place, through a sharing table](020_sharing-with-users-in-place.md) | Accepted | 2026-12-16 | supersedes 018 |
+| 021 | [A vault is shared in place with other users, who open it with the owner's passphrase](021_shared-vault-with-one-passphrase.md) | Accepted | 2026-12-19 | amends 007, 020 |
