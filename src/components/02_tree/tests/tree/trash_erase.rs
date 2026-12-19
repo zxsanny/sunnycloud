@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use contracts::{ErasedNodesHook, Fault, TrashError, TreeTrash, async_trait};
+use contracts::{ErasedNodesHook, Fault, RestoreError, TrashError, TreeTrash, async_trait};
 use sc_db::DbTx;
 use uuid::Uuid;
 
@@ -241,4 +241,27 @@ async fn page(restore: &sunnycloud_tree::PgTreeRestore, account: Uuid) -> Vec<Uu
         .iter()
         .map(|item| item.node_id)
         .collect()
+}
+
+#[tokio::test]
+async fn the_operator_cannot_restore_a_file_the_user_erased() {
+    // Arrange
+    let (at, _hook) = with_hook().await;
+    let gone = file(&at, at.tree.root, "gone").await;
+    at.delete(gone).await;
+    at.restore
+        .erase_from_trash(at.tree.account, gone)
+        .await
+        .expect("erase");
+
+    // Act
+    let restored = at.by_node(gone, START).await;
+
+    // Assert
+    assert!(
+        matches!(restored, Err(RestoreError::NotFound)),
+        "{restored:?}"
+    );
+    assert_eq!(erased(&at, &[gone]).await, [true]);
+    at.finish().await;
 }

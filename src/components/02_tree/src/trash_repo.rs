@@ -293,3 +293,15 @@ pub(crate) async fn vault_deleted(
         .await
         .map_err(DbError::from)
 }
+
+const ERASED: &str = "SELECT erased FROM nodes WHERE id = $1 AND account_id = $2";
+
+/// Whether the user removed the node from the trash for good; false for an unknown node.
+pub(crate) async fn is_erased(tx: &mut DbTx, account: Uuid, node: Uuid) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(ERASED)
+        .bind(node)
+        .bind(account)
+        .fetch_optional(tx.conn())
+        .await?
+        .unwrap_or(false))
+}

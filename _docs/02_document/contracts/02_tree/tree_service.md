@@ -54,6 +54,7 @@ The server has no key and checks the form only: a client that sends 216 characte
 - `list_trash`: newest first by `(deleted_at, id)`, key `<micros>_<id>`; `restorable_until = deleted_at + retention`.
 - `restore_from_trash`: one account-scope transaction under the account advisory lock. It revives the item and everything with its `deleted_at`, under the same ids; reinstates every file's blob (a collected one is `ContentGone`); reserves the bytes against the quota (`QuotaExceeded`), then books them as used; places the item in its folder, or in the root folder `Restored` when that folder is deleted, under a conflict-copy name when its own is taken; stamps every revived node. Any refusal changes nothing.
 - `erase_from_trash` (AZ-4699): same lock and item rule. Every revision blob of the item and what was deleted with it that still waits in `blob_gc` becomes `Due::Now`; the nodes get `erased = true` (never listed or restorable again; the rows wait for `tombstone_horizon` like any tombstone, nothing is stamped); then every `ErasedNodesHook` runs in the same transaction (06 deletes member shares and links on the nodes, 20 deletes the vault whose root is among them). The cascade copies the folder's `erased` mark and makes the content of an erased folder's children due at once.
+- The operator restore (`TreeRestore::restore_revision`) answers `NotFound` for an erased node (ADR-008 decision 7).
 - `empty_trash`: erases page after page of 100, one transaction per item; an item gone meanwhile is skipped; the number erased.
 
 ## Versioning Rules

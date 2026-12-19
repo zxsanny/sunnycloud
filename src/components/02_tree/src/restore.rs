@@ -109,6 +109,13 @@ impl PgTreeRestore {
             .map_err(unexpected)?
             .filter(|file| file.kind == NodeKind::File)
             .ok_or(RestoreError::NotFound)?;
+        // A file the user removed from the trash for good is gone for the operator too (ADR-008 decision 7).
+        if crate::trash_repo::is_erased(tx, account, node_id)
+            .await
+            .map_err(unexpected)?
+        {
+            return Err(RestoreError::NotFound);
+        }
         let picked = restore_repo::revision_at(tx, account, node_id, at)
             .await
             .map_err(unexpected)?
