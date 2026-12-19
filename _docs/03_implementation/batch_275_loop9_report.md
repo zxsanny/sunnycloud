@@ -40,7 +40,7 @@ rig runbook § Import a folder.
 - CI-parity: see below
 - Database paths (`PgFolderImport`, the CLI walk) have no automated test by the owner's rule (core business logic only, 2026-12-02); they are checked by a real import on the local stack at the loop's smoke step (IMP-1..IMP-8)
 
-CI-parity: running at commit time; the operator asked to commit and push before it finished (result recorded below when it ends)
+CI-parity: PARTIAL at merge hand-off. Passed: `rust-lint.sh` (fmt, every clippy leg, roles + migrations + sqlx offline data, on a private PG 18), `audit.sh`, `check-pinning.sh`, `check-licence.sh`, `check-no-sql-now.sh`, `check-db-gates.sh`, `check-audit-sql.sh`, `cargo test -p sunnycloud-server --features vault --tests`, `--features test-clock --tests`, `cargo test -p sunnycloud-http-api --features test-clock --lib test_hold`. Still running when the operator asked to push and merge: `check-coverage.sh`; the main session's merge gate runs it again.
 
 ## Discovered during implementation
 
