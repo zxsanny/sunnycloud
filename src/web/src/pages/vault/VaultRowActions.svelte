@@ -15,12 +15,20 @@
 
   // As the files page's row menu, without links: a vault file cannot be shared. `label` is null when the name cannot be
   // read: such an entry can only be deleted.
+  // `editable` is false for a vault shared with the person to view: then a file can only be downloaded.
   let {
     node,
     label,
+    editable = true,
     onrename,
     onmove,
-  }: { node: NodeView; label: string | null; onrename: () => void; onmove: () => void } = $props();
+  }: {
+    node: NodeView;
+    label: string | null;
+    editable?: boolean;
+    onrename: () => void;
+    onmove: () => void;
+  } = $props();
   const shown = $derived(label ?? 'the unreadable item');
 
   let open = $state(false);
@@ -158,26 +166,30 @@
           >
             <Link class="size-4" aria-hidden="true" />No links to vault files
           </button>
-          <button type="button" class={ITEM} role="menuitem" onclick={() => choose(onrename)}>
-            <Pencil class="size-4" aria-hidden="true" />Rename…
-          </button>
-          <button type="button" class={ITEM} role="menuitem" onclick={() => choose(onmove)}>
-            <FolderInput class="size-4" aria-hidden="true" />Move inside the vault…
+          {#if editable}
+            <button type="button" class={ITEM} role="menuitem" onclick={() => choose(onrename)}>
+              <Pencil class="size-4" aria-hidden="true" />Rename…
+            </button>
+            <button type="button" class={ITEM} role="menuitem" onclick={() => choose(onmove)}>
+              <FolderInput class="size-4" aria-hidden="true" />Move inside the vault…
+            </button>
+          {/if}
+        {/if}
+        {#if editable}
+          <hr class="my-1 border-line" />
+          <button
+            type="button"
+            class="{ITEM} text-danger"
+            role="menuitem"
+            onclick={async () => {
+              confirming = true;
+              await tick();
+              menu?.querySelector<HTMLElement>('[role="group"] button')?.focus();
+            }}
+          >
+            <Trash2 class="size-4" aria-hidden="true" />Delete
           </button>
         {/if}
-        <hr class="my-1 border-line" />
-        <button
-          type="button"
-          class="{ITEM} text-danger"
-          role="menuitem"
-          onclick={async () => {
-            confirming = true;
-            await tick();
-            menu?.querySelector<HTMLElement>('[role="group"] button')?.focus();
-          }}
-        >
-          <Trash2 class="size-4" aria-hidden="true" />Delete
-        </button>
       {/if}
     </div>
   {/if}

@@ -11,7 +11,7 @@
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import { tick } from 'svelte';
   import type { NodeView } from '$lib/api';
-  import { folderHref, folderStore } from '$lib/files';
+  import { folderHref, folderStore, vaultHref } from '$lib/files';
   import { navigate } from '$lib/router';
   import { transfer } from '$lib/transfer';
   import { Button } from '$lib/ui';
@@ -32,7 +32,8 @@
   let { node, shareId = folderStore.shareId, onopen, onleave }: Props = $props();
 
   const editable = $derived(canEdit(shareId) && onleave === undefined);
-  // The vault opens on its own page; from here it can only be opened or deleted (AZ-4700).
+  // The vault opens on its own page; from here it can only be opened, shared or deleted (AZ-4700, ADR-021), or left
+  // when somebody shares it with the person.
   const isVault = $derived(node.vault === true);
 
   let open = $state(false);
@@ -77,7 +78,7 @@
 
   function openVault() {
     hide();
-    navigate('/vault');
+    navigate(vaultHref(shareId));
   }
 
   async function ask(question: 'delete' | 'leave') {
@@ -189,7 +190,22 @@
         <button type="button" class={ITEM} role="menuitem" onclick={openVault}>
           <Lock class="size-4" aria-hidden="true" />Open vault
         </button>
-        {#if editable}
+        {#if shareId === null}
+          <button type="button" class={ITEM} role="menuitem" onclick={() => choose('share')}>
+            <UserPlus class="size-4" aria-hidden="true" />Share…
+          </button>
+        {/if}
+        {#if onleave}
+          <hr class="my-1 border-line" />
+          <button
+            type="button"
+            class="{ITEM} text-danger"
+            role="menuitem"
+            onclick={() => ask('leave')}
+          >
+            <LogOut class="size-4" aria-hidden="true" />Leave
+          </button>
+        {:else if editable && shareId === null}
           <hr class="my-1 border-line" />
           <button
             type="button"

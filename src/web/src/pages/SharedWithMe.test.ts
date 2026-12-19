@@ -107,6 +107,22 @@ describe('Shared with me: the list and browsing (AC-1)', () => {
     expect(location.pathname).toBe(`/shared/${share}/${holiday.node_id}`);
   });
 
+  it('opens a shared vault on the vault page and can leave it (AZ-4713)', async () => {
+    // Arrange
+    const safe = makeNode({ name: 'Safe', kind: 'folder', vault: true });
+    const vaultShare = server.share(safe, 'editor', 'Ada Byron');
+    open();
+    await screen.findByTitle('Safe');
+
+    // Act
+    const items = await menuOf('Safe');
+    const link = screen.getByRole('link', { name: 'Safe' });
+
+    // Assert
+    expect(items).toEqual(['Open vault', 'Leave']);
+    expect(link.getAttribute('href')).toBe(`/shared/${vaultShare}/vault`);
+  });
+
   it('starts the path at the shared folder and never asks for what is above it', async () => {
     // Arrange
     server.add(day1, { name: 'morning.jpg', kind: 'file', media_type: 'image/jpeg' });

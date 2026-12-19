@@ -351,6 +351,23 @@ export function createApi(options: ApiOptions = {}) {
           body: undefined,
         }),
       ),
+    /** The owner's vault header, when the share is of the owner's vault root (ADR-021). */
+    getSharedVault: (shareId: string) =>
+      send<{ id: string; root_node_id: string; header: string; etag: string }>(async () => {
+        const { data, error, response } = await client.GET(
+          '/api/v1/received-shares/{share_id}/vault',
+          { params: { path: { share_id: shareId } } },
+        );
+        return { error, response, data: data && { ...data, etag: etagOf(response) } };
+      }),
+    /** Ids only, as `postVaultUnlockFailure`; the owner sees the member as the one who failed. */
+    postSharedVaultUnlockFailure: (shareId: string) =>
+      send(() =>
+        client.POST('/api/v1/received-shares/{share_id}/vault/unlock-failures', {
+          params: { path: { share_id: shareId } },
+          body: undefined,
+        }),
+      ),
     postThumbnailStates: (contentHashes: string[]) =>
       send(() =>
         client.POST('/api/v1/thumbnail-states', { body: { content_hashes: contentHashes } }),

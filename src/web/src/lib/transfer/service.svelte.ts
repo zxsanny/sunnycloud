@@ -47,7 +47,7 @@ export class TransferService extends DownloadQueue {
   async uploadSealed(file: SealedUpload): Promise<SealedUploadStarted> {
     const limits = await this.loadLimits();
     if ('ok' in limits) return limits;
-    const { content, name, parentId, clientMeta } = file;
+    const { content, name, parentId, clientMeta, shareId = null } = file;
     const id = `up-${(this.counter += 1)}`;
     const ended = new Promise<SealedUploadEnd>((resolve) => {
       const job: Job = {
@@ -59,7 +59,7 @@ export class TransferService extends DownloadQueue {
         lastModified: 0,
         small: content.size <= limits.smallFileMax,
         accountId: this.deps.accountId?.() ?? null,
-        shareId: null,
+        shareId,
         sealed: { clientMeta, ended: resolve },
       };
       this.addRow(job, 'queued');

@@ -2,7 +2,8 @@
   // The v1.2 vault page (E-26/n01). Only a build with WEB_VAULT_PAGE=1 resolves the /vault route to this file
   // (vite.config.ts); v1.0 and v1.1 release builds never contain it. Keep `data-vault-page` on the root element: the
   // build-output check (tests/vault.test.ts) finds vault code by it.
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { navigate, route } from '$lib/router';
   import { Banner, Button, Skeleton } from '$lib/ui';
   import { vault } from '$lib/vault';
   import { realtime } from '../app/realtime';
@@ -15,8 +16,17 @@
   import TrashedVault from './vault/TrashedVault.svelte';
   import UnlockVault from './vault/UnlockVault.svelte';
 
+  // The person's own vault, or (at /shared/:share/vault) one that somebody shares with them. Another vault locks this one.
+  const shareId = $derived(route.params.share ?? null);
+  $effect(() => {
+    const id = shareId;
+    untrack(() => {
+      vault.lock();
+      void vault.load(id);
+    });
+  });
+
   onMount(() => {
-    void vault.load();
     realtime.start();
     // A page in the back-forward cache keeps its Worker, so leaving in any way locks the vault.
     const lock = () => vault.lock();
@@ -39,7 +49,8 @@
     {:else if vault.phase === 'failed'}
       <Banner variant="danger">
         <strong class="font-bold">The vault could not be loaded.</strong>
-        {#snippet action()}<Button size="sm" onclick={() => vault.load()}>Retry</Button>{/snippet}
+        {#snippet action()}<Button size="sm" onclick={() => vault.load(shareId)}>Retry</Button
+          >{/snippet}
       </Banner>
     {:else if vault.phase === 'none'}
       <NoVault />
@@ -53,6 +64,13 @@
       <ReplacedVault />
     {:else if vault.phase === 'trashed'}
       <TrashedVault />
+    {:else if vault.phase === 'ended'}
+      <Banner variant="warning">
+        <strong class="font-bold">This vault is not shared with you any more.</strong>
+        {#snippet action()}<Button size="sm" onclick={() => navigate('/shared')}
+            >Shared with me</Button
+          >{/snippet}
+      </Banner>
     {:else}
       <OpenVault />
     {/if}

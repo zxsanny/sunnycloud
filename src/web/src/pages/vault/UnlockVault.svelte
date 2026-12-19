@@ -22,7 +22,15 @@
   }
 </script>
 
-<Step title="The vault is locked" badge>
+<Step
+  title={vault.sharedBy ? `${vault.sharedBy.owner}'s vault is locked` : 'The vault is locked'}
+  badge
+>
+  {#if vault.sharedBy}
+    <p class="text-small text-ink-2">
+      {vault.sharedBy.owner} shares this vault with you. It opens with their passphrase or recovery key.
+    </p>
+  {/if}
   {#if vault.cutOff > 0}
     <Banner variant="warning">
       {vault.cutOff === 1 ? '1 file was' : `${vault.cutOff} files were`} not added, because the vault

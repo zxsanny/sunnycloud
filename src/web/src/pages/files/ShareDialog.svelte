@@ -37,11 +37,13 @@
   {#if shares.created}
     <CreatedPanel created={shares.created} />
   {:else}
-    <PeopleSection {people} kind={node.kind} />
+    <PeopleSection {people} kind={node.kind} vault={node.vault === true} />
     <hr class="border-line" />
   {/if}
   {#if node.kind === 'file'}
     {@render links()}
+  {:else if node.vault}
+    <p class="text-small text-ink-2">A vault has no links: only people you add can open it.</p>
   {:else}
     <p class="text-small text-ink-2">Links work for files only.</p>
   {/if}

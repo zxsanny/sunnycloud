@@ -42,6 +42,11 @@ export class VaultServer {
   fileLimit = 100 * 1024 * 1024;
   /** The server makes the vault, but its answer does not arrive. */
   loseAnswer = false;
+  /** Shares of the vault's root with other people (ADR-021), and their failed unlocks. */
+  shares: { share_id: string; role: 'viewer' | 'editor'; owner_name: string }[] = [];
+  sharedUnlockFailures = 0;
+  /** The share each revision and content read went through; null for the owner's own. */
+  readsThrough: (string | null)[] = [];
   private counter = 0;
 
   readonly api = {
@@ -87,16 +92,44 @@ export class VaultServer {
         nodes: 1,
       });
     },
-    getRevision: (id: string) => {
-      const { meta, bytes } = this.contents.get(id) as Content;
-      const content_hash = fileHashOf(bytes);
-      return ok({ revision_id: id, size: bytes.length, content_hash, client_meta: meta });
+    getRevision: (id: string) => this.revision(id, null),
+    received: (shareId: string) => ({
+      getRevision: (id: string) =>
+        this.shares.some((share) => share.share_id === shareId)
+          ? this.revision(id, shareId)
+          : refused('not_found', 404),
+    }),
+    getReceivedShares: () => ok({ items: this.shares }),
+    getSharedVault: (shareId: string) =>
+      this.vault && this.shares.some((share) => share.share_id === shareId)
+        ? ok({
+            id: this.vault.id,
+            root_node_id: this.vault.root,
+            header: this.vault.header,
+            etag: this.etag(),
+          })
+        : refused('not_found', 404),
+    postSharedVaultUnlockFailure: () => {
+      this.sharedUnlockFailures += 1;
+      return ok(undefined);
     },
-    getContentRange: (route: { id: string }, start: number, end: number) => {
+    getContentRange: (
+      route: { id: string; shareId?: string | null },
+      start: number,
+      end: number,
+    ) => {
+      this.readsThrough.push(route.shareId ?? null);
       const { bytes } = this.contents.get(route.id) as Content;
       return ok({ status: 206, body: new Response(bytes.slice(start, end + 1)).body });
     },
   };
+
+  private revision(id: string, shareId: string | null) {
+    this.readsThrough.push(shareId);
+    const { meta, bytes } = this.contents.get(id) as Content;
+    const content_hash = fileHashOf(bytes);
+    return ok({ revision_id: id, size: bytes.length, content_hash, client_meta: meta });
+  }
 
   /** The vault's folder deleted, as the Files page does: it waits in the trash. */
   trashRoot() {
@@ -142,7 +175,11 @@ export class VaultServer {
 }
 
 /** One browser: its page, the vault Worker's engine run in this process, and its storage. */
-export function browser(server: VaultServer, storage: Storage = localStorage) {
+export function browser(
+  server: VaultServer,
+  storage: Storage = localStorage,
+  accountId = 'account-1',
+) {
   const saved: { name: string; file: File }[] = [];
   const workers: { asked: Request[]; ended: boolean }[] = [];
   const api = server.api as unknown as Api;
@@ -170,8 +207,8 @@ export function browser(server: VaultServer, storage: Storage = localStorage) {
   const store = new VaultStore({
     api,
     client: new VaultClient(connect),
-    accountId: () => Promise.resolve('account-1'),
-    record: (accountId) => new KnownRecord(accountId, storage),
+    accountId: () => Promise.resolve(accountId),
+    record: (account, sharedVault) => new KnownRecord(account, storage, sharedVault),
     async upload(file) {
       uploads.push(file);
       await server.upload(file);

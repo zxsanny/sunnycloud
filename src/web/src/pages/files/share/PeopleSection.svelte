@@ -5,9 +5,23 @@
   import { onMount } from 'svelte';
   import type { NodeView } from '$lib/api';
   import type { Access, ItemPeople } from '$lib/shares';
+  import { navigate } from '$lib/router';
   import { Banner, Button, Field, Skeleton } from '$lib/ui';
 
-  let { people, kind }: { people: ItemPeople; kind: NodeView['kind'] } = $props();
+  /** `vault`: the item is the person's vault, shared with one passphrase (ADR-021). */
+  let {
+    people,
+    kind,
+    vault = false,
+  }: { people: ItemPeople; kind: NodeView['kind']; vault?: boolean } = $props();
+
+  /** Somebody lost access to the vault here: they still know the passphrase. */
+  let removedFromVault = $state(false);
+
+  async function remove(member: string) {
+    await people.remove(member);
+    if (vault && people.failure === null) removedFromVault = true;
+  }
 
   const SELECT = 'h-10 rounded-control border border-line-strong bg-raised px-3 text-ink';
   const LIST = 'divide-y divide-line overflow-hidden rounded-card border border-line';
@@ -122,7 +136,7 @@
             size="sm"
             aria-label="Remove {spoken(member)}"
             disabled={people.busy !== null}
-            onclick={() => void people.remove(member.member_id)}
+            onclick={() => void remove(member.member_id)}
           >
             Remove
           </Button>
@@ -130,9 +144,22 @@
       {/each}
     </ul>
   {/if}
+  {#if removedFromVault}
+    <Banner variant="warning">
+      They no longer reach the vault, but they still know its passphrase and may have kept what they
+      opened. Change the passphrase to be safe.
+      {#snippet action()}
+        <Button size="sm" onclick={() => navigate('/vault')}>Change the passphrase</Button>
+      {/snippet}
+    </Banner>
+  {/if}
   <p class="flex items-start gap-2 text-small text-ink-2">
     <Info class="mt-0.5 size-4 flex-none" aria-hidden="true" />
-    {#if kind === 'folder'}
+    {#if vault}
+      People you share the vault with open it with your passphrase and can keep what they open.
+      People who can edit also add, rename, move and delete in it, for good. What they add uses your
+      storage.
+    {:else if kind === 'folder'}
       People who can edit can also delete what is in this folder, for good. The folder stays yours:
       what they add uses your storage and is deleted with your account.
     {:else}

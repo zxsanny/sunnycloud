@@ -21,6 +21,9 @@ export const routes: RouteDef<PageComponent>[] = [
   { path: '/folders/:id', component: FilesPage },
   // What others share with the person: the list, and a folder of one share.
   { path: '/shared', component: SharedWithMePage },
+  // A vault somebody shares with the person (ADR-021); before the folder route, which would take `vault` for an id.
+  { path: '/shared/:share/vault', component: VaultPage },
+  { path: '/shared/:share/vault/:id', component: VaultPage },
   { path: '/shared/:share/:id', component: FilesPage },
   // What the person deleted and can still restore (ADR-008).
   { path: '/trash', component: TrashPage },

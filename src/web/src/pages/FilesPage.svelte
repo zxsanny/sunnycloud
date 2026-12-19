@@ -5,7 +5,7 @@
   import List from '@lucide/svelte/icons/list';
   import Upload from '@lucide/svelte/icons/upload';
   import { onMount, untrack } from 'svelte';
-  import { folderHref, folderStore, opensInEditor, viewPreference } from '$lib/files';
+  import { folderHref, folderStore, opensInEditor, vaultHref, viewPreference } from '$lib/files';
   import { notices } from '$lib/notices';
   import { navigate, route } from '$lib/router';
   import { session } from '$lib/session';
@@ -101,7 +101,7 @@
   /** A double click, Enter or a tap: a folder is entered, a text file edited, any other file shown (AZ-4701). */
   function open(node: NodeView) {
     // The vault's folder holds encrypted names: it opens on the vault page.
-    if (node.vault) navigate('/vault');
+    if (node.vault) navigate(vaultHref(folderStore.shareId));
     else if (node.kind === 'folder') navigate(folderHref(node.node_id, folderStore.shareId));
     else if (editsHere(node)) editing = { node, shareId: folderStore.shareId };
     else opened = node;

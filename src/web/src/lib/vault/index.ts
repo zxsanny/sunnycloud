@@ -23,7 +23,7 @@ export const vault = new VaultStore({
     if (session.account === null) await session.load();
     return session.account?.id ?? null;
   },
-  record: (accountId) => new KnownRecord(accountId, localStorage),
+  record: (accountId, sharedVault) => new KnownRecord(accountId, localStorage, sharedVault),
   upload: (file) => transfer.uploadSealed(file),
   cancelUpload: (id) => transfer.cancelUpload(id),
   uploaded: (id) => transfer.jobs.find((job) => job.id === id)?.bytesDone ?? 0,

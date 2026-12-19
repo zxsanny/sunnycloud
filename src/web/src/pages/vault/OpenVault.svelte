@@ -31,6 +31,12 @@
     | { kind: 'taken'; files: globalThis.File[]; taken: string[] };
 
   const folderId = $derived(route.params.id ?? vault.rootId);
+  /** The vault's address: the person's own, or of the share it is reached through (ADR-021). */
+  const base = $derived(
+    vault.shareId === null ? '/vault' : `/shared/${encodeURIComponent(vault.shareId)}/vault`,
+  );
+  /** A shared vault: changes only with edit access; the header (passphrase, recovery key) stays the owner's. */
+  const editable = $derived(vault.sharedBy === null || vault.sharedBy.canEdit);
   let dialog = $state<Dialog | null>(null);
   let dragging = $state(false);
   let picker: HTMLInputElement | undefined = $state();
@@ -57,7 +63,7 @@
 
   $effect(() => {
     const id = folderId;
-    untrack(() => void folderStore.open(id));
+    untrack(() => void folderStore.open(id, vault.shareId));
   });
 
   // The server pages by sealed names, which says nothing of the real order, so a folder is read to its end.
@@ -71,6 +77,8 @@
   });
 
   function add(files: globalThis.File[]) {
+    // A vault shared to view takes nothing: files dropped on it are ignored.
+    if (!editable) return;
     const folder = inside ? folderStore.folder : null;
     if (folder === null) return vault.refuseFiles(files);
     const taken = files.map((file) => file.name).filter((name) => isTaken(entries, name));
@@ -133,7 +141,7 @@
             {:else}
               <a
                 class="truncate text-link hover:underline"
-                href={at === 0 ? '/vault' : `/vault/${node.node_id}`}>{nameOf(node)}</a
+                href={at === 0 ? base : `${base}/${node.node_id}`}>{nameOf(node)}</a
               >
             {/if}
           </li>
@@ -144,19 +152,23 @@
 
   <div class="flex flex-wrap items-center gap-3">
     <h1 class="min-w-0 flex-1 basis-full truncate text-h1 sm:basis-auto" {title}>{title}</h1>
-    <Button disabled={!inside} onclick={() => (dialog = { kind: 'folder' })}>
-      <FolderPlus class="size-5" aria-hidden="true" />New folder
-    </Button>
-    <Button variant="primary" disabled={!inside} onclick={() => picker?.click()}>
-      <Upload class="size-5" aria-hidden="true" />Add files
-    </Button>
+    {#if editable}
+      <Button disabled={!inside} onclick={() => (dialog = { kind: 'folder' })}>
+        <FolderPlus class="size-5" aria-hidden="true" />New folder
+      </Button>
+      <Button variant="primary" disabled={!inside} onclick={() => picker?.click()}>
+        <Upload class="size-5" aria-hidden="true" />Add files
+      </Button>
+    {/if}
     <Button onclick={() => vault.lock()}><Lock class="size-5" aria-hidden="true" />Lock</Button>
-    <Button variant="ghost" onclick={() => (dialog = { kind: 'passphrase' })}>
-      <KeyRound class="size-5" aria-hidden="true" />Change the passphrase
-    </Button>
-    <Button variant="ghost" onclick={() => (dialog = { kind: 'recovery' })}>
-      <LifeBuoy class="size-5" aria-hidden="true" />Make a new recovery key
-    </Button>
+    {#if vault.sharedBy === null}
+      <Button variant="ghost" onclick={() => (dialog = { kind: 'passphrase' })}>
+        <KeyRound class="size-5" aria-hidden="true" />Change the passphrase
+      </Button>
+      <Button variant="ghost" onclick={() => (dialog = { kind: 'recovery' })}>
+        <LifeBuoy class="size-5" aria-hidden="true" />Make a new recovery key
+      </Button>
+    {/if}
     <input bind:this={picker} type="file" multiple hidden onchange={picked} data-vault-picker />
   </div>
 
@@ -166,7 +178,7 @@
     <Banner variant="danger">
       <strong class="font-bold">The folder could not be loaded.</strong>
       {#snippet action()}
-        <Button size="sm" onclick={() => folderStore.open(folderId)}>Retry</Button>
+        <Button size="sm" onclick={() => folderStore.open(folderId, vault.shareId)}>Retry</Button>
       {/snippet}
     </Banner>
   {:else if loading}
@@ -205,7 +217,7 @@
                     <Folder class="size-5 flex-none text-action" aria-hidden="true" />
                     <a
                       class="truncate text-row hover:underline"
-                      href="/vault/{node.node_id}"
+                      href="{base}/{node.node_id}"
                       title={label}>{label}</a
                     >
                   {:else}
@@ -229,6 +241,7 @@
                 <VaultRowActions
                   {node}
                   {label}
+                  {editable}
                   onrename={() => (dialog = { kind: 'rename', node })}
                   onmove={() => (dialog = { kind: 'move', node })}
                 />
@@ -240,6 +253,11 @@
     </div>
   {/if}
   <p class="text-small text-ink-2">
+    {#if vault.sharedBy}
+      {vault.sharedBy.owner} shares this vault with you{vault.sharedBy.canEdit
+        ? ': what you add uses their storage'
+        : ' to view'}.
+    {/if}
     The vault locks when you press Lock, and when you leave, close or reload this page.
   </p>
 </div>

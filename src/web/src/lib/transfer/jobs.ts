@@ -76,6 +76,8 @@ export interface SealedUpload {
   name: string;
   clientMeta: Record<string, unknown>;
   parentId: string;
+  /** The share the parent is reached through (a vault shared with the person); none for their own. */
+  shareId?: string | null;
 }
 export type SealedUploadEnd = 'done' | 'cancelled' | UploadError;
 export type SealedUploadStarted =

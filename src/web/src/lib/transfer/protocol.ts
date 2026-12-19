@@ -24,8 +24,15 @@ export type BatchEntryResult =
 export type DownloadFailure =
   'HashMismatch' | 'Forbidden' | 'NotFound' | 'Network' | 'SaveFailed' | 'Cancelled';
 
-/** Which content route a download reads (each answers Range); for a share link `id` is its token. */
-export type ContentSource = { kind: 'node' | 'revision' | 'share'; id: string };
+/**
+ * Which content route a download reads (each answers Range); for a share link `id` is its token. `shareId` reads a node
+ * or revision through a share with the person (a vault shared with them).
+ */
+export type ContentSource = {
+  kind: 'node' | 'revision' | 'share';
+  id: string;
+  shareId?: string | null;
+};
 
 /** Where verified bytes go: a file the person chose in the save dialog, or a private browser file (OPFS) for later. */
 export type DownloadSink =

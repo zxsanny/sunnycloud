@@ -28,6 +28,10 @@ export class VaultStore {
   jobs = $state<VaultJob[]>([]);
   /** What the lock cut off; the locked page says so. */
   cutOff = $state(0);
+  /** The share the vault is reached through when somebody shares their vault with the person (ADR-021). */
+  shareId = $state<string | null>(null);
+  /** Of a shared vault: who owns it and whether the person may change it. */
+  sharedBy = $state<{ owner: string; canEdit: boolean } | null>(null);
 
   /** Opened names by the sealed name; null for one that cannot be read. */
   private readonly names = new SvelteMap<string, OpenedName | null>();
@@ -43,20 +47,30 @@ export class VaultStore {
 
   constructor(private readonly deps: VaultDeps) {}
 
-  /** Finds the account's vault. */
-  async load() {
+  /** Finds the account's vault, or with `shareId` the vault somebody shares with the person. */
+  async load(shareId: string | null = this.shareId) {
     this.phase = 'loading';
     this.problem = null;
+    this.shareId = shareId;
+    this.sharedBy = null;
+    // Nothing of a vault loaded before stays: a failed load must not act on it.
+    this.vaultId = null;
+    this.rootId = null;
+    this.header = null;
+    this.record = null;
+    if (shareId !== null) return this.loadShared(shareId);
     const accountId = await this.deps.accountId();
     const [vaults, limits] = [
       await this.deps.api.getVaults(),
       await this.deps.api.getServerLimits(),
     ];
+    // The page moved to a vault shared with the person meanwhile: that load decides.
+    if (this.shareId !== null) return;
     if (accountId === null || !vaults.ok || !limits.ok) {
       this.phase = 'failed';
       return;
     }
-    this.record = this.deps.record(accountId);
+    this.record = this.deps.record(accountId, null);
     this.maxBytes = limits.value.vaultFileMax;
     const [vault] = vaults.value.items;
     this.vaultId = vault?.id ?? null;
@@ -66,7 +80,39 @@ export class VaultStore {
       return;
     }
     const root = await this.deps.api.getNode(vault.root_node_id);
+    if (this.shareId !== null) return;
     this.phase = root.ok && root.value.state === 'tombstone' ? 'trashed' : 'locked';
+  }
+
+  /** The owner's vault through the share: the header comes with it. Only the owner restores it from the trash. */
+  private async loadShared(shareId: string) {
+    const { api } = this.deps;
+    const accountId = await this.deps.accountId();
+    const [shared, shares, limits] = [
+      await api.getSharedVault(shareId),
+      await api.getReceivedShares(),
+      await api.getServerLimits(),
+    ];
+    if (shareId !== this.shareId) return;
+    if (!shared.ok && shared.error.status === 404) {
+      this.phase = 'ended';
+      return;
+    }
+    const share = shares.ok
+      ? shares.value.items.find((one) => one.share_id === shareId)
+      : undefined;
+    if (accountId === null || !shared.ok || !limits.ok || share === undefined) {
+      this.phase = 'failed';
+      return;
+    }
+    const { id, root_node_id: root, header, etag } = shared.value;
+    this.record = this.deps.record(accountId, id);
+    this.maxBytes = limits.value.vaultFileMax;
+    this.vaultId = id;
+    this.rootId = root;
+    this.header = { bytes: fromBase64(header), etag };
+    this.sharedBy = { owner: share.owner_name, canEdit: share.role === 'editor' };
+    this.phase = 'locked';
   }
 
   /** Brings the vault's folder back from the trash, with everything deleted with it. */
@@ -196,7 +242,10 @@ export class VaultStore {
       return;
     }
     // Ids only; the answer changes nothing for the person.
-    if (code === 'WrongPassphraseOrTampered') await api.postVaultUnlockFailure(this.vaultId);
+    if (code === 'WrongPassphraseOrTampered') {
+      if (this.shareId === null) await api.postVaultUnlockFailure(this.vaultId);
+      else await api.postSharedVaultUnlockFailure(this.shareId);
+    }
     this.problem =
       code === 'WrongPassphraseOrTampered' && by === 'recovery'
         ? 'This recovery key does not open the vault.'
@@ -238,7 +287,9 @@ export class VaultStore {
     make: (header: Uint8Array, known: Uint8Array | null) => Promise<VaultResult<T>>,
   ): Promise<{ end: HeaderEnd; value?: T }> {
     const { header, vaultId } = this;
-    if (header === null || vaultId === null) return { end: { code: 'Closed' } };
+    // Only the owner changes the header of a shared vault (ADR-021).
+    if (header === null || vaultId === null || this.shareId !== null)
+      return { end: { code: 'Closed' } };
     const made = await make(header.bytes, this.record?.read() ?? null);
     const reread = async () => ((await this.readHeader()) === null ? null : this.header);
     const { end, next } = await putNextHeader(made, {
@@ -384,7 +435,13 @@ export class VaultStore {
     }
     const { content, name, envelope } = sealed.value;
     const clientMeta = JSON.parse(envelope) as Record<string, unknown>;
-    const started = await this.deps.upload({ content, name, clientMeta, parentId: job.parentId });
+    const started = await this.deps.upload({
+      content,
+      name,
+      clientMeta,
+      parentId: job.parentId,
+      shareId: this.shareId,
+    });
     if (!started.ok) {
       this.fail(job, started.error.text);
       return null;
@@ -423,7 +480,9 @@ export class VaultStore {
       size,
     });
     job.state = 'decrypting';
-    const revision = await api.getRevision(node.current_revision);
+    const { shareId } = this;
+    const tree = shareId === null ? api : api.received(shareId);
+    const revision = await tree.getRevision(node.current_revision);
     if (!revision.ok) return this.fail(job, failureText({ code: 'Network' }));
     const { revision_id: id, content_hash: hash, client_meta: meta } = revision.value;
     const saved = await client.callWithProgress(
@@ -431,7 +490,7 @@ export class VaultStore {
       {
         listed: node.name,
         envelope: JSON.stringify(meta ?? null),
-        source: { kind: 'revision', id },
+        source: { kind: 'revision', id, shareId },
         size: revision.value.size,
         hash,
         sink,
@@ -464,7 +523,11 @@ export class VaultStore {
   /** The newest header, as the server has it. */
   private async readHeader(): Promise<Uint8Array | null> {
     if (this.vaultId === null) return null;
-    const answer = await this.deps.api.getVault(this.vaultId);
+    const { api } = this.deps;
+    const answer =
+      this.shareId === null
+        ? await api.getVault(this.vaultId)
+        : await api.getSharedVault(this.shareId);
     if (!answer.ok) return null;
     this.header = { bytes: fromBase64(answer.value.header), etag: answer.value.etag };
     return this.header.bytes;

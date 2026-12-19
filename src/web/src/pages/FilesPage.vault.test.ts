@@ -52,8 +52,27 @@ describe('the vault on the Files page (AZ-4700)', () => {
     await user.click(within(menu).getByRole('menuitem', { name: 'Open vault' }));
 
     // Assert
-    expect(items).toEqual(['Open vault', 'Delete']);
+    expect(items).toEqual(['Open vault', 'Share…', 'Delete']);
     expect(route.path).toBe('/vault');
+  });
+
+  it('shares the vault with the warning that people open it with the passphrase (AZ-4713)', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    await openFiles();
+    await user.click(screen.getByRole('button', { name: 'Actions for Vault' }));
+
+    // Act
+    await user.click(screen.getByRole('menuitem', { name: 'Share…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Share Vault' });
+
+    // Assert
+    expect(
+      within(dialog).getByText(/open it with your passphrase and can keep what they open/),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByText('A vault has no links: only people you add can open it.'),
+    ).toBeVisible();
   });
 
   it('marks the row and its line', async () => {
