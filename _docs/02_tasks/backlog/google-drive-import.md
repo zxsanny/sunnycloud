@@ -5,7 +5,9 @@ source: operator, chat 2026-12-19 ("people give access to their Google Drive and
 origin: operator
 severity: medium
 depends_on: [admin-folder-import]
-status: ready
+status: decomposed
+tracker: AZ-4721
+decomposed_into: [AZ-4722, AZ-4723, AZ-4724, AZ-4725, AZ-4726]
 created: 2026-12-19
 ---
 # A person connects Google Drive once; their files come over and keep coming

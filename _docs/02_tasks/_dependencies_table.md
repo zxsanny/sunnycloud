@@ -527,3 +527,8 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4712 | shared_vault_header_route | 3 | AZ-4711 | — |
 | AZ-4713 | shared_vault_web | 5 | AZ-4711, AZ-4712 | — |
 | AZ-4704 | writes_per_person | 3 | None | AZ-3644 |
+| AZ-4722 | google_drive_connection | 5 | AZ-4718 | AZ-4721 |
+| AZ-4723 | google_drive_import_job | 5 | AZ-4718, AZ-4722 | AZ-4721 |
+| AZ-4724 | google_drive_keep_in_sync | 3 | AZ-4723 | AZ-4721 |
+| AZ-4725 | google_drive_progress_frames | 3 | AZ-4723 | AZ-4721 |
+| AZ-4726 | google_drive_web_page | 5 | AZ-4722, AZ-4723, AZ-4725 | AZ-4721 |
