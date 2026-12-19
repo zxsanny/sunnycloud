@@ -5,7 +5,9 @@ source: operator, chat 2026-12-19 ("near 400 GB on Google Drive, move them to ri
 origin: operator
 severity: medium
 depends_on: []
-status: ready
+status: claimed
+loop: 9
+branch: loop/9-admin-folder-import
 created: 2026-12-19
 ---
 # The server owner imports a folder on the server into a person's files
