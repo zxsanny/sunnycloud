@@ -88,3 +88,20 @@ pub(super) const RESTORED: SchemaRef = SchemaRef {
         })
     },
 };
+
+pub(super) fn emptied(erased: u64) -> Value {
+    json!({"erased": erased})
+}
+
+pub(super) const EMPTIED: SchemaRef = SchemaRef {
+    name: "TrashEmptied",
+    build: || {
+        json!({
+            "type": "object",
+            "required": ["erased"],
+            "properties": {
+                "erased": {"type": "integer", "description": "How many trash items were deleted for good."}
+            }
+        })
+    },
+};

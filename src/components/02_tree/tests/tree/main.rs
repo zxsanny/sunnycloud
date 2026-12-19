@@ -63,6 +63,7 @@ mod shared_support;
 mod shared_watch;
 mod support;
 mod trash;
+mod trash_erase;
 mod usage_concurrency;
 mod usage_deltas;
 mod usage_support;

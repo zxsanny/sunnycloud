@@ -162,3 +162,19 @@ pub(crate) async fn password_hash(
         .await?;
     Ok(phc.flatten())
 }
+
+const DELETE_ON_NODES: &str = "DELETE FROM share_links WHERE account_id = $1 AND node_id = ANY($2)";
+
+/// Removes every link of the account on `nodes`.
+pub(crate) async fn delete_on_nodes(
+    tx: &mut DbTx,
+    account: Uuid,
+    nodes: &[Uuid],
+) -> Result<(), DbError> {
+    sqlx::query(DELETE_ON_NODES)
+        .bind(account)
+        .bind(nodes)
+        .execute(tx.conn())
+        .await?;
+    Ok(())
+}

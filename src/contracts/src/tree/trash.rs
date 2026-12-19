@@ -2,6 +2,7 @@
 
 use async_trait::async_trait;
 use sc_clock::Timestamp;
+use sc_db::DbTx;
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -76,4 +77,20 @@ pub trait TreeTrash: Send + Sync {
         account: Uuid,
         node_id: Uuid,
     ) -> Result<TrashRestored, TrashError>;
+
+    /// Removes the item and everything deleted with it for good: no longer listed or restorable, its content due
+    /// for collection at once; a vault root releases its vault. Not an item is `NotFound`.
+    async fn erase_from_trash(&self, account: Uuid, node_id: Uuid) -> Result<(), TrashError>;
+
+    /// [`TreeTrash::erase_from_trash`] for every item of the account's trash; the number of items erased.
+    async fn empty_trash(&self, account: Uuid) -> Result<u64, TrashError>;
+}
+
+/// What another component keeps on nodes the user removed from the trash for good (ADR-008 decision 5): 06 ends
+/// share links and member shares, 20 removes the vault whose root is among them. 02 calls every hook inside its
+/// erase transaction, so the nodes and what hangs on them go together or not at all.
+#[async_trait]
+pub trait ErasedNodesHook: Send + Sync {
+    async fn nodes_erased(&self, tx: &mut DbTx, account: Uuid, nodes: &[Uuid])
+    -> Result<(), Fault>;
 }

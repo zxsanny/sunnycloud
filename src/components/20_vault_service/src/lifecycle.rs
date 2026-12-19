@@ -1,4 +1,6 @@
-use contracts::{AccountLifecycleHook, EraseProgress, LifecycleError, async_trait};
+use contracts::{
+    AccountLifecycleHook, EraseProgress, ErasedNodesHook, Fault, LifecycleError, async_trait,
+};
 use sc_db::{Db, DbError, DbTx, RunError, Scope};
 use uuid::Uuid;
 
@@ -49,5 +51,21 @@ impl AccountLifecycleHook for PgVaultLifecycle {
         let remaining = u64::try_from(remaining)
             .map_err(|error| LifecycleError::Unexpected(Box::new(error)))?;
         Ok(EraseProgress { remaining })
+    }
+}
+
+/// The user erased the vault root from the trash (ADR-008): the vault goes in 02's transaction, so a new one can be
+/// created at once.
+#[async_trait]
+impl ErasedNodesHook for PgVaultLifecycle {
+    async fn nodes_erased(
+        &self,
+        tx: &mut DbTx,
+        account: Uuid,
+        nodes: &[Uuid],
+    ) -> Result<(), Fault> {
+        vault_repo::delete_rooted_in(tx, account, nodes)
+            .await
+            .map_err(|error| Box::new(error) as Fault)
     }
 }

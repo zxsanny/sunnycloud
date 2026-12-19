@@ -185,3 +185,19 @@ pub(crate) async fn count(tx: &mut DbTx, account: Uuid) -> Result<i64, DbError> 
         .fetch_one(tx.conn())
         .await?)
 }
+
+const END_ON_NODES: &str = "DELETE FROM node_shares WHERE account_id = $1 AND node_id = ANY($2)";
+
+/// Ends every member share the owner gave on `nodes`.
+pub(crate) async fn end_on_nodes(
+    tx: &mut DbTx,
+    owner: Uuid,
+    nodes: &[Uuid],
+) -> Result<(), DbError> {
+    sqlx::query(END_ON_NODES)
+        .bind(owner)
+        .bind(nodes)
+        .execute(tx.conn())
+        .await?;
+    Ok(())
+}

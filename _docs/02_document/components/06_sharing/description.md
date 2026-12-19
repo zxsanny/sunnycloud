@@ -95,3 +95,7 @@ ERROR DB failure; WARN abuse trip (link id or IP hash, never token); INFO create
 
 ## 11. Risks
 Folder links are out of scope for v1.0 (decision 15). Path-borne tokens depend on log redaction in 11. Constant-work lookup depends on a measured test (median within 1 ms) on the REF-SRV. Account deletion removes links through the erase hook driven by 07; 07 runs this hook first, so a deleting account's links stop within one `account_delete_interval` (5 s).
+
+## Erase from the trash (AZ-4699)
+
+`PgShareLifecycle` also implements `ErasedNodesHook` (ADR-008): when the owner deletes trash items for good, 02 calls it in its own transaction and the member shares (`node_shares`) and links (`share_links`) on those nodes are deleted.

@@ -227,15 +227,23 @@ impl TreeTrash for PgTreeRestore {
         self.tree.notifier.notify(account, seq);
         Ok(restored)
     }
+
+    async fn erase_from_trash(&self, account: Uuid, node_id: Uuid) -> Result<(), TrashError> {
+        self.erase(account, node_id).await
+    }
+
+    async fn empty_trash(&self, account: Uuid) -> Result<u64, TrashError> {
+        self.empty(account).await
+    }
 }
 
 /// A trash item: deleted on its own (not with its folder), within the retention, and not inside a vault.
-fn is_item(item: &ItemRow, since: Timestamp) -> bool {
+pub(crate) fn is_item(item: &ItemRow, since: Timestamp) -> bool {
     !item.with_parent && !item.in_vault && item.deleted_at >= since
 }
 
 /// The oldest deletion the retention still covers.
-fn since(now: Timestamp, retention: Duration) -> Timestamp {
+pub(crate) fn since(now: Timestamp, retention: Duration) -> Timestamp {
     now.checked_sub(retention)
         .unwrap_or(Timestamp::from_unix_micros(0))
 }
@@ -280,7 +288,7 @@ fn entry_error(error: EntryError) -> TrashError {
     }
 }
 
-fn unexpected(error: DbError) -> TrashError {
+pub(crate) fn unexpected(error: DbError) -> TrashError {
     TrashError::Unexpected(Box::new(error))
 }
 

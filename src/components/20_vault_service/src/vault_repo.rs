@@ -158,3 +158,20 @@ pub(crate) async fn count(tx: &mut DbTx, account: Uuid) -> Result<i64, sqlx::Err
         .fetch_one(tx.conn())
         .await
 }
+
+const DELETE_ROOTED_IN: &str =
+    "DELETE FROM vaults WHERE account_id = $1 AND root_node_id = ANY($2)";
+
+/// Removes the account's vault whose root is one of `nodes`; nothing when there is none.
+pub(crate) async fn delete_rooted_in(
+    tx: &mut DbTx,
+    account: Uuid,
+    nodes: &[Uuid],
+) -> Result<(), DbError> {
+    sqlx::query(DELETE_ROOTED_IN)
+        .bind(account)
+        .bind(nodes)
+        .execute(tx.conn())
+        .await?;
+    Ok(())
+}

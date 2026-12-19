@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use contracts::{
-    AccountDeletionService, AdminService, EpochAdmin, InviteService, OperatorIdentityOps,
-    ThumbNotifier, TreeRestore,
+    AccountDeletionService, AdminService, EpochAdmin, ErasedNodesHook, InviteService,
+    OperatorIdentityOps, ThumbNotifier, TreeRestore,
 };
 use sc_audit::AuditWriter;
 use sc_clock::Clock;
@@ -345,11 +345,14 @@ async fn tree(services: &ServiceContext) -> Result<Tree, CliError> {
             feed.horizon.clone(),
             &config,
         )),
-        restore: Arc::new(PgTreeRestore::new(
-            Arc::clone(&service),
-            blobs.registry.clone(),
-            blobs.config.retention,
-        )),
+        restore: Arc::new(
+            PgTreeRestore::new(
+                Arc::clone(&service),
+                blobs.registry.clone(),
+                blobs.config.retention,
+            )
+            .with_erase_hooks(erase_hooks(&base.db)),
+        ),
         lifecycle: Arc::new(PgTreeLifecycle::new(base.db, blobs.gc.clone(), base.clock)),
         service,
         config,
@@ -421,4 +424,19 @@ async fn admin(services: &ServiceContext) -> Result<Admin, CliError> {
         )),
         config,
     })
+}
+
+/// What 06 and 20 keep on a node the user erases from the trash. Built from the database alone, so the tree does not
+/// wait for the sharing and vault services that depend on it.
+fn erase_hooks(db: &Db) -> Vec<Arc<dyn ErasedNodesHook>> {
+    let hooks: Vec<Arc<dyn ErasedNodesHook>> = vec![Arc::new(PgShareLifecycle::new(db.clone()))];
+    #[cfg(feature = "vault")]
+    let hooks = {
+        let mut hooks = hooks;
+        hooks.push(Arc::new(sunnycloud_vault_service::PgVaultLifecycle::new(
+            db.clone(),
+        )));
+        hooks
+    };
+    hooks
 }

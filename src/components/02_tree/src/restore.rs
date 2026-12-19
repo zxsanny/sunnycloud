@@ -11,9 +11,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use contracts::{
-    BlobRegistry, BlobRegistryError, Due, EntryFailure, FeedStampError, GcQueueError, GcReason,
-    NodeKind, NodeOrPath, Placement, QuotaLedgerError, ReinstateOutcome, RestoreError,
-    RestoreOutcome, Seq, TouchedNodes, TreeCommitError, TreeRestore, async_trait,
+    BlobRegistry, BlobRegistryError, Due, EntryFailure, ErasedNodesHook, FeedStampError,
+    GcQueueError, GcReason, NodeKind, NodeOrPath, Placement, QuotaLedgerError, ReinstateOutcome,
+    RestoreError, RestoreOutcome, Seq, TouchedNodes, TreeCommitError, TreeRestore, async_trait,
 };
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
@@ -55,6 +55,8 @@ pub struct PgTreeRestore {
     pub(crate) tree: Arc<PgTreeService>,
     registry: Arc<dyn BlobRegistry>,
     retention: Duration,
+    /// Called inside an erase from the trash (06's shares, 20's vault).
+    pub(crate) erase_hooks: Vec<Arc<dyn ErasedNodesHook>>,
 }
 
 impl PgTreeRestore {
@@ -69,7 +71,14 @@ impl PgTreeRestore {
             tree,
             registry,
             retention,
+            erase_hooks: Vec::new(),
         }
+    }
+
+    /// The components that keep something on a node the user erases from the trash.
+    pub fn with_erase_hooks(mut self, hooks: Vec<Arc<dyn ErasedNodesHook>>) -> Self {
+        self.erase_hooks = hooks;
+        self
     }
 
     pub(crate) fn registry(&self) -> &dyn BlobRegistry {

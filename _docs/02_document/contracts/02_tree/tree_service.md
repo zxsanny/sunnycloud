@@ -53,6 +53,8 @@ The server has no key and checks the form only: a client that sends 216 characte
 - `PgTreeRestore` implements `TreeTrash`. An item is a deleted node whose folder is live or has another `deleted_at`, deleted within the blob `retention`, outside a vault unless it is the vault root. The cascade gives a folder's descendants the folder's own `deleted_at`, so what was deleted with a folder is not an item.
 - `list_trash`: newest first by `(deleted_at, id)`, key `<micros>_<id>`; `restorable_until = deleted_at + retention`.
 - `restore_from_trash`: one account-scope transaction under the account advisory lock. It revives the item and everything with its `deleted_at`, under the same ids; reinstates every file's blob (a collected one is `ContentGone`); reserves the bytes against the quota (`QuotaExceeded`), then books them as used; places the item in its folder, or in the root folder `Restored` when that folder is deleted, under a conflict-copy name when its own is taken; stamps every revived node. Any refusal changes nothing.
+- `erase_from_trash` (AZ-4699): same lock and item rule. Every revision blob of the item and what was deleted with it that still waits in `blob_gc` becomes `Due::Now`; the nodes get `erased = true` (never listed or restorable again; the rows wait for `tombstone_horizon` like any tombstone, nothing is stamped); then every `ErasedNodesHook` runs in the same transaction (06 deletes member shares and links on the nodes, 20 deletes the vault whose root is among them). The cascade copies the folder's `erased` mark and makes the content of an erased folder's children due at once.
+- `empty_trash`: erases page after page of 100, one transaction per item; an item gone meanwhile is skipped; the number erased.
 
 ## Versioning Rules
 
@@ -87,3 +89,4 @@ The server has no key and checks the form only: a client that sends 216 characte
 | 1.3.0 | 2026-11-14 | v1.2 vault membership: `create_folder` copies the parent's `vault_id`; a move across the vault boundary is `VaultBoundary` (409 `vault_boundary`); `VaultRoots::claim_root` on `PgTreeService` (part 2) | AZ-3927 |
 | 1.4.0 | 2026-12-16 | v1.2: entries of a vault must have the form of encrypted ones, `VaultEntryNotEncrypted` (422 `vault_entry_not_encrypted`) from `create_folder` and `update_node` | AZ-4662 |
 | 1.5.0 | 2026-12-18 | `TreeTrash` (list, restore whole); the cascade copies the folder's `deleted_at` | AZ-4698 |
+| 1.6.0 | 2026-12-18 | `erase_from_trash`, `empty_trash`, `ErasedNodesHook`; `nodes.erased` | AZ-4699 |

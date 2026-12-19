@@ -184,6 +184,8 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | Tree (c13) | POST | `/api/v1/revisions:lookup` | SoD | Query (Open point 4) | no | `TreeReader::lookup_revisions` |
 | Trash (AZ-4698) | GET | `/api/v1/trash-items?after=&limit=` | Session | None | no | `TreeTrash::list_trash` (newest first, `limit` 1 to 1000, default 100) |
 | Trash (AZ-4698) | POST | `/api/v1/trash-items/{id}/restorations` | Session | Small (body ignored) | yes | `TreeTrash::restore_from_trash` (404 for an item that is not in the trash or whose content is gone, 507 `quota_exceeded`) |
+| Trash (AZ-4699) | DELETE | `/api/v1/trash-items/{id}` | Session | None | yes | `TreeTrash::erase_from_trash` (204; 404 for an item that is not in the trash) |
+| Trash (AZ-4699) | DELETE | `/api/v1/trash-items` | Session | None | yes | `TreeTrash::empty_trash` (200 `{erased}`) |
 | Transfer (c13) | POST | `/api/v1/uploads` | SoD | Small | yes | `UploadService::start_upload` |
 | Transfer (c13) | GET, DELETE | `/api/v1/uploads/{upload_id}` | SoD | None | no / yes | `UploadService::get_upload` / `abort_upload` |
 | Transfer (c13) | PUT | `/api/v1/uploads/{upload_id}/blocks/{index}` | SoD | Block | yes | `UploadService::put_block` (`X-Blake3`, 204) |
@@ -344,3 +346,4 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | 1.17.0 | 2026-12-16 | Additive: the routes that open and change an item shared with the caller, with the bodies and answers of the personal routes | AZ-4672 |
 | 1.18.0 | 2026-12-17 | Additive: the upload and commit routes for an item shared with the caller, with the bodies and answers of the personal routes | AZ-4673 |
 | 1.20.0 | 2026-12-18 | User trash routes: `GET /trash-items`, `POST /trash-items/{id}/restorations` (ADR-008); node answers carry `vault: true` for vault members | AZ-4698, AZ-4700 |
+| 1.21.0 | 2026-12-18 | Delete forever: `DELETE /trash-items/{id}` (204), `DELETE /trash-items` (200 `TrashEmptied`) | AZ-4699 |

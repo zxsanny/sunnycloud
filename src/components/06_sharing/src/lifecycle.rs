@@ -2,7 +2,9 @@
 //! removes the account's links, and the user shares it gave or received (AZ-4666), in bounded batches when 07's purger
 //! asks. A link whose row is gone answers as missing, and while its target is a tombstone it already does.
 
-use contracts::{AccountLifecycleHook, EraseProgress, LifecycleError, async_trait};
+use contracts::{
+    AccountLifecycleHook, EraseProgress, ErasedNodesHook, Fault, LifecycleError, async_trait,
+};
 use sc_db::{Db, DbError, DbTx, RunError, Scope};
 use uuid::Uuid;
 
@@ -52,5 +54,23 @@ impl AccountLifecycleHook for PgShareLifecycle {
         let remaining = u64::try_from(remaining)
             .map_err(|error| LifecycleError::Unexpected(Box::new(error)))?;
         Ok(EraseProgress { remaining })
+    }
+}
+
+/// Nodes the owner erased from the trash (ADR-008): their member shares and links end in 02's transaction.
+#[async_trait]
+impl ErasedNodesHook for PgShareLifecycle {
+    async fn nodes_erased(
+        &self,
+        tx: &mut DbTx,
+        account: Uuid,
+        nodes: &[Uuid],
+    ) -> Result<(), Fault> {
+        member_repo::end_on_nodes(tx, account, nodes)
+            .await
+            .map_err(|error| Box::new(error) as Fault)?;
+        share_repo::delete_on_nodes(tx, account, nodes)
+            .await
+            .map_err(|error| Box::new(error) as Fault)
     }
 }

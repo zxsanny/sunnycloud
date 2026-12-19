@@ -25,6 +25,6 @@ pub use publish::{
 };
 pub use service::{NodeOrPath, TreeReader, TreeReaderError, TreeService, TreeServiceError};
 pub use shared::SharedTree;
-pub use trash::{TrashError, TrashItem, TrashPage, TrashRestored, TreeTrash};
+pub use trash::{ErasedNodesHook, TrashError, TrashItem, TrashPage, TrashRestored, TreeTrash};
 pub use vault_root::{VaultRootError, VaultRoots};
 pub use watch::{FolderChanges, FolderWatch, FolderWatchError};

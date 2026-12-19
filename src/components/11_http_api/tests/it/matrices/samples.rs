@@ -394,6 +394,10 @@ fn prepare_shares(script: &Script, owner: &str) -> bool {
                 nodes: 1,
             }),
         ),
+        "TreeTrash::erase_from_trash" => {
+            script.push("TreeTrash::erase_from_trash", Ok::<(), TrashError>(()))
+        }
+        "TreeTrash::empty_trash" => script.push("TreeTrash::empty_trash", Ok::<u64, TrashError>(0)),
         "VaultService::report_unlock_failure" => script.push(
             "VaultService::report_unlock_failure",
             Ok::<(), VaultError>(()),

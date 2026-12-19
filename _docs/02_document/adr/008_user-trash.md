@@ -44,7 +44,9 @@ What exists already:
    edge.
 5. **Delete forever and empty the trash.** Blobs due now (`Due::Now`, as for account deletion) and an `erased` mark that
    hides the node from the trash; the rows still wait for the horizon, so the feed guarantees stay. Shares end at once. On a
-   vault root the same transaction deletes the `vaults` row, which frees the slot for a new vault.
+   vault root the same transaction deletes the `vaults` row, which frees the slot for a new vault. Built (AZ-4699) as one
+   port, `ErasedNodesHook`, that 06 and 20 implement and 02 calls inside its transaction, so 02 writes no table of
+   theirs; a folder erased before the cascade reached its contents passes its mark to them.
 6. **Clients.** A Trash page on the web in v1; inside the vault only the vault itself is listed (names are encrypted).
    Desktop needs nothing; Android and iOS get it later.
 7. **Operator restore** stays for files beyond the user's reach (a file the user removed forever is gone for both).
@@ -70,6 +72,9 @@ What exists already:
   restore empty and their contents are listed as separate items. Nothing is lost.
 - v1 limits: a folder restore needs every file's content (one collected file refuses the whole restore), and it runs in
   one transaction under the account lock, one reinstate per file.
+- Delete forever (AZ-4699 review): erasing a vault root also erases every deleted member of the vault, because the
+  vault row's removal clears `vault_id` on its members. v1 leaves thumbnails of erased files, and links on children a
+  late cascade marks, until the tombstone purge; neither can be opened.
 
 ## Notes
 

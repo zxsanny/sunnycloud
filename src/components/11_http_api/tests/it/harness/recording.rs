@@ -216,6 +216,8 @@ recording_port!(RecordingTrash: TreeTrash, TrashError, {
         -> Result<TrashPage, TrashError>;
     async fn restore_from_trash(&self, account: Uuid, node_id: Uuid)
         -> Result<TrashRestored, TrashError>;
+    async fn erase_from_trash(&self, account: Uuid, node_id: Uuid) -> Result<(), TrashError>;
+    async fn empty_trash(&self, account: Uuid) -> Result<u64, TrashError>;
 });
 
 recording_port!(RecordingVault: VaultService, VaultError, {

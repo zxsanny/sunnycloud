@@ -23,7 +23,8 @@ const CLAIM_PENDING: &str = "SELECT id, account_id FROM nodes WHERE cascade_pend
 
 // Children are locked without SKIP LOCKED: a skipped live child would let the flag clear with the child still live.
 // A subfolder gets `cascade_pending` itself, so the next level is marked by a later claim. No `seq` is written.
-// Children take the folder's own `deleted_at`, so the trash tells what was deleted with it (ADR-008).
+// Children take the folder's own `deleted_at`, so the trash tells what was deleted with it, and its `erased` mark,
+// so a folder erased from the trash mid-cascade takes them along (ADR-008).
 // The pick is a materialized CTE, evaluated once: as an `IN (... LIMIT)` subquery the planner may rescan it while the update
 // runs and mark more than the limit. One row per marked node, with the blob and size of a file's current revision.
 const MARK_CHILDREN: &str = "WITH picked AS MATERIALIZED ( \
@@ -31,6 +32,7 @@ const MARK_CHILDREN: &str = "WITH picked AS MATERIALIZED ( \
     ORDER BY id LIMIT $4 FOR UPDATE), \
     marked AS (UPDATE nodes n SET \
     deleted_at = (SELECT f.deleted_at FROM nodes f WHERE f.id = $2 AND f.account_id = $1), \
+    erased = (SELECT f.erased FROM nodes f WHERE f.id = $2 AND f.account_id = $1), \
     updated_at = 'epoch'::timestamptz + $3::bigint * interval '1 microsecond', \
     cascade_pending = (n.kind = 'folder') \
     FROM picked WHERE n.account_id = $1 AND n.id = picked.id \
@@ -88,6 +90,18 @@ pub(crate) async fn mark_children(
         .fetch_all(tx.conn())
         .await?;
     rows.iter().map(|row| current_content(row, 1)).collect()
+}
+
+const ERASED: &str = "SELECT erased FROM nodes WHERE id = $2 AND account_id = $1";
+
+/// Whether the user erased the folder from the trash: its children's content is due at once.
+pub(crate) async fn erased(tx: &mut DbTx, account: Uuid, folder: Uuid) -> Result<bool, DbError> {
+    sqlx::query_scalar(ERASED)
+        .bind(account)
+        .bind(folder)
+        .fetch_one(tx.conn())
+        .await
+        .map_err(DbError::from)
 }
 
 /// Clears the folder's flag when no live child is left; `true` when it did.

@@ -13,6 +13,7 @@
 mod config;
 mod conflict;
 mod conflict_repo;
+mod erase;
 mod error;
 mod folder_watch;
 mod janitor;

@@ -12,16 +12,16 @@ use crate::maintenance_support::{config, ledger};
 use crate::restore_support::Restore;
 use crate::support::START;
 
-const SIZE: i64 = 100;
+pub(crate) const SIZE: i64 = 100;
 
 /// A file of `SIZE` bytes with a blob file, under `parent`.
-async fn file(at: &Restore, parent: Uuid, name: &str) -> Uuid {
+pub(crate) async fn file(at: &Restore, parent: Uuid, name: &str) -> Uuid {
     let blob = at.blob_with_file().await;
     at.create_at(parent, name, blob, SIZE, START).await.0
 }
 
 /// Marks what the deleted folders hold, as the janitor would.
-async fn cascade(at: &Restore) {
+pub(crate) async fn cascade(at: &Restore) {
     let maintenance = PgTreeMaintenance::new(
         at.tree.fixture.api.clone(),
         at.tree.queue.clone(),
@@ -45,7 +45,7 @@ async fn deleted_an_hour_earlier(at: &Restore, node: Uuid) {
         .await;
 }
 
-async fn listed(at: &Restore) -> Vec<Uuid> {
+pub(crate) async fn listed(at: &Restore) -> Vec<Uuid> {
     at.restore
         .list_trash(at.tree.account, None, 100)
         .await

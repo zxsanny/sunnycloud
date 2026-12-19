@@ -2,7 +2,7 @@
 
 use axum::Json;
 use axum::extract::{RawPathParams, State};
-use axum::http::Uri;
+use axum::http::{StatusCode, Uri};
 use axum::response::IntoResponse;
 
 use super::wire::{self, DEFAULT_LIMIT, MAX_LIMIT};
@@ -35,4 +35,27 @@ pub(super) async fn restore(
         .await
         .map_err(refused(user.request_id))?;
     Ok(Json(wire::restored(&restored)).into_response())
+}
+
+pub(super) async fn erase(
+    State(services): State<Services>,
+    user: User,
+    params: RawPathParams,
+) -> Answer {
+    let id = uuid_param(&params, "id", user.request_id)?;
+    services
+        .trash
+        .erase_from_trash(user.account, id)
+        .await
+        .map_err(refused(user.request_id))?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+pub(super) async fn empty(State(services): State<Services>, user: User) -> Answer {
+    let erased = services
+        .trash
+        .empty_trash(user.account)
+        .await
+        .map_err(refused(user.request_id))?;
+    Ok(Json(wire::emptied(erased)).into_response())
 }

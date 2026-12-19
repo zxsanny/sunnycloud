@@ -74,9 +74,17 @@ impl PgTreeMaintenance {
                 .await
                 .map_err(unexpected)?;
             let done = children.len() as u64;
+            let due = if maintenance_repo::erased(tx, account, folder)
+                .await
+                .map_err(unexpected)?
+            {
+                Due::Now
+            } else {
+                Due::AfterRetention
+            };
             for file in children.into_iter().flatten() {
                 self.queue
-                    .schedule_in_tx(tx, file.blob_id, GcReason::Deleted, Due::AfterRetention)
+                    .schedule_in_tx(tx, file.blob_id, GcReason::Deleted, due)
                     .await
                     .map_err(|GcQueueError::Unexpected(fault)| {
                         MaintenanceError::Unexpected(fault)

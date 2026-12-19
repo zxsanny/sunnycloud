@@ -77,6 +77,7 @@ The account advisory lock is taken by `publish` (single and batch), by `update_n
 | Provides | `TreeCommit` | 03 | upload commit and batch commit |
 | Provides | `TreeRestore` | 12 | `admin restore` (`placement: Original \| Restored`) |
 | Provides | `TreeTrash` | 11 | `/api/v1/trash-items` (ADR-008) |
+| Uses | `ErasedNodesHook` | 06, 20 | delete forever ends shares and frees the vault, in 02's transaction (AZ-4699) |
 | Provides | `LiveUsageSource` | 12, 07 (callers of `QuotaAdmin::recompute`) | `live_bytes` |
 | Provides | `TreeMaintenance` (`cascade_batch`, `purge_tombstones`), `Janitor` | 12 scheduler | cascade, tombstone purge |
 | Provides | `AccountLifecycleHook` impl | 01 (initialize), 07 (erase_batch) | root node at account creation; tree rows at deletion |

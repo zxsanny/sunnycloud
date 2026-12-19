@@ -28,7 +28,8 @@ const PAGE: &str = concat!(
      FROM nodes n JOIN nodes p ON p.id = n.parent_id AND p.account_id = n.account_id \
      LEFT JOIN revisions r ON r.id = n.current_revision_id AND r.account_id = n.account_id AND n.kind = 'file' \
      LEFT JOIN blob_gc g ON g.blob_id = r.blob_id AND g.account_id = n.account_id \
-     WHERE n.account_id = $1 AND n.deleted_at IS NOT NULL AND (n.kind = 'folder' OR g.blob_id IS NOT NULL) \
+     WHERE n.account_id = $1 AND n.deleted_at IS NOT NULL AND NOT n.erased \
+     AND (n.kind = 'folder' OR g.blob_id IS NOT NULL) \
      AND n.deleted_at >= ",
     micros!("2"),
     " AND (p.deleted_at IS NULL OR p.deleted_at <> n.deleted_at) \
@@ -43,7 +44,7 @@ const ITEM: &str = "SELECT n.parent_id, n.name, \
     p.deleted_at IS NOT NULL, p.deleted_at IS NOT DISTINCT FROM n.deleted_at, \
     n.vault_id IS NOT NULL AND p.vault_id IS NOT DISTINCT FROM n.vault_id \
     FROM nodes n JOIN nodes p ON p.id = n.parent_id AND p.account_id = n.account_id \
-    WHERE n.id = $1 AND n.account_id = $2 AND n.deleted_at IS NOT NULL FOR UPDATE OF n";
+    WHERE n.id = $1 AND n.account_id = $2 AND n.deleted_at IS NOT NULL AND NOT n.erased FOR UPDATE OF n";
 
 // Only folders deleted at the same instant are walked: a child deleted earlier on its own stays in the trash.
 const DELETED_WITH: &str = concat!(
@@ -238,4 +239,57 @@ pub(crate) async fn own_content(
         .await?;
     row.map(|row| Ok((row.try_get(0)?, row.try_get(1)?)))
         .transpose()
+}
+
+// Every revision's blob still waiting for collection: the current one (queued at the delete) and replaced ones.
+const QUEUED_BLOBS: &str = "SELECT r.blob_id FROM revisions r \
+    JOIN blob_gc g ON g.blob_id = r.blob_id AND g.account_id = r.account_id \
+    WHERE r.account_id = $1 AND r.node_id = ANY($2) ORDER BY r.blob_id";
+
+const MARK_ERASED: &str = "UPDATE nodes SET erased = true WHERE account_id = $1 AND id = ANY($2) AND deleted_at IS NOT NULL";
+
+pub(crate) async fn queued_blobs(
+    tx: &mut DbTx,
+    account: Uuid,
+    nodes: &[Uuid],
+) -> Result<Vec<Uuid>, DbError> {
+    sqlx::query_scalar(QUEUED_BLOBS)
+        .bind(account)
+        .bind(nodes)
+        .fetch_all(tx.conn())
+        .await
+        .map_err(DbError::from)
+}
+
+pub(crate) async fn mark_erased(
+    tx: &mut DbTx,
+    account: Uuid,
+    nodes: &[Uuid],
+) -> Result<(), DbError> {
+    sqlx::query(MARK_ERASED)
+        .bind(account)
+        .bind(nodes)
+        .execute(tx.conn())
+        .await?;
+    Ok(())
+}
+
+// Erasing a vault root removes the vault, whose foreign key then clears `vault_id` on every member: a member deleted
+// on its own earlier would turn into an ordinary trash item with an encrypted name. So every deleted member goes too.
+const VAULT_DELETED: &str = "SELECT n.id FROM nodes n JOIN nodes v ON v.id = $2 AND v.account_id = n.account_id \
+    WHERE n.account_id = $1 AND n.vault_id = v.vault_id AND n.deleted_at IS NOT NULL AND n.id <> $2 \
+    ORDER BY n.id FOR UPDATE OF n";
+
+/// The other deleted members of the vault `node` belongs to; none when it is in no vault.
+pub(crate) async fn vault_deleted(
+    tx: &mut DbTx,
+    account: Uuid,
+    node: Uuid,
+) -> Result<Vec<Uuid>, DbError> {
+    sqlx::query_scalar(VAULT_DELETED)
+        .bind(account)
+        .bind(node)
+        .fetch_all(tx.conn())
+        .await
+        .map_err(DbError::from)
 }

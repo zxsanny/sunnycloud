@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "Trash epic AZ-4697: AZ-4698 done (batch 268); next AZ-4699 delete forever, AZ-4700 web + vault row; then new-recovery-key-for-a-vault; then ask before the prod deploy"
+  detail: "Trash epic AZ-4697: AZ-4698, AZ-4699 done (batches 268-269); next AZ-4700 web + vault row; then new-recovery-key-for-a-vault; then ask before the prod deploy"
 retry_count: 0
 tracker: jira
 loop: 1
