@@ -2,11 +2,17 @@
 # AZ-4448: creates the secret files of the release bundle on rig that are missing; run ON rig (rig-deploy.sh init feeds it over
 # ssh). Prints names and `created` / `kept` / `filled` only, never a value; never overwrites a file that has content.
 #
-# usage: rig-secrets.sh [--oidc-id-file FILE] [--oidc-secret-file FILE] [--apple-key-file FILE] | --list
+# usage: rig-secrets.sh [--replace] [--oidc-id-file FILE] [--oidc-secret-file FILE] [--apple-key-file FILE] [--apple-key-id ID]
+#        rig-secrets.sh --list
 #   --oidc-id-file      FILE holds the Google OIDC client id: it is written to SUNNYCLOUD_OIDC_CLIENT_ID in the shared .env
 #                       while that line is empty (the id is a plain setting, not a secret file)
 #   --oidc-secret-file  FILE holds the Google OIDC client secret: it becomes secrets/provider_oidc_client_secret while that
 #                       file is missing or empty
+#   --apple-key-file    FILE is the .p8 key of Sign in with Apple: it becomes secrets/apple_p8, line breaks kept
+#   --apple-key-id ID   the Key ID Apple shows for that key: it is written to SUNNYCLOUD_APPLE_KEY_ID in the shared .env
+#                       while that line is empty (not a secret)
+#   --replace           replace-published-mvp-secrets: the client secret, the Apple key and the Apple key id given here
+#                       overwrite what is there (printed `replaced`); every other secret is still never overwritten
 #   --list              prints the secret names, one per line, and changes nothing
 # Environment: RIG_SHARED_DIR (default /azaion/sunnycloud/shared) holds .env and secrets/.
 #
@@ -14,7 +20,6 @@
 # uid 10001 (api, migrate), 10002 (worker) and 999 (postgres) and the agent on rig has no sudo to chown them: Compose file
 # secrets are bind mounts that keep the host owner, so only the world-read bit lets those uids in. Each file is mounted
 # only into the services that need it (deploy/compose.yml).
-# --apple-key-file FILE is the .p8 key of Sign in with Apple: it becomes secrets/apple_p8, line breaks kept.
 # The empty files (setup_token, provider_github_client_secret, apple_p8) are valid: the server counts an empty secret file as absent.
 set -euo pipefail
 
@@ -24,17 +29,21 @@ SECRETS=(master_key master_key_file db_api_url db_migrator_url postgres_password
 log() { printf '%s\n' "$*"; }
 die() { printf 'rig-secrets: %s\n' "$*" >&2; exit 1; }
 
-id_file="" secret_file="" apple_key=""
+id_file="" secret_file="" apple_key="" apple_key_id="" replace=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --list) printf '%s\n' "${SECRETS[@]}"; exit 0 ;;
     --oidc-id-file) [[ $# -ge 2 ]] || die "--oidc-id-file needs a file"; id_file="$2"; shift 2 ;;
     --oidc-secret-file) [[ $# -ge 2 ]] || die "--oidc-secret-file needs a file"; secret_file="$2"; shift 2 ;;
     --apple-key-file) [[ $# -ge 2 ]] || die "--apple-key-file needs a file"; apple_key="$2"; shift 2 ;;
+    --apple-key-id) [[ $# -ge 2 ]] || die "--apple-key-id needs a value"; apple_key_id="$2"; shift 2 ;;
+    --replace) replace=1; shift ;;
     -h | --help) sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d'; exit 0 ;;
     *) die "unknown argument $1 (see --help)" ;;
   esac
 done
+[[ -z "$apple_key_id" || "$apple_key_id" =~ ^[A-Z0-9]{10}$ ]] || die "--apple-key-id must be the 10-character Key ID Apple shows"
+[[ "$replace" == 0 || -n "$secret_file$apple_key$apple_key_id" ]] || die "--replace needs --oidc-secret-file, --apple-key-file or --apple-key-id"
 
 DIR="${RIG_SHARED_DIR:-/azaion/sunnycloud/shared}"
 [[ "$DIR" == /* ]] || die "RIG_SHARED_DIR must be an absolute path"
@@ -58,18 +67,26 @@ db_url() { printf 'postgres://%s:%s@db:5432/sunnycloud' "$1" "$(openssl rand -he
 
 # put NAME GENERATOR...: writes secrets/NAME from the generator's output unless it exists with content; an existing empty
 # file is filled only by a generator that is not `empty` (an empty placeholder waits for a value).
-put() {
-  local name="$1" path="$DIR/secrets/$1"
-  shift
-  if [[ -s "$path" || ( -e "$path" && "$1" == empty ) ]]; then log "kept    $name"; return 0; fi
+# replace NAME GENERATOR...: the same, but overwrites content (only for a value the operator passed with --replace).
+put() { write_secret keep "$@"; }
+replace() { write_secret overwrite "$@"; }
+write_secret() {
+  local how="$1" name="$2" path="$DIR/secrets/$2"
+  shift 2
   local state=created
-  [[ -e "$path" ]] && state=filled
+  if [[ "$how" == overwrite && -s "$path" ]]; then
+    state=replaced
+  elif [[ -s "$path" || ( -e "$path" && "$1" == empty ) ]]; then
+    log "kept    $name"; return 0
+  elif [[ -e "$path" ]]; then
+    state=filled
+  fi
   tmp="$(mktemp "$DIR/secrets/.tmp.XXXXXX")"
   "$@" >"$tmp"
   chmod 0444 "$tmp"
   mv -f "$tmp" "$path"
   tmp=""
-  log "$state $name"
+  log "$(printf "%-7s" "$state") $name"
 }
 
 put master_key openssl rand 32
@@ -83,28 +100,37 @@ put worker_api_token hex 24
 put share_grant_key hex 32
 put setup_token empty
 put provider_github_client_secret empty
-if [[ -n "$secret_file" ]]; then put provider_oidc_client_secret from_file "$secret_file"; else put provider_oidc_client_secret empty; fi
+given() { if [[ "$replace" == 1 ]]; then replace "$@"; else put "$@"; fi; }
+if [[ -n "$secret_file" ]]; then given provider_oidc_client_secret from_file "$secret_file"; else put provider_oidc_client_secret empty; fi
 # A PEM key: unlike the one-line secrets it keeps its line breaks.
-if [[ -n "$apple_key" ]]; then put apple_p8 cat "$apple_key"; else put apple_p8 empty; fi
+if [[ -n "$apple_key" ]]; then given apple_p8 cat "$apple_key"; else put apple_p8 empty; fi
 
-# The client id: a setting of .env, filled once from the file while its line is empty.
-if [[ -n "$id_file" ]]; then
-  env_file="$DIR/.env"
+# set_env NAME HOW: writes NAME=$VALUE (from the environment, never an argument, never printed) into the shared .env while
+# its line is empty, or always when HOW is overwrite.
+set_env() {
+  local name="$1" how="$2" env_file="$DIR/.env" state=filled
   [[ -f "$env_file" ]] || die "$env_file is missing: run rig-deploy.sh init first"
-  if grep -Eq '^SUNNYCLOUD_OIDC_CLIENT_ID=.+' "$env_file"; then
-    log "kept    SUNNYCLOUD_OIDC_CLIENT_ID (.env)"
-  else
-    tmp="$(mktemp "$DIR/.env.XXXXXX")"
-    # The value goes through the environment of awk only: never an argument, never printed.
-    ID="$(from_file "$id_file")" awk '
-      /^SUNNYCLOUD_OIDC_CLIENT_ID=/ { print "SUNNYCLOUD_OIDC_CLIENT_ID=" ENVIRON["ID"]; done = 1; next }
-      { print }
-      END { if (!done) print "SUNNYCLOUD_OIDC_CLIENT_ID=" ENVIRON["ID"] }' "$env_file" >"$tmp"
-    chmod 0600 "$tmp"
-    mv -f "$tmp" "$env_file"
-    tmp=""
-    log "filled  SUNNYCLOUD_OIDC_CLIENT_ID (.env)"
+  if grep -Eq "^$name=.+" "$env_file"; then
+    if [[ "$how" != overwrite ]]; then log "kept    $name (.env)"; return 0; fi
+    state=replaced
   fi
+  tmp="$(mktemp "$DIR/.env.XXXXXX")"
+  NAME="$name" awk '
+    index($0, ENVIRON["NAME"] "=") == 1 { print ENVIRON["NAME"] "=" ENVIRON["VALUE"]; done = 1; next }
+    { print }
+    END { if (!done) print ENVIRON["NAME"] "=" ENVIRON["VALUE"] }' "$env_file" >"$tmp"
+  chmod 0600 "$tmp"
+  mv -f "$tmp" "$env_file"
+  tmp=""
+  log "$(printf "%-7s" "$state") $name (.env)"
+}
+
+# The client id and the Apple key id: settings of .env, not secrets.
+if [[ -n "$id_file" ]]; then VALUE="$(from_file "$id_file")" set_env SUNNYCLOUD_OIDC_CLIENT_ID keep; fi
+if [[ -n "$apple_key_id" ]]; then
+  how=keep
+  [[ "$replace" == 1 ]] && how=overwrite
+  VALUE="$apple_key_id" set_env SUNNYCLOUD_APPLE_KEY_ID "$how"
 fi
 
 if [[ ! -s "$DIR/secrets/provider_oidc_client_secret" ]]; then log "note    provider_oidc_client_secret is empty: sign-in needs the Google client secret (--oidc-secret-file)"; fi
