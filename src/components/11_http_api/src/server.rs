@@ -26,6 +26,7 @@ use crate::spa::SpaBundle;
 #[cfg(feature = "test-clock")]
 use crate::test_clock::{self, TestClockListener};
 use crate::version::VersionGate;
+use crate::write_cap::WriteCap;
 
 /// The document of a server without the vault slot (v1.0 and v1.1 builds), as `HttpServer::openapi` returns and
 /// `GET /api/v1/openapi.json` serves it there; a server whose slot is filled adds the vault operations.
@@ -50,6 +51,7 @@ pub struct HttpServer {
     version_gate: Arc<VersionGate>,
     csrf: Arc<CsrfGuard>,
     body_limits: Arc<BodyLimits>,
+    write_cap: Arc<WriteCap>,
     routes: Vec<RouteDef>,
     openapi: OpenApiDocument,
     spa: Option<Arc<SpaBundle>>,
@@ -100,6 +102,7 @@ impl HttpServer {
             Arc::clone(&http_metrics),
             Arc::clone(&services.clock),
         );
+        let write_cap = WriteCap::new(config.max_writes_per_account, Arc::clone(&services.clock));
         let openapi = document(&routes);
         Ok(HttpServer {
             services: Arc::new(services),
@@ -110,6 +113,7 @@ impl HttpServer {
             version_gate,
             csrf,
             body_limits,
+            write_cap,
             routes,
             openapi,
             spa: None,
@@ -182,6 +186,7 @@ impl HttpServer {
             version_gate: Arc::clone(&self.version_gate),
             csrf: Arc::clone(&self.csrf),
             body_limits: Arc::clone(&self.body_limits),
+            write_cap: Arc::clone(&self.write_cap),
             realtime: self.realtime,
             thumb_events: self.thumb_events.clone(),
             data_servers: self.data_servers.clone(),

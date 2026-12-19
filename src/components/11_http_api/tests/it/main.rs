@@ -24,3 +24,4 @@ mod shutdown;
 mod vault;
 mod version;
 mod worker;
+mod write_cap;

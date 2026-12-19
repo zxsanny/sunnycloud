@@ -5,7 +5,9 @@ source: cumulative review of batches 237-239 and the second opinion on decision 
 origin: review
 severity: medium
 depends_on: []
-status: ready
+status: done
+loop: 4
+branch: loop/4-waiting-requests-per-person
 created: 2026-12-17
 ---
 # One person must not be able to use up all database connections

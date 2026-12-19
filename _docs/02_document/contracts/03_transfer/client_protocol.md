@@ -3,9 +3,9 @@
 **Component**: 03_transfer
 **Producer task**: E-14/c16 — `_docs/02_tasks/todo/AZ-3762_transfer_docs.md`
 **Consumer tasks**: E-23 (desktop), E-26 (web), E-27 (Android), later iOS; E-21/c11 and E-21/c13 (OpenAPI and handlers in 11); operators of a v1.0 installation
-**Version**: 1.2.0
+**Version**: 1.3.0
 **Status**: draft (frozen when the producer task passes review)
-**Last Updated**: 2026-12-16
+**Last Updated**: 2026-12-18
 
 ## Purpose
 
@@ -39,7 +39,7 @@ One row per `TransferError` variant, each code once. The comparison with the err
 | `content_unavailable` | 404 | content | The revision exists but its blob file is missing or corrupt | Do not retry; report it. The file needs a new upload from a client that still has it |
 | `range_not_satisfiable` | 416 | content | The range starts at or past the end of the content (`Content-Range: bytes */<size>`) | Request again within the size, or without `Range` |
 | `upload_session_gone` | 410 | upload state, abort, block, commit, batch entry | The `upload_id` is unknown, expired, aborted, committed or another account's; in a batch, the staged file is unknown or expired | Large path: start again with the same `client_key` (resume, or `NothingToSend` when the earlier commit went through). Staged path: stage the file again under its `staged_key` and commit it in a new batch |
-| `overloaded` | 503 | block, staged | An in-flight cap (lane, account or buffer) or the same block already in flight; 0 body bytes were read | Wait `Retry-After` seconds when the header is present, then resend the same request unchanged |
+| `overloaded` | 503 | block, staged; every other write of a person (11, AZ-4704) | An in-flight cap (lane, account or buffer) or the same block already in flight; for other writes, the person already has `max_writes_per_account` writes under way (`api_v1_surface.md`). 0 body bytes were read and nothing was changed | Wait `Retry-After` seconds when the header is present, then resend the same request unchanged |
 <!-- transfer-error-catalogue:end -->
 
 Other codes a transfer route answers, from the shared table and not from `TransferError`:
@@ -122,3 +122,4 @@ Every status in the registry comes from the same `sc_error` table as the catalog
 | 1.0.0 | 2026-11-14 | Initial: catalogue of the 20 transfer codes, client retry rules, one-process note, codes per route | AZ-3762 |
 | 1.1.0 | 2026-11-14 | v1.2 `vault_file_too_large` (413; start, commit, batch entry; owner decision 2026-11-14) | AZ-3927 |
 | 1.2.0 | 2026-12-16 | v1.2 `vault_entry_not_encrypted` (422; start, commit, batch entry) | AZ-4662 |
+| 1.3.0 | 2026-12-18 | `overloaded` also answers any other write of a person at 11's writes-under-way cap | AZ-4704 |

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use contracts::{NodeKind, NodeState, NodeView, RevisionMatch, RevisionView, ThumbState};
 use sc_clock::Timestamp;
 use sc_ids::{FileHash, Hash32};
-use sunnycloud_http_api::{ApiServices, HttpServer};
+use sunnycloud_http_api::{ApiServices, HttpConfig, HttpServer};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
@@ -125,6 +125,14 @@ impl Stack {
 
     /// As [`Stack::start`], with `replace` free to swap any port of the recording set for another double.
     pub async fn start_with(replace: impl FnOnce(&Script, ApiServices) -> ApiServices) -> Stack {
+        Stack::start_with_config(default_config(), replace).await
+    }
+
+    /// As [`Stack::start_with`], under `config`.
+    pub async fn start_with_config(
+        config: HttpConfig,
+        replace: impl FnOnce(&Script, ApiServices) -> ApiServices,
+    ) -> Stack {
         let script = Script::default();
         let metrics = new_metrics();
         let services = ApiServices {
@@ -139,7 +147,7 @@ impl Stack {
             ..stub_services(&script, metrics.clone())
         };
         let services = replace(&script, services);
-        let bound = HttpServer::new(services, default_config())
+        let bound = HttpServer::new(services, config)
             .expect("server builds")
             .bind()
             .await

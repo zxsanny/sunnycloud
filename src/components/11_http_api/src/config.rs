@@ -31,6 +31,8 @@ pub struct HttpConfig {
     #[cfg(feature = "test-clock")]
     pub test_clock_addr: SocketAddr,
     pub max_connections: usize,
+    /// Writes under way per person (`write_cap`); one more is 503 `overloaded`.
+    pub max_writes_per_account: usize,
     pub h1_header_timeout: Duration,
     pub h2_stream_window: u32,
     pub h2_conn_window: u32,
@@ -63,6 +65,9 @@ impl HttpConfig {
         let invalid = |reason: &str| Err(HttpServerError::InvalidConfig(reason.to_owned()));
         if self.max_connections == 0 {
             return invalid("max_connections must be at least 1");
+        }
+        if self.max_writes_per_account == 0 {
+            return invalid("max_writes_per_account must be at least 1");
         }
         if self.h2_max_streams == 0 {
             return invalid("h2_max_streams must be at least 1");
