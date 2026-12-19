@@ -66,7 +66,7 @@ assess_round: 0
   - session: uds:/run/user/1000/cc-socks/4015517.sock
   - tasks: AZ-4554 Live data server state on the admin page over the realtime channel (5 pts)
   - expected done: 2026-12-19T21:00Z
-  - status: in progress
+  - status: merged (2026-12-19, 4b5c7ac6, pushed by the worktree session at the operator's request; smoke, feature-assess, security audit and coverage not run)
 - sunnycloud-loop-8-replace-published-mvp-secrets
   - path: /develop/zxsanny/sunnycloud-loop-8-replace-published-mvp-secrets
   - branch: loop/8-replace-published-mvp-secrets
