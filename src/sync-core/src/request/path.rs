@@ -132,7 +132,7 @@ impl RequestPath {
         }
     }
 
-    /// Sends `request`, retrying transport failures and 429 up to `max_attempts` sends. `op` names the
+    /// Sends `request`, retrying transport failures, 429 and 503 `overloaded` up to `max_attempts` sends. `op` names the
     /// operation in logs. A 401 rotates the session's tokens and repeats the request once, outside `max_attempts`.
     pub async fn send(&self, op: &'static str, request: Request) -> Result<WireResponse, Mapped> {
         self.run(op, request, Auth::Session, None).await
@@ -210,14 +210,28 @@ impl RequestPath {
                 }
                 if error.is_retryable() && attempt < max_attempts {
                     let delay = self.delay_for(error, attempt);
-                    tracing::warn!(
-                        op,
-                        attempt,
-                        status = failure.status,
-                        request_id = failure.request_id.as_deref(),
-                        delay_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),
-                        "retrying request"
-                    );
+                    let delay_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
+                    let (status, request_id) = (failure.status, failure.request_id.as_deref());
+                    // A 429 or 503 `overloaded` is the server pacing its clients, not a fault: no warning.
+                    if matches!(error, SyncError::RateLimited { .. }) {
+                        tracing::info!(
+                            op,
+                            attempt,
+                            status,
+                            request_id,
+                            delay_ms,
+                            "retrying request"
+                        );
+                    } else {
+                        tracing::warn!(
+                            op,
+                            attempt,
+                            status,
+                            request_id,
+                            delay_ms,
+                            "retrying request"
+                        );
+                    }
                     self.sleep(delay, failure.mapped)
                         .await
                         .map_err(Failure::unanswered)?;

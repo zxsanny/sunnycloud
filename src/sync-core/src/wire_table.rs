@@ -78,7 +78,9 @@ pub fn map_problem(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Mapped
         ErrorCode::NotFound => error(SyncError::NotFound),
         ErrorCode::ContentUnavailable => error(SyncError::BlobUnavailable),
         ErrorCode::Unauthenticated => error(SyncError::Unauthorized),
-        ErrorCode::RateLimited => error(SyncError::RateLimited {
+        // 503 `overloaded` (the per-person cap on writes under way, or a busy block lane) is refused before the body is
+        // read, so it is retried like a 429: after the server's `Retry-After`, or the caller's own backoff without one.
+        ErrorCode::RateLimited | ErrorCode::Overloaded => error(SyncError::RateLimited {
             retry_after: params.retry_after,
         }),
         ErrorCode::UpgradeRequired if !declared_upgrade => error(SyncError::UpgradeRequired {
@@ -101,7 +103,6 @@ pub fn map_problem(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Mapped
         | ErrorCode::BlockLengthMismatch
         | ErrorCode::Internal
         | ErrorCode::ServiceUnavailable
-        | ErrorCode::Overloaded
         | ErrorCode::LeaseLost
         | ErrorCode::RevisionObsolete
         | ErrorCode::ThumbnailNotReady

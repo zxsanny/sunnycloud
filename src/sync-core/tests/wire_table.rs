@@ -136,6 +136,38 @@ fn rate_limited_reads_the_header_when_the_body_has_no_delay() {
 }
 
 #[test]
+fn overloaded_is_a_wait_with_the_retry_after_header() {
+    // Arrange
+    let body = body(ErrorCode::Overloaded, BusinessParams::default());
+
+    // Act
+    let mapped = map_problem(503, &[("Retry-After", "1")], &body);
+
+    // Assert
+    assert_eq!(
+        mapped,
+        Mapped::Error(SyncError::RateLimited {
+            retry_after: seconds(1)
+        })
+    );
+}
+
+#[test]
+fn overloaded_without_retry_after_leaves_the_wait_to_the_caller() {
+    // Arrange
+    let body = body(ErrorCode::Overloaded, BusinessParams::default());
+
+    // Act
+    let mapped = map_problem(503, &[], &body);
+
+    // Assert
+    assert_eq!(
+        mapped,
+        Mapped::Error(SyncError::RateLimited { retry_after: None })
+    );
+}
+
+#[test]
 fn planner_rows_map_to_planner_inputs() {
     let conflict = BusinessParams {
         retry_after: seconds(2),
@@ -233,7 +265,6 @@ fn known_codes_without_a_table_row_are_unexpected_with_their_own_code() {
         ErrorCode::BlockLengthMismatch,
         ErrorCode::Internal,
         ErrorCode::ServiceUnavailable,
-        ErrorCode::Overloaded,
     ];
 
     for code in unmapped {

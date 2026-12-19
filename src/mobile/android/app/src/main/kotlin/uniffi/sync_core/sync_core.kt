@@ -4738,7 +4738,8 @@ sealed class SyncException(message: String): kotlin.Exception(message) {
         class CredentialUnavailable(message: String) : SyncException(message)
         
     /**
-     * `retry_after` is `None` when the server sent no delay; the caller then uses its own backoff.
+     * A 429 `rate_limited` or a 503 `overloaded`: the server asks for a wait. `retry_after` is `None` when the server
+     * sent no delay; the caller then uses its own backoff.
      */
         class RateLimited(message: String) : SyncException(message)
         

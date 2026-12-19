@@ -7,12 +7,15 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use request_support::{FixtureTransport, SentinelCredentials, clock, eventually, get};
+use bytes::Bytes;
+use request_support::{
+    FixtureTransport, SentinelCredentials, capture_logs, clock, eventually, get,
+};
 use sc_clock::ManualClock;
 use sc_error::{ErrorCode, TransportKind};
 use serde_json::json;
 use support::{Answer, Fault, Fixture, Route, Script};
-use sync_core::{Mapped, RequestPath, SyncError};
+use sync_core::{Mapped, Method, Request, RequestPath, SyncError};
 use sync_core_proto::RetryPolicy;
 
 const TARGET: &str = "/api/v1/nodes/root";
@@ -210,4 +213,96 @@ async fn a_definite_answer_is_not_retried() {
 
     assert_eq!(result, Err(Mapped::Error(SyncError::NotFound)));
     assert_eq!(rig.fixture.requests().len(), 1);
+}
+
+/// A folder create, the kind of write the per-person cap counts (AZ-4704).
+fn create_folder(max_attempts: u32) -> Request {
+    Request {
+        method: Method::Post,
+        target: "/api/v1/nodes".to_owned(),
+        headers: vec![("content-type".to_owned(), "application/json".to_owned())],
+        body: Bytes::from_static(br#"{"name":"a","kind":"folder"}"#),
+        max_attempts,
+    }
+}
+
+/// Sends one folder create whose first answer is `refused`, the second 201; returns the status, the wait between
+/// the two sends and the log lines at WARN or above.
+async fn create_after(refused: Answer) -> (u16, Duration, Vec<String>) {
+    let (logs, _guard) = capture_logs();
+    let script = Script::new()
+        .on(Route::CreateNode, refused)
+        .always(Route::CreateNode, Answer::json(201, &json!({})));
+    let rig = rig(script).await;
+    let call = {
+        let path = rig.path.clone();
+        tokio::spawn(async move { path.send("create_node", create_folder(3)).await })
+    };
+
+    eventually(5_000, "the first 503", || {
+        rig.fixture
+            .requests()
+            .first()
+            .is_some_and(|r| r.answered == Some(503))
+    })
+    .await;
+    tick_until(
+        &rig,
+        Duration::from_millis(100),
+        Duration::from_secs(10),
+        || call.is_finished(),
+    )
+    .await;
+    let response = call
+        .await
+        .expect("request task")
+        .expect("second attempt succeeds");
+
+    let sent = rig.transport.sent_at();
+    assert_eq!(sent.len(), 2, "one refusal, one retry");
+    let loud = logs
+        .lines()
+        .into_iter()
+        .filter(|line| line.starts_with("WARN") || line.starts_with("ERROR"))
+        .collect();
+    (
+        response.status,
+        sent[1].saturating_duration_since(sent[0]),
+        loud,
+    )
+}
+
+#[tokio::test]
+async fn a_write_refused_as_overloaded_is_retried_after_its_retry_after_without_a_warning() {
+    // Arrange
+    let refused = Answer::problem(ErrorCode::Overloaded).retry_after(1);
+
+    // Act
+    let (status, waited, loud) = create_after(refused).await;
+
+    // Assert
+    assert_eq!(status, 201);
+    assert!(waited >= Duration::from_secs(1), "retried after {waited:?}");
+    assert!(waited < Duration::from_secs(2), "retried after {waited:?}");
+    assert!(loud.is_empty(), "{loud:?}");
+}
+
+#[tokio::test]
+async fn an_overloaded_write_without_retry_after_waits_the_own_backoff() {
+    // Arrange
+    let refused = Answer::problem(ErrorCode::Overloaded);
+
+    // Act
+    let (status, waited, _) = create_after(refused).await;
+
+    // Assert: `policy().base` (500 ms) plus jitter under it; the driven clock moves on while the retry is sent.
+    assert_eq!(status, 201);
+    assert!(
+        waited >= Duration::from_millis(500),
+        "retried after {waited:?}"
+    );
+    assert!(
+        waited < Duration::from_millis(1500),
+        "retried after {waited:?}"
+    );
 }

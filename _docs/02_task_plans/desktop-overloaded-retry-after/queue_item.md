@@ -5,7 +5,10 @@ source: loop 4 (AZ-4704) code review, pre-existing finding; spec `### Excluded`
 origin: agent
 severity: low
 depends_on: []
-status: queued
+status: claimed
+loop: 6
+tracker: AZ-4716
+branch: loop/6-desktop-overloaded-retry-after
 created: 2026-12-18
 ---
 # Desktop sync waits for the server's Retry-After when a write is refused as overloaded
