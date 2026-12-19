@@ -5,7 +5,7 @@ source: cumulative review of batches 237-239 and the second opinion on decision 
 origin: review
 severity: medium
 depends_on: []
-status: claimed
+status: done
 loop: 4
 branch: loop/4-waiting-requests-per-person
 created: 2026-12-17
