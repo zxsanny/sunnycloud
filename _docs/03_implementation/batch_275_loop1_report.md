@@ -58,7 +58,7 @@ CI-parity: PASS.
 - Whole-stack browser suites `tests/run.sh --profile web` (Chromium, Firefox):
   - before the spec updates: 128 passed, 27 failed, 6 skipped. The failing specs still clicked name buttons and read `list` roles that the file-manager Files page (AZ-4701) replaced, and seeded 32 writes at once against the 16-writes cap (AZ-4704).
   - after them: 154 passed, 1 failed, 6 skipped. The failure was a race in the Firefox heap helper (it read Firefox's `incomplete-…` report file just as Firefox renamed it); fixed in `harness/heap.ts`, then 3/3 passes of that test alone.
-  - final full run: see the line below.
+  - final full run (dev a0e916ad): 155 passed, 0 failed, 6 skipped, exit code 0 (13.0 min). AZ-4715 → In Testing (read back).
 
 ## Discovered during implementation
 

@@ -5,7 +5,9 @@ source: whole-stack browser run of the sharing feature, 2026-12-17 (`tests/run.s
 origin: test-failure
 severity: medium
 depends_on: []
-status: ready
+status: done
+tracker: AZ-4715
+done: 2026-12-19 (dev a0e916ad; browser suites 155 passed, 0 failed)
 created: 2026-12-17
 ---
 # Signing in works again when the browser blocks storage, and the browser suites run green
