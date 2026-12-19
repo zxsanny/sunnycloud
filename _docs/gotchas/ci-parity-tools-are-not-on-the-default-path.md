@@ -40,3 +40,9 @@ session without a terminal. When the pinned Chromium is already in `~/.cache/ms-
 Run these legs one after another, never beside another cargo job of the same packages (FRICTION 2026-12-06).
 
 With a server of your own (another session uses `sunnycloud-pg18`): give it `-c max_connections=400` (the whole suite in one run holds about 270) and start a new one for each job, with `DATABASE_URL` on its `postgres` database. The database tests refuse a server that holds any other database than the built-in ones and their own `sc_testdb_` and `sc_db_` ones.
+
+The dev database container `sunnycloud-pg18` runs under the **rootless** Docker daemon, not the system one: plain `docker ps`
+does not list it and `docker exec` says "No such container". Give the wrappers `DOCKER_HOST=unix:///run/user/1000/docker.sock`
+(`exec env DOCKER_HOST=... docker exec ...`). Seen 2026-12-19.
+`rust-lint.sh` step 8 runs `psql -f deploy/postgres/initdb.d/...sql`: a host path the container cannot see. The `psql` wrapper
+must turn `-f <file>` into `-f /dev/stdin` and feed the file on stdin (`... psql "${args[@]}" < "$file"`).

@@ -10,7 +10,9 @@ usage: check_pinning.py ROOT
 - compose files (compose*.yml, docker-compose*.yml): every `image:` has @sha256:<64 hex>, except a service that also has `build:`, an image
   whose digest is a required variable (`@${NAME_IMAGE_DIGEST:?...}`: the release file, the digest written from images.lock at release)
   and the release decoder image `ghcr.io/zxsanny/sunnycloud-decoder:${SUNNYCLOUD_VERSION:?...}`
-  (the one tag, named in the release outline of containerization.md)
+  (the one tag, named in the release outline of containerization.md), and the data server image
+  `sunnycloud-data-server:${SC_DS_TAG:?...}`, which data-server.sh builds on the host from the repository's pinned Dockerfile
+  (AZ-4517), so it has no registry digest
 """
 
 import re
@@ -24,6 +26,7 @@ VERSION_COMMENT = re.compile(r"^\s*#\s*v\d+\.\d+\.\d+\S*\s*$")
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 DIGEST_VARIABLE = re.compile(r"@\$\{[A-Z][A-Z0-9_]*_IMAGE_DIGEST:\?[^}]*\}\s*$")
 RELEASE_DECODER_TAG = re.compile(r"^ghcr\.io/zxsanny/sunnycloud-decoder:\$\{SUNNYCLOUD_VERSION:\?[^}]*\}\s*$")
+HOST_BUILT_DATA_SERVER = re.compile(r"^sunnycloud-data-server:\$\{SC_DS_TAG:\?[^}]*\}\s*$")
 FROM = re.compile(r"^\s*FROM\s+(?:--\S+\s+)*(?P<image>\S+)(?:\s+AS\s+(?P<name>\S+))?\s*$", re.IGNORECASE)
 IMAGE_LINE = re.compile(r"^(?P<indent>\s*)(?:-\s+)?image:\s*(?P<value>[^\s#]+)")
 FORK_CHECKOUT = re.compile(r"github\.event\.pull_request\.head|github\.head_ref|pull_request\.head\.(?:sha|ref|repo)|head\.repo")
@@ -124,7 +127,7 @@ def check_compose(path, report):
             continue
         # the whole value: a `${NAME:?message}` has spaces in it
         value = line.split("image:", 1)[1].split(" #", 1)[0].strip().strip("\"'")
-        if DIGEST_VARIABLE.search(value) or RELEASE_DECODER_TAG.match(value):
+        if DIGEST_VARIABLE.search(value) or RELEASE_DECODER_TAG.match(value) or HOST_BUILT_DATA_SERVER.match(value):
             continue
         indent = len(match.group("indent"))
         if line.lstrip().startswith("- "):

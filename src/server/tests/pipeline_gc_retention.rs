@@ -33,6 +33,8 @@ use uuid::Uuid;
 
 const BOUND: Duration = Duration::from_secs(30);
 const GC_EVERY_SECOND: (&str, &str) = ("gc_interval", "1s");
+/// The retention these tests move the clock past; set here so a change of the default does not move the tests.
+const RETAIN_A_WEEK: (&str, &str) = ("retention", "7d");
 
 fn deadline() -> Instant {
     Instant::now() + BOUND
@@ -113,7 +115,12 @@ async fn ac1_gc_run_collects_the_same_two_due_originals_and_reports_their_count(
 #[tokio::test(flavor = "multi_thread")]
 async fn ac2_derived_blobs_go_without_waiting_for_retention_once_their_content_is_collected() {
     // Arrange: a JPEG with its thumb and preview from the worker routes, then deleted.
-    let pipeline = Pipeline::start(&[GC_EVERY_SECOND, ("derived_janitor_interval", "1s")]).await;
+    let pipeline = Pipeline::start(&[
+        GC_EVERY_SECOND,
+        RETAIN_A_WEEK,
+        ("derived_janitor_interval", "1s"),
+    ])
+    .await;
     let photos = pipeline.folder("photos");
     let jpeg = jpeg_bytes(40_000, 7);
     let committed = pipeline.commit_as(&pipeline.device, photos, "cat.jpg", &jpeg, None);

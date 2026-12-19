@@ -133,7 +133,8 @@ fn the_section_takes_the_table_defaults() {
     assert_eq!(
         durations.map(|duration| duration.as_millis()),
         [
-            7 * DAY as u128 * 1000,
+            // 30 days since the user trash (AZ-4698): a trashed file's blobs outlive its 30 days in the trash.
+            30 * DAY as u128 * 1000,
             48 * 3600 * 1000,
             DAY as u128 * 1000,
             5 * 60 * 1000,
