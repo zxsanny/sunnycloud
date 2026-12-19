@@ -54,4 +54,16 @@ impl VaultService for Gate<RecordingVault> {
         }
         self.inner.report_unlock_failure(account, vault_id).await
     }
+
+    /// The scope comes from 06's `open`, whose gate decides the share id.
+    async fn get_shared_header(
+        &self,
+        scope: &SharedScope,
+    ) -> Result<SharedVaultHeader, VaultError> {
+        self.inner.get_shared_header(scope).await
+    }
+
+    async fn report_shared_unlock_failure(&self, scope: &SharedScope) -> Result<(), VaultError> {
+        self.inner.report_shared_unlock_failure(scope).await
+    }
 }

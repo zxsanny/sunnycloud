@@ -5,6 +5,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::common::Fault;
+use crate::sharing::SharedScope;
 
 /// Entity tag of a stored header: derived from a digest of its bytes, so equal bytes give equal tags.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +30,13 @@ pub struct VaultHeader {
 pub struct VaultRef {
     pub vault_id: Uuid,
     pub root_node_id: Uuid,
+}
+
+/// The owner's vault as a member of a share of its root reads it (ADR-021): the same header bytes and `ETag`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedVaultHeader {
+    pub vault_id: Uuid,
+    pub header: VaultHeader,
 }
 
 #[derive(Debug, Error)]
@@ -72,4 +80,13 @@ pub trait VaultService: Send + Sync {
 
     /// Best effort: the report carries ids and time only. `NotFound` for an unknown or foreign vault.
     async fn report_unlock_failure(&self, account: Uuid, vault_id: Uuid) -> Result<(), VaultError>;
+
+    /// The owner's vault header when the item of the opened share is that vault's root; `NotFound` for any other
+    /// share (ADR-021). The member never replaces it.
+    async fn get_shared_header(&self, scope: &SharedScope)
+    -> Result<SharedVaultHeader, VaultError>;
+
+    /// A member's failed unlock of the shared vault: one `vault_failure` event on the owner's vault, with the member
+    /// as the actor. `NotFound` as `get_shared_header`.
+    async fn report_shared_unlock_failure(&self, scope: &SharedScope) -> Result<(), VaultError>;
 }

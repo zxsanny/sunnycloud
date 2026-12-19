@@ -3,9 +3,9 @@
 **Component**: 11_http_api
 **Producer task**: E-21/c11 — `_docs/02_tasks/todo/B07-11_route_registry_openapi.md` (contributors: E-21/c04 security headers, E-21/c05 body classes and timeouts, E-21/c07 auth classes and credential transport, E-21/c08 CSRF rule, E-21/c12, c13, c14 route rows; E-21/c15 worker and test-clock rows, `_docs/02_tasks/todo/AZ-3831_internal_router_test_clock.md`); keys assigned at Step 4
 **Consumer tasks**: E-21/c18 (CSRF and IDOR generators), E-15/c13 (scope declaration check), E-30/c06 (vault routes, v1.2), E-23 (`HttpSyncClient`, all operations it calls), E-26/c06 (generated `ApiClient`), E-24 and E-27/E-28 (through `sync-core` and `mobile_backup`), E-20/c03 (worker routes), E-31 (FT-P-70, NFT-SEC-09, NFT-SEC-13, NFT-SEC-50); resolved at Step 4
-**Version**: 1.22.0
+**Version**: 1.23.0
 **Status**: draft
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-19
 
 ## Purpose
 
@@ -254,6 +254,8 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | Vault (E-30/c06, v1.2) | GET | `/api/v1/vaults/{id}` | S | None | no | `VaultService::get_header` (`ETag`) |
 | Vault (E-30/c06, v1.2) | PUT | `/api/v1/vaults/{id}/header` | SO | Small | yes | `VaultService::replace_header` (`If-Match` required: 428 without, 412 on mismatch) |
 | Vault (E-30/c06, v1.2) | POST | `/api/v1/vaults/{id}/unlock-failures` | S | Small | yes | `VaultService::report_unlock_failure` (204, body ignored) |
+| Vault (AZ-4712, v1.2) | GET | `/api/v1/received-shares/{share_id}/vault` | SO | None | no | `VaultService::get_shared_header` (the owner's header and `ETag` when the share is of the vault root; ADR-021) |
+| Vault (AZ-4712, v1.2) | POST | `/api/v1/received-shares/{share_id}/vault/unlock-failures` | SO | Small | yes | `VaultService::report_shared_unlock_failure` (204, body ignored; audited on the owner's vault) |
 | SPA (c11) | GET | every non-`/api` path except `/healthz`, `/readyz`, `/metrics` and the `/test` and `/internal` trees (raw path, case-sensitive, whole segments) | Pub | None | no | bundled web index (fallback); the exceptions answer the 404 problem, because ops and test-clock paths are 404 on the public listener (IT-11-9, FT-N-35) and the SPA has no route there (decision D16, 2026-11-29, AZ-3935) |
 
 ## Invariants
@@ -364,3 +366,4 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | 1.20.0 | 2026-12-18 | User trash routes: `GET /trash-items`, `POST /trash-items/{id}/restorations` (ADR-008); node answers carry `vault: true` for vault members | AZ-4698, AZ-4700 |
 | 1.21.0 | 2026-12-18 | Delete forever: `DELETE /trash-items/{id}` (204), `DELETE /trash-items` (200 `TrashEmptied`) | AZ-4699 |
 | 1.22.0 | 2026-12-18 | Additive: writes under way per person (`max_writes_per_account`); every counted operation may answer 503 `overloaded` | AZ-4704 |
+| 1.23.0 | 2026-12-19 | Additive (v1.2 builds): a member of a share of a vault root reads the owner's vault header and reports a failed unlock | AZ-4712 |

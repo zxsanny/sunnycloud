@@ -86,7 +86,10 @@ pub(super) fn download(script: &Script, key: &'static str) {
 /// Scripts the success of every port call the operation owned by `owner` makes; `false` when there is no case
 /// data for that owner.
 pub fn prepare(script: &Script, owner: &str) -> bool {
-    if owner.starts_with("SharedTree::") || owner.starts_with("SharedUploads::") {
+    if owner.starts_with("SharedTree::")
+        || owner.starts_with("SharedUploads::")
+        || owner.starts_with("VaultService::") && owner.contains("shared")
+    {
         return prepare_shared(script, owner);
     }
     match owner {

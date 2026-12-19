@@ -127,6 +127,21 @@ pub(super) fn prepare_shared(script: &Script, owner: &str) -> bool {
                 per_entry: vec![BatchEntryResult::Committed(committed())],
             }),
         ),
+        "VaultService::get_shared_header" => script.push(
+            "VaultService::get_shared_header",
+            Ok::<_, VaultError>(SharedVaultHeader {
+                vault_id: Uuid::from_u128(0xF9),
+                header: VaultHeader {
+                    header: vec![0],
+                    etag: ETag("f".repeat(64)),
+                    root_node_id: NODE,
+                },
+            }),
+        ),
+        "VaultService::report_shared_unlock_failure" => script.push(
+            "VaultService::report_shared_unlock_failure",
+            Ok::<(), VaultError>(()),
+        ),
         _ => return false,
     }
     true

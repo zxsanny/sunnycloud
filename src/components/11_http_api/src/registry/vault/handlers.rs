@@ -17,6 +17,7 @@ use crate::problem::ApiProblem;
 use crate::registry::request::{
     Answer, BODY_LIMIT, Services, User, missing_layer, refused, uuid_param,
 };
+use crate::registry::shared_files::open;
 
 /// The port in 11's optional slot. The routes are mounted only when 12 filled it, so an empty slot here is a
 /// wiring fault, answered as an opaque 500.
@@ -95,6 +96,38 @@ pub(super) async fn report_unlock_failure(
     let vault = uuid_param(&params, "id", user.request_id)?;
     port(&services, user.request_id)?
         .report_unlock_failure(user.account, vault)
+        .await
+        .map_err(refused(user.request_id))?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// The owner's header for a member of a share of the vault root (ADR-021); the share is opened again first.
+pub(super) async fn get_shared(
+    State(services): State<Services>,
+    user: User,
+    params: RawPathParams,
+) -> Answer {
+    let scope = open(&services, &user, &params).await?;
+    let shared = port(&services, user.request_id)?
+        .get_shared_header(&scope)
+        .await
+        .map_err(refused(user.request_id))?;
+    Ok((
+        [(ETAG, wire::etag_value(&shared.header.etag))],
+        Json(wire::vault(shared.vault_id, &shared.header)),
+    )
+        .into_response())
+}
+
+/// As [`report_unlock_failure`], for a member of a share of the vault root.
+pub(super) async fn report_shared_unlock_failure(
+    State(services): State<Services>,
+    user: User,
+    params: RawPathParams,
+) -> Answer {
+    let scope = open(&services, &user, &params).await?;
+    port(&services, user.request_id)?
+        .report_shared_unlock_failure(&scope)
         .await
         .map_err(refused(user.request_id))?;
     Ok(StatusCode::NO_CONTENT.into_response())

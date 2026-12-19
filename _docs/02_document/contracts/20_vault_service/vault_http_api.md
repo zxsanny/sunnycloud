@@ -3,13 +3,13 @@
 **Component**: 20_vault_service (routes registered in 11's registry, served by 11, wired by 12)
 **Producer task**: E-30/c06 — `_docs/02_tasks/todo/B11-21_vault_routes_registration.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: E-30/c08 (integration and security suite), E-30/p01 (`AZ-3675_pipeline_vault`), the client vault pages of 16 (E-26) and 17/18 (E-27, E-28) that call these routes with header bytes produced by `vault-core` (19) — those client tasks are not planned yet (flagged on AZ-3675)
-**Version**: 1.3.0
+**Version**: 1.4.0
 **Status**: frozen (open points 1-5 closed by E-30/c06, AZ-3926, owner decisions 2026-11-18); after v1.2 ships the E-21 additive-only diff gate applies
-**Last Updated**: 2026-12-16
+**Last Updated**: 2026-12-19
 
 ## Purpose
 
-The five HTTP operations through which a client creates a vault, finds it, reads and replaces its opaque header with optimistic concurrency, and reports an unlock failure. Clients (16, 17, 18) and the vault core's callers depend on the exact status and header rules, so they read this file, not the producer task. Sources: `components/20_vault_service/description.md` §3, §4, §7; `epics/E-30_vault_service.md`; `components/20_vault_service/tests.md`; `contracts/11_http_api/api_v1_surface.md`.
+The five HTTP operations through which a client creates a vault, finds it, reads and replaces its opaque header with optimistic concurrency, and reports an unlock failure; and the two through which a member of a share of the owner's vault root reads that header and reports a failed unlock (ADR-021). Clients (16, 17, 18) and the vault core's callers depend on the exact status and header rules, so they read this file, not the producer task. Sources: `components/20_vault_service/description.md` §3, §4, §7; `epics/E-30_vault_service.md`; `components/20_vault_service/tests.md`; `contracts/11_http_api/api_v1_surface.md`.
 
 ## Shape
 
@@ -22,8 +22,10 @@ The five HTTP operations through which a client creates a vault, finds it, reads
 | `GET` | `/api/v1/vaults/{id}` | `Session` | no | `VaultService::get_header` | none | 200; `ETag`; `{"id": uuid, "root_node_id": uuid, "header": base64}` | 400 (`id` not a UUID), 401, 403, 404 |
 | `PUT` | `/api/v1/vaults/{id}/header` | `SessionOnly` | yes | `VaultService::replace_header` | `{"header": base64}`, body class `Small`; `If-Match` request header required | 200; new `ETag`; empty body | 400, 401, 403, 404, 412 `precondition_failed` (`If-Match` differs from the stored ETag; stored header unchanged), 428 `precondition_required` (no `If-Match`; no port call, stored header unchanged), 413 `vault_header_too_large` |
 | `POST` | `/api/v1/vaults/{id}/unlock-failures` | `Session` | yes | `VaultService::report_unlock_failure` | no fields, body class `Small`; the body is never read, stored or logged | 204 No Content | 400 (`id` not a UUID), 401, 403, 404 (unknown or foreign id; nothing written) |
+| `GET` | `/api/v1/received-shares/{share_id}/vault` | `SessionOnly` | no | `VaultService::get_shared_header` | none | 200; the owner's `ETag`; `{"id": uuid, "root_node_id": uuid, "header": base64}`, byte-identical to the owner's GET | 400 (`share_id` not a UUID), 401, 403, 404 (unknown, foreign or ended share, or a share of anything but the owner's vault root) |
+| `POST` | `/api/v1/received-shares/{share_id}/vault/unlock-failures` | `SessionOnly` | yes | `VaultService::report_shared_unlock_failure` | as the owner's report | 204; one `vault_failure` audit event on the owner's vault with the member as actor | 400, 401, 403, 404 as the line above (nothing written) |
 
-`x-id-params`: `{id}` (path) on the last three operations; `root_node_id` (body) on create; none on the list.
+`x-id-params`: `{id}` (path) on the GET, PUT and report of the owner; `{share_id}` (path) on the member's two; `root_node_id` (body) on create; none on the list. The member's routes open the share first (06), so an ended share answers 404 before 20 is asked; a member has no route that replaces the header (ADR-021: the owner changes the passphrase).
 
 ### Headers
 
@@ -93,3 +95,4 @@ The five HTTP operations through which a client creates a vault, finds it, reads
 | 1.1.0 | 2026-11-18 | Open points 1-5 closed (base64 JSON wire, quoted SHA-256 `ETag`, the `If-Match` reading, 409/413/404 rows, 204 report, the four `sc_error` rows); status frozen | AZ-3926 |
 | 1.2.0 | 2026-12-15 | `GET /api/v1/vaults` added: a device that did not make the vault finds its id and root folder (additive) | AZ-4661 |
 | 1.3.0 | 2026-12-16 | The normal routes refuse readable entries inside a vault; the routes here are unchanged | AZ-4662 |
+| 1.4.0 | 2026-12-19 | Additive: a member of a share of the vault root reads the owner's header and reports a failed unlock (ADR-021) | AZ-4712 |

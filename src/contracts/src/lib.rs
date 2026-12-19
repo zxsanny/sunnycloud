@@ -116,4 +116,6 @@ pub use tree::{
     TreeReaderError, TreeRestore, TreeService, TreeServiceError, TreeTrash, VaultRootError,
     VaultRoots,
 };
-pub use vault::{CreatedVault, ETag, VaultError, VaultHeader, VaultRef, VaultService};
+pub use vault::{
+    CreatedVault, ETag, SharedVaultHeader, VaultError, VaultHeader, VaultRef, VaultService,
+};

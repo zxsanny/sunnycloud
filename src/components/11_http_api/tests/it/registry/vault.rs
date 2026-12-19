@@ -1,5 +1,5 @@
-//! AZ-3926 AC-1 and the 11 side of AC-7: a server whose vault slot is filled documents and routes the five vault
-//! operations (declarations, statuses, problem schema, router parity, naming lint, a valid document); a server
+//! AZ-3926 AC-1 and the 11 side of AC-7: a server whose vault slot is filled documents and routes the seven vault
+//! operations (five on the caller's vault, two for a member of a shared vault root: AZ-4712) (declarations, statuses, problem schema, router parity, naming lint, a valid document); a server
 //! with an empty slot (v1.0, v1.1) has neither the routes nor their document entries.
 
 use std::collections::BTreeSet;
@@ -62,10 +62,14 @@ fn with_vault() -> ApiServices {
     }
 }
 
+fn is_vault_path(path: &str) -> bool {
+    path.starts_with("/api/v1/vaults") || path.ends_with("/vault") || path.contains("/vault/")
+}
+
 fn vault_operations(document: &Value) -> BTreeSet<Operation> {
     let mut found = BTreeSet::new();
     for (path, item) in document["paths"].as_object().expect("paths") {
-        if path.starts_with("/api/v1/vaults") {
+        if is_vault_path(path) {
             for method in item.as_object().expect("path item").keys() {
                 found.insert((method.to_uppercase(), path.clone()));
             }
@@ -90,11 +94,16 @@ async fn routed_vault_operations(public: SocketAddr, paths: &[&str]) -> BTreeSet
     found
 }
 
-const VAULT_PATHS: [&str; 4] = [
+const SHARED_VAULT: &str = "/api/v1/received-shares/{share_id}/vault";
+const SHARED_UNLOCK_FAILURES: &str = "/api/v1/received-shares/{share_id}/vault/unlock-failures";
+
+const VAULT_PATHS: [&str; 6] = [
     "/api/v1/vaults",
     "/api/v1/vaults/{id}",
     "/api/v1/vaults/{id}/header",
     "/api/v1/vaults/{id}/unlock-failures",
+    SHARED_VAULT,
+    SHARED_UNLOCK_FAILURES,
 ];
 
 fn expected_operations() -> BTreeSet<Operation> {
@@ -104,6 +113,8 @@ fn expected_operations() -> BTreeSet<Operation> {
         ("GET", "/api/v1/vaults/{id}"),
         ("PUT", "/api/v1/vaults/{id}/header"),
         ("POST", "/api/v1/vaults/{id}/unlock-failures"),
+        ("GET", SHARED_VAULT),
+        ("POST", SHARED_UNLOCK_FAILURES),
     ]
     .into_iter()
     .map(|(method, path)| (method.to_owned(), path.to_owned()))
@@ -111,7 +122,7 @@ fn expected_operations() -> BTreeSet<Operation> {
 }
 
 #[tokio::test]
-async fn a_vault_build_documents_and_routes_exactly_the_five_vault_operations() {
+async fn a_vault_build_documents_and_routes_exactly_the_seven_vault_operations() {
     // Arrange
     let server = Running::start(with_vault()).await;
 
@@ -159,10 +170,13 @@ fn each_vault_operation_declares_its_classes_owner_id_params_and_statuses() {
         declared("get", "/api/v1/vaults/{id}"),
         declared("put", "/api/v1/vaults/{id}/header"),
         declared("post", "/api/v1/vaults/{id}/unlock-failures"),
+        declared("get", SHARED_VAULT),
+        declared("post", SHARED_UNLOCK_FAILURES),
     ];
 
     // Assert
     let path_id = json!([{"name": "id", "in": "path"}]);
+    let share_id = json!([{"name": "share_id", "in": "path"}]);
     assert_eq!(validate(&routes), Ok(()));
     assert_eq!(
         found,
@@ -181,6 +195,12 @@ fn each_vault_operation_declares_its_classes_owner_id_params_and_statuses() {
                 "statuses": ["200", "400", "401", "403", "404", "412", "413", "426", "428", "500", "503"]}),
             json!({"auth": "Session", "body": "Small", "mutates": true,
                 "owner": "VaultService::report_unlock_failure", "ids": path_id,
+                "statuses": ["204", "400", "401", "403", "404", "413", "426", "500", "503"]}),
+            json!({"auth": "SessionOnly", "body": "None", "mutates": false,
+                "owner": "VaultService::get_shared_header", "ids": share_id,
+                "statuses": ["200", "400", "401", "403", "404", "426", "500"]}),
+            json!({"auth": "SessionOnly", "body": "Small", "mutates": true,
+                "owner": "VaultService::report_shared_unlock_failure", "ids": share_id,
                 "statuses": ["204", "400", "401", "403", "404", "413", "426", "500", "503"]}),
         ]
     );
@@ -205,7 +225,7 @@ fn every_vault_path_passes_the_naming_lint() {
     let violations: Vec<_> = paths.iter().flat_map(|path| lint_path(path)).collect();
 
     // Assert
-    assert_eq!(paths.len(), 5);
+    assert_eq!(paths.len(), 7);
     assert_eq!(violations, []);
 }
 

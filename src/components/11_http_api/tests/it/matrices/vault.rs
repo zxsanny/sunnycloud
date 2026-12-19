@@ -1,5 +1,5 @@
-//! AZ-3926 AC-4 (AC-59): the generated matrices cover the four vault operations that name a vault or a
-//! folder, account B gets 404 on each with A's vault id, and a matrix input that drops one vault operation the server serves fails the coverage check.
+//! AZ-3926 AC-4 (AC-59) and AZ-4712: the generated matrices cover the six vault operations that name a vault, a
+//! folder or a share, account B gets 404 on each with A's vault id, and a matrix input that drops one vault operation the server serves fails the coverage check.
 
 use super::document::{Document, registry_routes};
 use super::plans::{csrf_plan, idor_plan, unlisted};
@@ -7,19 +7,21 @@ use super::run::csrf_refusals;
 use super::run_idor::two_accounts;
 use super::target::Target;
 
-const VAULT_OPERATIONS: [&str; 4] = [
+const VAULT_OPERATIONS: [&str; 6] = [
+    "GET /api/v1/received-shares/{share_id}/vault",
     "GET /api/v1/vaults/{id}",
+    "POST /api/v1/received-shares/{share_id}/vault/unlock-failures",
     "POST /api/v1/vaults",
     "POST /api/v1/vaults/{id}/unlock-failures",
     "PUT /api/v1/vaults/{id}/header",
 ];
 
 fn is_vault(label: &str) -> bool {
-    label.contains("/api/v1/vaults")
+    label.contains("/api/v1/vaults") || label.ends_with("/vault") || label.contains("/vault/")
 }
 
 #[tokio::test]
-async fn account_b_gets_404_on_all_four_vault_operations_with_as_vault_id() {
+async fn account_b_gets_404_on_all_six_vault_operations_with_as_ids() {
     // Arrange
     let target = Target::stub().await;
     let doc = Document::production();
@@ -36,13 +38,13 @@ async fn account_b_gets_404_on_all_four_vault_operations_with_as_vault_id() {
     let mut labels: Vec<String> = cases.iter().map(|case| case.operation.label()).collect();
     labels.sort();
     assert_eq!(labels, VAULT_OPERATIONS);
-    assert_eq!(outcome.cases, 4);
+    assert_eq!(outcome.cases, 6);
     assert_eq!(outcome.failures, []);
     target.stop().await;
 }
 
 #[tokio::test]
-async fn the_csrf_matrix_checks_the_three_vault_mutations_and_reads_the_vault() {
+async fn the_csrf_matrix_checks_the_four_vault_mutations_and_reads_the_vault() {
     // Arrange
     let target = Target::stub().await;
     let doc = Document::production();
@@ -67,12 +69,20 @@ async fn the_csrf_matrix_checks_the_three_vault_mutations_and_reads_the_vault() 
     assert_eq!(
         checked,
         [
+            "POST /api/v1/received-shares/{share_id}/vault/unlock-failures",
             "POST /api/v1/vaults",
             "PUT /api/v1/vaults/{id}/header",
             "POST /api/v1/vaults/{id}/unlock-failures",
         ]
     );
-    assert_eq!(reads, ["GET /api/v1/vaults", "GET /api/v1/vaults/{id}"]);
+    assert_eq!(
+        reads,
+        [
+            "GET /api/v1/received-shares/{share_id}/vault",
+            "GET /api/v1/vaults",
+            "GET /api/v1/vaults/{id}",
+        ]
+    );
     assert_eq!(outcome.failures, []);
     target.stop().await;
 }

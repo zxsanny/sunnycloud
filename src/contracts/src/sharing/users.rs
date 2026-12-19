@@ -99,7 +99,7 @@ pub enum UserShareError {
     /// The node is gone, belongs to another account or never existed.
     #[error("target not found")]
     TargetNotFound,
-    /// The owner's top folder, or a node in a vault.
+    /// The owner's top folder, or a node in a vault other than its root (ADR-021).
     #[error("target not shareable")]
     TargetNotShareable,
     /// Unknown, not active, or the owner.

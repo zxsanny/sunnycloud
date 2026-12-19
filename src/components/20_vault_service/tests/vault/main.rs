@@ -15,6 +15,7 @@ mod service_purge;
 mod service_race;
 mod service_root;
 mod service_root_race;
+mod service_shared;
 mod service_support;
 mod service_unlock_failure;
 mod settings;

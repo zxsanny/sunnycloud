@@ -17,8 +17,8 @@
 use std::sync::Arc;
 
 use contracts::{
-    CreatedVault, ETag, NodeShares, VaultError, VaultHeader, VaultRef, VaultRootError, VaultRoots,
-    VaultService, async_trait,
+    CreatedVault, ETag, NodeShares, SharedScope, SharedVaultHeader, VaultError, VaultHeader,
+    VaultRef, VaultRootError, VaultRoots, VaultService, async_trait,
 };
 use sc_audit::{AuditEvent, AuditEventKind, AuditWriter, SubjectRef};
 use sc_clock::Clock;
@@ -236,6 +236,42 @@ impl VaultService for PgVaultService {
             .record(unlock_failure_event(account, vault_id))
             .await
             .map_err(unexpected)
+    }
+
+    async fn get_shared_header(
+        &self,
+        scope: &SharedScope,
+    ) -> Result<SharedVaultHeader, VaultError> {
+        let vault = self.shared_vault(scope).await?;
+        let header = self.get_header(scope.owner(), vault.vault_id).await?;
+        Ok(SharedVaultHeader {
+            vault_id: vault.vault_id,
+            header,
+        })
+    }
+
+    async fn report_shared_unlock_failure(&self, scope: &SharedScope) -> Result<(), VaultError> {
+        let vault = self.shared_vault(scope).await?;
+        self.audit
+            .record(unlock_failure_event(scope.member(), vault.vault_id))
+            .await
+            .map_err(unexpected)
+    }
+}
+
+impl PgVaultService {
+    /// The owner's one vault when the share's item is its root (ADR-021). 06 opened the scope just before, so the
+    /// share was live then; a share of anything else is `NotFound`, as a random id is.
+    async fn shared_vault(&self, scope: &SharedScope) -> Result<VaultRef, VaultError> {
+        let owner = scope.owner();
+        self.db
+            .run(Scope::Account(owner), async |tx| {
+                vault_repo::find(tx, owner).await
+            })
+            .await
+            .map_err(run_unexpected)?
+            .filter(|vault| vault.root_node_id == scope.top())
+            .ok_or(VaultError::NotFound)
     }
 }
 

@@ -17,6 +17,8 @@ const VAULTS: &str = "/api/v1/vaults";
 const VAULT: &str = "/api/v1/vaults/{id}";
 const HEADER: &str = "/api/v1/vaults/{id}/header";
 const UNLOCK_FAILURES: &str = "/api/v1/vaults/{id}/unlock-failures";
+const SHARED_VAULT: &str = "/api/v1/received-shares/{share_id}/vault";
+const SHARED_UNLOCK_FAILURES: &str = "/api/v1/received-shares/{share_id}/vault/unlock-failures";
 
 const VAULT_ID: Param = Param::id(ParamLocation::Path, "id", ParamType::Uuid);
 const IF_MATCH: Param = Param {
@@ -33,6 +35,7 @@ const CREATE_PARAMS: &[Param] = &[Param::id(
     ParamType::Uuid,
 )];
 const VAULT_PARAMS: &[Param] = &[VAULT_ID];
+const SHARE_PARAMS: &[Param] = &[Param::id(ParamLocation::Path, "share_id", ParamType::Uuid)];
 const REPLACE_PARAMS: &[Param] = &[VAULT_ID, IF_MATCH];
 
 const CREATE_ERRORS: &[ErrorCode] = &[
@@ -109,6 +112,32 @@ const REPORT: RouteSpec = RouteSpec::new(
 .errors(REPORT_ERRORS)
 .success(204);
 
+// ADR-021: a member of a share of the owner's vault root reads the header and reports a failed unlock; replacing the
+// header stays the owner's.
+const SHARED_READ: RouteSpec = RouteSpec::new(
+    HttpMethod::Get,
+    SHARED_VAULT,
+    "VaultService::get_shared_header",
+    AuthClass::SessionOnly,
+    BodyClass::None,
+)
+.summary("The owner's vault header (base64) and root folder with its `ETag`, when the share is of the vault root")
+.params(SHARE_PARAMS)
+.errors(READ_ERRORS)
+.response(wire::VAULT);
+
+const SHARED_REPORT: RouteSpec = RouteSpec::new(
+    HttpMethod::Post,
+    SHARED_UNLOCK_FAILURES,
+    "VaultService::report_shared_unlock_failure",
+    AuthClass::SessionOnly,
+    BodyClass::Small,
+)
+.summary("Report a member's failed unlock of the shared vault; any body is ignored, never stored or logged")
+.params(SHARE_PARAMS)
+.errors(REPORT_ERRORS)
+.success(204);
+
 pub(super) fn routes() -> Vec<RouteDef> {
     vec![
         RouteDef::new(CREATE, |context, filter| {
@@ -125,6 +154,12 @@ pub(super) fn routes() -> Vec<RouteDef> {
         }),
         RouteDef::new(REPORT, |context, filter| {
             on(filter, handlers::report_unlock_failure).with_state(services(context))
+        }),
+        RouteDef::new(SHARED_READ, |context, filter| {
+            on(filter, handlers::get_shared).with_state(services(context))
+        }),
+        RouteDef::new(SHARED_REPORT, |context, filter| {
+            on(filter, handlers::report_shared_unlock_failure).with_state(services(context))
         }),
     ]
 }

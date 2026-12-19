@@ -281,6 +281,8 @@ stub_port!(VaultStub: VaultService, VaultError, {
     async fn replace_header(&self, account: Uuid, vault_id: Uuid, header: &[u8], if_match: &ETag)
         -> Result<ETag, VaultError>;
     async fn report_unlock_failure(&self, account: Uuid, vault_id: Uuid) -> Result<(), VaultError>;
+    async fn get_shared_header(&self, scope: &SharedScope) -> Result<SharedVaultHeader, VaultError>;
+    async fn report_shared_unlock_failure(&self, scope: &SharedScope) -> Result<(), VaultError>;
 });
 
 pub struct AuthenticatorStub(Script);
