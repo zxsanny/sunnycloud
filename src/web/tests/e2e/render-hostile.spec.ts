@@ -237,7 +237,7 @@ test('IT-16-2 file-browser half, FT-N-11, FT-P-39 (AC-2, AC-3) @webkit: hostile 
   expect(logs.pageErrors).toEqual([]);
 });
 
-test('FT-P-39 MP4 control (AC-2) @webkit: a decoder-readable MP4 opens inline as its server-made poster frame', async ({
+test('FT-P-39 MP4 control (AC-2) @webkit: a decoder-readable MP4 opens inline as a player with its server-made poster frame', async ({
   page,
   account,
   logs,
@@ -259,18 +259,22 @@ test('FT-P-39 MP4 control (AC-2) @webkit: a decoder-readable MP4 opens inline as
   await filesRegion(page).getByRole('button', { name: VIDEO_NAME, exact: true }).click();
   const viewer = page.getByRole('dialog', { name: VIDEO_NAME });
 
-  // Assert: inline by the server's type, shown as its poster image; no video, frame or object element anywhere.
+  // Assert: inline by the server's type, played in the app's own player (AZ-4633) with the poster frame; the player
+  // reads the server's MP4 or the original; no frame or object element anywhere.
+  const id = video?.node_id ?? '';
   expect(video?.media_type).toBe('video/mp4');
   expect(renderMode(video?.media_type)).toBe('inline');
-  await expect(viewer.locator('img')).toHaveAttribute('src', poster);
-  await expect(
-    viewer.getByText('Video playback is not available yet. This is the poster frame.'),
-  ).toBeVisible();
+  const player = viewer.locator('video');
+  await expect(player).toHaveAttribute('poster', poster);
+  await expect(player).toHaveAttribute(
+    'src',
+    new RegExp(`^/api/v1/nodes/${id}/(transcode|content)$`),
+  );
   const added = logs.dom.filter((d) => d.documentURI.startsWith(origin));
-  expect(added.filter((d) => d.tag !== 'img' || d.srcdoc)).toEqual([]);
+  expect(added.filter((d) => !['img', 'video'].includes(d.tag) || d.srcdoc)).toEqual([]);
   expect(
-    added.some((d) => d.src === poster),
-    'the observer saw the poster inline',
+    added.some((d) => d.tag === 'video' && d.src.includes(id)),
+    'the observer saw the player inline',
   ).toBe(true);
   expect(await scripts.ran()).toEqual({ alerts: 0, hostile: 0, dialogs: 0 });
   expect(logs.csp.filter((v) => v.documentURI.startsWith(origin))).toEqual([]);

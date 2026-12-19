@@ -5,8 +5,8 @@ source: batch 166 review (AZ-4513)
 origin: agent
 severity: low
 depends_on: [AZ-4521]
-status: ready
-blocked_on:
+status: blocked
+blocked_on: N7 (2026-12-19: the installer always sets a space limit, so "skip the walk without a limit" helps no real install; the item decides after the first copy of a real volume is measured)
 created: 2026-12-06
 scanned: 2026-12-07
 ---

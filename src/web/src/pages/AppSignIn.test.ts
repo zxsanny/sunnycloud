@@ -200,3 +200,74 @@ describe('the sign-in buttons of the iPhone app (IT-18-1)', () => {
     expect(await shown('android', [github])).toEqual({ buttons: ['GitHub'], refused: false });
   });
 });
+
+describe('a browser that blocks storage', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function blockStorage() {
+    const refuse = () => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    };
+    vi.stubGlobal('sessionStorage', {
+      getItem: refuse,
+      setItem: refuse,
+      removeItem: refuse,
+      clear: refuse,
+      key: refuse,
+      length: 0,
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  }
+
+  it.each(['/login', '/login?error=access_denied'])(
+    'shows the sign-in options of the web app at %s',
+    async (path) => {
+      // Arrange
+      blockStorage();
+      serve();
+      navigate(path, { replace: true });
+
+      // Act
+      render(SignInPage);
+
+      // Assert
+      expect(
+        await screen.findByRole('button', { name: /Continue with Google/ }),
+      ).toBeInTheDocument();
+      expect(route.relative).toBe(path);
+    },
+  );
+
+  it('tells the phone sign-in that it cannot be remembered, and starts none', async () => {
+    // Arrange
+    blockStorage();
+    const server = serve();
+    navigate(OPENED, { replace: true });
+
+    // Act
+    render(AppSignInPage);
+
+    // Assert
+    expect(
+      await screen.findByText('This browser does not let the page remember the sign-in.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Continue with/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to the app' })).toBeInTheDocument();
+    expect(server.calls.filter((call) => call.url.pathname.startsWith('/api/v1/auth/'))).toEqual(
+      [],
+    );
+  });
+
+  it('ends the return page without opening the app', () => {
+    // Arrange
+    blockStorage();
+    navigate('/app-return?code=C1', { replace: true });
+
+    // Act
+    render(AppReturnPage);
+
+    // Assert
+    expect(screen.getByText('This sign-in has ended.')).toBeInTheDocument();
+    expect(followExternal).not.toHaveBeenCalled();
+  });
+});

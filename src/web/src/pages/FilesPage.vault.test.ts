@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { json } from '../../tests/support/http';
 import { TreeServer, type Node } from '../../tests/support/treeServer';
 import { App } from '../app';
 import { folderStore, viewPreference } from '$lib/files';
@@ -59,6 +60,9 @@ describe('the vault on the Files page (AZ-4700)', () => {
   it('shares the vault with the warning that people open it with the passphrase (AZ-4713)', async () => {
     // Arrange
     const user = userEvent.setup();
+    // The dialog looks people up as it opens; nobody else has an account here.
+    server.intercept = (method, path) =>
+      method === 'GET' && path === '/api/v1/people' ? json({ items: [] }) : undefined;
     await openFiles();
     await user.click(screen.getByRole('button', { name: 'Actions for Vault' }));
 

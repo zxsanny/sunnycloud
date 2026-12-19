@@ -53,3 +53,24 @@ assess_round: 0
   - session: uds:/run/user/1000/cc-socks/3371787.sock
   - tasks: AZ-4709 Open sign-up (3 pts)
   - status: merged (2026-12-19T13:12Z, 14ec5ce6)
+- sunnycloud-loop-6-desktop-overloaded-retry-after
+  - path: /develop/zxsanny/sunnycloud-loop-6-desktop-overloaded-retry-after
+  - branch: loop/6-desktop-overloaded-retry-after
+  - session: uds:/run/user/1000/cc-socks/3999772.sock
+  - tasks: desktop-overloaded-retry-after Desktop sync waits for the server's Retry-After on a 503 overloaded (2 pts)
+  - expected done: 2026-12-19T19:00Z
+  - status: in progress
+- sunnycloud-loop-7-data-server-live-status
+  - path: /develop/zxsanny/sunnycloud-loop-7-data-server-live-status
+  - branch: loop/7-data-server-live-status
+  - session: uds:/run/user/1000/cc-socks/4015517.sock
+  - tasks: AZ-4554 Live data server state on the admin page over the realtime channel (5 pts)
+  - expected done: 2026-12-19T21:00Z
+  - status: in progress
+- sunnycloud-loop-8-replace-published-mvp-secrets
+  - path: /develop/zxsanny/sunnycloud-loop-8-replace-published-mvp-secrets
+  - branch: loop/8-replace-published-mvp-secrets
+  - session: uds:/run/user/1000/cc-socks/4166829.sock
+  - tasks: replace-published-mvp-secrets Replace the secrets whose encrypted copies are public (3 pts)
+  - expected done: 2026-12-20T18:00Z
+  - status: in progress

@@ -25,6 +25,8 @@
   let loadFailed = $state(false);
   let starting = $state<string | null>(null);
   let startFailed = $state(false);
+  /** The browser blocks storage: the return page could not open the app, so no sign-in starts here. */
+  let notKept = $state(false);
 
   // An iPhone app may offer Google or GitHub only beside Sign in with Apple (App Store rule 4.8; AC-19).
   const offered = $derived.by(() => {
@@ -66,7 +68,10 @@
       forgetAppAttempt();
       return;
     }
-    keepAppAttempt(attempt);
+    if (!keepAppAttempt(attempt)) {
+      notKept = true;
+      return;
+    }
     if (opened) navigate(APP_SIGN_IN_PATH, { replace: true });
     void load();
   });
@@ -105,7 +110,12 @@
       </Banner>
     {/if}
 
-    {#if loadFailed}
+    {#if notKept}
+      <Banner variant="warning">
+        <strong class="font-bold">This browser does not let the page remember the sign-in.</strong> Allow
+        site data for this address, or open the sign-in in another browser, then start it in the app again.
+      </Banner>
+    {:else if loadFailed}
       <Banner variant="danger">
         <strong class="font-bold">Sign-in options could not be loaded.</strong>
         {#snippet action()}
