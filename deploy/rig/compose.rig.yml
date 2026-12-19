@@ -22,6 +22,8 @@ x-api-build: &api-build
   args:
     VERSION: ${SUNNYCLOUD_VERSION:?set SUNNYCLOUD_VERSION in rig.env}
     REVISION: ${RIG_REVISION:?set by rig-deploy.sh}
+    # The vault page and its server routes are on for rig (owner decision 2026-12-19, before the outside review N20).
+    FEATURES: vault
 
 x-worker-build: &worker-build
   context: ..
