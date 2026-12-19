@@ -17,7 +17,7 @@
 use std::sync::Arc;
 
 use contracts::{
-    CreatedVault, ETag, VaultError, VaultHeader, VaultRef, VaultRootError, VaultRoots,
+    CreatedVault, ETag, NodeShares, VaultError, VaultHeader, VaultRef, VaultRootError, VaultRoots,
     VaultService, async_trait,
 };
 use sc_audit::{AuditEvent, AuditEventKind, AuditWriter, SubjectRef};
@@ -36,16 +36,19 @@ const VAULT_SUBJECT: &str = "vault";
 pub struct PgVaultService {
     db: Db,
     roots: Arc<dyn VaultRoots>,
+    shares: Arc<dyn NodeShares>,
     clock: Arc<dyn Clock>,
     audit: AuditWriter,
     max_header_bytes: u64,
 }
 
 impl PgVaultService {
-    /// Opens no connection. `config` is the validated vault section; `roots` is 02's `PgTreeService`.
+    /// Opens no connection. `config` is the validated vault section; `roots` is 02's `PgTreeService`, `shares` 06's
+    /// `PgShareGuard`.
     pub fn new(
         db: Db,
         roots: Arc<dyn VaultRoots>,
+        shares: Arc<dyn NodeShares>,
         clock: Arc<dyn Clock>,
         audit: AuditWriter,
         config: &VaultConfig,
@@ -53,6 +56,7 @@ impl PgVaultService {
         PgVaultService {
             db,
             roots,
+            shares,
             clock,
             audit,
             max_header_bytes: config.max_vault_header_bytes,
@@ -113,6 +117,7 @@ impl VaultService for PgVaultService {
             created_at: self.clock.now_utc(),
         };
         let roots = self.roots.as_ref();
+        let shares = self.shares.as_ref();
         let stored = self
             .db
             .run(Scope::Account(account), async |tx| {
@@ -142,6 +147,14 @@ impl VaultService for PgVaultService {
                         VaultRootError::Taken => VaultError::VaultExists,
                         VaultRootError::Unexpected(fault) => VaultError::Unexpected(fault),
                     })?;
+                // After 02's lock on the folder: a shared folder would open the new vault to its members (ADR-021).
+                if shares
+                    .is_shared(tx, account, root_node_id)
+                    .await
+                    .map_err(VaultError::Unexpected)?
+                {
+                    return Err(VaultError::VaultExists);
+                }
                 Ok(etag)
             })
             .await;

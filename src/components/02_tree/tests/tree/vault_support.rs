@@ -11,6 +11,7 @@ use contracts::{
 use sc_audit::AuditWriter;
 use sc_clock::Clock;
 use sc_ids::{Hash32, hash_block};
+use sunnycloud_sharing::PgShareGuard;
 use sunnycloud_vault_service::{PgVaultService, VaultConfig};
 use uuid::Uuid;
 
@@ -50,6 +51,7 @@ impl Real {
         let vaults = PgVaultService::new(
             self.fixture.api.clone(),
             self.service.clone(),
+            Arc::new(PgShareGuard),
             clock.clone(),
             AuditWriter::new(self.fixture.api.clone(), clock),
             &VaultConfig {

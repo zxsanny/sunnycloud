@@ -67,8 +67,11 @@ const LIVE_FILE: &str = "SELECT n.parent_id, n.kind, n.deleted_at IS NOT NULL, r
 #[doc(hidden)]
 pub const LISTING_PAGE_SQL: &str = listing_page_sql!("");
 
-/// The same page without vaults, for a member of a share.
-const SHARED_LISTING_PAGE: &str = listing_page_sql!("AND n.vault_id IS NULL ");
+/// The same page for a member of a share: only the children in the folder's own vault, or in none, so a vault below
+/// an ordinary folder is left out and the contents of a shared vault root are listed (ADR-021).
+const SHARED_LISTING_PAGE: &str = listing_page_sql!(
+    "AND n.vault_id IS NOT DISTINCT FROM (SELECT f.vault_id FROM nodes f WHERE f.id = $1 AND f.account_id = $2) "
+);
 
 pub(crate) async fn root(tx: &mut DbTx, account: Uuid) -> Result<Option<Uuid>, DbError> {
     Ok(sqlx::query_scalar(ROOT)
@@ -158,7 +161,7 @@ pub(crate) struct Page<'a> {
     pub folder: Uuid,
     pub after: Option<&'a str>,
     pub fetch: i64,
-    /// Whether vaults are listed.
+    /// Whether every child is listed (the owner), or only those in the folder's own vault or in none (a member).
     pub vaults: bool,
 }
 

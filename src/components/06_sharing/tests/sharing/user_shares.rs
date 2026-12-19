@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use contracts::{NodeKind, ShareMember, ShareRole, SharedScope, UserShareError, UserShareService};
+use sunnycloud_testkit::sealed_name;
 use uuid::Uuid;
 
 use crate::content_support::Owner;
@@ -89,12 +90,42 @@ async fn two_members_with_one_name_are_listed_with_the_time_their_account_was_ma
 }
 
 #[tokio::test]
+async fn the_vault_root_is_shared_with_its_role_while_a_folder_inside_the_vault_is_refused() {
+    // Arrange
+    let mut world = World::new().await;
+    let (owner, root, member) = (world.owner.account, world.owner.root, world.member);
+    let vault = world.owner.folder(root, "vault").await;
+    world.owner.make_vault(&world.harness, vault).await;
+    let in_vault = world.owner.folder(vault, &sealed_name("inner")).await;
+
+    // Act
+    world.grant(vault, member, ShareRole::Editor).await;
+    let inside = world
+        .shares
+        .grant(owner, in_vault, member, ShareRole::Viewer)
+        .await;
+
+    // Assert
+    assert!(
+        matches!(inside, Err(UserShareError::TargetNotShareable)),
+        "{inside:?}"
+    );
+    assert_eq!(
+        world.rows().await,
+        [(vault, member, "editor".to_owned())],
+        "ADR-021: only the vault root is shared"
+    );
+    world.finish().await;
+}
+
+#[tokio::test]
 async fn targets_and_people_that_cannot_be_shared_are_refused_and_write_nothing() {
     // Arrange
     let mut world = World::new().await;
     let (owner, root) = (world.owner.account, world.owner.root);
     let vault = world.owner.folder(root, "vault").await;
     world.owner.make_vault(&world.harness, vault).await;
+    let in_vault = world.owner.folder(vault, &sealed_name("inner")).await;
     let deleted = world.owner.folder(root, "deleted").await;
     world.owner.delete(deleted).await;
     let stranger = Owner::new(&world.harness).await;
@@ -109,7 +140,7 @@ async fn targets_and_people_that_cannot_be_shared_are_refused_and_write_nothing(
         (foreign, member),
         (Uuid::new_v4(), member),
         (root, member),
-        (vault, member),
+        (in_vault, member),
         (folder, world.other),
         (folder, Uuid::new_v4()),
         (folder, owner),

@@ -7704,6 +7704,7 @@ dependencies = [
  "sqlx",
  "sunnycloud-blobstore",
  "sunnycloud-quota",
+ "sunnycloud-sharing",
  "sunnycloud-sync-feed",
  "sunnycloud-testkit",
  "sunnycloud-tree",

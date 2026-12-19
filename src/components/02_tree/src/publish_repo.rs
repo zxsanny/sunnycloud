@@ -113,24 +113,27 @@ pub(crate) async fn insert_file(tx: &mut DbTx, file: &NewFile<'_>) -> Result<boo
     Ok(done.rows_affected() == 1)
 }
 
-/// `author` is the member of a share who wrote it, `None` for the account itself.
+/// `author` is the member of a share who wrote it, `None` for the account itself. `vault` is whether the file is in a
+/// vault.
 pub(crate) struct NewRevisionRow<'a> {
     pub account: Uuid,
     pub node: Uuid,
     pub revision: &'a NewRevision,
     pub author: Option<Uuid>,
+    pub vault: bool,
     pub now: Timestamp,
 }
 
-/// `client_meta` names the account's own devices and what they backed up, so a member's is not stored.
+/// `client_meta` names the account's own devices and what they backed up, so a member's is not stored, except in a
+/// vault: there it is the file's wrapped key and header, which every member of the shared vault needs (ADR-021).
 pub(crate) async fn insert_revision(
     tx: &mut DbTx,
     row: &NewRevisionRow<'_>,
 ) -> Result<(), DbError> {
     let revision = row.revision;
     let client_meta = match row.author {
-        None => revision.client_meta.as_deref(),
-        Some(_) => None,
+        Some(_) if !row.vault => None,
+        _ => revision.client_meta.as_deref(),
     };
     let blocklist: Vec<u8> = revision
         .blocklist

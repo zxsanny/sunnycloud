@@ -35,3 +35,8 @@ The web loads only the account's own vault (`src/web/src/lib/vault/vault.svelte.
 1. An owner shares the vault; the member opens it with the passphrase and sees the decrypted names.
 2. A view member has no upload or delete; an edit member uploads a file the owner then opens.
 3. Opening a shared vault does not disturb the member's own vault record, and the reverse.
+
+## Found while building AZ-4711
+- Vault creation answers 409 `vault_exists` also when the folder is shared (ADR-021, check 6 of AZ-4711). The vault
+  dialog names all three causes: the account already has a vault, the folder is not empty, or the folder is shared (end
+  the share first).

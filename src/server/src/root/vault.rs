@@ -5,6 +5,7 @@ use std::sync::Arc;
 use sc_audit::AuditWriter;
 use sc_clock::Clock;
 use sc_db::Db;
+use sunnycloud_sharing::PgShareGuard;
 use sunnycloud_vault_service::{PgVaultLifecycle, PgVaultService, VaultConfig};
 
 use super::domain::Tree;
@@ -28,6 +29,7 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
             service: Arc::new(PgVaultService::new(
                 db.clone(),
                 tree.service.clone(),
+                Arc::new(PgShareGuard),
                 clock,
                 audit,
                 &config,

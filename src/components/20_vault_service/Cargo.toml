@@ -32,6 +32,8 @@ sunnycloud-quota = { path = "../07a_quota" }
 sunnycloud-blobstore = { path = "../04_blobstore" }
 # The 05 feed ports 02's delete and purge need (`PgFeedStamp`, `InProcessNotifier`, `PgFeedHorizon`; AZ-3923 AC-8).
 sunnycloud-sync-feed = { path = "../05_sync_feed" }
+# 06's `PgShareGuard`, the `NodeShares` of `create_vault` (ADR-021, AZ-4711).
+sunnycloud-sharing = { path = "../06_sharing" }
 # The per-test PostgreSQL databases.
 sc_testdb = { path = "../../shared/testdb" }
 # The boundary-backed `AccountGuard` double (AZ-4250).

@@ -191,7 +191,7 @@ impl PgTreeService {
         };
         insert_as_copy(tx, &template, at.naming).await?;
         conflict_repo::reparent_revision(tx, account, superseded, copy_node).await?;
-        insert_revision(tx, at, node_id).await?;
+        insert_revision(tx, at, node_id, file.vault_id.is_some()).await?;
         publish_repo::set_current(tx, account, node_id, entry.revision.revision_id, now).await?;
         Ok(Written {
             outcome: PublishOutcome::ConflictCopied { copy_node },
@@ -232,7 +232,7 @@ impl PgTreeService {
         } else {
             false
         };
-        insert_revision(tx, at, node_id).await?;
+        insert_revision(tx, at, node_id, file.vault_id.is_some()).await?;
         publish_repo::set_current(tx, account, node_id, entry.revision.revision_id, now).await?;
         Ok(Written {
             outcome: if renamed {

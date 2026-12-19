@@ -156,6 +156,50 @@ async fn a_folder_with_a_live_child_is_vault_exists_and_one_with_only_deleted_ch
     env.finish().await;
 }
 
+/// AZ-4711 check 6 (ADR-021): a shared folder would open the new vault to its members without the owner sharing it.
+#[tokio::test]
+async fn a_shared_empty_folder_is_vault_exists_until_its_share_ends() {
+    // Arrange
+    let mut env = Env::new().await;
+    let (a, folder) = env.account().await;
+    let (member, _) = env.account().await;
+    let share = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO node_shares (id, account_id, node_id, member_id, role, created_at) \
+         VALUES ($1, $2, $3, $4, 'viewer', 'epoch'::timestamptz)",
+    )
+    .bind(share)
+    .bind(a)
+    .bind(folder)
+    .bind(member)
+    .execute(&mut env.probe)
+    .await
+    .expect("share the folder");
+
+    // Act
+    let while_shared = env.service.create_vault(a, b"H0", folder).await;
+    sqlx::query("DELETE FROM node_shares WHERE id = $1")
+        .bind(share)
+        .execute(&mut env.probe)
+        .await
+        .expect("end the share");
+    let after = env.service.create_vault(a, b"H0", folder).await;
+
+    // Assert
+    assert!(
+        matches!(while_shared, Err(VaultError::VaultExists)),
+        "{while_shared:?}"
+    );
+    let membership: Option<Uuid> = sqlx::query_scalar("SELECT vault_id FROM nodes WHERE id = $1")
+        .bind(folder)
+        .fetch_one(&mut env.probe)
+        .await
+        .expect("read membership");
+    let created = after.expect("a vault once the share ended");
+    assert_eq!(membership, Some(created.vault_id));
+    env.finish().await;
+}
+
 /// The parent of `node`, read past the service.
 async fn node_parent(env: &mut Env, node: Uuid) -> Uuid {
     sqlx::query_scalar("SELECT parent_id FROM nodes WHERE id = $1")

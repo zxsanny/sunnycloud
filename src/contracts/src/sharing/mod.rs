@@ -10,6 +10,6 @@ pub use public::{
     AccessGrant, PublicShareError, PublicShareService, ShareContent, ShareDerived, ShareOpen,
 };
 pub use users::{
-    ReceivedShare, ShareGuard, ShareGuardError, ShareMember, ShareRole, SharedScope,
+    NodeShares, ReceivedShare, ShareGuard, ShareGuardError, ShareMember, ShareRole, SharedScope,
     UserShareError, UserShareService,
 };

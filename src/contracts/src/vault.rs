@@ -33,6 +33,7 @@ pub struct VaultRef {
 
 #[derive(Debug, Error)]
 pub enum VaultError {
+    /// The account has a vault; for `create_vault` also a root that has a live child, is in a vault or is shared.
     #[error("vault exists")]
     VaultExists,
     #[error("header too large")]

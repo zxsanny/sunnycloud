@@ -94,9 +94,9 @@ pub use registries::{
     ReadinessStatus,
 };
 pub use sharing::{
-    AccessGrant, CreatedShare, PublicShareError, PublicShareService, ReceivedShare, ShareContent,
-    ShareDerived, ShareError, ShareGuard, ShareGuardError, ShareInfo, ShareMember, ShareOpen,
-    ShareRole, ShareService, SharedScope, UserShareError, UserShareService,
+    AccessGrant, CreatedShare, NodeShares, PublicShareError, PublicShareService, ReceivedShare,
+    ShareContent, ShareDerived, ShareError, ShareGuard, ShareGuardError, ShareInfo, ShareMember,
+    ShareOpen, ShareRole, ShareService, SharedScope, UserShareError, UserShareService,
 };
 pub use transfer::{
     BatchCommit, BatchEntry, BatchEntryResult, BatchResult, BlockAck, CommitService,

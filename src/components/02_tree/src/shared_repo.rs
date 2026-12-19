@@ -10,17 +10,35 @@ use uuid::Uuid;
 
 use crate::node_repo::{file_hash, node_view};
 
-// The whole chain up to the root: the shared item ($2) is in it, and nothing in it is deleted or in a vault. A deleted
-// folder above the shared item ends the share's reach at once, before the cascade marks the item itself.
+// The vault of the shared item ($2) when it is a vault root, whose parent is outside every vault (ADR-021): a member
+// of that share reaches the vault's nodes. NULL for any other item, also for a node inside a vault, which then closes
+// its own reach.
+macro_rules! shared_vault {
+    () => {
+        "shared_vault (id) AS (SELECT (SELECT t.vault_id FROM nodes t \
+         JOIN nodes p ON p.id = t.parent_id AND p.account_id = t.account_id \
+         WHERE t.id = $2 AND t.account_id = $3 AND p.vault_id IS NULL)) "
+    };
+}
+
+// The whole chain up to the root: the shared item ($2) is in it, and nothing in it is deleted or in a vault other than
+// the shared one. A deleted folder above the shared item ends the share's reach at once, before the cascade marks the
+// item itself.
 macro_rules! reach {
     () => {
-        "WITH RECURSIVE chain (id, parent_id, closed) AS ( \
-         SELECT id, parent_id, deleted_at IS NOT NULL OR vault_id IS NOT NULL FROM nodes \
-         WHERE id = $1 AND account_id = $3 \
-         UNION ALL \
-         SELECT n.id, n.parent_id, n.deleted_at IS NOT NULL OR n.vault_id IS NOT NULL \
-         FROM nodes n JOIN chain c ON n.id = c.parent_id WHERE n.account_id = $3), \
-         reach (ok) AS (SELECT COALESCE(bool_or(id = $2) AND NOT bool_or(closed), false) FROM chain) "
+        concat!(
+            "WITH RECURSIVE ",
+            shared_vault!(),
+            ", chain (id, parent_id, closed) AS ( \
+             SELECT id, parent_id, deleted_at IS NOT NULL OR vault_id IS DISTINCT FROM (SELECT id FROM shared_vault) \
+             AND vault_id IS NOT NULL FROM nodes \
+             WHERE id = $1 AND account_id = $3 \
+             UNION ALL \
+             SELECT n.id, n.parent_id, n.deleted_at IS NOT NULL \
+             OR n.vault_id IS DISTINCT FROM (SELECT id FROM shared_vault) AND n.vault_id IS NOT NULL \
+             FROM nodes n JOIN chain c ON n.id = c.parent_id WHERE n.account_id = $3), \
+             reach (ok) AS (SELECT COALESCE(bool_or(id = $2) AND NOT bool_or(closed), false) FROM chain) "
+        )
     };
 }
 
@@ -44,7 +62,7 @@ const WATCHED_ITEMS: &str = concat!(
      FROM reach JOIN nodes folder ON reach.ok \
      AND folder.id = $1 AND folder.account_id = $3 AND folder.kind = 'folder' \
      LEFT JOIN nodes n ON n.parent_id = folder.id AND n.account_id = folder.account_id \
-     AND n.deleted_at IS NULL AND n.vault_id IS NULL \
+     AND n.deleted_at IS NULL AND n.vault_id IS NOT DISTINCT FROM (SELECT id FROM shared_vault) \
      LEFT JOIN revisions r ON r.id = n.current_revision_id AND r.account_id = n.account_id LIMIT $4"
 );
 
@@ -57,38 +75,50 @@ const CHANGED_SINCE: &str = concat!(
     "SELECT ",
     view_columns!(),
     ", c.id AS changed_id, c.seq AS changed_seq, \
-     COALESCE(c.parent_id = $1 AND c.deleted_at IS NOT NULL AND c.vault_id IS NULL, false) AS deleted_here, \
-     ARRAY(SELECT v.id FROM nodes v \
-     WHERE v.parent_id = $1 AND v.account_id = $3 AND v.vault_id IS NOT NULL) AS vaults \
+     COALESCE(c.parent_id = $1 AND c.deleted_at IS NOT NULL \
+     AND c.vault_id IS NOT DISTINCT FROM (SELECT id FROM shared_vault), false) AS deleted_here, \
+     ARRAY(SELECT v.id FROM nodes v WHERE v.parent_id = $1 AND v.account_id = $3 \
+     AND v.vault_id IS DISTINCT FROM (SELECT id FROM shared_vault)) AS vaults \
      FROM reach LEFT JOIN nodes c ON c.account_id = $3 AND c.seq > $4 \
      LEFT JOIN nodes n ON n.id = c.id AND n.account_id = c.account_id AND n.parent_id = $1 \
-     AND n.deleted_at IS NULL AND n.vault_id IS NULL \
+     AND n.deleted_at IS NULL AND n.vault_id IS NOT DISTINCT FROM (SELECT id FROM shared_vault) \
      LEFT JOIN revisions r ON r.id = n.current_revision_id AND r.account_id = n.account_id \
      WHERE reach.ok ORDER BY c.seq FETCH FIRST $5 ROWS WITH TIES"
 );
 
 // As `IN_REACH`, but what lies below the shared item may be deleted.
-const SAVEABLE: &str = "WITH RECURSIVE chain (id, parent_id, at_top, refused) AS ( \
-    SELECT id, parent_id, id = $2, vault_id IS NOT NULL OR (id = $2 AND deleted_at IS NOT NULL) FROM nodes \
+const SAVEABLE: &str = concat!(
+    "WITH RECURSIVE ",
+    shared_vault!(),
+    ", chain (id, parent_id, at_top, refused) AS ( \
+    SELECT id, parent_id, id = $2, \
+    vault_id IS DISTINCT FROM (SELECT id FROM shared_vault) AND vault_id IS NOT NULL \
+    OR (id = $2 AND deleted_at IS NOT NULL) FROM nodes \
     WHERE id = $1 AND account_id = $3 \
     UNION ALL \
     SELECT n.id, n.parent_id, c.at_top OR n.id = $2, \
-    n.vault_id IS NOT NULL OR ((c.at_top OR n.id = $2) AND n.deleted_at IS NOT NULL) \
+    n.vault_id IS DISTINCT FROM (SELECT id FROM shared_vault) AND n.vault_id IS NOT NULL \
+    OR ((c.at_top OR n.id = $2) AND n.deleted_at IS NOT NULL) \
     FROM nodes n JOIN chain c ON n.id = c.parent_id WHERE n.account_id = $3) \
-    SELECT COALESCE(bool_or(at_top) AND NOT bool_or(refused), false) FROM chain";
+    SELECT COALESCE(bool_or(at_top) AND NOT bool_or(refused), false) FROM chain"
+);
 
-// Walks down the live folders and stops at a vault root.
+// Walks down the live folders and stops at a vault root. A node inside a vault has no other vault below it (a vault
+// root is never inside a vault), so the vault of the node itself does not count.
 const VAULT_BELOW: &str = "WITH RECURSIVE below (id, vault_id) AS ( \
     SELECT id, vault_id FROM nodes WHERE id = $1 AND account_id = $2 \
     UNION ALL \
     SELECT n.id, n.vault_id FROM nodes n JOIN below b ON n.parent_id = b.id \
     WHERE n.account_id = $2 AND n.kind = 'folder' AND n.deleted_at IS NULL AND b.vault_id IS NULL) \
-    SELECT EXISTS (SELECT 1 FROM below WHERE vault_id IS NOT NULL)";
+    SELECT EXISTS (SELECT 1 FROM below WHERE vault_id IS NOT NULL AND id <> $1)";
 
-// System scope: the pairs belong to several accounts. Every join after the pair names the account.
+// System scope: the pairs belong to several accounts. Every join after the pair names the account. A shared item in a
+// vault is a top only when it is the vault root (its parent is outside every vault, ADR-021).
 const LIVE_TOPS: &str = concat!(
     "WITH RECURSIVE chain (top, account_id, parent_id, closed) AS ( \
     SELECT n.id, n.account_id, n.parent_id, n.deleted_at IS NOT NULL OR n.vault_id IS NOT NULL \
+    AND NOT EXISTS (SELECT 1 FROM nodes p \
+    WHERE p.id = n.parent_id AND p.account_id = n.account_id AND p.vault_id IS NULL) \
     FROM unnest($1::uuid[], $2::uuid[]) AS wanted (account_id, id) \
     JOIN nodes n ON n.id = wanted.id AND n.account_id = wanted.account_id \
     UNION ALL \
@@ -99,7 +129,7 @@ const LIVE_TOPS: &str = concat!(
     WHERE n.id IN (SELECT top FROM chain GROUP BY top HAVING NOT bool_or(closed))"
 );
 
-/// Whether `node` is the live `top` or a live node below it, outside every vault.
+/// Whether `node` is the live `top` or a live node below it, outside every vault but the shared vault root's own.
 pub(crate) async fn in_reach(
     tx: &mut DbTx,
     owner: Uuid,
@@ -114,7 +144,8 @@ pub(crate) async fn in_reach(
         .await?)
 }
 
-/// Whether `node` is the live `top` or a node below it, deleted or not, outside every vault.
+/// Whether `node` is the live `top` or a node below it, deleted or not, outside every vault but the shared vault
+/// root's own.
 pub(crate) async fn saveable(
     tx: &mut DbTx,
     owner: Uuid,
@@ -129,7 +160,7 @@ pub(crate) async fn saveable(
         .await?)
 }
 
-/// Whether a live vault lies below `node`.
+/// Whether a live vault lies below `node`, other than the one `node` is in.
 pub(crate) async fn vault_below(tx: &mut DbTx, owner: Uuid, node: Uuid) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar(VAULT_BELOW)
         .bind(node)

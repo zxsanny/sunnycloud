@@ -152,6 +152,14 @@ pub enum ShareGuardError {
     Unexpected(#[source] Fault),
 }
 
+/// Whether a node has a user share. 20 asks it inside vault creation, after 02 locked the folder `FOR UPDATE`: a grant
+/// on that folder waits for the lock (its foreign key reads the row), and a grant that committed before is seen. So a
+/// shared folder never becomes a vault root that its members would reach without the owner sharing the vault (ADR-021).
+#[async_trait]
+pub trait NodeShares: Send + Sync {
+    async fn is_shared(&self, tx: &mut DbTx, owner: Uuid, node: Uuid) -> Result<bool, Fault>;
+}
+
 /// Holds a share for the length of a write. 02 calls it in the write's transaction, which runs in the owner's scope.
 #[async_trait]
 pub trait ShareGuard: Send + Sync {

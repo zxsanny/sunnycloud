@@ -68,7 +68,7 @@ impl PgTreeService {
             insert_as_copy(tx, &file, at.naming).await?;
             PublishOutcome::CreatedAsCopy { node: file.id }
         };
-        insert_revision(tx, at, file.id).await?;
+        insert_revision(tx, at, file.id, vault_id.is_some()).await?;
         Ok(Written {
             outcome,
             node_id: file.id,
@@ -128,7 +128,7 @@ impl PgTreeService {
             }
             (None, _) | (Some(_), None) => PublishOutcome::Replaced,
         };
-        insert_revision(tx, at, node_id).await?;
+        insert_revision(tx, at, node_id, file.vault_id.is_some()).await?;
         publish_repo::set_current(tx, account, node_id, entry.revision.revision_id, now).await?;
         Ok(Written {
             outcome,
@@ -149,12 +149,14 @@ pub(crate) async fn insert_revision(
     tx: &mut DbTx,
     at: &Committing<'_>,
     node: Uuid,
+    vault: bool,
 ) -> Result<(), EntryError> {
     let revision = NewRevisionRow {
         account: at.account,
         node,
         revision: &at.entry.revision,
         author: at.access.member(),
+        vault,
         now: at.now,
     };
     publish_repo::insert_revision(tx, &revision)

@@ -54,6 +54,7 @@ mod security_support;
 mod shared_limits;
 mod shared_support;
 mod shared_uploads;
+mod shared_vault;
 mod shutdown_flush;
 mod stage_refusals;
 mod stage_small;

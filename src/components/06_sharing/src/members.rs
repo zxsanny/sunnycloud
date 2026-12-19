@@ -6,9 +6,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use contracts::{
-    AccountGuard, AccountGuardError, NodeSelector, NodeState, PeopleDirectory, PeopleError, Person,
-    ReceivedShare, ShareGuard, ShareGuardError, ShareMember, ShareRole, SharedScope, SharedTree,
-    TreeReader, TreeReaderError, UserShareError, UserShareService, async_trait,
+    AccountGuard, AccountGuardError, Fault, NodeSelector, NodeShares, NodeState, NodeView,
+    PeopleDirectory, PeopleError, Person, ReceivedShare, ShareGuard, ShareGuardError, ShareMember,
+    ShareRole, SharedScope, SharedTree, TreeReader, TreeReaderError, UserShareError,
+    UserShareService, async_trait,
 };
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter, SubjectRef};
 use sc_clock::Clock;
@@ -53,14 +54,23 @@ impl PgUserShareService {
         }
     }
 
-    /// A live node of the owner, outside every vault and not the top folder.
+    /// A live node of the owner other than the top folder, outside every vault or the root of one (ADR-021): a part
+    /// of a vault would hand over the whole vault's key.
     async fn check_target(&self, owner: Uuid, node_id: Uuid) -> Result<(), UserShareError> {
+        let node = self.live_node(owner, node_id).await?;
+        let Some(parent_id) = node.parent_id else {
+            return Err(UserShareError::TargetNotShareable);
+        };
+        if node.vault && self.live_node(owner, parent_id).await?.vault {
+            return Err(UserShareError::TargetNotShareable);
+        }
+        Ok(())
+    }
+
+    async fn live_node(&self, owner: Uuid, node_id: Uuid) -> Result<NodeView, UserShareError> {
         match self.tree.get_node(owner, NodeSelector::Id(node_id)).await {
             Ok(node) if node.state != NodeState::Live => Err(UserShareError::TargetNotFound),
-            Ok(node) if node.parent_id.is_none() || node.vault => {
-                Err(UserShareError::TargetNotShareable)
-            }
-            Ok(_) => Ok(()),
+            Ok(node) => Ok(node),
             Err(TreeReaderError::NotFound) => Err(UserShareError::TargetNotFound),
             Err(other) => Err(unexpected(other)),
         }
@@ -333,7 +343,8 @@ impl UserShareService for PgUserShareService {
     }
 }
 
-/// The guard alone, without the service's ports: 02 holds it, and the service holds a port of 02.
+/// The guard alone, without the service's ports: 02 holds it, and the service holds a port of 02. It also answers
+/// 20's `NodeShares` question in vault creation.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PgShareGuard;
 
@@ -365,5 +376,14 @@ impl ShareGuard for PgShareGuard {
             Some(ShareRole::Viewer) => Err(ShareGuardError::ReadOnly),
             Some(ShareRole::Editor) => Ok(()),
         }
+    }
+}
+
+#[async_trait]
+impl NodeShares for PgShareGuard {
+    async fn is_shared(&self, tx: &mut DbTx, owner: Uuid, node: Uuid) -> Result<bool, Fault> {
+        member_repo::is_shared(tx, owner, node)
+            .await
+            .map_err(|error| Box::new(error) as Fault)
     }
 }

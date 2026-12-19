@@ -3,9 +3,9 @@
 **Component**: 06_sharing (table, service, guard), 02_tree (the access check), 03_transfer (uploads), 11_http_api (routes)
 **Producer tasks**: AZ-4666 (06), AZ-4667 and AZ-4668 (02), AZ-4670 (03)
 **Consumer tasks**: AZ-4671 to AZ-4674 and AZ-4676 (11), AZ-4675 (12), AZ-4677 to AZ-4679 (16)
-**Version**: 1.8.0
+**Version**: 1.9.0
 **Status**: frozen for the server ports; the HTTP section is final
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-19
 
 ## Purpose
 
@@ -18,7 +18,7 @@ A user may view or edit one file or folder of another account (ADR-020, AC-84 to
 | owner | the account whose tree holds the item |
 | member | the user it is shared with |
 | top | the shared file or folder |
-| reach | the top and every live node below it, vault nodes excluded |
+| reach | the top and every live node below it, vault nodes excluded unless the top is that vault's root (ADR-021) |
 
 ## Table `node_shares` (owner: 06)
 
@@ -35,7 +35,7 @@ Row-level security: owner and member read and delete; only the owner inserts and
 
 | Method | Rule |
 |--------|------|
-| `grant(owner, node, member, role)` | Creates the share, or changes the role of the existing one. `TargetNotFound`: gone or foreign node. `TargetNotShareable`: the account's root, or a node in a vault. `MemberNotFound`: unknown, not active, or the owner. A role set to `viewer` waits as `end` does. |
+| `grant(owner, node, member, role)` | Creates the share, or changes the role of the existing one. `TargetNotFound`: gone or foreign node. `TargetNotShareable`: the account's root, or a node in a vault other than its root (ADR-021: the vault root may be shared). `MemberNotFound`: unknown, not active, or the owner. A role set to `viewer` waits as `end` does. |
 | `list(owner, node)` | The node's shares, oldest first. An unknown or foreign node has none. |
 | `end(owner, node, member)` | Idempotent. The share ends at once; the call then returns after the one write that had read the share before. When that wait fails, the share has ended all the same, and the call can be repeated. |
 | `leave(member, share)` | Idempotent: an unknown or foreign share succeeds and changes nothing. |
@@ -62,11 +62,11 @@ Row-level security: owner and member read and delete; only the owner inserts and
 2. **Reach**: every node named by the caller, and the node of every named revision, lies in the reach. Otherwise the answer is the one for a random id. A deleted item is outside the reach, so repeating a delete is `NotFound`.
 3. **The top**: never renamed, moved or deleted through a share (`Forbidden`). A top that is deleted, or lies in a deleted folder, makes every answer `NotFound`.
 4. **Moves**: the node and its new parent are both in the reach.
-5. **Vaults**: not in the reach and not listed. Deleting or moving a folder with a vault below it is `VaultBoundary`. 20 creates a vault under the owner's account lock, so this check holds until the commit.
+5. **Vaults**: not in the reach and not listed, unless the share is of that vault's root (ADR-021): then the vault's nodes are the reach, an editor creates, renames, moves and deletes inside the vault, and the vault root itself stays unchanged as every top does. A share whose top is a node inside a vault reaches nothing. Deleting or moving a folder with another vault below it is `VaultBoundary`. 20 creates a vault under the owner's account lock, so this check holds until the commit; it refuses a folder that has a share (`VaultExists`, 409 `vault_exists`), so a share never comes to open a vault the owner did not share.
 6. **A save**: on a file in the reach by its revision, or a new file in a folder in the reach. It may bring back deleted folders below the top, never the top or anything above it.
 7. **Revisions**: only the current one of a file can be read; a kept older one is `NotFound`.
 8. **A shared single file**: its content may be saved. A conflict copy lands beside it, outside the reach, and the answer does not name it: `conflict_copy` is the shared file itself. `file_to_save` answers the shared file for every revision id, because a conflict moves the member's own revision to such a copy; a save based on it then becomes current and keeps the other content (D4, 2026-12-17).
-9. **Not shown**: the parent of the top, `client_meta`. A member's save stores no `client_meta` either: it names the owner's devices. Three things can be inferred: `seq` is one counter for the whole account, so it shows how much the owner changes; a new name that a hidden vault has is refused or becomes a copy; and the size of an upload that is refused with `quota_exceeded` shows an editor the owner's free storage (accepted, D6, 2026-12-17).
+9. **Not shown**: the parent of the top, `client_meta`. A member's save stores no `client_meta` either: it names the owner's devices. A file in a shared vault is the exception both ways: its `client_meta` is the wrapped file key and header, shown to the member and stored from the member's save (ADR-021). Three things can be inferred: `seq` is one counter for the whole account, so it shows how much the owner changes; a new name that a hidden vault has is refused or becomes a copy; and the size of an upload that is refused with `quota_exceeded` shows an editor the owner's free storage (accepted, D6, 2026-12-17).
 
 10. **An open folder**: `folder_changes` names an item only when it lies in the folder at that moment, or when the watch held it. The first is told with its name and content, the second as gone with its id and the number of the change; whether it was deleted, moved or made a vault is not told. An item that the watch did not hold is told as gone only when it was deleted in the folder: it came and went between two calls, and the page may have listed it. One that came and was moved away in that time is not told, because its id would be news of a private item; the page shows it until the folder is opened again. The reach is checked in the statement that reads the changes, and the name of a node outside the folder never leaves the database.
 
@@ -128,3 +128,4 @@ Live updates of an open folder: frames 0x10, 0x11 and 0x30 to 0x34 of `11_http_a
 | 1.6.0 | 2026-12-17 | `watch_folder` and `folder_changes`, rule 10 of 02 (AZ-4674) |
 | 1.7.0 | 2026-12-17 | A share ends or becomes view only at once, and the call then waits for the running write; `hold_for_write` locks no row (AZ-4681) |
 | 1.8.0 | 2026-12-17 | `joined_at` of a person whose name another account has too (AZ-4682) |
+| 1.9.0 | 2026-12-19 | A vault root may be shared: its vault is the reach, `client_meta` of vault files is shown and stored for members, a shared folder is not made a vault (ADR-021, AZ-4711) |

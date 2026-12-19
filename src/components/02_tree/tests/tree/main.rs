@@ -60,6 +60,7 @@ mod security_rls;
 mod shared_commits;
 mod shared_scope;
 mod shared_support;
+mod shared_vault;
 mod shared_watch;
 mod support;
 mod trash;

@@ -307,7 +307,9 @@ impl SharedTree for PgSharedTree {
             .await;
         match found {
             Ok(LiveFileLookup::Found(file)) => Ok(LiveFileLookup::Found(LiveFile {
-                revision: file.revision.map(without_client_meta),
+                revision: file
+                    .revision
+                    .map(|revision| for_member(revision, file.vault)),
                 ..file
             })),
             Err(TreeReaderError::NotFound) => Ok(LiveFileLookup::Gone),
@@ -330,10 +332,11 @@ impl SharedTree for PgSharedTree {
                 let node = node_repo::view(tx, scope.owner(), revision.node_id)
                     .await
                     .map_err(reader::unexpected)?;
-                if node.and_then(|node| node.current_revision_id) != Some(revision_id) {
+                let Some(node) = node.filter(|node| node.current_revision_id == Some(revision_id))
+                else {
                     return Err(TreeReaderError::NotFound);
-                }
-                Ok(without_client_meta(revision))
+                };
+                Ok(for_member(revision, node.vault))
             })
             .await
     }
@@ -426,7 +429,13 @@ impl SharedTree for PgSharedTree {
     }
 }
 
-fn without_client_meta(revision: RevisionView) -> RevisionView {
+/// The owner's device stays private, but a file in a vault keeps its `client_meta`: it carries the wrapped file key
+/// and header the member of the shared vault needs to open it (ADR-007, ADR-021). A member reaches a vault file only
+/// through a share of that vault's root.
+fn for_member(revision: RevisionView, vault: bool) -> RevisionView {
+    if vault {
+        return revision;
+    }
     RevisionView {
         client_meta: None,
         ..revision

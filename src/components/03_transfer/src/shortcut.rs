@@ -13,8 +13,8 @@ use crate::access::Access;
 
 /// A live folder of the account, in the share when a member asks; `true` when it is in a vault (02's membership
 /// answer, E-30/c01). A tombstoned parent, or one under a tombstoned ancestor, is not found: the port has no
-/// `ParentDeleted`. It is not asked for when a member's `base_revision` names a file of the share: the parent of a
-/// shared file is outside the share, and a share holds no vault.
+/// `ParentDeleted`. It is not asked for when a member's `base_revision` names a file of the share, since the parent of
+/// a shared file is outside the share: the file's own vault answer counts then (a file in a shared vault, ADR-021).
 pub(crate) async fn check_parent(
     tree: &dyn TreeReader,
     access: Access<'_>,
@@ -24,14 +24,16 @@ pub(crate) async fn check_parent(
     let found = match access {
         Access::Own(account) => tree.get_node(account, NodeSelector::Id(parent_id)).await,
         Access::Shared { scope, tree, .. } => {
-            if let Some(base) = base_revision
-                && tree
-                    .file_to_save(scope, base)
-                    .await
-                    .map_err(tree_fault)?
-                    .is_some()
-            {
-                return Ok(false);
+            let file = match base_revision {
+                Some(base) => tree.file_to_save(scope, base).await.map_err(tree_fault)?,
+                None => None,
+            };
+            if let Some(file) = file {
+                return match tree.get_node(scope, file).await {
+                    Ok(node) => Ok(node.vault),
+                    Err(TreeReaderError::NotFound) => Err(UploadError::ParentNotFound),
+                    Err(other) => Err(tree_fault(other)),
+                };
             }
             tree.get_node(scope, parent_id).await
         }

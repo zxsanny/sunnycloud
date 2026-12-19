@@ -64,7 +64,6 @@ async fn a_member_reads_the_shared_folder_and_what_lies_below_it_without_the_vau
         .live_tops(&[
             (world.tree.account, world.top),
             (world.tree.account, world.lost),
-            (world.tree.account, world.vault),
             (Uuid::new_v4(), world.private),
         ])
         .await

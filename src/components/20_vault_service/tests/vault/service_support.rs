@@ -14,6 +14,7 @@ use sc_db::Db;
 use sqlx::{Connection, PgConnection};
 use sunnycloud_blobstore::{BlobstoreConfig, GcQueue};
 use sunnycloud_quota::{PgQuotaLedger, QuotaConfig};
+use sunnycloud_sharing::PgShareGuard;
 use sunnycloud_sync_feed::{InProcessNotifier, PgFeedHorizon, PgFeedStamp};
 use sunnycloud_testkit::StateGuard;
 use sunnycloud_tree::{PgTreeMaintenance, PgTreeService, TreeConfig};
@@ -123,6 +124,7 @@ pub fn service_on(db: &Db) -> Arc<PgVaultService> {
     Arc::new(PgVaultService::new(
         db.clone(),
         Arc::new(tree),
+        Arc::new(PgShareGuard),
         clock.clone(),
         AuditWriter::new(db.clone(), clock),
         &vault_config(),
