@@ -41,3 +41,15 @@ assess_round: 0
   - tasks: drive-like-files The Files page works like Google Drive: click selection, keyboard, viewer arrows (5 pts)
   - expected done: 2026-12-19T12:00Z
   - status: merged (2026-12-18T15:55Z, 4a3ccc66)
+- sunnycloud-loop-4-waiting-requests-per-person
+  - path: /develop/zxsanny/sunnycloud-loop-4-waiting-requests-per-person
+  - branch: loop/4-waiting-requests-per-person
+  - session: uds:/run/user/1000/cc-socks/3190187.sock
+  - tasks: AZ-4704 Per-person cap on writes under way
+  - status: merge conflict: scripts/dev/acceptance-lib.sh, src/web/openapi/openapi.json, 3 _docs tables (2026-12-19T12:45Z); MERGE-FAILED sent, needs a rebase onto dev
+- sunnycloud-loop-5-open-sign-up
+  - path: /develop/zxsanny/sunnycloud-loop-5-open-sign-up
+  - branch: loop/5-open-sign-up
+  - session: uds:/run/user/1000/cc-socks/3371787.sock
+  - tasks: AZ-4709 Open sign-up (3 pts)
+  - status: merged (2026-12-19T13:12Z, 14ec5ce6)
