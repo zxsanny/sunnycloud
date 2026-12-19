@@ -59,7 +59,7 @@ assess_round: 0
   - session: uds:/run/user/1000/cc-socks/3999772.sock
   - tasks: desktop-overloaded-retry-after Desktop sync waits for the server's Retry-After on a 503 overloaded (2 pts)
   - expected done: 2026-12-19T19:00Z
-  - status: in progress
+  - status: merged (2026-12-19, c5a41c45, merged by the worktree session at the operator's request)
 - sunnycloud-loop-7-data-server-live-status
   - path: /develop/zxsanny/sunnycloud-loop-7-data-server-live-status
   - branch: loop/7-data-server-live-status
