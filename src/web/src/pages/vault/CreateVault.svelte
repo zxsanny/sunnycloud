@@ -1,45 +1,94 @@
 <script lang="ts">
   import { Button, Field } from '$lib/ui';
   import { vault } from '$lib/vault';
-  import NewPassphrase from './NewPassphrase.svelte';
+  import ConfirmWords from './ConfirmWords.svelte';
+  import PassphraseTabs from './PassphraseTabs.svelte';
   import Step from './Step.svelte';
+  import { sameWords, type PassphraseMode } from './words';
 
+  let step = $state<'choose' | 'confirm'>('choose');
+  let mode = $state<PassphraseMode>('words');
+  let words = $state('');
   let passphrase = $state('');
   let again = $state('');
+  let typed = $state('');
   let name = $state('Vault');
   let creating = $state(false);
-  const ready = $derived(passphrase !== '' && passphrase === again && name.trim() !== '');
+  const named = $derived(name.trim() !== '');
+  const chosen = $derived(
+    mode === 'words' ? words !== '' : passphrase !== '' && passphrase === again,
+  );
 
-  async function create(event: SubmitEvent) {
-    event.preventDefault();
-    if (!ready || creating) return;
+  async function create(secret: string) {
+    if (creating) return;
     creating = true;
-    await vault.create(passphrase, name.trim());
+    await vault.create(secret, name.trim());
     creating = false;
+  }
+
+  function next(event: SubmitEvent) {
+    event.preventDefault();
+    if (!chosen || !named) return;
+    if (mode === 'own') {
+      void create(passphrase);
+      return;
+    }
+    typed = '';
+    step = 'confirm';
+  }
+
+  function confirm(event: SubmitEvent) {
+    event.preventDefault();
+    if (sameWords(typed, words)) void create(words);
   }
 </script>
 
-<Step title="Choose a passphrase">
-  <p>You type it each time you open the vault. The easiest strong one is six random words.</p>
-  <form class="flex flex-col gap-5" onsubmit={create}>
-    <NewPassphrase bind:passphrase bind:again error={vault.problem ?? undefined} />
-    <Field
-      label="Name of the vault"
-      bind:value={name}
-      autocomplete="off"
-      helper="The server can read this name, unlike the names inside the vault."
-    />
-    <div class="flex gap-2">
-      <Button
-        type="submit"
-        variant="primary"
-        loading={creating}
-        disabled={!ready}
-        disabledReason="Type the passphrase twice first.">Create the vault</Button
-      >
-      <Button variant="ghost" disabled={creating} onclick={() => vault.cancelCreate()}
-        >Cancel</Button
-      >
-    </div>
-  </form>
-</Step>
+{#if step === 'choose'}
+  <Step title="Choose a passphrase">
+    <p>You type it each time you open the vault.</p>
+    <form class="flex flex-col gap-5" onsubmit={next}>
+      <PassphraseTabs
+        bind:mode
+        bind:words
+        bind:passphrase
+        bind:again
+        error={vault.problem ?? undefined}
+      />
+      <Field
+        label="Name of the vault"
+        bind:value={name}
+        autocomplete="off"
+        helper="The server can read this name, unlike the names inside the vault."
+      />
+      <div class="flex gap-2">
+        <Button
+          type="submit"
+          variant="primary"
+          loading={creating}
+          disabled={!chosen || !named}
+          disabledReason={named ? 'Type the passphrase twice first.' : 'Give the vault a name.'}
+          >{mode === 'words' ? 'Next' : 'Create the vault'}</Button
+        >
+        <Button variant="ghost" disabled={creating} onclick={() => vault.cancelCreate()}
+          >Cancel</Button
+        >
+      </div>
+    </form>
+  </Step>
+{:else}
+  <Step title="Check the six words">
+    <form class="flex flex-col gap-5" onsubmit={confirm}>
+      <ConfirmWords {words} bind:typed error={vault.problem ?? undefined} />
+      <div class="flex gap-2">
+        <Button
+          type="submit"
+          variant="primary"
+          loading={creating}
+          disabled={!sameWords(typed, words)}
+          disabledReason="Type the six words first.">Create the vault</Button
+        >
+        <Button variant="ghost" disabled={creating} onclick={() => (step = 'choose')}>Back</Button>
+      </div>
+    </form>
+  </Step>
+{/if}

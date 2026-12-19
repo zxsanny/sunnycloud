@@ -34,6 +34,16 @@ async function open(page: Page, api: FakeApi) {
   await page.goto('/vault');
 }
 
+/** Takes the six suggested words and types them on the check step, as a person does. */
+async function chooseWords(page: Page): Promise<string> {
+  await expect(page.locator('[data-words]')).toHaveText(/\w/);
+  const words = (await page.locator('[data-words]').textContent())?.trim() ?? '';
+  expect(words.split(/\s+/)).toHaveLength(6);
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByLabel('The six words').pressSequentially(words.toUpperCase());
+  return words;
+}
+
 /** A checksum, not the bytes: a million numbers take the test tool many seconds on a busy machine. */
 const savedHash = (page: Page) =>
   page.evaluate(async () => {
@@ -64,8 +74,7 @@ test('a vault is made, used, locked and opened again, and nothing readable is le
 
   // Act: make the vault, put a file and a folder into it, get the file back.
   await page.getByRole('button', { name: 'Create a vault' }).click();
-  await page.getByRole('button', { name: 'Use this one' }).click();
-  const passphrase = await page.getByLabel('Passphrase', { exact: true }).inputValue();
+  const passphrase = await chooseWords(page);
   await page.getByRole('button', { name: 'Create the vault' }).click();
   const recoveryKey = (await page.locator('[data-recovery-key]').textContent()) ?? '';
   await page.getByLabel('I have saved the recovery key').check();
@@ -139,7 +148,7 @@ test('a slow start moves nothing under a click and loses no file without a word'
   await open(page, new FakeApi());
   const loadCore = await hold(page, '**/vault_core_bg*');
   await page.getByRole('button', { name: 'Create a vault' }).click();
-  const create = page.getByRole('button', { name: 'Create the vault' });
+  const create = page.getByRole('button', { name: 'Next' });
   // From the heading: the test tool may scroll the page.
   const below = async () => {
     const heading = page.getByRole('heading', { name: 'Choose a passphrase' });
@@ -149,13 +158,14 @@ test('a slow start moves nothing under a click and loses no file without a word'
 
   // Act
   loadCore();
-  await page.getByRole('button', { name: 'Use this one' }).click();
+  await expect(page.locator('[data-words]')).toHaveText(/\w/);
 
   // Assert
   expect(await below()).toBeCloseTo(before, 0);
 
   // Arrange: the vault is open, the answer about its folder is still on its way.
-  await create.click();
+  await chooseWords(page);
+  await page.getByRole('button', { name: 'Create the vault' }).click();
   await page.getByLabel('I have saved the recovery key').check();
   const answer = await hold(page, '**/api/v1/nodes/**');
   await page.getByRole('button', { name: 'Open the vault' }).click();

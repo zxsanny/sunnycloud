@@ -2,25 +2,32 @@
   import { notices } from '$lib/notices';
   import { Banner, Button, Modal } from '$lib/ui';
   import { failureText, vault } from '$lib/vault';
-  import NewPassphrase from './NewPassphrase.svelte';
+  import ConfirmWords from './ConfirmWords.svelte';
+  import PassphraseTabs from './PassphraseTabs.svelte';
+  import { sameWords, type PassphraseMode } from './words';
 
   let { onclose }: { onclose: () => void } = $props();
 
+  let step = $state<'choose' | 'confirm'>('choose');
+  let mode = $state<PassphraseMode>('words');
+  let words = $state('');
   let passphrase = $state('');
   let again = $state('');
+  let typed = $state('');
   let saving = $state(false);
   let elsewhere = $state(false);
   let error = $state<string | undefined>(undefined);
   const id = $props.id();
-  const ready = $derived(passphrase !== '' && passphrase === again);
+  const chosen = $derived(
+    mode === 'words' ? words !== '' : passphrase !== '' && passphrase === again,
+  );
+  const ready = $derived(step === 'choose' ? chosen : sameWords(typed, words));
 
-  async function change(event: SubmitEvent) {
-    event.preventDefault();
-    if (!ready || saving) return;
+  async function change(secret: string) {
     saving = true;
     elsewhere = false;
     error = undefined;
-    const end = await vault.changePassphrase(passphrase);
+    const end = await vault.changePassphrase(secret);
     saving = false;
     if (end === 'changedElsewhere') elsewhere = true;
     else if (end !== 'changed') error = failureText(end);
@@ -35,17 +42,35 @@
       onclose();
     }
   }
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (!ready || saving) return;
+    if (step === 'confirm') void change(words);
+    else if (mode === 'own') void change(passphrase);
+    else {
+      typed = '';
+      step = 'confirm';
+    }
+  }
 </script>
 
 {#snippet footer()}
-  <Button variant="ghost" disabled={saving} onclick={onclose}>Cancel</Button>
+  {#if step === 'confirm'}
+    <Button variant="ghost" disabled={saving} onclick={() => (step = 'choose')}>Back</Button>
+  {:else}
+    <Button variant="ghost" disabled={saving} onclick={onclose}>Cancel</Button>
+  {/if}
   <Button
     type="submit"
     form="{id}-form"
     variant="primary"
     loading={saving}
     disabled={!ready}
-    disabledReason="Type the new passphrase twice first.">Change</Button
+    disabledReason={step === 'confirm'
+      ? 'Type the six words first.'
+      : 'Type the new passphrase twice first.'}
+    >{step === 'choose' && mode === 'words' ? 'Next' : 'Change'}</Button
   >
 {/snippet}
 
@@ -54,8 +79,19 @@
     Your files and your recovery key stay as they are. Other devices ask for the new passphrase the
     next time.
   </p>
-  <form id="{id}-form" class="flex flex-col gap-5" onsubmit={change}>
-    <NewPassphrase bind:passphrase bind:again label="New passphrase" {error} />
+  <form id="{id}-form" class="flex flex-col gap-5" onsubmit={submit}>
+    {#if step === 'choose'}
+      <PassphraseTabs
+        bind:mode
+        bind:words
+        bind:passphrase
+        bind:again
+        label="New passphrase"
+        {error}
+      />
+    {:else}
+      <ConfirmWords {words} bind:typed {error} />
+    {/if}
   </form>
   {#if elsewhere}
     <Banner variant="warning">
