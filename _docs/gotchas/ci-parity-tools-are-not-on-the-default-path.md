@@ -46,3 +46,8 @@ does not list it and `docker exec` says "No such container". Give the wrappers `
 (`exec env DOCKER_HOST=... docker exec ...`). Seen 2026-12-19.
 `rust-lint.sh` step 8 runs `psql -f deploy/postgres/initdb.d/...sql`: a host path the container cannot see. The `psql` wrapper
 must turn `-f <file>` into `-f /dev/stdin` and feed the file on stdin (`... psql "${args[@]}" < "$file"`).
+
+The dev database (`sunnycloud-pg18`) has `max_connections=100`. A whole-workspace `cargo nextest run` (or
+`check-coverage.sh`) with the default parallelism fails about 15–150 sync-feed and transfer tests with "sorry, too many
+clients already" (some tests open 50 connections). Run with `-j 8`, then re-run only the failed tests with `-j 2`; a
+failure that repeats there is real (2026-12-19, loop 4 and 5 merge gates).
