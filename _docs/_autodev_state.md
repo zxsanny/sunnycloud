@@ -46,7 +46,7 @@ assess_round: 0
   - branch: loop/4-waiting-requests-per-person
   - session: uds:/run/user/1000/cc-socks/3190187.sock
   - tasks: AZ-4704 Per-person cap on writes under way
-  - status: merge conflict: scripts/dev/acceptance-lib.sh, src/web/openapi/openapi.json, 3 _docs tables (2026-12-19T12:45Z); MERGE-FAILED sent, needs a rebase onto dev
+  - status: merged (2026-12-19T13:30Z, 66a0cf31, rebased onto dev by main)
 - sunnycloud-loop-5-open-sign-up
   - path: /develop/zxsanny/sunnycloud-loop-5-open-sign-up
   - branch: loop/5-open-sign-up
