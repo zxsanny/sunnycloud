@@ -32,7 +32,8 @@ pub enum SyncError {
     /// Nothing was sent; it never rotates tokens or stops work, and the next call reads the host again.
     #[error("credential unavailable")]
     CredentialUnavailable,
-    /// `retry_after` is `None` when the server sent no delay; the caller then uses its own backoff.
+    /// A 429 `rate_limited` or a 503 `overloaded`: the server asks for a wait. `retry_after` is `None` when the server
+    /// sent no delay; the caller then uses its own backoff.
     #[error("rate limited")]
     RateLimited { retry_after: Option<Duration> },
     #[error("account not active")]

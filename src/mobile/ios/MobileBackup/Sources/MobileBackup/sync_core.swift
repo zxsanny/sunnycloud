@@ -3293,7 +3293,8 @@ enum SyncError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     case CredentialUnavailable(message: String)
     
     /**
-     * `retry_after` is `None` when the server sent no delay; the caller then uses its own backoff.
+     * A 429 `rate_limited` or a 503 `overloaded`: the server asks for a wait. `retry_after` is `None` when the server
+     * sent no delay; the caller then uses its own backoff.
      */
     case RateLimited(message: String)
     
