@@ -9,6 +9,7 @@ import {
   openFilesPage,
   openRowMenu,
   serverChildren,
+  serverListing,
   uploadInUi,
 } from './harness/app';
 import { expect, origin, test } from './harness/fixtures';
@@ -34,8 +35,12 @@ async function renameInUi(page: Page, from: string, to: string) {
   return dialog;
 }
 
-const folderId = async (page: Page, name: string) =>
-  ((await entry(page, name).getAttribute('href')) ?? '').replace('/folders/', '');
+/** A child's id from the server's listing of `parentId` (rows carry no link since AZ-4701). */
+async function folderId(page: Page, parentId: string, name: string): Promise<string> {
+  const row = (await serverListing(page, parentId)).find((child) => child.name === name);
+  expect(row, `${name} is listed by the server`).toBeDefined();
+  return row?.node_id ?? '';
+}
 
 test('AC-2: create, rename, move and delete each make one call and show the server result', async ({
   page,
@@ -59,7 +64,7 @@ test('AC-2: create, rename, move and delete each make one call and show the serv
   await createFolderInUi(page, 'a');
   await expect(entry(page, 'a')).toBeVisible();
   expect(writes.splice(0)).toEqual(['POST /api/v1/nodes']);
-  const aId = await folderId(page, 'a');
+  const aId = await folderId(page, homeId, 'a');
 
   // Act + Assert: rename one.txt
   const dialog = await renameInUi(page, 'one.txt', 'renamed.txt');
@@ -111,7 +116,7 @@ test('AC-2: a refused rename (name taken, invalid name, item gone) is shown next
   await expect(entry(page, 'mine')).toBeVisible();
   await createFolderInUi(page, 'gone');
   await expect(entry(page, 'gone')).toBeVisible();
-  const goneId = await folderId(page, 'gone');
+  const goneId = await folderId(page, homeId, 'gone');
   const writes = nodeWrites(page);
 
   // Act + Assert: the name is taken

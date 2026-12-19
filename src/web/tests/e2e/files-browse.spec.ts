@@ -22,7 +22,8 @@ async function seedEntries(
   names: string[],
 ): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
-  const lanes = 32;
+  // Below the server's cap of 16 writes under way per person (AZ-4704), which answers the 17th with 503 `overloaded`.
+  const lanes = 12;
   for (let at = 0; at < names.length; at += lanes) {
     const batch = names.slice(at, at + lanes);
     const made = await Promise.all(batch.map((name) => seedFolder(page, name, parentId)));
@@ -230,11 +231,13 @@ test('ST-16-1 browse half (AC-4) @webkit: hostile names render as text, long nam
   expect(bidi.status()).toBe(422);
   expect(slashed.status()).toBe(422);
   for (const name of hostile) {
-    const link = entry(page, name);
-    await expect(link).toHaveText(name);
-    await expect(link).toHaveAttribute('title', name);
+    // The name is plain text in its row, with the full name as its tooltip.
+    const label = entry(page, name).getByTitle(name, { exact: true });
+    await expect(label).toHaveText(name);
   }
-  const clipped = await entry(page, long).evaluate((el) => el.scrollWidth > el.clientWidth);
+  const clipped = await entry(page, long)
+    .getByTitle(long, { exact: true })
+    .evaluate((el) => el.scrollWidth > el.clientWidth);
   expect(clipped, 'the 255-character name is cut with an ellipsis').toBe(true);
   expect(await filesRegion(page).locator('img[src="x"], script').count()).toBe(0);
   expect(await page.evaluate(() => (window as unknown as { __ran: number }).__ran)).toBe(0);
@@ -261,7 +264,7 @@ test('AC-6: the photo grid is kept after a reload; with storage blocked the page
 
   // Assert (kept)
   await expect(grid).toHaveAttribute('aria-pressed', 'true');
-  await expect(filesRegion(page).getByRole('list', { name: 'Photo grid' })).toBeVisible();
+  await expect(filesRegion(page).getByRole('grid', { name: 'Photo grid' })).toBeVisible();
 
   // Act (blocked): a new page of the same context whose storage throws on every access
   const blocked = await page.context().newPage();
@@ -280,9 +283,9 @@ test('AC-6: the photo grid is kept after a reload; with storage blocked the page
     'aria-pressed',
     'true',
   );
-  await expect(filesRegion(blocked).getByRole('table')).toBeVisible();
+  await expect(filesRegion(blocked).getByRole('grid', { name: 'Files' })).toBeVisible();
   await filesRegion(blocked).getByRole('button', { name: 'Photo grid' }).click();
-  await expect(filesRegion(blocked).getByRole('list', { name: 'Photo grid' })).toBeVisible();
+  await expect(filesRegion(blocked).getByRole('grid', { name: 'Photo grid' })).toBeVisible();
   expect(logs.pageErrors).toEqual([]);
   await blocked.close();
 });

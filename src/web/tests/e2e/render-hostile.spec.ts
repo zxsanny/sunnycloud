@@ -200,21 +200,29 @@ test('IT-16-2 file-browser half, FT-N-11, FT-P-39 (AC-2, AC-3) @webkit: hostile 
   ).toEqual(Object.fromEntries(all.map((f) => [f.name, f.media])));
   for (const file of all) await expect(rowOf(page, file.name)).toHaveCount(1, JOB);
 
-  // Act and Assert (per file): each hostile name is a download link; its click saves the bytes and opens nothing.
+  // Act and Assert (per file): a double click opens the viewer (AZ-4701), which shows a hostile file as no preview
+  // and a download link only; the link saves the bytes and nothing is rendered.
   for (const file of hostile) {
-    const link = entry(page, file.name);
+    await entry(page, file.name).dblclick();
+    const viewer = page.getByRole('dialog', { name: file.name, exact: true });
+    await expect(
+      viewer.getByText('No preview is available for this file. Download it to open it.'),
+    ).toBeVisible();
+    await expect(viewer.locator('img, video, iframe, object, embed')).toHaveCount(0);
+    const link = viewer.getByRole('link', { name: 'Download' });
     await expect(link).toHaveAttribute('download', file.name);
     await expect(link).toHaveAttribute('href', `/api/v1/nodes/${idOf(file)}/content`);
     const download = page.waitForEvent('download');
     await link.click();
     const saved = await downloads.save(await download);
     expect(readFileSync(saved).equals(file.bytes), `${file.name}: the saved bytes`).toBe(true);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await viewer.getByRole('button', { name: 'Close' }).click();
+    await expect(viewer).toHaveCount(0);
   }
   // Each image control opens in the viewer as an image of its own content or of its server-made preview.
   for (const file of controls) {
-    await filesRegion(page).getByRole('button', { name: file.name, exact: true }).click();
-    const viewer = page.getByRole('dialog', { name: file.name });
+    await entry(page, file.name).dblclick();
+    const viewer = page.getByRole('dialog', { name: file.name, exact: true });
     await expect(viewer.locator('img')).toHaveAttribute(
       'src',
       new RegExp(`^/api/v1/nodes/${idOf(file)}/(content|thumbnail\\?size=preview)$`),
@@ -256,8 +264,8 @@ test('FT-P-39 MP4 control (AC-2) @webkit: a decoder-readable MP4 opens inline as
   const [video] = await serverListing(page, folder);
   const poster = `/api/v1/nodes/${video?.node_id ?? ''}/thumbnail?size=small`;
   await expect(rowOf(page, VIDEO_NAME).locator('img')).toHaveAttribute('src', poster, POSTER_JOB);
-  await filesRegion(page).getByRole('button', { name: VIDEO_NAME, exact: true }).click();
-  const viewer = page.getByRole('dialog', { name: VIDEO_NAME });
+  await entry(page, VIDEO_NAME).dblclick();
+  const viewer = page.getByRole('dialog', { name: VIDEO_NAME, exact: true });
 
   // Assert: inline by the server's type, played in the app's own player (AZ-4633) with the poster frame; the player
   // reads the server's MP4 or the original; no frame or object element anywhere.
@@ -317,7 +325,7 @@ test('ST-16-1 transfers panel and app notices (AC-4) @webkit: hostile names and 
   for (const name of names) {
     const shown = panelRow(page, name).getByTitle(name, { exact: true });
     await expect(shown).toHaveText(name, JOB);
-    await expect(entry(page, name)).toHaveText(name, JOB);
+    await expect(entry(page, name).getByTitle(name, { exact: true })).toHaveText(name, JOB);
   }
   await expect(panelRow(page, bidi)).toContainText(
     'Not uploaded: This file name is not allowed.',
