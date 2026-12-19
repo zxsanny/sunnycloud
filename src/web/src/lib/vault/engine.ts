@@ -81,6 +81,8 @@ export class VaultEngine {
         return this.unlock(request.args);
       case 'changePassphrase':
         return this.changePassphrase(request.args);
+      case 'newRecoveryKey':
+        return this.newRecoveryKey(request.args);
       case 'openNames':
         return request.args.entries.map(({ listed, kind }) => this.openName(listed, kind));
       case 'sealFolderName':
@@ -139,6 +141,23 @@ export class VaultEngine {
     );
     const answer = { header: changed.header_bytes, known: changed.known };
     changed.free();
+    return answer;
+  }
+
+  private newRecoveryKey(args: Args<'newRecoveryKey'>): Answer<'newRecoveryKey'> {
+    const { header, passphrase, known } = args;
+    const renewed = this.open().new_recovery_key(
+      header,
+      passphrase,
+      known ?? undefined,
+      this.random(),
+    );
+    const answer = {
+      header: renewed.header_bytes,
+      known: renewed.known,
+      recoveryKey: renewed.recovery_key,
+    };
+    renewed.free();
     return answer;
   }
 

@@ -96,6 +96,15 @@ pub struct ChangedHeader {
     pub known: Vec<u8>,
 }
 
+/// A header with a new recovery key; `recovery_key` is the only copy, to show once.
+#[wasm_bindgen(getter_with_clone)]
+pub struct RenewedRecovery {
+    pub header_bytes: Vec<u8>,
+    pub recovery_key: String,
+    /// What the browser remembers once the server has accepted the header.
+    pub known: Vec<u8>,
+}
+
 #[wasm_bindgen(getter_with_clone)]
 pub struct EntryName {
     pub name: String,
@@ -204,6 +213,33 @@ impl OpenVault {
         Ok(ChangedHeader {
             header_bytes: changed.header_bytes,
             known: changed.known.to_bytes().to_vec(),
+        })
+    }
+
+    /// Replaces the recovery key; `passphrase` must open `header_bytes`, the newest header as the server has it.
+    pub fn new_recovery_key(
+        &self,
+        header_bytes: &[u8],
+        passphrase: String,
+        known: Option<Vec<u8>>,
+        random: &mut [u8],
+    ) -> Result<RenewedRecovery, VaultError> {
+        let passphrase = Zeroizing::new(passphrase);
+        let mut random = Given::new(random)?;
+        let known = self::known(known)?;
+        let renewed = self.0.with(|vault| {
+            crate::new_recovery_key(
+                vault,
+                header_bytes,
+                &passphrase,
+                known.as_ref(),
+                &mut random,
+            )
+        })?;
+        Ok(RenewedRecovery {
+            header_bytes: renewed.header_bytes,
+            recovery_key: String::from(renewed.recovery_key.as_str()),
+            known: renewed.known.to_bytes().to_vec(),
         })
     }
 

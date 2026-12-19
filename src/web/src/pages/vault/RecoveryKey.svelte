@@ -20,6 +20,11 @@
     It opens the vault if you forget the passphrase. It is shown only now, and nobody can show it
     again.
   </p>
+  {#if vault.recoveryReplaced}
+    <p data-recovery-replaced>
+      Your old recovery key no longer opens the vault. Destroy it, and keep only this one.
+    </p>
+  {/if}
   <div class="flex flex-col gap-4 rounded-card border border-line bg-raised p-5">
     <p class="font-code text-h3 leading-8 break-words" data-recovery-key>{key}</p>
     <div class="flex flex-wrap gap-2">

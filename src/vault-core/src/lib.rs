@@ -34,7 +34,9 @@ mod unlock;
 mod web;
 
 #[cfg(feature = "passphrase-policy")]
-pub use create::{NewVault, RewrappedHeader, create_vault, rewrap_header};
+pub use create::{
+    NewRecoveryKey, NewVault, RewrappedHeader, create_vault, new_recovery_key, rewrap_header,
+};
 pub use error::{ParamField, VaultError};
 pub use file::{FileDecryptor, FileEncryptor, FileEnvelope, FileId, begin_decrypt, begin_encrypt};
 pub use kdf::{KdfParams, Platform};

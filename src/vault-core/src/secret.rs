@@ -57,6 +57,12 @@ impl Key {
         &self.0
     }
 
+    /// Whether two keys are the same, in constant time.
+    #[cfg(feature = "passphrase-policy")]
+    pub(crate) fn same_as(&self, other: &Key) -> bool {
+        self.0[..].ct_eq(&other.0[..]).into()
+    }
+
     pub(crate) fn bytes_mut(&mut self) -> &mut [u8; KEY_LEN] {
         &mut self.0
     }

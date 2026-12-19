@@ -40,6 +40,11 @@ export interface Calls {
     args: { header: Uint8Array; passphrase: string; known: Uint8Array | null };
     result: { header: Uint8Array; known: Uint8Array };
   };
+  /** `passphrase` is the present one: it must open `header`. The key is the only copy, to show once. */
+  newRecoveryKey: {
+    args: { header: Uint8Array; passphrase: string; known: Uint8Array | null };
+    result: { header: Uint8Array; known: Uint8Array; recoveryKey: string };
+  };
   openNames: {
     args: { entries: { listed: string; kind: EntryKindName }[] };
     result: (OpenedName | null)[];

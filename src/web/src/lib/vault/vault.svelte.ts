@@ -1,58 +1,17 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import type { Api, ApiError, NodeView } from '$lib/api';
-import type { DownloadEnv, SealedUpload, SealedUploadStarted } from '$lib/transfer';
+import type { ApiError, NodeView } from '$lib/api';
 import { UPLOAD_ERROR_TEXT } from '$lib/transfer';
-import type { VaultClient } from './client';
+import type { VaultResult } from './client';
 import type { KnownRecord } from './known';
+import type { VaultDeps, VaultJob, VaultPhase } from './types';
+export type { VaultDeps, VaultJob, VaultPhase } from './types';
+import { fromBase64, putNextHeader, toBase64, type HeaderEnd } from './header';
 import { labelOf, sortEntries, type VaultEntry } from './names';
 import type { OpenedName, VaultFailure } from './protocol';
-import { failureText, NOT_OPEN_TEXT, tooLargeText } from './texts';
-
-/** `trashed`: the vault's folder was deleted and can still be restored from the trash (ADR-008). */
-export type VaultPhase =
-  | 'loading'
-  | 'failed'
-  | 'none'
-  | 'create'
-  | 'recovery'
-  | 'locked'
-  | 'replaced'
-  | 'open'
-  | 'trashed';
-
-/** A file on its way into the vault or out of it. */
-export interface VaultJob {
-  id: string;
-  name: string;
-  parentId: string;
-  direction: 'in' | 'out';
-  state: 'waiting' | 'encrypting' | 'sending' | 'decrypting' | 'failed';
-  size: number;
-  bytesDone: number;
-  error?: string;
-  /** The upload of the encrypted file, once it is on its way. */
-  uploadId?: string;
-}
-
-export interface VaultDeps {
-  api: Api;
-  client: VaultClient;
-  /** The signed-in account, read from the server when it is not known yet. */
-  accountId: () => Promise<string | null>;
-  record: (accountId: string) => KnownRecord;
-  upload: (file: SealedUpload) => Promise<SealedUploadStarted>;
-  cancelUpload: (id: string) => void;
-  /** Bytes of an upload that the server has. */
-  uploaded: (id: string) => number;
-  download: DownloadEnv;
-}
+import { failureText, NOT_OPEN_TEXT, tooLargeText, trashRestoreText } from './texts';
 
 /** Encrypted files that wait for the server at one time, whichever is reached first: they take up browser storage. */
 const MAX_SENDING = 8;
-
-const toBase64 = (bytes: Uint8Array) =>
-  btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
-const fromBase64 = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
 
 type Waiting = { job: VaultJob; file: File };
 
@@ -63,6 +22,8 @@ export class VaultStore {
   problem = $state<string | null>(null);
   /** On screen only during the phase `recovery`. */
   recoveryKey = $state<string | null>(null);
+  /** The recovery key shown replaces one: the old key no longer opens the vault. */
+  recoveryReplaced = $state(false);
   rootId = $state<string | null>(null);
   jobs = $state<VaultJob[]>([]);
   /** What the lock cut off; the locked page says so. */
@@ -117,12 +78,7 @@ export class VaultStore {
       await this.load();
       return;
     }
-    this.problem =
-      restored.error.code === 'not_found'
-        ? 'The vault was deleted together with the folder above it. Restore that folder in the Trash.'
-        : restored.error.code === 'quota_exceeded'
-          ? 'There is not enough free storage to restore the vault. Free some space and try again.'
-          : 'The vault could not be restored. Try again.';
+    this.problem = trashRestoreText(restored.error.code);
   }
 
   get fileLimit() {
@@ -214,6 +170,7 @@ export class VaultStore {
 
   recoveryKeySaved() {
     this.recoveryKey = null;
+    this.recoveryReplaced = false;
     this.phase = 'open';
   }
 
@@ -253,28 +210,47 @@ export class VaultStore {
   }
 
   /** `changedElsewhere`: another device was first. Its header stays; the newest one is read for the next attempt. */
-  async changePassphrase(
-    passphrase: string,
-  ): Promise<'changed' | 'changedElsewhere' | VaultFailure> {
-    const { api, client } = this.deps;
+  async changePassphrase(passphrase: string): Promise<HeaderEnd> {
+    return (
+      await this.nextHeader((header, known) =>
+        this.deps.client.call('changePassphrase', { header, passphrase, known }),
+      )
+    ).end;
+  }
+
+  /** A new recovery key, shown once in the phase `recovery`; the old one opens no newer header. */
+  async newRecoveryKey(passphrase: string): Promise<HeaderEnd> {
+    const { session } = this;
+    const { end, value } = await this.nextHeader((header, known) =>
+      this.deps.client.call('newRecoveryKey', { header, passphrase, known }),
+    );
+    // A lock meanwhile ended the Worker; the key is not shown over a locked vault.
+    if (value && session === this.session) {
+      this.recoveryReplaced = true;
+      this.recoveryKey = value.recoveryKey;
+      this.phase = 'recovery';
+    }
+    return end;
+  }
+
+  /** The Worker makes the next header from the newest one; the server takes it only over that one. */
+  private async nextHeader<T extends { header: Uint8Array; known: Uint8Array }>(
+    make: (header: Uint8Array, known: Uint8Array | null) => Promise<VaultResult<T>>,
+  ): Promise<{ end: HeaderEnd; value?: T }> {
     const { header, vaultId } = this;
-    if (header === null || vaultId === null) return { code: 'Closed' };
-    const known = this.record?.read() ?? null;
-    const made = await client.call('changePassphrase', { header: header.bytes, passphrase, known });
-    if (!made.ok) {
-      // Another tab of this browser changed it and remembered that, so the header of this tab is the old one.
-      const old = made.failure.code === 'HeaderRolledBack';
-      const newer = old && (await this.readHeader()) !== null && this.header?.etag !== header.etag;
-      return newer ? 'changedElsewhere' : made.failure;
-    }
-    const put = await api.putVaultHeader(vaultId, toBase64(made.value.header), header.etag);
-    if (put.ok) {
-      this.header = { bytes: made.value.header, etag: put.value.etag };
-      this.record?.store(made.value.known);
-      return 'changed';
-    }
-    if (put.error.code !== 'precondition_failed') return { code: 'Network' };
-    return (await this.readHeader()) === null ? { code: 'Network' } : 'changedElsewhere';
+    if (header === null || vaultId === null) return { end: { code: 'Closed' } };
+    const made = await make(header.bytes, this.record?.read() ?? null);
+    const reread = async () => ((await this.readHeader()) === null ? null : this.header);
+    const { end, next } = await putNextHeader(made, {
+      api: this.deps.api,
+      vaultId,
+      header,
+      reread,
+    });
+    if (!next || !made.ok) return { end };
+    this.header = next;
+    this.record?.store(made.value.known);
+    return { end, value: made.value };
   }
 
   /** Ends the Worker, and with it every key; what was not encrypted yet does not get into the vault. */
@@ -288,6 +264,7 @@ export class VaultStore {
     this.jobs = [];
     this.names.clear();
     this.recoveryKey = null;
+    this.recoveryReplaced = false;
     this.problem = null;
     this.header = null;
     if (this.vaultId !== null) this.phase = 'locked';

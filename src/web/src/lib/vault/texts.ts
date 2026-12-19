@@ -62,3 +62,12 @@ export function tooLargeText(limit: number, size?: number): string {
   const own = size === undefined ? '' : `It is ${formatBytes(size)}. `;
   return `${own}A file in the vault can be up to ${limitText(limit)}.`;
 }
+
+/** Why the vault could not come back from the trash, by the server's problem code. */
+export function trashRestoreText(code: string): string {
+  if (code === 'not_found')
+    return 'The vault was deleted together with the folder above it. Restore that folder in the Trash.';
+  if (code === 'quota_exceeded')
+    return 'There is not enough free storage to restore the vault. Free some space and try again.';
+  return 'The vault could not be restored. Try again.';
+}

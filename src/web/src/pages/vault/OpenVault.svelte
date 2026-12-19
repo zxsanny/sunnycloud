@@ -5,6 +5,7 @@
   import Folder from '@lucide/svelte/icons/folder';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import KeyRound from '@lucide/svelte/icons/key-round';
+  import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import Lock from '@lucide/svelte/icons/lock';
   import Upload from '@lucide/svelte/icons/upload';
   import { untrack } from 'svelte';
@@ -15,6 +16,7 @@
   import { Banner, Button, EmptyState, Modal, Skeleton } from '$lib/ui';
   import { failureText, isTaken, vault } from '$lib/vault';
   import ChangePassphrase from './ChangePassphrase.svelte';
+  import NewRecoveryKey from './NewRecoveryKey.svelte';
   import MoveEntry from './MoveEntry.svelte';
   import NameDialog from './NameDialog.svelte';
   import VaultJobs from './VaultJobs.svelte';
@@ -23,6 +25,7 @@
   type Dialog =
     | { kind: 'folder' }
     | { kind: 'passphrase' }
+    | { kind: 'recovery' }
     | { kind: 'rename' | 'move'; node: NodeView }
     /** Files whose names the folder has already: the person decides. */
     | { kind: 'taken'; files: globalThis.File[]; taken: string[] };
@@ -151,6 +154,9 @@
     <Button variant="ghost" onclick={() => (dialog = { kind: 'passphrase' })}>
       <KeyRound class="size-5" aria-hidden="true" />Change the passphrase
     </Button>
+    <Button variant="ghost" onclick={() => (dialog = { kind: 'recovery' })}>
+      <LifeBuoy class="size-5" aria-hidden="true" />Make a new recovery key
+    </Button>
     <input bind:this={picker} type="file" multiple hidden onchange={picked} data-vault-picker />
   </div>
 
@@ -260,6 +266,8 @@
   <MoveEntry node={dialog.node} {trail} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'passphrase'}
   <ChangePassphrase onclose={() => (dialog = null)} />
+{:else if dialog?.kind === 'recovery'}
+  <NewRecoveryKey onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'taken'}
   {@const { files, taken } = dialog}
   <Modal title="The folder has these names already" width={560} onclose={() => (dialog = null)}>

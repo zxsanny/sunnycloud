@@ -3,7 +3,7 @@
 **Component**: 19_vault_core (crate `vault-core`; native, WebAssembly and UniFFI builds)
 **Producer task**: E-29/c04 — AZ-4007 (`_docs/02_tasks/todo/AZ-4007_vault_core_skeleton.md`; `RandomSource`, `VaultError`, constants, build targets); contributors: E-29/c05 (`B13-24`, passphrase policy), E-29/c07 (`B13-26`, create, unlock, rewrap), E-29/c08 (`B13-27`, file encryption), E-29/c09 (`B13-28`, lock and handle rules), E-29/c10 (`B13-29`, WASM exports), E-29/c11 (`B13-30`, UniFFI surface); keys assigned at Step 4
 **Consumer tasks**: E-26/n01 (web vault page, written by batch B12; WASM in a module Web Worker), E-29/c12, c13, c14, c15; pipeline AZ-3675; mobile vault callers in 17/18 are not planned (flagged on E-29/c11 and AZ-3675)
-**Version**: 4.0.0
+**Version**: 4.1.0
 **Status**: draft (the construction is a proposal for the external review; frozen by E-29/c01, changed only by a reviewed format bump)
 **Last Updated**: 2026-12-16
 
@@ -29,6 +29,7 @@ Sources: `components/19_vault_core/description.md` §2, §3, §5, §6, §7; `com
 | `FileEncryptor::next_chunk` / `finish` | `(plaintext chunk) -> ciphertext chunk`, the last one included: the encryptor knows the length, so it sets the final flag itself; every chunk but the last holds `chunk_size()` bytes, an empty file is one call with an empty chunk. `finish() -> Result<(), VaultError>`: the whole declared length went through; a revision whose `finish` failed is not committed | `ChunkSize`, `LengthMismatch` | sync |
 | `FileEnvelope::from_json` / `to_json` | `(client_meta text as the server returns it) -> FileEnvelope`, and back | `HeaderMalformed`, `UnknownVersion`, `ParamsOutOfBounds{chunk_size}`, `TooLarge{limit}` (more chunks than the 32-bit counter) | sync |
 | `begin_decrypt` | `(&UnlockedVault, &FileId, &FileEnvelope) -> FileDecryptor`; the id comes from the encrypted name, never from the envelope | `WrappedKeyRejected` (another file, another vault, altered) | sync |
+| `new_recovery_key` | `(&UnlockedVault, header_bytes, passphrase, known: Option<&KnownVault>, &mut dyn RandomSource) -> NewRecoveryKey{header_bytes, recovery_key, known}`; `passphrase` is the present one and must open `header_bytes`; the result has its generation + 1, a new recovery key (text shown once) and the same passphrase | the errors of `rewrap_header`, and `WrongPassphraseOrTampered` for a passphrase that does not open the header | sync (one Argon2id derivation) |
 | `FileDecryptor::next_chunk` / `finish` | `(ciphertext chunk) -> plaintext chunk`; every chunk but the last holds `chunk_size()` bytes, tag included; `finish() -> Result<(), VaultError>` | `ChunkAuthFailed{index}` (altered, reordered, foreign, or a wrong final flag), `ChunkSize`, `Truncated`, `TrailingData`; after an error every later call returns the same one | sync |
 | `seal_name` | `(&UnlockedVault, name, Option<&FileId>, &mut dyn RandomSource) -> String`: the name of a file with its id, of a folder without; always 216 characters, different at every call. The caller first applies the ordinary name rules (`sc_names` `validate_name`), because the server cannot read the name, and warns when the folder already lists it (AC-42) | `TooLarge{limit: 104}`, `Rng` | sync |
 | `open_name` | `(&UnlockedVault, listed name, EntryKind) -> OpenedName{name, file_id: Option<FileId>, server_suffix}`; the kind is the one the listing states | `NameRejected` (altered, another vault, the other kind, or never sealed), `UnknownVersion` | sync |
@@ -93,7 +94,7 @@ Both have the same calls, with the names in the style of the language; content p
 | `create_vault(passphrase, name)` | `CreatedVault{header_bytes, recovery_key, vault}` |
 | `unlock(header_bytes, passphrase, known?)`, `unlock_with_recovery(header_bytes, recovery_key, known?)` | `OpenVault`; `known` is the 56-byte record |
 | `new_file_id()` | `FileId`, an opaque object |
-| `OpenVault`: `name()`, `known()`, `rewrap_header(header_bytes, new_passphrase, known?)` | text; the record; `ChangedHeader{header_bytes, known}` |
+| `OpenVault`: `name()`, `known()`, `rewrap_header(header_bytes, new_passphrase, known?)`, `new_recovery_key(header_bytes, passphrase, known?)` | text; the record; `ChangedHeader{header_bytes, known}`; `RenewedRecovery{header_bytes, recovery_key, known}` |
 | `OpenVault`: `begin_encrypt(file_id, plaintext_len, max_file_bytes)`, `begin_decrypt(file_id, envelope)` | `FileStream`: `chunk_size()`, `next_chunk(bytes)`, `finish()`, `envelope()` (the text of `vault_envelope` in `client_meta`) |
 | `OpenVault`: `seal_file_name(name, file_id)`, `seal_folder_name(name)`, `open_name(listed, kind)` | 216 characters; `EntryName{name, file_id?, server_suffix}` |
 | `OpenVault`: `lock()` | wipes the vault key and the keys of all files still open; every later call on the vault or on one of its files is `Closed` |
@@ -185,3 +186,4 @@ Both have the same calls, with the names in the style of the language; content p
 | 3.1.0 | 2026-12-15 | `lock` built. No key is left in memory after an operation but the one copy an open vault, encryptor or decryptor holds; an open encryptor or decryptor outlives `lock` with the key of its one file; Open point 11 closed | AZ-4012 |
 | 3.2.0 | 2026-12-16 | `seal_name` and `open_name` built (owner decision D54), with the types `EntryKind` and `OpenedName` and the error `NameRejected` | AZ-4659 |
 | 4.0.0 | 2026-12-16 | `KnownVault` replaces the bare counter in `unlock`, `unlock_with_recovery`, `rewrap_header` and `RewrappedHeader`, with the error `NotTheKnownVault` (owner decision D53); the exports for the browser and the phones built, with the error `Closed`; `uniffi` and `wasm` turn on the features they need; Open point 5 decided | AZ-4013, AZ-4014 |
+| 4.1.0 | 2026-12-19 | `new_recovery_key` and its browser export: a new recovery key for an open vault, checked by the present passphrase; no existing operation changed | AZ-4706 |

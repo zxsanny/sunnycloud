@@ -3,7 +3,7 @@
 **Component**: 19_vault_core (crate `vault-core` owns the layout; 20 and the tree store it as opaque bytes)
 **Producer task**: E-29/c06 — `_docs/02_tasks/todo/B13-25_vault_header_format.md` (vault header, bounds); contributor: E-29/c08 (`B13-27`, file header, wrapped file key, chunk stream, JSON form); frozen by E-29/c01 (`B13-20`); envelope size agreed by E-29/c03 (`B13-22`); keys assigned at Step 4
 **Consumer tasks**: E-30/c01 (header cap default, B11-16), E-30/c02..c06 (opaque header storage and routes), E-13 owner (bound of `revisions.client_meta`, through E-29/c03), E-26/n01 (web vault page), E-29/c12 (vector oracle), E-29/c13 (fuzz targets), the external reviewer (E-29/c15)
-**Version**: 2.3.0
+**Version**: 2.4.0
 **Status**: frozen for implementation as `format_version` 1 (owner decisions D48 to D52, 2026-12-15, and D53 and D54, 2026-12-16). The external review runs on the built code and may still change it before v1.2 ships; until then no vault exists, so a change needs no new `format_version`. After v1.2 every change does
 **Last Updated**: 2026-12-16
 
@@ -53,7 +53,9 @@ Opening checks, in this order: not empty (`HeaderMalformed`), `format_version` (
 
 A change (`rewrap_header`) reads the current header, checks it against what the open vault was opened with and against the known vault record, then commitment and seal with the open vault's key, replaces `generation`, the costs, `salt` and the passphrase wrap, keeps every other byte, and computes the seal again. A later change of the name would work the same way, without the passphrase.
 
-Order of the random bytes in `create_vault`: `vault_id` 16, vault key 32, recovery key 32, `salt` 16, then the nonces of the passphrase wrap, the recovery wrap and the name, 24 each. In `rewrap_header`: `salt` 16, nonce 24. In `begin_encrypt`: file key 32, nonce prefix 19, nonce of the wrapped key 24.
+A new recovery key (`new_recovery_key`) checks the header the same way, and also that the present passphrase opens it to the open vault's key; it replaces `generation` and the recovery wrap, keeps every other byte, and computes the seal again. The old recovery key opens no header from then on, but still opens the older headers: a device that has seen the new header refuses those by their generation; one that never has does not.
+
+Order of the random bytes in `create_vault`: `vault_id` 16, vault key 32, recovery key 32, `salt` 16, then the nonces of the passphrase wrap, the recovery wrap and the name, 24 each. In `rewrap_header`: `salt` 16, nonce 24. In `new_recovery_key`: recovery key 32, nonce 24. In `begin_encrypt`: file key 32, nonce prefix 19, nonce of the wrapped key 24.
 
 ### Known vault record (owner decision D53)
 
@@ -172,3 +174,4 @@ Checks of a reader, in this order: at least 216 bytes whose first 216 are base64
 | 2.1.0 | 2026-12-15 | No byte changed. Said outright what two implementations could have read differently: the number of chunks, where the counter starts, the values of the flag, the checks of an envelope and their order, escapes in the JSON value, the order of the random bytes of a file | AZ-4011 |
 | 2.2.0 | 2026-12-16 | Encrypted names of files and folders: 162 bytes, 216 characters, names of at most 104 bytes (owner decision D54); Open point 9 closed. No byte of the header, the envelope or the stream changed | AZ-4659 |
 | 2.3.0 | 2026-12-16 | Known vault record: 56 bytes that a device keeps, in place of the bare counter (owner decision D53). No byte that the server stores changed | AZ-4013, AZ-4014 |
+| 2.4.0 | 2026-12-19 | A new recovery key: a header change that replaces the recovery wrap and the generation, with its order of random bytes. No layout changed | AZ-4706 |

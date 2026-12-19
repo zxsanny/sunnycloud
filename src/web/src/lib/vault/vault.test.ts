@@ -380,3 +380,67 @@ describe('a vault in the trash (AZ-4700)', () => {
     expect(fresh.store.problem).toMatch(/Restore that folder in the Trash/);
   });
 });
+
+describe('a new recovery key (backlog new-recovery-key-for-a-vault)', () => {
+  it('shows a new key once; it opens the vault, the old one and the passphrase as before', async () => {
+    // Arrange
+    const { page, recoveryKey } = await withVault();
+    const { store } = page;
+
+    // Act
+    const made = await store.newRecoveryKey(PASSPHRASE);
+    const shown = {
+      phase: store.phase,
+      key: store.recoveryKey ?? '',
+      replaced: store.recoveryReplaced,
+    };
+    store.recoveryKeySaved();
+    store.lock();
+    await store.unlock(recoveryKey, 'recovery');
+    const byOld = store.phase;
+    await store.unlock(shown.key, 'recovery');
+    const byNew = store.phase;
+    store.lock();
+    await store.unlock(PASSPHRASE, 'passphrase');
+
+    // Assert
+    expect(made).toBe('changed');
+    expect(shown.phase).toBe('recovery');
+    expect(shown.key).toMatch(/^[0-9A-Z]{4}([ -][0-9A-Z]{4}){13}$/);
+    expect(shown.key).not.toBe(recoveryKey);
+    expect(shown.replaced).toBe(true);
+    expect(byOld).toBe('locked');
+    expect(byNew).toBe('open');
+    expect(store.phase).toBe('open');
+  });
+
+  it('makes nothing with a wrong passphrase', async () => {
+    // Arrange
+    const { server, page } = await withVault();
+    const before = server.vault?.header;
+
+    // Act
+    const refused = await page.store.newRecoveryKey(OTHER);
+
+    // Assert
+    expect(refused).toEqual({ code: 'WrongPassphraseOrTampered' });
+    expect(server.vault?.header).toBe(before);
+    expect(page.store.phase).toBe('open');
+  });
+
+  it('refuses the old header, and so the old key, in a browser that has seen the new one', async () => {
+    // Arrange
+    const { server, page, recoveryKey } = await withVault();
+    const before = server.vault?.header ?? '';
+    await page.store.newRecoveryKey(PASSPHRASE);
+    page.store.recoveryKeySaved();
+    page.store.lock();
+    if (server.vault) server.vault.header = before;
+
+    // Act
+    await page.store.unlock(recoveryKey, 'recovery');
+
+    // Assert
+    expect(page.store.phase).toBe('replaced');
+  });
+});

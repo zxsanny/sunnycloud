@@ -8,12 +8,12 @@ use crate::constants::{KDF_M_COST_NATIVE_CAP_KIB, KDF_M_COST_SHARED_CAP_KIB};
 use crate::header::{
     Header, UnverifiedHeader, commitment, recovery_wrapping_key, seal_name, wrap_vault_key,
 };
-use crate::kdf::{Kdf, KdfParams, argon2id};
+use crate::kdf::{Kdf, KdfParams, Platform, argon2id};
 use crate::passphrase::check_prepared;
 use crate::prepare::prepared;
 use crate::recovery::{from_text, to_text};
 use crate::secret::{Key, on_wiped_stack, random};
-use crate::unlock::allow;
+use crate::unlock::{allow, unlock_with};
 use crate::{KnownVault, RandomSource, UnlockedVault, VaultError};
 
 /// A vault just made.
@@ -157,6 +157,87 @@ pub(crate) fn rewrap_header_with(
     let (header_bytes, known) = next.sealed(&vault.key);
     Ok(RewrappedHeader {
         header_bytes,
+        known,
+    })
+}
+
+/// A header with a new recovery key.
+pub struct NewRecoveryKey {
+    pub header_bytes: Vec<u8>,
+    /// The only copy of the new recovery key, as text to show once. The crate keeps none.
+    pub recovery_key: Zeroizing<String>,
+    /// What the app remembers once the server has accepted the header, and not before.
+    pub known: KnownVault,
+}
+
+impl fmt::Debug for NewRecoveryKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("NewRecoveryKey")
+            .field("known", &self.known)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Replaces the recovery key: takes the newest header, as the server has it, and returns the next one, whose
+/// recovery wrapping is made with a new random recovery key. The old recovery key opens no newer header; a device
+/// that has seen the new header refuses the old one (its generation is lower). The vault key, the passphrase and
+/// every file stay as they are. `passphrase` must open `header_bytes`: whoever finds the vault open in a browser
+/// cannot take over its recovery without it. `known` is what the device remembers, as for [`rewrap_header`].
+pub fn new_recovery_key(
+    vault: &UnlockedVault,
+    header_bytes: &[u8],
+    passphrase: &str,
+    known: Option<&KnownVault>,
+    source: &mut dyn RandomSource,
+) -> Result<NewRecoveryKey, VaultError> {
+    on_wiped_stack(|| {
+        new_recovery_key_with(
+            vault,
+            header_bytes,
+            passphrase,
+            known,
+            source,
+            &mut argon2id,
+        )
+    })
+}
+
+pub(crate) fn new_recovery_key_with(
+    vault: &UnlockedVault,
+    header_bytes: &[u8],
+    passphrase: &str,
+    known: Option<&KnownVault>,
+    source: &mut dyn RandomSource,
+    kdf: Kdf<'_>,
+) -> Result<NewRecoveryKey, VaultError> {
+    let unverified = UnverifiedHeader::read(header_bytes, KDF_M_COST_NATIVE_CAP_KIB)?;
+    allow(Some(&vault.known), &unverified)?;
+    allow(known, &unverified)?;
+    let current = unverified.verify(&vault.key)?;
+    // The passphrase opens this very header to the same vault key, or nothing changes.
+    let checked = unlock_with(header_bytes, passphrase, None, Platform::Native, kdf)?;
+    if !checked.key.same_as(&vault.key) {
+        return Err(VaultError::WrongPassphraseOrTampered);
+    }
+    let generation = current
+        .generation
+        .checked_add(1)
+        .ok_or(VaultError::GenerationExhausted)?;
+    // The order of the random bytes is part of the format, as in `create_vault`: the key, then its nonce.
+    let recovery_key = Key::random(source)?;
+    let nonce = random(source)?;
+    let recovery_text = to_text(&recovery_key);
+    // As at creation, the text the person gets is read back before it locks anything.
+    let wrapping_key = recovery_wrapping_key(&from_text(&recovery_text)?);
+    let next = Header {
+        generation,
+        recovery_wrap: wrap_vault_key(&wrapping_key, &nonce, &current.vault_id, &vault.key),
+        ..current
+    };
+    let (header_bytes, known) = next.sealed(&vault.key);
+    Ok(NewRecoveryKey {
+        header_bytes,
+        recovery_key: recovery_text,
         known,
     })
 }
