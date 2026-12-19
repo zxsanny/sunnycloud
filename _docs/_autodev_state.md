@@ -9,7 +9,7 @@ status: in_progress
 sub_step:
   phase: 2
   name: batch-loop
-  detail: "Trash AZ-4697 and new recovery key AZ-4706 done (batch 271); next: push dev, then ask before the prod deploy"
+  detail: "Deployed a9c3da1c to drive.zxsanny.com with the vault on (2026-12-19); next: team spaces AZ-4474..4500, then the iOS vault"
 retry_count: 0
 tracker: jira
 loop: 1
