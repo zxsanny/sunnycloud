@@ -1,5 +1,7 @@
 ---
 order: 900
+status: blocked
+blocked_on: D62, D63, D64 (OP-7, OP-8, OP-10, asked 2026-12-20)
 origin: operator
 depends_on: [AZ-4519, AZ-4521]
 ---
@@ -120,3 +122,32 @@ Then it finishes, and at no point does a half-switched site accept changes
 |---------|----------------|--------|----------|
 | S1-5 says every file up to the last database change; files may lag by up to 15 minutes (ADR-019 C2) | Owner (OP-10) | open | High |
 | zxstation's public reachability is unverified | Owner (OP-8, deferred) | open | High |
+
+## Decisions asked 2026-12-20 (needs attention: production, data loss)
+
+Each got an independent Opus second opinion (read-only, not shown the session's draft). Rows D62-D64 in
+`_docs/OPERATOR_TODO.md`.
+
+### D62 (OP-7) Fencing a returned rig
+Evidence: the epoch check compares rig's own database epoch with rig's own `.epoch` marker (`src/server/src/serve/start.rs:189-200`),
+so a bump on zxstation never reaches a returned rig. `takeover_secrets` exists and is empty
+(`src/components/21_data_server/src/extra.rs:30`, `delivery/mod.rs:137`). S1-2 and S1-8 (`step1-second-data-server.md:42,47`).
+Recommended A (public name as witness, signed self-probe, persistent fence). Second opinion: agrees. Residual risk: a
+record flipped back by hand to a stale rig gives two histories; closed only if switch and switch-back go through the
+product (AZ-4524). Also: when fencing, raise the `.epoch` marker so an older release refuses to start too.
+
+### D63 (OP-8) The public name after a switch
+Evidence: zxstation served the name until 2026-12-02 with the router forwarding 80/443 (`mvp_roadmap.md:42`); whether the
+forward and the home address still hold is not verified. The release Caddyfile trusts no Cloudflare proxy
+(`deploy/compose/Caddyfile:40-41`), rig's nginx does (`deploy/rig/nginx-drive.zxsanny.com.conf:50-72`): zxstation needs the
+same. AZ-4522:98-99 already lists the record change as a human step. Recommended A (one dashboard edit, prepared in the
+drill). Second opinion: proposed A; the session's draft was C (tunnel), kept as the fallback. B rejected: a zone token on
+a development machine could redirect the live site and serve a changed web app that captures vault passphrases.
+
+### D64 (OP-10) Files listed but not copied when rig is lost
+Evidence: the draft AC-2 (lines 51-54) only shows and marks them. A device that still holds such a file never sends it
+again: same hash → `Fate::Stays` (`src/desktop/daemon/src/first_sync/known.rs:49-68`), and `NothingToSend` refuses the
+bytes (`03_transfer/description.md:27,34`). Recommended A (mark, keep, refill through repair and a desktop re-upload rule;
++2-3 points). Second opinion: proposed A; the session's draft was B. Also found: `missing_blobs_check.rs:15-16` tells the
+operator to "remove the row", which after a takeover destroys the record; `data_model.md:235` and
+`04_blobstore/description.md:120` disagree on whether a restore clears `unavailable_at`.
