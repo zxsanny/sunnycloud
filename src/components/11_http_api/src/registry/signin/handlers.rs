@@ -84,7 +84,7 @@ pub(super) async fn begin_link(
     authorization(&cookies, &redirect, StatusCode::OK, user.request_id)
 }
 
-fn authorization(
+pub(super) fn authorization(
     cookies: &CookieNames,
     redirect: &AuthorizationRedirect,
     status: StatusCode,
@@ -127,7 +127,7 @@ pub(super) async fn callback(
             .unwrap_or_default()
             .to_owned(),
     );
-    if let Some(principal) = link_caller(&services, &cookies, &headers, request_id).await? {
+    if let Some(principal) = session_caller(&services, &cookies, &headers, request_id).await? {
         let linked = services
             .sign_in
             .complete_link(
@@ -179,10 +179,11 @@ pub(super) async fn callback(
     }
 }
 
-/// The account that began a link: the callback is a public route, so it authenticates the session cookie itself,
-/// through the same port and scope as a `SessionOnly` route. No cookie, or one 01 no longer accepts (a stale
-/// cookie of a signed-out browser), is a plain sign-in; any other failure is the port's own answer.
-async fn link_caller(
+/// The account behind the session cookie of a public callback (an identity link, the Google Drive connection): the
+/// route is public, so it authenticates the cookie itself, through the same port and scope as a `SessionOnly` route.
+/// No cookie, or one 01 no longer accepts (a stale cookie of a signed-out browser), is `None`; any other failure is
+/// the port's own answer.
+pub(super) async fn session_caller(
     services: &Services,
     cookies: &CookieNames,
     headers: &HeaderMap,
@@ -237,14 +238,14 @@ fn redirect_reason(error: &SignInError) -> Option<&str> {
     }
 }
 
-fn redirect(path: &str, request_id: CorrelationId) -> Answer {
+pub(super) fn redirect(path: &str, request_id: CorrelationId) -> Answer {
     let target = location(path).map_err(|broken| broken_answer(broken, request_id))?;
     let mut response = StatusCode::FOUND.into_response();
     response.headers_mut().insert(header::LOCATION, target);
     Ok(response)
 }
 
-fn error_redirect(route: &str, reason: &str, request_id: CorrelationId) -> Answer {
+pub(super) fn error_redirect(route: &str, reason: &str, request_id: CorrelationId) -> Answer {
     redirect(&format!("{route}?error={reason}"), request_id)
 }
 

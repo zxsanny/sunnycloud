@@ -718,6 +718,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports/google-drive/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where Google sends the browser; 302 to the import page, connected or with the reason it was refused */
+        get: operations["get_imports_google_drive_callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/google-drive/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the signed-in person's Google Drive is connected, and as which Google address */
+        get: operations["get_imports_google_drive_connection"];
+        put?: never;
+        /** Start connecting the signed-in person's Google Drive, read-only; answers Google's authorization URL */
+        post: operations["post_imports_google_drive_connection"];
+        /** Disconnect Google Drive: Google is asked to revoke the token, which is deleted; copied files stay */
+        delete: operations["delete_imports_google_drive_connection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/nodes": {
         parameters: {
             query?: never;
@@ -2184,6 +2220,16 @@ export interface components {
         DeviceTokenRequest: {
             device_code: string;
         };
+        GoogleDriveConnection: {
+            /** @description RFC 3339 UTC. */
+            connected_at: string | null;
+            google_email: string | null;
+            /**
+             * @description reconnect_needed: Google refused the stored token; only a new connection helps.
+             * @enum {string}
+             */
+            state: "not_connected" | "connected" | "reconnect_needed";
+        };
         IdentityLinkAttemptRequest: {
             provider: string;
         };
@@ -2289,7 +2335,7 @@ export interface components {
         };
         Problem: {
             /** @enum {string} */
-            code: "invalid_request" | "unauthenticated" | "password_required" | "account_not_active" | "forbidden" | "csrf_rejected" | "parent_not_found" | "not_found" | "content_unavailable" | "revision_obsolete" | "thumbnail_not_ready" | "thumbnail_unavailable" | "name_conflict" | "edited_since" | "cycle" | "need_blocks" | "block_conflict" | "last_admin" | "session_cap_exceeded" | "staged_cap_reached" | "lease_lost" | "vault_boundary" | "vault_exists" | "upload_session_gone" | "parent_deleted" | "resync_required" | "length_required" | "precondition_failed" | "size_too_large" | "output_too_large" | "vault_file_too_large" | "vault_header_too_large" | "range_not_satisfiable" | "invalid_name" | "invalid_cursor" | "not_a_folder" | "blocklist_mismatch" | "commit_id_reused" | "batch_too_large" | "target_not_shareable" | "block_hash_mismatch" | "block_length_mismatch" | "output_type_rejected" | "output_kind_rejected" | "vault_entry_not_encrypted" | "upgrade_required" | "precondition_required" | "rate_limited" | "internal" | "service_unavailable" | "overloaded" | "quota_exceeded" | "free_space_floor";
+            code: "invalid_request" | "unauthenticated" | "password_required" | "account_not_active" | "forbidden" | "csrf_rejected" | "parent_not_found" | "not_found" | "content_unavailable" | "revision_obsolete" | "thumbnail_not_ready" | "thumbnail_unavailable" | "feature_off" | "name_conflict" | "edited_since" | "cycle" | "need_blocks" | "block_conflict" | "last_admin" | "session_cap_exceeded" | "staged_cap_reached" | "lease_lost" | "vault_boundary" | "vault_exists" | "upload_session_gone" | "parent_deleted" | "resync_required" | "length_required" | "precondition_failed" | "size_too_large" | "output_too_large" | "vault_file_too_large" | "vault_header_too_large" | "range_not_satisfiable" | "invalid_name" | "invalid_cursor" | "not_a_folder" | "blocklist_mismatch" | "commit_id_reused" | "batch_too_large" | "target_not_shareable" | "block_hash_mismatch" | "block_length_mismatch" | "output_type_rejected" | "output_kind_rejected" | "vault_entry_not_encrypted" | "upgrade_required" | "precondition_required" | "rate_limited" | "internal" | "service_unavailable" | "overloaded" | "quota_exceeded" | "free_space_floor";
             /** Format: uuid */
             current_revision?: string;
             min_version?: string;
@@ -5835,6 +5881,284 @@ export interface operations {
             };
             /** @description Too many requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Overloaded */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_imports_google_drive_callback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Feature off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_imports_google_drive_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleDriveConnection"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Feature off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_imports_google_drive_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationRedirect"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Feature off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Size too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Overloaded, Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_imports_google_drive_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Feature off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Upgrade required */
+            426: {
                 headers: {
                     [name: string]: unknown;
                 };

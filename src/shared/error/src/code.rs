@@ -55,6 +55,7 @@ error_codes! {
     RevisionObsolete => "revision_obsolete", 404, "Revision obsolete";
     ThumbnailNotReady => "thumbnail_not_ready", 404, "Thumbnail not ready";
     ThumbnailUnavailable => "thumbnail_unavailable", 404, "Thumbnail unavailable";
+    FeatureOff => "feature_off", 404, "Feature off";
 
     NameConflict => "name_conflict", 409, "Name conflict";
     EditedSince => "edited_since", 409, "Edited since";

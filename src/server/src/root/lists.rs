@@ -19,7 +19,8 @@ use sunnycloud_blobstore::{
 use sunnycloud_data_server::{CheckIn, MainCheckIn};
 use sunnycloud_http_api::{ProbeTls, ProxyCheck, PublicUrlCheck};
 use sunnycloud_identity::{
-    IdentityAccounts, IdentityConfig, IdentityError, IdentityProvidersCheck, IdentitySetupCheck,
+    GoogleDriveImportCheck, IdentityAccounts, IdentityConfig, IdentityError,
+    IdentityProvidersCheck, IdentitySetupCheck,
 };
 use sunnycloud_transfer::{IdleFlush, ReceiptJanitor, SessionReaper};
 use sunnycloud_tree::TreeJanitor;
@@ -95,6 +96,18 @@ fn providers_check(
             // configuration problem, so doctor reports it as a finding instead of aborting.
             IdentityError::Config(problems) => CliError::Config(ConfigError::Invalid(problems)),
             other => failed("the providers check", other),
+        })?;
+    Ok(Arc::new(check))
+}
+
+/// 01's Google Drive import check (AZ-4722): whether the import is on, and the redirect URI Google must list.
+fn google_drive_check(settings: &ServeSettings) -> Result<Arc<dyn DoctorCheck>, CliError> {
+    let check =
+        GoogleDriveImportCheck::new(&IdentityConfig::from_settings(settings)).map_err(|error| {
+            match error {
+                IdentityError::Config(problems) => CliError::Config(ConfigError::Invalid(problems)),
+                other => failed("the Google Drive import check", other),
+            }
         })?;
     Ok(Arc::new(check))
 }
@@ -213,6 +226,7 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
                 )),
                 media.health.clone(),
                 providers_check(&settings, Arc::clone(&clock))?,
+                google_drive_check(&settings)?,
                 Arc::new(IdentitySetupCheck::new(db, clock)),
                 public_url,
                 proxy,

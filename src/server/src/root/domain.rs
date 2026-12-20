@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use contracts::{
     AccountDeletionService, AdminService, EpochAdmin, ErasedNodesHook, FolderImport, InviteService,
-    OperatorIdentityOps, ThumbNotifier, TreeRestore,
+    OperatorIdentityOps, SecretSealer, ThumbNotifier, TreeRestore,
 };
 use sc_audit::AuditWriter;
 use sc_clock::Clock;
@@ -17,10 +17,11 @@ use sc_ratelimit::AbuseLimiter;
 use sunnycloud_admin::{
     AccountDeletionServiceImpl, AccountServiceImpl, AdminConfig, AdminServiceImpl,
 };
-use sunnycloud_blobstore::FileEpochMarker;
+use sunnycloud_blobstore::{FileEpochMarker, MasterKeyring};
 use sunnycloud_identity::{
-    IdentityAccounts, IdentityAuthenticator, IdentityConfig, IdentityDeviceGrants, IdentityInvites,
-    IdentityMaintenance, IdentitySessions, IdentitySignIn, MaxmindGeoLookup,
+    IdentityAccounts, IdentityAuthenticator, IdentityConfig, IdentityDeviceGrants,
+    IdentityDriveConnections, IdentityInvites, IdentityMaintenance, IdentitySessions,
+    IdentitySignIn, MaxmindGeoLookup,
 };
 use sunnycloud_quota::{PgQuotaAdmin, PgQuotaLedger, QuotaConfig};
 use sunnycloud_sharing::{
@@ -160,6 +161,16 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
             let deletion: Arc<dyn AccountDeletionService> =
                 services.get::<Admin>().await?.deletion.clone();
             Ok(deletion)
+        })
+        // Its own builder, so only `serve` builds it: it seals the Google token with 04's keyring, which `serve`
+        // loads and verifies before it serves (AZ-4722).
+        .register::<IdentityDriveConnections, _, _>(|services| async move {
+            let base = Base::get(&services).await?;
+            let config = IdentityConfig::from_settings(&base.settings);
+            let sealer: Arc<dyn SecretSealer> = services.get::<MasterKeyring>().await?;
+            let drive = IdentityDriveConnections::new(base.db, base.clock, &config, sealer)
+                .map_err(|error| failed("the Google Drive connection", error))?;
+            Ok(Arc::new(drive))
         })
         // Its own builder, so the operator commands of 01 build no sign-in service (which needs a provider).
         .register::<IdentityInvites, _, _>(|services| async move {

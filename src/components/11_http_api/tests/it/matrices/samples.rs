@@ -154,6 +154,21 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
                 browser_binding: BrowserBinding("binding".to_owned()),
             }),
         ),
+        "DriveConnectionService::begin" => script.push(
+            "DriveConnectionService::begin",
+            Ok::<_, DriveConnectionError>(AuthorizationRedirect {
+                url: "https://accounts.google.test/authorize".to_owned(),
+                browser_binding: BrowserBinding("binding".to_owned()),
+            }),
+        ),
+        "DriveConnectionService::status" => script.push(
+            "DriveConnectionService::status",
+            Ok::<Option<DriveConnection>, DriveConnectionError>(None),
+        ),
+        "DriveConnectionService::disconnect" => script.push(
+            "DriveConnectionService::disconnect",
+            Ok::<(), DriveConnectionError>(()),
+        ),
         "SessionService::list" => script.push(
             "SessionService::list",
             Ok::<Vec<SessionInfo>, SessionError>(Vec::new()),

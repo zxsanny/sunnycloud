@@ -15,6 +15,7 @@ const EXPECTED: &[(u16, &[&str])] = &[
             "revision_obsolete",
             "thumbnail_not_ready",
             "thumbnail_unavailable",
+            "feature_off",
         ],
     ),
     (

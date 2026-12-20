@@ -39,16 +39,20 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
 2. Batch 277, AZ-4722 in 04: `SecretSealer` for `MasterKeyring` (a fixed label before the caller's AAD).
 3. Batch 278, AZ-4722 in 01: `IdentityDriveConnections` (config rows, the `google_drive_connections` table with RLS,
    the session-bound one-time state, refresh, revoke, the doctor finding).
-4. Batch 279, AZ-4722 in 11 and 12: the four routes, `feature_off`, the wiring of both ports.
+4. Batch 279, AZ-4722 in 11 and 12: the four routes, `feature_off`, the wiring of both ports. Done with it: the two
+   secret files in `deploy/compose.yml`, the rig override and `rig-secrets.sh` (created empty); `feature_off` in the sync
+   client's table; the OpenAPI snapshot and the web client regenerated.
 5. Then AZ-4723, AZ-4724 with AZ-4725, AZ-4726 in queue order.
 
 ### Proof
 - `src/contracts/tests/google_drive.rs`, `src/contracts/tests/blob_errors.rs`: no token or sealed byte is printed.
 - AZ-4722 ACs 1-4: 01 tests on the real PostgreSQL against the in-process provider (refresh and revoke added to it).
+- The routes: `11_http_api/tests/it/identity/google_drive.rs` and the CSRF and IDOR matrices.
 
 ### Risks
 - The CI-parity gate cannot pass on macOS (gotcha `workspace-clippy-on-macos.md`): `dev` is not pushed until the
   Linux legs are green by the route the operator picks.
+- A release install needs the two secret files before its next deploy (Compose refuses a missing file): rig has them.
 - Retiring a master key strands sealed refresh tokens (`rewrap_batch` covers `blobs` only): `access_token` then
   answers "reconnect needed".
 

@@ -164,6 +164,7 @@ The Caddyfile has no route to `api:8081` or `:9090`, and Caddy has no interface 
 | `worker_api_token` | api, worker | Bearer for the internal listener `:8081` (claim, heartbeat, fetch input, post result, fail) |
 | `share_grant_key` | api | Key for share access grants (06); the server refuses to start without it |
 | `provider_<name>_client_secret` (`github`, `oidc`) | api | |
+| `google_drive_client_id`, `google_drive_client_secret` | api | The Google Drive import's OAuth client (AZ-4722, `_docs/04_deploy/google_drive_import_setup.md`). Both empty or absent: the import is off (`feature_off`); only one set: the server refuses to start |
 | `apple_p8` (v1.1) | api | File secret (`SUNNYCLOUD_APPLE_P8_FILE`); the server builds Apple's ES256 client secret itself. Its Team ID, key id and Services ID are the plain keys `SUNNYCLOUD_APPLE_TEAM_ID`, `SUNNYCLOUD_APPLE_KEY_ID` and `SUNNYCLOUD_APPLE_CLIENT_ID` |
 
 Compose file secrets are bind mounts and keep host ownership, so the install guide sets the owner of each file to the uid that reads it (api 10001, migrate 10001, worker 10002, postgres 999) and mode 0400. Verify against the Compose version named in the release notes.
@@ -203,7 +204,7 @@ The full service, network and volume list is in `tests/environment.md` and is no
 name: sunnycloud
 x-logging: &logging { driver: json-file, options: { max-size: "10m", max-file: "5" } }
 x-hardened: &hardened { cap_drop: [ALL], security_opt: ["no-new-privileges:true"], restart: unless-stopped, init: true, logging: *logging }
-secrets: { master_key, db_api_url, db_migrator_url, postgres_password, worker_api_token, share_grant_key, provider_github_client_secret, provider_oidc_client_secret }  # file: ./secrets/<name>
+secrets: { master_key, db_api_url, db_migrator_url, postgres_password, worker_api_token, share_grant_key, provider_github_client_secret, provider_oidc_client_secret, apple_p8, google_drive_client_id, google_drive_client_secret }  # file: ./secrets/<name>
 networks: { proxy: { ipam: { config: [{ subnet: 172.29.1.0/24 }] } }, backend: { ipam: { config: [{ subnet: 172.29.0.0/24 }] } } }
 volumes: { pgdata, caddy_data, caddy_config, sock_interactive, sock_general, scratch_interactive (tmpfs), scratch_general }
 services:

@@ -52,6 +52,9 @@ secrets:
   provider_github_client_secret: { file: ./secrets/provider_github_client_secret }
   provider_oidc_client_secret: { file: ./secrets/provider_oidc_client_secret }
   apple_p8: { file: ./secrets/apple_p8 }
+  # The Google Drive import's OAuth client (AZ-4722); empty files leave the import off.
+  google_drive_client_id: { file: ./secrets/google_drive_client_id }
+  google_drive_client_secret: { file: ./secrets/google_drive_client_secret }
 
 # Fixed subnets so SUNNYCLOUD_TRUSTED_PROXIES can name Caddy's address (default deny otherwise, AC-20). Docker hands
 # dynamic addresses out from the bottom of a subnet and does not reserve a fixed address for a container that has not
@@ -221,6 +224,8 @@ services:
       - provider_github_client_secret
       - provider_oidc_client_secret
       - apple_p8
+      - google_drive_client_id
+      - google_drive_client_secret
     volumes:
       - ${BLOB_PATH:?set BLOB_PATH in .env}:/var/lib/sunnycloud/blobs
       - data_server_repairs:/var/lib/sunnycloud/data-server-repairs

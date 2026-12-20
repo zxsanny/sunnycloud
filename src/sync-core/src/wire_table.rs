@@ -107,6 +107,7 @@ pub fn map_problem(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Mapped
         | ErrorCode::RevisionObsolete
         | ErrorCode::ThumbnailNotReady
         | ErrorCode::ThumbnailUnavailable
+        | ErrorCode::FeatureOff
         | ErrorCode::LengthRequired
         | ErrorCode::CsrfRejected
         | ErrorCode::OutputTooLarge

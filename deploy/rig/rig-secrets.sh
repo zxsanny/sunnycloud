@@ -15,11 +15,13 @@
 # secrets are bind mounts that keep the host owner, so only the world-read bit lets those uids in. Each file is mounted
 # only into the services that need it (deploy/compose.yml).
 # --apple-key-file FILE is the .p8 key of Sign in with Apple: it becomes secrets/apple_p8, line breaks kept.
-# The empty files (setup_token, provider_github_client_secret, apple_p8) are valid: the server counts an empty secret file as absent.
+# The empty files (setup_token, provider_github_client_secret, apple_p8, google_drive_client_id, google_drive_client_secret) are
+# valid: the server counts an empty secret file as absent. The two Google Drive files are filled by hand
+# (_docs/04_deploy/google_drive_import_setup.md step 7); until both hold a value the import is off.
 set -euo pipefail
 
 SECRETS=(master_key master_key_file db_api_url db_migrator_url postgres_password worker_api_token share_grant_key setup_token
-  provider_github_client_secret provider_oidc_client_secret apple_p8)
+  provider_github_client_secret provider_oidc_client_secret apple_p8 google_drive_client_id google_drive_client_secret)
 
 log() { printf '%s\n' "$*"; }
 die() { printf 'rig-secrets: %s\n' "$*" >&2; exit 1; }
@@ -86,6 +88,8 @@ put provider_github_client_secret empty
 if [[ -n "$secret_file" ]]; then put provider_oidc_client_secret from_file "$secret_file"; else put provider_oidc_client_secret empty; fi
 # A PEM key: unlike the one-line secrets it keeps its line breaks.
 if [[ -n "$apple_key" ]]; then put apple_p8 cat "$apple_key"; else put apple_p8 empty; fi
+put google_drive_client_id empty
+put google_drive_client_secret empty
 
 # The client id: a setting of .env, filled once from the file while its line is empty.
 if [[ -n "$id_file" ]]; then

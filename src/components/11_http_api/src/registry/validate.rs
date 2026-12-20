@@ -7,8 +7,12 @@ use super::spec::{ParamLocation, RouteDef, RouteSpec};
 
 const VAULT_PREFIX: &str = "/api/v1/vaults";
 const INTERNAL_PREFIXES: [&str; 2] = ["/api/v1/worker-jobs/", "/internal/v1/test/"];
-/// A GET that changes state by protocol, named because the "GET never mutates" check exempts it.
-const GET_MUTATION_EXEMPT: [&str; 1] = ["SignInService::complete"];
+/// The GETs that change state by protocol (the provider callbacks), named because the "GET never mutates" check
+/// exempts them.
+const GET_MUTATION_EXEMPT: [&str; 2] = [
+    "SignInService::complete",
+    "DriveConnectionService::complete",
+];
 
 /// Every way a registry can be wrong, one line each.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -3,8 +3,10 @@
 What the server needs from Google before a person can connect their Drive (epic AZ-4721). About 15 minutes in the
 Google Cloud console, then two files on rig. Nothing here is pasted into chat or git.
 
-The server side (AZ-4722) is not built yet. Until it is, the two files on rig are simply unused, so this can be done
-at any time.
+The server reads the two files from AZ-4722 on (`deploy/compose.yml` mounts them into the api service). Both filled: the
+import is on, and `sunnycloud doctor` names the redirect URI Google must list (check `google_drive_import`). Both empty
+or absent: it is off, and its routes answer 404 `feature_off`. Only one filled: the server refuses to start, naming the
+other file.
 
 ## In the Google Cloud console (console.cloud.google.com)
 

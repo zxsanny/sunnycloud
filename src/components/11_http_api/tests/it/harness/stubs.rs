@@ -230,6 +230,14 @@ stub_port!(AccountStub: AccountService, AccountServiceError, {
     async fn quota_view(&self, principal: &Principal) -> Result<QuotaView, AccountServiceError>;
 });
 
+stub_port!(DriveConnectionStub: DriveConnectionService, DriveConnectionError, {
+    async fn begin(&self, principal: &Principal) -> Result<AuthorizationRedirect, DriveConnectionError>;
+    async fn complete(&self, principal: &Principal, callback_params: CallbackParams,
+        browser_binding: &BrowserBinding, host: &str) -> Result<DriveConnection, DriveConnectionError>;
+    async fn status(&self, principal: &Principal) -> Result<Option<DriveConnection>, DriveConnectionError>;
+    async fn disconnect(&self, principal: &Principal) -> Result<(), DriveConnectionError>;
+});
+
 stub_port!(AccountDeletionStub: AccountDeletionService, DeletionError, {
     async fn request(&self, principal: &Principal, confirmation: &str)
         -> Result<DeletionAccepted, DeletionError>;

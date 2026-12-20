@@ -52,8 +52,14 @@ async fn the_cross_site_post_on_the_same_path_is_still_refused() {
     server.stop().await;
 }
 
+/// The provider callbacks, the GETs that change state by protocol: sign-in's and the Google Drive connection's.
+const CALLBACKS: [&str; 2] = [
+    "SignInService::complete",
+    "DriveConnectionService::complete",
+];
+
 #[test]
-fn no_get_or_head_of_the_registry_is_declared_state_changing_except_the_named_callback() {
+fn no_get_or_head_of_the_registry_is_declared_state_changing_except_the_named_callbacks() {
     // Arrange
     let routes = production_routes();
 
@@ -62,7 +68,7 @@ fn no_get_or_head_of_the_registry_is_declared_state_changing_except_the_named_ca
         .iter()
         .map(|def| &def.spec)
         .filter(|spec| matches!(spec.method, HttpMethod::Get | HttpMethod::Head))
-        .filter(|spec| spec.state_changing && spec.owner != "SignInService::complete")
+        .filter(|spec| spec.state_changing && !CALLBACKS.contains(&spec.owner))
         .map(|spec| (spec.method.key(), spec.path))
         .collect();
 

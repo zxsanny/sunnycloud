@@ -12,6 +12,7 @@ export const PROBLEM_CODES: ReadonlySet<string> = new Set([
   'revision_obsolete',
   'thumbnail_not_ready',
   'thumbnail_unavailable',
+  'feature_off',
   'name_conflict',
   'edited_since',
   'cycle',

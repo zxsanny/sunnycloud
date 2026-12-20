@@ -6,6 +6,7 @@ pub mod clients;
 pub mod data_servers;
 pub mod raw_h2;
 pub mod recording;
+pub mod recording_drive;
 pub mod recording_identity;
 pub mod recording_stream;
 pub mod router_server;
@@ -122,6 +123,7 @@ pub fn stub_services(script: &Script, metrics: Arc<Metrics>) -> ApiServices {
         sessions: SessionStub::new(script),
         device_grants: DeviceGrantStub::new(script),
         invites: InviteStub::new(script),
+        google_drive: DriveConnectionStub::new(script),
         tree: TreeStub::new(script),
         tree_reader: TreeReaderStub::new(script),
         trash: TrashStub::new(script),

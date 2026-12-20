@@ -1,5 +1,6 @@
 use contracts::{
-    AuthenticatorError, DeviceGrantError, InviteError, RevalidatorError, SessionError, SignInError,
+    AuthenticatorError, DeviceGrantError, DriveConnectionError, InviteError, RevalidatorError,
+    SessionError, SignInError,
 };
 use sc_error::{CorrelationId, DomainError, ErrorCode};
 
@@ -73,6 +74,25 @@ impl PortError for InviteError {
     fn into_domain(self, request_id: CorrelationId) -> DomainError {
         match self {
             Self::NotFound => not_found(),
+            Self::Unexpected(source) => fault(source, request_id),
+        }
+    }
+}
+
+/// The Google Drive connection (AZ-4722). `Refused` reaches a browser only as the callback's redirect, and
+/// `ReconnectNeeded` only the import job through `DriveAccess`, so neither has a wire code.
+impl PortError for DriveConnectionError {
+    fn into_domain(self, request_id: CorrelationId) -> DomainError {
+        match self {
+            Self::FeatureOff => business(ErrorCode::FeatureOff),
+            Self::HostMismatch => invalid_field("host", "mismatch"),
+            Self::UntrustedState => business(ErrorCode::InvalidRequest),
+            Self::Refused => no_wire_code("DriveConnectionError::Refused", request_id),
+            Self::NotConnected => not_found(),
+            Self::ReconnectNeeded => {
+                no_wire_code("DriveConnectionError::ReconnectNeeded", request_id)
+            }
+            Self::ProviderUnavailable => business(ErrorCode::ServiceUnavailable),
             Self::Unexpected(source) => fault(source, request_id),
         }
     }

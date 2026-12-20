@@ -2,9 +2,9 @@ use std::time::Duration;
 
 use contracts::{
     AccountServiceError, AdminError, AuthenticatorError, ChangeFeedError, CommitServiceError,
-    DeletionError, DerivedError, DeviceGrantError, DownloadError, EntryError, InviteError,
-    PeopleError, PublicShareError, ResyncReason, RevalidatorError, SessionError, ShareError,
-    SignInError, ThumbnailStateError, TreeReaderError, TreeServiceError, UploadError,
+    DeletionError, DerivedError, DeviceGrantError, DownloadError, DriveConnectionError, EntryError,
+    InviteError, PeopleError, PublicShareError, ResyncReason, RevalidatorError, SessionError,
+    ShareError, SignInError, ThumbnailStateError, TreeReaderError, TreeServiceError, UploadError,
     UserShareError, VaultError, WorkerAuthError, WorkerJobError,
 };
 use sc_error::{CorrelationId, DomainError, ErrorCode};
@@ -81,6 +81,14 @@ fn identity_rows(id: CorrelationId) -> Vec<Row> {
         Fault => DeviceGrantError::Unexpected(fault()),
         Code(ErrorCode::NotFound) => InviteError::NotFound,
         Fault => InviteError::Unexpected(fault()),
+        Code(ErrorCode::FeatureOff) => DriveConnectionError::FeatureOff,
+        Field("host") => DriveConnectionError::HostMismatch,
+        Code(ErrorCode::InvalidRequest) => DriveConnectionError::UntrustedState,
+        AwaitingCode => DriveConnectionError::Refused,
+        Code(ErrorCode::NotFound) => DriveConnectionError::NotConnected,
+        AwaitingCode => DriveConnectionError::ReconnectNeeded,
+        Code(ErrorCode::ServiceUnavailable) => DriveConnectionError::ProviderUnavailable,
+        Fault => DriveConnectionError::Unexpected(fault()),
     ]
 }
 
@@ -278,6 +286,8 @@ fn variants_without_an_sc_error_code_are_exactly_the_known_gaps() {
             "DeviceGrantError::SlowDown",
             "DeviceGrantError::AccessDenied",
             "DeviceGrantError::ExpiredToken",
+            "DriveConnectionError::Refused",
+            "DriveConnectionError::ReconnectNeeded",
             "UploadError::ClientKeyMismatch",
         ]
     );

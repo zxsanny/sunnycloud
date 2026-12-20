@@ -5,6 +5,7 @@
 use sc_clock::Clock;
 use sc_observability::Metrics;
 use sunnycloud_http_api::ApiServices;
+use sunnycloud_identity::IdentityDriveConnections;
 
 use super::base::{DbMetrics, Shutdown};
 use super::domain::{Admin, Feed, Identity, Sharing, Transfer, Tree};
@@ -17,6 +18,7 @@ use crate::error::CliError;
 /// the listeners and before serving, so no sign-in is handled before 01 holds it.
 pub async fn api_services(services: &ServiceContext) -> Result<ApiServices, CliError> {
     let identity = services.get::<Identity>().await?;
+    let google_drive = services.get::<IdentityDriveConnections>().await?;
     let tree = services.get::<Tree>().await?;
     let transfer = services.get::<Transfer>().await?;
     let feed = services.get::<Feed>().await?;
@@ -41,6 +43,7 @@ pub async fn api_services(services: &ServiceContext) -> Result<ApiServices, CliE
         sessions: identity.sessions.clone(),
         device_grants: identity.device_grants.clone(),
         invites: identity.invites.clone(),
+        google_drive,
         tree: tree.service.clone(),
         tree_reader: tree.reader.clone(),
         trash: tree.restore.clone(),
