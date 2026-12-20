@@ -1,0 +1,135 @@
+//! The Google Drive import (AZ-4723, contract `google_drive_import.md`): one run per person at a time, planned and
+//! copied by a background job of 03 from Google's listing through the folder import's plan and write
+//! ([`super::FolderImport`], AZ-4718). It runs with the browser closed and goes on after a server restart from its
+//! last committed file. Nothing is ever written to Google Drive.
+
+use async_trait::async_trait;
+use sc_clock::Timestamp;
+use thiserror::Error;
+use uuid::Uuid;
+
+use crate::common::Fault;
+use crate::identity::Principal;
+
+/// What a run copies, and where to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DriveImportChoices {
+    /// The Drive folders to copy, by Google's id; empty is the whole Drive ("My Drive").
+    pub folders: Vec<String>,
+    /// Also the files others shared with the person; they go under a folder "Shared with me".
+    pub include_shared: bool,
+    /// The folder below the person's root, `/`-separated; created when missing, never in a vault.
+    pub target: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriveRunState {
+    /// Waiting for the job to list the Drive and plan; nothing is copied yet.
+    Planning,
+    Running,
+    Paused,
+    Done,
+    Cancelled,
+    /// Stopped by [`DriveRun::failure`].
+    Failed,
+}
+
+impl DriveRunState {
+    /// The job still has work for a run in this state (a paused run waits for a resume).
+    pub fn is_active(self) -> bool {
+        matches!(self, Self::Planning | Self::Running | Self::Paused)
+    }
+}
+
+/// Why a run stopped before its end. The files copied before stay.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DriveRunFailure {
+    /// The space check: the new bytes of the plan exceed the person's free space; nothing was copied.
+    NoSpace {
+        needed: u64,
+        free: u64,
+    },
+    /// The person's space filled during the run.
+    QuotaExceeded,
+    StorageFull,
+    /// Google refused the stored access: only a new connection helps.
+    ReconnectNeeded,
+    /// The person disconnected Google Drive.
+    Disconnected,
+    TargetInVault,
+    TargetNotAFolder,
+    /// The person moved or deleted a folder of the target during the run; a new run plans again.
+    TreeChanged,
+    AccountNotActive,
+}
+
+/// A run as the person sees it. `bytes_total` and `files_total` are known once planned (the files to copy; for
+/// Google Docs, Sheets, Slides and Drawings the size Google reports, the exported file may differ).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DriveRun {
+    pub id: Uuid,
+    pub state: DriveRunState,
+    pub failure: Option<DriveRunFailure>,
+    pub choices: DriveImportChoices,
+    pub files_total: u64,
+    pub bytes_total: u64,
+    /// The person's free space when the run was planned.
+    pub free_bytes: Option<u64>,
+    pub files_done: u64,
+    pub bytes_done: u64,
+    /// Files with the same content already copied by an earlier run (or found in the target).
+    pub already_there: u64,
+    pub skipped: u64,
+    pub started_at: Timestamp,
+    pub finished_at: Option<Timestamp>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriveRunAction {
+    Pause,
+    Resume,
+    Cancel,
+}
+
+#[derive(Debug, Error)]
+pub enum DriveImportError {
+    /// No Google client is configured (the secret files `google_drive_client_id`, `google_drive_client_secret`).
+    #[error("google drive import is off")]
+    FeatureOff,
+    #[error("google drive is not connected")]
+    NotConnected,
+    #[error("google drive needs a new connection")]
+    ReconnectNeeded,
+    #[error("google unavailable")]
+    ProviderUnavailable,
+    /// A start while a run is planning, running or paused, or an action the run's state does not allow.
+    #[error("the import's state does not allow this")]
+    StateConflict,
+    #[error("no import run")]
+    NoRun,
+    #[error("the target `{0}` is not a valid path: {1}")]
+    TargetInvalid(String, String),
+    #[error("unexpected failure")]
+    Unexpected(#[source] Fault),
+}
+
+/// Start, steer and read the person's Drive import (a browser session).
+#[async_trait]
+pub trait DriveImportService: Send + Sync {
+    /// Checks the connection and starts a run in [`DriveRunState::Planning`]; the job plans and copies.
+    async fn start(
+        &self,
+        principal: &Principal,
+        choices: DriveImportChoices,
+    ) -> Result<DriveRun, DriveImportError>;
+
+    /// Pause (planning or running), resume (paused) or cancel (planning, running or paused) the current run.
+    async fn act(
+        &self,
+        principal: &Principal,
+        action: DriveRunAction,
+    ) -> Result<DriveRun, DriveImportError>;
+
+    /// The latest run, `None` before the first.
+    async fn current(&self, principal: &Principal) -> Result<Option<DriveRun>, DriveImportError>;
+}

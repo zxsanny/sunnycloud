@@ -3,6 +3,7 @@
 
 mod commit;
 mod download;
+mod google_drive;
 mod import;
 mod shared;
 mod upload;
@@ -14,6 +15,10 @@ pub use commit::{
 pub use download::{
     Disposition, Download, DownloadError, DownloadOptions, DownloadService, DownloadStatus,
     ReservationError, ReservationSource, RevisionOrCurrent,
+};
+pub use google_drive::{
+    DriveImportChoices, DriveImportError, DriveImportService, DriveRun, DriveRunAction,
+    DriveRunFailure, DriveRunState,
 };
 pub use import::{
     ExistingFile, FileOutcome, FolderImport, ImportError, ImportPlan, PlannedFile, ReadyFile,
