@@ -1,5 +1,6 @@
-//! `DriveImportService` (AZ-4723): start, pause, resume and cancel a person's Google Drive run, and read it. The
-//! job (`super::job`) does the work; these calls only write the run's row.
+//! `DriveImportService` (AZ-4723): start, pause, resume and cancel a person's Google Drive run, turn its "Keep in
+//! sync" on and off (AZ-4724), and read it. The job (`super::job`) does the work; these calls only write the run's
+//! row.
 
 use std::sync::Arc;
 
@@ -93,16 +94,33 @@ impl DriveImportService for PgDriveImport {
                 let Some(row) = run_repo::current(tx, account, true).await? else {
                     return Ok(Acted::NoRun);
                 };
-                let Ok(state) = after_action(row.state, row.planned, action) else {
+                let can_sync = row.change_token.is_some();
+                let Ok(after) = after_action(row.state, row.planned, can_sync, action) else {
                     return Ok(Acted::NotNow);
                 };
-                let finished = (state == DriveRunState::Cancelled).then_some(now);
-                run_repo::set_state(tx, row.id, state, finished).await?;
+                if after.state == DriveRunState::Syncing && row.state != DriveRunState::Syncing {
+                    run_repo::to_syncing(tx, row.id, now).await?;
+                } else if after.state != row.state {
+                    let ends =
+                        matches!(after.state, DriveRunState::Cancelled | DriveRunState::Done);
+                    run_repo::set_state(tx, row.id, after.state, ends.then_some(now)).await?;
+                }
+                if let Some(keep) = after.keep_in_sync {
+                    run_repo::set_keep(tx, row.id, keep).await?;
+                }
                 let changed = run_repo::by_id(tx, row.id, false).await?;
                 Ok(changed.map_or(Acted::NoRun, |row| Acted::Done(row.view())))
             })
             .await
-            .map_err(unexpected)?;
+            .map_err(|error| match error {
+                // A done run brought back to syncing while another run became active.
+                RunError::Closure(DbError::UniqueViolation { constraint })
+                    if constraint.as_deref() == Some(ONE_ACTIVE) =>
+                {
+                    DriveImportError::StateConflict
+                }
+                other => unexpected(other),
+            })?;
         match acted {
             Acted::Done(run) => Ok(run),
             Acted::NoRun => Err(DriveImportError::NoRun),

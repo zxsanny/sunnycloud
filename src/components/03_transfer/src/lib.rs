@@ -47,7 +47,8 @@ pub use checkpoint::CheckpointMark;
 pub use config::TransferConfig;
 pub use error::TransferError;
 pub use import::{
-    DriveImportJob, DriveItem, DriveSetupError, DriveSource, Export as DriveExport, GoogleError,
+    ChangePage as DriveChangePage, DriveChange, DriveImportJob, DriveItem, DriveSetupError,
+    DriveSource, Export as DriveExport, GoogleError, NextChanges as DriveNextChanges,
     PgDriveImport, PgFolderImport, google_drive_import,
 };
 pub use janitors::{IdleFlush, ReceiptJanitor, SessionReaper};

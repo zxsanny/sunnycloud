@@ -187,6 +187,7 @@ settings_table! {
     google_drive_import_interval: Dur = dflt("10s", A);
     google_drive_import_cycle_budget: Dur = dflt("5m", A);
     google_drive_import_lease: Dur = dflt("10m", A);
+    google_drive_sync_interval: Dur = dflt("1m", A);
 
     // Sharing (06)
     share_default_ttl: Dur = dflt("7d", A).range("1m", "365d");

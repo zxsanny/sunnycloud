@@ -785,7 +785,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Pause, resume or cancel the current run; a pause or cancel takes effect after the file under way */
+        /** Pause, resume or cancel the current run, or turn its Keep in sync on or off; a pause or cancel takes effect after the file under way */
         patch: operations["patch_imports_google_drive_runs_current"];
         trace?: never;
     };
@@ -2266,8 +2266,11 @@ export interface components {
             state: "not_connected" | "connected" | "reconnect_needed";
         };
         GoogleDriveImportAction: {
-            /** @enum {string} */
-            action: "pause" | "resume" | "cancel";
+            /**
+             * @description `pause`: planning or running. `resume`: paused. `cancel`: planning, running, paused or syncing. `sync_off`: a syncing run is done; any other active run copies to the end and is done. `sync_on`: an active run syncs after the copy; a done run syncs again from where it stopped.
+             * @enum {string}
+             */
+            action: "pause" | "resume" | "cancel" | "sync_on" | "sync_off";
         };
         GoogleDriveImportRun: {
             /** Format: int64 */
@@ -2279,6 +2282,7 @@ export interface components {
             choices: {
                 folders: string[];
                 include_shared: boolean;
+                keep_in_sync: boolean;
                 target: string;
             };
             /**
@@ -2300,14 +2304,19 @@ export interface components {
             skipped: number;
             /** @description RFC 3339 UTC. */
             started_at: string;
-            /** @enum {string} */
-            state: "planning" | "running" | "paused" | "done" | "cancelled" | "failed";
+            /**
+             * @description `syncing`: copied, and following Drive's changes (Keep in sync); a change with files to copy makes it `running` again.
+             * @enum {string}
+             */
+            state: "planning" | "running" | "paused" | "syncing" | "done" | "cancelled" | "failed";
         };
         GoogleDriveImportStart: {
             /** @description Drive ids of the chosen folders; absent or empty: the whole Drive. */
             folders?: string[];
             /** @description Also copy the files others shared with the person, into `Shared with me`. Default false. */
             include_shared?: boolean;
+            /** @description After the copy, follow Drive's changes about once a minute: new and changed files are copied, moves and renames followed, deletions kept here. Default true. */
+            keep_in_sync?: boolean;
             /** @description The folder the Drive is copied into, as a path from the root (`Google Drive`, `Imports/Drive`); missing folders are created; never a vault. */
             target: string;
         };

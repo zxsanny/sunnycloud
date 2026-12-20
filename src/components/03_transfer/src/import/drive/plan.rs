@@ -19,6 +19,9 @@ pub(crate) struct Copied {
     pub md5: Option<String>,
     pub modified: Timestamp,
     pub drive_size: Option<u64>,
+    /// Where the file sat in Drive when it was copied; `None` for a copy made before AZ-4724 kept it.
+    pub drive_parent: Option<String>,
+    pub drive_name: Option<String>,
 }
 
 /// The plan of `listing` against the target, with what earlier runs copied (by Google's file id).
@@ -46,14 +49,18 @@ pub(crate) fn same_drive_file(
     node: &ExistingNode,
 ) -> bool {
     match (copied, file.export) {
-        (Some(copied), None) if copied.node_id == node.id => {
-            file.md5.is_some() && copied.md5 == file.md5
-        }
-        (Some(copied), Some(_)) if copied.node_id == node.id => {
-            copied.modified == file.modified && copied.drive_size == file.drive_size
-        }
+        (Some(copied), _) if copied.node_id == node.id => unchanged(file, copied),
         (_, None) => same_size_and_time(entry, node),
         (_, Some(_)) => same_second(node, file.modified),
+    }
+}
+
+/// Google's file is as it was when `copied` was made: the same `md5Checksum` (binary files), or the same
+/// modification time and size (Google types).
+pub(crate) fn unchanged(file: &DriveFile, copied: &Copied) -> bool {
+    match file.export {
+        None => file.md5.is_some() && copied.md5 == file.md5,
+        Some(_) => copied.modified == file.modified && copied.drive_size == file.drive_size,
     }
 }
 
@@ -61,19 +68,41 @@ pub(crate) fn same_drive_file(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct NotNow;
 
-/// The state after the person's `action`. `planned` says whether the job has planned the run: a resumed run goes
-/// back to the step it was paused in.
+/// What the person's action makes of the run: its state, and "Keep in sync" when the action sets it (AZ-4724).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Acted {
+    pub state: DriveRunState,
+    pub keep_in_sync: Option<bool>,
+}
+
+/// The run after the person's `action`. `planned` says whether the job has planned the run: a resumed run goes back
+/// to the step it was paused in. `can_sync` says whether it holds a change token: only then does `sync_on` bring a
+/// done run back to syncing.
 pub(crate) fn after_action(
     state: DriveRunState,
     planned: bool,
+    can_sync: bool,
     action: DriveRunAction,
-) -> Result<DriveRunState, NotNow> {
-    use DriveRunState::{Cancelled, Paused, Planning, Running};
+) -> Result<Acted, NotNow> {
+    use DriveRunAction::{Cancel, Pause, Resume, SyncOff, SyncOn};
+    use DriveRunState::{Cancelled, Done, Paused, Planning, Running, Syncing};
+    let to = |state| Acted {
+        state,
+        keep_in_sync: None,
+    };
+    let keep = |state, keep| Acted {
+        state,
+        keep_in_sync: Some(keep),
+    };
     match (action, state) {
-        (DriveRunAction::Pause, Planning | Running) => Ok(Paused),
-        (DriveRunAction::Resume, Paused) if planned => Ok(Running),
-        (DriveRunAction::Resume, Paused) => Ok(Planning),
-        (DriveRunAction::Cancel, Planning | Running | Paused) => Ok(Cancelled),
+        (Pause, Planning | Running) => Ok(to(Paused)),
+        (Resume, Paused) if planned => Ok(to(Running)),
+        (Resume, Paused) => Ok(to(Planning)),
+        (Cancel, Planning | Running | Paused | Syncing) => Ok(to(Cancelled)),
+        (SyncOff, Syncing) => Ok(keep(Done, false)),
+        (SyncOff, Planning | Running | Paused) => Ok(keep(state, false)),
+        (SyncOn, Planning | Running | Paused | Syncing) => Ok(keep(state, true)),
+        (SyncOn, Done) if can_sync => Ok(keep(Syncing, true)),
         _ => Err(NotNow),
     }
 }

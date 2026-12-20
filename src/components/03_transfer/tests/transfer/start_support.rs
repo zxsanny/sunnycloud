@@ -498,6 +498,7 @@ pub fn transfer_config() -> TransferConfig {
         google_drive_import_interval: Duration::from_secs(10),
         google_drive_import_cycle_budget: Duration::from_secs(300),
         google_drive_import_lease: Duration::from_secs(600),
+        google_drive_sync_interval: Duration::from_secs(60),
         max_vault_file_bytes: 104_857_600,
     }
 }

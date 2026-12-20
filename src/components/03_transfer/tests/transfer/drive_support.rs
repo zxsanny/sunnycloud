@@ -1,6 +1,6 @@
-//! The Google Drive import (AZ-4723) on the rig: a fake Google (`DriveSource`) with a listing served two items a page
-//! and the content of each file, a fake 01 (`DriveAccess`) that is connected or not, and the service and job over
-//! the rig's uploads, its real tree and a real quota admin.
+//! The Google Drive import (AZ-4723) on the rig: a fake Google (`DriveSource`) with a listing served two items a page,
+//! the content of each file and a change list (AZ-4724) whose token is a position in it, a fake 01 (`DriveAccess`)
+//! that is connected or not, and the service and job over the rig's uploads, its real tree and a real quota admin.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -16,7 +16,8 @@ use contracts::{
 use sc_clock::{Clock, Timestamp};
 use sunnycloud_quota::{PgQuotaAdmin, QuotaConfig};
 use sunnycloud_transfer::{
-    DriveExport, DriveImportJob, DriveItem, DriveSource, GoogleError, PgDriveImport, PgFolderImport,
+    DriveChange, DriveChangePage, DriveExport, DriveImportJob, DriveItem, DriveNextChanges,
+    DriveSource, GoogleError, PgDriveImport, PgFolderImport,
 };
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -27,6 +28,8 @@ const ROOT: &str = "root-id";
 const PAGE: usize = 2;
 const BUDGET: Duration = Duration::from_secs(300);
 const LEASE: Duration = Duration::from_secs(600);
+/// `google_drive_sync_interval` in these tests.
+pub const SYNC: Duration = Duration::from_secs(60);
 const DOCUMENT: &str = "application/vnd.google-apps.document";
 const FORM: &str = "application/vnd.google-apps.form";
 const FOLDER: &str = "application/vnd.google-apps.folder";
@@ -61,6 +64,13 @@ pub fn form(id: &str, name: &str, parent: &str) -> DriveItem {
     item(id, name, FORM, parent, None, None)
 }
 
+/// The content of a PDF of `size` bytes.
+pub fn pdf(seed: &str, size: usize) -> Vec<u8> {
+    let mut content = b"%PDF-1.7\n".to_vec();
+    content.extend(seed.bytes().cycle().take(size - content.len()));
+    content
+}
+
 fn item(
     id: &str,
     name: &str,
@@ -90,9 +100,45 @@ pub struct FakeGoogle {
     pub exports: AtomicUsize,
     /// Google answers the listing with a refusal (a 400, say).
     pub refuse_listing: AtomicBool,
+    /// The change list; a token is the position of the next change.
+    pub changes: Mutex<Vec<DriveChange>>,
+    pub change_reads: AtomicUsize,
+    /// Google refuses every change token (one it no longer accepts).
+    pub refuse_changes: AtomicBool,
+    /// Google is busy when the change list is read.
+    pub busy_changes: AtomicBool,
 }
 
 impl FakeGoogle {
+    /// The person adds, changes, moves or renames `item` in Drive, with `content` for a file.
+    pub fn edit(&self, item: DriveItem, content: Option<Vec<u8>>) {
+        if let Some(content) = content {
+            self.contents
+                .lock()
+                .expect("contents")
+                .insert(item.id.clone(), content);
+        }
+        let mut items = self.items.lock().expect("items");
+        items.retain(|listed| listed.id != item.id);
+        items.push(item.clone());
+        self.changes
+            .lock()
+            .expect("changes")
+            .push(DriveChange::Now(item));
+    }
+
+    /// The person moves the item `id` to the trash.
+    pub fn trash(&self, id: &str) {
+        self.items
+            .lock()
+            .expect("items")
+            .retain(|listed| listed.id != id);
+        self.changes
+            .lock()
+            .expect("changes")
+            .push(DriveChange::Gone(id.to_owned()));
+    }
+
     fn content(&self, id: &str) -> Result<Vec<u8>, GoogleError> {
         self.contents
             .lock()
@@ -138,6 +184,36 @@ impl DriveSource for FakeGoogle {
     ) -> Result<Bytes, GoogleError> {
         self.exports.fetch_add(1, Ordering::SeqCst);
         Ok(Bytes::from(self.content(id)?))
+    }
+
+    async fn start_token(&self, _token: &DriveAccessToken) -> Result<String, GoogleError> {
+        Ok(self.changes.lock().expect("changes").len().to_string())
+    }
+
+    async fn changes(
+        &self,
+        _token: &DriveAccessToken,
+        page: &str,
+    ) -> Result<DriveChangePage, GoogleError> {
+        self.change_reads.fetch_add(1, Ordering::SeqCst);
+        if self.refuse_changes.load(Ordering::SeqCst) {
+            return Err(GoogleError::Refused("Google answered 400".to_owned()));
+        }
+        if self.busy_changes.load(Ordering::SeqCst) {
+            return Err(GoogleError::Unavailable("google answered 503".into()));
+        }
+        let changes = self.changes.lock().expect("changes");
+        let start: usize = page.parse().expect("a change token");
+        let end = (start + PAGE).min(changes.len());
+        let next = if end < changes.len() {
+            DriveNextChanges::Page(end.to_string())
+        } else {
+            DriveNextChanges::End(end.to_string())
+        };
+        Ok(DriveChangePage {
+            changes: changes[start..end].to_vec(),
+            next,
+        })
     }
 }
 
@@ -199,7 +275,7 @@ impl DriveWorld {
             connected: AtomicBool::new(true),
         });
         let service = PgDriveImport::new(rig.fixture.api.clone(), access.clone(), clock);
-        let job = DriveImportJob::new(folders, access.clone(), google.clone(), BUDGET, LEASE);
+        let job = DriveImportJob::new(folders, access.clone(), google.clone(), BUDGET, LEASE, SYNC);
         let person = Principal {
             account_id: rig.account,
             kind: PrincipalKind::Session,
@@ -217,22 +293,33 @@ impl DriveWorld {
         }
     }
 
-    /// The whole Drive into `target`.
+    /// The whole Drive into `target`, "Keep in sync" off.
     pub fn whole(target: &str) -> DriveImportChoices {
         DriveImportChoices {
             folders: Vec::new(),
             include_shared: false,
             target: target.to_owned(),
+            keep_in_sync: false,
         }
     }
 
-    /// A run a second after the last one.
+    /// A run a second after the last one, "Keep in sync" off.
     pub async fn start(&self, target: &str) -> DriveRun {
+        self.start_with(DriveWorld::whole(target)).await
+    }
+
+    pub async fn start_with(&self, choices: DriveImportChoices) -> DriveRun {
         self.rig.clock.tick(Duration::from_secs(1));
         self.service
-            .start(&self.person, DriveWorld::whole(target))
+            .start(&self.person, choices)
             .await
             .expect("a started run")
+    }
+
+    /// The sync interval passes and the job reads the change list and copies what it found (at most `cycles`).
+    pub async fn next_sync(&self, cycles: usize) -> DriveRun {
+        self.rig.clock.tick(SYNC + Duration::from_secs(1));
+        self.settle(cycles).await
     }
 
     /// One job cycle; the files it handled.

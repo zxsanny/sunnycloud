@@ -2,8 +2,10 @@
 //! (`janitor_repo::claim_drive_run`), works on it in the run's account scope until its budget is spent, and hands
 //! it back, so the people's runs take turns. A run in `planning` is listed, planned and checked for space, its
 //! folders are created and its plan is stored; a run in `running` is copied file by file from its stored plan.
-//! The person's pause or cancel is read between files. A claim lasts `google_drive_import_lease` and is renewed while
-//! a file copies, so a restarted server (or a second one) takes the run over only once the claim ran out.
+//! The person's pause or cancel is read between files. A run in `syncing` (AZ-4724) is claimed once its
+//! `google_drive_sync_interval` has passed and reads Drive's change list (`super::syncing`). A claim lasts
+//! `google_drive_import_lease` and is renewed while a file copies, so a restarted server (or a second one) takes the
+//! run over only once the claim ran out.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -53,6 +55,7 @@ pub struct DriveImportJob {
     pub(super) source: Arc<dyn DriveSource>,
     budget: Duration,
     pub(super) lease: Duration,
+    pub(super) sync_interval: Duration,
 }
 
 impl DriveImportJob {
@@ -62,6 +65,7 @@ impl DriveImportJob {
         source: Arc<dyn DriveSource>,
         budget: Duration,
         lease: Duration,
+        sync_interval: Duration,
     ) -> Self {
         DriveImportJob {
             folders,
@@ -69,6 +73,7 @@ impl DriveImportJob {
             source,
             budget,
             lease,
+            sync_interval,
         }
     }
 
@@ -89,8 +94,17 @@ impl DriveImportJob {
     }
 
     pub(super) fn lease_end(&self) -> Timestamp {
+        self.after_now(self.lease)
+    }
+
+    /// When a syncing run next reads the change list.
+    pub(super) fn sync_due(&self) -> Timestamp {
+        self.after_now(self.sync_interval)
+    }
+
+    fn after_now(&self, after: Duration) -> Timestamp {
         let now = self.clock().now_utc();
-        let micros = i64::try_from(self.lease.as_micros()).unwrap_or(i64::MAX);
+        let micros = i64::try_from(after.as_micros()).unwrap_or(i64::MAX);
         Timestamp::from_unix_micros(now.as_unix_micros().saturating_add(micros))
     }
 
@@ -107,6 +121,7 @@ impl DriveImportJob {
         match row.state {
             DriveRunState::Planning => (self.plan(&row).await, 0),
             DriveRunState::Running => self.copy(&row, deadline).await,
+            DriveRunState::Syncing => (self.sync(&row).await, 0),
             _ => (Stop::Settled, 0),
         }
     }

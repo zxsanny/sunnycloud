@@ -13,7 +13,7 @@ use sc_clock::Timestamp;
 pub(crate) const SHARED_FOLDER: &str = "Shared with me";
 
 const GOOGLE_TYPE: &str = "application/vnd.google-apps.";
-const FOLDER: &str = "application/vnd.google-apps.folder";
+pub(super) const FOLDER: &str = "application/vnd.google-apps.folder";
 const SHORTCUT: &str = "application/vnd.google-apps.shortcut";
 
 /// One item of `files.list`, as far as the plan needs it. Trashed items are not listed.
@@ -97,6 +97,19 @@ pub(crate) struct DriveFile {
     pub md5: Option<String>,
     pub drive_size: Option<u64>,
     pub modified: Timestamp,
+    /// Where it sits in Drive, recorded with the copy: a later move is followed only when Drive moved it (AZ-4724).
+    pub parent: Option<String>,
+    pub name: String,
+}
+
+/// A Drive folder of the run, for its folder map (AZ-4724): a chosen root, the Drive's root and a top folder shared
+/// with the person have no parent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DriveFolder {
+    pub path: SourcePath,
+    pub id: String,
+    pub parent: Option<String>,
+    pub name: String,
 }
 
 /// The entries in the order the plan needs (a folder before its content) and the Drive file of each file entry.
@@ -104,16 +117,17 @@ pub(crate) struct DriveFile {
 pub(crate) struct DriveEntries {
     pub entries: Vec<SourceEntry>,
     pub files: HashMap<SourcePath, DriveFile>,
+    pub folders: Vec<DriveFolder>,
 }
 
-enum Kind {
+pub(super) enum Kind {
     Folder,
     File(Option<Export>),
     Shortcut,
     Refused(String),
 }
 
-fn kind(item: &DriveItem) -> Kind {
+pub(super) fn kind(item: &DriveItem) -> Kind {
     if item.mime_type == FOLDER {
         return Kind::Folder;
     }
@@ -175,6 +189,12 @@ pub(crate) fn drive_entries(
         seen: HashSet::new(),
     };
     if choices.folders.is_empty() {
+        walk.out.folders.push(DriveFolder {
+            path: Vec::new(),
+            id: root.to_owned(),
+            parent: None,
+            name: String::new(),
+        });
         walk.under(root, &[]);
     } else {
         let by_id: HashMap<&str, &DriveItem> =
@@ -187,7 +207,7 @@ pub(crate) fn drive_entries(
             .collect();
         sort(&mut chosen);
         for folder in chosen {
-            walk.item(folder, &[]);
+            walk.root(folder, &[]);
         }
     }
     if choices.include_shared && !shared.is_empty() {
@@ -197,7 +217,7 @@ pub(crate) fn drive_entries(
             kind: SourceKind::Folder,
         });
         for item in shared {
-            walk.item(item, &at);
+            walk.root(item, &at);
         }
     }
     walk.out
@@ -242,7 +262,16 @@ impl<'a> Walk<'a> {
         }
     }
 
+    /// A chosen folder or a shared item: the top of what the run follows, with no parent in its folder map.
+    fn root(&mut self, item: &'a DriveItem, at: &[String]) {
+        self.entry(item, at, None);
+    }
+
     fn item(&mut self, item: &'a DriveItem, at: &[String]) {
+        self.entry(item, at, item.parent.clone());
+    }
+
+    fn entry(&mut self, item: &'a DriveItem, at: &[String], parent: Option<String>) {
         let kind = kind(item);
         let name = match kind {
             Kind::File(Some(export)) => export.file_name(&item.name),
@@ -263,6 +292,8 @@ impl<'a> Walk<'a> {
                         md5: item.md5.clone(),
                         drive_size: item.size,
                         modified: item.modified,
+                        parent: item.parent.clone(),
+                        name: item.name.clone(),
                     },
                 );
                 SourceKind::File {
@@ -277,6 +308,12 @@ impl<'a> Walk<'a> {
             kind: source,
         });
         if is_folder {
+            self.out.folders.push(DriveFolder {
+                path: path.clone(),
+                id: item.id.clone(),
+                parent,
+                name: item.name.clone(),
+            });
             self.under(&item.id, &path);
         }
     }

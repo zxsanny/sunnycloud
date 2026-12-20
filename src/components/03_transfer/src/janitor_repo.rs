@@ -23,11 +23,13 @@ const DELETE_OLD_RECEIPTS: &str = "WITH picked AS MATERIALIZED ( \
      WHERE r.account_id = picked.account_id AND r.commit_id = picked.commit_id \
      AND r.created_by IS NOT DISTINCT FROM picked.created_by";
 
-// The Google Drive run to work on next: planning or running, with no claim or one past `$1`. A run never claimed
-// comes first, then the one handed back longest ago, so the people's runs take turns. The claim lasts until `$2`.
+// The Google Drive run to work on next: planning, running, or syncing and due (AZ-4724), with no claim or one past
+// `$1`. A run never claimed comes first, then the one handed back longest ago, so the people's runs take turns. The
+// claim lasts until `$2`.
 const CLAIM_DRIVE_RUN: &str = "UPDATE google_drive_runs \
      SET lease_until = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' \
-     WHERE id = (SELECT id FROM google_drive_runs WHERE state IN ('planning', 'running') \
+     WHERE id = (SELECT id FROM google_drive_runs WHERE (state IN ('planning', 'running') \
+     OR (state = 'syncing' AND sync_due_at <= 'epoch'::timestamptz + $1::bigint * interval '1 microsecond')) \
      AND (lease_until IS NULL OR lease_until <= 'epoch'::timestamptz + $1::bigint * interval '1 microsecond') \
      ORDER BY lease_until NULLS FIRST, started_at LIMIT 1 FOR UPDATE SKIP LOCKED) \
      RETURNING id, account_id";

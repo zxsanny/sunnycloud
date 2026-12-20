@@ -1,7 +1,7 @@
 //! The copying part of the Google Drive import job (AZ-4723): the stored plan's files one by one, each read from
 //! Google (an export into memory, a binary file as a stream) and written by the folder import's `import_file`; the
 //! claim renewed while a file copies. A file found `writing` after a restart is counted when its commit landed and
-//! copied again otherwise.
+//! copied again otherwise. After the last file the run is `done`, or `syncing` with "Keep in sync" on (AZ-4724).
 
 use std::future::{Future, poll_fn};
 use std::pin::pin;
@@ -36,14 +36,18 @@ impl DriveImportJob {
             let step = self
                 .in_account(account, async |tx| {
                     // Locked as `act` locks it: a pause or a cancel is never overwritten with done.
-                    let state = run_repo::by_id(tx, run.id, true)
+                    let Some(row) = run_repo::by_id(tx, run.id, true)
                         .await?
-                        .map(|row| row.state);
-                    if state != Some(DriveRunState::Running) {
+                        .filter(|row| row.state == DriveRunState::Running)
+                    else {
                         return Ok(None);
-                    }
+                    };
                     match file_repo::next_file(tx, run.id).await? {
                         Some(file) => Ok(Some(Some(file))),
+                        None if row.choices.keep_in_sync && row.change_token.is_some() => {
+                            run_repo::to_syncing(tx, run.id, self.sync_due()).await?;
+                            Ok(Some(None))
+                        }
                         None => {
                             let now = self.clock().now_utc();
                             run_repo::set_state(tx, run.id, DriveRunState::Done, Some(now)).await?;
@@ -208,12 +212,22 @@ impl DriveImportJob {
 
     /// The live file at the planned place, as the plan sees it.
     async fn node_at(&self, account: Uuid, file: &OpenFile) -> Result<Option<ExistingNode>, Stop> {
-        let Some(name) = file.path.last() else {
-            return Ok(None);
-        };
+        match file.path.last() {
+            Some(name) => self.node_in(account, file.parent_id, name).await,
+            None => Ok(None),
+        }
+    }
+
+    /// The live node named `name` in the folder `parent`, as the plan sees it.
+    pub(super) async fn node_in(
+        &self,
+        account: Uuid,
+        parent: Uuid,
+        name: &str,
+    ) -> Result<Option<ExistingNode>, Stop> {
         let reader = &self.folders.reader;
         let found = reader
-            .find_live_node(account, file.parent_id, name)
+            .find_live_node(account, parent, name)
             .await
             .map_err(|error| Stop::Fault(Box::new(error)))?;
         let Some(found) = found else {

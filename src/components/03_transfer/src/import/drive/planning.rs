@@ -1,10 +1,13 @@
 //! The planning part of the Google Drive import job (AZ-4723): the Drive listed page by page (the claim renewed after
 //! each page), planned against the target with what earlier runs copied, the space checked, the folders created and
-//! the plan stored, unless the person cancelled meanwhile.
+//! the plan stored, unless the person cancelled meanwhile. Drive's change token is taken before the listing, so
+//! "Keep in sync" (AZ-4724) misses nothing that changes during the run; it is stored with the plan and the run's
+//! folder map. A syncing run planned again goes the same way.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
-use contracts::{DriveRunFailure, DriveRunState, FolderImport};
+use contracts::{DriveRunFailure, DriveRunState, SourcePath};
 use sc_observability::log_warn;
 
 use super::file_repo::{self, PlanRow, PlanTotals};
@@ -14,14 +17,33 @@ use super::listing::{DriveItem, drive_entries};
 use super::plan::plan_drive;
 use super::run_repo::{self, RunRow};
 use super::skip_text;
+use super::sync::folder_map;
+use super::sync_repo;
 use crate::import::plan::check_target;
 use crate::import::target_levels;
 
+/// What planning reads of Google: the change token taken first, the root's id and the items.
+struct Listed {
+    start: String,
+    root: String,
+    items: Vec<DriveItem>,
+}
+
 impl DriveImportJob {
-    async fn list(&self, run: &RunRow) -> Result<(String, Vec<DriveItem>), Stop> {
+    async fn list(&self, run: &RunRow) -> Result<Listed, Stop> {
         let account = run.account_id;
         let mut token = None;
         let source = Arc::clone(&self.source);
+        let start = self
+            .with_token(account, &mut token, |held| {
+                let source = Arc::clone(&source);
+                async move {
+                    let result = source.start_token(&held).await;
+                    (held, result)
+                }
+            })
+            .await?
+            .map_err(listing_stop)?;
         let root = self
             .with_token(account, &mut token, |held| {
                 let source = Arc::clone(&source);
@@ -53,7 +75,7 @@ impl DriveImportJob {
                 .await?;
             match next {
                 Some(next) => page = Some(next),
-                None => return Ok((root, items)),
+                None => return Ok(Listed { start, root, items }),
             }
         }
     }
@@ -68,8 +90,8 @@ impl DriveImportJob {
 
     async fn try_plan(&self, run: &RunRow) -> Result<(), Stop> {
         let account = run.account_id;
-        let (root, items) = self.list(run).await?;
-        let listing = drive_entries(&items, &root, &run.choices);
+        let listed = self.list(run).await?;
+        let listing = drive_entries(&listed.items, &listed.root, &run.choices);
         let levels = target_levels(&run.choices.target).map_err(import_stop)?;
         let (found, target_id) = self
             .folders
@@ -95,9 +117,14 @@ impl DriveImportJob {
         if !matches!(state, Some(DriveRunState::Planning | DriveRunState::Paused)) {
             return Err(Stop::Settled);
         }
-        let ready = FolderImport::prepare(self.folders.as_ref(), account, &plan)
+        let (ready, ids) = self
+            .folders
+            .prepare_ids(account, &plan)
             .await
             .map_err(import_stop)?;
+        let skipped: HashSet<&SourcePath> =
+            plan.skipped.iter().map(|skipped| &skipped.path).collect();
+        let map = folder_map(&listing, &existing, &ids, &skipped);
         let mut rows = Vec::with_capacity(ready.len() + plan.skipped.len());
         for file in ready {
             let Some(drive) = listing.files.get(&file.path) else {
@@ -119,6 +146,8 @@ impl DriveImportJob {
                 md5: drive.md5.clone(),
                 drive_size: drive.drive_size,
                 replaces: file.existing,
+                drive_parent: drive.parent.clone(),
+                drive_name: drive.name.clone(),
             });
         }
         for skipped in &plan.skipped {
@@ -142,6 +171,8 @@ impl DriveImportJob {
                 Some(DriveRunState::Planning | DriveRunState::Paused)
             ) {
                 file_repo::store_plan(tx, run.id, account, &rows, totals).await?;
+                sync_repo::store_map(tx, run.id, account, &map).await?;
+                run_repo::set_token(tx, run.id, &listed.start).await?;
             }
             Ok(())
         })

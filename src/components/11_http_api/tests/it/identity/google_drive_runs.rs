@@ -1,6 +1,7 @@
-//! The Google Drive run routes (AZ-4723): a start passes the choices with their defaults and answers 201 with the
-//! run; a malformed body reaches no port; pause, resume and cancel; the current run, 404 when there is none; and the
-//! refusals the page shows (`feature_off`, `reconnect_needed`, `import_state_conflict`).
+//! The Google Drive run routes (AZ-4723, AZ-4724): a start passes the choices with their defaults ("Keep in sync"
+//! on) and answers 201 with the run; a malformed body reaches no port; pause, resume, cancel and the sync switches;
+//! the current run, 404 when there is none; and the refusals the page shows (`feature_off`, `reconnect_needed`,
+//! `import_state_conflict`).
 
 use contracts::{DriveImportChoices, DriveImportError, DriveRun, DriveRunFailure, DriveRunState};
 use serde_json::json;
@@ -25,6 +26,7 @@ fn run(state: DriveRunState, failure: Option<DriveRunFailure>) -> DriveRun {
             folders: vec!["f1".to_owned()],
             include_shared: true,
             target: "Google Drive".to_owned(),
+            keep_in_sync: true,
         },
         files_total: 3,
         bytes_total: 3000,
@@ -64,7 +66,7 @@ async fn a_start_passes_the_choices_with_their_defaults_and_answers_201_with_the
         .as_member(
             "POST",
             RUNS,
-            r#"{"target":"Imports/Drive","folders":["f1","f2"],"include_shared":true}"#,
+            r#"{"target":"Imports/Drive","folders":["f1","f2"],"include_shared":true,"keep_in_sync":false}"#,
         )
         .await;
 
@@ -79,7 +81,9 @@ async fn a_start_passes_the_choices_with_their_defaults_and_answers_201_with_the
             "id": RUN.to_string(),
             "state": "planning",
             "failure": null,
-            "choices": {"target": "Google Drive", "folders": ["f1"], "include_shared": true},
+            "choices": {
+                "target": "Google Drive", "folders": ["f1"], "include_shared": true, "keep_in_sync": true
+            },
             "files_total": 3,
             "bytes_total": 3000,
             "free_bytes": 1000,
@@ -95,11 +99,11 @@ async fn a_start_passes_the_choices_with_their_defaults_and_answers_201_with_the
         stack.log(START),
         [
             format!(
-                "{START} {} target=Google Drive folders= shared=false",
+                "{START} {} target=Google Drive folders= shared=false sync=true",
                 member()
             ),
             format!(
-                "{START} {} target=Imports/Drive folders=f1,f2 shared=true",
+                "{START} {} target=Imports/Drive folders=f1,f2 shared=true sync=false",
                 member()
             ),
         ]
@@ -117,6 +121,11 @@ async fn a_malformed_start_or_action_is_400_and_reaches_no_port() {
         (RUNS, "POST", r#"{"target":1}"#.to_owned()),
         (RUNS, "POST", r#"{"target":"a","other":true}"#.to_owned()),
         (RUNS, "POST", r#"{"target":"a","folders":[""]}"#.to_owned()),
+        (
+            RUNS,
+            "POST",
+            r#"{"target":"a","keep_in_sync":"yes"}"#.to_owned(),
+        ),
         (
             RUNS,
             "POST",
@@ -149,13 +158,15 @@ async fn a_malformed_start_or_action_is_400_and_reaches_no_port() {
 }
 
 #[tokio::test]
-async fn pause_resume_and_cancel_reach_the_port_and_answer_the_run() {
+async fn pause_resume_cancel_and_the_sync_switches_reach_the_port_and_answer_the_run() {
     // Arrange
     let stack = Stack::start().await;
     for state in [
         DriveRunState::Paused,
         DriveRunState::Running,
         DriveRunState::Cancelled,
+        DriveRunState::Syncing,
+        DriveRunState::Done,
     ] {
         stack
             .script
@@ -164,7 +175,7 @@ async fn pause_resume_and_cancel_reach_the_port_and_answer_the_run() {
 
     // Act
     let mut states = Vec::new();
-    for action in ["pause", "resume", "cancel"] {
+    for action in ["pause", "resume", "cancel", "sync_on", "sync_off"] {
         let answer = stack
             .as_member("PATCH", CURRENT, &format!(r#"{{"action":"{action}"}}"#))
             .await;
@@ -175,7 +186,13 @@ async fn pause_resume_and_cancel_reach_the_port_and_answer_the_run() {
     // Assert
     assert_eq!(
         states,
-        [json!("paused"), json!("running"), json!("cancelled")]
+        [
+            json!("paused"),
+            json!("running"),
+            json!("cancelled"),
+            json!("syncing"),
+            json!("done")
+        ]
     );
     assert_eq!(
         stack.log(ACT),
@@ -183,6 +200,8 @@ async fn pause_resume_and_cancel_reach_the_port_and_answer_the_run() {
             format!("{ACT} {} Pause", member()),
             format!("{ACT} {} Resume", member()),
             format!("{ACT} {} Cancel", member()),
+            format!("{ACT} {} SyncOn", member()),
+            format!("{ACT} {} SyncOff", member()),
         ]
     );
     stack.stop().await;

@@ -7,8 +7,8 @@ mod plan;
 mod write;
 
 pub use drive::{
-    DriveImportJob, DriveItem, DriveSetupError, DriveSource, Export, GoogleError, PgDriveImport,
-    google_drive_import,
+    ChangePage, DriveChange, DriveImportJob, DriveItem, DriveSetupError, DriveSource, Export,
+    GoogleError, NextChanges, PgDriveImport, google_drive_import,
 };
 
 use std::collections::HashMap;
@@ -210,6 +210,36 @@ impl FolderImport for PgFolderImport {
         account: Uuid,
         plan: &ImportPlan,
     ) -> Result<Vec<ReadyFile>, ImportError> {
+        Ok(self.prepare_ids(account, plan).await?.0)
+    }
+
+    async fn import_file(
+        &self,
+        account: Uuid,
+        file: &ReadyFile,
+        body: ByteStream,
+        progress: &(dyn Fn(u64) + Send + Sync),
+    ) -> Result<FileOutcome, ImportError> {
+        write::import_file(
+            &self.uploads,
+            self.clock.as_ref(),
+            account,
+            file,
+            body,
+            progress,
+        )
+        .await
+    }
+}
+
+impl PgFolderImport {
+    /// [`FolderImport::prepare`], plus the id of each folder it created or found on the way (the target at the
+    /// empty path); the Google Drive import keeps them in its folder map (AZ-4724).
+    pub(crate) async fn prepare_ids(
+        &self,
+        account: Uuid,
+        plan: &ImportPlan,
+    ) -> Result<(Vec<ReadyFile>, HashMap<SourcePath, Uuid>), ImportError> {
         let mut target = self
             .reader
             .root_node(account)
@@ -248,29 +278,9 @@ impl FolderImport for PgFolderImport {
                 existing: file.existing,
             });
         }
-        Ok(ready)
+        Ok((ready, ids))
     }
 
-    async fn import_file(
-        &self,
-        account: Uuid,
-        file: &ReadyFile,
-        body: ByteStream,
-        progress: &(dyn Fn(u64) + Send + Sync),
-    ) -> Result<FileOutcome, ImportError> {
-        write::import_file(
-            &self.uploads,
-            self.clock.as_ref(),
-            account,
-            file,
-            body,
-            progress,
-        )
-        .await
-    }
-}
-
-impl PgFolderImport {
     /// The id of the folder at `path` below the target, each level found or created once.
     async fn resolve(
         &self,

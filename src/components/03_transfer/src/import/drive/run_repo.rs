@@ -1,6 +1,6 @@
 //! The statements of the Google Drive import (AZ-4723) on `google_drive_runs`, each on the caller's account-scoped
-//! transaction; a run's files and the copies are in `super::file_repo`, the job's claim across accounts in
-//! `crate::janitor_repo`. Times are bound and read as microseconds since the epoch.
+//! transaction; a run's files and the copies are in `super::file_repo`, its folder map in `super::sync_repo`, the
+//! job's claim across accounts in `crate::janitor_repo`. Times are bound and read as microseconds since the epoch.
 
 use contracts::{DriveImportChoices, DriveRun, DriveRunFailure, DriveRunState};
 use sc_clock::Timestamp;
@@ -13,28 +13,29 @@ macro_rules! run_columns {
     () => {
         "id, account_id, state, planned, failure, folders, include_shared, target, files_total, bytes_total, \
          free_bytes, files_done, bytes_done, already_there, skipped, \
-         (extract(epoch FROM started_at) * 1000000)::bigint, (extract(epoch FROM finished_at) * 1000000)::bigint"
+         (extract(epoch FROM started_at) * 1000000)::bigint, (extract(epoch FROM finished_at) * 1000000)::bigint, \
+         keep_in_sync, change_token"
     };
 }
 
 const INSERT_RUN: &str = "INSERT INTO google_drive_runs (id, account_id, state, planned, failure, folders, \
      include_shared, target, files_total, bytes_total, free_bytes, files_done, bytes_done, already_there, skipped, \
-     started_at, finished_at, lease_until) \
+     started_at, finished_at, lease_until, keep_in_sync) \
      VALUES ($1, $2, 'planning', false, NULL, $3, $4, $5, 0, 0, NULL, 0, 0, 0, 0, \
-     'epoch'::timestamptz + $6::bigint * interval '1 microsecond', NULL, NULL)";
+     'epoch'::timestamptz + $6::bigint * interval '1 microsecond', NULL, NULL, $7)";
 
 const CURRENT: &str = concat!(
     "SELECT ",
     run_columns!(),
     " FROM google_drive_runs WHERE account_id = $1 \
-     ORDER BY state IN ('planning', 'running', 'paused') DESC, started_at DESC, id DESC LIMIT 1"
+     ORDER BY state IN ('planning', 'running', 'paused', 'syncing') DESC, started_at DESC, id DESC LIMIT 1"
 );
 
 const CURRENT_FOR_UPDATE: &str = concat!(
     "SELECT ",
     run_columns!(),
     " FROM google_drive_runs WHERE account_id = $1 \
-     ORDER BY state IN ('planning', 'running', 'paused') DESC, started_at DESC, id DESC LIMIT 1 FOR UPDATE"
+     ORDER BY state IN ('planning', 'running', 'paused', 'syncing') DESC, started_at DESC, id DESC LIMIT 1 FOR UPDATE"
 );
 
 const BY_ID: &str = concat!(
@@ -55,13 +56,34 @@ const SET_STATE: &str = "UPDATE google_drive_runs SET state = $2, \
 
 const FAIL: &str = "UPDATE google_drive_runs SET state = 'failed', failure = $2, \
      finished_at = 'epoch'::timestamptz + $3::bigint * interval '1 microsecond' \
-     WHERE id = $1 AND state IN ('planning', 'running', 'paused')";
+     WHERE id = $1 AND state IN ('planning', 'running', 'paused', 'syncing')";
 
 // The space check's refusal keeps both numbers.
 const FAIL_NO_SPACE: &str = "UPDATE google_drive_runs SET state = 'failed', failure = 'no_space', \
      bytes_total = $3, free_bytes = $4, \
      finished_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' \
      WHERE id = $1 AND state IN ('planning', 'paused')";
+
+// After the last file with "Keep in sync" on, or the person's `sync_on` on a done run (AZ-4724).
+const TO_SYNCING: &str = "UPDATE google_drive_runs SET state = 'syncing', finished_at = NULL, \
+     sync_due_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' WHERE id = $1";
+
+// A sync read the change list up to the token `$2`.
+const SYNCED: &str = "UPDATE google_drive_runs SET change_token = $2, \
+     sync_due_at = 'epoch'::timestamptz + $3::bigint * interval '1 microsecond' WHERE id = $1";
+
+// Google was busy: the next read waits the interval rather than the next cycle.
+const SYNC_LATER: &str = "UPDATE google_drive_runs \
+     SET sync_due_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' \
+     WHERE id = $1 AND state = 'syncing'";
+
+// Google refused the token, or a folder new to the run appeared: the run is listed and planned again.
+const REPLAN: &str = "UPDATE google_drive_runs SET state = 'planning', planned = false \
+     WHERE id = $1 AND state = 'syncing'";
+
+const SET_TOKEN: &str = "UPDATE google_drive_runs SET change_token = $2 WHERE id = $1";
+
+const SET_KEEP: &str = "UPDATE google_drive_runs SET keep_in_sync = $2 WHERE id = $1";
 
 const RENEW: &str = "UPDATE google_drive_runs \
      SET lease_until = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' WHERE id = $1";
@@ -87,6 +109,8 @@ pub(crate) struct RunRow {
     pub skipped: i64,
     pub started_at: Timestamp,
     pub finished_at: Option<Timestamp>,
+    /// Drive's change token, taken when the run was last planned (AZ-4724).
+    pub change_token: Option<String>,
 }
 
 impl RunRow {
@@ -131,12 +155,13 @@ pub(crate) async fn insert_run(
         .bind(choices.include_shared)
         .bind(&choices.target)
         .bind(started_at.as_unix_micros())
+        .bind(choices.keep_in_sync)
         .execute(tx.conn())
         .await?;
     Ok(())
 }
 
-/// The account's latest run; `lock` takes its row lock.
+/// The account's active run, else its latest; `lock` takes its row lock.
 pub(crate) async fn current(
     tx: &mut DbTx,
     account: Uuid,
@@ -204,6 +229,66 @@ pub(crate) async fn fail(
     Ok(())
 }
 
+/// The run follows Drive's change list from now on; it next reads it at `due`.
+pub(crate) async fn to_syncing(tx: &mut DbTx, run: Uuid, due: Timestamp) -> Result<(), DbError> {
+    sqlx::query(TO_SYNCING)
+        .bind(run)
+        .bind(due.as_unix_micros())
+        .execute(tx.conn())
+        .await?;
+    Ok(())
+}
+
+/// The change list was read up to `token`; the next read is at `due`.
+pub(crate) async fn synced(
+    tx: &mut DbTx,
+    run: Uuid,
+    token: &str,
+    due: Timestamp,
+) -> Result<(), DbError> {
+    sqlx::query(SYNCED)
+        .bind(run)
+        .bind(token)
+        .bind(due.as_unix_micros())
+        .execute(tx.conn())
+        .await?;
+    Ok(())
+}
+
+/// A syncing run reads the change list again at `due`, its token unchanged.
+pub(crate) async fn sync_later(tx: &mut DbTx, run: Uuid, due: Timestamp) -> Result<(), DbError> {
+    sqlx::query(SYNC_LATER)
+        .bind(run)
+        .bind(due.as_unix_micros())
+        .execute(tx.conn())
+        .await?;
+    Ok(())
+}
+
+/// A syncing run is planned again by the next cycle.
+pub(crate) async fn replan(tx: &mut DbTx, run: Uuid) -> Result<(), DbError> {
+    sqlx::query(REPLAN).bind(run).execute(tx.conn()).await?;
+    Ok(())
+}
+
+pub(crate) async fn set_token(tx: &mut DbTx, run: Uuid, token: &str) -> Result<(), DbError> {
+    sqlx::query(SET_TOKEN)
+        .bind(run)
+        .bind(token)
+        .execute(tx.conn())
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn set_keep(tx: &mut DbTx, run: Uuid, keep: bool) -> Result<(), DbError> {
+    sqlx::query(SET_KEEP)
+        .bind(run)
+        .bind(keep)
+        .execute(tx.conn())
+        .await?;
+    Ok(())
+}
+
 /// Sets the claim's end: later to renew it, now to hand the run to the next cycle.
 pub(crate) async fn renew(tx: &mut DbTx, run: Uuid, until: Timestamp) -> Result<(), DbError> {
     sqlx::query(RENEW)
@@ -228,6 +313,7 @@ fn run_row(row: &sqlx::postgres::PgRow) -> Result<RunRow, DbError> {
             folders: row.try_get(5)?,
             include_shared: row.try_get(6)?,
             target: row.try_get(7)?,
+            keep_in_sync: row.try_get(17)?,
         },
         files_total: row.try_get(8)?,
         bytes_total: row.try_get(9)?,
@@ -238,6 +324,7 @@ fn run_row(row: &sqlx::postgres::PgRow) -> Result<RunRow, DbError> {
         skipped: row.try_get(14)?,
         started_at: Timestamp::from_unix_micros(row.try_get(15)?),
         finished_at: finished_at.map(Timestamp::from_unix_micros),
+        change_token: row.try_get(18)?,
     })
 }
 
@@ -246,6 +333,7 @@ pub(crate) fn state_text(state: DriveRunState) -> &'static str {
         DriveRunState::Planning => "planning",
         DriveRunState::Running => "running",
         DriveRunState::Paused => "paused",
+        DriveRunState::Syncing => "syncing",
         DriveRunState::Done => "done",
         DriveRunState::Cancelled => "cancelled",
         DriveRunState::Failed => "failed",
@@ -257,6 +345,7 @@ fn state_of(text: &str) -> Result<DriveRunState, DbError> {
         "planning" => DriveRunState::Planning,
         "running" => DriveRunState::Running,
         "paused" => DriveRunState::Paused,
+        "syncing" => DriveRunState::Syncing,
         "done" => DriveRunState::Done,
         "cancelled" => DriveRunState::Cancelled,
         "failed" => DriveRunState::Failed,

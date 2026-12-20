@@ -32,6 +32,7 @@ fn whole_drive() -> DriveImportChoices {
         folders: Vec::new(),
         include_shared: false,
         target: "Google Drive".to_owned(),
+        keep_in_sync: true,
     }
 }
 

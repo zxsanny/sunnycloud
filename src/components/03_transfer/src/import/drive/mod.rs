@@ -1,7 +1,9 @@
 //! The Google Drive import (AZ-4723, contract `google_drive_import.md`): Google's listing as entries of the folder
 //! import's plan, the plan with Google's own test of an unchanged file, the stored runs, the job that plans and
-//! copies them, and the service behind the routes. Nothing is ever written to Google Drive.
+//! copies them and keeps them in sync with Drive's change list (AZ-4724), and the service behind the routes.
+//! Nothing is ever written to Google Drive.
 
+mod changes;
 mod copying;
 pub(crate) mod file_repo;
 mod google;
@@ -11,11 +13,15 @@ pub(crate) mod plan;
 mod planning;
 mod run_repo;
 mod service;
+mod sync;
+mod sync_repo;
+mod syncing;
 
 use std::sync::Arc;
 
 use contracts::{DriveAccess, SkipReason};
 
+pub use changes::{ChangePage, DriveChange, NextChanges};
 pub use google::{DriveSource, GoogleError, SetupError as DriveSetupError};
 pub use job::DriveImportJob;
 pub use listing::{DriveItem, Export};
@@ -43,6 +49,7 @@ pub fn google_drive_import(
         source,
         config.google_drive_import_cycle_budget,
         config.google_drive_import_lease,
+        config.google_drive_sync_interval,
     );
     Ok((service, job))
 }

@@ -1,5 +1,5 @@
 //! The Google Drive import's runs (AZ-4723): start a run with the person's choices, pause, resume or cancel the
-//! current run, and read it (first load only; the live state is AZ-4725's). 03's `DriveImportService` decides
+//! current run, turn its "Keep in sync" on or off (AZ-4724), and read it (first load only; the live state is AZ-4725's). 03's `DriveImportService` decides
 //! everything; these handlers bind, call and map. The connection's own routes are in `signin::google_drive`.
 
 use axum::Json;
@@ -63,7 +63,10 @@ const ACT_SPEC: RouteSpec = RouteSpec::new(
     AuthClass::SessionOnly,
     BodyClass::Small,
 )
-.summary("Pause, resume or cancel the current run; a pause or cancel takes effect after the file under way")
+.summary(
+    "Pause, resume or cancel the current run, or turn its Keep in sync on or off; a pause or cancel takes effect \
+     after the file under way",
+)
 .errors(ACT_ERRORS)
 .request(ACT_REQUEST)
 .response(DRIVE_RUN);
@@ -125,16 +128,22 @@ async fn current(State(services): State<Services>, user: User) -> Answer {
     Ok(Json(run_body(&run)).into_response())
 }
 
-/// `{target, folders?, include_shared?}`: no folders is the whole Drive; shared files are left out unless asked.
+/// `{target, folders?, include_shared?, keep_in_sync?}`: no folders is the whole Drive; shared files are left out
+/// unless asked; "Keep in sync" is on unless turned off.
 fn choices(body: &Value) -> Option<DriveImportChoices> {
-    let members = json_body::object(body, &["target", "folders", "include_shared"])?;
+    let members = json_body::object(
+        body,
+        &["target", "folders", "include_shared", "keep_in_sync"],
+    )?;
     let target = required(members, "target", text).filter(|target| target.len() <= MAX_TARGET)?;
     let folders = optional(members, "folders", folder_ids)?.unwrap_or_default();
     let include_shared = optional(members, "include_shared", Value::as_bool)?.unwrap_or(false);
+    let keep_in_sync = optional(members, "keep_in_sync", Value::as_bool)?.unwrap_or(true);
     Some(DriveImportChoices {
         folders,
         include_shared,
         target,
+        keep_in_sync,
     })
 }
 
@@ -159,6 +168,8 @@ fn action(body: &Value) -> Option<DriveRunAction> {
         "pause" => Some(DriveRunAction::Pause),
         "resume" => Some(DriveRunAction::Resume),
         "cancel" => Some(DriveRunAction::Cancel),
+        "sync_on" => Some(DriveRunAction::SyncOn),
+        "sync_off" => Some(DriveRunAction::SyncOff),
         _ => None,
     }
 }
@@ -172,6 +183,7 @@ fn run_body(run: &DriveRun) -> Value {
             "target": run.choices.target,
             "folders": run.choices.folders,
             "include_shared": run.choices.include_shared,
+            "keep_in_sync": run.choices.keep_in_sync,
         },
         "files_total": run.files_total,
         "bytes_total": run.bytes_total,
@@ -190,6 +202,7 @@ fn state_text(state: DriveRunState) -> &'static str {
         DriveRunState::Planning => "planning",
         DriveRunState::Running => "running",
         DriveRunState::Paused => "paused",
+        DriveRunState::Syncing => "syncing",
         DriveRunState::Done => "done",
         DriveRunState::Cancelled => "cancelled",
         DriveRunState::Failed => "failed",
@@ -236,6 +249,11 @@ const START_REQUEST: SchemaRef = SchemaRef {
                     "type": "boolean",
                     "description": "Also copy the files others shared with the person, into `Shared with me`. Default \
                                     false."
+                },
+                "keep_in_sync": {
+                    "type": "boolean",
+                    "description": "After the copy, follow Drive's changes about once a minute: new and changed files \
+                                    are copied, moves and renames followed, deletions kept here. Default true."
                 }
             }
         })
@@ -250,7 +268,14 @@ const ACT_REQUEST: SchemaRef = SchemaRef {
             "required": ["action"],
             "additionalProperties": false,
             "properties": {
-                "action": {"type": "string", "enum": ["pause", "resume", "cancel"]}
+                "action": {
+                    "type": "string",
+                    "enum": ["pause", "resume", "cancel", "sync_on", "sync_off"],
+                    "description": "`pause`: planning or running. `resume`: paused. `cancel`: planning, running, \
+                                    paused or syncing. `sync_off`: a syncing run is done; any other active run copies \
+                                    to the end and is done. `sync_on`: an active run syncs after the copy; a done run \
+                                    syncs again from where it stopped."
+                }
             }
         })
     },
@@ -270,7 +295,9 @@ const DRIVE_RUN: SchemaRef = SchemaRef {
                 "id": {"type": "string", "format": "uuid"},
                 "state": {
                     "type": "string",
-                    "enum": ["planning", "running", "paused", "done", "cancelled", "failed"]
+                    "enum": ["planning", "running", "paused", "syncing", "done", "cancelled", "failed"],
+                    "description": "`syncing`: copied, and following Drive's changes (Keep in sync); a change with \
+                                    files to copy makes it `running` again."
                 },
                 "failure": {
                     "type": ["string", "null"],
@@ -285,11 +312,12 @@ const DRIVE_RUN: SchemaRef = SchemaRef {
                 },
                 "choices": {
                     "type": "object",
-                    "required": ["target", "folders", "include_shared"],
+                    "required": ["target", "folders", "include_shared", "keep_in_sync"],
                     "properties": {
                         "target": {"type": "string"},
                         "folders": {"type": "array", "items": {"type": "string"}},
-                        "include_shared": {"type": "boolean"}
+                        "include_shared": {"type": "boolean"},
+                        "keep_in_sync": {"type": "boolean"}
                     }
                 },
                 "files_total": count(),

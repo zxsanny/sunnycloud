@@ -47,7 +47,13 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
    service and the job on 12's scheduler with a lease claim), 11's three routes under `/imports/google-drive/runs`
    with two new 409 codes, 12's wiring, the OpenAPI snapshot and the web client. Decisions:
    `_docs/02_task_plans/google-drive-import/decisions.md` D1-D9.
-6. Then AZ-4724 with AZ-4725, AZ-4726 in queue order.
+6. Batch 281, AZ-4724: contracts first (`keep_in_sync`, `syncing`, `sync_on` / `sync_off`, `923ab826`), a new
+   migration (the run's token, flag and next read; the folder map table; the Drive place of a planned file and a
+   copy), then 03: the change calls (`changes.rs`), the pure steps (`sync.rs`), the sync tick (`syncing.rs`, a
+   re-plan for a refused token or a new folder), the token and the folder map stored with each plan, the claim of a
+   due syncing run, `google_drive_sync_interval`; 11's start body, actions and run state; the OpenAPI snapshot and
+   the web client. Decisions D10-D13.
+7. Then AZ-4725, AZ-4726 in queue order.
 
 ### Proof
 - `src/contracts/tests/google_drive.rs`, `src/contracts/tests/blob_errors.rs`: no token or sealed byte is printed.
@@ -56,6 +62,10 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
 - AZ-4723 ACs 1-3: `03_transfer/src/import/drive/{plan_tests,listing_tests}.rs`; against PostgreSQL with a fake
   Google `03_transfer/tests/transfer/drive_import.rs` (a whole run, a second run, pause, resume, cancel, a restart,
   no space, a disconnect, a refused listing, the erase); the routes `11_http_api/tests/it/identity/google_drive_runs.rs`.
+- AZ-4724 AC-1 (a change list into steps): `03_transfer/src/import/drive/sync_tests.rs`; AC-2 (a refused token
+  re-plans, no full re-copy): `syncing.rs`'s unit test and, against PostgreSQL with the fake Google's change list,
+  `03_transfer/tests/transfer/drive_sync.rs` (new, changed, trashed, moved, renamed, a new folder, a refused token,
+  sync off and on, the interval); the sync switches in `plan_tests.rs` and the routes test.
 
 ### Risks
 - The CI-parity gate cannot pass on macOS (gotcha `workspace-clippy-on-macos.md`): `dev` is not pushed until the

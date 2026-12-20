@@ -1,5 +1,5 @@
 //! The plan of a Drive run and the moves of a run: AZ-4723 AC-1 (new, changed, already there), AC-2 (the space
-//! check) and AC-3 (pause, resume, cancel; a landed commit is not copied again).
+//! check) and AC-3 (pause, resume, cancel; a landed commit is not copied again); AZ-4724's sync switches.
 
 use std::collections::HashMap;
 
@@ -11,7 +11,7 @@ use sc_names::{name_key, validate_name};
 use uuid::Uuid;
 
 use super::super::listing::{DriveItem, drive_entries};
-use super::{Copied, NotNow, after_action, landed, plan_drive};
+use super::{Acted, Copied, NotNow, after_action, landed, plan_drive};
 use crate::import::plan::{ExistingNode, ExistingTree, Listing, Space};
 
 const ROOT: &str = "root-id";
@@ -47,6 +47,7 @@ fn whole_drive() -> DriveImportChoices {
         folders: Vec::new(),
         include_shared: false,
         target: "Google Drive".to_owned(),
+        keep_in_sync: true,
     }
 }
 
@@ -84,6 +85,8 @@ fn space(free: i64) -> Space {
 
 fn copied(node: u128, md5: Option<&str>, modified: i64, size: u64) -> Copied {
     Copied {
+        drive_parent: None,
+        drive_name: None,
         node_id: Uuid::from_u128(node),
         md5: md5.map(str::to_owned),
         modified: Timestamp::from_unix_micros(modified),
@@ -290,22 +293,65 @@ fn the_space_check_accepts_a_plan_that_fits_and_counts_only_new_bytes() {
 fn pause_resume_and_cancel_move_the_run_between_its_states() {
     // Arrange
     use DriveRunAction::{Cancel, Pause, Resume};
-    use DriveRunState::{Cancelled, Done, Failed, Paused, Planning, Running};
+    use DriveRunState::{Cancelled, Done, Failed, Paused, Planning, Running, Syncing};
+    let state = |acted: Result<Acted, NotNow>| acted.map(|acted| acted.state);
 
     // Act + Assert
-    assert_eq!(after_action(Running, true, Pause), Ok(Paused));
-    assert_eq!(after_action(Planning, false, Pause), Ok(Paused));
-    assert_eq!(after_action(Paused, true, Resume), Ok(Running));
-    assert_eq!(after_action(Paused, false, Resume), Ok(Planning));
-    for state in [Planning, Running, Paused] {
-        assert_eq!(after_action(state, true, Cancel), Ok(Cancelled));
+    assert_eq!(state(after_action(Running, true, true, Pause)), Ok(Paused));
+    assert_eq!(
+        state(after_action(Planning, false, false, Pause)),
+        Ok(Paused)
+    );
+    assert_eq!(state(after_action(Paused, true, true, Resume)), Ok(Running));
+    assert_eq!(
+        state(after_action(Paused, false, false, Resume)),
+        Ok(Planning)
+    );
+    for from in [Planning, Running, Paused, Syncing] {
+        assert_eq!(state(after_action(from, true, true, Cancel)), Ok(Cancelled));
     }
-    assert_eq!(after_action(Running, true, Resume), Err(NotNow));
-    assert_eq!(after_action(Paused, true, Pause), Err(NotNow));
-    for state in [Done, Cancelled, Failed] {
+    assert_eq!(after_action(Running, true, true, Resume), Err(NotNow));
+    assert_eq!(after_action(Paused, true, true, Pause), Err(NotNow));
+    assert_eq!(after_action(Syncing, true, true, Pause), Err(NotNow));
+    for from in [Done, Cancelled, Failed] {
         for action in [Pause, Resume, Cancel] {
-            assert_eq!(after_action(state, true, action), Err(NotNow));
+            assert_eq!(after_action(from, true, true, action), Err(NotNow));
         }
+    }
+}
+
+#[test]
+fn keep_in_sync_off_ends_a_syncing_run_and_on_brings_a_done_one_back() {
+    // Arrange
+    use DriveRunAction::{SyncOff, SyncOn};
+    use DriveRunState::{Cancelled, Done, Failed, Paused, Planning, Running, Syncing};
+    let acted = |state, keep| {
+        Ok(Acted {
+            state,
+            keep_in_sync: Some(keep),
+        })
+    };
+
+    // Act + Assert
+    assert_eq!(
+        after_action(Syncing, true, true, SyncOff),
+        acted(Done, false)
+    );
+    for from in [Planning, Running, Paused] {
+        assert_eq!(after_action(from, true, true, SyncOff), acted(from, false));
+        assert_eq!(after_action(from, true, true, SyncOn), acted(from, true));
+    }
+    assert_eq!(
+        after_action(Syncing, true, true, SyncOn),
+        acted(Syncing, true)
+    );
+    assert_eq!(after_action(Done, true, true, SyncOn), acted(Syncing, true));
+    assert_eq!(after_action(Done, true, false, SyncOn), Err(NotNow));
+    for from in [Done, Cancelled, Failed] {
+        assert_eq!(after_action(from, true, true, SyncOff), Err(NotNow));
+    }
+    for from in [Cancelled, Failed] {
+        assert_eq!(after_action(from, true, true, SyncOn), Err(NotNow));
     }
 }
 

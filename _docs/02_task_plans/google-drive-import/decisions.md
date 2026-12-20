@@ -60,3 +60,52 @@ its batch reports (`_docs/03_implementation/batch_27{6..9}_loop10_report.md`); t
   Drive again up to the failing page. Now it ends the run `failed: listing_refused` (a new value of
   `DriveRunFailure`, contract 1.1.0); Google busy (429, 5xx, no answer) still waits for the next cycle.
 - Reversible: yes. If wrong: a run whose listing Google refused once must be started again by the person.
+
+# AZ-4724 (keep in sync)
+
+## D10 Each change becomes a step; a re-plan only when the change list cannot say what to do — spec
+- **Settled by** the spec ("each change becomes the next step"; "an expired change token leads to a full re-plan")
+  and scale: re-listing the whole Drive on every change would keep a 60,000-file Drive listing nonstop while one doc
+  is edited. Drive's docs (read 2026-12-20): `changes.list` pages end with `newStartPageToken`; a file the person
+  lost has `removed: true` and no `file`; tokens are documented as not expiring; nothing says a folder move changes
+  its children, so a folder move is followed by moving the folder here.
+- Steps (pure, `sync::sync_steps`): the last change of each item counts. Inside the run's folders a new file is
+  copied; a changed file (`md5Checksum`, or time and size for Google types, against `google_drive_copies`) gets a
+  new revision; a file or folder moved or renamed inside is moved or renamed here (`TreeService::update_node`);
+  moved out, trashed or removed stays here. A folder not seen before appearing inside (new, or moved in with its
+  content, which brings no changes of its own) is created here, the moves into it are followed, and the run is
+  planned again: the plan copies what it holds and finds the moved files already there. A change list Google
+  refuses (`Refused`, `NotFound`, an answer the server does not read) plans the run again too.
+- Inside = the run's folder map (`google_drive_run_folders`: Drive folder id → its Drive parent and name, and the
+  folder here) leads from the item's parent to a root (a chosen folder, the Drive's root, a top folder shared with
+  the person; roots have no parent). A folder the plan skipped (vault, file in its place, refused or duplicate
+  name) stays in the map without a folder here, so its changes are not taken for a new folder and its files are not
+  followed.
+
+## D11 The change token is taken when planning starts — auto-applied (safe to accept unread)
+- The spec says "at the end of the first copy"; taken before the listing instead, so nothing changed during a long
+  first copy is missed (a change already copied comes back as "already there"). Every plan (a re-plan too) takes a
+  fresh one. Kept on the run whatever "Keep in sync" says, so turning it on later resumes from it.
+
+## D12 State `syncing`; "Keep in sync" as two actions — auto-applied (safe to accept unread)
+- After the last file a run with keep in sync on goes `syncing` (an active run: it blocks a second start, as
+  planning, running and paused do); with it off, `done`. A sync with files to copy moves the run to `running`, and
+  back to `syncing` at the end. `PATCH …/runs/current` gains `sync_on` and `sync_off`: off ends a syncing run
+  (`done`) or clears the flag of a planning, running or paused one; on sets the flag, or brings a `done` run back to
+  `syncing` from its kept token. Pause and resume apply to planning and running only; cancel also ends a syncing
+  run.
+- The start's choices gain `keep_in_sync` (default true); the run's `choices.keep_in_sync` is the live flag.
+- `google_drive_sync_interval` (1 min): a syncing run is claimed once that long after its last read; Google busy
+  (429, 5xx) waits one interval too, rather than the next 10 s cycle.
+
+## D13 What sync does not follow — auto-applied (safe to accept unread)
+- A file others newly share with the person, a top-level shared file (no parent in the run's folders), a new Form,
+  Site or shortcut, and a file whose owner blocks downloads are not followed by sync; a new run (or a re-plan) lists
+  them. A folder whose parent the person can no longer see is gone for them and stays here as it is.
+- A move is followed only when Drive's parent or name differs from the one recorded at the copy
+  (`google_drive_copies` and the folder map keep them), so a copy the person moved here stays where they put it
+  until Drive moves the file. A move whose place here is taken, deleted or in a vault is left as it is (logged).
+- A sync's file at a place where a different file is now gets a new revision of it, as a plan does; a folder or a
+  vault in its place, a name the tree refuses, or a second new file of the same name in one folder, is a skipped row
+  the person sees. A new file in a folder the person deleted here is not copied (the deletion is theirs); a re-plan,
+  like a new run, brings such a folder back while Drive has it.

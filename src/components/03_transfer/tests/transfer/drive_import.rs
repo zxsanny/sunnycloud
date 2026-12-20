@@ -7,15 +7,9 @@ use contracts::{
 };
 use std::sync::atomic::Ordering;
 
-use crate::drive_support::{DriveWorld, doc, file, folder, form};
+use crate::drive_support::{DriveWorld, doc, file, folder, form, pdf};
 
 const TARGET: &str = "Google Drive";
-
-fn pdf(seed: &str, size: usize) -> Vec<u8> {
-    let mut content = b"%PDF-1.7\n".to_vec();
-    content.extend(seed.bytes().cycle().take(size - content.len()));
-    content
-}
 
 async fn world() -> DriveWorld {
     DriveWorld::new(
@@ -323,7 +317,8 @@ async fn the_account_erase_removes_the_import_rows_a_few_at_a_time() {
     assert_eq!(remaining, 0);
     let left = world.rows("google_drive_runs").await
         + world.rows("google_drive_run_files").await
-        + world.rows("google_drive_copies").await;
+        + world.rows("google_drive_copies").await
+        + world.rows("google_drive_run_folders").await;
     assert_eq!(left, 0);
     drop(lifecycle);
     world.finish().await;

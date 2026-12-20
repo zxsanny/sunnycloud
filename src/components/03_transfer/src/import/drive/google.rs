@@ -1,5 +1,5 @@
-//! Drive API v3 for the Google Drive import (AZ-4723): the id of "My Drive", the listing, a file's content and a
-//! Google type's export. Read-only: no call writes to Google Drive. One reqwest client with rustls and the platform
+//! Drive API v3 for the Google Drive import (AZ-4723): the id of "My Drive", the listing, a file's content, a
+//! Google type's export and the change list (AZ-4724, `super::changes`). Read-only: no call writes to Google Drive. One reqwest client with rustls and the platform
 //! verifier (as 01 and sync-core), HTTPS only, no redirect followed, no proxy; every URL is Google's API base with
 //! the file id as one encoded path segment. [`DriveSource`] lets the job run against a test double.
 
@@ -17,16 +17,17 @@ use sc_clock::{Timestamp, parse_rfc3339};
 use serde::Deserialize;
 use thiserror::Error;
 
+use super::changes::ChangePage;
 use super::listing::{DriveItem, Export};
 
 const API_BASE: &str = "https://www.googleapis.com/drive/v3/";
 const LIST_FIELDS: &str = "nextPageToken,files(id,name,mimeType,parents,size,md5Checksum,modifiedTime,ownedByMe,\
                            capabilities/canDownload)";
-const PAGE_SIZE: &str = "1000";
+pub(super) const PAGE_SIZE: &str = "1000";
 /// Google refuses exports above 10 MB; an answer larger than this is not held in memory.
 const MAX_EXPORT_BYTES: usize = 11 * 1024 * 1024;
 /// Listing pages and error answers are far smaller.
-const MAX_JSON_BYTES: usize = 8 * 1024 * 1024;
+pub(super) const MAX_JSON_BYTES: usize = 8 * 1024 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 /// No read of a download may stall longer than this; a whole download has no deadline.
 const READ_TIMEOUT: Duration = Duration::from_secs(120);
@@ -86,6 +87,16 @@ pub trait DriveSource: Send + Sync {
         id: &str,
         export: Export,
     ) -> Result<Bytes, GoogleError>;
+
+    /// The token the person's change list is read from, as the Drive stands now (AZ-4724).
+    async fn start_token(&self, token: &DriveAccessToken) -> Result<String, GoogleError>;
+
+    /// One page of the person's change list from the token `page`.
+    async fn changes(
+        &self,
+        token: &DriveAccessToken,
+        page: &str,
+    ) -> Result<ChangePage, GoogleError>;
 }
 
 pub(crate) struct GoogleDrive {
@@ -120,23 +131,25 @@ impl GoogleDrive {
         Ok(Arc::new(GoogleDrive { client, base }))
     }
 
-    /// `files` or `files/<id>` (the id one encoded segment), plus `tail` segments.
-    fn url(&self, id: Option<&str>, tail: &[&str]) -> Result<Url, GoogleError> {
+    /// The API base plus `segments`, each one encoded path segment.
+    pub(super) fn at(&self, segments: &[&str]) -> Result<Url, GoogleError> {
         let mut url = self.base.clone();
-        {
-            let mut segments = url
-                .path_segments_mut()
-                .map_err(|()| unexpected("the Drive API base cannot hold a path"))?;
-            segments.pop_if_empty().push("files");
-            if let Some(id) = id {
-                segments.push(id);
-            }
-            segments.extend(tail);
-        }
+        url.path_segments_mut()
+            .map_err(|()| unexpected("the Drive API base cannot hold a path"))?
+            .pop_if_empty()
+            .extend(segments);
         Ok(url)
     }
 
-    async fn send(
+    /// `files` or `files/<id>`, plus `tail` segments.
+    fn url(&self, id: Option<&str>, tail: &[&str]) -> Result<Url, GoogleError> {
+        let mut segments = vec!["files"];
+        segments.extend(id);
+        segments.extend(tail);
+        self.at(&segments)
+    }
+
+    pub(super) async fn send(
         &self,
         url: Url,
         token: &DriveAccessToken,
@@ -211,6 +224,18 @@ impl DriveSource for GoogleDrive {
             other => other,
         }
     }
+
+    async fn start_token(&self, token: &DriveAccessToken) -> Result<String, GoogleError> {
+        self.read_start_token(token).await
+    }
+
+    async fn changes(
+        &self,
+        token: &DriveAccessToken,
+        page: &str,
+    ) -> Result<ChangePage, GoogleError> {
+        self.read_changes(token, page).await
+    }
 }
 
 #[derive(Deserialize)]
@@ -228,7 +253,7 @@ struct Page {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct File {
+pub(super) struct File {
     id: String,
     name: String,
     mime_type: String,
@@ -241,6 +266,9 @@ struct File {
     #[serde(default)]
     owned_by_me: bool,
     capabilities: Option<Capabilities>,
+    /// Asked in the change list only; the listing asks for files not in the trash.
+    #[serde(default)]
+    pub(super) trashed: bool,
 }
 
 #[derive(Deserialize)]
@@ -322,7 +350,10 @@ pub(crate) fn classify(status: StatusCode, reason: Option<&str>) -> GoogleError 
 }
 
 /// The whole body, refused past `limit` bytes.
-async fn read_limited(mut response: Response, limit: usize) -> Result<Bytes, GoogleError> {
+pub(super) async fn read_limited(
+    mut response: Response,
+    limit: usize,
+) -> Result<Bytes, GoogleError> {
     let mut body = BytesMut::new();
     while let Some(chunk) = response.chunk().await.map_err(network)? {
         if body.len() + chunk.len() > limit {
@@ -349,11 +380,11 @@ fn network(error: reqwest::Error) -> GoogleError {
     GoogleError::Unavailable(Box::new(error))
 }
 
-fn shape(error: &serde_json::Error) -> GoogleError {
+pub(super) fn shape(error: &serde_json::Error) -> GoogleError {
     unexpected(&format!("an answer of another shape: {error}"))
 }
 
-fn unexpected(what: &str) -> GoogleError {
+pub(super) fn unexpected(what: &str) -> GoogleError {
     GoogleError::Unexpected(format!("google drive: {what}").into())
 }
 

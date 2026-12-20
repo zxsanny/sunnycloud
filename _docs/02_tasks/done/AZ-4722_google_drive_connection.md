@@ -5,7 +5,7 @@ source: operator, chat 2026-12-19 (Google Drive import), decomposed from google-
 origin: operator
 severity: medium
 depends_on: [AZ-4718]
-status: ready
+status: done
 tracker: AZ-4722
 epic: AZ-4721
 created: 2026-12-19

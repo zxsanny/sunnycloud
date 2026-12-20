@@ -97,11 +97,12 @@ impl DriveImportService for RecordingDrive {
         choices: DriveImportChoices,
     ) -> Result<DriveRun, DriveImportError> {
         self.0.record(format!(
-            "DriveImportService::start {} target={} folders={} shared={}",
+            "DriveImportService::start {} target={} folders={} shared={} sync={}",
             Self::caller(principal),
             choices.target,
             choices.folders.join(","),
-            choices.include_shared
+            choices.include_shared,
+            choices.keep_in_sync
         ));
         self.next_run("DriveImportService::start")
     }

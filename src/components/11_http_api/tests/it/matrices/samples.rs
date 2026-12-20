@@ -480,6 +480,7 @@ fn drive_run() -> DriveRun {
             folders: Vec::new(),
             include_shared: false,
             target: "Google Drive".to_owned(),
+            keep_in_sync: true,
         },
         files_total: 3,
         bytes_total: 3000,
