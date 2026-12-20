@@ -19,6 +19,7 @@ export type {
   DeviceGrantDecision,
   DeviceList,
   GoogleDriveConnection,
+  GoogleDriveFolder,
   GoogleDriveImportAction,
   GoogleDriveImportRun,
   GoogleDriveImportStart,

@@ -56,6 +56,7 @@ pub async fn drive_world_with(change: impl FnOnce(&mut IdentityConfig)) -> Drive
         harness.clock.clone(),
         &harness.config,
         keyring.clone(),
+        harness.audit(),
     )
     .expect("drive service");
     let mut conn = harness.fixture_conn().await;

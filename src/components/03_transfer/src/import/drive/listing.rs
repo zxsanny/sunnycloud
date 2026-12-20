@@ -12,6 +12,10 @@ use sc_clock::Timestamp;
 /// The folder of the target that holds the files shared with the person.
 pub(crate) const SHARED_FOLDER: &str = "Shared with me";
 
+/// The name of a skipped entry for a chosen folder the Drive no longer has: its name is not known any more.
+const MISSING_FOLDER: &str = "Google Drive folder";
+const MISSING_REASON: &str = "the folder is no longer in your Google Drive";
+
 const GOOGLE_TYPE: &str = "application/vnd.google-apps.";
 pub(super) const FOLDER: &str = "application/vnd.google-apps.folder";
 const SHORTCUT: &str = "application/vnd.google-apps.shortcut";
@@ -208,6 +212,20 @@ pub(crate) fn drive_entries(
         sort(&mut chosen);
         for folder in chosen {
             walk.root(folder, &[]);
+        }
+        // A chosen folder the Drive no longer has (deleted, trashed, unshared) is told, not dropped (AZ-4731).
+        for id in &choices.folders {
+            let listed = by_id
+                .get(id.as_str())
+                .is_some_and(|item| item.mime_type == FOLDER);
+            if !listed {
+                walk.out.entries.push(SourceEntry {
+                    path: vec![format!("{MISSING_FOLDER} {id}")],
+                    kind: SourceKind::Unreadable {
+                        reason: MISSING_REASON.to_owned(),
+                    },
+                });
+            }
         }
     }
     if choices.include_shared && !shared.is_empty() {

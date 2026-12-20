@@ -2,9 +2,9 @@
 
 loop: 10
 feature: google-drive-import
-rounds: 1
-verdict: CLARIFY
-report_of_round: 1
+rounds: 2
+verdict: COMPLETE
+report_of_round: 2
 
 ## Round 1
 
@@ -124,3 +124,42 @@ none
 
 - `scenarios.md` absent (pre-4.7 spec): the epic has no scenario table, so no rows were appended; the baseline is the
   epic's queue item.
+
+## Round 2
+
+**Date**: 2026-12-20
+**Implement pass**: batch 284 (AZ-4731, AZ-4732), `_docs/03_implementation/batch_284_loop10_report.md`; the loop's
+`implementation_report_google-drive-import_loop10.md`
+**Verdict**: COMPLETE — 6 covered / 1 out-of-scope / 0 gap-clear / 0 gap-unclear
+
+Rows of round 1 that were `covered` or `out-of-scope` are unchanged by batch 284 and not walked again.
+
+### Coverage matrix
+
+| id | scenario | status | evidence | source |
+|----|----------|--------|----------|--------|
+| S4 | Choose chosen folders, and a chosen folder Google no longer has | covered | AZ-4731 checks 1-4; `import/drive/folders.rs` (`the_subfolders_are_the_folders_only_sorted_by_name`, `only_letters_digits_dash_and_underscore_make_a_drive_id`), `listing_tests.rs::a_chosen_folder_the_drive_no_longer_has_is_a_skipped_entry_with_its_reason`, `plan_tests.rs::a_missing_chosen_folder_is_skipped_and_the_others_are_planned`, `listing_tests.rs::chosen_folders_become_folders_of_the_target_and_a_nested_choice_comes_with_its_parent`, `drive_import.rs::the_picker_lists_a_folder_s_subfolders_and_refuses_a_malformed_parent_without_asking_google`, `google_drive_folders.rs`, `picker.test.ts`; `service.rs` `folders`, `google.rs` `child_folders`, `registry/imports.rs` `GET /imports/google-drive/folders`, `FolderPicker.svelte`, `ChooseCard.svelte` | round 1 G1, D17 A |
+| G2 | An erased account's grant at Google is revoked | covered | AZ-4732 checks 1, 2; `google_drive_erase.rs::an_erased_account_s_connection_is_deleted_and_revoked_once`, `a_live_account_s_connection_is_left_alone`, `a_failed_revoke_at_erase_still_deletes_and_logs_a_warning`, `purger/drive_grant.rs` (both tests); `drive.rs` `revoke_for_erase`, `drive_repo.rs` `delete_if_deleting`, `deletion_purger.rs` `revoke_drive_grant`, `server/src/root/lists.rs` | round 1 G2, D19 A |
+| G3 | Connect and disconnect in the audit log | covered | AZ-4732 check 3; `google_drive_erase.rs::connect_and_disconnect_each_write_one_event_with_ids_only`, `a_failing_audit_insert_fails_the_connect_and_the_disconnect`; `audit_events.rs` builders, `drive_repo.rs` `record_in` | round 1 G3, D20 A |
+| R2-1 | A reconnect (a renewed connection) is audited too | covered | AZ-4732 outcome 2 ("a new or renewed connection"); every connect goes through `store` → `drive_repo::upsert` with the event; `connect_and_disconnect_each_write_one_event_with_ids_only` | axis: new event, existing caller |
+| R2-2 | A start with a folder id Drive could not have made | covered | AZ-4731 constraint (ids are Drive ids) and batch 284 review nit 1; `drive_import.rs::a_start_with_a_folder_id_drive_could_not_have_made_is_refused_and_no_run_exists`; `service.rs` `start` | batch 284 review |
+| B284 | Batch 284 discoveries 1-5 (no "has subfolders", the missing folder's label, a refusal shown as not found, a failed revoke at erase, the tree test config) | covered | `batch_284_loop10_report.md` and the tests above; row 1 is recorded in the AZ-4731 spec's `## Result` | batch 284 |
+| R1-NW1 | An admin reset leaves a Drive connection in place | out-of-scope | AZ-4732 `## Excluded`: "An admin reset leaving a Drive connection in place (raised by the D20 second opinion): a separate decision, not this task." | round 1 Not walked |
+
+### Gaps that need a decision (gap-unclear)
+
+none
+
+### Gaps that are clear (gap-clear)
+
+none
+
+### Not walked
+
+- Round 1's other two rows stay not walked: an account deactivated or out of quota mid-run (mapped and shown, no
+  Drive-specific test), and the 101st person while the app is unverified at Google.
+
+### Harness gaps
+
+- `scenarios.md` still absent (pre-4.7 spec): no rows appended.
+

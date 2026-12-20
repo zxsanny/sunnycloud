@@ -3,13 +3,13 @@
 ## Current Step
 flow: existing-code
 kind: product
-step: 9
-name: New Task
+step: 11
+name: Run Tests
 status: in_progress
 sub_step:
   phase: 0
-  name: clarify
-  detail: "assess round 2 → clarify (loop 10, Google Drive import; resumed on zxstation from the Mac clone)"
+  name: run-tests
+  detail: "loop 10, Google Drive import: assessment round 2 COMPLETE after batch 284"
 retry_count: 0
 tracker: jira
 loop: 10
@@ -17,7 +17,7 @@ waiting_on: decisions D61-D64 (2026-12-20); needs N6, N7, N9, N13, N19, N20
 branch: dev
 plan_artifact: _docs/loops/loop10/plan10.md
 plan_confirmed: true
-plan_step_index: 1
+plan_step_index: 3
 assess_round: 1
 role: launcher
 

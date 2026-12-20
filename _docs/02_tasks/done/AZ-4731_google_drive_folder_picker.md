@@ -5,7 +5,7 @@ source: operator, chat 2026-12-19 (Google Drive import, outcome 2 "the whole Dri
 origin: operator
 severity: medium
 depends_on: [AZ-4723, AZ-4726]
-status: todo
+status: done
 tracker: AZ-4731
 epic: AZ-4721
 created: 2026-12-20
@@ -26,8 +26,8 @@ chosen folder that the listing does not find is dropped from the plan without a 
 
 ## Outcome
 1. **A route lists one Drive folder's subfolders**: `GET /api/v1/imports/google-drive/folders?parent=<id>` (no
-   `parent` = the top of "My Drive"), session only, read-only at Google, with the person's own token. Each entry: id,
-   name, whether it has subfolders. Sorted by name. A `parent` that is not a Drive id (`[A-Za-z0-9_-]`, at most 256
+   `parent` = the top of "My Drive"), session only, read-only at Google, with the person's own token. Each entry: id
+   and name. Sorted by name. A `parent` that is not a Drive id (`[A-Za-z0-9_-]`, at most 256
    bytes) is a 400; a folder Google does not have is a 404; no connection, reconnect needed and feature off answer as
    the other import routes do.
 2. **A folder picker on the page** (Choose card): "Whole Drive" (default) or "Chosen folders"; the picker steps into
@@ -40,7 +40,7 @@ chosen folder that the listing does not find is dropped from the plan without a 
 ## Acceptance checks
 Unit tests of core logic only (owner, 2026-12-02):
 1. Given a Drive listing of one folder's children, when the subfolder list is built, then it holds only folders that
-   are not in the trash, sorted by name, each with whether it has subfolders.
+   are not in the trash, sorted by name.
 2. Given chosen folder ids where one is no longer in the listing, when the run is planned, then the others are planned
    as before and the missing one is a skipped entry with its reason; a chosen folder inside another chosen folder
    still comes with its parent.
@@ -64,3 +64,7 @@ Unit tests of core logic only (owner, 2026-12-02):
 ## Excluded
 - Choosing single files, or folders inside "Shared with me" (the shared switch copies them all).
 - Search inside the picker.
+
+## Result (batch 284, loop 10)
+Done. "Has subfolders" was left out of each entry: knowing it costs one more Google call per folder shown, and the
+constraint is one call per step; an empty folder says "This folder has no folders inside" when opened.

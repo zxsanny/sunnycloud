@@ -172,6 +172,8 @@ fn transfer_rows(id: CorrelationId) -> Vec<Row> {
         Code(ErrorCode::ImportStateConflict) => DriveImportError::StateConflict,
         Code(ErrorCode::NotFound) => DriveImportError::NoRun,
         Code(ErrorCode::InvalidName) => DriveImportError::TargetInvalid("a\u{0}".to_owned(), "a control character".to_owned()),
+        Field("parent") => DriveImportError::FolderInvalid,
+        Code(ErrorCode::NotFound) => DriveImportError::FolderNotFound,
         Fault => DriveImportError::Unexpected(fault()),
     ]
 }

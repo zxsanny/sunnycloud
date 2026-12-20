@@ -17,9 +17,9 @@ pub use download::{
     ReservationError, ReservationSource, RevisionOrCurrent,
 };
 pub use google_drive::{
-    DRIVE_PROGRESS_SKIPPED_MAX, DriveImportChoices, DriveImportError, DriveImportNotifier,
-    DriveImportProgress, DriveImportService, DriveImportSubscription, DriveRun, DriveRunAction,
-    DriveRunFailure, DriveRunState, DriveSkippedFile,
+    DRIVE_PROGRESS_SKIPPED_MAX, DriveFolderEntry, DriveImportChoices, DriveImportError,
+    DriveImportNotifier, DriveImportProgress, DriveImportService, DriveImportSubscription,
+    DriveRun, DriveRunAction, DriveRunFailure, DriveRunState, DriveSkippedFile,
 };
 pub use import::{
     ExistingFile, FileOutcome, FolderImport, ImportError, ImportPlan, PlannedFile, ReadyFile,

@@ -240,3 +240,39 @@ fn chosen_folders_become_folders_of_the_target_and_a_nested_choice_comes_with_it
     // Assert
     assert_eq!(paths(&listing), ["Work", "Work/2024", "Work/2024/q1.pdf"]);
 }
+
+#[test]
+fn a_chosen_folder_the_drive_no_longer_has_is_a_skipped_entry_with_its_reason() {
+    // Arrange
+    let items = vec![
+        folder("1", "Work", Some(ROOT)),
+        item("3", "q1.pdf", "application/pdf", Some("1")),
+        item("gone", "a file, not a folder", "text/plain", Some(ROOT)),
+    ];
+    let choices = DriveImportChoices {
+        folders: vec!["1".to_owned(), "deleted-9".to_owned(), "gone".to_owned()],
+        ..whole_drive()
+    };
+
+    // Act
+    let listing = drive_entries(&items, ROOT, &choices);
+
+    // Assert
+    assert_eq!(
+        paths(&listing),
+        [
+            "Work",
+            "Work/q1.pdf",
+            "Google Drive folder deleted-9",
+            "Google Drive folder gone"
+        ]
+    );
+    let missing = &listing.entries[2].kind;
+    assert_eq!(
+        *missing,
+        SourceKind::Unreadable {
+            reason: "the folder is no longer in your Google Drive".to_owned()
+        }
+    );
+    assert!(listing.files.keys().all(|path| path[0] == "Work"));
+}

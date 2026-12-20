@@ -174,6 +174,8 @@ impl PortError for DriveImportError {
             Self::ProviderUnavailable => business(ErrorCode::ServiceUnavailable),
             Self::StateConflict => business(ErrorCode::ImportStateConflict),
             Self::TargetInvalid(..) => business(ErrorCode::InvalidName),
+            Self::FolderInvalid => invalid_field("parent", "malformed"),
+            Self::FolderNotFound => not_found(),
             Self::Unexpected(source) => fault(source, request_id),
         }
     }

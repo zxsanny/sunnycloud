@@ -102,13 +102,13 @@ pub use sharing::{
 pub use transfer::{
     BatchCommit, BatchEntry, BatchEntryResult, BatchResult, BlockAck, CommitService,
     CommitServiceError, CommitUpload, Committed, DRIVE_PROGRESS_SKIPPED_MAX, Disposition, Download,
-    DownloadError, DownloadOptions, DownloadService, DownloadStatus, DriveImportChoices,
-    DriveImportError, DriveImportNotifier, DriveImportProgress, DriveImportService,
-    DriveImportSubscription, DriveRun, DriveRunAction, DriveRunFailure, DriveRunState,
-    DriveSkippedFile, EntryError, ExistingFile, FileOutcome, FolderImport, ImportError, ImportPlan,
-    PlannedFile, ReadyFile, ReservationError, ReservationSource, RevisionOrCurrent, SharedUploads,
-    SkipReason, Skipped, SourceEntry, SourceKind, SourcePath, Staged, StartUpload,
-    StartUploadOutcome, Started, UploadError, UploadService, UploadState,
+    DownloadError, DownloadOptions, DownloadService, DownloadStatus, DriveFolderEntry,
+    DriveImportChoices, DriveImportError, DriveImportNotifier, DriveImportProgress,
+    DriveImportService, DriveImportSubscription, DriveRun, DriveRunAction, DriveRunFailure,
+    DriveRunState, DriveSkippedFile, EntryError, ExistingFile, FileOutcome, FolderImport,
+    ImportError, ImportPlan, PlannedFile, ReadyFile, ReservationError, ReservationSource,
+    RevisionOrCurrent, SharedUploads, SkipReason, Skipped, SourceEntry, SourceKind, SourcePath,
+    Staged, StartUpload, StartUploadOutcome, Started, UploadError, UploadService, UploadState,
 };
 pub use tree::{
     Begin, BlobRevision, CommitActor, CommitEffect, EffectError, EntryFailure, EntryOutcome,

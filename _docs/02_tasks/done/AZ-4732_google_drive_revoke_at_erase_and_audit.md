@@ -5,7 +5,7 @@ source: feature assessment loop 10 gaps G2 and G3, decisions D19 and D20 answere
 origin: operator
 severity: medium
 depends_on: [AZ-4722]
-status: todo
+status: done
 tracker: AZ-4732
 epic: AZ-4721
 created: 2026-12-20

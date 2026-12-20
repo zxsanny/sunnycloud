@@ -18,7 +18,7 @@ pub use auth::{
 pub use device::{ApprovalView, Decision, DeviceGrantError, DeviceGrantService};
 pub use google_drive::{
     DriveAccess, DriveAccessToken, DriveConnection, DriveConnectionError, DriveConnectionService,
-    DriveConnectionState,
+    DriveConnectionState, DriveGrantRevoker,
 };
 pub use invite::{
     CreatedInvite, InviteError, InviteService, OperatorIdentityError, OperatorIdentityOps,

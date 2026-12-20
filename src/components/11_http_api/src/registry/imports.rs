@@ -1,16 +1,17 @@
 //! The Google Drive import's runs (AZ-4723): start a run with the person's choices, pause, resume or cancel the
-//! current run, turn its "Keep in sync" on or off (AZ-4724), and read it (first load only; the live state is AZ-4725's). 03's `DriveImportService` decides
+//! current run, turn its "Keep in sync" on or off (AZ-4724), and read it (first load only; the live state is AZ-4725's);
+//! list one Drive folder's subfolders for the folder picker (AZ-4731). 03's `DriveImportService` decides
 //! everything; these handlers bind, call and map. The connection's own routes are in `signin::google_drive`.
 
 use axum::Json;
 use axum::body::Body;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{StatusCode, Uri};
 use axum::response::IntoResponse;
 use axum::routing::on;
 use contracts::{
-    DRIVE_PROGRESS_SKIPPED_MAX, DriveImportChoices, DriveRun, DriveRunAction, DriveRunFailure,
-    DriveRunState,
+    DRIVE_PROGRESS_SKIPPED_MAX, DriveFolderEntry, DriveImportChoices, DriveRun, DriveRunAction,
+    DriveRunFailure, DriveRunState,
 };
 use sc_clock::rfc3339;
 use sc_error::ErrorCode;
@@ -18,13 +19,15 @@ use serde_json::{Value, json};
 
 use super::SchemaRef;
 use super::classes::{AuthClass, BodyClass, HttpMethod};
-use super::request::{Answer, BODY_LIMIT, Services, User, refused, services};
-use super::spec::{RouteDef, RouteSpec};
+use super::request::{Answer, BODY_LIMIT, Services, User, query_text, refused, services};
+use super::spec::{Param, ParamType, RouteDef, RouteSpec};
 use crate::json_body::{self, malformed, optional, required, text};
 use crate::problem::ApiProblem;
 
 const RUNS: &str = "/api/v1/imports/google-drive/runs";
 const CURRENT: &str = "/api/v1/imports/google-drive/runs/current";
+const FOLDERS: &str = "/api/v1/imports/google-drive/folders";
+const PARENT: &str = "parent";
 
 /// At most this many chosen folders, each a Drive id of at most `MAX_FOLDER_ID` bytes (the table's own bounds).
 const MAX_FOLDERS: usize = 1000;
@@ -42,6 +45,14 @@ const START_ERRORS: &[ErrorCode] = &[
 ];
 const ACT_ERRORS: &[ErrorCode] = &[ErrorCode::NotFound, ErrorCode::ImportStateConflict];
 const CURRENT_ERRORS: &[ErrorCode] = &[ErrorCode::NotFound];
+const FOLDERS_ERRORS: &[ErrorCode] = &[
+    ErrorCode::InvalidRequest,
+    ErrorCode::FeatureOff,
+    ErrorCode::NotFound,
+    ErrorCode::ReconnectNeeded,
+    ErrorCode::ServiceUnavailable,
+];
+const FOLDERS_PARAMS: &[Param] = &[Param::query(PARENT, ParamType::String)];
 
 const START_SPEC: RouteSpec = RouteSpec::new(
     HttpMethod::Post,
@@ -85,6 +96,21 @@ const CURRENT_SPEC: RouteSpec = RouteSpec::new(
 .errors(CURRENT_ERRORS)
 .response(DRIVE_RUN);
 
+const FOLDERS_SPEC: RouteSpec = RouteSpec::new(
+    HttpMethod::Get,
+    FOLDERS,
+    "DriveImportService::folders",
+    AuthClass::SessionOnly,
+    BodyClass::None,
+)
+.summary(
+    "The folders directly inside one of the person's Drive folders (no `parent`: the top of My Drive), sorted by \
+     name, for the folder picker; read from Google at each call",
+)
+.params(FOLDERS_PARAMS)
+.errors(FOLDERS_ERRORS)
+.response(DRIVE_FOLDERS);
+
 pub(super) fn routes() -> Vec<RouteDef> {
     vec![
         RouteDef::new(START_SPEC, |context, filter| {
@@ -95,6 +121,9 @@ pub(super) fn routes() -> Vec<RouteDef> {
         }),
         RouteDef::new(CURRENT_SPEC, |context, filter| {
             on(filter, current).with_state(services(context))
+        }),
+        RouteDef::new(FOLDERS_SPEC, |context, filter| {
+            on(filter, folders).with_state(services(context))
         }),
     ]
 }
@@ -129,6 +158,24 @@ async fn current(State(services): State<Services>, user: User) -> Answer {
         .map_err(refused(user.request_id))?
         .ok_or_else(|| ApiProblem::code(ErrorCode::NotFound, user.request_id))?;
     Ok(Json(run_body(&run)).into_response())
+}
+
+async fn folders(State(services): State<Services>, user: User, uri: Uri) -> Answer {
+    let parent = query_text(&uri, PARENT, user.request_id)?;
+    let folders = services
+        .google_drive_import
+        .folders(&user.principal, parent.as_deref())
+        .await
+        .map_err(refused(user.request_id))?;
+    Ok(Json(folders_body(&folders)).into_response())
+}
+
+fn folders_body(folders: &[DriveFolderEntry]) -> Value {
+    let folders: Vec<Value> = folders
+        .iter()
+        .map(|folder| json!({"id": folder.id, "name": folder.name}))
+        .collect();
+    json!({ "folders": folders })
 }
 
 /// `{target, folders?, include_shared?, keep_in_sync?}`: no folders is the whole Drive; shared files are left out
@@ -350,6 +397,31 @@ const DRIVE_RUN: SchemaRef = SchemaRef {
                 },
                 "started_at": {"type": "string", "description": "RFC 3339 UTC."},
                 "finished_at": {"type": ["string", "null"], "description": "RFC 3339 UTC."}
+            }
+        })
+    },
+};
+
+const DRIVE_FOLDERS: SchemaRef = SchemaRef {
+    name: "GoogleDriveFolderList",
+    build: || {
+        json!({
+            "type": "object",
+            "required": ["folders"],
+            "properties": {
+                "folders": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["id", "name"],
+                        "properties": {
+                            "id": {"type": "string", "description": "Google's id: the `parent` of the next step and \
+                                                                     an item of a start's `folders`."},
+                            "name": {"type": "string"}
+                        }
+                    },
+                    "description": "Not in the trash, sorted by name."
+                }
             }
         })
     },

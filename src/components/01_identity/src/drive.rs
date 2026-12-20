@@ -5,7 +5,9 @@
 //! redeems the code with Google and keeps the refresh token sealed by 04's master key. The token never leaves this
 //! crate: the job gets a fresh access token, valid about an hour. Google refusing the refresh token
 //! (`invalid_grant`) marks the connection "reconnect needed"; disconnecting deletes the row, then revokes the token
-//! at Google, best effort.
+//! at Google, best effort. Connecting and disconnecting write their mandatory audit event with the row (AZ-4732);
+//! an account erase deletes the row and revokes the token the same way, without an event of its own
+//! ([`DriveGrantRevoker`]).
 
 use std::future::Future;
 use std::str;
@@ -15,8 +17,10 @@ use std::time::Duration;
 use contracts::{
     AuthorizationRedirect, BlobError, BrowserBinding, CallbackParams, DriveAccess,
     DriveAccessToken, DriveConnection, DriveConnectionError, DriveConnectionService,
-    DriveConnectionState, Fault, Principal, SealedSecret, SecretSealer, async_trait,
+    DriveConnectionState, DriveGrantRevoker, Fault, Principal, SealedSecret, SecretSealer,
+    async_trait,
 };
+use sc_audit::AuditWriter;
 use sc_clock::{Clock, Timestamp};
 use sc_db::Db;
 use sc_ids::{TokenHash, new_random_text, sha256_token};
@@ -24,6 +28,7 @@ use sc_observability::{log_error, log_info, log_warn};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+use crate::audit_events;
 use crate::auth_repo::{self, NewState};
 use crate::config::IdentityConfig;
 use crate::drive_repo::{self, NewConnection, StoredConnection};
@@ -43,6 +48,7 @@ pub struct IdentityDriveConnections {
     db: Db,
     clock: Arc<dyn Clock>,
     sealer: Arc<dyn SecretSealer>,
+    audit: AuditWriter,
     /// `None` while the import is off: every operation answers `FeatureOff`.
     client: Option<GoogleDriveClient>,
     public_url: PublicUrl,
@@ -57,6 +63,7 @@ impl IdentityDriveConnections {
         clock: Arc<dyn Clock>,
         config: &IdentityConfig,
         sealer: Arc<dyn SecretSealer>,
+        audit: AuditWriter,
     ) -> Result<Self, IdentityError> {
         let public_url = PublicUrl::of(config)?;
         let client = match &config.google_drive {
@@ -75,6 +82,7 @@ impl IdentityDriveConnections {
             db,
             clock,
             sealer,
+            audit,
             client,
             public_url,
             oauth_state_ttl: config.oauth_state_ttl,
@@ -105,10 +113,11 @@ impl IdentityDriveConnections {
 
     async fn store(
         &self,
-        account: Uuid,
+        principal: &Principal,
         email: &str,
         refresh_token: &str,
     ) -> Result<Timestamp, DriveConnectionError> {
+        let account = principal.account_id;
         let sealed = self
             .sealer
             .seal(&token_aad(account), refresh_token.as_bytes())
@@ -116,6 +125,7 @@ impl IdentityDriveConnections {
         let connected_at = self.clock.now_utc();
         drive_repo::upsert(
             &self.db,
+            &self.audit,
             NewConnection {
                 account_id: account,
                 google_email: email,
@@ -123,6 +133,7 @@ impl IdentityDriveConnections {
                 master_key_id: sealed.master_key_id,
                 connected_at,
             },
+            audit_events::google_drive_connected(principal),
         )
         .await
         .map_err(unexpected)?;
@@ -261,7 +272,7 @@ impl DriveConnectionService for IdentityDriveConnections {
             )
             .await?;
         let connected_at = self
-            .store(principal.account_id, &grant.email, &grant.refresh_token)
+            .store(principal, &grant.email, &grant.refresh_token)
             .await?;
         log_info!("google drive connected", account_id = principal.account_id);
         Ok(DriveConnection {
@@ -285,13 +296,52 @@ impl DriveConnectionService for IdentityDriveConnections {
     async fn disconnect(&self, principal: &Principal) -> Result<(), DriveConnectionError> {
         let client = self.client()?;
         let account = principal.account_id;
-        let Some((bytes, master_key_id)) = drive_repo::delete(&self.db, account)
+        let event = audit_events::google_drive_disconnected(principal);
+        let Some((bytes, master_key_id)) =
+            drive_repo::delete(&self.db, &self.audit, account, event)
+                .await
+                .map_err(unexpected)?
+        else {
+            return Ok(());
+        };
+        log_info!("google drive disconnected", account_id = account);
+        self.revoke_deleted(client, account, bytes, master_key_id)
+            .await;
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl DriveGrantRevoker for IdentityDriveConnections {
+    async fn revoke_for_erase(&self, account_id: Uuid) -> Result<(), DriveConnectionError> {
+        let Some(client) = self.client.as_ref() else {
+            return Ok(());
+        };
+        let Some((bytes, master_key_id)) = drive_repo::delete_if_deleting(&self.db, account_id)
             .await
             .map_err(unexpected)?
         else {
             return Ok(());
         };
-        log_info!("google drive disconnected", account_id = account);
+        log_info!(
+            "google drive connection of an erased account deleted",
+            account_id = account_id
+        );
+        self.revoke_deleted(client, account_id, bytes, master_key_id)
+            .await;
+        Ok(())
+    }
+}
+
+impl IdentityDriveConnections {
+    /// Asks Google to revoke the token of a connection just deleted; a failure is logged at WARN, never returned.
+    async fn revoke_deleted(
+        &self,
+        client: &GoogleDriveClient,
+        account: Uuid,
+        bytes: Vec<u8>,
+        master_key_id: i16,
+    ) {
         let sealed = SealedSecret {
             bytes,
             master_key_id,
@@ -319,7 +369,6 @@ impl DriveConnectionService for IdentityDriveConnections {
                 err = &error
             ),
         }
-        Ok(())
     }
 }
 

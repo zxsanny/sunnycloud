@@ -5,14 +5,16 @@
 use std::sync::Arc;
 
 use contracts::{
-    DriveAccess, DriveConnectionError, DriveImportChoices, DriveImportError, DriveImportNotifier,
-    DriveImportService, DriveRun, DriveRunAction, DriveRunState, ImportError, Principal,
-    async_trait,
+    DriveAccess, DriveAccessToken, DriveConnectionError, DriveFolderEntry, DriveImportChoices,
+    DriveImportError, DriveImportNotifier, DriveImportService, DriveRun, DriveRunAction,
+    DriveRunState, ImportError, Principal, async_trait,
 };
 use sc_clock::Clock;
 use sc_db::{Db, DbError, RunError, Scope};
 use sc_ids::new_id;
 
+use super::folders::{is_drive_id, subfolders};
+use super::google::{DriveSource, GoogleError};
 use super::plan::after_action;
 use super::progress;
 use super::run_repo::{self, ONE_ACTIVE};
@@ -23,6 +25,8 @@ pub struct PgDriveImport {
     access: Arc<dyn DriveAccess>,
     clock: Arc<dyn Clock>,
     progress: Arc<dyn DriveImportNotifier>,
+    /// Google, for the folder picker's reads (AZ-4731); the copies are the job's.
+    source: Arc<dyn DriveSource>,
 }
 
 impl PgDriveImport {
@@ -31,13 +35,29 @@ impl PgDriveImport {
         access: Arc<dyn DriveAccess>,
         clock: Arc<dyn Clock>,
         progress: Arc<dyn DriveImportNotifier>,
+        source: Arc<dyn DriveSource>,
     ) -> Self {
         PgDriveImport {
             db,
             access,
             clock,
             progress,
+            source,
         }
+    }
+
+    /// A fresh access token, or why the person cannot have one.
+    async fn token(&self, account: uuid::Uuid) -> Result<DriveAccessToken, DriveImportError> {
+        self.access
+            .access_token(account)
+            .await
+            .map_err(|error| match error {
+                DriveConnectionError::FeatureOff => DriveImportError::FeatureOff,
+                DriveConnectionError::NotConnected => DriveImportError::NotConnected,
+                DriveConnectionError::ReconnectNeeded => DriveImportError::ReconnectNeeded,
+                DriveConnectionError::ProviderUnavailable => DriveImportError::ProviderUnavailable,
+                other => DriveImportError::Unexpected(Box::new(other)),
+            })
     }
 
     async fn announce(&self, account: uuid::Uuid, run: &DriveRun) {
@@ -65,17 +85,12 @@ impl DriveImportService for PgDriveImport {
             ImportError::TargetInvalid(target, why) => DriveImportError::TargetInvalid(target, why),
             other => DriveImportError::Unexpected(Box::new(other)),
         })?;
+        // A chosen id is later written into a Google query and, when missing, into a folder name: refuse junk here.
+        if !choices.folders.iter().all(|id| is_drive_id(id)) {
+            return Err(DriveImportError::FolderInvalid);
+        }
         // The connection is checked before a run exists: a token is had now, or the person is told why not.
-        self.access
-            .access_token(account)
-            .await
-            .map_err(|error| match error {
-                DriveConnectionError::FeatureOff => DriveImportError::FeatureOff,
-                DriveConnectionError::NotConnected => DriveImportError::NotConnected,
-                DriveConnectionError::ReconnectNeeded => DriveImportError::ReconnectNeeded,
-                DriveConnectionError::ProviderUnavailable => DriveImportError::ProviderUnavailable,
-                other => DriveImportError::Unexpected(Box::new(other)),
-            })?;
+        self.token(account).await?;
         let id = new_id(self.clock.as_ref());
         let started_at = self.clock.now_utc();
         let inserted = self
@@ -172,6 +187,28 @@ impl DriveImportService for PgDriveImport {
             .await
             .map_err(unexpected)?;
         Ok(row)
+    }
+
+    async fn folders(
+        &self,
+        principal: &Principal,
+        parent: Option<&str>,
+    ) -> Result<Vec<DriveFolderEntry>, DriveImportError> {
+        let parent = parent.unwrap_or("root");
+        if !is_drive_id(parent) {
+            return Err(DriveImportError::FolderInvalid);
+        }
+        let token = self.token(principal.account_id).await?;
+        match self.source.child_folders(&token, parent).await {
+            Ok(items) => Ok(subfolders(items)),
+            Err(GoogleError::NotFound | GoogleError::Refused(_)) => {
+                Err(DriveImportError::FolderNotFound)
+            }
+            // A fresh token Google refuses: the grant is gone; the next start or job read marks it.
+            Err(GoogleError::Unauthorized) => Err(DriveImportError::ReconnectNeeded),
+            Err(GoogleError::Unavailable(_)) => Err(DriveImportError::ProviderUnavailable),
+            Err(GoogleError::Unexpected(fault)) => Err(DriveImportError::Unexpected(fault)),
+        }
     }
 }
 

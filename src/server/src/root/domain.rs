@@ -180,8 +180,9 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
             let base = Base::get(&services).await?;
             let config = IdentityConfig::from_settings(&base.settings);
             let sealer: Arc<dyn SecretSealer> = services.get::<MasterKeyring>().await?;
-            let drive = IdentityDriveConnections::new(base.db, base.clock, &config, sealer)
-                .map_err(|error| failed("the Google Drive connection", error))?;
+            let drive =
+                IdentityDriveConnections::new(base.db, base.clock, &config, sealer, base.audit)
+                    .map_err(|error| failed("the Google Drive connection", error))?;
             Ok(Arc::new(drive))
         })
         // Its own builder, so the operator commands of 01 build no sign-in service (which needs a provider).

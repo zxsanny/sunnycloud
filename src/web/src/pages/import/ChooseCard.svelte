@@ -1,6 +1,8 @@
 <script lang="ts">
-  import type { GoogleDriveImportStart } from '$lib/api';
+  import type { GoogleDriveFolder, GoogleDriveImportStart } from '$lib/api';
   import { Button, Field } from '$lib/ui';
+  import FolderPicker from './FolderPicker.svelte';
+  import { startBlocked, startBody, toggle, type CopyMode } from './picker';
   import type { Action } from './view';
 
   interface Props {
@@ -15,16 +17,18 @@
 
   let { actions, busy, outcome, onchoose, onback, onstart }: Props = $props();
 
-  // The whole Drive for now: how a person picks folders waits on the owner's decision (decisions.md D17).
+  let mode = $state<CopyMode>('whole');
+  let ticked = $state<GoogleDriveFolder[]>([]);
   let includeShared = $state(false);
   let target = $state('Google Drive');
 
   const targetError = $derived(target.trim() === '' ? 'Name a folder to copy into.' : undefined);
+  const blocked = $derived(startBlocked({ mode, ticked, includeShared, target }));
 
   function start(event: SubmitEvent) {
     event.preventDefault();
-    if (targetError !== undefined) return;
-    onstart({ target: target.trim(), include_shared: includeShared, keep_in_sync: true });
+    if (blocked !== undefined) return;
+    onstart(startBody({ mode, ticked, includeShared, target }));
   }
 </script>
 
@@ -36,10 +40,38 @@
   {#if actions.includes('start')}
     <form class="flex flex-col gap-4" onsubmit={start} aria-label="Choose what to copy">
       <p class="text-small text-ink-2">
-        Your whole Drive is copied. Google Docs, Sheets and Slides arrive as Word, Excel and
-        PowerPoint files. Before anything is copied, the server checks that it fits in your free
-        space.
+        Google Docs, Sheets and Slides arrive as Word, Excel and PowerPoint files. Before anything
+        is copied, the server checks that it fits in your free space.
       </p>
+      <fieldset class="flex flex-col gap-2">
+        <legend class="mb-1 text-small font-[650]">What to copy</legend>
+        <label class="flex items-center gap-2 text-small">
+          <input type="radio" class="accent-action" value="whole" bind:group={mode} />
+          Whole Drive
+        </label>
+        <label class="flex items-center gap-2 text-small">
+          <input type="radio" class="accent-action" value="chosen" bind:group={mode} />
+          Chosen folders
+        </label>
+      </fieldset>
+      {#if mode === 'chosen'}
+        <FolderPicker {ticked} onticked={(next) => (ticked = next)} />
+        <p class="text-small text-ink-2">
+          Folders others shared with you are not in My Drive: the switch below copies them all.
+        </p>
+        {#if ticked.length > 0}
+          <ul class="flex flex-col gap-1" aria-label="Chosen folders">
+            {#each ticked as folder (folder.id)}
+              <li class="flex items-center justify-between gap-2 text-small">
+                <span class="truncate">{folder.name}</span>
+                <Button size="sm" variant="ghost" onclick={() => (ticked = toggle(ticked, folder))}>
+                  Remove
+                </Button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {/if}
       <div class="flex items-center justify-between gap-4">
         <label class="text-small font-[650]" for="drive-shared">Include files shared with me</label>
         <input
@@ -68,8 +100,8 @@
           type="submit"
           variant="primary"
           loading={busy === 'start'}
-          disabled={targetError !== undefined}
-          disabledReason="Name a folder to copy into."
+          disabled={blocked !== undefined}
+          disabledReason={blocked}
         >
           Start import
         </Button>

@@ -126,4 +126,17 @@ impl DriveImportService for RecordingDrive {
         ));
         self.next_run("DriveImportService::current")
     }
+
+    async fn folders(
+        &self,
+        principal: &Principal,
+        parent: Option<&str>,
+    ) -> Result<Vec<DriveFolderEntry>, DriveImportError> {
+        self.0.record(format!(
+            "DriveImportService::folders {} parent={}",
+            Self::caller(principal),
+            parent.unwrap_or("-")
+        ));
+        self.next_run("DriveImportService::folders")
+    }
 }

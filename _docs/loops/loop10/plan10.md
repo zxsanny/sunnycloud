@@ -64,6 +64,12 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
    snapshot and client), then the page at `/imports/google-drive` (`pages/import/view.ts` and five cards, the route,
    the nav's Import item, the six Drive calls). Whole Drive only: the folder choice is decision D17 (open, D58).
    Decisions D17-D18.
+9. Batch 284, assessment round 1 (D17, D19, D20), on zxstation: AZ-4731, the folder picker (contracts'
+   `DriveImportService::folders` and `DriveFolderEntry`; 03's `folders.rs` and `child_folders`, a chosen folder Google
+   no longer has listed as skipped, malformed ids refused at start; 11's `GET /imports/google-drive/folders`; the
+   OpenAPI snapshot and client; the web `FolderPicker` and `picker.ts` on the Choose card), and AZ-4732 (contracts'
+   `DriveGrantRevoker`; 01's revoke of an erased account's grant and the two audit events written in the change's
+   transaction; 07's purger revokes first; the server wiring). Report `batch_284_loop10_report.md`.
 
 ### Proof
 - `src/contracts/tests/google_drive.rs`, `src/contracts/tests/blob_errors.rs`: no token or sealed byte is printed.
@@ -83,6 +89,11 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
 - AZ-4726 check 1 (each state's actions): `web/src/pages/import/view.test.ts` and the page tests per state; check 2
   (progress only from frames, no timer asks the server): `GoogleDriveImportPage.test.ts` with every timer faked and 10
   minutes passed; check 3 (disconnect asks, one delete): the same file. Not run on this Mac (Risks).
+- AZ-4731 (pick folders, a missing one skipped): `03_transfer/src/import/drive/folders.rs`, `listing_tests.rs`,
+  `plan_tests.rs`, `drive_import.rs` (a malformed id refused), `11_http_api/tests/it/identity/google_drive_folders.rs`,
+  the port table, the web `picker.test.ts`.
+- AZ-4732 (revoke at erase, two audit events): `01_identity/tests/google_drive_erase.rs`,
+  `07_admin/tests/purger/drive_grant.rs`.
 
 ### Risks
 - The CI-parity gate cannot pass on macOS (gotcha `workspace-clippy-on-macos.md`): `dev` is not pushed until the
@@ -98,6 +109,7 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
 | round | verdict | new specs | report |
 |-------|---------|-----------|--------|
 | 1 | CLARIFY | answered 2026-12-20, all A; specs written on zxstation: AZ-4731 the Drive folder picker (D17, 5 pts), AZ-4732 revoke at erase and audit events (D19, D20, 3 pts) | _docs/loops/loop10/assessment10.md |
+| 2 | COMPLETE | none: batch 284 (AZ-4731, AZ-4732) covers G1-G3 | _docs/loops/loop10/assessment10.md |
 
 ## Needs
 

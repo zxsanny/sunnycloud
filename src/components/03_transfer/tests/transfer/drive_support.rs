@@ -106,6 +106,8 @@ pub struct FakeGoogle {
     /// The change list; a token is the position of the next change.
     pub changes: Mutex<Vec<DriveChange>>,
     pub change_reads: AtomicUsize,
+    /// The picker's reads of one folder's subfolders (AZ-4731).
+    pub folder_reads: AtomicUsize,
     /// Google refuses every change token (one it no longer accepts).
     pub refuse_changes: AtomicBool,
     /// Google is busy when the change list is read.
@@ -173,6 +175,23 @@ impl DriveSource for FakeGoogle {
         let end = (start + PAGE).min(items.len());
         let next = (end < items.len()).then(|| end.to_string());
         Ok((items[start..end].to_vec(), next))
+    }
+
+    async fn child_folders(
+        &self,
+        _token: &DriveAccessToken,
+        parent: &str,
+    ) -> Result<Vec<DriveItem>, GoogleError> {
+        self.folder_reads.fetch_add(1, Ordering::SeqCst);
+        let parent = if parent == "root" { ROOT } else { parent };
+        Ok(self
+            .items
+            .lock()
+            .expect("items")
+            .iter()
+            .filter(|item| item.parent.as_deref() == Some(parent) && item.mime_type == FOLDER)
+            .cloned()
+            .collect())
     }
 
     async fn media(&self, _token: &DriveAccessToken, id: &str) -> Result<ByteStream, GoogleError> {
@@ -313,6 +332,7 @@ impl DriveWorld {
             access.clone(),
             clock,
             progress.clone(),
+            google.clone(),
         );
         let config = TransferConfig {
             google_drive_import_cycle_budget: BUDGET,

@@ -100,3 +100,13 @@ pub trait DriveAccess: Send + Sync {
         account_id: Uuid,
     ) -> Result<DriveAccessToken, DriveConnectionError>;
 }
+
+/// The account erase's part of the connection (AZ-4732): 07's purger asks 01, outside its claim transaction, to
+/// end an erased person's grant at Google, so that no earlier database copy keeps a working token.
+#[async_trait]
+pub trait DriveGrantRevoker: Send + Sync {
+    /// For an account in `deleting`: deletes its connection, then asks Google to revoke the token, best effort (a
+    /// failed revoke is logged, never returned). Nothing for an account in any other state or without a
+    /// connection, and nothing while the import is off. `Unexpected` only when the database fails.
+    async fn revoke_for_erase(&self, account_id: Uuid) -> Result<(), DriveConnectionError>;
+}

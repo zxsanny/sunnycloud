@@ -6,6 +6,7 @@
 mod changes;
 mod copying;
 pub(crate) mod file_repo;
+mod folders;
 mod google;
 mod job;
 pub(crate) mod listing;
@@ -46,6 +47,7 @@ pub fn google_drive_import(
         Arc::clone(&access),
         Arc::clone(&folders.clock),
         Arc::clone(&progress),
+        Arc::clone(&source) as Arc<dyn DriveSource>,
     );
     let job = DriveImportJob::new(folders, access, source, progress, config);
     Ok((service, job))

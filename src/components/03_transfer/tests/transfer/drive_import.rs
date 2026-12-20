@@ -1,6 +1,7 @@
 //! The Google Drive import (AZ-4723) on a real PostgreSQL with a fake Google: the job plans and copies a run to the
 //! end, a second run copies only what changed, the person's pause, resume and cancel, a file whose commit landed
-//! before a restart, the space check, a disconnect, and the account erase of the import's rows.
+//! before a restart, the space check, a disconnect, the folder picker, a malformed folder id, and the account erase
+//! of the import's rows.
 
 use contracts::{
     DriveImportError, DriveImportService, DriveRunAction, DriveRunFailure, DriveRunState,
@@ -285,6 +286,55 @@ async fn a_listing_google_refuses_ends_the_run_instead_of_listing_again_every_cy
         (DriveRunState::Failed, Some(DriveRunFailure::ListingRefused))
     );
     assert_eq!(world.google.downloads.load(Ordering::SeqCst), 0);
+    world.finish().await;
+}
+
+#[tokio::test]
+async fn a_start_with_a_folder_id_drive_could_not_have_made_is_refused_and_no_run_exists() {
+    // Arrange
+    let world = world().await;
+    let choices = contracts::DriveImportChoices {
+        folders: vec!["f1".into(), "x' or '1'='1".into()],
+        ..DriveWorld::whole(TARGET)
+    };
+
+    // Act
+    let started = world.service.start(&world.person, choices).await;
+
+    // Assert
+    assert!(matches!(started, Err(DriveImportError::FolderInvalid)));
+    assert_eq!(world.rows("google_drive_runs").await, 0);
+    world.finish().await;
+}
+
+#[tokio::test]
+async fn the_picker_lists_a_folder_s_subfolders_and_refuses_a_malformed_parent_without_asking_google()
+ {
+    // Arrange
+    let world = world().await;
+
+    // Act
+    let top = world.service.folders(&world.person, None).await;
+    let inside = world.service.folders(&world.person, Some("f1")).await;
+    let reads_before = world.google.folder_reads.load(Ordering::SeqCst);
+    let malformed = world
+        .service
+        .folders(&world.person, Some("f1' or '1'='1"))
+        .await;
+
+    // Assert
+    let names: Vec<String> = top
+        .expect("the top")
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
+    assert_eq!(names, vec!["Work".to_owned()]);
+    assert!(inside.expect("inside Work").is_empty());
+    assert!(matches!(malformed, Err(DriveImportError::FolderInvalid)));
+    assert_eq!(
+        world.google.folder_reads.load(Ordering::SeqCst),
+        reads_before
+    );
     world.finish().await;
 }
 

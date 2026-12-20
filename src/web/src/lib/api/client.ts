@@ -42,6 +42,7 @@ export type GoogleDriveImportRun = components['schemas']['GoogleDriveImportRun']
 export type GoogleDriveConnection = components['schemas']['GoogleDriveConnection'];
 export type GoogleDriveImportStart = components['schemas']['GoogleDriveImportStart'];
 export type GoogleDriveImportAction = components['schemas']['GoogleDriveImportAction']['action'];
+export type GoogleDriveFolder = components['schemas']['GoogleDriveFolderList']['folders'][number];
 export type ShareList = components['schemas']['ShareList'];
 export type ShareCreateRequest = components['schemas']['ShareCreateRequest'];
 export type CreatedShare = components['schemas']['CreatedShare'];
@@ -178,6 +179,11 @@ export function createApi(options: ApiOptions = {}) {
       send(() => client.GET('/api/v1/imports/google-drive/runs/current')),
     postGoogleDriveRun: (body: GoogleDriveImportStart) =>
       send(() => client.POST('/api/v1/imports/google-drive/runs', { body })),
+    /** The folders inside one Drive folder (none: the top of My Drive), for the folder picker; read from Google. */
+    getGoogleDriveFolders: (parent?: string) =>
+      send(() =>
+        client.GET('/api/v1/imports/google-drive/folders', { params: { query: { parent } } }),
+      ),
     patchGoogleDriveRunsCurrent: (action: GoogleDriveImportAction) =>
       send(() => client.PATCH('/api/v1/imports/google-drive/runs/current', { body: { action } })),
     getDeviceGrant: (userCode: string) =>

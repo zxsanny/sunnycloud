@@ -130,6 +130,12 @@ pub enum DriveImportError {
     NoRun,
     #[error("the target `{0}` is not a valid path: {1}")]
     TargetInvalid(String, String),
+    /// A folder id no Drive id can be (AZ-4731): refused before any call to Google.
+    #[error("not a google drive folder id")]
+    FolderInvalid,
+    /// The person's Drive has no such folder, or it is in the trash.
+    #[error("no such google drive folder")]
+    FolderNotFound,
     #[error("unexpected failure")]
     Unexpected(#[source] Fault),
 }
@@ -138,6 +144,7 @@ pub enum DriveImportError {
 #[async_trait]
 pub trait DriveImportService: Send + Sync {
     /// Checks the connection and starts a run in [`DriveRunState::Planning`]; the job plans and copies.
+    /// `FolderInvalid` when a chosen folder id is not one Drive could have made.
     async fn start(
         &self,
         principal: &Principal,
@@ -154,6 +161,22 @@ pub trait DriveImportService: Send + Sync {
 
     /// The active run, else the latest one; `None` before the first.
     async fn current(&self, principal: &Principal) -> Result<Option<DriveRun>, DriveImportError>;
+
+    /// The folders directly inside `parent` (a Drive folder id; `None` is the top of "My Drive"), not in the
+    /// trash, sorted by name, for the folder picker (AZ-4731): one read of Google per call with the person's own
+    /// token, nothing kept. `FolderInvalid` for an id no Drive id can be, before any call to Google.
+    async fn folders(
+        &self,
+        principal: &Principal,
+        parent: Option<&str>,
+    ) -> Result<Vec<DriveFolderEntry>, DriveImportError>;
+}
+
+/// One Drive folder in the folder picker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DriveFolderEntry {
+    pub id: String,
+    pub name: String,
 }
 
 /// One skipped file of a run, as the person sees it: its path from the run's target and why it was skipped.

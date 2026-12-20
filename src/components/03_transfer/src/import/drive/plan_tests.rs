@@ -244,6 +244,40 @@ fn skipped_drive_entries_carry_their_reason_into_the_plan() {
 }
 
 #[test]
+fn a_missing_chosen_folder_is_skipped_and_the_others_are_planned() {
+    // Arrange
+    let mut work = binary("w", "Work", 0, "");
+    work.mime_type = "application/vnd.google-apps.folder".to_owned();
+    let mut file = binary("f", "a.pdf", 10, "m1");
+    file.parent = Some("w".to_owned());
+    let choices = contracts::DriveImportChoices {
+        folders: vec!["w".to_owned(), "gone".to_owned()],
+        ..whole_drive()
+    };
+    let listing = drive_entries(&[work, file], ROOT, &choices);
+
+    // Act
+    let plan = plan_drive(
+        Vec::new(),
+        &listing,
+        &HashMap::new(),
+        &ExistingTree::default(),
+        space(GIB),
+    )
+    .expect("a plan");
+
+    // Assert
+    assert_eq!(plan.files.len(), 1);
+    assert_eq!(plan.skipped.len(), 1);
+    assert_eq!(
+        plan.skipped[0].reason,
+        contracts::SkipReason::Unreadable(
+            "the folder is no longer in your Google Drive".to_owned()
+        )
+    );
+}
+
+#[test]
 fn the_space_check_refuses_a_plan_larger_than_the_free_space() {
     // Arrange
     let items = [

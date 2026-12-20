@@ -19,8 +19,8 @@ use sunnycloud_blobstore::{
 use sunnycloud_data_server::{CheckIn, MainCheckIn};
 use sunnycloud_http_api::{ProbeTls, ProxyCheck, PublicUrlCheck};
 use sunnycloud_identity::{
-    GoogleDriveImportCheck, IdentityAccounts, IdentityConfig, IdentityError,
-    IdentityProvidersCheck, IdentitySetupCheck,
+    GoogleDriveImportCheck, IdentityAccounts, IdentityConfig, IdentityDriveConnections,
+    IdentityError, IdentityProvidersCheck, IdentitySetupCheck,
 };
 use sunnycloud_transfer::{IdleFlush, ReceiptJanitor, SessionReaper};
 use sunnycloud_tree::TreeJanitor;
@@ -352,6 +352,7 @@ async fn janitors(services: &ServiceContext) -> Result<Janitors, CliError> {
         db.clone(),
         Arc::clone(&clock),
     )
+    .with_drive_grants(services.get::<IdentityDriveConnections>().await?)
     .with_metrics(&metrics)
     .map_err(|error| failed("the deletion purger metrics", error))?;
     let media = &planning.config;

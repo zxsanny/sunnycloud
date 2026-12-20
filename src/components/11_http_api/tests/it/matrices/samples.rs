@@ -176,6 +176,13 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
             "DriveImportService::current",
             Ok::<_, DriveImportError>(Some(drive_run())),
         ),
+        "DriveImportService::folders" => script.push(
+            "DriveImportService::folders",
+            Ok::<_, DriveImportError>(vec![DriveFolderEntry {
+                id: "f1".into(),
+                name: "Work".into(),
+            }]),
+        ),
         "SessionService::list" => script.push(
             "SessionService::list",
             Ok::<Vec<SessionInfo>, SessionError>(Vec::new()),

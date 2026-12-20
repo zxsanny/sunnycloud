@@ -3,6 +3,7 @@
 //! verifier (as 01 and sync-core), HTTPS only, no redirect followed, no proxy; every URL is Google's API base with
 //! the file id as one encoded path segment. [`DriveSource`] lets the job run against a test double.
 
+use sc_observability::log_warn;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,12 +19,14 @@ use serde::Deserialize;
 use thiserror::Error;
 
 use super::changes::ChangePage;
-use super::listing::{DriveItem, Export};
+use super::listing::{DriveItem, Export, FOLDER};
 
 const API_BASE: &str = "https://www.googleapis.com/drive/v3/";
 const LIST_FIELDS: &str = "nextPageToken,files(id,name,mimeType,parents,size,md5Checksum,modifiedTime,ownedByMe,\
                            capabilities/canDownload)";
 pub(super) const PAGE_SIZE: &str = "1000";
+/// The picker shows at most this many pages of one folder's subfolders (10,000 folders).
+const MAX_FOLDER_PAGES: usize = 10;
 /// Google refuses exports above 10 MB; an answer larger than this is not held in memory.
 const MAX_EXPORT_BYTES: usize = 11 * 1024 * 1024;
 /// Listing pages and error answers are far smaller.
@@ -76,6 +79,14 @@ pub trait DriveSource: Send + Sync {
         token: &DriveAccessToken,
         page: Option<&str>,
     ) -> Result<(Vec<DriveItem>, Option<String>), GoogleError>;
+
+    /// The folders directly inside `parent` that are not in the trash, every page (AZ-4731). `parent` is a checked
+    /// Drive id or `root`.
+    async fn child_folders(
+        &self,
+        token: &DriveAccessToken,
+        parent: &str,
+    ) -> Result<Vec<DriveItem>, GoogleError>;
 
     /// The content of a file that is not a Google type.
     async fn media(&self, token: &DriveAccessToken, id: &str) -> Result<ByteStream, GoogleError>;
@@ -198,6 +209,40 @@ impl DriveSource for GoogleDrive {
         let page: Page = serde_json::from_slice(&body).map_err(|error| shape(&error))?;
         let items = page.files.into_iter().map(DriveItem::from).collect();
         Ok((items, page.next_page_token))
+    }
+
+    async fn child_folders(
+        &self,
+        token: &DriveAccessToken,
+        parent: &str,
+    ) -> Result<Vec<DriveItem>, GoogleError> {
+        // `parent` is a checked id (`folders::is_drive_id`): it cannot close the quotes.
+        let filter = format!("'{parent}' in parents and mimeType = '{FOLDER}' and trashed = false");
+        let mut folders = Vec::new();
+        let mut page: Option<String> = None;
+        for _ in 0..MAX_FOLDER_PAGES {
+            let mut url = self.url(None, &[])?;
+            {
+                let mut query = url.query_pairs_mut();
+                query
+                    .append_pair("q", &filter)
+                    .append_pair("spaces", "drive")
+                    .append_pair("pageSize", PAGE_SIZE)
+                    .append_pair("fields", LIST_FIELDS);
+                if let Some(page) = &page {
+                    query.append_pair("pageToken", page);
+                }
+            }
+            let body = read_limited(self.send(url, token, true).await?, MAX_JSON_BYTES).await?;
+            let listed: Page = serde_json::from_slice(&body).map_err(|error| shape(&error))?;
+            folders.extend(listed.files.into_iter().map(DriveItem::from));
+            match listed.next_page_token {
+                Some(next) => page = Some(next),
+                None => return Ok(folders),
+            }
+        }
+        log_warn!("google drive folder picker shows only the first folders of a very large folder");
+        Ok(folders)
     }
 
     async fn media(&self, token: &DriveAccessToken, id: &str) -> Result<ByteStream, GoogleError> {

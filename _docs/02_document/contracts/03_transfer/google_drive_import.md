@@ -3,7 +3,7 @@
 **Component**: 03_transfer
 **Producer task**: AZ-4723 (`_docs/02_tasks/done/AZ-4723_google_drive_import_job.md`)
 **Consumer tasks**: AZ-4723 (11 routes under `/api/v1/imports/google-drive/runs`), AZ-4724 (keep in sync), AZ-4725 (progress frames), AZ-4726 (the web page)
-**Version**: 1.4.0
+**Version**: 1.5.0
 **Status**: active
 **Last Updated**: 2026-12-20
 
@@ -29,7 +29,11 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
   target_in_vault, target_not_a_folder, tree_changed, account_not_active, listing_refused.
 - `DriveRunAction`: pause, resume, cancel, sync_on, sync_off.
 - `DriveImportError`: FeatureOff, NotConnected, ReconnectNeeded, ProviderUnavailable, StateConflict, NoRun,
-  TargetInvalid, Unexpected.
+  TargetInvalid, FolderInvalid, FolderNotFound, Unexpected.
+- `DriveImportService::folders(principal, parent: Option<&str>) -> Vec<DriveFolderEntry { id, name }>` (AZ-4731): the
+  folders directly inside `parent` (`None`: the top of My Drive), not trashed, sorted by name, read from Google with
+  the person's token at each call, nothing kept. `FolderInvalid` (an id that is not 1-256 letters, digits, `-`, `_`)
+  before any call to Google; `FolderNotFound` when Google has no such folder or refuses it.
 - `DriveImportNotifier` (AZ-4725): `notify(DriveImportProgress)`, `subscribe()` → `DriveImportSubscription::next()`.
   `DriveImportProgress { account, run, state, failure, files_total, files_done, bytes_total, bytes_done, free_bytes,
   time_left, skipped, first_skipped }` (`free_bytes` as the run's: the space the plan was checked against), `first_skipped` at most `DRIVE_PROGRESS_SKIPPED_MAX` (100) `DriveSkippedFile { path,
@@ -80,6 +84,10 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
    copied byte, and outside `running`). 11 pushes each announcement to the sockets of `account` only, as the
    realtime frame `DriveImport` (`../11_http_api/realtime.md`); the REST `current` stays the first load.
 
+12. Chosen folders (AZ-4731). A chosen folder id the listing does not have as a folder (deleted, trashed, no longer
+   shared) is a skipped entry `Google Drive folder <id>` with the reason "the folder is no longer in your Google
+   Drive"; the other chosen folders are planned as before.
+
 ## Change Log
 
 | Version | Date | Change | Task |
@@ -90,3 +98,4 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
 | 1.3.0 | 2026-12-20 | Progress announcements: `DriveImportNotifier`, `DriveImportProgress` (rule 11); rule 1 names `syncing` | AZ-4725 |
 | 1.3.1 | 2026-12-20 | Rule 11: one more announcement at the end of each copy step of the job | AZ-4725 |
 | 1.4.0 | 2026-12-20 | `DriveRun.first_skipped`, `DriveImportProgress.free_bytes`: the page shows the skipped files and the space check from either source (decision D18) | AZ-4726 |
+| 1.5.0 | 2026-12-20 | The folder picker: `DriveImportService::folders`, `DriveFolderEntry`, `FolderInvalid`, `FolderNotFound`; a missing chosen folder is a skipped entry (rule 12) | AZ-4731 |
