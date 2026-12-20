@@ -5,20 +5,20 @@ flow: existing-code
 kind: product
 step: 9
 name: New Task
-status: not_started
+status: in_progress
 sub_step:
   phase: 0
-  name: awaiting-invocation
-  detail: "Greenfield step 7 paused: ios-vault waits on D57; team spaces on D56"
+  name: clarify
+  detail: "assess round 2 → clarify (loop 10, Google Drive import; resumed on zxstation from the Mac clone)"
 retry_count: 0
 tracker: jira
-loop: 12
+loop: 10
 waiting_on: decisions D61-D64 (2026-12-20); needs N6, N7, N9, N13, N19, N20
-branch:
-plan_artifact:
-plan_confirmed: false
-plan_step_index: 0
-assess_round: 0
+branch: dev
+plan_artifact: _docs/loops/loop10/plan10.md
+plan_confirmed: true
+plan_step_index: 1
+assess_round: 1
 role: launcher
 
 ## Worktrees

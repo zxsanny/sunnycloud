@@ -97,7 +97,7 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
 
 | round | verdict | new specs | report |
 |-------|---------|-----------|--------|
-| 1 | CLARIFY | answered 2026-12-20, all A; specs to write: the Drive folder picker (D17), revoke at erase and audit events (D19, D20) | _docs/loops/loop10/assessment10.md |
+| 1 | CLARIFY | answered 2026-12-20, all A; specs written on zxstation: AZ-4731 the Drive folder picker (D17, 5 pts), AZ-4732 revoke at erase and audit events (D19, D20, 3 pts) | _docs/loops/loop10/assessment10.md |
 
 ## Needs
 
@@ -106,6 +106,11 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
 | Google OAuth client, Drive API on, scope `drive.readonly` (N21) | smoke: a real connect and import | file names on rig (`_docs/04_deploy/google_drive_import_setup.md` step 7) | ok (closed 2026-12-19) |
 | A stack the client may return to: the client's only redirect is `https://drive.zxsanny.com/api/v1/imports/google-drive/callback` | smoke: a real connect and import | the redirect list in the setup doc | open: a real connect works on rig only; decide at P3 (smoke on the local stack without Google, or a rig deploy) |
 | The acceptance stack (`scripts/dev/acceptance-up.sh`) | local-deploy, smoke, browser specs | it starts processes with `systemd-run --user` | open: Linux only, runs on zxstation, not on this Mac |
+
+## Resumed on zxstation (2026-12-20)
+
+The Mac session's loop 10 pointer was never pushed; the operator asked to finish loop 10 in zxstation's main session.
+From here `_docs/_autodev_state.md` points at loop 10 on zxstation, and the Linux CI-parity and web legs run here.
 
 ## State pointer
 

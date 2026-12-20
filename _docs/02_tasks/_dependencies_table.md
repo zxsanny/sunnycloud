@@ -532,6 +532,8 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4724 | google_drive_keep_in_sync | 3 | AZ-4723 | AZ-4721 |
 | AZ-4725 | google_drive_progress_frames | 3 | AZ-4723 | AZ-4721 |
 | AZ-4726 | google_drive_web_page | 5 | AZ-4722, AZ-4723, AZ-4725 | AZ-4721 |
+| AZ-4731 | google_drive_folder_picker | 5 | AZ-4723, AZ-4726 | AZ-4721 |
+| AZ-4732 | google_drive_revoke_at_erase_and_audit | 3 | AZ-4722 | AZ-4721 |
 | AZ-4718 | admin_folder_import | 5 | None | AZ-3647 |
 | AZ-4729 | android_vault_screens_no_pictures | 2 | None | AZ-3645 |
 | AZ-4730 | watchdog_counts_processor_time | 2 | None | AZ-3621 |
