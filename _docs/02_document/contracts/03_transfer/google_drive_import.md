@@ -1,9 +1,9 @@
 # Contract: google-drive-import (a person copies their Google Drive into their files)
 
 **Component**: 03_transfer
-**Producer task**: AZ-4723 (`_docs/02_tasks/todo/AZ-4723_google_drive_import_job.md`)
+**Producer task**: AZ-4723 (`_docs/02_tasks/done/AZ-4723_google_drive_import_job.md`)
 **Consumer tasks**: AZ-4723 (11 routes under `/api/v1/imports/google-drive/runs`), AZ-4724 (keep in sync), AZ-4725 (progress frames), AZ-4726 (the web page)
-**Version**: 1.0.0
+**Version**: 1.1.0
 **Status**: active
 **Last Updated**: 2026-12-20
 
@@ -18,12 +18,13 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
 `contracts/src/transfer/google_drive.rs`:
 
 - `DriveImportService` (session callers): `start(principal, DriveImportChoices)`, `act(principal, DriveRunAction)`,
-  `current(principal)`.
+  `current(principal)` (the active run, else the latest one; `None` when the person never started one). `act` works
+  on the same run.
 - `DriveImportChoices { folders (Google ids, empty = whole Drive), include_shared, target }`.
 - `DriveRun { id, state, failure, choices, files_total, bytes_total, free_bytes, files_done, bytes_done,
   already_there, skipped, started_at, finished_at }`; `DriveRunState`: planning, running, paused, done, cancelled,
   failed; `DriveRunFailure`: no_space {needed, free}, quota_exceeded, storage_full, reconnect_needed, disconnected,
-  target_in_vault, target_not_a_folder, tree_changed, account_not_active.
+  target_in_vault, target_not_a_folder, tree_changed, account_not_active, listing_refused.
 - `DriveImportError`: FeatureOff, NotConnected, ReconnectNeeded, ProviderUnavailable, StateConflict, NoRun,
   TargetInvalid, Unexpected.
 
@@ -45,10 +46,18 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
    way.
 5. The run's planned files are stored; a restarted server goes on with the first file not yet done, and a file whose
    commit landed before the restart is counted, never copied again.
-6. Disconnecting Google Drive ends a running run `failed: disconnected` at its next file; the copied files stay.
+6. Disconnecting Google Drive ends a running run `failed: disconnected` at its next file; the copied files stay. The
+   job asks `DriveAccess` for a token each time it takes the run up (at most `google_drive_import_cycle_budget`
+   apart), so a disconnect whose revocation at Google failed still ends the run within one cycle.
+7. Google busy (429, 5xx, no answer) makes the job try again at its next cycle; Google refusing the listing (any other
+   status) or answering in a shape the server does not read ends the run `failed: listing_refused`. A file Google
+   refuses is skipped with its reason; the run goes on.
+8. The account erase (`AccountLifecycleHook::erase_batch`) deletes the account's runs, their planned files and the
+   record of what was copied, within its row limit.
 
 ## Change Log
 
 | Version | Date | Change | Task |
 |---------|------|--------|------|
 | 1.0.0 | 2026-12-20 | First version | AZ-4723 |
+| 1.1.0 | 2026-12-20 | `current` prefers the active run; the token per claim (rule 6); `listing_refused` (rule 7); the account erase (rule 8) | AZ-4723 |

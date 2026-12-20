@@ -61,6 +61,8 @@ pub enum DriveRunFailure {
     /// The person moved or deleted a folder of the target during the run; a new run plans again.
     TreeChanged,
     AccountNotActive,
+    /// Google refused to list the Drive, or answered in a shape the server does not read; a new run lists again.
+    ListingRefused,
 }
 
 /// A run as the person sees it. `bytes_total` and `files_total` are known once planned (the files to copy; for
