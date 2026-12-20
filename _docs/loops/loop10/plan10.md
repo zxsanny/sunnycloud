@@ -93,6 +93,12 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
 - Retiring a master key strands sealed refresh tokens (`rewrap_batch` covers `blobs` only): `access_token` then
   answers "reconnect needed".
 
+## Assessment rounds
+
+| round | verdict | new specs | report |
+|-------|---------|-----------|--------|
+| 1 | CLARIFY | answered 2026-12-20, all A; specs to write: the Drive folder picker (D17), revoke at erase and audit events (D19, D20) | _docs/loops/loop10/assessment10.md |
+
 ## Needs
 
 | need | for | verified by | status |

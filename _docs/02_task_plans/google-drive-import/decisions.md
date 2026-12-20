@@ -130,7 +130,7 @@ its batch reports (`_docs/03_implementation/batch_27{6..9}_loop10_report.md`); t
 - The first skipped files are read with a partial index on the skipped rows
   (`google_drive_run_files_skipped_idx`), so a run with many files does not scan them each second.
 
-## D17 How the person picks Drive folders — needs attention, asked (open: `_docs/OPERATOR_TODO.md` D58)
+## D17 How the person picks Drive folders — needs attention, answered A (owner, 2026-12-20; `_docs/OPERATOR_TODO.md` D58)
 - Situation: the feature and AZ-4726 Outcome 2 offer "the whole Drive or chosen folders"; the start route takes Drive
   folder ids (`google_drive_import.md` Shape, `folders`), but nothing lists the person's Drive folders, and the web
   app holds no token (`16_web_app/description.md:16` "Out: … any token handling in JS"; CSP `connect-src 'self'`,
@@ -159,3 +159,47 @@ its batch reports (`_docs/03_implementation/batch_27{6..9}_loop10_report.md`); t
 - Reversible: yes (neither the frame nor the field is released: `dev` is not pushed since AZ-4725). If wrong:
   nothing (the person's own data, to their own sockets). Standard: `run_repo::first_skipped` and the frame's
   optional group already exist. Cost: none named. Not a sensitive topic.
+
+## D19 An erased account's Drive grant at Google — needs attention (tokens), answered A (owner, 2026-12-20; `_docs/OPERATOR_TODO.md` D59)
+- Situation: disconnect deletes the row, then asks Google to revoke the token (`01_identity/src/drive.rs:285-323`,
+  AZ-4722 AC-3). An account erase deletes the row with the account's identity rows (`account_repo.rs:66-67`, inside the
+  purger's claim transaction, `07_admin/src/purge_step.rs:78-92`) and asks Google nothing. The grant stays at Google
+  until the person removes it; database copies taken earlier keep the sealed token (`data_model.md:389`), and data
+  servers keep daily database copies and the master key (ADR-019 D6, D12). Found in batch 278 (discovery 7); feature
+  assessment loop 10, gap G2.
+- A (recommended): revoke during the erase, best effort, as disconnect does. On the purger's first pass over a
+  `deleting` account, outside its transaction, a small 01 port deletes the row (only while the account is
+  `deleting`) and asks Google to revoke within `provider_timeout`; a failure is logged; the delete at finalize stays as
+  the backstop. Reversible: yes (no schema, wire or client change). If wrong: nothing (a revoke only removes access;
+  the `deleting` guard keeps it off live accounts). Standard: the disconnect path; revoking at account deletion is
+  common practice (Google's OAuth guidance, Apple's account-deletion rule). Cost: about 70 lines plus tests over
+  contracts, 01, 07 and 12, a minor version of the purger contract; one outbound call per erased account that has a
+  connection, at most `provider_timeout` (10 s) against the 15-minute erase deadline. Automation: by itself.
+- B: as today, and say so in the contract and on the delete-account page. Reversible: yes. If wrong: leak: an earlier
+  database copy with the master key and the Drive client secret is a working read credential to the whole Drive until
+  Google expires it. Cost: 0 code. Manual step: the person removes sunnycloud at Google, and may not know when an
+  operator erased the account.
+- Second opinion (independent agent, 2026-12-20): chose A. It placed the revoke in the purger's first pass, outside
+  the claim transaction (a hook inside `erase_batch` would call Google inside an open transaction), and added the
+  database-copies argument. Agrees.
+- Related, not decided here: an admin reset (`operator_identity_ops.md:42`) revokes sessions, device tokens and
+  identities but leaves a Drive connection in place (raised by the second opinion of D20).
+
+## D20 Drive connections in the audit log — needs attention (security audit trail), answered A (owner, 2026-12-20; `_docs/OPERATOR_TODO.md` D60)
+- Situation: 01 writes its mandatory events (owner decision 2026-11-13: account created, provider linked, sessions
+  revoked, admin reset, identity re-bound) with `record_in` in the change's transaction (`audit_events.rs:3-8`,
+  `sign_in/link.rs:114`). Connecting, reconnecting and disconnecting Google Drive write only INFO log lines with the
+  account id and no session id (`drive.rs:266`, `:294`). Found in batch 278 (discovery 7); feature assessment loop 10,
+  gap G3.
+- A (recommended): two events written like "provider linked": "google drive connected" (a new or renewed connection)
+  and "google drive disconnected", each in the transaction that saves or deletes the connection, kind `sign_in` with
+  the action in its detail; the account and the acting session only, no Google address, no token; no event per token
+  use or for "reconnect needed". Reversible: yes (server code only; rows already written stay). If wrong: nothing
+  leaks (the detail holds ids and codes only); a failing audit write blocks that connect or disconnect, as for
+  provider linked. Standard: the provider-linked pattern. Cost: two builders, a writer field, two call sites, tests,
+  four doc lines; one insert per connect or disconnect. Automation: by itself.
+- B: no audit; the INFO log lines stay the only record, without the acting session, kept as long as the host keeps
+  its logs.
+- Second opinion (independent agent, 2026-12-20): chose A, the same two events and mechanism. Agrees.
+- If D19 and D20 are both A: one small task in this loop (about 3 points), "Google Drive connection: revoke at erase,
+  audit events", then the feature assessment again.
