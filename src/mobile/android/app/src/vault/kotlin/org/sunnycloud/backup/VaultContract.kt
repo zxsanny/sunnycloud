@@ -8,6 +8,7 @@ object VaultCommands {
     const val SUGGEST_PASSPHRASE = "suggestPassphrase"
     const val CREATE = "create"
     const val RECOVERY_KEY_CLOSED = "recoveryKeyClosed"
+    const val SCREEN_SHOWN = "screenShown"
     const val UNLOCK = "unlock"
     const val UNLOCK_WITH_RECOVERY = "unlockWithRecovery"
     const val FORGET_KNOWN_VAULT = "forgetKnownVault"
@@ -40,4 +41,5 @@ object VaultFields {
     const val LIMIT = "limit"
     const val MESSAGE = "message"
     const val FIELD = "field"
+    const val SHOWN = "shown"
 }

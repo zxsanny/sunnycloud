@@ -6,6 +6,7 @@ origin: spec-gap
 severity: medium
 depends_on: []
 status: claimed
+tracker: AZ-4729
 loop: 11
 branch: dev
 created: 2026-12-19

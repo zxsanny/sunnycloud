@@ -248,6 +248,33 @@ void main() {
     );
   });
 
+  testWidgets('the phone makes no picture of the Vault tab, locked or open, until another tab is chosen', (
+    tester,
+  ) async {
+    // Arrange
+    await open(tester, VaultSide());
+    final whileLocked = [for (final call in vault.calls('screenShown')) call.arguments];
+    await tester.enterText(field('Passphrase'), VaultSide.suggestion);
+    await tester.pump();
+    await press(tester, 'Open');
+    expect(find.text('Lock'), findsOneWidget);
+
+    // Act
+    await press(tester, 'Backup');
+
+    // Assert
+    expect(whileLocked, [
+      {'shown': true},
+    ]);
+    expect(
+      [for (final call in vault.calls('screenShown')) call.arguments],
+      [
+        {'shown': true},
+        {'shown': false},
+      ],
+    );
+  });
+
   test('no rule for passphrases, no key and no cipher is in the Dart code', () {
     // Arrange
     final sources = Directory('lib')

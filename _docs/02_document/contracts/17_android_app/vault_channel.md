@@ -3,9 +3,9 @@
 **Component**: 17_android_app (Kotlin side and Dart side; the iOS vault implements the same channel in Swift)
 **Producer task**: AZ-4027
 **Consumer tasks**: the iOS vault (`_docs/02_tasks/backlog/ios-vault.md`)
-**Version**: 1.0.0
+**Version**: 1.1.0
 **Status**: draft
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-20
 
 ## Purpose
 
@@ -23,7 +23,8 @@ The screens of the vault are shared Dart code, the vault is native (`phone_vault
 | `state` | none | `{state: "none", max_file_bytes}`, `{state: "locked"}` or `{state: "open", root}` | asks the server whether there is a vault |
 | `suggestPassphrase` | none | six random words | |
 | `create` | `passphrase`, `name` | the recovery key, 14 groups joined by `-` | from now on Android makes no picture of the screen |
-| `recoveryKeyClosed` | none | `()` | pictures of the screen are allowed again |
+| `recoveryKeyClosed` | none | `()` | pictures of the screen are allowed again, unless the Vault tab is on screen |
+| `screenShown` | `shown` (bool) | `()` | while `true`, or while the recovery key is shown, Android makes no picture of the screen, also not for the list of open apps; Dart sends `true` when the Vault tab appears and `false` when it goes away, whatever the vault's state |
 | `unlock` | `passphrase` | `()` | |
 | `unlockWithRecovery` | `recovery_key` | `()` | |
 | `forgetKnownVault` | none | `()` | after `NotTheKnownVault`, when the person says it is expected |
@@ -72,3 +73,4 @@ Details: `message` with `UpgradeRequired`; `limit` (bytes) with `FileTooLarge` a
 | Version | Date | Change | Author |
 |---|---|---|---|
 | 1.0.0 | 2026-12-17 | Initial contract | AZ-4027 |
+| 1.1.0 | 2026-12-20 | `screenShown`: no picture of the Vault tab in any state (additive) | AZ-4729 |
