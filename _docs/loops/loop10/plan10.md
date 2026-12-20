@@ -30,6 +30,28 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
 | migration | 16.7 | Cutover | no | new tables only, no cutover |
 | retrospective | 17 | Retrospective | no | routine loop |
 
+## Implementation
+
+### Order of work
+1. Batch 276, AZ-4722 contracts (module-layout rule 6; two commits, one per provider): 04's `SecretSealer` and
+   `SealedSecret` (`contracts/src/blobstore/keys.rs`), then 01's `DriveConnectionService`, `DriveAccess` and their
+   types (`contracts/src/identity/google_drive.rs`).
+2. Batch 277, AZ-4722 in 04: `SecretSealer` for `MasterKeyring` (a fixed label before the caller's AAD).
+3. Batch 278, AZ-4722 in 01: `IdentityDriveConnections` (config rows, the `google_drive_connections` table with RLS,
+   the session-bound one-time state, refresh, revoke, the doctor finding).
+4. Batch 279, AZ-4722 in 11 and 12: the four routes, `feature_off`, the wiring of both ports.
+5. Then AZ-4723, AZ-4724 with AZ-4725, AZ-4726 in queue order.
+
+### Proof
+- `src/contracts/tests/google_drive.rs`, `src/contracts/tests/blob_errors.rs`: no token or sealed byte is printed.
+- AZ-4722 ACs 1-4: 01 tests on the real PostgreSQL against the in-process provider (refresh and revoke added to it).
+
+### Risks
+- The CI-parity gate cannot pass on macOS (gotcha `workspace-clippy-on-macos.md`): `dev` is not pushed until the
+  Linux legs are green by the route the operator picks.
+- Retiring a master key strands sealed refresh tokens (`rewrap_batch` covers `blobs` only): `access_token` then
+  answers "reconnect needed".
+
 ## Needs
 
 | need | for | verified by | status |

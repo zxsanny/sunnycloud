@@ -45,3 +45,4 @@
 - [A new worktree's files are not readable by "others", so the acceptance database cannot read its init script](worktree-files-are-unreadable-to-containers.md) — when `acceptance-up.sh` in a linked worktree ends with "the database did not become ready in 90 s"
 - [Cloudflare's "Post-quantum hybrid" compliance option makes drive.zxsanny.com answer 525: rig's nginx has OpenSSL 3.0](cloudflare-post-quantum-only-breaks-rig.md) — when the public site answers 525 while the rig probes are 200
 - [An autodev session in a second clone (the Mac) does not see the main session on zxstation; the acceptance stack runs on Linux only](sessions-on-two-hosts-do-not-see-each-other.md) — when starting /autodev outside zxstation's checkout, or planning a loop close from the Mac
+- [Workspace clippy cannot pass on macOS: lint with --keep-going and check only the Linux-only targets failed](workspace-clippy-on-macos.md) — when running rust-lint.sh or workspace clippy on the Mac

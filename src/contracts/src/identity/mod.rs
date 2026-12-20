@@ -3,6 +3,7 @@
 mod account_admin;
 mod auth;
 mod device;
+mod google_drive;
 mod invite;
 mod model;
 mod people;
@@ -15,6 +16,10 @@ pub use auth::{
     RevalidatorError,
 };
 pub use device::{ApprovalView, Decision, DeviceGrantError, DeviceGrantService};
+pub use google_drive::{
+    DriveAccess, DriveAccessToken, DriveConnection, DriveConnectionError, DriveConnectionService,
+    DriveConnectionState,
+};
 pub use invite::{
     CreatedInvite, InviteError, InviteService, OperatorIdentityError, OperatorIdentityOps,
 };
