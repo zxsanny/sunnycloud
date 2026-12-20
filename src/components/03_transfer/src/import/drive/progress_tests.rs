@@ -29,6 +29,7 @@ fn run(state: DriveRunState) -> DriveRun {
         bytes_done: 4_000,
         already_there: 1,
         skipped: 2,
+        first_skipped: Vec::new(),
         started_at: Timestamp::from_unix_micros(0),
         finished_at: None,
     }
@@ -42,7 +43,8 @@ fn skipped(path: &str, reason: &str) -> DriveSkippedFile {
 }
 
 #[test]
-fn an_announcement_carries_the_counts_the_time_left_and_the_skipped_files_for_the_owner() {
+fn an_announcement_carries_the_counts_the_free_space_the_time_left_and_the_skipped_files_for_the_owner()
+ {
     // Arrange
     let copying = Copying {
         bytes_then: 1_000,
@@ -52,14 +54,11 @@ fn an_announcement_carries_the_counts_the_time_left_and_the_skipped_files_for_th
         skipped("Forms/Survey", "a Google Form"),
         skipped("a:b.pdf", "a name sunnycloud does not accept: `:`"),
     ];
+    let mut running = run(DriveRunState::Running);
+    running.first_skipped = first.clone();
 
     // Act
-    let progress = progress_of(
-        ACCOUNT,
-        &run(DriveRunState::Running),
-        first.clone(),
-        Some(copying),
-    );
+    let progress = progress_of(ACCOUNT, &running, Some(copying));
 
     // Assert
     assert_eq!(
@@ -73,6 +72,7 @@ fn an_announcement_carries_the_counts_the_time_left_and_the_skipped_files_for_th
             files_done: 4,
             bytes_total: 10_000,
             bytes_done: 4_000,
+            free_bytes: Some(1 << 30),
             // 3,000 bytes in 30 s: the 6,000 left take 60 s.
             time_left: Some(Duration::from_secs(60)),
             skipped: 2,
@@ -96,19 +96,9 @@ fn there_is_no_time_left_before_a_byte_is_copied_or_outside_the_copy() {
     failed.failure = Some(DriveRunFailure::ReconnectNeeded);
 
     // Act
-    let before_a_byte = progress_of(
-        ACCOUNT,
-        &run(DriveRunState::Running),
-        Vec::new(),
-        Some(none_yet),
-    );
-    let paused = progress_of(
-        ACCOUNT,
-        &run(DriveRunState::Paused),
-        Vec::new(),
-        Some(paced),
-    );
-    let ended = progress_of(ACCOUNT, &failed, Vec::new(), None);
+    let before_a_byte = progress_of(ACCOUNT, &run(DriveRunState::Running), Some(none_yet));
+    let paused = progress_of(ACCOUNT, &run(DriveRunState::Paused), Some(paced));
+    let ended = progress_of(ACCOUNT, &failed, None);
 
     // Assert
     assert_eq!(

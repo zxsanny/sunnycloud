@@ -90,6 +90,7 @@ fn running(account: Uuid) -> DriveImportProgress {
         files_done: 4,
         bytes_total: 10_000,
         bytes_done: 4_000,
+        free_bytes: Some(1_200_000_000_000),
         time_left: Some(Duration::from_millis(61_200)),
         skipped: 2,
         first_skipped: vec![

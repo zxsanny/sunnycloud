@@ -143,6 +143,7 @@ function repack(frame: ReturnType<typeof expectFrame>): Uint8Array {
         skipped_paths: frame.firstSkipped.map((file) => file.path),
         skipped_reasons: frame.firstSkipped.map((file) => file.reason),
         time_left_s: frame.timeLeftS,
+        free_bytes: frame.freeBytes === null ? null : BigInt(frame.freeBytes),
       });
   }
 }

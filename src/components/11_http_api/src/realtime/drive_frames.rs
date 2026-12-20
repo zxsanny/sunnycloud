@@ -30,7 +30,7 @@ fn scheme() -> MapScheme {
             u64("skipped"),
             list("skipped_paths", utf8("path")),
             list("skipped_reasons", utf8("reason")),
-            flags(8, "present", vec![u32("time_left_s")]),
+            flags(8, "present", vec![u32("time_left_s"), u64("free_bytes")]),
         ],
     )
 }
@@ -100,6 +100,9 @@ pub(super) fn encode_drive_import(progress: &DriveImportProgress) -> Result<Vec<
     put("skipped_reasons", texts(|file| &file.reason));
     if let Some(left) = progress.time_left {
         put("time_left_s", Value::U32(seconds(left)));
+    }
+    if let Some(free) = progress.free_bytes {
+        put("free_bytes", Value::U64(free));
     }
     SCHEME.with(|scheme| pack(scheme, &values))
 }

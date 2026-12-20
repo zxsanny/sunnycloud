@@ -41,6 +41,7 @@ fn rows() -> [(&'static str, DriveImportProgress); 2] {
         files_done: 4,
         bytes_total: 10_000,
         bytes_done: 4_000,
+        free_bytes: Some(1_200_000_000_000),
         time_left: Some(Duration::from_millis(61_200)),
         skipped: 2,
         first_skipped: vec![
@@ -86,7 +87,8 @@ fn each_row_of_the_vector_file_packs_to_its_bytes() {
 }
 
 #[test]
-fn the_bytes_of_a_running_import_unpack_to_every_field_with_the_time_left_rounded_up() {
+fn the_bytes_of_a_running_import_unpack_to_every_field_with_the_time_left_rounded_up_and_the_free_space()
+ {
     // Arrange
     let bytes = vector("drive_import_running");
 
@@ -126,6 +128,7 @@ fn the_bytes_of_a_running_import_unpack_to_every_field_with_the_time_left_rounde
     );
     // 61.2 s left shows as 62: a copy under way never shows less time than there is.
     assert_eq!(field("time_left_s"), Some(Value::U32(62)));
+    assert_eq!(field("free_bytes"), Some(Value::U64(1_200_000_000_000)));
 }
 
 #[test]

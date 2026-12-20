@@ -76,6 +76,7 @@ mod tests {
             files_done,
             bytes_total: 10,
             bytes_done: files_done,
+            free_bytes: None,
             time_left: None,
             skipped: 0,
             first_skipped: Vec::new(),

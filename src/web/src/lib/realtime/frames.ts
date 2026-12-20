@@ -115,6 +115,8 @@ export interface DriveImportFrame {
   firstSkipped: DriveSkippedFile[];
   /** Whole seconds at the pace of the copy, rounded up; null unless it is copying. */
   timeLeftS: number | null;
+  /** The free space the plan was checked against; null until the run is planned. */
+  freeBytes: number | null;
 }
 /** What the page of a shared folder is told after `SharedOpened`. */
 export type SharedUpdate =
@@ -363,6 +365,7 @@ export function decodeServerFrame(message: ArrayBuffer | Uint8Array): Decoded<Se
           reason: row.skipped_reasons[at] ?? '',
         })),
         timeLeftS: present(row.time_left_s) ? row.time_left_s : null,
+        freeBytes: present(row.free_bytes) ? Number(row.free_bytes) : null,
       });
     }),
   ] as unknown as [Handler, ...Handler[]];

@@ -1,6 +1,6 @@
 //! The progress announcements of a Google Drive import (AZ-4725) on a real PostgreSQL with a fake Google: the
-//! person's start and actions and each state change of the job are announced at once, with the counts and the
-//! skipped files and their reasons; while a run copies, at most one announcement a second, with the time left.
+//! person's start and actions and each state change of the job are announced at once, with the counts, the free
+//! space and the skipped files and their reasons; while a run copies, at most one announcement a second, with the time left.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,7 +26,7 @@ async fn a_start_and_each_state_change_are_announced_with_the_counts_and_the_ski
 
     // Act
     world.start(TARGET).await;
-    world.settle(5).await;
+    let run = world.settle(5).await;
 
     // Assert
     let heard = world.progress.take();
@@ -59,6 +59,10 @@ async fn a_start_and_each_state_change_are_announced_with_the_counts_and_the_ski
             reason: "a Google Form cannot be exported".to_owned(),
         }]
     );
+    // The page's first read (REST) names the same skipped files and the free space the frames carry (D18).
+    assert_eq!(run.first_skipped, done.first_skipped);
+    assert!(done.free_bytes.is_some());
+    assert_eq!(heard[1].free_bytes, run.free_bytes);
     world.finish().await;
 }
 

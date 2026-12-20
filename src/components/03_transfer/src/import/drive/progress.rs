@@ -5,10 +5,7 @@
 
 use std::time::Duration;
 
-use contracts::{
-    DRIVE_PROGRESS_SKIPPED_MAX, DriveImportNotifier, DriveImportProgress, DriveRun, DriveRunState,
-    DriveSkippedFile,
-};
+use contracts::{DriveImportNotifier, DriveImportProgress, DriveRun, DriveRunState};
 use sc_clock::MonotonicInstant;
 use sc_db::{Db, DbError, Scope};
 use sc_observability::log_warn;
@@ -60,12 +57,11 @@ pub(super) fn time_left(run: &DriveRun, copying: Copying) -> Option<Duration> {
     ))
 }
 
-/// What the person's pages are told of `run`: the counts, the time left while it copies, and the first skipped
-/// files with their reasons.
+/// What the person's pages are told of `run`: the counts, the free space the plan was checked against, the time left
+/// while it copies, and the first skipped files with their reasons.
 pub(super) fn progress_of(
     account: Uuid,
     run: &DriveRun,
-    first_skipped: Vec<DriveSkippedFile>,
     copying: Option<Copying>,
 ) -> DriveImportProgress {
     let time_left = copying
@@ -80,9 +76,10 @@ pub(super) fn progress_of(
         files_done: run.files_done,
         bytes_total: run.bytes_total,
         bytes_done: run.bytes_done,
+        free_bytes: run.free_bytes,
         time_left,
         skipped: run.skipped,
-        first_skipped,
+        first_skipped: run.first_skipped.clone(),
     }
 }
 
@@ -104,12 +101,11 @@ pub(super) async fn announce(
             if Some(row.state) == unless {
                 return Ok(None);
             }
-            let skipped = run_repo::first_skipped(tx, run, DRIVE_PROGRESS_SKIPPED_MAX).await?;
-            Ok(Some((row.view(), skipped)))
+            run_repo::view_of(tx, &row).await.map(Some)
         })
         .await;
     match read {
-        Ok(Some((view, skipped))) => notifier.notify(progress_of(account, &view, skipped, copying)),
+        Ok(Some(view)) => notifier.notify(progress_of(account, &view, copying)),
         Ok(None) => {}
         Err(error) => log_warn!(
             "google drive import: the run's progress was not announced",

@@ -13,7 +13,7 @@ const RUN_ID = '60616263-6465-6667-6869-6a6b6c6d6e6f';
 const STATE_AT = 17;
 
 describe('DriveImport (AZ-4725): the vectors of the server', () => {
-  it('decodes a running import with its counts, its skipped files and the time left', () => {
+  it('decodes a running import with its counts, its skipped files, the time left and the free space', () => {
     // Arrange
     const bytes = vector('drive_import_running');
 
@@ -38,6 +38,7 @@ describe('DriveImport (AZ-4725): the vectors of the server', () => {
           { path: 'Звіт.pdf', reason: 'a shortcut' },
         ],
         timeLeftS: 62,
+        freeBytes: 1_200_000_000_000,
       },
     });
   });
@@ -52,7 +53,13 @@ describe('DriveImport (AZ-4725): the vectors of the server', () => {
     // Assert
     expect(decoded).toMatchObject({
       ok: true,
-      frame: { state: 'failed', failure: 'reconnect_needed', firstSkipped: [], timeLeftS: null },
+      frame: {
+        state: 'failed',
+        failure: 'reconnect_needed',
+        firstSkipped: [],
+        timeLeftS: null,
+        freeBytes: 1_200_000_000_000,
+      },
     });
   });
 

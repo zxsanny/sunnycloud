@@ -101,6 +101,7 @@ class DriveImportRow {
   skipped_paths: string[] = [];
   skipped_reasons: string[] = [];
   time_left_s: number | null = null;
+  free_bytes: bigint | null = null;
 }
 class ResetRow {
   reason = 0;
@@ -244,6 +245,9 @@ export const schemes = {
       (x: DriveImportRow) => x.skipped_reasons,
       utf8(0, (x: string) => x),
     ),
-    flags(8, [u32(8, (x: DriveImportRow) => x.time_left_s)]),
+    flags(8, [
+      u32(8, (x: DriveImportRow) => x.time_left_s),
+      u64(9, (x: DriveImportRow) => x.free_bytes),
+    ]),
   ),
 };

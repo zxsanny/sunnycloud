@@ -489,6 +489,7 @@ fn drive_run() -> DriveRun {
         bytes_done: 1000,
         already_there: 0,
         skipped: 1,
+        first_skipped: Vec::new(),
         started_at: Timestamp::from_unix_micros(1_765_000_000_000_000),
         finished_at: None,
     }

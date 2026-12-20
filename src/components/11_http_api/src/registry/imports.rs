@@ -8,7 +8,10 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::on;
-use contracts::{DriveImportChoices, DriveRun, DriveRunAction, DriveRunFailure, DriveRunState};
+use contracts::{
+    DRIVE_PROGRESS_SKIPPED_MAX, DriveImportChoices, DriveRun, DriveRunAction, DriveRunFailure,
+    DriveRunState,
+};
 use sc_clock::rfc3339;
 use sc_error::ErrorCode;
 use serde_json::{Value, json};
@@ -192,6 +195,11 @@ fn run_body(run: &DriveRun) -> Value {
         "bytes_done": run.bytes_done,
         "already_there": run.already_there,
         "skipped": run.skipped,
+        "first_skipped": run
+            .first_skipped
+            .iter()
+            .map(|file| json!({"path": file.path, "reason": file.reason}))
+            .collect::<Vec<_>>(),
         "started_at": rfc3339(run.started_at),
         "finished_at": run.finished_at.map(rfc3339),
     })
@@ -289,7 +297,7 @@ const DRIVE_RUN: SchemaRef = SchemaRef {
             "type": "object",
             "required": [
                 "id", "state", "failure", "choices", "files_total", "bytes_total", "free_bytes", "files_done",
-                "bytes_done", "already_there", "skipped", "started_at", "finished_at"
+                "bytes_done", "already_there", "skipped", "first_skipped", "started_at", "finished_at"
             ],
             "properties": {
                 "id": {"type": "string", "format": "uuid"},
@@ -327,6 +335,19 @@ const DRIVE_RUN: SchemaRef = SchemaRef {
                 "bytes_done": count(),
                 "already_there": count(),
                 "skipped": count(),
+                "first_skipped": {
+                    "type": "array",
+                    "maxItems": DRIVE_PROGRESS_SKIPPED_MAX,
+                    "items": {
+                        "type": "object",
+                        "required": ["path", "reason"],
+                        "properties": {
+                            "path": {"type": "string", "description": "From the run's target folder."},
+                            "reason": {"type": "string"}
+                        }
+                    },
+                    "description": "The first skipped files in the order of the plan; `skipped` counts them all."
+                },
                 "started_at": {"type": "string", "description": "RFC 3339 UTC."},
                 "finished_at": {"type": ["string", "null"], "description": "RFC 3339 UTC."}
             }

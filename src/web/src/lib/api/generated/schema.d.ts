@@ -2296,6 +2296,12 @@ export interface components {
             files_total: number;
             /** @description RFC 3339 UTC. */
             finished_at: string | null;
+            /** @description The first skipped files in the order of the plan; `skipped` counts them all. */
+            first_skipped: {
+                /** @description From the run's target folder. */
+                path: string;
+                reason: string;
+            }[];
             /** Format: int64 */
             free_bytes: number | null;
             /** Format: uuid */

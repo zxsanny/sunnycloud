@@ -2,7 +2,10 @@
 //! transaction; a run's files and the copies are in `super::file_repo`, its folder map in `super::sync_repo`, the
 //! job's claim across accounts in `crate::janitor_repo`. Times are bound and read as microseconds since the epoch.
 
-use contracts::{DriveImportChoices, DriveRun, DriveRunFailure, DriveRunState, DriveSkippedFile};
+use contracts::{
+    DRIVE_PROGRESS_SKIPPED_MAX, DriveImportChoices, DriveRun, DriveRunFailure, DriveRunState,
+    DriveSkippedFile,
+};
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
 use sqlx::Row;
@@ -118,7 +121,8 @@ pub(crate) struct RunRow {
 }
 
 impl RunRow {
-    pub(crate) fn view(&self) -> DriveRun {
+    /// The run as the person sees it, with its first skipped files ([`first_skipped`]).
+    pub(crate) fn view(&self, first_skipped: Vec<DriveSkippedFile>) -> DriveRun {
         let count = |value: i64| u64::try_from(value).unwrap_or(0);
         let failure = match &self.failure {
             Some(DriveRunFailure::NoSpace { .. }) => Some(DriveRunFailure::NoSpace {
@@ -139,6 +143,7 @@ impl RunRow {
             bytes_done: count(self.bytes_done),
             already_there: count(self.already_there),
             skipped: count(self.skipped),
+            first_skipped,
             started_at: self.started_at,
             finished_at: self.finished_at,
         }
@@ -399,6 +404,12 @@ pub(super) fn signed(value: u64) -> i64 {
 
 pub(super) fn unsigned(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
+}
+
+/// `row` as the person sees it: its view with the first skipped files.
+pub(crate) async fn view_of(tx: &mut DbTx, row: &RunRow) -> Result<DriveRun, DbError> {
+    let skipped = first_skipped(tx, row.id, DRIVE_PROGRESS_SKIPPED_MAX).await?;
+    Ok(row.view(skipped))
 }
 
 /// The first `limit` skipped files of `run`, in plan order.

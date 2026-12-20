@@ -3,7 +3,10 @@
 //! the current run, 404 when there is none; and the refusals the page shows (`feature_off`, `reconnect_needed`,
 //! `import_state_conflict`).
 
-use contracts::{DriveImportChoices, DriveImportError, DriveRun, DriveRunFailure, DriveRunState};
+use contracts::{
+    DriveImportChoices, DriveImportError, DriveRun, DriveRunFailure, DriveRunState,
+    DriveSkippedFile,
+};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -35,6 +38,10 @@ fn run(state: DriveRunState, failure: Option<DriveRunFailure>) -> DriveRun {
         bytes_done: 1000,
         already_there: 2,
         skipped: 1,
+        first_skipped: vec![DriveSkippedFile {
+            path: "Forms/Survey".to_owned(),
+            reason: "a Google Form cannot be exported".to_owned(),
+        }],
         started_at: WHEN,
         finished_at: None,
     }
@@ -91,6 +98,7 @@ async fn a_start_passes_the_choices_with_their_defaults_and_answers_201_with_the
             "bytes_done": 1000,
             "already_there": 2,
             "skipped": 1,
+            "first_skipped": [{"path": "Forms/Survey", "reason": "a Google Form cannot be exported"}],
             "started_at": WHEN_TEXT,
             "finished_at": null,
         })

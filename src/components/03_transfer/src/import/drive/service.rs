@@ -48,7 +48,7 @@ impl PgDriveImport {
 
 /// The outcome of a person's action on the current run.
 enum Acted {
-    Done(DriveRun),
+    Done(Box<DriveRun>),
     NoRun,
     NotNow,
 }
@@ -87,7 +87,8 @@ impl DriveImportService for PgDriveImport {
             .await;
         match inserted {
             Ok(Some(row)) => {
-                let run = row.view();
+                // A run that was just inserted has skipped nothing yet.
+                let run = row.view(Vec::new());
                 self.announce(account, &run).await;
                 Ok(run)
             }
@@ -130,8 +131,12 @@ impl DriveImportService for PgDriveImport {
                 if let Some(keep) = after.keep_in_sync {
                     run_repo::set_keep(tx, row.id, keep).await?;
                 }
-                let changed = run_repo::by_id(tx, row.id, false).await?;
-                Ok(changed.map_or(Acted::NoRun, |row| Acted::Done(row.view())))
+                match run_repo::by_id(tx, row.id, false).await? {
+                    Some(changed) => Ok(Acted::Done(Box::new(
+                        run_repo::view_of(tx, &changed).await?,
+                    ))),
+                    None => Ok(Acted::NoRun),
+                }
             })
             .await
             .map_err(|error| match error {
@@ -146,7 +151,7 @@ impl DriveImportService for PgDriveImport {
         match acted {
             Acted::Done(run) => {
                 self.announce(account, &run).await;
-                Ok(run)
+                Ok(*run)
             }
             Acted::NoRun => Err(DriveImportError::NoRun),
             Acted::NotNow => Err(DriveImportError::StateConflict),
@@ -157,12 +162,16 @@ impl DriveImportService for PgDriveImport {
         let account = principal.account_id;
         let row = self
             .db
-            .run(Scope::Account(account), async |tx| {
-                run_repo::current(tx, account, false).await
-            })
+            .run(
+                Scope::Account(account),
+                async |tx| match run_repo::current(tx, account, false).await? {
+                    Some(row) => run_repo::view_of(tx, &row).await.map(Some),
+                    None => Ok(None),
+                },
+            )
             .await
             .map_err(unexpected)?;
-        Ok(row.map(|row| row.view()))
+        Ok(row)
     }
 }
 
