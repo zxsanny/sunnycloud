@@ -46,3 +46,4 @@
 - [Cloudflare's "Post-quantum hybrid" compliance option makes drive.zxsanny.com answer 525: rig's nginx has OpenSSL 3.0](cloudflare-post-quantum-only-breaks-rig.md) — when the public site answers 525 while the rig probes are 200
 - [An autodev session in a second clone (the Mac) does not see the main session on zxstation; the acceptance stack runs on Linux only](sessions-on-two-hosts-do-not-see-each-other.md) — when starting /autodev outside zxstation's checkout, or planning a loop close from the Mac
 - [Workspace clippy cannot pass on macOS: lint with --keep-going and check only the Linux-only targets failed](workspace-clippy-on-macos.md) — when running rust-lint.sh or workspace clippy on the Mac
+- [01's fake provider is compiled by 07_admin's dev_seed through #[path]: its child modules need an explicit #[path]](identity-fake-provider-is-included-by-path.md) — when changing src/components/01_identity/tests/support/provider.rs

@@ -25,7 +25,9 @@ use tokio::task::{JoinHandle, JoinSet};
 
 use mini_http::{Request, Response, read_request, url_form, write_response};
 
-/// Offline access (AZ-4722): refresh tokens, the refresh grant and the revocation endpoint.
+/// Offline access (AZ-4722): refresh tokens, the refresh grant and the revocation endpoint. The path is explicit,
+/// as for `mini_http`, because other crates' tests include this file by `#[path]`.
+#[path = "provider/offline.rs"]
 mod offline;
 
 const KEY_ID: &str = "fake-key-1";
