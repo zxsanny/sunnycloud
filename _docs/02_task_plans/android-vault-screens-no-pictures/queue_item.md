@@ -5,7 +5,9 @@ source: second opinion on D57 (iOS vault), 2026-12-19
 origin: spec-gap
 severity: medium
 depends_on: []
-status: ready
+status: claimed
+loop: 11
+branch: dev
 created: 2026-12-19
 ---
 # Android: no screenshot or recent-apps picture of an open vault

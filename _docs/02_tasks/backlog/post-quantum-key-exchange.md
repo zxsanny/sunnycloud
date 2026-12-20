@@ -4,10 +4,10 @@ order: 500
 source: operator question, 2026-12-16 (chat, "post-quantum safe encryption"); security_report.md 2026-11-30, long-term list
 origin: agent
 depends_on: []
-status: ready
-blocked_on:
+status: blocked
+blocked_on: D58 (which TLS provider gives the Rust clients X25519MLKEM768, and how the origin gets it), N22 (root on rig)
 created: 2026-12-16
-scanned:
+scanned: 2026-12-20
 ---
 # Post-quantum key exchange on every connection
 
