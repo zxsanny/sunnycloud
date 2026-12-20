@@ -5,7 +5,9 @@ source: CI runs 50010604629 (2026-12-17) and 49348657884 (2026-12-14)
 origin: ci
 severity: low
 depends_on: []
-status: ready
+status: claimed
+loop: 12
+branch: dev
 created: 2026-12-17
 ---
 # The nightly release build of the settings window is sometimes cut off
