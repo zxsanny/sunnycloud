@@ -216,6 +216,8 @@ impl KeyGroup {
                 "oidc_issuer",
                 "oidc_client_id",
                 "provider_oidc_client_secret",
+                "google_drive_client_id",
+                "google_drive_client_secret",
                 "apple_client_id",
                 "apple_team_id",
                 "apple_key_id",

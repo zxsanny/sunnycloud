@@ -6,7 +6,7 @@ mod support;
 
 use config_loader::{missing, sources};
 use sc_config::{ApiSettings, ConfigSources, Environment, load};
-use sunnycloud_identity::IdentityConfig;
+use sunnycloud_identity::{GOOGLE_ISSUER, GOOGLE_REVOCATION_URL, IdentityConfig};
 use support::apple::SERVICES_ID;
 
 /// The identity section of settings with the public URL, `env` and the secret files `secrets` (besides the
@@ -146,4 +146,52 @@ fn every_key_of_a_provider_set_starts_and_lists_that_provider() {
         let kinds: Vec<&str> = config.providers.iter().map(|p| p.kind.as_str()).collect();
         assert_eq!((kinds, problems), (vec![kind], Vec::new()), "{kind}");
     }
+}
+
+/// AZ-4722: the two secret files of the Google Drive import go together; both turn it on with Google's endpoints.
+#[test]
+fn one_google_drive_client_file_alone_refuses_the_start_and_both_turn_the_import_on() {
+    // Arrange
+    let github: &[(&str, &str)] = &[("SUNNYCLOUD_GITHUB_CLIENT_ID", "gh-client")];
+    let rows: [(&str, &[&str], &[&str]); 2] = [
+        (
+            "the client id file alone",
+            &["provider_github_client_secret", "google_drive_client_id"],
+            &["google_drive_client_secret"],
+        ),
+        (
+            "the client secret file alone",
+            &[
+                "provider_github_client_secret",
+                "google_drive_client_secret",
+            ],
+            &["google_drive_client_id"],
+        ),
+    ];
+
+    for (case, secrets, lacking) in rows {
+        // Act
+        let problems = partial(github, secrets).validate();
+
+        // Assert
+        assert_eq!(problems, missing(lacking), "{case}");
+    }
+
+    // Act
+    let both = partial(
+        github,
+        &[
+            "provider_github_client_secret",
+            "google_drive_client_id",
+            "google_drive_client_secret",
+        ],
+    );
+    let neither = partial(github, &["provider_github_client_secret"]);
+
+    // Assert
+    assert!(both.validate().is_empty(), "{:?}", both.validate());
+    let drive = both.google_drive.expect("both files turn the import on");
+    assert_eq!(drive.issuer, GOOGLE_ISSUER);
+    assert_eq!(drive.revocation_url, GOOGLE_REVOCATION_URL);
+    assert!(neither.google_drive.is_none(), "no file: the import is off");
 }

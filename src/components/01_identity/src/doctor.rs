@@ -1,5 +1,6 @@
-//! The two `DoctorCheck`s of 01: the sign-in providers (the redirect URI to register and whether the provider
-//! answers) and the setup state. Both only read, and neither prints a client secret or a setup token.
+//! The `DoctorCheck`s of 01: the sign-in providers (the redirect URI to register and whether the provider
+//! answers), the setup state, and whether the Google Drive import is on. All only read, and none prints a client
+//! secret or a setup token.
 
 use std::error::Error;
 use std::sync::Arc;
@@ -221,6 +222,51 @@ impl DoctorCheck for IdentitySetupCheck {
             None => "setup pending: no admin yet and no open setup token".to_owned(),
         };
         vec![finding(FindingLevel::Ok, message, SETUP_REMEDY.to_owned())]
+    }
+}
+
+/// Whether the Google Drive import is on (AZ-4722), and the redirect URI its Google OAuth client must list. Off is
+/// a state, not a fault. Holds no database and calls nothing.
+pub struct GoogleDriveImportCheck {
+    callback_url: Option<String>,
+}
+
+impl GoogleDriveImportCheck {
+    pub fn new(config: &IdentityConfig) -> Result<Self, IdentityError> {
+        let public_url = PublicUrl::of(config)?;
+        Ok(GoogleDriveImportCheck {
+            callback_url: config
+                .google_drive
+                .as_ref()
+                .map(|_| public_url.drive_callback_url()),
+        })
+    }
+}
+
+#[async_trait]
+impl DoctorCheck for GoogleDriveImportCheck {
+    fn name(&self) -> &'static str {
+        "google_drive_import"
+    }
+
+    fn tags(&self) -> &[DoctorTag] {
+        &[]
+    }
+
+    async fn run(&self, _ctx: &DoctorContext) -> Vec<Finding> {
+        vec![match &self.callback_url {
+            Some(url) => finding(
+                FindingLevel::Ok,
+                format!("google drive import is on; its OAuth client must list the redirect URI {url}"),
+                String::new(),
+            ),
+            None => finding(
+                FindingLevel::Ok,
+                "google drive import is off".to_owned(),
+                "to turn it on, set the secret files google_drive_client_id and google_drive_client_secret"
+                    .to_owned(),
+            ),
+        }]
     }
 }
 

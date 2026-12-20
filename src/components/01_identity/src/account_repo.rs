@@ -63,7 +63,8 @@ const LIST: &str = "SELECT a.id, a.display_name, a.role, a.state, \
     ORDER BY a.created_at, a.id LIMIT $3 OFFSET $4";
 
 // Children before the account row: every reference to it is ON DELETE RESTRICT.
-const DELETE_OWNED: [&str; 5] = [
+const DELETE_OWNED: [&str; 6] = [
+    "DELETE FROM google_drive_connections WHERE account_id = $1",
     "DELETE FROM login_codes WHERE account_id = $1",
     "DELETE FROM device_grants WHERE account_id = $1",
     "DELETE FROM device_tokens WHERE account_id = $1",

@@ -47,6 +47,8 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 # Same features as sc_db: the repository module runs its statements on the transaction's connection.
 sqlx = { workspace = true, features = ["postgres", "runtime-tokio", "tls-none", "uuid"] }
 thiserror = { workspace = true }
+# The Google refresh and access tokens of the Drive import are cleared from memory when dropped.
+zeroize = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]

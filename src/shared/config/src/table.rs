@@ -145,6 +145,9 @@ settings_table! {
     provider_oidc_client_secret: Opt<Sec> = unset(A);
     apple_p8: Opt<Sec> = unset(A);
     setup_token: Opt<Sec> = unset(A);
+    // The Google OAuth client of the Drive import (AZ-4722): both files set, or the import is off.
+    google_drive_client_id: Opt<Sec> = unset(A);
+    google_drive_client_secret: Opt<Sec> = unset(A);
     // How often 12 runs 01's `IdentityMaintenance` (owner decision 2026-11-14).
     identity_janitor_interval: Dur = dflt("5m", A);
 

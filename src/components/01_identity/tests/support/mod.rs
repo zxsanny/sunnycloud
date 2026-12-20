@@ -13,6 +13,7 @@ pub mod apple;
 pub mod audit;
 pub mod auth;
 pub mod device;
+pub mod drive;
 pub mod fixtures;
 pub mod geoip;
 pub mod invites;

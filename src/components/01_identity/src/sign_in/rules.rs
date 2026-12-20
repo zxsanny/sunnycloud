@@ -77,6 +77,11 @@ impl PublicUrl {
         )
     }
 
+    /// The callback of the Google Drive import (AZ-4722): the redirect URI registered with its OAuth client.
+    pub(crate) fn drive_callback_url(&self) -> String {
+        format!("{}/api/v1/imports/google-drive/callback", self.base)
+    }
+
     /// The request's `Host` value is the public host, with or without the scheme's default port.
     pub(crate) fn matches_host(&self, host: &str) -> bool {
         host.eq_ignore_ascii_case(&self.authority)
