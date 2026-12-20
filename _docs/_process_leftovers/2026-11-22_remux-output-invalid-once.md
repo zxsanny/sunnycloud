@@ -1,3 +1,7 @@
+---
+kind: process
+---
+
 # Remux test: one OutputInvalid in a parallel run, not reproduced
 
 Observed once while building AZ-3860: `a_remux_copies_the_packets_and_moves_the_index_to_the_front` (src/decoder/tests/video_transcode.rs)

@@ -1,3 +1,7 @@
+---
+kind: process
+---
+
 # Safari S12 run on the owner Mac (AZ-3931)
 
 **Timestamp**: 2026-11-14

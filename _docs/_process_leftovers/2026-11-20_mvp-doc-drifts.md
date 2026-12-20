@@ -1,3 +1,7 @@
+---
+kind: process
+---
+
 # MVP build: doc and config drifts found on 2026-11-20
 
 Found while building the MVP stack (workers A and E). None blocks the MVP; each needs a docs or dev-compose fix.

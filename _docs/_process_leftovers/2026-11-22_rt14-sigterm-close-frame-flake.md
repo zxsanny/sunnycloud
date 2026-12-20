@@ -1,3 +1,7 @@
+---
+kind: process
+---
+
 # rt14: the SIGTERM close frame was not seen once in CI
 
 Observed: CI run 45019443148, job `rust-test (2)`, `sunnycloud-server::pipeline_realtime rt14_sigterm_closes_the_sockets_with_1001_before_the_grace_ends`

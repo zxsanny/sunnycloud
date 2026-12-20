@@ -1,3 +1,7 @@
+---
+kind: process
+---
+
 # A /proc/<pid>/stat that did not parse, once in CI
 
 - Seen: CI run 45130998088 (commit 7c802c6), `rust-test (6)`: `decoder-runner process::tests::exit_code_and_signal_are_typed_whatever_stderr_says`

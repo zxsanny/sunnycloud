@@ -9,6 +9,8 @@ status: ready
 tracker: AZ-4722
 epic: AZ-4721
 created: 2026-12-19
+loop: 10
+branch: dev
 ---
 # AZ-4722 Google Drive import: connect, keep the token, disconnect
 

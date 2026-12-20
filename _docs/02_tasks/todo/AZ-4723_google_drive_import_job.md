@@ -9,6 +9,8 @@ status: ready
 tracker: AZ-4723
 epic: AZ-4721
 created: 2026-12-19
+loop: 10
+branch: dev
 ---
 # AZ-4723 Google Drive import: plan, space check and the background copy job
 
