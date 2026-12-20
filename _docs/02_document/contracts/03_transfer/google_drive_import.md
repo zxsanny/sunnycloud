@@ -43,7 +43,8 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
 
 1. One run per person at a time: `start` while a run is planning, running, paused or syncing is `StateConflict`. `start`
    asks `DriveAccess` for a token first, so an import that is off, a missing connection and a refused one are
-   refused before a run exists.
+   refused before a run exists. A chosen folder id that no Drive id can be is `FolderInvalid`, before anything else
+   (AZ-4731).
 2. The job plans: a run starts in `planning`; the job lists the Drive (Drive API v3 `files.list`, trashed files
    left out, the person's own files unless `include_shared`) and plans it against the target. The space check comes
    before any copy: new bytes above the free space end the run `failed` with `no_space {needed, free}`.

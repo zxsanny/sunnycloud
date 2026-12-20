@@ -166,6 +166,28 @@ async fn a_malformed_start_or_action_is_400_and_reaches_no_port() {
 }
 
 #[tokio::test]
+async fn a_chosen_folder_id_the_port_calls_malformed_is_a_malformed_body() {
+    // Arrange
+    let stack = Stack::start().await;
+    stack
+        .script
+        .push(START, Err::<DriveRun, _>(DriveImportError::FolderInvalid));
+
+    // Act
+    let answer = stack
+        .as_member("POST", RUNS, r#"{"target":"a","folders":["x'y"]}"#)
+        .await;
+
+    // Assert
+    assert_eq!(answer.status, 400);
+    assert_eq!(
+        answer.json()["problems"],
+        json!([{"field": "body", "problem": "malformed"}])
+    );
+    stack.stop().await;
+}
+
+#[tokio::test]
 async fn pause_resume_cancel_and_the_sync_switches_reach_the_port_and_answer_the_run() {
     // Arrange
     let stack = Stack::start().await;

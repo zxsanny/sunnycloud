@@ -10,8 +10,8 @@ use axum::http::{StatusCode, Uri};
 use axum::response::IntoResponse;
 use axum::routing::on;
 use contracts::{
-    DRIVE_PROGRESS_SKIPPED_MAX, DriveFolderEntry, DriveImportChoices, DriveRun, DriveRunAction,
-    DriveRunFailure, DriveRunState,
+    DRIVE_PROGRESS_SKIPPED_MAX, DriveFolderEntry, DriveImportChoices, DriveImportError, DriveRun,
+    DriveRunAction, DriveRunFailure, DriveRunState,
 };
 use sc_clock::rfc3339;
 use sc_error::ErrorCode;
@@ -135,7 +135,11 @@ async fn start(State(services): State<Services>, user: User, body: Body) -> Answ
         .google_drive_import
         .start(&user.principal, choices)
         .await
-        .map_err(refused(user.request_id))?;
+        .map_err(|error| match error {
+            // A malformed chosen id is a malformed body here; `parent` is the picker's query field.
+            DriveImportError::FolderInvalid => malformed(user.request_id),
+            other => refused(user.request_id)(other),
+        })?;
     Ok((StatusCode::CREATED, Json(run_body(&run))).into_response())
 }
 

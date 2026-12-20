@@ -220,3 +220,20 @@ Inputs: `architecture.md`, `system-flows.md` error rows, component interfaces an
 Not added: the F15 "Server stops mid-run" row (oldest-first resume needs a new read-only probe; scrub coverage stays with FT-P-43, NFT-SEC-26 and NFT-RES-39) and UI states that only restate covered behaviour (verified and unverified download labels: FT-P-68; limited photo access: FT-P-35). New owner decisions from the mockups: `spec-gaps.md` G-AS-1 and G-AS-2.
 
 <!-- autodev-step5-post-architecture-pass: 2026-11-04 -->
+
+## Google Drive import (loop 10, epic AZ-4721, 2026-12-20)
+
+The epic adds no project-level AC: its acceptance checks are the task specs' (`_docs/02_tasks/done/AZ-4722` to
+`AZ-4726`, `AZ-4731`, `AZ-4732`), unit tests of core logic on the real PostgreSQL (owner, 2026-12-02). No black-box
+scenario is added: the five new paths under `/api/v1/imports/google-drive` (connection, callback, runs, runs/current, folders) are checked by 11's in-process HTTP tests,
+the CSRF and coverage matrices, and Google itself is outside the product boundary (a fake `DriveSource`).
+
+| Check | Epic outcome (`_docs/02_tasks/backlog/google-drive-import.md`) | Tests | Status |
+|-------|-----------|-------|--------|
+| AZ-4722 1-4 (consent URL and PKCE, sealed token, disconnect revokes once, `invalid_grant` → reconnect needed) | 1 connect, 4 disconnect; constraint: token sealed | `01_identity/tests/google_drive.rs`, `11_http_api/tests/it/identity/google_drive.rs`, `contracts/tests/google_drive.rs` | Covered |
+| AZ-4723 1-3 (plan from a listing, space check, pause/resume/cancel without a double copy) | 2 choose and space check, 3 the copy | `03_transfer/src/import/drive/{plan_tests,listing_tests}.rs`, `03_transfer/tests/transfer/drive_import.rs` | Covered |
+| AZ-4724 1-2 (a change list into steps, an expired token re-plans) | 4 keep in sync | `sync_tests.rs`, `syncing.rs` unit test, `drive_sync.rs` | Covered |
+| AZ-4725 1-2 (the frame's content, to the owner only; about one a second, a state change at once) | 3 progress | `progress_tests.rs`, `drive_progress.rs`, `11_http_api/src/realtime/drive_frames/tests.rs`, `tests/it/realtime/drive_import.rs` | Covered |
+| AZ-4726 1-3 (each page state, progress only from frames, disconnect asks once) | 1-4 on the page | `src/web/src/pages/import/view.test.ts`, `src/web/src/pages/GoogleDriveImportPage.test.ts` | Covered |
+| AZ-4731 1-4 (subfolders sorted, a missing chosen folder skipped, a malformed id refused before Google, the picker) | 2 whole Drive or chosen folders | `import/drive/folders.rs`, `listing_tests.rs`, `plan_tests.rs`, `drive_import.rs`, `tests/it/identity/google_drive_folders.rs`, `picker.test.ts` | Covered |
+| AZ-4732 1-3 (revoke at erase, a failed revoke still erases, two audit events with ids only) | 4 disconnect revokes; decisions D19, D20 | `01_identity/tests/google_drive_erase.rs`, `07_admin/tests/purger/drive_grant.rs` | Covered |
