@@ -1,6 +1,7 @@
 import Activity from '@lucide/svelte/icons/activity';
 import Database from '@lucide/svelte/icons/database';
 import Folder from '@lucide/svelte/icons/folder';
+import FolderInput from '@lucide/svelte/icons/folder-input';
 import HardDrive from '@lucide/svelte/icons/hard-drive';
 import Lock from '@lucide/svelte/icons/lock';
 import Mail from '@lucide/svelte/icons/mail';
@@ -48,6 +49,12 @@ export const SECTIONS: NavItem[] = [
       ]
     : []),
   { label: 'Trash', href: '/trash', icon: Trash2, current: (path) => path === '/trash' },
+  {
+    label: 'Import',
+    href: '/imports/google-drive',
+    icon: FolderInput,
+    current: (path) => path.startsWith('/imports/'),
+  },
   { label: 'Account', href: '/account', icon: User, current: (path) => path === '/account' },
 ];
 

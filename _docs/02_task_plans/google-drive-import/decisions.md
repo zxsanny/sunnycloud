@@ -129,3 +129,33 @@ its batch reports (`_docs/03_implementation/batch_27{6..9}_loop10_report.md`); t
   a byte was copied or outside the copy. Nothing new is stored; undone locally in `copying.rs` and `progress.rs`.
 - The first skipped files are read with a partial index on the skipped rows
   (`google_drive_run_files_skipped_idx`), so a run with many files does not scan them each second.
+
+## D17 How the person picks Drive folders — needs attention, asked (open: `_docs/OPERATOR_TODO.md` D58)
+- Situation: the feature and AZ-4726 Outcome 2 offer "the whole Drive or chosen folders"; the start route takes Drive
+  folder ids (`google_drive_import.md` Shape, `folders`), but nothing lists the person's Drive folders, and the web
+  app holds no token (`16_web_app/description.md:16` "Out: … any token handling in JS"; CSP `connect-src 'self'`,
+  `:117`), so Google's own Picker is out. A chosen id the listing does not find is dropped without a word
+  (`03_transfer/src/import/drive/listing.rs:200-206`).
+- A (recommended): a read-only route `GET /api/v1/imports/google-drive/folders?parent=<id>` (03 `DriveSource`
+  lists one folder's subfolders with the person's token; ids checked against `[A-Za-z0-9_-]`), and a picker on the
+  page that steps into folders like the files page's move dialog. Reversible: yes (an added route). If wrong:
+  nothing (the person's own folder names, read-only). Standard: `DriveSource`, `DriveAccess`, the imports routes,
+  the move dialog. Cost: about 1-2 days over contracts, 03, 11, OpenAPI and 16; each step costs one Google call.
+  Automation: none needed. A new task in this loop after AZ-4726.
+- B: whole Drive only for now; folders later or never. Reversible: yes. Cost: 0. The person who wants one folder
+  copies everything.
+- C: the person pastes Drive folder links. No server change; manual; a wrong link copies nothing and says nothing;
+  the page cannot show the folders' names.
+- Second opinion (independent agent, 2026-12-20): chose A, the same route and picker; it adds that a chosen folder
+  Drive no longer has should be reported, not dropped silently, and that folders shared with the person are not
+  under My Drive (the "Include files shared with me" switch covers them).
+- Meanwhile AZ-4726 builds the page with "Whole Drive"; the folder choice is added when this is decided.
+
+## D18 The REST run and the frame carry what the page shows — auto-applied (safe to accept unread)
+- Found building AZ-4726: after a reload the REST run had the skipped count but not the list, and the frame had no
+  free space, so neither "50 skipped (see list)" after a reload nor "This needs 398 GB. You have 1.2 TB free." when
+  planning ends could be shown. `DriveRun` gains `first_skipped` (the same first 100 the frame names, read the same
+  way) and the announcement gains `free_bytes` (the frame's optional group, beside the time left).
+- Reversible: yes (neither the frame nor the field is released: `dev` is not pushed since AZ-4725). If wrong:
+  nothing (the person's own data, to their own sockets). Standard: `run_repo::first_skipped` and the frame's
+  optional group already exist. Cost: none named. Not a sensitive topic.

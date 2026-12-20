@@ -39,6 +39,9 @@ export type DataServerList = components['schemas']['DataServerList'];
 export type AddedDataServer = components['schemas']['AddedDataServer'];
 export type DataServerKeyGate = components['schemas']['DataServerKeyGate'];
 export type GoogleDriveImportRun = components['schemas']['GoogleDriveImportRun'];
+export type GoogleDriveConnection = components['schemas']['GoogleDriveConnection'];
+export type GoogleDriveImportStart = components['schemas']['GoogleDriveImportStart'];
+export type GoogleDriveImportAction = components['schemas']['GoogleDriveImportAction']['action'];
 export type ShareList = components['schemas']['ShareList'];
 export type ShareCreateRequest = components['schemas']['ShareCreateRequest'];
 export type CreatedShare = components['schemas']['CreatedShare'];
@@ -161,6 +164,22 @@ export function createApi(options: ApiOptions = {}) {
       send(() => client.DELETE('/api/v1/devices/{id}', { params: { path: { id } } })),
     postIdentityLinkAttempt: (body: IdentityLinkAttemptRequest) =>
       send(() => client.POST('/api/v1/identity-link-attempts', { body })),
+    /** Whether the person's Google Drive is connected; 404 `feature_off` when the server has no Google client. */
+    getGoogleDriveConnection: () =>
+      send(() => client.GET('/api/v1/imports/google-drive/connection')),
+    /** Google's authorization URL; Google sends the browser back to `/imports/google-drive`. */
+    postGoogleDriveConnection: () =>
+      send(() => client.POST('/api/v1/imports/google-drive/connection', { body: {} })),
+    /** Revokes the access at Google and deletes the token; copied files stay. */
+    deleteGoogleDriveConnection: () =>
+      send(() => client.DELETE('/api/v1/imports/google-drive/connection')),
+    /** The active run, else the latest one; 404 `not_found` when the person never started one. */
+    getGoogleDriveRunsCurrent: () =>
+      send(() => client.GET('/api/v1/imports/google-drive/runs/current')),
+    postGoogleDriveRun: (body: GoogleDriveImportStart) =>
+      send(() => client.POST('/api/v1/imports/google-drive/runs', { body })),
+    patchGoogleDriveRunsCurrent: (action: GoogleDriveImportAction) =>
+      send(() => client.PATCH('/api/v1/imports/google-drive/runs/current', { body: { action } })),
     getDeviceGrant: (userCode: string) =>
       send(() =>
         client.GET('/api/v1/device-grants', { params: { query: { user_code: userCode } } }),

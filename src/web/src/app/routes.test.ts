@@ -18,6 +18,7 @@ describe('the client routes of the web app', () => {
     '/app-return',
     '/s/share-token',
     '/vault',
+    '/imports/google-drive',
   ])('has a page for %s', (path) => {
     // Act
     const found = matchRoute(routes, path);

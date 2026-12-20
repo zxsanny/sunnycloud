@@ -5,7 +5,7 @@ source: operator, chat 2026-12-19 (Google Drive import), decomposed from google-
 origin: operator
 severity: medium
 depends_on: [AZ-4722, AZ-4723, AZ-4725]
-status: ready
+status: done
 tracker: AZ-4726
 epic: AZ-4721
 created: 2026-12-19
@@ -33,3 +33,8 @@ Unit tests of core logic only (vitest):
    right actions.
 2. Progress comes only from realtime frames; no timer asks the server.
 3. Disconnect asks for confirmation and calls the delete route once.
+
+## Result (batch 283, loop 10)
+Done for the whole Drive. "Chosen folders" (outcome 2) waits on decision D17 (`OPERATOR_TODO.md` D58): 11 has no
+route that lists Drive folders; once decided, it is a task of its own. The space check shows once the run is planned,
+seconds after Start (decision D4). Report: `_docs/03_implementation/batch_283_loop10_report.md`.

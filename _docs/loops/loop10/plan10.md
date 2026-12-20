@@ -59,7 +59,11 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
    `google_drive_progress_interval` while copying, with the time left), a partial index for the first skipped files,
    05's `InProcessDriveImportNotifier`, 11's `DriveImport` frame and socket arm, the server's one notifier, the web
    decoder and `followDriveImport`. Decisions D14-D16.
-8. Then AZ-4726 (the page).
+8. Batch 283, AZ-4726: contracts first (`DriveRun.first_skipped`, `DriveImportProgress.free_bytes`, `18c79b52`), the
+   server side (`75448e44`: the run body's skipped list, the frame's `present` bit 1, the vectors, the OpenAPI
+   snapshot and client), then the page at `/imports/google-drive` (`pages/import/view.ts` and five cards, the route,
+   the nav's Import item, the six Drive calls). Whole Drive only: the folder choice is decision D17 (open, D58).
+   Decisions D17-D18.
 
 ### Proof
 - `src/contracts/tests/google_drive.rs`, `src/contracts/tests/blob_errors.rs`: no token or sealed byte is printed.
@@ -76,6 +80,9 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
   `03_transfer/src/import/drive/progress_tests.rs`, `11_http_api/src/realtime/drive_frames/tests.rs` (the shared vectors
   `drive_import_*`), `11_http_api/tests/it/realtime/drive_import.rs`, the web `frames.drive.test.ts`; AC-2 (about once a
   second, a state change at once): `progress_tests.rs` and, on PostgreSQL, `03_transfer/tests/transfer/drive_progress.rs`.
+- AZ-4726 check 1 (each state's actions): `web/src/pages/import/view.test.ts` and the page tests per state; check 2
+  (progress only from frames, no timer asks the server): `GoogleDriveImportPage.test.ts` with every timer faked and 10
+  minutes passed; check 3 (disconnect asks, one delete): the same file. Not run on this Mac (Risks).
 
 ### Risks
 - The CI-parity gate cannot pass on macOS (gotcha `workspace-clippy-on-macos.md`): `dev` is not pushed until the

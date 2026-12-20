@@ -6,6 +6,7 @@ import AppReturnPage from '../pages/AppReturnPage.svelte';
 import AppSignInPage from '../pages/AppSignInPage.svelte';
 import DeviceApprovalPage from '../pages/DeviceApprovalPage.svelte';
 import FilesPage from '../pages/FilesPage.svelte';
+import GoogleDriveImportPage from '../pages/GoogleDriveImportPage.svelte';
 import LicencesPage from '../pages/LicencesPage.svelte';
 import NotFoundPage from '../pages/NotFoundPage.svelte';
 import SetupPage from '../pages/SetupPage.svelte';
@@ -28,6 +29,8 @@ export const routes: RouteDef<PageComponent>[] = [
   // What the person deleted and can still restore (ADR-008).
   { path: '/trash', component: TrashPage },
   { path: '/account', component: AccountPage },
+  // Google Drive import (AZ-4726); Google's callback sends the browser here (11's `DRIVE_ROUTE`).
+  { path: '/imports/google-drive', component: GoogleDriveImportPage },
   { path: '/admin', component: AdminPage },
   { path: '/device', component: DeviceApprovalPage },
   // The v1.0 placeholder, or the v1.2 vault page in a build with WEB_VAULT_PAGE=1 (vite.config.ts, E-26/c18).
