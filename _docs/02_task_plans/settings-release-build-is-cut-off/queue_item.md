@@ -5,7 +5,8 @@ source: CI runs 50010604629 (2026-12-17) and 49348657884 (2026-12-14)
 origin: ci
 severity: low
 depends_on: []
-status: claimed
+status: done
+tracker: AZ-4730
 loop: 12
 branch: dev
 created: 2026-12-17

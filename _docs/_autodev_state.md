@@ -12,7 +12,7 @@ sub_step:
   detail: "Greenfield step 7 paused: ios-vault waits on D57; team spaces on D56"
 retry_count: 0
 tracker: jira
-loop: 11
+loop: 12
 waiting_on: needs N6, N7, N9, N13, N19, N20; decision D61
 branch:
 plan_artifact:
