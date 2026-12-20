@@ -13,7 +13,7 @@ pub use error::{BlobError, KeyError};
 pub use keys::{
     BlobInventory, EpochMarker, EpochMarkerError, InstalledRing, InventoryError, KeyTransferError,
     Keyring, KeyringTransfer, MasterKey, MasterKeyring, RECIPIENT_PUBLIC_KEY_LEN, RecipientSecret,
-    SealContext, SealedRing,
+    SealContext, SealedRing, SealedSecret, SecretSealer,
 };
 pub use model::{BlobHandle, BlobPlan, DurableToken, WrittenBlob};
 pub use reader::BlobReader;
