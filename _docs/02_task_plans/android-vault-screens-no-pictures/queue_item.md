@@ -5,7 +5,7 @@ source: second opinion on D57 (iOS vault), 2026-12-19
 origin: spec-gap
 severity: medium
 depends_on: []
-status: claimed
+status: done
 tracker: AZ-4729
 loop: 11
 branch: dev

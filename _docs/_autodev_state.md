@@ -1,24 +1,25 @@
 # Autodev State
 
 ## Current Step
-flow: greenfield
-kind: setup
-step: 7
-name: Implement
-status: in_progress
+flow: existing-code
+kind: product
+step: 9
+name: New Task
+status: not_started
 sub_step:
-  phase: 2
-  name: batch-loop
-  detail: "Deployed a9c3da1c with the vault on (2026-12-19); team spaces wait on D56 (re-plan on ADR-020); next: ios-vault"
+  phase: 0
+  name: awaiting-invocation
+  detail: "Greenfield step 7 paused: ios-vault waits on D57; team spaces on D56"
 retry_count: 0
 tracker: jira
-loop: 1
-waiting_on: needs N6, N7, N9, N13, N19, N20
+loop: 11
+waiting_on: needs N6, N7, N9, N13, N19, N20; decision D61
 branch:
 plan_artifact:
 plan_confirmed: false
 plan_step_index: 0
 assess_round: 0
+role: launcher
 
 ## Worktrees
 
