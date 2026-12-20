@@ -1,7 +1,8 @@
 //! The Google Drive import (AZ-4723, contract `google_drive_import.md`): one run per person at a time, planned and
 //! copied by a background job of 03 from Google's listing through the folder import's plan and write
 //! ([`super::FolderImport`], AZ-4718). It runs with the browser closed and goes on after a server restart from its
-//! last committed file. Nothing is ever written to Google Drive.
+//! last committed file. With "Keep in sync" on (AZ-4724) it then follows Drive's change list: new and changed
+//! files are copied, moves and renames followed, deletions kept here. Nothing is ever written to Google Drive.
 
 use async_trait::async_trait;
 use sc_clock::Timestamp;
@@ -20,6 +21,8 @@ pub struct DriveImportChoices {
     pub include_shared: bool,
     /// The folder below the person's root, `/`-separated; created when missing, never in a vault.
     pub target: String,
+    /// After the copy, follow Drive's changes ([`DriveRunState::Syncing`]); the run's live setting.
+    pub keep_in_sync: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +31,8 @@ pub enum DriveRunState {
     Planning,
     Running,
     Paused,
+    /// Copied; following Drive's change list about once a minute ("Keep in sync").
+    Syncing,
     Done,
     Cancelled,
     /// Stopped by [`DriveRun::failure`].
@@ -35,9 +40,12 @@ pub enum DriveRunState {
 }
 
 impl DriveRunState {
-    /// The job still has work for a run in this state (a paused run waits for a resume).
+    /// The job still has work for a run in this state (a paused run waits for a resume); one per person.
     pub fn is_active(self) -> bool {
-        matches!(self, Self::Planning | Self::Running | Self::Paused)
+        matches!(
+            self,
+            Self::Planning | Self::Running | Self::Paused | Self::Syncing
+        )
     }
 }
 
@@ -91,6 +99,10 @@ pub enum DriveRunAction {
     Pause,
     Resume,
     Cancel,
+    /// "Keep in sync" on: a done run follows Drive again from its kept change token.
+    SyncOn,
+    /// "Keep in sync" off: a syncing run is done; a planning, running or paused one ends done.
+    SyncOff,
 }
 
 #[derive(Debug, Error)]
@@ -104,7 +116,7 @@ pub enum DriveImportError {
     ReconnectNeeded,
     #[error("google unavailable")]
     ProviderUnavailable,
-    /// A start while a run is planning, running or paused, or an action the run's state does not allow.
+    /// A start while a run is planning, running, paused or syncing, or an action the run's state does not allow.
     #[error("the import's state does not allow this")]
     StateConflict,
     #[error("no import run")]
@@ -125,13 +137,14 @@ pub trait DriveImportService: Send + Sync {
         choices: DriveImportChoices,
     ) -> Result<DriveRun, DriveImportError>;
 
-    /// Pause (planning or running), resume (paused) or cancel (planning, running or paused) the current run.
+    /// Pause (planning or running), resume (paused), cancel (planning, running, paused or syncing), or turn
+    /// "Keep in sync" on or off, on the current run.
     async fn act(
         &self,
         principal: &Principal,
         action: DriveRunAction,
     ) -> Result<DriveRun, DriveImportError>;
 
-    /// The latest run, `None` before the first.
+    /// The active run, else the latest one; `None` before the first.
     async fn current(&self, principal: &Principal) -> Result<Option<DriveRun>, DriveImportError>;
 }

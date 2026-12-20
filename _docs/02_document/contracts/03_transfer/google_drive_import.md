@@ -3,7 +3,7 @@
 **Component**: 03_transfer
 **Producer task**: AZ-4723 (`_docs/02_tasks/done/AZ-4723_google_drive_import_job.md`)
 **Consumer tasks**: AZ-4723 (11 routes under `/api/v1/imports/google-drive/runs`), AZ-4724 (keep in sync), AZ-4725 (progress frames), AZ-4726 (the web page)
-**Version**: 1.1.0
+**Version**: 1.2.0
 **Status**: active
 **Last Updated**: 2026-12-20
 
@@ -20,11 +20,13 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
 - `DriveImportService` (session callers): `start(principal, DriveImportChoices)`, `act(principal, DriveRunAction)`,
   `current(principal)` (the active run, else the latest one; `None` when the person never started one). `act` works
   on the same run.
-- `DriveImportChoices { folders (Google ids, empty = whole Drive), include_shared, target }`.
+- `DriveImportChoices { folders (Google ids, empty = whole Drive), include_shared, target, keep_in_sync }`;
+  `keep_in_sync` is the run's live setting (AZ-4724).
 - `DriveRun { id, state, failure, choices, files_total, bytes_total, free_bytes, files_done, bytes_done,
-  already_there, skipped, started_at, finished_at }`; `DriveRunState`: planning, running, paused, done, cancelled,
-  failed; `DriveRunFailure`: no_space {needed, free}, quota_exceeded, storage_full, reconnect_needed, disconnected,
+  already_there, skipped, started_at, finished_at }`; `DriveRunState`: planning, running, paused, syncing, done,
+  cancelled, failed (`is_active`: planning, running, paused, syncing); `DriveRunFailure`: no_space {needed, free}, quota_exceeded, storage_full, reconnect_needed, disconnected,
   target_in_vault, target_not_a_folder, tree_changed, account_not_active, listing_refused.
+- `DriveRunAction`: pause, resume, cancel, sync_on, sync_off.
 - `DriveImportError`: FeatureOff, NotConnected, ReconnectNeeded, ProviderUnavailable, StateConflict, NoRun,
   TargetInvalid, Unexpected.
 
@@ -41,8 +43,8 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
    `files.export`); every other Google type, a shortcut and a file whose owner blocks downloads is skipped with its
    reason. A file copied by an earlier run is already there while Google's `md5Checksum` (binary files) or its
    modification time and size (Google types) are unchanged; a changed one becomes a new revision.
-4. Pause (planning or running), resume (paused) and cancel (planning, running or paused); any other pair is
-   `StateConflict`. The job looks at the state between files: a pause or a cancel takes effect after the file under
+4. Pause (planning or running), resume (paused) and cancel (planning, running, paused or syncing); rule 9 adds
+   the sync actions; any other pair is `StateConflict`. The job looks at the state between files: a pause or a cancel takes effect after the file under
    way.
 5. The run's planned files are stored; a restarted server goes on with the first file not yet done, and a file whose
    commit landed before the restart is counted, never copied again.
@@ -52,7 +54,18 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
 7. Google busy (429, 5xx, no answer) makes the job try again at its next cycle; Google refusing the listing (any other
    status) or answering in a shape the server does not read ends the run `failed: listing_refused`. A file Google
    refuses is skipped with its reason; the run goes on.
-8. The account erase (`AccountLifecycleHook::erase_batch`) deletes the account's runs, their planned files and the
+8. Keep in sync (AZ-4724). The change token (`changes.getStartPageToken`) is taken when planning starts and kept on
+   the run. After the last file a run with `keep_in_sync` goes `syncing` (else `done`); the job reads
+   `changes.list` from the token every `google_drive_sync_interval`. Inside the chosen folders a new file is copied,
+   a changed one (rule 3) becomes a new revision of the same file, a file or folder Drive moved or renamed is moved
+   or renamed here; moved out, trashed or removed stays here. A folder not seen before appearing inside, or a token
+   Google refuses, makes a re-plan (rule 3: only what is new or changed is copied). Files to copy move the run to
+   `running` and back to `syncing`. Shared files new to the person and new Forms, Sites or shortcuts wait for a
+   new run.
+9. Actions: `sync_off` ends a syncing run `done` and clears the flag of a planning, running or paused one; `sync_on`
+   sets it, or brings a `done` run back to `syncing` from its token; pause and resume apply to planning and running;
+   cancel also ends a syncing run. Any other pair is `StateConflict`.
+10. The account erase (`AccountLifecycleHook::erase_batch`) deletes the account's runs, their planned files and the
    record of what was copied, within its row limit.
 
 ## Change Log
@@ -61,3 +74,4 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
 |---------|------|--------|------|
 | 1.0.0 | 2026-12-20 | First version | AZ-4723 |
 | 1.1.0 | 2026-12-20 | `current` prefers the active run; the token per claim (rule 6); `listing_refused` (rule 7); the account erase (rule 8) | AZ-4723 |
+| 1.2.0 | 2026-12-20 | Keep in sync: `keep_in_sync`, `syncing`, `sync_on`, `sync_off` (rules 8, 9) | AZ-4724 |
