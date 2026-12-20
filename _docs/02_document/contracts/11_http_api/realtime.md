@@ -2,10 +2,10 @@
 
 **Component**: 11_http_api (adapter code in 05_sync_feed and 08_media_jobs for the hooks of the section "What the server builds")
 **Producer**: MVP roadmap `_docs/02_document/mvp_roadmap.md`, decision D5, package 5E
-**Consumers**: web app (AZ-3938 file browser, AZ-3945 previews, AZ-4554 admin data servers tab), tests of both languages
-**Version**: 0.5.0 (protocol version in `Hello`: 1)
+**Consumers**: web app (AZ-3938 file browser, AZ-3945 previews, AZ-4554 admin data servers tab, AZ-4726 Google Drive import page), tests of both languages
+**Version**: 0.6.0 (protocol version in `Hello`: 1)
 **Status**: implemented (stages 1 and 2): handshake, session loop, every frame of this document, close codes, limits, `media_type`, `ThumbState` pushes
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-20
 
 ## Purpose
 
@@ -90,7 +90,8 @@ Conventions: a frame is one binary WebSocket message; byte 0 is the `packbin` sc
 | 0x22 | server to client | `ThumbState` |
 | 0x23 | server to client | `Reset` |
 | 0x24 | server to client | `Pong` |
-| 0x25 to 0x2F | server to client | free (core) |
+| 0x25 | server to client | `DriveImport` |
+| 0x26 to 0x2F | server to client | free (core) |
 | 0x30 | server to client | `SharedOpened` |
 | 0x31 | server to client | `SharedChange` |
 | 0x32 | server to client | `SharedGone` |
@@ -173,6 +174,33 @@ minimal folder, 39 bytes, present = 00:
 | `epoch`, `seq` | u64, u64 | the account's head now (`ChangeFeed::head`) |
 
 `23 | 02 | 01 00 00 00 00 00 00 00 | 84 03 00 00 00 00 00 00` = reason 2, head 1.900. After a `Reset` the server sends nothing until a new `Subscribe`. The client reloads its listing and thumbnail states once over REST (first load) and subscribes at the `Reset` position: changes between that head and the reload are re-sent (duplicates, idempotent), none is lost.
+
+### `DriveImport` 0x25 (S to C): where the person's Google Drive import stands
+
+The Google Drive import page (AZ-4726) reads the run once over REST (`GET /api/v1/imports/google-drive/runs/current`)
+and then follows it on this socket (AZ-4725, contract `../03_transfer/google_drive_import.md` rule 11).
+
+| Field | Name | Type | Meaning |
+|-------|------|------|---------|
+| 0 | `run_id` | id | the run |
+| 1 | `state` | u8 | 1 planning, 2 running (copying), 3 paused, 4 syncing, 5 done, 6 cancelled, 7 failed |
+| 2 | `failure` | u8 | 0 none; when `failed`: 1 no_space, 2 quota_exceeded, 3 storage_full, 4 reconnect_needed, 5 disconnected, 6 target_in_vault, 7 target_not_a_folder, 8 tree_changed, 9 account_not_active, 10 listing_refused |
+| 3 | `files_total` | u64 | files of the plan |
+| 4 | `files_done` | u64 | files copied or found there |
+| 5 | `bytes_total` | u64 | bytes of the plan |
+| 6 | `bytes_done` | u64 | bytes copied |
+| 7 | `skipped` | u64 | every skipped file of the run |
+| - | `skipped_paths` | list of utf8 | the first skipped files (at most 100, in plan order): the path from the target |
+| - | `skipped_reasons` | list of utf8 | the reason of each, in the same order and number as `skipped_paths` |
+| 8 | `present` | flags (anchor 8) | bit 0 `time_left_s` u32: seconds left at the pace of the copy (only while copying, once there is a pace) |
+
+- **Who.** A frame goes to every socket of the run's account and to no other; it needs no `Subscribe`. The socket
+  registers for the announcements before it sends `Hello`, so a change after `Hello` is never missed.
+- **When.** At once when the run's state changes (a start, the person's actions, the job's own steps), and about once
+  a second while it copies, never more often. Each frame is the whole picture: a frame a slow socket misses is made
+  good by the next one, so a lag needs no `Reset`.
+- A `state` or `failure` this build does not know is shown as the REST API would (the page reads the run again).
+  `failure` is not 0 only with `state` 7; the numbers of `no_space` come from the REST run.
 
 ### Shared folders, 0x10 and 0x11 (C to S), 0x30 to 0x34 (S to C)
 
@@ -314,3 +342,4 @@ probe_all 7f092c010000ffffffffffffffff062bfcfee119b2020001000200055a00020a000000
 | 0.4.0 | 2026-12-17 | Shared folders: frames 0x10, 0x11, 0x30 to 0x34 (AZ-4674) |
 | 0.4.1 | 2026-12-17 | The web app packs and reads the shared folder frames too (AZ-4678) |
 | 0.5.0 | 2026-12-19 | Admin block: `WatchDataServers` 0x60 and `DataServerRow` 0x70, a 5 s server-side look while an admin watches, 4401 when the session ended (AZ-4554) |
+| 0.6.0 | 2026-12-20 | `DriveImport` 0x25: the Google Drive import's progress, pushed to the run's account at each state change and about once a second while it copies (AZ-4725) |

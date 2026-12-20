@@ -3,6 +3,11 @@
 //! ([`super::FolderImport`], AZ-4718). It runs with the browser closed and goes on after a server restart from its
 //! last committed file. With "Keep in sync" on (AZ-4724) it then follows Drive's change list: new and changed
 //! files are copied, moves and renames followed, deletions kept here. Nothing is ever written to Google Drive.
+//! The person's pages follow a run live (AZ-4725): 03 announces its progress through [`DriveImportNotifier`] and 11
+//! pushes it on the realtime channel to that person's sockets only.
+
+use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use sc_clock::Timestamp;
@@ -147,4 +152,52 @@ pub trait DriveImportService: Send + Sync {
 
     /// The active run, else the latest one; `None` before the first.
     async fn current(&self, principal: &Principal) -> Result<Option<DriveRun>, DriveImportError>;
+}
+
+/// One skipped file of a run, as the person sees it: its path from the run's target and why it was skipped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DriveSkippedFile {
+    pub path: String,
+    pub reason: String,
+}
+
+/// Where a run stands, as the person's pages show it live (AZ-4725). Each announcement is the whole picture, so one
+/// that a socket misses is made good by the next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DriveImportProgress {
+    /// The person whose run it is: only their sockets are told.
+    pub account: Uuid,
+    pub run: Uuid,
+    pub state: DriveRunState,
+    pub failure: Option<DriveRunFailure>,
+    pub files_total: u64,
+    pub files_done: u64,
+    pub bytes_total: u64,
+    pub bytes_done: u64,
+    /// While copying, the time the rest takes at the pace of the copy so far; `None` when there is no pace yet.
+    pub time_left: Option<Duration>,
+    /// Every skipped file of the run.
+    pub skipped: u64,
+    /// The first skipped files in plan order, at most [`DRIVE_PROGRESS_SKIPPED_MAX`].
+    pub first_skipped: Vec<DriveSkippedFile>,
+}
+
+/// The most skipped files an announcement names.
+pub const DRIVE_PROGRESS_SKIPPED_MAX: usize = 100;
+
+/// The progress of the Drive imports, beside `ThumbNotifier` for previews: 03 announces a run's progress (about once
+/// a second while it copies, and at once when its state changes), 11's sockets subscribe and keep their own
+/// account's. `notify` never blocks; an announcement is lost only to a subscriber that falls behind.
+pub trait DriveImportNotifier: Send + Sync {
+    fn notify(&self, progress: DriveImportProgress);
+
+    /// Sees every announcement made after this call returns.
+    fn subscribe(&self) -> Box<dyn DriveImportSubscription>;
+}
+
+#[async_trait]
+pub trait DriveImportSubscription: Send {
+    /// The next announcement; one missed for falling behind is skipped, as the next one is the whole picture. Never
+    /// completes once the notifier is gone.
+    async fn next(&mut self) -> Arc<DriveImportProgress>;
 }

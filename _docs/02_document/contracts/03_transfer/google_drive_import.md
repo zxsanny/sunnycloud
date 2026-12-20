@@ -3,7 +3,7 @@
 **Component**: 03_transfer
 **Producer task**: AZ-4723 (`_docs/02_tasks/done/AZ-4723_google_drive_import_job.md`)
 **Consumer tasks**: AZ-4723 (11 routes under `/api/v1/imports/google-drive/runs`), AZ-4724 (keep in sync), AZ-4725 (progress frames), AZ-4726 (the web page)
-**Version**: 1.2.0
+**Version**: 1.3.0
 **Status**: active
 **Last Updated**: 2026-12-20
 
@@ -29,10 +29,14 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
 - `DriveRunAction`: pause, resume, cancel, sync_on, sync_off.
 - `DriveImportError`: FeatureOff, NotConnected, ReconnectNeeded, ProviderUnavailable, StateConflict, NoRun,
   TargetInvalid, Unexpected.
+- `DriveImportNotifier` (AZ-4725): `notify(DriveImportProgress)`, `subscribe()` → `DriveImportSubscription::next()`.
+  `DriveImportProgress { account, run, state, failure, files_total, files_done, bytes_total, bytes_done, time_left,
+  skipped, first_skipped }`, `first_skipped` at most `DRIVE_PROGRESS_SKIPPED_MAX` (100) `DriveSkippedFile { path,
+  reason }` in plan order.
 
 ## Rules
 
-1. One run per person at a time: `start` while a run is planning, running or paused is `StateConflict`. `start`
+1. One run per person at a time: `start` while a run is planning, running, paused or syncing is `StateConflict`. `start`
    asks `DriveAccess` for a token first, so an import that is off, a missing connection and a refused one are
    refused before a run exists.
 2. The job plans: a run starts in `planning`; the job lists the Drive (Drive API v3 `files.list`, trashed files
@@ -67,6 +71,12 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
    cancel also ends a syncing run. Any other pair is `StateConflict`.
 10. The account erase (`AccountLifecycleHook::erase_batch`) deletes the account's runs, their planned files and the
    record of what was copied, within its row limit.
+11. Progress (AZ-4725). 03 announces a run's progress after the commit that made it: at once when its state changes
+   (the person's start and actions, and the job's own changes), and about once a second while it copies, never more
+   often. Each announcement is the whole picture, so one a subscriber misses is made good by the next. `time_left` is
+   the rest of `bytes_total` at the pace of the copy since the job took the run up this time (`None` before the first
+   copied byte, and outside `running`). 11 pushes each announcement to the sockets of `account` only, as the
+   realtime frame `DriveImport` (`../11_http_api/realtime.md`); the REST `current` stays the first load.
 
 ## Change Log
 
@@ -75,3 +85,4 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
 | 1.0.0 | 2026-12-20 | First version | AZ-4723 |
 | 1.1.0 | 2026-12-20 | `current` prefers the active run; the token per claim (rule 6); `listing_refused` (rule 7); the account erase (rule 8) | AZ-4723 |
 | 1.2.0 | 2026-12-20 | Keep in sync: `keep_in_sync`, `syncing`, `sync_on`, `sync_off` (rules 8, 9) | AZ-4724 |
+| 1.3.0 | 2026-12-20 | Progress announcements: `DriveImportNotifier`, `DriveImportProgress` (rule 11); rule 1 names `syncing` | AZ-4725 |
