@@ -16,6 +16,7 @@ mod keyring_repo;
 mod rewrap;
 mod ring;
 mod sealed;
+mod sealer;
 mod secret;
 mod transfer;
 mod volume;
