@@ -3,7 +3,7 @@
 **Component**: 03_transfer
 **Producer task**: AZ-4723 (`_docs/02_tasks/done/AZ-4723_google_drive_import_job.md`)
 **Consumer tasks**: AZ-4723 (11 routes under `/api/v1/imports/google-drive/runs`), AZ-4724 (keep in sync), AZ-4725 (progress frames), AZ-4726 (the web page)
-**Version**: 1.3.1
+**Version**: 1.4.0
 **Status**: active
 **Last Updated**: 2026-12-20
 
@@ -23,15 +23,16 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
 - `DriveImportChoices { folders (Google ids, empty = whole Drive), include_shared, target, keep_in_sync }`;
   `keep_in_sync` is the run's live setting (AZ-4724).
 - `DriveRun { id, state, failure, choices, files_total, bytes_total, free_bytes, files_done, bytes_done,
-  already_there, skipped, started_at, finished_at }`; `DriveRunState`: planning, running, paused, syncing, done,
+  already_there, skipped, first_skipped, started_at, finished_at }`; `first_skipped` is the same list as the
+  progress's (below), so the REST first load and the frames show the same skipped files (AZ-4726, decision D18); `DriveRunState`: planning, running, paused, syncing, done,
   cancelled, failed (`is_active`: planning, running, paused, syncing); `DriveRunFailure`: no_space {needed, free}, quota_exceeded, storage_full, reconnect_needed, disconnected,
   target_in_vault, target_not_a_folder, tree_changed, account_not_active, listing_refused.
 - `DriveRunAction`: pause, resume, cancel, sync_on, sync_off.
 - `DriveImportError`: FeatureOff, NotConnected, ReconnectNeeded, ProviderUnavailable, StateConflict, NoRun,
   TargetInvalid, Unexpected.
 - `DriveImportNotifier` (AZ-4725): `notify(DriveImportProgress)`, `subscribe()` → `DriveImportSubscription::next()`.
-  `DriveImportProgress { account, run, state, failure, files_total, files_done, bytes_total, bytes_done, time_left,
-  skipped, first_skipped }`, `first_skipped` at most `DRIVE_PROGRESS_SKIPPED_MAX` (100) `DriveSkippedFile { path,
+  `DriveImportProgress { account, run, state, failure, files_total, files_done, bytes_total, bytes_done, free_bytes,
+  time_left, skipped, first_skipped }` (`free_bytes` as the run's: the space the plan was checked against), `first_skipped` at most `DRIVE_PROGRESS_SKIPPED_MAX` (100) `DriveSkippedFile { path,
   reason }` in plan order.
 
 ## Rules
@@ -88,3 +89,4 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
 | 1.2.0 | 2026-12-20 | Keep in sync: `keep_in_sync`, `syncing`, `sync_on`, `sync_off` (rules 8, 9) | AZ-4724 |
 | 1.3.0 | 2026-12-20 | Progress announcements: `DriveImportNotifier`, `DriveImportProgress` (rule 11); rule 1 names `syncing` | AZ-4725 |
 | 1.3.1 | 2026-12-20 | Rule 11: one more announcement at the end of each copy step of the job | AZ-4725 |
+| 1.4.0 | 2026-12-20 | `DriveRun.first_skipped`, `DriveImportProgress.free_bytes`: the page shows the skipped files and the space check from either source (decision D18) | AZ-4726 |

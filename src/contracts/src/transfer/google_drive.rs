@@ -95,6 +95,8 @@ pub struct DriveRun {
     /// Files with the same content already copied by an earlier run (or found in the target).
     pub already_there: u64,
     pub skipped: u64,
+    /// The first skipped files in plan order, at most [`DRIVE_PROGRESS_SKIPPED_MAX`]; `skipped` counts them all.
+    pub first_skipped: Vec<DriveSkippedFile>,
     pub started_at: Timestamp,
     pub finished_at: Option<Timestamp>,
 }
@@ -174,6 +176,8 @@ pub struct DriveImportProgress {
     pub files_done: u64,
     pub bytes_total: u64,
     pub bytes_done: u64,
+    /// The free space the plan was checked against; `None` until the run is planned.
+    pub free_bytes: Option<u64>,
     /// While copying, the time the rest takes at the pace of the copy so far; `None` when there is no pace yet.
     pub time_left: Option<Duration>,
     /// Every skipped file of the run.

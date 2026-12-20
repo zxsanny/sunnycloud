@@ -3,7 +3,7 @@
 **Component**: 11_http_api (adapter code in 05_sync_feed and 08_media_jobs for the hooks of the section "What the server builds")
 **Producer**: MVP roadmap `_docs/02_document/mvp_roadmap.md`, decision D5, package 5E
 **Consumers**: web app (AZ-3938 file browser, AZ-3945 previews, AZ-4554 admin data servers tab, AZ-4726 Google Drive import page), tests of both languages
-**Version**: 0.6.1 (protocol version in `Hello`: 1)
+**Version**: 0.6.2 (protocol version in `Hello`: 1)
 **Status**: implemented (stages 1 and 2): handshake, session loop, every frame of this document, close codes, limits, `media_type`, `ThumbState` pushes
 **Last Updated**: 2026-12-20
 
@@ -192,7 +192,7 @@ and then follows it on this socket (AZ-4725, contract `../03_transfer/google_dri
 | 7 | `skipped` | u64 | every skipped file of the run |
 | - | `skipped_paths` | list of utf8 | the first skipped files (at most 100, in plan order): the path from the target |
 | - | `skipped_reasons` | list of utf8 | the reason of each, in the same order and number as `skipped_paths` |
-| 8 | `present` | flags (anchor 8) | bit 0 `time_left_s` u32: seconds left at the pace of the copy (only while copying, once there is a pace) |
+| 8 | `present` | flags (anchor 8) | bit 0 `time_left_s` u32: seconds left at the pace of the copy (only while copying, once there is a pace); bit 1 `free_bytes` u64: the free space the plan was checked against (once the run is planned) |
 
 - **Who.** A frame goes to every socket of the run's account and to no other; it needs no `Subscribe`. The socket
   registers for the announcements before it sends `Hello`, so a change after `Hello` is never missed.
@@ -308,7 +308,7 @@ Reconnect procedure (decision 1): after a reconnect the client subscribes at its
 
 ## Appendix: byte vectors (produced by Rust and by TypeScript, identical; the canonical copy is the fixture file named in the test plan)
 
-Rows: `subscribe` epoch 1 seq 42; `ping` and `pong` nonce 7; `hello` 1, 30, 1024; `thumb_state_ready` hash 20..3f; `reset_below_horizon` reason 2, epoch 1, seq 900; the three `change_*` rows as in the examples above (id bytes count up from the first byte shown); the shared folder rows use share 40..4f and folder 30..3f, the file and the folder of the `change_*` rows, `shared_gone` node 02.. at seq 43, reason 2, and hash 20..3f ready; the data server rows (ids 01.., 02.., 03.., added 1,765,000,000,000,000 µs, enrolled 100 s, last contact 200 s and revoked 300 s later): `zxstation` enrolled with keys 1 and 2 at bundle 3, `Backup` waiting for its join, `Офіс` revoked with key 1 at bundle 1 and marked to enrol again; the `drive_import_*` rows are run 60..6f, 10 files and 10,000 bytes with 4 and 4,000 done: `running` with 2 skipped ("Forms/Survey", a Google Form; "Звіт.pdf", a shortcut) and 61.2 s left, sent as 62, and `failed_reconnect` failed with reason 4, nothing skipped, no time left; `probe_all` is the packbin check scheme 0x7f (not a frame), kept to prove `list`, flags and `times` in both languages.
+Rows: `subscribe` epoch 1 seq 42; `ping` and `pong` nonce 7; `hello` 1, 30, 1024; `thumb_state_ready` hash 20..3f; `reset_below_horizon` reason 2, epoch 1, seq 900; the three `change_*` rows as in the examples above (id bytes count up from the first byte shown); the shared folder rows use share 40..4f and folder 30..3f, the file and the folder of the `change_*` rows, `shared_gone` node 02.. at seq 43, reason 2, and hash 20..3f ready; the data server rows (ids 01.., 02.., 03.., added 1,765,000,000,000,000 µs, enrolled 100 s, last contact 200 s and revoked 300 s later): `zxstation` enrolled with keys 1 and 2 at bundle 3, `Backup` waiting for its join, `Офіс` revoked with key 1 at bundle 1 and marked to enrol again; the `drive_import_*` rows are run 60..6f, 10 files and 10,000 bytes with 4 and 4,000 done: `running` with 2 skipped ("Forms/Survey", a Google Form; "Звіт.pdf", a shortcut) and 61.2 s left, sent as 62, and `failed_reconnect` failed with reason 4, nothing skipped, no time left; both with 1.2 TB (1,200,000,000,000 bytes) free; `probe_all` is the packbin check scheme 0x7f (not a frame), kept to prove `list`, flags and `times` in both languages.
 
 ```
 subscribe 0101000000000000002a00000000000000
@@ -333,8 +333,8 @@ watch_data_servers_stop 6000
 data_server_row_active 700102030405060708090a0b0c0d0e0f10020050071642450600074bfcfee25255d80200010002000d0031fd1b424506000012f321424506000300000000000000
 data_server_row_waiting 7002030405060708090a0b0c0d0e0f1011010050071642450600060bcf49b7beb9000000
 data_server_row_revoked_must_enrol 70030405060708090a0b0c0d0e0f1011120300500716424506000583e37f2560010001001f0031fd1b4245060000f3e827424506000012f321424506000100000000000000
-drive_import_running 25606162636465666768696a6b6c6d6e6f02000a0000000000000004000000000000001027000000000000a00f000000000000020000000000000002000b2bcddf178ffe9e4758f8320803e6b093e7fbcd37020015e90f9c3bf1607cddf173b2333c9f408fef97c48a0007a90c55f13b7520013e000000
-drive_import_failed_reconnect 25606162636465666768696a6b6c6d6e6f07040a0000000000000004000000000000001027000000000000a00f00000000000000000000000000000000000000
+drive_import_running 25606162636465666768696a6b6c6d6e6f02000a0000000000000004000000000000001027000000000000a00f000000000000020000000000000002000b2bcddf178ffe9e4758f8320803e6b093e7fbcd37020015e90f9c3bf1607cddf173b2333c9f408fef97c48a0007a90c55f13b7520033e00000000e0926517010000
+drive_import_failed_reconnect 25606162636465666768696a6b6c6d6e6f07040a0000000000000004000000000000001027000000000000a00f0000000000000000000000000000000000000200e0926517010000
 probe_all 7f092c010000ffffffffffffffff062bfcfee119b2020001000200055a00020a000000140000001e0000002800000007
 ```
 
@@ -348,3 +348,4 @@ probe_all 7f092c010000ffffffffffffffff062bfcfee119b2020001000200055a00020a000000
 | 0.5.0 | 2026-12-19 | Admin block: `WatchDataServers` 0x60 and `DataServerRow` 0x70, a 5 s server-side look while an admin watches, 4401 when the session ended (AZ-4554) |
 | 0.6.0 | 2026-12-20 | `DriveImport` 0x25: the Google Drive import's progress, pushed to the run's account at each state change and about once a second while it copies (AZ-4725) |
 | 0.6.1 | 2026-12-20 | `DriveImport` built: item 7 of what the server builds, test RT-20, the vectors `drive_import_running` and `drive_import_failed_reconnect` (AZ-4725) |
+| 0.6.2 | 2026-12-20 | `DriveImport`: `free_bytes` in the `present` flags (bit 1), so the page shows the space check from the frames too; both vectors carry 1.2 TB free (AZ-4726, decision D18) |
