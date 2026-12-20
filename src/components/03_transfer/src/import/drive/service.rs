@@ -1,18 +1,20 @@
 //! `DriveImportService` (AZ-4723): start, pause, resume and cancel a person's Google Drive run, turn its "Keep in
 //! sync" on and off (AZ-4724), and read it. The job (`super::job`) does the work; these calls only write the run's
-//! row.
+//! row, and announce the run's new state to the person's pages after the commit (AZ-4725).
 
 use std::sync::Arc;
 
 use contracts::{
-    DriveAccess, DriveConnectionError, DriveImportChoices, DriveImportError, DriveImportService,
-    DriveRun, DriveRunAction, DriveRunState, ImportError, Principal, async_trait,
+    DriveAccess, DriveConnectionError, DriveImportChoices, DriveImportError, DriveImportNotifier,
+    DriveImportService, DriveRun, DriveRunAction, DriveRunState, ImportError, Principal,
+    async_trait,
 };
 use sc_clock::Clock;
 use sc_db::{Db, DbError, RunError, Scope};
 use sc_ids::new_id;
 
 use super::plan::after_action;
+use super::progress;
 use super::run_repo::{self, ONE_ACTIVE};
 use crate::import::target_levels;
 
@@ -20,11 +22,27 @@ pub struct PgDriveImport {
     db: Db,
     access: Arc<dyn DriveAccess>,
     clock: Arc<dyn Clock>,
+    progress: Arc<dyn DriveImportNotifier>,
 }
 
 impl PgDriveImport {
-    pub fn new(db: Db, access: Arc<dyn DriveAccess>, clock: Arc<dyn Clock>) -> Self {
-        PgDriveImport { db, access, clock }
+    pub fn new(
+        db: Db,
+        access: Arc<dyn DriveAccess>,
+        clock: Arc<dyn Clock>,
+        progress: Arc<dyn DriveImportNotifier>,
+    ) -> Self {
+        PgDriveImport {
+            db,
+            access,
+            clock,
+            progress,
+        }
+    }
+
+    async fn announce(&self, account: uuid::Uuid, run: &DriveRun) {
+        let notifier = self.progress.as_ref();
+        progress::announce(&self.db, notifier, account, run.id, None, None).await;
     }
 }
 
@@ -68,7 +86,11 @@ impl DriveImportService for PgDriveImport {
             })
             .await;
         match inserted {
-            Ok(Some(row)) => Ok(row.view()),
+            Ok(Some(row)) => {
+                let run = row.view();
+                self.announce(account, &run).await;
+                Ok(run)
+            }
             Ok(None) => Err(DriveImportError::Unexpected(
                 "the new google drive run was not found".into(),
             )),
@@ -122,7 +144,10 @@ impl DriveImportService for PgDriveImport {
                 other => unexpected(other),
             })?;
         match acted {
-            Acted::Done(run) => Ok(run),
+            Acted::Done(run) => {
+                self.announce(account, &run).await;
+                Ok(run)
+            }
             Acted::NoRun => Err(DriveImportError::NoRun),
             Acted::NotNow => Err(DriveImportError::StateConflict),
         }

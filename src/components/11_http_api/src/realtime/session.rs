@@ -11,8 +11,8 @@ use std::time::Duration;
 use axum::body::Bytes;
 use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use contracts::{
-    ChangeFeedError, ChangePage, Cursor, Principal, ThumbEvent, ThumbNotifier, ThumbSubscription,
-    ThumbWake,
+    ChangeFeedError, ChangePage, Cursor, DriveImportNotifier, Principal, ThumbEvent, ThumbNotifier,
+    ThumbSubscription, ThumbWake,
 };
 use sc_error::CorrelationId;
 use sc_observability::{log_debug, log_error, log_warn};
@@ -22,6 +22,7 @@ use uuid::Uuid;
 use super::RealtimeLimits;
 use super::changes::{change_frames, thumb_number};
 use super::data_servers::{self, Watch};
+use super::drive_frames::{drive_import_frame, next_drive_import};
 use super::frames::{
     ClientFrame, FrameError, ResetReason, decode_client, encode_hello, encode_pong, encode_reset,
     encode_shared_thumb, encode_thumb_state,
@@ -42,6 +43,8 @@ pub(super) struct Connection {
     pub limits: RealtimeLimits,
     /// The preview events of the process; `None` where nothing announces them (no `ThumbState` is pushed).
     pub thumbs: Option<Arc<dyn ThumbNotifier>>,
+    /// The Google Drive import's progress (AZ-4725); `None` where nothing announces it (no `DriveImport` is pushed).
+    pub drive_imports: Option<Arc<dyn DriveImportNotifier>>,
     /// The data server ports; `None` refuses every `WatchDataServers`.
     pub data_servers: Option<Arc<DataServerServices>>,
     /// Held for as long as the socket is open.
@@ -108,6 +111,10 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
     // Registered before `Hello`: a preview that lands after the client sees `Hello` is pushed, never missed.
     let mut thumbs = connection
         .thumbs
+        .as_ref()
+        .map(|notifier| notifier.subscribe());
+    let mut imports = connection
+        .drive_imports
         .as_ref()
         .map(|notifier| notifier.subscribe());
     let hello = encode_hello(limits.ping_interval_secs(), limits.max_client_frame_bytes())
@@ -177,6 +184,14 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
                     }
                 }
             },
+            // Each frame is the whole picture: a lag inside the subscription goes on with the newest, no `Reset`.
+            progress = next_drive_import(&mut imports) => {
+                let frame = drive_import_frame(connection.principal.account_id, &progress)
+                    .map_err(|error| internal("drive import did not pack", &error))?;
+                if let Some(frame) = frame {
+                    send_binary(socket, frame, limits.send_timeout).await?;
+                }
+            }
             page = next_page(&mut subscription.read) => {
                 subscription.read = None;
                 if let Some(cursor) = deliver(socket, connection, page).await? {

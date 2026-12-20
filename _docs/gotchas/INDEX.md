@@ -49,3 +49,5 @@
 - [01's fake provider is compiled by 07_admin's dev_seed through #[path]: its child modules need an explicit #[path]](identity-fake-provider-is-included-by-path.md) — when changing src/components/01_identity/tests/support/provider.rs
 - [rustfmt run outside src/ misses src/rustfmt.toml and reformats files the change never touched](rustfmt-outside-src-uses-the-old-style.md) — when formatting Rust files
 - [Editing a migration while a test run is going builds the new test template with the old SQL](test-template-built-from-stale-migrations.md) — when a test of new SQL fails with CheckViolation or a missing column after a migration edit
+- [The Mac's bun 1.3.14 cannot read src/web/bun.lock (format 2, CI pins bun 1.4.5); the installer is Linux only, so the web legs run on zxstation or in CI](mac-bun-too-old-for-the-lockfile.md) — when running bun install, web lint, typecheck or vitest on the Mac
+- [On the Mac, under 10 GiB free fails every server test that starts `sunnycloud` (the blob volume floor); `src/target/debug/incremental` is the usual cause](mac-disk-floor-fails-every-serve-test.md) — when many unrelated server tests fail at once on the Mac

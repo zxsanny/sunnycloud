@@ -3,6 +3,7 @@
 //! server crate.
 
 mod data_servers;
+mod drive_import;
 mod handshake;
 mod limits;
 mod session;

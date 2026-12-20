@@ -68,6 +68,8 @@ The Google Drive import (`import/drive/`, AZ-4723, contract `../../contracts/03_
 
 "Keep in sync" (AZ-4724, on by default): planning first takes Drive's change token (`changes/startPageToken`) and stores it, with the run's folder map (`google_drive_run_folders`: each Drive folder's parent, name and folder here), next to the plan. After the last file a run with the flag on goes `syncing` instead of `done`; the job claims it again once `google_drive_sync_interval` has passed (`sync_due_at`) and reads `changes.list` from the token (`changes.rs`). `sync::sync_steps` turns the list into steps with no I/O: inside the run's folders a new file is copied, a changed one gets a new revision, a file or folder Drive moved or renamed is moved or renamed here (`TreeService::update_node`), what is gone or moved out stays here. `syncing.rs` applies them: new folders created, moves followed, the files to copy added to the stored plan (the run goes `running`, then `syncing` again), and the token read up to kept. A folder new to the run, or a change list Google refuses, sets the run back to `planning`: the plan copies only what is new or changed. The person's `sync_off` ends a syncing run `done`; `sync_on` brings a done run back to `syncing` from its kept token.
 
+Progress (AZ-4725, `progress.rs`): after the commit that changed a run, the service (a start, the person's actions) and the job (a step that changed the state; at most once per `google_drive_progress_interval`, 1 s, while it copies) read the run and its first 100 skipped files (`run_repo::first_skipped`, over the partial index on skipped rows) and announce the whole picture through `DriveImportNotifier`. The time left is the rest of the bytes at the pace of the copy since the job took the run up; nothing new is stored. An announcement that cannot be read is logged and skipped: the next one makes it good.
+
 ### Interface: DownloadService
 
 | Method | Input | Output | Async | Errors |
@@ -100,6 +102,7 @@ The Google Drive import (`import/drive/`, AZ-4723, contract `../../contracts/03_
 | Provides | `Janitor` (`SessionReaper`, `ReceiptJanitor`, `ProgressTable::flush_idle`, `DriveImportJob`) | 12 scheduler | expiry, checkpoints, the Google Drive import's runs |
 | Provides | `DriveImportService` (`PgDriveImport`) | 11 | the Google Drive import's runs (AZ-4723) and their Keep in sync (AZ-4724) |
 | Requires | `DriveAccess` | 01 | the Google access token of a run |
+| Requires | `DriveImportNotifier` | 05 (`InProcessDriveImportNotifier`), heard by 11 | a run's progress, pushed to the person's pages as `DriveImport` frames (AZ-4725) |
 | Provides | `CommitEffect` impls (`BlobCommitEffect`, `ReceiptEffect`) | 02 (passed to `TreeCommit::publish`) | receipt lookup, blob state, session row, receipts |
 | Requires | `TreeCommit`, `TreeReader` | 02 | publish; parent, existing-target and revision-to-node checks; `resolve_live_file` for downloads |
 | Requires | `QuotaLedger` (`reserve`, `release_reservation`), `QuotaAdmin::view` | 07a | 03 reserves at start and releases on abort and expiry; 02 releases at commit inside its transaction; `view` for the staged pre-check |

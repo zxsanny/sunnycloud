@@ -2,7 +2,7 @@
 //! transaction; a run's files and the copies are in `super::file_repo`, its folder map in `super::sync_repo`, the
 //! job's claim across accounts in `crate::janitor_repo`. Times are bound and read as microseconds since the epoch.
 
-use contracts::{DriveImportChoices, DriveRun, DriveRunFailure, DriveRunState};
+use contracts::{DriveImportChoices, DriveRun, DriveRunFailure, DriveRunState, DriveSkippedFile};
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
 use sqlx::Row;
@@ -17,6 +17,10 @@ macro_rules! run_columns {
          keep_in_sync, change_token"
     };
 }
+
+// The first skipped files of a run in plan order, through the partial index on skipped rows (AZ-4725).
+const FIRST_SKIPPED: &str = "SELECT path, skip_reason FROM google_drive_run_files \
+     WHERE run_id = $1 AND state = 'skipped' ORDER BY ordinal LIMIT $2";
 
 const INSERT_RUN: &str = "INSERT INTO google_drive_runs (id, account_id, state, planned, failure, folders, \
      include_shared, target, files_total, bytes_total, free_bytes, files_done, bytes_done, already_there, skipped, \
@@ -395,4 +399,25 @@ pub(super) fn signed(value: u64) -> i64 {
 
 pub(super) fn unsigned(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
+}
+
+/// The first `limit` skipped files of `run`, in plan order.
+pub(crate) async fn first_skipped(
+    tx: &mut DbTx,
+    run: Uuid,
+    limit: usize,
+) -> Result<Vec<DriveSkippedFile>, DbError> {
+    let rows = sqlx::query(FIRST_SKIPPED)
+        .bind(run)
+        .bind(i64::try_from(limit).unwrap_or(i64::MAX))
+        .fetch_all(tx.conn())
+        .await?;
+    rows.iter()
+        .map(|row| -> Result<DriveSkippedFile, DbError> {
+            Ok(DriveSkippedFile {
+                path: row.try_get(0)?,
+                reason: row.try_get(1)?,
+            })
+        })
+        .collect()
 }

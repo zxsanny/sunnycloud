@@ -1,5 +1,5 @@
 import { BinaryPacker, type SchemeHandler } from 'packbin';
-import type { DataServerList } from '$lib/api';
+import type { DataServerList, GoogleDriveImportRun } from '$lib/api';
 import { schemes } from './schemes';
 
 export { schemes };
@@ -91,6 +91,31 @@ export interface DataServerRowFrame {
   type: 'dataServerRow';
   server: DataServerList['items'][number];
 }
+/** A file the Google Drive import skipped, with the reason a person reads. */
+export interface DriveSkippedFile {
+  path: string;
+  reason: string;
+}
+/**
+ * Where the person's Google Drive import stands (AZ-4725), pushed on each state change and about once a second while
+ * it copies. Each frame is the whole picture, so a lost one costs nothing. State and failure carry the REST names
+ * (`GoogleDriveImportRun`), and the counts are numbers as there.
+ */
+export interface DriveImportFrame {
+  type: 'driveImport';
+  runId: string;
+  state: GoogleDriveImportRun['state'];
+  failure: GoogleDriveImportRun['failure'];
+  filesTotal: number;
+  filesDone: number;
+  bytesTotal: number;
+  bytesDone: number;
+  skipped: number;
+  /** The first skipped files in the order of the plan, at most 100; `skipped` counts them all. */
+  firstSkipped: DriveSkippedFile[];
+  /** Whole seconds at the pace of the copy, rounded up; null unless it is copying. */
+  timeLeftS: number | null;
+}
 /** What the page of a shared folder is told after `SharedOpened`. */
 export type SharedUpdate =
   SharedChangeFrame | SharedGoneFrame | SharedEndedFrame | SharedThumbFrame;
@@ -102,7 +127,8 @@ export type ServerFrame =
   | PongFrame
   | SharedOpenedFrame
   | SharedUpdate
-  | DataServerRowFrame;
+  | DataServerRowFrame
+  | DriveImportFrame;
 
 export interface SubscribeFrame {
   type: 'subscribe';
@@ -152,6 +178,29 @@ const THUMBS: ThumbCode[] = ['none', 'pending', 'ready', 'failed'];
 const thumbOf = (code: number): ThumbCode => THUMBS[code] ?? 'none';
 
 const SERVER_STATES = ['waiting_for_join', 'enrolled', 'revoked'] as const;
+
+/** `DriveImport.state` 1 to 7 and `failure` 1 to 10 (0 is none), in the contract's order. */
+const RUN_STATES: GoogleDriveImportRun['state'][] = [
+  'planning',
+  'running',
+  'paused',
+  'syncing',
+  'done',
+  'cancelled',
+  'failed',
+];
+const RUN_FAILURES: NonNullable<GoogleDriveImportRun['failure']>[] = [
+  'no_space',
+  'quota_exceeded',
+  'storage_full',
+  'reconnect_needed',
+  'disconnected',
+  'target_in_vault',
+  'target_not_a_folder',
+  'tree_changed',
+  'account_not_active',
+  'listing_refused',
+];
 
 /** Microseconds since 1970 as the REST API writes a time: `2026-11-06T10:11:12.123456Z`. */
 export function rfc3339(micros: bigint): string {
@@ -289,6 +338,31 @@ export function decodeServerFrame(message: ArrayBuffer | Uint8Array): Decoded<Se
           confirmed_key_ids: [...row.confirmed_key_ids],
           needs_new_enrolment: row.needs_new_enrolment === true,
         },
+      });
+    }),
+    schemes.driveImport.on((row) => {
+      const state = RUN_STATES[row.state - 1];
+      if (state === undefined) return refuse(0x25, 'state');
+      const failure = row.failure === 0 ? null : RUN_FAILURES[row.failure - 1];
+      if (failure === undefined) return refuse(0x25, 'failure');
+      if (row.skipped_paths.length !== row.skipped_reasons.length) {
+        return refuse(0x25, 'skipped_reasons');
+      }
+      take({
+        type: 'driveImport',
+        runId: uuid(row.run_id),
+        state,
+        failure,
+        filesTotal: Number(row.files_total),
+        filesDone: Number(row.files_done),
+        bytesTotal: Number(row.bytes_total),
+        bytesDone: Number(row.bytes_done),
+        skipped: Number(row.skipped),
+        firstSkipped: row.skipped_paths.map((path, at) => ({
+          path,
+          reason: row.skipped_reasons[at] ?? '',
+        })),
+        timeLeftS: present(row.time_left_s) ? row.time_left_s : null,
       });
     }),
   ] as unknown as [Handler, ...Handler[]];

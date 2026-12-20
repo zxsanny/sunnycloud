@@ -60,6 +60,8 @@ pub struct RouteContext {
     pub realtime: crate::realtime::RealtimeLimits,
     /// The preview events the realtime sockets push as `ThumbState`; `None` pushes none.
     pub thumb_events: Option<Arc<dyn contracts::ThumbNotifier>>,
+    /// The Google Drive import's progress the realtime sockets push as `DriveImport`; `None` pushes none.
+    pub drive_imports: Option<Arc<dyn contracts::DriveImportNotifier>>,
     /// The data server ports; `None` makes every data server route refuse every caller alike.
     pub data_servers: Option<Arc<DataServerServices>>,
 }

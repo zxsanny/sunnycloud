@@ -113,6 +113,37 @@ function repack(frame: ReturnType<typeof expectFrame>): Uint8Array {
         needs_new_enrolment: server.needs_new_enrolment ? true : null,
       });
     }
+    case 'driveImport':
+      return BinaryPacker.pack(schemes.driveImport, {
+        run_id: raw(frame.runId) as Uint8Array,
+        state:
+          ['planning', 'running', 'paused', 'syncing', 'done', 'cancelled', 'failed'].indexOf(
+            frame.state,
+          ) + 1,
+        failure:
+          frame.failure === null
+            ? 0
+            : [
+                'no_space',
+                'quota_exceeded',
+                'storage_full',
+                'reconnect_needed',
+                'disconnected',
+                'target_in_vault',
+                'target_not_a_folder',
+                'tree_changed',
+                'account_not_active',
+                'listing_refused',
+              ].indexOf(frame.failure) + 1,
+        files_total: BigInt(frame.filesTotal),
+        files_done: BigInt(frame.filesDone),
+        bytes_total: BigInt(frame.bytesTotal),
+        bytes_done: BigInt(frame.bytesDone),
+        skipped: BigInt(frame.skipped),
+        skipped_paths: frame.firstSkipped.map((file) => file.path),
+        skipped_reasons: frame.firstSkipped.map((file) => file.reason),
+        time_left_s: frame.timeLeftS,
+      });
   }
 }
 
@@ -279,6 +310,8 @@ describe('the server frames: the good vectors', () => {
     'data_server_row_active',
     'data_server_row_waiting',
     'data_server_row_revoked_must_enrol',
+    'drive_import_running',
+    'drive_import_failed_reconnect',
   ])('packs the decoded fields of %s back to the bytes of the vector', (name) => {
     // Act
     const bytes = repack(expectFrame(vector(name)));

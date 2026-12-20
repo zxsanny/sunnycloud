@@ -109,3 +109,23 @@ its batch reports (`_docs/03_implementation/batch_27{6..9}_loop10_report.md`); t
   vault in its place, a name the tree refuses, or a second new file of the same name in one folder, is a skipped row
   the person sees. A new file in a folder the person deleted here is not copied (the deletion is theirs); a re-plan,
   like a new run, brings such a folder back while Drive has it.
+
+## D14 Progress goes through a notifier port shaped like `ThumbNotifier` — auto-applied (safe to accept unread)
+- `contracts::DriveImportNotifier` (`notify`, `subscribe`); 03 announces after the commit that changed a run, 05's
+  `InProcessDriveImportNotifier` (one process-wide broadcast, 64 announcements) carries it, and each realtime socket
+  subscribes before `Hello` and keeps its own account's. Same shape and the same wiring as the preview events, so no
+  new mechanism; undone by swapping the port's implementation.
+
+## D15 A new frame `DriveImport` 0x25 with the whole picture each time — auto-applied (safe to accept unread)
+- Each frame carries the state, failure, counts, skipped count, the first 100 skipped files with their reasons and
+  the time left, so a lost frame costs nothing and a lag needs no `Reset` (a lagged subscription goes on with the
+  newest). The web ignores unknown frame types, so the number can be dropped without breaking an older page.
+
+## D16 Throttle and time left in the copy cycle, with no stored state — auto-applied (safe to accept unread)
+- The job announces after a step that changed the state, and while it copies at most once per
+  `google_drive_progress_interval` (1 s, a config key like every product wait); the person's start and actions are
+  announced by the service. The time left is the rest of the bytes at the pace of the copy since the job took the
+  run up (bytes then and the time since, kept in the copy loop), rounded up to whole seconds on the wire; none before
+  a byte was copied or outside the copy. Nothing new is stored; undone locally in `copying.rs` and `progress.rs`.
+- The first skipped files are read with a partial index on the skipped rows
+  (`google_drive_run_files_skipped_idx`), so a run with many files does not scan them each second.

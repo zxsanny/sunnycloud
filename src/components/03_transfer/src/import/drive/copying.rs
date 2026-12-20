@@ -2,6 +2,7 @@
 //! Google (an export into memory, a binary file as a stream) and written by the folder import's `import_file`; the
 //! claim renewed while a file copies. A file found `writing` after a restart is counted when its commit landed and
 //! copied again otherwise. After the last file the run is `done`, or `syncing` with "Keep in sync" on (AZ-4724).
+//! While it copies, its progress is announced at most once per `google_drive_progress_interval` (AZ-4725).
 
 use std::future::{Future, poll_fn};
 use std::pin::pin;
@@ -18,6 +19,7 @@ use super::file_repo::{self, OpenFile};
 use super::google::GoogleError;
 use super::job::{DriveImportJob, Stop, google_stop, import_stop};
 use super::plan::landed;
+use super::progress::{Copying, Pace};
 use super::run_repo::{self, RunRow};
 use super::skip_text;
 use crate::import::plan::ExistingNode;
@@ -29,6 +31,11 @@ impl DriveImportJob {
         let account = run.account_id;
         let mut token = None;
         let mut handled = 0;
+        let started = self.clock().monotonic();
+        let bytes_then = u64::try_from(run.bytes_done).unwrap_or(0);
+        let mut pace = Pace::new(self.progress_interval);
+        // The first announcement of this cycle waits for a pace: the state change before it was announced.
+        pace.due(started);
         loop {
             if self.clock().monotonic() >= deadline {
                 return (Stop::Later, handled);
@@ -65,6 +72,14 @@ impl DriveImportJob {
                 return (stop, handled);
             }
             handled += 1;
+            let now = self.clock().monotonic();
+            if pace.due(now) {
+                let copying = Copying {
+                    bytes_then,
+                    elapsed: now.saturating_duration_since(started),
+                };
+                self.announce(account, run.id, Some(copying), None).await;
+            }
         }
     }
 

@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use axum::http::HeaderValue;
 use contracts::{
-    ChangeFeed, ChangeFeedError, ChangeItem, ChangePage, Cursor, FeedWake, NodeKind, NodeState,
-    Principal, PrincipalRevalidator, ThumbEvent, ThumbNotifier, ThumbSubscription, ThumbWake,
+    ChangeFeed, ChangeFeedError, ChangeItem, ChangePage, Cursor, DriveImportNotifier, FeedWake,
+    NodeKind, NodeState, Principal, PrincipalRevalidator, ThumbEvent, ThumbNotifier,
+    ThumbSubscription, ThumbWake,
 };
 use futures_util::{SinkExt, StreamExt};
 use sunnycloud_http_api::registry::{Routers, document, mount, production_routes};
@@ -166,17 +167,23 @@ impl Realtime {
         limits: RealtimeLimits,
         thumbs: Option<Arc<dyn ThumbNotifier>>,
     ) -> Realtime {
-        Self::start_full(limits, thumbs, false).await
+        Self::start_full(limits, thumbs, None, false).await
     }
 
     /// With the recording data server ports over the script (`DataServerEnrolment::list` answers a watch).
     pub async fn start_with_data_servers(limits: RealtimeLimits) -> Realtime {
-        Self::start_full(limits, None, true).await
+        Self::start_full(limits, None, None, true).await
+    }
+
+    /// With the Google Drive import's progress announced through `imports` (AZ-4725).
+    pub async fn start_with_drive_imports(imports: Arc<dyn DriveImportNotifier>) -> Realtime {
+        Self::start_full(RealtimeLimits::default(), None, Some(imports), false).await
     }
 
     async fn start_full(
         limits: RealtimeLimits,
         thumbs: Option<Arc<dyn ThumbNotifier>>,
+        drive_imports: Option<Arc<dyn DriveImportNotifier>>,
         data_servers: bool,
     ) -> Realtime {
         let (sender, receiver) = mpsc::unbounded_channel();
@@ -199,6 +206,7 @@ impl Realtime {
             services: Arc::new(services),
             realtime: limits,
             thumb_events: thumbs,
+            drive_imports,
             data_servers: data_servers.then(|| {
                 Arc::new(data_server_services(
                     &script,

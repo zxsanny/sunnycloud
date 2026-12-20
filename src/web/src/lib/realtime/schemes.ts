@@ -88,6 +88,20 @@ class DataServerRow {
   bundle_version: bigint | null = null;
   needs_new_enrolment: boolean | null = null;
 }
+/** The Google Drive import's progress (AZ-4725); the two lists pair up by position. */
+class DriveImportRow {
+  run_id: Uint8Array = new Uint8Array(16);
+  state = 0;
+  failure = 0;
+  files_total = 0n;
+  files_done = 0n;
+  bytes_total = 0n;
+  bytes_done = 0n;
+  skipped = 0n;
+  skipped_paths: string[] = [];
+  skipped_reasons: string[] = [];
+  time_left_s: number | null = null;
+}
 class ResetRow {
   reason = 0;
   epoch = 0n;
@@ -210,5 +224,26 @@ export const schemes = {
       u64(7, (x: DataServerRow) => x.bundle_version),
       group(8, (x: DataServerRow) => x.needs_new_enrolment),
     ]),
+  ),
+  // The two lists take no field id: the `flags` after them is anchored at 8, as in the server's scheme.
+  driveImport: scheme<DriveImportRow>(
+    0x25,
+    bytes(0, (x: DriveImportRow) => x.run_id, 16),
+    u8(1, (x: DriveImportRow) => x.state),
+    u8(2, (x: DriveImportRow) => x.failure),
+    u64(3, (x: DriveImportRow) => x.files_total),
+    u64(4, (x: DriveImportRow) => x.files_done),
+    u64(5, (x: DriveImportRow) => x.bytes_total),
+    u64(6, (x: DriveImportRow) => x.bytes_done),
+    u64(7, (x: DriveImportRow) => x.skipped),
+    list(
+      (x: DriveImportRow) => x.skipped_paths,
+      utf8(0, (x: string) => x),
+    ),
+    list(
+      (x: DriveImportRow) => x.skipped_reasons,
+      utf8(0, (x: string) => x),
+    ),
+    flags(8, [u32(8, (x: DriveImportRow) => x.time_left_s)]),
   ),
 };

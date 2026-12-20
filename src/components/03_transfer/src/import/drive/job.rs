@@ -5,15 +5,16 @@
 //! The person's pause or cancel is read between files. A run in `syncing` (AZ-4724) is claimed once its
 //! `google_drive_sync_interval` has passed and reads Drive's change list (`super::syncing`). A claim lasts
 //! `google_drive_import_lease` and is renewed while a file copies, so a restarted server (or a second one) takes the
-//! run over only once the claim ran out.
+//! run over only once the claim ran out. After a step that changed the run's state, and about once a second while it
+//! copies, the job announces the run's progress (AZ-4725, `super::progress`).
 
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
 use contracts::{
-    CycleStats, DriveAccess, DriveAccessToken, DriveConnectionError, DriveRunFailure,
-    DriveRunState, ImportError, Janitor, JanitorError, async_trait,
+    CycleStats, DriveAccess, DriveAccessToken, DriveConnectionError, DriveImportNotifier,
+    DriveRunFailure, DriveRunState, ImportError, Janitor, JanitorError, async_trait,
 };
 use sc_clock::{Clock, MonotonicInstant, Timestamp};
 use sc_db::{Db, DbError, DbTx, RunError, Scope};
@@ -21,7 +22,9 @@ use sc_observability::{log_error, log_warn};
 use uuid::Uuid;
 
 use super::google::{DriveSource, GoogleError};
+use super::progress::{self, Copying};
 use super::run_repo;
+use crate::config::TransferConfig;
 use crate::import::PgFolderImport;
 use crate::janitor_repo;
 
@@ -53,28 +56,44 @@ pub struct DriveImportJob {
     pub(super) folders: Arc<PgFolderImport>,
     access: Arc<dyn DriveAccess>,
     pub(super) source: Arc<dyn DriveSource>,
+    progress: Arc<dyn DriveImportNotifier>,
     budget: Duration,
     pub(super) lease: Duration,
     pub(super) sync_interval: Duration,
+    pub(super) progress_interval: Duration,
 }
 
 impl DriveImportJob {
+    /// The times come from `config`: the cycle budget, the lease, the sync interval and the progress interval.
     pub fn new(
         folders: Arc<PgFolderImport>,
         access: Arc<dyn DriveAccess>,
         source: Arc<dyn DriveSource>,
-        budget: Duration,
-        lease: Duration,
-        sync_interval: Duration,
+        progress: Arc<dyn DriveImportNotifier>,
+        config: &TransferConfig,
     ) -> Self {
         DriveImportJob {
             folders,
             access,
             source,
-            budget,
-            lease,
-            sync_interval,
+            progress,
+            budget: config.google_drive_import_cycle_budget,
+            lease: config.google_drive_import_lease,
+            sync_interval: config.google_drive_sync_interval,
+            progress_interval: config.google_drive_progress_interval,
         }
+    }
+
+    /// Announces where `run` stands, unless it is still in `unless`; `copying` gives the time left.
+    pub(super) async fn announce(
+        &self,
+        account: Uuid,
+        run: Uuid,
+        copying: Option<Copying>,
+        unless: Option<DriveRunState>,
+    ) {
+        let notifier = self.progress.as_ref();
+        progress::announce(self.db(), notifier, account, run, copying, unless).await;
     }
 
     pub(super) fn db(&self) -> &Db {
@@ -108,22 +127,28 @@ impl DriveImportJob {
         Timestamp::from_unix_micros(now.as_unix_micros().saturating_add(micros))
     }
 
-    /// One run until `deadline`: what it settled to, and the files it handled.
-    async fn work(&self, run: Uuid, account: Uuid, deadline: MonotonicInstant) -> (Stop, u64) {
+    /// One run until `deadline`: what it settled to, the files it handled, and the run's state before.
+    async fn work(
+        &self,
+        run: Uuid,
+        account: Uuid,
+        deadline: MonotonicInstant,
+    ) -> (Stop, u64, Option<DriveRunState>) {
         let row = match self
             .in_account(account, async |tx| run_repo::by_id(tx, run, false).await)
             .await
         {
             Ok(Some(row)) => row,
-            Ok(None) => return (Stop::Settled, 0),
-            Err(stop) => return (stop, 0),
+            Ok(None) => return (Stop::Settled, 0, None),
+            Err(stop) => return (stop, 0, None),
         };
-        match row.state {
+        let (stop, handled) = match row.state {
             DriveRunState::Planning => (self.plan(&row).await, 0),
             DriveRunState::Running => self.copy(&row, deadline).await,
             DriveRunState::Syncing => (self.sync(&row).await, 0),
             _ => (Stop::Settled, 0),
-        }
+        };
+        (stop, handled, Some(row.state))
     }
 
     async fn token(&self, account: Uuid) -> Result<DriveAccessToken, Stop> {
@@ -224,10 +249,16 @@ impl Janitor for DriveImportJob {
             let Some((run, account)) = claimed else {
                 break;
             };
-            let (stop, handled) = self.work(run, account, deadline).await;
+            let (stop, handled, before) = self.work(run, account, deadline).await;
             processed += handled;
             let later = matches!(stop, Stop::Later);
             self.settle(run, account, stop).await?;
+            // The person's pages hear of a new state at once (a failure included, recorded by `settle`), and of the
+            // last files of a copy that stopped at the cycle's end without waiting for the next cycle.
+            if before.is_some() {
+                let unless = if handled > 0 { None } else { before };
+                self.announce(account, run, None, unless).await;
+            }
             // Google or the uploads are busy: the next cycle tries again rather than this one spinning.
             if later {
                 if clock.monotonic() < deadline {

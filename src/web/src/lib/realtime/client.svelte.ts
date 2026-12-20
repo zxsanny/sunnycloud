@@ -7,6 +7,7 @@ import {
   encodeWatchDataServers,
   type ChangeFrame,
   type DataServerRowFrame,
+  type DriveImportFrame,
   type ResetFrame,
   type SharedUpdate,
   type ThumbCode,
@@ -54,6 +55,9 @@ export interface RealtimeHandlers {
 
 /** The admin page's receiver of pushed data server rows. */
 export type DataServerListener = (server: DataServerRowFrame['server']) => void;
+
+/** The import page's receiver of the Google Drive import's progress. */
+export type DriveImportListener = (progress: DriveImportFrame) => void;
 
 /** The members of a WebSocket the client uses; tests give it a fake. */
 export interface SocketLike {
@@ -135,6 +139,7 @@ export class RealtimeClient {
   private pendingReset: ResetFrame | null = null;
   private followed: SharedFolder | null = null;
   private dataServers: DataServerListener | null = null;
+  private driveImports: DriveImportListener | null = null;
   private readonly random: () => number;
   private readonly open: (url: string) => SocketLike;
 
@@ -158,6 +163,7 @@ export class RealtimeClient {
     this.resume = null;
     this.followed = null;
     this.dataServers = null;
+    this.driveImports = null;
     this.everSubscribed = false;
     this.state = 'idle';
   }
@@ -185,6 +191,15 @@ export class RealtimeClient {
     if (listener !== null) conn.ws.send(encodeWatchDataServers(true));
     else if (before !== null) conn.ws.send(encodeWatchDataServers(false));
     return true;
+  }
+
+  /**
+   * The import page hears the Google Drive import's progress: every `DriveImport` frame goes to `listener`; null
+   * stops. Nothing goes to the server: a socket hears its account's imports from `Hello` on. The page reads the run
+   * over REST first and after a reconnect, since a frame comes only when something changes.
+   */
+  followDriveImport(listener: DriveImportListener | null) {
+    this.driveImports = listener;
   }
 
   private openShared(conn: Connection, folder: SharedFolder) {
@@ -267,6 +282,9 @@ export class RealtimeClient {
         break;
       case 'dataServerRow':
         this.dataServers?.(frame.server);
+        break;
+      case 'driveImport':
+        this.driveImports?.(frame);
         break;
       case 'pong':
         if (frame.nonce === conn.nonce && conn.pongTimer !== null) {

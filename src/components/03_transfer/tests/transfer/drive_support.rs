@@ -1,6 +1,7 @@
 //! The Google Drive import (AZ-4723) on the rig: a fake Google (`DriveSource`) with a listing served two items a page,
 //! the content of each file and a change list (AZ-4724) whose token is a position in it, a fake 01 (`DriveAccess`)
 //! that is connected or not, and the service and job over the rig's uploads, its real tree and a real quota admin.
+//! The progress announcements (AZ-4725) are recorded.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -10,19 +11,19 @@ use std::time::Duration;
 use bytes::Bytes;
 use contracts::{
     ByteStream, DriveAccess, DriveAccessToken, DriveConnectionError, DriveImportChoices,
-    DriveImportService, DriveRun, DriveRunState, Janitor, Principal, PrincipalKind, Role,
-    async_trait,
+    DriveImportNotifier, DriveImportProgress, DriveImportService, DriveImportSubscription,
+    DriveRun, DriveRunState, Janitor, Principal, PrincipalKind, Role, async_trait,
 };
-use sc_clock::{Clock, Timestamp};
+use sc_clock::{Clock, ManualClock, Timestamp};
 use sunnycloud_quota::{PgQuotaAdmin, QuotaConfig};
 use sunnycloud_transfer::{
     DriveChange, DriveChangePage, DriveExport, DriveImportJob, DriveItem, DriveNextChanges,
-    DriveSource, GoogleError, PgDriveImport, PgFolderImport,
+    DriveSource, GoogleError, PgDriveImport, PgFolderImport, TransferConfig,
 };
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use crate::start_support::{GIB, Rig};
+use crate::start_support::{GIB, Rig, transfer_config};
 
 const ROOT: &str = "root-id";
 const PAGE: usize = 2;
@@ -30,6 +31,8 @@ const BUDGET: Duration = Duration::from_secs(300);
 const LEASE: Duration = Duration::from_secs(600);
 /// `google_drive_sync_interval` in these tests.
 pub const SYNC: Duration = Duration::from_secs(60);
+/// `google_drive_progress_interval` in these tests.
+pub const PROGRESS: Duration = Duration::from_secs(1);
 const DOCUMENT: &str = "application/vnd.google-apps.document";
 const FORM: &str = "application/vnd.google-apps.form";
 const FOLDER: &str = "application/vnd.google-apps.folder";
@@ -107,6 +110,8 @@ pub struct FakeGoogle {
     pub refuse_changes: AtomicBool,
     /// Google is busy when the change list is read.
     pub busy_changes: AtomicBool,
+    /// The downloads take these times on the rig's clock, one each in order, then none (AZ-4725: progress).
+    pub download_times: Mutex<Option<(Arc<ManualClock>, Vec<Duration>)>>,
 }
 
 impl FakeGoogle {
@@ -172,6 +177,11 @@ impl DriveSource for FakeGoogle {
 
     async fn media(&self, _token: &DriveAccessToken, id: &str) -> Result<ByteStream, GoogleError> {
         self.downloads.fetch_add(1, Ordering::SeqCst);
+        if let Some((clock, times)) = &mut *self.download_times.lock().expect("download times")
+            && !times.is_empty()
+        {
+            clock.tick(times.remove(0));
+        }
         let content = Bytes::from(self.content(id)?);
         Ok(Box::pin(futures_util::stream::iter([Ok(content)])))
     }
@@ -236,10 +246,33 @@ impl DriveAccess for FakeAccess {
     }
 }
 
+/// Every progress announcement, in order; nothing subscribes here.
+#[derive(Default)]
+pub struct RecordedProgress {
+    pub heard: Mutex<Vec<DriveImportProgress>>,
+}
+
+impl RecordedProgress {
+    pub fn take(&self) -> Vec<DriveImportProgress> {
+        std::mem::take(&mut *self.heard.lock().expect("heard"))
+    }
+}
+
+impl DriveImportNotifier for RecordedProgress {
+    fn notify(&self, progress: DriveImportProgress) {
+        self.heard.lock().expect("heard").push(progress);
+    }
+
+    fn subscribe(&self) -> Box<dyn DriveImportSubscription> {
+        unreachable!("the import tests read the record, never a subscription")
+    }
+}
+
 pub struct DriveWorld {
     pub rig: Rig,
     pub google: Arc<FakeGoogle>,
     pub access: Arc<FakeAccess>,
+    pub progress: Arc<RecordedProgress>,
     pub service: PgDriveImport,
     pub job: DriveImportJob,
     pub person: Principal,
@@ -274,8 +307,27 @@ impl DriveWorld {
         let access = Arc::new(FakeAccess {
             connected: AtomicBool::new(true),
         });
-        let service = PgDriveImport::new(rig.fixture.api.clone(), access.clone(), clock);
-        let job = DriveImportJob::new(folders, access.clone(), google.clone(), BUDGET, LEASE, SYNC);
+        let progress = Arc::new(RecordedProgress::default());
+        let service = PgDriveImport::new(
+            rig.fixture.api.clone(),
+            access.clone(),
+            clock,
+            progress.clone(),
+        );
+        let config = TransferConfig {
+            google_drive_import_cycle_budget: BUDGET,
+            google_drive_import_lease: LEASE,
+            google_drive_sync_interval: SYNC,
+            google_drive_progress_interval: PROGRESS,
+            ..transfer_config()
+        };
+        let job = DriveImportJob::new(
+            folders,
+            access.clone(),
+            google.clone(),
+            progress.clone(),
+            &config,
+        );
         let person = Principal {
             account_id: rig.account,
             kind: PrincipalKind::Session,
@@ -287,6 +339,7 @@ impl DriveWorld {
             rig,
             google,
             access,
+            progress,
             service,
             job,
             person,

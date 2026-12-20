@@ -53,7 +53,13 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
    re-plan for a refused token or a new folder), the token and the folder map stored with each plan, the claim of a
    due syncing run, `google_drive_sync_interval`; 11's start body, actions and run state; the OpenAPI snapshot and
    the web client. Decisions D10-D13.
-7. Then AZ-4725, AZ-4726 in queue order.
+7. Batch 282, AZ-4725: contracts first (`DriveImportProgress`, `DriveImportNotifier`, `realtime.md` `DriveImport`
+   0x25, `4a431368`), then 03's `progress.rs` (the announcement read after each commit that changed a run: the
+   service's start and actions, the job's state changes and the end of a step that copied files, at most once per
+   `google_drive_progress_interval` while copying, with the time left), a partial index for the first skipped files,
+   05's `InProcessDriveImportNotifier`, 11's `DriveImport` frame and socket arm, the server's one notifier, the web
+   decoder and `followDriveImport`. Decisions D14-D16.
+8. Then AZ-4726 (the page).
 
 ### Proof
 - `src/contracts/tests/google_drive.rs`, `src/contracts/tests/blob_errors.rs`: no token or sealed byte is printed.
@@ -66,10 +72,16 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
   re-plans, no full re-copy): `syncing.rs`'s unit test and, against PostgreSQL with the fake Google's change list,
   `03_transfer/tests/transfer/drive_sync.rs` (new, changed, trashed, moved, renamed, a new folder, a refused token,
   sync off and on, the interval); the sync switches in `plan_tests.rs` and the routes test.
+- AZ-4725 AC-1 (the frame carries counts, time left and skipped reasons, to the owner only):
+  `03_transfer/src/import/drive/progress_tests.rs`, `11_http_api/src/realtime/drive_frames/tests.rs` (the shared vectors
+  `drive_import_*`), `11_http_api/tests/it/realtime/drive_import.rs`, the web `frames.drive.test.ts`; AC-2 (about once a
+  second, a state change at once): `progress_tests.rs` and, on PostgreSQL, `03_transfer/tests/transfer/drive_progress.rs`.
 
 ### Risks
 - The CI-parity gate cannot pass on macOS (gotcha `workspace-clippy-on-macos.md`): `dev` is not pushed until the
-  Linux legs are green by the route the operator picks.
+  Linux legs are green by the route the operator picks. The web legs (lint, typecheck, vitest) do not run on this Mac
+  either: its bun is older than the lockfile (gotcha `mac-bun-too-old-for-the-lockfile.md`), so the web side of
+  AZ-4725 and AZ-4726 is checked on that same route.
 - A release install needs the two secret files before its next deploy (Compose refuses a missing file): rig has them.
 - Retiring a master key strands sealed refresh tokens (`rewrap_batch` covers `blobs` only): `access_token` then
   answers "reconnect needed".

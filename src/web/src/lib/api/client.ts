@@ -38,6 +38,7 @@ export type CreatedInvite = components['schemas']['CreatedInvite'];
 export type DataServerList = components['schemas']['DataServerList'];
 export type AddedDataServer = components['schemas']['AddedDataServer'];
 export type DataServerKeyGate = components['schemas']['DataServerKeyGate'];
+export type GoogleDriveImportRun = components['schemas']['GoogleDriveImportRun'];
 export type ShareList = components['schemas']['ShareList'];
 export type ShareCreateRequest = components['schemas']['ShareCreateRequest'];
 export type CreatedShare = components['schemas']['CreatedShare'];

@@ -18,6 +18,7 @@ export type {
   DeviceGrantApproval,
   DeviceGrantDecision,
   DeviceList,
+  GoogleDriveImportRun,
   IdentityLinkAttemptRequest,
   InviteList,
   LoginAttemptRequest,

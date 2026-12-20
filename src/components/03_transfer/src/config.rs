@@ -33,6 +33,8 @@ pub struct TransferConfig {
     pub google_drive_import_lease: Duration,
     /// How long after reading Drive's change list a syncing run reads it again (AZ-4724).
     pub google_drive_sync_interval: Duration,
+    /// The least time between two progress announcements of a run while it copies (AZ-4725).
+    pub google_drive_progress_interval: Duration,
     /// The largest file in a vault (v1.2, E-30/c01). The key belongs to 20's vault section, which refuses zero;
     /// 03 applies it at upload start and at commit.
     pub max_vault_file_bytes: u64,
@@ -60,6 +62,7 @@ impl TransferConfig {
             google_drive_import_cycle_budget: settings.google_drive_import_cycle_budget.get(),
             google_drive_import_lease: settings.google_drive_import_lease.get(),
             google_drive_sync_interval: settings.google_drive_sync_interval.get(),
+            google_drive_progress_interval: settings.google_drive_progress_interval.get(),
             max_vault_file_bytes: settings.max_vault_file_bytes.bytes(),
         }
     }
@@ -87,6 +90,10 @@ impl TransferConfig {
             (
                 "google_drive_sync_interval",
                 self.google_drive_sync_interval,
+            ),
+            (
+                "google_drive_progress_interval",
+                self.google_drive_progress_interval,
             ),
         ] {
             if value.is_zero() {

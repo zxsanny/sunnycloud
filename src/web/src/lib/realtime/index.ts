@@ -2,6 +2,7 @@ export { RealtimeClient, backoffDelay, realtimeUrl } from './client.svelte';
 export type {
   ConnectionState,
   DataServerListener,
+  DriveImportListener,
   RealtimeHandlers,
   RealtimeOptions,
   ResumePoint,
@@ -19,6 +20,8 @@ export {
 export type {
   ChangeFrame,
   DataServerRowFrame,
+  DriveImportFrame,
+  DriveSkippedFile,
   ServerFrame,
   SharedUpdate,
   ThumbCode,

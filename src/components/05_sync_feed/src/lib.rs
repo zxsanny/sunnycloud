@@ -4,11 +4,13 @@
 //! immediate read path (cursor rules, page, head), the notifier, the held read (`PgChangeFeed`), the purge
 //! horizon, the account lifecycle hook and the epoch admin (bump, marker status, head report, doctor findings). The schema is
 //! `src/migrations/*_create_feed_tables.*.sql`: `account_feeds`, and `nodes.seq` with `nodes_feed_idx` on the
-//! tree's table. `InProcessThumbNotifier` is the process-wide wake of the realtime channel for previews.
+//! tree's table. `InProcessThumbNotifier` is the process-wide wake of the realtime channel for previews, and
+//! `InProcessDriveImportNotifier` the one for the Google Drive import's progress (AZ-4725).
 
 mod change_feed;
 mod config;
 mod cursor;
+mod drive_progress;
 mod epoch_check;
 mod epoch_repo;
 mod error;
@@ -24,6 +26,7 @@ mod thumb_notifier;
 pub use change_feed::{PROPOSED_HOLD_RETRY_AFTER, PgChangeFeed};
 pub use config::{FeedConfig, LONGPOLL_WAIT_MAX_CEILING, LONGPOLL_WAIT_MAX_FLOOR};
 pub use cursor::{FeedState, judge_cursor, page_limit, parse_cursor};
+pub use drive_progress::{DRIVE_PROGRESS_CAPACITY, InProcessDriveImportNotifier};
 pub use epoch_check::epoch_findings;
 pub use epoch_repo::{NothingToBump, PgEpochAdmin};
 pub use error::{

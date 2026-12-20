@@ -11,6 +11,7 @@ mod job;
 pub(crate) mod listing;
 pub(crate) mod plan;
 mod planning;
+mod progress;
 mod run_repo;
 mod service;
 mod sync;
@@ -19,7 +20,7 @@ mod syncing;
 
 use std::sync::Arc;
 
-use contracts::{DriveAccess, SkipReason};
+use contracts::{DriveAccess, DriveImportNotifier, SkipReason};
 
 pub use changes::{ChangePage, DriveChange, NextChanges};
 pub use google::{DriveSource, GoogleError, SetupError as DriveSetupError};
@@ -30,11 +31,13 @@ pub use service::PgDriveImport;
 use super::PgFolderImport;
 use crate::config::TransferConfig;
 
-/// The service and the job of the Google Drive import, over the folder import's plan and write and 01's tokens.
-/// Fails only when the platform gives no usable CA for the calls to Google.
+/// The service and the job of the Google Drive import, over the folder import's plan and write and 01's tokens;
+/// both announce a run's progress through `progress` (AZ-4725). Fails only when the platform gives no usable CA for
+/// the calls to Google.
 pub fn google_drive_import(
     folders: Arc<PgFolderImport>,
     access: Arc<dyn DriveAccess>,
+    progress: Arc<dyn DriveImportNotifier>,
     config: &TransferConfig,
 ) -> Result<(PgDriveImport, DriveImportJob), DriveSetupError> {
     let source = google::GoogleDrive::new()?;
@@ -42,15 +45,9 @@ pub fn google_drive_import(
         folders.uploads.db.clone(),
         Arc::clone(&access),
         Arc::clone(&folders.clock),
+        Arc::clone(&progress),
     );
-    let job = DriveImportJob::new(
-        folders,
-        access,
-        source,
-        config.google_drive_import_cycle_budget,
-        config.google_drive_import_lease,
-        config.google_drive_sync_interval,
-    );
+    let job = DriveImportJob::new(folders, access, source, progress, config);
     Ok((service, job))
 }
 

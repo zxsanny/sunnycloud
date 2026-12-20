@@ -5,8 +5,9 @@
 use std::sync::Arc;
 
 use contracts::{
-    AccountDeletionService, AdminService, DriveAccess, EpochAdmin, ErasedNodesHook, FolderImport,
-    InviteService, OperatorIdentityOps, SecretSealer, ThumbNotifier, TreeRestore,
+    AccountDeletionService, AdminService, DriveAccess, DriveImportNotifier, EpochAdmin,
+    ErasedNodesHook, FolderImport, InviteService, OperatorIdentityOps, SecretSealer, ThumbNotifier,
+    TreeRestore,
 };
 use sc_audit::AuditWriter;
 use sc_clock::Clock;
@@ -28,8 +29,8 @@ use sunnycloud_sharing::{
     PgShareGuard, PgShareLifecycle, PgShareService, PgUserShareService, ShareConfig,
 };
 use sunnycloud_sync_feed::{
-    FeedConfig, InProcessNotifier, InProcessThumbNotifier, PgChangeFeed, PgEpochAdmin,
-    PgFeedHorizon, PgFeedLifecycle, PgFeedReader, PgFeedStamp,
+    FeedConfig, InProcessDriveImportNotifier, InProcessNotifier, InProcessThumbNotifier,
+    PgChangeFeed, PgEpochAdmin, PgFeedHorizon, PgFeedLifecycle, PgFeedReader, PgFeedStamp,
 };
 use sunnycloud_transfer::{
     DriveImportJob, PgDriveImport, PgFolderImport, PgSharedUploads, PgTransferLifecycle,
@@ -154,6 +155,11 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
             let notifier: Arc<dyn ThumbNotifier> = InProcessThumbNotifier::new();
             Ok(notifier)
         })
+        // The one wake of the Google Drive import's progress: 03 announces, 11's sockets subscribe (AZ-4725).
+        .register::<dyn DriveImportNotifier, _, _>(|_services| async move {
+            let notifier: Arc<dyn DriveImportNotifier> = InProcessDriveImportNotifier::new();
+            Ok(notifier)
+        })
         .register::<PgEpochAdmin, _, _>(|services| async move {
             let db = Db::clone(&*services.get::<Db>().await?);
             let marker = services.get::<FileEpochMarker>().await?;
@@ -231,7 +237,8 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
             let transfer = services.get::<Transfer>().await?;
             let folders = services.get::<PgFolderImport>().await?;
             let access: Arc<dyn DriveAccess> = services.get::<IdentityDriveConnections>().await?;
-            let (service, job) = google_drive_import(folders, access, &transfer.config)
+            let progress = services.get::<dyn DriveImportNotifier>().await?;
+            let (service, job) = google_drive_import(folders, access, progress, &transfer.config)
                 .map_err(|error| failed("the Google Drive import", error))?;
             Ok(Arc::new(GoogleDriveImport {
                 service: Arc::new(service),

@@ -104,6 +104,7 @@ fn unset_keys_take_the_documented_defaults() {
         google_drive_import_cycle_budget: Duration::from_secs(300),
         google_drive_import_lease: Duration::from_secs(600),
         google_drive_sync_interval: Duration::from_secs(60),
+        google_drive_progress_interval: Duration::from_secs(1),
         max_vault_file_bytes: 104_857_600,
     };
 
@@ -180,7 +181,7 @@ fn a_session_ttl_below_a_minute_is_refused_in_production() {
 #[test]
 fn a_zero_interval_or_ttl_is_refused() {
     type Set = fn(&mut TransferConfig, Duration);
-    let cases: [(&str, Set); 9] = [
+    let cases: [(&str, Set); 10] = [
         ("upload_session_ttl", |c, d| c.upload_session_ttl = d),
         ("checkpoint_interval", |c, d| c.checkpoint_interval = d),
         ("commit_receipt_ttl", |c, d| c.commit_receipt_ttl = d),
@@ -199,6 +200,9 @@ fn a_zero_interval_or_ttl_is_refused() {
         }),
         ("google_drive_sync_interval", |c, d| {
             c.google_drive_sync_interval = d;
+        }),
+        ("google_drive_progress_interval", |c, d| {
+            c.google_drive_progress_interval = d;
         }),
     ];
 

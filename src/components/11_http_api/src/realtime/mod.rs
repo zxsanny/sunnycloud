@@ -10,6 +10,7 @@
 mod admin_frames;
 mod changes;
 mod data_servers;
+mod drive_frames;
 mod frames;
 mod session;
 mod shared;
@@ -23,7 +24,7 @@ use axum::extract::ws::WebSocketUpgrade;
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use axum::routing::on;
-use contracts::ThumbNotifier;
+use contracts::{DriveImportNotifier, ThumbNotifier};
 use sc_error::{BusinessError, BusinessParams, CorrelationId, DomainError, ErrorCode};
 
 use self::session::Connection;
@@ -110,6 +111,7 @@ struct Realtime {
     cap: Arc<AccountCap>,
     limits: RealtimeLimits,
     thumbs: Option<Arc<dyn ThumbNotifier>>,
+    drive_imports: Option<Arc<dyn DriveImportNotifier>>,
     data_servers: Option<Arc<DataServerServices>>,
 }
 
@@ -121,6 +123,7 @@ impl Realtime {
             cap: AccountCap::new(context.realtime.max_connections_per_account),
             limits: context.realtime,
             thumbs: context.thumb_events.clone(),
+            drive_imports: context.drive_imports.clone(),
             data_servers: context.data_servers.clone(),
         }
     }
@@ -158,6 +161,7 @@ async fn connect(
         request_id,
         limits: realtime.limits,
         thumbs: realtime.thumbs.clone(),
+        drive_imports: realtime.drive_imports.clone(),
         data_servers: realtime.data_servers.clone(),
         _permit: permit,
     };

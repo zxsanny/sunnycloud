@@ -20,6 +20,7 @@ mod download_failures;
 mod download_ranges;
 mod download_support;
 mod drive_import;
+mod drive_progress;
 mod drive_support;
 mod drive_sync;
 mod erase;
