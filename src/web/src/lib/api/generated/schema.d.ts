@@ -754,6 +754,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports/google-drive/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start copying the signed-in person's Google Drive into a folder; the server plans, checks the space and copies in the background */
+        post: operations["post_imports_google_drive_runs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/google-drive/runs/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The active run, else the latest one; 404 when the person never started one */
+        get: operations["get_imports_google_drive_runs_current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Pause, resume or cancel the current run; a pause or cancel takes effect after the file under way */
+        patch: operations["patch_imports_google_drive_runs_current"];
+        trace?: never;
+    };
     "/api/v1/nodes": {
         parameters: {
             query?: never;
@@ -2230,6 +2265,52 @@ export interface components {
              */
             state: "not_connected" | "connected" | "reconnect_needed";
         };
+        GoogleDriveImportAction: {
+            /** @enum {string} */
+            action: "pause" | "resume" | "cancel";
+        };
+        GoogleDriveImportRun: {
+            /** Format: int64 */
+            already_there: number;
+            /** Format: int64 */
+            bytes_done: number;
+            /** Format: int64 */
+            bytes_total: number;
+            choices: {
+                folders: string[];
+                include_shared: boolean;
+                target: string;
+            };
+            /**
+             * @description Set when `state` is `failed`. `no_space`: the new bytes (`bytes_total`) are more than the free space (`free_bytes`). `listing_refused`: Google refused to list the Drive; a new run lists again.
+             * @enum {string|null}
+             */
+            failure: "no_space" | "quota_exceeded" | "storage_full" | "reconnect_needed" | "disconnected" | "target_in_vault" | "target_not_a_folder" | "tree_changed" | "account_not_active" | "listing_refused" | null;
+            /** Format: int64 */
+            files_done: number;
+            /** Format: int64 */
+            files_total: number;
+            /** @description RFC 3339 UTC. */
+            finished_at: string | null;
+            /** Format: int64 */
+            free_bytes: number | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            skipped: number;
+            /** @description RFC 3339 UTC. */
+            started_at: string;
+            /** @enum {string} */
+            state: "planning" | "running" | "paused" | "done" | "cancelled" | "failed";
+        };
+        GoogleDriveImportStart: {
+            /** @description Drive ids of the chosen folders; absent or empty: the whole Drive. */
+            folders?: string[];
+            /** @description Also copy the files others shared with the person, into `Shared with me`. Default false. */
+            include_shared?: boolean;
+            /** @description The folder the Drive is copied into, as a path from the root (`Google Drive`, `Imports/Drive`); missing folders are created; never a vault. */
+            target: string;
+        };
         IdentityLinkAttemptRequest: {
             provider: string;
         };
@@ -2335,7 +2416,7 @@ export interface components {
         };
         Problem: {
             /** @enum {string} */
-            code: "invalid_request" | "unauthenticated" | "password_required" | "account_not_active" | "forbidden" | "csrf_rejected" | "parent_not_found" | "not_found" | "content_unavailable" | "revision_obsolete" | "thumbnail_not_ready" | "thumbnail_unavailable" | "feature_off" | "name_conflict" | "edited_since" | "cycle" | "need_blocks" | "block_conflict" | "last_admin" | "session_cap_exceeded" | "staged_cap_reached" | "lease_lost" | "vault_boundary" | "vault_exists" | "upload_session_gone" | "parent_deleted" | "resync_required" | "length_required" | "precondition_failed" | "size_too_large" | "output_too_large" | "vault_file_too_large" | "vault_header_too_large" | "range_not_satisfiable" | "invalid_name" | "invalid_cursor" | "not_a_folder" | "blocklist_mismatch" | "commit_id_reused" | "batch_too_large" | "target_not_shareable" | "block_hash_mismatch" | "block_length_mismatch" | "output_type_rejected" | "output_kind_rejected" | "vault_entry_not_encrypted" | "upgrade_required" | "precondition_required" | "rate_limited" | "internal" | "service_unavailable" | "overloaded" | "quota_exceeded" | "free_space_floor";
+            code: "invalid_request" | "unauthenticated" | "password_required" | "account_not_active" | "forbidden" | "csrf_rejected" | "parent_not_found" | "not_found" | "content_unavailable" | "revision_obsolete" | "thumbnail_not_ready" | "thumbnail_unavailable" | "feature_off" | "name_conflict" | "edited_since" | "cycle" | "need_blocks" | "block_conflict" | "last_admin" | "session_cap_exceeded" | "staged_cap_reached" | "lease_lost" | "vault_boundary" | "vault_exists" | "import_state_conflict" | "reconnect_needed" | "upload_session_gone" | "parent_deleted" | "resync_required" | "length_required" | "precondition_failed" | "size_too_large" | "output_too_large" | "vault_file_too_large" | "vault_header_too_large" | "range_not_satisfiable" | "invalid_name" | "invalid_cursor" | "not_a_folder" | "blocklist_mismatch" | "commit_id_reused" | "batch_too_large" | "target_not_shareable" | "block_hash_mismatch" | "block_length_mismatch" | "output_type_rejected" | "output_kind_rejected" | "vault_entry_not_encrypted" | "upgrade_required" | "precondition_required" | "rate_limited" | "internal" | "service_unavailable" | "overloaded" | "quota_exceeded" | "free_space_floor";
             /** Format: uuid */
             current_revision?: string;
             min_version?: string;
@@ -6150,6 +6231,290 @@ export interface operations {
             };
             /** @description Feature off */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Overloaded */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    post_imports_google_drive_runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleDriveImportStart"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleDriveImportRun"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Feature off, Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Import state conflict, Reconnect needed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Size too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Overloaded, Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_imports_google_drive_runs_current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleDriveImportRun"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    patch_imports_google_drive_runs_current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleDriveImportAction"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleDriveImportRun"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Import state conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Size too large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

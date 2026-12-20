@@ -2,8 +2,14 @@
 //! ([`plan::plan_import`]), creates the missing folders, and writes each file through [`PgUploadService`]'s own
 //! upload and commit with the device label "import", the source modification time and `import_hint`.
 
+pub(crate) mod drive;
 mod plan;
 mod write;
+
+pub use drive::{
+    DriveImportJob, DriveItem, DriveSetupError, DriveSource, Export, GoogleError, PgDriveImport,
+    google_drive_import,
+};
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -292,7 +298,7 @@ impl PgFolderImport {
     }
 }
 
-fn target_levels(target: &str) -> Result<Vec<String>, ImportError> {
+pub(crate) fn target_levels(target: &str) -> Result<Vec<String>, ImportError> {
     let trimmed = target.trim_matches('/');
     if trimmed.is_empty() {
         return Ok(Vec::new());

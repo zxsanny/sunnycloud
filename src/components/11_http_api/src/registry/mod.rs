@@ -8,6 +8,7 @@ mod data_server;
 mod devices;
 mod document;
 mod feed;
+mod imports;
 mod media;
 mod mount;
 mod naming;
@@ -80,6 +81,7 @@ pub fn production_routes() -> Vec<RouteDef> {
     routes.extend(tree::routes());
     routes.extend(trash::routes());
     routes.extend(transfer::routes());
+    routes.extend(imports::routes());
     routes.extend(feed::routes());
     routes.extend(crate::realtime::routes());
     routes.extend(worker::routes());

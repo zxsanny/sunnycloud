@@ -100,6 +100,9 @@ fn unset_keys_take_the_documented_defaults() {
         max_buffered_block_bytes: GIB,
         session_reap_interval: Duration::from_secs(60),
         receipt_janitor_interval: Duration::from_secs(3600),
+        google_drive_import_interval: Duration::from_secs(10),
+        google_drive_import_cycle_budget: Duration::from_secs(300),
+        google_drive_import_lease: Duration::from_secs(600),
         max_vault_file_bytes: 104_857_600,
     };
 
@@ -176,13 +179,22 @@ fn a_session_ttl_below_a_minute_is_refused_in_production() {
 #[test]
 fn a_zero_interval_or_ttl_is_refused() {
     type Set = fn(&mut TransferConfig, Duration);
-    let cases: [(&str, Set); 5] = [
+    let cases: [(&str, Set); 8] = [
         ("upload_session_ttl", |c, d| c.upload_session_ttl = d),
         ("checkpoint_interval", |c, d| c.checkpoint_interval = d),
         ("commit_receipt_ttl", |c, d| c.commit_receipt_ttl = d),
         ("session_reap_interval", |c, d| c.session_reap_interval = d),
         ("receipt_janitor_interval", |c, d| {
             c.receipt_janitor_interval = d;
+        }),
+        ("google_drive_import_interval", |c, d| {
+            c.google_drive_import_interval = d;
+        }),
+        ("google_drive_import_cycle_budget", |c, d| {
+            c.google_drive_import_cycle_budget = d;
+        }),
+        ("google_drive_import_lease", |c, d| {
+            c.google_drive_import_lease = d;
         }),
     ];
 

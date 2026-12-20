@@ -69,6 +69,7 @@ impl Stack {
             accounts: RecordingAccounts::new(&script),
             account_deletion: RecordingDeletion::new(&script),
             google_drive: RecordingDrive::new(&script),
+            google_drive_import: RecordingDrive::new(&script),
             ..stub_services(&script, metrics.clone())
         };
         let mut config = default_config();

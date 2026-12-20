@@ -169,6 +169,13 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
             "DriveConnectionService::disconnect",
             Ok::<(), DriveConnectionError>(()),
         ),
+        "DriveImportService::start" | "DriveImportService::act" => {
+            script.push(drive_key(owner), Ok::<_, DriveImportError>(drive_run()));
+        }
+        "DriveImportService::current" => script.push(
+            "DriveImportService::current",
+            Ok::<_, DriveImportError>(Some(drive_run())),
+        ),
         "SessionService::list" => script.push(
             "SessionService::list",
             Ok::<Vec<SessionInfo>, SessionError>(Vec::new()),
@@ -453,4 +460,35 @@ fn static_key(owner: &str) -> &'static str {
 /// Whether `owner` has Mode S case data.
 pub fn has_case_data(owner: &str) -> bool {
     prepare(&Script::default(), owner)
+}
+
+/// The `'static` key of a Google Drive run owner.
+fn drive_key(owner: &str) -> &'static str {
+    ["DriveImportService::start", "DriveImportService::act"]
+        .into_iter()
+        .find(|key| *key == owner)
+        .expect("only the Drive run owners reach drive_key")
+}
+
+/// A run being copied (AZ-4723).
+fn drive_run() -> DriveRun {
+    DriveRun {
+        id: Uuid::from_u128(0xD1),
+        state: DriveRunState::Running,
+        failure: None,
+        choices: DriveImportChoices {
+            folders: Vec::new(),
+            include_shared: false,
+            target: "Google Drive".to_owned(),
+        },
+        files_total: 3,
+        bytes_total: 3000,
+        free_bytes: Some(1 << 30),
+        files_done: 1,
+        bytes_done: 1000,
+        already_there: 0,
+        skipped: 1,
+        started_at: Timestamp::from_unix_micros(1_765_000_000_000_000),
+        finished_at: None,
+    }
 }

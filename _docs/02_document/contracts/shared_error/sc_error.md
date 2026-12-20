@@ -3,7 +3,7 @@
 **Component**: shared/error (crate `sc_error`, features `server` (default) and `client`)
 **Producer task**: E-02/c01 — `_docs/02_tasks/todo/B01-08_sc_error.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: E-00/c03, E-00/c04, E-00/c05 (`ErrorCode` in port errors), E-06/c01a, E-09/c01 (`CorrelationId`); other batches: every server component, 11 (the one mapper), 13 and every client, 09, 10
-**Version**: 1.4.0
+**Version**: 1.5.0
 **Status**: draft
 **Last Updated**: 2026-12-16
 
@@ -40,7 +40,7 @@ Sources: `common-helpers/02_helper_error.md` (status table authoritative), `epic
 | 401 | `unauthenticated`, `password_required` |
 | 403 | `account_not_active`, `forbidden`, `csrf_rejected` |
 | 404 | `parent_not_found`, `not_found`, `content_unavailable`, `feature_off` (an optional feature the server owner has not configured: the Google Drive import, AZ-4722) |
-| 409 | `name_conflict`, `edited_since`, `cycle`, `need_blocks`, `block_conflict`, `last_admin`, `session_cap_exceeded`, `staged_cap_reached`, `vault_exists` (20, AZ-3926) |
+| 409 | `name_conflict`, `edited_since`, `cycle`, `need_blocks`, `block_conflict`, `last_admin`, `session_cap_exceeded`, `staged_cap_reached`, `vault_exists` (20, AZ-3926), `import_state_conflict` (a Google Drive run is active, or cannot pause, resume or cancel in its state), `reconnect_needed` (Google refused the stored Drive token; AZ-4723) |
 | 410 | `upload_session_gone`, `parent_deleted`, `resync_required` (with `reason`: `epoch_changed`, `below_purge_horizon`, `cursor_ahead`) |
 | 411 | `length_required` |
 | 412 | `precondition_failed` (20: `If-Match` differs from the stored header's ETag, AZ-3926) |
@@ -98,3 +98,4 @@ Naming: the Rust type is `CorrelationId`; on the wire (body field, `X-Request-Id
 | 1.2.0 | 2026-11-28 | Optional `BusinessParams.current_revision` and body member `current_revision` for `edited_since`; `ApiError::parse` reads a malformed value as absent (decision D12) | AZ-4400 |
 | 1.3.0 | 2026-12-16 | 422 `vault_entry_not_encrypted` (v1.2) | AZ-4662 |
 | 1.4.0 | 2026-12-20 | 404 `feature_off` | AZ-4722 |
+| 1.5.0 | 2026-12-20 | 409 `import_state_conflict`, `reconnect_needed` | AZ-4723 |

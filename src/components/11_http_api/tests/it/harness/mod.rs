@@ -124,6 +124,7 @@ pub fn stub_services(script: &Script, metrics: Arc<Metrics>) -> ApiServices {
         device_grants: DeviceGrantStub::new(script),
         invites: InviteStub::new(script),
         google_drive: DriveConnectionStub::new(script),
+        google_drive_import: DriveImportStub::new(script),
         tree: TreeStub::new(script),
         tree_reader: TreeReaderStub::new(script),
         trash: TrashStub::new(script),

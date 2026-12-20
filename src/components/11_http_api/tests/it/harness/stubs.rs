@@ -238,6 +238,12 @@ stub_port!(DriveConnectionStub: DriveConnectionService, DriveConnectionError, {
     async fn disconnect(&self, principal: &Principal) -> Result<(), DriveConnectionError>;
 });
 
+stub_port!(DriveImportStub: DriveImportService, DriveImportError, {
+    async fn start(&self, principal: &Principal, choices: DriveImportChoices) -> Result<DriveRun, DriveImportError>;
+    async fn act(&self, principal: &Principal, action: DriveRunAction) -> Result<DriveRun, DriveImportError>;
+    async fn current(&self, principal: &Principal) -> Result<Option<DriveRun>, DriveImportError>;
+});
+
 stub_port!(AccountDeletionStub: AccountDeletionService, DeletionError, {
     async fn request(&self, principal: &Principal, confirmation: &str)
         -> Result<DeletionAccepted, DeletionError>;

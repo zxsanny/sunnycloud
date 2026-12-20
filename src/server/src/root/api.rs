@@ -8,7 +8,7 @@ use sunnycloud_http_api::ApiServices;
 use sunnycloud_identity::IdentityDriveConnections;
 
 use super::base::{DbMetrics, Shutdown};
-use super::domain::{Admin, Feed, Identity, Sharing, Transfer, Tree};
+use super::domain::{Admin, Feed, GoogleDriveImport, Identity, Sharing, Transfer, Tree};
 use super::lists::ReadinessChecks;
 use super::media::{Media, MediaPlanning};
 use crate::context::ServiceContext;
@@ -19,6 +19,7 @@ use crate::error::CliError;
 pub async fn api_services(services: &ServiceContext) -> Result<ApiServices, CliError> {
     let identity = services.get::<Identity>().await?;
     let google_drive = services.get::<IdentityDriveConnections>().await?;
+    let drive_import = services.get::<GoogleDriveImport>().await?;
     let tree = services.get::<Tree>().await?;
     let transfer = services.get::<Transfer>().await?;
     let feed = services.get::<Feed>().await?;
@@ -44,6 +45,7 @@ pub async fn api_services(services: &ServiceContext) -> Result<ApiServices, CliE
         device_grants: identity.device_grants.clone(),
         invites: identity.invites.clone(),
         google_drive,
+        google_drive_import: drive_import.service.clone(),
         tree: tree.service.clone(),
         tree_reader: tree.reader.clone(),
         trash: tree.restore.clone(),

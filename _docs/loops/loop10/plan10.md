@@ -42,12 +42,20 @@ once so zxstation's next fetch sees the five specs taken and loop 10 used.
 4. Batch 279, AZ-4722 in 11 and 12: the four routes, `feature_off`, the wiring of both ports. Done with it: the two
    secret files in `deploy/compose.yml`, the rig override and `rig-secrets.sh` (created empty); `feature_off` in the sync
    client's table; the OpenAPI snapshot and the web client regenerated.
-5. Then AZ-4723, AZ-4724 with AZ-4725, AZ-4726 in queue order.
+5. Batch 280, AZ-4723: contracts first (`DriveImportService`, `6d78bd90`; `ListingRefused`), then 03's
+   `import/drive/` (the Drive v3 client, the listing and its plan over the folder import's, the runs tables, the
+   service and the job on 12's scheduler with a lease claim), 11's three routes under `/imports/google-drive/runs`
+   with two new 409 codes, 12's wiring, the OpenAPI snapshot and the web client. Decisions:
+   `_docs/02_task_plans/google-drive-import/decisions.md` D1-D9.
+6. Then AZ-4724 with AZ-4725, AZ-4726 in queue order.
 
 ### Proof
 - `src/contracts/tests/google_drive.rs`, `src/contracts/tests/blob_errors.rs`: no token or sealed byte is printed.
 - AZ-4722 ACs 1-4: 01 tests on the real PostgreSQL against the in-process provider (refresh and revoke added to it).
 - The routes: `11_http_api/tests/it/identity/google_drive.rs` and the CSRF and IDOR matrices.
+- AZ-4723 ACs 1-3: `03_transfer/src/import/drive/{plan_tests,listing_tests}.rs`; against PostgreSQL with a fake
+  Google `03_transfer/tests/transfer/drive_import.rs` (a whole run, a second run, pause, resume, cancel, a restart,
+  no space, a disconnect, a refused listing, the erase); the routes `11_http_api/tests/it/identity/google_drive_runs.rs`.
 
 ### Risks
 - The CI-parity gate cannot pass on macOS (gotcha `workspace-clippy-on-macos.md`): `dev` is not pushed until the

@@ -32,6 +32,7 @@ pub const INTERVALS: &[(&str, &str)] = &[
     ("derived_janitor_interval", "20m"),
     ("identity_janitor_interval", "21m"),
     ("audit_retention_interval", "22m"),
+    ("google_drive_import_interval", "23s"),
 ];
 
 pub struct Root {

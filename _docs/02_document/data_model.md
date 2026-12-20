@@ -296,6 +296,13 @@ stateDiagram-v2
 ### 7.3 `commit_receipts` (proposal P2, owned by 03 transfer)
 `account_id`, `commit_id` uuid, `created_by` uuid NULL (the member of a share; NULL is the account itself), unique together with NULLs not distinct; `request_hash` bytea(32); `response` jsonb (the per-entry outcomes); `created_at`. A repeated `commit_id` with the same `request_hash` returns the stored `response` without applying anything (AC-40); with a different hash it is rejected with 422. Inserted in the commit transaction before the counter bump. Janitor deletes after `commit_receipt_ttl` (48 h, above the 24 h session lifetime). Index `(created_at)`.
 
+### 7.4 Google Drive import (owned by 03 transfer, AZ-4723)
+- `google_drive_runs`: `id`, `account_id`, `state` (planning, running, paused, done, cancelled, failed), `planned`, `failure` (set exactly when failed), the choices (`folders` text[] at most 1,000, `include_shared`, `target` at most 4,096 bytes), the counts (`files_total`, `bytes_total`, `free_bytes`, `files_done`, `bytes_done`, `already_there`, `skipped`), `started_at`, `finished_at`, `lease_until` (the job's claim). A unique partial index on `account_id` where the state is planning, running or paused keeps one active run per person.
+- `google_drive_run_files`: the stored plan, `(run_id, ordinal)` in copy order; `path` (names joined by `/`), `state` (pending, writing, done, skipped), `skip_reason`, the target folder `parent_id`, Google's `drive_id`, `export` (docx, xlsx, pptx, png), `size`, `mtime`, `md5`, `drive_size`, and the file it replaces (`replaces_node`, `replaces_revision`). Deleted with its run.
+- `google_drive_copies`: `(account_id, drive_id)` → the node a run made of it and Google's `md5`, `modified` and `drive_size` then; a later run compares them to decide "already there".
+
+All three carry `account_id` with the tenant policy of section 12.3.
+
 ## 8. Sharing and quota
 
 ### 8.1 `share_links`
@@ -371,7 +378,7 @@ Echo suppression compares a watcher event with the `synced` entry's `(file_id, s
 ## 12. Cross-cutting rules
 
 ### 12.1 Janitors
-Loops in the `sunnycloud` binary's scheduler (12), in the one API process of v1.0 (the supervisor has no blob mount and no database login); there is no leader election: session and staged-row reaper, orphan sweep, GC, scrub, tombstone purge and cascade, and deletion of expired `device_grants`, `oauth_states`, `login_codes`, `commit_receipts`, terminal `jobs`, and revoked or expired `sessions` after 30 days. Each is restart-safe by query alone and claims rows with `FOR UPDATE SKIP LOCKED`.
+Loops in the `sunnycloud` binary's scheduler (12), in the one API process of v1.0 (the supervisor has no blob mount and no database login); there is no leader election: session and staged-row reaper, orphan sweep, GC, scrub, tombstone purge and cascade, and deletion of expired `device_grants`, `oauth_states`, `login_codes`, `commit_receipts`, terminal `jobs`, and revoked or expired `sessions` after 30 days; and the Google Drive import job (AZ-4723), which claims one run at a time with a lease (`lease_until`). Each is restart-safe by query alone and claims rows with `FOR UPDATE SKIP LOCKED`.
 
 ### 12.2 Account deletion (AC-27, within 15 min)
 Driven through the `AccountLifecycleHook` port (`initialize(tx, account)` at creation; `erase_batch(account, limit) -> EraseProgress{remaining}` at deletion), implemented by 02 tree, 03 transfer, 05 sync_feed, 06 sharing, 07a quota, 08 media_jobs and 20 vault_service. Only 01 triggers hooks.

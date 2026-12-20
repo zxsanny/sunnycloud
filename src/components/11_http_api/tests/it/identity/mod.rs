@@ -7,6 +7,7 @@ mod admin;
 mod device_login_e2e;
 mod devices;
 mod google_drive;
+mod google_drive_runs;
 mod limits;
 mod link;
 mod operations;

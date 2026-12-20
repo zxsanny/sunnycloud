@@ -19,6 +19,8 @@ mod download_access;
 mod download_failures;
 mod download_ranges;
 mod download_support;
+mod drive_import;
+mod drive_support;
 mod erase;
 mod erase_support;
 mod errors;

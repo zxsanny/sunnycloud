@@ -74,14 +74,30 @@ pub(crate) fn check_target(target: &str, found: &[ExistingNode]) -> Result<(), I
     Ok(())
 }
 
+/// Whether a source file is the same as the existing file at its place: then it is already there.
+pub(crate) type SameFile<'a> = &'a (dyn Fn(&SourceEntry, &ExistingNode) -> bool + Sync);
+
+/// The plan of a folder import, a file being the same as the one at its place by size and modification time.
 pub(crate) fn plan_import(
     target: Vec<String>,
     entries: &[SourceEntry],
     existing: &ExistingTree,
     space: Space,
 ) -> Result<ImportPlan, ImportError> {
+    plan_with(target, entries, existing, space, &same_size_and_time)
+}
+
+/// The plan with the source's own test of an unchanged file (the Google Drive import compares Google's checksum).
+pub(crate) fn plan_with(
+    target: Vec<String>,
+    entries: &[SourceEntry],
+    existing: &ExistingTree,
+    space: Space,
+    same: SameFile<'_>,
+) -> Result<ImportPlan, ImportError> {
     let mut planner = Planner {
         existing,
+        same,
         plan: ImportPlan {
             target,
             folders: Vec::new(),
@@ -109,6 +125,7 @@ pub(crate) fn plan_import(
 
 struct Planner<'a> {
     existing: &'a ExistingTree,
+    same: SameFile<'a>,
     plan: ImportPlan,
     /// Source folders not imported: everything under them is skipped too.
     skipped_folders: HashSet<SourcePath>,
@@ -182,7 +199,7 @@ impl Planner<'_> {
             Some(node) if node.kind == NodeKind::Folder => {
                 return self.skip(entry, false, SkipReason::FolderInTheWay);
             }
-            Some(node) if unchanged(&node, size, mtime) => {
+            Some(node) if (self.same)(entry, &node) => {
                 self.plan.already_there += 1;
                 return;
             }
@@ -212,10 +229,17 @@ impl Planner<'_> {
 }
 
 /// The same size, and the same modification time to the second (sources and the tree keep different precision).
-fn unchanged(node: &ExistingNode, size: u64, mtime: Timestamp) -> bool {
+pub(crate) fn same_size_and_time(entry: &SourceEntry, node: &ExistingNode) -> bool {
+    let SourceKind::File { size, mtime } = entry.kind else {
+        return false;
+    };
     let same_size = node.size.and_then(|bytes| u64::try_from(bytes).ok()) == Some(size);
-    let same_second = node.mtime.map(second) == Some(second(mtime));
-    same_size && same_second
+    same_size && same_second(node, mtime)
+}
+
+/// The existing file's modification time is `mtime` to the second.
+pub(crate) fn same_second(node: &ExistingNode, mtime: Timestamp) -> bool {
+    node.mtime.map(second) == Some(second(mtime))
 }
 
 fn second(at: Timestamp) -> i64 {

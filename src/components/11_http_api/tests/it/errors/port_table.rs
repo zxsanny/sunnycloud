@@ -2,10 +2,10 @@ use std::time::Duration;
 
 use contracts::{
     AccountServiceError, AdminError, AuthenticatorError, ChangeFeedError, CommitServiceError,
-    DeletionError, DerivedError, DeviceGrantError, DownloadError, DriveConnectionError, EntryError,
-    InviteError, PeopleError, PublicShareError, ResyncReason, RevalidatorError, SessionError,
-    ShareError, SignInError, ThumbnailStateError, TreeReaderError, TreeServiceError, UploadError,
-    UserShareError, VaultError, WorkerAuthError, WorkerJobError,
+    DeletionError, DerivedError, DeviceGrantError, DownloadError, DriveConnectionError,
+    DriveImportError, EntryError, InviteError, PeopleError, PublicShareError, ResyncReason,
+    RevalidatorError, SessionError, ShareError, SignInError, ThumbnailStateError, TreeReaderError,
+    TreeServiceError, UploadError, UserShareError, VaultError, WorkerAuthError, WorkerJobError,
 };
 use sc_error::{CorrelationId, DomainError, ErrorCode};
 use sunnycloud_http_api::{PortError, entry_error_code};
@@ -165,6 +165,14 @@ fn transfer_rows(id: CorrelationId) -> Vec<Row> {
         Code(ErrorCode::InvalidCursor) => ChangeFeedError::BadCursor,
         Code(ErrorCode::RateLimited) => ChangeFeedError::TooManyHolds { retry_after: delay() },
         Fault => ChangeFeedError::Unexpected(fault()),
+        Code(ErrorCode::FeatureOff) => DriveImportError::FeatureOff,
+        Code(ErrorCode::NotFound) => DriveImportError::NotConnected,
+        Code(ErrorCode::ReconnectNeeded) => DriveImportError::ReconnectNeeded,
+        Code(ErrorCode::ServiceUnavailable) => DriveImportError::ProviderUnavailable,
+        Code(ErrorCode::ImportStateConflict) => DriveImportError::StateConflict,
+        Code(ErrorCode::NotFound) => DriveImportError::NoRun,
+        Code(ErrorCode::InvalidName) => DriveImportError::TargetInvalid("a\u{0}".to_owned(), "a control character".to_owned()),
+        Fault => DriveImportError::Unexpected(fault()),
     ]
 }
 

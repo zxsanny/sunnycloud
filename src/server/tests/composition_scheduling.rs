@@ -44,6 +44,10 @@ async fn janitors_run_on_their_owners_configured_intervals() {
         ("session_reaper", interval("session_reap_interval")),
         ("receipt_janitor", interval("receipt_janitor_interval")),
         ("progress_flush", interval("checkpoint_interval")),
+        (
+            "google_drive_import",
+            interval("google_drive_import_interval"),
+        ),
         ("gc_sweeper", interval("gc_interval")),
         ("orphan_sweeper", interval("orphan_sweep_interval")),
         ("scrub_janitor", interval("scrub_interval")),

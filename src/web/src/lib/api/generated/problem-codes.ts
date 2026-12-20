@@ -24,6 +24,8 @@ export const PROBLEM_CODES: ReadonlySet<string> = new Set([
   'lease_lost',
   'vault_boundary',
   'vault_exists',
+  'import_state_conflict',
+  'reconnect_needed',
   'upload_session_gone',
   'parent_deleted',
   'resync_required',

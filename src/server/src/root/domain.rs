@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use contracts::{
-    AccountDeletionService, AdminService, EpochAdmin, ErasedNodesHook, FolderImport, InviteService,
-    OperatorIdentityOps, SecretSealer, ThumbNotifier, TreeRestore,
+    AccountDeletionService, AdminService, DriveAccess, EpochAdmin, ErasedNodesHook, FolderImport,
+    InviteService, OperatorIdentityOps, SecretSealer, ThumbNotifier, TreeRestore,
 };
 use sc_audit::AuditWriter;
 use sc_clock::Clock;
@@ -32,8 +32,8 @@ use sunnycloud_sync_feed::{
     PgFeedHorizon, PgFeedLifecycle, PgFeedReader, PgFeedStamp,
 };
 use sunnycloud_transfer::{
-    PgFolderImport, PgSharedUploads, PgTransferLifecycle, PgUploadService, TransferConfig,
-    UploadPorts,
+    DriveImportJob, PgDriveImport, PgFolderImport, PgSharedUploads, PgTransferLifecycle,
+    PgUploadService, TransferConfig, UploadPorts, google_drive_import,
 };
 use sunnycloud_tree::{
     PgSharedTree, PgTreeLifecycle, PgTreeMaintenance, PgTreeReader, PgTreeRestore, PgTreeService,
@@ -87,6 +87,12 @@ pub struct Transfer {
     pub config: TransferConfig,
     pub service: Arc<PgUploadService>,
     pub lifecycle: Arc<PgTransferLifecycle>,
+}
+
+/// The Google Drive import (AZ-4723): the service 11 serves and the job on the janitor list.
+pub struct GoogleDriveImport {
+    pub service: Arc<PgDriveImport>,
+    pub job: Arc<DriveImportJob>,
 }
 
 pub struct Sharing {
@@ -201,20 +207,36 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
         .register::<Transfer, _, _>(
             |services| async move { transfer(&services).await.map(Arc::new) },
         )
-        // `admin import` (AZ-4718): 03's uploads and commits, with the tree's folders and the space view.
-        .register::<dyn FolderImport, _, _>(|services| async move {
+        // The folder import (AZ-4718): 03's uploads and commits, with the tree's folders and the space view; `admin
+        // import` reads a server folder through it, the Google Drive import its Drive.
+        .register::<PgFolderImport, _, _>(|services| async move {
             let base = Base::get(&services).await?;
             let tree = services.get::<Tree>().await?;
             let transfer = services.get::<Transfer>().await?;
             let quota = services.get::<Quota>().await?;
-            let import: Arc<dyn FolderImport> = Arc::new(PgFolderImport::new(
+            Ok(Arc::new(PgFolderImport::new(
                 transfer.service.clone(),
                 tree.reader.clone(),
                 tree.service.clone(),
                 quota.admin.clone(),
                 base.clock,
-            ));
+            )))
+        })
+        .register::<dyn FolderImport, _, _>(|services| async move {
+            let import: Arc<dyn FolderImport> = services.get::<PgFolderImport>().await?;
             Ok(import)
+        })
+        // After 01's Drive connection, whose tokens it asks for, so only `serve` builds it too (AZ-4723).
+        .register::<GoogleDriveImport, _, _>(|services| async move {
+            let transfer = services.get::<Transfer>().await?;
+            let folders = services.get::<PgFolderImport>().await?;
+            let access: Arc<dyn DriveAccess> = services.get::<IdentityDriveConnections>().await?;
+            let (service, job) = google_drive_import(folders, access, &transfer.config)
+                .map_err(|error| failed("the Google Drive import", error))?;
+            Ok(Arc::new(GoogleDriveImport {
+                service: Arc::new(service),
+                job: Arc::new(job),
+            }))
         })
         .register::<Sharing, _, _>(|services| async move {
             let base = Base::get(&services).await?;

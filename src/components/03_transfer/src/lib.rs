@@ -46,7 +46,10 @@ mod vault_limit;
 pub use checkpoint::CheckpointMark;
 pub use config::TransferConfig;
 pub use error::TransferError;
-pub use import::PgFolderImport;
+pub use import::{
+    DriveImportJob, DriveItem, DriveSetupError, DriveSource, Export as DriveExport, GoogleError,
+    PgDriveImport, PgFolderImport, google_drive_import,
+};
 pub use janitors::{IdleFlush, ReceiptJanitor, SessionReaper};
 pub use lifecycle::PgTransferLifecycle;
 pub use progress::{

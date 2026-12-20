@@ -1,5 +1,6 @@
-//! The recording stub of 01's Google Drive connection port (AZ-4722). Each call is one line of the ordered log of the
-//! [`Script`]: the caller's account and session, and for the callback its parameters, binding and host written out.
+//! The recording stub of 01's Google Drive connection port (AZ-4722) and of 03's Google Drive run port (AZ-4723). Each
+//! call is one line of the ordered log of the [`Script`]: the caller's account and session, and for the callback its
+//! parameters, binding and host, for a start the choices, for an action the action, written out.
 
 use std::sync::Arc;
 
@@ -18,6 +19,12 @@ impl RecordingDrive {
         self.0
             .take::<Result<T, DriveConnectionError>>(key)
             .unwrap_or_else(|| Err(DriveConnectionError::Unexpected(unscripted(key))))
+    }
+
+    fn next_run<T: 'static>(&self, key: &'static str) -> Result<T, DriveImportError> {
+        self.0
+            .take::<Result<T, DriveImportError>>(key)
+            .unwrap_or_else(|| Err(DriveImportError::Unexpected(unscripted(key))))
     }
 
     fn caller(principal: &Principal) -> String {
@@ -79,5 +86,43 @@ impl DriveConnectionService for RecordingDrive {
             Self::caller(principal)
         ));
         self.next("DriveConnectionService::disconnect")
+    }
+}
+
+#[contracts::async_trait]
+impl DriveImportService for RecordingDrive {
+    async fn start(
+        &self,
+        principal: &Principal,
+        choices: DriveImportChoices,
+    ) -> Result<DriveRun, DriveImportError> {
+        self.0.record(format!(
+            "DriveImportService::start {} target={} folders={} shared={}",
+            Self::caller(principal),
+            choices.target,
+            choices.folders.join(","),
+            choices.include_shared
+        ));
+        self.next_run("DriveImportService::start")
+    }
+
+    async fn act(
+        &self,
+        principal: &Principal,
+        action: DriveRunAction,
+    ) -> Result<DriveRun, DriveImportError> {
+        self.0.record(format!(
+            "DriveImportService::act {} {action:?}",
+            Self::caller(principal)
+        ));
+        self.next_run("DriveImportService::act")
+    }
+
+    async fn current(&self, principal: &Principal) -> Result<Option<DriveRun>, DriveImportError> {
+        self.0.record(format!(
+            "DriveImportService::current {}",
+            Self::caller(principal)
+        ));
+        self.next_run("DriveImportService::current")
     }
 }

@@ -77,7 +77,7 @@ impl Script {
 
 /// The port methods of the recording stubs that write state, from the owners' port contracts (`contracts`).
 /// Reads, and the visitor checks of 06 whose only write is an access audit, are not listed.
-pub const STATE_CHANGING_PORT_METHODS: [&str; 68] = [
+pub const STATE_CHANGING_PORT_METHODS: [&str; 70] = [
     "TreeService::create_folder",
     "TreeService::update_node",
     "TreeService::delete_node",
@@ -109,6 +109,8 @@ pub const STATE_CHANGING_PORT_METHODS: [&str; 68] = [
     "DriveConnectionService::begin",
     "DriveConnectionService::complete",
     "DriveConnectionService::disconnect",
+    "DriveImportService::start",
+    "DriveImportService::act",
     "SignInService::exchange_mobile_code",
     "SessionService::refresh",
     "SessionService::revoke",

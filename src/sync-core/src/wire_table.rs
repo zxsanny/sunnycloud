@@ -108,6 +108,8 @@ pub fn map_problem(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Mapped
         | ErrorCode::ThumbnailNotReady
         | ErrorCode::ThumbnailUnavailable
         | ErrorCode::FeatureOff
+        | ErrorCode::ImportStateConflict
+        | ErrorCode::ReconnectNeeded
         | ErrorCode::LengthRequired
         | ErrorCode::CsrfRejected
         | ErrorCode::OutputTooLarge

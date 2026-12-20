@@ -1,0 +1,132 @@
+//! `DriveImportService` (AZ-4723): start, pause, resume and cancel a person's Google Drive run, and read it. The
+//! job (`super::job`) does the work; these calls only write the run's row.
+
+use std::sync::Arc;
+
+use contracts::{
+    DriveAccess, DriveConnectionError, DriveImportChoices, DriveImportError, DriveImportService,
+    DriveRun, DriveRunAction, DriveRunState, ImportError, Principal, async_trait,
+};
+use sc_clock::Clock;
+use sc_db::{Db, DbError, RunError, Scope};
+use sc_ids::new_id;
+
+use super::plan::after_action;
+use super::run_repo::{self, ONE_ACTIVE};
+use crate::import::target_levels;
+
+pub struct PgDriveImport {
+    db: Db,
+    access: Arc<dyn DriveAccess>,
+    clock: Arc<dyn Clock>,
+}
+
+impl PgDriveImport {
+    pub fn new(db: Db, access: Arc<dyn DriveAccess>, clock: Arc<dyn Clock>) -> Self {
+        PgDriveImport { db, access, clock }
+    }
+}
+
+/// The outcome of a person's action on the current run.
+enum Acted {
+    Done(DriveRun),
+    NoRun,
+    NotNow,
+}
+
+#[async_trait]
+impl DriveImportService for PgDriveImport {
+    async fn start(
+        &self,
+        principal: &Principal,
+        choices: DriveImportChoices,
+    ) -> Result<DriveRun, DriveImportError> {
+        let account = principal.account_id;
+        target_levels(&choices.target).map_err(|error| match error {
+            ImportError::TargetInvalid(target, why) => DriveImportError::TargetInvalid(target, why),
+            other => DriveImportError::Unexpected(Box::new(other)),
+        })?;
+        // The connection is checked before a run exists: a token is had now, or the person is told why not.
+        self.access
+            .access_token(account)
+            .await
+            .map_err(|error| match error {
+                DriveConnectionError::FeatureOff => DriveImportError::FeatureOff,
+                DriveConnectionError::NotConnected => DriveImportError::NotConnected,
+                DriveConnectionError::ReconnectNeeded => DriveImportError::ReconnectNeeded,
+                DriveConnectionError::ProviderUnavailable => DriveImportError::ProviderUnavailable,
+                other => DriveImportError::Unexpected(Box::new(other)),
+            })?;
+        let id = new_id(self.clock.as_ref());
+        let started_at = self.clock.now_utc();
+        let inserted = self
+            .db
+            .run(Scope::Account(account), async |tx| {
+                run_repo::insert_run(tx, id, account, &choices, started_at).await?;
+                run_repo::by_id(tx, id, false).await
+            })
+            .await;
+        match inserted {
+            Ok(Some(row)) => Ok(row.view()),
+            Ok(None) => Err(DriveImportError::Unexpected(
+                "the new google drive run was not found".into(),
+            )),
+            Err(RunError::Closure(DbError::UniqueViolation { constraint }))
+                if constraint.as_deref() == Some(ONE_ACTIVE) =>
+            {
+                Err(DriveImportError::StateConflict)
+            }
+            Err(error) => Err(unexpected(error)),
+        }
+    }
+
+    async fn act(
+        &self,
+        principal: &Principal,
+        action: DriveRunAction,
+    ) -> Result<DriveRun, DriveImportError> {
+        let account = principal.account_id;
+        let now = self.clock.now_utc();
+        let acted = self
+            .db
+            .run(Scope::Account(account), async |tx| {
+                let Some(row) = run_repo::current(tx, account, true).await? else {
+                    return Ok(Acted::NoRun);
+                };
+                let Ok(state) = after_action(row.state, row.planned, action) else {
+                    return Ok(Acted::NotNow);
+                };
+                let finished = (state == DriveRunState::Cancelled).then_some(now);
+                run_repo::set_state(tx, row.id, state, finished).await?;
+                let changed = run_repo::by_id(tx, row.id, false).await?;
+                Ok(changed.map_or(Acted::NoRun, |row| Acted::Done(row.view())))
+            })
+            .await
+            .map_err(unexpected)?;
+        match acted {
+            Acted::Done(run) => Ok(run),
+            Acted::NoRun => Err(DriveImportError::NoRun),
+            Acted::NotNow => Err(DriveImportError::StateConflict),
+        }
+    }
+
+    async fn current(&self, principal: &Principal) -> Result<Option<DriveRun>, DriveImportError> {
+        let account = principal.account_id;
+        let row = self
+            .db
+            .run(Scope::Account(account), async |tx| {
+                run_repo::current(tx, account, false).await
+            })
+            .await
+            .map_err(unexpected)?;
+        Ok(row.map(|row| row.view()))
+    }
+}
+
+fn unexpected(error: RunError<DbError>) -> DriveImportError {
+    match error {
+        RunError::Closure(error) | RunError::Db(error) => {
+            DriveImportError::Unexpected(Box::new(error))
+        }
+    }
+}

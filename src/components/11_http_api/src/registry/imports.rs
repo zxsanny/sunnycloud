@@ -1,0 +1,307 @@
+//! The Google Drive import's runs (AZ-4723): start a run with the person's choices, pause, resume or cancel the
+//! current run, and read it (first load only; the live state is AZ-4725's). 03's `DriveImportService` decides
+//! everything; these handlers bind, call and map. The connection's own routes are in `signin::google_drive`.
+
+use axum::Json;
+use axum::body::Body;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
+use axum::routing::on;
+use contracts::{DriveImportChoices, DriveRun, DriveRunAction, DriveRunFailure, DriveRunState};
+use sc_clock::rfc3339;
+use sc_error::ErrorCode;
+use serde_json::{Value, json};
+
+use super::SchemaRef;
+use super::classes::{AuthClass, BodyClass, HttpMethod};
+use super::request::{Answer, BODY_LIMIT, Services, User, refused, services};
+use super::spec::{RouteDef, RouteSpec};
+use crate::json_body::{self, malformed, optional, required, text};
+use crate::problem::ApiProblem;
+
+const RUNS: &str = "/api/v1/imports/google-drive/runs";
+const CURRENT: &str = "/api/v1/imports/google-drive/runs/current";
+
+/// At most this many chosen folders, each a Drive id of at most `MAX_FOLDER_ID` bytes (the table's own bounds).
+const MAX_FOLDERS: usize = 1000;
+const MAX_FOLDER_ID: usize = 256;
+/// The target path's bound, as stored.
+const MAX_TARGET: usize = 4096;
+
+const START_ERRORS: &[ErrorCode] = &[
+    ErrorCode::FeatureOff,
+    ErrorCode::NotFound,
+    ErrorCode::ReconnectNeeded,
+    ErrorCode::ImportStateConflict,
+    ErrorCode::InvalidName,
+    ErrorCode::ServiceUnavailable,
+];
+const ACT_ERRORS: &[ErrorCode] = &[ErrorCode::NotFound, ErrorCode::ImportStateConflict];
+const CURRENT_ERRORS: &[ErrorCode] = &[ErrorCode::NotFound];
+
+const START_SPEC: RouteSpec = RouteSpec::new(
+    HttpMethod::Post,
+    RUNS,
+    "DriveImportService::start",
+    AuthClass::SessionOnly,
+    BodyClass::Small,
+)
+.summary(
+    "Start copying the signed-in person's Google Drive into a folder; the server plans, checks the space and copies \
+     in the background",
+)
+.errors(START_ERRORS)
+.request(START_REQUEST)
+.response(DRIVE_RUN)
+.success(201);
+
+const ACT_SPEC: RouteSpec = RouteSpec::new(
+    HttpMethod::Patch,
+    CURRENT,
+    "DriveImportService::act",
+    AuthClass::SessionOnly,
+    BodyClass::Small,
+)
+.summary("Pause, resume or cancel the current run; a pause or cancel takes effect after the file under way")
+.errors(ACT_ERRORS)
+.request(ACT_REQUEST)
+.response(DRIVE_RUN);
+
+const CURRENT_SPEC: RouteSpec = RouteSpec::new(
+    HttpMethod::Get,
+    CURRENT,
+    "DriveImportService::current",
+    AuthClass::SessionOnly,
+    BodyClass::None,
+)
+.summary("The active run, else the latest one; 404 when the person never started one")
+.errors(CURRENT_ERRORS)
+.response(DRIVE_RUN);
+
+pub(super) fn routes() -> Vec<RouteDef> {
+    vec![
+        RouteDef::new(START_SPEC, |context, filter| {
+            on(filter, start).with_state(services(context))
+        }),
+        RouteDef::new(ACT_SPEC, |context, filter| {
+            on(filter, act).with_state(services(context))
+        }),
+        RouteDef::new(CURRENT_SPEC, |context, filter| {
+            on(filter, current).with_state(services(context))
+        }),
+    ]
+}
+
+async fn start(State(services): State<Services>, user: User, body: Body) -> Answer {
+    let body = json_body::read(body, BODY_LIMIT, user.request_id).await?;
+    let choices = choices(&body).ok_or_else(|| malformed(user.request_id))?;
+    let run = services
+        .google_drive_import
+        .start(&user.principal, choices)
+        .await
+        .map_err(refused(user.request_id))?;
+    Ok((StatusCode::CREATED, Json(run_body(&run))).into_response())
+}
+
+async fn act(State(services): State<Services>, user: User, body: Body) -> Answer {
+    let body = json_body::read(body, BODY_LIMIT, user.request_id).await?;
+    let action = action(&body).ok_or_else(|| malformed(user.request_id))?;
+    let run = services
+        .google_drive_import
+        .act(&user.principal, action)
+        .await
+        .map_err(refused(user.request_id))?;
+    Ok(Json(run_body(&run)).into_response())
+}
+
+async fn current(State(services): State<Services>, user: User) -> Answer {
+    let run = services
+        .google_drive_import
+        .current(&user.principal)
+        .await
+        .map_err(refused(user.request_id))?
+        .ok_or_else(|| ApiProblem::code(ErrorCode::NotFound, user.request_id))?;
+    Ok(Json(run_body(&run)).into_response())
+}
+
+/// `{target, folders?, include_shared?}`: no folders is the whole Drive; shared files are left out unless asked.
+fn choices(body: &Value) -> Option<DriveImportChoices> {
+    let members = json_body::object(body, &["target", "folders", "include_shared"])?;
+    let target = required(members, "target", text).filter(|target| target.len() <= MAX_TARGET)?;
+    let folders = optional(members, "folders", folder_ids)?.unwrap_or_default();
+    let include_shared = optional(members, "include_shared", Value::as_bool)?.unwrap_or(false);
+    Some(DriveImportChoices {
+        folders,
+        include_shared,
+        target,
+    })
+}
+
+fn folder_ids(value: &Value) -> Option<Vec<String>> {
+    let items = value.as_array()?;
+    if items.len() > MAX_FOLDERS {
+        return None;
+    }
+    items
+        .iter()
+        .map(|item| {
+            item.as_str()
+                .filter(|id| !id.is_empty() && id.len() <= MAX_FOLDER_ID)
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+fn action(body: &Value) -> Option<DriveRunAction> {
+    let [action] = json_body::fields(body, ["action"])?;
+    match action.as_str()? {
+        "pause" => Some(DriveRunAction::Pause),
+        "resume" => Some(DriveRunAction::Resume),
+        "cancel" => Some(DriveRunAction::Cancel),
+        _ => None,
+    }
+}
+
+fn run_body(run: &DriveRun) -> Value {
+    json!({
+        "id": run.id,
+        "state": state_text(run.state),
+        "failure": run.failure.as_ref().map(failure_text),
+        "choices": {
+            "target": run.choices.target,
+            "folders": run.choices.folders,
+            "include_shared": run.choices.include_shared,
+        },
+        "files_total": run.files_total,
+        "bytes_total": run.bytes_total,
+        "free_bytes": run.free_bytes,
+        "files_done": run.files_done,
+        "bytes_done": run.bytes_done,
+        "already_there": run.already_there,
+        "skipped": run.skipped,
+        "started_at": rfc3339(run.started_at),
+        "finished_at": run.finished_at.map(rfc3339),
+    })
+}
+
+fn state_text(state: DriveRunState) -> &'static str {
+    match state {
+        DriveRunState::Planning => "planning",
+        DriveRunState::Running => "running",
+        DriveRunState::Paused => "paused",
+        DriveRunState::Done => "done",
+        DriveRunState::Cancelled => "cancelled",
+        DriveRunState::Failed => "failed",
+    }
+}
+
+/// `no_space` keeps its numbers in `bytes_total` (needed) and `free_bytes`.
+fn failure_text(failure: &DriveRunFailure) -> &'static str {
+    match failure {
+        DriveRunFailure::NoSpace { .. } => "no_space",
+        DriveRunFailure::QuotaExceeded => "quota_exceeded",
+        DriveRunFailure::StorageFull => "storage_full",
+        DriveRunFailure::ReconnectNeeded => "reconnect_needed",
+        DriveRunFailure::Disconnected => "disconnected",
+        DriveRunFailure::TargetInVault => "target_in_vault",
+        DriveRunFailure::TargetNotAFolder => "target_not_a_folder",
+        DriveRunFailure::TreeChanged => "tree_changed",
+        DriveRunFailure::AccountNotActive => "account_not_active",
+        DriveRunFailure::ListingRefused => "listing_refused",
+    }
+}
+
+const START_REQUEST: SchemaRef = SchemaRef {
+    name: "GoogleDriveImportStart",
+    build: || {
+        json!({
+            "type": "object",
+            "required": ["target"],
+            "additionalProperties": false,
+            "properties": {
+                "target": {
+                    "type": "string",
+                    "maxLength": MAX_TARGET,
+                    "description": "The folder the Drive is copied into, as a path from the root (`Google Drive`, \
+                                    `Imports/Drive`); missing folders are created; never a vault."
+                },
+                "folders": {
+                    "type": "array",
+                    "maxItems": MAX_FOLDERS,
+                    "items": {"type": "string", "minLength": 1, "maxLength": MAX_FOLDER_ID},
+                    "description": "Drive ids of the chosen folders; absent or empty: the whole Drive."
+                },
+                "include_shared": {
+                    "type": "boolean",
+                    "description": "Also copy the files others shared with the person, into `Shared with me`. Default \
+                                    false."
+                }
+            }
+        })
+    },
+};
+
+const ACT_REQUEST: SchemaRef = SchemaRef {
+    name: "GoogleDriveImportAction",
+    build: || {
+        json!({
+            "type": "object",
+            "required": ["action"],
+            "additionalProperties": false,
+            "properties": {
+                "action": {"type": "string", "enum": ["pause", "resume", "cancel"]}
+            }
+        })
+    },
+};
+
+const DRIVE_RUN: SchemaRef = SchemaRef {
+    name: "GoogleDriveImportRun",
+    build: || {
+        let count = || json!({"type": "integer", "format": "int64", "minimum": 0});
+        json!({
+            "type": "object",
+            "required": [
+                "id", "state", "failure", "choices", "files_total", "bytes_total", "free_bytes", "files_done",
+                "bytes_done", "already_there", "skipped", "started_at", "finished_at"
+            ],
+            "properties": {
+                "id": {"type": "string", "format": "uuid"},
+                "state": {
+                    "type": "string",
+                    "enum": ["planning", "running", "paused", "done", "cancelled", "failed"]
+                },
+                "failure": {
+                    "type": ["string", "null"],
+                    "enum": [
+                        "no_space", "quota_exceeded", "storage_full", "reconnect_needed", "disconnected",
+                        "target_in_vault", "target_not_a_folder", "tree_changed", "account_not_active",
+                        "listing_refused", null
+                    ],
+                    "description": "Set when `state` is `failed`. `no_space`: the new bytes (`bytes_total`) are more \
+                                    than the free space (`free_bytes`). `listing_refused`: Google refused to list \
+                                    the Drive; a new run lists again."
+                },
+                "choices": {
+                    "type": "object",
+                    "required": ["target", "folders", "include_shared"],
+                    "properties": {
+                        "target": {"type": "string"},
+                        "folders": {"type": "array", "items": {"type": "string"}},
+                        "include_shared": {"type": "boolean"}
+                    }
+                },
+                "files_total": count(),
+                "bytes_total": count(),
+                "free_bytes": {"type": ["integer", "null"], "format": "int64", "minimum": 0},
+                "files_done": count(),
+                "bytes_done": count(),
+                "already_there": count(),
+                "skipped": count(),
+                "started_at": {"type": "string", "description": "RFC 3339 UTC."},
+                "finished_at": {"type": ["string", "null"], "description": "RFC 3339 UTC."}
+            }
+        })
+    },
+};

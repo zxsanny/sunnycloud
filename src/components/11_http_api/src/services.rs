@@ -3,11 +3,11 @@ use std::sync::Arc;
 use contracts::{
     AccountDeletionService, AccountService, AdminService, Authenticator, ChangeFeed, CommitService,
     CopySource, DataServerAuthenticator, DataServerEnrolment, DataServerStatusBoard, DerivedOpener,
-    DeviceGrantService, DownloadService, DriveConnectionService, InviteService, KeyDelivery,
-    PeopleDirectory, PrincipalRevalidator, PublicShareService, ReadinessCheck, RepairIntake,
-    SessionService, ShareService, SharedTree, SharedUploads, SignInService, ThumbnailStateSource,
-    TreeReader, TreeService, TreeTrash, UploadService, UserShareService, VaultService,
-    WorkerAuthenticator, WorkerJobs,
+    DeviceGrantService, DownloadService, DriveConnectionService, DriveImportService, InviteService,
+    KeyDelivery, PeopleDirectory, PrincipalRevalidator, PublicShareService, ReadinessCheck,
+    RepairIntake, SessionService, ShareService, SharedTree, SharedUploads, SignInService,
+    ThumbnailStateSource, TreeReader, TreeService, TreeTrash, UploadService, UserShareService,
+    VaultService, WorkerAuthenticator, WorkerJobs,
 };
 use sc_clock::Clock;
 use sc_observability::Metrics;
@@ -44,6 +44,8 @@ pub struct ApiServices {
     pub invites: Arc<dyn InviteService>,
     /// The Google Drive connection of the import (AZ-4722); `feature_off` without the Google client files.
     pub google_drive: Arc<dyn DriveConnectionService>,
+    /// The Google Drive import's runs (AZ-4723): start, pause, resume, cancel and the current run.
+    pub google_drive_import: Arc<dyn DriveImportService>,
     pub tree: Arc<dyn TreeService>,
     pub tree_reader: Arc<dyn TreeReader>,
     /// The user trash (ADR-008).

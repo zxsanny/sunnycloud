@@ -27,7 +27,7 @@ use sunnycloud_tree::TreeJanitor;
 
 use super::base::{DatabaseReady, MigrationsReady, Shutdown};
 use super::data_servers::DataServers;
-use super::domain::{Admin, Feed, Identity, Quota, Sharing, Transfer, Tree};
+use super::domain::{Admin, Feed, GoogleDriveImport, Identity, Quota, Sharing, Transfer, Tree};
 use super::failed;
 use super::media::{Media, MediaPlanning};
 use super::storage::Blobstore;
@@ -332,6 +332,7 @@ async fn janitors(services: &ServiceContext) -> Result<Janitors, CliError> {
     let clock = services.get::<dyn Clock>().await?;
     let metrics = services.get::<Metrics>().await?;
     let transfer = services.get::<Transfer>().await?;
+    let drive_import = services.get::<GoogleDriveImport>().await?;
     let blobs = services.get::<Blobstore>().await?;
     let tree = services.get::<Tree>().await?;
     let identity = services.get::<Identity>().await?;
@@ -368,6 +369,10 @@ async fn janitors(services: &ServiceContext) -> Result<Janitors, CliError> {
         every(
             Arc::new(IdleFlush::new(transfer.service.clone())),
             transfer.config.checkpoint_interval,
+        ),
+        every(
+            drive_import.job.clone(),
+            transfer.config.google_drive_import_interval,
         ),
         every(gc, blobs.config.gc_interval),
         every(Arc::new(orphans), blobs.config.orphan_sweep_interval),
