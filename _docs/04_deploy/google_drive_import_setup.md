@@ -16,10 +16,14 @@ other file.
 2. **Turn the Drive API on.** Menu → APIs & Services → Library → search "Google Drive API" → **Enable**.
 
 3. **Branding** (menu → Google Auth Platform → Branding):
-   - App name: `sunnycloud`; user support email: yours; app logo optional.
+   - App name: `sunnycloud`; user support email: yours. Leave the logo empty: a logo
+     makes Google ask for verification.
    - App home page: `https://drive.zxsanny.com`.
-   - Privacy policy link: a page at `https://drive.zxsanny.com/...` that says what the app reads (Drive, read-only) and
-     that it never shares it. Google asks for it before verification; unverified use works without it.
+   - Privacy policy link: `https://drive.zxsanny.com/privacy`; terms of service link:
+     `https://drive.zxsanny.com/terms` (public pages of the web app, `src/web/src/pages/PrivacyPage.svelte` and
+     `TermsPage.svelte`). Google requires the three links of every external app in production
+     (support.google.com/cloud/answer/15549049); with them empty, **Publish app** in step 4 stayed greyed out
+     (seen 2026-12-21). When the import reads, keeps or passes on something new, change the privacy page and its date.
    - Authorized domains: `zxsanny.com`.
    - Developer contact email: yours. **Save.**
 
@@ -61,5 +65,5 @@ other file.
 ## Later: more than 100 people
 
 To lift the warning and the limit, Google must verify the app for the restricted scope (Google Auth Platform →
-Verification Center): a privacy policy, a demo video of the consent and of how the data is used, and a yearly
+Verification Center): a demo video of the consent and of how the data is used, and a yearly
 third-party security assessment (CASA) that costs money. Only needed for public use; decide when it comes up.

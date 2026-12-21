@@ -35,7 +35,7 @@ describe('the client routes of the web app', () => {
     expect(found).toBeNull();
   });
 
-  it('opens the sign-in, invite, setup, licences and share pages without a session and nothing else', () => {
+  it('opens the sign-in, invite, setup, licences, privacy, terms and share pages without a session and nothing else', () => {
     // Act
     const open = routes.filter((route) => isPublicPath(route.path)).map((route) => route.path);
 
@@ -45,6 +45,8 @@ describe('the client routes of the web app', () => {
       '/invite',
       '/setup',
       '/licences',
+      '/privacy',
+      '/terms',
       '/app-sign-in',
       '/app-return',
       '/s/:token',

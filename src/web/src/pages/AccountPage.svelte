@@ -153,6 +153,8 @@
         <StorageCard {quota} error={quotaError} onretry={loadQuota} />
         <LeaveSection accountId={account?.id ?? null} ondeleted={deleted} />
         <p class="text-small text-ink-2">
+          <a class="text-link underline" href="/privacy">Privacy</a> ·
+          <a class="text-link underline" href="/terms">Terms</a> ·
           <a class="text-link underline" href="/licences">Open-source licences</a>
         </p>
       </div>

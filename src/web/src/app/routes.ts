@@ -9,10 +9,12 @@ import FilesPage from '../pages/FilesPage.svelte';
 import GoogleDriveImportPage from '../pages/GoogleDriveImportPage.svelte';
 import LicencesPage from '../pages/LicencesPage.svelte';
 import NotFoundPage from '../pages/NotFoundPage.svelte';
+import PrivacyPage from '../pages/PrivacyPage.svelte';
 import SetupPage from '../pages/SetupPage.svelte';
 import SharePublicPage from '../pages/SharePublicPage.svelte';
 import SharedWithMePage from '../pages/SharedWithMePage.svelte';
 import SignInPage from '../pages/SignInPage.svelte';
+import TermsPage from '../pages/TermsPage.svelte';
 import TrashPage from '../pages/TrashPage.svelte';
 import VaultPage from '$vault-page';
 
@@ -41,6 +43,9 @@ export const routes: RouteDef<PageComponent>[] = [
   { path: '/setup', component: SetupPage, public: true },
   // The third-party notices (owner decision D36): open to everyone, signed in or not.
   { path: '/licences', component: LicencesPage, public: true },
+  // Google's consent screen links to both addresses: they stay as they are.
+  { path: '/privacy', component: PrivacyPage, public: true },
+  { path: '/terms', component: TermsPage, public: true },
   // A phone app's sign-in. Installed apps open the first address: it and its parameters never change.
   { path: '/app-sign-in', component: AppSignInPage, public: true },
   { path: '/app-return', component: AppReturnPage, public: true },
