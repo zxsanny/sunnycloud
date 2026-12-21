@@ -5,7 +5,8 @@ source: security audit loop 10 (`_docs/05_security/security_report_loop10_google
 origin: agent
 severity: medium
 depends_on: [AZ-4723, AZ-4724]
-status: todo
+status: blocked
+blocked_on: D65 (2026-12-21: the ceiling value, `_docs/OPERATOR_TODO.md`)
 created: 2026-12-20
 ---
 # Google Drive import: a ceiling on a listing, and no file names in error logs
@@ -26,7 +27,7 @@ repeats would loop forever. Separately, fault texts carry the person's Drive pat
 
 ## Open question for the owner
 The ceiling: the epic's example is 60,950 files; a value such as 500,000 items keeps memory near 150-200 MB. Decide at
-intake.
+intake: `_docs/OPERATOR_TODO.md` D65.
 
 ## Also check (not verified by the audit)
 - A move by Keep in sync (`syncing.rs:217`, `TreeService::update_node`) cannot put a file into a vault.
