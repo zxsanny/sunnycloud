@@ -32,5 +32,5 @@ files: rejected as a leak.
 measured availability, no phones: agrees. Differs in two points. It limits the pool to team folders and leaves private files on
 own limits; this design counts both, by the owner's words and the market. Its size formula halves everything, the main server
 included; then a first machine of 0.1 TB would shrink a 1.4 TB pool to 0.1 TB, so the formula here halves only what is lent.
-**Outcome**: waiting: OPERATOR_TODO D66
+**Outcome**: asked 2026-12-21, answer: "Always two" (A). It replaces "the rest keep one" of multi-machine-storage D2 for members' computers.
 **Flagged**: `revisit-security`: files of other people on a member's computer (encrypted), enrolment of storage machines, AC-27.

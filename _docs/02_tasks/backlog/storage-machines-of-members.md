@@ -3,9 +3,9 @@ kind: queue-item
 order: 720
 source: _docs/02_task_plans/team-pool/design.md section 3 and section 4, steps 4 and 5
 origin: operator
-depends_on: [team-shared-pool]
-status: blocked
-blocked_on: D66 (2026-12-21: copies of files on members' computers)
+depends_on: [team-shared-pool, team-folders-on-sharing]
+status: ready
+blocked_on:
 created: 2026-12-21
 scanned: 2026-12-21
 ---
@@ -21,7 +21,7 @@ A member's computer that stays on keeps encrypted copies it cannot read; first a
 `21_data_server` (a second role), `04_blobstore` (digest of the stored bytes, "held elsewhere"), `07a_quota` (size of the pool).
 
 ## Acceptance checks
-The fault table of `design.md` section 3.
+The fault table of `design.md` section 3. A file leaves the main server only after two storage machines hold a proven copy (D66 A).
 
 ## Needs
 Two machines beside the main server for the step that adds space.

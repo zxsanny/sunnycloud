@@ -4,7 +4,9 @@ order: 700
 source: _docs/02_task_plans/team-pool/design.md section 4, step 1
 origin: operator
 depends_on: []
-status: ready
+status: claimed
+loop: 13
+branch: dev
 blocked_on:
 created: 2026-12-21
 scanned: 2026-12-21

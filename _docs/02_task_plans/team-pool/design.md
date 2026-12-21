@@ -1,6 +1,6 @@
 # Team spaces with one shared pool (proposal)
 
-2026-12-21. Status: proposed; the copy count (D66) waits for the owner. Market: `market.md`. Decisions: `decisions.md`.
+2026-12-21. Status: proposed; copies on members' computers: always two (D66, owner 2026-12-21). Market: `market.md`. Decisions: `decisions.md`.
 
 **The owner's words**: "all of them is mine, and I can register people as my family and they would have full access to
 that"; "I think team spaces it is. I think each team member could add their storage as well"; "System should check all the
