@@ -17,7 +17,7 @@ scripts/dev/acceptance-down.sh                              # removes everything
 scripts/dev/acceptance-cli.sh admin setup-token             # the server CLI against this stack
 ```
 
-People have a limit of 10 GiB here; `ACC_DEFAULT_QUOTA=` (set, empty) leaves the limit out, so they share the free space (AZ-4733).
+People have a limit of 10 GiB here; `ACC_DEFAULT_QUOTA=` (set, empty) leaves the limit out, so they share the free space (AZ-4733). `ACC_SPACE_LIMIT=` caps the files of the whole stack (AZ-4734).
 A second stack beside a running one needs its own `ACC_NAME`, `ACC_DATA`, `ACC_TARGET` and `ACC_PORT_BASE`.
 `ACC_SKIP_BUILD=1` reuses the binaries and the web bundle of the last start. A cold build is about a minute; progress is printed every 30 s.
 Playwright is pinned at 1.65.0, whose Chromium revision 1254 is the one in `~/.cache/ms-playwright`; on another host run `bunx playwright install chromium` once.

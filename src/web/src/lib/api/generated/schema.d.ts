@@ -1975,6 +1975,8 @@ export interface components {
             }[];
             /** @description Bytes free for people without a limit; null when an installation default is set. */
             shared_free_bytes: number | null;
+            /** @description The most the files of this server may take together; null when only its disk limits them. */
+            space_limit_bytes: number | null;
         };
         AdminUserUpdate: {
             /** @enum {string|null} */

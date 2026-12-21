@@ -51,6 +51,7 @@ async fn the_user_list_acts_as_the_admin_and_pages_by_offset_and_limit() {
             }],
             default_quota_bytes: Some(DEFAULT_QUOTA_BYTES),
             shared_free_bytes: None,
+            space_limit_bytes: Some(500_000_000_000),
         }),
     );
     stack.script.push(
@@ -59,6 +60,7 @@ async fn the_user_list_acts_as_the_admin_and_pages_by_offset_and_limit() {
             items: Vec::new(),
             default_quota_bytes: Some(DEFAULT_QUOTA_BYTES),
             shared_free_bytes: None,
+            space_limit_bytes: Some(500_000_000_000),
         }),
     );
 
@@ -74,7 +76,7 @@ async fn the_user_list_acts_as_the_admin_and_pages_by_offset_and_limit() {
             "id": TARGET, "display_name": "Ada Lovelace", "role": "admin", "state": "disabled",
             "last_login": WHEN_TEXT,
             "used": 10, "limit": null,
-        }], "shared_free_bytes": null, "default_quota_bytes": DEFAULT_QUOTA_BYTES})
+        }], "shared_free_bytes": null, "space_limit_bytes": 500_000_000_000_i64, "default_quota_bytes": DEFAULT_QUOTA_BYTES})
     );
     assert_eq!(default_page.status, 200);
     assert_eq!(

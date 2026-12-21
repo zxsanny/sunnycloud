@@ -12,8 +12,8 @@ use sc_db::Db;
 use sc_observability::Metrics;
 use sunnycloud_blobstore::{
     ActivityGauge, BlobCatalog, BlobHealth, BlobInventory, BlobMetrics, BlobRegistry, BlobScrubber,
-    BlobstoreConfig, FileBlobReader, FileBlobWriter, FileEpochMarker, GcQueue, MasterKeyring,
-    ScrubMetrics, SyncBarrier,
+    BlobVolumeSpace, BlobstoreConfig, FileBlobReader, FileBlobWriter, FileEpochMarker, GcQueue,
+    MasterKeyring, ScrubMetrics, SyncBarrier,
 };
 
 use super::failed;
@@ -79,6 +79,12 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
                 .map_err(|error| failed("the epoch marker", error))?;
             Ok(Arc::new(marker))
         })
+        // One for the writer and the quota views, built from the settings alone.
+        .register::<BlobVolumeSpace, _, _>(|services| async move {
+            let settings = services.get::<ServeSettings>().await?;
+            let config = BlobstoreConfig::from_settings(&settings);
+            Ok(Arc::new(BlobVolumeSpace::new(&config)))
+        })
         .register::<Blobstore, _, _>(
             |services| async move { blobstore(&services).await.map(Arc::new) },
         )
@@ -113,7 +119,8 @@ async fn blobstore(services: &ServiceContext) -> Result<Blobstore, CliError> {
         SyncBarrier::new(config.blob_sync_coalesce_delay).with_metrics(Arc::clone(&blob_metrics));
     let writer = FileBlobWriter::new(&config, Arc::clone(&keyring), barrier.clone())
         .map_err(blob)?
-        .with_activity(activity.clone());
+        .with_activity(activity.clone())
+        .with_space(services.get::<BlobVolumeSpace>().await?);
     let health = BlobHealth::new(&config, db.clone())
         .map_err(blob)?
         .with_metrics(blob_metrics);

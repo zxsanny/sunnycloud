@@ -37,6 +37,8 @@ pub struct AdminUserPage {
     pub items: Vec<AdminUserView>,
     pub default_quota_bytes: Option<i64>,
     pub shared_free_bytes: Option<i64>,
+    /// The most the files of this server may take together, whoever owns them.
+    pub space_limit_bytes: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

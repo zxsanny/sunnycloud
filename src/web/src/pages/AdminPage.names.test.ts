@@ -43,6 +43,7 @@ const DEFAULT_QUOTA = 100_000_000_000;
 const USERS = {
   default_quota_bytes: DEFAULT_QUOTA,
   shared_free_bytes: null,
+  space_limit_bytes: null,
   items: [
     user(ME, { role: 'admin' }),
     user(OTHER),
@@ -102,6 +103,7 @@ describe('users (AC-2)', () => {
       [USERS_URL]: json({
         default_quota_bytes: DEFAULT_QUOTA,
         shared_free_bytes: null,
+        space_limit_bytes: null,
         items: [user(OTHER, { display_name: '' })],
       }),
     });
@@ -124,6 +126,7 @@ describe('quotas (AC-5)', () => {
       [USERS_URL]: json({
         default_quota_bytes: DEFAULT_QUOTA,
         shared_free_bytes: null,
+        space_limit_bytes: null,
         items: [
           user(ME, { role: 'admin', limit: 50_000_000_000 }),
           user(OTHER, { limit: 250_000_000_000 }),

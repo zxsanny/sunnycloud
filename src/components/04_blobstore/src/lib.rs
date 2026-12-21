@@ -72,6 +72,6 @@ pub use registry::BlobRegistry;
 pub use scrub::{BlobScrubber, ScrubCycle, ScrubJanitor, ScrubMetrics};
 #[cfg(feature = "sync-hook")]
 pub use scrub::{ScrubHook, ScrubPoint};
-pub use shared_space::BlobVolumeSpace;
+pub use shared_space::{BlobVolumeSpace, SharedBlobSpace};
 pub use stored::FileStoredBlobs;
 pub use writer::FileBlobWriter;

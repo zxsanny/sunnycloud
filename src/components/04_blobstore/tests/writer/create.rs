@@ -38,6 +38,34 @@ async fn a_file_that_would_leave_less_than_the_reserve_is_free_space_floor_and_l
 }
 
 #[tokio::test]
+async fn a_file_over_the_space_limit_of_the_server_is_refused_and_one_within_it_is_created() {
+    // Arrange
+    let rig = Rig::with(Settings {
+        space_limit: Some(50 * MIB as u64),
+        ..Settings::default()
+    })
+    .await;
+    let plan = || {
+        rig.writer
+            .plan(Uuid::new_v4(), 30 * MIB as i64)
+            .expect("plan")
+    };
+
+    // Act
+    let first = rig.writer.create_file(plan(), 30 * MIB as i64, true).await;
+    let second = rig.writer.create_file(plan(), 30 * MIB as i64, true).await;
+
+    // Assert
+    assert!(first.is_ok(), "{first:?}");
+    assert!(
+        matches!(second, Err(BlobError::FreeSpaceFloor)),
+        "{second:?}"
+    );
+    assert_eq!(rig.blob_files().len(), 1);
+    rig.finish().await;
+}
+
+#[tokio::test]
 async fn a_file_larger_than_the_volume_is_no_space_and_leaves_no_file() {
     // Arrange
     let rig = Rig::new().await;

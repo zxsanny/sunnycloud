@@ -44,6 +44,7 @@ pub struct Rig {
 
 pub struct Settings {
     pub reserve: u64,
+    pub space_limit: Option<u64>,
     pub preallocate: bool,
     pub io_threads: Option<u64>,
 }
@@ -52,6 +53,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             reserve: 0,
+            space_limit: None,
             preallocate: true,
             io_threads: None,
         }
@@ -168,6 +170,7 @@ pub fn config(volume: &Path, key_file: &Path, settings: &Settings) -> BlobstoreC
         orphan_sweep_interval: Duration::from_secs(3600),
         blob_free_reserve: settings.reserve,
         blob_free_reserve_percent: 100,
+        blob_space_limit: settings.space_limit,
         gc_interval: Duration::from_secs(60),
         gc_batch: 100,
         gc_claim_lease: Duration::from_secs(60),

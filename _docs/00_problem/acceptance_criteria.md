@@ -10,7 +10,7 @@ Numeric targets are initial defaults refined by research (`_docs/00_research/00_
 - AC-3 [v1.0]: An interrupted upload resumes and re-sends at most 16 MiB (4 lanes x 2 MiB in flight plus one 8 MiB checkpoint interval). (Changed from 10 MiB on 2026-11-11 by the owner, AZ-3731, G-03-1.)
 - AC-4 [v1.0]: Files up to 50 GiB can be uploaded and downloaded; finishing an upload takes constant time regardless of file size.
 - AC-38 [v1.0]: A block is acknowledged only after it is flushed to disk. After `kill -9` of the server during 100 concurrent uploads, 0 committed files contain missing or zero-filled blocks.
-- AC-39 [v1.0]: 100 upload sessions that each declare 50 GiB are refused beyond the per-account session cap and the quota (an own limit, the installation default, or the free space people without a limit share), and free disk space never falls below the configured floor, also when several people upload at once.
+- AC-39 [v1.0]: 100 upload sessions that each declare 50 GiB are refused beyond the per-account session cap and the quota (an own limit, the installation default, or the free space people without a limit share), and free disk space never falls below the configured floor, nor do the files take more than the space limit set for the server, also when several people upload at once.
 - AC-40 [v1.0]: 10,000 files of up to 1 MiB upload in at most 60 s at 20 ms round-trip time, using single-request upload for files up to 2 MiB and a batch commit.
 
 ## Sync

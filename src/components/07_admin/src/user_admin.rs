@@ -23,6 +23,7 @@ impl AdminServiceImpl {
             items,
             default_quota_bytes: self.quota.default_quota_bytes(),
             shared_free_bytes: self.quota.shared_free_bytes().await.map_err(unexpected)?,
+            space_limit_bytes: self.quota.space_limit_bytes(),
         })
     }
 

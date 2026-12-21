@@ -77,9 +77,12 @@ pub trait QuotaLedger: Send + Sync {
 /// The space people without a limit share (04 measures it, 07a reads it).
 #[async_trait]
 pub trait SharedSpace: Send + Sync {
-    /// Bytes the blob volume can still take above its free-space floor, measured now. The space a running upload
+    /// Bytes the blob volume can still take above its free-space floor and within this server's space limit. The space a running upload
     /// allocated at its start is already gone from it.
     async fn free_bytes(&self) -> Result<i64, Fault>;
+
+    /// The most the files of this server may take together; `None` when only its disk limits them.
+    fn limit_bytes(&self) -> Option<i64>;
 }
 
 #[derive(Debug, Error)]
@@ -109,6 +112,9 @@ pub trait QuotaAdmin: Send + Sync {
 
     /// The free space people without a limit share; `None` when an installation default is set.
     async fn shared_free_bytes(&self) -> Result<Option<i64>, QuotaAdminError>;
+
+    /// The most the files of this server may take together; `None` when only its disk limits them.
+    fn space_limit_bytes(&self) -> Option<i64>;
 
     /// Compares the stored usage with the numbers the caller computed; repairs it when `repair` is set.
     async fn recompute(

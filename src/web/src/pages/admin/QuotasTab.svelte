@@ -98,6 +98,11 @@
         configuration; it cannot be changed here.
       </p>
     {/if}
+    {#if users.spaceLimit !== null}
+      <p class="text-small text-ink-2" data-testid="space-limit">
+        sunnycloud may use up to {formatBytes(users.spaceLimit)} of this server.
+      </p>
+    {/if}
   </aside>
   <div class="flex flex-col gap-4">
     <h2 class="text-h3">Per-user quotas</h2>

@@ -39,6 +39,7 @@ use crate::writer::{admit, free_floor, volume_space};
 use check::{check_file, layout_of};
 use stage::Stage;
 use stream::StoredStream;
+pub(crate) use usage::held_bytes;
 
 pub struct FileStoredBlobs {
     root: PathBuf,

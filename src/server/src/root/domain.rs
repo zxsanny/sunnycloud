@@ -18,7 +18,7 @@ use sc_ratelimit::AbuseLimiter;
 use sunnycloud_admin::{
     AccountDeletionServiceImpl, AccountServiceImpl, AdminConfig, AdminServiceImpl,
 };
-use sunnycloud_blobstore::{BlobVolumeSpace, BlobstoreConfig, FileEpochMarker, MasterKeyring};
+use sunnycloud_blobstore::{BlobVolumeSpace, FileEpochMarker, MasterKeyring, SharedBlobSpace};
 use sunnycloud_identity::{
     IdentityAccounts, IdentityAuthenticator, IdentityConfig, IdentityDeviceGrants,
     IdentityDriveConnections, IdentityInvites, IdentityMaintenance, IdentitySessions,
@@ -145,8 +145,8 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
         .register::<Quota, _, _>(|services| async move {
             let base = Base::get(&services).await?;
             let config = QuotaConfig::from_settings(&base.settings);
-            // Built from the settings alone, not from `Blobstore`: a command that reads quotas needs no key ring.
-            let space = BlobVolumeSpace::new(&BlobstoreConfig::from_settings(&base.settings));
+            // Not from `Blobstore`: a command that reads quotas needs no key ring.
+            let space = SharedBlobSpace(services.get::<BlobVolumeSpace>().await?);
             Ok(Arc::new(Quota {
                 ledger: Arc::new(PgQuotaLedger::new(config)),
                 admin: Arc::new(

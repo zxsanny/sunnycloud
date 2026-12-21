@@ -96,6 +96,10 @@ impl QuotaAdmin for QuotaAdminDouble {
         Some(super::quota_double::DEFAULT_LIMIT)
     }
 
+    fn space_limit_bytes(&self) -> Option<i64> {
+        None
+    }
+
     async fn shared_free_bytes(&self) -> Result<Option<i64>, QuotaAdminError> {
         Ok(None)
     }

@@ -45,6 +45,7 @@ const DEFAULT_QUOTA = 100_000_000_000;
 const USERS = {
   default_quota_bytes: DEFAULT_QUOTA,
   shared_free_bytes: null,
+  space_limit_bytes: null,
   items: [
     user(ME, { role: 'admin' }),
     user(OTHER),
@@ -432,6 +433,7 @@ describe('quotas (AC-5)', () => {
         items: [],
         default_quota_bytes: null,
         shared_free_bytes: 1.3e12,
+        space_limit_bytes: 1.5e12,
       }),
     });
 
@@ -440,6 +442,9 @@ describe('quotas (AC-5)', () => {
 
     // Assert
     expect(await screen.findByTestId('shared-free')).toHaveTextContent('1.3 TB free');
+    expect(screen.getByTestId('space-limit')).toHaveTextContent(
+      'sunnycloud may use up to 1.5 TB of this server.',
+    );
     expect(screen.getByText('Everyone shares the free space')).toBeInTheDocument();
     expect(screen.getByText('Everyone else shares the free space.')).toBeInTheDocument();
     expect(screen.queryByTestId('default-quota')).toBeNull();

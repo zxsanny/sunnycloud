@@ -81,6 +81,7 @@ pub(super) fn user_list(page: &AdminUserPage) -> Value {
         "items": items,
         "default_quota_bytes": page.default_quota_bytes,
         "shared_free_bytes": page.shared_free_bytes,
+        "space_limit_bytes": page.space_limit_bytes,
     })
 }
 
@@ -130,9 +131,10 @@ pub(super) const USER_LIST: SchemaRef = SchemaRef {
     build: || {
         json!({
             "type": "object",
-            "required": ["items", "default_quota_bytes", "shared_free_bytes"],
+            "required": ["items", "default_quota_bytes", "shared_free_bytes", "space_limit_bytes"],
             "properties": {
                 "default_quota_bytes": {"type": ["integer", "null"], "description": "Bytes; the installation default that an item's null limit stands for. Null when people without a limit share the free space."},
+                "space_limit_bytes": {"type": ["integer", "null"], "description": "The most the files of this server may take together; null when only its disk limits them."},
                 "shared_free_bytes": {"type": ["integer", "null"], "description": "Bytes free for people without a limit; null when an installation default is set."},
                 "items": {
                     "type": "array",

@@ -214,6 +214,10 @@ impl QuotaAdmin for PgQuotaAdmin {
         PgQuotaAdmin::shared_free_bytes(self).await
     }
 
+    fn space_limit_bytes(&self) -> Option<i64> {
+        self.space.as_ref()?.limit_bytes()
+    }
+
     /// The `used_bytes` column. `recompute_columns` reports both columns.
     async fn recompute(
         &self,

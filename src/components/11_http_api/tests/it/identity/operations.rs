@@ -353,6 +353,7 @@ fn operations() -> Vec<Operation> {
                         items: Vec::new(),
                         default_quota_bytes: None,
                         shared_free_bytes: Some(1 << 30),
+                        space_limit_bytes: None,
                     }),
                 )
             },

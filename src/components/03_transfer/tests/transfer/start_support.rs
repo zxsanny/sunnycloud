@@ -54,6 +54,10 @@ struct FixedSpace(i64);
 
 #[contracts::async_trait]
 impl SharedSpace for FixedSpace {
+    fn limit_bytes(&self) -> Option<i64> {
+        None
+    }
+
     async fn free_bytes(&self) -> Result<i64, Fault> {
         Ok(self.0)
     }
