@@ -101,7 +101,16 @@ Run with `PW_PATH=$ROOT/src/web/node_modules/playwright` in the environment (the
 
 ## Agent walk
 
-(filled in after the run)
+2026-12-21, acceptance stack built from `ba0509c4` (loop 10's final code), fresh database; the script above with
+curl and headless Chromium (Playwright of `src/web`): **7/7 PASS**.
+
+1. PASS: Alice signed in through the mock IdP (callback 302).
+2. PASS: `GET …/connection`, `GET …/folders`, `POST …/runs` each 404 `feature_off`.
+3. PASS: `GET …/folders?parent=x' or '1'='1` 400 `invalid_request`.
+4. PASS: a start with folder `x'y` 400 `invalid_request`; `GET …/runs/current` 404 `not_found` (no run made).
+5. PASS: `/imports/google-drive` showed "Google Drive import is not turned on." under "Import from Google Drive".
+6. PASS: a folder created (201) and listed under Alice's root.
+7. PASS: `/healthz` 200 with the purger's Drive revoker wired in.
 
 ## For the operator
 
@@ -112,7 +121,7 @@ Run with `PW_PATH=$ROOT/src/web/node_modules/playwright` in the environment (the
    - How to let the agent check it next time: a mock of Google's token and Drive endpoints in the acceptance stack's
      mock IdP (the Drive client's base URL as config), so the whole flow runs locally; a queue item if the owner wants
      it (the owner chose unit tests of core logic only on 2026-12-02).
-   - How to check it now, after the next rig deploy (loop-end channel `stage+main`): open
+   - How to check it now, after the next rig deploy (this close pushes `dev` only: `origin` has no `stage` or `main`): open
      https://drive.zxsanny.com/imports/google-drive, Connect, sign in with a Google account that has a few folders;
      expect "Connected as <address>". Choose "Chosen folders", step into one folder, tick two, see them listed with
      Remove; Start. Expect the progress card, then "Google Drive import finished: N files ..." and the files under
