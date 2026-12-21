@@ -21,8 +21,6 @@ pub struct BlobstoreConfig {
     /// 2026-11-13).
     pub blob_free_reserve: u64,
     pub blob_free_reserve_percent: u64,
-    /// The most the blob files of this server may take together; unset, its disk is the only limit.
-    pub blob_space_limit: Option<u64>,
     pub gc_interval: Duration,
     pub gc_batch: u64,
     pub gc_claim_lease: Duration,
@@ -51,7 +49,6 @@ impl BlobstoreConfig {
             orphan_sweep_interval: settings.orphan_sweep_interval.get(),
             blob_free_reserve: settings.blob_free_reserve.bytes(),
             blob_free_reserve_percent: settings.blob_free_reserve_percent,
-            blob_space_limit: settings.blob_space_limit.map(|size| size.bytes()),
             gc_interval: settings.gc_interval.get(),
             gc_batch: settings.gc_batch,
             gc_claim_lease: settings.gc_claim_lease.get(),
@@ -97,7 +94,6 @@ impl BlobstoreConfig {
             ("scrub_max_rate", Some(self.scrub_max_rate)),
             ("blob_read_ahead_chunks", Some(self.blob_read_ahead_chunks)),
             ("blob_io_threads", self.blob_io_threads),
-            ("blob_space_limit", self.blob_space_limit),
         ] {
             if value == Some(0) {
                 problems.push(at_least_one(key, "1"));

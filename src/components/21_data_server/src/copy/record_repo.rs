@@ -1,4 +1,4 @@
-//! The one statement of the copy engine on a data server: a file's record (its stored size and wrapped key) from the
+//! The statements of the copy engine on a data server: a file's record (its stored size and wrapped key) from the
 //! data server's read-only replica of the main database, which 04 checks a candidate against, with its account and
 //! whether it is a preview, thumbnail or transcode (a `derived` row names it, or it is queued `derived_removed`) for
 //! the owners files of the removals (D23). It only reads; the
@@ -82,4 +82,19 @@ async fn read(
             created_at: Timestamp::from_unix_micros(created_us),
         },
     ))
+}
+
+/// The space limit an administrator set for this data server on the main server; `None` when there is none.
+const SPACE_LIMIT: &str = "SELECT limit_bytes FROM server_space_limits WHERE data_server_id = $1";
+
+pub(super) async fn space_limit(replica: &Db, id: Uuid) -> Result<Option<i64>, RunError<DbError>> {
+    replica
+        .run_system("data_server_space_limit", async |tx| {
+            sqlx::query_scalar(SPACE_LIMIT)
+                .bind(id)
+                .fetch_optional(tx.conn())
+                .await
+                .map_err(DbError::from)
+        })
+        .await
 }

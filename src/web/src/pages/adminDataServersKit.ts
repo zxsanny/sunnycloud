@@ -65,7 +65,6 @@ export function serve(over: Record<string, Reply> = {}) {
     'GET /api/v1/admin/users': json({
       default_quota_bytes: 1,
       shared_free_bytes: null,
-      space_limit_bytes: null,
       items: [],
     }),
     ...over,

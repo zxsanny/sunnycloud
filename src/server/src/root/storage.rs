@@ -13,7 +13,7 @@ use sc_observability::Metrics;
 use sunnycloud_blobstore::{
     ActivityGauge, BlobCatalog, BlobHealth, BlobInventory, BlobMetrics, BlobRegistry, BlobScrubber,
     BlobVolumeSpace, BlobstoreConfig, FileBlobReader, FileBlobWriter, FileEpochMarker, GcQueue,
-    MasterKeyring, ScrubMetrics, SyncBarrier,
+    MasterKeyring, PgSpaceLimits, ScrubMetrics, SyncBarrier,
 };
 
 use super::failed;
@@ -79,11 +79,20 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
                 .map_err(|error| failed("the epoch marker", error))?;
             Ok(Arc::new(marker))
         })
-        // One for the writer and the quota views, built from the settings alone.
-        .register::<BlobVolumeSpace, _, _>(|services| async move {
+        // Builds the one space of the writer and the quota views, with the stored limit of this server in it.
+        .register::<PgSpaceLimits, _, _>(|services| async move {
             let settings = services.get::<ServeSettings>().await?;
+            let db = Db::clone(&*services.get::<Db>().await?);
             let config = BlobstoreConfig::from_settings(&settings);
-            Ok(Arc::new(BlobVolumeSpace::new(&config)))
+            let limits = PgSpaceLimits::new(db, Arc::new(BlobVolumeSpace::new(&config)));
+            limits.load().await.map_err(|source| CliError::Build {
+                service: "the space limits",
+                source,
+            })?;
+            Ok(Arc::new(limits))
+        })
+        .register::<BlobVolumeSpace, _, _>(|services| async move {
+            Ok(services.get::<PgSpaceLimits>().await?.space())
         })
         .register::<Blobstore, _, _>(
             |services| async move { blobstore(&services).await.map(Arc::new) },

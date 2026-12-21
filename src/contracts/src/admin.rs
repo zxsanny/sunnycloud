@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::common::{Fault, Page};
 pub use crate::identity::IdentityView;
 use crate::identity::{AccountState, AccountStatus, Principal, Role};
-use crate::quota::QuotaView;
+use crate::quota::{QuotaView, SpaceLimit};
 use crate::registries::HealthItem;
 
 /// Who performs an admin call: a signed-in admin or the operator CLI.
@@ -37,8 +37,6 @@ pub struct AdminUserPage {
     pub items: Vec<AdminUserView>,
     pub default_quota_bytes: Option<i64>,
     pub shared_free_bytes: Option<i64>,
-    /// The most the files of this server may take together, whoever owns them.
-    pub space_limit_bytes: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +92,18 @@ pub trait AdminService: Send + Sync {
         &self,
         actor: &Actor,
         account: Uuid,
+        limit: Option<i64>,
+    ) -> Result<(), AdminError>;
+
+    /// The servers that have a space limit.
+    async fn space_limits(&self, actor: &Actor) -> Result<Vec<SpaceLimit>, AdminError>;
+
+    /// The most the files of one server may take together (`data_server` of `None` is the main server); `None`
+    /// removes the limit.
+    async fn set_space_limit(
+        &self,
+        actor: &Actor,
+        data_server: Option<Uuid>,
         limit: Option<i64>,
     ) -> Result<(), AdminError>;
 

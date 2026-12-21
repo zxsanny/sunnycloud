@@ -3,7 +3,7 @@
 
 use contracts::{
     AccountState, AccountStatus, AdminUserPage, CreatedInvite, HealthReport, HealthStatus,
-    InviteInfo, Role,
+    InviteInfo, Role, SpaceLimit,
 };
 use serde_json::{Value, json};
 
@@ -81,8 +81,23 @@ pub(super) fn user_list(page: &AdminUserPage) -> Value {
         "items": items,
         "default_quota_bytes": page.default_quota_bytes,
         "shared_free_bytes": page.shared_free_bytes,
-        "space_limit_bytes": page.space_limit_bytes,
     })
+}
+
+/// The name of the main server where a data server has its id.
+pub(super) const MAIN_SERVER: &str = "main";
+
+pub(super) fn space_limits(limits: &[SpaceLimit]) -> Value {
+    let items: Vec<Value> = limits
+        .iter()
+        .map(|item| {
+            let server = item
+                .data_server
+                .map_or_else(|| MAIN_SERVER.to_owned(), |id| id.to_string());
+            json!({"server": server, "limit": item.limit_bytes})
+        })
+        .collect();
+    json!({"items": items})
 }
 
 pub(super) fn health(report: &HealthReport) -> Value {
@@ -131,10 +146,9 @@ pub(super) const USER_LIST: SchemaRef = SchemaRef {
     build: || {
         json!({
             "type": "object",
-            "required": ["items", "default_quota_bytes", "shared_free_bytes", "space_limit_bytes"],
+            "required": ["items", "default_quota_bytes", "shared_free_bytes"],
             "properties": {
                 "default_quota_bytes": {"type": ["integer", "null"], "description": "Bytes; the installation default that an item's null limit stands for. Null when people without a limit share the free space."},
-                "space_limit_bytes": {"type": ["integer", "null"], "description": "The most the files of this server may take together; null when only its disk limits them."},
                 "shared_free_bytes": {"type": ["integer", "null"], "description": "Bytes free for people without a limit; null when an installation default is set."},
                 "items": {
                     "type": "array",
@@ -179,6 +193,36 @@ pub(super) const QUOTA_REQUEST: SchemaRef = SchemaRef {
             "required": ["limit"],
             "additionalProperties": false,
             "properties": {"limit": {"type": ["integer", "null"], "description": "Bytes; null restores the installation default."}}
+        })
+    },
+};
+
+pub(super) const SPACE_LIMIT_REQUEST: SchemaRef = SchemaRef {
+    name: "AdminSpaceLimitUpdate",
+    build: || {
+        json!({
+            "type": "object",
+            "required": ["limit"],
+            "additionalProperties": false,
+            "properties": {"limit": {"type": ["integer", "null"], "description": "Bytes; null removes the limit, so only the server's disk limits its files."}}
+        })
+    },
+};
+
+pub(super) const SPACE_LIMIT_LIST: SchemaRef = SchemaRef {
+    name: "AdminSpaceLimits",
+    build: || {
+        json!({
+            "type": "object",
+            "required": ["items"],
+            "properties": {"items": {"type": "array", "items": {
+                "type": "object",
+                "required": ["server", "limit"],
+                "properties": {
+                    "server": {"type": "string", "description": "`main` or a data server's id."},
+                    "limit": {"type": "integer", "description": "Bytes the files of the server may take together."}
+                }
+            }}}
         })
     },
 };

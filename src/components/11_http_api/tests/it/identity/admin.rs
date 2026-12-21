@@ -51,7 +51,6 @@ async fn the_user_list_acts_as_the_admin_and_pages_by_offset_and_limit() {
             }],
             default_quota_bytes: Some(DEFAULT_QUOTA_BYTES),
             shared_free_bytes: None,
-            space_limit_bytes: Some(500_000_000_000),
         }),
     );
     stack.script.push(
@@ -60,7 +59,6 @@ async fn the_user_list_acts_as_the_admin_and_pages_by_offset_and_limit() {
             items: Vec::new(),
             default_quota_bytes: Some(DEFAULT_QUOTA_BYTES),
             shared_free_bytes: None,
-            space_limit_bytes: Some(500_000_000_000),
         }),
     );
 
@@ -76,7 +74,7 @@ async fn the_user_list_acts_as_the_admin_and_pages_by_offset_and_limit() {
             "id": TARGET, "display_name": "Ada Lovelace", "role": "admin", "state": "disabled",
             "last_login": WHEN_TEXT,
             "used": 10, "limit": null,
-        }], "shared_free_bytes": null, "space_limit_bytes": 500_000_000_000_i64, "default_quota_bytes": DEFAULT_QUOTA_BYTES})
+        }], "shared_free_bytes": null, "default_quota_bytes": DEFAULT_QUOTA_BYTES})
     );
     assert_eq!(default_page.status, 200);
     assert_eq!(
@@ -374,5 +372,53 @@ async fn no_admin_route_is_open_to_a_member_a_device_or_no_credential() {
         "{statuses:?}"
     );
     assert_eq!(stack.calls(), 0);
+    stack.stop().await;
+}
+
+#[tokio::test]
+async fn a_space_limit_is_set_for_the_main_server_or_a_data_server_and_listed_by_the_same_name() {
+    // Arrange
+    const LIMITS: &str = "AdminService::space_limits";
+    const SET: &str = "AdminService::set_space_limit";
+    let stack = Stack::start().await;
+    let limit = |data_server, limit_bytes| contracts::SpaceLimit {
+        data_server,
+        limit_bytes,
+    };
+    let server = uuid::Uuid::from_u128(7);
+    stack.script.push(
+        LIMITS,
+        Ok::<_, AdminError>(vec![limit(None, 5), limit(Some(server), 6)]),
+    );
+    stack.script.push(SET, Ok::<(), AdminError>(()));
+    stack.script.push(SET, Ok::<(), AdminError>(()));
+    let main = "/api/v1/admin/space-limits/main";
+    let data = format!("/api/v1/admin/space-limits/{server}");
+
+    // Act
+    let list = as_admin(&stack, "GET", "/api/v1/admin/space-limits", "").await;
+    let set = as_admin(&stack, "PUT", main, r#"{"limit":5000}"#).await;
+    let removed = as_admin(&stack, "PUT", &data, r#"{"limit":null}"#).await;
+    let other = as_admin(
+        &stack,
+        "PUT",
+        "/api/v1/admin/space-limits/x",
+        r#"{"limit":1}"#,
+    )
+    .await;
+
+    // Assert
+    assert_eq!(
+        list.json(),
+        json!({"items": [{"server": "main", "limit": 5}, {"server": server, "limit": 6}]})
+    );
+    assert_eq!((set.status, removed.status, other.status), (204, 204, 400));
+    assert_eq!(
+        stack.log(SET),
+        [
+            format!("{SET} admin {ADMIN_ACCOUNT} None Some(5000)"),
+            format!("{SET} admin {ADMIN_ACCOUNT} Some({server}) None"),
+        ]
+    );
     stack.stop().await;
 }

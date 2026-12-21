@@ -1,5 +1,5 @@
 //! What the blob volume can still take: the free space above the floor and, when this server has one, what is left of
-//! `blob_space_limit`, the most sunnycloud's files may take on it. The writer admits files with it, and it is the space
+//! its space limit, the most sunnycloud's files may take on it (set on the admin page, kept by `space_limits`). The writer admits files with it, and it is the space
 //! people without a limit of their own share (07a's `SharedSpace`).
 
 use std::io::{self, ErrorKind};
@@ -27,11 +27,13 @@ pub struct BlobVolumeSpace {
     root: PathBuf,
     reserve: u64,
     reserve_percent: u64,
-    cap: Option<SpaceCap>,
+    cap: SpaceCap,
 }
 
+#[derive(Default)]
 struct SpaceCap {
-    limit: u64,
+    /// `None` until a limit is set: the disk is the only limit then, and nothing is summed.
+    limit: Mutex<Option<u64>>,
     held: Mutex<Held>,
     /// One sum at a time; the others wait for it and use it.
     measuring: Mutex<()>,
@@ -52,12 +54,13 @@ impl BlobVolumeSpace {
             root: config.blob_root.as_deref().unwrap_or_default().into(),
             reserve: config.blob_free_reserve,
             reserve_percent: config.blob_free_reserve_percent,
-            cap: config.blob_space_limit.map(|limit| SpaceCap {
-                limit,
-                held: Mutex::default(),
-                measuring: Mutex::default(),
-            }),
+            cap: SpaceCap::default(),
         }
+    }
+
+    /// Holds from the next file on. A limit below what the files take now removes none of them.
+    pub fn set_limit(&self, limit: Option<u64>) {
+        *self.cap.limit() = limit;
     }
 
     /// Bytes still to be taken, never more than the writer admits.
@@ -68,18 +71,18 @@ impl BlobVolumeSpace {
         let space = volume_space(&self.root)?;
         let floor = free_floor(self.reserve, self.reserve_percent, space.total);
         let disk = space.available.saturating_sub(floor);
-        let Some(cap) = &self.cap else {
-            return Ok(disk);
-        };
-        if cap.never_measured() {
-            cap.measure_when_old(&self.root)?;
+        if self.cap.left().is_some() && self.cap.never_measured() {
+            self.cap.measure_when_old(&self.root)?;
         }
-        Ok(disk.min(cap.left()))
+        Ok(self.cap.left().map_or(disk, |left| disk.min(left)))
     }
 
     /// Sums again when the sum is old, for the next reader; does nothing while another sum runs.
     fn refresh(&self) {
-        let Some(cap) = &self.cap else { return };
+        let cap = &self.cap;
+        if cap.left().is_none() {
+            return;
+        }
         // The guard is dropped at once: `measure_when_old` takes the lock itself.
         let idle = cap.measuring.try_lock().is_ok();
         if idle && let Err(error) = cap.measure_when_old(&self.root) {
@@ -90,9 +93,9 @@ impl BlobVolumeSpace {
     /// Before the admission lock: a sum of the files can take long. Only the first file and one that would not fit ask
     /// for it.
     pub(crate) fn prepare(&self, needed: u64) -> io::Result<()> {
-        match &self.cap {
-            Some(cap) if cap.never_measured() || cap.left() < needed => {
-                cap.measure_when_old(&self.root)
+        match self.cap.left() {
+            Some(left) if self.cap.never_measured() || left < needed => {
+                self.cap.measure_when_old(&self.root)
             }
             _ => Ok(()),
         }
@@ -104,19 +107,17 @@ impl BlobVolumeSpace {
             .map_err(|error| blob_error_from_io(error, BlobIds::default()))?;
         let floor = free_floor(self.reserve, self.reserve_percent, space.total);
         admit(space.available, needed, floor)?;
-        match &self.cap {
-            Some(cap) if cap.left() < needed => Err(BlobError::FreeSpaceFloor),
+        match self.cap.left() {
+            Some(left) if left < needed => Err(BlobError::FreeSpaceFloor),
             _ => Ok(()),
         }
     }
 
     /// The file `check` let in exists now.
     pub(crate) fn admitted(&self, bytes: u64) {
-        if let Some(cap) = &self.cap {
-            let mut held = cap.held();
-            held.bytes = held.bytes.saturating_add(bytes);
-            held.admitted = held.admitted.saturating_add(bytes);
-        }
+        let mut held = self.cap.held();
+        held.bytes = held.bytes.saturating_add(bytes);
+        held.admitted = held.admitted.saturating_add(bytes);
     }
 }
 
@@ -125,8 +126,14 @@ impl SpaceCap {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn left(&self) -> u64 {
-        self.limit.saturating_sub(self.held().bytes)
+    fn limit(&self) -> MutexGuard<'_, Option<u64>> {
+        self.limit.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What the limit still lets in; `None` without a limit.
+    fn left(&self) -> Option<u64> {
+        let limit = *self.limit();
+        limit.map(|limit| limit.saturating_sub(self.held().bytes))
     }
 
     fn never_measured(&self) -> bool {
@@ -171,11 +178,6 @@ impl SharedSpace for SharedBlobSpace {
         drop(tokio::task::spawn_blocking(move || space.refresh()));
         Ok(i64::try_from(room).unwrap_or(i64::MAX))
     }
-
-    fn limit_bytes(&self) -> Option<i64> {
-        let cap = self.0.cap.as_ref()?;
-        Some(i64::try_from(cap.limit).unwrap_or(i64::MAX))
-    }
 }
 
 #[cfg(test)]
@@ -187,11 +189,10 @@ mod tests {
             root,
             reserve,
             reserve_percent: 100,
-            cap: limit.map(|limit| SpaceCap {
-                limit,
-                held: Mutex::default(),
-                measuring: Mutex::default(),
-            }),
+            cap: SpaceCap {
+                limit: Mutex::new(limit),
+                ..SpaceCap::default()
+            },
         }
     }
 
@@ -231,9 +232,13 @@ mod tests {
         std::fs::create_dir(&root).expect("empty folder");
         capped.refresh();
         let trusted = capped.room().expect("room");
-        capped.cap.as_ref().expect("cap").held().trusted_until = Some(Instant::now());
+        capped.cap.held().trusted_until = Some(Instant::now());
         capped.refresh();
         let summed_again = capped.room().expect("room");
+        capped.set_limit(Some(300));
+        let lowered = (capped.room().expect("room"), capped.check(301));
+        capped.set_limit(None);
+        let removed = capped.check(1001);
         std::fs::remove_dir_all(&root).expect("removed");
 
         // Assert
@@ -242,5 +247,8 @@ mod tests {
         assert_eq!(after.0, 100);
         assert!(matches!(after.1, Err(BlobError::FreeSpaceFloor)));
         assert_eq!((trusted, summed_again), (100, 1000));
+        assert_eq!(lowered.0, 300);
+        assert!(matches!(lowered.1, Err(BlobError::FreeSpaceFloor)));
+        assert!(removed.is_ok(), "{removed:?}");
     }
 }

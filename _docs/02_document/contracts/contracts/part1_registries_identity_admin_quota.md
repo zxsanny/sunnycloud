@@ -3,7 +3,7 @@
 **Component**: `contracts` (server-only port crate, E-00)
 **Producer task**: E-00/c03 — `_docs/02_tasks/todo/B01-12_contracts_part1.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: E-00/c04 (part 2), E-00/c05 (part 3); other batches: E-10..E-22, E-30 (implementers and callers)
-**Version**: 2.5.0
+**Version**: 2.6.0
 **Status**: draft (frozen when the producer task is accepted)
 **Last Updated**: 2026-11-22
 
@@ -106,7 +106,7 @@ Sources: `canonical-names.md` § Ports; `components/01_identity/description.md` 
 
 | Port | Method | Input -> Output | Errors |
 |---|---|---|---|
-| `AdminService` | `list_users` | `Actor, page` -> `AdminUserPage{items: Vec<AdminUserView{account, display_name, role, state, last_login, used, limit}>, default_quota_bytes: Option<i64>, shared_free_bytes: Option<i64>, space_limit_bytes: Option<i64>}` | `Forbidden`, `Unexpected` |
+| `AdminService` | `list_users` | `Actor, page` -> `AdminUserPage{items: Vec<AdminUserView{account, display_name, role, state, last_login, used, limit}>, default_quota_bytes: Option<i64>, shared_free_bytes: Option<i64>}` | `Forbidden`, `Unexpected` |
 | | `update_user` | `Actor, account, role?, state?` -> `()` | `Forbidden`, `LastAdmin`, `NotFound` |
 | | `set_quota` | `Actor, account, limit: Option<i64>` -> `()` | `Forbidden`, `NotFound`, `InvalidLimit` |
 | | `health` | `Actor` -> `Result<HealthReport{items: Vec<(name, HealthItem)>}, AdminError>` (a failing contributor is an item) | `Forbidden` |
@@ -130,9 +130,9 @@ Sources: `canonical-names.md` § Ports; `components/01_identity/description.md` 
 | | `set_limit` | `account, Option<i64>` (None = installation default) -> `()` | `NotFound`, `InvalidLimit` (valid 0 <= limit <= 2^53) |
 | | `default_quota_bytes` | (sync) -> `Option<i64>`, the installation default limit | none |
 | | `shared_free_bytes` | -> `Option<i64>`, free bytes shared by people without a limit | `Unexpected` |
-| | `space_limit_bytes` | -> `Option<i64>`, the most the files of this server may take together | none, sync |
-| `SharedSpace` (04) | `free_bytes` | -> `i64`, bytes above the free-space floor and within `blob_space_limit` | a fault |
-| | `limit_bytes` | -> `Option<i64>`, `blob_space_limit` | none, sync |
+| `SharedSpace` (04) | `free_bytes` | -> `i64`, bytes above the free-space floor and within the server's space limit | a fault |
+| `SpaceLimits` (04) | `all` | -> `Vec<SpaceLimit{data_server: Option<Uuid>, limit_bytes: i64}>`; `None` is the main server | a fault |
+| | `set` | `data_server: Option<Uuid>, Option<i64>` -> `bool`, `false` for an unknown or revoked data server | a fault |
 | | `recompute` | `account, live_bytes: i64, reserved_bytes: i64, repair: bool` -> `Drift{stored, computed}` | none |
 
 ## Invariants
@@ -190,5 +190,6 @@ Sources: `canonical-names.md` § Ports; `components/01_identity/description.md` 
 | 2.1.0 | 2026-11-18 | `AccountAdminError::NotFound` (`set_role`, `set_state`, `begin_deletion` on an unknown account) and `DeletionError::NotFound` (`request_as_operator`), owner decision 2026-11-18. New variants: every exhaustive match updated in the same change (07, 11, server, contract tests) | cumulative review 79-85 |
 | 2.4.0 | 2026-12-21 | Shared space: `default_quota_bytes` optional in both places, `shared_free`, `shared_free_bytes`, port `SharedSpace` | AZ-4733 |
 | 2.5.0 | 2026-12-21 | Space limit of the server: `space_limit_bytes` in both places, `SharedSpace::limit_bytes` | AZ-4734 |
+| 2.6.0 | 2026-12-21 | Port `SpaceLimits`; `AdminService::space_limits(Actor)`, `set_space_limit(Actor, Option<Uuid>, Option<i64>)`; the fields of 2.5.0 are gone | AZ-4735 |
 | 2.2.0 | 2026-11-22 | `AdminService::list_users` returns `AdminUserPage{items, default_quota_bytes}`; `QuotaAdmin::default_quota_bytes() -> i64` (sync). Return type and a trait method changed: the implementers (07, 07a) and every double updated in the same change; the callers (11, the operator CLI) read `items` | owner decision 2026-11-22 |
 | 2.3.0 | 2026-11-22 | `ProviderInfo` gains `kind` (`github`, `oidc`, `apple`) so a client can tell that Sign in with Apple is enabled. Additive for callers; every constructor of `ProviderInfo` (01, doubles of 11) sets it. `ProviderClient` of 01 is not a contract port and does not change | AZ-4024 |

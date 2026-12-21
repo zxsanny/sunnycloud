@@ -209,6 +209,15 @@ export function createApi(options: ApiOptions = {}) {
           body: { limit },
         }),
       ),
+    getAdminSpaceLimits: () => send(() => client.GET('/api/v1/admin/space-limits')),
+    /** `server` is `main` or a data server's id; `limit` in whole bytes, null removes it. */
+    putAdminSpaceLimit: (server: string, limit: number | null) =>
+      send(() =>
+        client.PUT('/api/v1/admin/space-limits/{server}', {
+          params: { path: { server } },
+          body: { limit },
+        }),
+      ),
     getAdminInvites: () => send(() => client.GET('/api/v1/admin/invites')),
     /** The answer carries the plaintext token, the only time any answer does. */
     postAdminInvite: (note: string) =>

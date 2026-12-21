@@ -148,7 +148,7 @@ impl DataServerRole {
             tally: memory.tally,
             lag: Some(parts.lag.state()),
             space: parts.space.usage().await.ok(),
-            space_limit: settings.space_limit,
+            space_limit: parts.engine.space_limit(),
             space_full: memory.space_full,
             freeze: parts.removal.stop().await.ok().flatten(),
             unrepaired: parts.engine.unrepaired().await,

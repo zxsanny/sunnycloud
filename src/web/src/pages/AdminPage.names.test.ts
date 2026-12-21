@@ -43,7 +43,6 @@ const DEFAULT_QUOTA = 100_000_000_000;
 const USERS = {
   default_quota_bytes: DEFAULT_QUOTA,
   shared_free_bytes: null,
-  space_limit_bytes: null,
   items: [
     user(ME, { role: 'admin' }),
     user(OTHER),
@@ -68,6 +67,8 @@ function serve(over: Record<string, Reply> = {}) {
     'GET /api/v1/sessions': json({ items: [] }),
     'GET /api/v1/auth/providers': json({ providers: [], setup_required: false }),
     [USERS_URL]: json(USERS),
+    'GET /api/v1/admin/space-limits': json({ items: [] }),
+    'GET /api/v1/admin/data-servers': json({ items: [] }),
     ...over,
   });
 }
@@ -103,7 +104,6 @@ describe('users (AC-2)', () => {
       [USERS_URL]: json({
         default_quota_bytes: DEFAULT_QUOTA,
         shared_free_bytes: null,
-        space_limit_bytes: null,
         items: [user(OTHER, { display_name: '' })],
       }),
     });
@@ -126,7 +126,6 @@ describe('quotas (AC-5)', () => {
       [USERS_URL]: json({
         default_quota_bytes: DEFAULT_QUOTA,
         shared_free_bytes: null,
-        space_limit_bytes: null,
         items: [
           user(ME, { role: 'admin', limit: 50_000_000_000 }),
           user(OTHER, { limit: 250_000_000_000 }),

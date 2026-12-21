@@ -21,10 +21,6 @@ struct Volume(AtomicI64);
 
 #[contracts::async_trait]
 impl SharedSpace for Volume {
-    fn limit_bytes(&self) -> Option<i64> {
-        None
-    }
-
     async fn free_bytes(&self) -> Result<i64, Fault> {
         Ok(self.0.load(Ordering::SeqCst))
     }

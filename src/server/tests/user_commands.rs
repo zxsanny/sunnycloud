@@ -38,7 +38,6 @@ impl AdminService for Recorder {
                 .collect(),
             default_quota_bytes: None,
             shared_free_bytes: Some(1 << 30),
-            space_limit_bytes: None,
         })
     }
 
@@ -60,6 +59,19 @@ impl AdminService for Recorder {
     ) -> Result<(), AdminError> {
         locked(&self.quotas).push((actor.clone(), account, limit));
         (self.quota_answer)()
+    }
+
+    async fn space_limits(&self, _: &Actor) -> Result<Vec<contracts::SpaceLimit>, AdminError> {
+        unreachable!("not such a command")
+    }
+
+    async fn set_space_limit(
+        &self,
+        _: &Actor,
+        _: Option<Uuid>,
+        _: Option<i64>,
+    ) -> Result<(), AdminError> {
+        unreachable!("not such a command")
     }
 
     async fn health(&self, _: &Actor) -> Result<HealthReport, AdminError> {

@@ -18,7 +18,9 @@ use sc_ratelimit::AbuseLimiter;
 use sunnycloud_admin::{
     AccountDeletionServiceImpl, AccountServiceImpl, AdminConfig, AdminServiceImpl,
 };
-use sunnycloud_blobstore::{BlobVolumeSpace, FileEpochMarker, MasterKeyring, SharedBlobSpace};
+use sunnycloud_blobstore::{
+    BlobVolumeSpace, FileEpochMarker, MasterKeyring, PgSpaceLimits, SharedBlobSpace,
+};
 use sunnycloud_identity::{
     IdentityAccounts, IdentityAuthenticator, IdentityConfig, IdentityDeviceGrants,
     IdentityDriveConnections, IdentityInvites, IdentityMaintenance, IdentitySessions,
@@ -478,6 +480,7 @@ async fn admin(services: &ServiceContext) -> Result<Admin, CliError> {
         admin: Arc::new(AdminServiceImpl::new(
             accounts.clone(),
             quota.admin.clone(),
+            services.get::<PgSpaceLimits>().await?,
             health.0.clone(),
             config.clone(),
             base.audit,

@@ -28,7 +28,6 @@ pub fn blob_config(volume: &Path, key_file: &Path, free_reserve: u64) -> Blobsto
         orphan_sweep_interval: Duration::from_secs(3600),
         blob_free_reserve: free_reserve,
         blob_free_reserve_percent: 100,
-        blob_space_limit: None,
         gc_interval: Duration::from_secs(60),
         gc_batch: 100,
         gc_claim_lease: Duration::from_secs(60),

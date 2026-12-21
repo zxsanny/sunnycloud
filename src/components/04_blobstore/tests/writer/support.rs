@@ -14,8 +14,8 @@ use sc_config::Secret;
 use sc_db::Db;
 use sc_testdb::{TestDb, clock_at_start};
 use sunnycloud_blobstore::{
-    BlobLayout, BlobstoreConfig, ChunkCipher, FileBlobWriter, HEADER_LEN, Header, MasterKeyring,
-    SyncBarrier, SyncHook, blob_path,
+    BlobLayout, BlobVolumeSpace, BlobstoreConfig, ChunkCipher, FileBlobWriter, HEADER_LEN, Header,
+    MasterKeyring, PgSpaceLimits, SyncBarrier, SyncHook, blob_path,
 };
 use uuid::Uuid;
 
@@ -44,7 +44,6 @@ pub struct Rig {
 
 pub struct Settings {
     pub reserve: u64,
-    pub space_limit: Option<u64>,
     pub preallocate: bool,
     pub io_threads: Option<u64>,
 }
@@ -53,7 +52,6 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             reserve: 0,
-            space_limit: None,
             preallocate: true,
             io_threads: None,
         }
@@ -114,6 +112,19 @@ impl Rig {
         FileBlobWriter::new(&config, keyring, SyncBarrier::new(Duration::ZERO)).expect("writer")
     }
 
+    /// A writer over a space with the stored limits, as a process builds them at its start.
+    pub async fn limited_writer(&self) -> (FileBlobWriter, PgSpaceLimits) {
+        let config = config(
+            &self.volume,
+            &self.scratch.0.join("master.key"),
+            &Settings::default(),
+        );
+        let space = Arc::new(BlobVolumeSpace::new(&config));
+        let limits = PgSpaceLimits::new(self.api.clone(), Arc::clone(&space));
+        limits.load().await.expect("limits");
+        (self.second_writer().with_space(space), limits)
+    }
+
     /// Another writer on the same volume and the same loaded keyring: it shares no state with `writer`.
     pub fn second_writer(&self) -> FileBlobWriter {
         let config = config(
@@ -170,7 +181,6 @@ pub fn config(volume: &Path, key_file: &Path, settings: &Settings) -> BlobstoreC
         orphan_sweep_interval: Duration::from_secs(3600),
         blob_free_reserve: settings.reserve,
         blob_free_reserve_percent: 100,
-        blob_space_limit: settings.space_limit,
         gc_interval: Duration::from_secs(60),
         gc_batch: 100,
         gc_claim_lease: Duration::from_secs(60),

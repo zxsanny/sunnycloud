@@ -125,10 +125,15 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
                 items: Vec::new(),
                 default_quota_bytes: None,
                 shared_free_bytes: Some(1 << 30),
-                space_limit_bytes: None,
             }),
         ),
-        "AdminService::update_user" | "AdminService::set_quota" => {
+        "AdminService::space_limits" => script.push(
+            "AdminService::space_limits",
+            Ok::<Vec<contracts::SpaceLimit>, AdminError>(Vec::new()),
+        ),
+        "AdminService::update_user"
+        | "AdminService::set_quota"
+        | "AdminService::set_space_limit" => {
             script.push(static_key(owner), Ok::<(), AdminError>(()));
         }
         "InviteService::create_invite" => script.push(
@@ -454,7 +459,8 @@ pub(super) fn committed() -> Committed {
 
 /// The `'static` key of an owner the match above names; the script keys calls by `&'static str`.
 fn static_key(owner: &str) -> &'static str {
-    const KEYS: [&str; 6] = [
+    const KEYS: [&str; 7] = [
+        "AdminService::set_space_limit",
         "AdminService::update_user",
         "AdminService::set_quota",
         "DeviceGrantService::decide",

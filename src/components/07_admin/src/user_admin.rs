@@ -12,6 +12,9 @@ use crate::listing::{merge, page_limit};
 
 pub(crate) const SUBJECT_TYPE: &str = "account";
 
+/// 2^53 bytes, as for a quota: the largest whole number every client reads exactly.
+const MAX_SPACE_LIMIT: i64 = 1 << 53;
+
 /// The bodies of `AdminService::list_users`, `update_user` and `set_quota` (`crate::admin_service`), run after the
 /// caller is authorized.
 impl AdminServiceImpl {
@@ -23,7 +26,6 @@ impl AdminServiceImpl {
             items,
             default_quota_bytes: self.quota.default_quota_bytes(),
             shared_free_bytes: self.quota.shared_free_bytes().await.map_err(unexpected)?,
-            space_limit_bytes: self.quota.space_limit_bytes(),
         })
     }
 
@@ -131,6 +133,39 @@ impl AdminServiceImpl {
             .record(admin_action(actor, account, action))
             .await
             .map_err(unexpected)
+    }
+
+    /// 04 commits the limit in its own transaction, so the audit row follows it, as for a quota.
+    pub(crate) async fn apply_space_limit(
+        &self,
+        actor: &Actor,
+        data_server: Option<Uuid>,
+        limit: Option<i64>,
+    ) -> Result<(), AdminError> {
+        if limit.is_some_and(|bytes| !(0..=MAX_SPACE_LIMIT).contains(&bytes)) {
+            return Err(AdminError::InvalidLimit);
+        }
+        let known = self
+            .space_limits
+            .set(data_server, limit)
+            .await
+            .map_err(AdminError::Unexpected)?;
+        if !known {
+            return Err(AdminError::NotFound);
+        }
+        let action = if limit.is_some() {
+            "space_limit_set"
+        } else {
+            "space_limit_removed"
+        };
+        let event = AuditEvent {
+            subject: data_server.map(|id| SubjectRef {
+                subject_type: "data_server",
+                id,
+            }),
+            ..admin_action(actor, Uuid::nil(), action)
+        };
+        self.audit.record(event).await.map_err(unexpected)
     }
 
     /// 01 reports an unknown account to `set_role` and `set_state` only as an untyped failure; 07a's `view` is

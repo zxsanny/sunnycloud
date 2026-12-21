@@ -128,6 +128,19 @@ impl AdminService for Ports {
         unreachable!("not an identity command")
     }
 
+    async fn space_limits(&self, _: &Actor) -> Result<Vec<contracts::SpaceLimit>, AdminError> {
+        unreachable!("not such a command")
+    }
+
+    async fn set_space_limit(
+        &self,
+        _: &Actor,
+        _: Option<Uuid>,
+        _: Option<i64>,
+    ) -> Result<(), AdminError> {
+        unreachable!("not such a command")
+    }
+
     async fn health(&self, _: &Actor) -> Result<HealthReport, AdminError> {
         unreachable!("not an identity command")
     }

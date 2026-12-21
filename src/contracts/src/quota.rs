@@ -80,9 +80,6 @@ pub trait SharedSpace: Send + Sync {
     /// Bytes the blob volume can still take above its free-space floor and within this server's space limit. The space a running upload
     /// allocated at its start is already gone from it.
     async fn free_bytes(&self) -> Result<i64, Fault>;
-
-    /// The most the files of this server may take together; `None` when only its disk limits them.
-    fn limit_bytes(&self) -> Option<i64>;
 }
 
 #[derive(Debug, Error)]
@@ -113,9 +110,6 @@ pub trait QuotaAdmin: Send + Sync {
     /// The free space people without a limit share; `None` when an installation default is set.
     async fn shared_free_bytes(&self) -> Result<Option<i64>, QuotaAdminError>;
 
-    /// The most the files of this server may take together; `None` when only its disk limits them.
-    fn space_limit_bytes(&self) -> Option<i64>;
-
     /// Compares the stored usage with the numbers the caller computed; repairs it when `repair` is set.
     async fn recompute(
         &self,
@@ -124,4 +118,23 @@ pub trait QuotaAdmin: Send + Sync {
         reserved_bytes: i64,
         repair: bool,
     ) -> Result<Drift, QuotaAdminError>;
+}
+
+/// The most the files of one server may take together, whoever owns them. `data_server` of `None` is the main server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpaceLimit {
+    pub data_server: Option<Uuid>,
+    pub limit_bytes: i64,
+}
+
+/// The space limits of the servers, provided by 04. The main server's holds from the moment it is set; a data server
+/// reads its own from its copy of the database.
+#[async_trait]
+pub trait SpaceLimits: Send + Sync {
+    /// Servers without a limit are omitted.
+    async fn all(&self) -> Result<Vec<SpaceLimit>, Fault>;
+
+    /// `None` removes the limit. `false` when there is no such data server. A limit below what the files take now
+    /// removes none of them.
+    async fn set(&self, data_server: Option<Uuid>, limit: Option<i64>) -> Result<bool, Fault>;
 }
