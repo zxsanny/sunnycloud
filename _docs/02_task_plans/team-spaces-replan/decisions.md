@@ -1,6 +1,6 @@
 # Team spaces: re-plan on in-place sharing? (D56)
 
-**Status**: open, asked 2026-12-19 · **Label**: needs attention (authorisation: who reaches whose files; 27 queued tasks)
+**Status**: decided A, 2026-12-21 (asked 2026-12-19) · **Label**: needs attention (authorisation: who reaches whose files; 27 queued tasks)
 
 ## Situation
 
@@ -36,4 +36,4 @@ AZ-4500) must be re-pointed when the epic is retired.
 
 ## Answer
 
-(open)
+A (owner, chat, 2026-12-21: "I think team spaces it is"). Design: `../team-pool/design.md`.

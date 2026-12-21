@@ -13,7 +13,7 @@ sub_step:
 retry_count: 0
 tracker: jira
 loop: 10
-waiting_on: decisions D61-D64 (2026-12-20); needs N6, N7, N9, N13, N19, N20
+waiting_on: decisions D61-D66 (2026-12-21); needs N6, N7, N9, N13, N19, N20
 branch: dev
 plan_artifact:
 plan_confirmed:
