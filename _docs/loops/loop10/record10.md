@@ -5,7 +5,7 @@ branch: dev
 plan_artifact: _docs/loops/loop10/plan10.md
 tasks_shipped: [AZ-4722_google_drive_connection, AZ-4723_google_drive_import_job, AZ-4724_google_drive_keep_in_sync, AZ-4725_google_drive_progress_frames, AZ-4726_google_drive_web_page, AZ-4731_google_drive_folder_picker, AZ-4732_google_drive_revoke_at_erase_and_audit]
 origin: operator
-leftovers: [_docs/02_tasks/backlog/google-drive-listing-ceiling.md, N21]
+leftovers: [_docs/02_tasks/backlog/google-drive-listing-ceiling.md]
 smoke: PASS
 smoke_artifact: _docs/loops/loop10/smoke10.md
 assessment_artifact: _docs/loops/loop10/assessment10.md
@@ -21,4 +21,4 @@ at or above 90%; web CI green; black-box core 130 passed, perf tier waived. Also
 transfer config missed five Drive fields (red CI on `dev` since the Drive work), and the stack self-test still
 counted 28 e2e-ctl actions after AZ-4027 added `vault-swap`. Security: PASS_WITH_WARNINGS
 (`_docs/05_security/security_report_loop10_google_drive_import.md`); the Medium (unbounded Drive listing) is the
-queue item above. Smoke: 7/7 local checks by the agent; the real-Google walk waits for N21 and a rig deploy.
+queue item above. Smoke: 7/7 local checks by the agent; deployed to rig 2026-12-21 (`4b99b52f`, import on per `sunnycloud doctor`); the real-Google walk is the operator's.

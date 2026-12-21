@@ -121,7 +121,8 @@ curl and headless Chromium (Playwright of `src/web`): **7/7 PASS**.
    - How to let the agent check it next time: a mock of Google's token and Drive endpoints in the acceptance stack's
      mock IdP (the Drive client's base URL as config), so the whole flow runs locally; a queue item if the owner wants
      it (the owner chose unit tests of core logic only on 2026-12-02).
-   - How to check it now, after the next rig deploy (this close pushes `dev` only: `origin` has no `stage` or `main`): open
+   - How to check it now: rig runs `4b99b52f` since 2026-12-21 with the import on (`sunnycloud doctor`:
+     `google_drive_import` ok; the Google client files are on rig since 2026-12-19, N21 closed): open
      https://drive.zxsanny.com/imports/google-drive, Connect, sign in with a Google account that has a few folders;
      expect "Connected as <address>". Choose "Chosen folders", step into one folder, tick two, see them listed with
      Remove; Start. Expect the progress card, then "Google Drive import finished: N files ..." and the files under
