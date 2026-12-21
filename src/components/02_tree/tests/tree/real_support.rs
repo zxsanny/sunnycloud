@@ -142,7 +142,7 @@ impl Real {
         let catalog = Arc::new(BlobCatalog::new(api.clone()));
         let gc = Arc::new(GcQueue::new(&blobstore, api.clone(), dyn_clock.clone()).expect("gc"));
         let quota = QuotaConfig {
-            default_quota_bytes: DEFAULT_QUOTA,
+            default_quota_bytes: Some(DEFAULT_QUOTA),
             sign_up_quota_bytes: DEFAULT_QUOTA,
         };
         let quota_admin = Arc::new(PgQuotaAdmin::new(api.clone(), quota));

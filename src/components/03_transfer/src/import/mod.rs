@@ -152,7 +152,8 @@ impl PgFolderImport {
             })?;
         Ok(Space {
             limit: view.effective_limit,
-            used: view.used,
+            // What running uploads hold is not free: `reserve` refuses it as well.
+            used: view.used.saturating_add(view.reserved),
         })
     }
 

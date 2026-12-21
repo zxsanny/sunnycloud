@@ -68,6 +68,7 @@ fn quota() -> QuotaView {
         effective_limit: 1_000_000,
         used: 0,
         reserved: 0,
+        shared_free: None,
     }
 }
 
@@ -122,7 +123,8 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
             "AdminService::list_users",
             Ok::<AdminUserPage, AdminError>(AdminUserPage {
                 items: Vec::new(),
-                default_quota_bytes: 1 << 30,
+                default_quota_bytes: None,
+                shared_free_bytes: Some(1 << 30),
             }),
         ),
         "AdminService::update_user" | "AdminService::set_quota" => {

@@ -30,12 +30,13 @@ pub struct AdminUserView {
     pub limit: Option<i64>,
 }
 
-/// One page of `list_users`. `default_quota_bytes` is the installation default that an item's `limit` of
-/// `None` stands for.
+/// One page of `list_users`. An item's `limit` of `None` stands for `default_quota_bytes`, or, when that is
+/// `None`, for the space everybody shares: `shared_free_bytes` of it are free.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdminUserPage {
     pub items: Vec<AdminUserView>,
-    pub default_quota_bytes: i64,
+    pub default_quota_bytes: Option<i64>,
+    pub shared_free_bytes: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

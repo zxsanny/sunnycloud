@@ -144,7 +144,7 @@ impl Rig {
             api.clone(),
             Arc::new(StateGuard::default()),
             Arc::new(PgQuotaLedger::new(QuotaConfig {
-                default_quota_bytes: DEFAULT_QUOTA,
+                default_quota_bytes: Some(DEFAULT_QUOTA),
                 sign_up_quota_bytes: DEFAULT_QUOTA,
             })),
             Arc::new(queue),

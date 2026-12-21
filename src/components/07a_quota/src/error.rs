@@ -28,6 +28,11 @@ pub fn lifecycle_error(error: DbError) -> LifecycleError {
     LifecycleError::Unexpected(Box::new(error))
 }
 
+/// The installation has no default limit and no shared space was wired: a bug of the composition root.
+#[derive(Debug, Error)]
+#[error("no default quota and no shared space")]
+pub struct NoSharedSpace;
+
 /// The source of an unexpected ledger failure that is not a database failure.
 #[derive(Debug, Error)]
 pub enum LedgerFault {

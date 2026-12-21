@@ -61,6 +61,7 @@ mod tests {
             effective_limit: limit.unwrap_or(100),
             used,
             reserved: 7,
+            shared_free: None,
         }
     }
 

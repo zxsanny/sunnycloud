@@ -8,7 +8,13 @@ import { modalDialog } from '$lib/ui';
 import ShellHarness from './shell/fixtures/ShellHarness.svelte';
 import { initials } from './shell/nav';
 
-const QUOTA = { limit_bytes: null, effective_limit: 100e9, used: 38.2e9, reserved: 0 };
+const QUOTA = {
+  limit_bytes: null,
+  effective_limit: 100e9,
+  used: 38.2e9,
+  reserved: 0,
+  shared_free: null,
+};
 
 function serve(role: 'user' | 'admin', quota: unknown = QUOTA) {
   return stubServer({
@@ -84,6 +90,19 @@ describe('the app shell: storage meter (AC-7)', () => {
     expect(calls.filter((call) => call.url.pathname === '/api/v1/accounts/me/quota')).toHaveLength(
       1,
     );
+  });
+
+  it('shows the space everyone shares instead of a limit', async () => {
+    // Arrange
+    serve('user', { ...QUOTA, effective_limit: 1.3e12, used: 63.3e6, shared_free: 1.3e12 });
+
+    // Act
+    render(ShellHarness);
+
+    // Assert
+    expect(await within(sidebar()).findByText('1.3 TB free for everyone')).toBeInTheDocument();
+    expect(sidebar()).toHaveTextContent('63.3 MB used by you');
+    expect(within(sidebar()).queryByRole('progressbar', { name: 'Storage used' })).toBeNull();
   });
 
   it('says so when the quota view cannot be read', async () => {

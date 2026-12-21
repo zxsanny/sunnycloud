@@ -210,7 +210,8 @@ settings_table! {
     account_delete_cycle_budget: Dur = dflt("5s", A);
     health_check_timeout: Opt<Dur> = unset(A);
     admin_list_page_size: Opt<Count> = unset(A);
-    default_quota: Size = dflt("100GiB", A);
+    // Unset: people without a limit of their own share the free space of the blob volume (AZ-4733).
+    default_quota: Opt<Size> = unset(A);
     // The own limit of an account that signed itself up (AZ-4709).
     sign_up_quota: Size = dflt("5GiB", A);
     audit_retention: Dur = dflt("365d", A);

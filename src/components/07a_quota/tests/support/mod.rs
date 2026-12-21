@@ -101,7 +101,7 @@ pub async fn insert_quota(
 
 pub fn ledger(default_quota_bytes: i64) -> PgQuotaLedger {
     PgQuotaLedger::new(QuotaConfig {
-        default_quota_bytes,
+        default_quota_bytes: Some(default_quota_bytes),
         sign_up_quota_bytes: default_quota_bytes,
     })
 }
@@ -130,7 +130,7 @@ pub fn admin(db: &Db, default_quota_bytes: i64) -> PgQuotaAdmin {
     PgQuotaAdmin::new(
         db.clone(),
         QuotaConfig {
-            default_quota_bytes,
+            default_quota_bytes: Some(default_quota_bytes),
             sign_up_quota_bytes: default_quota_bytes,
         },
     )
@@ -233,6 +233,7 @@ pub async fn seeded() -> Seeded {
                 effective_limit: limit.unwrap_or(DEFAULT_QUOTA),
                 used,
                 reserved,
+                shared_free: None,
             },
         );
     }

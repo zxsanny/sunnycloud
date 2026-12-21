@@ -305,7 +305,7 @@ impl DriveWorld {
         let quota = Arc::new(PgQuotaAdmin::new(
             rig.fixture.api.clone(),
             QuotaConfig {
-                default_quota_bytes: 10 * GIB,
+                default_quota_bytes: Some(10 * GIB),
                 sign_up_quota_bytes: 10 * GIB,
             },
         ));

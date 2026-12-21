@@ -34,7 +34,8 @@ async fn committed_initialize_creates_an_unset_empty_row_with_the_default_as_eff
             limit_bytes: None,
             effective_limit: DEFAULT,
             used: 0,
-            reserved: 0
+            reserved: 0,
+            shared_free: None,
         }
     );
     conn.close().await.expect("close fixture connection");

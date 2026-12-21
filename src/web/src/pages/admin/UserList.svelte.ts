@@ -7,8 +7,10 @@ const PAGE = 100;
 /** The admin's user list, read a page at a time; the Users and Quotas tabs each own one. */
 export class UserList {
   items = $state<AdminUser[] | null>(null);
-  /** Bytes the installation default stands for; null until the first page has come. */
+  /** The installation default in bytes; null until the first page has come, and when people share the free space. */
   defaultQuota = $state<number | null>(null);
+  /** Bytes free for everyone without an own limit; null until the first page has come, and with a default. */
+  sharedFree = $state<number | null>(null);
   error = $state<ApiError | null>(null);
   hasMore = $state(false);
   moreError = $state<ApiError | null>(null);
@@ -20,6 +22,7 @@ export class UserList {
     if (result.ok) {
       this.items = result.value.items;
       this.defaultQuota = result.value.default_quota_bytes;
+      this.sharedFree = result.value.shared_free_bytes;
       this.hasMore = result.value.items.length === PAGE;
     } else {
       this.error = result.error;

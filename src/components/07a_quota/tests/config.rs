@@ -1,4 +1,4 @@
-//! AC-3: the quota section binds `default_quota`, 100 GiB when unset, and refuses a value it cannot parse.
+//! AC-3: the quota section binds `default_quota`, no default when unset (the free space is shared), and refuses a value it cannot parse.
 
 mod support;
 
@@ -15,7 +15,7 @@ fn config_from(extra: &[(&str, &str)]) -> QuotaConfig {
 }
 
 #[test]
-fn unset_default_quota_is_100_gib() {
+fn unset_default_quota_shares_the_free_space() {
     // Arrange
     let no_quota_keys = [];
 
@@ -23,7 +23,7 @@ fn unset_default_quota_is_100_gib() {
     let config = config_from(&no_quota_keys);
 
     // Assert
-    assert_eq!(config.default_quota_bytes, 100 * GIB);
+    assert_eq!(config.default_quota_bytes, None);
     assert_eq!(config.validate(), Vec::new());
 }
 
@@ -36,7 +36,7 @@ fn set_default_quota_replaces_the_default() {
     let config = config_from(&keys);
 
     // Assert
-    assert_eq!(config.default_quota_bytes, 200 * GIB);
+    assert_eq!(config.default_quota_bytes, Some(200 * GIB));
     assert_eq!(config.validate(), Vec::new());
 }
 
@@ -87,6 +87,6 @@ fn default_quota_at_the_limit_bound_is_accepted() {
     let problems = at_bound.validate();
 
     // Assert
-    assert_eq!(at_bound.default_quota_bytes, MAX_LIMIT_BYTES);
+    assert_eq!(at_bound.default_quota_bytes, Some(MAX_LIMIT_BYTES));
     assert_eq!(problems, Vec::new());
 }

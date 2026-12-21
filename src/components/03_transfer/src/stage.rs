@@ -183,6 +183,14 @@ impl PgUploadService {
             .view(sender.account)
             .await
             .map_err(|error| UploadError::Unexpected(Box::new(error)))?;
+        // Nobody's limit is reached when the disk is what is full.
+        if let Some(free) = view.shared_free {
+            return if free < size {
+                Err(self.refused(sender, UploadError::FreeSpaceFloor))
+            } else {
+                Ok(())
+            };
+        }
         let room = view
             .effective_limit
             .saturating_sub(view.used)

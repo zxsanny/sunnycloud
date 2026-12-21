@@ -76,6 +76,7 @@ describe('the app-level notices render as banners (AC-8)', () => {
         effective_limit: 100_000_000_000,
         used: 100_000_000_000,
         reserved: 0,
+        shared_free: null,
       }),
     });
     render(NoticeArea);

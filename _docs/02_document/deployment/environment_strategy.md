@@ -33,7 +33,7 @@ Plain configuration comes from environment variables (a `.env` file next to `com
 | `SCRATCH_PATH` | `/srv/sunnycloud/scratch` | Host path of the `decoder-general` scratch: a dedicated mount or a directory under an XFS project quota (hard size cap) |
 | `SUNNYCLOUD_TRUSTED_PROXIES` | Caddy's fixed address on `proxy` (`172.29.1.2`) | Default deny: unset means `X-Forwarded-For` is ignored and every client has the proxy's address (AC-20 would then rate-limit everyone as one) |
 | `SUNNYCLOUD_BLOB_FREE_RESERVE` | `20GiB` | Free-space floor; uploads and sessions are refused below it (AC-39) |
-| `SUNNYCLOUD_DEFAULT_QUOTA` | `100GiB` | Per-user quota default; admin override per user |
+| `SUNNYCLOUD_DEFAULT_QUOTA` | unset | Unset: people without an own quota share the free space above the floor (AZ-4733). Set: that size holds each of them; admin override per user |
 | `SUNNYCLOUD_GITHUB_CLIENT_ID` and/or `SUNNYCLOUD_OIDC_ISSUER`, `SUNNYCLOUD_OIDC_CLIENT_ID` and/or `SUNNYCLOUD_APPLE_CLIENT_ID`, `SUNNYCLOUD_APPLE_TEAM_ID`, `SUNNYCLOUD_APPLE_KEY_ID` | | At least one provider (AC-19); client secrets are files. Apple (v1.1) needs all three keys and the `apple_p8` secret file |
 | `SUNNYCLOUD_ALLOWLIST_EMAILS` | empty | Optional verified emails allowed to redeem an invite |
 
@@ -77,7 +77,6 @@ SUNNYCLOUD_TRUSTED_PROXIES=172.29.1.2
 SUNNYCLOUD_INTERNAL_ADDR=172.29.0.2:8081
 SCRATCH_PATH=/srv/sunnycloud/scratch
 SUNNYCLOUD_BLOB_FREE_RESERVE=20GiB
-SUNNYCLOUD_DEFAULT_QUOTA=100GiB
 SUNNYCLOUD_GITHUB_CLIENT_ID=
 SUNNYCLOUD_OIDC_ISSUER=
 SUNNYCLOUD_OIDC_CLIENT_ID=

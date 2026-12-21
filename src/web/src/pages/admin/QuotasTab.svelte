@@ -77,16 +77,27 @@
   class="grid items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)]"
 >
   <aside class="flex flex-col gap-3" aria-labelledby="default-q-h">
-    <h2 id="default-q-h" class="text-h3">Default quota</h2>
-    {#if users.defaultQuota !== null}
-      <p class="text-h2 tabular-nums" data-testid="default-quota">
-        {formatBytes(users.defaultQuota)}
+    {#if users.sharedFree !== null}
+      <h2 id="default-q-h" class="text-h3">Shared space</h2>
+      <p class="text-h2 tabular-nums" data-testid="shared-free">
+        {formatBytes(users.sharedFree)} free
+      </p>
+      <p class="text-small text-ink-2">
+        Everyone without their own quota shares the free space of the server's disk. Set a quota to
+        hold one person to less.
+      </p>
+    {:else}
+      <h2 id="default-q-h" class="text-h3">Default quota</h2>
+      {#if users.defaultQuota !== null}
+        <p class="text-h2 tabular-nums" data-testid="default-quota">
+          {formatBytes(users.defaultQuota)}
+        </p>
+      {/if}
+      <p class="text-small text-ink-2">
+        Applies to every user without their own quota. The operator sets it in the server
+        configuration; it cannot be changed here.
       </p>
     {/if}
-    <p class="text-small text-ink-2">
-      Applies to every user without their own quota. The operator sets it in the server
-      configuration; it cannot be changed here.
-    </p>
   </aside>
   <div class="flex flex-col gap-4">
     <h2 class="text-h3">Per-user quotas</h2>
@@ -160,7 +171,11 @@
       {/if}
       {#if withOwn.length === 0}
         <div class="rounded-card border border-line bg-raised">
-          <EmptyState title="Everyone uses the default quota">
+          <EmptyState
+            title={users.sharedFree === null
+              ? 'Everyone uses the default quota'
+              : 'Everyone shares the free space'}
+          >
             A quota set for one person shows here.
           </EmptyState>
         </div>
@@ -203,8 +218,11 @@
                     <Button
                       size="sm"
                       variant="ghost"
-                      aria-label="Use default quota for {userName(user)}"
-                      onclick={() => useDefault(user.id)}>Use default</Button
+                      aria-label="{users.sharedFree === null
+                        ? 'Use default quota'
+                        : 'Remove quota'} for {userName(user)}"
+                      onclick={() => useDefault(user.id)}
+                      >{users.sharedFree === null ? 'Use default' : 'Remove quota'}</Button
                     >
                   </td>
                 </tr>
@@ -213,7 +231,11 @@
           </table>
         </div>
       {/if}
-      <p class="text-small text-ink-2">Everyone else uses the default quota.</p>
+      <p class="text-small text-ink-2">
+        {users.sharedFree === null
+          ? 'Everyone else uses the default quota.'
+          : 'Everyone else shares the free space.'}
+      </p>
       {#if users.hasMore}
         <div>
           <Button loading={users.loadingMore} onclick={() => users.more()}>Show more users</Button>

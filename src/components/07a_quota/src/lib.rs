@@ -9,5 +9,5 @@ mod ledger_repo;
 
 pub use admin::{CounterDrift, PgQuotaAdmin};
 pub use config::{MAX_LIMIT_BYTES, QuotaConfig};
-pub use error::{LedgerFault, admin_error, db_error, ledger_error, lifecycle_error};
+pub use error::{LedgerFault, NoSharedSpace, admin_error, db_error, ledger_error, lifecycle_error};
 pub use ledger::PgQuotaLedger;

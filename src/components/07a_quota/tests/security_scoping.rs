@@ -118,7 +118,7 @@ async fn every_method_for(harness: &Harness, a: Uuid) -> ForA {
         view,
         views: views.into_keys().collect(),
         set_limit,
-        default_quota_bytes: contracts::QuotaAdmin::default_quota_bytes(&quota),
+        default_quota_bytes: contracts::QuotaAdmin::default_quota_bytes(&quota).expect("a default"),
         recompute: (drift.stored, drift.computed),
         repaired,
         remaining,
@@ -203,6 +203,7 @@ async fn every_call_for_one_account_or_a_random_id_leaves_another_account_untouc
         effective_limit: DEFAULT,
         used: 7 * MIB,
         reserved: 0,
+        shared_free: None,
     };
     assert_eq!(for_a.view.as_ref().ok(), Some(&expected_view), "{for_a:?}");
     assert_eq!(for_a.views, vec![a]);

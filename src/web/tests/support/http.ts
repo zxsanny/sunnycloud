@@ -70,6 +70,12 @@ export const account = {
   identities: [
     { provider: 'oidc', email: 'marta@example.org', last_login_at: '2026-11-02T10:00:00Z' },
   ],
-  quota: { limit_bytes: null, effective_limit: 100_000_000_000, used: 38_200_000_000, reserved: 0 },
+  quota: {
+    limit_bytes: null,
+    effective_limit: 100_000_000_000,
+    used: 38_200_000_000,
+    reserved: 0,
+    shared_free: null,
+  },
   root_node_id: '0190aaaa-0000-7000-8000-0000000000bb',
 };

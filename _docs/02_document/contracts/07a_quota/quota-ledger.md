@@ -22,7 +22,7 @@ The exact semantics of the three ledger calls that run inside other components' 
 ## Invariants
 
 - The ledger never opens, commits or rolls back a transaction. Everything it changes rolls back with the caller's transaction or savepoint.
-- `reserve` is one conditional update: it succeeds only when `used + reserved + bytes <= effective limit` (the per-account limit, or the installation default `default_quota` when the limit is unset). On refusal it returns `QuotaExceeded` with the row's limit, used and reserved values and changes nothing. Concurrent reservations can never push `used + reserved` above the limit.
+- `reserve` is one conditional update: it succeeds only when `used + reserved + bytes <= effective limit` (the per-account limit, or the installation default `default_quota` when the limit is unset; with neither, only `bigint` bounds it and 04's free-space floor decides, AZ-4733). On refusal it returns `QuotaExceeded` with the row's limit, used and reserved values and changes nothing. Concurrent reservations can never push `used + reserved` above the limit.
 - A successful `reserve` holds the quota row lock until the caller's transaction ends. A caller that needs to serialise its own check (03's open-session cap) runs it after `reserve` in the same transaction and rolls back on refusal. There is no lock-order contract with other components.
 - `release_reservation` subtracts and clamps at 0; a release that would go negative is logged once at WARN with ids only and is not an error.
 - `adjust_used` applies a signed delta. A result below 0 returns `InvariantViolation` and leaves the row unchanged; no database constraint text reaches the caller.

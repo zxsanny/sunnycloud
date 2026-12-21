@@ -232,7 +232,7 @@ async fn a_page_carries_the_installation_default_limit_that_07a_holds_even_when_
         .expect("list a page");
 
     // Assert
-    assert_eq!(page.default_quota_bytes, DEFAULT_LIMIT);
+    assert_eq!(page.default_quota_bytes, Some(DEFAULT_LIMIT));
     harness.finish().await;
 }
 

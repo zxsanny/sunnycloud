@@ -351,7 +351,8 @@ fn operations() -> Vec<Operation> {
                     "AdminService::list_users",
                     Ok::<_, AdminError>(AdminUserPage {
                         items: Vec::new(),
-                        default_quota_bytes: 1 << 30,
+                        default_quota_bytes: None,
+                        shared_free_bytes: Some(1 << 30),
                     }),
                 )
             },

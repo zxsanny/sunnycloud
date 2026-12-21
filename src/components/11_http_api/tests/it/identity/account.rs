@@ -68,12 +68,11 @@ async fn the_own_account_view_and_quota_are_answered_for_a_session_and_for_a_dev
                 {"provider": "github", "email": "ada@example.test", "last_login_at": WHEN_TEXT},
                 {"provider": "oidc", "email": null, "last_login_at": null},
             ],
-            "quota": {"limit_bytes": null, "effective_limit": 1_000_000, "used": 400, "reserved": 25},
+            "quota": {"limit_bytes": null, "effective_limit": 1_000_000, "used": 400, "reserved": 25, "shared_free": 999_575},
             "root_node_id": ROOT,
         })
     );
-    let expected =
-        json!({"limit_bytes": null, "effective_limit": 1_000_000, "used": 400, "reserved": 25});
+    let expected = json!({"limit_bytes": null, "effective_limit": 1_000_000, "used": 400, "reserved": 25, "shared_free": 999_575});
     assert_eq!(quota_by_session.json(), expected);
     assert_eq!(quota_by_device.json(), expected);
     assert_eq!(

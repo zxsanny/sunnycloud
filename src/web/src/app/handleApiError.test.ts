@@ -125,6 +125,7 @@ describe('the app-level error mapping', () => {
         effective_limit: 100_000_000_000,
         used: 100_000_000_000,
         reserved: 0,
+        shared_free: null,
       }),
     });
 

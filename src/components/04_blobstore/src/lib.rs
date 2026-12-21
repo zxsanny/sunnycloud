@@ -29,6 +29,7 @@ mod path;
 mod reader;
 mod registry;
 mod scrub;
+mod shared_space;
 mod stored;
 mod volume_facts;
 mod volume_file;
@@ -71,5 +72,6 @@ pub use registry::BlobRegistry;
 pub use scrub::{BlobScrubber, ScrubCycle, ScrubJanitor, ScrubMetrics};
 #[cfg(feature = "sync-hook")]
 pub use scrub::{ScrubHook, ScrubPoint};
+pub use shared_space::BlobVolumeSpace;
 pub use stored::FileStoredBlobs;
 pub use writer::FileBlobWriter;

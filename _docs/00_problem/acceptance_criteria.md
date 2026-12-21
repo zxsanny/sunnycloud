@@ -10,7 +10,7 @@ Numeric targets are initial defaults refined by research (`_docs/00_research/00_
 - AC-3 [v1.0]: An interrupted upload resumes and re-sends at most 16 MiB (4 lanes x 2 MiB in flight plus one 8 MiB checkpoint interval). (Changed from 10 MiB on 2026-11-11 by the owner, AZ-3731, G-03-1.)
 - AC-4 [v1.0]: Files up to 50 GiB can be uploaded and downloaded; finishing an upload takes constant time regardless of file size.
 - AC-38 [v1.0]: A block is acknowledged only after it is flushed to disk. After `kill -9` of the server during 100 concurrent uploads, 0 committed files contain missing or zero-filled blocks.
-- AC-39 [v1.0]: 100 upload sessions that each declare 50 GiB are refused beyond the per-account session cap and the quota, and free disk space never falls below the configured floor.
+- AC-39 [v1.0]: 100 upload sessions that each declare 50 GiB are refused beyond the per-account session cap and the quota (an own limit, the installation default, or the free space people without a limit share), and free disk space never falls below the configured floor, also when several people upload at once.
 - AC-40 [v1.0]: 10,000 files of up to 1 MiB upload in at most 60 s at 20 ms round-trip time, using single-request upload for files up to 2 MiB and a batch commit.
 
 ## Sync
@@ -101,7 +101,7 @@ Numeric targets are initial defaults refined by research (`_docs/00_research/00_
 - AC-71 [v1.0]: Killing the media supervisor mid-job leaves exactly one thumbnail or transcode per (account, content hash, parameters) after the retry; no duplicate derived files and no orphaned scratch data.
 - AC-72 [v1.0]: A worker fetch of a 1 GiB blob through the internal endpoint equals the plaintext hash, and the server refuses to start when the master key does not match the stored key check.
 - AC-73 [v1.0]: After a restore, `sunnycloud doctor` lists every revision whose blob is missing; those files show as unavailable to users and never produce server errors on listing.
-- AC-74 [v1.0]: After 1,000 concurrent commits and deletes on one account, the stored usage equals the sum of its current live revisions and never exceeds the quota.
+- AC-74 [v1.0]: After 1,000 concurrent commits and deletes on one account, the stored usage equals the sum of its current live revisions and never exceeds the quota; people who share the free space together never store more than the disk has above the floor.
 - AC-75 [v1.0]: Two concurrent redemptions of one invite token create exactly one account.
 - AC-76 [v1.0]: A device code can be exchanged for a token exactly once; the second exchange fails, and the token cannot be minted after the code has expired.
 - AC-77 [v1.0]: A share link follows its file across rename and move, and deleting the file makes the link answer as missing within 5 s.

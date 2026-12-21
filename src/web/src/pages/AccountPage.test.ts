@@ -27,6 +27,7 @@ const accountView = (over: Record<string, unknown> = {}) => ({
     effective_limit: 100_000_000_000,
     used: 38_200_000_000,
     reserved: 1_200_000_000,
+    shared_free: null,
   },
   root_node_id: '0190aaaa-0000-7000-8000-0000000000bb',
   ...over,
@@ -37,6 +38,7 @@ const quotaView = (over: Record<string, unknown> = {}) => ({
   effective_limit: 100_000_000_000,
   used: 38_200_000_000,
   reserved: 1_200_000_000,
+  shared_free: null,
   ...over,
 });
 

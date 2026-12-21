@@ -8,9 +8,16 @@ export interface QuotaView {
   /** True only when the account has no limit of its own and the installation default applies. */
   serverDefault: boolean;
   percent: number;
+  /** Free space everybody on the server shares; null when a limit holds the account. */
+  sharedFree: string | null;
+  /** The shared space is nearly gone: said before the server starts refusing uploads. */
+  sharedLow: boolean;
 }
 
-/** The quota view as text; "server default" is shown only when `limit_bytes` is null. */
+/** Below this much shared space the person is warned. */
+const LOW_SHARED_BYTES = 10_000_000_000;
+
+/** The quota view as text; "server default" is shown only when the installation default holds the account. */
 export function quotaView(quota: Quota): QuotaView {
   const percent =
     quota.effective_limit > 0
@@ -20,8 +27,10 @@ export function quotaView(quota: Quota): QuotaView {
     used: formatBytes(quota.used),
     reserved: formatBytes(quota.reserved),
     limit: formatBytes(quota.effective_limit),
-    serverDefault: quota.limit_bytes === null,
+    serverDefault: quota.limit_bytes === null && quota.shared_free === null,
     percent,
+    sharedFree: quota.shared_free === null ? null : formatBytes(quota.shared_free),
+    sharedLow: quota.shared_free !== null && quota.shared_free < LOW_SHARED_BYTES,
   };
 }
 

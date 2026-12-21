@@ -3,9 +3,9 @@
 **Component**: 07a_quota
 **Producer task**: E-11/c03 — `_docs/02_tasks/todo/B02-18_quota_admin_lifecycle.md` (`view`, `views`, `set_limit`, `AccountLifecycleHook`); E-11/c04 — `B02-19_quota_recompute.md` (`recompute`) (both renamed to their AZ keys at Step 4)
 **Consumer tasks**: E-14 transfer (`view` for the staged pre-check), E-15 identity (`initialize` at account creation), E-17 admin (`views` in the user list, `set_limit`, `erase_batch` through the deletion purger), E-21 http_api (own quota view), E-22 operator CLI (`admin user set-quota`, doctor drift check through `recompute`)
-**Version**: 1.1.0
+**Version**: 2.0.0
 **Status**: draft (frozen when E-11/c04 is accepted)
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-21
 
 ## Purpose
 
@@ -15,17 +15,19 @@ What the admin-side quota calls return and change, and what the quota lifecycle 
 
 | Name | Input -> Output | Errors | Blocking? |
 |------|-----------------|--------|-----------|
-| `QuotaAdmin::view` | `account` -> `QuotaView{limit_bytes: Option<i64>, effective_limit, used, reserved}` | `NotFound` | async |
+| `QuotaAdmin::view` | `account` -> `QuotaView{limit_bytes: Option<i64>, effective_limit, used, reserved, shared_free: Option<i64>}` | `NotFound` | async |
 | `QuotaAdmin::views` | `&[account]` -> map account -> `QuotaView` | none | async |
 | `QuotaAdmin::set_limit` | `account, Option<i64>` -> `()` | `NotFound`, `InvalidLimit` | async |
-| `QuotaAdmin::default_quota_bytes` | `()` -> `i64`, the installation default limit (`default_quota`) | none | sync, no I/O |
+| `QuotaAdmin::default_quota_bytes` | `()` -> `Option<i64>`, the installation default limit (`default_quota`); `None` = shared space | none | sync, no I/O |
+| `QuotaAdmin::shared_free_bytes` | `()` -> `Option<i64>`, free bytes people without a limit share; `None` with a default | none | async, asks the volume |
+| `SharedSpace::free_bytes` (provided by 04) | `()` -> `i64`, bytes above the free-space floor, measured now | a fault | async |
 | `QuotaAdmin::recompute` | `account, live_bytes, reserved_bytes, repair: bool` -> `Drift{stored, computed}` | none | async, system scope |
 | `AccountLifecycleHook::initialize` | `tx: &mut DbTx, account` -> `()` | `Unexpected` | async, caller's tx |
 | `AccountLifecycleHook::erase_batch` | `account, limit` -> `EraseProgress{remaining}` | `Unexpected` | async |
 
 ## Invariants
 
-- `effective_limit` is the account's `limit_bytes` when set, otherwise the installation default `default_quota`.
+- `effective_limit` is the account's `limit_bytes` when set, otherwise the installation default `default_quota` when set, otherwise `used + reserved + shared_free`. `shared_free` is set only in the last case.
 - `views` answers in one database round trip for up to 500 ids and omits unknown ids (no error).
 - `set_limit(Some(n))` accepts `0 <= n <= 2^53` bytes; `0` means no new data. Anything else is `InvalidLimit`. `None` restores the installation default. Lowering a limit below current use is allowed: it blocks new reservations and deletes nothing. Each successful change is logged at INFO with ids only. Authorization is the caller's: only 07 (`Scope::Admin`) and the operator CLI reach `set_limit`.
 - `recompute` compares the stored `used_bytes` with the supplied `live_bytes` and the stored `reserved_bytes` with the supplied `reserved_bytes`, returns both as `Drift{stored, computed}`, writes the supplied values only when `repair = true`, and logs one WARN per drift found (ids only). The caller supplies the truth (02 `LiveUsageSource`, 03 `ReservationSource`), so 07a imports neither. It is a doctor and test tool: never called on a request path.
@@ -57,4 +59,5 @@ What the admin-side quota calls return and change, and what the quota lifecycle 
 | Version | Date | Change | Author |
 |---------|------|--------|--------|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B02) |
+| 2.0.0 | 2026-12-21 | Shared space: `default_quota_bytes` is optional, `QuotaView::shared_free`, `shared_free_bytes`, port `SharedSpace` | AZ-4733 |
 | 1.1.0 | 2026-11-22 | `QuotaAdmin::default_quota_bytes` (additive; read by 07's `list_users`) | owner decision 2026-11-22 |

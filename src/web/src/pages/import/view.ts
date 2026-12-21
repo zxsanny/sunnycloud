@@ -188,7 +188,7 @@ export function failureText(run: RunView): string {
   switch (run.failure) {
     case 'no_space':
       return (
-        `There is not enough space. This needs ${formatBytes(run.bytesTotal)}; you have ` +
+        `There is not enough space. This needs ${formatBytes(run.bytesTotal)}; there is ` +
         `${formatBytes(run.freeBytes ?? 0)} free.`
       );
     case 'quota_exceeded':

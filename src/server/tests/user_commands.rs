@@ -36,7 +36,8 @@ impl AdminService for Recorder {
                 .take(self.page_rows)
                 .cloned()
                 .collect(),
-            default_quota_bytes: 1 << 30,
+            default_quota_bytes: None,
+            shared_free_bytes: Some(1 << 30),
         })
     }
 

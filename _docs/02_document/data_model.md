@@ -316,7 +316,7 @@ A user may view or edit one file or folder of another account (ADR-020). Columns
 ### 8.2 `quota` (owned by 07a)
 `account_id` PK; `limit_bytes` bigint NULL (NULL means the installation default from configuration); `used_bytes` bigint NOT NULL DEFAULT 0; `reserved_bytes` bigint NOT NULL DEFAULT 0; `CHECK (used_bytes >= 0 AND reserved_bytes >= 0)`.
 - `used_bytes` is the sum of `size` over the current revisions of live file nodes. Replaced revisions in retention, tombstoned data and derived blobs are not counted (AC-44 bounds derived storage to 20%).
-- **Reserve at session start**: one `UPDATE quota SET reserved_bytes = reserved_bytes + $n WHERE account_id = $1 AND used_bytes + reserved_bytes + $n <= COALESCE(limit_bytes, $default)` ; zero rows updated means refused. A global free-space floor check on the blob volume runs before it.
+- **Reserve at session start**: one `UPDATE quota SET reserved_bytes = reserved_bytes + $n WHERE account_id = $1 AND used_bytes + reserved_bytes + $n <= COALESCE(limit_bytes, $default)` ; zero rows updated means refused. Without `default_quota` the default is unbounded and the blob volume decides (AZ-4733). A global free-space floor check on the blob volume runs before it.
 - **Commit** moves the reservation to `used_bytes` (adding the new size, subtracting a replaced size) through the 07a port (`adjust_used`, `release_reservation`) inside 02's commit transaction; expiry and abort release it. `sunnycloud doctor` recomputes both columns from the tables and reports drift.
 
 ## 9. Media: `jobs` and `derived`

@@ -60,7 +60,7 @@ fn status(status: AccountStatus) -> &'static str {
     }
 }
 
-/// `default_quota_bytes` is what an item's `limit` of `null` stands for.
+/// An item's `limit` of `null` stands for `default_quota_bytes`, or for the shared space when that is `null` too.
 pub(super) fn user_list(page: &AdminUserPage) -> Value {
     let items: Vec<Value> = page
         .items
@@ -77,7 +77,11 @@ pub(super) fn user_list(page: &AdminUserPage) -> Value {
             })
         })
         .collect();
-    json!({"items": items, "default_quota_bytes": page.default_quota_bytes})
+    json!({
+        "items": items,
+        "default_quota_bytes": page.default_quota_bytes,
+        "shared_free_bytes": page.shared_free_bytes,
+    })
 }
 
 pub(super) fn health(report: &HealthReport) -> Value {
@@ -126,9 +130,10 @@ pub(super) const USER_LIST: SchemaRef = SchemaRef {
     build: || {
         json!({
             "type": "object",
-            "required": ["items", "default_quota_bytes"],
+            "required": ["items", "default_quota_bytes", "shared_free_bytes"],
             "properties": {
-                "default_quota_bytes": {"type": "integer", "description": "Bytes; the installation default that an item's null limit stands for."},
+                "default_quota_bytes": {"type": ["integer", "null"], "description": "Bytes; the installation default that an item's null limit stands for. Null when people without a limit share the free space."},
+                "shared_free_bytes": {"type": ["integer", "null"], "description": "Bytes free for people without a limit; null when an installation default is set."},
                 "items": {
                     "type": "array",
                     "items": {
@@ -141,7 +146,7 @@ pub(super) const USER_LIST: SchemaRef = SchemaRef {
                             "state": {"type": "string", "enum": ["active", "disabled", "deleting"]},
                             "last_login": {"type": ["string", "null"]},
                             "used": {"type": "integer"},
-                            "limit": {"type": ["integer", "null"], "description": "Null when the installation default applies."}
+                            "limit": {"type": ["integer", "null"], "description": "Null when the person has no limit of their own."}
                         }
                     }
                 }

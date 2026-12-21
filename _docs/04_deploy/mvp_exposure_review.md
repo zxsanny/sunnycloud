@@ -57,7 +57,7 @@ Through Caddy only. `drive.zxsanny.com` currently resolves to Cloudflare proxy a
 
 - `/develop` (blob root, `sunnycloud-data`, docker root `/develop/docker` with the Postgres volume): 1.8 T, 452 GiB free (75% used) at review time. One filesystem for blobs, database and certificates.
 - Free-space floor: `SUNNYCLOUD_BLOB_FREE_RESERVE=20GiB`; the effective floor is the smaller of that and `blob_free_reserve_percent` (default 5%) of the volume (`src/components/04_blobstore/src/config.rs:20`). `doctor` reports the floor as 21474836480 bytes. Below it uploads and upload sessions are refused (`FreeSpaceFloor`, `src/components/03_transfer/src/upload.rs:388`); `mvp-up.sh` also refuses to start below 50 GiB.
-- Other limits: per-account quota `default_quota` 100 GiB, `max_declared_size` 50 GiB, `max_open_sessions` 8, `max_staged` 1000, `upload_session_ttl` 24 h.
+- Other limits: per-account quota `default_quota` 100 GiB (since AZ-4733 unset: members share the free space above the floor, sign-ups keep 5 GiB), `max_declared_size` 50 GiB, `max_open_sessions` 8, `max_staged` 1000, `upload_session_ttl` 24 h.
 - Quota times accounts can exceed the disk: quota is not a reservation, only the floor protects the volume.
 
 ## 6. Processes and secrets

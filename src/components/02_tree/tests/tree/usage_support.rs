@@ -75,7 +75,7 @@ impl Tree {
         PgQuotaAdmin::new(
             self.fixture.api.clone(),
             QuotaConfig {
-                default_quota_bytes: DEFAULT_QUOTA,
+                default_quota_bytes: Some(DEFAULT_QUOTA),
                 sign_up_quota_bytes: DEFAULT_QUOTA,
             },
         )

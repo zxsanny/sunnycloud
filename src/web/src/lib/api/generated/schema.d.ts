@@ -1913,10 +1913,13 @@ export interface components {
                 provider: string;
             }[];
             quota: {
+                /** @description The own limit, else the installation default, else used + reserved + shared_free. */
                 effective_limit: number;
-                /** @description The account's own limit; null when the installation default applies. */
+                /** @description The account's own limit; null when it has none. */
                 limit_bytes: number | null;
                 reserved: number;
+                /** @description Bytes free for everybody on this server; null when a limit holds the account. */
+                shared_free: number | null;
                 used: number;
             };
             /** @enum {string} */
@@ -1955,14 +1958,14 @@ export interface components {
             limit: number | null;
         };
         AdminUserList: {
-            /** @description Bytes; the installation default that an item's null limit stands for. */
-            default_quota_bytes: number;
+            /** @description Bytes; the installation default that an item's null limit stands for. Null when people without a limit share the free space. */
+            default_quota_bytes: number | null;
             items: {
                 display_name: string;
                 /** Format: uuid */
                 id: string;
                 last_login?: string | null;
-                /** @description Null when the installation default applies. */
+                /** @description Null when the person has no limit of their own. */
                 limit?: number | null;
                 /** @enum {string} */
                 role: "user" | "admin";
@@ -1970,6 +1973,8 @@ export interface components {
                 state: "active" | "disabled" | "deleting";
                 used: number;
             }[];
+            /** @description Bytes free for people without a limit; null when an installation default is set. */
+            shared_free_bytes: number | null;
         };
         AdminUserUpdate: {
             /** @enum {string|null} */
@@ -2485,10 +2490,13 @@ export interface components {
             setup_required: boolean;
         };
         Quota: {
+            /** @description The own limit, else the installation default, else used + reserved + shared_free. */
             effective_limit: number;
-            /** @description The account's own limit; null when the installation default applies. */
+            /** @description The account's own limit; null when it has none. */
             limit_bytes: number | null;
             reserved: number;
+            /** @description Bytes free for everybody on this server; null when a limit holds the account. */
+            shared_free: number | null;
             used: number;
         };
         ReceivedShareList: {

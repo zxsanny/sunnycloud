@@ -11,7 +11,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use contracts::{
-    AccountGuard, CommitEffect, StartUpload, StartUploadOutcome, Started, UploadError,
+    AccountGuard, CommitEffect, Fault, SharedSpace, StartUpload, StartUploadOutcome, Started,
+    UploadError,
 };
 use sc_audit::AuditWriter;
 use sc_clock::{Clock, ManualClock};
@@ -46,6 +47,15 @@ impl Drop for Scratch {
         if let Err(error) = fs::remove_dir_all(&self.0) {
             eprintln!("scratch {} not removed: {error}", self.0.display());
         }
+    }
+}
+
+struct FixedSpace(i64);
+
+#[contracts::async_trait]
+impl SharedSpace for FixedSpace {
+    async fn free_bytes(&self) -> Result<i64, Fault> {
+        Ok(self.0)
     }
 }
 
@@ -164,7 +174,7 @@ impl Rig {
         let writer = Arc::new(FaultyWriter::new(real));
         let registry = BlobRegistry::new(&blob_config, clock.clone()).expect("registry");
         let quota = QuotaConfig {
-            default_quota_bytes: 10 * GIB,
+            default_quota_bytes: Some(10 * GIB),
             sign_up_quota_bytes: 10 * GIB,
         };
         let ledger = Arc::new(FaultyLedger::new(PgQuotaLedger::new(quota)));
@@ -206,6 +216,19 @@ impl Rig {
             _scratch: scratch,
         };
         (rig, kept)
+    }
+
+    /// People without a limit share `free` bytes from here on (AZ-4733), as the pre-check of the quota sees them.
+    #[allow(dead_code)]
+    pub fn share_space(&mut self, free: i64) {
+        let quota = QuotaConfig {
+            default_quota_bytes: None,
+            sign_up_quota_bytes: 10 * GIB,
+        };
+        let admin = PgQuotaAdmin::new(self.fixture.api.clone(), quota)
+            .with_shared_space(Arc::new(FixedSpace(free)));
+        self.parts.quota_admin = Arc::new(admin);
+        self.service = Arc::new(self.instance());
     }
 
     /// A new instance over the same database, volume and ports: what a process restart leaves.

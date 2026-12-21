@@ -1,16 +1,13 @@
 //! The statements of the admin views, the limit and the lifecycle hook. Account-scoped statements run on the
 //! caller's transaction.
 
-use std::collections::HashMap;
-
-use contracts::QuotaView;
 use sc_db::{Db, DbError, DbTx, RunError};
 use uuid::Uuid;
 
-const VIEW: &str = "SELECT limit_bytes, COALESCE(limit_bytes, $2::bigint), used_bytes, reserved_bytes \
-     FROM quota WHERE account_id = $1";
+const VIEW: &str =
+    "SELECT limit_bytes, used_bytes, reserved_bytes FROM quota WHERE account_id = $1";
 
-const VIEWS: &str = "SELECT account_id, limit_bytes, COALESCE(limit_bytes, $2::bigint), used_bytes, reserved_bytes \
+const VIEWS: &str = "SELECT account_id, limit_bytes, used_bytes, reserved_bytes \
      FROM quota WHERE account_id = ANY($1)";
 
 const SET_LIMIT: &str = "UPDATE quota SET limit_bytes = $2 WHERE account_id = $1";
@@ -24,50 +21,45 @@ const REPAIR: &str = "UPDATE quota SET used_bytes = $2, reserved_bytes = $3 WHER
 
 const DELETE: &str = "DELETE FROM quota WHERE account_id = $1";
 
-fn quota_view(
-    limit_bytes: Option<i64>,
-    effective_limit: i64,
-    used: i64,
-    reserved: i64,
-) -> QuotaView {
-    QuotaView {
-        limit_bytes,
-        effective_limit,
-        used,
-        reserved,
-    }
+/// One row of `quota`, in bytes.
+#[derive(Debug, Clone, Copy)]
+pub struct Row {
+    pub limit: Option<i64>,
+    pub used: i64,
+    pub reserved: i64,
 }
 
-pub async fn view(
-    tx: &mut DbTx,
-    account: Uuid,
-    default_limit: i64,
-) -> Result<Option<QuotaView>, DbError> {
-    let row: Option<(Option<i64>, i64, i64, i64)> = sqlx::query_as(VIEW)
+pub async fn view(tx: &mut DbTx, account: Uuid) -> Result<Option<Row>, DbError> {
+    let row: Option<(Option<i64>, i64, i64)> = sqlx::query_as(VIEW)
         .bind(account)
-        .bind(default_limit)
         .fetch_optional(tx.conn())
         .await?;
-    Ok(row.map(|(limit, effective, used, reserved)| quota_view(limit, effective, used, reserved)))
+    Ok(row.map(|(limit, used, reserved)| Row {
+        limit,
+        used,
+        reserved,
+    }))
 }
 
 /// One statement for all ids. A row-level policy shows an account scope only its own row, so this is the one
 /// read of the crate that runs in system scope; the caller names the ids.
-pub async fn views(
-    db: &Db,
-    accounts: &[Uuid],
-    default_limit: i64,
-) -> Result<HashMap<Uuid, QuotaView>, RunError<DbError>> {
+pub async fn views(db: &Db, accounts: &[Uuid]) -> Result<Vec<(Uuid, Row)>, RunError<DbError>> {
     db.run_system("quota_views", async |tx| {
-        let rows: Vec<(Uuid, Option<i64>, i64, i64, i64)> = sqlx::query_as(VIEWS)
+        let rows: Vec<(Uuid, Option<i64>, i64, i64)> = sqlx::query_as(VIEWS)
             .bind(accounts)
-            .bind(default_limit)
             .fetch_all(tx.conn())
             .await?;
         Ok::<_, DbError>(
             rows.into_iter()
-                .map(|(account, limit, effective, used, reserved)| {
-                    (account, quota_view(limit, effective, used, reserved))
+                .map(|(account, limit, used, reserved)| {
+                    (
+                        account,
+                        Row {
+                            limit,
+                            used,
+                            reserved,
+                        },
+                    )
                 })
                 .collect(),
         )

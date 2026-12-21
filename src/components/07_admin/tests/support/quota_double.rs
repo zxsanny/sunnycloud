@@ -61,6 +61,7 @@ fn view_of((_, limit, used, reserved): QuotaRow) -> QuotaView {
         effective_limit: limit.unwrap_or(DEFAULT_LIMIT),
         used,
         reserved,
+        shared_free: None,
     }
 }
 
@@ -88,8 +89,12 @@ impl QuotaAdmin for QuotaDouble {
             .collect())
     }
 
-    fn default_quota_bytes(&self) -> i64 {
-        DEFAULT_LIMIT
+    fn default_quota_bytes(&self) -> Option<i64> {
+        Some(DEFAULT_LIMIT)
+    }
+
+    async fn shared_free_bytes(&self) -> Result<Option<i64>, QuotaAdminError> {
+        Ok(None)
     }
 
     async fn set_limit(&self, account: Uuid, limit: Option<i64>) -> Result<(), QuotaAdminError> {

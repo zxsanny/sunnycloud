@@ -91,6 +91,30 @@ async fn stage_small_an_exhausted_quota_refuses_before_the_body() {
 }
 
 #[tokio::test]
+async fn stage_small_a_full_shared_space_refuses_before_the_body_as_a_full_disk() {
+    // Arrange
+    let mut rig = Rig::new().await;
+    rig.share_space(999);
+    let data = content(5, 1000);
+
+    // Act
+    let (refused, taken) = rig
+        .stage_raw(Uuid::new_v4(), Some(hash_block(&data)), &data, 1000)
+        .await;
+    rig.share_space(1000);
+    let fits = rig.stage(Uuid::new_v4(), &data).await;
+
+    // Assert
+    assert!(
+        matches!(refused, Err(UploadError::FreeSpaceFloor)),
+        "{refused:?}"
+    );
+    assert_eq!(taken, 0);
+    assert!(fits.is_ok(), "{fits:?}");
+    rig.finish().await;
+}
+
+#[tokio::test]
 async fn stage_small_below_the_free_space_floor_no_file_is_created() {
     // Arrange: the real 04 writer on a volume whose floor is its whole size.
     let rig = Rig::below_floor().await;

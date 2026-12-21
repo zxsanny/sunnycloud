@@ -153,7 +153,7 @@ describe('the import page: what the cards say', () => {
     const text = failureText(refused);
 
     // Assert
-    expect(text).toBe('There is not enough space. This needs 398.0 GB; you have 100.0 GB free.');
+    expect(text).toBe('There is not enough space. This needs 398.0 GB; there is 100.0 GB free.');
   });
 
   it.each<[string, string | null]>([

@@ -64,6 +64,8 @@ x-sunnycloud-env: &sunnycloud-env
   SUNNYCLOUD_OIDC_CLIENT_ID: sunnycloud-e2e
   SUNNYCLOUD_PROVIDER_OIDC_CLIENT_SECRET_FILE: /run/secrets/provider_oidc_client_secret
   SUNNYCLOUD_BLOB_ROOT: /var/lib/sunnycloud/blobs
+  # A typed limit, so quota figures do not move with the free space of the test host (AZ-4733).
+  SUNNYCLOUD_DEFAULT_QUOTA: 100GiB
   SUNNYCLOUD_LOG: json
   SUNNYCLOUD_RETENTION: 30s
   SUNNYCLOUD_TOMBSTONE_HORIZON: 60s

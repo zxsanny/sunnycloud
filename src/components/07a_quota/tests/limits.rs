@@ -83,7 +83,8 @@ async fn a_limit_below_use_keeps_the_data_blocks_new_reservations_and_none_resto
             limit_bytes: Some(500 * MIB),
             effective_limit: 500 * MIB,
             used: 600 * MIB,
-            reserved: 0
+            reserved: 0,
+            shared_free: None,
         }
     );
     assert!(matches!(
@@ -99,7 +100,8 @@ async fn a_limit_below_use_keeps_the_data_blocks_new_reservations_and_none_resto
             limit_bytes: None,
             effective_limit: DEFAULT,
             used: 600 * MIB,
-            reserved: 0
+            reserved: 0,
+            shared_free: None,
         }
     );
     granted.unwrap();

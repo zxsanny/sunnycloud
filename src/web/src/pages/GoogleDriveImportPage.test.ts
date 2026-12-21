@@ -83,6 +83,7 @@ function serve(over: Record<string, Reply> = {}) {
       effective_limit: 100_000_000_000,
       used: 0,
       reserved: 0,
+      shared_free: null,
     }),
     [`GET ${CONNECTION}`]: connected(),
     [`GET ${CURRENT}`]: problem(404, 'not_found'),

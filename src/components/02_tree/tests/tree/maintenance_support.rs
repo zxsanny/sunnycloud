@@ -21,7 +21,7 @@ use crate::support::START;
 /// The real 07a ledger the cascade releases usage through.
 pub fn ledger() -> Arc<PgQuotaLedger> {
     Arc::new(PgQuotaLedger::new(QuotaConfig {
-        default_quota_bytes: DEFAULT_QUOTA,
+        default_quota_bytes: Some(DEFAULT_QUOTA),
         sign_up_quota_bytes: DEFAULT_QUOTA,
     }))
 }

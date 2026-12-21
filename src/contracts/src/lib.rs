@@ -87,6 +87,7 @@ pub use media::{
 };
 pub use quota::{
     Drift, QuotaAdmin, QuotaAdminError, QuotaLedger, QuotaLedgerError, QuotaView, Reserved,
+    SharedSpace,
 };
 pub use registries::{
     AccountLifecycleHook, BlobCleanupError, BlobOwnerCleanup, CheckFuture, CycleStats, DoctorCheck,

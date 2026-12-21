@@ -49,14 +49,16 @@ async fn the_user_list_acts_as_the_admin_and_pages_by_offset_and_limit() {
                 used: 10,
                 limit: None,
             }],
-            default_quota_bytes: DEFAULT_QUOTA_BYTES,
+            default_quota_bytes: Some(DEFAULT_QUOTA_BYTES),
+            shared_free_bytes: None,
         }),
     );
     stack.script.push(
         LIST_USERS,
         Ok::<_, AdminError>(AdminUserPage {
             items: Vec::new(),
-            default_quota_bytes: DEFAULT_QUOTA_BYTES,
+            default_quota_bytes: Some(DEFAULT_QUOTA_BYTES),
+            shared_free_bytes: None,
         }),
     );
 
@@ -72,7 +74,7 @@ async fn the_user_list_acts_as_the_admin_and_pages_by_offset_and_limit() {
             "id": TARGET, "display_name": "Ada Lovelace", "role": "admin", "state": "disabled",
             "last_login": WHEN_TEXT,
             "used": 10, "limit": null,
-        }], "default_quota_bytes": DEFAULT_QUOTA_BYTES})
+        }], "shared_free_bytes": null, "default_quota_bytes": DEFAULT_QUOTA_BYTES})
     );
     assert_eq!(default_page.status, 200);
     assert_eq!(

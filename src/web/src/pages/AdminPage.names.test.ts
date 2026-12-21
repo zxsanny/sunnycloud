@@ -17,7 +17,13 @@ const accountView = (role: 'admin' | 'user') => ({
   identities: [
     { provider: 'github', email: 'marta@example.org', last_login_at: '2026-11-02T10:00:00Z' },
   ],
-  quota: { limit_bytes: null, effective_limit: 100_000_000_000, used: 0, reserved: 0 },
+  quota: {
+    limit_bytes: null,
+    effective_limit: 100_000_000_000,
+    used: 0,
+    reserved: 0,
+    shared_free: null,
+  },
   root_node_id: '0190aaaa-0000-7000-8000-0000000000bb',
 });
 
@@ -36,6 +42,7 @@ const DEFAULT_QUOTA = 100_000_000_000;
 
 const USERS = {
   default_quota_bytes: DEFAULT_QUOTA,
+  shared_free_bytes: null,
   items: [
     user(ME, { role: 'admin' }),
     user(OTHER),
@@ -54,6 +61,7 @@ function serve(over: Record<string, Reply> = {}) {
       effective_limit: 1,
       used: 0,
       reserved: 0,
+      shared_free: null,
     }),
     'GET /api/v1/devices': json({ items: [] }),
     'GET /api/v1/sessions': json({ items: [] }),
@@ -93,6 +101,7 @@ describe('users (AC-2)', () => {
     serve({
       [USERS_URL]: json({
         default_quota_bytes: DEFAULT_QUOTA,
+        shared_free_bytes: null,
         items: [user(OTHER, { display_name: '' })],
       }),
     });
@@ -114,6 +123,7 @@ describe('quotas (AC-5)', () => {
     serve({
       [USERS_URL]: json({
         default_quota_bytes: DEFAULT_QUOTA,
+        shared_free_bytes: null,
         items: [
           user(ME, { role: 'admin', limit: 50_000_000_000 }),
           user(OTHER, { limit: 250_000_000_000 }),

@@ -186,6 +186,7 @@ pub fn quota() -> QuotaView {
         effective_limit: 1_000_000,
         used: 400,
         reserved: 25,
+        shared_free: Some(999_575),
     }
 }
 

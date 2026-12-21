@@ -153,7 +153,7 @@ async fn real_wiring(site: Site) -> (Wiring, Arc<IdentityAccounts>) {
     let gc = GcQueue::new(&blob_config, api.clone(), clock.clone()).expect("gc queue");
     let marker = FileEpochMarker::new(&blob_config).expect("epoch marker");
     let quota = QuotaConfig {
-        default_quota_bytes: 10 * GIB,
+        default_quota_bytes: Some(10 * GIB),
         sign_up_quota_bytes: 10 * GIB,
     };
     let hooks: Vec<Arc<dyn AccountLifecycleHook>> = vec![

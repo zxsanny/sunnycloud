@@ -60,7 +60,7 @@
         / {formatBytes(user.limit)}
         <ProgressBar class="mt-1 w-24" value={percent ?? 0} label="Storage used" />
       {:else}
-        <span class="text-ink-2">· default limit</span>
+        <span class="text-ink-2">· no own limit</span>
       {/if}
     {/if}
   </td>
