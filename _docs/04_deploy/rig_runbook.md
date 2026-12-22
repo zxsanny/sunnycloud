@@ -165,6 +165,8 @@ database migrations, so `rollback` cannot go back to `cd9f9681`: the way back is
 `/azaion/sunnycloud/backups/db-before-b07f19fb-20261222T151447Z.dump` (read back in full; same machine as the database). A Drive import
 was running: after a deploy it goes on by itself when the lease of the old server ends, up to ten minutes later. Not tested: a signed-in
 walk on the live site, a real lent computer in another home.
+The setup file for lent computers was packed from this image (`dist/sunnycloud-storage-machine.tar.gz` in the checkout, program
+`0b2ecf9f6dc9`; checked: it unpacks, starts, reaches the live server, and a made-up join code is refused).
 
 Google Drive import (AZ-4722, from the release after `ee168558`). The release mounts `secrets/google_drive_client_id` and
 `secrets/google_drive_client_secret`. Rig already holds both, filled (N21, `google_drive_import_setup.md` step 7), so the next
