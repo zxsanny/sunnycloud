@@ -4,8 +4,7 @@ order: 730
 source: _docs/02_task_plans/team-pool/design.md section 3 and section 4, step 5
 origin: operator
 depends_on: [storage-machines-of-members]
-status: blocked
-blocked_on: storage-machines-of-members (the code comes right after it; two connected computers are needed only for the check on real machines)
+status: ready
 created: 2026-12-22
 scanned: 2026-12-22
 ---

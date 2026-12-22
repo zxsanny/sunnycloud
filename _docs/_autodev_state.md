@@ -12,8 +12,8 @@ sub_step:
   detail: ""
 retry_count: 0
 tracker: jira
-loop: 13
-waiting_on: what family members may see (asked 2026-12-22); decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20
+loop: 14
+waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20
 branch: dev
 plan_artifact:
 plan_confirmed:
@@ -82,3 +82,9 @@ role: launcher
   - tasks: admin-folder-import The server owner imports a folder on the server into a person's files (3 pts)
   - expected done: 2026-12-20T00:00Z
   - status: merged (2026-12-19, 419037d9; merge gate green: 4620 tests, 8 sync-feed failures from the dev DB connection limit passed on re-run with -j 2; coverage 86.50% overall, start.rs 90.40%; real import on the local stack not run, leftover 2026-12-19_folder-import-not-run-checks.md)
+- sunnycloud-loop-15-quota-limit-slider
+  - path: /develop/zxsanny/sunnycloud-loop-15-quota-limit-slider
+  - branch: loop/15-quota-limit-slider
+  - tasks: quota-limit-slider The server limit on Admin, Quotas is set with a slider (2 pts)
+  - expected done: 2026-12-22T12:19Z
+  - status: merged (2026-12-22T11:59Z, 160a1caa)
