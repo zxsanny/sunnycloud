@@ -3,6 +3,7 @@
 //! `LastAdmin` (409).
 
 mod invites;
+mod teams;
 mod users;
 mod wire;
 
@@ -177,4 +178,7 @@ pub(super) fn routes() -> Vec<RouteDef> {
             on(filter, invites::revoke).with_state(services(context))
         }),
     ]
+    .into_iter()
+    .chain(teams::routes())
+    .collect()
 }

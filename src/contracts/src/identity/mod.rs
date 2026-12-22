@@ -9,6 +9,7 @@ mod model;
 mod people;
 mod session;
 mod sign_in;
+mod teams;
 
 pub use account_admin::{AccountAdmin, AccountAdminError};
 pub use auth::{
@@ -35,3 +36,4 @@ pub use sign_in::{
     AuthorizationRedirect, BeginSignIn, BrowserBinding, CallbackParams, Linked, ProviderList,
     SignInError, SignInOutcome, SignInService,
 };
+pub use teams::{TeamAccount, TeamAccountError, TeamAccounts};

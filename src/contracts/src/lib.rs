@@ -47,7 +47,7 @@ pub use async_trait::async_trait;
 pub use admin::{
     AccountDeletionService, AccountService, AccountServiceError, AccountView, Actor, AdminError,
     AdminService, AdminUserPage, AdminUserView, DeletionAccepted, DeletionError, DevSeed,
-    DevSeedError, HealthReport, IdentityView,
+    DevSeedError, HealthReport, IdentityView, TeamAdmin, TeamView,
 };
 pub use blob::{BlobRef, ByteRange, ByteStream, PlaintextStream, StreamError};
 pub use blobstore::{

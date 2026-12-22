@@ -2,8 +2,12 @@
 //! other consumer, plus the readiness list, the feed shutdown token, the metrics registry and the clock (with
 //! feature `test-clock` also as the `OffsetClock` the clock routes move).
 
+use std::sync::Arc;
+
+use sc_audit::AuditWriter;
 use sc_clock::Clock;
 use sc_observability::Metrics;
+use sunnycloud_admin::{TeamAdminImpl, TeamAdminPorts};
 use sunnycloud_http_api::ApiServices;
 use sunnycloud_identity::IdentityDriveConnections;
 
@@ -60,6 +64,14 @@ pub async fn api_services(services: &ServiceContext) -> Result<ApiServices, CliE
         shared_uploads: sharing.shared_uploads.clone(),
         people: identity.accounts.clone(),
         admin: admin.admin.clone(),
+        teams: Arc::new(TeamAdminImpl::new(TeamAdminPorts {
+            teams: identity.accounts.clone(),
+            tree: tree.reader.clone(),
+            folders: tree.service.clone(),
+            shares: sharing.users.clone(),
+            deletion: admin.deletion.clone(),
+            audit: AuditWriter::clone(&*services.get::<AuditWriter>().await?),
+        })),
         accounts: admin.accounts.clone(),
         account_deletion: admin.deletion.clone(),
         thumbnail_states: planning.thumbnails.clone(),

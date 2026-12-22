@@ -37,7 +37,10 @@ impl AdminServiceImpl {
         let accounts = self
             .accounts
             .list_accounts(
-                AccountFilter::default(),
+                AccountFilter {
+                    people_only: true,
+                    ..AccountFilter::default()
+                },
                 Page {
                     offset: page.offset,
                     limit,

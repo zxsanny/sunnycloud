@@ -9,6 +9,7 @@
   import HealthTab from './admin/HealthTab.svelte';
   import InvitesTab from './admin/InvitesTab.svelte';
   import QuotasTab from './admin/QuotasTab.svelte';
+  import TeamsTab from './admin/TeamsTab.svelte';
   import UsersTab from './admin/UsersTab.svelte';
   import { isAdmin, TAB_LABELS, TABS, tabOf } from './admin/view';
 
@@ -50,6 +51,8 @@
       </div>
       {#if tab === 'users'}
         <UsersTab />
+      {:else if tab === 'teams'}
+        <TeamsTab />
       {:else if tab === 'invites'}
         <InvitesTab />
       {:else if tab === 'quotas'}

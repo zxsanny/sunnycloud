@@ -118,6 +118,7 @@ Cardinality in words: one account has one tree (one root node, many descendants)
 |---|---|---|
 | `id` | uuid PK | v7 |
 | `display_name` | text NOT NULL | from the provider profile; display only |
+| `kind` | text NOT NULL, `person` (default) or `team` | a team has no identity; its folder is shared with its people (ADR-022) |
 | `role` | text NOT NULL | `user` or `admin` |
 | `state` | text NOT NULL | `active`, `disabled`, `deleting` |
 | `created_at`, `deletion_requested_at` | timestamptz | second is NULL unless `deleting` |

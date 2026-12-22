@@ -145,6 +145,11 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
                 .sign_in
                 .register_hooks(items(&hooks))
                 .map_err(|error| failed("the account hook list", error))?;
+            // Teams are made with the same hooks as a person's account (ADR-022).
+            identity
+                .accounts
+                .register_hooks(items(&hooks))
+                .map_err(|error| failed("the account hook list of teams", error))?;
             Ok(Arc::new(AccountHooks(hooks)))
         })
         .register::<CommitEffects, _, _>(|services| async move {

@@ -8,7 +8,7 @@ pub fn admin_error_code(error: &AdminError) -> Option<ErrorCode> {
         AdminError::Forbidden => Some(ErrorCode::Forbidden),
         AdminError::LastAdmin => Some(ErrorCode::LastAdmin),
         AdminError::NotFound => Some(ErrorCode::NotFound),
-        AdminError::InvalidLimit => None,
+        AdminError::InvalidLimit | AdminError::InvalidName => None,
         AdminError::Unexpected(_) => Some(ErrorCode::Internal),
     }
 }

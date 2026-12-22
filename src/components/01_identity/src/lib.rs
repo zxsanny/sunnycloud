@@ -43,6 +43,8 @@ mod session_repo;
 mod session_service;
 mod sign_in;
 mod successor;
+mod team_repo;
+mod teams;
 
 pub use accounts::IdentityAccounts;
 pub use authenticator::IdentityAuthenticator;

@@ -118,6 +118,7 @@ impl DeletionPurger {
         let filter = AccountFilter {
             role: None,
             state: Some(AccountStatus::Deleting),
+            people_only: false,
         };
         let mut accounts = Vec::new();
         loop {

@@ -3,7 +3,7 @@ kind: queue-item
 order: 830
 source: operator, 2026-12-03 (chat): company features, to be designed in a later autodev session, after team spaces
 origin: operator
-depends_on: [AZ-4492, AZ-4495, AZ-4500]
+depends_on: [AZ-4736]
 status: ready
 blocked_on:
 created: 2026-12-03

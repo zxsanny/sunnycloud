@@ -77,7 +77,7 @@ impl Script {
 
 /// The port methods of the recording stubs that write state, from the owners' port contracts (`contracts`).
 /// Reads, and the visitor checks of 06 whose only write is an access audit, are not listed.
-pub const STATE_CHANGING_PORT_METHODS: [&str; 71] = [
+pub const STATE_CHANGING_PORT_METHODS: [&str; 76] = [
     "TreeService::create_folder",
     "TreeService::update_node",
     "TreeService::delete_node",
@@ -126,6 +126,11 @@ pub const STATE_CHANGING_PORT_METHODS: [&str; 71] = [
     "AdminService::update_user",
     "AdminService::set_quota",
     "AdminService::set_space_limit",
+    "TeamAdmin::create_team",
+    "TeamAdmin::rename_team",
+    "TeamAdmin::delete_team",
+    "TeamAdmin::set_member",
+    "TeamAdmin::remove_member",
     "AccountDeletionService::request",
     "VaultService::create_vault",
     "VaultService::replace_header",

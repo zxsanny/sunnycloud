@@ -3,7 +3,7 @@
 **Component**: 07_admin
 **Producer task**: E-17/c02 (construction), E-17/c03 (`list_users`, `update_user`, `set_quota`), E-17/c04 (last-admin rule), E-17/c07 (`health`) — `_docs/02_tasks/todo/B05-02_admin_crate_skeleton.md`, `B05-03_admin_user_management.md`, `B05-04_last_admin_guard.md`, `B05-07_admin_health_aggregation.md` (renamed to their AZ keys at Step 4)
 **Consumer tasks**: E-21/c12 (admin handlers), E-22/c03 (composition root), E-22/c08 (`admin promote|demote`), E-22/c09 (`admin user list|set-quota`); in batch E-17/c08, E-17/c09, E-17/c10
-**Version**: 1.8.0
+**Version**: 1.9.0
 **Status**: draft (open points below)
 **Last Updated**: 2026-11-22
 
@@ -42,6 +42,10 @@ The admin operations behind the web admin page and the operator CLI: list users 
 | GET | `/api/v1/admin/users` | Admin | — | 200 `{items: [AdminUserView], default_quota_bytes\|null, shared_free_bytes\|null}` |
 | GET | `/api/v1/admin/space-limits` | Admin | — | 200 `{items: [{server: "main"\|uuid, limit}]}`, servers with a limit only |
 | PUT | `/api/v1/admin/space-limits/{server}` | Admin | `{limit: int\|null}` | 204; 404 unknown data server |
+| GET | `/api/v1/admin/teams` | Admin | — | 200 `{items: [{id, name, folder_id, created_at, members: [{member_id, name, joined_at, role, created_at}]}]}` |
+| POST | `/api/v1/admin/teams` | Admin | `{name}` | 201 the team; 400 `invalid_request` for a name that cannot name a folder |
+| PATCH, DELETE | `/api/v1/admin/teams/{id}` | Admin | `{name}` / — | 204; DELETE deletes the team and its files as an account |
+| PUT, DELETE | `/api/v1/admin/teams/{id}/members/{member_id}` | Admin | `{role}` / — | 204; 404 for an unknown team or person |
 | PATCH | `/api/v1/admin/users/{id}` | Admin | `{role?, state?}` | 200 |
 | PUT | `/api/v1/admin/users/{id}/quota` | Admin | `{limit_bytes}` or null | 200 |
 | GET | `/api/v1/admin/health` | Admin | — | 200 `HealthReport` |
@@ -111,4 +115,5 @@ The admin operations behind the web admin page and the operator CLI: list users 
 | 1.6.0 | 2026-12-21 | `default_quota_bytes` may be `null`; `shared_free_bytes` is the free space people without a limit share then | AZ-4733 |
 | 1.7.0 | 2026-12-21 | `space_limit_bytes`: the most the files of this server may take together | AZ-4734 |
 | 1.8.0 | 2026-12-21 | `space_limits`, `set_space_limit` and their routes; `space_limit_bytes` is gone from the user list | AZ-4735 |
+| 1.9.0 | 2026-12-22 | Port `TeamAdmin` (teams, create, rename, delete, set and remove a person) and its routes; `AdminError::InvalidName` | AZ-4736 |
 | 1.5.0 | 2026-11-22 | `list_users` returns `AdminUserPage{items, default_quota_bytes}` instead of the bare list (the operator CLI reads `items`); the value comes from the new `QuotaAdmin::default_quota_bytes` | owner decision 2026-11-22 |

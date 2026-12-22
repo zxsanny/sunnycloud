@@ -34,6 +34,8 @@ export type AdminUserList = components['schemas']['AdminUserList'];
 export type AdminUserUpdate = components['schemas']['AdminUserUpdate'];
 export type AdminHealth = components['schemas']['AdminHealth'];
 export type InviteList = components['schemas']['InviteList'];
+export type AdminTeam = components['schemas']['AdminTeam'];
+export type AdminTeamList = components['schemas']['AdminTeamList'];
 export type CreatedInvite = components['schemas']['CreatedInvite'];
 export type DataServerList = components['schemas']['DataServerList'];
 export type AddedDataServer = components['schemas']['AddedDataServer'];
@@ -216,6 +218,29 @@ export function createApi(options: ApiOptions = {}) {
         client.PUT('/api/v1/admin/space-limits/{server}', {
           params: { path: { server } },
           body: { limit },
+        }),
+      ),
+    getAdminTeams: () => send(() => client.GET('/api/v1/admin/teams')),
+    postAdminTeam: (name: string) =>
+      send(() => client.POST('/api/v1/admin/teams', { body: { name } })),
+    patchAdminTeam: (id: string, name: string) =>
+      send(() =>
+        client.PATCH('/api/v1/admin/teams/{id}', { params: { path: { id } }, body: { name } }),
+      ),
+    /** Deletes the team's folder and every file in it, as an account is deleted. */
+    deleteAdminTeam: (id: string) =>
+      send(() => client.DELETE('/api/v1/admin/teams/{id}', { params: { path: { id } } })),
+    putAdminTeamMember: (id: string, memberId: string, role: 'viewer' | 'editor') =>
+      send(() =>
+        client.PUT('/api/v1/admin/teams/{id}/members/{member_id}', {
+          params: { path: { id, member_id: memberId } },
+          body: { role },
+        }),
+      ),
+    deleteAdminTeamMember: (id: string, memberId: string) =>
+      send(() =>
+        client.DELETE('/api/v1/admin/teams/{id}/members/{member_id}', {
+          params: { path: { id, member_id: memberId } },
         }),
       ),
     getAdminInvites: () => send(() => client.GET('/api/v1/admin/invites')),

@@ -179,6 +179,8 @@ pub struct AccountProfile {
 pub struct AccountFilter {
     pub role: Option<Role>,
     pub state: Option<AccountStatus>,
+    /// Leaves teams out (ADR-022): the accounts people sign in to.
+    pub people_only: bool,
 }
 
 /// Why a session is revoked (the `revoke_reason` values of the data model).

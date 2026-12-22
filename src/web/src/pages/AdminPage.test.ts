@@ -83,7 +83,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('visibility (AC-1)', () => {
-  it('shows the admin navigation and all five tabs to an admin', async () => {
+  it('shows the admin navigation and all six tabs to an admin', async () => {
     // Arrange
     serve();
 
@@ -99,6 +99,7 @@ describe('visibility (AC-1)', () => {
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab');
     expect(tabs.map((tab) => tab.textContent?.trim())).toEqual([
       'Users',
+      'Teams',
       'Invites',
       'Quotas',
       'Health',

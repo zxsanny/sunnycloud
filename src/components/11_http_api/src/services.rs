@@ -6,8 +6,8 @@ use contracts::{
     DeviceGrantService, DownloadService, DriveConnectionService, DriveImportService, InviteService,
     KeyDelivery, PeopleDirectory, PrincipalRevalidator, PublicShareService, ReadinessCheck,
     RepairIntake, SessionService, ShareService, SharedTree, SharedUploads, SignInService,
-    ThumbnailStateSource, TreeReader, TreeService, TreeTrash, UploadService, UserShareService,
-    VaultService, WorkerAuthenticator, WorkerJobs,
+    TeamAdmin, ThumbnailStateSource, TreeReader, TreeService, TreeTrash, UploadService,
+    UserShareService, VaultService, WorkerAuthenticator, WorkerJobs,
 };
 use sc_clock::Clock;
 use sc_observability::Metrics;
@@ -64,6 +64,8 @@ pub struct ApiServices {
     pub shared_uploads: Arc<dyn SharedUploads>,
     pub people: Arc<dyn PeopleDirectory>,
     pub admin: Arc<dyn AdminService>,
+    /// Teams on the admin page (ADR-022).
+    pub teams: Arc<dyn TeamAdmin>,
     pub accounts: Arc<dyn AccountService>,
     pub account_deletion: Arc<dyn AccountDeletionService>,
     pub thumbnail_states: Arc<dyn ThumbnailStateSource>,

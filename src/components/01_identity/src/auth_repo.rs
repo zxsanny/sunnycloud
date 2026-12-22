@@ -483,13 +483,12 @@ pub(crate) async fn exchange_login_code(
 /// read runs in system scope.
 pub(crate) async fn list_accounts(
     db: &Db,
-    role: Option<&str>,
-    state: Option<&str>,
+    filter: &account_repo::ListFilter<'_>,
     limit: i64,
     offset: i64,
 ) -> Result<Vec<ListedAccount>, RunError<DbError>> {
     db.run_system("account_list", async |tx| {
-        account_repo::list(tx, role, state, limit, offset).await
+        account_repo::list(tx, filter, limit, offset).await
     })
     .await
 }

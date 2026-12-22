@@ -2,7 +2,7 @@
 //! items shared with the caller. Session only: a device token never manages shares.
 
 mod handlers;
-mod wire;
+pub(crate) mod wire;
 
 use axum::routing::on;
 use sc_error::ErrorCode;

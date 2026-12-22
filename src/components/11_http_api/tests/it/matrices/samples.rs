@@ -136,6 +136,26 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
         | "AdminService::set_space_limit" => {
             script.push(static_key(owner), Ok::<(), AdminError>(()));
         }
+        "TeamAdmin::teams" => script.push(
+            "TeamAdmin::teams",
+            Ok::<Vec<TeamView>, AdminError>(Vec::new()),
+        ),
+        "TeamAdmin::create_team" => script.push(
+            "TeamAdmin::create_team",
+            Ok::<_, AdminError>(TeamView {
+                id: Uuid::from_u128(0x7E),
+                name: "Family".to_owned(),
+                folder_id: Some(NODE),
+                created_at: WHEN,
+                members: Vec::new(),
+            }),
+        ),
+        "TeamAdmin::rename_team"
+        | "TeamAdmin::delete_team"
+        | "TeamAdmin::set_member"
+        | "TeamAdmin::remove_member" => {
+            script.push(static_key(owner), Ok::<(), AdminError>(()));
+        }
         "InviteService::create_invite" => script.push(
             "InviteService::create_invite",
             Ok::<_, InviteError>(CreatedInvite {
@@ -459,7 +479,11 @@ pub(super) fn committed() -> Committed {
 
 /// The `'static` key of an owner the match above names; the script keys calls by `&'static str`.
 fn static_key(owner: &str) -> &'static str {
-    const KEYS: [&str; 7] = [
+    const KEYS: [&str; 11] = [
+        "TeamAdmin::rename_team",
+        "TeamAdmin::delete_team",
+        "TeamAdmin::set_member",
+        "TeamAdmin::remove_member",
         "AdminService::set_space_limit",
         "AdminService::update_user",
         "AdminService::set_quota",

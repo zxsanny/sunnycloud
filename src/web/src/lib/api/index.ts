@@ -4,6 +4,8 @@ export type {
   AccountDeletionAccepted,
   AddedDataServer,
   AdminHealth,
+  AdminTeam,
+  AdminTeamList,
   AdminUserList,
   AdminUserUpdate,
   Api,

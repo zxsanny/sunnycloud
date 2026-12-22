@@ -36,7 +36,9 @@ else
   cd "$workspace_dir"
   # Most tests wait (database, timers, child processes), so twice the CPUs keeps the cores busy: 4 cores ran the
   # workspace in 751 s at 4 test threads and 470 s at 8.
-  export NEXTEST_TEST_THREADS="${NEXTEST_TEST_THREADS:-$(( $(nproc) * 2 ))}"
+  # Twice the CPUs, at most 12 (owner, 2026-12-22; _docs/00_problem/restrictions.md): 8 on a 4-vCPU CI runner.
+  threads=$(( $(nproc) * 2 )); (( threads > 12 )) && threads=12
+  export NEXTEST_TEST_THREADS="${NEXTEST_TEST_THREADS:-$threads}"
   partition=()
   if [ -n "${COVERAGE_PARTITION:-}" ]; then partition=(--partition "count:$COVERAGE_PARTITION"); fi
   echo "$tag step 1/3: cargo llvm-cov nextest --workspace --locked --no-fail-fast ${partition[*]:-} (instrumented test run)"

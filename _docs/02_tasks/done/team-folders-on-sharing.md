@@ -4,7 +4,7 @@ order: 710
 source: _docs/02_task_plans/team-pool/design.md section 4, step 2; D56 A
 origin: operator
 depends_on: [team-shared-pool]
-status: ready
+status: done (AZ-4736, 2026-12-22)
 blocked_on:
 created: 2026-12-21
 scanned: 2026-12-21

@@ -47,3 +47,7 @@
 - Licence: AGPL-3.0 for server, workers, desktop and apps, with an App Store exception file. The worker image ships ffmpeg with libx264 (GPL); whoever publishes it must also offer the corresponding source. Slint (GPL-3.0) is compatible. The licence file is added before the first outside contribution.
 - Builds on GitHub Actions with actions pinned by commit SHA and image digests pinned; fallback is git.azaion.com (Forgejo) with ci.azaion.com (Woodpecker). Primary remote: https://github.com/zxsanny/sunnycloud.git.
 - Backup and restore (database, blobs, master key) and release upgrades are documented and tested.
+- Tests and builds on a developer machine use at most 12 CPUs (owner, 2026-12-22: "use only 12 cpus for tests and
+  builds"): cargo `build.jobs = 12` (`src/.cargo/config.toml`), nextest `test-threads = 12` (`src/.config/nextest.toml`,
+  `scripts/ci/check-coverage.sh` takes twice the CPUs up to 12), vitest `maxWorkers: 12` (`src/web/vite.config.ts`). A command
+  line never asks for more (`-j`, `--test-threads`).

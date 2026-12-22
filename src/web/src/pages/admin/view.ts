@@ -1,10 +1,11 @@
 import type { Account, AdminHealth } from '$lib/api';
 
-export const TABS = ['users', 'invites', 'quotas', 'health', 'data-servers'] as const;
+export const TABS = ['users', 'teams', 'invites', 'quotas', 'health', 'data-servers'] as const;
 export type Tab = (typeof TABS)[number];
 
 export const TAB_LABELS: Record<Tab, string> = {
   users: 'Users',
+  teams: 'Teams',
   invites: 'Invites',
   quotas: 'Quotas',
   health: 'Health',

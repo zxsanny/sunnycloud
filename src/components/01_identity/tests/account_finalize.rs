@@ -129,6 +129,7 @@ async fn role_change_commits_and_the_listing_shows_role_state_and_last_login() {
             AccountFilter {
                 role: Some(Role::Admin),
                 state: None,
+                people_only: false,
             },
             Page {
                 offset: 0,
@@ -152,6 +153,7 @@ async fn role_change_commits_and_the_listing_shows_role_state_and_last_login() {
             AccountFilter {
                 role: None,
                 state: Some(AccountStatus::Disabled),
+                people_only: false,
             },
             Page {
                 offset: 0,
