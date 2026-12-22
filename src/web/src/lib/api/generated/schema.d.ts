@@ -2306,6 +2306,8 @@ export interface components {
                 /** @description `main` or a data server's id. */
                 server: string;
             }[];
+            /** @description The size of the disk that holds the main server's files, used or not. */
+            main_disk_bytes: number;
         };
         AdminTeam: {
             /** Format: date-time */

@@ -129,7 +129,10 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
         ),
         "AdminService::space_limits" => script.push(
             "AdminService::space_limits",
-            Ok::<Vec<contracts::SpaceLimit>, AdminError>(Vec::new()),
+            Ok::<_, AdminError>(contracts::ServerSpace {
+                limits: Vec::new(),
+                main_disk_bytes: 9,
+            }),
         ),
         "AdminService::update_user"
         | "AdminService::set_quota"

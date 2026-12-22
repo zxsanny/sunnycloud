@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use contracts::{
     AccountAdmin, AccountState, Actor, AdminError, AdminService, AdminUserPage, HealthContributor,
-    HealthReport, Page, QuotaAdmin, Role, SpaceLimit, SpaceLimits, async_trait,
+    HealthReport, Page, QuotaAdmin, Role, ServerSpace, SpaceLimits, async_trait,
 };
 use sc_audit::AuditWriter;
 use sc_db::Db;
@@ -91,12 +91,14 @@ impl AdminService for AdminServiceImpl {
         self.apply_quota(actor, account, limit).await
     }
 
-    async fn space_limits(&self, actor: &Actor) -> Result<Vec<SpaceLimit>, AdminError> {
+    async fn space_limits(&self, actor: &Actor) -> Result<ServerSpace, AdminError> {
         authorize(actor)?;
-        self.space_limits
-            .all()
-            .await
-            .map_err(AdminError::Unexpected)
+        let limits = self.space_limits.all().await;
+        let main_disk_bytes = self.space_limits.main_disk_bytes().await;
+        Ok(ServerSpace {
+            limits: limits.map_err(AdminError::Unexpected)?,
+            main_disk_bytes: main_disk_bytes.map_err(AdminError::Unexpected)?,
+        })
     }
 
     async fn set_space_limit(

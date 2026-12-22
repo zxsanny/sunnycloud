@@ -5,7 +5,7 @@ mod support;
 use contracts::{Actor, AdminError, AdminService, PrincipalKind, Role, SpaceLimit};
 use support::harness::{Harness, admin_actor, principal};
 use support::seed;
-use support::space_limits_double::DATA_SERVER;
+use support::space_limits_double::{DATA_SERVER, MAIN_DISK};
 use uuid::Uuid;
 
 const TB: i64 = 1_000_000_000_000;
@@ -39,8 +39,12 @@ async fn each_server_has_its_own_limit_and_every_change_is_audited() {
         data_server,
         limit_bytes,
     };
-    assert_eq!(both, [limit(None, TB), limit(Some(DATA_SERVER), 2 * TB)]);
-    assert_eq!(left, [limit(Some(DATA_SERVER), 2 * TB)]);
+    assert_eq!(both.main_disk_bytes, MAIN_DISK);
+    assert_eq!(
+        both.limits,
+        [limit(None, TB), limit(Some(DATA_SERVER), 2 * TB)]
+    );
+    assert_eq!(left.limits, [limit(Some(DATA_SERVER), 2 * TB)]);
     assert!(matches!(unknown, Err(AdminError::NotFound)), "{unknown:?}");
     assert!(
         matches!(negative, Err(AdminError::InvalidLimit)),

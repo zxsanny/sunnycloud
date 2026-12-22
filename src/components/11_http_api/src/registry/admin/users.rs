@@ -67,12 +67,12 @@ pub(super) async fn set_quota(
 }
 
 pub(super) async fn space_limits(State(services): State<Services>, user: User) -> Answer {
-    let limits = services
+    let space = services
         .admin
         .space_limits(&actor(&user))
         .await
         .map_err(refused(user.request_id))?;
-    Ok(Json(wire::space_limits(&limits)).into_response())
+    Ok(Json(wire::space_limits(&space)).into_response())
 }
 
 pub(super) async fn set_space_limit(

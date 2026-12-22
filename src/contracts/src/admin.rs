@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::common::{Fault, Page};
 pub use crate::identity::IdentityView;
 use crate::identity::{AccountState, AccountStatus, Principal, Role};
-use crate::quota::{QuotaView, SpaceLimit};
+use crate::quota::{QuotaView, ServerSpace};
 use crate::registries::HealthItem;
 use crate::sharing::{ShareMember, ShareRole};
 
@@ -99,8 +99,8 @@ pub trait AdminService: Send + Sync {
         limit: Option<i64>,
     ) -> Result<(), AdminError>;
 
-    /// The servers that have a space limit.
-    async fn space_limits(&self, actor: &Actor) -> Result<Vec<SpaceLimit>, AdminError>;
+    /// The servers that have a space limit, and the size of the main server's disk.
+    async fn space_limits(&self, actor: &Actor) -> Result<ServerSpace, AdminError>;
 
     /// The most the files of one server may take together (`data_server` of `None` is the main server); `None`
     /// removes the limit.

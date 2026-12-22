@@ -343,7 +343,7 @@ impl AdminService for RecordingAdmin {
         self.next("AdminService::set_quota")
     }
 
-    async fn space_limits(&self, actor: &Actor) -> Result<Vec<contracts::SpaceLimit>, AdminError> {
+    async fn space_limits(&self, actor: &Actor) -> Result<contracts::ServerSpace, AdminError> {
         self.0
             .record(format!("AdminService::space_limits {}", actor_text(actor)));
         self.next("AdminService::space_limits")

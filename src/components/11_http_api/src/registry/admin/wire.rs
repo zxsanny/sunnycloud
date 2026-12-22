@@ -3,7 +3,7 @@
 
 use contracts::{
     AccountState, AccountStatus, AdminUserPage, CreatedInvite, HealthReport, HealthStatus,
-    InviteInfo, Role, SpaceLimit,
+    InviteInfo, Role, ServerSpace,
 };
 use serde_json::{Value, json};
 
@@ -87,8 +87,9 @@ pub(super) fn user_list(page: &AdminUserPage) -> Value {
 /// The name of the main server where a data server has its id.
 pub(super) const MAIN_SERVER: &str = "main";
 
-pub(super) fn space_limits(limits: &[SpaceLimit]) -> Value {
-    let items: Vec<Value> = limits
+pub(super) fn space_limits(space: &ServerSpace) -> Value {
+    let items: Vec<Value> = space
+        .limits
         .iter()
         .map(|item| {
             let server = item
@@ -97,7 +98,7 @@ pub(super) fn space_limits(limits: &[SpaceLimit]) -> Value {
             json!({"server": server, "limit": item.limit_bytes})
         })
         .collect();
-    json!({"items": items})
+    json!({"items": items, "main_disk_bytes": space.main_disk_bytes})
 }
 
 pub(super) fn health(report: &HealthReport) -> Value {
@@ -214,8 +215,8 @@ pub(super) const SPACE_LIMIT_LIST: SchemaRef = SchemaRef {
     build: || {
         json!({
             "type": "object",
-            "required": ["items"],
-            "properties": {"items": {"type": "array", "items": {
+            "required": ["items", "main_disk_bytes"],
+            "properties": {"main_disk_bytes": {"type": "integer", "description": "The size of the disk that holds the main server's files, used or not."}, "items": {"type": "array", "items": {
                 "type": "object",
                 "required": ["server", "limit"],
                 "properties": {

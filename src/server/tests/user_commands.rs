@@ -61,7 +61,7 @@ impl AdminService for Recorder {
         (self.quota_answer)()
     }
 
-    async fn space_limits(&self, _: &Actor) -> Result<Vec<contracts::SpaceLimit>, AdminError> {
+    async fn space_limits(&self, _: &Actor) -> Result<contracts::ServerSpace, AdminError> {
         unreachable!("not such a command")
     }
 

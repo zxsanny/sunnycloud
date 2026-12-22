@@ -63,6 +63,14 @@ impl BlobVolumeSpace {
         *self.cap.limit() = limit;
     }
 
+    /// The size of the disk that holds the files, used or not.
+    pub(crate) fn disk_bytes(&self) -> io::Result<u64> {
+        if self.root.as_os_str().is_empty() {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        Ok(volume_space(&self.root)?.total)
+    }
+
     /// Bytes still to be taken, never more than the writer admits.
     fn room(&self) -> io::Result<u64> {
         if self.root.as_os_str().is_empty() {

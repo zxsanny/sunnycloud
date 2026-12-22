@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   inviteStatus,
   isAdmin,
+  limitAt,
   limitBytes,
+  limitScale,
+  positionOf,
   readiness,
   tabOf,
   userChoiceLabel,
@@ -27,6 +30,36 @@ describe('navigation by role (AC-1)', () => {
   it('opens Users for a missing or unknown tab', () => {
     // Arrange / Act / Assert
     expect([tabOf(null), tabOf('nope'), tabOf('health')]).toEqual(['users', 'users', 'health']);
+  });
+});
+
+describe('limit slider', () => {
+  it.each([
+    [1_800_000_000_000, 10_000_000_000, 180],
+    [2_000_000_000_001, 20_000_000_000, 101],
+    [250_000_000_000, 2_000_000_000, 125],
+    [0, 1, 1],
+  ])('cuts a disk of %d bytes into steps of %d', (disk, step, positions) => {
+    // Act
+    const scale = limitScale(disk);
+
+    // Assert
+    expect(scale).toEqual({ step, positions });
+  });
+
+  it('has no limit at its last position and the nearest position for any stored limit', () => {
+    // Arrange
+    const scale = limitScale(1_800_000_000_000);
+
+    // Act
+    const limits = [1, 50, 179, 180].map((position) => limitAt(scale, position));
+    const positions = [null, 0, 504_000_000_000, 3_000_000_000_000].map((limit) =>
+      positionOf(scale, limit),
+    );
+
+    // Assert
+    expect(limits).toEqual([10_000_000_000, 500_000_000_000, 1_790_000_000_000, null]);
+    expect(positions).toEqual([180, 1, 50, 180]);
   });
 });
 

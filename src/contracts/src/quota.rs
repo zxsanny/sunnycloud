@@ -127,12 +127,23 @@ pub struct SpaceLimit {
     pub limit_bytes: i64,
 }
 
+/// The limits, with the size of the main server's disk they are chosen against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerSpace {
+    /// Servers without a limit are omitted.
+    pub limits: Vec<SpaceLimit>,
+    pub main_disk_bytes: i64,
+}
+
 /// The space limits of the servers, provided by 04. The main server's holds from the moment it is set; a data server
 /// reads its own from its copy of the database.
 #[async_trait]
 pub trait SpaceLimits: Send + Sync {
     /// Servers without a limit are omitted.
     async fn all(&self) -> Result<Vec<SpaceLimit>, Fault>;
+
+    /// The size of the disk that holds the main server's files, used or not.
+    async fn main_disk_bytes(&self) -> Result<i64, Fault>;
 
     /// `None` removes the limit. `false` when there is no such data server. A limit below what the files take now
     /// removes none of them.

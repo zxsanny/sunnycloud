@@ -56,6 +56,7 @@ async fn a_set_space_limit_holds_at_once_and_after_a_restart_until_it_is_removed
     let (restarted, after_restart) = rig.limited_writer().await;
     let third = restarted.create_file(plan(), size, true).await;
     let stored = after_restart.all().await.expect("limits");
+    let disk = after_restart.main_disk_bytes().await.expect("disk");
     after_restart.set(None, None).await.expect("removed");
     let fourth = restarted.create_file(plan(), size, true).await;
 
@@ -69,6 +70,10 @@ async fn a_set_space_limit_holds_at_once_and_after_a_restart_until_it_is_removed
     assert!(matches!(third, Err(BlobError::FreeSpaceFloor)), "{third:?}");
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].limit_bytes, 50 * MIB as i64);
+    assert!(
+        disk > 50 * MIB as i64,
+        "the size of the disk, not the limit: {disk}"
+    );
     assert!(fourth.is_ok(), "{fourth:?}");
     assert_eq!(rig.blob_files().len(), 2);
     drop((writer, limits, restarted, after_restart));
