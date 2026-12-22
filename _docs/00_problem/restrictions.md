@@ -50,4 +50,5 @@
 - Tests and builds on a developer machine use at most 12 CPUs (owner, 2026-12-22: "use only 12 cpus for tests and
   builds"): cargo `build.jobs = 12` (`src/.cargo/config.toml`), nextest `test-threads = 12` (`src/.config/nextest.toml`,
   `scripts/ci/check-coverage.sh` takes twice the CPUs up to 12), vitest `maxWorkers: 12` (`src/web/vite.config.ts`). A command
-  line never asks for more (`-j`, `--test-threads`).
+  line never asks for more (`-j`, `--test-threads`). The production images and the running server on rig are not capped: the image builds set
+  `CARGO_BUILD_JOBS=default` (`deploy/docker/*.Dockerfile`, owner, 2026-12-22: "Real rig could take more cpu").
