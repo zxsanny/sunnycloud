@@ -1,4 +1,4 @@
-//! The copying part of the Google Drive import job (AZ-4723): the stored plan's files one by one, each read from
+//! The copying part of the Google Drive import job (AZ-4723): the stored plan's files, four at once (AZ-4755), each read from
 //! Google (an export into memory, a binary file as a stream) and written by the folder import's `import_file`; the
 //! claim renewed while a file copies. A file found `writing` after a restart is counted when its commit landed and
 //! copied again otherwise. After the last file the run is `done`, or `syncing` with "Keep in sync" on (AZ-4724).
@@ -12,6 +12,8 @@ use std::task::Poll;
 use contracts::{
     ByteStream, DriveAccessToken, DriveRunState, FileOutcome, ImportError, NodeSelector, ReadyFile,
 };
+use futures_util::future::join_all;
+use futures_util::lock::Mutex;
 use sc_clock::MonotonicInstant;
 use uuid::Uuid;
 
@@ -25,61 +27,168 @@ use super::skip_text;
 use crate::import::plan::ExistingNode;
 use crate::import::write;
 
+/// What a copy does next.
+enum Step {
+    Copy(Box<OpenFile>),
+    /// Every file left is under way in another copy.
+    LastUnderWay,
+    /// The run is done, syncing, paused or cancelled.
+    Settled,
+}
+
+/// How many files of a run are copied at once: half of a person's open uploads (`max_open_sessions`, 8), so their own
+/// uploads go on beside an import.
+const FILES_AT_ONCE: usize = 4;
+
+/// What the copies of one cycle share.
+struct Copies {
+    /// Held while the next file is taken, so no two copies take the same one.
+    turn: Mutex<Turn>,
+    /// Google's token, asked for once for all copies.
+    token: Mutex<Option<DriveAccessToken>>,
+    started: MonotonicInstant,
+    deadline: MonotonicInstant,
+    bytes_then: u64,
+}
+
+struct Turn {
+    /// The ordinals of the files being copied and when each began.
+    under_way: Vec<(i32, MonotonicInstant)>,
+    handled: u64,
+    /// Why no further file is taken.
+    stop: Option<Stop>,
+    pace: Pace,
+}
+
 impl DriveImportJob {
-    /// Copies the run's next files until `deadline`, a pause, a cancel or the end of the plan.
+    /// Copies the run's next files, [`FILES_AT_ONCE`] at a time, until `deadline`, a pause, a cancel, a failure or the
+    /// end of the plan; the files under way are finished first.
     pub(super) async fn copy(&self, run: &RunRow, deadline: MonotonicInstant) -> (Stop, u64) {
-        let account = run.account_id;
-        let mut token = None;
-        let mut handled = 0;
         let started = self.clock().monotonic();
-        let bytes_then = u64::try_from(run.bytes_done).unwrap_or(0);
         let mut pace = Pace::new(self.progress_interval);
         // The first announcement of this cycle waits for a pace: the state change before it was announced.
         pace.due(started);
-        loop {
-            if self.clock().monotonic() >= deadline {
-                return (Stop::Later, handled);
-            }
-            let step = self
-                .in_account(account, async |tx| {
-                    // Locked as `act` locks it: a pause or a cancel is never overwritten with done.
-                    let Some(row) = run_repo::by_id(tx, run.id, true)
-                        .await?
-                        .filter(|row| row.state == DriveRunState::Running)
-                    else {
-                        return Ok(None);
-                    };
-                    match file_repo::next_file(tx, run.id).await? {
-                        Some(file) => Ok(Some(Some(file))),
-                        None if row.choices.keep_in_sync && row.change_token.is_some() => {
-                            run_repo::to_syncing(tx, run.id, self.sync_due()).await?;
-                            Ok(Some(None))
-                        }
-                        None => {
-                            let now = self.clock().now_utc();
-                            run_repo::set_state(tx, run.id, DriveRunState::Done, Some(now)).await?;
-                            Ok(Some(None))
-                        }
-                    }
-                })
-                .await;
-            let file = match step {
-                Ok(Some(Some(file))) => file,
-                Ok(Some(None) | None) => return (Stop::Settled, handled),
-                Err(stop) => return (stop, handled),
-            };
-            if let Err(stop) = self.copy_file(run, &file, &mut token).await {
-                return (stop, handled);
-            }
-            handled += 1;
+        let copies = Copies {
+            turn: Mutex::new(Turn {
+                under_way: Vec::new(),
+                handled: 0,
+                stop: None,
+                pace,
+            }),
+            token: Mutex::new(None),
+            started,
+            deadline,
+            bytes_then: u64::try_from(run.bytes_done).unwrap_or(0),
+        };
+        // Polled together: a copy that holds the run's row goes on while another waits for that row.
+        join_all((0..FILES_AT_ONCE).map(|_| self.copy_in_turn(run, &copies))).await;
+        let turn = copies.turn.into_inner();
+        (turn.stop.unwrap_or(Stop::Settled), turn.handled)
+    }
+
+    /// One of the copies at work: takes a file, copies it and takes the next, until there is none to take.
+    async fn copy_in_turn(&self, run: &RunRow, copies: &Copies) {
+        while let Some(file) = self.take_file(run, copies).await {
+            let copied = self.copy_file(run, &file, &copies.token).await;
             let now = self.clock().monotonic();
-            if pace.due(now) {
+            let mut turn = copies.turn.lock().await;
+            turn.under_way
+                .retain(|(ordinal, _)| *ordinal != file.ordinal);
+            let announce = match copied {
+                Ok(()) => {
+                    turn.handled += 1;
+                    turn.pace.due(now)
+                }
+                Err(stop) => {
+                    // A failure says more than "later" or a pause.
+                    if !matches!(turn.stop, Some(Stop::Failed(_) | Stop::Fault(_))) {
+                        turn.stop = Some(stop);
+                    }
+                    false
+                }
+            };
+            drop(turn);
+            if announce {
                 let copying = Copying {
-                    bytes_then,
-                    elapsed: now.saturating_duration_since(started),
+                    bytes_then: copies.bytes_then,
+                    elapsed: now.saturating_duration_since(copies.started),
                 };
-                self.announce(account, run.id, Some(copying), None).await;
+                self.announce(run.account_id, run.id, Some(copying), None)
+                    .await;
             }
+        }
+    }
+
+    /// The next file to copy. `None` when this cycle takes no more; after the last file of the plan the run is settled.
+    async fn take_file(&self, run: &RunRow, copies: &Copies) -> Option<OpenFile> {
+        let mut turn = copies.turn.lock().await;
+        if turn.stop.is_some() {
+            return None;
+        }
+        let now = self.clock().monotonic();
+        // A file that began in this cycle may take hours: the other copies go on beside it.
+        let long_one = turn.under_way.iter().any(|(_, at)| *at < copies.deadline);
+        if now >= copies.deadline && !long_one {
+            turn.stop = Some(Stop::Later);
+            return None;
+        }
+        let under_way: Vec<i32> = turn.under_way.iter().map(|(ordinal, _)| *ordinal).collect();
+        match self.next_step(run, &under_way).await {
+            Ok(Step::Copy(file)) => {
+                turn.under_way.push((file.ordinal, now));
+                Some(*file)
+            }
+            Ok(Step::LastUnderWay) => None,
+            Ok(Step::Settled) => {
+                turn.stop = Some(Stop::Settled);
+                None
+            }
+            Err(stop) => {
+                turn.stop = Some(stop);
+                None
+            }
+        }
+    }
+
+    async fn next_step(&self, run: &RunRow, under_way: &[i32]) -> Result<Step, Stop> {
+        self.in_account(run.account_id, async |tx| {
+            // Locked as `act` locks it: a pause or a cancel is never overwritten with done.
+            let Some(row) = run_repo::by_id(tx, run.id, true)
+                .await?
+                .filter(|row| row.state == DriveRunState::Running)
+            else {
+                return Ok(Step::Settled);
+            };
+            if let Some(file) = file_repo::next_file(tx, run.id, under_way).await? {
+                return Ok(Step::Copy(Box::new(file)));
+            }
+            if !under_way.is_empty() {
+                return Ok(Step::LastUnderWay);
+            }
+            if row.choices.keep_in_sync && row.change_token.is_some() {
+                run_repo::to_syncing(tx, run.id, self.sync_due()).await?;
+            } else {
+                let now = self.clock().now_utc();
+                run_repo::set_state(tx, run.id, DriveRunState::Done, Some(now)).await?;
+            }
+            Ok(Step::Settled)
+        })
+        .await
+    }
+
+    /// The copies' token, asked for by the first that needs it.
+    async fn shared_token(
+        &self,
+        account: Uuid,
+        shared: &Mutex<Option<DriveAccessToken>>,
+    ) -> Result<DriveAccessToken, Stop> {
+        let mut held = shared.lock().await;
+        if held.is_none() {
+            *held = Some(self.token(account).await?);
+        }
+        match &*held {
+            Some(token) => Ok(DriveAccessToken(token.0.clone())),
+            None => Err(Stop::Later),
         }
     }
 
@@ -87,7 +196,7 @@ impl DriveImportJob {
         &self,
         run: &RunRow,
         file: &OpenFile,
-        token: &mut Option<DriveAccessToken>,
+        token: &Mutex<Option<DriveAccessToken>>,
     ) -> Result<(), Stop> {
         let account = run.account_id;
         if file.writing {
@@ -187,13 +296,15 @@ impl DriveImportJob {
         &self,
         account: Uuid,
         file: &OpenFile,
-        token: &mut Option<DriveAccessToken>,
+        shared: &Mutex<Option<DriveAccessToken>>,
     ) -> Result<Result<(ByteStream, u64), String>, Stop> {
+        let taken = self.shared_token(account, shared).await?;
+        let mut token = Some(DriveAccessToken(taken.0.clone()));
         let source = Arc::clone(&self.source);
         let id = file.drive_id.clone();
         let fetched = match file.export {
             Some(export) => self
-                .with_token(account, token, |held| {
+                .with_token(account, &mut token, |held| {
                     let (source, id) = (Arc::clone(&source), id.clone());
                     async move {
                         let result = source.export(&held, &id, export).await;
@@ -207,7 +318,7 @@ impl DriveImportJob {
                     (body, size)
                 }),
             None => self
-                .with_token(account, token, |held| {
+                .with_token(account, &mut token, |held| {
                     let (source, id) = (Arc::clone(&source), id.clone());
                     async move {
                         let result = source.media(&held, &id).await;
@@ -217,6 +328,10 @@ impl DriveImportJob {
                 .await?
                 .map(|body| (body, file.size)),
         };
+        // Google refused the token and a fresh one was asked for: the other copies use it too.
+        if let Some(fresh) = token.filter(|token| *token.0 != *taken.0) {
+            *shared.lock().await = Some(fresh);
+        }
         match fetched {
             Ok(fetched) => Ok(Ok(fetched)),
             Err(GoogleError::NotFound) => Ok(Err("removed from Google Drive".to_owned())),
