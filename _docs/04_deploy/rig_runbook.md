@@ -170,6 +170,12 @@ walk on the live site, a real lent computer in another home.
 The setup file for lent computers was packed from this image (`dist/sunnycloud-storage-machine.tar.gz` in the checkout, program
 `0b2ecf9f6dc9`; checked: it unpacks, starts, reaches the live server, and a made-up join code is refused).
 
+Redeployed 2026-12-22, 17:02 UTC, with `6750cf14` (lend a disk with one command AZ-4757; the import's button says Stop import). CI green
+on that commit; no database changes, so `rollback` to `b07f19fb` works. `doctor` 20 checks ok; `/lend/lend.sh` is the committed file and the
+packed program downloads through the public address (Cloudflare does not cache it); the one command, run on zxstation with a made-up code,
+downloads, starts and is refused by the live server as it should be. Backup before it: `db-before-6750cf14-20261222T170112Z.dump`. Not
+tested: a join with a real code on the live site.
+
 Google Drive import (AZ-4722, from the release after `ee168558`). The release mounts `secrets/google_drive_client_id` and
 `secrets/google_drive_client_secret`. Rig already holds both, filled (N21, `google_drive_import_setup.md` step 7), so the next
 deploy needs no `init`; an install without them needs `rig-deploy.sh init` once (it creates them empty, the import stays off;
