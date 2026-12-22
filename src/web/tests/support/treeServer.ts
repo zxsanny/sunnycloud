@@ -115,6 +115,8 @@ export class TreeServer {
     if (request.method === 'GET' && path === '/api/v1/changes/head')
       return json({ cursor: this.head });
     if (request.method === 'GET' && path === '/api/v1/nodes/root') return json(this.root);
+    // Nobody else has an account here.
+    if (request.method === 'GET' && path === '/api/v1/people') return json({ items: [] });
     const received = /^\/api\/v1\/received-shares(?:\/([^/]+)(\/.*)?)?$/.exec(path);
     if (received)
       return this.received(request.method, received[1], received[2] ?? '', url.searchParams, body);

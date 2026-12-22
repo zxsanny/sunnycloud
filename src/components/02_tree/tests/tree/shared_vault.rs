@@ -6,7 +6,7 @@ use contracts::{
 };
 use sunnycloud_testkit::sealed_name;
 
-use crate::shared_support::{World, make, share};
+use crate::shared_support::{World, make, make_vault, share};
 
 fn names(items: &[NodeView]) -> Vec<&str> {
     items.iter().map(|item| item.name.as_str()).collect()
@@ -18,6 +18,10 @@ async fn a_member_of_the_shared_vault_reads_its_files_with_their_keys_and_nothin
     let world = World::new().await;
     let (member, _) = world.tree.add_account().await;
     let scope = share(&world.tree, world.vault, member, ShareRole::Viewer).await;
+    // Another vault of the same owner, which nobody shared (AZ-4754).
+    let private = make(&world.tree, world.tree.root, "own vault").await;
+    make_vault(&world.tree, private).await;
+    let private_file = make(&world.tree, private, &sealed_name("mine")).await;
     let tree = &world.shared;
 
     // Act
@@ -38,7 +42,14 @@ async fn a_member_of_the_shared_vault_reads_its_files_with_their_keys_and_nothin
         .await
         .expect("the vault file's revision");
     let mut outside = Vec::new();
-    for node in [world.top, world.a, world.sub, world.tree.root] {
+    for node in [
+        world.top,
+        world.a,
+        world.sub,
+        world.tree.root,
+        private,
+        private_file,
+    ] {
         outside.push(format!("{:?}", tree.get_node(&scope, node).await));
     }
     let tops = tree
@@ -64,7 +75,7 @@ async fn a_member_of_the_shared_vault_reads_its_files_with_their_keys_and_nothin
     assert!(revision.client_meta.is_some());
     assert_eq!(
         outside,
-        vec![format!("{:?}", Err::<NodeView, _>(TreeReaderError::NotFound)); 4]
+        vec![format!("{:?}", Err::<NodeView, _>(TreeReaderError::NotFound)); 6]
     );
     assert_eq!(
         tops.iter().map(|top| top.id).collect::<Vec<_>>(),

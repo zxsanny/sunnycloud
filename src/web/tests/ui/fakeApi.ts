@@ -11,6 +11,14 @@ const PNG = Buffer.from(
 );
 const MEDIA: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', txt: 'text/plain' };
 
+interface Vault {
+  id: string;
+  root: string;
+  header: string;
+  changes: number;
+  failures: number;
+}
+
 /**
  * The server a page talks to in the light browser specs: the tree, upload and content fakes of the unit tests behind
  * one route table, and a realtime socket the spec can push frames into. Uploaded files appear in the listing.
@@ -20,9 +28,8 @@ export class FakeApi {
   readonly uploads: UploadServer;
   readonly content = new ContentServer();
   readonly sockets: WebSocketRoute[] = [];
-  /** The account's vault as the server keeps it. */
-  vault: { id: string; root: string; header: string; changes: number; failures: number } | null =
-    null;
+  /** The account's vaults as the server keeps them, oldest first. */
+  readonly vaults: Vault[] = [];
   private mirrored = 0;
   private seq = 200;
 
@@ -81,13 +88,19 @@ export class FakeApi {
     const body = request.method === 'GET' ? {} : JSON.parse((await request.text()) || '{}');
     if (path === '/api/v1/vaults' && request.method === 'POST') {
       const { root_node_id: root, header } = body;
-      this.vault = { id: 'vault-1', root, header, changes: 0, failures: 0 };
+      const id = `vault-${this.vaults.length + 1}`;
+      this.vaults.push({ id, root, header, changes: 0, failures: 0 });
+      const folder = this.tree.nodes.get(root);
+      if (folder) folder.vault = true;
     }
-    const { vault } = this;
     if (path === '/api/v1/vaults' && request.method === 'GET') {
-      return json({ items: vault ? [{ id: vault.id, root_node_id: vault.root }] : [] });
+      return json({ items: this.vaults.map(({ id, root }) => ({ id, root_node_id: root })) });
     }
-    if (vault === null) return problem(404, 'not_found');
+    const vault =
+      request.method === 'POST' && path === '/api/v1/vaults'
+        ? this.vaults.at(-1)
+        : this.vaults.find(({ id }) => id === path.split('/')[4]);
+    if (vault === undefined) return problem(404, 'not_found');
     if (path.endsWith('/unlock-failures')) {
       vault.failures += 1;
       return new Response(null, { status: 204 });

@@ -18,6 +18,7 @@ const TEXTS: Record<string, string> = {
   OutOfMemory: 'This browser does not have enough free memory. Close some tabs and try again.',
   WorkerFailed: 'The vault could not start in this browser. Reload the page.',
   Closed: 'The vault was locked.',
+  Unfamiliar: 'This browser has not opened this vault before. Lock it and open it again.',
   NameRejected: 'The name of this item was changed or damaged on the server. It cannot be opened.',
   ChunkAuthFailed: DAMAGED_FILE,
   WrappedKeyRejected: DAMAGED_FILE,

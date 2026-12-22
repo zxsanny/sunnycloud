@@ -17,6 +17,10 @@ describe('the client routes of the web app', () => {
     '/app-sign-in',
     '/app-return',
     '/s/share-token',
+    '/vaults',
+    '/vaults/new',
+    '/vaults/0190a1b2-0000-7000-8000-000000000001',
+    '/vaults/0190a1b2-0000-7000-8000-000000000001/0190a1b2-0000-7000-8000-000000000002',
     '/vault',
     '/imports/google-drive',
   ])('has a page for %s', (path) => {
@@ -54,9 +58,9 @@ describe('the client routes of the web app', () => {
     ]);
   });
 
-  it('shows the v1.0 vault placeholder on /vault', () => {
+  it('shows the v1.0 vault placeholder on /vaults', () => {
     // Act
-    const page = matchRoute(routes, '/vault')?.route.component;
+    const page = matchRoute(routes, '/vaults')?.route.component;
     render(VaultPage);
 
     // Assert

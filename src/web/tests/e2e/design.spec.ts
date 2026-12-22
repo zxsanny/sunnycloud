@@ -219,7 +219,7 @@ test('AC-4 no inline style, script or handler on any route, both themes and at 3
     '/account',
     ...['users', 'invites', 'quotas', 'health'].map((t) => `/admin?tab=${t}`),
     '/device',
-    '/vault',
+    '/vaults',
     '/no/such/route',
   ];
   const anonymous = await browser.newContext();

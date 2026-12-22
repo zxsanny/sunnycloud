@@ -1,5 +1,5 @@
 //! Statements on `vaults`. Every statement names `account_id`; reads and writes of one vault are primary-key
-//! lookups, [`find`] reads by the unique `account_id`.
+//! lookups; [`list`] and [`find_by_root`] read by the account.
 //!
 //! The header ETag is PostgreSQL's SHA-256 of the stored column (`encode(sha256(header), 'hex')`), so it is
 //! always the digest of the bytes as stored, and a replace compares it inside its own `UPDATE`: the row lock
@@ -9,10 +9,10 @@ use contracts::VaultRef;
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
 use sqlx::Row;
+use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
-// Without a conflict target, either unique key (`account_id`: one vault per account, `root_node_id`) makes the
-// insert a no-op that returns no row.
+// A folder that is a vault's root already makes the insert a no-op that returns no row (`root_node_id` is unique).
 const INSERT: &str = "INSERT INTO vaults (id, account_id, root_node_id, header, created_at, updated_at) \
     VALUES ($1, $2, $3, $4, \
     'epoch'::timestamptz + $5::bigint * interval '1 microsecond', \
@@ -20,9 +20,11 @@ const INSERT: &str = "INSERT INTO vaults (id, account_id, root_node_id, header, 
     ON CONFLICT DO NOTHING \
     RETURNING encode(sha256(header), 'hex')";
 
-const HAS_VAULT: &str = "SELECT EXISTS (SELECT 1 FROM vaults WHERE account_id = $1)";
+const LIST: &str =
+    "SELECT id, root_node_id FROM vaults WHERE account_id = $1 ORDER BY created_at, id";
 
-const FIND: &str = "SELECT id, root_node_id FROM vaults WHERE account_id = $1";
+const FIND_BY_ROOT: &str =
+    "SELECT id, root_node_id FROM vaults WHERE account_id = $1 AND root_node_id = $2";
 
 const GET: &str = "SELECT header, root_node_id, encode(sha256(header), 'hex') \
     FROM vaults WHERE id = $1 AND account_id = $2";
@@ -55,7 +57,7 @@ pub(crate) struct StoredHeader {
     pub etag: String,
 }
 
-/// The ETag of the stored header, or `None` when the account already has a vault or the root is a vault root.
+/// The ETag of the stored header, or `None` when the root is a vault root already, of this or another account.
 pub(crate) async fn insert(tx: &mut DbTx, vault: &NewVault<'_>) -> Result<Option<String>, DbError> {
     Ok(sqlx::query_scalar(INSERT)
         .bind(vault.id)
@@ -67,27 +69,31 @@ pub(crate) async fn insert(tx: &mut DbTx, vault: &NewVault<'_>) -> Result<Option
         .await?)
 }
 
-/// Whether the account already has its one vault: tells a second create (`VaultExists`) from a conflict on another
-/// account's vault root, which must answer like an unknown root.
-pub(crate) async fn has_vault(tx: &mut DbTx, account: Uuid) -> Result<bool, DbError> {
-    Ok(sqlx::query_scalar(HAS_VAULT)
-        .bind(account)
-        .fetch_one(tx.conn())
-        .await?)
+fn vault_ref(row: &PgRow) -> Result<VaultRef, DbError> {
+    Ok(VaultRef {
+        vault_id: row.try_get(0)?,
+        root_node_id: row.try_get(1)?,
+    })
 }
 
-pub(crate) async fn find(tx: &mut DbTx, account: Uuid) -> Result<Option<VaultRef>, DbError> {
-    let row = sqlx::query(FIND)
+/// The account's vaults, oldest first.
+pub(crate) async fn list(tx: &mut DbTx, account: Uuid) -> Result<Vec<VaultRef>, DbError> {
+    let rows = sqlx::query(LIST).bind(account).fetch_all(tx.conn()).await?;
+    rows.iter().map(vault_ref).collect()
+}
+
+/// The account's vault with this root folder.
+pub(crate) async fn find_by_root(
+    tx: &mut DbTx,
+    account: Uuid,
+    root_node_id: Uuid,
+) -> Result<Option<VaultRef>, DbError> {
+    let row = sqlx::query(FIND_BY_ROOT)
         .bind(account)
+        .bind(root_node_id)
         .fetch_optional(tx.conn())
         .await?;
-    row.map(|row| {
-        Ok(VaultRef {
-            vault_id: row.try_get(0)?,
-            root_node_id: row.try_get(1)?,
-        })
-    })
-    .transpose()
+    row.as_ref().map(vault_ref).transpose()
 }
 
 pub(crate) async fn get(
@@ -162,7 +168,7 @@ pub(crate) async fn count(tx: &mut DbTx, account: Uuid) -> Result<i64, sqlx::Err
 const DELETE_ROOTED_IN: &str =
     "DELETE FROM vaults WHERE account_id = $1 AND root_node_id = ANY($2)";
 
-/// Removes the account's vault whose root is one of `nodes`; nothing when there is none.
+/// Removes the account's vaults whose roots are among `nodes`; nothing when there is none.
 pub(crate) async fn delete_rooted_in(
     tx: &mut DbTx,
     account: Uuid,

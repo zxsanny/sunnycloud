@@ -2060,7 +2060,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The caller's vault: its id and root folder, or an empty list */
+        /** The caller's vaults, oldest first: the id and root folder of each */
         get: operations["get_vaults"];
         put?: never;
         /** Create a vault on one of the caller's folders; 201 with the header's `ETag` */

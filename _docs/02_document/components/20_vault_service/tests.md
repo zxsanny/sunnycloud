@@ -96,7 +96,7 @@ The server parts were written with the tasks that built them. AZ-3928 added the 
 
 **Expected result**: another account's folder, unknown id and tombstoned folder: 404; a file: 4xx (code per the 11 mapping); control 201; second vault on one root refused (`root_node_id` is unique).
 
-**Status**: READY for the root checks. A second vault in one account is READY: one vault per account (owner, 2026-11-11), so the second create is `VaultExists`, and a create on a non-empty root folder is refused too. **Max time**: 30 s.
+**Status**: READY for the root checks. An account has several vaults (ADR-024): a second one on another folder is made and listed after the first; a create on a non-empty root folder is refused. **Max time**: 30 s.
 
 ### IT-20-8: Account deletion removes vault rows and ciphertext
 

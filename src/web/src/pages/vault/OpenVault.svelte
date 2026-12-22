@@ -8,13 +8,15 @@
   import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import Lock from '@lucide/svelte/icons/lock';
   import Upload from '@lucide/svelte/icons/upload';
+  import UserPlus from '@lucide/svelte/icons/user-plus';
   import { untrack } from 'svelte';
   import type { NodeView } from '$lib/api';
-  import { folderStore } from '$lib/files';
+  import { folderStore, sharedVaultHref, vaultHref } from '$lib/files';
   import { formatBytes, formatDate } from '$lib/format';
   import { route } from '$lib/router';
   import { Banner, Button, EmptyState, Modal, Skeleton } from '$lib/ui';
   import { failureText, isTaken, vault } from '$lib/vault';
+  import ShareDialog from '../files/ShareDialog.svelte';
   import ChangePassphrase from './ChangePassphrase.svelte';
   import NewRecoveryKey from './NewRecoveryKey.svelte';
   import MoveEntry from './MoveEntry.svelte';
@@ -26,14 +28,15 @@
     | { kind: 'folder' }
     | { kind: 'passphrase' }
     | { kind: 'recovery' }
+    | { kind: 'share'; node: NodeView }
     | { kind: 'rename' | 'move'; node: NodeView }
     /** Files whose names the folder has already: the person decides. */
     | { kind: 'taken'; files: globalThis.File[]; taken: string[] };
 
   const folderId = $derived(route.params.id ?? vault.rootId);
-  /** The vault's address: the person's own, or of the share it is reached through (ADR-021). */
+  /** The vault's address: by the vault's id, or of the share it is reached through (ADR-021). */
   const base = $derived(
-    vault.shareId === null ? '/vault' : `/shared/${encodeURIComponent(vault.shareId)}/vault`,
+    vault.shareId === null ? vaultHref(vault.vaultId ?? '') : sharedVaultHref(vault.shareId),
   );
   /** A shared vault: changes only with edit access; the header (passphrase, recovery key) stays the owner's. */
   const editable = $derived(vault.sharedBy === null || vault.sharedBy.canEdit);
@@ -129,12 +132,13 @@
   ondragleave={() => (dragging = false)}
   ondrop={dropped}
 >
-  {#if trail.length > 1}
+  {#if inside}
     <nav aria-label="Breadcrumb">
       <ol class="flex min-w-0 flex-wrap items-center gap-1 text-small text-ink-2">
+        <li><a class="text-link hover:underline" href="/vaults">Vaults</a></li>
         {#each trail as node, at (node.node_id)}
           <li class="flex min-w-0 items-center gap-1">
-            {#if at > 0}<ChevronRight class="size-4 flex-none" aria-hidden="true" />{/if}
+            <ChevronRight class="size-4 flex-none" aria-hidden="true" />
             {#if at === trail.length - 1}
               <span class="truncate font-semibold text-ink" aria-current="page">{nameOf(node)}</span
               >
@@ -162,6 +166,9 @@
     {/if}
     <Button onclick={() => vault.lock()}><Lock class="size-5" aria-hidden="true" />Lock</Button>
     {#if vault.sharedBy === null}
+      <Button disabled={!inside} onclick={() => (dialog = { kind: 'share', node: trail[0]! })}>
+        <UserPlus class="size-5" aria-hidden="true" />Share
+      </Button>
       <Button variant="ghost" onclick={() => (dialog = { kind: 'passphrase' })}>
         <KeyRound class="size-5" aria-hidden="true" />Change the passphrase
       </Button>
@@ -284,6 +291,8 @@
   <MoveEntry node={dialog.node} {trail} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'passphrase'}
   <ChangePassphrase onclose={() => (dialog = null)} />
+{:else if dialog?.kind === 'share'}
+  <ShareDialog node={dialog.node} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'recovery'}
   <NewRecoveryKey onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'taken'}

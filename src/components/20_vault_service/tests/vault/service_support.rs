@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use contracts::{ETag, VaultService};
 use sc_audit::AuditWriter;
-use sc_clock::Clock;
+use sc_clock::{Clock, ManualClock};
 use sc_config::Secret;
 use sc_db::Db;
 use sqlx::{Connection, PgConnection};
@@ -119,8 +119,11 @@ pub async fn tree_account(conn: &mut PgConnection, account: Uuid) -> Uuid {
 
 /// A service over `db`, as the composition root builds it.
 pub fn service_on(db: &Db) -> Arc<PgVaultService> {
+    service_at(db, sc_testdb::clock_at_start())
+}
+
+fn service_at(db: &Db, clock: Arc<ManualClock>) -> Arc<PgVaultService> {
     let (tree, _) = tree_on(db);
-    let clock = sc_testdb::clock_at_start();
     Arc::new(PgVaultService::new(
         db.clone(),
         Arc::new(tree),
@@ -134,6 +137,7 @@ pub fn service_on(db: &Db) -> Arc<PgVaultService> {
 pub struct Env {
     pub harness: Harness,
     pub service: Arc<PgVaultService>,
+    pub clock: Arc<ManualClock>,
     pub probe: PgConnection,
 }
 
@@ -141,10 +145,12 @@ impl Env {
     pub async fn new() -> Env {
         let harness = Harness::new().await;
         let probe = harness.fixture_conn().await;
-        let service = service_on(&harness.api);
+        let clock = sc_testdb::clock_at_start();
+        let service = service_at(&harness.api, clock.clone());
         Env {
             harness,
             service,
+            clock,
             probe,
         }
     }
@@ -190,6 +196,7 @@ impl Env {
             harness,
             service,
             probe,
+            ..
         } = self;
         drop(service);
         probe.close().await.expect("close probe connection");

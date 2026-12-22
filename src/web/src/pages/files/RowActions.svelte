@@ -11,7 +11,7 @@
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import { tick } from 'svelte';
   import type { NodeView } from '$lib/api';
-  import { folderHref, folderStore, vaultHref } from '$lib/files';
+  import { folderHref, folderStore, vaultFolderHref } from '$lib/files';
   import { navigate } from '$lib/router';
   import { transfer } from '$lib/transfer';
   import { Button } from '$lib/ui';
@@ -78,7 +78,7 @@
 
   function openVault() {
     hide();
-    navigate(vaultHref(shareId));
+    navigate(vaultFolderHref(node.node_id, shareId));
   }
 
   async function ask(question: 'delete' | 'leave') {

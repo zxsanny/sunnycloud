@@ -4,6 +4,8 @@ export type { EndedBy, FolderStatus } from './folder.svelte';
 export {
   contentUrl,
   folderHref,
+  sharedVaultHref,
+  vaultFolderHref,
   vaultHref,
   lightboxSource,
   previewKind,

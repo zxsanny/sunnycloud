@@ -25,7 +25,7 @@ pub struct VaultHeader {
     pub root_node_id: Uuid,
 }
 
-/// Which vault an account has, for a client that does not know it yet.
+/// One of an account's vaults, for a client that does not know it yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VaultRef {
     pub vault_id: Uuid,
@@ -41,7 +41,7 @@ pub struct SharedVaultHeader {
 
 #[derive(Debug, Error)]
 pub enum VaultError {
-    /// The account has a vault; for `create_vault` also a root that has a live child, is in a vault or is shared.
+    /// The folder cannot become a vault: it has a live child, is in a vault (or is one) or is shared.
     #[error("vault exists")]
     VaultExists,
     #[error("header too large")]
@@ -65,8 +65,8 @@ pub trait VaultService: Send + Sync {
         root_node_id: Uuid,
     ) -> Result<CreatedVault, VaultError>;
 
-    /// The account's one vault, if it has one.
-    async fn find_vault(&self, account: Uuid) -> Result<Option<VaultRef>, VaultError>;
+    /// The account's vaults, oldest first; also those whose folder is in the trash.
+    async fn list_vaults(&self, account: Uuid) -> Result<Vec<VaultRef>, VaultError>;
 
     async fn get_header(&self, account: Uuid, vault_id: Uuid) -> Result<VaultHeader, VaultError>;
 

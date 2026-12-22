@@ -119,8 +119,9 @@ Numeric targets are initial defaults refined by research (`_docs/00_research/00_
 - AC-89 [sharing]: Nothing inside a vault can be shared on its own; only the vault root can (ADR-021, 2026-12-19), and its members open it with the owner's passphrase or recovery key. A vault is not shown inside a shared folder of another share, and an editor of that folder cannot delete or move it, also not with the folder that contains it.
 - AC-90 [trash]: A user's Trash lists what that user deleted within the retention period (default 30 days): a deleted file or folder, not the contents of a deleted folder one by one. Trashed bytes do not count against the quota.
 - AC-91 [trash]: Restoring a folder from the Trash brings back the folder and everything deleted with it, under the same node ids, in its old place (a taken name gets a conflict-copy name; a deleted parent puts it in a root `Restored` folder); every device sees it come back through the feed. A restore that would exceed the quota is refused and changes nothing.
-- AC-92 [trash]: "Delete forever" on an item, and "Empty trash", make the items unrestorable at once and end their share links; for the vault it frees the account to create a new vault.
-- AC-93 [trash]: A deleted vault is listed as one item, with no names from inside it; the vault page of an account whose vault is in the Trash offers to restore it.
+- AC-92 [trash]: "Delete forever" on an item, and "Empty trash", make the items unrestorable at once and end their share links; for a vault this removes it for good.
+- AC-93 [trash]: A deleted vault is listed as one item, with no names from inside it; the list of vaults marks it, and its page offers to restore it.
+- AC-94 [vaults]: A person has any number of vaults, each with a name, a passphrase and a recovery key of its own, on its own address `/vaults/{vault id}`; `/vaults` lists them with the vaults shared with the person. Each is shared on its own: a member of one learns nothing of another. A browser refuses a vault it knows when the server swaps it or offers an older copy, also under a new id (ADR-024).
 
 ## Out of scope
 - Version history (a user Trash is in scope since ADR-008).

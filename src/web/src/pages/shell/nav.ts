@@ -43,10 +43,10 @@ export const SECTIONS: NavItem[] = [
   ...(__VAULT_PAGE__
     ? [
         {
-          label: 'Vault',
-          href: '/vault',
+          label: 'Vaults',
+          href: '/vaults',
           icon: Lock,
-          current: (path: string) => path === '/vault' || path.startsWith('/vault/'),
+          current: (path: string) => path === '/vaults' || path.startsWith('/vaults/'),
         },
       ]
     : []),

@@ -34,7 +34,7 @@ interface Content {
 
 /** What a server keeps of a vault, in memory, with the routes the vault page calls. */
 export class VaultServer {
-  vault: { id: string; root: string; header: string } | null = null;
+  vaults: { id: string; root: string; header: string }[] = [];
   nodes: NodeView[] = [];
   contents = new Map<string, Content>();
   unlockFailures = 0;
@@ -49,27 +49,38 @@ export class VaultServer {
   readsThrough: (string | null)[] = [];
   private counter = 0;
 
+  /** The vault of a test that has one. */
+  get vault() {
+    return this.vaults[0] ?? null;
+  }
+
   readonly api = {
     getServerLimits: () => ok({ vaultFileMax: this.fileLimit }),
     getNodesRoot: () => ok({ node_id: ROOT } as NodeView),
-    getVaults: () =>
-      ok({ items: this.vault ? [{ id: this.vault.id, root_node_id: this.vault.root }] : [] }),
+    getVaults: () => ok({ items: this.vaults.map(({ id, root }) => ({ id, root_node_id: root })) }),
     postNode: (parent: string, name: string) => ok(this.add(parent, name, 'folder')),
     deleteNode: (id: string) => {
       this.nodes = this.nodes.filter((node) => node.node_id !== id);
       return ok(undefined);
     },
     postVault: ({ root_node_id: root, header }: { root_node_id: string; header: string }) => {
-      if (this.vault) return refused('vault_exists');
-      this.vault = { id: this.id('vault'), root, header };
+      if (this.vaults.some((vault) => vault.root === root)) return refused('vault_exists');
+      const vault = { id: this.id('vault'), root, header };
+      this.vaults.push(vault);
       if (this.loseAnswer) return lost();
-      return ok({ id: this.vault.id, etag: this.etag() });
+      return ok({ id: vault.id, etag: this.etag(vault) });
     },
-    getVault: () => ok({ header: this.vault?.header ?? '', etag: this.etag() }),
-    putVaultHeader: (_id: string, header: string, etag: string) => {
-      if (this.vault === null || etag !== this.etag()) return refused('precondition_failed', 412);
-      this.vault.header = header;
-      return ok({ etag: this.etag() });
+    getVault: (id: string) => {
+      const vault = this.vaults.find((each) => each.id === id);
+      return vault
+        ? ok({ header: vault.header, etag: this.etag(vault) })
+        : refused('not_found', 404);
+    },
+    putVaultHeader: (id: string, header: string, etag: string) => {
+      const vault = this.vaults.find((each) => each.id === id);
+      if (!vault || etag !== this.etag(vault)) return refused('precondition_failed', 412);
+      vault.header = header;
+      return ok({ etag: this.etag(vault) });
     },
     postVaultUnlockFailure: () => {
       this.unlockFailures += 1;
@@ -99,14 +110,17 @@ export class VaultServer {
           ? this.revision(id, shareId)
           : refused('not_found', 404),
     }),
-    getReceivedShares: () => ok({ items: this.shares }),
+    getReceivedShares: () =>
+      ok({
+        items: this.shares.map((share) => ({ ...share, item: { name: 'Family', vault: true } })),
+      }),
     getSharedVault: (shareId: string) =>
       this.vault && this.shares.some((share) => share.share_id === shareId)
         ? ok({
             id: this.vault.id,
             root_node_id: this.vault.root,
             header: this.vault.header,
-            etag: this.etag(),
+            etag: this.etag(this.vault),
           })
         : refused('not_found', 404),
     postSharedVaultUnlockFailure: () => {
@@ -169,8 +183,8 @@ export class VaultServer {
     return `${what}-${this.counter}`;
   }
 
-  private etag(): string {
-    return `"${hex(wasm.hash_block(new TextEncoder().encode(this.vault?.header)))}"`;
+  private etag({ header }: { header: string }): string {
+    return `"${hex(wasm.hash_block(new TextEncoder().encode(header)))}"`;
   }
 }
 
@@ -208,7 +222,7 @@ export function browser(
     api,
     client: new VaultClient(connect),
     accountId: () => Promise.resolve(accountId),
-    record: (account, sharedVault) => new KnownRecord(account, storage, sharedVault),
+    record: (account, vaultId, shared) => new KnownRecord(account, storage, vaultId, shared),
     async upload(file) {
       uploads.push(file);
       await server.upload(file);
@@ -232,5 +246,9 @@ export function freshStorage(): Storage {
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, value: string) => void items.set(key, value),
     removeItem: (key: string) => void items.delete(key),
+    key: (at: number) => [...items.keys()][at] ?? null,
+    get length() {
+      return items.size;
+    },
   } as Storage;
 }

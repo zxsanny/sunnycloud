@@ -11,7 +11,7 @@ type Page = ReturnType<typeof browser>;
 async function withVault() {
   const server = new VaultServer();
   const page = browser(server);
-  await page.store.load();
+  await page.store.startCreate();
   await page.store.create(PASSPHRASE, 'Vault');
   const recoveryKey = page.store.recoveryKey ?? '';
   page.store.recoveryKeySaved();
@@ -43,7 +43,7 @@ describe('making and opening the vault', () => {
     // Arrange
     const server = new VaultServer();
     const { store } = browser(server);
-    await store.load();
+    await store.startCreate();
     const before = store.phase;
 
     // Act
@@ -57,7 +57,7 @@ describe('making and opening the vault', () => {
     store.recoveryKeySaved();
 
     // Assert
-    expect(before).toBe('none');
+    expect(before).toBe('create');
     expect(short).toBe('Use at least 12 characters.');
     expect(weak).toMatch(/Too easy to guess/);
     expect(made).toBe(0);
@@ -70,7 +70,7 @@ describe('making and opening the vault', () => {
     // Arrange
     const server = new VaultServer();
     const { store } = browser(server);
-    await store.load();
+    await store.startCreate();
     server.loseAnswer = true;
 
     // Act
@@ -87,7 +87,7 @@ describe('making and opening the vault', () => {
     // Arrange
     const server = new VaultServer();
     const { store } = browser(server);
-    await store.load();
+    await store.startCreate();
     const post = server.api.postVault;
     server.api.postVault = (body) => {
       store.lock();
@@ -145,7 +145,7 @@ describe('making and opening the vault', () => {
     expect(page.store.entriesOf(nodes)).toEqual([]);
     expect(page.store.phase).toBe('locked');
     const stored = JSON.stringify({ ...localStorage });
-    expect(Object.keys(localStorage)).toEqual(['vault-known:account-1']);
+    expect(Object.keys(localStorage)).toEqual([`vault-known:account-1:own:${server.vault?.id}`]);
     for (const secret of [PASSPHRASE, recoveryKey, 'Will']) expect(stored).not.toContain(secret);
   });
 });
@@ -290,7 +290,7 @@ describe('a vault that is not the one this browser knows (AC-13, D53)', () => {
     // Act
     await store.unlock(PASSPHRASE, 'passphrase');
     const refused = { phase: store.phase, reports: server.unlockFailures };
-    store.acceptReplaced();
+    store.accept();
     await store.unlock(PASSPHRASE, 'passphrase');
 
     // Assert
@@ -303,17 +303,17 @@ describe('a vault that is not the one this browser knows (AC-13, D53)', () => {
     // Arrange
     const { server, page } = await withVault();
     const second = browser(server, freshStorage());
-    await second.store.load();
+    await second.store.load(server.vault?.id);
     await second.store.unlock(PASSPHRASE, 'passphrase');
     await second.store.changePassphrase(OTHER);
     const theirs = server.vault?.header;
-    const remembered = localStorage.getItem('vault-known:account-1');
+    const remembered = localStorage.getItem(`vault-known:account-1:own:${server.vault?.id}`);
 
     // Act
     const stale = await page.store.changePassphrase('yet another horse battery staple');
     const after = {
       header: server.vault?.header,
-      record: localStorage.getItem('vault-known:account-1'),
+      record: localStorage.getItem(`vault-known:account-1:own:${server.vault?.id}`),
     };
     const again = await page.store.changePassphrase('yet another horse battery staple');
 
@@ -321,14 +321,16 @@ describe('a vault that is not the one this browser knows (AC-13, D53)', () => {
     expect(stale).toBe('changedElsewhere');
     expect(after).toEqual({ header: theirs, record: remembered });
     expect(again).toBe('changed');
-    expect(localStorage.getItem('vault-known:account-1')).not.toBe(remembered);
+    expect(localStorage.getItem(`vault-known:account-1:own:${server.vault?.id}`)).not.toBe(
+      remembered,
+    );
   });
 
   it('says so too when another tab of this browser changed the passphrase, and then works', async () => {
     // Arrange
     const { server, page } = await withVault();
     const tab = browser(server);
-    await tab.store.load();
+    await tab.store.load(server.vault?.id);
     await tab.store.unlock(PASSPHRASE, 'passphrase');
     await tab.store.changePassphrase(OTHER);
 
@@ -347,7 +349,7 @@ describe('a vault in the trash (AZ-4700)', () => {
     const { server, page } = await withVault();
     server.trashRoot();
     const fresh = browser(server);
-    await fresh.store.load();
+    await fresh.store.load(server.vault?.id);
     const before = fresh.store.phase;
 
     // Act
@@ -365,7 +367,7 @@ describe('a vault in the trash (AZ-4700)', () => {
     const { server } = await withVault();
     server.trashRoot();
     const fresh = browser(server);
-    await fresh.store.load();
+    await fresh.store.load(server.vault?.id);
     server.api.postTrashRestoration = () =>
       Promise.resolve({
         ok: false as const,

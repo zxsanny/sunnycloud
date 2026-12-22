@@ -70,7 +70,7 @@ export const UPLOAD_ERROR_TEXT: Record<UploadError, string> = {
   NoAccess: 'You can no longer change files here.',
   TooManyFiles: 'Too many files in one selection.',
   StagedCapReached: 'The server holds too many uploads waiting to be committed.',
-  VaultEntryNotEncrypted: 'This folder is in the vault. Add files to it on the Vault page.',
+  VaultEntryNotEncrypted: 'This folder is in a vault. Add files to it on the Vaults page.',
   FileUnreadable: 'The file could not be read. It may have been moved or deleted.',
   FileChanged: 'The file changed while it was uploading.',
   UploadSessionGone:

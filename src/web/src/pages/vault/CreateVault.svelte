@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { navigate } from '$lib/router';
   import { Button, Field } from '$lib/ui';
-  import { vault } from '$lib/vault';
+  import { limitText, vault } from '$lib/vault';
   import ConfirmWords from './ConfirmWords.svelte';
   import PassphraseTabs from './PassphraseTabs.svelte';
   import Step from './Step.svelte';
@@ -12,7 +13,7 @@
   let passphrase = $state('');
   let again = $state('');
   let typed = $state('');
-  let name = $state('Vault');
+  let name = $state(vault.name);
   let creating = $state(false);
   const named = $derived(name.trim() !== '');
   const chosen = $derived(
@@ -45,7 +46,10 @@
 
 {#if step === 'choose'}
   <Step title="Choose a passphrase">
-    <p>You type it each time you open the vault.</p>
+    <p>
+      You type it each time you open the vault. To share the vault you tell people its passphrase,
+      so give each vault a passphrase of its own.
+    </p>
     <form class="flex flex-col gap-5" onsubmit={next}>
       <PassphraseTabs
         bind:mode
@@ -69,11 +73,16 @@
           disabledReason={named ? 'Type the passphrase twice first.' : 'Give the vault a name.'}
           >{mode === 'words' ? 'Next' : 'Create the vault'}</Button
         >
-        <Button variant="ghost" disabled={creating} onclick={() => vault.cancelCreate()}
+        <Button variant="ghost" disabled={creating} onclick={() => navigate('/vaults')}
           >Cancel</Button
         >
       </div>
     </form>
+    <p class="text-small text-ink-2">
+      Files in a vault have no previews, no share links and no desktop sync. One file can be up to
+      {limitText(vault.fileLimit)}. The server still sees how many files there are, how big they are
+      and when they change.
+    </p>
   </Step>
 {:else}
   <Step title="Check the six words">

@@ -3,13 +3,13 @@
 **Component**: 20_vault_service (routes registered in 11's registry, served by 11, wired by 12)
 **Producer task**: E-30/c06 — `_docs/02_tasks/todo/B11-21_vault_routes_registration.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: E-30/c08 (integration and security suite), E-30/p01 (`AZ-3675_pipeline_vault`), the client vault pages of 16 (E-26) and 17/18 (E-27, E-28) that call these routes with header bytes produced by `vault-core` (19) — those client tasks are not planned yet (flagged on AZ-3675)
-**Version**: 1.4.0
+**Version**: 1.5.0
 **Status**: frozen (open points 1-5 closed by E-30/c06, AZ-3926, owner decisions 2026-11-18); after v1.2 ships the E-21 additive-only diff gate applies
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-22
 
 ## Purpose
 
-The five HTTP operations through which a client creates a vault, finds it, reads and replaces its opaque header with optimistic concurrency, and reports an unlock failure; and the two through which a member of a share of the owner's vault root reads that header and reports a failed unlock (ADR-021). Clients (16, 17, 18) and the vault core's callers depend on the exact status and header rules, so they read this file, not the producer task. Sources: `components/20_vault_service/description.md` §3, §4, §7; `epics/E-30_vault_service.md`; `components/20_vault_service/tests.md`; `contracts/11_http_api/api_v1_surface.md`.
+The five HTTP operations through which a client creates vaults, lists them, reads and replaces its opaque header with optimistic concurrency, and reports an unlock failure; and the two through which a member of a share of the owner's vault root reads that header and reports a failed unlock (ADR-021). Clients (16, 17, 18) and the vault core's callers depend on the exact status and header rules, so they read this file, not the producer task. Sources: `components/20_vault_service/description.md` §3, §4, §7; `epics/E-30_vault_service.md`; `components/20_vault_service/tests.md`; `contracts/11_http_api/api_v1_surface.md`.
 
 ## Shape
 
@@ -17,8 +17,8 @@ The five HTTP operations through which a client creates a vault, finds it, reads
 
 | Method | Path | Auth class | Mut | Port method | Request | Success response | Error statuses |
 |--------|------|-----------|-----|-------------|---------|------------------|----------------|
-| `POST` | `/api/v1/vaults` | `SessionOnly` | yes | `VaultService::create_vault` | `{"root_node_id": uuid, "header": base64}`, body class `Small` | 201; `ETag`; `{"id": uuid}` | 400 `invalid_request` (body shape; `header` not base64 or empty), 401, 403 (device token; CSRF), 404 `not_found` (root unknown, foreign, tombstoned, a file or the account's own root), 409 `vault_exists` (the caller already has its vault, or the root has a live child, is in a vault or is shared: ADR-021), 413 `vault_header_too_large` |
-| `GET` | `/api/v1/vaults` | `Session` | no | `VaultService::find_vault` | none | 200; `{"items": [{"id": uuid, "root_node_id": uuid}]}`: the caller's one vault, or no entry | 401, 403 |
+| `POST` | `/api/v1/vaults` | `SessionOnly` | yes | `VaultService::create_vault` | `{"root_node_id": uuid, "header": base64}`, body class `Small` | 201; `ETag`; `{"id": uuid}` | 400 `invalid_request` (body shape; `header` not base64 or empty), 401, 403 (device token; CSRF), 404 `not_found` (root unknown, foreign, tombstoned, a file or the account's own root), 409 `vault_exists` (the root is a vault already, has a live child, is in a vault or is shared: ADR-021; how many vaults the caller has does not matter: ADR-024), 413 `vault_header_too_large` |
+| `GET` | `/api/v1/vaults` | `Session` | no | `VaultService::list_vaults` | none | 200; `{"items": [{"id": uuid, "root_node_id": uuid}]}`: the caller's vaults, oldest first, or no entry | 401, 403 |
 | `GET` | `/api/v1/vaults/{id}` | `Session` | no | `VaultService::get_header` | none | 200; `ETag`; `{"id": uuid, "root_node_id": uuid, "header": base64}` | 400 (`id` not a UUID), 401, 403, 404 |
 | `PUT` | `/api/v1/vaults/{id}/header` | `SessionOnly` | yes | `VaultService::replace_header` | `{"header": base64}`, body class `Small`; `If-Match` request header required | 200; new `ETag`; empty body | 400, 401, 403, 404, 412 `precondition_failed` (`If-Match` differs from the stored ETag; stored header unchanged), 428 `precondition_required` (no `If-Match`; no port call, stored header unchanged), 413 `vault_header_too_large` |
 | `POST` | `/api/v1/vaults/{id}/unlock-failures` | `Session` | yes | `VaultService::report_unlock_failure` | no fields, body class `Small`; the body is never read, stored or logged | 204 No Content | 400 (`id` not a UUID), 401, 403, 404 (unknown or foreign id; nothing written) |
@@ -49,7 +49,8 @@ The five HTTP operations through which a client creates a vault, finds it, reads
 - A PUT changes the stored header only when `If-Match` equals the current ETag; among concurrent PUTs with the same `If-Match` exactly one succeeds and the rest get 412 (IT-20-2).
 - A missing `If-Match` never changes the stored header (428).
 - Every operation is account-scoped: another account's vault id gets 404, the same body as an unknown id apart from `request_id` (AC-59, ST-20-1).
-- The list names no vault but the caller's own. It is the server's word only: a client ties what it remembers of a vault to the account, never to an id from this answer (`vault_core_api.md`, What a device remembers; owner decision D53).
+- The list names no vault but the caller's own, and always the oldest first: an app that knows of one vault takes the first entry and stays on the vault it has used until that one is erased. It is the server's word only: a client never trusts an id from this answer alone (`vault_core_api.md`, What a device remembers; owner decision D53).
+- A vault whose folder is in the trash stays in the list until the folder is gone for good; the client reads the folder's state.
 - A device token gets 403 on every vault operation: `Session` and `SessionOnly` both refuse it, and the desktop app has no vault access (ST-20-1 step 2); cookie-authenticated POST and PUT follow the CSRF rule of `api_v1_surface.md` (AC-58).
 - No response, error body or log line carries a passphrase, a key, plaintext or the body of an unlock-failure report (20 §7, ST-20-2).
 - The routes exist only in v1.2 builds; v1.0 and v1.1 builds expose no vault operation (FT-P-73 step 2, ADR-016).
@@ -83,7 +84,7 @@ The five HTTP operations through which a client creates a vault, finds it, reads
 
 1. Closed: JSON bodies with the header in standard base64 (`header`), body class `Small` (64 KiB). Create `{"root_node_id", "header"}`, replace `{"header"}`, GET answers `{"id", "root_node_id", "header"}`.
 2. Closed: strong `ETag`, the quoted lowercase hex SHA-256, `"<64 hex>"`; the `If-Match` reading is the row in "Headers".
-3. Closed: `HeaderTooLarge` is 413 `vault_header_too_large`; `VaultExists` (the caller already has its one vault, whatever root it names) is 409 `vault_exists`; another account's vault root, a file, foreign, tombstoned or unknown root, and the account's own root, are the port's `NotFound`, 404 `not_found`.
+3. Closed: `HeaderTooLarge` is 413 `vault_header_too_large`; `VaultExists` (until 1.5.0 also: the caller already has a vault) is 409 `vault_exists`; another account's vault root, a file, foreign, tombstoned or unknown root, and the account's own root, are the port's `NotFound`, 404 `not_found`.
 4. Closed: the unlock-failure report answers 204 No Content; its body is ignored.
 5. Closed: `precondition_failed` (412) and `precondition_required` (428), with `vault_exists` (409) and `vault_header_too_large` (413), are rows of the `sc_error` table (`sc_error.md` 1.1.0).
 
@@ -96,3 +97,4 @@ The five HTTP operations through which a client creates a vault, finds it, reads
 | 1.2.0 | 2026-12-15 | `GET /api/v1/vaults` added: a device that did not make the vault finds its id and root folder (additive) | AZ-4661 |
 | 1.3.0 | 2026-12-16 | The normal routes refuse readable entries inside a vault; the routes here are unchanged | AZ-4662 |
 | 1.4.0 | 2026-12-19 | Additive: a member of a share of the vault root reads the owner's header and reports a failed unlock (ADR-021) | AZ-4712 |
+| 1.5.0 | 2026-12-22 | An account has any number of vaults (ADR-024): the list has all of them, oldest first, and a create is refused only for its folder. Same shapes and codes | AZ-4754 |

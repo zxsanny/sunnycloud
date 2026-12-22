@@ -3,7 +3,7 @@
 **Component**: 19_vault_core (crate `vault-core`; native, WebAssembly and UniFFI builds)
 **Producer task**: E-29/c04 — AZ-4007 (`_docs/02_tasks/todo/AZ-4007_vault_core_skeleton.md`; `RandomSource`, `VaultError`, constants, build targets); contributors: E-29/c05 (`B13-24`, passphrase policy), E-29/c07 (`B13-26`, create, unlock, rewrap), E-29/c08 (`B13-27`, file encryption), E-29/c09 (`B13-28`, lock and handle rules), E-29/c10 (`B13-29`, WASM exports), E-29/c11 (`B13-30`, UniFFI surface); keys assigned at Step 4
 **Consumer tasks**: E-26/n01 (web vault page, written by batch B12; WASM in a module Web Worker), E-29/c12, c13, c14, c15; pipeline AZ-3675; mobile vault callers in 17/18 are not planned (flagged on E-29/c11 and AZ-3675)
-**Version**: 4.2.0
+**Version**: 4.3.0
 **Status**: draft (the construction is a proposal for the external review; frozen by E-29/c01, changed only by a reviewed format bump)
 **Last Updated**: 2026-12-19
 
@@ -82,9 +82,18 @@ Build targets are checked by `src/vault-core/ci/vault-core-ci.sh` (legs `native`
 
 ### What a device remembers (owner decision D53; duty of every app)
 
-The app keeps `known` per server address and account, never under an id that the server named. It stores it after every successful open, and after a passphrase change once the server accepted the new header; it never replaces a newer record by an older one. It passes the record to the next open and to the next change. After `NotTheKnownVault` or `HeaderRolledBack` nothing opens until the person takes one separate action, "I made a new vault, or the server was restored from a backup", which forgets the record. On the web a hostile server also serves the page, so there the record helps against a mix-up, a changed database or an old backup.
+The app keeps `known` per server address and account, never under an id that the server named. It stores it after every successful open, and after a passphrase change once the server accepted the new header; it never replaces a newer record by an older one. It passes the record to the next open and to the next change. After `NotTheKnownVault` or `HeaderRolledBack` nothing opens until the person takes one separate action, "The server was restored from a backup"; the record then gives way when that very header has opened, not before. On the web a hostile server also serves the page, so there the record helps against a mix-up, a changed database or an old backup.
 
-A vault that somebody else shares with the person (ADR-021) has a record of its own, kept under the account and that vault's id, so the person's own vault and a shared one never refuse each other. Only the own vault's record keeps the rule above: for a shared vault the server names the id, so it could make a vault look new to a member; the member's copy is the owner's header, which only the owner writes.
+An account can have several vaults (ADR-024), and the app keeps one record for each. The server's id of a vault only says which record to try first. For an offered header the app takes, in this order:
+
+1. the record stored for this server id, when it is of another vault than the header: refused, whatever the server calls it;
+2. else the newest record of the account whose first 16 bytes are the header's `vault_id` (bytes 9 to 24). An older header is then refused as rolled back, also under a new server id;
+3. else, when the account has records but none of these, no record, and only after the person has said that a vault new to this device is theirs. The word counts for that very header and for one opening;
+4. else no record: the first vault this device opens.
+
+After an opening the app keeps one record of the vault, under the server id it was opened by. A new vault never removes the record of another one. The record of the time with one vault per account is found by step 2 and moves to its vault's id at the next open. Limit: a vault that a hostile server made up and offers under a new id gets the question of step 3, not the refusal of a changed vault.
+
+A vault that somebody else shares with the person (ADR-021) has a record of its own, kept under the account and that vault's id, so the person's own vaults and a shared one never refuse each other. Only the records of own vaults keep the rules above: for a shared vault the server names the id, so it could make a vault look new to a member; the member's copy is the owner's header, which only the owner writes.
 
 ### Exports for the browser and the phones
 
@@ -190,3 +199,4 @@ Both have the same calls, with the names in the style of the language; content p
 | 4.0.0 | 2026-12-16 | `KnownVault` replaces the bare counter in `unlock`, `unlock_with_recovery`, `rewrap_header` and `RewrappedHeader`, with the error `NotTheKnownVault` (owner decision D53); the exports for the browser and the phones built, with the error `Closed`; `uniffi` and `wasm` turn on the features they need; Open point 5 decided | AZ-4013, AZ-4014 |
 | 4.1.0 | 2026-12-19 | `new_recovery_key` and its browser export: a new recovery key for an open vault, checked by the present passphrase; no existing operation changed | AZ-4706 |
 | 4.2.0 | 2026-12-19 | What a device remembers: a vault shared with the person has its own record, by vault id (ADR-021); no operation changed | AZ-4713 |
+| 4.3.0 | 2026-12-22 | What a device remembers: a record for each of the account's vaults and which one is tried (ADR-024); no operation changed. The phone app follows with its own list of vaults | AZ-4754 |

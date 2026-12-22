@@ -140,6 +140,39 @@ async fn a_move_into_or_out_of_a_vault_is_vault_boundary_and_changes_nothing() {
     real.finish().await;
 }
 
+/// An account has several vaults (AZ-4754): each has a key of its own, so nothing goes from one into another.
+#[tokio::test]
+async fn a_move_between_two_vaults_of_one_account_is_vault_boundary_and_changes_nothing() {
+    // Arrange
+    let real = Real::new().await;
+    let (_, _, inner, _) = vault_with_two_folders(&real).await;
+    let other = real.make_folder(real.root, "Family").await;
+    real.create_vault(other).await;
+    let rows = real.rows().await;
+
+    // Act
+    let folder = real
+        .service
+        .update_node(real.account, inner, None, Some(other))
+        .await;
+    let root = real
+        .service
+        .update_node(real.account, other, None, Some(inner))
+        .await;
+
+    // Assert
+    assert!(
+        matches!(folder, Err(TreeServiceError::VaultBoundary)),
+        "a folder into the other vault: {folder:?}"
+    );
+    assert!(
+        matches!(root, Err(TreeServiceError::VaultBoundary)),
+        "a whole vault into another: {root:?}"
+    );
+    assert_eq!(real.rows().await, rows, "nothing changed");
+    real.finish().await;
+}
+
 #[tokio::test]
 async fn a_plaintext_file_with_an_active_share_can_neither_seed_a_vault_nor_move_into_one() {
     // Arrange

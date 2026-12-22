@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { patternBytes } from '../support/files';
+import { makeNode } from '../support/treeServer';
 import { FakeApi } from './fakeApi';
 
 test.use({ baseURL: 'http://localhost:4174' });
@@ -12,7 +13,7 @@ test.use({ baseURL: 'http://localhost:4174' });
 const CSP = readFileSync('../../deploy/compose/csp.txt', 'utf8').trim();
 
 /** The app as the release serves it, and a save dialog that answers with a private browser file. */
-async function open(page: Page, api: FakeApi) {
+async function open(page: Page, api: FakeApi, path = '/vaults') {
   const context = page.context();
   await context.route('http://localhost:4174/**', async (route) => {
     const answer = await route.fetch();
@@ -31,7 +32,7 @@ async function open(page: Page, api: FakeApi) {
     });
     addEventListener('securitypolicyviolation', (event) => seen.push(event.blockedURI));
   });
-  await page.goto('/vault');
+  await page.goto(path);
 }
 
 /** Takes the six suggested words and types them on the check step, as a person does. */
@@ -73,7 +74,7 @@ test('a vault is made, used, locked and opened again, and nothing readable is le
   await open(page, api);
 
   // Act: make the vault, put a file and a folder into it, get the file back.
-  await page.getByRole('button', { name: 'Create a vault' }).click();
+  await page.getByRole('button', { name: 'New vault' }).click();
   const passphrase = await chooseWords(page);
   await page.getByRole('button', { name: 'Create the vault' }).click();
   const recoveryKey = (await page.locator('[data-recovery-key]').textContent()) ?? '';
@@ -90,7 +91,7 @@ test('a vault is made, used, locked and opened again, and nothing readable is le
   // Assert
   const hash = createHash('sha256').update(content).digest('hex');
   await expect.poll(() => savedHash(page)).toBe(hash);
-  const inVault = api.tree.childrenOf(api.vault?.root ?? '');
+  const inVault = api.tree.childrenOf(api.vaults[0]?.root ?? '');
   expect(inVault.map((node) => node.name.length)).toEqual([216]);
   const stored = api.content.files.get(inVault[0]?.current_revision ?? '');
   expect(Buffer.from(stored?.bytes ?? []).includes(Buffer.from(content.slice(0, 64)))).toBe(false);
@@ -98,7 +99,7 @@ test('a vault is made, used, locked and opened again, and nothing readable is le
   // Act: lock.
   const openWorkers = page.workers().length;
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'The vault is locked' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '“Vault” is locked' })).toBeVisible();
 
   // Assert
   expect(page.workers()).toHaveLength(openWorkers - 1);
@@ -122,7 +123,7 @@ test('a vault is made, used, locked and opened again, and nothing readable is le
 
   // Assert
   await expect(page.getByRole('button', { name: 'Salary.pdf', exact: true })).toBeVisible();
-  expect(api.vault?.failures).toBe(1);
+  expect(api.vaults[0]?.failures).toBe(1);
   expect(requested.filter((url) => new URL(url).hostname !== 'localhost')).toEqual([]);
   const refused = await page.evaluate(
     () => (window as unknown as { refusedByPolicy: string[] }).refusedByPolicy,
@@ -147,7 +148,7 @@ test('a slow start moves nothing under a click and loses no file without a word'
   // Arrange: the form is open, the vault core is still on its way.
   await open(page, new FakeApi());
   const loadCore = await hold(page, '**/vault_core_bg*');
-  await page.getByRole('button', { name: 'Create a vault' }).click();
+  await page.getByRole('button', { name: 'New vault' }).click();
   const create = page.getByRole('button', { name: 'Next' });
   // From the heading: the test tool may scroll the page.
   const below = async () => {
@@ -182,4 +183,72 @@ test('a slow start moves nothing under a click and loses no file without a word'
   await expect(page.getByText('Salary.pdf was not added.')).toBeVisible();
   answer();
   await expect(page.getByRole('button', { name: 'Add files' })).toBeEnabled();
+});
+
+/** Makes a vault with a passphrase of the person's own, through the form. */
+async function makeVault(page: Page, passphrase: string, name?: string) {
+  await page.getByRole('button', { name: 'New vault' }).click();
+  await page.getByText('My own').click();
+  if (name !== undefined) await page.getByLabel('Name of the vault').fill(name);
+  await page.getByLabel('Passphrase', { exact: true }).fill(passphrase);
+  await page.getByLabel('Passphrase again').fill(passphrase);
+  await page.getByRole('button', { name: 'Create the vault' }).click();
+  await page.getByLabel('I have saved the recovery key').check();
+  await page.getByRole('button', { name: 'Open the vault' }).click();
+  await expect(page.getByRole('button', { name: 'Add files' })).toBeEnabled();
+}
+
+test('several vaults are listed, each opens at its own address, and leaving one locks it (AZ-4754)', async ({
+  page,
+}) => {
+  // Arrange
+  const api = new FakeApi();
+  const theirs = makeNode({ name: 'Trip papers', kind: 'folder', vault: true });
+  api.tree.share(theirs, 'viewer', 'Olena');
+  await open(page, api);
+  const path = () => new URL(page.url()).pathname;
+  const rows = page.getByRole('list', { name: 'Your vaults' }).getByRole('listitem');
+
+  // Act: two vaults, each from the list.
+  await makeVault(page, 'correct horse battery staple wagon');
+  const first = path();
+  await page.getByRole('link', { name: 'Vaults', exact: true }).last().click();
+  await expect(rows).toHaveCount(1);
+  await makeVault(page, 'another horse battery staple wagon', 'Family');
+  const second = path();
+  await page.getByRole('link', { name: 'Vaults', exact: true }).last().click();
+
+  // Assert
+  expect([first, second]).toEqual(['/vaults/vault-1', '/vaults/vault-2']);
+  await expect(rows).toHaveCount(2);
+  expect(path()).toBe('/vaults');
+  await expect(
+    page.getByRole('list', { name: 'Shared with you' }).getByRole('link', { name: 'Trip papers' }),
+  ).toBeVisible();
+
+  // Act: the first vault again, which was locked when the person left it.
+  await rows.getByRole('link', { name: 'Vault', exact: true }).click();
+
+  // Assert
+  await expect(page.getByRole('heading', { name: '“Vault” is locked' })).toBeVisible();
+  expect(path()).toBe(first);
+
+  // Act: the address of the vault's folder leads to the vault's own address, and the old one to the list.
+  await page.goto(`/vaults/${api.vaults[1]?.root}`);
+  await expect(page.getByRole('heading', { name: '“Family” is locked' })).toBeVisible();
+  const byFolder = path();
+  await page.goto('/vault');
+  await expect(rows).toHaveCount(2);
+
+  // Assert
+  expect(byFolder).toBe(second);
+  expect(path()).toBe('/vaults');
+
+  // Act: share from the list.
+  await page.getByRole('button', { name: 'Share Family' }).click();
+
+  // Assert
+  await expect(page.getByRole('dialog', { name: 'Share Family' })).toContainText(
+    'open it with its passphrase, which you tell them',
+  );
 });

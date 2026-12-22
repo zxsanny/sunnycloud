@@ -5,6 +5,7 @@
 use contracts::{ShareRole, SharedScope, VaultError, VaultService};
 use uuid::Uuid;
 
+use crate::harness::node;
 use crate::service_support::Env;
 
 fn scope_of(owner: Uuid, member: Uuid, top: Uuid) -> SharedScope {
@@ -86,5 +87,37 @@ async fn a_members_failed_unlock_is_one_event_on_the_owners_vault_with_the_membe
         rows,
         [("vault_failure".to_owned(), Some(member), Some(vault))]
     );
+    env.finish().await;
+}
+
+#[tokio::test]
+async fn a_member_of_one_vault_reads_that_vaults_header_and_not_another_one_of_the_owner() {
+    // Arrange
+    let mut env = Env::new().await;
+    let (owner, _, _) = env.account_with_vault(b"private").await;
+    let root: Uuid =
+        sqlx::query_scalar("SELECT id FROM nodes WHERE account_id = $1 AND parent_id IS NULL")
+            .bind(owner)
+            .fetch_one(&mut env.probe)
+            .await
+            .expect("the owner's root folder");
+    let folder = node(&mut env.probe, owner, root, "folder", "family").await;
+    let shared = env
+        .service
+        .create_vault(owner, b"family", folder)
+        .await
+        .expect("second vault");
+    let (member, _) = env.account().await;
+
+    // Act
+    let read = env
+        .service
+        .get_shared_header(&scope_of(owner, member, folder))
+        .await
+        .expect("the shared vault's header");
+
+    // Assert
+    assert_eq!(read.vault_id, shared.vault_id);
+    assert_eq!(read.header.header, b"family");
     env.finish().await;
 }

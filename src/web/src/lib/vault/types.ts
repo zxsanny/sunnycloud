@@ -4,15 +4,18 @@ import type { VaultClient } from './client';
 import type { KnownRecord } from './known';
 
 /**
- * `trashed`: the vault's folder was deleted and can still be restored from the trash (ADR-008). `ended`: the vault was
- * shared with the person and is not any more (or the share is not of a vault).
+ * `missing`: the account has no vault at this address. `unfamiliar`: this browser knows other vaults of the account but
+ * not this one, and the person has not said yet that it is theirs. `trashed`: the vault's folder was deleted and can
+ * still be restored from the trash (ADR-008). `ended`: the vault was shared with the person and is not any more (or the
+ * share is not of a vault).
  */
 export type VaultPhase =
   | 'loading'
   | 'failed'
-  | 'none'
+  | 'missing'
   | 'create'
   | 'recovery'
+  | 'unfamiliar'
   | 'locked'
   | 'replaced'
   | 'open'
@@ -38,8 +41,8 @@ export interface VaultDeps {
   client: VaultClient;
   /** The signed-in account, read from the server when it is not known yet. */
   accountId: () => Promise<string | null>;
-  /** What the browser remembers of the account's own vault, or (with its id) of a vault shared with the person. */
-  record: (accountId: string, sharedVault: string | null) => KnownRecord;
+  /** What the browser remembers of one vault: the account's own, or one shared with the person. */
+  record: (accountId: string, vaultId: string, shared: boolean) => KnownRecord;
   upload: (file: SealedUpload) => Promise<SealedUploadStarted>;
   cancelUpload: (id: string) => void;
   /** Bytes of an upload that the server has. */

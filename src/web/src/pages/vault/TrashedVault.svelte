@@ -14,7 +14,7 @@
 </script>
 
 <!-- The vault's folder was deleted (ADR-008): it waits in the Trash until its time runs out, then it is gone. -->
-<Step title="Your vault is in the trash">
+<Step title="“{vault.name}” is in the trash">
   <p class="flex gap-3">
     <Trash2 class="mt-0.5 size-5 flex-none" aria-hidden="true" />
     <span>

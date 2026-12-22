@@ -54,7 +54,7 @@ describe('the vault on the Files page (AZ-4700)', () => {
 
     // Assert
     expect(items).toEqual(['Open vault', 'Share…', 'Delete']);
-    expect(route.path).toBe('/vault');
+    expect(route.path).toBe(`/vaults/${vaultFolder.node_id}`);
   });
 
   it('shares the vault with the warning that people open it with the passphrase (AZ-4713)', async () => {
@@ -72,7 +72,9 @@ describe('the vault on the Files page (AZ-4700)', () => {
 
     // Assert
     expect(
-      within(dialog).getByText(/open it with your passphrase and can keep what they open/),
+      within(dialog).getByText(
+        /open it with its passphrase, which you tell them, and can keep what they open/,
+      ),
     ).toBeVisible();
     expect(
       within(dialog).getByText('A vault has no links: only people you add can open it.'),
@@ -87,7 +89,7 @@ describe('the vault on the Files page (AZ-4700)', () => {
     const row = rowOf('Vault');
 
     // Assert
-    expect(within(row).getByText('Encrypted. Opens on the Vault page')).toBeVisible();
+    expect(within(row).getByText('Encrypted. Opens on the Vaults page')).toBeVisible();
     expect(within(row).getByLabelText('Vault')).toBeInTheDocument();
   });
 
@@ -97,7 +99,7 @@ describe('the vault on the Files page (AZ-4700)', () => {
     await openFiles();
     await user.click(screen.getByRole('button', { name: 'Actions for Vault' }));
     await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
-    const warning = screen.getByRole('group', { name: 'Confirm deleting your vault' });
+    const warning = screen.getByRole('group', { name: 'Confirm deleting the vault' });
     const button = within(warning).getByRole('button', { name: 'Delete vault' });
     const disabledFirst = (button as HTMLButtonElement).disabled;
 

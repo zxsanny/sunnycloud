@@ -11,8 +11,8 @@
   let understood = $state(false);
 </script>
 
-<div class="flex flex-col gap-2 px-3 py-2" role="group" aria-label="Confirm deleting your vault">
-  <strong class="text-row font-bold text-ink">Delete your vault?</strong>
+<div class="flex flex-col gap-2 px-3 py-2" role="group" aria-label="Confirm deleting the vault">
+  <strong class="text-row font-bold text-ink">Delete this vault?</strong>
   <span class="text-small text-ink-2">
     Everything in it goes to the Trash. You can restore the vault from there until it is removed for
     good; after that its files are gone.

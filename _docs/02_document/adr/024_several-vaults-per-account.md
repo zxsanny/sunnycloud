@@ -1,0 +1,49 @@
+# ADR-024: An account has several vaults, each with its own address
+
+- **Status**: Accepted; the first meeting of a new vault (below) waits for the owner's word
+- **Date**: 2026-12-22
+- **Deciders**: the project owner
+- **Amends**: ADR-007 (one vault per account), ADR-021 (which vault is shared)
+- **Superseded by**: —
+
+## Context
+
+An account had one vault (owner, 2026-11-11). Since ADR-021 a vault can be shared, and everybody who opens it knows its one
+passphrase. With one vault a person has to choose: keep private files in it, or share it. The owner asked on 2026-12-22 for several
+vaults, each created and shared on its own, with the list at `/vaults` and every vault at an address with its own id.
+
+## Decision
+
+- The unique key on `vaults.account_id` goes. One vault per folder (`root_node_id`) stays. There is no limit on their number.
+- `GET /api/v1/vaults` has all of them, oldest first. An app that knows of one vault takes the first, which
+  stays the same until that vault is erased for good.
+- Sharing does not change: a share names one vault's root folder, and the reach of a share is one vault (ADR-021).
+- The web shows `/vaults`, `/vaults/{vault id}` and `/vaults/{vault id}/{folder id}`. One vault is open at a time: going to another
+  one, or to the list, ends the worker that holds the keys.
+- A browser remembers each vault on its own (`vault_core_api.md`, What a device remembers). The server's id says which record to try
+  first and is never trusted alone.
+- A vault that is new to a browser which knows others is opened only after the person says once that it is theirs. This is the
+  careful one of two choices the owner was asked about; the other is to open it without a word.
+
+## Alternatives Considered
+
+| Alternative | Rejected because |
+|-------------|------------------|
+| Remember a vault by the server's id only | A hostile or restored server offers an old header under a new id, and an old passphrase opens it without a word. |
+| Several vaults open at once | More keys in memory and more to lock; nobody asked for it. |
+| A field in the vault header that says "one of several" | Changes the reviewed vault format; the vaults in use have the old header. |
+
+## Consequences
+
+### Positive
+
+- Private and shared vaults are apart, each with a passphrase of its own.
+- No change to the vault format, the vault core or the sharing rules.
+
+### Negative
+
+- A person can give two vaults the same passphrase; sharing one then gives away the other's. The form says so, nothing prevents it.
+- A made-up vault under a new id gets a question, not the refusal a changed vault gets.
+- The phone app shows the oldest vault only until it has a list of its own. When that vault is erased for good, the phone meets the
+  next one and says that the vault was changed; the person has to confirm it there.
+- The migration goes back only while no account has more than one vault.

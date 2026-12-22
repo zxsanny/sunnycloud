@@ -10,7 +10,9 @@ export type { VaultEntry } from './names';
 export { failureText, limitText } from './texts';
 export type { VaultJob } from './vault.svelte';
 
-/** The one vault of the page. Its Worker starts with the first call and ends with the lock. */
+export { VaultList } from './list.svelte';
+
+/** The vault the page shows; opening another one locks it. Its Worker starts with the first call and ends with the lock. */
 export const vault = new VaultStore({
   api,
   client: new VaultClient(
@@ -23,7 +25,7 @@ export const vault = new VaultStore({
     if (session.account === null) await session.load();
     return session.account?.id ?? null;
   },
-  record: (accountId, sharedVault) => new KnownRecord(accountId, localStorage, sharedVault),
+  record: (accountId, vaultId, shared) => new KnownRecord(accountId, localStorage, vaultId, shared),
   upload: (file) => transfer.uploadSealed(file),
   cancelUpload: (id) => transfer.cancelUpload(id),
   uploaded: (id) => transfer.jobs.find((job) => job.id === id)?.bytesDone ?? 0,

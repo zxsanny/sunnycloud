@@ -2,7 +2,7 @@
 //! empty folder of the caller other than the account's own root, owner decision 2026-11-13) and AC-7 (one vault
 //! per account, owner decision 2026-11-11). Every refusal leaves the account without a vault row.
 
-use contracts::{VaultError, VaultService};
+use contracts::{VaultError, VaultRef, VaultService};
 use uuid::Uuid;
 
 use crate::harness::{account_with_root, node, tombstone};
@@ -107,7 +107,7 @@ async fn live_empty_folder_succeeds_and_a_second_vault_on_the_same_root_is_vault
 }
 
 #[tokio::test]
-async fn a_second_vault_on_another_live_folder_is_vault_exists_and_stores_nothing() {
+async fn an_account_has_several_vaults_each_with_its_own_header_oldest_first() {
     // Arrange
     let mut env = Env::new().await;
     let (a, folder) = env.account().await;
@@ -118,14 +118,24 @@ async fn a_second_vault_on_another_live_folder_is_vault_exists_and_stores_nothin
         .create_vault(a, b"H0", folder)
         .await
         .expect("first vault");
+    env.clock.tick(std::time::Duration::from_secs(1));
 
     // Act
-    let second = env.service.create_vault(a, b"H1", other).await;
+    let second = env
+        .service
+        .create_vault(a, b"H1", other)
+        .await
+        .expect("second vault");
+    let listed = env.service.list_vaults(a).await.expect("list");
 
     // Assert
-    assert!(matches!(second, Err(VaultError::VaultExists)), "{second:?}");
-    assert_eq!(env.vaults_of(a).await, 1);
+    let expected = [(&first, folder), (&second, other)].map(|(vault, root_node_id)| VaultRef {
+        vault_id: vault.vault_id,
+        root_node_id,
+    });
+    assert_eq!(listed, expected);
     assert_eq!(env.stored(first.vault_id).await, Some(b"H0".to_vec()));
+    assert_eq!(env.stored(second.vault_id).await, Some(b"H1".to_vec()));
     env.finish().await;
 }
 

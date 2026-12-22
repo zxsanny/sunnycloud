@@ -94,6 +94,7 @@ Generated from the coverage indexes of the five scenario files; `UNCOVERED` rows
 | AC-87 | sharing | An editor's files count against the owner's quota, and each revision names its author. | `shared_commits.rs` (02), `shared_limits.rs` (03) | Covered (server ports) |
 | AC-88 | sharing | Two editors uploading the same name and size get two sessions and two files. | `shared_uploads.rs` (03) | Covered (server ports) |
 | AC-89 | sharing | A vault cannot be shared, is not shown in a shared folder, and an editor cannot delete or move it. | `shared_scope.rs` (02), `user_shares.rs`, `user_share_rules.rs` (06) | Covered (server ports) |
+| AC-94 | vaults | A person has any number of vaults, each at its own address and shared on its own. | `service_root.rs`, `service_shared.rs` (20), `shared_vault.rs`, `vault_moves.rs` (02), `vault.several.test.ts`, `vault.ui.spec.ts` (16) | Covered |
 
 ## Restrictions Coverage
 

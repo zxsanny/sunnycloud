@@ -261,7 +261,7 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | Test clock (c15, feature `test-clock`) | GET | `/internal/v1/test/clock-offset` (internal listener) | W | None | no | `OffsetClock::offset` (200 `{offset_seconds}`) |
 | Test clock (c15, feature `test-clock`) | POST | `/test/clock` (`:9091`, outside the document) | none, Open point 7 | 1 KiB | yes | `OffsetClock::advance_seconds` (200 `{offset_seconds}`) |
 | Vault (E-30/c06, v1.2) | POST | `/api/v1/vaults` | SO | Small | yes | `VaultService::create_vault` (201, `ETag`) |
-| Vault (E-30, AZ-4661, v1.2) | GET | `/api/v1/vaults` | S | None | no | `VaultService::find_vault` (`{"items": [...]}`, one entry or none) |
+| Vault (E-30, AZ-4661, v1.2) | GET | `/api/v1/vaults` | S | None | no | `VaultService::list_vaults` (`{"items": [...]}`, oldest first) |
 | Vault (E-30/c06, v1.2) | GET | `/api/v1/vaults/{id}` | S | None | no | `VaultService::get_header` (`ETag`) |
 | Vault (E-30/c06, v1.2) | PUT | `/api/v1/vaults/{id}/header` | SO | Small | yes | `VaultService::replace_header` (`If-Match` required: 428 without, 412 on mismatch) |
 | Vault (E-30/c06, v1.2) | POST | `/api/v1/vaults/{id}/unlock-failures` | S | Small | yes | `VaultService::report_unlock_failure` (204, body ignored) |

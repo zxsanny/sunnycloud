@@ -2,7 +2,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { ApiError, NodeView } from '$lib/api';
 import { UPLOAD_ERROR_TEXT } from '$lib/transfer';
 import type { VaultResult } from './client';
-import type { KnownRecord } from './known';
+import type { KnownRecord, Remembered } from './known';
 import type { VaultDeps, VaultJob, VaultPhase } from './types';
 export type { VaultDeps, VaultJob, VaultPhase } from './types';
 import { fromBase64, putNextHeader, toBase64, type HeaderEnd } from './header';
@@ -24,7 +24,13 @@ export class VaultStore {
   recoveryKey = $state<string | null>(null);
   /** The recovery key shown replaces one: the old key no longer opens the vault. */
   recoveryReplaced = $state(false);
+  /** The server's id of the vault: its address on the page. */
+  vaultId = $state<string | null>(null);
   rootId = $state<string | null>(null);
+  /** The name of the vault's folder, which the server can read. */
+  name = $state('');
+  /** The vault whose new recovery key nobody has confirmed as saved: the person left while it was made or shown. */
+  keyNotSaved = $state<string | null>(null);
   jobs = $state<VaultJob[]>([]);
   /** What the lock cut off; the locked page says so. */
   cutOff = $state(0);
@@ -35,57 +41,96 @@ export class VaultStore {
 
   /** Opened names by the sealed name; null for one that cannot be read. */
   private readonly names = new SvelteMap<string, OpenedName | null>();
-  private vaultId: string | null = null;
   private record: KnownRecord | null = null;
   private header: { bytes: Uint8Array; etag: string } | null = null;
   private readonly waiting: Waiting[] = [];
   private pumping = false;
   private counter = 0;
+  /** Counts the loads: only the newest one may set what the page shows. */
+  private loads = 0;
+  /** The header the person let this browser open although it knows only other ones. */
+  private accepted: string | null = null;
+  /** The vault that `cutOff` is about. */
+  private cutOffFrom: string | null = null;
   private maxBytes = 0;
-  /** Raised by every lock: what an older call still brings back is dropped. */
+  /** Raised by every lock and load: what an older call still brings back is dropped, it may be of another vault. */
   private session = 0;
 
   constructor(private readonly deps: VaultDeps) {}
 
-  /** Finds the account's vault, or with `shareId` the vault somebody shares with the person. */
-  async load(shareId: string | null = this.shareId) {
-    this.phase = 'loading';
-    this.problem = null;
-    this.shareId = shareId;
-    this.sharedBy = null;
-    // Nothing of a vault loaded before stays: a failed load must not act on it.
-    this.vaultId = null;
-    this.rootId = null;
-    this.header = null;
-    this.record = null;
+  /**
+   * Finds one of the account's vaults, by its id or by the id of its folder (what a row of the Files page knows), or
+   * with `shareId` the vault somebody shares with the person.
+   */
+  async load(address: string | null = this.vaultId, shareId: string | null = this.shareId) {
+    this.reset(shareId);
+    const { loads } = this;
     if (shareId !== null) return this.loadShared(shareId);
+    const { api } = this.deps;
     const accountId = await this.deps.accountId();
-    const [vaults, limits] = [
-      await this.deps.api.getVaults(),
-      await this.deps.api.getServerLimits(),
-    ];
-    // The page moved to a vault shared with the person meanwhile: that load decides.
-    if (this.shareId !== null) return;
+    const [vaults, limits] = [await api.getVaults(), await api.getServerLimits()];
+    // The page moved to another vault meanwhile: that load decides.
+    if (loads !== this.loads) return;
     if (accountId === null || !vaults.ok || !limits.ok) {
       this.phase = 'failed';
       return;
     }
-    this.record = this.deps.record(accountId, null);
     this.maxBytes = limits.value.vaultFileMax;
-    const [vault] = vaults.value.items;
-    this.vaultId = vault?.id ?? null;
-    this.rootId = vault?.root_node_id ?? null;
+    const vault = vaults.value.items.find(
+      ({ id, root_node_id: root }) => id === address || root === address,
+    );
     if (vault === undefined) {
-      this.phase = 'none';
+      this.phase = 'missing';
       return;
     }
-    const root = await this.deps.api.getNode(vault.root_node_id);
-    if (this.shareId !== null) return;
-    this.phase = root.ok && root.value.state === 'tombstone' ? 'trashed' : 'locked';
+    const [root, header] = [await api.getNode(vault.root_node_id), await api.getVault(vault.id)];
+    if (loads !== this.loads) return;
+    if (!root.ok || !header.ok) {
+      this.phase = 'failed';
+      return;
+    }
+    this.show(vault.id, vault.root_node_id);
+    this.name = root.value.name;
+    this.record = this.deps.record(accountId, vault.id, false);
+    this.header = { bytes: fromBase64(header.value.header), etag: header.value.etag };
+    if (root.value.state === 'tombstone') this.phase = 'trashed';
+    else this.phase = this.remembered(this.header.bytes) === 'unfamiliar' ? 'unfamiliar' : 'locked';
+  }
+
+  /** Nothing of a vault loaded before stays: a failed load must not act on it. */
+  private reset(shareId: string | null) {
+    this.loads += 1;
+    this.session += 1;
+    this.phase = 'loading';
+    this.problem = null;
+    this.shareId = shareId;
+    this.sharedBy = null;
+    this.vaultId = null;
+    this.rootId = null;
+    this.name = '';
+    this.header = null;
+    this.record = null;
+    this.accepted = null;
+  }
+
+  private show(vaultId: string, rootId: string) {
+    this.vaultId = vaultId;
+    this.rootId = rootId;
+    if (this.cutOffFrom !== vaultId) this.cutOff = 0;
+  }
+
+  /**
+   * What this browser remembers of the vault with this header. The person's word counts for that very header only, and
+   * the record gives way to it only when the vault has opened.
+   */
+  private remembered(header: Uint8Array): Remembered {
+    const known = this.record?.read(header) ?? null;
+    return this.accepted === toBase64(header) ? null : known;
   }
 
   /** The owner's vault through the share: the header comes with it. Only the owner restores it from the trash. */
   private async loadShared(shareId: string) {
+    const { loads } = this;
     const { api } = this.deps;
     const accountId = await this.deps.accountId();
     const [shared, shares, limits] = [
@@ -93,7 +138,7 @@ export class VaultStore {
       await api.getReceivedShares(),
       await api.getServerLimits(),
     ];
-    if (shareId !== this.shareId) return;
+    if (loads !== this.loads) return;
     if (!shared.ok && shared.error.status === 404) {
       this.phase = 'ended';
       return;
@@ -106,10 +151,10 @@ export class VaultStore {
       return;
     }
     const { id, root_node_id: root, header, etag } = shared.value;
-    this.record = this.deps.record(accountId, id);
+    this.record = this.deps.record(accountId, id, true);
     this.maxBytes = limits.value.vaultFileMax;
-    this.vaultId = id;
-    this.rootId = root;
+    this.show(id, root);
+    this.name = share.item.name;
     this.header = { bytes: fromBase64(header), etag };
     this.sharedBy = { owner: share.owner_name, canEdit: share.role === 'editor' };
     this.phase = 'locked';
@@ -119,7 +164,9 @@ export class VaultStore {
   async restoreFromTrash() {
     if (this.rootId === null) return;
     this.problem = null;
+    const { loads } = this;
     const restored = await this.deps.api.postTrashRestoration(this.rootId);
+    if (loads !== this.loads) return;
     if (restored.ok) {
       await this.load();
       return;
@@ -131,15 +178,21 @@ export class VaultStore {
     return this.maxBytes;
   }
 
-  startCreate() {
-    this.problem = null;
+  /** The form for a new vault, whatever others the account has. */
+  async startCreate() {
+    this.reset(null);
+    const { loads } = this;
+    const { api } = this.deps;
+    const [vaults, limits] = [await api.getVaults(), await api.getServerLimits()];
+    if (loads !== this.loads) return;
+    if (!vaults.ok || !limits.ok) {
+      this.phase = 'failed';
+      return;
+    }
+    this.maxBytes = limits.value.vaultFileMax;
+    // Two folders cannot have one name: only the first vault gets a name to start from.
+    this.name = vaults.value.items.length === 0 ? 'Vault' : '';
     this.phase = 'create';
-  }
-
-  cancelCreate() {
-    this.deps.client.end();
-    this.problem = null;
-    this.phase = 'none';
   }
 
   async suggestPassphrase(): Promise<string | null> {
@@ -150,13 +203,16 @@ export class VaultStore {
   /** Makes the keys here, then the vault's folder and the vault on the server. */
   async create(passphrase: string, name: string) {
     this.problem = null;
-    const { session } = this;
+    const { loads, session } = this;
     const { api, client } = this.deps;
     const made = await client.call('create', { passphrase, name });
+    // The person went to another vault: nothing was made yet.
+    if (loads !== this.loads) return null;
     if (!made.ok) return this.refuse(made.failure);
     const root = await api.getNodesRoot();
     const folder = root.ok ? await api.postNode(root.value.node_id, name) : root;
     if (!folder.ok) {
+      if (loads !== this.loads) return null;
       client.end();
       this.problem =
         folder.error.code === 'name_conflict'
@@ -167,26 +223,32 @@ export class VaultStore {
     const { node_id } = folder.value;
     const vault = await this.postVault(node_id, made.value.header);
     if (!vault.ok) {
-      client.end();
+      // The Worker and the words on the page are another vault's when the person went on.
+      const here = loads === this.loads;
+      if (here) client.end();
       if (vault.error.kind === 'network') {
+        if (!here) return null;
         this.problem =
-          'The connection was lost. Reload the page to see whether the vault was made.';
+          'The connection was lost. Look on the Vaults page whether the vault was made.';
         return null;
       }
       const removed = await api.deleteNode(node_id);
       if (!removed.ok) console.warn('An empty folder was left behind.', removed.error.code);
-      // Another device may have made the vault a moment ago.
-      if (vault.error.code === 'vault_exists') return this.load();
-      this.problem = 'The vault could not be created. Try again.';
+      if (here) this.problem = 'The vault could not be created. Try again.';
       return null;
     }
-    this.vaultId = vault.value.id;
-    this.rootId = node_id;
+    const accountId = await this.deps.accountId();
+    const record = accountId === null ? null : this.deps.record(accountId, vault.value.id, false);
+    record?.store(made.value.known);
+    // The Worker is gone when the person left meanwhile, and nobody would see the recovery key.
+    if (session !== this.session) this.keyNotSaved = name;
+    // The page shows another vault, or the list, which has the new one.
+    if (loads !== this.loads) return null;
+    this.record = record;
+    this.show(vault.value.id, node_id);
+    this.name = name;
     this.header = { bytes: made.value.header, etag: vault.value.etag };
-    this.record?.forget();
-    this.record?.store(made.value.known);
     if (session !== this.session) {
-      // The person left the page meanwhile: the Worker is gone, and nobody would see the recovery key.
       this.phase = 'locked';
       return null;
     }
@@ -197,7 +259,7 @@ export class VaultStore {
 
   /**
    * When the answer is lost, what the server has decides: deleting the folder of a vault that was made would take the
-   * account's only vault with it. Ends with a network error only when the server could not be asked either.
+   * vault with it. Ends with a network error only when the server could not be asked either.
    */
   private async postVault(
     root: string,
@@ -215,6 +277,7 @@ export class VaultStore {
   }
 
   recoveryKeySaved() {
+    if (this.keyNotSaved === this.name) this.keyNotSaved = null;
     this.recoveryKey = null;
     this.recoveryReplaced = false;
     this.phase = 'open';
@@ -224,15 +287,24 @@ export class VaultStore {
     this.problem = null;
     this.cutOff = 0;
     const { api, client } = this.deps;
+    const { session } = this;
     const header = await this.readHeader();
+    if (session !== this.session) return;
     if (header === null || this.vaultId === null) {
       this.problem = 'The vault could not be loaded. Try again.';
       return;
     }
-    const known = this.record?.read() ?? null;
+    const known = this.remembered(header);
+    if (known === 'unfamiliar') {
+      this.phase = 'unfamiliar';
+      return;
+    }
     const opened = await client.call('unlock', { header, secret, with: by, known });
+    if (session !== this.session) return;
     if (opened.ok) {
       this.record?.store(opened.value.known);
+      // The word was for one opening; from here on the new record decides.
+      this.accepted = null;
       this.phase = 'open';
       return;
     }
@@ -245,6 +317,7 @@ export class VaultStore {
     if (code === 'WrongPassphraseOrTampered') {
       if (this.shareId === null) await api.postVaultUnlockFailure(this.vaultId);
       else await api.postSharedVaultUnlockFailure(this.shareId);
+      if (session !== this.session) return;
     }
     this.problem =
       code === 'WrongPassphraseOrTampered' && by === 'recovery'
@@ -252,9 +325,9 @@ export class VaultStore {
         : failureText(opened.failure);
   }
 
-  /** The person said that the vault is a new one, or that the server was restored from a backup. */
-  acceptReplaced() {
-    this.record?.forget();
+  /** The person said that the server was restored from a backup, or that a vault new to this browser is theirs. */
+  accept() {
+    this.accepted = this.header === null ? null : toBase64(this.header.bytes);
     this.phase = 'locked';
   }
 
@@ -269,12 +342,13 @@ export class VaultStore {
 
   /** A new recovery key, shown once in the phase `recovery`; the old one opens no newer header. */
   async newRecoveryKey(passphrase: string): Promise<HeaderEnd> {
-    const { session } = this;
+    const { name, session } = this;
     const { end, value } = await this.nextHeader((header, known) =>
       this.deps.client.call('newRecoveryKey', { header, passphrase, known }),
     );
     // A lock meanwhile ended the Worker; the key is not shown over a locked vault.
-    if (value && session === this.session) {
+    if (value && session !== this.session) this.keyNotSaved = name;
+    else if (value) {
       this.recoveryReplaced = true;
       this.recoveryKey = value.recoveryKey;
       this.phase = 'recovery';
@@ -286,11 +360,13 @@ export class VaultStore {
   private async nextHeader<T extends { header: Uint8Array; known: Uint8Array }>(
     make: (header: Uint8Array, known: Uint8Array | null) => Promise<VaultResult<T>>,
   ): Promise<{ end: HeaderEnd; value?: T }> {
-    const { header, vaultId } = this;
+    const { header, record, session, vaultId } = this;
     // Only the owner changes the header of a shared vault (ADR-021).
     if (header === null || vaultId === null || this.shareId !== null)
       return { end: { code: 'Closed' } };
-    const made = await make(header.bytes, this.record?.read() ?? null);
+    const known = this.remembered(header.bytes);
+    if (known === 'unfamiliar') return { end: { code: 'Unfamiliar' } };
+    const made = await make(header.bytes, known);
     const reread = async () => ((await this.readHeader()) === null ? null : this.header);
     const { end, next } = await putNextHeader(made, {
       api: this.deps.api,
@@ -299,17 +375,21 @@ export class VaultStore {
       reread,
     });
     if (!next || !made.ok) return { end };
-    this.header = next;
-    this.record?.store(made.value.known);
+    record?.store(made.value.known);
+    if (session === this.session) this.header = next;
     return { end, value: made.value };
   }
 
   /** Ends the Worker, and with it every key; what was not encrypted yet does not get into the vault. */
   lock() {
     this.session += 1;
-    this.cutOff = this.jobs.filter(
-      (job) => job.state === 'waiting' || job.state === 'encrypting',
-    ).length;
+    if (this.phase === 'recovery') this.keyNotSaved = this.name;
+    if (this.vaultId !== null) {
+      this.cutOff = this.jobs.filter(
+        (job) => job.state === 'waiting' || job.state === 'encrypting',
+      ).length;
+      this.cutOffFrom = this.vaultId;
+    }
     this.deps.client.end();
     this.waiting.length = 0;
     this.jobs = [];
@@ -317,8 +397,16 @@ export class VaultStore {
     this.recoveryKey = null;
     this.recoveryReplaced = false;
     this.problem = null;
-    this.header = null;
-    if (this.vaultId !== null) this.phase = 'locked';
+    // The person's answer about an unfamiliar vault is about this header.
+    if (this.phase !== 'unfamiliar') this.header = null;
+    if (this.vaultId !== null && this.phase !== 'trashed' && this.phase !== 'unfamiliar')
+      this.phase = 'locked';
+  }
+
+  /** The person left this vault: the next visit loads it again, also when it is the same one. */
+  close() {
+    this.lock();
+    this.reset(null);
   }
 
   /** Opens the names of these rows that are not open yet. */
@@ -523,12 +611,14 @@ export class VaultStore {
   /** The newest header, as the server has it. */
   private async readHeader(): Promise<Uint8Array | null> {
     if (this.vaultId === null) return null;
+    const { loads } = this;
     const { api } = this.deps;
     const answer =
       this.shareId === null
         ? await api.getVault(this.vaultId)
         : await api.getSharedVault(this.shareId);
-    if (!answer.ok) return null;
+    // Never the header of one vault under the address of another.
+    if (!answer.ok || loads !== this.loads) return null;
     this.header = { bytes: fromBase64(answer.value.header), etag: answer.value.etag };
     return this.header.bytes;
   }

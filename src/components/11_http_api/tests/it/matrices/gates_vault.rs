@@ -22,8 +22,8 @@ impl VaultService for Gate<RecordingVault> {
     }
 
     /// No id of the caller's: the port reads the caller's own vault.
-    async fn find_vault(&self, account: Uuid) -> Result<Option<VaultRef>, VaultError> {
-        self.inner.find_vault(account).await
+    async fn list_vaults(&self, account: Uuid) -> Result<Vec<VaultRef>, VaultError> {
+        self.inner.list_vaults(account).await
     }
 
     async fn get_header(&self, account: Uuid, vault_id: Uuid) -> Result<VaultHeader, VaultError> {

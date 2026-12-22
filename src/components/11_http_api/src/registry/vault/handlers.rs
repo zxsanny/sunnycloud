@@ -45,10 +45,10 @@ pub(super) async fn create(State(services): State<Services>, user: User, body: B
 
 pub(super) async fn list(State(services): State<Services>, user: User) -> Answer {
     let found = port(&services, user.request_id)?
-        .find_vault(user.account)
+        .list_vaults(user.account)
         .await
         .map_err(refused(user.request_id))?;
-    Ok(Json(wire::vault_list(found)).into_response())
+    Ok(Json(wire::vault_list(&found)).into_response())
 }
 
 pub(super) async fn get(
