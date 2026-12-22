@@ -202,7 +202,11 @@ impl DriveSource for FakeGoogle {
             clock.tick(times.remove(0));
         }
         let content = Bytes::from(self.content(id)?);
-        Ok(Box::pin(futures_util::stream::iter([Ok(content)])))
+        // As the real download stream: a read after its end panics.
+        Ok(Box::pin(futures_util::stream::unfold(
+            Some(content),
+            |content| async move { content.map(|content| (Ok(content), None)) },
+        )))
     }
 
     async fn export(
