@@ -1,23 +1,25 @@
 //! A main server with files, people who lend, and computers that hold their copies in memory.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use contracts::{
-    Actor, ByteRange, CopyAnswer, CopyQuestion, EpochAdmin, EpochAdminError, HeadReport, Janitor,
-    LentCopies, LentCopyError, LentFile, LentSpace, LentWork, Marker, MarkerStatus, Principal,
-    PrincipalKind, Role, StorageLending, StorageMachineAuthenticator, StorageMachineIdentity,
-    async_trait,
+    Actor, BlobError, BlobRegistryError, ByteRange, CopyAnswer, CopyCheck, CopyQuestion,
+    EpochAdmin, EpochAdminError, HeadReport, Janitor, LentCopies, LentCopyError, LentFile,
+    LentSpace, LentWork, MainRoom, Marker, MarkerStatus, MovedFiles, Principal, PrincipalKind,
+    Role, StorageLending, StorageMachineAuthenticator, StorageMachineIdentity, async_trait,
 };
 use hmac::{Hmac, KeyInit, Mac};
 use sc_clock::{Clock, Timestamp};
+use sc_db::DbTx;
 use sc_observability::{BuildInfo, Metrics};
 use sha2::Sha256;
+use sunnycloud_blobstore::{BlobVolumeSpace, MovedOutFiles};
 use sunnycloud_data_server::{
-    LendingMetrics, LentCopyJanitor, MainLending, MainLentCopies, MainMachineAuthenticator,
-    MainRepairIntake,
+    LendingMetrics, LentCopyJanitor, LentReadingHub, MainLending, MainLentCopies, MainLentReader,
+    MainMachineAuthenticator, MainRepairIntake,
 };
 use uuid::Uuid;
 
@@ -52,6 +54,62 @@ impl EpochAdmin for Epoch {
     }
 }
 
+/// The real files, with a room the test sets and computers that hand out right pieces unless it says otherwise.
+pub struct Disk {
+    port: MovedOutFiles,
+    pub room: Mutex<MainRoom>,
+    pub checks: Mutex<HashMap<Uuid, CopyCheck>>,
+    pub checked: Mutex<Vec<(Uuid, Uuid)>>,
+    /// Every computer that joined, unless a test takes one out.
+    pub connected: Mutex<Vec<Uuid>>,
+    pub full: Mutex<bool>,
+}
+
+#[async_trait]
+impl MovedFiles for Disk {
+    async fn room(&self) -> Result<MainRoom, BlobError> {
+        Ok(*self.room.lock().expect("a lock"))
+    }
+
+    async fn mark_in_tx(
+        &self,
+        tx: &mut DbTx,
+        blob_id: Uuid,
+        now: Timestamp,
+    ) -> Result<bool, BlobRegistryError> {
+        self.port.mark_in_tx(tx, blob_id, now).await
+    }
+
+    async fn drop_file(&self, blob_id: Uuid) -> Result<(), BlobError> {
+        self.port.drop_file(blob_id).await
+    }
+
+    async fn check_copy(&self, blob_id: Uuid, machine_id: Uuid) -> Result<CopyCheck, BlobError> {
+        self.checked
+            .lock()
+            .expect("a lock")
+            .push((blob_id, machine_id));
+        let checks = self.checks.lock().expect("a lock");
+        Ok(checks.get(&machine_id).copied().unwrap_or(CopyCheck::Right))
+    }
+
+    async fn mark_absent(&self, ids: &[Uuid], now: Timestamp) -> Result<u64, BlobError> {
+        self.port.mark_absent(ids, now).await
+    }
+
+    async fn fits_back(&self, _: u64) -> Result<bool, BlobError> {
+        Ok(!*self.full.lock().expect("a lock"))
+    }
+
+    fn connected(&self) -> Vec<Uuid> {
+        self.connected.lock().expect("a lock").clone()
+    }
+
+    async fn settle(&self) -> Result<u64, BlobError> {
+        self.port.settle().await
+    }
+}
+
 pub struct Site {
     pub env: Env,
     pub lending: Arc<MainLending>,
@@ -59,6 +117,8 @@ pub struct Site {
     pub copies: MainLentCopies,
     pub janitor: LentCopyJanitor,
     pub intake: MainRepairIntake,
+    pub epoch: Arc<Epoch>,
+    pub disk: Arc<Disk>,
 }
 
 /// A member's computer.
@@ -94,24 +154,47 @@ impl Site {
             epoch.clone(),
             metrics,
         ));
+        let space = Arc::new(BlobVolumeSpace::new(&env.main.config));
+        let disk = Arc::new(Disk {
+            port: env.main.stored.moved_files(env.api.clone(), space),
+            room: Mutex::new(MainRoom {
+                total: 100,
+                free: 100,
+            }),
+            checks: Mutex::default(),
+            checked: Mutex::default(),
+            connected: Mutex::default(),
+            full: Mutex::default(),
+        });
         Site {
             auth: MainMachineAuthenticator::new(env.api.clone(), env.clock.clone(), epoch.clone()),
             copies: MainLentCopies::new(
                 env.api.clone(),
                 env.clock.clone(),
-                env.main.stored.clone(),
+                epoch.clone(),
+                (env.main.stored.clone(), disk.clone()),
                 env.audit(),
             ),
             janitor: LentCopyJanitor::new(
                 env.api.clone(),
                 env.clock.clone(),
-                epoch,
+                epoch.clone(),
                 env.main.stored.clone(),
+                disk.clone(),
             ),
-            intake: env.main.intake.for_lent(env.main.stored.clone()),
+            epoch,
+            intake: env
+                .main
+                .intake
+                .for_lent(env.main.stored.clone(), disk.clone()),
+            disk,
             lending,
             env,
         }
+    }
+
+    pub fn reader(&self, hub: Arc<LentReadingHub>) -> MainLentReader {
+        MainLentReader::new(self.env.api.clone(), self.epoch.clone(), hub)
     }
 
     pub async fn person(&self) -> Principal {
@@ -143,6 +226,7 @@ impl Site {
             token: joined.token.expose().to_owned(),
             files: HashMap::new(),
         };
+        self.disk.connected.lock().expect("a lock").push(machine.id);
         self.work_with(&machine, space).await;
         machine
     }
@@ -230,6 +314,16 @@ impl Site {
             .expect("answers are kept");
     }
 
+    pub async fn copies_held(&self, machine: &Machine, file: LentFile) {
+        let done = self.copies.held(machine.id, &[file]).await;
+        done.expect("held is kept");
+    }
+
+    pub async fn copies_lost(&self, machine: &Machine, blob_id: Uuid) {
+        let done = self.copies.lost(machine.id, &[blob_id]).await;
+        done.expect("lost is kept");
+    }
+
     pub async fn proven(&self, machine: &Machine) -> i64 {
         self.rows(machine, "proven_at IS NOT NULL").await
     }
@@ -260,8 +354,10 @@ impl Site {
             copies,
             janitor,
             intake,
+            epoch: _,
+            disk,
         } = self;
-        drop((lending, auth, copies, janitor, intake));
+        drop((disk, lending, auth, copies, janitor, intake));
         env.finish().await;
     }
 }

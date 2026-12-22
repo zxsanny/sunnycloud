@@ -29,7 +29,7 @@ The caller passes the key material from `BlobCatalog::get_ref` (see `blob-regist
 - A 4 KiB range reads at most 2 chunks. A range with `start == size`, `end > size` or `start > end` is `RangeNotSatisfiable`.
 - A missing file is `BlobMissing`: typed, never `Io`, never a panic. Callers map it to `content_unavailable` (404), never to a 5xx (AC-73).
 - A master key id that the loaded ring does not hold is `KeyUnavailable`; no byte is returned.
-- The first `Corrupt` or `BlobMissing` for a blob sets `blobs.unavailable_at` and writes one `scrub_mismatch` audit event per blob per process run.
+- The first `Corrupt` or `BlobMissing` for a blob sets `blobs.unavailable_at` and writes one `scrub_mismatch` audit event per blob per process run. A file with `moved_out_at` is not marked: it left for lent computers (AZ-4746).
 - A 1 GiB read without range returns bytes whose BLAKE3 equals the plaintext; peak memory growth stays at or below 32 MiB.
 - Error text and logs carry blob and account ids only.
 

@@ -30,6 +30,7 @@ pub fn machine() -> StorageMachineView {
             files: 3,
             proven_files: 2,
             proven_bytes: 80,
+            giving_back: 1,
         },
     }
 }
@@ -62,6 +63,14 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
             script.push(
                 "StorageLending::all",
                 Ok::<_, LendingError>(vec![machine()]),
+            );
+            script.push(
+                "StorageLending::pool",
+                Ok::<_, LendingError>(LentPool {
+                    added_bytes: 500,
+                    moved_files: 1,
+                    moved_bytes: 80,
+                }),
             );
             script.push(
                 "StorageLending::allowed",

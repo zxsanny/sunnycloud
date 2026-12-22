@@ -5,13 +5,18 @@
 
 mod copies;
 mod lending;
+mod reading;
 
 pub use copies::{
     CopyAnswer, CopyQuestion, EraseStopError, LentCopies, LentCopyError, LentEraseStop, LentFile,
     LentSpace, LentWork, MAX_LENT_RANGE, MAX_LENT_REPORT,
 };
 pub use lending::{
-    AddedStorageMachine, JoinedStorageMachine, LendingError, LentTally, OwnLending, StorageLending,
-    StorageMachineAuthError, StorageMachineAuthenticator, StorageMachineIdentity,
+    AddedStorageMachine, JoinedStorageMachine, LendingError, LentPool, LentTally, OwnLending,
+    StorageLending, StorageMachineAuthError, StorageMachineAuthenticator, StorageMachineIdentity,
     StorageMachineState, StorageMachineView,
+};
+pub use reading::{
+    ForeignFrame, LentChannel, LentChannels, LentReadError, LentReader, MAX_LENT_PIECE,
+    MAX_READING_FRAME,
 };

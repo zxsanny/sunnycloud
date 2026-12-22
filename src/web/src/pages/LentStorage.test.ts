@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json, problem, stubServer, type Reply } from '../../tests/support/http';
+import { formatBytes } from '$lib/format';
 import { navigate } from '$lib/router';
 import { ME, serve, useAdminSession } from './adminDataServersKit';
 import LendStorageSection from './account/LendStorageSection.svelte';
@@ -23,6 +24,7 @@ const nas = (over: Record<string, unknown> = {}) => ({
   files: 3,
   proven_files: 2,
   proven_bytes: 1,
+  giving_back: 0,
   needs_new_join: false,
   ...over,
 });
@@ -101,6 +103,16 @@ describe('Admin page: lent computers (AZ-4745 AC-2)', () => {
   beforeEach(() => navigate('/admin?tab=lent-computers', { replace: true }));
 
   const ALL = 'GET /api/v1/admin/storage-machines';
+  const all = (over: Record<string, unknown> = {}) =>
+    json({
+      items: [],
+      may_lend: [],
+      erasing_stopped_at: null,
+      added_bytes: 0,
+      moved_files: 0,
+      moved_bytes: 0,
+      ...over,
+    });
   const user = {
     id: ME,
     display_name: 'Marta Hryn',
@@ -127,7 +139,7 @@ describe('Admin page: lent computers (AZ-4745 AC-2)', () => {
     // Arrange
     const url = `PUT /api/v1/admin/users/${ME}/storage-lending`;
     const { calls } = start({
-      [ALL]: json({ items: [nas()], may_lend: [], erasing_stopped_at: null }),
+      [ALL]: all({ items: [nas()] }),
       [url]: new Response(null, { status: 204 }),
     });
     await screen.findByText('Living room NAS');
@@ -141,11 +153,24 @@ describe('Admin page: lent computers (AZ-4745 AC-2)', () => {
     expect(screen.getAllByText('Marta Hryn').length).toBeGreaterThan(1);
   });
 
+  it('says how much room lending adds and what lies only on lent computers', async () => {
+    // Arrange
+    const pool = { added_bytes: 300_000_000_000, moved_files: 2, moved_bytes: 5_000_000_000 };
+
+    // Act
+    start({ [ALL]: all({ items: [nas()], ...pool }) });
+
+    // Assert
+    const line = (await screen.findByText(/to the shared space/)).textContent;
+    expect(line).toContain(formatBytes(pool.added_bytes));
+    expect(line).toContain(`2 files (${formatBytes(pool.moved_bytes)}) lie only on them`);
+  });
+
   it('keeps the mass deletion notice when the server refuses the release, and drops it after one', async () => {
     // Arrange
     let refuse = true;
     start({
-      [ALL]: json({ items: [], may_lend: [], erasing_stopped_at: '2026-12-05T10:30:00Z' }),
+      [ALL]: all({ erasing_stopped_at: '2026-12-05T10:30:00Z' }),
       'POST /api/v1/admin/storage-erase-releases': () =>
         refuse ? problem(503, 'unavailable') : new Response(null, { status: 204 }),
     });

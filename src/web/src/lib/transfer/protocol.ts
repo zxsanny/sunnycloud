@@ -22,7 +22,13 @@ export type BatchEntryResult =
 
 /** Why a download ended without a good file; the page maps it to the contract's `Failed` outcome. */
 export type DownloadFailure =
-  'HashMismatch' | 'Forbidden' | 'NotFound' | 'Network' | 'SaveFailed' | 'Cancelled';
+  | 'HoldersOffline'
+  | 'HashMismatch'
+  | 'Forbidden'
+  | 'NotFound'
+  | 'Network'
+  | 'SaveFailed'
+  | 'Cancelled';
 
 /**
  * Which content route a download reads (each answers Range); for a share link `id` is its token. `shareId` reads a node

@@ -142,24 +142,37 @@ async fn a_late_or_foreign_answer_and_a_damaged_own_file_give_no_verdict() {
 }
 
 #[tokio::test]
-async fn only_a_proven_copy_of_a_damaged_file_is_asked_for() {
-    // Arrange
+async fn a_damaged_file_is_asked_for_where_it_is_held_and_the_proven_copy_first() {
+    // Arrange: two damaged files, the second one proven.
     let site = Site::new().await;
-    let (machine, file) = one_copy(&site).await;
-    site.copies.held(machine.id, &[file]).await.expect("held");
-    site.env.mark_unavailable(file.blob_id).await;
+    let (machine, first) = one_copy(&site).await;
+    let blob_id = site.env.committed(&data(9, 3000)).await;
+    site.step().await;
+    let fetch = site.work(&machine).await.fetch;
+    let second = *fetch
+        .iter()
+        .find(|file| file.blob_id == blob_id)
+        .expect("assigned");
+    for file in [first, second] {
+        site.env.mark_unavailable(file.blob_id).await;
+    }
 
     // Act
-    let unproven = site.work(&machine).await.offer;
+    let not_held = site.work(&machine).await.offer;
+    for file in [first, second] {
+        site.copies_held(&machine, file).await;
+    }
     site.env
         .db
-        .admin_exec("UPDATE storage_copies SET proven_at = claimed_at")
+        .admin_exec(&format!(
+            "UPDATE storage_copies SET proven_at = claimed_at WHERE blob_id = '{blob_id}'"
+        ))
         .await;
-    let proven = site.work(&machine).await.offer;
+    let held = site.work(&machine).await.offer;
 
     // Assert
-    assert!(unproven.is_empty());
-    assert_eq!(proven, vec![file]);
+    assert!(not_held.is_empty());
+    assert_eq!(held, [second, first]);
     site.finish().await;
 }
 
@@ -185,6 +198,7 @@ async fn the_owners_list_shows_the_reported_space_and_how_many_copies_are_proven
             files: 2,
             proven_files: 1,
             proven_bytes: file.stored_len,
+            giving_back: 0,
         }
     );
     site.finish().await;

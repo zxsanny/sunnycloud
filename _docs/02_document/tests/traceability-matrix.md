@@ -258,3 +258,24 @@ under `21_data_server/tests/` unless a path says otherwise.
 | S10 200 files gone within a day | `lent` (stop until an administrator releases it; an account is no mass deletion), `pages/LentStorage.test.ts` | Covered |
 | S11 a computer removed, its owner disabled or deleted | `lent`, `lending`, `lent/program.rs` (a refusal erases nothing, a removal everything) | Covered |
 | S12 an older database restored | `lent` (must join again; copies brought along are used) | Covered |
+
+## Files that live only on lent computers (loop 18, epic AZ-4473, 2026-12-22)
+
+Scenarios M1 to M15 of `_docs/02_task_plans/files-move-to-lent-space/feature-description.md`. The same rule: unit tests of core
+logic; the real program, two lending computers of two people, `_docs/loops/loop18/smoke18.md`. `lent/` is under
+`21_data_server/tests/`, `stored/` under `04_blobstore/tests/`.
+
+| Scenario | Tests | Status |
+|---|---|---|
+| M1, M2 a full main disk, one person who lends | `lent/leave.rs`, `21/src/lent/mover.rs` (15 % and 20 %) | Covered |
+| M3 a moved file changes hands, is previewed | `lent/leave.rs` (previews stay); a move changes neither owner nor node | Covered |
+| M4 opened, skipped through | `stored/lent.rs` (whole, ranges) | Covered |
+| M5, M7 one holder off, silent, slow or wrong | `stored/lent.rs`, `lent/reading.rs`, `21/src/reading/tests.rs` | Covered |
+| M6 both off (AC-73) | `stored/lent.rs`, `11_http_api/tests/it/problem`, `web/src/lib/files/offline.test.ts` | Covered |
+| M8 silent for a week | `lent/moved.rs` | Covered |
+| M9, M10 removed, a lower limit | `lent/moved.rs`, `lent/last_copies.rs` | Covered |
+| M11, M12 account or file deleted | `lent/moved.rs`, `stored/moved.rs` | Covered |
+| M13 the server stops in between | `stored/moved.rs` (the mark goes, the file stays) | Covered |
+| M14 an older database restored | `lent/moved.rs`, `lent/last_copies.rs` (the server only believes to have the file) | Covered |
+| M15 a data server is given a moved file | `stored/lent.rs` | Covered |
+| AC-39, AC-74 the shared space | `lent/leave.rs` (computers that are mostly on), `21/src/lent/pool.rs` | Covered |

@@ -99,6 +99,7 @@ pub fn operations() -> Vec<(&'static str, String, &'static [u8])> {
             format!("{tree}/repair-offers/{BLOB}/pieces/0?stored_len=3"),
             b"abc",
         ),
+        ("GET", format!("{tree}/reading-channel"), b""),
         ("POST", format!("{tree}/full-erasures"), b"{}"),
     ]
 }

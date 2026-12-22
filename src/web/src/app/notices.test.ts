@@ -13,6 +13,7 @@ function failure(status: number, code: string, extra: Partial<ApiError> = {}): A
     status,
     code,
     title: null,
+    reason: null,
     requestId: null,
     retryAfterSeconds: null,
     minVersion: null,

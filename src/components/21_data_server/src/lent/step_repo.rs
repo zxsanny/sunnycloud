@@ -7,7 +7,7 @@ use sc_db::{Db, DbError, RunError};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use super::repo::at;
+use super::repo::{at, only_copies};
 
 /// Computers that can be counted on, with the bytes their rows take and the bytes still on their way. The sums stop at
 /// the largest `bigint`: a computer names the lengths of copies it brings along, and must not break this for the rest.
@@ -22,15 +22,48 @@ const LENDERS: &str = concat!(
     " GROUP BY m.id"
 );
 
-/// A computer over its limit (its owner lowered it) gives back copies until it fits, unproven ones first.
+/// Copies of a computer over its limit (its owner lowered it) that do not fit, unproven ones first. Copies that are all that
+/// is left of their file are counted first and are never among them.
+macro_rules! over_limit {
+    () => {
+        concat!(
+            "(SELECT k.machine_id, k.blob_id, m.limit_bytes, b.id IS NOT NULL AS known, ",
+            only_copies!("b"),
+            " AS kept, sum(k.stored_len) OVER (PARTITION BY k.machine_id ORDER BY NOT ",
+            only_copies!("b"),
+            ", k.proven_at IS NULL, k.blob_id) AS running FROM storage_copies k \
+             LEFT JOIN blobs b ON b.id = k.blob_id \
+             JOIN storage_machines m ON m.id = k.machine_id AND m.state = 'joined' AND m.limit_bytes IS NOT NULL \
+             WHERE k.erase_ordered_at IS NULL) f WHERE f.running > f.limit_bytes AND NOT f.kept"
+        )
+    };
+}
+
+const OVER: &str = concat!(
+    "SELECT DISTINCT f.blob_id FROM ",
+    over_limit!(),
+    " AND f.known"
+);
+
 const SHRINK: &str = concat!(
     "UPDATE storage_copies c SET erase_ordered_at = ",
     at!("$1"),
-    " FROM (SELECT k.machine_id, k.blob_id, m.limit_bytes, sum(k.stored_len) OVER (PARTITION BY k.machine_id \
-     ORDER BY k.proven_at IS NULL, k.blob_id) AS running FROM storage_copies k \
+    " FROM ",
+    over_limit!(),
+    " AND c.machine_id = f.machine_id AND c.blob_id = f.blob_id"
+);
+
+/// What [`SHRINK`] keeps although it is over the limit is `leaving`: it does not count, and goes when its file is back.
+const LEAVE: &str = concat!(
+    "UPDATE storage_copies c SET leaving = f.over FROM (SELECT k.machine_id, k.blob_id, ",
+    only_copies!("b"),
+    " AND sum(k.stored_len) FILTER (WHERE ",
+    only_copies!("b"),
+    ") OVER (PARTITION BY k.machine_id ORDER BY k.proven_at IS NULL, k.blob_id) > m.limit_bytes AS over \
+     FROM storage_copies k JOIN blobs b ON b.id = k.blob_id \
      JOIN storage_machines m ON m.id = k.machine_id AND m.state = 'joined' AND m.limit_bytes IS NOT NULL \
      WHERE k.erase_ordered_at IS NULL) f \
-     WHERE c.machine_id = f.machine_id AND c.blob_id = f.blob_id AND f.running > f.limit_bytes"
+     WHERE c.machine_id = f.machine_id AND c.blob_id = f.blob_id AND c.leaving <> f.over"
 );
 
 /// Users' files after `$1`, in id order, with every computer that has a row for them. Previews and thumbnails are made
@@ -38,7 +71,7 @@ const SHRINK: &str = concat!(
 const PAGE: &str = "SELECT b.id, b.account_id, b.size, \
      ARRAY(SELECT c.machine_id FROM storage_copies c WHERE c.blob_id = b.id) AS present, \
      ARRAY(SELECT c.machine_id FROM storage_copies c WHERE c.blob_id = b.id AND c.erase_ordered_at IS NULL) AS kept, \
-     (b.state = 'committed' AND a.state <> 'deleting' \
+     (b.state = 'committed' AND b.moved_out_at IS NULL AND a.state <> 'deleting' \
      AND NOT EXISTS (SELECT 1 FROM derived d WHERE d.blob_id = b.id)) AS wanted \
      FROM blobs b JOIN accounts a ON a.id = b.account_id \
      WHERE ($1::uuid IS NULL OR b.id > $1) AND b.size IS NOT NULL ORDER BY b.id LIMIT $2";
@@ -117,7 +150,7 @@ const CLOSE_QUESTION: &str = "DELETE FROM storage_questions WHERE id = $1";
 const PROVE: &str = concat!(
     "UPDATE storage_copies c SET proven_at = ",
     at!("$2"),
-    " FROM storage_questions q WHERE q.id = $1 AND c.machine_id = q.machine_id AND c.blob_id = q.blob_id \
+    ", proven_for = q.move_id FROM storage_questions q WHERE q.id = $1 AND c.machine_id = q.machine_id AND c.blob_id = q.blob_id \
      AND c.claimed_at <= q.asked_at"
 );
 
@@ -134,6 +167,17 @@ pub(super) struct LenderRow {
     pub under_way: i64,
 }
 
+/// Files with a copy that [`lenders`] is about to order erased for a limit.
+pub(super) async fn over_limit(db: &Db) -> Result<Vec<Uuid>, RunError<DbError>> {
+    db.run_system("storage_copy_over_limit", async |tx| {
+        sqlx::query_scalar(OVER)
+            .fetch_all(tx.conn())
+            .await
+            .map_err(DbError::from)
+    })
+    .await
+}
+
 /// Gives back what is over a limit, then lists the computers heard from after `heard_after`.
 pub(super) async fn lenders(
     db: &Db,
@@ -146,6 +190,7 @@ pub(super) async fn lenders(
             .bind(now.as_unix_micros())
             .execute(tx.conn())
             .await?;
+        sqlx::query(LEAVE).execute(tx.conn()).await?;
         sqlx::query_as(LENDERS)
             .bind(db_epoch)
             .bind(heard_after.as_unix_micros())

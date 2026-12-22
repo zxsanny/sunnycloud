@@ -35,8 +35,9 @@
 {/snippet}
 <Modal title="Remove {machine.name}?" closeLabel="Close confirmation" {onclose} {footer}>
   <p class="text-row">
-    It gets no more files and is asked to erase its copies the next time it is on. The files on the
-    server are not touched, and their second copies are made on other computers if there is room.
+    It gets no more files. The next time it is on it sends back the files the server has nowhere
+    else, then it is asked to erase its copies. Leave it on until this list says so: files that lie
+    only on lent computers are lost when both of their computers go.
   </p>
   {#if refusal}
     <SectionError what="The computer was not removed." error={refusal} />

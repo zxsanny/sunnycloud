@@ -21,6 +21,7 @@ use sunnycloud_admin::{
 use sunnycloud_blobstore::{
     BlobVolumeSpace, FileEpochMarker, MasterKeyring, PgSpaceLimits, SharedBlobSpace,
 };
+use sunnycloud_data_server::LentSharedSpace;
 use sunnycloud_identity::{
     IdentityAccounts, IdentityAuthenticator, IdentityConfig, IdentityDeviceGrants,
     IdentityDriveConnections, IdentityInvites, IdentityMaintenance, IdentitySessions,
@@ -148,7 +149,13 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
             let base = Base::get(&services).await?;
             let config = QuotaConfig::from_settings(&base.settings);
             // Not from `Blobstore`: a command that reads quotas needs no key ring.
-            let space = SharedBlobSpace(services.get::<BlobVolumeSpace>().await?);
+            let main = SharedBlobSpace(services.get::<BlobVolumeSpace>().await?);
+            let space = LentSharedSpace::new(
+                base.db.clone(),
+                services.get::<dyn Clock>().await?,
+                services.get::<PgEpochAdmin>().await?,
+                Arc::new(main),
+            );
             Ok(Arc::new(Quota {
                 ledger: Arc::new(PgQuotaLedger::new(config)),
                 admin: Arc::new(

@@ -44,9 +44,10 @@ pub(super) async fn join(
     Ok(Json(wire::joined(&joined)).into_response())
 }
 
-/// The computer a token named, removed ones included.
+/// The computer a token named, removed ones included: until files that exist only there are back, a removed computer still
+/// gives them back (AZ-4747).
 pub(super) struct Any {
-    machine: StorageMachineIdentity,
+    pub(super) machine: StorageMachineIdentity,
     request_id: CorrelationId,
 }
 
@@ -136,11 +137,7 @@ pub(super) async fn held(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-pub(super) async fn lost(
-    State(services): State<Services>,
-    InService(caller): InService,
-    body: Body,
-) -> Answer {
+pub(super) async fn lost(State(services): State<Services>, caller: Any, body: Body) -> Answer {
     let blob_ids = parsed(body, caller.request_id, wire::blob_ids).await?;
     services
         .storage_machines
@@ -183,7 +180,7 @@ pub(super) async fn answer(
 
 pub(super) async fn repair_piece(
     State(services): State<Services>,
-    InService(caller): InService,
+    caller: Any,
     params: RawPathParams,
     uri: Uri,
     body: Body,

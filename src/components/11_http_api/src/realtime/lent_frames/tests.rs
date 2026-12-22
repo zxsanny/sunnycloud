@@ -58,6 +58,7 @@ fn rows_and_goodbyes_pack_to_the_bytes_the_web_app_reads() {
             files: 3,
             proven_files: 2,
             proven_bytes: 300_000,
+            giving_back: 0,
         },
         ..waiting.clone()
     };
@@ -67,6 +68,10 @@ fn rows_and_goodbyes_pack_to_the_bytes_the_web_app_reads() {
         state: StorageMachineState::Removed,
         removed_at: Some(at(300)),
         needs_new_join: true,
+        copies: LentTally {
+            giving_back: 1,
+            ..joined.copies
+        },
         ..joined.clone()
     };
 

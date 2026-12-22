@@ -89,7 +89,7 @@ fn folder_ids(folder: &Path, prefix: &str) -> io::Result<Vec<Uuid>> {
 }
 
 /// Removes the held copy of `blob_id` and syncs its folder; `NotFound` when it is absent.
-pub(super) fn remove_held(root: &Path, blob_id: Uuid) -> io::Result<()> {
+pub(crate) fn remove_held(root: &Path, blob_id: Uuid) -> io::Result<()> {
     let path = blob_path(root, blob_id);
     fs::remove_file(&path)?;
     match path.parent() {

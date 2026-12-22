@@ -4,7 +4,7 @@
 //! own chunk verification, so it needs the record's master key: a key id the ring does not hold is looked up before
 //! any file is read and is `KeyNotHeld`, never damage. An offer installs a candidate only when it passes and the held
 //! file does not, through a staged file and one rename. The same type serves the main server and every data server;
-//! only the main server, whose database is writable, clears the unavailable mark (`with_unavailable_marks`). Which
+//! only the main server, whose database is writable, clears a file's marks (`with_unavailable_marks`). Which
 //! files may be offered at all (not uploading, not being collected) is the caller's rule; 04 reads no such state.
 //! `volume_usage` sums the installed blob files and reads the free space, for a data server's space rules (`usage.rs`).
 //! `held_ids` pages the installed blob files' ids in id order and `remove_held` removes one held copy (`held.rs`); both
@@ -12,8 +12,9 @@
 
 mod answer;
 mod check;
-mod held;
+pub(crate) mod held;
 mod mark_repo;
+mod relay;
 mod stage;
 mod stream;
 mod usage;
@@ -24,22 +25,30 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use contracts::{
-    BlobError, BlobRef, ByteRange, ByteStream, OfferOutcome, StoredCheck, VolumeUsage, async_trait,
+    BlobError, BlobRef, ByteRange, ByteStream, LentReader, OfferOutcome, StoredCheck, VolumeUsage,
+    async_trait,
 };
 use sc_db::Db;
+use tokio::sync::{Mutex, Semaphore};
 use uuid::Uuid;
 
 use crate::config::BlobstoreConfig;
 use crate::error::{BlobIds, blob_error_from_db, blob_error_from_io, blob_io_failure};
 use crate::keyring::MasterKeyring;
 use crate::layout::BlobLayout;
+use crate::moved::{MovedOutFiles, moved_repo};
 use crate::path::blob_path;
 use crate::reader::ReadProbe;
 use crate::reader::file::blob_ids;
+use crate::shared_space::BlobVolumeSpace;
 use crate::writer::{admit, free_floor, volume_space};
-use check::{check_file, layout_of};
+use check::check_file;
+pub(crate) use check::layout_of;
 use stage::Stage;
 use stream::StoredStream;
+
+/// Each takes a thread for as long as it lasts.
+const RELAYS: usize = 8;
 pub(crate) use usage::held_bytes;
 
 pub struct FileStoredBlobs {
@@ -51,6 +60,12 @@ pub struct FileStoredBlobs {
     /// The main server's database, where an installed or passing file's unavailable mark is cleared; absent on a
     /// data server.
     marks: Option<Db>,
+    /// With `marks`: files that moved out are handed on from the lent computers that hold them (AZ-4749).
+    lent: Option<Arc<dyn LentReader>>,
+    /// Transfers of moved files to data servers at the same time.
+    relays: Arc<Semaphore>,
+    /// Held while a file is put in place and its marks are cleared, and while a file that moved out is deleted.
+    swaps: Arc<Mutex<()>>,
 }
 
 impl FileStoredBlobs {
@@ -68,6 +83,9 @@ impl FileStoredBlobs {
             reserve_percent: config.blob_free_reserve_percent,
             probe: Arc::default(),
             marks: None,
+            lent: None,
+            relays: Arc::new(Semaphore::new(RELAYS)),
+            swaps: Arc::default(),
         })
     }
 
@@ -76,6 +94,37 @@ impl FileStoredBlobs {
     pub fn with_unavailable_marks(mut self, db: Db) -> Self {
         self.marks = Some(db);
         self
+    }
+
+    /// Main server role, with the marks: files that moved out are read through `lent`.
+    pub fn with_lent(mut self, lent: Arc<dyn LentReader>) -> Self {
+        self.lent = Some(lent);
+        self
+    }
+
+    /// The record of a file that is not here because it moved out, and who to ask for it.
+    async fn moved_out(
+        &self,
+        blob_id: Uuid,
+    ) -> Result<Option<(BlobRef, Arc<dyn LentReader>)>, BlobError> {
+        let (Some(db), Some(lent)) = (&self.marks, &self.lent) else {
+            return Ok(None);
+        };
+        let record = moved_repo::record(db, blob_id)
+            .await
+            .map_err(|error| blob_error_from_db(error, blob_ids(blob_id)))?;
+        Ok(record.and_then(|(blob, moved_out)| moved_out.then(|| (blob, Arc::clone(lent)))))
+    }
+
+    /// The way files leave this disk, for the main server role; `space` is the one the writer admits with.
+    pub fn moved_files(&self, db: Db, space: Arc<BlobVolumeSpace>) -> MovedOutFiles {
+        MovedOutFiles::new(
+            self.root.clone(),
+            db,
+            space,
+            Arc::clone(&self.swaps),
+            (Arc::clone(&self.keyring), self.lent.clone()),
+        )
     }
 
     async fn blocking<T: Send + 'static>(
@@ -111,7 +160,7 @@ impl FileStoredBlobs {
         let Some(db) = &self.marks else {
             return Ok(());
         };
-        mark_repo::clear_unavailable(db, blob_id)
+        mark_repo::clear_marks(db, blob_id)
             .await
             .map_err(|error| blob_error_from_db(error, blob_ids(blob_id)))
     }
@@ -187,6 +236,7 @@ impl FileStoredBlobs {
             return Ok(OfferOutcome::Rejected);
         }
         let installing = stage.clone();
+        let _swap = self.swaps.lock().await;
         self.blocking(blob_id, move || {
             installing
                 .install()
@@ -207,10 +257,16 @@ fn io_error(error: io::Error, blob_id: Uuid) -> BlobError {
 impl contracts::StoredBlobs for FileStoredBlobs {
     async fn stored_len(&self, blob_id: Uuid) -> Result<u64, BlobError> {
         let path = blob_path(&self.root, blob_id);
-        tokio::fs::metadata(path)
-            .await
-            .map(|meta| meta.len())
-            .map_err(|error| io_error(error, blob_id))
+        match tokio::fs::metadata(path).await {
+            Ok(meta) => Ok(meta.len()),
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                match self.moved_out(blob_id).await? {
+                    Some((record, _)) => Ok(layout_of(&record)?.file_len()),
+                    None => Err(BlobError::BlobMissing),
+                }
+            }
+            Err(error) => Err(io_error(error, blob_id)),
+        }
     }
 
     async fn open_stored(
@@ -219,7 +275,7 @@ impl contracts::StoredBlobs for FileStoredBlobs {
         range: Option<ByteRange>,
     ) -> Result<ByteStream, BlobError> {
         let path = blob_path(&self.root, blob_id);
-        let (file, len) = self
+        let opened = self
             .blocking(blob_id, move || {
                 let mut file = File::open(path).map_err(|error| io_error(error, blob_id))?;
                 let stored = file
@@ -237,7 +293,24 @@ impl contracts::StoredBlobs for FileStoredBlobs {
                     .map_err(|error| io_error(error, blob_id))?;
                 Ok((file, len))
             })
-            .await?;
+            .await;
+        let (file, len) = match opened {
+            Err(BlobError::BlobMissing) => {
+                return match self.moved_out(blob_id).await? {
+                    Some((record, lent)) => {
+                        relay::open(
+                            (lent, Arc::clone(&self.relays)),
+                            &self.keyring,
+                            &record,
+                            range,
+                        )
+                        .await
+                    }
+                    None => Err(BlobError::BlobMissing),
+                };
+            }
+            opened => opened?,
+        };
         Ok(Box::pin(StoredStream::new(file, len, blob_id)))
     }
 

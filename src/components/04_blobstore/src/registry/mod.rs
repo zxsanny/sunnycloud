@@ -108,7 +108,7 @@ impl contracts::BlobRegistry for BlobRegistry {
     }
 
     /// The file is statted before any statement. No row is `BeyondRetention` (the sweeper removed it); a row
-    /// whose file is absent is `FileMissing` and stays as it is; otherwise the queue row is removed and the
+    /// whose file is absent without having moved out is `FileMissing` and stays as it is; otherwise the queue row is removed and the
     /// state returns to `committed`. A row still `uploading` is not restorable and is a failure.
     async fn reinstate_in_tx(
         &self,
@@ -130,17 +130,19 @@ impl contracts::BlobRegistry for BlobRegistry {
         let state = registry_repo::lock_state(tx, account, blob_id)
             .await
             .map_err(fail)?;
-        match state.as_deref() {
-            None => Ok(ReinstateOutcome::BeyondRetention),
-            Some(_) if !present => Ok(ReinstateOutcome::FileMissing),
-            Some("gc_pending") => {
+        let Some((state, moved_out)) = state else {
+            return Ok(ReinstateOutcome::BeyondRetention);
+        };
+        match state.as_str() {
+            _ if !present && !moved_out => Ok(ReinstateOutcome::FileMissing),
+            "gc_pending" => {
                 registry_repo::restore(tx, account, blob_id)
                     .await
                     .map_err(fail)?;
                 Ok(ReinstateOutcome::Reinstated)
             }
-            Some("committed") => Ok(ReinstateOutcome::Reinstated),
-            Some(_) => Err(BlobRegistryError::Unexpected(row_fault(
+            "committed" => Ok(ReinstateOutcome::Reinstated),
+            _ => Err(BlobRegistryError::Unexpected(row_fault(
                 "row not restorable",
                 ids(account, blob_id),
             ))),

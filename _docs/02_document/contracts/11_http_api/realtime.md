@@ -245,7 +245,7 @@ The data servers tab of the admin page (`registry/data_server`, `GET /api/v1/dat
 | Frame | Fields | Meaning |
 |-------|--------|---------|
 | `WatchStorageMachines` 0x61 | `whose` u8 | 1 the person's own, 2 everybody's (admin), 0 stop. Sent again: look at once. Any other value closes 1002 |
-| `StorageMachineRow` 0x71 | `id` id, `account_id` id, `state` u8, `added_at` u64, `name` utf8, `files` u64, `proven_files` u64, `proven_bytes` u64, `present` flags (anchor 8): bit 0 `joined_at` u64, 1 `removed_at` u64, 2 `last_contact_at` u64, 3 `limit_bytes` u64, 4 `used_bytes` u64, 5 `free_bytes` u64, 6 `needs_new_join` (the bit alone) | one computer as the REST lists give it. `state` 1 waiting for its join, 2 joined, 3 removed |
+| `StorageMachineRow` 0x71 | `id` id, `account_id` id, `state` u8, `added_at` u64, `name` utf8, `files` u64, `proven_files` u64, `proven_bytes` u64, `giving_back` u64, `present` flags (anchor 9): bit 0 `joined_at` u64, 1 `removed_at` u64, 2 `last_contact_at` u64, 3 `limit_bytes` u64, 4 `used_bytes` u64, 5 `free_bytes` u64, 6 `needs_new_join` (the bit alone) | one computer as the REST lists give it. `state` 1 waiting for its join, 2 joined, 3 removed |
 | `StorageMachineGone` 0x72 | `id` id | the computer is no longer listed: it never joined and was removed, or it erased everything |
 
 - **Who.** `whose` 1 is answered with `StorageLending::own` of the socket's person, 2 with `all`, which refuses everyone but an administrator: nothing is sent and the socket stays open.
@@ -365,3 +365,4 @@ probe_all 7f092c010000ffffffffffffffff062bfcfee119b2020001000200055a00020a000000
 | 0.6.1 | 2026-12-20 | `DriveImport` built: item 7 of what the server builds, test RT-20, the vectors `drive_import_running` and `drive_import_failed_reconnect` (AZ-4725) |
 | 0.6.2 | 2026-12-20 | `DriveImport`: `free_bytes` in the `present` flags (bit 1), so the page shows the space check from the frames too; both vectors carry 1.2 TB free (AZ-4726, decision D18) |
 | 0.7.0 | 2026-12-22 | Lent computers: `WatchStorageMachines` 0x61, `StorageMachineRow` 0x71, `StorageMachineGone` 0x72 (AZ-4745) |
+| 0.7.1 | 2026-12-22 | `StorageMachineRow`: `giving_back`, the files a computer still sends back (AZ-4752) |

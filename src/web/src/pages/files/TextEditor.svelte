@@ -3,7 +3,14 @@
   import X from '@lucide/svelte/icons/x';
   import { onMount } from 'svelte';
   import { api, treeOf, type NodeView } from '$lib/api';
-  import { contentUrl, encodeText, folderStore, openText, type OpenedText } from '$lib/files';
+  import {
+    contentUrl,
+    encodeText,
+    folderStore,
+    noticeIfOffline,
+    openText,
+    type OpenedText,
+  } from '$lib/files';
   import { guardLeave } from '$lib/router';
   import { transfer } from '$lib/transfer';
   import { Banner, Button, modalDialog } from '$lib/ui';
@@ -134,6 +141,7 @@
         class="inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-small font-[650] text-ink hover:bg-hover"
         href={contentUrl(file.node_id, shareId)}
         download={file.name}
+        onclick={() => void noticeIfOffline(file.node_id, shareId, file.name)}
       >
         <Download class="size-4" aria-hidden="true" />Download
       </a>

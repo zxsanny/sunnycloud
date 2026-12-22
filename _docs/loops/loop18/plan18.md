@@ -1,6 +1,6 @@
-# Autodev Loop Plan — Loop 16
+# Autodev Loop Plan — Loop 18
 
-loop: 16
+loop: 18
 kind: product
 confirmed: true
 branch: dev
@@ -34,4 +34,4 @@ Work: AZ-4746 to AZ-4752, files leave a full main disk and the shared space grow
 | Two real computers of two people | the first real move, after a release | connected computers on the admin page | later |
 
 ## Implementation
-Batches: 1 AZ-4746; 2 AZ-4747 and AZ-4748; 3 AZ-4749; 4 AZ-4750 and AZ-4751; 5 AZ-4752.
+Built in one batch (293), since each part is only useful with the one before it: AZ-4746 to AZ-4752, all done.

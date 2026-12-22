@@ -78,7 +78,7 @@ pub trait QuotaLedger: Send + Sync {
 #[async_trait]
 pub trait SharedSpace: Send + Sync {
     /// Bytes the blob volume can still take above its free-space floor and within this server's space limit. The space a running upload
-    /// allocated at its start is already gone from it.
+    /// allocated at its start is already gone from it. With lent computers, also what they add (AZ-4751).
     async fn free_bytes(&self) -> Result<i64, Fault>;
 }
 

@@ -115,6 +115,8 @@ export const DOWNLOAD_FAILURE_TEXT: Record<DownloadFailure, string> = {
     'Not saved: the downloaded bytes did not match the file on the server, so no file was kept as good.',
   Forbidden: 'You cannot download this item.',
   NotFound: 'This item no longer exists.',
+  HoldersOffline:
+    'Not downloaded: the file lies on family computers that are off right now. It is safe; try again when they are on.',
   Network: 'The download did not finish. Nothing was kept as good.',
   SaveFailed: 'The file could not be written to the place you chose.',
   Cancelled: 'Cancelled',

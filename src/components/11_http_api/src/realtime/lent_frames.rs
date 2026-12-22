@@ -41,8 +41,9 @@ fn schemes() -> Schemes {
                 u64("files"),
                 u64("proven_files"),
                 u64("proven_bytes"),
+                u64("giving_back"),
                 flags(
-                    8,
+                    9,
                     "present",
                     vec![
                         u64("joined_at"),
@@ -51,7 +52,7 @@ fn schemes() -> Schemes {
                         u64("limit_bytes"),
                         u64("used_bytes"),
                         u64("free_bytes"),
-                        group(14, "needs_new_join", vec![]),
+                        group(15, "needs_new_join", vec![]),
                     ],
                 ),
             ],
@@ -105,6 +106,7 @@ pub(super) fn encode_row(row: &StorageMachineView) -> Result<Vec<u8>, RowError> 
     put("files", Value::U64(row.copies.files));
     put("proven_files", Value::U64(row.copies.proven_files));
     put("proven_bytes", Value::U64(row.copies.proven_bytes));
+    put("giving_back", Value::U64(row.copies.giving_back));
     for (name, at) in [
         ("joined_at", row.joined_at),
         ("removed_at", row.removed_at),

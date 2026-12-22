@@ -2,23 +2,31 @@
 //! computer: what to fetch, what to prove, what to erase. [`LentCopyJanitor`] is the main server's own step: it assigns
 //! new copies, notices files that are gone, orders copies erased and checks the answers.
 //!
+//! A file may exist only as copies (`blobs.moved_out_at`, AZ-4747). Such a copy is never erased for a limit or a removal
+//! before the file is safe without it; with fewer than two good copies the file is wanted back.
+//!
 //! Three rules hold everywhere here. A copy is on record before its first byte leaves, and stays on record until the
 //! computer says it is erased. A copy counts only while it is proven: the computer answered a random question about the
 //! whole file as the main server answers it from its own checked file. Silence, a refusal or a missing row is never a
 //! reason to erase or to call a copy damaged.
 
+mod good_repo;
 mod janitor;
+mod move_repo;
+mod mover;
 mod plan;
-mod repo;
+pub(crate) mod pool;
+pub(crate) mod pool_repo;
+pub(crate) mod repo;
 pub(crate) mod step_repo;
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use contracts::{
-    Actor, BlobError, ByteRange, ByteStream, CopyAnswer, CopyQuestion, EraseStopError, LentCopies,
-    LentCopyError, LentEraseStop, LentFile, LentSpace, LentWork, MAX_LENT_RANGE, MAX_LENT_REPORT,
-    StorageMachineIdentity, StoredBlobs, async_trait,
+    Actor, BlobError, ByteRange, ByteStream, CopyAnswer, CopyQuestion, EpochAdmin, EraseStopError,
+    LentCopies, LentCopyError, LentEraseStop, LentFile, LentSpace, LentWork, MAX_LENT_RANGE,
+    MAX_LENT_REPORT, MovedFiles, StorageMachineIdentity, StoredBlobs, async_trait,
 };
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter};
 use sc_clock::{Clock, Timestamp};
@@ -28,7 +36,9 @@ use uuid::Uuid;
 
 use crate::{admin, fault};
 
+use good_repo::Good;
 pub use janitor::LentCopyJanitor;
+pub use pool::LentSharedSpace;
 pub(crate) use repo::lost as copies_lost;
 
 /// How long a computer has to answer: reading 100 GB from a slow disk takes the better part of an hour.
@@ -39,6 +49,7 @@ const PROOF_LASTS: Duration = Duration::from_secs(30 * 24 * 3600);
 
 const FILES_PER_CONTACT: i64 = 500;
 const OFFERS_PER_CONTACT: i64 = 10;
+const FILES_PER_LOOK: i64 = 1000;
 
 /// Open questions of one computer, by count and by stored bytes: the main server reads each of these files once.
 const OPEN_QUESTIONS: i64 = 500;
@@ -47,23 +58,85 @@ const OPEN_QUESTION_BYTES: i64 = 20 * 1024 * 1024 * 1024;
 pub struct MainLentCopies {
     db: Db,
     clock: Arc<dyn Clock>,
+    epoch: Arc<dyn EpochAdmin>,
     stored: Arc<dyn StoredBlobs>,
+    moved: Arc<dyn MovedFiles>,
     audit: AuditWriter,
 }
 
 impl MainLentCopies {
-    /// `stored` is the main server's own volume.
+    /// `stored` and `moved` are the main server's own volume.
     pub fn new(
         db: Db,
         clock: Arc<dyn Clock>,
-        stored: Arc<dyn StoredBlobs>,
+        epoch: Arc<dyn EpochAdmin>,
+        (stored, moved): (Arc<dyn StoredBlobs>, Arc<dyn MovedFiles>),
         audit: AuditWriter,
     ) -> Self {
         MainLentCopies {
             db,
             clock,
+            epoch,
             stored,
+            moved,
             audit,
+        }
+    }
+
+    /// What a removed computer gets: the order to erase everything, or first the files that are not safe without it.
+    async fn farewell(&self, machine_id: Uuid) -> Result<LentWork, LentCopyError> {
+        let status = self
+            .epoch
+            .marker_status()
+            .await
+            .map_err(|error| failed("database epoch not read", error))?;
+        let now = self.clock.now_utc();
+        let good = Good::at(now, status.db_epoch).ok_or_else(|| {
+            LentCopyError::Unexpected(fault::event("lent copy times out of range", None))
+        })?;
+        let needed = async || {
+            good_repo::needed(&self.db, machine_id, good, OFFERS_PER_CONTACT)
+                .await
+                .map_err(|error| failed("files of a removed computer not read", error))
+        };
+        let mut needed_now = needed().await?;
+        if needed_now.is_empty() && self.misses_files_of(machine_id, now).await? {
+            needed_now = needed().await?;
+        }
+        if needed_now.is_empty() {
+            return Ok(LentWork::EraseEverything);
+        }
+        Ok(LentWork::Some {
+            erase: Vec::new(),
+            fetch: Vec::new(),
+            questions: Vec::new(),
+            offer: needed_now.into_iter().filter_map(lent_file).collect(),
+        })
+    }
+
+    /// Looks for every file of a computer that is about to erase everything, before it does: a file that is absent although
+    /// the database says it is here (an older database was restored) is marked, and so asked back. `true` when one was.
+    async fn misses_files_of(
+        &self,
+        machine_id: Uuid,
+        now: Timestamp,
+    ) -> Result<bool, LentCopyError> {
+        let mut after = None;
+        let mut absent = 0;
+        loop {
+            let page = good_repo::believed(&self.db, machine_id, after, FILES_PER_LOOK)
+                .await
+                .map_err(|error| failed("files of a removed computer not read", error))?;
+            absent += self
+                .moved
+                .mark_absent(&page, now)
+                .await
+                .map_err(|error| failed("absent files not marked", error))?;
+            let full = i64::try_from(page.len()).is_ok_and(|len| len >= FILES_PER_LOOK);
+            after = page.last().copied().filter(|_| full);
+            if after.is_none() {
+                return Ok(absent > 0);
+            }
         }
     }
 
@@ -103,7 +176,7 @@ impl LentCopies for MainLentCopies {
         space: LentSpace,
     ) -> Result<LentWork, LentCopyError> {
         if machine.removed {
-            return Ok(LentWork::EraseEverything);
+            return self.farewell(machine.id).await;
         }
         let space = repo::space_columns(space).ok_or(LentCopyError::Invalid)?;
         let now = self.clock.now_utc();

@@ -4,7 +4,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use contracts::{
-    AddedStorageMachine, CopyAnswer, JoinedStorageMachine, LentFile, LentSpace, LentWork,
+    AddedStorageMachine, CopyAnswer, JoinedStorageMachine, LentFile, LentPool, LentSpace, LentWork,
     OwnLending, StorageMachineState, StorageMachineView,
 };
 use sc_clock::{Timestamp, rfc3339};
@@ -151,6 +151,7 @@ fn view(machine: &StorageMachineView) -> Value {
         "files": machine.copies.files,
         "proven_files": machine.copies.proven_files,
         "proven_bytes": machine.copies.proven_bytes,
+        "giving_back": machine.copies.giving_back,
     })
 }
 
@@ -165,8 +166,12 @@ pub(super) fn all_list(
     machines: &[StorageMachineView],
     may_lend: &[Uuid],
     erasing_stopped_at: Option<Timestamp>,
+    pool: LentPool,
 ) -> Value {
     json!({
+        "added_bytes": pool.added_bytes,
+        "moved_files": pool.moved_files,
+        "moved_bytes": pool.moved_bytes,
         "items": machines.iter().map(view).collect::<Vec<_>>(),
         "may_lend": may_lend,
         "erasing_stopped_at": erasing_stopped_at.map(rfc3339),
@@ -200,7 +205,8 @@ fn machine_items() -> Value {
             "type": "object",
             "required": [
                 "id", "account_id", "name", "state", "added_at", "joined_at", "removed_at", "last_contact_at",
-                "needs_new_join", "limit_bytes", "used_bytes", "free_bytes", "files", "proven_files", "proven_bytes"
+                "needs_new_join", "limit_bytes", "used_bytes", "free_bytes", "files", "proven_files", "proven_bytes",
+                "giving_back"
             ],
             "properties": {
                 "id": {"type": "string", "format": "uuid"},
@@ -217,7 +223,8 @@ fn machine_items() -> Value {
                 "free_bytes": bytes,
                 "files": {"type": "integer", "minimum": 0, "description": "The files that have or get a copy there."},
                 "proven_files": {"type": "integer", "minimum": 0, "description": "Those whose copy the computer has proven."},
-                "proven_bytes": {"type": "integer", "minimum": 0}
+                "proven_bytes": {"type": "integer", "minimum": 0},
+                "giving_back": {"type": "integer", "minimum": 0, "description": "Files it sends back to the server; a removed computer erases everything after that."}
             }
         }
     })
@@ -389,8 +396,11 @@ pub(super) const ALL_LIST: SchemaRef = SchemaRef {
     build: || {
         json!({
             "type": "object",
-            "required": ["items", "may_lend", "erasing_stopped_at"],
+            "required": ["items", "may_lend", "erasing_stopped_at", "added_bytes", "moved_files", "moved_bytes"],
             "properties": {
+                "added_bytes": {"type": "integer", "minimum": 0, "description": "The room lent computers add to the shared space now."},
+                "moved_files": {"type": "integer", "minimum": 0, "description": "Files that lie only on lent computers."},
+                "moved_bytes": {"type": "integer", "minimum": 0},
                 "items": machine_items(),
                 "may_lend": uuids(),
                 "erasing_stopped_at": {"type": ["string", "null"], "format": "date-time", "description": "Many files were deleted within a day: their copies are erased only after a release."}

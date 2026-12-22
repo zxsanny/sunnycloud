@@ -12,10 +12,10 @@ sub_step:
   detail: ""
 retry_count: 0
 tracker: jira
-loop: 16
+loop: 18
 waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20
 branch: dev
-plan_artifact: _docs/loops/loop16/plan16.md
+plan_artifact: _docs/loops/loop18/plan18.md
 plan_confirmed: true
 plan_step_index: 0
 assess_round: 0

@@ -390,6 +390,7 @@ export function decodeServerFrame(message: ArrayBuffer | Uint8Array): Decoded<Se
           files: Number(row.files),
           proven_files: Number(row.proven_files),
           proven_bytes: Number(row.proven_bytes),
+          giving_back: Number(row.giving_back),
           needs_new_join: row.needs_new_join === true,
         },
       });

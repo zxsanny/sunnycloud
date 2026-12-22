@@ -71,14 +71,26 @@ impl BlobVolumeSpace {
         Ok(volume_space(&self.root)?.total)
     }
 
+    /// The most files may take: the disk without its floor, or the limit when that is less.
+    pub(crate) fn total(&self) -> io::Result<u64> {
+        let disk = self.disk_bytes()?;
+        let usable = disk.saturating_sub(free_floor(self.reserve, self.reserve_percent, disk));
+        Ok(self.cap.limit().map_or(usable, |limit| usable.min(limit)))
+    }
+
+    /// Free bytes above the floor, whatever the limit says.
+    pub(crate) fn above_floor(&self) -> io::Result<u64> {
+        let space = volume_space(&self.root)?;
+        let floor = free_floor(self.reserve, self.reserve_percent, space.total);
+        Ok(space.available.saturating_sub(floor))
+    }
+
     /// Bytes still to be taken, never more than the writer admits.
-    fn room(&self) -> io::Result<u64> {
+    pub(crate) fn room(&self) -> io::Result<u64> {
         if self.root.as_os_str().is_empty() {
             return Err(ErrorKind::InvalidInput.into());
         }
-        let space = volume_space(&self.root)?;
-        let floor = free_floor(self.reserve, self.reserve_percent, space.total);
-        let disk = space.available.saturating_sub(floor);
+        let disk = self.above_floor()?;
         if self.cap.left().is_some() && self.cap.never_measured() {
             self.cap.measure_when_old(&self.root)?;
         }
@@ -86,7 +98,7 @@ impl BlobVolumeSpace {
     }
 
     /// Sums again when the sum is old, for the next reader; does nothing while another sum runs.
-    fn refresh(&self) {
+    pub(crate) fn refresh(&self) {
         let cap = &self.cap;
         if cap.left().is_none() {
             return;

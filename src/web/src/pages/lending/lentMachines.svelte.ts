@@ -14,7 +14,12 @@ export function applyPushed(machines: readonly StorageMachine[], frame: Pushed):
 
 /** What a computer is doing, in words; its owner reads this without knowing how lending works. */
 export function stateText(machine: StorageMachine): string {
-  if (machine.state === 'removed') return 'Removed. Asked to erase its copies when it is next on';
+  if (machine.state === 'removed') {
+    const files = machine.giving_back;
+    if (files === 0) return 'Removed. Asked to erase its copies when it is next on';
+    const what = files === 1 ? '1 file' : `${files} files`;
+    return `Leaving. It must stay on until it has sent ${what} back to the server`;
+  }
   if (machine.needs_new_join) return 'Must join again with a new code';
   if (machine.state === 'waiting_for_join') return 'Waiting for its join code';
   if (machine.last_contact_at === null || machine.limit_bytes === null) return 'Joined';

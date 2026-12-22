@@ -16,6 +16,9 @@ pub enum BlobError {
     /// The file is absent. Callers map it to `content_unavailable`, never to a server error.
     #[error("blob file missing")]
     BlobMissing,
+    /// The file is on lent computers only and none of them answers now (AZ-4749). It is not lost.
+    #[error("no computer that holds the file answers")]
+    HoldersOffline,
     /// The master key id is not held by the loaded ring, or a key cannot be unwrapped.
     #[error("master key unavailable")]
     KeyUnavailable,

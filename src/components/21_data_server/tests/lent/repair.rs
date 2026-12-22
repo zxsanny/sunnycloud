@@ -18,9 +18,9 @@ const REPAIRED: PieceOutcome = PieceOutcome::Finished(RepairOutcome::Repaired);
 
 impl Site {
     /// A file with proven copies on two computers of two people.
-    async fn copied_twice(&self) -> (Uuid, Machine, Machine) {
+    pub async fn copied_twice(&self, seed: u64) -> (Uuid, Machine, Machine) {
         let (mut one, mut two) = (self.machine().await, self.machine().await);
-        let blob_id = self.env.committed(&data(1, 150_000)).await;
+        let blob_id = self.env.committed(&data(seed, 150_000)).await;
         self.step().await;
         self.sync(&mut one).await;
         self.sync(&mut two).await;
@@ -69,7 +69,7 @@ fn asked(offer: &[LentFile]) -> Vec<Uuid> {
 async fn a_damaged_file_is_asked_for_and_replaced_only_by_the_right_bytes() {
     // Arrange
     let site = Site::new().await;
-    let (blob_id, one, two) = site.copied_twice().await;
+    let (blob_id, one, two) = site.copied_twice(1).await;
     let whole = one.files[&blob_id].clone();
     let before = site.work(&one).await.offer.len();
     site.damage(blob_id).await;
@@ -109,7 +109,7 @@ async fn a_damaged_file_is_asked_for_and_replaced_only_by_the_right_bytes() {
 async fn a_length_the_file_does_not_have_is_refused_before_a_byte_is_kept() {
     // Arrange
     let site = Site::new().await;
-    let (blob_id, one, two) = site.copied_twice().await;
+    let (blob_id, one, two) = site.copied_twice(1).await;
     let whole = one.files[&blob_id].clone();
     let len = whole.len();
     site.damage(blob_id).await;
@@ -136,10 +136,10 @@ async fn a_length_the_file_does_not_have_is_refused_before_a_byte_is_kept() {
 }
 
 #[tokio::test]
-async fn only_a_proven_copy_of_a_computer_in_service_may_repair() {
+async fn only_a_computer_that_holds_a_copy_may_repair_also_a_removed_one() {
     // Arrange
     let site = Site::new().await;
-    let (blob_id, one, two) = site.copied_twice().await;
+    let (blob_id, one, two) = site.copied_twice(1).await;
     let whole = one.files[&blob_id].clone();
     let stranger = site.machine().await;
     site.damage(blob_id).await;
@@ -172,9 +172,10 @@ async fn only_a_proven_copy_of_a_computer_in_service_may_repair() {
 
     // Assert
     assert!(started.is_ok());
-    for refused in [removed, unknown, as_data_server] {
+    for refused in [unknown, as_data_server] {
         assert!(matches!(refused, Err(RepairIntakeError::NotEligible)));
     }
+    assert_eq!(removed.expect("decided"), REPAIRED);
     assert!(!site.staged(&one) && !site.staged(&stranger));
     site.finish().await;
 }
@@ -183,7 +184,7 @@ async fn only_a_proven_copy_of_a_computer_in_service_may_repair() {
 async fn a_computer_that_stops_half_way_holds_back_no_other() {
     // Arrange
     let site = Arc::new(Site::new().await);
-    let (blob_id, one, two) = site.copied_twice().await;
+    let (blob_id, one, two) = site.copied_twice(1).await;
     let whole = one.files[&blob_id].clone();
     site.damage(blob_id).await;
     let len = whole.len() as u64;

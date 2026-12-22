@@ -10,7 +10,11 @@ mod link;
 
 mod assign;
 mod erase;
+mod last_copies;
+mod leave;
+mod moved;
 mod program;
 mod prove;
+mod reading;
 mod repair;
 mod support;

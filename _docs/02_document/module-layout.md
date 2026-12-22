@@ -233,7 +233,7 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 - **Imports from**: `contracts`; helpers config, error, clock, audit, ids_hashing, db. Ports used: 04's `StoredBlobs`, `EpochAdmin` (05)
 - **Consumed by** (ports `contracts::data_server`): 11 (data-server routes, replication tunnel route), 12 (composition, commands, run loop), 07 (`HealthContributor`)
 > See ADR 019_standby-data-server-with-manual-takeover (Accepted), ADR 015_ports-only-component-dependencies; ADR 023_lent-computers-keep-encrypted-second-copies; contracts `contracts/21_data_server/ports.md`, `contracts/21_data_server/storage_machines.md`, `contracts/04_blobstore/stored-form.md`
-- **Lent computers** (AZ-4739 to AZ-4745): `lending/` (joining, permission, lists), `lent/` (copies, proofs, erasing, on the main server), `lender/` (the program on a member's computer); install package `deploy/storage-machine/`
+- **Lent computers** (AZ-4739 to AZ-4752): `lending/` (joining, permission, lists), `lent/` (copies, proofs, erasing, files that leave the main disk, what the computers add to the shared space, on the main server), `reading/` (the reading connections), `lender/` (the program on a member's computer); install package `deploy/storage-machine/`
 
 ### Crate: contracts (server ports)
 - **Epic**: AZ-3621 (E-00) · **Directory**: `src/contracts/`

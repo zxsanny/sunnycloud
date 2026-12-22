@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 
 use contracts::{
-    BlobError, ByteStream, OfferOutcome, PieceOutcome, RepairIntake, RepairIntakeError,
+    BlobError, ByteStream, MovedFiles, OfferOutcome, PieceOutcome, RepairIntake, RepairIntakeError,
     RepairOutcome, StoredAnswers, StoredBlobs, async_trait,
 };
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter, SubjectRef};
@@ -56,15 +56,15 @@ pub struct MainRepairIntake {
 #[derive(Clone)]
 enum Sender {
     DataServer,
-    /// The port tells the stored length a record stands for.
-    LentComputer(Arc<dyn StoredAnswers>),
+    /// The ports tell the stored length a record stands for, and whether the disk has room for it.
+    LentComputer(Arc<dyn StoredAnswers>, Arc<dyn MovedFiles>),
 }
 
 impl Sender {
     fn kind(&self) -> SenderKind {
         match self {
             Sender::DataServer => SenderKind::DataServer,
-            Sender::LentComputer(_) => SenderKind::LentComputer,
+            Sender::LentComputer(..) => SenderKind::LentComputer,
         }
     }
 }
@@ -102,10 +102,10 @@ impl MainRepairIntake {
 
     /// The intake for lent computers. It decides together with this one, so the same file offered by a data server
     /// and a lent computer at once is repaired once.
-    pub fn for_lent(&self, lengths: Arc<dyn StoredAnswers>) -> Self {
+    pub fn for_lent(&self, lengths: Arc<dyn StoredAnswers>, moved: Arc<dyn MovedFiles>) -> Self {
         MainRepairIntake {
             decider: Arc::clone(&self.decider),
-            sender: Sender::LentComputer(lengths),
+            sender: Sender::LentComputer(lengths, moved),
             staging_root: self.staging_root.clone(),
             receiving: StdMutex::new(HashSet::new()),
         }
@@ -118,14 +118,14 @@ impl MainRepairIntake {
         staging: &Staging,
         sender_id: Uuid,
         blob_id: Uuid,
-        stored_len: u64,
+        (stored_len, staged): (u64, u64),
     ) -> Result<bool, RepairIntakeError> {
         let kind = self.sender.kind();
         let record = self
             .decider
             .eligible(staging, kind, sender_id, blob_id)
             .await?;
-        let Sender::LentComputer(lengths) = &self.sender else {
+        let Sender::LentComputer(lengths, moved) = &self.sender else {
             return Ok(true);
         };
         let expected = lengths
@@ -133,8 +133,22 @@ impl MainRepairIntake {
             .map_err(|error| unexpected("stored length not known", sender_id, error))?;
         if expected != stored_len {
             drop_staged(staging, sender_id, blob_id).await?;
+            return Ok(false);
         }
-        Ok(expected == stored_len)
+        let fits = staged > 0
+            || moved
+                .fits_back(stored_len)
+                .await
+                .map_err(|error| unexpected("room for a repair not read", sender_id, error))?;
+        if !fits {
+            // The computer keeps its copy and is asked again at its next contact.
+            log_error!(
+                "a file cannot come back from a lent computer: the main disk is full",
+                err_code = "lent_repair_no_room"
+            );
+            return Err(RepairIntakeError::NotEligible);
+        }
+        Ok(true)
     }
 
     /// The staged length of the offer, 0 when nothing is staged. A staged file longer than the stated length is of
@@ -408,7 +422,7 @@ impl RepairIntake for MainRepairIntake {
         let checked_always = self.sender.kind() == SenderKind::LentComputer;
         if (staged == 0 || checked_always)
             && !self
-                .admitted(&staging, data_server_id, blob_id, stored_len)
+                .admitted(&staging, data_server_id, blob_id, (stored_len, staged))
                 .await?
         {
             self.decider.not_proven(data_server_id, blob_id).await?;

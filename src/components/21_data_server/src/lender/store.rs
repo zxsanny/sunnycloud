@@ -182,6 +182,16 @@ impl LentStore {
         Ok(bytes)
     }
 
+    /// [`LentStore::read_at`] of a file in place, for the main server; `None` when it is not held or shorter.
+    pub fn read_held(&self, id: Uuid, offset: u64, len: u64) -> io::Result<Option<Vec<u8>>> {
+        let held = self.lock().get(&id).copied();
+        let end = offset.checked_add(len);
+        if held.is_none() || end.is_none() || end > held {
+            return Ok(None);
+        }
+        self.read_at(id, offset, len).map(Some)
+    }
+
     /// Reads the whole file against its own checksum.
     pub fn check(&self, id: Uuid) -> Result<(), StoreError> {
         self.read_checked(id, |_| {})

@@ -11,7 +11,7 @@ const INSERT: &str = "INSERT INTO blobs \
 const COMMIT: &str = "UPDATE blobs SET state = 'committed', size = $3 \
      WHERE id = $1 AND account_id = $2 AND state = 'uploading'";
 
-const LOCK_STATE: &str = "SELECT state FROM blobs WHERE id = $1 AND account_id = $2 FOR UPDATE";
+const LOCK_STATE: &str = "SELECT state, moved_out_at IS NOT NULL FROM blobs WHERE id = $1 AND account_id = $2 FOR UPDATE";
 
 const DELETE_QUEUE_ROW: &str = "DELETE FROM blob_gc WHERE blob_id = $1 AND account_id = $2";
 
@@ -60,13 +60,13 @@ pub(super) async fn commit(
     Ok(done.rows_affected() == 1)
 }
 
-/// The state of the row, locked until the transaction ends.
+/// The state of the row and whether its file moved out, locked until the transaction ends.
 pub(super) async fn lock_state(
     tx: &mut DbTx,
     account: Uuid,
     id: Uuid,
-) -> Result<Option<String>, DbError> {
-    Ok(sqlx::query_scalar(LOCK_STATE)
+) -> Result<Option<(String, bool)>, DbError> {
+    Ok(sqlx::query_as(LOCK_STATE)
         .bind(id)
         .bind(account)
         .fetch_optional(tx.conn())
