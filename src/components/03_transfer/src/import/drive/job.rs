@@ -151,7 +151,7 @@ impl DriveImportJob {
         (stop, handled, Some(row.state))
     }
 
-    async fn token(&self, account: Uuid) -> Result<DriveAccessToken, Stop> {
+    pub(super) async fn token(&self, account: Uuid) -> Result<DriveAccessToken, Stop> {
         self.access
             .access_token(account)
             .await

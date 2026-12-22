@@ -37,7 +37,8 @@ const INSERT_FILES: &str = "INSERT INTO google_drive_run_files (run_id, account_
 
 const NEXT_FILE: &str = "SELECT ordinal, path, state, parent_id, drive_id, export, size, \
      (extract(epoch FROM mtime) * 1000000)::bigint, md5, drive_size, replaces_node, replaces_revision, \
-     drive_parent, drive_name FROM google_drive_run_files WHERE run_id = $1 AND state IN ('pending', 'writing') ORDER BY ordinal LIMIT 1";
+     drive_parent, drive_name FROM google_drive_run_files WHERE run_id = $1 AND state IN ('pending', 'writing') \
+     AND ordinal <> ALL($2::int[]) ORDER BY ordinal LIMIT 1";
 
 const MARK_WRITING: &str = "UPDATE google_drive_run_files SET state = 'writing' \
      WHERE run_id = $1 AND ordinal = $2 AND state = 'pending'";
@@ -210,9 +211,15 @@ pub(crate) async fn insert_rows(
     Ok(())
 }
 
-pub(crate) async fn next_file(tx: &mut DbTx, run: Uuid) -> Result<Option<OpenFile>, DbError> {
+/// The first file of `run` still to copy that is not one of `under_way`.
+pub(crate) async fn next_file(
+    tx: &mut DbTx,
+    run: Uuid,
+    under_way: &[i32],
+) -> Result<Option<OpenFile>, DbError> {
     let Some(row) = sqlx::query(NEXT_FILE)
         .bind(run)
+        .bind(under_way)
         .fetch_optional(tx.conn())
         .await?
     else {

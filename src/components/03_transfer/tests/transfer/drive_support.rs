@@ -20,6 +20,7 @@ use sunnycloud_transfer::{
     DriveChange, DriveChangePage, DriveExport, DriveImportJob, DriveItem, DriveNextChanges,
     DriveSource, GoogleError, PgDriveImport, PgFolderImport, TransferConfig,
 };
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -114,6 +115,8 @@ pub struct FakeGoogle {
     pub busy_changes: AtomicBool,
     /// The downloads take these times on the rig's clock, one each in order, then none (AZ-4725: progress).
     pub download_times: Mutex<Option<(Arc<ManualClock>, Vec<Duration>)>>,
+    /// Every download waits for a permit of its own, when set (AZ-4755: copies at once).
+    pub gate: Mutex<Option<Arc<Semaphore>>>,
 }
 
 impl FakeGoogle {
@@ -196,6 +199,10 @@ impl DriveSource for FakeGoogle {
 
     async fn media(&self, _token: &DriveAccessToken, id: &str) -> Result<ByteStream, GoogleError> {
         self.downloads.fetch_add(1, Ordering::SeqCst);
+        let gate = self.gate.lock().expect("gate").clone();
+        if let Some(gate) = gate {
+            gate.acquire().await.expect("an open gate").forget();
+        }
         if let Some((clock, times)) = &mut *self.download_times.lock().expect("download times")
             && !times.is_empty()
         {
@@ -426,6 +433,50 @@ impl DriveWorld {
             }
         }
         self.current().await
+    }
+
+    /// Downloads wait from now on until the returned gate lets them go.
+    pub fn hold_downloads(&self) -> Arc<Semaphore> {
+        let gate = Arc::new(Semaphore::new(0));
+        *self.google.gate.lock().expect("gate") = Some(Arc::clone(&gate));
+        gate
+    }
+
+    /// Waits until Google was asked for `count` downloads.
+    pub async fn downloads_reach(&self, count: usize) {
+        self.until("downloads", async || {
+            self.google.downloads.load(Ordering::SeqCst) >= count
+        })
+        .await;
+    }
+
+    /// Lets one held download go at a time and waits until its file is counted, `count` files in all. A file that
+    /// ends when an announcement is due (`announced`) is waited for until it was announced.
+    pub async fn release_in_turn(&self, gate: &Semaphore, count: u64, announced: &[u64]) {
+        for done in 1..=count {
+            gate.add_permits(1);
+            self.until("a copied file", async || {
+                self.current().await.files_done >= done
+            })
+            .await;
+            if announced.contains(&done) {
+                self.until("an announcement", async || {
+                    let heard = self.progress.heard.lock().expect("heard");
+                    heard.iter().any(|progress| progress.files_done == done)
+                })
+                .await;
+            }
+        }
+    }
+
+    async fn until(&self, what: &str, reached: impl AsyncFn() -> bool) {
+        for _ in 0..2000 {
+            if reached().await {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("{what}: not reached in 10 s");
     }
 
     /// The account's live files named `name`.
