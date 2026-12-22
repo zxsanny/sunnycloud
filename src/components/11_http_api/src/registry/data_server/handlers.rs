@@ -8,6 +8,7 @@ use axum::body::Body;
 use axum::extract::{RawPathParams, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
+use contracts::{ByteRange, ByteStream};
 use sc_error::{CorrelationId, ErrorCode};
 
 use super::hub::{Caller, Hub};
@@ -101,7 +102,16 @@ pub(super) async fn stored_blob(
         .open_stored(caller.data_server_id, blob_id, range)
         .await
         .map_err(refused(caller.request_id))?;
-    let mut response = Response::new(content::stream(body, caller.request_id));
+    stored_response(body, range, caller.request_id)
+}
+
+/// Stored bytes as an answer: 200 for a whole file, 206 for a range.
+pub(in crate::registry) fn stored_response(
+    body: ByteStream,
+    range: Option<ByteRange>,
+    request_id: CorrelationId,
+) -> Answer {
+    let mut response = Response::new(content::stream(body, request_id));
     let headers = response.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,
@@ -113,7 +123,7 @@ pub(super) async fn stored_blob(
         // The port carries no total size, so the length is unknown (`*`); the end is the one asked for.
         let value = format!("bytes {}-{}/*", range.start, range.end);
         let value = HeaderValue::try_from(value)
-            .map_err(|_| ApiProblem::code(ErrorCode::Internal, caller.request_id))?;
+            .map_err(|_| ApiProblem::code(ErrorCode::Internal, request_id))?;
         response.headers_mut().insert(header::CONTENT_RANGE, value);
     }
     Ok(response)

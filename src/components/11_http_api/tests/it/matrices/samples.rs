@@ -463,7 +463,9 @@ fn prepare_shares(script: &Script, owner: &str) -> bool {
             Ok::<(), VaultError>(()),
         ),
         _ => {
-            return PORTLESS.contains(&owner) || super::samples_data_server::prepare(script, owner);
+            return PORTLESS.contains(&owner)
+                || super::samples_data_server::prepare(script, owner)
+                || super::samples_storage_machine::prepare(script, owner);
         }
     }
     true

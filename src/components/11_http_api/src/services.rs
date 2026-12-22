@@ -4,10 +4,11 @@ use contracts::{
     AccountDeletionService, AccountService, AdminService, Authenticator, ChangeFeed, CommitService,
     CopySource, DataServerAuthenticator, DataServerEnrolment, DataServerStatusBoard, DerivedOpener,
     DeviceGrantService, DownloadService, DriveConnectionService, DriveImportService, InviteService,
-    KeyDelivery, PeopleDirectory, PrincipalRevalidator, PublicShareService, ReadinessCheck,
-    RepairIntake, SessionService, ShareService, SharedTree, SharedUploads, SignInService,
-    TeamAdmin, ThumbnailStateSource, TreeReader, TreeService, TreeTrash, UploadService,
-    UserShareService, VaultService, WorkerAuthenticator, WorkerJobs,
+    KeyDelivery, LentCopies, LentEraseStop, PeopleDirectory, PrincipalRevalidator,
+    PublicShareService, ReadinessCheck, RepairIntake, SessionService, ShareService, SharedTree,
+    SharedUploads, SignInService, StorageLending, StorageMachineAuthenticator, TeamAdmin,
+    ThumbnailStateSource, TreeReader, TreeService, TreeTrash, UploadService, UserShareService,
+    VaultService, WorkerAuthenticator, WorkerJobs,
 };
 use sc_clock::Clock;
 use sc_observability::Metrics;
@@ -32,6 +33,15 @@ pub struct DataServerServices {
     pub database_address: String,
     /// The release this main server runs, on the readiness route a data server's check compares with (AZ-4517).
     pub release: String,
+}
+
+/// The ports of the computers that lend disk space (AZ-4742): their token check, adding, joining and removing them,
+/// their copies, and the stop after a mass deletion.
+pub struct StorageMachineServices {
+    pub authenticator: Arc<dyn StorageMachineAuthenticator>,
+    pub lending: Arc<dyn StorageLending>,
+    pub copies: Arc<dyn LentCopies>,
+    pub erase_stop: Arc<dyn LentEraseStop>,
 }
 
 /// Everything 11 calls, built by 12. 11 constructs none of it.
@@ -72,6 +82,7 @@ pub struct ApiServices {
     pub derived: Arc<dyn DerivedOpener>,
     pub worker_auth: Arc<dyn WorkerAuthenticator>,
     pub worker_jobs: Arc<dyn WorkerJobs>,
+    pub storage_machines: StorageMachineServices,
     /// Absent in v1.0 and v1.1 builds.
     pub vault: Option<Arc<dyn VaultService>>,
     /// The checks `/readyz` runs, registered by 12.

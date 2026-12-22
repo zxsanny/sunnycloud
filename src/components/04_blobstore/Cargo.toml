@@ -25,6 +25,9 @@ futures-core = { version = "0.3", default-features = false }
 getrandom = { workspace = true }
 # Seals the key ring to a data server and opens it there (`KeyringTransfer`, D17).
 hpke = { workspace = true }
+# The answer to a question about a whole stored file (`StoredAnswers`, D68).
+hmac = { workspace = true }
+sha2 = { workspace = true }
 # `statvfs` for the free-space floor and `fallocate` for preallocation; the version the worker already uses.
 rustix = { version = "1.1", features = ["fs"] }
 # The keyring repository module runs its statements on the transaction's connection; same features as sc_db.

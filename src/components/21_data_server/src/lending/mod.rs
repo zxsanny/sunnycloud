@@ -14,8 +14,8 @@ use std::time::Duration;
 
 use contracts::{
     AccountLifecycleHook, Actor, AddedStorageMachine, EpochAdmin, EraseProgress,
-    JoinedStorageMachine, LendingError, LifecycleError, OwnLending, Principal, PrincipalKind,
-    StorageLending, StorageMachineState, StorageMachineView, async_trait,
+    JoinedStorageMachine, LendingError, LentSpace, LentTally, LifecycleError, OwnLending,
+    Principal, PrincipalKind, StorageLending, StorageMachineState, StorageMachineView, async_trait,
 };
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter, SubjectRef};
 use sc_clock::{Clock, Timestamp};
@@ -24,6 +24,7 @@ use sc_ids::{TokenKind, new_id, new_token, sha256_token};
 use sc_observability::{Counter, Metrics, NoLabels, ObsError, log_warn};
 use uuid::Uuid;
 
+use crate::lent::step_repo;
 use crate::{admin, credential, fault};
 
 pub use auth::MainMachineAuthenticator;
@@ -301,13 +302,18 @@ impl AccountLifecycleHook for MainLending {
             .map_err(|error| LifecycleError::Unexpected(Box::new(error)))
     }
 
-    /// The person's computers are removed, so each is told to erase everything at its next contact.
+    /// The person's computers are removed, so each is told to erase everything at its next contact, and the copies of
+    /// the person's files on other computers are ordered erased.
     async fn erase_batch(
         &self,
         account: Uuid,
         _limit: u32,
     ) -> Result<EraseProgress, LifecycleError> {
-        repo::remove_all_of(&self.db, account, self.clock.now_utc())
+        let now = self.clock.now_utc();
+        repo::remove_all_of(&self.db, account, now)
+            .await
+            .map_err(|error| LifecycleError::Unexpected(Box::new(error)))?;
+        step_repo::erase_account(&self.db, account, now)
             .await
             .map_err(|error| LifecycleError::Unexpected(Box::new(error)))?;
         Ok(EraseProgress { remaining: 0 })
@@ -359,6 +365,15 @@ fn by_admin(actor: &Actor, subject: SubjectRef, action: &'static str) -> AuditEv
     }
 }
 
+/// The table's check keeps the figures at 0 or more.
+fn space(row: &repo::ListedRow) -> Option<LentSpace> {
+    Some(LentSpace {
+        limit: row.limit_bytes?.unsigned_abs(),
+        used: row.used_bytes?.unsigned_abs(),
+        free: row.free_bytes?.unsigned_abs(),
+    })
+}
+
 fn view(row: repo::ListedRow, db_epoch: i64) -> Result<StorageMachineView, LendingError> {
     let state = match row.state.as_str() {
         "waiting_for_join" => StorageMachineState::WaitingForJoin,
@@ -371,6 +386,7 @@ fn view(row: repo::ListedRow, db_epoch: i64) -> Result<StorageMachineView, Lendi
             )));
         }
     };
+    let space = space(&row);
     Ok(StorageMachineView {
         id: row.id,
         account_id: row.account_id,
@@ -382,6 +398,12 @@ fn view(row: repo::ListedRow, db_epoch: i64) -> Result<StorageMachineView, Lendi
         last_contact_at: row.last_contact_at.map(Timestamp::from_unix_micros),
         needs_new_join: state == StorageMachineState::Joined
             && row.epoch_at_join.is_none_or(|joined| joined < db_epoch),
+        space,
+        copies: LentTally {
+            files: row.files.unsigned_abs(),
+            proven_files: row.proven_files.unsigned_abs(),
+            proven_bytes: row.proven_bytes.unsigned_abs(),
+        },
     })
 }
 

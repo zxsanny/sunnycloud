@@ -7,7 +7,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::MethodRouter;
 use contracts::{
     Authenticator, AuthenticatorError, DataServerAuthError, DataServerAuthenticator, Principal,
-    PrincipalKind, Role, Scope, WorkerAuthenticator,
+    PrincipalKind, Role, Scope, StorageMachineAuthenticator, StorageMachineIdentity,
+    WorkerAuthenticator,
 };
 use sc_clock::Clock;
 use sc_error::CorrelationId;
@@ -27,6 +28,11 @@ pub const ROTATED_TOKEN_HEADER: &str = "sunnycloud-rotated-token";
 /// data server id from it, never from the path, the query or the body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DataServerCaller(pub Uuid);
+
+/// The lent computer of a storage machine route, put into the request extensions after its token passed. It may be a
+/// removed one, which is answered on two routes only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StorageMachineCaller(pub StorageMachineIdentity);
 
 /// The caller of a user route, put into the request extensions after auth passes. Handlers read it with
 /// `Extension<Authenticated>` and take the account from it, never from the path, query or body.
@@ -51,6 +57,8 @@ enum Requirement {
     Device,
     /// The data server's own token, checked by 21 alone.
     DataServer,
+    /// The lent computer's own token, checked by 21 alone.
+    StorageMachine,
 }
 
 fn requirement(class: AuthClass) -> Requirement {
@@ -58,6 +66,7 @@ fn requirement(class: AuthClass) -> Requirement {
         AuthClass::Public | AuthClass::ShareGrant => Requirement::Open,
         AuthClass::Worker => Requirement::Worker,
         AuthClass::DataServer => Requirement::DataServer,
+        AuthClass::StorageMachine => Requirement::StorageMachine,
         AuthClass::Session | AuthClass::SessionOnly => Requirement::User(Scope::SessionOnly),
         AuthClass::SessionOrDevice => Requirement::User(Scope::SessionOrDevice),
         AuthClass::Admin => Requirement::User(Scope::Admin),
@@ -72,6 +81,7 @@ struct AuthState {
     worker_auth: Arc<dyn WorkerAuthenticator>,
     /// `None` when no data server is wired: every request of the class is then refused as any other bad token.
     data_server_auth: Option<Arc<dyn DataServerAuthenticator>>,
+    storage_machine_auth: Arc<dyn StorageMachineAuthenticator>,
     clock: Arc<dyn Clock>,
 }
 
@@ -94,6 +104,7 @@ pub(crate) fn protect(
         authenticator: Arc::clone(&services.authenticator),
         worker_auth: Arc::clone(&services.worker_auth),
         data_server_auth: data_servers.map(|ports| Arc::clone(&ports.authenticator)),
+        storage_machine_auth: Arc::clone(&services.storage_machines.authenticator),
         clock: Arc::clone(&services.clock),
     });
     handler.route_layer(from_fn_with_state(state, authorize))
@@ -121,6 +132,17 @@ async fn authorize(
             }
             Err(refusal) => return ApiProblem::from_port(refusal, request_id).into_response(),
         },
+        Requirement::StorageMachine => {
+            let presented = bearer(request.headers()).unwrap_or_default();
+            match state.storage_machine_auth.authenticate(presented).await {
+                Ok(identity) => {
+                    request
+                        .extensions_mut()
+                        .insert(StorageMachineCaller(identity));
+                }
+                Err(refusal) => return ApiProblem::from_port(refusal, request_id).into_response(),
+            }
+        }
         Requirement::Worker => {
             // Only the bearer goes to 08; a cookie or a missing header reaches it as an empty bearer so its
             // refusal count stays complete, and 01 is never asked.
@@ -197,8 +219,11 @@ async fn user(
         Requirement::Device if principal.kind != PrincipalKind::Device => {
             return Err(refuse(AuthenticatorError::Forbidden));
         }
-        Requirement::Device | Requirement::Open | Requirement::Worker | Requirement::DataServer => {
-        }
+        Requirement::Device
+        | Requirement::Open
+        | Requirement::Worker
+        | Requirement::DataServer
+        | Requirement::StorageMachine => {}
     }
     let retained_ok = principal.kind == PrincipalKind::Session && principal.role == Role::Admin;
     Ok(Authenticated {

@@ -6,6 +6,7 @@ mod data_server;
 mod files;
 mod identity;
 mod services;
+mod storage_machine;
 
 use std::time::Duration;
 

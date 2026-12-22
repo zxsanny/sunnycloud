@@ -32,6 +32,10 @@
 //! person or an administrator removes it) and the account hook that sets who may lend; [`MainMachineAuthenticator`]
 //! checks its token. Statements: `lending/repo.rs`.
 //!
+//! Copies on lent computers (AZ-4740, AZ-4741, D66, D68, D69): [`MainLentCopies`] is `LentCopies` (what to fetch, prove
+//! and erase) and `LentEraseStop`; [`LentCopyJanitor`] assigns copies, retires those of gone files and checks the
+//! answers. Statements: `lent/repo.rs`, `lent/step_repo.rs`.
+//!
 //! Contracts: `_docs/02_document/contracts/21_data_server/`.
 
 mod admin;
@@ -47,6 +51,7 @@ mod extra;
 mod fault;
 mod https;
 mod lending;
+mod lent;
 mod main_link;
 mod owner_files;
 mod receiver;
@@ -80,6 +85,7 @@ pub use lending::{
     DEFAULT_MACHINE_CODE_TTL, LendingMetrics, MAX_MACHINES_PER_PERSON, MainLending,
     MainMachineAuthenticator,
 };
+pub use lent::{LentCopyJanitor, MainLentCopies};
 pub use main_link::{MainLink, MainReadiness};
 pub use receiver::{Held, KeyBundleReceiver, ReceivedBundle};
 pub use removal::{

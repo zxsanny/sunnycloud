@@ -58,8 +58,8 @@ pub use blobstore::{
     KeyTransferError, Keyring, KeyringTransfer, MasterKey, MasterKeyring, OfferOutcome,
     RECIPIENT_PUBLIC_KEY_LEN, RecipientSecret, RegisterState, ReinstateOutcome, ScrubError,
     ScrubMode, ScrubRun, ScrubStatus, ScrubSummary, Scrubber, SealContext, SealedRing,
-    SealedSecret, SecretSealer, StepResult, StoredBlobs, StoredCheck, VolumeUsage, WrittenBlob,
-    WrittenOrPlanned,
+    SealedSecret, SecretSealer, StepResult, StoredAnswer, StoredAnswers, StoredBlobs, StoredCheck,
+    VolumeUsage, WrittenBlob, WrittenOrPlanned,
 };
 pub use common::{Fault, Page};
 pub use data_server::{
@@ -102,9 +102,10 @@ pub use sharing::{
     ShareOpen, ShareRole, ShareService, SharedScope, UserShareError, UserShareService,
 };
 pub use storage_machine::{
-    AddedStorageMachine, JoinedStorageMachine, LendingError, OwnLending, StorageLending,
-    StorageMachineAuthError, StorageMachineAuthenticator, StorageMachineIdentity,
-    StorageMachineState, StorageMachineView,
+    AddedStorageMachine, CopyAnswer, CopyQuestion, EraseStopError, JoinedStorageMachine,
+    LendingError, LentCopies, LentCopyError, LentEraseStop, LentFile, LentSpace, LentTally,
+    LentWork, MAX_LENT_RANGE, MAX_LENT_REPORT, OwnLending, StorageLending, StorageMachineAuthError,
+    StorageMachineAuthenticator, StorageMachineIdentity, StorageMachineState, StorageMachineView,
 };
 pub use transfer::{
     BatchCommit, BatchEntry, BatchEntryResult, BatchResult, BlockAck, CommitService,

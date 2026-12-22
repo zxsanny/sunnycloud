@@ -10,6 +10,7 @@
 //! `held_ids` pages the installed blob files' ids in id order and `remove_held` removes one held copy (`held.rs`); both
 //! serve a data server's removals on its own volume (AZ-4514).
 
+mod answer;
 mod check;
 mod held;
 mod mark_repo;

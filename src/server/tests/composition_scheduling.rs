@@ -58,6 +58,7 @@ async fn janitors_run_on_their_owners_configured_intervals() {
         ("job_reaper", interval("job_reap_interval")),
         ("derived_janitor", interval("derived_janitor_interval")),
         ("audit_retention", interval("audit_retention_interval")),
+        ("lent_copies", interval("lent_copies_interval")),
     ];
     assert_eq!(actual, expected);
     root.finish().await;

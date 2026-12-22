@@ -283,6 +283,9 @@ settings_table! {
     // Stored bytes one self-check step reads.
     data_server_check_budget: Size = dflt("512MiB", A).range("1B", "1TiB");
 
+    // How often the main server decides which lent computer gets, proves or erases a copy (21, AZ-4740).
+    lent_copies_interval: Dur = dflt("1m", A);
+
     // Media jobs (08)
     job_lease: Dur = dflt("5m", A).range("5s", "1h");
     job_attempts: Count = dflt("3", A).range("1", "10");

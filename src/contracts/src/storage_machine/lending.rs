@@ -10,6 +10,8 @@ use crate::admin::Actor;
 use crate::common::Fault;
 use crate::identity::Principal;
 
+use super::copies::LentSpace;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StorageMachineState {
     /// Added on the Account page; its join code has not been exchanged yet.
@@ -33,6 +35,18 @@ pub struct StorageMachineView {
     pub last_contact_at: Option<Timestamp>,
     /// Joined before a restore of an older main database: its token is refused and it must join again.
     pub needs_new_join: bool,
+    /// What the computer reported last; `None` before its first report.
+    pub space: Option<LentSpace>,
+    pub copies: LentTally,
+}
+
+/// The copies on one lent computer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LentTally {
+    /// Files that have or get a copy there, and copies not erased yet.
+    pub files: u64,
+    pub proven_files: u64,
+    pub proven_bytes: u64,
 }
 
 /// What a person sees of their own lending.

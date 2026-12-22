@@ -36,8 +36,12 @@ const JOIN: &str = "UPDATE storage_machines m SET state = 'joined', join_code_ha
 const LIST: &str = "SELECT id, account_id, name, state, (extract(epoch FROM added_at) * 1000000)::bigint AS added_at, \
      (extract(epoch FROM joined_at) * 1000000)::bigint AS joined_at, \
      (extract(epoch FROM removed_at) * 1000000)::bigint AS removed_at, \
-     (extract(epoch FROM last_contact_at) * 1000000)::bigint AS last_contact_at, epoch_at_join \
-     FROM storage_machines WHERE $1::uuid IS NULL OR account_id = $1 ORDER BY added_at, id";
+     (extract(epoch FROM last_contact_at) * 1000000)::bigint AS last_contact_at, epoch_at_join, \
+     limit_bytes, used_bytes, free_bytes, c.files, c.proven_files, c.proven_bytes \
+     FROM storage_machines LEFT JOIN LATERAL (SELECT count(*) AS files, count(proven_at) AS proven_files, \
+     LEAST(COALESCE(sum(stored_len) FILTER (WHERE proven_at IS NOT NULL), 0), 9223372036854775807)::bigint \
+     AS proven_bytes FROM storage_copies WHERE machine_id = storage_machines.id) c ON true \
+     WHERE $1::uuid IS NULL OR account_id = $1 ORDER BY added_at, id";
 
 /// A computer that never joined holds nothing: nobody has to be told to erase.
 const DELETE_WAITING: &str = "DELETE FROM storage_machines WHERE id = $1 AND state = 'waiting_for_join' \
@@ -171,6 +175,12 @@ pub(super) struct ListedRow {
     pub removed_at: Option<i64>,
     pub last_contact_at: Option<i64>,
     pub epoch_at_join: Option<i64>,
+    pub limit_bytes: Option<i64>,
+    pub used_bytes: Option<i64>,
+    pub free_bytes: Option<i64>,
+    pub files: i64,
+    pub proven_files: i64,
+    pub proven_bytes: i64,
 }
 
 /// The computers of `owner`, or all.

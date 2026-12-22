@@ -11,8 +11,9 @@ use sc_observability::Metrics;
 use sunnycloud_blobstore::FileStoredBlobs;
 use sunnycloud_data_server::{
     DataServerHealth, DatabaseCertificates, EnrolmentMetrics, EnrolmentPorts, LendingMetrics,
-    MainAuthenticator, MainCopySource, MainEnrolment, MainKeyDelivery, MainLending,
-    MainMachineAuthenticator, MainRepairIntake, MainReplication, MainStatusBoard,
+    LentCopyJanitor, MainAuthenticator, MainCopySource, MainEnrolment, MainKeyDelivery,
+    MainLending, MainLentCopies, MainMachineAuthenticator, MainRepairIntake, MainReplication,
+    MainStatusBoard,
 };
 use sunnycloud_http_api::DataServerServices;
 use sunnycloud_sync_feed::PgEpochAdmin;
@@ -35,6 +36,8 @@ pub struct DataServers {
     /// Computers of family members that lend disk space (AZ-4739), and the account hook that sets who may lend.
     pub lending: Arc<MainLending>,
     pub machine_authenticator: Arc<MainMachineAuthenticator>,
+    pub lent_copies: Arc<MainLentCopies>,
+    pub lent_copy_janitor: Arc<LentCopyJanitor>,
     /// The replication logins and slots; `serve` sweeps what a failed removal left at each start.
     pub replication: Arc<MainReplication>,
     /// `host:port` of the API's database, from `db_api_url`; empty when the URL names none (a socket path), so a
@@ -102,6 +105,18 @@ async fn data_servers(services: &ServiceContext) -> Result<DataServers, CliError
             Arc::clone(&clock),
             epoch.clone(),
             Arc::new(lending_metrics),
+        )),
+        lent_copies: Arc::new(MainLentCopies::new(
+            db.clone(),
+            Arc::clone(&clock),
+            stored.clone(),
+            audit.clone(),
+        )),
+        lent_copy_janitor: Arc::new(LentCopyJanitor::new(
+            db.clone(),
+            Arc::clone(&clock),
+            epoch.clone(),
+            stored.clone(),
         )),
         machine_authenticator: Arc::new(MainMachineAuthenticator::new(
             db.clone(),

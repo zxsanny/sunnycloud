@@ -31,7 +31,51 @@ and its token hash, also after its owner's account is gone.
 
 `Forbidden` never means "erase": the program keeps its copies and tries again.
 
+## `LentCopies`
+
+The computer always starts the exchange. The main server holds the books (`storage_copies`); the computer only reports.
+
+| Call | Rule |
+|---|---|
+| `work(machine, space)` | keeps the space report (limit, used, free) and returns what to erase, fetch, prove and offer; a removed computer gets `EraseEverything` only. Each list repeats until the computer reports it done |
+| `open(machine, blob, range)` | stored (encrypted) bytes of a file assigned to this computer, one range of at most 64 MiB. The hand-out is recorded first and takes back what the computer had proven about the file |
+| `held(machine, files)` | files the computer holds whole; one the server never gave it is taken into the books, so it is used or erased |
+| `lost(machine, blobs)` | damaged or missing there; fetched again |
+| `answer(machine, answers)` | answers to questions; the reply never says whether they were right |
+| `erased(machine, blobs)` | strikes off copies that were ordered erased, and no others |
+| `erased_everything(machine)` | removed computers only; its token is unknown from then on |
+
+A report has at most 1000 entries.
+
+**A copy counts only when proven.** A question is a random 32-byte key; the answer is HMAC-SHA-256 under it over the whole
+stored file. The main server works out the same from its own copy (`StoredAnswers`, 04) and compares. An answer can be
+given only by who reads the whole file after the question was asked. A file the main server itself finds damaged fails
+nobody's answer. A question not answered within 24 hours ends the earlier proof: the copy stays on record, does not count,
+and is asked about again.
+
+## `LentEraseStop`
+
+Files deleted in the ordinary way keep their lent copies for 30 days. After a mass deletion erasing stops until an
+administrator releases it (D69). Deleted accounts and removed computers never wait for a release.
+
+## HTTP (AZ-4742)
+
+| Route | Class | Port |
+|---|---|---|
+| `POST /api/v1/storage-machine-joins` | Public | `join` |
+| `POST /api/v1/storage-machine/work-orders` | StorageMachine, removed too | `work` |
+| `GET /api/v1/storage-machine/stored-blobs/{blob_id}` | StorageMachine | `open`; a closed `Range` is mandatory, else 416 |
+| `POST /api/v1/storage-machine/held-copies`, `lost-copies`, `erased-copies`, `answers` | StorageMachine | `held`, `lost`, `erased`, `answer` |
+| `POST /api/v1/storage-machine/full-erasures` | StorageMachine, removed too | `erased_everything` |
+| `POST`, `GET /api/v1/storage-machines`, `DELETE /api/v1/storage-machines/{id}` | SessionOnly | `add`, `own`, `remove_own` |
+| `GET /api/v1/admin/storage-machines`, `DELETE /api/v1/admin/storage-machines/{id}` | Admin | `all` with `allowed` and `stopped_at`; `remove` |
+| `PUT /api/v1/admin/users/{id}/storage-lending` | Admin | `allow` |
+| `POST /api/v1/admin/storage-erase-releases` | Admin | `release` |
+
+Every refused credential, and a removed computer on any other route, gets one and the same 403 `forbidden`.
+
 ## Stored values
 
 Codes `sc_smj_…`, tokens `sc_smt_…`; the database holds their SHA-256 only (`storage_machines`,
-`storage_lending_permissions`, the first in system scope only, the second also in its own account's).
+`storage_lending_permissions`, the first in system scope only, the second also in its own account's). The books of copies,
+questions and the erase stop are in system scope only.

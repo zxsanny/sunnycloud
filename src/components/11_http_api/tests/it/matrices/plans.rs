@@ -120,6 +120,8 @@ pub enum Category {
     Worker,
     /// A session is no data server (AZ-4516): 403 before any port call, whatever the id.
     DataServer,
+    /// Nor a lent computer (AZ-4742).
+    StorageMachine,
     /// A share token is a capability, not an account's id: B's credential must change nothing.
     Capability,
 }
@@ -137,6 +139,7 @@ fn category(auth: &str) -> Option<Category> {
         "Admin" => Some(Category::Admin),
         "Worker" => Some(Category::Worker),
         "DataServer" => Some(Category::DataServer),
+        "StorageMachine" => Some(Category::StorageMachine),
         "Public" | "ShareGrant" => Some(Category::Capability),
         _ => None,
     }

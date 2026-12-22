@@ -75,6 +75,11 @@ fn security_schemes() -> Value {
             "scheme": "bearer",
             "description": "Session access token of a native client."
         },
+        "bearerStorageMachine": {
+            "type": "http",
+            "scheme": "bearer",
+            "description": "The token of a computer that lends disk space (sc_smt_...), issued when it joined."
+        },
         "bearerWorker": {
             "type": "http",
             "scheme": "bearer",

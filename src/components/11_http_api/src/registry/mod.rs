@@ -19,6 +19,7 @@ mod shared_uploads;
 mod sharing;
 mod signin;
 mod spec;
+mod storage_machine;
 mod system;
 mod transfer;
 mod trash;
@@ -88,6 +89,7 @@ pub fn production_routes() -> Vec<RouteDef> {
     routes.extend(crate::realtime::routes());
     routes.extend(worker::routes());
     routes.extend(data_server::routes());
+    routes.extend(storage_machine::routes());
     #[cfg(feature = "test-clock")]
     routes.extend(crate::test_clock::routes());
     routes

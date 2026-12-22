@@ -12,7 +12,7 @@ mod admin;
 mod handlers;
 mod hub;
 mod join;
-mod range;
+pub(super) mod range;
 mod status;
 mod tunnel;
 mod wire;
@@ -26,6 +26,9 @@ use super::RouteContext;
 use super::classes::{AuthClass, BodyClass, HttpMethod};
 use super::spec::{Param, ParamLocation, ParamType, RouteDef, RouteSpec};
 use hub::Hub;
+
+pub(super) use handlers::stored_response;
+pub(super) use wire::NO_MEMBERS;
 
 const ENROLMENTS: &str = "/api/v1/data-server-enrolments";
 const BUNDLE: &str = "/api/v1/data-server/key-bundles/current";

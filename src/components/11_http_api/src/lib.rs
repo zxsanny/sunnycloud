@@ -94,7 +94,7 @@ pub use realtime::RealtimeLimits;
 pub use registry::OpenApiDocument;
 pub use server::{BoundServer, HttpServer, current_document, vault_document};
 pub use server_info::ServerInfo;
-pub use services::{ApiServices, DataServerServices};
+pub use services::{ApiServices, DataServerServices, StorageMachineServices};
 pub use spa::SpaBundle;
 pub use version::{CLIENT_HEADER, ClientFamily, VersionGate};
 pub use write_cap::WriteCap;

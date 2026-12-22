@@ -6,7 +6,7 @@ use axum::http::{HeaderMap, header};
 use contracts::ByteRange;
 
 /// `Ok(None)`: no `Range` header, the whole file. `Err(())`: a header this route does not serve.
-pub(super) fn requested(headers: &HeaderMap) -> Result<Option<ByteRange>, ()> {
+pub(in crate::registry) fn requested(headers: &HeaderMap) -> Result<Option<ByteRange>, ()> {
     let mut values = headers.get_all(header::RANGE).iter();
     let Some(value) = values.next() else {
         return Ok(None);

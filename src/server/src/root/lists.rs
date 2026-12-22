@@ -430,6 +430,14 @@ async fn janitors(services: &ServiceContext) -> Result<Janitors, CliError> {
             )),
             settings.audit_retention_interval.get(),
         ),
+        every(
+            services
+                .get::<DataServers>()
+                .await?
+                .lent_copy_janitor
+                .clone(),
+            settings.lent_copies_interval.get(),
+        ),
     ];
     // D14: only with a check-in address (AC-2 of AZ-4521: the list is unchanged without one).
     if let Some(address) = &settings.check_in_url {

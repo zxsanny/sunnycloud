@@ -328,7 +328,7 @@ pub(super) const PIECE_ANSWER: SchemaRef = SchemaRef {
     },
 };
 
-pub(super) const NO_MEMBERS: SchemaRef = SchemaRef {
+pub(in crate::registry) const NO_MEMBERS: SchemaRef = SchemaRef {
     name: "NoMembers",
     build: || {
         json!({

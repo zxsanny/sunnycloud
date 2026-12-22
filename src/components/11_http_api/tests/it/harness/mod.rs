@@ -13,6 +13,7 @@ pub mod router_server;
 pub mod script;
 pub mod shared_tree;
 pub mod shared_uploads;
+pub mod storage_machines;
 mod stubs;
 mod team_stub;
 
@@ -148,6 +149,7 @@ pub fn stub_services(script: &Script, metrics: Arc<Metrics>) -> ApiServices {
         derived: DerivedStub::new(script),
         worker_auth: WorkerAuthStub::new(script),
         worker_jobs: WorkerJobsStub::new(script),
+        storage_machines: storage_machines::storage_machine_services(script, Arc::default()),
         // v1.0 and v1.1 builds; the vault tests fill the slot (`vault_stub`).
         vault: None,
         readiness: Vec::new(),

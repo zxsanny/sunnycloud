@@ -3,6 +3,7 @@
 **Batch**: 290 (loop 14, batch 1)
 **Tasks**: AZ-4739_storage_machine_enrolment (join code, token, removal, permission to lend)
 **Date**: 2026-12-22
+**Tracker**: AZ-4739 → In Testing (read back)
 
 ## Task Results
 
@@ -27,3 +28,7 @@ On an exported copy of exactly this commit's files, 2026-12-22:
 
 An earlier full run found that the account hook could not insert the lending permission in the account's own scope; the
 row policy was corrected. One more run was spoiled by a database left beside the test databases and was repeated.
+
+## Discovered during implementation
+
+none

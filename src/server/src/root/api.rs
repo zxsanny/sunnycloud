@@ -8,10 +8,11 @@ use sc_audit::AuditWriter;
 use sc_clock::Clock;
 use sc_observability::Metrics;
 use sunnycloud_admin::{TeamAdminImpl, TeamAdminPorts};
-use sunnycloud_http_api::ApiServices;
+use sunnycloud_http_api::{ApiServices, StorageMachineServices};
 use sunnycloud_identity::IdentityDriveConnections;
 
 use super::base::{DbMetrics, Shutdown};
+use super::data_servers::DataServers;
 use super::domain::{Admin, Feed, GoogleDriveImport, Identity, Sharing, Transfer, Tree};
 use super::lists::ReadinessChecks;
 use super::media::{Media, MediaPlanning};
@@ -32,6 +33,7 @@ pub async fn api_services(services: &ServiceContext) -> Result<ApiServices, CliE
     let planning = services.get::<MediaPlanning>().await?;
     let media = services.get::<Media>().await?;
     let readiness = services.get::<ReadinessChecks>().await?;
+    let data_servers = services.get::<DataServers>().await?;
     let shutdown = services.get::<Shutdown>().await?;
     // The pool families reach `/metrics` with the services 11 serves (observability.md, ops listener).
     services.get::<DbMetrics>().await?;
@@ -78,6 +80,12 @@ pub async fn api_services(services: &ServiceContext) -> Result<ApiServices, CliE
         derived: media.derived.clone(),
         worker_auth: media.worker_auth.clone(),
         worker_jobs: media.worker_jobs.clone(),
+        storage_machines: StorageMachineServices {
+            authenticator: data_servers.machine_authenticator.clone(),
+            lending: data_servers.lending.clone(),
+            copies: data_servers.lent_copies.clone(),
+            erase_stop: data_servers.lent_copies.clone(),
+        },
         vault,
         readiness: readiness.0.clone(),
         feed_shutdown: shutdown.feed.clone(),

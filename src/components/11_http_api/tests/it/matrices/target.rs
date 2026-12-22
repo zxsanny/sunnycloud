@@ -10,7 +10,7 @@ use hyper::body::Bytes;
 use hyper::client::conn::http1;
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
-use sunnycloud_http_api::{ApiServices, HttpServer};
+use sunnycloud_http_api::{ApiServices, HttpServer, StorageMachineServices};
 use tokio::net::TcpStream;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -30,6 +30,7 @@ use crate::harness::recording_identity::*;
 use crate::harness::recording_stream::{RecordingFeed, RecordingUploads};
 use crate::harness::shared_tree::RecordingSharedTree;
 use crate::harness::shared_uploads::RecordingSharedUploads;
+use crate::harness::storage_machines::{LentStub, storage_machine_services};
 use crate::harness::{
     EVENT_BOUND, SESSION_COOKIE, Script, default_config, new_metrics, stub_services,
 };
@@ -109,6 +110,10 @@ impl Target {
             thumbnail_states: RecordingThumbnailStates::new(&script),
             vault: Some(Gate::new(RecordingVault::new(&script), &world)),
             trash: Gate::new(RecordingTrash::new(&script), &world),
+            storage_machines: StorageMachineServices {
+                lending: Gate::new(LentStub::new(&script), &world),
+                ..storage_machine_services(&script, Arc::default())
+            },
             ..stub_services(&script, new_metrics())
         };
         let config = default_config();

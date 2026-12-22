@@ -77,7 +77,7 @@ impl Script {
 
 /// The port methods of the recording stubs that write state, from the owners' port contracts (`contracts`).
 /// Reads, and the visitor checks of 06 whose only write is an access audit, are not listed.
-pub const STATE_CHANGING_PORT_METHODS: [&str; 76] = [
+pub const STATE_CHANGING_PORT_METHODS: [&str; 88] = [
     "TreeService::create_folder",
     "TreeService::update_node",
     "TreeService::delete_node",
@@ -147,6 +147,18 @@ pub const STATE_CHANGING_PORT_METHODS: [&str; 76] = [
     "KeyDelivery::override_gate",
     "RepairIntake::offer_piece",
     "DataServerStatusBoard::report",
+    "StorageLending::add",
+    "StorageLending::join",
+    "StorageLending::remove_own",
+    "StorageLending::remove",
+    "StorageLending::allow",
+    "LentCopies::work",
+    "LentCopies::held",
+    "LentCopies::lost",
+    "LentCopies::answer",
+    "LentCopies::erased",
+    "LentCopies::erased_everything",
+    "LentEraseStop::release",
     "WorkerJobs::claim",
     "WorkerJobs::extend_lease",
     "WorkerJobs::release",

@@ -74,10 +74,26 @@ impl OpenedBlob {
         })
     }
 
+    /// The stored header, as it lies in the file.
+    pub fn header_bytes(&self) -> Result<[u8; HEADER_LEN], BlobError> {
+        let mut bytes = [0; HEADER_LEN];
+        read_at(&self.file, &mut bytes, 0, blob_ids(self.blob_id))?;
+        Ok(bytes)
+    }
+
     /// The plaintext of chunk `index` once its tag verifies under this blob, index and last-chunk flag. A chunk that
     /// is cut short by the end of the file is `Corrupt`. The last chunk also needs the file to end exactly where the
     /// layout says, so appended bytes are `Corrupt` before any byte of that chunk is released.
     pub fn read_chunk(&self, index: u64) -> Result<Vec<u8>, BlobError> {
+        self.read_chunk_with(index, |_| ())
+    }
+
+    /// [`OpenedBlob::read_chunk`], with the chunk's stored bytes shown to `sealed` before they are opened.
+    pub fn read_chunk_with(
+        &self,
+        index: u64,
+        sealed: impl FnOnce(&[u8]),
+    ) -> Result<Vec<u8>, BlobError> {
         let ids = blob_ids(self.blob_id);
         let offset = self
             .layout
@@ -98,6 +114,7 @@ impl OpenedBlob {
             vec![0; usize::try_from(plain_len + TAG_LEN).map_err(|_| BlobError::OutOfRange)?];
         read_at(&self.file, &mut buffer, offset, ids)?;
         self.probe.chunk_read(buffer.len());
+        sealed(&buffer);
         self.cipher.open_chunk(&self.layout, index, &mut buffer)?;
         Ok(buffer)
     }
