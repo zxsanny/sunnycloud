@@ -1,8 +1,8 @@
 # Settings are added only when a build proves it needs them.
 
-# A build uses at most 12 CPUs (owner, 2026-12-22: "use only 12 cpus for tests and builds"; restrictions.md).
+# A build uses at most 18 CPUs (owner, 2026-12-22: raised the dev cap from 12 to 18; restrictions.md).
 [build]
-jobs = 12
+jobs = 18
 
 # Android libraries link with 16 KB page alignment on every ABI (AZ-3985 record, 17 description section 5). NDK r28
 # does it by default on the 64-bit targets only; armeabi-v7a links at 4 KB without the flag.

@@ -58,5 +58,10 @@ an unmeasured hypothesis, not a fact. Two corrections:
 
 ## Outcome
 
-Nothing merged. lld dropped (no-op). Cap raise held pending the owner's decision with the
-corrected picture. Branch `loop/20-trim-redundant-tests`: docs-only (this record).
+lld dropped (no-op). After the corrected picture above (unmeasured, host oversubscribed,
+sharing trade-off), the owner chose to raise the cap anyway: `build.jobs`, nextest
+`test-threads`, `check-coverage.sh` clamp and vitest `maxWorkers` 12 → 18, plus
+`restrictions.md`. Shipped **unmeasured** — the box was at load ~34/24, so a clean
+12-vs-18 timing was impossible; a measured before/after is owed once the box is quiet
+(the main session asked for the numbers then). Watch the timing-sensitive perf tests:
+higher parallelism on a shared box can flake them. Branch `loop/20-trim-redundant-tests`.
