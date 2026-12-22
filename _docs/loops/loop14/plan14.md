@@ -36,3 +36,4 @@ said "implement it"). The shared space over all disks (AZ-4746) is the loop afte
 
 ## Implementation
 Batches: 1 AZ-4739; 2 AZ-4740 and AZ-4741; 3 AZ-4742; 4 AZ-4743 and AZ-4745 (disjoint files); 5 AZ-4744.
+[AZ-4739] A person can get a one-time code for a computer that lends disk space and exchange it for that computer's own token; the owner or an administrator removes it. Invited people may lend, others after an administrator allows it. Nothing uses it yet: the routes, the program and the pages follow.

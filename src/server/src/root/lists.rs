@@ -57,9 +57,9 @@ pub(super) fn items<T: ?Sized>(list: &[Registered<T>]) -> Vec<Arc<T>> {
     list.iter().map(|entry| Arc::clone(&entry.item)).collect()
 }
 
-/// 06 first so links stop at once, 20 (v1.2 builds) before 02 because vault roots reference 02's nodes, then 02,
-/// 03, 08, and 05, 07a last because the tree's batches still use the feed and the quota row (07 §4). Given to
-/// 07's `DeletionPurger` and to 01's account creation.
+/// 06 first so links stop at once, 21 next so the person's lent computers are told to erase, 20 (v1.2 builds) before
+/// 02 because vault roots reference 02's nodes, then 02, 03, 08, and 05, 07a last because the tree's batches still use
+/// the feed and the quota row (07 §4). Given to 07's `DeletionPurger` and to 01's account creation.
 pub struct AccountHooks(pub Vec<Registered<dyn AccountLifecycleHook>>);
 
 /// The commit effects 03 adds to its own on every commit: 08's media effect, one instance for every account (it
@@ -303,8 +303,11 @@ async fn account_hooks(
     let media = services.get::<Media>().await?;
     let feed = services.get::<super::domain::Feed>().await?;
     let quota = services.get::<Quota>().await?;
-    let mut hooks: Vec<Registered<dyn AccountLifecycleHook>> =
-        vec![Registered::new("06", sharing.lifecycle.clone())];
+    let data_servers = services.get::<DataServers>().await?;
+    let mut hooks: Vec<Registered<dyn AccountLifecycleHook>> = vec![
+        Registered::new("06", sharing.lifecycle.clone()),
+        Registered::new("21", data_servers.lending.clone()),
+    ];
     #[cfg(feature = "vault")]
     hooks.push(Registered::new(
         "20",

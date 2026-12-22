@@ -38,6 +38,7 @@ mod media;
 mod quota;
 mod registries;
 mod sharing;
+mod storage_machine;
 mod transfer;
 mod tree;
 mod vault;
@@ -99,6 +100,11 @@ pub use sharing::{
     AccessGrant, CreatedShare, NodeShares, PublicShareError, PublicShareService, ReceivedShare,
     ShareContent, ShareDerived, ShareError, ShareGuard, ShareGuardError, ShareInfo, ShareMember,
     ShareOpen, ShareRole, ShareService, SharedScope, UserShareError, UserShareService,
+};
+pub use storage_machine::{
+    AddedStorageMachine, JoinedStorageMachine, LendingError, OwnLending, StorageLending,
+    StorageMachineAuthError, StorageMachineAuthenticator, StorageMachineIdentity,
+    StorageMachineState, StorageMachineView,
 };
 pub use transfer::{
     BatchCommit, BatchEntry, BatchEntryResult, BatchResult, BlockAck, CommitService,

@@ -30,6 +30,10 @@ pub enum TokenKind {
     DataServerJoinCode,
     /// A data server's own bearer token (D9, AZ-4511).
     DataServerToken,
+    /// The one-time code a computer that lends disk space exchanges for its token (AZ-4739).
+    StorageMachineJoinCode,
+    /// The bearer token of a computer that lends disk space (AZ-4739).
+    StorageMachineToken,
 }
 
 impl TokenKind {
@@ -47,6 +51,8 @@ impl TokenKind {
             TokenKind::MobileLoginCode => "sc_lgc_",
             TokenKind::DataServerJoinCode => "sc_dsj_",
             TokenKind::DataServerToken => "sc_dsv_",
+            TokenKind::StorageMachineJoinCode => "sc_smj_",
+            TokenKind::StorageMachineToken => "sc_smt_",
         }
     }
 }

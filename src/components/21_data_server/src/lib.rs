@@ -28,6 +28,10 @@
 //! Replication (AZ-4518, D16, D24): [`MainReplication`] is the main server's `ReplicationAccess`, calling the SECURITY
 //! DEFINER functions of `sunnycloud_replication_admin` (`deploy/postgres/initdb.d/20-replication-admin.sql`).
 //!
+//! Lent computers (AZ-4739, D67 to D70): [`MainLending`] is `StorageLending` (a person adds a computer, it joins, the
+//! person or an administrator removes it) and the account hook that sets who may lend; [`MainMachineAuthenticator`]
+//! checks its token. Statements: `lending/repo.rs`.
+//!
 //! Contracts: `_docs/02_document/contracts/21_data_server/`.
 
 mod admin;
@@ -42,6 +46,7 @@ mod enrolment;
 mod extra;
 mod fault;
 mod https;
+mod lending;
 mod main_link;
 mod owner_files;
 mod receiver;
@@ -71,6 +76,10 @@ pub use enrolment::{
     DEFAULT_JOIN_CODE_TTL, EnrolmentMetrics, EnrolmentPorts, MainAuthenticator, MainEnrolment,
 };
 pub use https::AddressError;
+pub use lending::{
+    DEFAULT_MACHINE_CODE_TTL, LendingMetrics, MAX_MACHINES_PER_PERSON, MainLending,
+    MainMachineAuthenticator,
+};
 pub use main_link::{MainLink, MainReadiness};
 pub use receiver::{Held, KeyBundleReceiver, ReceivedBundle};
 pub use removal::{

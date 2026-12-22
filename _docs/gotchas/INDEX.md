@@ -53,3 +53,4 @@
 - [On the Mac, under 10 GiB free fails every server test that starts `sunnycloud` (the blob volume floor); `src/target/debug/incremental` is the usual cause](mac-disk-floor-fails-every-serve-test.md) — when many unrelated server tests fail at once on the Mac
 - [Flutter without ANDROID_HOME writes ~/android-platform-tools as the SDK into local.properties; the SDK is ~/Android/sdk](flutter-writes-platform-tools-as-android-sdk.md) — when gradlew says LicenceNotAcceptedException for the NDK, or "no Android SDK" on zxstation
 - [/tmp on zxstation has a space limit per user; big tests fail with "Disk quota exceeded" while it still has room](tmp-has-a-space-limit-per-user.md) — when running the decoder video tests or the whole workspace on zxstation
+- [Two sessions with different migrations must not share one test database server](two-sessions-on-one-test-database-drop-each-others-template.md) — when tests say "template database … does not exist"

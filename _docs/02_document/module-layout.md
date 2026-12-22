@@ -317,7 +317,7 @@ The directory, the committed `src/.sqlx/` data and the `cargo sqlx prepare --che
 | `job` | 08 | AZ-3629 | jobs, derived, worker_status |
 | `audit` | helper audit | AZ-3642 | audit_log and its `SECURITY DEFINER` purge function |
 | `vault` | 20 | AZ-3648 | vaults (v1.2, additive) |
-| `dataserver` | 21 (ADR-019) | AZ-4508 (E-33) | data_servers, data_server_key_overrides (`20261205100000_create_dataserver_table`); no serving authority yet (takeover, later) |
+| `dataserver` | 21 (ADR-019) | AZ-4508 (E-33) | data_servers, data_server_key_overrides (`20261205100000_create_dataserver_table`); storage_machines, storage_lending_permissions (`20261222120000_create_dataserver_storage_machines`); no serving authority yet (takeover, later) |
 
 > See ADR 003_postgresql-metadata-with-plain-file-content, ADR 014_two-database-roles-with-row-level-security
 

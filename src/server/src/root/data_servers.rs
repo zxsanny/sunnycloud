@@ -10,9 +10,9 @@ use sc_db::Db;
 use sc_observability::Metrics;
 use sunnycloud_blobstore::FileStoredBlobs;
 use sunnycloud_data_server::{
-    DataServerHealth, DatabaseCertificates, EnrolmentMetrics, EnrolmentPorts, MainAuthenticator,
-    MainCopySource, MainEnrolment, MainKeyDelivery, MainRepairIntake, MainReplication,
-    MainStatusBoard,
+    DataServerHealth, DatabaseCertificates, EnrolmentMetrics, EnrolmentPorts, LendingMetrics,
+    MainAuthenticator, MainCopySource, MainEnrolment, MainKeyDelivery, MainLending,
+    MainMachineAuthenticator, MainRepairIntake, MainReplication, MainStatusBoard,
 };
 use sunnycloud_http_api::DataServerServices;
 use sunnycloud_sync_feed::PgEpochAdmin;
@@ -32,6 +32,9 @@ pub struct DataServers {
     pub repair_intake: Arc<MainRepairIntake>,
     pub board: Arc<MainStatusBoard>,
     pub health: Arc<DataServerHealth>,
+    /// Computers of family members that lend disk space (AZ-4739), and the account hook that sets who may lend.
+    pub lending: Arc<MainLending>,
+    pub machine_authenticator: Arc<MainMachineAuthenticator>,
     /// The replication logins and slots; `serve` sweeps what a failed removal left at each start.
     pub replication: Arc<MainReplication>,
     /// `host:port` of the API's database, from `db_api_url`; empty when the URL names none (a socket path), so a
@@ -76,6 +79,8 @@ async fn data_servers(services: &ServiceContext) -> Result<DataServers, CliError
     let replication = Arc::new(MainReplication::new(db.clone()));
     let enrolment_metrics = EnrolmentMetrics::register(&metrics)
         .map_err(|error| failed("the data server metrics", error))?;
+    let lending_metrics = LendingMetrics::register(&metrics)
+        .map_err(|error| failed("the storage machine metrics", error))?;
     let certificates = settings
         .db_certificate_folder
         .as_deref()
@@ -91,6 +96,18 @@ async fn data_servers(services: &ServiceContext) -> Result<DataServers, CliError
         settings.data_server_contact_limit.get(),
     ));
     Ok(DataServers {
+        lending: Arc::new(MainLending::new(
+            db.clone(),
+            audit.clone(),
+            Arc::clone(&clock),
+            epoch.clone(),
+            Arc::new(lending_metrics),
+        )),
+        machine_authenticator: Arc::new(MainMachineAuthenticator::new(
+            db.clone(),
+            Arc::clone(&clock),
+            epoch.clone(),
+        )),
         enrolment: Arc::new(MainEnrolment::new(
             db.clone(),
             audit.clone(),

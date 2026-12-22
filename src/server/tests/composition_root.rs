@@ -3,11 +3,13 @@
 
 mod root_support;
 
-use sunnycloud_server::root::{AccountHooks, Feed, Media, Quota, Sharing, Transfer, Tree};
+use sunnycloud_server::root::{
+    AccountHooks, DataServers, Feed, Media, Quota, Sharing, Transfer, Tree,
+};
 
 use root_support::{Root, address};
 
-/// 06, (20 in a `vault` build), 02, 03, 08, 05, 07a: each entry is the owner's own hook instance.
+/// 06, 21, (20 in a `vault` build), 02, 03, 08, 05, 07a: each entry is the owner's own hook instance.
 #[tokio::test]
 async fn hook_list_follows_the_documented_order_and_reaches_the_owners_hooks() {
     // Arrange
@@ -28,7 +30,11 @@ async fn hook_list_follows_the_documented_order_and_reaches_the_owners_hooks() {
     let media = services.get::<Media>().await.expect("08");
     let feed = services.get::<Feed>().await.expect("05");
     let quota = services.get::<Quota>().await.expect("07a");
-    let mut expected = vec![("06", address(&sharing.lifecycle))];
+    let data_servers = services.get::<DataServers>().await.expect("21");
+    let mut expected = vec![
+        ("06", address(&sharing.lifecycle)),
+        ("21", address(&data_servers.lending)),
+    ];
     #[cfg(feature = "vault")]
     {
         let vault = services
