@@ -83,6 +83,9 @@ FROM rust:1.97.1-trixie@sha256:b1b3c9c0d921d7fa0a6d1f9ec7e4eab87f8c8ec97644c3d79
 # Image builds use every CPU of the build host: the 12-job cap of src/.cargo/config.toml is for developer machines
 # (_docs/00_problem/restrictions.md).
 ENV CARGO_BUILD_JOBS=default
+# src/.cargo/config.toml links developer and CI builds with lld; this image has no lld, so clear the host-target flags
+# and build with the default linker (same dev-vs-image split as CARGO_BUILD_JOBS above).
+ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=""
 # RUSTUP_TOOLCHAIN overrides src/rust-toolchain.toml, whose extra components and targets are not in the image
 ENV RUSTUP_TOOLCHAIN=1.97.1 \
     SQLX_OFFLINE=true

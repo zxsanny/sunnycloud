@@ -4,6 +4,17 @@
 [build]
 jobs = 12
 
+# Developer and CI builds link with lld instead of the default bfd linker (owner, 2026-12-22: "speed the build"). lld
+# links faster than bfd and produces identical binaries; the workspace links ~40 test binaries, so it helps most on
+# incremental relinks. It is a modest win, not the big lever: compilation dominates build time here (the quota lib alone
+# is ~23 s from clean) and the 12-CPU cap halves parallelism on this 24-core host (_docs/loops/loop20/plan20.md).
+# ld.lld ships with the dev toolchain and the GitHub CI runners. The release images build on rust:1.97.1-trixie, which
+# carries no lld, so deploy/docker/*.Dockerfile set
+# CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS= to drop this flag there (the same dev-vs-image split as build.jobs).
+# Android and wasm targets have their own linkers and are untouched.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+
 # Android libraries link with 16 KB page alignment on every ABI (AZ-3985 record, 17 description section 5). NDK r28
 # does it by default on the 64-bit targets only; armeabi-v7a links at 4 KB without the flag.
 [target.aarch64-linux-android]
