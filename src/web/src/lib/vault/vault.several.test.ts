@@ -217,38 +217,22 @@ describe('what the browser remembers of several vaults (D53)', () => {
     expect(page.store.phase).toBe('replaced');
   });
 
-  it('asks once before it opens a vault that is new to a browser which knows others', async () => {
+  it('opens a vault that is new to a browser which knows others without a question, and then remembers it', async () => {
     // Arrange
-    const { server, page, second } = await withTwo();
+    const { server, page, first, second } = await withTwo();
     const elsewhere = await create(browser(server, freshStorage()), FIRST, 'Work');
     const { store } = page;
 
     // Act
     await store.load(elsewhere);
-    const asked = store.phase;
+    const met = store.phase;
     await store.unlock(FIRST, 'passphrase');
-    const withoutAnswer = store.phase;
-    store.accept();
-    await store.unlock(FIRST, 'passphrase');
-    const opened = store.phase;
-    await store.load(second);
-    await store.load(elsewhere);
 
     // Assert
-    expect([asked, withoutAnswer, opened]).toEqual(['unfamiliar', 'unfamiliar', 'open']);
-    expect(store.phase).toBe('locked');
-  });
-
-  it('asks nothing in a browser that has opened no vault yet', async () => {
-    // Arrange
-    const { server, first } = await withTwo();
-    const { store } = browser(server, freshStorage());
-
-    // Act
-    await store.load(first);
-
-    // Assert
-    expect(store.phase).toBe('locked');
+    expect([met, store.phase]).toEqual(['locked', 'open']);
+    expect(Object.keys(localStorage).sort()).toEqual(
+      [first, second, elsewhere].map((id) => `${OLD_KEY}:own:${id}`).sort(),
+    );
   });
 
   it('keeps the old record until the vault that the person accepted has opened', async () => {
@@ -272,24 +256,29 @@ describe('what the browser remembers of several vaults (D53)', () => {
     expect(localStorage.getItem(key)).not.toBe(before);
   });
 
-  it('refuses an older header again after the person accepted one and changed the passphrase', async () => {
-    // Arrange
-    const { server, page } = await withTwo();
-    const elsewhere = await create(browser(server, freshStorage()), FIRST, 'Work');
+  it('refuses an older header again after the person accepted one', async () => {
+    // Arrange: the server was restored from a backup, and the person said so.
+    const { server, page, first } = await withTwo();
     const { store } = page;
-    const { header } = headerOf(server, elsewhere);
-    await store.load(elsewhere);
-    store.accept();
+    const { header } = headerOf(server, first);
+    await store.load(first);
     await store.unlock(FIRST, 'passphrase');
     await store.changePassphrase(SECOND);
     store.lock();
-    headerOf(server, elsewhere).header = header;
+    headerOf(server, first).header = header;
+    await store.unlock(FIRST, 'passphrase');
+    store.accept();
+    await store.unlock(FIRST, 'passphrase');
+    const accepted = store.phase;
+    await store.changePassphrase(SECOND);
+    store.lock();
+    headerOf(server, first).header = header;
 
     // Act
     await store.unlock(FIRST, 'passphrase');
 
     // Assert
-    expect(store.phase).toBe('replaced');
+    expect([accepted, store.phase]).toEqual(['open', 'replaced']);
   });
 
   it('compares with the newest record of a vault, and keeps one record of it', async () => {

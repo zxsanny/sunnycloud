@@ -5,7 +5,7 @@
  *
  * An account can have several vaults (AZ-4754). Each has a record under the id the server gave it, but that id is never
  * trusted alone: a vault without a record there is looked up by the id its own header carries, so an older header under
- * a new server id is still noticed, and a vault that is in no record is `unfamiliar` when the browser knows others.
+ * a new server id is still noticed. A vault that is in no record opens without a question (owner, 2026-12-22).
  *
  * A vault that somebody shares with the person (ADR-021) has a record of its own beside these.
  */
@@ -33,9 +33,6 @@ const sameVault = (record: Uint8Array, header: Uint8Array) =>
   header.length >= HEADER_VAULT_ID_AT + VAULT_ID_LEN &&
   record.subarray(0, VAULT_ID_LEN).every((byte, at) => byte === header[HEADER_VAULT_ID_AT + at]);
 
-/** `unfamiliar`: this browser knows vaults of the account, and this is none of them. */
-export type Remembered = Uint8Array | null | 'unfamiliar';
-
 export class KnownRecord {
   /** The stored text of this vault's key when it was last read; another tab may have stored a newer one since. */
   private seen: string | null = null;
@@ -58,21 +55,20 @@ export class KnownRecord {
   }
 
   /** The record to give to the core with this header. Text that is not a record goes to it too: the core refuses it. */
-  read(header: Uint8Array): Remembered {
+  read(header: Uint8Array): Uint8Array | null {
     this.same = new Map();
     this.seen = this.storage.getItem(this.key);
     const own = this.seen === null ? null : fromText(this.seen);
     if (this.shared) return own;
     // Another vault than the one of this address, or no record at all: the core refuses it.
     if (own !== null && !sameVault(own, header)) return own;
-    const others = this.otherRecords();
     let newest = own;
-    for (const { key, text, record } of others) {
+    for (const { key, text, record } of this.otherRecords()) {
       if (!sameVault(record, header)) continue;
       this.same.set(key, text);
       if (newest === null || counterOf(record) > counterOf(newest)) newest = record;
     }
-    return newest ?? (others.length > 0 ? 'unfamiliar' : null);
+    return newest;
   }
 
   /**

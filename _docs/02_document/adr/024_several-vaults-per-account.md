@@ -1,6 +1,6 @@
 # ADR-024: An account has several vaults, each with its own address
 
-- **Status**: Accepted; the first meeting of a new vault (below) waits for the owner's word
+- **Status**: Accepted
 - **Date**: 2026-12-22
 - **Deciders**: the project owner
 - **Amends**: ADR-007 (one vault per account), ADR-021 (which vault is shared)
@@ -22,14 +22,15 @@ vaults, each created and shared on its own, with the list at `/vaults` and every
   one, or to the list, ends the worker that holds the keys.
 - A browser remembers each vault on its own (`vault_core_api.md`, What a device remembers). The server's id says which record to try
   first and is never trusted alone.
-- A vault that is new to a browser which knows others is opened only after the person says once that it is theirs. This is the
-  careful one of two choices the owner was asked about; the other is to open it without a word.
+- A vault that is new to a browser which knows others opens without a question (owner, 2026-12-22). A vault that the browser has
+  opened before is still refused when it was swapped or is older.
 
 ## Alternatives Considered
 
 | Alternative | Rejected because |
 |-------------|------------------|
 | Remember a vault by the server's id only | A hostile or restored server offers an old header under a new id, and an old passphrase opens it without a word. |
+| Ask once about a vault new to this browser | The owner preferred no extra step (`multiple-shared-vaults/decisions.md` V4). |
 | Several vaults open at once | More keys in memory and more to lock; nobody asked for it. |
 | A field in the vault header that says "one of several" | Changes the reviewed vault format; the vaults in use have the old header. |
 
@@ -43,7 +44,8 @@ vaults, each created and shared on its own, with the list at `/vaults` and every
 ### Negative
 
 - A person can give two vaults the same passphrase; sharing one then gives away the other's. The form says so, nothing prevents it.
-- A made-up vault under a new id gets a question, not the refusal a changed vault gets.
+- A made-up vault under a new id is not noticed. The same holds for a browser from the time with one vault until it has opened that
+  vault once more: its record does not say which server id it belongs to.
 - The phone app shows the oldest vault only until it has a list of its own. When that vault is erased for good, the phone meets the
   next one and says that the vault was changed; the person has to confirm it there.
 - The migration goes back only while no account has more than one vault.

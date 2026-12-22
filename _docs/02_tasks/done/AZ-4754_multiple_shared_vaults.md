@@ -35,4 +35,4 @@ A list of vaults in the phone app (backlog `phone-list-of-vaults.md`); a passphr
 ## Flagged concerns
 | Concern | Policy / owner | Status | Severity |
 |---|---|---|---|
-| revisit-security: what a browser does with a vault it has not seen (V4) | owner | open, careful option built | High |
+| revisit-security: what a browser does with a vault it has not seen (V4) | owner | decided 2026-12-22: it opens without asking | High |

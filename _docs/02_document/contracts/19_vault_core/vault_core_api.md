@@ -88,10 +88,9 @@ An account can have several vaults (ADR-024), and the app keeps one record for e
 
 1. the record stored for this server id, when it is of another vault than the header: refused, whatever the server calls it;
 2. else the newest record of the account whose first 16 bytes are the header's `vault_id` (bytes 9 to 24). An older header is then refused as rolled back, also under a new server id;
-3. else, when the account has records but none of these, no record, and only after the person has said that a vault new to this device is theirs. The word counts for that very header and for one opening;
-4. else no record: the first vault this device opens.
+3. else no record: a vault new to this device. It opens without a question, also when the device knows others (owner, 2026-12-22).
 
-After an opening the app keeps one record of the vault, under the server id it was opened by. A new vault never removes the record of another one. The record of the time with one vault per account is found by step 2 and moves to its vault's id at the next open. Limit: a vault that a hostile server made up and offers under a new id gets the question of step 3, not the refusal of a changed vault.
+After an opening the app keeps one record of the vault, under the server id it was opened by. A new vault never removes the record of another one. The record of the time with one vault per account is found by step 2 and moves to its vault's id at the next open. Limit: a vault that a hostile server made up and offers under a new id is not noticed. Until that next open, the record of the time with one vault does not say which server id it belongs to, so a made-up vault at the old one's id is not noticed either.
 
 A vault that somebody else shares with the person (ADR-021) has a record of its own, kept under the account and that vault's id, so the person's own vaults and a shared one never refuse each other. Only the records of own vaults keep the rules above: for a shared vault the server names the id, so it could make a vault look new to a member; the member's copy is the owner's header, which only the owner writes.
 

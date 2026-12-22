@@ -2,7 +2,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { ApiError, NodeView } from '$lib/api';
 import { UPLOAD_ERROR_TEXT } from '$lib/transfer';
 import type { VaultResult } from './client';
-import type { KnownRecord, Remembered } from './known';
+import type { KnownRecord } from './known';
 import type { VaultDeps, VaultJob, VaultPhase } from './types';
 export type { VaultDeps, VaultJob, VaultPhase } from './types';
 import { fromBase64, putNextHeader, toBase64, type HeaderEnd } from './header';
@@ -93,8 +93,7 @@ export class VaultStore {
     this.name = root.value.name;
     this.record = this.deps.record(accountId, vault.id, false);
     this.header = { bytes: fromBase64(header.value.header), etag: header.value.etag };
-    if (root.value.state === 'tombstone') this.phase = 'trashed';
-    else this.phase = this.remembered(this.header.bytes) === 'unfamiliar' ? 'unfamiliar' : 'locked';
+    this.phase = root.value.state === 'tombstone' ? 'trashed' : 'locked';
   }
 
   /** Nothing of a vault loaded before stays: a failed load must not act on it. */
@@ -123,7 +122,7 @@ export class VaultStore {
    * What this browser remembers of the vault with this header. The person's word counts for that very header only, and
    * the record gives way to it only when the vault has opened.
    */
-  private remembered(header: Uint8Array): Remembered {
+  private remembered(header: Uint8Array): Uint8Array | null {
     const known = this.record?.read(header) ?? null;
     return this.accepted === toBase64(header) ? null : known;
   }
@@ -295,10 +294,6 @@ export class VaultStore {
       return;
     }
     const known = this.remembered(header);
-    if (known === 'unfamiliar') {
-      this.phase = 'unfamiliar';
-      return;
-    }
     const opened = await client.call('unlock', { header, secret, with: by, known });
     if (session !== this.session) return;
     if (opened.ok) {
@@ -325,7 +320,7 @@ export class VaultStore {
         : failureText(opened.failure);
   }
 
-  /** The person said that the server was restored from a backup, or that a vault new to this browser is theirs. */
+  /** The person said that the server was restored from a backup. */
   accept() {
     this.accepted = this.header === null ? null : toBase64(this.header.bytes);
     this.phase = 'locked';
@@ -365,7 +360,6 @@ export class VaultStore {
     if (header === null || vaultId === null || this.shareId !== null)
       return { end: { code: 'Closed' } };
     const known = this.remembered(header.bytes);
-    if (known === 'unfamiliar') return { end: { code: 'Unfamiliar' } };
     const made = await make(header.bytes, known);
     const reread = async () => ((await this.readHeader()) === null ? null : this.header);
     const { end, next } = await putNextHeader(made, {
@@ -397,10 +391,8 @@ export class VaultStore {
     this.recoveryKey = null;
     this.recoveryReplaced = false;
     this.problem = null;
-    // The person's answer about an unfamiliar vault is about this header.
-    if (this.phase !== 'unfamiliar') this.header = null;
-    if (this.vaultId !== null && this.phase !== 'trashed' && this.phase !== 'unfamiliar')
-      this.phase = 'locked';
+    this.header = null;
+    if (this.vaultId !== null && this.phase !== 'trashed') this.phase = 'locked';
   }
 
   /** The person left this vault: the next visit loads it again, also when it is the same one. */

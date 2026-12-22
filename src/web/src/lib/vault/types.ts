@@ -4,10 +4,9 @@ import type { VaultClient } from './client';
 import type { KnownRecord } from './known';
 
 /**
- * `missing`: the account has no vault at this address. `unfamiliar`: this browser knows other vaults of the account but
- * not this one, and the person has not said yet that it is theirs. `trashed`: the vault's folder was deleted and can
- * still be restored from the trash (ADR-008). `ended`: the vault was shared with the person and is not any more (or the
- * share is not of a vault).
+ * `missing`: the account has no vault at this address. `trashed`: the vault's folder was deleted and can still be
+ * restored from the trash (ADR-008). `ended`: the vault was shared with the person and is not any more (or the share is
+ * not of a vault).
  */
 export type VaultPhase =
   | 'loading'
@@ -15,7 +14,6 @@ export type VaultPhase =
   | 'missing'
   | 'create'
   | 'recovery'
-  | 'unfamiliar'
   | 'locked'
   | 'replaced'
   | 'open'

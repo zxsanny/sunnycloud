@@ -15,7 +15,6 @@
   import RecoveryKey from './vault/RecoveryKey.svelte';
   import ReplacedVault from './vault/ReplacedVault.svelte';
   import TrashedVault from './vault/TrashedVault.svelte';
-  import UnfamiliarVault from './vault/UnfamiliarVault.svelte';
   import UnlockVault from './vault/UnlockVault.svelte';
   import VaultsList from './vault/VaultsList.svelte';
 
@@ -100,8 +99,6 @@
       <CreateVault />
     {:else if vault.phase === 'recovery'}
       <RecoveryKey />
-    {:else if vault.phase === 'unfamiliar'}
-      <UnfamiliarVault />
     {:else if vault.phase === 'locked'}
       <UnlockVault />
     {:else if vault.phase === 'replaced'}

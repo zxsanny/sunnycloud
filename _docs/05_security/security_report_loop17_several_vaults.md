@@ -16,7 +16,7 @@ agent and by an independent one that read the code without the author's view.
 
 | # | Severity | Finding | State |
 |---|----------|---------|-------|
-| 1 | High | The person's "yes" to an unknown or restored vault stayed valid after the vault had opened, so an older header offered later on the same page opened without a warning | Fixed: the word counts for one opening |
+| 1 | High | The person's "yes" to a restored vault stayed valid after the vault had opened, so an older header offered later on the same page opened without a warning | Fixed: the word counts for one opening |
 | 2 | Medium | Leaving the page while a recovery key was made or shown lost the key without a word (partly older than this loop) | Fixed: a banner names the vault until a new key is saved |
 | 3 | Medium | Late answers about one vault (a failed create, a wrong passphrase) ended or marked the vault the person had gone to | Fixed: every answer is checked against the vault on the page |
 | 4 | Low | A newer record of the same vault under another key was not looked at | Fixed: the newest record of a vault decides, and one is kept |
@@ -24,9 +24,9 @@ agent and by an independent one that read the code without the author's view.
 | 6 | Low | The address kept the folder's id after "Change the passphrase" in the share dialog | Fixed |
 | 7 | Low | No test of moves between two vaults of one account, nor of a share next to a second vault | Fixed: `vault_moves.rs`, `shared_vault.rs` |
 
-## Open for the owner
+## Accepted by the owner
 
-What a browser does with a vault it has not seen while it knows others (`multiple-shared-vaults/decisions.md` V4). Built: it asks once.
+A browser that knows other vaults opens an unknown one without a question (`multiple-shared-vaults/decisions.md` V4, 2026-12-22).
 
 ## Checked and sound
 
@@ -37,5 +37,5 @@ What a browser does with a vault it has not seen while it knows others (`multipl
 
 ## Limits
 
-- A made-up vault under a new id gets a question, not a refusal. On the web a hostile server also serves the page (D53).
+- A made-up vault under a new id is not noticed (accepted above). On the web a hostile server also serves the page (D53).
 - One passphrase given to two vaults opens both for everybody one is shared with. The form tells people to use different ones.
