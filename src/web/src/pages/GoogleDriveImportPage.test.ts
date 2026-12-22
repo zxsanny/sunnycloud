@@ -303,7 +303,7 @@ describe('the import page: progress comes only from realtime frames (AZ-4726 che
 
     // Assert
     expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cancel import' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop import' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
   });
 

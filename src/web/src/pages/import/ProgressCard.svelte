@@ -63,7 +63,7 @@
     {/if}
     {#if actions.includes('cancel')}
       <Button variant="danger-ghost" loading={busy === 'cancel'} onclick={() => onact('cancel')}>
-        Cancel import
+        Stop import
       </Button>
     {/if}
   </div>

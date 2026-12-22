@@ -62,7 +62,7 @@
   const outcome = $derived.by(() => {
     if (run?.state === 'failed') return failureText(run);
     if (run?.state === 'cancelled')
-      return 'The last import was cancelled. The files copied so far stay.';
+      return 'The last import was stopped. The files copied so far stay; the same import copies only the rest.';
     return null;
   });
 
