@@ -300,6 +300,53 @@ async fn a_pause_lets_the_files_under_way_finish_and_takes_no_other() {
 }
 
 #[tokio::test]
+async fn the_same_import_started_again_after_a_cancel_copies_only_what_is_missing() {
+    // Arrange
+    let world = world_of(10).await;
+    world.start(TARGET).await;
+    let gate = world.hold_downloads();
+    tokio::join!(world.cycle(), async {
+        world.downloads_reach(4).await;
+        world
+            .service
+            .act(&world.person, DriveRunAction::Cancel)
+            .await
+            .expect("cancelled");
+        gate.add_permits(10);
+    });
+    let cancelled = world.current().await;
+
+    // Act
+    world.start(TARGET).await;
+    let run = world.settle(5).await;
+
+    // Assert
+    assert_eq!(
+        (cancelled.state, cancelled.files_done),
+        (DriveRunState::Cancelled, 4)
+    );
+    assert_eq!(
+        (
+            run.state,
+            run.already_there,
+            run.files_total,
+            run.files_done
+        ),
+        (DriveRunState::Done, 4, 6, 6)
+    );
+    assert_eq!(world.google.downloads.load(Ordering::SeqCst), 10);
+    for index in 0..10 {
+        let name = format!("{index}.pdf");
+        assert_eq!(
+            (world.live_files(&name).await, world.revisions(&name).await),
+            (1, 1),
+            "{name}"
+        );
+    }
+    world.finish().await;
+}
+
+#[tokio::test]
 async fn a_long_file_at_the_end_of_a_cycle_does_not_hold_up_the_others() {
     // Arrange: four downloads are held; the first released takes the whole cycle.
     let world = world_of(6).await;
