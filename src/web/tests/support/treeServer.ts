@@ -123,6 +123,8 @@ export class TreeServer {
       return this.listing(children[1] ?? '', url.searchParams);
     const members = /^\/api\/v1\/nodes\/([^/]+)\/members$/.exec(path);
     if (request.method === 'GET' && members) return this.membersOf(members[1] ?? '');
+    if (request.method === 'GET' && /^\/api\/v1\/nodes\/[^/]+\/content$/.test(path))
+      return new Response('x', { status: 206 });
     const one = /^\/api\/v1\/nodes\/([^/]+)$/.exec(path);
     if (one) return this.node(request.method, one[1] ?? '', url.searchParams);
     if (request.method === 'POST' && path === '/api/v1/nodes') return this.create(body);
