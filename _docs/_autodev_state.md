@@ -115,4 +115,4 @@ role: launcher
   - session: uds:/run/user/1000/cc-socks/2841375.sock
   - tasks: trim-redundant-tests Trim redundant/duplicate Rust tests to cut nextest wall time (3 pts)
   - expected done: 2026-12-22T20:05Z
-  - status: in progress
+  - status: not merged, sent back (2026-12-22T16:02Z): Rust 1.97 links with lld by default, the change has no effect
