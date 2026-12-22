@@ -1,0 +1,27 @@
+# A computer that lends disk space (AZ-4743, ADR-023). storage-machine.sh installs this file beside `.env` (its values)
+# in the lent folder's `setup` folder. Docker starts it again after a restart of the computer.
+name: sunnycloud-storage-machine
+services:
+  storage-machine:
+    image: sunnycloud-storage-machine:${SC_SM_TAG:?set by storage-machine.sh}
+    command: ["storage-machine", "run"]
+    restart: unless-stopped
+    # The owner of the lent folder, never root.
+    user: ${SC_SM_USER:?set by storage-machine.sh}
+    environment:
+      SUNNYCLOUD_STORAGE_MACHINE_SERVER_URL: ${SC_SM_SERVER:?set by storage-machine.sh}
+      SUNNYCLOUD_STORAGE_MACHINE_LIMIT: ${SC_SM_LIMIT:?set by storage-machine.sh}
+      SUNNYCLOUD_STORAGE_MACHINE_FREE_FLOOR: ${SC_SM_KEEP_FREE:?set by storage-machine.sh}
+      SUNNYCLOUD_STORAGE_MACHINE_ROOT: /lent
+    # The one folder it can write. Never created when missing: with the disk not mounted the start must fail.
+    volumes:
+      - type: bind
+        source: ${SC_SM_FOLDER:?set by storage-machine.sh}
+        target: /lent
+        bind: {create_host_path: false}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # The image's own check asks a web server, which this program is not.
+    healthcheck: {disable: true}
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}

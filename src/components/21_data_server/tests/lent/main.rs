@@ -10,5 +10,7 @@ mod link;
 
 mod assign;
 mod erase;
+mod program;
 mod prove;
+mod repair;
 mod support;

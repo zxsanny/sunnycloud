@@ -66,6 +66,7 @@ function serve(over: Record<string, Reply> = {}) {
       shared_free: null,
     }),
     'GET /api/v1/devices': json({ items: [] }),
+    'GET /api/v1/storage-machines': json({ items: [], may_lend: false }),
     'GET /api/v1/sessions': json({ items: [] }),
     'GET /api/v1/auth/providers': json({ providers: [], setup_required: false }),
     [USERS_URL]: json(USERS),
@@ -83,7 +84,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('visibility (AC-1)', () => {
-  it('shows the admin navigation and all six tabs to an admin', async () => {
+  it('shows the admin navigation and every tab to an admin', async () => {
     // Arrange
     serve();
 
@@ -104,6 +105,7 @@ describe('visibility (AC-1)', () => {
       'Quotas',
       'Health',
       'Data servers',
+      'Lent computers',
     ]);
   });
 

@@ -65,7 +65,8 @@
     <h3 class="text-h3">Delete account</h3>
     <p class="text-small text-ink-2">
       Removes your files, links, devices and sessions within 15 minutes. Older server backups can
-      still contain them.
+      still contain them. Encrypted copies on computers of other members are asked to be erased; a
+      computer that is off does it when it is next on.
     </p>
     {#if !confirming}
       <Button

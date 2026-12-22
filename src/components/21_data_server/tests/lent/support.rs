@@ -17,6 +17,7 @@ use sc_observability::{BuildInfo, Metrics};
 use sha2::Sha256;
 use sunnycloud_data_server::{
     LendingMetrics, LentCopyJanitor, MainLending, MainLentCopies, MainMachineAuthenticator,
+    MainRepairIntake,
 };
 use uuid::Uuid;
 
@@ -57,6 +58,7 @@ pub struct Site {
     pub auth: MainMachineAuthenticator,
     pub copies: MainLentCopies,
     pub janitor: LentCopyJanitor,
+    pub intake: MainRepairIntake,
 }
 
 /// A member's computer.
@@ -106,6 +108,7 @@ impl Site {
                 epoch,
                 env.main.stored.clone(),
             ),
+            intake: env.main.intake.for_lent(env.main.stored.clone()),
             lending,
             env,
         }
@@ -256,8 +259,9 @@ impl Site {
             auth,
             copies,
             janitor,
+            intake,
         } = self;
-        drop((lending, auth, copies, janitor));
+        drop((lending, auth, copies, janitor, intake));
         env.finish().await;
     }
 }

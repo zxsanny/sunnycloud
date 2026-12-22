@@ -4,8 +4,10 @@
 //! server's status (AZ-4520), and keeps what its answers show: the last contact and the main server's clock
 //! ([`MainClockSkew`]). Plain HTTP is taken for a loopback host only.
 
-mod call;
+pub(crate) mod call;
 mod wire;
+
+pub(crate) use wire::piece;
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -241,11 +243,11 @@ pub(crate) fn run_error(error: LinkError) -> DataServerRunError {
     }
 }
 
-fn malformed() -> LinkError {
+pub(crate) fn malformed() -> LinkError {
     LinkError::Unexpected(fault::event("main server answer malformed", None))
 }
 
-fn success(status: StatusCode) -> Result<(), LinkError> {
+pub(crate) fn success(status: StatusCode) -> Result<(), LinkError> {
     if status.is_success() {
         Ok(())
     } else {
@@ -254,7 +256,7 @@ fn success(status: StatusCode) -> Result<(), LinkError> {
 }
 
 /// A JSON answer of at most [`MAX_JSON`] bytes; any other status is its error.
-async fn read_json(mut answer: Response) -> Result<Value, LinkError> {
+pub(crate) async fn read_json(mut answer: Response) -> Result<Value, LinkError> {
     success(answer.status())?;
     let mut bytes = Vec::new();
     while let Some(chunk) = answer.chunk().await.map_err(transport)? {
@@ -267,7 +269,7 @@ async fn read_json(mut answer: Response) -> Result<Value, LinkError> {
 }
 
 /// The answer's body, failing once it passes `length` bytes (the range asked for).
-fn bounded(answer: Response, length: u64) -> ByteStream {
+pub(crate) fn bounded(answer: Response, length: u64) -> ByteStream {
     let mut left = length;
     Box::pin(answer.bytes_stream().map(move |chunk| {
         let chunk = chunk.map_err(|error| {

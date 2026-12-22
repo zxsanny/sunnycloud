@@ -40,6 +40,7 @@ mod scrub_commands;
 mod secret;
 mod serve;
 mod settings;
+mod storage_machine_commands;
 mod terminal;
 mod user_commands;
 mod utc_arg;

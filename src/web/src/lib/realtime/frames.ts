@@ -1,5 +1,5 @@
 import { BinaryPacker, type SchemeHandler } from 'packbin';
-import type { DataServerList, GoogleDriveImportRun } from '$lib/api';
+import type { DataServerList, GoogleDriveImportRun, StorageMachine } from '$lib/api';
 import { schemes } from './schemes';
 
 export { schemes };
@@ -91,6 +91,16 @@ export interface DataServerRowFrame {
   type: 'dataServerRow';
   server: DataServerList['items'][number];
 }
+/** A lent computer as the REST lists give it, pushed to a socket that watches (AZ-4745). */
+export interface StorageMachineRowFrame {
+  type: 'storageMachineRow';
+  machine: StorageMachine;
+}
+/** A lent computer that is no longer on record. */
+export interface StorageMachineGoneFrame {
+  type: 'storageMachineGone';
+  id: string;
+}
 /** A file the Google Drive import skipped, with the reason a person reads. */
 export interface DriveSkippedFile {
   path: string;
@@ -130,6 +140,8 @@ export type ServerFrame =
   | SharedOpenedFrame
   | SharedUpdate
   | DataServerRowFrame
+  | StorageMachineRowFrame
+  | StorageMachineGoneFrame
   | DriveImportFrame;
 
 export interface SubscribeFrame {
@@ -154,8 +166,19 @@ export interface WatchDataServersFrame {
   type: 'watchDataServers';
   watch: boolean;
 }
+/** Whose lent computers a page watches: the person's own, or everybody's (admin). */
+export type LentWatch = 'own' | 'all';
+export interface WatchStorageMachinesFrame {
+  type: 'watchStorageMachines';
+  whose: LentWatch | null;
+}
 export type ClientFrame =
-  SubscribeFrame | PingFrame | OpenSharedFrame | CloseSharedFrame | WatchDataServersFrame;
+  | SubscribeFrame
+  | PingFrame
+  | OpenSharedFrame
+  | CloseSharedFrame
+  | WatchDataServersFrame
+  | WatchStorageMachinesFrame;
 
 /** Why a message was not decoded. A refusal is a value: bytes from the network never throw. */
 export type Refusal =
@@ -180,6 +203,8 @@ const THUMBS: ThumbCode[] = ['none', 'pending', 'ready', 'failed'];
 const thumbOf = (code: number): ThumbCode => THUMBS[code] ?? 'none';
 
 const SERVER_STATES = ['waiting_for_join', 'enrolled', 'revoked'] as const;
+const MACHINE_STATES = ['waiting_for_join', 'joined', 'removed'] as const;
+const LENT_WATCHES: readonly LentWatch[] = ['own', 'all'];
 
 /** `DriveImport.state` 1 to 7 and `failure` 1 to 10 (0 is none), in the contract's order. */
 const RUN_STATES: GoogleDriveImportRun['state'][] = [
@@ -342,6 +367,34 @@ export function decodeServerFrame(message: ArrayBuffer | Uint8Array): Decoded<Se
         },
       });
     }),
+    schemes.storageMachineRow.on((row) => {
+      const state = MACHINE_STATES[row.state - 1];
+      if (state === undefined) return refuse(0x71, 'state');
+      const time = (micros: bigint | null | undefined) =>
+        present(micros) ? rfc3339(micros) : null;
+      const size = (value: bigint | null | undefined) => (present(value) ? Number(value) : null);
+      take({
+        type: 'storageMachineRow',
+        machine: {
+          id: uuid(row.id),
+          account_id: uuid(row.account_id),
+          name: row.name,
+          state,
+          added_at: rfc3339(row.added_at),
+          joined_at: time(row.joined_at),
+          removed_at: time(row.removed_at),
+          last_contact_at: time(row.last_contact_at),
+          limit_bytes: size(row.limit_bytes),
+          used_bytes: size(row.used_bytes),
+          free_bytes: size(row.free_bytes),
+          files: Number(row.files),
+          proven_files: Number(row.proven_files),
+          proven_bytes: Number(row.proven_bytes),
+          needs_new_join: row.needs_new_join === true,
+        },
+      });
+    }),
+    schemes.storageMachineGone.on((row) => take({ type: 'storageMachineGone', id: uuid(row.id) })),
     schemes.driveImport.on((row) => {
       const state = RUN_STATES[row.state - 1];
       if (state === undefined) return refuse(0x25, 'state');
@@ -401,6 +454,9 @@ export function decodeClientFrame(message: ArrayBuffer | Uint8Array): Decoded<Cl
     schemes.watchDataServers.on((row) => {
       frame = { type: 'watchDataServers', watch: row.watch === 1 };
     }),
+    schemes.watchStorageMachines.on((row) => {
+      frame = { type: 'watchStorageMachines', whose: LENT_WATCHES[row.whose - 1] ?? null };
+    }),
   ] as unknown as [Handler, ...Handler[]];
   const outcome = dispatch(message, handlers);
   if (!outcome.ok) return outcome;
@@ -432,4 +488,11 @@ export function encodeCloseShared(folderId: string): Uint8Array {
 /** 1 starts the watch (and asks the server to look at once when it runs), 0 stops it. */
 export function encodeWatchDataServers(watch: boolean): Uint8Array {
   return BinaryPacker.pack(schemes.watchDataServers, { watch: watch ? 1 : 0 });
+}
+
+/** Starts the watch (or asks the server to look at once when the same one runs); null stops it. */
+export function encodeWatchStorageMachines(whose: LentWatch | null): Uint8Array {
+  return BinaryPacker.pack(schemes.watchStorageMachines, {
+    whose: whose === null ? 0 : LENT_WATCHES.indexOf(whose) + 1,
+  });
 }

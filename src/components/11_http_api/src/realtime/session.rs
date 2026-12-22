@@ -27,7 +27,9 @@ use super::frames::{
     ClientFrame, FrameError, ResetReason, decode_client, encode_hello, encode_pong, encode_reset,
     encode_shared_thumb, encode_thumb_state,
 };
+use super::lent_frames::Whose;
 use super::shared::{self, OpenFolder};
+use super::storage_machines;
 use crate::account_cap::AccountPermit;
 use crate::services::{ApiServices, DataServerServices};
 
@@ -127,6 +129,7 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
     let mut subscribed = false;
     let mut folder: Option<OpenFolder> = None;
     let mut watch: Option<Watch> = None;
+    let mut lent: Option<storage_machines::Watch> = None;
     loop {
         let deadline = if subscribed {
             last_inbound + limits.idle_timeout
@@ -163,6 +166,10 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
                         watch = data_servers::start(socket, connection, watch.take()).await?;
                     }
                     Ask::Watch(false) => watch = None,
+                    Ask::WatchLent(Some(whose)) => {
+                        lent = storage_machines::start(socket, connection, whose, lent.take()).await?;
+                    }
+                    Ask::WatchLent(None) => lent = None,
                 }
             }
             _ = keepalive.tick() => {
@@ -206,6 +213,11 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
             () = data_servers::due(&mut watch) => {
                 if let Some(current) = watch.take() {
                     watch = data_servers::look(socket, connection, current).await?;
+                }
+            }
+            () = storage_machines::due(&mut lent) => {
+                if let Some(current) = lent.take() {
+                    lent = storage_machines::look(socket, connection, current).await?;
                 }
             }
         }
@@ -273,6 +285,7 @@ enum Ask {
     Open { share_id: Uuid, folder_id: Uuid },
     Close { folder_id: Uuid },
     Watch(bool),
+    WatchLent(Option<Whose>),
 }
 
 async fn inbound(
@@ -307,6 +320,7 @@ async fn inbound(
                 }),
                 Ok(ClientFrame::CloseShared { folder_id }) => Ok(Ask::Close { folder_id }),
                 Ok(ClientFrame::WatchDataServers { watch }) => Ok(Ask::Watch(watch)),
+                Ok(ClientFrame::WatchStorageMachines { whose }) => Ok(Ask::WatchLent(whose)),
                 Err(error) => Err(malformed(connection, &error)),
             }
         }

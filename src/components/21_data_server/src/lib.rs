@@ -36,6 +36,9 @@
 //! and erase) and `LentEraseStop`; [`LentCopyJanitor`] assigns copies, retires those of gone files and checks the
 //! answers. Statements: `lent/repo.rs`, `lent/step_repo.rs`.
 //!
+//! The program on such a computer (AZ-4743): [`Lender`] over a [`LenderLink`] and its [`LentStore`]. It has no key and
+//! no database.
+//!
 //! Contracts: `_docs/02_document/contracts/21_data_server/`.
 
 mod admin;
@@ -50,6 +53,7 @@ mod enrolment;
 mod extra;
 mod fault;
 mod https;
+mod lender;
 mod lending;
 mod lent;
 mod main_link;
@@ -81,6 +85,10 @@ pub use enrolment::{
     DEFAULT_JOIN_CODE_TTL, EnrolmentMetrics, EnrolmentPorts, MainAuthenticator, MainEnrolment,
 };
 pub use https::AddressError;
+pub use lender::{
+    Ended, HttpLenderLink, JoinError, Lender, LenderConfig, LenderError, LenderLink,
+    LenderSettings, LentStore, StoreError,
+};
 pub use lending::{
     DEFAULT_MACHINE_CODE_TTL, LendingMetrics, MAX_MACHINES_PER_PERSON, MainLending,
     MainMachineAuthenticator,

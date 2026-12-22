@@ -5,6 +5,7 @@ mod data_server;
 mod doctor;
 mod migrate;
 mod scrub;
+mod storage_machine;
 
 use std::time::Duration;
 
@@ -17,6 +18,7 @@ pub use data_server::DataServerCommand;
 pub use doctor::DoctorArgs;
 pub use migrate::{MigrateAction, MigrateArgs};
 pub use scrub::ScrubCommand;
+pub use storage_machine::StorageMachineCommand;
 
 /// `sunnycloud [--json] <command>`.
 #[derive(Debug, Parser)]
@@ -48,6 +50,11 @@ pub enum Command {
     DataServer {
         #[command(subcommand)]
         command: DataServerCommand,
+    },
+    /// Lend this computer's disk space to a main server.
+    StorageMachine {
+        #[command(subcommand)]
+        command: StorageMachineCommand,
     },
     /// Verify stored blobs against their hashes.
     Scrub {
@@ -87,6 +94,7 @@ impl Command {
             Command::KeyCheck => "/cli/key-check",
             Command::Admin { command } => command.route(),
             Command::DataServer { command } => command.route(),
+            Command::StorageMachine { command } => command.route(),
             Command::Scrub { command } => command.route(),
             Command::Healthcheck => "/cli/healthcheck",
             Command::Openapi => "/cli/openapi",

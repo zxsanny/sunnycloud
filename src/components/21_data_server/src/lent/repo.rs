@@ -368,7 +368,7 @@ pub(super) async fn held(
     .await
 }
 
-pub(super) async fn lost(
+pub(crate) async fn lost(
     db: &Db,
     machine_id: Uuid,
     blob_ids: &[Uuid],

@@ -13,6 +13,7 @@ use axum::routing::on;
 use sc_error::ErrorCode;
 
 use super::classes::{AuthClass, BodyClass, HttpMethod};
+use super::data_server::{PIECE_ANSWER, PIECE_ERRORS, PIECE_PARAMS};
 use super::request::services;
 use super::spec::{Param, ParamLocation, ParamType, RouteDef, RouteSpec};
 
@@ -23,6 +24,7 @@ const HELD: &str = "/api/v1/storage-machine/held-copies";
 const LOST: &str = "/api/v1/storage-machine/lost-copies";
 const ERASED: &str = "/api/v1/storage-machine/erased-copies";
 const ANSWERS: &str = "/api/v1/storage-machine/answers";
+const PIECE: &str = "/api/v1/storage-machine/repair-offers/{blob_id}/pieces/{offset}";
 const FULL_ERASURES: &str = "/api/v1/storage-machine/full-erasures";
 const OWN: &str = "/api/v1/storage-machines";
 const OWN_ONE: &str = "/api/v1/storage-machines/{id}";
@@ -133,6 +135,18 @@ const ANSWER: RouteSpec = RouteSpec::new(
 .summary("Answers to questions about whole files; the answer never says whether they were right")
 .request(wire::ANSWER_REPORT)
 .success(204);
+
+const REPAIR_PIECE: RouteSpec = RouteSpec::new(
+    HttpMethod::Put,
+    PIECE,
+    "RepairIntake::offer_piece",
+    AuthClass::StorageMachine,
+    BodyClass::Piece,
+)
+.summary("One piece of a copy the main server asked back, starting at `offset`: answers the staged length, or the decision after the last piece; 412 when it is not needed")
+.params(PIECE_PARAMS)
+.errors(PIECE_ERRORS)
+.response(PIECE_ANSWER);
 
 const ERASED_EVERYTHING: RouteSpec = RouteSpec::new(
     HttpMethod::Post,
@@ -248,6 +262,9 @@ pub(super) fn routes() -> Vec<RouteDef> {
         }),
         RouteDef::new(ANSWER, |context, filter| {
             on(filter, machine::answer).with_state(services(context))
+        }),
+        RouteDef::new(REPAIR_PIECE, |context, filter| {
+            on(filter, machine::repair_piece).with_state(services(context))
         }),
         RouteDef::new(ERASED_EVERYTHING, |context, filter| {
             on(filter, machine::erased_everything).with_state(services(context))

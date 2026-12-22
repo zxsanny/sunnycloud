@@ -3,7 +3,7 @@
 **Component**: 11_http_api (adapter code in 05_sync_feed and 08_media_jobs for the hooks of the section "What the server builds")
 **Producer**: MVP roadmap `_docs/02_document/mvp_roadmap.md`, decision D5, package 5E
 **Consumers**: web app (AZ-3938 file browser, AZ-3945 previews, AZ-4554 admin data servers tab, AZ-4726 Google Drive import page), tests of both languages
-**Version**: 0.6.2 (protocol version in `Hello`: 1)
+**Version**: 0.7.0 (protocol version in `Hello`: 1)
 **Status**: implemented (stages 1 and 2): handshake, session loop, every frame of this document, close codes, limits, `media_type`, `ThumbState` pushes
 **Last Updated**: 2026-12-20
 
@@ -100,9 +100,12 @@ Conventions: a frame is one binary WebSocket message; byte 0 is the `packbin` sc
 | 0x35 to 0x3F | server to client | reserved: upload progress, share events |
 | 0x40 to 0x5F | both | reserved: vault (v1.2) |
 | 0x60 | client to server | `WatchDataServers` (admin) |
-| 0x61 to 0x6F | client to server | free (admin) |
+| 0x61 | client to server | `WatchStorageMachines` |
+| 0x62 to 0x6F | client to server | free (admin) |
 | 0x70 | server to client | `DataServerRow` (admin) |
-| 0x71 to 0x7F | server to client | free (admin) |
+| 0x71 | server to client | `StorageMachineRow` |
+| 0x72 | server to client | `StorageMachineGone` |
+| 0x73 to 0x7F | server to client | free (admin) |
 
 Everything from 0x80 to 0xFF is unassigned. The server closes on an unknown first byte from the client (1002). **The client ignores a frame with an unknown first byte** (logs it), so a newer server can add frames for a newer SPA without breaking a cached older one.
 
@@ -235,6 +238,18 @@ The data servers tab of the admin page (`registry/data_server`, `GET /api/v1/dat
 - **The page.** It sends `WatchDataServers 1` once its socket is live and again after every reconnect; a REST answer never puts back an older copy of a row that was pushed while the read was on its way. After the admin's own change (add, rotate, revoke) the page sends `WatchDataServers 1` again, so the row comes within about a second; without a live socket it reads the list over REST instead. The page stops the watch when the tab closes. The key gate panel reads its REST answer again only when a server's state, re-enrolment mark or confirmed keys changed, not for a new last contact.
 - **Not a poll of the client.** The timer runs in the server's connection task and pushes data; no client asks "anything changed?" (rule of the project).
 
+### Lent computers, 0x61 (C to S), 0x71 and 0x72 (S to C)
+
+"Storage you lend" on the Account page and the "Lent computers" tab of the admin page (AZ-4745, ADR-023). Same procedure as the data servers above: a REST read, then a look by the server at once and every 5 s, which sends only what changed.
+
+| Frame | Fields | Meaning |
+|-------|--------|---------|
+| `WatchStorageMachines` 0x61 | `whose` u8 | 1 the person's own, 2 everybody's (admin), 0 stop. Sent again: look at once. Any other value closes 1002 |
+| `StorageMachineRow` 0x71 | `id` id, `account_id` id, `state` u8, `added_at` u64, `name` utf8, `files` u64, `proven_files` u64, `proven_bytes` u64, `present` flags (anchor 8): bit 0 `joined_at` u64, 1 `removed_at` u64, 2 `last_contact_at` u64, 3 `limit_bytes` u64, 4 `used_bytes` u64, 5 `free_bytes` u64, 6 `needs_new_join` (the bit alone) | one computer as the REST lists give it. `state` 1 waiting for its join, 2 joined, 3 removed |
+| `StorageMachineGone` 0x72 | `id` id | the computer is no longer listed: it never joined and was removed, or it erased everything |
+
+- **Who.** `whose` 1 is answered with `StorageLending::own` of the socket's person, 2 with `all`, which refuses everyone but an administrator: nothing is sent and the socket stays open.
+
 ## Semantics
 
 - **Order.** Frames of one connection follow the feed order of the account: `seq` never decreases, items of one `seq` are ordered by node id. `Change` frames and `ThumbState` frames come from one task in the order it handles them.
@@ -349,3 +364,4 @@ probe_all 7f092c010000ffffffffffffffff062bfcfee119b2020001000200055a00020a000000
 | 0.6.0 | 2026-12-20 | `DriveImport` 0x25: the Google Drive import's progress, pushed to the run's account at each state change and about once a second while it copies (AZ-4725) |
 | 0.6.1 | 2026-12-20 | `DriveImport` built: item 7 of what the server builds, test RT-20, the vectors `drive_import_running` and `drive_import_failed_reconnect` (AZ-4725) |
 | 0.6.2 | 2026-12-20 | `DriveImport`: `free_bytes` in the `present` flags (bit 1), so the page shows the space check from the frames too; both vectors carry 1.2 TB free (AZ-4726, decision D18) |
+| 0.7.0 | 2026-12-22 | Lent computers: `WatchStorageMachines` 0x61, `StorageMachineRow` 0x71, `StorageMachineGone` 0x72 (AZ-4745) |

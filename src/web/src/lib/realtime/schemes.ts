@@ -88,6 +88,30 @@ class DataServerRow {
   bundle_version: bigint | null = null;
   needs_new_enrolment: boolean | null = null;
 }
+class WatchStorageMachinesRow {
+  whose = 0;
+}
+/** A lent computer; times are microseconds since 1970 (UTC). */
+class StorageMachineRow {
+  id: Uint8Array = new Uint8Array(16);
+  account_id: Uint8Array = new Uint8Array(16);
+  state = 0;
+  added_at = 0n;
+  name = '';
+  files = 0n;
+  proven_files = 0n;
+  proven_bytes = 0n;
+  joined_at: bigint | null = null;
+  removed_at: bigint | null = null;
+  last_contact_at: bigint | null = null;
+  limit_bytes: bigint | null = null;
+  used_bytes: bigint | null = null;
+  free_bytes: bigint | null = null;
+  needs_new_join: boolean | null = null;
+}
+class StorageMachineGoneRow {
+  id: Uint8Array = new Uint8Array(16);
+}
 /** The Google Drive import's progress (AZ-4725); the two lists pair up by position. */
 class DriveImportRow {
   run_id: Uint8Array = new Uint8Array(16);
@@ -225,6 +249,34 @@ export const schemes = {
       u64(7, (x: DataServerRow) => x.bundle_version),
       group(8, (x: DataServerRow) => x.needs_new_enrolment),
     ]),
+  ),
+  watchStorageMachines: scheme<WatchStorageMachinesRow>(
+    0x61,
+    u8(0, (x: WatchStorageMachinesRow) => x.whose),
+  ),
+  storageMachineRow: scheme<StorageMachineRow>(
+    0x71,
+    bytes(0, (x: StorageMachineRow) => x.id, 16),
+    bytes(1, (x: StorageMachineRow) => x.account_id, 16),
+    u8(2, (x: StorageMachineRow) => x.state),
+    u64(3, (x: StorageMachineRow) => x.added_at),
+    utf8(4, (x: StorageMachineRow) => x.name),
+    u64(5, (x: StorageMachineRow) => x.files),
+    u64(6, (x: StorageMachineRow) => x.proven_files),
+    u64(7, (x: StorageMachineRow) => x.proven_bytes),
+    flags(8, [
+      u64(8, (x: StorageMachineRow) => x.joined_at),
+      u64(9, (x: StorageMachineRow) => x.removed_at),
+      u64(10, (x: StorageMachineRow) => x.last_contact_at),
+      u64(11, (x: StorageMachineRow) => x.limit_bytes),
+      u64(12, (x: StorageMachineRow) => x.used_bytes),
+      u64(13, (x: StorageMachineRow) => x.free_bytes),
+      group(14, (x: StorageMachineRow) => x.needs_new_join),
+    ]),
+  ),
+  storageMachineGone: scheme<StorageMachineGoneRow>(
+    0x72,
+    bytes(0, (x: StorageMachineGoneRow) => x.id, 16),
   ),
   // The two lists take no field id: the `flags` after them is anchored at 8, as in the server's scheme.
   driveImport: scheme<DriveImportRow>(

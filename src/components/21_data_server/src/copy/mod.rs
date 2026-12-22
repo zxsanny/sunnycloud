@@ -9,6 +9,7 @@ mod link;
 mod record_repo;
 mod repair;
 mod self_check;
+pub(crate) mod send;
 mod settings;
 mod source;
 mod source_repo;

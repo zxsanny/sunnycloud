@@ -237,3 +237,24 @@ the CSRF and coverage matrices, and Google itself is outside the product boundar
 | AZ-4726 1-3 (each page state, progress only from frames, disconnect asks once) | 1-4 on the page | `src/web/src/pages/import/view.test.ts`, `src/web/src/pages/GoogleDriveImportPage.test.ts` | Covered |
 | AZ-4731 1-4 (subfolders sorted, a missing chosen folder skipped, a malformed id refused before Google, the picker) | 2 whole Drive or chosen folders | `import/drive/folders.rs`, `listing_tests.rs`, `plan_tests.rs`, `drive_import.rs`, `tests/it/identity/google_drive_folders.rs`, `picker.test.ts` | Covered |
 | AZ-4732 1-3 (revoke at erase, a failed revoke still erases, two audit events with ids only) | 4 disconnect revokes; decisions D19, D20 | `01_identity/tests/google_drive_erase.rs`, `07_admin/tests/purger/drive_grant.rs` | Covered |
+
+## Computers of members that keep encrypted copies (loop 14, epic AZ-4473, 2026-12-22)
+
+Scenarios S1 to S12 of `_docs/02_task_plans/storage-machines-of-members/feature-description.md`. Unit tests of core logic on the
+real PostgreSQL (owner, 2026-12-02); the real program and package run once by hand, `_docs/loops/loop14/smoke14.md`. Test paths are
+under `21_data_server/tests/` unless a path says otherwise.
+
+| Scenario | Tests | Status |
+|---|---|---|
+| S1 a member adds a computer | `lending` (a code joins one computer once), `lent/program.rs`, `src/server/tests/pipeline_storage_machine.rs`, `pages/LentStorage.test.ts` | Covered |
+| S2 a person who signed up without an invite | `lending` (only after an administrator allows it), `pages/LentStorage.test.ts` | Covered |
+| S3 another member's computer | `lending` (not found, an administrator reaches all) | Covered |
+| S4 off for a week | `lent` (replaced, its copies stay on record), `lent/program.rs` | Covered |
+| S5 a cut transfer | `lent/program.rs` (goes on where it stopped), `lent/prove.rs` | Covered |
+| S6 a full disk or a lower limit | `lent` (gives copies back), `lent/program.rs` (nothing past the limit or into the owner's free space) | Covered |
+| S7 a damaged or missing copy | `lent/prove.rs` (a wrong answer), `lent/program.rs` (noticed and fetched again) | Covered |
+| S8 a damaged file on the main server | `lent/repair.rs`, `lent/program.rs` (comes back in pieces) | Covered |
+| S9, AC-27 an account is deleted | `lent` (ordered erased at once, also during a stop) | Covered |
+| S10 200 files gone within a day | `lent` (stop until an administrator releases it; an account is no mass deletion), `pages/LentStorage.test.ts` | Covered |
+| S11 a computer removed, its owner disabled or deleted | `lent`, `lending`, `lent/program.rs` (a refusal erases nothing, a removal everything) | Covered |
+| S12 an older database restored | `lent` (must join again; copies brought along are used) | Covered |

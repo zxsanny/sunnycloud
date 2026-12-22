@@ -69,10 +69,14 @@
   }
 
   onMount(() => {
+    realtime.start();
     realtime.watchDataServers(pushed);
     void load();
   });
-  onDestroy(() => realtime.watchDataServers(null));
+  onDestroy(() => {
+    realtime.watchDataServers(null);
+    realtime.stop();
+  });
 </script>
 
 <div

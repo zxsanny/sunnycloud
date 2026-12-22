@@ -38,6 +38,7 @@ export type AdminTeam = components['schemas']['AdminTeam'];
 export type AdminTeamList = components['schemas']['AdminTeamList'];
 export type CreatedInvite = components['schemas']['CreatedInvite'];
 export type DataServerList = components['schemas']['DataServerList'];
+export type StorageMachine = components['schemas']['StorageMachineList']['items'][number];
 export type AddedDataServer = components['schemas']['AddedDataServer'];
 export type DataServerKeyGate = components['schemas']['DataServerKeyGate'];
 export type GoogleDriveImportRun = components['schemas']['GoogleDriveImportRun'];
@@ -250,6 +251,26 @@ export function createApi(options: ApiOptions = {}) {
     deleteAdminInvite: (id: string) =>
       send(() => client.DELETE('/api/v1/admin/invites/{id}', { params: { path: { id } } })),
     getAdminHealth: () => send(() => client.GET('/api/v1/admin/health')),
+    getStorageMachines: () => send(() => client.GET('/api/v1/storage-machines')),
+    /** The answer carries the join code, the only time any answer does. */
+    postStorageMachine: (name: string) =>
+      send(() => client.POST('/api/v1/storage-machines', { body: { name } })),
+    deleteStorageMachine: (id: string) =>
+      send(() => client.DELETE('/api/v1/storage-machines/{id}', { params: { path: { id } } })),
+    getAdminStorageMachines: () => send(() => client.GET('/api/v1/admin/storage-machines')),
+    deleteAdminStorageMachine: (id: string) =>
+      send(() =>
+        client.DELETE('/api/v1/admin/storage-machines/{id}', { params: { path: { id } } }),
+      ),
+    putAdminStorageLending: (id: string, mayLend: boolean) =>
+      send(() =>
+        client.PUT('/api/v1/admin/users/{id}/storage-lending', {
+          params: { path: { id } },
+          body: { may_lend: mayLend },
+        }),
+      ),
+    postAdminStorageEraseRelease: () =>
+      send(() => client.POST('/api/v1/admin/storage-erase-releases', { body: {} })),
     getAdminDataServers: () => send(() => client.GET('/api/v1/admin/data-servers')),
     /** The answer carries the join code, the only time any answer does. */
     postAdminDataServer: (name: string) =>

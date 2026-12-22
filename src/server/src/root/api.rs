@@ -85,6 +85,7 @@ pub async fn api_services(services: &ServiceContext) -> Result<ApiServices, CliE
             lending: data_servers.lending.clone(),
             copies: data_servers.lent_copies.clone(),
             erase_stop: data_servers.lent_copies.clone(),
+            repair_intake: data_servers.lent_repair_intake.clone(),
         },
         vault,
         readiness: readiness.0.clone(),

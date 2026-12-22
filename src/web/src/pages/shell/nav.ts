@@ -4,6 +4,7 @@ import Folder from '@lucide/svelte/icons/folder';
 import FolderInput from '@lucide/svelte/icons/folder-input';
 import HardDrive from '@lucide/svelte/icons/hard-drive';
 import House from '@lucide/svelte/icons/house';
+import Laptop from '@lucide/svelte/icons/laptop';
 import Lock from '@lucide/svelte/icons/lock';
 import Mail from '@lucide/svelte/icons/mail';
 import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -74,6 +75,7 @@ export const ADMIN: NavItem[] = [
   adminItem('quotas', 'Quotas', Database),
   adminItem('health', 'Health', Activity),
   adminItem('data-servers', 'Data servers', HardDrive),
+  adminItem('lent-computers', 'Lent computers', Laptop),
 ];
 
 /** Up to two initials of a display name for the avatar; an empty name has none. */

@@ -76,6 +76,7 @@ function serve(over: Record<string, Reply> = {}) {
     'GET /api/v1/devices': json({ items: [] }),
     'GET /api/v1/sessions': json({ items: [] }),
     'GET /api/v1/auth/providers': json(PROVIDERS),
+    'GET /api/v1/storage-machines': json({ items: [], may_lend: false }),
     ...over,
   });
 }

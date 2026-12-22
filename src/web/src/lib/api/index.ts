@@ -40,6 +40,7 @@ export type {
   ShareMemberList,
   ShareOpen,
   StartUploadOutcome,
+  StorageMachine,
   ThumbnailStates,
   TrashItem,
   TrashPage,

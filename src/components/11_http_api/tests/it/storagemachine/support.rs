@@ -94,6 +94,11 @@ pub fn operations() -> Vec<(&'static str, String, &'static [u8])> {
             br#"{"blob_ids":[]}"#,
         ),
         ("POST", format!("{tree}/answers"), br#"{"answers":[]}"#),
+        (
+            "PUT",
+            format!("{tree}/repair-offers/{BLOB}/pieces/0?stored_len=3"),
+            b"abc",
+        ),
         ("POST", format!("{tree}/full-erasures"), b"{}"),
     ]
 }

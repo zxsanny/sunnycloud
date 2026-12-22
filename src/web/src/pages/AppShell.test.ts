@@ -39,7 +39,7 @@ afterEach(() => {
 const sidebar = () => screen.getByRole('complementary', { name: 'Main' });
 
 describe('the app shell: role (AC-7)', () => {
-  it('shows the admin group with its six sections to an admin', async () => {
+  it('shows the admin group with its seven sections to an admin', async () => {
     // Arrange
     serve('admin');
 
@@ -59,6 +59,7 @@ describe('the app shell: role (AC-7)', () => {
       '/admin?tab=quotas',
       '/admin?tab=health',
       '/admin?tab=data-servers',
+      '/admin?tab=lent-computers',
     ]);
   });
 

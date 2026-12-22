@@ -13,6 +13,11 @@
 //! piece holds no such lock: a slow sender holds back no other. One piece of one offer is received at a time; a piece
 //! that arrives while another of the same offer is being received is answered with the staged length and reads nothing.
 //!
+//! A lent computer offers its proven copy the same way (AZ-4744, [`MainRepairIntake::for_lent`]), with less trust: its
+//! right to offer and the stated length are checked against the record on every piece, so it never stages more than the
+//! file's own length, and a rejected copy stops counting as proven, so the computer is not asked for it again before it
+//! proved a new one. A slow or bad computer holds back no other sender.
+//!
 //! The decision runs in a task of its own that the request awaits, so a request dropped mid-decision (the sender gone)
 //! never leaves a file installed without its audit row. A decision that failed keeps the complete candidate staged;
 //! the next piece of that offer, at any offset (the sender's opening empty piece too), asks for the decision again.
@@ -25,7 +30,7 @@ use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 
 use contracts::{
     BlobError, ByteStream, OfferOutcome, PieceOutcome, RepairIntake, RepairIntakeError,
-    RepairOutcome, StoredBlobs, async_trait,
+    RepairOutcome, StoredAnswers, StoredBlobs, async_trait,
 };
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter, SubjectRef};
 use sc_db::Db;
@@ -33,17 +38,35 @@ use sc_observability::{log_error, log_warn};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use super::source_repo;
+use super::source_repo::{self, SenderKind};
 use super::staging::Staging;
-use crate::fault;
+use crate::{fault, lent};
 
 /// Received bytes are written in pieces of this size, one blocking job each.
 const FLUSH_AT: usize = 1 << 20;
 
 pub struct MainRepairIntake {
     decider: Arc<Decider>,
+    sender: Sender,
     staging_root: PathBuf,
     receiving: StdMutex<HashSet<(Uuid, Uuid)>>,
+}
+
+/// Who offers through an intake.
+#[derive(Clone)]
+enum Sender {
+    DataServer,
+    /// The port tells the stored length a record stands for.
+    LentComputer(Arc<dyn StoredAnswers>),
+}
+
+impl Sender {
+    fn kind(&self) -> SenderKind {
+        match self {
+            Sender::DataServer => SenderKind::DataServer,
+            Sender::LentComputer(_) => SenderKind::LentComputer,
+        }
+    }
 }
 
 /// What reads the record and decides a complete candidate; shared with the decision's own task.
@@ -71,9 +94,47 @@ impl MainRepairIntake {
                 audit,
                 one_offer: Mutex::new(()),
             }),
+            sender: Sender::DataServer,
             staging_root: staging_root.to_path_buf(),
             receiving: StdMutex::new(HashSet::new()),
         }
+    }
+
+    /// The intake for lent computers. It decides together with this one, so the same file offered by a data server
+    /// and a lent computer at once is repaired once.
+    pub fn for_lent(&self, lengths: Arc<dyn StoredAnswers>) -> Self {
+        MainRepairIntake {
+            decider: Arc::clone(&self.decider),
+            sender: Sender::LentComputer(lengths),
+            staging_root: self.staging_root.clone(),
+            receiving: StdMutex::new(HashSet::new()),
+        }
+    }
+
+    /// The offer may start or go on: `NotEligible` when the file needs no repair or the sender may not repair it,
+    /// `false` when a lent computer states a length the file does not have.
+    async fn admitted(
+        &self,
+        staging: &Staging,
+        sender_id: Uuid,
+        blob_id: Uuid,
+        stored_len: u64,
+    ) -> Result<bool, RepairIntakeError> {
+        let kind = self.sender.kind();
+        let record = self
+            .decider
+            .eligible(staging, kind, sender_id, blob_id)
+            .await?;
+        let Sender::LentComputer(lengths) = &self.sender else {
+            return Ok(true);
+        };
+        let expected = lengths
+            .stored_len_of(record.size)
+            .map_err(|error| unexpected("stored length not known", sender_id, error))?;
+        if expected != stored_len {
+            drop_staged(staging, sender_id, blob_id).await?;
+        }
+        Ok(expected == stored_len)
     }
 
     /// The staged length of the offer, 0 when nothing is staged. A staged file longer than the stated length is of
@@ -198,9 +259,10 @@ impl MainRepairIntake {
         stored_len: u64,
     ) -> Result<PieceOutcome, RepairIntakeError> {
         let decider = Arc::clone(&self.decider);
+        let kind = self.sender.kind();
         let task = tokio::spawn(async move {
             decider
-                .complete(&staging, data_server_id, blob_id, stored_len)
+                .complete(&staging, kind, data_server_id, blob_id, stored_len)
                 .await
         });
         match task.await {
@@ -226,10 +288,11 @@ impl Decider {
     async fn eligible(
         &self,
         staging: &Staging,
+        kind: SenderKind,
         data_server_id: Uuid,
         blob_id: Uuid,
     ) -> Result<contracts::BlobRef, RepairIntakeError> {
-        let record = source_repo::repairable(&self.db, data_server_id, blob_id)
+        let record = source_repo::repairable(&self.db, kind, data_server_id, blob_id)
             .await
             .map_err(|error| {
                 let error = match error {
@@ -252,12 +315,15 @@ impl Decider {
     async fn complete(
         &self,
         staging: &Staging,
+        kind: SenderKind,
         data_server_id: Uuid,
         blob_id: Uuid,
         stored_len: u64,
     ) -> Result<RepairOutcome, RepairIntakeError> {
         let _one = self.one_offer.lock().await;
-        let record = self.eligible(staging, data_server_id, blob_id).await?;
+        let record = self
+            .eligible(staging, kind, data_server_id, blob_id)
+            .await?;
         let body = staging
             .body(blob_id)
             .map_err(|error| unexpected("staged offer not opened", data_server_id, error))?;
@@ -276,12 +342,16 @@ impl Decider {
         };
         drop_staged(staging, data_server_id, blob_id).await?;
         if outcome == RepairOutcome::Repaired {
+            let sender = match kind {
+                SenderKind::DataServer => "data_server",
+                SenderKind::LentComputer => "storage_machine",
+            };
             let event = AuditEvent {
                 subject: Some(SubjectRef {
                     subject_type: "blob",
                     id: blob_id,
                 }),
-                detail: AuditDetail::new().with_id("data_server", data_server_id),
+                detail: AuditDetail::new().with_id(sender, data_server_id),
                 ..AuditEvent::new(AuditEventKind::BlobRepaired)
             };
             // The file is already installed and its mark cleared; a lost audit row is reported as a failure of
@@ -291,7 +361,18 @@ impl Decider {
                 .await
                 .map_err(|error| unexpected("repair not audited", data_server_id, error))?;
         }
+        if outcome == RepairOutcome::Rejected && kind == SenderKind::LentComputer {
+            self.not_proven(data_server_id, blob_id).await?;
+        }
         Ok(outcome)
+    }
+
+    /// The copy failed the main server's own check: it no longer counts, and the computer is asked to fetch the file
+    /// again once the main server has it.
+    async fn not_proven(&self, machine_id: Uuid, blob_id: Uuid) -> Result<(), RepairIntakeError> {
+        lent::copies_lost(&self.db, machine_id, &[blob_id])
+            .await
+            .map_err(|error| unexpected("rejected copy not recorded", machine_id, error))
     }
 }
 
@@ -324,10 +405,14 @@ impl RepairIntake for MainRepairIntake {
         let staged = self
             .staged_len(&staging, data_server_id, blob_id, stored_len)
             .await?;
-        if staged == 0 {
-            self.decider
-                .eligible(&staging, data_server_id, blob_id)
-                .await?;
+        let checked_always = self.sender.kind() == SenderKind::LentComputer;
+        if (staged == 0 || checked_always)
+            && !self
+                .admitted(&staging, data_server_id, blob_id, stored_len)
+                .await?
+        {
+            self.decider.not_proven(data_server_id, blob_id).await?;
+            return Ok(PieceOutcome::Finished(RepairOutcome::Rejected));
         }
         if offset != staged && !whole(staged, stored_len) {
             return Ok(PieceOutcome::Staged { received: staged });
@@ -353,6 +438,9 @@ impl RepairIntake for MainRepairIntake {
             .receive(&staging, ids, stored_len, staged, body)
             .await?
         else {
+            if checked_always {
+                self.decider.not_proven(data_server_id, blob_id).await?;
+            }
             return Ok(PieceOutcome::Finished(RepairOutcome::Rejected));
         };
         if received < stored_len {

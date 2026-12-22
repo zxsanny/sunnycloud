@@ -188,13 +188,13 @@ fn a_row_sent_by_a_client_is_a_server_only_type() {
 #[test]
 fn the_rest_of_the_admin_client_block_is_still_unknown() {
     // Arrange
-    let bytes = [0x61, 0x01];
+    let bytes = [0x62, 0x01];
 
     // Act
     let read = decode_client(&bytes);
 
     // Assert
-    assert_eq!(read, Err(FrameError::UnknownType(0x61)));
+    assert_eq!(read, Err(FrameError::UnknownType(0x62)));
 }
 
 #[test]

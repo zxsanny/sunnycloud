@@ -28,7 +28,7 @@ first piece (today `copy/intake.rs` trusts the sender's `stored_len` until the l
 open stream is not cut by a revoke (`11_http_api/src/registry/data_server/handlers.rs:89`); the token of a disabled or deleted person's
 machine is refused; the database epoch check stays; join code prefixes differ, so each join refuses the other's code.
 **Outcome**: asked 2026-12-22 (D67), answer: "A separate kind" (A)
-**Flagged**: `revisit-security`
+**Flagged**: `revisit-security`, cleared 2026-12-22, `_docs/05_security/security_report_loop14_lent_computers.md`
 
 ### D2: how a copy is proven without the key
 **Needs attention because**: a stored format, and in the later step a wrong proof loses files.
@@ -49,7 +49,7 @@ migration and a read of all existing files, and cannot be made while uploading (
 The hash is HMAC-SHA-256, already used in 21. A machine keeps a digest of its own to find its own bit rot.
 Before the main server ever drops a file (later step) both machines are asked again; a stored date is never enough.
 **Outcome**: asked 2026-12-22 (D68), answer: "Random questions" (the check's option)
-**Flagged**: `revisit-security`
+**Flagged**: `revisit-security`, cleared 2026-12-22, `_docs/05_security/security_report_loop14_lent_computers.md`
 
 ### D3: copies on a machine that is off when an account or a file is deleted
 **Needs attention because**: it changes the promise of AC-27.
@@ -68,7 +68,7 @@ the mass-deletion stop of D12; revoked machine: only "erase everything" is answe
 "Keys are destroyed within 15 min" is too strong: dated database copies hold them 37 days, backups longer.
 **Recommendation**: A in that form, decided by automation. AC-27, the privacy page and the account deletion text say it.
 **Outcome**: asked 2026-12-22 (D69), answer: "Erase when it reconnects" (A)
-**Flagged**: `revisit-security`
+**Flagged**: `revisit-security`, cleared 2026-12-22, `_docs/05_security/security_report_loop14_lent_computers.md`
 
 ### D4: who adds a storage machine
 **Needs attention because**: authorisation.
@@ -86,4 +86,4 @@ an admin allows it (accounts do not record how a person joined; the invite row c
 something else, preferred B because sign-up is open to strangers; the permission answers that.
 **Recommendation**: A with the permission, decided by automation.
 **Outcome**: asked 2026-12-22 (D70), answer: "Each registered person" (A with the permission)
-**Flagged**: `revisit-security`
+**Flagged**: `revisit-security`, cleared 2026-12-22, `_docs/05_security/security_report_loop14_lent_computers.md`

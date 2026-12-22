@@ -42,6 +42,7 @@ pub struct StorageMachineServices {
     pub lending: Arc<dyn StorageLending>,
     pub copies: Arc<dyn LentCopies>,
     pub erase_stop: Arc<dyn LentEraseStop>,
+    pub repair_intake: Arc<dyn RepairIntake>,
 }
 
 /// Everything 11 calls, built by 12. 11 constructs none of it.

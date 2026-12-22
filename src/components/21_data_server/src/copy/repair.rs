@@ -5,21 +5,17 @@
 //! `KeptHeld` and `Rejected` change nothing here, `NotEligible` (already repaired, not damaged, in motion) counts as
 //! not repaired.
 
-use std::pin::Pin;
-use std::task::{Context, Poll};
-
-use bytes::Bytes;
 use contracts::{
     BlobError, ByteRange, ByteStream, PieceOutcome, RepairNeed, RepairOutcome, RepairStepSummary,
-    StoredCheck, StreamError,
+    StoredCheck, async_trait,
 };
-use futures_core::Stream;
 use sc_observability::log_warn;
 use uuid::Uuid;
 
 use super::engine::{Shared, StepError};
 use super::link::LinkError;
 use super::record_repo;
+use super::send::{Offering, send};
 use crate::fault;
 
 /// Where a repair step got to.
@@ -77,7 +73,12 @@ async fn offer(
         return Ok(());
     };
     summary.offered += 1;
-    match send(shared, blob_id, stored_len).await {
+    let copy = HeldCopy {
+        shared,
+        blob_id,
+        stored_len,
+    };
+    match send(&copy, stored_len, shared.settings.piece_size).await {
         Ok(Some(RepairOutcome::Repaired)) => summary.repaired += 1,
         Ok(Some(RepairOutcome::KeptHeld) | None) | Err(LinkError::NotEligible) => {}
         Ok(Some(RepairOutcome::Rejected)) => {
@@ -98,90 +99,32 @@ async fn offer(
     Ok(())
 }
 
-/// Sends the copy as pieces. The first call carries no bytes: the main server checks the file needs repair and says how
-/// much of an earlier offer it still holds, so an offer cut before resumes where it stopped and an ineligible file
-/// costs no transfer. Each answer names the length the main server holds, and the next piece starts there; when it
-/// holds every byte (a decision that failed before kept them), the next piece is empty, at the end, and asks for the
-/// decision again. `None`: the copy is gone from the volume.
-async fn send(
-    shared: &Shared,
+/// This server's copy as [`send`] offers it. `Ok(None)` of the whole offer: the copy is gone from the volume.
+struct HeldCopy<'a> {
+    shared: &'a Shared,
     blob_id: Uuid,
     stored_len: u64,
-) -> Result<Option<RepairOutcome>, LinkError> {
-    let (link, piece_size) = (&shared.ports.link, shared.settings.piece_size);
-    let mut offset = 0_u64;
-    let mut probing = true;
-    let mut stalled = 0_u8;
-    loop {
-        // At the end, an empty piece asks for the decision on what the main server holds whole.
-        let body = if probing || offset == stored_len {
-            empty_body()
-        } else {
-            let end = offset.saturating_add(piece_size).min(stored_len) - 1;
-            match shared
-                .ports
-                .stored
-                .open_stored(blob_id, Some(ByteRange { start: offset, end }))
-                .await
-            {
-                Ok(body) => body,
-                Err(BlobError::BlobMissing) => return Ok(None),
-                Err(error) => {
-                    return Err(LinkError::Unexpected(fault::caused(
-                        "held copy not opened",
-                        Some(shared.data_server_id),
-                        error,
-                    )));
-                }
-            }
-        };
-        match link
-            .offer_repair_piece(blob_id, stored_len, offset, body)
-            .await?
-        {
-            PieceOutcome::Finished(outcome) => return Ok(Some(outcome)),
-            PieceOutcome::Staged { received } => {
-                if received > stored_len {
-                    return Err(LinkError::Unexpected(fault::blob_event(
-                        "repair offer answered past its end",
-                        shared.data_server_id,
-                        blob_id,
-                    )));
-                }
-                // A piece that moved nothing means another sender holds the offer; give up until the next pass.
-                stalled = if !probing && received <= offset {
-                    stalled + 1
-                } else {
-                    0
-                };
-                if stalled >= MAX_STALLED {
-                    return Err(LinkError::Unexpected(fault::blob_event(
-                        "repair offer not moving",
-                        shared.data_server_id,
-                        blob_id,
-                    )));
-                }
-                offset = received;
-                probing = false;
-            }
+}
+
+#[async_trait]
+impl Offering for HeldCopy<'_> {
+    async fn open(&self, range: ByteRange) -> Result<Option<ByteStream>, LinkError> {
+        let stored = &self.shared.ports.stored;
+        match stored.open_stored(self.blob_id, Some(range)).await {
+            Ok(body) => Ok(Some(body)),
+            Err(BlobError::BlobMissing) => Ok(None),
+            Err(error) => Err(LinkError::Unexpected(fault::caused(
+                "held copy not opened",
+                Some(self.shared.data_server_id),
+                error,
+            ))),
         }
     }
-}
 
-/// Consecutive pieces the main server may answer without taking a byte before the offer is given up for this pass.
-const MAX_STALLED: u8 = 3;
-
-fn empty_body() -> ByteStream {
-    Box::pin(NoBytes)
-}
-
-struct NoBytes;
-
-impl Stream for NoBytes {
-    type Item = Result<Bytes, StreamError>;
-
-    fn poll_next(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        Poll::Ready(None)
+    async fn piece(&self, offset: u64, body: ByteStream) -> Result<PieceOutcome, LinkError> {
+        let link = &self.shared.ports.link;
+        link.offer_repair_piece(self.blob_id, self.stored_len, offset, body)
+            .await
     }
 }
 

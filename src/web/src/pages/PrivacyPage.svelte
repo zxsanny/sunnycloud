@@ -118,6 +118,11 @@
       passes through it on the way. We do not sell your data or give it to anyone else, unless the
       law requires it.
     </p>
+    <p class="text-body">
+      Members can lend disk space of their own computers to this server. Those computers keep second
+      copies of files, encrypted: the key stays on the server, so nobody can read the files there or
+      see their names or whose they are.
+    </p>
   </section>
 
   <section class="flex flex-col gap-3" aria-labelledby="delete-h">
@@ -130,6 +135,12 @@
       <li>
         “Delete account” on the Account page removes your files, links, devices, sessions and the
         Google Drive connection, normally within 15 minutes.
+      </li>
+      <li>
+        Encrypted copies on computers members lend are asked to be erased: 30 days after a file is
+        removed for good, or at once when an account is deleted. A computer that is off does it when
+        it is next on. We cannot force a computer that never comes back, but it cannot read what it
+        holds.
       </li>
       <li>
         The security log keeps its entries for the time above, under an account number and without

@@ -29,6 +29,7 @@ use uuid::Uuid;
 use crate::{admin, fault};
 
 pub use janitor::LentCopyJanitor;
+pub(crate) use repo::lost as copies_lost;
 
 /// How long a computer has to answer: reading 100 GB from a slow disk takes the better part of an hour.
 const ANSWER_WITHIN: Duration = Duration::from_secs(24 * 3600);

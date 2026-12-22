@@ -283,6 +283,16 @@ settings_table! {
     // Stored bytes one self-check step reads.
     data_server_check_budget: Size = dflt("512MiB", A).range("1B", "1TiB");
 
+    // A computer that lends disk space (21, AZ-4743), read only by `sunnycloud storage-machine ...`; a main server sets
+    // none of them. The address and the limit are required by `storage-machine run`.
+    storage_machine_server_url: Opt<Text> = unset(A);
+    // The lent folder: the encrypted files, the computer's token and, before the join, `join-code`.
+    storage_machine_root: Text = dflt("/var/lib/sunnycloud/storage-machine", A);
+    // The most the copies may take.
+    storage_machine_limit: Opt<Size> = unset(A);
+    // Bytes that stay free on that disk for its owner.
+    storage_machine_free_floor: Size = dflt("10GiB", A).range("0B", "1024TiB");
+
     // How often the main server decides which lent computer gets, proves or erases a copy (21, AZ-4740).
     lent_copies_interval: Dur = dflt("1m", A);
 

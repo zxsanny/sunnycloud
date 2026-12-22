@@ -85,3 +85,18 @@ S1-1 to S1-4, S1-6, S1-7 and S1-9 of `step1-second-data-server.md` in the copy s
 | A data server compromise exposes everything | accepted (D6); safeguards of ADR-019 and D10; re-checked by the next security audit |
 | Two sites accept changes | no automatic switch; one serving-authority rule and the fence arrive with takeover (OP-7) |
 | The component grows into a general cluster manager | one main server, copies only, no election, no placement |
+
+## 11. Lent computers (loop 14, ADR-023)
+
+A computer of a member that keeps encrypted copies and nothing else: no key, no name, no database. It is a kind of its own beside
+the data server, with its own tables (`storage_*`), token and routes; the two share only the repair staging and decision
+(`copy/intake.rs`), the sending side of an offer (`copy/send.rs`) and the outbound https client.
+
+| Folder | Runs on | Owns |
+|---|---|---|
+| `lending/` | main server | who may lend, the join code, the token, removal |
+| `lent/` | main server | which computer gets which file, hand-outs, proofs, erase orders, the mass-deletion stop; one step a minute |
+| `lender/` | the member's computer | joining, copying, answering, erasing, checking its own disk, bringing a copy back |
+
+Every file gets a copy on the computers of two different people when two exist, one otherwise. Contract:
+`contracts/21_data_server/storage_machines.md`. No file leaves the main server; that is AZ-4746.

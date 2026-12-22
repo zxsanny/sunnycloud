@@ -221,3 +221,27 @@ async fn an_administrator_allows_a_person_and_releases_the_stop() {
     );
     stack.stop().await;
 }
+
+#[tokio::test]
+async fn a_piece_of_a_copy_asked_back_goes_to_the_intake_of_the_computer_the_token_named() {
+    // Arrange
+    let stack = Stack::start().await;
+    stack.script.push(
+        "RepairIntake::offer_piece",
+        Ok::<_, RepairIntakeError>(PieceOutcome::Staged { received: 3 }),
+    );
+    let path = format!("/api/v1/storage-machine/repair-offers/{BLOB}/pieces/0?stored_len=9");
+
+    // Act
+    let reply = stack.as_token(MACHINE_TOKEN, "PUT", &path, b"abc").await;
+
+    // Assert
+    assert_eq!(reply.json(), json!({"status": "staged", "received": 3}));
+    assert_eq!(
+        stack.script.log(),
+        [format!(
+            "RepairIntake::offer_piece ({MACHINE_ID}, {BLOB}, 9, 0)"
+        )]
+    );
+    stack.stop().await;
+}

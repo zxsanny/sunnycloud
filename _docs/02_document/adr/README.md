@@ -28,3 +28,4 @@ back, and the original ADR's `Superseded by` field is updated.
 | 020 | [Users share files and folders in place, through a sharing table](020_sharing-with-users-in-place.md) | Accepted | 2026-12-16 | supersedes 018 |
 | 022 | [A team is an account nobody signs in to, whose folder is shared with its people in place](022_teams-as-accounts-shared-in-place.md) | Accepted | 2026-12-22 | amends 020, supersedes 018 |
 | 021 | [A vault is shared in place with other users, who open it with the owner's passphrase](021_shared-vault-with-one-passphrase.md) | Accepted | 2026-12-19 | amends 007, 020 |
+| 023 | [Members' computers keep encrypted second copies](023_lent-computers-keep-encrypted-second-copies.md) | Accepted | 2026-12-22 | amends 019 |

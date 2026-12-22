@@ -8,7 +8,7 @@ use axum::body::Body;
 use axum::extract::{RawPathParams, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use contracts::{ByteRange, ByteStream};
+use contracts::{ByteRange, ByteStream, RepairIntake};
 use sc_error::{CorrelationId, ErrorCode};
 
 use super::hub::{Caller, Hub};
@@ -138,22 +138,27 @@ pub(super) async fn repair_piece(
     uri: Uri,
     body: Body,
 ) -> Answer {
-    let blob_id = uuid_param(&params, "blob_id", caller.request_id)?;
-    let offset = integer_param::<u64>(&params, "offset", caller.request_id)?;
-    let stored_len = query_number::<u64>(&uri, "stored_len", caller.request_id)?
-        .ok_or_else(|| ApiProblem::validation("stored_len", "required", caller.request_id))?;
-    let outcome = hub
-        .ports(caller.request_id)?
-        .repair_intake
-        .offer_piece(
-            caller.data_server_id,
-            blob_id,
-            stored_len,
-            offset,
-            byte_stream(body),
-        )
+    let intake = &hub.ports(caller.request_id)?.repair_intake;
+    let sender = (caller.data_server_id, caller.request_id);
+    offered_piece(intake.as_ref(), sender, &params, &uri, body).await
+}
+
+/// The piece of a repair offer by the sender its token named, a data server or a lent computer.
+pub(in crate::registry) async fn offered_piece(
+    intake: &dyn RepairIntake,
+    (sender_id, request_id): (uuid::Uuid, CorrelationId),
+    params: &RawPathParams,
+    uri: &Uri,
+    body: Body,
+) -> Answer {
+    let blob_id = uuid_param(params, "blob_id", request_id)?;
+    let offset = integer_param::<u64>(params, "offset", request_id)?;
+    let stored_len = query_number::<u64>(uri, "stored_len", request_id)?
+        .ok_or_else(|| ApiProblem::validation("stored_len", "required", request_id))?;
+    let outcome = intake
+        .offer_piece(sender_id, blob_id, stored_len, offset, byte_stream(body))
         .await
-        .map_err(refused(caller.request_id))?;
+        .map_err(refused(request_id))?;
     Ok(Json(wire::piece_answer(outcome)).into_response())
 }
 

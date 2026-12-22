@@ -116,6 +116,8 @@ service_isolation() {
   case "$name" in
     api)
       isolation+=("--property=BindReadOnlyPaths=$MVP_SECRETS" "--property=BindPaths=$SUNNYCLOUD_BLOB_ROOT"
+        # Where a data server or a lent computer sends a repair; unset in an mvp.env older than 2026-12-22.
+        ${SUNNYCLOUD_DATA_SERVER_REPAIR_ROOT:+"--property=BindPaths=-$SUNNYCLOUD_DATA_SERVER_REPAIR_ROOT"}
         "--property=InaccessiblePaths=-$MVP_SECRETS/postgres_password -$MVP_SECRETS/mvp.env") ;;
     worker)
       isolation+=("--property=BindReadOnlyPaths=$MVP_SECRETS/worker_api_token"

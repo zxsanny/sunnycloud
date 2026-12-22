@@ -152,6 +152,11 @@ are accepted. The shared `.env` from before the three settings is `.env.before-a
 Redeployed 2026-12-14 with `6b840cd` (the web app plays videos, AZ-4633; no database changes): `doctor` 19 checks ok a minute after
 (the usual `media_worker` failure in the first seconds), the public pages answer and the served script holds the player.
 
+Redeployed 2026-12-22 with `a7053d60` (the server limit slider, AZ-4738; no database changes; reported by the loop 15 session): `doctor`
+20 checks ok (the usual `media_worker` failure in the first seconds), the public pages answer and the served script holds the slider.
+Not tested: a signed-in change of the limit on the live site. No CI run was listed for that commit; its checks ran locally. The lent
+computers (AZ-4739 to AZ-4745) are not on rig.
+
 Google Drive import (AZ-4722, from the release after `ee168558`). The release mounts `secrets/google_drive_client_id` and
 `secrets/google_drive_client_secret`. Rig already holds both, filled (N21, `google_drive_import_setup.md` step 7), so the next
 deploy needs no `init`; an install without them needs `rig-deploy.sh init` once (it creates them empty, the import stays off;

@@ -1,12 +1,11 @@
-import { BinaryPacker } from 'packbin';
 import { describe, expect, it } from 'vitest';
 import { hexOf, loadVectors } from '../../../tests/support/realtimeVectors';
+import { repack } from '../../../tests/support/realtimeRepack';
 import {
   decodeClientFrame,
   decodeServerFrame,
   encodePing,
   encodeSubscribe,
-  schemes,
   type ChangeFrame,
 } from './frames';
 
@@ -19,134 +18,6 @@ const vector = (name: string) => {
 
 const seq = (from: number, count: number) => Uint8Array.from({ length: count }, (_, i) => from + i);
 const hexSeq = (from: number, count: number) => hexOf(seq(from, count));
-
-/** The row packbin packs for a decoded server frame, to prove fields and bytes agree both ways. */
-function repack(frame: ReturnType<typeof expectFrame>): Uint8Array {
-  const raw = (hex: string | null) =>
-    hex === null
-      ? null
-      : Uint8Array.from(hex.replaceAll('-', '').match(/../g) ?? [], (b) => parseInt(b, 16));
-  switch (frame.type) {
-    case 'hello':
-      return BinaryPacker.pack(schemes.hello, {
-        version: frame.version,
-        ping_interval_s: frame.pingIntervalS,
-        max_client_frame: frame.maxClientFrame,
-      });
-    case 'pong':
-      return BinaryPacker.pack(schemes.pong, { nonce: frame.nonce });
-    case 'reset':
-      return BinaryPacker.pack(schemes.reset, {
-        reason: frame.reason,
-        epoch: frame.epoch,
-        seq: frame.seq,
-      });
-    case 'thumbState':
-      return BinaryPacker.pack(schemes.thumbState, {
-        content_hash: raw(frame.contentHash) as Uint8Array,
-        state: ['none', 'pending', 'ready', 'failed'].indexOf(frame.state),
-      });
-    case 'change':
-      return BinaryPacker.pack(schemes.change, {
-        epoch: frame.epoch,
-        seq: frame.seq,
-        node_id: raw(frame.nodeId) as Uint8Array,
-        kind: frame.nodeKind === 'file' ? 0 : 1,
-        thumb: ['none', 'pending', 'ready', 'failed'].indexOf(frame.thumb),
-        name: frame.name,
-        parent_id: raw(frame.parentId),
-        revision_id: raw(frame.revisionId),
-        size: frame.size,
-        content_hash: raw(frame.contentHash),
-        media_type: frame.mediaType,
-        deleted: frame.deleted ? true : null,
-        end: frame.end ? true : null,
-      });
-    case 'sharedOpened':
-      return BinaryPacker.pack(schemes.sharedOpened, {
-        folder_id: raw(frame.folderId) as Uint8Array,
-      });
-    case 'sharedChange':
-      return BinaryPacker.pack(schemes.sharedChange, {
-        folder_id: raw(frame.folderId) as Uint8Array,
-        seq: frame.seq,
-        node_id: raw(frame.nodeId) as Uint8Array,
-        kind: frame.nodeKind === 'file' ? 0 : 1,
-        thumb: ['none', 'pending', 'ready', 'failed'].indexOf(frame.thumb),
-        name: frame.name,
-        revision_id: raw(frame.revisionId),
-        size: frame.size,
-        content_hash: raw(frame.contentHash),
-        media_type: frame.mediaType,
-      });
-    case 'sharedGone':
-      return BinaryPacker.pack(schemes.sharedGone, {
-        folder_id: raw(frame.folderId) as Uint8Array,
-        node_id: raw(frame.nodeId) as Uint8Array,
-        seq: frame.seq,
-      });
-    case 'sharedEnded':
-      return BinaryPacker.pack(schemes.sharedEnded, {
-        folder_id: raw(frame.folderId) as Uint8Array,
-        reason: frame.reason,
-      });
-    case 'sharedThumb':
-      return BinaryPacker.pack(schemes.sharedThumb, {
-        folder_id: raw(frame.folderId) as Uint8Array,
-        content_hash: raw(frame.contentHash) as Uint8Array,
-        state: ['none', 'pending', 'ready', 'failed'].indexOf(frame.state),
-      });
-    case 'dataServerRow': {
-      const { server } = frame;
-      const micros = (iso: string | null | undefined) =>
-        iso ? BigInt(Date.parse(`${iso.slice(0, 19)}Z`)) * 1000n + BigInt(iso.slice(20, 26)) : null;
-      return BinaryPacker.pack(schemes.dataServerRow, {
-        id: raw(server.id) as Uint8Array,
-        state: ['waiting_for_join', 'enrolled', 'revoked'].indexOf(server.state) + 1,
-        added_at: micros(server.added_at) as bigint,
-        name: server.name,
-        confirmed_key_ids: server.confirmed_key_ids,
-        enrolled_at: micros(server.enrolled_at),
-        revoked_at: micros(server.revoked_at),
-        last_contact_at: micros(server.last_contact_at),
-        bundle_version: server.bundle_version == null ? null : BigInt(server.bundle_version),
-        needs_new_enrolment: server.needs_new_enrolment ? true : null,
-      });
-    }
-    case 'driveImport':
-      return BinaryPacker.pack(schemes.driveImport, {
-        run_id: raw(frame.runId) as Uint8Array,
-        state:
-          ['planning', 'running', 'paused', 'syncing', 'done', 'cancelled', 'failed'].indexOf(
-            frame.state,
-          ) + 1,
-        failure:
-          frame.failure === null
-            ? 0
-            : [
-                'no_space',
-                'quota_exceeded',
-                'storage_full',
-                'reconnect_needed',
-                'disconnected',
-                'target_in_vault',
-                'target_not_a_folder',
-                'tree_changed',
-                'account_not_active',
-                'listing_refused',
-              ].indexOf(frame.failure) + 1,
-        files_total: BigInt(frame.filesTotal),
-        files_done: BigInt(frame.filesDone),
-        bytes_total: BigInt(frame.bytesTotal),
-        bytes_done: BigInt(frame.bytesDone),
-        skipped: BigInt(frame.skipped),
-        skipped_paths: frame.firstSkipped.map((file) => file.path),
-        skipped_reasons: frame.firstSkipped.map((file) => file.reason),
-        time_left_s: frame.timeLeftS,
-        free_bytes: frame.freeBytes === null ? null : BigInt(frame.freeBytes),
-      });
-  }
-}
 
 function expectFrame(bytes: Uint8Array) {
   const decoded = decodeServerFrame(bytes);
@@ -311,6 +182,10 @@ describe('the server frames: the good vectors', () => {
     'data_server_row_active',
     'data_server_row_waiting',
     'data_server_row_revoked_must_enrol',
+    'storage_machine_row_waiting',
+    'storage_machine_row_joined',
+    'storage_machine_row_removed',
+    'storage_machine_gone',
     'drive_import_running',
     'drive_import_failed_reconnect',
   ])('packs the decoded fields of %s back to the bytes of the vector', (name) => {

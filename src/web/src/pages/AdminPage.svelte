@@ -8,6 +8,7 @@
   import DataServersTab from './admin/DataServersTab.svelte';
   import HealthTab from './admin/HealthTab.svelte';
   import InvitesTab from './admin/InvitesTab.svelte';
+  import LentComputersTab from './admin/LentComputersTab.svelte';
   import QuotasTab from './admin/QuotasTab.svelte';
   import TeamsTab from './admin/TeamsTab.svelte';
   import UsersTab from './admin/UsersTab.svelte';
@@ -59,6 +60,8 @@
         <QuotasTab />
       {:else if tab === 'data-servers'}
         <DataServersTab />
+      {:else if tab === 'lent-computers'}
+        <LentComputersTab />
       {:else}
         <HealthTab />
       {/if}

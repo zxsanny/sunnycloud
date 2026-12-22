@@ -15,7 +15,7 @@ DB_PORT="${MVP_DB_PORT:-5532}"
 umask 077
 mkdir -p "$MVP_SECRETS"
 chmod 700 "$MVP_SECRETS"
-mkdir -p "$MVP_DATA/blobs" "$MVP_RUN" "$MVP_DATA/scratch-interactive" "$MVP_DATA/scratch-general"
+mkdir -p "$MVP_DATA/blobs" "$MVP_DATA/data-server-repairs" "$MVP_RUN" "$MVP_DATA/scratch-interactive" "$MVP_DATA/scratch-general"
 
 created=()
 # make_secret NAME MODE GENERATOR...  (the generator writes the value on stdout)

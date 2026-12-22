@@ -12,8 +12,10 @@ mod changes;
 mod data_servers;
 mod drive_frames;
 mod frames;
+mod lent_frames;
 mod session;
 mod shared;
+mod storage_machines;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -76,7 +78,7 @@ pub struct RealtimeLimits {
     pub max_client_frame: usize,
     /// An open shared folder is looked at this often without a wake, so that the end of a share is noticed.
     pub shared_recheck: Duration,
-    /// A socket that follows the data servers looks at them this often (`WatchDataServers`).
+    /// A socket that follows data servers or lent computers looks at them this often.
     pub data_server_look: Duration,
 }
 

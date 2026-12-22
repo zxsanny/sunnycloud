@@ -11,6 +11,8 @@
 
 The rules by which 07 erases an account across components (F13, AC-27, AC-30). Hook implementers read this file to know how `AccountLifecycleHook::erase_batch` is called; the composition root reads it to build the purger. Trait signatures are in `contracts` part 1.
 
+Copies on lent computers are not a hook: 21 orders them erased by itself when it sees the account in state `deleting` (`contracts/21_data_server/storage_machines.md`, ADR-023), and the purge does not wait for them.
+
 ## Shape
 
 | Name | Signature (behavioural) | Errors | Blocking? |

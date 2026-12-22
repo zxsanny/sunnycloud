@@ -45,6 +45,20 @@ const REPAIRABLE: &str = "SELECT b.size, b.wrapped_key, b.master_key_id FROM blo
      WHERE b.id = $2 AND b.size IS NOT NULL AND b.state = 'committed' AND b.unavailable_at IS NOT NULL \
      AND EXISTS (SELECT 1 FROM data_servers d WHERE d.id = $1 AND d.state = 'enrolled')";
 
+/// The same for the lent computer `$1` (AZ-4744): in service, and with a proven copy that is not ordered erased.
+const REPAIRABLE_BY_LENT: &str = "SELECT b.size, b.wrapped_key, b.master_key_id FROM blobs b \
+     WHERE b.id = $2 AND b.size IS NOT NULL AND b.state = 'committed' AND b.unavailable_at IS NOT NULL \
+     AND EXISTS (SELECT 1 FROM storage_copies c JOIN storage_machines m ON m.id = c.machine_id \
+     WHERE m.id = $1 AND m.state = 'joined' AND c.blob_id = b.id AND c.proven_at IS NOT NULL \
+     AND c.erase_ordered_at IS NULL)";
+
+/// Whose offer a repair is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SenderKind {
+    DataServer,
+    LentComputer,
+}
+
 /// One wanted row: blob id, master key id, whether the main server can hand it out.
 pub(super) type WantedRow = (Uuid, i16, bool);
 
@@ -100,16 +114,21 @@ pub(super) async fn needs(
     .await
 }
 
-/// The record of `blob_id` when the data server is enrolled and the file needs repair; `None` otherwise.
+/// The record of `blob_id` when the sender may repair it and the file needs repair; `None` otherwise.
 pub(super) async fn repairable(
     db: &Db,
-    data_server_id: Uuid,
+    kind: SenderKind,
+    sender_id: Uuid,
     blob_id: Uuid,
 ) -> Result<Option<BlobRef>, RunError<DbError>> {
+    let statement = match kind {
+        SenderKind::DataServer => REPAIRABLE,
+        SenderKind::LentComputer => REPAIRABLE_BY_LENT,
+    };
     let row: Option<(i64, Vec<u8>, i16)> = db
         .run_system("data_server_repair_record", async |tx| {
-            sqlx::query_as(REPAIRABLE)
-                .bind(data_server_id)
+            sqlx::query_as(statement)
+                .bind(sender_id)
                 .bind(blob_id)
                 .fetch_optional(tx.conn())
                 .await

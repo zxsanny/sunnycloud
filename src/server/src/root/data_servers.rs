@@ -31,6 +31,7 @@ pub struct DataServers {
     pub key_delivery: Arc<MainKeyDelivery>,
     pub copy_source: Arc<MainCopySource>,
     pub repair_intake: Arc<MainRepairIntake>,
+    pub lent_repair_intake: Arc<MainRepairIntake>,
     pub board: Arc<MainStatusBoard>,
     pub health: Arc<DataServerHealth>,
     /// Computers of family members that lend disk space (AZ-4739), and the account hook that sets who may lend.
@@ -98,7 +99,15 @@ async fn data_servers(services: &ServiceContext) -> Result<DataServers, CliError
         build_info::VERSION.to_owned(),
         settings.data_server_contact_limit.get(),
     ));
+    let repair_intake = MainRepairIntake::new(
+        db.clone(),
+        stored.clone(),
+        audit.clone(),
+        settings.data_server_repair_root.as_ref(),
+    );
     Ok(DataServers {
+        lent_repair_intake: Arc::new(repair_intake.for_lent(stored.clone())),
+        repair_intake: Arc::new(repair_intake),
         lending: Arc::new(MainLending::new(
             db.clone(),
             audit.clone(),
@@ -150,12 +159,6 @@ async fn data_servers(services: &ServiceContext) -> Result<DataServers, CliError
             certificates,
         )),
         copy_source: Arc::new(MainCopySource::new(db.clone(), stored.clone())),
-        repair_intake: Arc::new(MainRepairIntake::new(
-            db,
-            stored,
-            audit,
-            settings.data_server_repair_root.as_ref(),
-        )),
         health: Arc::new(DataServerHealth(board.clone())),
         replication,
         board,

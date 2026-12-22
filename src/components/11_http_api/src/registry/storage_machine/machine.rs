@@ -5,7 +5,7 @@ use axum::Json;
 use axum::body::{Body, to_bytes};
 use axum::extract::{FromRequestParts, RawPathParams, State};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::IntoResponse;
 use contracts::StorageMachineIdentity;
 use sc_error::{CorrelationId, ErrorCode};
@@ -15,7 +15,7 @@ use super::wire;
 use crate::auth::StorageMachineCaller;
 use crate::json_body::{self, malformed};
 use crate::problem::ApiProblem;
-use crate::registry::data_server::{range, stored_response};
+use crate::registry::data_server::{offered_piece, range, stored_response};
 use crate::registry::request::{
     Anonymous, Answer, BODY_LIMIT, Services, missing_layer, refused, request_id, uuid_param,
 };
@@ -179,6 +179,18 @@ pub(super) async fn answer(
         .await
         .map_err(refused(caller.request_id))?;
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+pub(super) async fn repair_piece(
+    State(services): State<Services>,
+    InService(caller): InService,
+    params: RawPathParams,
+    uri: Uri,
+    body: Body,
+) -> Answer {
+    let intake = services.storage_machines.repair_intake.as_ref();
+    let sender = (caller.machine.id, caller.request_id);
+    offered_piece(intake, sender, &params, &uri, body).await
 }
 
 pub(super) async fn erased_everything(

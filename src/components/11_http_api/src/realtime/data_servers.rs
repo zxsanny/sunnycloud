@@ -78,18 +78,23 @@ enum Rows {
     Now(Vec<DataServerView>),
 }
 
-async fn read(connection: &Connection) -> Result<Rows, End> {
-    let (services, principal) = (&connection.services, &connection.principal);
-    match services.principal_revalidator.revalidate(principal).await {
-        Ok(true) => {}
-        Ok(false) => return Err(End::Close(4401, "session ended")),
+/// Whether the session still stands; an ended one ends the socket. `false`: it could not be checked, skip this look.
+pub(super) async fn signed_in(connection: &Connection) -> Result<bool, End> {
+    let revalidator = &connection.services.principal_revalidator;
+    match revalidator.revalidate(&connection.principal).await {
+        Ok(true) => Ok(true),
+        Ok(false) => Err(End::Close(4401, "session ended")),
         Err(error) => {
-            log_warn!(
-                "realtime data server look skipped: session check failed",
-                err = &error
-            );
-            return Ok(Rows::Skipped);
+            log_warn!("realtime look skipped: session check failed", err = &error);
+            Ok(false)
         }
+    }
+}
+
+async fn read(connection: &Connection) -> Result<Rows, End> {
+    let principal = &connection.principal;
+    if !signed_in(connection).await? {
+        return Ok(Rows::Skipped);
     }
     let Some(ports) = &connection.data_servers else {
         return Ok(Rows::Refused);

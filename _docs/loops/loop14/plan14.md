@@ -40,3 +40,6 @@ Batches: 1 AZ-4739; 2 AZ-4740 and AZ-4741; 3 AZ-4742; 4 AZ-4743 and AZ-4745 (dis
 [AZ-4740] The server gives every file an encrypted copy on two people's computers, keeps the list of who holds what, and orders copies erased 30 days after a file is deleted, at once for a deleted account. A mass deletion waits for an administrator.
 [AZ-4741] A copy counts only after the computer answers a random question about the whole file; it is asked again every 30 days, and one that stops answering stops counting.
 [AZ-4742] The web addresses for all of this: joining, the computer's own calls, a person's computers, the administrator's list and permission.
+[AZ-4743] The program for a member's computer: one file to unpack, one command with a folder and a size, and it runs by itself. It asks the server what to keep, proves it, erases only when told to, and never uses more than the size given.
+[AZ-4745] A person adds, follows and removes their computers on the Account page; the administrator sees all of them, says who may lend and releases a stopped mass erasing. The rows change by themselves. The data servers tab now does so too; before, it changed only on a reload.
+[AZ-4744] A file the server lost or finds damaged comes back from a member's computer, and is taken only after the server's own check.

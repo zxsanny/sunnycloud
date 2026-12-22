@@ -66,6 +66,7 @@ administrator releases it (D69). Deleted accounts and removed computers never wa
 | `POST /api/v1/storage-machine/work-orders` | StorageMachine, removed too | `work` |
 | `GET /api/v1/storage-machine/stored-blobs/{blob_id}` | StorageMachine | `open`; a closed `Range` is mandatory, else 416 |
 | `POST /api/v1/storage-machine/held-copies`, `lost-copies`, `erased-copies`, `answers` | StorageMachine | `held`, `lost`, `erased`, `answer` |
+| `PUT /api/v1/storage-machine/repair-offers/{blob_id}/pieces/{offset}?stored_len=N` | StorageMachine | `RepairIntake::offer_piece` |
 | `POST /api/v1/storage-machine/full-erasures` | StorageMachine, removed too | `erased_everything` |
 | `POST`, `GET /api/v1/storage-machines`, `DELETE /api/v1/storage-machines/{id}` | SessionOnly | `add`, `own`, `remove_own` |
 | `GET /api/v1/admin/storage-machines`, `DELETE /api/v1/admin/storage-machines/{id}` | Admin | `all` with `allowed` and `stopped_at`; `remove` |
@@ -73,6 +74,35 @@ administrator releases it (D69). Deleted accounts and removed computers never wa
 | `POST /api/v1/admin/storage-erase-releases` | Admin | `release` |
 
 Every refused credential, and a removed computer on any other route, gets one and the same 403 `forbidden`.
+
+## Repair (AZ-4744)
+
+A file the main server marked damaged or missing is listed under `offer` for every computer in service with a proven copy, at
+most 10 at a contact. The computer checks its copy and sends it in pieces of 4 MiB through the same intake as a data server's
+repair (`contracts/21_data_server/ports.md`, `MainRepairIntake::for_lent`).
+
+| Rule | How |
+|---|---|
+| Only the right bytes are installed | 04 checks the complete candidate against the main server's own record |
+| Less trust than a data server | the right to offer and the stated length are checked on every piece, before a byte is kept |
+| A rejected copy no longer counts | it loses its proof, so this computer is not asked for it again before it proved a new one |
+| Nobody holds back another | staging and receiving are per computer; only the final decision runs one at a time |
+
+## The program (AZ-4743)
+
+`sunnycloud storage-machine run`, component 21 `lender/`, on Linux. No key and no database. One pass: report files in place
+(once after a start), ask for work, erase, bring back, prove, fetch; again at once after work, else after 60 s.
+
+| Rule | How |
+|---|---|
+| Erases only on an order | a refusal, an error or an unusable answer erases nothing |
+| A cut transfer goes on | the bytes that arrived stay in `parts/`; the next fetch asks for the rest |
+| A file counts as held only whole | read back for its SHA-256 and synced before it is put in place |
+| Never past the limit or into the kept free space | checked before each file |
+| Damage is noticed | every answer and a slow round of its own (1 MiB/s) compare the file with its checksum; a damaged one is reported and fetched again |
+| An unmounted disk is not filled | the token lives in the lent folder, so without the disk there is no token |
+
+Install package and guide: `deploy/storage-machine/`, `_docs/04_deploy/lend_disk_space.md`.
 
 ## Stored values
 

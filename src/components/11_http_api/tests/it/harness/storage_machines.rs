@@ -58,6 +58,7 @@ pub fn storage_machine_services(
         lending: LentStub::new(script),
         copies: LentStub::new(script),
         erase_stop: LentStub::new(script),
+        repair_intake: LentStub::new(script),
     }
 }
 
@@ -78,6 +79,25 @@ impl LentStub {
         self.0
             .take::<Result<T, E>>(key)
             .unwrap_or_else(|| Err(unexpected(unscripted(key))))
+    }
+}
+
+#[contracts::async_trait]
+impl RepairIntake for LentStub {
+    async fn offer_piece(
+        &self,
+        sender_id: Uuid,
+        blob_id: Uuid,
+        stored_len: u64,
+        offset: u64,
+        _: ByteStream,
+    ) -> Result<PieceOutcome, RepairIntakeError> {
+        let arguments = format!("{sender_id}, {blob_id}, {stored_len}, {offset}");
+        self.next(
+            "RepairIntake::offer_piece",
+            arguments,
+            RepairIntakeError::Unexpected,
+        )
     }
 }
 

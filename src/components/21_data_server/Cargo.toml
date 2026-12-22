@@ -63,6 +63,8 @@ rustix = { version = "1.1", features = ["fs"] }
 sc_clock = { path = "../../shared/clock", features = ["runtime"] }
 # A real main server keyring seals the ring; a real data server keyring with a key folder installs it.
 sunnycloud-blobstore = { path = "../04_blobstore" }
+# The lent folder of the storage machine program's tests.
+tempfile = "3"
 # Per-test PostgreSQL databases.
 sc_testdb = { path = "../../shared/testdb" }
 # The interleaved confirmation test gives a racing confirmation a bounded time to overtake.
