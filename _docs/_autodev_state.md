@@ -115,4 +115,10 @@ role: launcher
   - session: uds:/run/user/1000/cc-socks/2841375.sock
   - tasks: trim-redundant-tests Trim redundant/duplicate Rust tests to cut nextest wall time (3 pts)
   - expected done: 2026-12-22T20:05Z
+  - status: merged (2026-12-22), CPU limit 12 to 18 (owner: "Raise to 18 anyway"), not measured yet; the worktree stays while its session is open
+- sunnycloud-loop-21-drive-listing-ceiling
+  - path: /develop/zxsanny/sunnycloud-loop-21-drive-listing-ceiling
+  - branch: loop/21-drive-listing-ceiling
+  - tasks: google-drive-listing-ceiling Google Drive import: a ceiling on a listing (3 pts)
+  - expected done: 2026-12-22T19:00Z
   - status: in progress

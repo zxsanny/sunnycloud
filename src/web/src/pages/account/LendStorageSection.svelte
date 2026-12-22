@@ -25,11 +25,9 @@
   let name = $state('');
   let adding = $state(false);
   let addError = $state<ApiError | null>(null);
-  /** The join code exists only in the add answer: kept in memory until the panel is closed or the page is left. */
-  let created = $state<{ name: string; code: string; expires: string } | null>(null);
+  /** The join code exists only in the add answer: its command is kept in memory until the panel is closed or the page is left. */
+  let created = $state<{ name: string; command: string; expires: string } | null>(null);
   let removing = $state<StorageMachine | null>(null);
-
-  const command = joinCommand(window.location.origin);
 
   async function add(event: SubmitEvent) {
     event.preventDefault();
@@ -46,7 +44,7 @@
     name = '';
     created = {
       name: forName,
-      code: result.value.join_code,
+      command: joinCommand(window.location.origin, result.value.join_code),
       expires: result.value.join_code_expires_at,
     };
     await machines.refresh();
@@ -122,7 +120,7 @@
             placeholder="For example: Living room NAS"
             bind:value={name}
             autocomplete="off"
-            helper="You get a join code for it. It needs Linux and Docker."
+            helper="You get one command to run on it. It needs Linux and Docker."
             error={addError ? refusal(addError) : undefined}
           />
         </div>
@@ -137,31 +135,24 @@
 
   {#if created}
     <div class="flex flex-col gap-3 rounded-card bg-sun-fill p-4 text-sun-on">
-      <h3 class="text-h3">Join code for {created.name}</h3>
-      <p
-        class="rounded-control border border-line bg-raised p-3 font-code text-small break-all text-ink"
-        data-testid="lend-join-code"
-      >
-        {created.code}
-      </p>
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <CopyButton text={created.code} label="Copy join code" />
-        <p class="text-small font-semibold">
-          Shown only now. Works once, until {formatDateTime(created.expires)}.
-        </p>
-        <Button size="sm" variant="ghost" onclick={() => (created = null)}>Close</Button>
-      </div>
+      <h3 class="text-h3">Set up {created.name}</h3>
       <p class="text-small">
-        On the computer, unpack the setup file your administrator gave you and run this in its
-        folder. Change the folder and the space to lend; it then asks for the code.
+        Open a terminal on that computer and paste this. It asks which folder and how much space to
+        lend, then does the rest.
       </p>
       <p
         class="rounded-control border border-line bg-raised p-3 font-code text-small break-all text-ink"
         data-testid="lend-command"
       >
-        {command}
+        {created.command}
       </p>
-      <div><CopyButton text={command} label="Copy command" /></div>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <CopyButton text={created.command} label="Copy command" />
+        <p class="text-small font-semibold">
+          Shown only now. Works once, until {formatDateTime(created.expires)}.
+        </p>
+        <Button size="sm" variant="ghost" onclick={() => (created = null)}>Close</Button>
+      </div>
     </div>
   {/if}
 </section>

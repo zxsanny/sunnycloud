@@ -7,39 +7,43 @@ At first these are second copies. When the server's own disk runs full, large fi
 only on lent computers, always on two, of two different people. That is how lending adds space for everybody. It counts
 once computers of two people have been on for a day, nine hours out of ten.
 
-Files: `deploy/storage-machine/storage-machine.sh` and `compose.yml`. The program is the server's own image, run as
-`sunnycloud storage-machine run`.
+## 1. On the computer that lends
 
-## 1. Make the file to hand over (whoever runs the server)
+Needed: Linux on a 64-bit Intel or AMD processor, Docker with the compose plugin, and an account that may use Docker (not root).
 
-```bash
-deploy/storage-machine/storage-machine.sh pack <image of the running release> sunnycloud-storage-machine.tar.gz
-```
+1. On the Account page of the web app, under "Storage you lend", give the computer a name and press "Add computer".
+2. Copy the command shown there, paste it into a terminal on that computer, and answer two questions: which folder, and how
+   many GiB at most. The command works once, for 15 minutes.
 
-Give the file to the family member. It holds no secret.
+It downloads the program from the site, joins and starts. From then on it starts by itself with the computer. 20 GiB of the disk
+always stay free for its owner.
 
-## 2. On the member's computer
-
-Needed: Linux, Docker with the compose plugin, an account that may use Docker, and a new empty folder on the disk to lend.
-
-1. On the Account page of the web app, under "Storage you lend", add the computer. Keep the join code on screen: it works
-   once, for 15 minutes.
-2. Unpack the file, then in its folder:
-
-```bash
-./storage-machine.sh join --folder /mnt/big-disk/sunnycloud --limit 500GiB
-```
-
-It asks for the code and starts. From then on it starts by itself with the computer.
+The commands below are in the lent folder, for example `~/sunnycloud-lent/setup/storage-machine.sh status ~/sunnycloud-lent`.
 
 | Command | What it does |
 |---|---|
 | `storage-machine.sh status DIR` | whether it runs, and its last messages |
 | `storage-machine.sh limit DIR 800GiB` | another limit. With a lower one, copies that no longer fit are erased at the server's order; files the server has nowhere else go only after it has them back |
-| `storage-machine.sh update DIR` | after unpacking a newer file, runs that version |
+| `storage-machine.sh update DIR` | run from a newer unpacked setup file (section 2): runs that version |
 | `storage-machine.sh stop DIR` | stops it; the copies stay |
 
-`--keep-free 50GiB` with `join` sets what stays free on the disk for its owner (20GiB when not given).
+## 2. By hand, and newer versions
+
+The setup file is at `https://drive.zxsanny.com/lend/sunnycloud-storage-machine.tar.gz`; it holds no secret. Every deploy packs it
+from the running version (`rig-deploy.sh`, into `shared/lend/`). On another install, whoever runs the server puts `lend.sh` and the
+packed file into the `lend` folder beside `compose.yml`:
+
+```bash
+deploy/storage-machine/storage-machine.sh pack <image of the running release> sunnycloud-storage-machine.tar.gz
+```
+
+Unpacked, it joins without the one command and then asks for the code (the part between the quotes of the command on the page):
+
+```bash
+./storage-machine.sh join --folder /mnt/big-disk/sunnycloud --limit 500GiB --keep-free 50GiB --server https://drive.zxsanny.com
+```
+
+The program is the server's own image, run as `sunnycloud storage-machine run`.
 
 ## 3. Stop lending
 

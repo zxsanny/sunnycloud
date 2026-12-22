@@ -36,9 +36,12 @@ export function copiesText(machine: StorageMachine): string {
   return `${machine.proven_files} of ${machine.files} checked`;
 }
 
-/** The command for the computer, for the server this page came from. The code is asked for, never part of it. */
-export function joinCommand(origin: string): string {
-  return `./storage-machine.sh join --folder /path/to/empty/folder --limit 500GiB --server ${origin}`;
+/**
+ * The one command for the computer, for the server this page came from. It carries the join code, which works once and for
+ * 15 minutes, in the environment: other accounts of that computer can read a program's arguments.
+ */
+export function joinCommand(origin: string, code: string): string {
+  return `SC_JOIN_CODE='${code}' bash -c "$(curl -fsSL ${origin}/lend/lend.sh)" lend ${origin}`;
 }
 
 /** Lent computers on a page: read once over REST, then each change is pushed by the server. No timer asks for them. */

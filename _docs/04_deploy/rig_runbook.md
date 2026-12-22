@@ -73,6 +73,8 @@ The stack is now reachable on rig's loopback only. The public name works after t
 ## Later deploys, rollback, logs
 
 - `rig-deploy.sh deploy [sha]` as above; a release stays on rig with its images. The old releases are not pruned automatically; remove one by hand (`rm -rf` of `releases/<sha>` and `docker image rm sunnycloud-{api,worker,decoder}:<sha12>`) only for a sha that is neither `last-good` nor `previous-good`.
+- Before `up`, a deploy packs the setup for lending computers (AZ-4757) from its own api image into `shared/lend/`; Caddy hands the
+  folder out at `/lend/` (`lend.sh`, `sunnycloud-storage-machine.tar.gz`), so nobody has to be given a file.
 - `rig-deploy.sh rollback [sha]` re-ups an earlier release (default `previous-good`) from its kept images, with no build. A release that applied a database migration cannot be rolled back this way: the api refuses an older schema and the way back is a restore (`deployment_procedures.md`).
 - A failed deploy leaves the running stack as it was while the build fails; once `up` has started, a failed health wait prints how to roll back and does not roll back by itself.
 - `rig-deploy.sh logs [service] [lines]`, `rig-deploy.sh status`.
@@ -165,6 +167,8 @@ database migrations, so `rollback` cannot go back to `cd9f9681`: the way back is
 `/azaion/sunnycloud/backups/db-before-b07f19fb-20261222T151447Z.dump` (read back in full; same machine as the database). A Drive import
 was running: after a deploy it goes on by itself when the lease of the old server ends, up to ten minutes later. Not tested: a signed-in
 walk on the live site, a real lent computer in another home.
+The setup file for lent computers was packed from this image (`dist/sunnycloud-storage-machine.tar.gz` in the checkout, program
+`0b2ecf9f6dc9`; checked: it unpacks, starts, reaches the live server, and a made-up join code is refused).
 
 Google Drive import (AZ-4722, from the release after `ee168558`). The release mounts `secrets/google_drive_client_id` and
 `secrets/google_drive_client_secret`. Rig already holds both, filled (N21, `google_drive_import_setup.md` step 7), so the next

@@ -69,14 +69,16 @@ describe('the lent computers of a page', () => {
     ]);
   });
 
-  it('names the server of the page in the command and never a code', () => {
+  it('gives one command with the server of the page, and the code never as an argument', () => {
     // Arrange
+    const origin = 'https://cloud.example.org';
 
     // Act
-    const command = joinCommand('https://cloud.example.org');
+    const command = joinCommand(origin, 'sc_smj_ONCE');
 
     // Assert
-    expect(command).toContain('--server https://cloud.example.org');
-    expect(command).toContain('--limit');
+    expect(command).toBe(
+      `SC_JOIN_CODE='sc_smj_ONCE' bash -c "$(curl -fsSL ${origin}/lend/lend.sh)" lend ${origin}`,
+    );
   });
 });

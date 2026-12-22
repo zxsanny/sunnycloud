@@ -150,6 +150,8 @@ services:
       - "443:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # lend.sh and the file of `storage-machine.sh pack` (_docs/04_deploy/lend_disk_space.md); empty: 404.
+      - ./lend:/srv/lend:ro
       - caddy_data:/data
       - caddy_config:/config
     networks:
