@@ -126,12 +126,19 @@ test('a reloaded tab resumes the same file and resends at most 10 MiB', async ({
   // Arrange
   const api = new FakeApi({ blockDelayMs: 300 });
   const big = onDisk('archive.bin', patternBytes(20 * MIB));
+  // The rest of the file waits, or on a busy computer the upload ends before the reload and nothing is left to resume.
+  api.uploads.faults.push((_request, route) =>
+    route.includes('/blocks/') && api.uploads.blockLog.length >= 3
+      ? new Promise<Response>(() => {})
+      : undefined,
+  );
   await start(page, api);
   await picker(page).setInputFiles(big);
   await expect.poll(() => api.uploads.blockLog.length).toBeGreaterThanOrEqual(3);
 
   // Act
   await page.reload();
+  api.uploads.faults = [];
   await expect(page.getByText('1 upload stopped when the tab closed.')).toBeVisible();
   await page.getByRole('button', { name: 'Select file for archive.bin' }).click();
   await picker(page).setInputFiles(big);
