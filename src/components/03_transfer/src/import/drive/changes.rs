@@ -150,6 +150,22 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_of_another_shape_is_told_by_its_place_never_by_what_it_holds() {
+        // Arrange
+        let body = br#"{"changes":[{"fileId":"a","file":"Divorce papers.pdf"}]}"#;
+
+        // Act
+        let read = serde_json::from_slice::<Changes>(body).map_err(|error| shape(&error));
+
+        // Assert
+        let Err(GoogleError::Unexpected(fault)) = read else {
+            panic!("a file that is a text is another shape");
+        };
+        assert!(fault.to_string().contains("line 1 column"), "{fault}");
+        assert!(!fault.to_string().contains("Divorce"), "{fault}");
+    }
+
+    #[test]
     fn a_page_with_no_token_is_an_answer_the_server_does_not_read() {
         // Arrange
         let page: Changes = serde_json::from_slice(br#"{"changes":[]}"#).expect("parses");

@@ -2764,10 +2764,10 @@ export interface components {
                 target: string;
             };
             /**
-             * @description Set when `state` is `failed`. `no_space`: the new bytes (`bytes_total`) are more than the free space (`free_bytes`). `listing_refused`: Google refused to list the Drive; a new run lists again.
+             * @description Set when `state` is `failed`. `no_space`: the new bytes (`bytes_total`) are more than the free space (`free_bytes`). `listing_refused`: Google refused to list the Drive; a new run lists again. `drive_too_large`: the Drive, with the files shared with the person, has more than 500,000 items.
              * @enum {string|null}
              */
-            failure: "no_space" | "quota_exceeded" | "storage_full" | "reconnect_needed" | "disconnected" | "target_in_vault" | "target_not_a_folder" | "tree_changed" | "account_not_active" | "listing_refused" | null;
+            failure: "no_space" | "quota_exceeded" | "storage_full" | "reconnect_needed" | "disconnected" | "target_in_vault" | "target_not_a_folder" | "tree_changed" | "account_not_active" | "listing_refused" | "drive_too_large" | null;
             /** Format: int64 */
             files_done: number;
             /** Format: int64 */

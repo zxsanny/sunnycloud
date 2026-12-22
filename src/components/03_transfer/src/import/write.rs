@@ -48,7 +48,7 @@ pub(super) async fn import_file(
                 Ok(StartUploadOutcome::Started(started)) => started,
                 Ok(StartUploadOutcome::NothingToSend { .. }) => {
                     return Err(ImportError::Unexpected(
-                        format!("a new upload key for `{shown}` met a commit receipt").into(),
+                        format!("a new upload key for {} met a commit receipt", place(file)).into(),
                     ));
                 }
                 Err(error) => return upload_failure(error, &shown),
@@ -64,7 +64,7 @@ pub(super) async fn import_file(
             Ok(None) => break,
             Err(()) => return changed(uploads, account, started.upload_id).await,
         };
-        let index = u32::try_from(blocklist.len()).map_err(|_| too_large(&shown))?;
+        let index = u32::try_from(blocklist.len()).map_err(|_| too_large(file))?;
         let hash = hash_block(&block);
         let length = block.len() as u64;
         read = read.saturating_add(length);
@@ -179,10 +179,10 @@ async fn import_empty(
             EntryError::ParentGone | EntryError::ParentNotFound | EntryError::NotAFolder,
         )) => Err(ImportError::TreeChanged(shown.to_owned())),
         Some(BatchEntryResult::Failed(other)) => Err(ImportError::Unexpected(
-            format!("the commit of `{shown}` failed: {other:?}").into(),
+            format!("the commit of {} failed: {other:?}", place(file)).into(),
         )),
         None => Err(ImportError::Unexpected(
-            format!("the commit of `{shown}` returned no entry").into(),
+            format!("the commit of {} returned no entry", place(file)).into(),
         )),
     }
 }
@@ -284,8 +284,16 @@ async fn changed(
     Ok(FileOutcome::Skipped(SkipReason::ChangedWhileReading))
 }
 
-fn too_large(shown: &str) -> ImportError {
-    ImportError::Unexpected(format!("`{shown}` is too large for one upload").into())
+fn too_large(file: &ReadyFile) -> ImportError {
+    ImportError::Unexpected(format!("{} is too large for one upload", place(file)).into())
+}
+
+/// The file in a fault's text, which is logged: its folder and size, never its name or path.
+fn place(file: &ReadyFile) -> String {
+    format!(
+        "a file of {} bytes for the folder {}",
+        file.size, file.parent_id
+    )
 }
 
 fn upload_failure(error: UploadError, shown: &str) -> Result<FileOutcome, ImportError> {

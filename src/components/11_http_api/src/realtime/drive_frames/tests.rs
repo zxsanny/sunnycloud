@@ -175,6 +175,7 @@ fn every_state_and_failure_has_the_number_of_the_contract() {
         Some(DriveRunFailure::TreeChanged),
         Some(DriveRunFailure::AccountNotActive),
         Some(DriveRunFailure::ListingRefused),
+        Some(DriveRunFailure::DriveTooLarge),
     ];
 
     // Act
@@ -185,7 +186,7 @@ fn every_state_and_failure_has_the_number_of_the_contract() {
 
     // Assert
     assert_eq!(state_numbers, [1, 2, 3, 4, 5, 6, 7]);
-    assert_eq!(failure_numbers, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert_eq!(failure_numbers, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 }
 
 #[test]

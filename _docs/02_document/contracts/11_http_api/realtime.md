@@ -3,9 +3,9 @@
 **Component**: 11_http_api (adapter code in 05_sync_feed and 08_media_jobs for the hooks of the section "What the server builds")
 **Producer**: MVP roadmap `_docs/02_document/mvp_roadmap.md`, decision D5, package 5E
 **Consumers**: web app (AZ-3938 file browser, AZ-3945 previews, AZ-4554 admin data servers tab, AZ-4726 Google Drive import page), tests of both languages
-**Version**: 0.7.0 (protocol version in `Hello`: 1)
+**Version**: 0.7.2 (protocol version in `Hello`: 1)
 **Status**: implemented (stages 1 and 2): handshake, session loop, every frame of this document, close codes, limits, `media_type`, `ThumbState` pushes
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-22
 
 ## Purpose
 
@@ -187,7 +187,7 @@ and then follows it on this socket (AZ-4725, contract `../03_transfer/google_dri
 |-------|------|------|---------|
 | 0 | `run_id` | id | the run |
 | 1 | `state` | u8 | 1 planning, 2 running (copying), 3 paused, 4 syncing, 5 done, 6 cancelled, 7 failed |
-| 2 | `failure` | u8 | 0 none; when `failed`: 1 no_space, 2 quota_exceeded, 3 storage_full, 4 reconnect_needed, 5 disconnected, 6 target_in_vault, 7 target_not_a_folder, 8 tree_changed, 9 account_not_active, 10 listing_refused |
+| 2 | `failure` | u8 | 0 none; when `failed`: 1 no_space, 2 quota_exceeded, 3 storage_full, 4 reconnect_needed, 5 disconnected, 6 target_in_vault, 7 target_not_a_folder, 8 tree_changed, 9 account_not_active, 10 listing_refused, 11 drive_too_large |
 | 3 | `files_total` | u64 | files of the plan |
 | 4 | `files_done` | u64 | files copied or found there |
 | 5 | `bytes_total` | u64 | bytes of the plan |
@@ -366,3 +366,4 @@ probe_all 7f092c010000ffffffffffffffff062bfcfee119b2020001000200055a00020a000000
 | 0.6.2 | 2026-12-20 | `DriveImport`: `free_bytes` in the `present` flags (bit 1), so the page shows the space check from the frames too; both vectors carry 1.2 TB free (AZ-4726, decision D18) |
 | 0.7.0 | 2026-12-22 | Lent computers: `WatchStorageMachines` 0x61, `StorageMachineRow` 0x71, `StorageMachineGone` 0x72 (AZ-4745) |
 | 0.7.1 | 2026-12-22 | `StorageMachineRow`: `giving_back`, the files a computer still sends back (AZ-4752) |
+| 0.7.2 | 2026-12-22 | `DriveImport.failure` 11 `drive_too_large` (AZ-4756) |

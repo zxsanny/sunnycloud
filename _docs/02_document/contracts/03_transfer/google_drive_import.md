@@ -3,7 +3,7 @@
 **Component**: 03_transfer
 **Producer task**: AZ-4723 (`_docs/02_tasks/done/AZ-4723_google_drive_import_job.md`)
 **Consumer tasks**: AZ-4723 (11 routes under `/api/v1/imports/google-drive/runs`), AZ-4724 (keep in sync), AZ-4725 (progress frames), AZ-4726 (the web page)
-**Version**: 1.6.0
+**Version**: 1.7.0
 **Status**: active
 **Last Updated**: 2026-12-22
 
@@ -26,7 +26,7 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
   already_there, skipped, first_skipped, started_at, finished_at }`; `first_skipped` is the same list as the
   progress's (below), so the REST first load and the frames show the same skipped files (AZ-4726, decision D18); `DriveRunState`: planning, running, paused, syncing, done,
   cancelled, failed (`is_active`: planning, running, paused, syncing); `DriveRunFailure`: no_space {needed, free}, quota_exceeded, storage_full, reconnect_needed, disconnected,
-  target_in_vault, target_not_a_folder, tree_changed, account_not_active, listing_refused.
+  target_in_vault, target_not_a_folder, tree_changed, account_not_active, listing_refused, drive_too_large.
 - `DriveRunAction`: pause, resume, cancel, sync_on, sync_off.
 - `DriveImportError`: FeatureOff, NotConnected, ReconnectNeeded, ProviderUnavailable, StateConflict, NoRun,
   TargetInvalid, FolderInvalid, FolderNotFound, Unexpected.
@@ -90,6 +90,13 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
 12. Chosen folders (AZ-4731). A chosen folder id the listing does not have as a folder (deleted, trashed, no longer
    shared) is a skipped entry `Google Drive folder <id>` with the reason "the folder is no longer in your Google
    Drive"; the other chosen folders are planned as before.
+13. The ceiling of a read (AZ-4756, owner's decision D65). A listing holds at most 500,000 items and 5,000 pages; one
+   that has more ends the run `failed: drive_too_large`, and a next page that is the page just read ends it
+   `failed: listing_refused`. The listing is always the whole Drive with the files shared with the person, whatever
+   folders are chosen, so choosing folders does not make a larger Drive fit. A change list past the same ceiling, or
+   with such a page, plans the run again, which copies only what is new or changed. The text of a fault, which is
+   logged, names a file by its folder's id and size or its number in the plan, and an unreadable answer by line and
+   column: never a file name or a path.
 
 ## Change Log
 
@@ -103,3 +110,4 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
 | 1.4.0 | 2026-12-20 | `DriveRun.first_skipped`, `DriveImportProgress.free_bytes`: the page shows the skipped files and the space check from either source (decision D18) | AZ-4726 |
 | 1.5.0 | 2026-12-20 | The folder picker: `DriveImportService::folders`, `DriveFolderEntry`, `FolderInvalid`, `FolderNotFound`; a missing chosen folder is a skipped entry (rule 12) | AZ-4731 |
 | 1.6.0 | 2026-12-22 | Up to four files copied at once (rules 4 and 5) | AZ-4755 |
+| 1.7.0 | 2026-12-22 | `drive_too_large`: a listing stops at 500,000 items; no names in fault texts (rule 13) | AZ-4756 |

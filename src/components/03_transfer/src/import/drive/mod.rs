@@ -3,6 +3,7 @@
 //! copies them and keeps them in sync with Drive's change list (AZ-4724), and the service behind the routes.
 //! Nothing is ever written to Google Drive.
 
+mod ceiling;
 mod changes;
 mod copying;
 pub(crate) mod file_repo;

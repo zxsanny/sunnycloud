@@ -10,6 +10,7 @@ use std::sync::Arc;
 use contracts::{DriveRunFailure, DriveRunState, SourcePath};
 use sc_observability::log_warn;
 
+use super::ceiling::{Gathered, Overrun};
 use super::file_repo::{self, PlanRow, PlanTotals};
 use super::google::GoogleError;
 use super::job::{DriveImportJob, Stop, google_stop, import_stop};
@@ -54,7 +55,7 @@ impl DriveImportJob {
             })
             .await?
             .map_err(listing_stop)?;
-        let mut items = Vec::new();
+        let mut items = Gathered::new();
         let mut page: Option<String> = None;
         loop {
             let asked = page.clone();
@@ -69,13 +70,18 @@ impl DriveImportJob {
                 })
                 .await?
                 .map_err(listing_stop)?;
-            items.extend(listed);
+            items
+                .add(page.as_deref(), listed, next.as_deref())
+                .map_err(overrun_stop)?;
             let until = self.lease_end();
             self.in_account(account, async |tx| run_repo::renew(tx, run.id, until).await)
                 .await?;
             match next {
                 Some(next) => page = Some(next),
-                None => return Ok(Listed { start, root, items }),
+                None => {
+                    let items = items.into_items();
+                    return Ok(Listed { start, root, items });
+                }
             }
         }
     }
@@ -129,11 +135,7 @@ impl DriveImportJob {
         for file in ready {
             let Some(drive) = listing.files.get(&file.path) else {
                 return Err(Stop::Fault(
-                    format!(
-                        "the planned file `{}` is not in the listing",
-                        file.path.join("/")
-                    )
-                    .into(),
+                    format!("planned file {} is not in the listing", rows.len()).into(),
                 ));
             };
             rows.push(PlanRow::File {
@@ -177,6 +179,20 @@ impl DriveImportJob {
             Ok(())
         })
         .await
+    }
+}
+
+/// A list with no end is an answer the server does not read.
+fn overrun_stop(overrun: Overrun) -> Stop {
+    match overrun {
+        Overrun::TooLarge => {
+            log_warn!("google drive import: the drive is larger than one listing takes");
+            Stop::Failed(DriveRunFailure::DriveTooLarge)
+        }
+        Overrun::SamePage => {
+            log_warn!("google drive import: google names the page just read as the next one");
+            Stop::Failed(DriveRunFailure::ListingRefused)
+        }
     }
 }
 

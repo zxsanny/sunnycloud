@@ -156,6 +156,20 @@ describe('the import page: what the cards say', () => {
     expect(text).toBe('There is not enough space. This needs 398.0 GB; there is 100.0 GB free.');
   });
 
+  it('says that a Drive over the limit is too large, the shared files counted', () => {
+    // Arrange
+    const refused = run('failed', { failure: 'drive_too_large' });
+
+    // Act
+    const text = failureText(refused);
+
+    // Assert
+    expect(text).toBe(
+      'Your Google Drive is larger than this server imports at once, counting the files shared with you. ' +
+        'The files copied so far stay.',
+    );
+  });
+
   it.each<[string, string | null]>([
     ['connected=1', 'Google Drive connected.'],
     ['error=access_denied', 'Google Drive was not connected.'],

@@ -374,6 +374,7 @@ fn failure_text(failure: &DriveRunFailure) -> &'static str {
         DriveRunFailure::TreeChanged => "tree_changed",
         DriveRunFailure::AccountNotActive => "account_not_active",
         DriveRunFailure::ListingRefused => "listing_refused",
+        DriveRunFailure::DriveTooLarge => "drive_too_large",
     }
 }
 
@@ -390,6 +391,7 @@ fn failure_of(text: &str) -> Result<DriveRunFailure, DbError> {
         "tree_changed" => DriveRunFailure::TreeChanged,
         "account_not_active" => DriveRunFailure::AccountNotActive,
         "listing_refused" => DriveRunFailure::ListingRefused,
+        "drive_too_large" => DriveRunFailure::DriveTooLarge,
         other => return Err(unknown("failure", other)),
     })
 }

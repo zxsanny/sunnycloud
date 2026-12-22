@@ -390,6 +390,25 @@ async fn a_listing_google_refuses_ends_the_run_instead_of_listing_again_every_cy
 }
 
 #[tokio::test]
+async fn a_drive_of_more_than_500_000_items_ends_the_run_too_large() {
+    // Arrange
+    let world = world().await;
+    world.google.crowded_page.store(500_001, Ordering::SeqCst);
+    world.start(TARGET).await;
+
+    // Act
+    let run = world.settle(5).await;
+
+    // Assert
+    assert_eq!(
+        (run.state, run.failure),
+        (DriveRunState::Failed, Some(DriveRunFailure::DriveTooLarge))
+    );
+    assert_eq!(world.google.downloads.load(Ordering::SeqCst), 0);
+    world.finish().await;
+}
+
+#[tokio::test]
 async fn a_start_with_a_folder_id_drive_could_not_have_made_is_refused_and_no_run_exists() {
     // Arrange
     let world = world().await;

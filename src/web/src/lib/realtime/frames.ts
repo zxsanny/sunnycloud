@@ -227,6 +227,7 @@ const RUN_FAILURES: NonNullable<GoogleDriveImportRun['failure']>[] = [
   'tree_changed',
   'account_not_active',
   'listing_refused',
+  'drive_too_large',
 ];
 
 /** Microseconds since 1970 as the REST API writes a time: `2026-11-06T10:11:12.123456Z`. */
