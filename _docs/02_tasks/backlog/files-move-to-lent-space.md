@@ -5,10 +5,12 @@ source: _docs/02_task_plans/team-pool/design.md section 3 and section 4, step 5
 origin: operator
 depends_on: [storage-machines-of-members]
 status: blocked
-blocked_on: owner 2026-12-22 "wait, family members just see and use my data": family members do not lend storage; parked, not deleted
+blocked_on: storage-machines-of-members (the code comes right after it; two connected computers are needed only for the check on real machines)
 created: 2026-12-22
 scanned: 2026-12-22
 ---
+**Tracker**: AZ-4746
+
 # Files move out to two lent computers and the pool grows
 
 ## Problem

@@ -4,7 +4,9 @@ A computer that stays on joins as a storage machine and keeps encrypted copies o
 `team-pool/design.md`: second copies only, Linux first. No file leaves the main server and the pool does not grow; that is
 `_docs/02_tasks/backlog/files-move-to-lent-space.md`. Decisions: `decisions.md` D1 to D4 (owner, 2026-12-22).
 
-## Tasks (draft, no tickets yet)
+## Tasks
+
+Tickets AZ-4739 to AZ-4745 (31 points: rows 5 and 8, and 7 and 9, are one ticket each); AZ-4746 is the shared space over all disks.
 
 | # | task | points | after |
 |---|------|--------|-------|

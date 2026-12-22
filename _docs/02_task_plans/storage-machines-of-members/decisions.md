@@ -4,6 +4,8 @@ The option tables were drafted before the independent checks came back; each che
 
 **Parked 2026-12-22**: the owner, asked whether to build it: "wait, family members just see and use my data". The answers below hold only if lending is taken up again.
 
+**Taken up again 2026-12-22**, after an example of what it means. The owner: "aha, that's a nice feature. And all disks would be available under the 1 team? implement it". All disks form one team space. The answers below hold.
+
 ## Asked
 
 ### D1: what a storage machine is on the main server

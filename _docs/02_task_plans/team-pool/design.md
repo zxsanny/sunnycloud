@@ -4,6 +4,8 @@
 
 **2026-12-22**: the owner: "wait, family members just see and use my data". Section 3 and steps 4 and 5 are parked: members do not lend storage.
 
+**Taken up again 2026-12-22**, after an example of what it means. The owner: "aha, that's a nice feature. And all disks would be available under the 1 team? implement it". All disks form one team space. Section 3 and steps 4 and 5 are in work.
+
 **The owner's words**: "all of them is mine, and I can register people as my family and they would have full access to
 that"; "I think team spaces it is. I think each team member could add their storage as well"; "System should check all the
 team's connected devices free real space, and quota should be team shared, I think for now. Maybe we can have multiple

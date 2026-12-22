@@ -1,0 +1,38 @@
+# Autodev Loop Plan — Loop 14
+
+loop: 14
+kind: product
+confirmed: true
+branch: dev
+ship: false
+origin: operator
+
+Work: AZ-4739 to AZ-4745, computers of family members keep encrypted second copies (31 points; the owner saw 33 on 2026-12-22 and
+said "implement it"). The shared space over all disks (AZ-4746) is the loop after this one.
+
+## Steps
+| id | step | name | include | reason |
+|----|------|------|---------|--------|
+| decompose-feature | 9.5 | Decompose Feature | no | done at intake |
+| implement | 10 | Implement | yes | AZ-4739 to AZ-4745 |
+| feature-assess | 10.5 | Feature Assessment | yes | always after implement |
+| run-tests | 11 | Run Tests | yes | always |
+| test-spec-sync | 12 | Test-Spec Sync | yes | AC-27 changes, new criteria |
+| update-docs | 13 | Update Docs | yes | contracts, component 21, data model, ADR |
+| security | 14 | Security Audit | yes | `full`: new credential, public route, other people's files |
+| performance | 15 | Performance Test | no | no AC with a number; copying is paced |
+| local-deploy | — | Local deploy | yes | always |
+| smoke | — | Smoke | yes | a second container on this machine joins as a lending computer |
+| deploy | 16 | Deploy | no | not a ship loop |
+| release | 16.5 | Release | no | |
+| migration | 16.7 | Cutover | no | additive tables only |
+| retrospective | 17 | Retrospective | no | routine |
+
+## Needs
+| need | for | verified by | status |
+|------|-----|-------------|--------|
+| Linux host with Docker for a lending computer | smoke | this machine | ok |
+| Two computers of different members | AZ-4746 on real machines, not this loop | connected machines on the admin page | later |
+
+## Implementation
+Batches: 1 AZ-4739; 2 AZ-4740 and AZ-4741; 3 AZ-4742; 4 AZ-4743 and AZ-4745 (disjoint files); 5 AZ-4744.

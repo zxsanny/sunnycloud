@@ -4,8 +4,10 @@ order: 720
 source: _docs/02_task_plans/team-pool/design.md section 3 and section 4, steps 4 and 5
 origin: operator
 depends_on: [team-shared-pool, team-folders-on-sharing]
-status: blocked
-blocked_on: owner 2026-12-22 "wait, family members just see and use my data": family members do not lend storage; parked, not deleted
+status: claimed
+loop: 14
+branch: dev
+blocked_on:
 created: 2026-12-21
 scanned: 2026-12-21
 ---
