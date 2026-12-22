@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use contracts::{
-    BlobError, CycleStats, EpochAdmin, Janitor, JanitorError, StoredAnswer, StoredAnswers,
-    async_trait,
+    BlobError, CycleStats, EpochAdmin, Janitor, JanitorError, MovedFiles, StoredAnswer,
+    StoredAnswers, async_trait,
 };
 use sc_clock::{Clock, Timestamp};
 use sc_db::Db;
@@ -16,12 +16,12 @@ use sc_observability::{log_error, log_warn};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
+use super::good_repo::{self, Good};
+use super::mover::Mover;
 use super::plan::{Lender, choose};
+use super::pool_repo;
 use super::step_repo::{self, Answered, Assignments};
 use crate::fault;
-
-/// A computer silent for longer gets no new files, and its copies are made again elsewhere.
-const COUNTS_WHILE_HEARD_WITHIN: Duration = Duration::from_secs(7 * 24 * 3600);
 
 /// How long a copy outlives its file (D69).
 const ERASE_AFTER: Duration = Duration::from_secs(30 * 24 * 3600);
@@ -49,6 +49,8 @@ pub struct LentCopyJanitor {
     clock: Arc<dyn Clock>,
     epoch: Arc<dyn EpochAdmin>,
     answers: Arc<dyn StoredAnswers>,
+    moved: Arc<dyn MovedFiles>,
+    mover: Mover,
     cursors: Mutex<Cursors>,
 }
 
@@ -58,8 +60,11 @@ impl LentCopyJanitor {
         clock: Arc<dyn Clock>,
         epoch: Arc<dyn EpochAdmin>,
         answers: Arc<dyn StoredAnswers>,
+        moved: Arc<dyn MovedFiles>,
     ) -> Self {
         LentCopyJanitor {
+            mover: Mover::new(db.clone(), Arc::clone(&clock), Arc::clone(&moved)),
+            moved,
             db,
             clock,
             epoch,
@@ -68,17 +73,46 @@ impl LentCopyJanitor {
         }
     }
 
-    /// Gives files a copy on two computers of two people. Returns the copies assigned.
-    async fn assign(&self, now: Timestamp, cursor: &mut Option<Uuid>) -> Result<u64, JanitorError> {
-        let db_epoch = self
+    async fn good(&self, now: Timestamp) -> Result<Good, JanitorError> {
+        let status = self
             .epoch
             .marker_status()
             .await
-            .map_err(|error| failed("database epoch not read", error))?
-            .db_epoch;
-        let heard_after = before(now, COUNTS_WHILE_HEARD_WITHIN)?;
+            .map_err(|error| failed("database epoch not read", error))?;
+        Good::at(now, status.db_epoch).ok_or_else(good_repo::out_of_range)
+    }
+
+    /// Wants moved files back that fewer than two people hold safely.
+    async fn want_back(&self, now: Timestamp, good: Good) -> Result<(), JanitorError> {
+        let new = good_repo::want_back(&self.db, good, now)
+            .await
+            .map_err(|error| failed("moved files not wanted back", error))?;
+        if new > 0 {
+            log_warn!(
+                "files come back from lent computers: fewer than two people hold them safely",
+                err_code = "moved_files_wanted_back"
+            );
+        }
+        Ok(())
+    }
+
+    /// Gives files a copy on two computers of two people. Returns the copies assigned.
+    async fn assign(
+        &self,
+        now: Timestamp,
+        good: Good,
+        cursor: &mut Option<Uuid>,
+    ) -> Result<u64, JanitorError> {
+        let over = step_repo::over_limit(&self.db)
+            .await
+            .map_err(|error| failed("copies over a limit not read", error))?;
+        // A copy may be all that is left of a file nobody missed yet; marked, it is kept.
+        self.moved
+            .mark_absent(&over, now)
+            .await
+            .map_err(|error| failed("absent files not marked", error))?;
         let mut lenders: HashMap<Uuid, Lender> =
-            step_repo::lenders(&self.db, db_epoch, heard_after, now)
+            step_repo::lenders(&self.db, good.epoch, good.heard_after, now)
                 .await
                 .map_err(|error| failed("lent computers not read", error))?
                 .into_iter()
@@ -206,12 +240,12 @@ fn lender(row: &step_repo::LenderRow) -> Lender {
     }
 }
 
-fn before(now: Timestamp, by: Duration) -> Result<Timestamp, JanitorError> {
+pub(super) fn before(now: Timestamp, by: Duration) -> Result<Timestamp, JanitorError> {
     now.checked_sub(by)
         .ok_or_else(|| JanitorError::Unexpected(fault::event("time out of range", None)))
 }
 
-fn failed<E>(what: &'static str, error: E) -> JanitorError
+pub(super) fn failed<E>(what: &'static str, error: E) -> JanitorError
 where
     E: std::error::Error + Send + Sync + 'static,
 {
@@ -226,9 +260,17 @@ impl Janitor for LentCopyJanitor {
 
     async fn run_cycle(&self, now: Timestamp) -> Result<CycleStats, JanitorError> {
         let mut cursors = self.cursors.lock().await;
-        let mut processed = self.assign(now, &mut cursors.files).await?;
+        self.mover.settle().await?;
+        let good = self.good(now).await?;
+        let mut processed = self.assign(now, good, &mut cursors.files).await?;
+        self.want_back(now, good).await?;
+        self.mover.check_copies(now).await?;
         self.retire(now, &mut cursors.copies).await?;
+        pool_repo::forget_hours(&self.db, now)
+            .await
+            .map_err(|error| failed("old contact hours not forgotten", error))?;
         processed += self.check_answers().await?;
+        processed += self.mover.run(now, good).await?;
         Ok(CycleStats { processed })
     }
 }

@@ -12,6 +12,7 @@ export {
   revisionContentUrl,
   thumbnailUrl,
 } from './preview';
+export { isOffline, noticeIfOffline, OFFLINE_TEXT } from './offline';
 export type { LightboxSource, PreviewKind, ThumbState } from './preview';
 export { viewPreference } from './prefs.svelte';
 export type { ViewMode } from './prefs.svelte';

@@ -4,6 +4,7 @@
 //!
 //! It erases only on an order. A refusal, an error or an unknown token never erases anything.
 
+mod channel;
 mod config;
 mod link;
 mod offer;
@@ -11,6 +12,7 @@ mod pass;
 mod store;
 mod wire;
 
+pub use channel::ReadingChannel;
 pub use config::LenderConfig;
 pub use link::{HttpLenderLink, JoinError, LenderLink};
 pub use pass::{Ended, Lender, LenderError, LenderSettings};

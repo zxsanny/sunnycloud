@@ -8,12 +8,12 @@ use sc_audit::AuditWriter;
 use sc_clock::Clock;
 use sc_db::Db;
 use sc_observability::Metrics;
-use sunnycloud_blobstore::FileStoredBlobs;
+use sunnycloud_blobstore::{BlobVolumeSpace, FileStoredBlobs};
 use sunnycloud_data_server::{
     DataServerHealth, DatabaseCertificates, EnrolmentMetrics, EnrolmentPorts, LendingMetrics,
-    LentCopyJanitor, MainAuthenticator, MainCopySource, MainEnrolment, MainKeyDelivery,
-    MainLending, MainLentCopies, MainMachineAuthenticator, MainRepairIntake, MainReplication,
-    MainStatusBoard,
+    LentCopyJanitor, LentReadingHub, MainAuthenticator, MainCopySource, MainEnrolment,
+    MainKeyDelivery, MainLending, MainLentCopies, MainLentReader, MainMachineAuthenticator,
+    MainRepairIntake, MainReplication, MainStatusBoard,
 };
 use sunnycloud_http_api::DataServerServices;
 use sunnycloud_sync_feed::PgEpochAdmin;
@@ -39,6 +39,7 @@ pub struct DataServers {
     pub machine_authenticator: Arc<MainMachineAuthenticator>,
     pub lent_copies: Arc<MainLentCopies>,
     pub lent_copy_janitor: Arc<LentCopyJanitor>,
+    pub lent_channels: Arc<LentReadingHub>,
     /// The replication logins and slots; `serve` sweeps what a failed removal left at each start.
     pub replication: Arc<MainReplication>,
     /// `host:port` of the API's database, from `db_api_url`; empty when the URL names none (a socket path), so a
@@ -63,9 +64,18 @@ impl DataServers {
 }
 
 pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
-    builder.register::<DataServers, _, _>(|services| async move {
-        data_servers(&services).await.map(Arc::new)
-    })
+    builder
+        .register::<DataServers, _, _>(|services| async move {
+            data_servers(&services).await.map(Arc::new)
+        })
+        // Its own builder: 04's reader asks over the connections 11 puts in.
+        .register::<LentReadingHub, _, _>(|_services| async move { Ok(Arc::default()) })
+        .register::<MainLentReader, _, _>(|services| async move {
+            let db = Db::clone(&*services.get::<Db>().await?);
+            let epoch = services.get::<PgEpochAdmin>().await?;
+            let hub = services.get::<LentReadingHub>().await?;
+            Ok(Arc::new(MainLentReader::new(db, epoch, hub)))
+        })
 }
 
 async fn data_servers(services: &ServiceContext) -> Result<DataServers, CliError> {
@@ -78,7 +88,8 @@ async fn data_servers(services: &ServiceContext) -> Result<DataServers, CliError
     let blobs = services.get::<Blobstore>().await?;
     let stored = FileStoredBlobs::new(&blobs.config, Arc::clone(&blobs.keyring))
         .map_err(|error| failed("the data server stored-file port", error))?
-        .with_unavailable_marks(db.clone());
+        .with_unavailable_marks(db.clone())
+        .with_lent(services.get::<MainLentReader>().await?);
     let stored = Arc::new(stored);
     let replication = Arc::new(MainReplication::new(db.clone()));
     let enrolment_metrics = EnrolmentMetrics::register(&metrics)
@@ -105,8 +116,9 @@ async fn data_servers(services: &ServiceContext) -> Result<DataServers, CliError
         audit.clone(),
         settings.data_server_repair_root.as_ref(),
     );
+    let moved = Arc::new(stored.moved_files(db.clone(), services.get::<BlobVolumeSpace>().await?));
     Ok(DataServers {
-        lent_repair_intake: Arc::new(repair_intake.for_lent(stored.clone())),
+        lent_repair_intake: Arc::new(repair_intake.for_lent(stored.clone(), moved.clone())),
         repair_intake: Arc::new(repair_intake),
         lending: Arc::new(MainLending::new(
             db.clone(),
@@ -118,14 +130,17 @@ async fn data_servers(services: &ServiceContext) -> Result<DataServers, CliError
         lent_copies: Arc::new(MainLentCopies::new(
             db.clone(),
             Arc::clone(&clock),
-            stored.clone(),
+            epoch.clone(),
+            (stored.clone(), moved.clone()),
             audit.clone(),
         )),
+        lent_channels: services.get::<LentReadingHub>().await?,
         lent_copy_janitor: Arc::new(LentCopyJanitor::new(
             db.clone(),
             Arc::clone(&clock),
             epoch.clone(),
             stored.clone(),
+            moved,
         )),
         machine_authenticator: Arc::new(MainMachineAuthenticator::new(
             db.clone(),

@@ -69,7 +69,12 @@ pub(super) async fn all(State(services): State<Services>, user: User) -> Answer 
         .stopped_at(&actor)
         .await
         .map_err(refused(user.request_id))?;
-    Ok(Json(wire::all_list(&machines, &may_lend, stopped_at)).into_response())
+    let pool = ports
+        .lending
+        .pool(&actor)
+        .await
+        .map_err(refused(user.request_id))?;
+    Ok(Json(wire::all_list(&machines, &may_lend, stopped_at, pool)).into_response())
 }
 
 pub(super) async fn remove(

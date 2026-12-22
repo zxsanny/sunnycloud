@@ -9,6 +9,7 @@
 pub(crate) mod file;
 mod finding;
 pub(crate) mod finding_repo;
+pub(crate) mod lent;
 mod probe;
 mod stream;
 
@@ -17,7 +18,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bytes::Bytes;
-use contracts::{BlobError, BlobReader, ByteRange, PlaintextStream, async_trait};
+use contracts::{BlobError, BlobReader, ByteRange, LentReader, PlaintextStream, async_trait};
 use sc_audit::AuditWriter;
 use sc_clock::Clock;
 use sc_db::Db;
@@ -27,16 +28,19 @@ use uuid::Uuid;
 
 use crate::activity::{ActivityGauge, ActivityGuard};
 use crate::config::BlobstoreConfig;
-use crate::error::{BlobIds, blob_error_from_io};
+use crate::error::{BlobIds, blob_error_from_db, blob_error_from_io};
 use crate::keyring::MasterKeyring;
 use crate::layout::{BlobLayout, CHUNK_SIZE, RangeSpan};
 use crate::metrics::{BlobMetrics, ReadKind};
-use file::OpenedBlob;
+use crate::moved::moved_repo;
+use file::{OpenedBlob, blob_ids};
 use finding::Findings;
+use lent::{LentFile, LentPieces};
 #[cfg(feature = "sync-hook")]
 pub use probe::ReadProbe;
 #[cfg(not(feature = "sync-hook"))]
 pub(crate) use probe::ReadProbe;
+pub(crate) use stream::stream_error;
 use stream::{ChunkStream, Pending, ReadAhead, join_failure};
 
 const MAX_HEAD: u32 = CHUNK_SIZE as u32;
@@ -46,12 +50,19 @@ pub struct FileBlobReader {
     window: usize,
     keyring: Arc<MasterKeyring>,
     findings: Arc<Findings>,
+    db: Db,
+    /// Files that left this disk are read from lent computers; absent in a process that has no connection to them.
+    lent: Option<Arc<dyn LentReader>>,
     probe: Arc<ReadProbe>,
     /// Counts the open downloads for the scrub's pause; absent in a process that has no scrub gauge.
     activity: Option<ActivityGauge>,
     /// Observes each `open`; absent in a process that has no registry.
     metrics: Option<Arc<BlobMetrics>>,
+    lent_turns: Arc<Semaphore>,
 }
+
+/// Reads that may wait for lent computers at the same time, each on a thread of its own.
+const LENT_READERS: usize = 64;
 
 impl FileBlobReader {
     /// `config.blob_root` is required. The widest read-ahead window is `blob_read_ahead_chunks`, at least one chunk.
@@ -74,11 +85,20 @@ impl FileBlobReader {
             root: PathBuf::from(root),
             window: window.clamp(1, Semaphore::MAX_PERMITS),
             keyring,
-            findings: Arc::new(Findings::new(db, audit, clock)),
+            findings: Arc::new(Findings::new(db.clone(), audit, clock)),
+            db,
+            lent: None,
+            lent_turns: Arc::new(Semaphore::new(LENT_READERS)),
             probe: Arc::default(),
             activity: None,
             metrics: None,
         })
+    }
+
+    /// A file that moved out is read through `lent` (AZ-4749).
+    pub fn with_lent(mut self, lent: Arc<dyn LentReader>) -> Self {
+        self.lent = Some(lent);
+        self
     }
 
     /// Every stream `open` returns counts in `gauge` from the call until the stream is dropped.
@@ -105,11 +125,13 @@ impl FileBlobReader {
     }
 
     /// Opens the file, unwraps the key and verifies the first chunk of the range in one blocking job. A corrupt
-    /// or missing blob is recorded before the error returns.
+    /// or missing blob is recorded before the error returns. A file that is not here because it moved out is opened on the
+    /// computers that hold it, up to `last_chunk`.
     async fn begin(
         &self,
         request: &Request<'_>,
         first_chunk: u64,
+        last_chunk: u64,
     ) -> Result<(Arc<OpenedBlob>, Vec<u8>), BlobError> {
         let root = self.root.clone();
         let keyring = Arc::clone(&self.keyring);
@@ -117,19 +139,74 @@ impl FileBlobReader {
         let wrapped_key = request.wrapped_key.to_vec();
         let (blob_id, master_key_id, layout) =
             (request.blob_id, request.master_key_id, request.layout);
-        let job = tokio::task::spawn_blocking(move || {
+        let open = Arc::new(move || {
             let key_material = (wrapped_key.as_slice(), master_key_id);
+            let probe = Arc::clone(&probe);
             let blob = OpenedBlob::open(&root, &keyring, probe, key_material, blob_id, layout)?;
             let first = blob.read_chunk(first_chunk)?;
             Ok((Arc::new(blob), first))
-        })
-        .await
-        .map_err(|_| join_failure(blob_id))
-        .and_then(|outcome| outcome);
+        });
+        let here = async || {
+            let open = Arc::clone(&open);
+            tokio::task::spawn_blocking(move || open())
+                .await
+                .map_err(|_| join_failure(blob_id))
+                .and_then(|outcome| outcome)
+        };
+        let mut job = here().await;
+        if matches!(job, Err(BlobError::BlobMissing))
+            && let Some(lent) = &self.lent
+        {
+            if self.moved_out(blob_id).await? {
+                return self
+                    .begin_lent(Arc::clone(lent), request, first_chunk, last_chunk)
+                    .await;
+            }
+            // It may have come back between the two looks: only a second miss is a missing file.
+            job = here().await;
+        }
         if let Err(error) = &job {
             self.findings.note(blob_id, error).await;
         }
         job
+    }
+
+    async fn moved_out(&self, blob_id: Uuid) -> Result<bool, BlobError> {
+        moved_repo::is_marked(&self.db, blob_id)
+            .await
+            .map_err(|error| blob_error_from_db(error, blob_ids(blob_id)))
+    }
+
+    async fn begin_lent(
+        &self,
+        lent: Arc<dyn LentReader>,
+        request: &Request<'_>,
+        first_chunk: u64,
+        last_chunk: u64,
+    ) -> Result<(Arc<OpenedBlob>, Vec<u8>), BlobError> {
+        let (blob_id, layout) = (request.blob_id, request.layout);
+        let file = LentFile {
+            lent,
+            blob_id,
+            layout,
+            last_chunk,
+        };
+        let key_material = (request.wrapped_key, request.master_key_id);
+        let (cipher, pieces) = LentPieces::open(
+            (file, Arc::clone(&self.lent_turns)),
+            &self.keyring,
+            key_material,
+            first_chunk,
+        )
+        .await?;
+        let probe = Arc::clone(&self.probe);
+        tokio::task::spawn_blocking(move || {
+            let blob = OpenedBlob::from_lent(cipher, pieces, probe, blob_id, layout);
+            let first = blob.read_chunk(first_chunk)?;
+            Ok((Arc::new(blob), first))
+        })
+        .await
+        .map_err(|_| join_failure(blob_id))?
     }
 }
 
@@ -179,7 +256,9 @@ impl BlobReader for FileBlobReader {
             layout,
         };
         let began = self.metrics.as_ref().map(|metrics| metrics.begin());
-        let (blob, first) = self.begin(&request, span.first_chunk).await?;
+        let (blob, first) = self
+            .begin(&request, span.first_chunk, span.last_chunk)
+            .await?;
         if let (Some(metrics), Some(began)) = (&self.metrics, began) {
             let kind = if range.is_some() {
                 ReadKind::Range
@@ -233,7 +312,7 @@ impl BlobReader for FileBlobReader {
             master_key_id,
             layout,
         };
-        let (_, first) = self.begin(&request, 0).await?;
+        let (_, first) = self.begin(&request, 0, 0).await?;
         let mut head = Bytes::from(first);
         head.truncate(max_bytes as usize);
         Ok(head)

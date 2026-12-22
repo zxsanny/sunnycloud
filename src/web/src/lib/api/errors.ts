@@ -9,6 +9,8 @@ export interface ApiError {
   /** Stable snake_case code; an unknown or missing code is 'internal'. */
   code: string;
   title: string | null;
+  /** More about the code where the server says more, such as `holders_offline`. */
+  reason: string | null;
   requestId: string | null;
   retryAfterSeconds: number | null;
   minVersion: string | null;
@@ -21,6 +23,7 @@ const EMPTY: ApiError = {
   status: null,
   code: 'internal',
   title: null,
+  reason: null,
   requestId: null,
   retryAfterSeconds: null,
   minVersion: null,
@@ -53,6 +56,7 @@ export function parseHttpError(response: Response, body: unknown): ApiError {
     status: response.status,
     code: code !== null && PROBLEM_CODES.has(code) ? code : 'internal',
     title: text(problem.title),
+    reason: text(problem.reason),
     requestId: response.headers.get('X-Request-Id') ?? text(problem.request_id),
     retryAfterSeconds:
       seconds(problem.retry_after) ??

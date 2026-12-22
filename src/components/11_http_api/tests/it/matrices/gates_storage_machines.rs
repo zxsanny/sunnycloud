@@ -43,6 +43,10 @@ impl StorageLending for Gate<LentStub> {
         self.inner.all(actor).await
     }
 
+    async fn pool(&self, actor: &Actor) -> Result<LentPool, LendingError> {
+        self.inner.pool(actor).await
+    }
+
     async fn remove(&self, actor: &Actor, machine_id: Uuid) -> Result<(), LendingError> {
         self.inner.remove(actor, machine_id).await
     }

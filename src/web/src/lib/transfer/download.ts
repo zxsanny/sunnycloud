@@ -32,6 +32,7 @@ class Ended extends Error {
 
 export function downloadFailureOf(error: ApiError): DownloadFailure {
   if (error.kind === 'http') {
+    if (error.reason === 'holders_offline') return 'HoldersOffline';
     if (error.status === 403 || error.status === 401) return 'Forbidden';
     if (error.status === 404) return 'NotFound';
   }

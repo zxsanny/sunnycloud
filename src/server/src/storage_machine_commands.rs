@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use sc_observability::log_warn;
 use sunnycloud_data_server::{
-    Ended, HttpLenderLink, JoinError, Lender, LenderConfig, LentStore, LinkError,
+    Ended, HttpLenderLink, JoinError, Lender, LenderConfig, LentStore, LinkError, ReadingChannel,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -38,10 +38,16 @@ pub(crate) async fn run(
         cancel.cancelled().await;
         return Ok(Outcome::success().field("joined", false));
     };
+    let store = Arc::new(store);
+    let reading = ReadingChannel::new(config.server_url(), token.clone(), Arc::clone(&store))
+        .map_err(|error| failed("the reading connection", error))?;
     let link = HttpLenderLink::new(config.server_url(), token)
         .map_err(|error| failed("the link to the main server", error))?;
-    let lender = Lender::new(Arc::new(link), Arc::new(store), config.settings());
-    let ended = lender.run(cancel.cancelled()).await;
+    let lender = Lender::new(Arc::new(link), store, config.settings());
+    let ended = tokio::select! {
+        ended = lender.run(cancel.cancelled()) => ended,
+        never = reading.run() => match never {},
+    };
     if ended == Ended::Removed {
         cancel.cancelled().await;
     }

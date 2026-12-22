@@ -4,7 +4,7 @@ use contracts::{
     AccountDeletionService, AccountService, AdminService, Authenticator, ChangeFeed, CommitService,
     CopySource, DataServerAuthenticator, DataServerEnrolment, DataServerStatusBoard, DerivedOpener,
     DeviceGrantService, DownloadService, DriveConnectionService, DriveImportService, InviteService,
-    KeyDelivery, LentCopies, LentEraseStop, PeopleDirectory, PrincipalRevalidator,
+    KeyDelivery, LentChannels, LentCopies, LentEraseStop, PeopleDirectory, PrincipalRevalidator,
     PublicShareService, ReadinessCheck, RepairIntake, SessionService, ShareService, SharedTree,
     SharedUploads, SignInService, StorageLending, StorageMachineAuthenticator, TeamAdmin,
     ThumbnailStateSource, TreeReader, TreeService, TreeTrash, UploadService, UserShareService,
@@ -42,6 +42,8 @@ pub struct StorageMachineServices {
     pub lending: Arc<dyn StorageLending>,
     pub copies: Arc<dyn LentCopies>,
     pub erase_stop: Arc<dyn LentEraseStop>,
+    /// Where the reading connections the computers open are kept (AZ-4748).
+    pub channels: Arc<dyn LentChannels>,
     pub repair_intake: Arc<dyn RepairIntake>,
 }
 

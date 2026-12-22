@@ -24,7 +24,11 @@ We add a machine kind of its own, the **lent computer** (in code: storage machin
 
 - **Repair.** When the main server's own file is damaged or lost, it asks a computer with a proven copy to send it back, and installs it only after its own check against the record.
 
-In this step the main server keeps its own copy of every file. Files that live only on lent computers are a later step (AZ-4746).
+**Amended 2026-12-22 (loop 18, D71, D72, AZ-4746): files may leave the main disk.** When it runs full, large files older than 30 days leave it and lie only on lent computers, always with two people. That is what makes all disks one shared space.
+
+- A file leaves only after both computers answered a question asked for that move and handed out random pieces of it. The main server marks it (`blobs.moved_out_at`) in the transaction that proves this, and deletes its file afterwards.
+- Such a file opens straight away: the lent computer keeps one outgoing connection, the server reads ranges over it and verifies every chunk before releasing it. Nobody needs to open a port at home.
+- With fewer than two good copies the file comes back to the main disk. A removed computer, a deleted owner's computer and a lowered limit give files back before they erase.
 
 ## Alternatives considered
 
@@ -40,6 +44,9 @@ In this step the main server keeps its own copy of every file. Files that live o
 - A member who takes a disk away or never comes back keeps bytes nobody can read. We can ask for erasing, not force it; AC-27, the privacy page and the deletion text say so.
 - The main server reads each file once per question. Open questions per computer are bounded by count and bytes.
 - A lent computer learns the number, sizes and arrival times of files.
+- A backup of the main server no longer holds files that left it. Losing both computers of a file within the same week loses the file. The owner accepted two copies (D66).
+- The server's own full-copy data server does not stop files from leaving (D72); it keeps what fits.
+- Opening such a file is as fast as the upload speed of the lent computer, and impossible while both are off.
 - The join route is public. It gives one answer for every refusal and is rate limited.
 
 `revisit-security`: other people's encrypted files leave the server, and a new public route and token kind exist. Security audit of loop 14.

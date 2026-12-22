@@ -21,7 +21,7 @@ use crate::error::blob_error_from_io;
 
 type Item = Result<Bytes, StreamError>;
 
-pub(super) fn stream_error(error: BlobError) -> StreamError {
+pub(crate) fn stream_error(error: BlobError) -> StreamError {
     match error {
         BlobError::Corrupt => StreamError::Corrupt,
         BlobError::Io(fault) => StreamError::Source(fault),
@@ -199,8 +199,10 @@ impl ReadAhead {
             };
             permit.forget();
             self.probe.slot_reserved();
+            let turn = self.blob.turn().await;
             let blob = Arc::clone(&self.blob);
             let read = tokio::task::spawn_blocking(move || blob.read_chunk(index)).await;
+            drop(turn);
             let outcome = read
                 .map_err(|_| join_failure(self.blob_id))
                 .and_then(|chunk| chunk);

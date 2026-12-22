@@ -15,21 +15,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use rustls::ClientConfig;
-use rustls::crypto::ring;
-use rustls::pki_types::ServerName;
-use rustls_platform_verifier::Verifier;
 use sc_observability::{log_info, log_warn};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::timeout;
-use tokio_rustls::TlsConnector;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::http::{HeaderValue, StatusCode, Uri, header};
-use tokio_tungstenite::tungstenite::{self, Message};
-use tokio_tungstenite::{WebSocketStream, client_async};
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::http::StatusCode;
 
 use crate::DataServerCredentials;
+use crate::main_socket::{MainSocket, OpenSocket, SocketFailure, TunnelAddressError};
 
 /// The main server's tunnel route (11's `REPLICATION_TUNNEL`).
 const TUNNEL_PATH: &str = "/api/v1/data-server/replication-tunnel";
@@ -40,26 +34,8 @@ const OPEN_LIMIT: Duration = Duration::from_secs(15);
 /// A send the main server does not take within this ends the tunnel, as on the main server's side.
 const SEND_LIMIT: Duration = Duration::from_secs(5);
 
-/// The address setting cannot be used.
-#[derive(Debug, thiserror::Error)]
-pub enum TunnelAddressError {
-    #[error("the main server address is not an http(s) address with a host")]
-    Invalid,
-    #[error("plain http is taken for a loopback host only")]
-    PlainHttp,
-    #[error("no TLS trust store on this machine")]
-    NoTrust(#[source] rustls::Error),
-}
-
-trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
-impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
-
 pub struct ReplicationTunnelClient {
-    host: String,
-    port: u16,
-    /// `None` for plain HTTP to a loopback host.
-    tls: Option<TlsConnector>,
-    url: String,
+    main: MainSocket,
     credentials: Arc<DataServerCredentials>,
     /// The last tunnel failed to open.
     not_opening: AtomicBool,
@@ -72,31 +48,8 @@ impl ReplicationTunnelClient {
         main_address: &str,
         credentials: Arc<DataServerCredentials>,
     ) -> Result<Self, TunnelAddressError> {
-        let uri: Uri = main_address
-            .parse()
-            .map_err(|_| TunnelAddressError::Invalid)?;
-        let host = uri.host().ok_or(TunnelAddressError::Invalid)?.to_owned();
-        let (secure, default_port) = match uri.scheme_str() {
-            Some("https") => (true, 443),
-            Some("http") => (false, 80),
-            _ => return Err(TunnelAddressError::Invalid),
-        };
-        let bare = host.trim_start_matches('[').trim_end_matches(']');
-        let loopback = bare == "localhost"
-            || bare
-                .parse::<std::net::IpAddr>()
-                .is_ok_and(|ip| ip.is_loopback());
-        if !secure && !loopback {
-            return Err(TunnelAddressError::PlainHttp);
-        }
-        let port = uri.port_u16().unwrap_or(default_port);
-        let tls = if secure { Some(tls_connector()?) } else { None };
-        let scheme = if secure { "wss" } else { "ws" };
         Ok(ReplicationTunnelClient {
-            url: format!("{scheme}://{host}:{port}{TUNNEL_PATH}"),
-            host: bare.to_owned(),
-            port,
-            tls,
+            main: MainSocket::new(main_address, TUNNEL_PATH)?,
             credentials,
             not_opening: AtomicBool::new(false),
         })
@@ -163,7 +116,7 @@ impl ReplicationTunnelClient {
 
     /// The WebSocket, with the current token and, when the main server refuses it, the previous one (a rotation in
     /// flight, `DataServerCredentials`).
-    async fn open(&self) -> Result<WebSocketStream<Box<dyn Io>>, End> {
+    async fn open(&self) -> Result<OpenSocket, End> {
         let tokens = match self.credentials.enrolment().await {
             Ok(Some((_, tokens))) => tokens,
             Ok(None) => return Err(End::closed("not_enrolled")),
@@ -171,43 +124,15 @@ impl ReplicationTunnelClient {
         };
         let mut refused = End::closed("not_enrolled");
         for token in tokens {
-            let mut request = self
-                .url
-                .as_str()
-                .into_client_request()
-                .map_err(|error| End::failed("tunnel_request_invalid", error))?;
-            let bearer = HeaderValue::from_str(&format!("Bearer {}", token.expose()))
-                .map_err(|error| End::failed("tunnel_request_invalid", error))?;
-            request.headers_mut().insert(header::AUTHORIZATION, bearer);
-            match client_async(request, self.connect().await?).await {
-                Ok((socket, _)) => return Ok(socket),
-                Err(tungstenite::Error::Http(response))
-                    if response.status() == StatusCode::UNAUTHORIZED =>
-                {
+            match self.main.open(token.expose()).await {
+                Ok(socket) => return Ok(socket),
+                Err(SocketFailure::Refused(StatusCode::UNAUTHORIZED)) => {
                     refused = End::closed("token_refused");
                 }
-                Err(error) => return Err(End::failed("tunnel_upgrade_failed", error)),
+                Err(error) => return Err(End::failed(error.code(), error)),
             }
         }
         Err(refused)
-    }
-
-    async fn connect(&self) -> Result<Box<dyn Io>, End> {
-        let tcp = TcpStream::connect((self.host.as_str(), self.port))
-            .await
-            .map_err(|error| End::failed("main_server_unreachable", error))?;
-        tcp.set_nodelay(true)
-            .map_err(|error| End::failed("main_server_unreachable", error))?;
-        let Some(tls) = &self.tls else {
-            return Ok(Box::new(tcp));
-        };
-        let name = ServerName::try_from(self.host.clone())
-            .map_err(|error| End::failed("tunnel_request_invalid", error))?;
-        let stream = tls
-            .connect(name, tcp)
-            .await
-            .map_err(|error| End::failed("main_server_tls_failed", error))?;
-        Ok(Box::new(stream))
     }
 }
 
@@ -226,22 +151,7 @@ fn out_of_resources(error: &io::Error) -> bool {
     matches!(error.raw_os_error(), Some(23 | 24 | 105 | 12))
 }
 
-/// rustls with the ring provider and the platform's trust store, as 01's outbound client.
-fn tls_connector() -> Result<TlsConnector, TunnelAddressError> {
-    let provider = Arc::new(ring::default_provider());
-    let verifier = Verifier::new(Arc::clone(&provider)).map_err(TunnelAddressError::NoTrust)?;
-    // `dangerous()` is rustls's name for installing any verifier; this one is the platform verifier.
-    let mut config = ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(TunnelAddressError::NoTrust)?
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(verifier))
-        .with_no_client_auth();
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    Ok(TlsConnector::from(Arc::new(config)))
-}
-
-async fn bridge(socket: &mut WebSocketStream<Box<dyn Io>>, local: &mut TcpStream) -> End {
+async fn bridge(socket: &mut OpenSocket, local: &mut TcpStream) -> End {
     let mut buffer = vec![0_u8; READ_CHUNK];
     loop {
         tokio::select! {

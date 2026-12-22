@@ -17,6 +17,7 @@ const machine = (over: Partial<StorageMachine> = {}): StorageMachine => ({
   files: 3,
   proven_files: 3,
   proven_bytes: 100,
+  giving_back: 0,
   needs_new_join: false,
   ...over,
 });
@@ -48,6 +49,8 @@ describe('the lent computers of a page', () => {
       machine({ state: 'waiting_for_join' }),
       machine({ needs_new_join: true }),
       machine({ state: 'removed', needs_new_join: true }),
+      machine({ state: 'removed', giving_back: 1 }),
+      machine({ state: 'removed', giving_back: 12 }),
     ];
 
     // Act
@@ -61,6 +64,8 @@ describe('the lent computers of a page', () => {
       'Waiting for its join code',
       'Must join again with a new code',
       'Removed. Asked to erase its copies when it is next on',
+      'Leaving. It must stay on until it has sent 1 file back to the server',
+      'Leaving. It must stay on until it has sent 12 files back to the server',
     ]);
   });
 

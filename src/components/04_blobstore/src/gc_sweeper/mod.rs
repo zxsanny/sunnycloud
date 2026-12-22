@@ -196,14 +196,15 @@ impl GcSweeper {
 
     /// Returns how many blobs this batch removed. A failure of one blob, of the batch's database work or of a
     /// file step is logged and leaves the rows leased, so the next cycle after the lease retries them.
-    async fn remove_claimed(&self, claimed: &[Uuid], lease_until: Timestamp) -> u64 {
+    async fn remove_claimed(&self, claimed: &[(Uuid, bool)], lease_until: Timestamp) -> u64 {
         if self.probe.at(GcPoint::Claimed).await.is_err() {
             log_error!("gc batch stopped");
             return 0;
         }
         let mut parked = Vec::with_capacity(claimed.len());
-        for &id in claimed {
+        for &(id, moved_out) in claimed {
             match self.files.park(id).await {
+                Ok(Park::Missing) if moved_out => {}
                 Ok(Park::Missing) => {
                     let fault = row_fault("file already missing", ids(id));
                     log_warn!("gc blob file already missing", err = &*fault);

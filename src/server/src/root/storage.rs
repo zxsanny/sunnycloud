@@ -15,6 +15,7 @@ use sunnycloud_blobstore::{
     BlobVolumeSpace, BlobstoreConfig, FileBlobReader, FileBlobWriter, FileEpochMarker, GcQueue,
     MasterKeyring, PgSpaceLimits, ScrubMetrics, SyncBarrier,
 };
+use sunnycloud_data_server::MainLentReader;
 
 use super::failed;
 use crate::command_config::ServeSettings;
@@ -123,7 +124,8 @@ async fn blobstore(services: &ServiceContext) -> Result<Blobstore, CliError> {
     )
     .map_err(blob)?
     .with_activity(activity.clone())
-    .with_metrics(Arc::clone(&blob_metrics));
+    .with_metrics(Arc::clone(&blob_metrics))
+    .with_lent(services.get::<MainLentReader>().await?);
     let barrier =
         SyncBarrier::new(config.blob_sync_coalesce_delay).with_metrics(Arc::clone(&blob_metrics));
     let writer = FileBlobWriter::new(&config, Arc::clone(&keyring), barrier.clone())

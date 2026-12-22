@@ -3,8 +3,10 @@
 //! administrator's view of all of them.
 //!
 //! The computer always starts the exchange, and it is named by its token, never by the path, query or body. A removed
-//! computer is answered on two routes only: the order to erase everything, and its word that it did.
+//! computer is answered only where it gives back files that exist nowhere else, gets the order to erase everything, and says
+//! that it did.
 
+mod channel;
 mod machine;
 mod people;
 mod wire;
@@ -25,6 +27,7 @@ const LOST: &str = "/api/v1/storage-machine/lost-copies";
 const ERASED: &str = "/api/v1/storage-machine/erased-copies";
 const ANSWERS: &str = "/api/v1/storage-machine/answers";
 const PIECE: &str = "/api/v1/storage-machine/repair-offers/{blob_id}/pieces/{offset}";
+const READING: &str = "/api/v1/storage-machine/reading-channel";
 const FULL_ERASURES: &str = "/api/v1/storage-machine/full-erasures";
 const OWN: &str = "/api/v1/storage-machines";
 const OWN_ONE: &str = "/api/v1/storage-machines/{id}";
@@ -160,6 +163,16 @@ const ERASED_EVERYTHING: RouteSpec = RouteSpec::new(
 .request(wire::NOTHING)
 .success(204);
 
+const READING_CHANNEL: RouteSpec = RouteSpec::new(
+    HttpMethod::Get,
+    READING,
+    "LentChannels::open",
+    AuthClass::StorageMachine,
+    BodyClass::None,
+)
+.summary("A WebSocket over which the main server asks the computer for pieces of files that left the main disk")
+.success(101);
+
 const ADD_OWN: RouteSpec = RouteSpec::new(
     HttpMethod::Post,
     OWN,
@@ -250,6 +263,9 @@ pub(super) fn routes() -> Vec<RouteDef> {
         }),
         RouteDef::new(STORED_BLOB, |context, filter| {
             on(filter, machine::stored_blob).with_state(services(context))
+        }),
+        RouteDef::new(READING_CHANNEL, |context, filter| {
+            on(filter, channel::reading_channel).with_state(services(context))
         }),
         RouteDef::new(REPORT_HELD, |context, filter| {
             on(filter, machine::held).with_state(services(context))

@@ -20,6 +20,7 @@ function failure(
     status,
     code,
     title: null,
+    reason: null,
     requestId: null,
     retryAfterSeconds,
     minVersion: null,

@@ -49,6 +49,7 @@ Sources: `components/11_http_api/description.md` §6; `common-helpers/02_helper_
 |------|--------|-------|
 | missing, foreign, expired or revoked id or share | 404 `not_found`, byte-identical apart from `request_id` | 02, 03, 06 (AC-12, AC-59) |
 | missing blob file | 404 `content_unavailable`, never 5xx | 03, 04 (AC-73) |
+| file on lent computers only, none of them on | 404 `content_unavailable` with `reason` = `holders_offline`; one code, because desktop programs stop on one they do not know | 03, 04 (AZ-4749) |
 | quota exceeded | 507 `quota_exceeded`, nothing reserved | 07a |
 | last admin | 409 `last_admin` | 07 (G-11-5) |
 | password-protected share without grant, or a wrong password | 401 `password_required`, no file name, size or type in the body | 06 (G-9) |

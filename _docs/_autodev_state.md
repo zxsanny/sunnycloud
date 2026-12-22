@@ -3,20 +3,20 @@
 ## Current Step
 flow: existing-code
 kind: product
-step: 9
-name: New Task
-status: not_started
+step: 10
+name: Implement
+status: in_progress
 sub_step:
-  phase: 0
-  name: pick
+  phase: 6
+  name: batch-loop
   detail: ""
 retry_count: 0
 tracker: jira
-loop: 14
+loop: 18
 waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20
 branch: dev
-plan_artifact:
-plan_confirmed:
+plan_artifact: _docs/loops/loop18/plan18.md
+plan_confirmed: true
 plan_step_index: 0
 assess_round: 0
 role: launcher
@@ -88,3 +88,24 @@ role: launcher
   - tasks: quota-limit-slider The server limit on Admin, Quotas is set with a slider (2 pts)
   - expected done: 2026-12-22T12:19Z
   - status: merged (2026-12-22T11:59Z, 160a1caa)
+- sunnycloud-loop-16-drive-import-stuck
+  - path: /develop/zxsanny/sunnycloud-loop-16-drive-import-stuck
+  - branch: loop/16-drive-import-stuck
+  - session: uds:/run/user/1000/cc-socks/268362.sock
+  - tasks: drive-import-stuck Google Drive import crashes on the first ordinary file (2 pts)
+  - expected done: 2026-12-22T15:00Z
+  - status: merged (2026-12-22T13:40Z, 34c33c01)
+- sunnycloud-loop-17-multiple-shared-vaults
+  - path: /develop/zxsanny/sunnycloud-loop-17-multiple-shared-vaults
+  - branch: loop/17-multiple-shared-vaults
+  - session: uds:/run/user/1000/cc-socks/279723.sock
+  - tasks: multiple-shared-vaults Several vaults per account, shared from the vault page (5 pts)
+  - expected done: 2026-12-22T20:00Z
+  - status: conflicts with loop 18, sent back to its session (2026-12-22T13:45Z)
+- sunnycloud-loop-18-drive-import-parallel
+  - path: /develop/zxsanny/sunnycloud-loop-18-drive-import-parallel
+  - branch: loop/18-drive-import-parallel (its loop number becomes 19)
+  - session: uds:/run/user/1000/cc-socks/268362.sock
+  - tasks: drive-import-parallel Google Drive import copies 4 files at once (3 pts)
+  - expected done: 2026-12-22T16:00Z
+  - status: in progress

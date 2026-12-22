@@ -135,9 +135,16 @@ impl PortError for DownloadError {
         match self {
             Self::NotFound => not_found(),
             Self::RangeNotSatisfiable { .. } => business(ErrorCode::RangeNotSatisfiable),
-            Self::ContentUnavailable => business(ErrorCode::ContentUnavailable),
+            // One code: a client that knows no reason treats both alike, and a desktop client stops on a new code.
+            Self::ContentUnavailable | Self::HoldersOffline => {
+                business(ErrorCode::ContentUnavailable)
+            }
             Self::Storage(source) | Self::Unexpected(source) => fault(source, request_id),
         }
+    }
+
+    fn reason(&self) -> Option<&'static str> {
+        matches!(self, Self::HoldersOffline).then_some("holders_offline")
     }
 }
 

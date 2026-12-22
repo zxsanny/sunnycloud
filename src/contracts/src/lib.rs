@@ -53,13 +53,13 @@ pub use admin::{
 pub use blob::{BlobRef, ByteRange, ByteStream, PlaintextStream, StreamError};
 pub use blobstore::{
     BlobCatalog, BlobCatalogError, BlobError, BlobHandle, BlobInventory, BlobPlan, BlobReader,
-    BlobRegistry, BlobRegistryError, BlobWriter, ByteRate, Due, DurableToken, EpochMarker,
-    EpochMarkerError, GcQueue, GcQueueError, GcReason, InstalledRing, InventoryError, KeyError,
-    KeyTransferError, Keyring, KeyringTransfer, MasterKey, MasterKeyring, OfferOutcome,
-    RECIPIENT_PUBLIC_KEY_LEN, RecipientSecret, RegisterState, ReinstateOutcome, ScrubError,
-    ScrubMode, ScrubRun, ScrubStatus, ScrubSummary, Scrubber, SealContext, SealedRing,
-    SealedSecret, SecretSealer, StepResult, StoredAnswer, StoredAnswers, StoredBlobs, StoredCheck,
-    VolumeUsage, WrittenBlob, WrittenOrPlanned,
+    BlobRegistry, BlobRegistryError, BlobWriter, ByteRate, CopyCheck, Due, DurableToken,
+    EpochMarker, EpochMarkerError, GcQueue, GcQueueError, GcReason, InstalledRing, InventoryError,
+    KeyError, KeyTransferError, Keyring, KeyringTransfer, MainRoom, MasterKey, MasterKeyring,
+    MovedFiles, OfferOutcome, RECIPIENT_PUBLIC_KEY_LEN, RecipientSecret, RegisterState,
+    ReinstateOutcome, ScrubError, ScrubMode, ScrubRun, ScrubStatus, ScrubSummary, Scrubber,
+    SealContext, SealedRing, SealedSecret, SecretSealer, StepResult, StoredAnswer, StoredAnswers,
+    StoredBlobs, StoredCheck, VolumeUsage, WrittenBlob, WrittenOrPlanned,
 };
 pub use common::{Fault, Page};
 pub use data_server::{
@@ -102,10 +102,12 @@ pub use sharing::{
     ShareOpen, ShareRole, ShareService, SharedScope, UserShareError, UserShareService,
 };
 pub use storage_machine::{
-    AddedStorageMachine, CopyAnswer, CopyQuestion, EraseStopError, JoinedStorageMachine,
-    LendingError, LentCopies, LentCopyError, LentEraseStop, LentFile, LentSpace, LentTally,
-    LentWork, MAX_LENT_RANGE, MAX_LENT_REPORT, OwnLending, StorageLending, StorageMachineAuthError,
-    StorageMachineAuthenticator, StorageMachineIdentity, StorageMachineState, StorageMachineView,
+    AddedStorageMachine, CopyAnswer, CopyQuestion, EraseStopError, ForeignFrame,
+    JoinedStorageMachine, LendingError, LentChannel, LentChannels, LentCopies, LentCopyError,
+    LentEraseStop, LentFile, LentPool, LentReadError, LentReader, LentSpace, LentTally, LentWork,
+    MAX_LENT_PIECE, MAX_LENT_RANGE, MAX_LENT_REPORT, MAX_READING_FRAME, OwnLending, StorageLending,
+    StorageMachineAuthError, StorageMachineAuthenticator, StorageMachineIdentity,
+    StorageMachineState, StorageMachineView,
 };
 pub use transfer::{
     BatchCommit, BatchEntry, BatchEntryResult, BatchResult, BlockAck, CommitService,

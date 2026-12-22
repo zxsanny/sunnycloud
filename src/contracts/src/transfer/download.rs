@@ -59,6 +59,9 @@ pub enum DownloadError {
     /// The blob is missing or suspect.
     #[error("content unavailable")]
     ContentUnavailable,
+    /// The content is safe, but no computer that holds it answers now (AZ-4749).
+    #[error("no computer that holds the content answers")]
+    HoldersOffline,
     #[error("storage failure")]
     Storage(#[source] Fault),
     #[error("unexpected failure")]

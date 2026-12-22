@@ -4,6 +4,7 @@ mod answers;
 mod error;
 mod keys;
 mod model;
+mod moved;
 mod reader;
 mod registry;
 mod scrub;
@@ -18,6 +19,7 @@ pub use keys::{
     SealContext, SealedRing, SealedSecret, SecretSealer,
 };
 pub use model::{BlobHandle, BlobPlan, DurableToken, WrittenBlob};
+pub use moved::{CopyCheck, MainRoom, MovedFiles};
 pub use reader::BlobReader;
 pub use registry::{
     BlobCatalog, BlobCatalogError, BlobRegistry, BlobRegistryError, Due, GcQueue, GcQueueError,

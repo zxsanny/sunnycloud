@@ -1846,6 +1846,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/storage-machine/reading-channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A WebSocket over which the main server asks the computer for pieces of files that left the main disk */
+        get: operations["get_storage_machine_reading_channel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/storage-machine/repair-offers/{blob_id}/pieces/{offset}": {
         parameters: {
             query?: never;
@@ -2890,6 +2907,8 @@ export interface components {
                 /** @description The files that have or get a copy there. */
                 files: number;
                 free_bytes: number | null;
+                /** @description Files it sends back to the server; a removed computer erases everything after that. */
+                giving_back: number;
                 /** Format: uuid */
                 id: string;
                 /** Format: date-time */
@@ -2936,7 +2955,7 @@ export interface components {
                 problem: string;
             }[];
             /** @enum {string} */
-            reason?: "epoch_changed" | "below_purge_horizon" | "cursor_ahead";
+            reason?: "epoch_changed" | "below_purge_horizon" | "cursor_ahead" | "holders_offline";
             /** Format: uuid */
             request_id: string;
             retry_after?: number;
@@ -3205,6 +3224,8 @@ export interface components {
             token: string;
         };
         StorageMachineList: {
+            /** @description The room lent computers add to the shared space now. */
+            added_bytes: number;
             /**
              * Format: date-time
              * @description Many files were deleted within a day: their copies are erased only after a release.
@@ -3221,6 +3242,8 @@ export interface components {
                 /** @description The files that have or get a copy there. */
                 files: number;
                 free_bytes: number | null;
+                /** @description Files it sends back to the server; a removed computer erases everything after that. */
+                giving_back: number;
                 /** Format: uuid */
                 id: string;
                 /** Format: date-time */
@@ -3241,6 +3264,9 @@ export interface components {
                 used_bytes: number | null;
             }[];
             may_lend: string[];
+            moved_bytes: number;
+            /** @description Files that lie only on lent computers. */
+            moved_files: number;
         };
         StorageMachineSpaceReport: {
             /** @description What the disk can still take before the free space its owner keeps. */
@@ -13892,6 +13918,42 @@ export interface operations {
             };
             /** @description Size too large */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_storage_machine_reading_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

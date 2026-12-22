@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use contracts::{
     AccountLifecycleHook, Actor, AddedStorageMachine, EpochAdmin, EraseProgress,
-    JoinedStorageMachine, LendingError, LentSpace, LentTally, LifecycleError, OwnLending,
+    JoinedStorageMachine, LendingError, LentPool, LentSpace, LentTally, LifecycleError, OwnLending,
     Principal, PrincipalKind, StorageLending, StorageMachineState, StorageMachineView, async_trait,
 };
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter, SubjectRef};
@@ -24,7 +24,8 @@ use sc_ids::{TokenKind, new_id, new_token, sha256_token};
 use sc_observability::{Counter, Metrics, NoLabels, ObsError, log_warn};
 use uuid::Uuid;
 
-use crate::lent::step_repo;
+use crate::lent::pool::added;
+use crate::lent::{pool_repo, step_repo};
 use crate::{admin, credential, fault};
 
 pub use auth::MainMachineAuthenticator;
@@ -235,6 +236,19 @@ impl StorageLending for MainLending {
         self.views(None).await
     }
 
+    async fn pool(&self, actor: &Actor) -> Result<LentPool, LendingError> {
+        check_admin(actor)?;
+        let epoch = self.db_epoch().await?;
+        let lent = pool_repo::lent(&self.db, epoch, self.clock.now_utc())
+            .await
+            .map_err(|error| failed("lent space not measured", error))?;
+        Ok(LentPool {
+            added_bytes: added(&lent).unsigned_abs(),
+            moved_files: lent.moved_files.unsigned_abs(),
+            moved_bytes: lent.moved_out.unsigned_abs(),
+        })
+    }
+
     async fn remove(&self, actor: &Actor, machine_id: Uuid) -> Result<(), LendingError> {
         check_admin(actor)?;
         let event = by_admin(actor, machine(machine_id), "storage_machine_removed");
@@ -403,6 +417,7 @@ fn view(row: repo::ListedRow, db_epoch: i64) -> Result<StorageMachineView, Lendi
             files: row.files.unsigned_abs(),
             proven_files: row.proven_files.unsigned_abs(),
             proven_bytes: row.proven_bytes.unsigned_abs(),
+            giving_back: row.giving_back.unsigned_abs(),
         },
     })
 }

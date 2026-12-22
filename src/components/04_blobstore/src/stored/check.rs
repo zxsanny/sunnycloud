@@ -14,7 +14,7 @@ use crate::reader::ReadProbe;
 use crate::reader::file::OpenedBlob;
 
 /// The layout the record declares; a negative size or one past the chunk counter is `OutOfRange`, as for a read.
-pub(super) fn layout_of(blob: &BlobRef) -> Result<BlobLayout, BlobError> {
+pub(crate) fn layout_of(blob: &BlobRef) -> Result<BlobLayout, BlobError> {
     let size = u64::try_from(blob.size).map_err(|_| BlobError::OutOfRange)?;
     BlobLayout::new(size).map_err(|_| BlobError::OutOfRange)
 }

@@ -58,6 +58,7 @@ pub fn storage_machine_services(
         lending: LentStub::new(script),
         copies: LentStub::new(script),
         erase_stop: LentStub::new(script),
+        channels: LentStub::new(script),
         repair_intake: LentStub::new(script),
     }
 }
@@ -79,6 +80,43 @@ impl LentStub {
         self.0
             .take::<Result<T, E>>(key)
             .unwrap_or_else(|| Err(unexpected(unscripted(key))))
+    }
+}
+
+/// Asks for one piece, then waits; what comes back is on record.
+struct StubChannel {
+    script: Script,
+    asked: bool,
+}
+
+pub const PIECE_REQUEST: &[u8] = b"a request";
+
+impl LentChannels for LentStub {
+    fn open(&self, machine_id: Uuid) -> Box<dyn LentChannel> {
+        self.0.record(format!("LentChannels::open ({machine_id})"));
+        Box::new(StubChannel {
+            script: self.0.clone(),
+            asked: false,
+        })
+    }
+}
+
+#[contracts::async_trait]
+impl LentChannel for StubChannel {
+    async fn next(&mut self) -> Option<axum::body::Bytes> {
+        if std::mem::replace(&mut self.asked, true) {
+            std::future::pending::<()>().await;
+        }
+        Some(axum::body::Bytes::from_static(PIECE_REQUEST))
+    }
+
+    fn received(&mut self, frame: axum::body::Bytes) -> Result<(), ForeignFrame> {
+        self.script
+            .record(format!("LentChannel::received ({} bytes)", frame.len()));
+        if frame.starts_with(b"foreign") {
+            return Err(ForeignFrame);
+        }
+        Ok(())
     }
 }
 
@@ -145,6 +183,14 @@ impl StorageLending for LentStub {
     async fn all(&self, _: &Actor) -> Result<Vec<StorageMachineView>, LendingError> {
         self.next(
             "StorageLending::all",
+            String::new(),
+            LendingError::Unexpected,
+        )
+    }
+
+    async fn pool(&self, _: &Actor) -> Result<LentPool, LendingError> {
+        self.next(
+            "StorageLending::pool",
             String::new(),
             LendingError::Unexpected,
         )

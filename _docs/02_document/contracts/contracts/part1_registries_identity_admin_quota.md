@@ -130,7 +130,7 @@ Sources: `canonical-names.md` § Ports; `components/01_identity/description.md` 
 | | `set_limit` | `account, Option<i64>` (None = installation default) -> `()` | `NotFound`, `InvalidLimit` (valid 0 <= limit <= 2^53) |
 | | `default_quota_bytes` | (sync) -> `Option<i64>`, the installation default limit | none |
 | | `shared_free_bytes` | -> `Option<i64>`, free bytes shared by people without a limit | `Unexpected` |
-| `SharedSpace` (04) | `free_bytes` | -> `i64`, bytes above the free-space floor and within the server's space limit | a fault |
+| `SharedSpace` (04, wrapped by 21) | `free_bytes` | -> `i64`, bytes above the free-space floor and within the server's space limit, plus what lent computers add | a fault |
 | `SpaceLimits` (04) | `all` | -> `Vec<SpaceLimit{data_server: Option<Uuid>, limit_bytes: i64}>`; `None` is the main server | a fault |
 | `SpaceLimits` (04) | `main_disk_bytes` | -> `i64`, the size of the disk that holds the main server's files | a fault |
 | | `set` | `data_server: Option<Uuid>, Option<i64>` -> `bool`, `false` for an unknown or revoked data server | a fault |

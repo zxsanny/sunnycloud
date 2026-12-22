@@ -39,6 +39,9 @@
 //! The program on such a computer (AZ-4743): [`Lender`] over a [`LenderLink`] and its [`LentStore`]. It has no key and
 //! no database.
 //!
+//! Reading moved files (AZ-4748): the program's [`ReadingChannel`] keeps one outgoing WebSocket open; on the main server
+//! [`LentReadingHub`] holds the open ones and [`MainLentReader`] is `LentReader`. Statements: `reading/repo.rs`.
+//!
 //! Contracts: `_docs/02_document/contracts/21_data_server/`.
 
 mod admin;
@@ -57,7 +60,9 @@ mod lender;
 mod lending;
 mod lent;
 mod main_link;
+mod main_socket;
 mod owner_files;
+mod reading;
 mod receiver;
 mod removal;
 mod replication;
@@ -87,14 +92,16 @@ pub use enrolment::{
 pub use https::AddressError;
 pub use lender::{
     Ended, HttpLenderLink, JoinError, Lender, LenderConfig, LenderError, LenderLink,
-    LenderSettings, LentStore, StoreError,
+    LenderSettings, LentStore, ReadingChannel, StoreError,
 };
 pub use lending::{
     DEFAULT_MACHINE_CODE_TTL, LendingMetrics, MAX_MACHINES_PER_PERSON, MainLending,
     MainMachineAuthenticator,
 };
-pub use lent::{LentCopyJanitor, MainLentCopies};
+pub use lent::{LentCopyJanitor, LentSharedSpace, MainLentCopies};
 pub use main_link::{MainLink, MainReadiness};
+pub use main_socket::TunnelAddressError;
+pub use reading::{LentReadingHub, MainLentReader};
 pub use receiver::{Held, KeyBundleReceiver, ReceivedBundle};
 pub use removal::{
     DELAY_FLOOR, MainClockSkew, MassDeleteStop, RemovalKeeper, RemovalPorts, RemovalSettings,
@@ -112,4 +119,4 @@ pub use status::{
     CheckIn, CheckInMessage, CheckInSetupError, DataServerHealth, MainCheckIn, MainStatusBoard,
     StatusBook, StatusInputs, StatusSettings,
 };
-pub use tunnel_client::{ReplicationTunnelClient, TunnelAddressError};
+pub use tunnel_client::ReplicationTunnelClient;

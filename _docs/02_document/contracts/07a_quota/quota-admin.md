@@ -20,7 +20,7 @@ What the admin-side quota calls return and change, and what the quota lifecycle 
 | `QuotaAdmin::set_limit` | `account, Option<i64>` -> `()` | `NotFound`, `InvalidLimit` | async |
 | `QuotaAdmin::default_quota_bytes` | `()` -> `Option<i64>`, the installation default limit (`default_quota`); `None` = shared space | none | sync, no I/O |
 | `QuotaAdmin::shared_free_bytes` | `()` -> `Option<i64>`, free bytes people without a limit share; `None` with a default | none | async, asks the volume |
-| `SharedSpace::free_bytes` (provided by 04) | `()` -> `i64`, bytes above the free-space floor and within the server's space limit | a fault | async |
+| `SharedSpace::free_bytes` (04, wrapped by 21) | `()` -> `i64`, bytes above the free-space floor and within the server's space limit, plus what lent computers add (AZ-4751) | a fault | async |
 | `QuotaAdmin::recompute` | `account, live_bytes, reserved_bytes, repair: bool` -> `Drift{stored, computed}` | none | async, system scope |
 | `AccountLifecycleHook::initialize` | `tx: &mut DbTx, account` -> `()` | `Unexpected` | async, caller's tx |
 | `AccountLifecycleHook::erase_batch` | `account, limit` -> `EraseProgress{remaining}` | `Unexpected` | async |

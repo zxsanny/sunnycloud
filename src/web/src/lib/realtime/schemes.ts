@@ -101,6 +101,7 @@ class StorageMachineRow {
   files = 0n;
   proven_files = 0n;
   proven_bytes = 0n;
+  giving_back = 0n;
   joined_at: bigint | null = null;
   removed_at: bigint | null = null;
   last_contact_at: bigint | null = null;
@@ -264,14 +265,15 @@ export const schemes = {
     u64(5, (x: StorageMachineRow) => x.files),
     u64(6, (x: StorageMachineRow) => x.proven_files),
     u64(7, (x: StorageMachineRow) => x.proven_bytes),
-    flags(8, [
-      u64(8, (x: StorageMachineRow) => x.joined_at),
-      u64(9, (x: StorageMachineRow) => x.removed_at),
-      u64(10, (x: StorageMachineRow) => x.last_contact_at),
-      u64(11, (x: StorageMachineRow) => x.limit_bytes),
-      u64(12, (x: StorageMachineRow) => x.used_bytes),
-      u64(13, (x: StorageMachineRow) => x.free_bytes),
-      group(14, (x: StorageMachineRow) => x.needs_new_join),
+    u64(8, (x: StorageMachineRow) => x.giving_back),
+    flags(9, [
+      u64(9, (x: StorageMachineRow) => x.joined_at),
+      u64(10, (x: StorageMachineRow) => x.removed_at),
+      u64(11, (x: StorageMachineRow) => x.last_contact_at),
+      u64(12, (x: StorageMachineRow) => x.limit_bytes),
+      u64(13, (x: StorageMachineRow) => x.used_bytes),
+      u64(14, (x: StorageMachineRow) => x.free_bytes),
+      group(15, (x: StorageMachineRow) => x.needs_new_join),
     ]),
   ),
   storageMachineGone: scheme<StorageMachineGoneRow>(

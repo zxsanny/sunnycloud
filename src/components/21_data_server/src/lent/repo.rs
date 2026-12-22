@@ -32,14 +32,39 @@ macro_rules! in_force {
     };
 }
 
-/// The main server has this file and may hand it out: committed, not found damaged, its account not being deleted.
+/// The main server has this file and may hand it out: committed, not moved out, not found damaged, its account not being deleted.
 macro_rules! available {
     ($blob:literal) => {
         concat!(
             "EXISTS (SELECT 1 FROM blobs b JOIN accounts a ON a.id = b.account_id AND a.state <> 'deleting' WHERE b.id = ",
             $blob,
-            " AND b.state = 'committed' AND b.unavailable_at IS NULL)"
+            " AND b.state = 'committed' AND b.unavailable_at IS NULL AND b.moved_out_at IS NULL)"
         )
+    };
+}
+
+/// The main server cannot give this file any more: it moved out, or it was found damaged or absent. Its copies are what is
+/// left of it.
+macro_rules! only_copies {
+    ($blobs:literal) => {
+        concat!(
+            "(",
+            $blobs,
+            ".moved_out_at IS NOT NULL OR ",
+            $blobs,
+            ".unavailable_at IS NOT NULL)"
+        )
+    };
+}
+pub(super) use only_copies;
+
+/// Nobody is proving copy `c` just now: the file is not about to leave, and no computer of the same owner has an open question
+/// about it. Otherwise one of them could fetch the file and answer for another that does not keep it.
+macro_rules! nobody_proves {
+    () => {
+        "NOT EXISTS (SELECT 1 FROM storage_moves v WHERE v.blob_id = c.blob_id) \
+         AND NOT EXISTS (SELECT 1 FROM storage_questions q JOIN storage_machines qm ON qm.id = q.machine_id \
+         JOIN storage_machines cm ON cm.account_id = qm.account_id WHERE cm.id = c.machine_id AND q.blob_id = c.blob_id)"
     };
 }
 
@@ -65,13 +90,18 @@ const TO_FETCH: &str = concat!(
     "SELECT c.blob_id, c.stored_len FROM storage_copies c WHERE c.machine_id = $1 AND c.claimed_at IS NULL \
      AND c.erase_ordered_at IS NULL AND c.gone_at IS NULL AND ",
     available!("c.blob_id"),
+    " AND ",
+    nobody_proves!(),
     " ORDER BY c.handed_out_at NULLS LAST, c.blob_id LIMIT $2"
 );
 
-/// Files the main server found damaged or missing, with a copy here that is proven.
+/// Files the main server found damaged or missing, and moved files it wants back, with a copy here. The smallest
+/// come first: one that does not fit on the main disk yet never holds up one that does. A copy nobody could check (an older database was restored) is asked for too: every byte is checked when it arrives.
 const TO_OFFER: &str = "SELECT c.blob_id, c.stored_len FROM blobs b JOIN storage_copies c ON c.blob_id = b.id \
-     WHERE b.state = 'committed' AND b.unavailable_at IS NOT NULL AND c.machine_id = $1 \
-     AND c.proven_at IS NOT NULL AND c.erase_ordered_at IS NULL ORDER BY c.blob_id LIMIT $2";
+     WHERE c.machine_id = $1 AND c.claimed_at IS NOT NULL AND c.erase_ordered_at IS NULL \
+     AND ((b.state = 'committed' AND b.unavailable_at IS NOT NULL) \
+     OR EXISTS (SELECT 1 FROM storage_returns r WHERE r.blob_id = b.id)) \
+     ORDER BY c.stored_len, c.blob_id LIMIT $2";
 
 /// A question that ran out unanswered ends the earlier proof: whether the copy is still there is not known. It stays on
 /// record as held, and is asked about again.
@@ -87,32 +117,35 @@ const DROP_EXPIRED: &str = concat!(
     at!("$2")
 );
 
-/// Copies to ask about: never proven first, then the ones proven longest ago, before `$2`.
+/// Copies to ask about: those of a file about to leave the main disk that were not asked for this move, then never proven
+/// ones, then the ones proven longest ago, before `$2`.
 const TO_ASK: &str = concat!(
-    "SELECT c.blob_id, c.stored_len FROM storage_copies c WHERE c.machine_id = $1 AND c.claimed_at IS NOT NULL \
-     AND c.erase_ordered_at IS NULL AND c.gone_at IS NULL AND (c.proven_at IS NULL OR c.proven_at <= ",
+    "SELECT c.blob_id, c.stored_len FROM storage_copies c LEFT JOIN storage_moves v ON v.blob_id = c.blob_id \
+     AND c.proven_for IS DISTINCT FROM v.id WHERE c.machine_id = $1 AND c.claimed_at IS NOT NULL \
+     AND c.erase_ordered_at IS NULL AND c.gone_at IS NULL AND (v.id IS NOT NULL OR c.proven_at IS NULL OR c.proven_at <= ",
     at!("$2"),
     ") AND NOT EXISTS (SELECT 1 FROM storage_questions q WHERE q.machine_id = c.machine_id AND q.blob_id = c.blob_id) \
      AND ",
     available!("c.blob_id"),
-    " ORDER BY c.proven_at NULLS FIRST, c.blob_id LIMIT $3"
+    " ORDER BY v.id IS NULL, c.proven_at NULLS FIRST, c.blob_id LIMIT $3"
 );
 
 const OPEN_BYTES: &str = "SELECT count(*), LEAST(COALESCE(sum(c.stored_len), 0), 9223372036854775807)::bigint FROM storage_questions q \
      JOIN storage_copies c ON c.machine_id = q.machine_id AND c.blob_id = q.blob_id WHERE q.machine_id = $1";
 
+/// A question asked while the file is about to leave belongs to that move: only its answer lets the file go.
 const ASK: &str = concat!(
-    "INSERT INTO storage_questions (id, machine_id, blob_id, question_key, asked_at, expires_at) VALUES ($1, $2, $3, $4, ",
+    "INSERT INTO storage_questions (id, machine_id, blob_id, question_key, asked_at, expires_at, move_id) VALUES ($1, $2, $3, $4, ",
     at!("$5"),
     ", ",
     at!("$6"),
-    ") ON CONFLICT (machine_id, blob_id) DO NOTHING"
+    ", (SELECT v.id FROM storage_moves v WHERE v.blob_id = $3)) ON CONFLICT (machine_id, blob_id) DO NOTHING"
 );
 
 const OPEN_QUESTIONS: &str = "SELECT id, blob_id, question_key FROM storage_questions \
      WHERE machine_id = $1 AND answer IS NULL ORDER BY asked_at, id LIMIT $2";
 
-/// Records the hand-out before a byte leaves. While a question about the copy is open nothing is handed out, or the
+/// Records the hand-out before a byte leaves. While somebody proves it nothing is handed out, or the
 /// computer could answer with bytes it does not keep; after it, the earlier proof no longer holds.
 const HAND_OUT: &str = concat!(
     "UPDATE storage_copies c SET handed_out_at = COALESCE(c.handed_out_at, ",
@@ -122,7 +155,8 @@ const HAND_OUT: &str = concat!(
     in_force!("c.machine_id"),
     " AND ",
     available!("c.blob_id"),
-    " AND NOT EXISTS (SELECT 1 FROM storage_questions q WHERE q.machine_id = c.machine_id AND q.blob_id = c.blob_id)"
+    " AND ",
+    nobody_proves!()
 );
 
 const CLAIM: &str = concat!(

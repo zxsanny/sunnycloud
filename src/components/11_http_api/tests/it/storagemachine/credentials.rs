@@ -2,7 +2,7 @@
 
 use sunnycloud_http_api::registry::{AuthClass, ListenerKind, production_routes};
 
-use super::support::{Stack, operations};
+use super::support::{BLOB, Stack, operations};
 use crate::auth::support::{ADMIN_TOKEN, DEVICE_TOKEN, MEMBER_TOKEN, WORKER_SECRET};
 use crate::harness::data_servers::DATA_SERVER_TOKEN;
 use crate::harness::storage_machines::{MACHINE_TOKEN, REMOVED_TOKEN};
@@ -91,7 +91,7 @@ async fn a_computers_token_opens_no_route_of_people_administrators_or_data_serve
 }
 
 #[tokio::test]
-async fn a_removed_computer_reaches_only_the_erase_order_and_its_confirmation() {
+async fn a_removed_computer_only_gives_files_back_and_erases() {
     // Arrange
     let stack = Stack::start().await;
 
@@ -103,7 +103,13 @@ async fn a_removed_computer_reaches_only_the_erase_order_and_its_confirmation() 
         if stack.script.log().len() > before {
             reached.push(path);
         } else {
-            assert_eq!(reply.status, 403, "{path}");
+            // The reading connection is let in too, but this is no WebSocket request.
+            let expected = if path.ends_with("/reading-channel") {
+                400
+            } else {
+                403
+            };
+            assert_eq!(reply.status, expected, "{path}");
         }
     }
 
@@ -111,8 +117,10 @@ async fn a_removed_computer_reaches_only_the_erase_order_and_its_confirmation() 
     assert_eq!(
         reached,
         [
-            "/api/v1/storage-machine/work-orders",
-            "/api/v1/storage-machine/full-erasures"
+            "/api/v1/storage-machine/work-orders".to_owned(),
+            "/api/v1/storage-machine/lost-copies".to_owned(),
+            format!("/api/v1/storage-machine/repair-offers/{BLOB}/pieces/0?stored_len=3"),
+            "/api/v1/storage-machine/full-erasures".to_owned(),
         ]
     );
     stack.stop().await;

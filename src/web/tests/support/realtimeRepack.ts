@@ -109,6 +109,7 @@ export function repack(frame: ServerFrame): Uint8Array {
         files: BigInt(machine.files),
         proven_files: BigInt(machine.proven_files),
         proven_bytes: BigInt(machine.proven_bytes),
+        giving_back: BigInt(machine.giving_back),
         joined_at: micros(machine.joined_at),
         removed_at: micros(machine.removed_at),
         last_contact_at: micros(machine.last_contact_at),

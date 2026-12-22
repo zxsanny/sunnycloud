@@ -5,6 +5,7 @@
 - **Deciders**: the project owner
 - **Supersedes**: — (amends ADR-002, ADR-006 and ADR-014 as listed below)
 - **Superseded by**: —
+- **Amended**: 2026-12-22 (D72, ADR-023): with lent computers the shared space can be larger than a data server's disk, so "keeps everything" means everything that fits. Files leave the main disk also while a data server is connected.
 
 ## Context
 

@@ -47,6 +47,18 @@ pub struct LentTally {
     pub files: u64,
     pub proven_files: u64,
     pub proven_bytes: u64,
+    /// Files it is asked to send back because too few other computers hold them. A removed computer erases after that.
+    pub giving_back: u64,
+}
+
+/// What lent computers add to the space people without a limit share (AZ-4751).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LentPool {
+    /// Room added now, beyond what already moved out.
+    pub added_bytes: u64,
+    /// Files that exist only on lent computers.
+    pub moved_files: u64,
+    pub moved_bytes: u64,
 }
 
 /// What a person sees of their own lending.
@@ -117,6 +129,9 @@ pub trait StorageLending: Send + Sync {
 
     /// Every lent computer, for an administrator.
     async fn all(&self, actor: &Actor) -> Result<Vec<StorageMachineView>, LendingError>;
+
+    /// For an administrator.
+    async fn pool(&self, actor: &Actor) -> Result<LentPool, LendingError>;
 
     /// Removes any computer, for an administrator.
     async fn remove(&self, actor: &Actor, machine_id: Uuid) -> Result<(), LendingError>;

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, type ApiError, type StorageMachine } from '$lib/api';
-  import { formatDateTime } from '$lib/format';
+  import { formatBytes, formatDateTime } from '$lib/format';
   import { Banner, Button, EmptyState, Skeleton } from '$lib/ui';
   import SectionError from '../account/SectionError.svelte';
   import RemoveMachine from '../lending/RemoveMachine.svelte';
@@ -11,11 +11,13 @@
 
   let mayLend = $state<string[]>([]);
   let stoppedAt = $state<string | null>(null);
+  let pool = $state({ added_bytes: 0, moved_files: 0, moved_bytes: 0 });
   const machines = new LentMachines('all', async () => {
     const result = await api.getAdminStorageMachines();
     if (!result.ok) return result;
     mayLend = result.value.may_lend;
     stoppedAt = result.value.erasing_stopped_at;
+    pool = result.value;
     return { ok: true, value: result.value.items };
   });
   const users = new UserList();
@@ -97,6 +99,20 @@
       </EmptyState>
     </div>
   {:else}
+    <p class="text-row">
+      {#if pool.added_bytes > 0}
+        Lent computers add <strong class="font-bold">{formatBytes(pool.added_bytes)}</strong> to the shared
+        space.
+      {:else}
+        Lent computers add no space yet: that takes computers of two people that have been on for a
+        day.
+      {/if}
+      {#if pool.moved_files > 0}
+        {pool.moved_files === 1 ? '1 file' : `${pool.moved_files} files`} ({formatBytes(
+          pool.moved_bytes,
+        )}) lie only on them, and a backup of the server does not hold these.
+      {/if}
+    </p>
     <div class="overflow-x-auto rounded-card border border-line bg-raised">
       <table class="w-full text-left text-row" aria-label="Lent computers">
         <thead class="text-small text-ink-2">
