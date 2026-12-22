@@ -189,7 +189,8 @@ async fn import_empty(
 
 /// Cuts a source stream into blocks of exactly [`BLOCK_SIZE`] bytes (shorter only at the end).
 struct Blocks {
-    body: ByteStream,
+    /// `None` once the source has ended: a stream may panic when it is read past its end.
+    body: Option<ByteStream>,
     /// What the last chunk held beyond the block it completed.
     pending: Option<Bytes>,
 }
@@ -197,7 +198,7 @@ struct Blocks {
 impl Blocks {
     fn new(body: ByteStream) -> Self {
         Blocks {
-            body,
+            body: Some(body),
             pending: None,
         }
     }
@@ -208,14 +209,22 @@ impl Blocks {
         while block.len() < BLOCK_SIZE {
             let chunk = match self.pending.take() {
                 Some(chunk) => chunk,
-                None => match poll_fn(|cx| Pin::as_mut(&mut self.body).poll_next(cx)).await {
-                    Some(Ok(chunk)) => chunk,
-                    Some(Err(error)) => {
-                        log_warn!("folder import: the source stream failed", err = &error);
-                        return Err(());
+                None => {
+                    let Some(body) = &mut self.body else {
+                        break;
+                    };
+                    match poll_fn(|cx| Pin::as_mut(body).poll_next(cx)).await {
+                        Some(Ok(chunk)) => chunk,
+                        Some(Err(error)) => {
+                            log_warn!("folder import: the source stream failed", err = &error);
+                            return Err(());
+                        }
+                        None => {
+                            self.body = None;
+                            break;
+                        }
                     }
-                    None => break,
-                },
+                }
             };
             let room = BLOCK_SIZE - block.len();
             if chunk.len() > room {
