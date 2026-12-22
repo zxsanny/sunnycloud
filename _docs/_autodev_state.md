@@ -13,7 +13,7 @@ sub_step:
 retry_count: 0
 tracker: jira
 loop: 18
-waiting_on: loop 17 (conflicts); decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20
+waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20
 branch: dev
 plan_artifact: _docs/loops/loop18/plan18.md
 plan_confirmed: true
@@ -101,7 +101,7 @@ role: launcher
   - session: uds:/run/user/1000/cc-socks/279723.sock
   - tasks: multiple-shared-vaults Several vaults per account, shared from the vault page (5 pts)
   - expected done: 2026-12-22T20:00Z
-  - status: in progress (conflicts with loop 18, its session resolves them on dev fdf55f2c)
+  - status: merged (2026-12-22, b15b1077, pushed by its session at the operator's request; 4844 server tests, lint and quick gates green)
 - sunnycloud-loop-18-drive-import-parallel
   - path: /develop/zxsanny/sunnycloud-loop-18-drive-import-parallel
   - branch: loop/18-drive-import-parallel (its loop number becomes 19)
