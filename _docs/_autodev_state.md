@@ -109,3 +109,10 @@ role: launcher
   - tasks: drive-import-parallel Google Drive import copies 4 files at once (3 pts)
   - expected done: 2026-12-22T16:00Z
   - status: merged (2026-12-22, a983aab0; 4842 tests, lint and quick gates green)
+- sunnycloud-loop-20-trim-redundant-tests
+  - path: /develop/zxsanny/sunnycloud-loop-20-trim-redundant-tests
+  - branch: loop/20-trim-redundant-tests
+  - session: uds:/run/user/1000/cc-socks/2841375.sock
+  - tasks: trim-redundant-tests Trim redundant/duplicate Rust tests to cut nextest wall time (3 pts)
+  - expected done: 2026-12-22T20:05Z
+  - status: in progress

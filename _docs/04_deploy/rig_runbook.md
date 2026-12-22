@@ -157,6 +157,15 @@ Redeployed 2026-12-22 with `a7053d60` (the server limit slider, AZ-4738; no data
 Not tested: a signed-in change of the limit on the live site. No CI run was listed for that commit; its checks ran locally. The lent
 computers (AZ-4739 to AZ-4745) are not on rig.
 
+Redeployed 2026-12-22, 15:15 UTC, with `b07f19fb` (one shared space over all lent disks AZ-4746 to AZ-4752, with the lent computers
+AZ-4739 to AZ-4745; several vaults AZ-4754; Drive import with four files at once AZ-4755; before it the import fix `cd9f9681`). CI green
+on the same code (`9a69b057`). `doctor` 20 checks ok (the usual `media_worker` failure in the first seconds), the public pages answer,
+the WebSockets of lent computers and data servers reach the API (403 without a token; 502 before this release). The release applied five
+database migrations, so `rollback` cannot go back to `cd9f9681`: the way back is a restore of
+`/azaion/sunnycloud/backups/db-before-b07f19fb-20261222T151447Z.dump` (read back in full; same machine as the database). A Drive import
+was running: after a deploy it goes on by itself when the lease of the old server ends, up to ten minutes later. Not tested: a signed-in
+walk on the live site, a real lent computer in another home.
+
 Google Drive import (AZ-4722, from the release after `ee168558`). The release mounts `secrets/google_drive_client_id` and
 `secrets/google_drive_client_secret`. Rig already holds both, filled (N21, `google_drive_import_setup.md` step 7), so the next
 deploy needs no `init`; an install without them needs `rig-deploy.sh init` once (it creates them empty, the import stays off;
