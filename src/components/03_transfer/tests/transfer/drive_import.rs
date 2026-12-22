@@ -7,10 +7,23 @@ use contracts::{
     DriveImportError, DriveImportService, DriveRunAction, DriveRunFailure, DriveRunState,
 };
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use crate::drive_support::{DriveWorld, doc, file, folder, form, pdf};
 
 const TARGET: &str = "Google Drive";
+
+/// A Drive of `count` PDFs, `0.pdf` and on, of 1,000 bytes each.
+async fn world_of(count: usize) -> DriveWorld {
+    let ids: Vec<String> = (0..count).map(|index| index.to_string()).collect();
+    let items = ids
+        .iter()
+        .map(|id| file(id, &format!("{id}.pdf"), "", 1000, &format!("md5-{id}")))
+        .collect();
+    let contents: Vec<(&str, Vec<u8>)> =
+        ids.iter().map(|id| (id.as_str(), pdf(id, 1000))).collect();
+    DriveWorld::new(items, &contents).await
+}
 
 async fn world() -> DriveWorld {
     DriveWorld::new(
@@ -221,6 +234,93 @@ async fn a_file_whose_commit_landed_before_a_restart_is_counted_and_not_copied_a
     );
     assert_eq!(world.google.downloads.load(Ordering::SeqCst), 1);
     assert_eq!(world.revisions("report.pdf").await, 1);
+    world.finish().await;
+}
+
+#[tokio::test]
+async fn four_files_are_copied_at_once_and_each_file_once() {
+    // Arrange
+    let world = world_of(10).await;
+    world.start(TARGET).await;
+    let gate = world.hold_downloads();
+
+    // Act
+    let (run, at_once) = tokio::join!(world.settle(5), async {
+        world.downloads_reach(4).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let at_once = world.google.downloads.load(Ordering::SeqCst);
+        gate.add_permits(10);
+        at_once
+    });
+
+    // Assert
+    assert_eq!(at_once, 4);
+    assert_eq!(
+        (run.state, run.files_done, run.bytes_done),
+        (DriveRunState::Done, 10, 10_000)
+    );
+    assert_eq!(world.google.downloads.load(Ordering::SeqCst), 10);
+    assert_eq!(world.rows("google_drive_copies").await, 10);
+    world.finish().await;
+}
+
+#[tokio::test]
+async fn a_pause_lets_the_files_under_way_finish_and_takes_no_other() {
+    // Arrange
+    let world = world_of(10).await;
+    world.start(TARGET).await;
+    let gate = world.hold_downloads();
+
+    // Act
+    let (handled, ()) = tokio::join!(world.cycle(), async {
+        world.downloads_reach(4).await;
+        world
+            .service
+            .act(&world.person, DriveRunAction::Pause)
+            .await
+            .expect("paused");
+        gate.add_permits(10);
+    });
+    let paused = world.current().await;
+    world
+        .service
+        .act(&world.person, DriveRunAction::Resume)
+        .await
+        .expect("resumed");
+    let run = world.settle(5).await;
+
+    // Assert
+    assert_eq!(
+        (handled, paused.state, paused.files_done),
+        (4, DriveRunState::Paused, 4)
+    );
+    assert_eq!((run.state, run.files_done), (DriveRunState::Done, 10));
+    assert_eq!(world.google.downloads.load(Ordering::SeqCst), 10);
+    world.finish().await;
+}
+
+#[tokio::test]
+async fn a_long_file_at_the_end_of_a_cycle_does_not_hold_up_the_others() {
+    // Arrange: four downloads are held; the first released takes the whole cycle.
+    let world = world_of(6).await;
+    *world.google.download_times.lock().expect("download times") =
+        Some((world.rig.clock.clone(), vec![Duration::from_secs(301)]));
+    world.start(TARGET).await;
+    let gate = world.hold_downloads();
+
+    // Act
+    let (handled, ()) = tokio::join!(world.cycle(), async {
+        world.downloads_reach(4).await;
+        gate.add_permits(1);
+        world.downloads_reach(5).await;
+        gate.add_permits(10);
+    });
+
+    // Assert: a fifth file was taken after the cycle's end, beside the three still under way.
+    assert!(handled >= 5, "{handled}");
+    let run = world.settle(5).await;
+    assert_eq!((run.state, run.files_done), (DriveRunState::Done, 6));
+    assert_eq!(world.google.downloads.load(Ordering::SeqCst), 6);
     world.finish().await;
 }
 

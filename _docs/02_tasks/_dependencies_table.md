@@ -558,3 +558,4 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4752 | shared_space_on_the_pages | 3 | AZ-4747, AZ-4749, AZ-4751 | AZ-4473 |
 | AZ-4753 | drive_import_stuck | 2 | AZ-4723 | - |
 | AZ-4754 | multiple_shared_vaults | 5 | AZ-4712, AZ-4713 | AZ-4473 |
+| AZ-4755 | drive_import_parallel | 3 | AZ-4753 | - |

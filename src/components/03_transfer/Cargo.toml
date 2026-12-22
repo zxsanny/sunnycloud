@@ -22,7 +22,8 @@ sc_observability = { path = "../../shared/observability" }
 bytes = { workspace = true }
 futures-core = { version = "0.3", default-features = false }
 # The Google Drive import's download body as a stream (AZ-4723); the version and features 02 uses.
-futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+# `std` for its async lock, which the copies under way share (AZ-4755).
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # The Google Drive import calls Drive API v3 (AZ-4723). TLS as in 01 and sync-core: rustls with the ring provider and
 # the platform verifier; JSON answers through serde.
 reqwest = { workspace = true, features = ["rustls-no-provider"] }

@@ -132,9 +132,10 @@ async fn while_a_run_copies_progress_is_announced_at_most_once_a_second_with_the
         vec![Duration::from_millis(400); 5],
     ));
     world.start(TARGET).await;
+    let gate = world.hold_downloads();
 
     // Act
-    world.settle(5).await;
+    tokio::join!(world.settle(5), world.release_in_turn(&gate, 5, &[3]));
 
     // Assert: one announcement within the copy, at 1.2 s (the third file); never two within `PROGRESS`.
     let heard = world.progress.take();
@@ -184,9 +185,10 @@ async fn the_last_files_of_a_copy_that_stops_at_the_cycles_end_are_announced_at_
     *world.google.download_times.lock().expect("download times") =
         Some((Arc::clone(&world.rig.clock), times));
     world.start(TARGET).await;
+    let gate = world.hold_downloads();
 
     // Act
-    world.settle(5).await;
+    tokio::join!(world.settle(5), world.release_in_turn(&gate, 3, &[1]));
 
     // Assert: the pace announced the first file; the end of the cycle announced all three before the run was done.
     let running: Vec<u64> = world

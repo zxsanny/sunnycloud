@@ -3,9 +3,9 @@
 **Component**: 03_transfer
 **Producer task**: AZ-4723 (`_docs/02_tasks/done/AZ-4723_google_drive_import_job.md`)
 **Consumer tasks**: AZ-4723 (11 routes under `/api/v1/imports/google-drive/runs`), AZ-4724 (keep in sync), AZ-4725 (progress frames), AZ-4726 (the web page)
-**Version**: 1.5.0
+**Version**: 1.6.0
 **Status**: active
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-22
 
 ## Purpose
 
@@ -54,9 +54,11 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
    reason. A file copied by an earlier run is already there while Google's `md5Checksum` (binary files) or its
    modification time and size (Google types) are unchanged; a changed one becomes a new revision.
 4. Pause (planning or running), resume (paused) and cancel (planning, running, paused or syncing); rule 9 adds
-   the sync actions; any other pair is `StateConflict`. The job looks at the state between files: a pause or a cancel takes effect after the file under
-   way.
-5. The run's planned files are stored; a restarted server goes on with the first file not yet done, and a file whose
+   the sync actions; any other pair is `StateConflict`. The job looks at the state between files: a pause or a cancel takes effect after the files
+   under way.
+5. The run's planned files are stored; the job copies up to four at once, each file once (AZ-4755), and the run
+   is done after the last of them. A file that takes longer than the job's cycle does not hold up the others. A failure
+   that ends the run lets the files under way finish. A restarted server goes on with the first files not yet done, and a file whose
    commit landed before the restart is counted, never copied again.
 6. Disconnecting Google Drive ends a running run `failed: disconnected` at its next file; the copied files stay. The
    job asks `DriveAccess` for a token each time it takes the run up (at most `google_drive_import_cycle_budget`
@@ -100,3 +102,4 @@ and writes each file with its `import_file`: one copy path. Nothing is ever writ
 | 1.3.1 | 2026-12-20 | Rule 11: one more announcement at the end of each copy step of the job | AZ-4725 |
 | 1.4.0 | 2026-12-20 | `DriveRun.first_skipped`, `DriveImportProgress.free_bytes`: the page shows the skipped files and the space check from either source (decision D18) | AZ-4726 |
 | 1.5.0 | 2026-12-20 | The folder picker: `DriveImportService::folders`, `DriveFolderEntry`, `FolderInvalid`, `FolderNotFound`; a missing chosen folder is a skipped entry (rule 12) | AZ-4731 |
+| 1.6.0 | 2026-12-22 | Up to four files copied at once (rules 4 and 5) | AZ-4755 |
