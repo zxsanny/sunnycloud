@@ -372,7 +372,7 @@ impl AdminService for AdminStub {
             .unwrap_or_else(|| Err(AdminError::Unexpected(unscripted(key))))
     }
 
-    async fn space_limits(&self, actor: &Actor) -> Result<Vec<contracts::SpaceLimit>, AdminError> {
+    async fn space_limits(&self, actor: &Actor) -> Result<contracts::ServerSpace, AdminError> {
         let _arguments = actor;
         let key = "AdminService::space_limits";
         self.0

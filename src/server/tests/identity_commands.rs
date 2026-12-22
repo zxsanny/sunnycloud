@@ -128,7 +128,7 @@ impl AdminService for Ports {
         unreachable!("not an identity command")
     }
 
-    async fn space_limits(&self, _: &Actor) -> Result<Vec<contracts::SpaceLimit>, AdminError> {
+    async fn space_limits(&self, _: &Actor) -> Result<contracts::ServerSpace, AdminError> {
         unreachable!("not such a command")
     }
 

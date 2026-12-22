@@ -385,7 +385,10 @@ fn operations() -> Vec<Operation> {
             |s| {
                 s.push(
                     "AdminService::space_limits",
-                    Ok::<Vec<contracts::SpaceLimit>, AdminError>(Vec::new()),
+                    Ok::<_, AdminError>(contracts::ServerSpace {
+                        limits: Vec::new(),
+                        main_disk_bytes: 9,
+                    }),
                 )
             },
         ),

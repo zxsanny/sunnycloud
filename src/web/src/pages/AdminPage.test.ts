@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json, problem, stubServer, type Reply } from '../../tests/support/http';
@@ -69,7 +69,7 @@ function serve(over: Record<string, Reply> = {}) {
     'GET /api/v1/sessions': json({ items: [] }),
     'GET /api/v1/auth/providers': json({ providers: [], setup_required: false }),
     [USERS_URL]: json(USERS),
-    'GET /api/v1/admin/space-limits': json({ items: [] }),
+    'GET /api/v1/admin/space-limits': json({ items: [], main_disk_bytes: 1.8e12 }),
     'GET /api/v1/admin/data-servers': json({ items: [] }),
     ...over,
   });
@@ -440,7 +440,10 @@ describe('quotas (AC-5)', () => {
     });
     const { calls } = serve({
       [USERS_URL]: json({ items: [], default_quota_bytes: null, shared_free_bytes: 1.4e12 }),
-      'GET /api/v1/admin/space-limits': json({ items: [{ server: DATA, limit: 2e12 }] }),
+      'GET /api/v1/admin/space-limits': json({
+        items: [{ server: DATA, limit: 2e12 }],
+        main_disk_bytes: 1.8e12,
+      }),
       'GET /api/v1/admin/data-servers': json({
         items: [server(DATA, 'Attic', 'enrolled'), server(GONE, 'Old box', 'revoked')],
       }),
@@ -458,23 +461,30 @@ describe('quotas (AC-5)', () => {
     expect(attic).toHaveTextContent('Limit 2.0 TB');
 
     // Act
-    await userEvent.type(within(main).getByLabelText('New limit'), 'x');
+    const slider = within(main).getByRole('slider', { name: 'Limit of This server' });
+    expect(slider).toHaveAttribute('aria-valuetext', 'No limit');
+    expect(within(main).getByRole('button', { name: 'Save limit' })).toBeDisabled();
+    await fireEvent.input(slider, { target: { value: '50' } });
+    expect(slider).toHaveAttribute('aria-valuetext', '500.0 GB');
     await userEvent.click(within(main).getByRole('button', { name: 'Save limit' }));
-    expect(main).toHaveTextContent('Enter a number');
-    await userEvent.clear(within(main).getByLabelText('New limit'));
-    await userEvent.type(within(main).getByLabelText('New limit'), '500');
+    await waitFor(() => expect(main).toHaveTextContent('Limit 500.0 GB'));
+    await fireEvent.input(slider, { target: { value: '180' } });
     await userEvent.click(within(main).getByRole('button', { name: 'Save limit' }));
+    await userEvent.type(within(attic).getByLabelText('New limit'), 'x');
+    await userEvent.click(within(attic).getByRole('button', { name: 'Save limit' }));
+    expect(attic).toHaveTextContent('Enter a number');
     await userEvent.click(within(attic).getByRole('button', { name: 'Remove the limit of Attic' }));
 
     // Assert
-    await waitFor(() => expect(main).toHaveTextContent('Limit 500.0 GB'));
+    await waitFor(() => expect(main).toHaveTextContent('No limit'));
     await waitFor(() => expect(attic).toHaveTextContent('No limit'));
     const reads = calls.filter((call) => call.url.pathname === '/api/v1/accounts/me/quota');
-    expect(reads.length, 'the storage meter is read again after each change').toBe(3);
+    expect(reads.length, 'the storage meter is read again after each change').toBe(4);
     expect(
       calls.filter((call) => call.method === 'PUT').map((call) => [call.url.pathname, call.body]),
     ).toEqual([
       ['/api/v1/admin/space-limits/main', { limit: 500_000_000_000 }],
+      ['/api/v1/admin/space-limits/main', { limit: null }],
       [`/api/v1/admin/space-limits/${DATA}`, { limit: null }],
     ]);
   });

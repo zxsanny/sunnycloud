@@ -388,7 +388,10 @@ async fn a_space_limit_is_set_for_the_main_server_or_a_data_server_and_listed_by
     let server = uuid::Uuid::from_u128(7);
     stack.script.push(
         LIMITS,
-        Ok::<_, AdminError>(vec![limit(None, 5), limit(Some(server), 6)]),
+        Ok::<_, AdminError>(contracts::ServerSpace {
+            limits: vec![limit(None, 5), limit(Some(server), 6)],
+            main_disk_bytes: 40,
+        }),
     );
     stack.script.push(SET, Ok::<(), AdminError>(()));
     stack.script.push(SET, Ok::<(), AdminError>(()));
@@ -410,7 +413,7 @@ async fn a_space_limit_is_set_for_the_main_server_or_a_data_server_and_listed_by
     // Assert
     assert_eq!(
         list.json(),
-        json!({"items": [{"server": "main", "limit": 5}, {"server": server, "limit": 6}]})
+        json!({"items": [{"server": "main", "limit": 5}, {"server": server, "limit": 6}], "main_disk_bytes": 40})
     );
     assert_eq!((set.status, removed.status, other.status), (204, 204, 400));
     assert_eq!(

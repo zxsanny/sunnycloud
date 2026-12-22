@@ -1,0 +1,40 @@
+// Loop 15 smoke: the limit slider on a real server. Env: ORIGIN, ISSUER, TOKEN (first-run setup token), DISK, SHOTS.
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(process.env.WEB + '/package.json')('@playwright/test');
+const { ORIGIN, ISSUER, TOKEN, DISK, SHOTS } = process.env;
+let n = 0, passed = 0;
+const check = (title, good, seen) => { n += 1; passed += good ? 1 : 0; console.log(`[${n}/6] ${good ? 'PASS' : 'FAIL'} ${title}: ${seen}`); };
+await fetch(`${ISSUER}/__control/user`, { method: 'POST', body: '{"user":"alice"}' });
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
+page.setDefaultTimeout(15000);
+const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+const head = { Origin: ORIGIN, 'content-type': 'application/json' };
+const start = await page.request.post(`${ORIGIN}/api/v1/auth/login-attempts`, { headers: head, data: { provider: 'oidc', return_to: '/', client_kind: 'web', setup_token: TOKEN } });
+await page.goto((await start.json()).authorization_url);
+const limits = async () => (await page.request.get(`${ORIGIN}/api/v1/admin/space-limits`)).json();
+const free = async () => (await (await page.request.get(`${ORIGIN}/api/v1/accounts/me/quota`)).json()).shared_free;
+const open = async () => { await page.goto(`${ORIGIN}/admin?tab=quotas`); await page.getByRole('slider').waitFor(); };
+try {
+  const first = await limits();
+  check('the server answers the size of its disk', first.main_disk_bytes === Number(DISK) && first.items.length === 0, JSON.stringify(first));
+  await open();
+  const slider = page.getByRole('slider'), save = page.getByRole('button', { name: 'Save limit' });
+  check('the slider starts at "No limit" with nothing to save', (await slider.getAttribute('aria-valuetext')) === 'No limit' && (await save.isDisabled()), await slider.getAttribute('aria-valuetext'));
+  const box = await slider.boundingBox();
+  await page.mouse.move(box.x + box.width - 6, box.y + box.height / 2); await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.05, box.y + box.height / 2, { steps: 8 }); await page.mouse.up();
+  const chosen = await slider.getAttribute('aria-valuetext');
+  await page.screenshot({ path: `${SHOTS}/smoke.png` });
+  check('a drag alone stores nothing', chosen !== 'No limit' && (await limits()).items.length === 0, chosen);
+  await save.click(); await page.getByText(`Limit ${chosen}`).waitFor();
+  const set = (await limits()).items, left = await free();
+  await open();
+  check('the saved limit holds and is there after a reload', set.length === 1 && left <= set[0].limit && (await page.getByRole('slider').getAttribute('aria-valuetext')) === chosen, `${JSON.stringify(set)}, free ${left}`);
+  await slider.press('End'); await save.click(); await page.getByText('No limit', { exact: true }).first().waitFor();
+  check('the right end removes the limit', (await limits()).items.length === 0 && (await free()) > left, `free ${await free()}`);
+  const signedOut = await fetch(`${ORIGIN}/api/v1/admin/space-limits`);
+  check('nobody signed out reads it, and the page raised no error', signedOut.status === 401 && errors.length === 0, `${signedOut.status}, errors ${errors.length}`);
+} catch (error) { console.log('FAIL', error.message); }
+console.log(`${passed}/6 steps passed`);
+await browser.close(); process.exit(passed === 6 ? 0 : 1);

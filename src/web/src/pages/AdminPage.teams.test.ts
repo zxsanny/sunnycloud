@@ -68,7 +68,7 @@ function serve(over: Record<string, Reply> = {}) {
     'GET /api/v1/sessions': json({ items: [] }),
     'GET /api/v1/auth/providers': json({ providers: [], setup_required: false }),
     [USERS_URL]: json(USERS),
-    'GET /api/v1/admin/space-limits': json({ items: [] }),
+    'GET /api/v1/admin/space-limits': json({ items: [], main_disk_bytes: 1.8e12 }),
     'GET /api/v1/admin/data-servers': json({ items: [] }),
     ...over,
   });

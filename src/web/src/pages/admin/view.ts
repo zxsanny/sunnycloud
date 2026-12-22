@@ -51,6 +51,32 @@ export function limitBytes(text: string, unit: QuotaUnit): LimitParse {
   return { ok: true, bytes: Number(bytes) };
 }
 
+/** The positions of a limit slider: `step` bytes apart, and the last one, the end of the disk, is no limit. */
+export interface LimitScale {
+  step: number;
+  positions: number;
+}
+
+/** A round step (1, 2 or 5 of a decimal unit) that gives a disk at most 200 positions. */
+export function limitScale(disk: number): LimitScale {
+  let step = 1;
+  for (let power = 1; disk / step > 200; power *= 10) {
+    step = [1, 2, 5, 10].map((digit) => digit * power).find((size) => disk / size <= 200) ?? step;
+  }
+  return { step, positions: Math.max(1, Math.ceil(disk / step)) };
+}
+
+/** The limit at a position; null at the last one. */
+export function limitAt(scale: LimitScale, position: number): number | null {
+  return position >= scale.positions ? null : position * scale.step;
+}
+
+/** The position nearest to a stored limit, which may lie between two of them or past the disk. */
+export function positionOf(scale: LimitScale, limit: number | null): number {
+  if (limit === null) return scale.positions;
+  return Math.min(scale.positions, Math.max(1, Math.round(limit / scale.step)));
+}
+
 export type HealthState = 'ok' | 'degraded' | 'down';
 
 export interface Readiness {

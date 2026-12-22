@@ -6,6 +6,7 @@ use contracts::{Fault, SpaceLimit, SpaceLimits, async_trait};
 use uuid::Uuid;
 
 pub const DATA_SERVER: Uuid = Uuid::from_u128(0xda7a);
+pub const MAIN_DISK: i64 = 4_000_000_000_000;
 
 #[derive(Default)]
 pub struct SpaceLimitsDouble(Mutex<Vec<SpaceLimit>>);
@@ -14,6 +15,10 @@ pub struct SpaceLimitsDouble(Mutex<Vec<SpaceLimit>>);
 impl SpaceLimits for SpaceLimitsDouble {
     async fn all(&self) -> Result<Vec<SpaceLimit>, Fault> {
         Ok(self.0.lock().expect("limits").clone())
+    }
+
+    async fn main_disk_bytes(&self) -> Result<i64, Fault> {
+        Ok(MAIN_DISK)
     }
 
     async fn set(&self, data_server: Option<Uuid>, limit: Option<i64>) -> Result<bool, Fault> {

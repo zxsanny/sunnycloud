@@ -45,6 +45,12 @@ impl SpaceLimits for PgSpaceLimits {
         Ok(limit_repo::all(&self.db).await?)
     }
 
+    async fn main_disk_bytes(&self) -> Result<i64, Fault> {
+        let space = self.space();
+        let bytes = tokio::task::spawn_blocking(move || space.disk_bytes()).await??;
+        Ok(i64::try_from(bytes).unwrap_or(i64::MAX))
+    }
+
     async fn set(&self, data_server: Option<Uuid>, limit: Option<i64>) -> Result<bool, Fault> {
         let known = limit_repo::set(&self.db, data_server, limit).await?;
         if data_server.is_none() {

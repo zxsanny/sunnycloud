@@ -22,6 +22,8 @@
     name: string;
     detail: string;
     limit: number | null;
+    /** The size of its disk; null when the server does not report it. */
+    disk: number | null;
   }
   let rows = $state<Row[] | null>(null);
   let error = $state<ApiError | null>(null);
@@ -38,7 +40,13 @@
       const limit = (server: string) =>
         limits.value.items.find((item) => item.server === server)?.limit ?? null;
       rows = [
-        { server: 'main', name: 'This server', detail: '', limit: limit('main') },
+        {
+          server: 'main',
+          name: 'This server',
+          detail: '',
+          limit: limit('main'),
+          disk: limits.value.main_disk_bytes,
+        },
         ...servers.value.items
           .filter((item) => item.state !== 'revoked')
           .map((item) => ({
@@ -46,6 +54,7 @@
             name: item.name,
             detail: 'Data server, keeps copies',
             limit: limit(item.id),
+            disk: null,
           })),
       ];
     }
@@ -86,6 +95,7 @@
             ? `${formatBytes(sharedFree)} free for everyone`
             : row.detail}
           limit={row.limit}
+          disk={row.disk}
           onsaved={(limit) => saved(row.server, limit)}
         />
       {/each}
