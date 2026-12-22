@@ -55,14 +55,11 @@ describe('Account page: storage you lend (AZ-4745 AC-1)', () => {
 
     // Act
     await userEvent.click(screen.getByRole('button', { name: 'Add computer' }));
-    const code = (await screen.findByTestId('lend-join-code')).textContent;
-    const command = screen.getByTestId('lend-command').textContent;
+    const command = (await screen.findByTestId('lend-command')).textContent;
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
 
     // Assert
-    expect(code).toContain('sm-ONLY-ONCE');
-    expect(command).toContain('storage-machine.sh join');
-    expect(command).not.toContain('sm-ONLY-ONCE');
+    expect(command).toContain("SC_JOIN_CODE='sm-ONLY-ONCE'");
     expect(calls.find((call) => call.method === 'POST')?.body).toEqual({ name: 'Living room NAS' });
     expect(screen.queryByText(/sm-ONLY-ONCE/)).not.toBeInTheDocument();
   });

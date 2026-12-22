@@ -66,6 +66,14 @@
 		}
 	}
 
+	# The setup of a computer that lends a disk: lend.sh and the packed program, put there by the deploy. A missing file is
+	# 404, never the web app's page, which a shell would try to run. No cache between here and the computer keeps an old one.
+	handle /lend/* {
+		header Cache-Control "no-store"
+		root * /srv
+		file_server
+	}
+
 	@api expression `{http.request.uri}.matches("^/api([/?]|$)")`
 	handle @api {
 		import api_h2c

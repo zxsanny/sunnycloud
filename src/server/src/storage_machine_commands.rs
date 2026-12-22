@@ -93,6 +93,12 @@ fn join_failure(error: JoinError) -> CliError {
                 .to_owned(),
             exit: Exit::Failed,
         },
+        JoinError::Link(LinkError::Unreachable) => CliError::Operator {
+            code: "main_unreachable",
+            detail: "the main server could not be reached from this computer; check its internet connection"
+                .to_owned(),
+            exit: Exit::Failed,
+        },
         error => failed("the join", error),
     }
 }

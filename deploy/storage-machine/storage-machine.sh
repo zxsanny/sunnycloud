@@ -6,7 +6,8 @@
 # usage: storage-machine.sh pack IMAGE OUT.tar.gz   on the server's side: one file with the program and this script
 #        storage-machine.sh join --folder DIR --limit SIZE [--keep-free SIZE] [--server URL]
 #                                                   asks the join code and starts; SIZE is a number with GiB or TiB
-#                                                   (--keep-free is 20GiB when not given)
+#                                                   (--keep-free is 20GiB when not given); lend.sh gives the code in
+#                                                   SC_JOIN_CODE and then nothing is asked
 #        storage-machine.sh status DIR              whether it runs, and its last messages
 #        storage-machine.sh limit DIR SIZE          change the limit
 #        storage-machine.sh update DIR              after unpacking a newer file: run its version
@@ -22,7 +23,7 @@ JOIN_WAIT=60
 
 log() { printf '%s\n' "$*" >&2; }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit "${2:-1}"; }
-usage() { sed -n '6,17p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+usage() { sed -n '6,19p' "${BASH_SOURCE[0]}" >&2; exit 2; }
 
 is_size() { [[ "$1" =~ ^[1-9][0-9]*(GiB|TiB)$ ]] || fail "give a size as a number with GiB or TiB, e.g. 500GiB: $1" 2; }
 
@@ -85,13 +86,18 @@ join() {
     fail "$folder is not empty; give a new, empty folder"
   fi
   [[ -w "$folder" ]] || fail "$folder is not writable for $(id -un)"
-  read -r -s -p "Join code from your Account page (not shown): " code
-  printf '\n' >&2
+  code="${SC_JOIN_CODE:-}"
+  unset SC_JOIN_CODE
+  if [[ -z "$code" ]]; then
+    read -r -s -p "Join code from your Account page (not shown): " code
+    printf '\n' >&2
+  fi
   [[ -n "$code" ]] || fail "no join code given" 2
   tag="$(load_image)"
   umask 077
   mkdir -p "$folder/setup"
   cp "$HERE/compose.yml" "$folder/setup/compose.yml"
+  if [[ "$HERE" != "$folder/setup" ]]; then cp "$HERE/storage-machine.sh" "$folder/setup/"; fi
   printf 'SC_SM_TAG=%s\nSC_SM_USER=%s\nSC_SM_SERVER=%s\nSC_SM_LIMIT=%s\nSC_SM_KEEP_FREE=%s\nSC_SM_FOLDER=%s\n' \
     "$tag" "$(id -u):$(id -g)" "$SERVER" "$limit" "$keep" "$folder" >"$folder/setup/.env"
   in_compose "$folder" down
@@ -100,7 +106,8 @@ join() {
   code=""
   in_compose "$folder" up -d
   while [[ -e "$folder/join-code" ]]; do
-    if (( waited >= JOIN_WAIT )); then
+    # A refused code stays refused: no need to wait the time out. Anything else may pass, so the program tries again.
+    if (( waited >= JOIN_WAIT )) || in_compose "$folder" logs 2>&1 | grep -c "refused the join code" >/dev/null; then
       in_compose "$folder" logs --tail 5
       in_compose "$folder" down
       rm -f -- "$folder/join-code"
@@ -110,6 +117,7 @@ join() {
     waited=$(( waited + 2 ))
   done
   log "Joined. This computer now keeps up to $limit of encrypted copies in $folder and starts by itself."
+  log "To look at it later: $folder/setup/storage-machine.sh status $folder"
 }
 
 set_value() { sed -i "s|^$2=.*|$2=$3|" "$1/setup/.env"; }
@@ -138,6 +146,7 @@ case "$command" in
     folder="$(absolute "$1")"
     tag="$(load_image)"
     cp "$HERE/compose.yml" "$folder/setup/compose.yml"
+    cp "$HERE/storage-machine.sh" "$folder/setup/"
     set_value "$folder" SC_SM_TAG "$tag"
     in_compose "$folder" up -d
     ;;

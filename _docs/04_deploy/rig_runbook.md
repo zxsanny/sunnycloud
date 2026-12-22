@@ -73,6 +73,8 @@ The stack is now reachable on rig's loopback only. The public name works after t
 ## Later deploys, rollback, logs
 
 - `rig-deploy.sh deploy [sha]` as above; a release stays on rig with its images. The old releases are not pruned automatically; remove one by hand (`rm -rf` of `releases/<sha>` and `docker image rm sunnycloud-{api,worker,decoder}:<sha12>`) only for a sha that is neither `last-good` nor `previous-good`.
+- Before `up`, a deploy packs the setup for lending computers (AZ-4757) from its own api image into `shared/lend/`; Caddy hands the
+  folder out at `/lend/` (`lend.sh`, `sunnycloud-storage-machine.tar.gz`), so nobody has to be given a file.
 - `rig-deploy.sh rollback [sha]` re-ups an earlier release (default `previous-good`) from its kept images, with no build. A release that applied a database migration cannot be rolled back this way: the api refuses an older schema and the way back is a restore (`deployment_procedures.md`).
 - A failed deploy leaves the running stack as it was while the build fails; once `up` has started, a failed health wait prints how to roll back and does not roll back by itself.
 - `rig-deploy.sh logs [service] [lines]`, `rig-deploy.sh status`.
