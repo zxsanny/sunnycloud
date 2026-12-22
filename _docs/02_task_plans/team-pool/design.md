@@ -2,6 +2,8 @@
 
 2026-12-21. Status: proposed; copies on members' computers: always two (D66, owner 2026-12-21). Market: `market.md`. Decisions: `decisions.md`.
 
+**2026-12-22**: the owner: "wait, family members just see and use my data". Section 3 and steps 4 and 5 are parked: members do not lend storage.
+
 **The owner's words**: "all of them is mine, and I can register people as my family and they would have full access to
 that"; "I think team spaces it is. I think each team member could add their storage as well"; "System should check all the
 team's connected devices free real space, and quota should be team shared, I think for now. Maybe we can have multiple

@@ -1,8 +1,8 @@
 ---
-loop: 14
-branch: dev
 source: queue_item.md (team-pool/design.md section 3 and section 4, steps 4 and 5)
 ---
+**Parked 2026-12-22**, no code written. The owner: "wait, family members just see and use my data". Members do not lend storage.
+
 # Problem: family members cannot lend the disk space they have
 
 Only a machine that holds the master key can keep copies of the files (a data server, ADR-019), so only the owner's own

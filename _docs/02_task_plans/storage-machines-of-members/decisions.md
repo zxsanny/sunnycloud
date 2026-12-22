@@ -2,6 +2,8 @@
 
 The option tables were drafted before the independent checks came back; each check was given the situation only.
 
+**Parked 2026-12-22**: the owner, asked whether to build it: "wait, family members just see and use my data". The answers below hold only if lending is taken up again.
+
 ## Asked
 
 ### D1: what a storage machine is on the main server
