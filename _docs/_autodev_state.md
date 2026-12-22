@@ -13,7 +13,7 @@ sub_step:
 retry_count: 0
 tracker: jira
 loop: 18
-waiting_on: loop 17 (conflicts), loop 19; decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20
+waiting_on: loop 17 (conflicts); decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20
 branch: dev
 plan_artifact: _docs/loops/loop18/plan18.md
 plan_confirmed: true
@@ -108,4 +108,4 @@ role: launcher
   - session: uds:/run/user/1000/cc-socks/268362.sock
   - tasks: drive-import-parallel Google Drive import copies 4 files at once (3 pts)
   - expected done: 2026-12-22T16:00Z
-  - status: in progress
+  - status: merged (2026-12-22, a983aab0; 4842 tests, lint and quick gates green)
