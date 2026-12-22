@@ -35,3 +35,5 @@ Work: AZ-4746 to AZ-4752, files leave a full main disk and the shared space grow
 
 ## Implementation
 Built in one batch (293), since each part is only useful with the one before it: AZ-4746 to AZ-4752, all done.
+Gates: 4839 server tests, 2 failures repeated green (a rare leftover file, fixed; a time limit under load), 1305 tests again after
+the last change; coverage 85.26 %; 1393 web tests; lint and quick gates green; smoke 12/12.

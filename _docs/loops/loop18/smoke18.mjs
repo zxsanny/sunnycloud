@@ -132,7 +132,8 @@ try {
   const reason = await none.json();
   check('with both off the answer says so and is not an error of the server', none.status() === 404 && reason.reason === 'holders_offline', JSON.stringify(reason));
   await go(alice, `${ORIGIN}/`);
-  await alice.getByText('film.bin').first().click();
+  await alice.getByText('film.bin').first().dblclick();
+  await alice.getByRole('dialog').getByRole('link', { name: 'Download' }).first().click();
   await alice.getByText(/family computers that are off/).first().waitFor();
   await alice.screenshot({ path: `${SHOTS}/1-off.png` });
   const kept = sql(`SELECT count(*) FROM storage_copies WHERE blob_id = '${blob}' AND proven_at IS NOT NULL`);
@@ -158,7 +159,7 @@ try {
   check('both computers make the shared space larger, and the page says what lies only there', after - before > 4 * 1024 * MIB && pool.moved_files === 1, `${before} -> ${after}`);
 
   await alice.getByRole('button', { name: 'Remove Computer of bob' }).click();
-  await alice.getByRole('button', { name: 'Remove computer' }).click();
+  await alice.getByRole('button', { name: 'Remove computer', exact: true }).click();
   await limit(500 * MIB);
   await until('the file comes back', () => sql(`SELECT moved_out_at IS NULL FROM blobs WHERE id = '${blob}'`) === 't' && onServer());
   check('a removed computer gives the file back first', sha(await (await alice.request.get(content)).body()) === sha(film), 'on the server again');
