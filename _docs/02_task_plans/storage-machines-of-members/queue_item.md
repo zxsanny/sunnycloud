@@ -4,7 +4,9 @@ order: 720
 source: _docs/02_task_plans/team-pool/design.md section 3 and section 4, steps 4 and 5
 origin: operator
 depends_on: [team-shared-pool, team-folders-on-sharing]
-status: ready
+status: claimed
+loop: 14
+branch: dev
 blocked_on:
 created: 2026-12-21
 scanned: 2026-12-21
