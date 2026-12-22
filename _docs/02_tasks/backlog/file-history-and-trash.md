@@ -11,6 +11,8 @@ scanned:
 ---
 # File version history and user trash
 
+**2026-12-22**: the user trash is built (ADR-008, AZ-4698 to AZ-4700). Only the version history is left; the text below predates that.
+
 ## Problem
 Teams need to get back an earlier version of a file, or a deleted file, without asking the server operator. Today users
 have neither: only the operator restores, within a retention window (default 7 days).
