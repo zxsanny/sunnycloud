@@ -31,7 +31,8 @@
 	# Caddyfile does (the long comment there): Caddy's `path` matcher lowercases, decodes %XX and merges slashes, so
 	# `/API/x`, `/%61pi/x` or `//api/x` would take the /api route here while the API answers them as web app paths.
 	# No CI check compares them with the API's rule (waived, owner decision 2026-12-02).
-	@realtime expression `{http.request.uri}.matches("^/api/v1/realtime([?]|$)")`
+	# The three WebSocket routes: live updates, a data server's replication tunnel, a lent computer's reading connection.
+	@realtime expression `{http.request.uri}.matches("^/api/v1/(realtime|data-server/replication-tunnel|storage-machine/reading-channel)([?]|$)")`
 	handle @realtime {
 		reverse_proxy 127.0.0.1:8080 {
 			flush_interval -1

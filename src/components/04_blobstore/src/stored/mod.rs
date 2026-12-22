@@ -44,7 +44,7 @@ use crate::shared_space::BlobVolumeSpace;
 use crate::writer::{admit, free_floor, volume_space};
 use check::check_file;
 pub(crate) use check::layout_of;
-use stage::Stage;
+use stage::{Stage, StageCleanup};
 use stream::StoredStream;
 
 /// Each takes a thread for as long as it lasts.
@@ -188,8 +188,7 @@ impl FileStoredBlobs {
         body: ByteStream,
     ) -> Result<OfferOutcome, BlobError> {
         let blob_id = blob.blob_id;
-        let (stage, file) = self.create_stage(blob_id).await?;
-        let mut cleanup = stage.cleanup();
+        let (stage, file, mut cleanup) = self.create_stage(blob_id).await?;
         let outcome = self.fill_and_check(&stage, file, blob, layout, body).await;
         if matches!(outcome, Ok(OfferOutcome::Installed)) {
             cleanup.disarm();
@@ -197,15 +196,17 @@ impl FileStoredBlobs {
         outcome
     }
 
-    /// A new staging file. When this future is dropped while the blocking job runs, the job removes the file it
-    /// made, since nothing else would.
-    async fn create_stage(&self, blob_id: Uuid) -> Result<(Stage, File), BlobError> {
+    /// A new staging file and its guard, made together: whoever drops the answer unused, this future or the blocking job
+    /// whose caller is gone, removes the file.
+    async fn create_stage(&self, blob_id: Uuid) -> Result<(Stage, File, StageCleanup), BlobError> {
         let root = self.root.clone();
         let (sender, receiver) = tokio::sync::oneshot::channel();
         tokio::task::spawn_blocking(move || {
-            if let Err(Ok((stage, _file))) = sender.send(Stage::create(&root, blob_id)) {
-                drop(stage.cleanup());
-            }
+            let made = Stage::create(&root, blob_id).map(|(stage, file)| {
+                let cleanup = stage.cleanup();
+                (stage, file, cleanup)
+            });
+            drop(sender.send(made));
         });
         receiver
             .await

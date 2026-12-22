@@ -55,3 +55,4 @@
 - [/tmp on zxstation has a space limit per user; big tests fail with "Disk quota exceeded" while it still has room](tmp-has-a-space-limit-per-user.md) — when running the decoder video tests or the whole workspace on zxstation
 - [Two sessions with different migrations must not share one test database server](two-sessions-on-one-test-database-drop-each-others-template.md) — when tests say "template database … does not exist"
 - [Two checkouts that share one Cargo target folder can run each other's old code](two-checkouts-one-cargo-target-mix-builds.md) — when testing an exported copy with the main checkout's `src/target`
+- [A new WebSocket route answers 502 behind Caddy until all front doors name it](a-new-websocket-route-needs-the-front-door.md) — when adding an API route that upgrades to a WebSocket, or one answers 400 or 502 only through the web address

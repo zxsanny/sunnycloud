@@ -24,7 +24,7 @@ const walk = (folder) =>
     entry.isDirectory() ? walk(`${folder}/${entry.name}`) : [entry.name],
   );
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const sql = (text) => run('docker', ['exec', '-i', DB, 'psql', '-U', 'sunnycloud', '-d', 'acceptance', '-Atc', text]).trim();
+const sql = (text) => run('docker', ['exec', '-i', DB, 'psql', '-U', 'postgres', '-d', 'acceptance', '-Atc', text]).trim();
 const project = (who) => ({ env: { ...process.env, COMPOSE_PROJECT_NAME: `smoke18-${who}` } });
 const machine = (who, input, ...args) => run(`${PACKAGE}/storage-machine.sh`, args, { input, ...project(who) });
 const power = (who, what) =>

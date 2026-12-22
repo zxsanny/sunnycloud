@@ -128,6 +128,8 @@ holds up the others, nor the wish to bring files back, which comes first.
 
 ### The reading connection (AZ-4748)
 
+The route is a WebSocket, so every front door must pass its upgrade over HTTP/1.1 (the matcher in the three Caddyfiles).
+
 The program keeps one WebSocket open to `reading-channel`, and opens it again after a cut. Binary frames, big-endian.
 
 | Frame | Layout |

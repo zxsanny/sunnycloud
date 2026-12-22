@@ -1,6 +1,6 @@
 // One origin for the SPA and the API, standing in for Caddy in the acceptance stack: static files with the
 // SPA fallback and the CSP of 16 §5 (deploy/compose/csp.txt, the string the release Caddyfile carries), /api/* proxied (streaming, Host kept), and the
-// WebSocket upgrade of /api/v1/realtime relayed. Loopback only; it exists for acceptance runs, not for use.
+// upgrades of the API's three WebSocket routes relayed. Loopback only; it exists for acceptance runs, not for use.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, normalize, sep } from "node:path";
 
@@ -11,7 +11,8 @@ const webDist = requiredEnv("WEB_DIST");
 // The one source of the policy, read at start (a missing file stops the server).
 const CSP = readFileSync(join(import.meta.dir, "../../../deploy/compose/csp.txt"), "utf8").trim();
 const HOP_BY_HOP = ["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host"];
-const REALTIME = "/api/v1/realtime";
+// As the matcher in the Caddyfiles.
+const SOCKETS = ["/api/v1/realtime", "/api/v1/data-server/replication-tunnel", "/api/v1/storage-machine/reading-channel"];
 
 function requiredEnv(name: string): string {
   const value = process.env[name];
@@ -96,12 +97,12 @@ const server = Bun.serve<SocketData>({
     const { pathname } = new URL(request.url);
     const clientIp = server.requestIP(request)?.address ?? "127.0.0.1";
     if (pathname === "/__acceptance/health") return new Response("ok\n");
-    if (pathname === REALTIME && request.headers.get("upgrade")?.toLowerCase() === "websocket") {
+    if (SOCKETS.includes(pathname) && request.headers.get("upgrade")?.toLowerCase() === "websocket") {
       let upstream: WebSocket;
       try {
         upstream = await openUpstream(request, clientIp);
       } catch (error) {
-        console.error("realtime upstream failed:", error);
+        console.error(`WebSocket ${pathname} upstream failed:`, error);
         return new Response("acceptance proxy: upstream refused the WebSocket\n", { status: 502 });
       }
       if (server.upgrade(request, { data: { upstream } })) return undefined;

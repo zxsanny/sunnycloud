@@ -24,6 +24,8 @@ lost, can wrong or foreign bytes or data reach anybody. Against the seven specs,
 | 6 | Medium / Bug | Weekly checks could starve behind one computer that cannot be read | fixed: computers take turns |
 | 7 | Medium / Availability | Many downloads from slow computers could take all threads that read files | fixed: at most 64 wait, and 8 transfers to data servers |
 | 8 | Low, four cases | no lock on the computer while a file leaves; a copy once over the limit never counted again; a file that came back between two looks was marked missing; a mark that could not be taken back stayed until a restart | fixed |
+| 9 | High / Bug | Found by the real run: Caddy passed only the live-updates address as a WebSocket, so the reading connection, and the replication tunnel of data servers since AZ-4518, could not open behind it | fixed in the three Caddyfiles, checked with a real Caddy (502 before, 101 after) |
+| 10 | Low / Bug, older than this loop | An offer cancelled right when its staging file was made left that file behind (`stored::install` failed once in a full run) | fixed: the file is made together with its guard |
 
 Every fix that guards against losing a file has its own test (`tests/lent/last_copies.rs`, `reading/tests.rs`, `stored/moved.rs`).
 
