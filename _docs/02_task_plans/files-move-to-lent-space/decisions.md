@@ -24,6 +24,7 @@ video opens only after minutes.
 server; the error code stays `content_unavailable`, because deployed desktop programs stop on a code they do not know.
 **A second check, asked about D2, preferred B** (the file then stays 30 days): simpler, but about 27 minutes for 4 GB at 20 Mbit/s.
 **Recommendation**: A, decided by a usable result; B stays possible as an addition for files opened often.
+**Outcome**: asked 2026-12-22 (D71), answer: "Play it straight away" (A)
 **Found by the check, to build in**: a removed computer is told to erase everything at once
 (`contracts/21_data_server/storage_machines.md:29`); that order must wait until the file is safe elsewhere. "Held elsewhere" is an explicit
 mark in the database, never concluded from a missing file. Restore from the trash (`04_blobstore/src/registry/mod.rs:119`), the scrub,
@@ -65,4 +66,5 @@ ends that. No data server is enrolled today; zxstation is planned (N7, N8).
 **Second opinion** (independent agent, Opus, 2026-12-22): A.
 **Recommendation**: B. Decided by what the owner asked for (all disks, one space): with A the space stops growing on the day zxstation
 joins. A third copy on the owner's own machine also makes a moved file safer than two lent copies alone.
+**Outcome**: asked 2026-12-22 (D72), answer: "Family disks still add space" (B)
 **Flagged**: `revisit-security`

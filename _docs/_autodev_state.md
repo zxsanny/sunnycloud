@@ -3,20 +3,20 @@
 ## Current Step
 flow: existing-code
 kind: product
-step: 9
-name: New Task
-status: not_started
+step: 10
+name: Implement
+status: in_progress
 sub_step:
-  phase: 0
-  name: pick
+  phase: 6
+  name: batch-loop
   detail: ""
 retry_count: 0
 tracker: jira
-loop: 14
+loop: 16
 waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20
 branch: dev
-plan_artifact:
-plan_confirmed:
+plan_artifact: _docs/loops/loop16/plan16.md
+plan_confirmed: true
 plan_step_index: 0
 assess_round: 0
 role: launcher

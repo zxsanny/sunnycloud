@@ -549,3 +549,10 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4744 | storage_machine_repair | 3 | AZ-4742, AZ-4743 | AZ-4473 |
 | AZ-4745 | storage_machine_pages | 5 | AZ-4742 | AZ-4473 |
 | AZ-4738 | server_limit_slider | 2 | AZ-4735 | AZ-4473 |
+| AZ-4746 | files_that_moved_out | 5 | AZ-4744 | AZ-4473 |
+| AZ-4747 | moved_copies_are_kept | 5 | AZ-4746 | AZ-4473 |
+| AZ-4748 | reading_connection | 5 | AZ-4742, AZ-4743 | AZ-4473 |
+| AZ-4749 | moved_files_open | 5 | AZ-4746, AZ-4748 | AZ-4473 |
+| AZ-4750 | files_leave_a_full_disk | 5 | AZ-4747, AZ-4749 | AZ-4473 |
+| AZ-4751 | shared_space_counts_lent_disks | 3 | AZ-4746 | AZ-4473 |
+| AZ-4752 | shared_space_on_the_pages | 3 | AZ-4747, AZ-4749, AZ-4751 | AZ-4473 |
