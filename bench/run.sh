@@ -61,7 +61,7 @@ for i in range(40): open(f'/bench/src/mid/m{i:02d}.bin','wb').write(os.urandom(2
 P
 daemon /bench/c/up
 want=0
-for x in n200 n2000 big mid; do
+for x in ${UPLOADS:-n200 n2000 big mid}; do
   read -r n size < <(python3 bench/agent.py scan /bench/src/$x); want=$((want+n)); echo "set $x: $n files, $size bytes"
   cli python3 bench/agent.py pair /bench/c/up /bench/src/$x /$x
   for _ in $(seq 1200); do [ "$(revs)" -ge $want ] && break; sleep .5; done; [ "$(revs)" -ge $want ]
@@ -90,3 +90,4 @@ for r in $(seq "$RUNS"); do
   cli python3 bench/agent.py signin ""; [ "$r" = 1 ] && SETS="n2000 big mid" || SETS=n2000
   for b in "$@"; do for x in ${SETS:-n200 n2000 big}; do one $x $r "${b#*=}" "${b%%=*}"; done; done
 done
+if [ -n "${SMOKE:-}" ]; then cli python3 bench/agent.py signin ""; cli python3 bench/smoke.py "$SMOKE"; fi

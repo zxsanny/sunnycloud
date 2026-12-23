@@ -35,5 +35,8 @@ jobs:
           SQLX_OFFLINE: 'true'
           CARGO_TARGET_DIR: ${{ github.workspace }}/target-product
         run: cd product/src && git log -1 --oneline && cargo build --release --locked -p sunnycloud-daemon
-      - name: Measure
-        run: bench/run.sh base="$PWD/src/target/release/sunnycloud-daemon" new="$PWD/target-product/release/sunnycloud-daemon" </dev/null
+      - name: Smoke walk
+        env:
+          RUNS: 0
+          UPLOADS: n200 n2000
+        run: SMOKE="$PWD/target-product/release/sunnycloud-daemon" bench/run.sh </dev/null
