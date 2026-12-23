@@ -63,4 +63,15 @@ git diff --exit-code -- openapi src/lib/api/generated
 echo "[web] bun audit (high and above)"
 bun audit --audit-level=high
 
+echo "[web] the Word engine of the server (src/word): format, types, tests, bundle, audit"
+bun node_modules/prettier/bin/prettier.cjs --config .prettierrc.json --check ../word/build.ts ../word/src ../word/tests
+(
+  cd ../word
+  bun install --frozen-lockfile
+  bun run typecheck
+  bun test
+  bun run build
+  bun audit --audit-level=high
+)
+
 echo "[web] done"

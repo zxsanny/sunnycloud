@@ -78,6 +78,11 @@ pub enum LiveTell {
     Changed(Arc<[u8]>),
     /// Every edit of this seat up to here survives a stop of the server.
     Confirmed(u32),
+    /// This edit of the seat was not made; `why` starts with a word for the client.
+    Refused {
+        seq: u32,
+        why: String,
+    },
     Person {
         person: u32,
         may_edit: bool,

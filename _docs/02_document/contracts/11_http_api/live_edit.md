@@ -3,7 +3,7 @@
 **Component**: 11_http_api (socket), 22_live_edit (rooms, merging, saving, journal)
 **Consumers**: web app
 **Version**: 0.1.0 (protocol version in `Hello`: 1)
-**Status**: draft. Text files and Excel workbooks (`.xlsx`, `.xlsm`); a workbook opens, and its own edit payload follows with AZ-4772. Word adds its own later
+**Status**: draft. Text files and Excel workbooks (`.xlsx`, `.xlsm`); a workbook has its own payloads, see "A workbook"; a Word document (`.docx`) too, see "A Word document"
 **Decision**: ADR-025
 
 ## Endpoint
@@ -33,10 +33,11 @@ Binary: one byte for the type, then the fields. Numbers are little-endian. `rest
 | `Cursor` 0x03 | to server | `rest` at most 256 bytes | Where the person's cursor is; opaque to the server |
 | `Save` 0x04 | to server | - | Save now |
 | `Ping` 0x05 | to server | - | Answered with `Pong` 0x2A |
-| `Hello` 0x20 | to client | `protocol` u8, `person` u32, `may_edit` u8, `room_id` 16 bytes, `form` u8 (bit 0: the file starts with a byte-order mark, bit 1: its lines end in CRLF; 4: an Excel workbook, whose `Edit`, `State` and `Changed` carry its own payload) | Before anything else. The shared text has neither; a client that stores its text itself puts them back |
+| `Hello` 0x20 | to client | `protocol` u8, `person` u32, `may_edit` u8, `room_id` 16 bytes, `form` u8 (bit 0: the file starts with a byte-order mark, bit 1: its lines end in CRLF; 4: an Excel workbook, whose `Edit`, `State` and `Changed` carry its own payload; 8: a Word document) | Before anything else. The shared text has neither; a client that stores its text itself puts them back |
 | `State` 0x21 | to client | `rest` update | Answer to `Join`. `Saved` follows at once when nothing is unsaved |
 | `Changed` 0x22 | to client | `rest` update | An edit of somebody else |
 | `Confirmed` 0x23 | to client | `seq` u32 | Every edit up to `seq` is in the journal |
+| `Refused` 0x2B | to client | `seq` u32, `rest` why | Workbooks: this edit was not made, and the workbook is as before. `why` is a word, see "A workbook" |
 | `Person` 0x24 | to client | `person` u32, `may_edit` u8, `rest` name | Somebody is in the room; sent for each one on joining |
 | `PersonLeft` 0x25 | to client | `person` u32 | |
 | `CursorOf` 0x26 | to client | `person` u32, `rest` | |
@@ -45,6 +46,48 @@ Binary: one byte for the type, then the fields. Numbers are little-endian. `rest
 | `Rights` 0x29 | to client | `may_edit` u8 | The share changed |
 
 An `Edit` of a person who may only view is not applied; the server answers with `Rights` 0. Later edits of that page would build on the refused one, so the page takes a new copy of the text and offers the old one to copy.
+
+## A workbook
+There is one log of edits, and its order is the server's. Everybody holds the file and makes the edits of the log on it with the same code (`src/excel`), so all have the same workbook. A page shows its own edits at once, on top of the log; when another one arrives first, it takes them back, makes the arrived one and puts its own on top again, read anew.
+
+| Payload | Bytes |
+|---|---|
+| State vector in `Join` | empty, or a u64: how many edits of the log the page has |
+| `State` | u64: how many edits of the log the file has in it; f64: the time in its formulas, in days since the end of 1899 (UTC), the same for everybody as long as the room lives; u32 length + the file; then the edits after that, each behind its length as a u32. With an empty file these are only the ones the page lacks |
+| `Edit` | u64: how many edits of the log its author had seen; the edit |
+| `Changed` | the edit as the log has it |
+
+An edit is JSON: `{"id": u64, "act": {"edit": …}}` or `{"id": u64, "act": {"undo": place in the log}}`. `id` is picked by its author, who knows by it after a lost connection whether the edit arrived. `edit` has a `type`: `cells`, `lines` (rows or columns in or out), `size`, `style`, `format`, `merge`, `addSheet`, `removeSheet`, `renameSheet`; the fields are those of `Edit` in `src/excel/src/edit.rs`.
+
+- A page has one edit on its way at a time. The server reads it as it must be after the edits its author had not seen: the cell of a row moves with the row, references in a formula too.
+- `Confirmed` means that the edit is the next one of the log for its author; the others get it as `Changed`.
+- Before an edit is confirmed the server writes the file once, so what cannot be saved never gets into the log.
+- Undo makes the workbook as if that edit had never been and everything since had. The server does not ask whose edit it is: who may edit may also overwrite.
+- After 300 edits, 4 MiB of them, or 10 s of the engine's work on them, the saved file takes the place of the old one in `State`. An undo does not reach behind that, nor behind edits that took the engine more than 4 s together: it has to make them again.
+- An edit with the `id` of one already in the log is refused with `nothing`: its author lost the connection before hearing of it, and sent it again.
+
+| `Refused` | Meaning |
+|---|---|
+| `nothing` | it changes nothing |
+| `gone` | somebody deleted its place |
+| `changed` | undo: somebody has changed the same place since |
+| `old` | too long ago |
+| `impossible: …` | the reason, in English: a pivot table, a drawing, a table heading; a table, conditional formatting, sparklines, protected ranges or scenarios that rows or columns would leave in their old place (also those of another sheet that are about cells of this one); a part of an array formula; merged cells over a table; the last sheet that can be seen |
+
+- The engine moves merged cells, filters, validation, links, comments, drawings, charts and names with rows and columns. It leaves page breaks, the remembered sort order, the selection in custom views and "ignore this error" marks where they were; no edit is refused for these.
+- A `Cursor` of a workbook is JSON, `[sheet, first row, first column, last row, last column]`, all from 0. A page takes anything else as nobody's.
+
+## A Word document
+| Payload | Bytes |
+|---|---|
+| `State` | parts, each behind its length as a u32: the file the room was opened from, the shared state, and every edit since |
+| `Edit`, `Changed` | an edit, as `yjs` update format 1 |
+| `Join` state vector | any byte when the page has the file of this room; then the first part of `State` is empty |
+
+- The page opens the file without its text and then loads the state and the edits, all with `@betteroffice/docx` in the version of `src/word/package.json`. Two versions may give one file other names for the same paragraphs.
+- The file in `State` stays the same as long as the room lives: every save is made from it and the state.
+- An edit that the server cannot merge closes the socket of its author with 1002, and the others connect again.
+- Not every edit can be written into a Word file (`src/word/README.md`, "Known refusals"). The save after 5 quiet seconds, at most 60 s after the first edit, finds it: `SaveFailed` 4, until it is undone.
 
 ## Close codes
 | Code | Meaning | Client |
@@ -57,7 +100,7 @@ An `Edit` of a person who may only view is not applied; the server answers with 
 | 4408, 4429 | silence; the client does not read | connects again |
 | 1009 | a message over the limit | as 4413; the web app does not send one |
 | 4413 | the text would be too large, or the journal passed 32 MiB | says so, takes the unconfirmed edits back and offers the text that had them to copy |
-| 4415 | cannot be opened here: not UTF-8 text or not a readable workbook, or above the limit when opened | offers the download |
+| 4415 | cannot be opened here: not UTF-8 text, not a readable workbook or Word document, a Word document whose edits could not be saved, or above the limit when opened | offers the download |
 | 4503 | the room or the server is full | says so |
 
 ## Saving

@@ -15,7 +15,6 @@ use std::time::Duration;
 use office_shared::LONGEST_NAME;
 use sc_observability::{log_error, log_warn};
 
-use crate::MEMORY;
 use crate::config::OfficeConfig;
 use crate::engine::kind_of;
 use crate::error::OfficeError;
@@ -148,9 +147,7 @@ fn attend(connection: UnixStream, program: &Path, family: &Family) -> io::Result
     let Some(engine) = read_name(&connection)? else {
         return Ok(());
     };
-    if kind_of(&engine).is_none() {
-        return Err(io::Error::other("no such engine"));
-    }
+    let kind = kind_of(&engine).ok_or_else(|| io::Error::other("no such engine"))?;
     if is_descendant(peer_of(connection.as_fd())?) {
         return Err(io::Error::other("asked for by an engine"));
     }
@@ -165,7 +162,7 @@ fn attend(connection: UnixStream, program: &Path, family: &Family) -> io::Result
     let mut child = family.start(&mut command)?;
     // It holds this program's copies of the connection.
     drop(command);
-    let ended = follow(&connection, &mut child);
+    let ended = follow(&connection, &mut child, kind.memory());
     family.end(&mut child)?;
     match ended? {
         End::HungUp => {}
@@ -176,7 +173,7 @@ fn attend(connection: UnixStream, program: &Path, family: &Family) -> io::Result
 }
 
 /// Waits for the first reason to end the engine.
-fn follow(connection: &UnixStream, child: &mut Child) -> io::Result<End> {
+fn follow(connection: &UnixStream, child: &mut Child, most: u64) -> io::Result<End> {
     loop {
         if hung_up(connection.as_fd(), LOOK)? {
             return Ok(End::HungUp);
@@ -184,7 +181,7 @@ fn follow(connection: &UnixStream, child: &mut Child) -> io::Result<End> {
         if let Some(status) = child.try_wait()? {
             return Ok(End::Itself(status));
         }
-        if memory_of(child.id()).is_some_and(|memory| memory > MEMORY) {
+        if memory_of(child.id()).is_some_and(|memory| memory > most) {
             return Ok(End::Memory);
         }
     }

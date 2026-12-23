@@ -4,6 +4,7 @@ use std::io::{self, Read, Write};
 
 use office_shared::answer;
 
+use crate::MEMORY;
 use crate::check::Check;
 use crate::excel::Excel;
 
@@ -29,13 +30,52 @@ pub enum Kind {
         command: &'static [&'static str],
         /// The folders it reads. Nothing else is open to it. Bun needs `/proc/self` among them.
         reads: &'static [&'static str],
+        /// All of its environment.
+        env: &'static [(&'static str, &'static str)],
+        /// Bytes of resident memory it may take.
+        memory: u64,
     },
 }
+
+impl Kind {
+    pub fn memory(&self) -> u64 {
+        match self {
+            Kind::BuiltIn(_) => MEMORY,
+            Kind::Program { memory, .. } => *memory,
+        }
+    }
+}
+
+/// Where the image has Bun and the Word engine (`deploy/docker/api.Dockerfile`).
+const BUN: &str = "/usr/local/bin/bun";
+const WORD: &str = "/usr/local/lib/sunnycloud/word";
 
 pub fn kind_of(name: &str) -> Option<Kind> {
     match name {
         office_shared::CHECK => Some(Kind::BuiltIn(|| Box::new(Check))),
         office_shared::EXCEL => Some(Kind::BuiltIn(|| Box::new(Excel::default()))),
+        office_shared::WORD => Some(Kind::Program {
+            command: &[
+                BUN,
+                "run",
+                "--no-install",
+                "/usr/local/lib/sunnycloud/word/main.js",
+            ],
+            reads: &[
+                BUN,
+                WORD,
+                "/lib",
+                "/lib64",
+                "/usr/lib",
+                "/proc/self",
+                "/dev/null",
+                "/dev/urandom",
+            ],
+            // Bun collects garbage only when it thinks memory is short; so it needs about half.
+            env: &[("BUN_JSC_forceRAMSize", "300000000")],
+            // The state, the file and the copies a save compares are all in there.
+            memory: 2 * MEMORY,
+        }),
         _ => None,
     }
 }

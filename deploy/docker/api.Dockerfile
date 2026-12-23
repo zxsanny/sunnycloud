@@ -36,6 +36,8 @@ COPY src/web/package.json src/web/bun.lock src/web/bunfig.toml ./
 RUN bun install --frozen-lockfile
 # .dockerignore keeps a local build's dist and wasm out of the context: both come from this build only.
 COPY src/web/ ./
+# The save of a Word file, which the page shares with the Word engine (`$word-file` in vite.config.ts).
+COPY src/word/src /build/word/src
 COPY --from=wasm /build/src/web/wasm ./wasm
 # Vite copies public/ with the modes of the build context (a checkout with a default ACL gives 0660), and `serve`
 # runs as 10001 and refuses a bundle it cannot read whole: every file world-readable, nothing writable.
@@ -48,6 +50,18 @@ ARG WEB_VERSION=
 ARG FEATURES=
 RUN case ",${FEATURES}," in *,vault,*) export WEB_VAULT_PAGE=1 ;; *) export WEB_VAULT_PAGE=0 ;; esac; \
     IMAGE_VERSION="${VERSION}" WEB_VERSION="${WEB_VERSION}" bun run build && chmod -R a+rX,go-w dist
+
+# The Word engine of the Office process (src/word): one script and its WASM files, run by the Bun of the next stage.
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS word
+WORKDIR /build/word
+COPY src/word/package.json src/word/bun.lock src/word/bunfig.toml ./
+RUN bun install --frozen-lockfile --production
+COPY src/word/build.ts ./
+COPY src/word/src ./src
+RUN bun run build && chmod -R a+rX,go-w dist
+
+# The same Bun for the C library of the last stage.
+FROM oven/bun:1.4.5-distroless@sha256:3a210956422ad81cf7532e1fc1f2eb9275d6ef4c2337a9d25d530f798e80726a AS bun
 
 FROM chef AS planner
 COPY src/ ./
@@ -102,6 +116,9 @@ LABEL org.opencontainers.image.source="https://github.com/zxsanny/sunnycloud" \
 COPY --from=builder /build/src/target/release/sunnycloud /usr/local/bin/sunnycloud
 # Run by the `office` service in a container of its own, never by the api (ADR-009).
 COPY --from=builder /build/src/target/release/office-runner /usr/local/bin/office-runner
+# Its Word engine; the paths are in src/office/src/engine.rs.
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=word /build/word/dist /usr/local/lib/sunnycloud/word
 COPY --from=web /build/web/dist /usr/share/sunnycloud/web
 USER 10001:10001
 EXPOSE 8080 8081 9090

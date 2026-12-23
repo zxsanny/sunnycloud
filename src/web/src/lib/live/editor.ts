@@ -15,7 +15,7 @@ import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import type * as Y from 'yjs';
 import { othersCursors, ownCursor, showPeople } from './cursors';
 import { languageOf } from './languages';
-import type { LivePerson } from './liveFile.svelte';
+import type { LivePerson } from './connection.svelte';
 import { theme } from './theme';
 
 /** The search panel's words as the rest of the app writes its buttons. */
