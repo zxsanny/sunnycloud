@@ -55,6 +55,7 @@ const ANSWER_MS = 10_000;
 /** Cursor moves in this time go out as one. */
 const CURSOR_MS = 80;
 const REFUSALS_BEFORE_CHECK = 3;
+
 export function liveUrl(nodeId: string, shareId: string | null): string {
   const { protocol, host } = globalThis.location;
   const share = shareId === null ? '' : `received-shares/${encodeURIComponent(shareId)}/`;
@@ -276,7 +277,14 @@ export abstract class LiveConnection {
     const { node, shareId, store } = this.options;
     this.drop();
     this.mayEdit = false;
-    const stored = await store(await this.leftover(), {
+    let content: Blob;
+    try {
+      content = await this.leftover();
+    } catch (cause) {
+      console.error('The edits left over could not be written into a file.', cause);
+      return this.end('NotStored');
+    }
+    const stored = await store(content, {
       shareId,
       // A file shared on its own has no folder to name; its revision says where the file goes.
       parentId: node.parent_id ?? node.node_id,
