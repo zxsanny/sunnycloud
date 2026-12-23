@@ -122,8 +122,6 @@ role: launcher
   - tasks: AZ-4761 The open vault selects and opens like a regular folder (3 pts)
   - status: merged (2026-12-23, 20fc826b; web checks and vault browser tests of the merge green)
 - sunnycloud-loop-27-files-context-menu
-  - path: /develop/zxsanny/sunnycloud/.claude/worktrees/sunnycloud-loop-27-files-context-menu
   - branch: loop/27-files-context-menu
-  - tasks: files-context-menu Right-click menu in the file list (5 pts)
-  - expected done: 2026-12-23T18:00Z
-  - status: in progress
+  - tasks: AZ-4762 Right-click menus on the Files page (5 pts)
+  - status: merged (2026-12-23, 8ec80355; web checks and all browser tests of the merge green)
