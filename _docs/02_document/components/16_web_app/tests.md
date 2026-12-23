@@ -29,6 +29,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 | AC-95 | Several people edit one text at once and end with the same text | `22_live_edit/tests/text.rs`, `room/tests.rs`, `liveFile.test.ts`, `pipeline_live_edit.rs` | Covered |
 | AC-96 | A viewer sees changes and makes none; a changed right applies within 5 s | `room/tests.rs`, `TextEditor.test.ts`, `pipeline_live_edit.rs` | Covered |
 | AC-97 | Confirmed edits survive a hard stop; others are sent again or kept as a copy | `room/tests.rs`, `liveFile.test.ts`, `pipeline_live_edit.rs` | Covered |
+| AC-98 | Several people edit one Excel workbook at once and end with the same one | `src/excel/src/tests.rs`, `lib/live/sheet/sheet.test.ts`, `text.test.ts`, `smoke28.mjs` | Covered |
 
 ## Blackbox Tests
 

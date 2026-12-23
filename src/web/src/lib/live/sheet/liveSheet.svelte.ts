@@ -10,6 +10,8 @@ import type { Calls, Edit, Pasted, Place, Standing, Tab } from './protocol';
 /** Why something did not happen: the words of `Refused` (`live_edit.md`), and those of this page. */
 export type Problem =
   | { why: 'gone' | 'changed' | 'old' | 'tooLarge' | 'readOnly' | 'lost' | 'notCopied' }
+  /** What was being typed when the workbook was loaded again. */
+  | { why: 'typed'; text: string }
   /** In the engine's own words. */
   | { why: 'impossible'; reason: string };
 
@@ -30,7 +32,6 @@ export function problemOf(code: string): Problem | null {
  */
 export class LiveSheet extends LiveConnection {
   tabs = $state.raw<Tab[]>([]);
-  waiting = $state(0);
   canUndo = $state(false);
   canRedo = $state(false);
   problem = $state.raw<Problem | null>(null);
@@ -39,11 +40,19 @@ export class LiveSheet extends LiveConnection {
   /** Somebody, this person too, has changed the workbook. */
   onchange: () => void = () => undefined;
 
+  /** The person's place in the workbook, with what is being typed. */
+  desk = $state.raw<{ unentered: string | null; commit: () => Promise<boolean> } | null>(null);
+
+  /** Edits the copy has and the room has not. */
+  private pending = $state(0);
+  /** Edits the Worker has not answered. */
+  private making = $state(0);
   private engine: Engine;
   private open = $state(false);
   /** The copy has everything the room said on joining. */
   private current = false;
-  private undos = 0;
+  /** Asked for while an edit was on its way. */
+  private steps: ('undo' | 'redo')[] = [];
   /** Engines that broke since the last one that opened the file. */
   private broken = 0;
 
@@ -55,6 +64,18 @@ export class LiveSheet extends LiveConnection {
 
   get shown() {
     return this.open;
+  }
+
+  get waiting() {
+    return this.pending + this.making;
+  }
+
+  override get drafting() {
+    return this.desk?.unentered != null;
+  }
+
+  override async settle() {
+    await this.desk?.commit();
   }
 
   override close() {
@@ -85,15 +106,17 @@ export class LiveSheet extends LiveConnection {
 
   /** The room can only undo what it has confirmed, so it waits for that. */
   undo() {
-    this.undos += 1;
-    this.undoNext();
+    this.steps.push('undo');
+    this.stepNext();
   }
 
-  redo(): Promise<boolean> {
-    return this.make(this.ask('redo'));
+  redo() {
+    this.steps.push('redo');
+    this.stepNext();
   }
 
   private async make(answer: Promise<string | null>): Promise<boolean> {
+    this.making += 1;
     try {
       const refused = await answer;
       if (refused !== null) {
@@ -101,8 +124,12 @@ export class LiveSheet extends LiveConnection {
         return false;
       }
     } catch (cause) {
-      this.problem = { why: 'impossible', reason: String(cause) };
+      // Without a workbook now, it has gone with the copy.
+      if (this.open) this.problem = { why: 'impossible', reason: String(cause) };
+      else this.problem ??= { why: 'lost' };
       return false;
+    } finally {
+      this.making -= 1;
     }
     this.problem = null;
     this.onchange();
@@ -110,13 +137,20 @@ export class LiveSheet extends LiveConnection {
     return true;
   }
 
-  private undoNext() {
-    if (this.undos === 0 || this.waiting > 0 || !this.current) return;
-    this.undos -= 1;
-    void this.ask('undo').then((asked) => {
-      if (asked) void this.sendNext();
-      else this.undos = 0;
-    });
+  private stepNext() {
+    if (this.pending > 0 || !this.current) return;
+    const step = this.steps.shift();
+    if (step === 'redo') void this.make(this.ask('redo'));
+    if (step !== 'undo') return;
+    void this.ask('undo').then(
+      (asked) => {
+        if (asked) return this.sendNext();
+        // An edit that was made meanwhile goes first.
+        if (this.pending > 0) this.steps.unshift('undo');
+        else this.steps = [];
+      },
+      (cause: unknown) => console.warn('The last change could not be undone.', cause),
+    );
   }
 
   private startEngine(): Engine {
@@ -133,7 +167,7 @@ export class LiveSheet extends LiveConnection {
 
   private stands({ version, settled, canUndo, canRedo, givenUp, tabs }: Standing) {
     this.version = version;
-    this.waiting = settled ? 0 : 1;
+    this.pending = settled ? 0 : 1;
     this.canUndo = canUndo;
     this.canRedo = canRedo;
     if (JSON.stringify(tabs) !== JSON.stringify(this.tabs)) this.tabs = tabs;
@@ -145,10 +179,9 @@ export class LiveSheet extends LiveConnection {
     this.broken += 1;
     this.engine.close();
     if (this.broken > 1) return this.end('Failed');
-    const lost = this.waiting > 0;
+    if (this.waiting > 0) this.problem = { why: 'lost' };
     this.engine = this.startEngine();
     this.startOver();
-    if (lost) this.problem = { why: 'lost' };
   }
 
   /** The room's own workbook, fetched anew. */
@@ -213,7 +246,7 @@ export class LiveSheet extends LiveConnection {
 
   private async sendNext() {
     if (!this.joined || !this.current) return;
-    if (this.waiting === 0) return this.undoNext();
+    if (this.pending === 0) return this.stepNext();
     const update = await this.ask('next');
     // Without a room now, joining the next one sends it again.
     if (update === null || !this.joined) return;
@@ -234,11 +267,14 @@ export class LiveSheet extends LiveConnection {
   }
 
   protected dropCopy() {
+    const text = this.desk?.unentered;
+    if (text) this.problem = { why: 'typed', text };
+    this.desk = null;
     if (this.open) void this.ask('close');
     this.open = false;
     this.current = false;
-    this.waiting = 0;
-    this.undos = 0;
+    this.pending = 0;
+    this.steps = [];
     this.canUndo = this.canRedo = false;
   }
 }

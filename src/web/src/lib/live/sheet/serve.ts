@@ -55,8 +55,10 @@ export function serve({ Sheets, Way }: Module): (message: ToWorker) => FromWorke
     save: () => sheets().save(),
     frame: (...view) => sheets().frame(...view),
     look: (sheet, row, col, area) => JSON.parse(sheets().look(sheet, row, col, text(area))),
-    moved: (version, places) =>
-      places.map((place) => JSON.parse(sheets().moved(version, text(place)) ?? 'null')),
+    moved: (version, places) => ({
+      version: sheets().version(),
+      places: places.map((place) => JSON.parse(sheets().moved(version, text(place)) ?? 'null')),
+    }),
     step(sheet, row, col, way, far) {
       const [toRow = row, toCol = col] = sheets().step(sheet, row, col, Way[way], far);
       return [toRow, toCol];

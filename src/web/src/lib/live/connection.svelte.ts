@@ -52,6 +52,8 @@ export const MOST_BYTES = 2.4 * 1024 * 1024;
 const PING_MS = 30_000;
 /** Nothing at all this long after a Ping means a dead socket. */
 const ANSWER_MS = 10_000;
+/** The file itself, of 10 MiB at most, may come over a slow line, and everything else waits behind it. */
+const STATE_MS = 300_000;
 /** Cursor moves in this time go out as one. */
 const CURSOR_MS = 80;
 const REFUSALS_BEFORE_CHECK = 3;
@@ -83,6 +85,10 @@ export abstract class LiveConnection {
   readonly people = new SvelteMap<number, LivePerson>();
   /** Edits the server has not confirmed. */
   abstract readonly waiting: number;
+  /** Something is being typed that is not an edit yet. */
+  get drafting(): boolean {
+    return false;
+  }
   /** There is something of the file on the page. */
   abstract readonly shown: boolean;
 
@@ -97,6 +103,7 @@ export abstract class LiveConnection {
   private lastRevision: string;
   private cursor: Uint8Array | null = null;
   private attempt = 0;
+  private patience = ANSWER_MS;
   private refusals = 0;
   private timers: {
     [name in 'retry' | 'ping' | 'answer' | 'cursor']?: ReturnType<typeof setTimeout>;
@@ -123,6 +130,11 @@ export abstract class LiveConnection {
   protected abstract takeBack(why: 'TooLarge' | 'ReadOnly'): void;
   /** The copy goes from the page until the room sends its own, so nothing can be typed into one that is over. */
   protected abstract dropCopy(): void;
+
+  /** Makes an edit of what is being typed. */
+  settle(): Promise<void> {
+    return Promise.resolve();
+  }
 
   save() {
     if (this.joined) this.send(encodeSave());
@@ -179,6 +191,7 @@ export abstract class LiveConnection {
     this.socket = socket;
     socket.binaryType = 'arraybuffer';
     let greeted = false;
+    this.patience = ANSWER_MS;
     socket.onopen = () => this.expectAnswer();
     socket.onmessage = ({ data }) => {
       this.stopTimer('answer');
@@ -203,6 +216,9 @@ export abstract class LiveConnection {
         this.take(frame);
         break;
       case 'state':
+        this.patience = ANSWER_MS;
+        this.take(frame);
+        break;
       case 'refused':
         this.take(frame);
         break;
@@ -260,6 +276,7 @@ export abstract class LiveConnection {
     const seen = this.seen();
     const known = seen instanceof Uint8Array ? seen : await seen;
     if (this.socket !== socket) return;
+    this.patience = STATE_MS;
     this.send(encodeJoin(this.roomId, known));
     this.roomId = frame.roomId;
     this.joined = true;
@@ -321,7 +338,9 @@ export abstract class LiveConnection {
   }
 
   protected lost(greeted: boolean) {
+    if (this.stopped || this.ended) return;
     this.drop();
+    this.stopTimer('retry');
     if (!greeted) {
       this.refusals += 1;
       this.unreachable = !this.shown;
@@ -369,7 +388,7 @@ export abstract class LiveConnection {
   }
 
   private expectAnswer() {
-    this.timers.answer ??= setTimeout(() => this.lost(true), ANSWER_MS);
+    this.timers.answer ??= setTimeout(() => this.lost(true), this.patience);
   }
 
   private stopTimer(name: keyof LiveConnection['timers']) {

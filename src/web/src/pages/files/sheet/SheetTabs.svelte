@@ -10,8 +10,10 @@
   /** The sheets of the workbook below the cells. */
   let { desk, ondone }: { desk: Desk; ondone: () => void } = $props();
 
-  let menu = $state<{ place: MenuPlace; sheet: number } | null>(null);
-  let naming = $state<number | null>(null);
+  // Which sheet these are for is `desk.marked`, which stays on it when others add or delete sheets.
+  let menu = $state<MenuPlace | null>(null);
+  let typing = $state(false);
+  const naming = $derived(typing ? desk.marked : null);
   const shown = $derived(
     desk.live.tabs.map((tab, sheet) => ({ ...tab, sheet })).filter((tab) => !tab.hidden),
   );
@@ -20,7 +22,7 @@
   function rename(event: Event) {
     const { value } = event.currentTarget as HTMLInputElement;
     const sheet = naming;
-    naming = null;
+    typing = false;
     const name = value.trim();
     if (sheet !== null && name !== '' && name !== desk.live.tabs[sheet]?.name) {
       desk.renameSheet(sheet, name);
@@ -32,9 +34,14 @@
     if (event.key === 'Enter') rename(event);
     else if (event.key === 'Escape') {
       event.preventDefault();
-      naming = null;
+      typing = false;
       ondone();
     }
+  }
+
+  function nameSheet(sheet: number) {
+    desk.marked = sheet;
+    typing = true;
   }
 </script>
 
@@ -51,7 +58,7 @@
     </button>
   {/if}
   <div class="flex min-w-0 gap-1 overflow-x-auto" role="tablist" aria-label="Sheets">
-    {#each shown as { name, sheet } (sheet)}
+    {#each shown as { name, sheet } (name)}
       {#if naming === sheet}
         <input
           class="h-8 w-36 rounded-control border border-action bg-raised px-2 text-small text-ink"
@@ -76,10 +83,13 @@
             desk.showSheet(sheet);
             ondone();
           }}
-          ondblclick={() => mayEdit && (naming = sheet)}
+          ondblclick={() => mayEdit && nameSheet(sheet)}
           oncontextmenu={(event) => {
             event.preventDefault();
-            if (mayEdit) menu = { place: { x: event.clientX, y: event.clientY }, sheet };
+            if (!mayEdit) return;
+            typing = false;
+            desk.marked = sheet;
+            menu = { x: event.clientX, y: event.clientY };
           }}
         >
           {name}
@@ -89,15 +99,15 @@
   </div>
 </div>
 
-{#if menu}
-  {@const { place, sheet } = menu}
-  <MenuPopup {place} label="Sheet" onclose={() => (menu = null)}>
+{#if menu && desk.marked !== null}
+  {@const sheet = desk.marked}
+  <MenuPopup place={menu} label="Sheet" onclose={() => (menu = null)}>
     {#snippet children(choose)}
       <button
         type="button"
         class={MENU_ITEM}
         role="menuitem"
-        onclick={() => choose(() => (naming = sheet))}
+        onclick={() => choose(() => nameSheet(sheet))}
       >
         <Pencil class="size-4" aria-hidden="true" />Rename
       </button>

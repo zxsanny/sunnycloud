@@ -290,14 +290,18 @@ describe('what a person has in front of them', () => {
 
     // Act
     const text = await desk.copy(false);
+    await desk.empty();
     desk.select(2, 0);
     await desk.paste(text);
     desk.select(0, 0);
     const cut = await desk.copy(true);
+    const untilTheClipboardHasIt = await input(0, 0);
+    await desk.empty();
     desk.select(4, 0);
     await desk.paste(cut);
 
     // Assert
+    expect(untilTheClipboardHasIt).toBe('=B1');
     expect([await input(0, 0), await input(2, 0), await input(4, 0)]).toEqual(['', '=B3', '=B1']);
   });
 
@@ -314,5 +318,98 @@ describe('what a person has in front of them', () => {
     // Assert
     expect(before).toBe(1);
     await vi.waitFor(() => expect(desk.sheet).toBe(0));
+  });
+
+  it('stays on its cell when several changes of others arrive close together', async () => {
+    // Arrange
+    const desk = await opened();
+    await live.edit(live.version, typed(9, 0, 'below'));
+    await vi.waitFor(() => expect(live.waiting).toBe(0));
+    desk.select(5, 0);
+
+    // Act
+    for (let time = 0; time < 3; time += 1) room.edit(rowsIn(0));
+
+    // Assert
+    await vi.waitFor(async () => expect(await input(12, 0)).toBe('below'));
+    await vi.waitFor(() => expect(desk.active).toEqual({ row: 8, col: 0 }));
+  });
+
+  it('puts what is typed in any part of a merged cell into the cell that shows it', async () => {
+    // Arrange
+    const desk = await opened();
+    const area = { row: 0, col: 0, toRow: 1, toCol: 1 };
+    await live.edit(live.version, { type: 'merge', sheet: 0, area, merged: true });
+
+    // Act
+    desk.select(1, 1);
+    await desk.startDraft('cell', 'whole');
+    await desk.commit();
+    await live.edit(live.version, { type: 'merge', sheet: 0, area, merged: false });
+
+    // Assert
+    expect([await input(0, 0), await input(1, 1)]).toEqual(['whole', '']);
+  });
+
+  it('keeps the menu of a sheet on that sheet when somebody adds one before it', async () => {
+    // Arrange
+    const desk = await opened();
+    await desk.addSheet();
+    const { name } = live.tabs[1] ?? {};
+    await vi.waitFor(() => expect(live.waiting).toBe(0));
+    desk.marked = 1;
+
+    // Act
+    room.edit({ type: 'addSheet', index: 0, name: 'New' });
+    await vi.waitFor(() => expect(desk.marked).toBe(2));
+
+    // Assert
+    expect(live.tabs[desk.marked]?.name).toBe(name);
+  });
+
+  it('is not saved while something is being typed, and settles by entering that', async () => {
+    // Arrange
+    const desk = await opened();
+    await desk.startDraft('cell', 'half');
+    const before = live.drafting;
+
+    // Act
+    const settled = live.settle();
+    const during = live.waiting;
+    await settled;
+
+    // Assert
+    expect([before, during, live.drafting, await input(0, 0)]).toEqual([true, 1, false, 'half']);
+  });
+
+  it('is told what was being typed when the workbook had to be loaded again', async () => {
+    // Arrange
+    const desk = await opened();
+    await desk.startDraft('cell', 'half');
+
+    // Act
+    room.replace(file);
+    dispatchEvent(new Event('offline'));
+    dispatchEvent(new Event('online'));
+    letIn();
+
+    // Assert
+    await vi.waitFor(() => expect(live.problem).toEqual({ why: 'typed', text: 'half' }));
+  });
+
+  it('undoes what was typed a moment ago, and stays where the person went during a paste', async () => {
+    // Arrange
+    const desk = await opened();
+    await live.edit(live.version, typed(3, 0, 'first'));
+
+    // Act
+    const pasted = desk.paste('a\tb');
+    live.undo();
+    desk.select(9, 9);
+    await pasted;
+
+    // Assert
+    await vi.waitFor(async () => expect(await input(0, 0)).toBe(''));
+    expect([await input(3, 0), desk.active]).toEqual(['first', { row: 9, col: 9 }]);
   });
 });

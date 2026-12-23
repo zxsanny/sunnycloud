@@ -89,7 +89,7 @@
     title="Redo (Ctrl+Y)"
     disabled={shut || !desk.live.canRedo}
     onclick={() => {
-      void desk.live.redo();
+      desk.live.redo();
       ondone();
     }}><Redo class="size-4" aria-hidden="true" /></button
   >

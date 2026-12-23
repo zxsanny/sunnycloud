@@ -26,7 +26,7 @@
   const TROUBLE = {
     Gone: 'The file was deleted. Download it from here if you need it.',
   };
-  const PROBLEMS: Record<Exclude<Problem['why'], 'impossible'>, string> = {
+  const PROBLEMS: Record<Exclude<Problem['why'], 'impossible' | 'typed'>, string> = {
     gone: 'Your last change was not made: somebody deleted the place it was for.',
     changed: 'This cannot be undone: somebody has changed the same cells since.',
     old: 'This cannot be undone any more: too much has been changed since.',
@@ -42,6 +42,9 @@
   const problem = $derived.by(() => {
     const said = live?.problem;
     if (!said) return null;
+    if (said.why === 'typed') {
+      return `The workbook was loaded again while you were typing. This was not entered: “${said.text}”`;
+    }
     if (said.why !== 'impossible') return PROBLEMS[said.why];
     return `This workbook does not allow that change, and nothing was changed. (${said.reason})`;
   });
