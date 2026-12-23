@@ -24,6 +24,7 @@ chmod 644 $S/*; chmod 600 $S/master_key
 docker run -d --name db -p 127.0.0.1:5432:5432 --shm-size 256m -e POSTGRES_DB=sunnycloud -e POSTGRES_PASSWORD_FILE=/s/pg -e SUNNYCLOUD_SECRETS_DIR=/s \
   -v $S:/s:ro -v "$ROOT/deploy/postgres/initdb.d:/docker-entrypoint-initdb.d:ro" \
   postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583 postgres -c shared_buffers=256MB -c max_connections=200 >/dev/null
+sudo ss -ltnp '( sport = :443 or sport = :80 )'
 docker run -d --name caddy --network host -v "$ROOT/bench/Caddyfile:/etc/caddy/Caddyfile:ro" -v /bench/caddy:/data caddy:2 >/dev/null
 (cd tests/mocks/idp && MOCK_IDP_PORT=9000 MOCK_IDP_BIND_HOST=0.0.0.0 MOCK_IDP_ISSUER=http://10.231.1.1:9000 MOCK_IDP_CLIENT_ID=bench \
   MOCK_IDP_CLIENT_SECRET_FILE=$S/oidc MOCK_IDP_REDIRECT_URIS=https://$H/api/v1/auth/providers/oidc/callback nohup bun src/main.ts >/bench/idp.log 2>&1 </dev/null &)

@@ -5,6 +5,7 @@
 	}
 }
 sunny.bench.test {
+	bind 10.231.1.1
 	tls {
 		issuer internal
 	}
