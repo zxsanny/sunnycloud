@@ -161,7 +161,7 @@ node that left the folder removes it) and sets the thumbnail state of its conten
 ## Memory check (`bun run check:large`)
 
 Generated file of the shared-vector pattern, on disk, read slice by slice, uploaded through the same engine code the
-Worker runs, against the fake upload server (which also hashes every block). Node 22.23.5, this host (zxstation).
+Worker runs, against the fake upload server (which also hashes every block). Measured under Node 22.23.5 on zxstation, before the tools moved to Bun.
 
 | File  | Blocks | Baseline RSS | Peak RSS | Growth | Time   | Max lanes seen |
 | ----- | ------ | ------------ | -------- | ------ | ------ | -------------- |
