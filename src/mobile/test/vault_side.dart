@@ -52,13 +52,14 @@ class VaultSide {
   var vaults = [listed('papers', 'Papers')];
   final sent = <MethodCall>[];
 
-  /// How the next call of a command fails.
   /// The list has changed while a vault was open.
   List<Map<String, Object?>>? vaultsOnceLocked;
   var _locks = 0;
 
   /// The answer to an opening that a lock has ended, when it is not `Locked`.
   PlatformException? lateRefusal;
+
+  /// How the next call of a command fails.
   final refuse = <String, PlatformException>{};
 
   /// The commands that wait with their answer.

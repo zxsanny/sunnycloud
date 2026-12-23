@@ -226,7 +226,11 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     # With ::1 the emulator sometimes gives its modem that address, cannot resolve it and has no network.
-    sysctls: { net.ipv6.conf.all.disable_ipv6: 1, net.ipv6.conf.lo.disable_ipv6: 1 }
+    # The group range lets the phone's ping out (its test of the network); a rootless engine does not allow it by itself.
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: 1
+      net.ipv6.conf.lo.disable_ipv6: 1
+      net.ipv4.ping_group_range: "0 65535"
     init: true
     shm_size: 1g
     tmpfs: ["/tmp:size=2g"]

@@ -40,7 +40,7 @@ class Session:
         assert "outcome" in values or name.startswith("refresh-killed"), "\n".join(lines)
         return values
 
-    def sign_in(self):
+    def sign_in(self, person="alice"):
         if not self.web:
             self.web = Browser()
             self.web.sign_in("alice", setup_token=operator_token(self.ctl, "admin", "setup-token"))
@@ -52,7 +52,7 @@ class Session:
                 line = running.stdout.readline()
                 assert line, "the sign-in step ended early:\n" + "\n".join(lines)
                 lines.append(line.rstrip())
-            location = Browser().sign_in("alice", client_kind="android", return_to="/", code_challenge=asked["challenge"])
+            location = Browser().sign_in(person, client_kind="android", return_to="/", code_challenge=asked["challenge"])
             self.code = location.split("code=", 1)[1].split("&", 1)[0]
             self.secrets.add(self.code)
             self.come_back(asked["state"])

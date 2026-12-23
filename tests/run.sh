@@ -172,12 +172,19 @@ teardown() {
 
 cmd_down() { teardown; }
 
-# The ids of the containers that write into e2e-results. A rootless engine maps its root to the caller, and every other
-# id to one that owns nothing here.
+# What a rootless engine needs otherwise: it maps its root to the caller and every other id to one that owns nothing
+# here, so the containers that write into e2e-results run as 0; and its networks are in a namespace of their own, so the
+# e2e-ctl stub starts there (IN_ENGINE_NET), or no container reaches it.
+IN_ENGINE_NET=()
 set_caller_ids() {
   E2E_UID="$(id -u)"
   E2E_GID="$(id -g)"
-  if [[ "$(docker info -f '{{.SecurityOptions}}')" == *name=rootless* ]]; then E2E_UID=0 E2E_GID=0; fi
+  if [[ "$(docker info -f '{{.SecurityOptions}}')" == *name=rootless* ]]; then
+    E2E_UID=0 E2E_GID=0
+    local child="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/dockerd-rootless/child_pid"
+    [[ -r "$child" ]] || die "a rootless Docker engine, but no $child"
+    IN_ENGINE_NET=(nsenter -U -n --preserve-credentials -t "$(<"$child")")
+  fi
 }
 
 # Rebuilds the consumer image and runs pytest (the given arguments) against the kept stack: no stack start, no teardown.
@@ -301,7 +308,7 @@ web_no_server_selftest() { # web_no_server_selftest <ctl-net gateway>
 
 wait_tcp() { # wait_tcp <host> <port>
   local deadline=$((SECONDS + 15))
-  until (exec 3<>"/dev/tcp/$1/$2") 2>/dev/null; do # fallback probe: refused until the stub listens
+  until "${IN_ENGINE_NET[@]}" bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$1" "$2" 2>/dev/null; do # fallback probe: refused until the stub listens
     (( SECONDS < deadline )) || die "nothing listens on $1:$2 after 15 s"
     sleep 0.5
   done
@@ -381,7 +388,7 @@ run_core() {
   while IFS= read -r line; do
     if [[ "$line" == -f ]]; then ctl_files+=(--compose-file); else ctl_files+=("$line"); fi
   done < <(compose_files)
-  nohup setsid python3 -B "$ROOT/tests/tools/e2e-ctl/e2e_ctl.py" --bind "$gateway" --port "$CTL_PORT" \
+  nohup setsid "${IN_ENGINE_NET[@]}" python3 -B "$ROOT/tests/tools/e2e-ctl/e2e_ctl.py" --bind "$gateway" --port "$CTL_PORT" \
     --token-file "$E2E_SECRETS_DIR/ctl_token" --audit-log "$RESULTS/ctl-audit.log" \
     --project "$PROJECT" "${ctl_files[@]}" --secrets-dir "$E2E_SECRETS_DIR" --reset-script "$ROOT/tests/run.sh" >> "$RESULTS/e2e-ctl.log" 2>&1 &
   printf 'E2E_CTL_PID=%q\n' "$!" >> "$STATE_FILE"
