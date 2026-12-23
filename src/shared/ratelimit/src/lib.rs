@@ -16,6 +16,7 @@
 //! | `InvalidTokenIp` | `invalid_token_ip` | IP | no AC-20 number: caller supplies it | `invalid_token_ip_limit` (count only, no window key) |
 //! | `SharePasswordLink` | `share_password` | link | 10 per 10 minutes | `share_wrong_password_limit`, `share_wrong_password_window` |
 //! | `ShareTokenIp` | `share_token_ip` | IP | 100 per minute | `share_invalid_token_limit` (count only, window is one minute) |
+//! | `ShareMailAccount` | `share_mail_account` | account | 20 mails per hour (each mail counts, AZ-4758) | none (compiled) |
 //!
 //! The bucket cap is `ratelimit_max_entries` (default [`DEFAULT_MAX_ENTRIES`]); [`LimitTable`] carries it.
 //!

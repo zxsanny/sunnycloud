@@ -89,7 +89,7 @@ async fn a_member_follows_opens_and_saves_into_a_shared_folder_until_the_owner_e
     let last = page.frame().await;
 
     // Assert
-    assert_eq!(granted.status, 204, "{granted:?}");
+    assert_eq!(granted.status, 200, "{granted:?}");
     assert_eq!(uuid_of(&received["items"][0], "owner_id"), owner.id);
     assert_eq!(uuid_of(&received["items"][0]["item"], "node_id"), folder);
     assert_eq!(opened, Frame::SharedOpened { folder_id: folder });

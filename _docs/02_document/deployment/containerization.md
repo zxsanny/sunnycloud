@@ -165,6 +165,7 @@ The Caddyfile has no route to `api:8081` or `:9090`, and Caddy has no interface 
 | `share_grant_key` | api | Key for share access grants (06); the server refuses to start without it |
 | `provider_<name>_client_secret` (`github`, `oidc`) | api | |
 | `google_drive_client_id`, `google_drive_client_secret` | api | The Google Drive import's OAuth client (AZ-4722, `_docs/04_deploy/google_drive_import_setup.md`). Both empty or absent: the import is off (`feature_off`); only one set: the server refuses to start |
+| `smtp_password` | api | The password of the mail account (AZ-4758, `_docs/04_deploy/share_mail_setup.md`). Empty or absent, with `smtp_host` and `smtp_username` unset: no mail is sent |
 | `apple_p8` (v1.1) | api | File secret (`SUNNYCLOUD_APPLE_P8_FILE`); the server builds Apple's ES256 client secret itself. Its Team ID, key id and Services ID are the plain keys `SUNNYCLOUD_APPLE_TEAM_ID`, `SUNNYCLOUD_APPLE_KEY_ID` and `SUNNYCLOUD_APPLE_CLIENT_ID` |
 
 Compose file secrets are bind mounts and keep host ownership, so the install guide sets the owner of each file to the uid that reads it (api 10001, migrate 10001, worker 10002, postgres 999) and mode 0400. Verify against the Compose version named in the release notes.

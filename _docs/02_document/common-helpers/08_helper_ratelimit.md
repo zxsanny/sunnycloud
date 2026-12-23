@@ -14,7 +14,7 @@ One implementation of the AC-20 abuse limits. Counters are in-memory token bucke
 | `record_failure` | `LimitId`, `&Subject` | `Verdict::Allowed`, `Verdict::Tripped{retry_after}` (this call exhausted the bucket: the caller writes one audit event), or `Verdict::Limited{retry_after}` (already empty) | none |
 | `clear` | `LimitId`, `&Subject` | `()`; used after a successful step where the limit counts consecutive failures | none |
 
-- `LimitId`: `SigninIp`, `DeviceGrantIp`, `DeviceApprovalSession`, `DeviceApprovalAccount`, `DeviceApprovalIp`, `InvalidTokenIp`, `SharePasswordLink`, `ShareTokenIp`. Each maps to the metric label in `observability.md`.
+- `LimitId`: `SigninIp`, `DeviceGrantIp`, `DeviceApprovalSession`, `DeviceApprovalAccount`, `DeviceApprovalIp`, `InvalidTokenIp`, `SharePasswordLink`, `ShareTokenIp`, `ShareMailAccount` (20 mails per hour per owner; each mail counts, not a failure; AZ-4758). Each maps to the metric label in `observability.md`.
 - `Subject`: `Ip(IpAddr)`, `Session(Uuid)`, `Account(Uuid)`, `Link(Uuid)`. Never a name, email or token.
 - `LimitSpec { capacity, window }`: the bucket refills at `capacity / window`. Defaults are the AC-20 numbers (sign-in 10 per minute per IP; device approvals 5 per session, 20 per account per hour, 50 per IP per hour; wrong share passwords 10 per link per 10 minutes; invalid share tokens 100 per minute per IP); `DeviceGrantIp` and `InvalidTokenIp` take their numbers from config with the AC-20 values.
 

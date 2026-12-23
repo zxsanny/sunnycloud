@@ -8,6 +8,7 @@ export type { VaultDeps, VaultJob, VaultPhase } from './types';
 import { fromBase64, putNextHeader, toBase64, type HeaderEnd } from './header';
 import { labelOf, sortEntries, type VaultEntry } from './names';
 import type { OpenedName, VaultFailure } from './protocol';
+import { ZipDownload } from './zipDownload.svelte';
 import { failureText, NOT_OPEN_TEXT, tooLargeText, trashRestoreText } from './texts';
 
 /** Encrypted files that wait for the server at one time, whichever is reached first: they take up browser storage. */
@@ -34,6 +35,10 @@ export class VaultStore {
   jobs = $state<VaultJob[]>([]);
   /** What the lock cut off; the locked page says so. */
   cutOff = $state(0);
+  /** The lock ended the download of the whole vault. */
+  zipCutOff = $state(false);
+  /** The download of the whole vault as one zip. */
+  readonly zip: ZipDownload;
   /** The share the vault is reached through when somebody shares their vault with the person (ADR-021). */
   shareId = $state<string | null>(null);
   /** Of a shared vault: who owns it and whether the person may change it. */
@@ -56,7 +61,9 @@ export class VaultStore {
   /** Raised by every lock and load: what an older call still brings back is dropped, it may be of another vault. */
   private session = 0;
 
-  constructor(private readonly deps: VaultDeps) {}
+  constructor(private readonly deps: VaultDeps) {
+    this.zip = new ZipDownload(deps);
+  }
 
   /**
    * Finds one of the account's vaults, by its id or by the id of its folder (what a row of the Files page knows), or
@@ -115,7 +122,9 @@ export class VaultStore {
   private show(vaultId: string, rootId: string) {
     this.vaultId = vaultId;
     this.rootId = rootId;
-    if (this.cutOffFrom !== vaultId) this.cutOff = 0;
+    if (this.cutOffFrom === vaultId) return;
+    this.cutOff = 0;
+    this.zipCutOff = false;
   }
 
   /**
@@ -285,6 +294,7 @@ export class VaultStore {
   async unlock(secret: string, by: 'passphrase' | 'recovery') {
     this.problem = null;
     this.cutOff = 0;
+    this.zipCutOff = false;
     const { api, client } = this.deps;
     const { session } = this;
     const header = await this.readHeader();
@@ -385,6 +395,8 @@ export class VaultStore {
       this.cutOffFrom = this.vaultId;
     }
     this.deps.client.end();
+    // A second lock, of a page that is left for example, keeps what the first one cut off.
+    if (this.zip.end()) this.zipCutOff = true;
     this.waiting.length = 0;
     this.jobs = [];
     this.names.clear();
@@ -533,6 +545,12 @@ export class VaultStore {
       else this.fail(job, UPLOAD_ERROR_TEXT[end]);
     });
     return { sent };
+  }
+
+  /** Every file of the vault, from its top folder on, as one zip. */
+  async downloadAll() {
+    const { rootId, shareId, name } = this;
+    if (rootId !== null && this.phase === 'open') await this.zip.start({ rootId, shareId, name });
   }
 
   /** Reads, checks and decrypts a file, then saves it. Nothing is saved when any part of it was altered. */

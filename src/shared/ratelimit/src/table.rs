@@ -17,6 +17,7 @@ pub enum LimitId {
     InvalidTokenIp,
     SharePasswordLink,
     ShareTokenIp,
+    ShareMailAccount,
 }
 
 impl LimitId {
@@ -29,6 +30,7 @@ impl LimitId {
         LimitId::InvalidTokenIp,
         LimitId::SharePasswordLink,
         LimitId::ShareTokenIp,
+        LimitId::ShareMailAccount,
     ];
 
     /// The `limit` label value of `auth_rate_limited_total` (`deployment/observability.md`).
@@ -42,6 +44,7 @@ impl LimitId {
             LimitId::InvalidTokenIp => "invalid_token_ip",
             LimitId::SharePasswordLink => "share_password",
             LimitId::ShareTokenIp => "share_token_ip",
+            LimitId::ShareMailAccount => "share_mail_account",
         }
     }
 
@@ -50,7 +53,7 @@ impl LimitId {
     }
 }
 
-pub(crate) const LIMIT_COUNT: usize = 8;
+pub(crate) const LIMIT_COUNT: usize = 9;
 
 /// Who is being limited. Never a name, email or token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -110,6 +113,7 @@ impl LimitTable {
                 invalid_token_ip,
                 LimitSpec::new(10, Duration::from_secs(600)),
                 LimitSpec::new(100, MINUTE),
+                LimitSpec::new(20, HOUR),
             ],
             max_entries: DEFAULT_MAX_ENTRIES,
         }

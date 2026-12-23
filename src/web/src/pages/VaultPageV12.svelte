@@ -16,6 +16,7 @@
   import ReplacedVault from './vault/ReplacedVault.svelte';
   import TrashedVault from './vault/TrashedVault.svelte';
   import UnlockVault from './vault/UnlockVault.svelte';
+  import VaultJobs from './vault/VaultJobs.svelte';
   import VaultsList from './vault/VaultsList.svelte';
 
   // One of the person's own vaults, or (at /shared/:share/vault) one that somebody shares with them. Another vault, or
@@ -60,6 +61,12 @@
     };
   });
 </script>
+
+<svelte:window
+  onbeforeunload={(event) => {
+    if (vault.zip.active) event.preventDefault();
+  }}
+/>
 
 <AppShell>
   <div data-vault-page class="flex flex-1 flex-col px-4 py-6 lg:px-8">
@@ -115,4 +122,7 @@
       <OpenVault />
     {/if}
   </div>
+  {#snippet panel()}
+    {#if !listed && vault.phase === 'open'}<VaultJobs />{/if}
+  {/snippet}
 </AppShell>

@@ -6,7 +6,7 @@
   const host = globalThis.location.host;
 </script>
 
-<DocumentLayout title="Privacy policy" updated="21 December 2026">
+<DocumentLayout title="Privacy policy" updated="23 December 2026">
   <p class="text-body">
     sunnycloud is a private file storage service. This policy covers the sunnycloud server at
     <strong class="font-bold">{host}</strong>, its web app and the apps that connect to it. “We”
@@ -84,7 +84,9 @@
     <ul class="flex list-disc flex-col gap-2 pl-5 text-body">
       <li>
         <strong class="font-bold">Sign-in:</strong> the service you sign in with, such as Google, tells
-        us your account number there, your name and your email address. We never see your password.
+        us your account number there, your name and your email address. We never see your password. We
+        keep the email address to tell you when somebody shares a vault with you. The mail goes out through
+        this server’s mail provider. Other people here never see your address.
       </li>
       <li>
         <strong class="font-bold">Your name:</strong> other people with an account here can find you by

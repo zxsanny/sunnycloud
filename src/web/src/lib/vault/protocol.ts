@@ -20,6 +20,16 @@ export interface SealedFile {
   envelope: string;
 }
 
+/** A file of the vault as the server has it. */
+export interface Encrypted {
+  listed: string;
+  envelope: string;
+  source: ContentSource;
+  size: number;
+  hash: string;
+  job: string;
+}
+
 export interface Calls {
   checkPassphrase: { args: { passphrase: string }; result: null };
   generatePassphrase: { args: object; result: string };
@@ -57,18 +67,19 @@ export interface Calls {
     result: SealedFile;
   };
   decryptFile: {
-    args: {
-      listed: string;
-      envelope: string;
-      source: ContentSource;
-      size: number;
-      hash: string;
-      sink: DownloadSink | { kind: 'memory' };
-      job: string;
-    };
+    args: Encrypted & { sink: DownloadSink | { kind: 'memory' } };
     /** The file, when the browser still has to save it. */
     result: { file: File | null };
   };
+  /** Starts the zip of a whole vault; one at a time. */
+  zipOpen: { args: { sink: DownloadSink | { kind: 'memory' } }; result: null };
+  /** `modified` is in milliseconds since 1970. */
+  zipFolder: { args: { path: string; modified: number }; result: null };
+  /** Puts a file into the zip once all of it was checked. One that was altered or cut short adds nothing. */
+  zipFile: { args: Encrypted & { path: string; modified: number }; result: null };
+  zipFinish: { args: object; result: { file: File | null } };
+  /** Ends the zip, and the files on their way into it. */
+  zipAbort: { args: object; result: null };
 }
 
 export type CallName = keyof Calls;

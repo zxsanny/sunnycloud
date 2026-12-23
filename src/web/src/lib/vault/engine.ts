@@ -11,6 +11,7 @@ import type {
   Answer,
   Args,
   CallName,
+  Encrypted,
   EntryKindName,
   FromVault,
   OpenedName,
@@ -18,6 +19,7 @@ import type {
   VaultFailure,
 } from './protocol';
 import { randomFor } from './random';
+import { ZipWriter, crc32 } from './zip';
 
 /** The rule a name breaks, or undefined; the server's own rules (`sc_names`), compiled into sync-core-wasm. */
 type NameRules = { name_problem(name: string): string | undefined };
@@ -54,6 +56,9 @@ export function failureOf(cause: unknown): VaultFailure {
  */
 export class VaultEngine {
   private vault: VaultCore.OpenVault | null = null;
+  private zip: ZipWriter | null = null;
+  /** Counts the zips that were started or given up: only the newest start may open one. */
+  private zips = 0;
 
   constructor(private readonly deps: VaultEngineDeps) {}
 
@@ -93,6 +98,16 @@ export class VaultEngine {
         return this.encryptFile(request.args);
       case 'decryptFile':
         return this.decryptFile(request.args);
+      case 'zipOpen':
+        return this.zipOpen(request.args);
+      case 'zipFolder':
+        return this.zipFolder(request.args);
+      case 'zipFile':
+        return this.zipFile(request.args);
+      case 'zipFinish':
+        return this.zipFinish();
+      case 'zipAbort':
+        return this.zipAbort();
     }
   }
 
@@ -249,11 +264,20 @@ export class VaultEngine {
     }
   }
 
+  private async decryptFile(args: Args<'decryptFile'>): Promise<Answer<'decryptFile'>> {
+    const { sink } = args;
+    return { file: await this.decrypt(args, () => this.target(sink)) };
+  }
+
+  private async target(sink: Args<'decryptFile'>['sink']): Promise<Sink> {
+    return sink.kind === 'memory' ? memorySink() : this.deps.openSink(sink);
+  }
+
   /**
    * The ordinary verified download with the decryption between it and the place where the file goes: plain bytes
    * become a file only after the last chunk was accepted, so nothing that was altered or cut short is ever kept.
    */
-  private async decryptFile(args: Args<'decryptFile'>): Promise<Answer<'decryptFile'>> {
+  private async decrypt(args: Encrypted, openTarget: () => Promise<Sink>): Promise<File | null> {
     const vault = this.open();
     const id = this.fileId(args.listed);
     const stream = vault.begin_decrypt(id, args.envelope);
@@ -264,11 +288,8 @@ export class VaultEngine {
     const engine = new DownloadEngine({
       wasm: this.deps.wasm,
       api: this.deps.api,
-      openSink: async () => {
-        const { sink } = args;
-        const target = sink.kind === 'memory' ? memorySink() : await this.deps.openSink(sink);
-        return decryptingSink(stream, target, (failure) => (opening.failure = failure));
-      },
+      openSink: async () =>
+        decryptingSink(stream, await openTarget(), (failure) => (opening.failure = failure)),
       post: (message: FromWorker) => {
         if (message.type === 'downloadProgress') progress(message.bytesDone);
         if (message.type === 'downloadDone') ended.file = message.file ?? null;
@@ -285,7 +306,75 @@ export class VaultEngine {
     }
     const failure = opening.failure ?? ended.failure;
     if (failure !== null) throw new Refused(failure);
-    return { file: ended.file };
+    return ended.file;
+  }
+
+  private async zipOpen({ sink }: Args<'zipOpen'>): Promise<null> {
+    await this.zipAbort();
+    const { zips } = this;
+    const zip = new ZipWriter(await saving(() => this.target(sink)));
+    if (zips !== this.zips) {
+      await this.drop(zip);
+      throw new Refused({ code: 'Cancelled' });
+    }
+    this.zip = zip;
+    return null;
+  }
+
+  private openZip(): ZipWriter {
+    if (this.zip === null) throw new Refused({ code: 'Cancelled' });
+    return this.zip;
+  }
+
+  private async zipFolder({ path, modified }: Args<'zipFolder'>): Promise<null> {
+    const zip = this.openZip();
+    await saving(() => zip.addFolder(path, new Date(modified)));
+    return null;
+  }
+
+  /** The file is held in memory until it is whole: what cannot be used must not be in the zip already. */
+  private async zipFile(args: Args<'zipFile'>): Promise<null> {
+    const zip = this.openZip();
+    let crc = 0;
+    const file = await this.decrypt(args, async () => {
+      const memory = memorySink();
+      return {
+        ...memory,
+        write: (block) => {
+          // The zip was given up: this ends the download of the file too.
+          if (this.zip !== zip) throw new Refused({ code: 'Cancelled' });
+          crc = crc32(block, crc);
+          return memory.write(block);
+        },
+      };
+    });
+    if (this.zip !== zip) throw new Refused({ code: 'Cancelled' });
+    await saving(() => zip.addFile(args.path, file ?? new Blob(), crc, new Date(args.modified)));
+    return null;
+  }
+
+  private async zipFinish(): Promise<Answer<'zipFinish'>> {
+    const zip = this.openZip();
+    const file = await saving(() => zip.finish());
+    this.zip = null;
+    return { file };
+  }
+
+  private async zipAbort(): Promise<null> {
+    const { zip } = this;
+    this.zip = null;
+    this.zips += 1;
+    if (zip !== null) await this.drop(zip);
+    return null;
+  }
+
+  private async drop(zip: ZipWriter) {
+    try {
+      await zip.discard();
+    } catch (cause) {
+      // The browser may refuse to remove the file; what it holds was never finished.
+      console.warn('The unfinished zip could not be removed.', cause);
+    }
   }
 
   private progress(job: string): (bytesDone: number) => void {
@@ -296,6 +385,16 @@ export class VaultEngine {
       last = now;
       this.deps.post({ type: 'progress', job, bytesDone });
     };
+  }
+}
+
+/** Any trouble with the place where the zip goes is one failure for the page. */
+async function saving<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (cause) {
+    console.warn('The zip could not be written.', cause);
+    throw new Refused({ code: 'SaveFailed' });
   }
 }
 

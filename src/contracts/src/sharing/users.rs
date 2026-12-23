@@ -72,6 +72,17 @@ impl SharedScope {
     }
 }
 
+/// What became of the mail that tells a person about a vault shared with them (AZ-4758).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareEmail {
+    /// Not a vault, not a new share, or the server has no mail account.
+    NotDue,
+    /// The mail server took it.
+    Sent,
+    /// It was refused, the owner sent too many, or no address of the person is known.
+    NotSent,
+}
+
 /// A person with access to an item, as the owner sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShareMember {
@@ -115,14 +126,15 @@ pub enum UserShareError {
 /// Shares between users; session-only at the HTTP boundary.
 #[async_trait]
 pub trait UserShareService: Send + Sync {
-    /// Creates the share, or changes the role of the existing one.
+    /// Creates the share, or changes the role of the existing one. A new share of a vault is told to the member by
+    /// mail; the share stands whatever becomes of the mail.
     async fn grant(
         &self,
         owner: Uuid,
         node_id: Uuid,
         member: Uuid,
         role: ShareRole,
-    ) -> Result<(), UserShareError>;
+    ) -> Result<ShareEmail, UserShareError>;
 
     /// Oldest first; none for an unknown or foreign node.
     async fn list(&self, owner: Uuid, node_id: Uuid) -> Result<Vec<ShareMember>, UserShareError>;

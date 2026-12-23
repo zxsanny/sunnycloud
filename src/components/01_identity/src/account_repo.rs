@@ -27,6 +27,13 @@ const COUNT_ACCOUNTS: &str = "SELECT count(*) FROM accounts WHERE kind = 'person
 const TOUCH_IDENTITY: &str = "UPDATE identities \
     SET last_login_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' WHERE id = $1";
 
+const KEEP_EMAIL: &str = "UPDATE identities SET email = $2, email_verified = $2 IS NOT NULL \
+    WHERE id = $1 AND email IS DISTINCT FROM $2";
+
+const MAIL_ADDRESS: &str = "SELECT email FROM identities \
+    WHERE account_id = $1 AND email IS NOT NULL AND email_verified \
+    ORDER BY last_login_at DESC NULLS LAST, created_at LIMIT 1";
+
 const LOCK_STATE: &str = "SELECT state FROM accounts WHERE id = $1 FOR UPDATE";
 
 // An identity is bound to a person only: nobody signs in as a team (ADR-022).
@@ -439,6 +446,27 @@ pub(crate) async fn find_people(
         .fetch_all(tx.conn())
         .await?;
     Ok(rows.into_iter().map(person).collect())
+}
+
+/// The identity's address becomes `email`, as the provider verified it at this sign-in; `None` removes the old one.
+pub(crate) async fn keep_email(
+    tx: &mut DbTx,
+    identity: Uuid,
+    email: Option<&str>,
+) -> Result<(), DbError> {
+    sqlx::query(KEEP_EMAIL)
+        .bind(identity)
+        .bind(email)
+        .execute(tx.conn())
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn mail_address(tx: &mut DbTx, account: Uuid) -> Result<Option<String>, DbError> {
+    Ok(sqlx::query_scalar(MAIL_ADDRESS)
+        .bind(account)
+        .fetch_optional(tx.conn())
+        .await?)
 }
 
 pub(crate) async fn describe_people(tx: &mut DbTx, ids: &[Uuid]) -> Result<Vec<Person>, DbError> {

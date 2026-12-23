@@ -12,7 +12,8 @@
 #                to Cloudflare and back through nginx); Caddyfile.rig mounted in place of the release Caddyfile.
 #   secrets      the secret files live in ${RIG_SHARED_DIR}/secrets (outside the release folder, kept across releases).
 #   db, db-roles the init script folder is deploy/postgres/initdb.d (the release bundle has it at ./initdb.d), and
-#                pg_hba.conf is deploy/postgres/pg_hba.conf (./pg_hba.conf in the bundle).
+#                pg_hba.conf is deploy/postgres/pg_hba.conf (./pg_hba.conf in the bundle). The database's files are the folder
+#                DB_PATH, not the volume pgdata; a missing folder (disk not mounted) stops the start, it is never created empty.
 # Build-time variables come from the deploy script (rig-deploy.sh), not from rig.env: RIG_TAG (the first 12 characters of the
 # commit), RIG_REVISION (the commit), RIG_BUILD_TIMESTAMP and RIG_BUILD_DATE (its commit time, for the decoder's image age).
 
@@ -55,6 +56,7 @@ secrets:
   apple_p8: { file: "${RIG_SHARED_DIR}/secrets/apple_p8" }
   google_drive_client_id: { file: "${RIG_SHARED_DIR}/secrets/google_drive_client_id" }
   google_drive_client_secret: { file: "${RIG_SHARED_DIR}/secrets/google_drive_client_secret" }
+  smtp_password: { file: "${RIG_SHARED_DIR}/secrets/smtp_password" }
 
 services:
   caddy:
@@ -85,6 +87,10 @@ services:
 
   db:
     volumes:
+      - type: bind
+        source: ${DB_PATH:?set DB_PATH in rig.env}
+        target: /var/lib/postgresql
+        bind: { create_host_path: false }
       - ./postgres/initdb.d:/docker-entrypoint-initdb.d:ro
       - ./postgres/pg_hba.conf:/etc/sunnycloud/pg_hba.conf:ro
 

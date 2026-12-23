@@ -40,4 +40,15 @@ impl PeopleDirectory for IdentityAccounts {
                 RunError::Closure(error) | RunError::Db(error) => unexpected(error),
             })
     }
+
+    async fn mail_address(&self, account: Uuid) -> Result<Option<String>, PeopleError> {
+        self.db
+            .run(Scope::Account(account), async |tx| {
+                account_repo::mail_address(tx, account).await
+            })
+            .await
+            .map_err(|error| match error {
+                RunError::Closure(error) | RunError::Db(error) => unexpected(error),
+            })
+    }
 }

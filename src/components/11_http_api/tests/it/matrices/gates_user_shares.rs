@@ -16,7 +16,7 @@ impl UserShareService for Gate<RecordingUserShares> {
         node_id: Uuid,
         member: Uuid,
         role: ShareRole,
-    ) -> Result<(), UserShareError> {
+    ) -> Result<ShareEmail, UserShareError> {
         if !self.admit("UserShareService::grant", owner, &[node_id]) {
             return Err(UserShareError::TargetNotFound);
         }

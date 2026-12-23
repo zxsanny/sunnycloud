@@ -3,9 +3,9 @@
 **Component**: 11_http_api
 **Producer task**: E-21/c11 — `_docs/02_tasks/todo/B07-11_route_registry_openapi.md` (contributors: E-21/c04 security headers, E-21/c05 body classes and timeouts, E-21/c07 auth classes and credential transport, E-21/c08 CSRF rule, E-21/c12, c13, c14 route rows; E-21/c15 worker and test-clock rows, `_docs/02_tasks/todo/AZ-3831_internal_router_test_clock.md`); keys assigned at Step 4
 **Consumer tasks**: E-21/c18 (CSRF and IDOR generators), E-15/c13 (scope declaration check), E-30/c06 (vault routes, v1.2), E-23 (`HttpSyncClient`, all operations it calls), E-26/c06 (generated `ApiClient`), E-24 and E-27/E-28 (through `sync-core` and `mobile_backup`), E-20/c03 (worker routes), E-31 (FT-P-70, NFT-SEC-09, NFT-SEC-13, NFT-SEC-50); resolved at Step 4
-**Version**: 1.28.0
+**Version**: 1.29.0
 **Status**: draft
-**Last Updated**: 2026-12-22
+**Last Updated**: 2026-12-23
 
 ## Purpose
 
@@ -227,7 +227,7 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | Sharing (c14) | DELETE | `/api/v1/shares/{id}` | SO | None | yes | `ShareService::revoke` |
 | Sharing with users (E-34) | GET | `/api/v1/people?name=` | SO | None | no | `PeopleDirectory::find` |
 | Sharing with users (E-34) | GET | `/api/v1/nodes/{id}/members` | SO | None | no | `UserShareService::list` |
-| Sharing with users (E-34) | PUT, DELETE | `/api/v1/nodes/{id}/members/{member_id}` | SO | Small / None | yes | `UserShareService::grant` / `end` (204) |
+| Sharing with users (E-34) | PUT, DELETE | `/api/v1/nodes/{id}/members/{member_id}` | SO | Small / None | yes | `UserShareService::grant` (200 `{emailed}`, AZ-4758) / `end` (204) |
 | Sharing with users (E-34) | GET | `/api/v1/received-shares` | SO | None | no | `UserShareService::received` |
 | Sharing with users (E-34) | DELETE | `/api/v1/received-shares/{share_id}` | SO | None | yes | `UserShareService::leave` (204) |
 | Sharing with users (E-34) | GET | `/api/v1/received-shares/{share_id}/nodes/{id}` | SO | None | no | `UserShareService::open`, then `SharedTree::get_node` |
@@ -383,3 +383,4 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | 1.26.0 | 2026-12-20 | Additive: Keep in sync on a Google Drive run: `keep_in_sync` in the start and the run's choices, state `syncing`, actions `sync_on` and `sync_off` | AZ-4724 |
 | 1.27.0 | 2026-12-20 | Additive: the Google Drive folder picker, `GET /imports/google-drive/folders` | AZ-4731 |
 | 1.28.0 | 2026-12-22 | Additive: a Google Drive run's `failure` `drive_too_large` | AZ-4756 |
+| 1.29.0 | 2026-12-23 | `PUT /nodes/{id}/members/{member_id}` answers 200 `{emailed}` instead of 204 | AZ-4758 |

@@ -49,7 +49,7 @@ const ROWS: [Row; 20] = [
         BodyClass::Small,
         true,
         "UserShareService::grant",
-        204,
+        200,
     ),
     (
         HttpMethod::Delete,

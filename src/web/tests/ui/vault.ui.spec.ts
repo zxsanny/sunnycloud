@@ -2,7 +2,8 @@
 // Content-Security-Policy are real, the API is the fake of tests/ui/fakeApi.ts. The rules of the page are proved by
 // src/lib/vault/vault.test.ts; this is the one path that needs a browser.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { patternBytes } from '../support/files';
 import { makeNode } from '../support/treeServer';
@@ -251,4 +252,76 @@ test('several vaults are listed, each opens at its own address, and leaving one 
   await expect(page.getByRole('dialog', { name: 'Share Family' })).toContainText(
     'open it with its passphrase, which you tell them',
   );
+});
+
+test('the whole vault is saved as one zip, and a panel at the bottom right shows each step (AZ-4759)', async ({
+  page,
+}, info) => {
+  // Arrange
+  const api = new FakeApi();
+  await open(page, api);
+  await makeVault(page, 'correct horse battery staple wagon', 'Family');
+  await expect(page.getByRole('button', { name: 'Download all' })).toBeDisabled();
+  const video = patternBytes(1_500_000);
+  const files = [
+    { name: 'video.mov', mimeType: 'video/quicktime', buffer: Buffer.from(video) },
+    { name: 'Notes.txt', mimeType: 'text/plain', buffer: Buffer.from('one') },
+  ];
+  await page.locator('[data-vault-picker]').setInputFiles(files);
+  for (const { name } of files)
+    await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+  const panel = page.getByRole('complementary', { name: /Transfers/ });
+  await expect(panel).toHaveCount(0);
+  const release = await hold(page, '**/api/v1/revisions/*/content*');
+  const bar = (name: string) => panel.getByRole('progressbar', { name });
+  const look = async (step: string) => {
+    for (const [size, width, height] of [
+      ['desktop', 1280, 800],
+      ['phone', 390, 844],
+    ] as const)
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.setViewportSize({ width, height });
+        await page.emulateMedia({ colorScheme });
+        const path = info.outputPath(`${step}-${size}-${colorScheme}.png`);
+        await page.screenshot({ path, animations: 'disabled' });
+      }
+    await page.setViewportSize({ width: 1280, height: 800 });
+  };
+
+  // Act
+  await page.getByRole('button', { name: 'Download all' }).click();
+
+  // Assert: at the bottom right, a bar for each step.
+  await expect(bar('Downloading Family.zip')).toBeVisible();
+  await expect(bar('Zipping Family.zip')).toHaveAttribute('aria-valuenow', '0');
+  await expect(page.getByRole('button', { name: 'Download all' })).toBeDisabled();
+  const box = (await panel.boundingBox())!;
+  const { width, height } = page.viewportSize()!;
+  expect(width - box.x - box.width).toBeLessThan(40);
+  expect(height - box.y - box.height).toBeLessThan(40);
+  await look('running');
+
+  // Act
+  release();
+  await expect(panel.getByRole('status')).toHaveText('Saved · 2 files');
+
+  // Assert: another program reads the zip.
+  await look('saved');
+  const bytes = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const file = await (await root.getFileHandle('saved')).getFile();
+    const url = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.readAsDataURL(file);
+    });
+    return url.slice(url.indexOf(',') + 1);
+  });
+  const zip = info.outputPath('saved.zip');
+  writeFileSync(zip, Buffer.from(bytes, 'base64'));
+  const hash = createHash('sha256').update(video).digest('hex');
+  const script =
+    'import hashlib,sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); print(z.testzip(), sorted(z.namelist()), hashlib.sha256(z.read("video.mov")).hexdigest())';
+  const said = execFileSync('python3', ['-I', '-c', script, zip]).toString().trim();
+  expect(said).toBe(`None ['Notes.txt', 'video.mov'] ${hash}`);
 });

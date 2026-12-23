@@ -32,6 +32,8 @@ exceptions = [
     { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
     # The desktop daemon's file watcher (ADR 012): a public-domain dedication, compatible with the AGPL.
     { crate = "notify", allow = ["CC0-1.0"] },
+    # The text encoding of the server's mail (lettre, AZ-4758): MIT without the duty to name the author.
+    { crate = "quoted_printable", allow = ["0BSD"] },
     # The desktop daemon's tray icon on Linux (tray-icon): a public-domain dedication as well.
     { crate = "ksni", allow = ["Unlicense"] },
     # The settings window, a process of its own (ADR 012: Slint under its GPL-3.0-only option). Never in the server or

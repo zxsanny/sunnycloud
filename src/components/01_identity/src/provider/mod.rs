@@ -39,8 +39,8 @@ pub struct CodeExchange<'a> {
     pub pkce_verifier: &'a str,
 }
 
-/// Who the provider says the user is. `email` is set only when the client was built to read emails (an
-/// `email_allowlist` is configured) and the provider marks the address verified; a relay address is no email.
+/// Who the provider says the user is. `email` is set only when the client was built to read emails
+/// (`IdentityConfig::reads_email`) and the provider marks the address verified; a relay address is no email.
 /// `display_name` is the provider's name claim, else its username.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderIdentity {
@@ -86,7 +86,7 @@ fn invalid(index: usize, field: &str, reason: Reason) -> IdentityError {
     )])
 }
 
-/// `read_email` is false when no `email_allowlist` is configured: the client then reads no email at all.
+/// `read_email` is `IdentityConfig::reads_email`: when it is false the client reads no email at all.
 pub(crate) fn build(
     index: usize,
     config: &ProviderConfig,
@@ -120,7 +120,7 @@ pub(crate) fn build_all(
         OutboundClient::new(config.allow_plain_http_dev)
             .map_err(|error| IdentityError::OutboundSetup(Box::new(error)))?,
     );
-    let read_email = !config.email_allowlist.is_empty();
+    let read_email = config.reads_email();
     config
         .providers
         .iter()

@@ -20,13 +20,15 @@
 # uid 10001 (api, migrate), 10002 (worker) and 999 (postgres) and the agent on rig has no sudo to chown them: Compose file
 # secrets are bind mounts that keep the host owner, so only the world-read bit lets those uids in. Each file is mounted
 # only into the services that need it (deploy/compose.yml).
-# The empty files (setup_token, provider_github_client_secret, apple_p8, google_drive_client_id, google_drive_client_secret) are
-# valid: the server counts an empty secret file as absent. The two Google Drive files are filled by hand
-# (_docs/04_deploy/google_drive_import_setup.md step 7); until both hold a value the import is off.
+# The empty files (setup_token, provider_github_client_secret, apple_p8, google_drive_client_id, google_drive_client_secret,
+# smtp_password) are valid: the server counts an empty secret file as absent. The two Google Drive files are filled by hand
+# (_docs/04_deploy/google_drive_import_setup.md step 7); until both hold a value the import is off. smtp_password is filled by
+# hand too (_docs/04_deploy/share_mail_setup.md); while it is empty the server sends no mail.
 set -euo pipefail
 
 SECRETS=(master_key master_key_file db_api_url db_migrator_url postgres_password worker_api_token share_grant_key setup_token
-  provider_github_client_secret provider_oidc_client_secret apple_p8 google_drive_client_id google_drive_client_secret)
+  provider_github_client_secret provider_oidc_client_secret apple_p8 google_drive_client_id google_drive_client_secret
+  smtp_password)
 
 log() { printf '%s\n' "$*"; }
 die() { printf 'rig-secrets: %s\n' "$*" >&2; exit 1; }
@@ -116,6 +118,7 @@ if [[ -n "$secret_file" ]]; then given provider_oidc_client_secret from_file "$s
 if [[ -n "$apple_key" ]]; then given apple_p8 cat "$apple_key"; else put apple_p8 empty; fi
 put google_drive_client_id empty
 put google_drive_client_secret empty
+put smtp_password empty
 
 # set_env NAME HOW: writes NAME=$VALUE (from the environment, never an argument, never printed) into the shared .env while
 # its line is empty, or always when HOW is overwrite.

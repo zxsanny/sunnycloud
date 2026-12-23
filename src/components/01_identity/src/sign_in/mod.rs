@@ -78,8 +78,9 @@ pub struct IdentitySignIn {
     access_token_ttl: Duration,
     refresh_token_ttl: Duration,
     provider_timeout: Duration,
-    /// Empty when no allowlist is configured; then no email is read at all.
+    /// Empty when no allowlist is configured: then every address, or none, may sign up.
     email_allowlist: Vec<String>,
+    reads_email: bool,
     /// How many accounts open sign-up fills the server up to; 0 means invite-only (AZ-4709).
     sign_up_account_limit: u64,
     /// Set once by the composition root; account creation fails closed while it is unset.
@@ -116,6 +117,7 @@ impl IdentitySignIn {
             refresh_token_ttl: config.refresh_token_ttl,
             provider_timeout: config.provider_timeout,
             email_allowlist: config.email_allowlist.clone(),
+            reads_email: config.reads_email(),
             sign_up_account_limit: config.sign_up_account_limit,
             hooks: OnceLock::new(),
         })
@@ -229,6 +231,11 @@ impl IdentitySignIn {
             return Err(SignInError::TrustedFailure {
                 code: ErrorCode::AccountNotActive,
             });
+        }
+        if self.reads_email {
+            auth_repo::keep_email(&self.db, &known, identity.email.as_deref())
+                .await
+                .map_err(unexpected)?;
         }
         if client_kind.is_mobile() {
             let challenge = stored.code_challenge.ok_or_else(invalid_request)?;

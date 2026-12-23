@@ -23,6 +23,8 @@ export class ItemPeople {
   /** The person whose access is being changed. */
   busy = $state<string | null>(null);
   failure = $state<string | null>(null);
+  /** The person a vault was just shared with, and whether they were told by email; null when no email was due. */
+  told = $state<{ name: string; emailed: boolean } | null>(null);
 
   /** The people of the last answer who have no access yet. */
   candidates = $derived(
@@ -70,7 +72,13 @@ export class ItemPeople {
 
   /** Gives the person access, or changes the access they have. */
   share(personId: string, access: Access) {
-    return this.change(personId, () => this.api.putMember(this.nodeId, personId, access));
+    const name = this.candidates.find((person) => person.id === personId)?.name;
+    return this.change(personId, async () => {
+      const result = await this.api.putMember(this.nodeId, personId, access);
+      if (result.ok && result.value.emailed !== null && name !== undefined)
+        this.told = { name, emailed: result.value.emailed };
+      return result;
+    });
   }
 
   remove(personId: string) {
@@ -85,6 +93,7 @@ export class ItemPeople {
     if (this.busy !== null) return;
     this.busy = personId;
     this.failure = null;
+    this.told = null;
     const result = await send();
     if (!result.ok) this.failure = failureText(result.error);
     await this.load();

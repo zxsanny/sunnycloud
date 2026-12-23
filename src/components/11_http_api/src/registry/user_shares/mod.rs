@@ -68,7 +68,7 @@ const GRANT: RouteSpec = RouteSpec::new(
 .params(MEMBER_PARAMS)
 .errors(GRANT_ERRORS)
 .request(wire::GRANT_REQUEST)
-.success(204);
+.response(wire::GRANTED);
 
 const END: RouteSpec = RouteSpec::new(
     HttpMethod::Delete,

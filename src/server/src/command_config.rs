@@ -227,6 +227,7 @@ impl KeyGroup {
                 "provider_oidc_client_secret",
                 "google_drive_client_id",
                 "google_drive_client_secret",
+                "smtp_password",
                 "apple_client_id",
                 "apple_team_id",
                 "apple_key_id",

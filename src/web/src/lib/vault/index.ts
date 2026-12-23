@@ -9,6 +9,7 @@ export { isTaken } from './names';
 export type { VaultEntry } from './names';
 export { failureText, limitText } from './texts';
 export type { VaultJob } from './vault.svelte';
+export type { ZipRun } from './zipDownload.svelte';
 
 export { VaultList } from './list.svelte';
 

@@ -29,7 +29,8 @@ use sunnycloud_identity::{
 };
 use sunnycloud_quota::{PgQuotaAdmin, PgQuotaLedger, QuotaConfig};
 use sunnycloud_sharing::{
-    PgShareGuard, PgShareLifecycle, PgShareService, PgUserShareService, ShareConfig,
+    MailConfig, PgShareGuard, PgShareLifecycle, PgShareService, PgUserShareService, ShareConfig,
+    ShareMail, SmtpMailer,
 };
 use sunnycloud_sync_feed::{
     FeedConfig, InProcessDriveImportNotifier, InProcessNotifier, InProcessThumbNotifier,
@@ -284,7 +285,8 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
                 tree.reader.clone(),
                 shared_tree.clone(),
                 base.audit.clone(),
-            );
+            )
+            .with_mail(share_mail(&base.settings, &limiter)?);
             let service = PgShareService::new(
                 base.db.clone(),
                 base.clock,
@@ -303,6 +305,24 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
             }))
         })
         .register::<Admin, _, _>(|services| async move { admin(&services).await.map(Arc::new) })
+}
+
+/// The mail account of the settings `smtp_*`, or `None` while they are unset (AZ-4758).
+fn share_mail(
+    settings: &ServeSettings,
+    limiter: &Arc<AbuseLimiter>,
+) -> Result<Option<ShareMail>, CliError> {
+    let config = MailConfig::from_settings(settings)
+        .map_err(|problems| CliError::Config(ConfigError::Invalid(problems)))?;
+    let Some(config) = config else {
+        return Ok(None);
+    };
+    let mailer = SmtpMailer::new(&config).map_err(|error| failed("the mail account", error))?;
+    Ok(Some(ShareMail::new(
+        Arc::new(mailer),
+        Arc::clone(limiter),
+        &settings.public_url,
+    )))
 }
 
 async fn identity(services: &ServiceContext) -> Result<Identity, CliError> {

@@ -31,9 +31,12 @@ async-trait = "0.1"
 # The repository modules run their statements on the transaction's connection; same features as sc_db.
 sqlx = { workspace = true, features = ["postgres", "runtime-tokio", "tls-none", "uuid"] }
 thiserror = { workspace = true }
+# The mail about a shared vault (AZ-4758): SMTP over rustls with the ring provider and the platform's CAs, as the other
+# outbound calls of the server.
+lettre = { version = "=0.11.26", default-features = false, features = ["builder", "ring", "rustls-platform-verifier", "smtp-transport", "tokio1", "tokio1-rustls"] }
 # Argon2 runs on the blocking pool, off the async workers (owner decision 2026-11-14); a semaphore bounds the
 # password checks running at once (AZ-3699).
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 uuid = { workspace = true }
 

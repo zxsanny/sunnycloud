@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import Download from '@lucide/svelte/icons/download';
   import File from '@lucide/svelte/icons/file';
   import Folder from '@lucide/svelte/icons/folder';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
@@ -21,7 +22,6 @@
   import NewRecoveryKey from './NewRecoveryKey.svelte';
   import MoveEntry from './MoveEntry.svelte';
   import NameDialog from './NameDialog.svelte';
-  import VaultJobs from './VaultJobs.svelte';
   import VaultRowActions from './VaultRowActions.svelte';
 
   type Dialog =
@@ -52,6 +52,8 @@
   const entries = $derived(vault.entriesOf(folderStore.items));
   const complete = $derived(folderStore.status === 'ready' && folderStore.next === null);
   const loading = $derived(!complete || entries.length < folderStore.items.length);
+  const atTop = $derived(folderStore.folder?.node_id === vault.rootId);
+  const empty = $derived(atTop && complete && folderStore.items.length === 0);
   const title = $derived(
     folderStore.folder === null || folderStore.folder.node_id === vault.rootId
       ? (trail[0]?.name ?? 'Vault')
@@ -164,6 +166,13 @@
         <Upload class="size-5" aria-hidden="true" />Add files
       </Button>
     {/if}
+    <Button
+      disabled={!inside || empty || vault.zip.active}
+      title="Download everything in the vault as one zip file"
+      onclick={() => void vault.downloadAll()}
+    >
+      <Download class="size-5" aria-hidden="true" />Download all
+    </Button>
     <Button onclick={() => vault.lock()}><Lock class="size-5" aria-hidden="true" />Lock</Button>
     {#if vault.sharedBy === null}
       <Button disabled={!inside} onclick={() => (dialog = { kind: 'share', node: trail[0]! })}>
@@ -178,8 +187,6 @@
     {/if}
     <input bind:this={picker} type="file" multiple hidden onchange={picked} data-vault-picker />
   </div>
-
-  <VaultJobs />
 
   {#if folderStore.status === 'failed' || folderStore.moreFailed}
     <Banner variant="danger">
@@ -259,7 +266,8 @@
       </table>
     </div>
   {/if}
-  <p class="text-small text-ink-2">
+  <!-- Room to scroll the last rows out from under the panel at the bottom right. -->
+  <p class="text-small text-ink-2 {vault.jobs.length > 0 || vault.zip.run ? 'pb-96' : ''}">
     {#if vault.sharedBy}
       {vault.sharedBy.owner} shares this vault with you{vault.sharedBy.canEdit
         ? ': what you add uses their storage'

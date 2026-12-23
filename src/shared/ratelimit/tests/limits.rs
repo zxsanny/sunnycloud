@@ -15,13 +15,14 @@ fn subject_for(limit: LimitId) -> Subject {
 }
 
 /// AC-20 numbers: (limit, capacity, window).
-const AC20: [(LimitId, u32, u64); 6] = [
+const AC20: [(LimitId, u32, u64); 7] = [
     (LimitId::SigninIp, 10, 60),
     (LimitId::DeviceApprovalSession, 5, 3600),
     (LimitId::DeviceApprovalAccount, 20, 3600),
     (LimitId::DeviceApprovalIp, 50, 3600),
     (LimitId::SharePasswordLink, 10, 600),
     (LimitId::ShareTokenIp, 100, 60),
+    (LimitId::ShareMailAccount, 20, 3600),
 ];
 
 #[test]

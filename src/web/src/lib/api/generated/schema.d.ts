@@ -3115,6 +3115,10 @@ export interface components {
             node_id: string;
             password?: string;
         };
+        ShareGranted: {
+            /** @description Whether the person was told by email about a vault newly shared with them; null when no email was due. */
+            emailed: boolean | null;
+        };
         ShareList: {
             items: {
                 /** Format: date-time */
@@ -8922,11 +8926,13 @@ export interface operations {
         };
         responses: {
             /** @description Success */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ShareGranted"];
+                };
             };
             /** @description Invalid request */
             400: {

@@ -277,6 +277,7 @@ fn the_limit_labels_match_the_metric_label_values() {
             "invalid_token_ip",
             "share_password",
             "share_token_ip",
+            "share_mail_account",
         ]
     );
 }
