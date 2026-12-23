@@ -55,7 +55,7 @@ pub(super) struct Connection {
 
 /// How a connection ends.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum End {
+pub(crate) enum End {
     /// The server closes with this code; the reason is a fixed word.
     Close(u16, &'static str),
     /// A send did not finish in time: the client stopped reading.
@@ -75,12 +75,17 @@ struct Subscription {
 pub(super) async fn run(mut socket: WebSocket, connection: Connection) {
     let Err(end) = drive(&mut socket, &connection).await;
     let account = connection.principal.account_id;
+    finish(&mut socket, end).await;
+    log_debug!("realtime socket closed", account_id = account);
+}
+
+/// Tells the peer why, when it is still there.
+pub(crate) async fn finish(socket: &mut WebSocket, end: End) {
     match end {
-        End::Close(code, reason) => send_close(&mut socket, code, reason).await,
-        End::Slow => send_close(&mut socket, 4429, "too slow").await,
+        End::Close(code, reason) => send_close(socket, code, reason).await,
+        End::Slow => send_close(socket, 4429, "too slow").await,
         End::Gone => {}
     }
-    log_debug!("realtime socket closed", account_id = account);
 }
 
 /// The close handshake: the Close frame, then reading until the peer's own Close (or the end) so the socket is
@@ -342,7 +347,7 @@ fn malformed(connection: &Connection, error: &FrameError) -> End {
 
 /// tungstenite reports a message above the configured size as a read error without a Close frame, so the
 /// server sends the 1009 itself; every other read error is a socket that is gone.
-fn on_socket_error(error: &axum::Error) -> End {
+pub(crate) fn on_socket_error(error: &axum::Error) -> End {
     log_debug!("realtime socket read failed", err = error);
     if error
         .to_string()
@@ -354,7 +359,7 @@ fn on_socket_error(error: &axum::Error) -> End {
     }
 }
 
-pub(super) fn internal(what: &'static str, error: &dyn std::fmt::Debug) -> End {
+pub(crate) fn internal(what: &'static str, error: &dyn std::fmt::Debug) -> End {
     log_error!(
         "realtime internal failure",
         err = &Debugged(format!("{what}: {error:?}"))
@@ -428,7 +433,7 @@ async fn reset(
     send_binary(socket, frame, connection.limits.send_timeout).await
 }
 
-pub(super) async fn send_binary(
+pub(crate) async fn send_binary(
     socket: &mut WebSocket,
     frame: Vec<u8>,
     limit: Duration,
@@ -437,7 +442,7 @@ pub(super) async fn send_binary(
 }
 
 /// A send that does not finish within `limit` ends the connection as slow; one that fails ends it as gone.
-async fn send_message(
+pub(crate) async fn send_message(
     socket: &mut WebSocket,
     message: Message,
     limit: Duration,

@@ -49,6 +49,12 @@ const PAIRS: { what: string; fg: string; bg: string; min: number }[] = [
     bg,
     min: TEXT,
   })),
+  ...['--text-tertiary', '--success', '--danger', '--warning', '--link', '--on-action-subtle'].map(
+    (fg) => ({ what: 'coloured code', fg, bg: '--bg-surface', min: TEXT }),
+  ),
+  ...['--action', '--success', '--warning', '--danger', '--text-secondary', '--action-active'].map(
+    (bg) => ({ what: "a person's name at their cursor", fg: '--on-action', bg, min: TEXT }),
+  ),
   {
     what: 'info banner and active nav',
     fg: '--on-action-subtle',

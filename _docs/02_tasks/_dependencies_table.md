@@ -566,3 +566,17 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4760 | replace_published_secrets | 3 | AZ-4403 | AZ-3621 |
 | AZ-4761 | vault_like_a_regular_folder | 3 | AZ-4701, AZ-4754 | AZ-4473 |
 | AZ-4762 | files_context_menu | 5 | AZ-4701, AZ-4759 | - |
+| AZ-4764 | live_editing_engine_proof | 5 | - | AZ-4763 |
+| AZ-4765 | live_editing_contract | 3 | - | AZ-4763 |
+| AZ-4766 | live_editing_rooms | 5 | AZ-4765 | AZ-4763 |
+| AZ-4767 | live_editing_saves | 5 | AZ-4766 | AZ-4763 |
+| AZ-4768 | live_editing_shared_text | 3 | AZ-4766, AZ-4767 | AZ-4763 |
+| AZ-4769 | web_live_text_editor | 5 | AZ-4768 | AZ-4763 |
+| AZ-4770 | code_highlighting | 3 | AZ-4769 | AZ-4763 |
+| AZ-4771 | office_file_process | 5 | AZ-4767 | AZ-4763 |
+| AZ-4772 | shared_excel_on_the_server | 5 | AZ-4764, AZ-4771 | AZ-4763 |
+| AZ-4773 | web_excel_grid | 5 | AZ-4772 | AZ-4763 |
+| AZ-4774 | web_excel_editing | 5 | AZ-4773 | AZ-4763 |
+| AZ-4775 | shared_word_on_the_server | 5 | AZ-4764, AZ-4771 | AZ-4763 |
+| AZ-4776 | web_word_pages | 5 | AZ-4775 | AZ-4763 |
+| AZ-4777 | web_word_toolbar | 5 | AZ-4776 | AZ-4763 |

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use contracts::{DriveImportNotifier, ThumbNotifier};
+use contracts::{DriveImportNotifier, LiveEditing, ThumbNotifier};
 use sc_observability::{Liveness, ReadinessRegistry, log_info, ops_router};
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
@@ -59,6 +59,7 @@ pub struct HttpServer {
     thumb_events: Option<Arc<dyn ThumbNotifier>>,
     drive_imports: Option<Arc<dyn DriveImportNotifier>>,
     data_servers: Option<Arc<DataServerServices>>,
+    live_edit: Option<Arc<dyn LiveEditing>>,
 }
 
 /// A server whose listeners are bound, with their local addresses known.
@@ -122,6 +123,7 @@ impl HttpServer {
             thumb_events: None,
             drive_imports: None,
             data_servers: None,
+            live_edit: None,
         })
     }
 
@@ -154,6 +156,12 @@ impl HttpServer {
     /// data server routes refuse every caller with the same 403.
     pub fn with_data_servers(mut self, ports: DataServerServices) -> Self {
         self.data_servers = Some(Arc::new(ports));
+        self
+    }
+
+    /// The rooms of files edited together (22, ADR-025). Without them no file can be opened for live editing.
+    pub fn with_live_edit(mut self, rooms: Arc<dyn LiveEditing>) -> Self {
+        self.live_edit = Some(rooms);
         self
     }
 
@@ -200,6 +208,7 @@ impl HttpServer {
             thumb_events: self.thumb_events.clone(),
             drive_imports: self.drive_imports.clone(),
             data_servers: self.data_servers.clone(),
+            live_edit: self.live_edit.clone(),
         };
         let routers = mount(&self.routes, &context, self.spa.clone());
         Ok(BoundServer {

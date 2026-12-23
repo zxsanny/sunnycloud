@@ -18,11 +18,13 @@ pub const SCHEMA_GAPS: [&str; 2] = [
 ];
 
 /// As [`SCHEMA_GAPS`], for reads: `cursor` must be `epoch.seq`, `user_code` a device user code, and a plain GET
-/// on the WebSocket route is not an upgrade (400).
-pub const READ_SCHEMA_GAPS: [&str; 3] = [
+/// on a WebSocket route is not an upgrade (400).
+pub const READ_SCHEMA_GAPS: [&str; 5] = [
     "GET /api/v1/changes",
     "GET /api/v1/device-grants",
+    "GET /api/v1/nodes/{id}/live",
     "GET /api/v1/realtime",
+    "GET /api/v1/received-shares/{share_id}/nodes/{id}/live",
 ];
 
 fn plan(target: &Target) -> (Document, CsrfPlan) {

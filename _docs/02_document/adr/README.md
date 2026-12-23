@@ -30,3 +30,4 @@ back, and the original ADR's `Superseded by` field is updated.
 | 021 | [A vault is shared in place with other users, who open it with the owner's passphrase](021_shared-vault-with-one-passphrase.md) | Accepted | 2026-12-19 | amends 007, 020 |
 | 023 | [Members' computers keep encrypted second copies](023_lent-computers-keep-encrypted-second-copies.md) | Accepted | 2026-12-22 | amends 019 |
 | 024 | [An account has several vaults, each with its own address](024_several-vaults-per-account.md) | Accepted | 2026-12-22 | amends 007, 021 |
+| 025 | [An open file edited by several people is one writer on the server](025_open-files-edited-together-on-the-server.md) | Accepted | 2026-12-23 | amends 005 |

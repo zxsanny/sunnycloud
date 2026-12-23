@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeSocket } from '../../tests/support/fakeSocket';
+import { LiveRoom, told } from '../../tests/support/liveRoom';
 import { TreeServer, makeNode, type Node } from '../../tests/support/treeServer';
 import { App } from '../app';
 import { folderStore, viewPreference } from '$lib/files';
@@ -24,10 +26,7 @@ let user: ReturnType<typeof userEvent.setup>;
 
 beforeEach(() => {
   server = new TreeServer();
-  server.intercept = (_method, path) =>
-    path.startsWith('/api/v1/received-shares/') && path.endsWith(`/revisions/${REVISION}/content`)
-      ? new Response(new TextEncoder().encode('text'), { status: 206 })
-      : undefined;
+  FakeSocket.reset();
   vi.stubGlobal('fetch', (request: Request) => server.fetch(request));
   session.status = 'idle';
   session.account = null;
@@ -79,10 +78,12 @@ const changes = () =>
     .map((r) => [r.method, r.path.replace(`/api/v1/received-shares/${share}`, ''), r.body]);
 const names = () => folderStore.items.map((item) => item.name);
 
-const saved = (conflictCopy = false, nodeId = '') =>
-  vi.spyOn(transfer, 'saveFile').mockResolvedValue({
-    ok: true,
-    value: { nodeId, revisionId: NEXT, conflictCopy },
+/** The socket of the open text. */
+const liveSocket = () =>
+  vi.waitFor(() => {
+    const socket = FakeSocket.all.find(({ url }) => url.endsWith('/live'));
+    if (!socket) throw new Error('no text is open');
+    return socket;
   });
 
 describe('editing below a shared folder (AC-1)', () => {
@@ -236,25 +237,19 @@ describe('editing below a shared folder (AC-1)', () => {
     );
   });
 
-  it('opens a text, saves it through the share and keeps the share when another folder is opened', async () => {
+  it('opens a text through the share and keeps the share when another folder is opened', async () => {
     // Arrange
-    const save = saved();
     await openHoliday();
-    await user.dblClick(screen.getByRole('row', { name: 'plan.txt' }));
-    await user.type(await screen.findByRole('textbox'), '!');
 
     // Act
+    await user.dblClick(screen.getByRole('row', { name: 'plan.txt' }));
     await folderStore.open(null);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Assert
-    await screen.findByText('No unsaved changes');
-    expect(save.mock.calls[0]?.[1]).toEqual({
-      shareId: share,
-      parentId: holiday.node_id,
-      name: 'plan.txt',
-      baseRevision: REVISION,
-    });
+    const { url } = await liveSocket();
+    expect(new URL(url).pathname).toBe(
+      `/api/v1/received-shares/${share}/nodes/${plan.node_id}/live`,
+    );
   });
 
   it.each(['Rename…', 'Move to…'])(
@@ -293,44 +288,27 @@ describe('editing below a shared folder (AC-1)', () => {
 });
 
 describe('a text file that was shared on its own', () => {
-  async function editNote() {
+  it('reads the list again after a save and says that a conflict copy lies out of sight', async () => {
+    // Arrange
     const note = makeNode({ ...textFile('note.txt'), parent_id: 'not-for-the-member' });
-    const noteShare = server.share(note, 'editor');
+    server.share(note, 'editor');
     navigate('/shared', { replace: true });
     render(App);
     await user.click(await screen.findByRole('button', { name: 'note.txt' }));
-    await user.type(await screen.findByRole('textbox'), '!');
-    return { note, noteShare };
-  }
-
-  it('is saved by naming the file itself, and the list is read again', async () => {
-    // Arrange
-    const save = saved();
-    const { note, noteShare } = await editNote();
+    const socket = await liveSocket();
+    socket.open();
+    new LiveRoom('text', (frame) => socket.deliver(frame)).greet();
     const lists = () => server.requests.filter((r) => r.path === '/api/v1/received-shares').length;
     const before = lists();
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    socket.deliver(told.saved(NEXT, true));
 
     // Assert
     await waitFor(() => expect(lists()).toBe(before + 1));
-    expect(save.mock.calls[0]?.[1]).toMatchObject({ shareId: noteShare, parentId: note.node_id });
-  });
-
-  it('says that a conflict copy lies where the person cannot see it', async () => {
-    // Arrange
-    const { note } = await editNote();
-    saved(true, note.node_id);
-
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-
-    // Assert
     expect(
       await screen.findByText(/in the folder of its owner, where you cannot see it\.$/),
     ).toBeInTheDocument();
-    await screen.findByText('No unsaved changes');
     expect(
       server.requests.map((r) => r.path).filter((path) => path.startsWith('/api/v1/nodes')),
     ).toEqual([]);

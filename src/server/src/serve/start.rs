@@ -12,6 +12,7 @@ use sc_observability::{log_info, log_warn};
 use sunnycloud_blobstore::{MasterKeyring, operator_message};
 use sunnycloud_data_server::{RotationGateError, check_current_key};
 use sunnycloud_http_api::{BoundServer, HttpServer, HttpServerError};
+use sunnycloud_live_edit::LiveRooms;
 use sunnycloud_sync_feed::PgEpochAdmin;
 
 use super::http::http_config;
@@ -87,11 +88,13 @@ pub(super) async fn start(services: &ServiceContext) -> Result<Started, CliError
 
     let thumbs = services.get::<dyn ThumbNotifier>().await?;
     let drive_imports = services.get::<dyn DriveImportNotifier>().await?;
+    let live_rooms = services.get::<LiveRooms>().await?;
     let mut server = HttpServer::new(api, config)
         .map_err(http_refusal)?
         .with_thumb_events(thumbs)
         .with_drive_imports(drive_imports)
-        .with_data_servers(data_servers.services());
+        .with_data_servers(data_servers.services())
+        .with_live_edit(live_rooms.clone());
     if let Some(files) = web {
         server = server.with_spa(files.into_spa());
     }
@@ -101,6 +104,9 @@ pub(super) async fn start(services: &ServiceContext) -> Result<Started, CliError
     services.get::<AccountHooks>().await?;
     services.get::<Janitors>().await?;
     log_info!("serve start: late lists");
+
+    // After the lists: a save runs the commit effects.
+    live_rooms.recover().await;
 
     let scheduler = root::start_scheduler(services).await?;
     log_info!("serve start: scheduler");

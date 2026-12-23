@@ -13,7 +13,7 @@ mod data_servers;
 mod drive_frames;
 mod frames;
 mod lent_frames;
-mod session;
+pub(crate) mod session;
 mod shared;
 mod storage_machines;
 

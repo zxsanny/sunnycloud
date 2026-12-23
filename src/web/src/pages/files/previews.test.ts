@@ -276,7 +276,6 @@ describe('opening a file', () => {
 
   it.each([
     { name: 'report.pdf', media: 'application/pdf' },
-    { name: 'page.html', media: 'text/html' },
     { name: 'logo.svg', media: 'image/svg+xml' },
     { name: 'x.png', media: 'text/html' },
   ])(

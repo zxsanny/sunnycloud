@@ -14,6 +14,10 @@ pub const MUTATING_GET_EXEMPTIONS: [&str; 2] = [
     "DriveConnectionService::complete",
 ];
 
+/// Owners whose route is a WebSocket about one file: the answer to an id is a close code after the upgrade, which these
+/// plain requests never reach. `pipeline_live_edit` proves that a stranger's socket is closed as for a random id.
+pub const ANSWERED_AFTER_THE_UPGRADE: [&str; 1] = ["LiveEditing::enter"];
+
 /// The CSRF cases of one document.
 pub struct CsrfPlan {
     /// Unsafe methods a session cookie can authenticate: the CSRF layer checks each.
@@ -153,6 +157,9 @@ pub fn idor_plan(
     let mut problems = Vec::new();
     for operation in &doc.operations {
         problems.extend(check_placement(doc, operation));
+        if ANSWERED_AFTER_THE_UPGRADE.contains(&operation.owner.as_str()) {
+            continue;
+        }
         for param in &operation.id_params {
             let missing = |why: String| {
                 format!(

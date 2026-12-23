@@ -18,6 +18,7 @@ import {
 import { settings } from './harness/env';
 import { expect, origin, test } from './harness/fixtures';
 import { renderMode } from '../../src/lib/files/renderMode';
+import { opensInEditor } from '../../src/lib/files/textFile';
 
 /** A real upload on the stack: staging, commit, then the pushed change of the open folder. */
 const JOB = { timeout: 60_000 };
@@ -200,24 +201,27 @@ test('IT-16-2 file-browser half, FT-N-11, FT-P-39 (AC-2, AC-3) @webkit: hostile 
   ).toEqual(Object.fromEntries(all.map((f) => [f.name, f.media])));
   for (const file of all) await expect(rowOf(page, file.name)).toHaveCount(1, JOB);
 
-  // Act and Assert (per file): a double click opens the viewer (AZ-4701), which shows a hostile file as no preview
-  // and a download link only; the link saves the bytes and nothing is rendered.
+  // Act and Assert (per file): a double click opens the source of a page, a drawing or a script as text in the editor
+  // (AZ-4770), and any other hostile file in the viewer (AZ-4701) with no preview. Both offer the bytes as a download,
+  // and neither renders anything.
   for (const file of hostile) {
     await entry(page, file.name).dblclick();
-    const viewer = page.getByRole('dialog', { name: file.name, exact: true });
+    const dialog = page.getByRole('dialog', { name: file.name, exact: true });
     await expect(
-      viewer.getByText('No preview is available for this file. Download it to open it.'),
+      opensInEditor({ name: file.name, media_type: file.media })
+        ? dialog.getByRole('textbox', { name: `Text of ${file.name}` })
+        : dialog.getByText('No preview is available for this file. Download it to open it.'),
     ).toBeVisible();
-    await expect(viewer.locator('img, video, iframe, object, embed')).toHaveCount(0);
-    const link = viewer.getByRole('link', { name: 'Download' });
+    await expect(dialog.locator('img, video, iframe, object, embed')).toHaveCount(0);
+    const link = dialog.getByRole('link', { name: 'Download' });
     await expect(link).toHaveAttribute('download', file.name);
     await expect(link).toHaveAttribute('href', `/api/v1/nodes/${idOf(file)}/content`);
     const download = page.waitForEvent('download');
     await link.click();
     const saved = await downloads.save(await download);
     expect(readFileSync(saved).equals(file.bytes), `${file.name}: the saved bytes`).toBe(true);
-    await viewer.getByRole('button', { name: 'Close' }).click();
-    await expect(viewer).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toHaveCount(0);
   }
   // Each image control opens in the viewer as an image of its own content or of its server-made preview.
   for (const file of controls) {

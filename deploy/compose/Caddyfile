@@ -54,8 +54,9 @@
 
 	# The API's realtime route is the exact path /api/v1/realtime (11_http_api realtime/mod.rs). The timeout bounds only
 	# the wait for the 101; after the upgrade the socket lives as long as the client keeps it.
-	# The three WebSocket routes: live updates, a data server's replication tunnel, a lent computer's reading connection.
-	@realtime expression `{http.request.uri}.matches("^/api/v1/(realtime|data-server/replication-tunnel|storage-machine/reading-channel)([?]|$)")`
+	# The WebSocket routes: live updates, a data server's replication tunnel, a lent computer's reading connection, and an open
+	# file that several people edit (own, or through a share).
+	@realtime expression `{http.request.uri}.matches("^/api/v1/(realtime|data-server/replication-tunnel|storage-machine/reading-channel|(received-shares/[^/?]+/)?nodes/[^/?]+/live)([?]|$)")`
 	handle @realtime {
 		reverse_proxy api:8080 {
 			flush_interval -1

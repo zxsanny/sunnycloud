@@ -34,6 +34,7 @@ mod common;
 mod data_server;
 mod feed;
 mod identity;
+mod live_edit;
 mod media;
 mod quota;
 mod registries;
@@ -79,6 +80,7 @@ pub use feed::{
     ThumbWake, TouchedNodes,
 };
 pub use identity::*;
+pub use live_edit::{LiveAsk, LiveCaller, LiveEditing, LiveEnd, LiveSeat, LiveTell, SaveTrouble};
 pub use media::{
     AcceptOutcome, ClaimedJob, DerivedBlob, DerivedError, DerivedKind, DerivedOpener,
     FailDisposition, FailResult, JobCount, JobKind, JobStatus, Lane, LeaseExtended, MediaAdmin,

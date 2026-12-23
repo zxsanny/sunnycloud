@@ -235,6 +235,12 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 > See ADR 019_standby-data-server-with-manual-takeover (Accepted), ADR 015_ports-only-component-dependencies; ADR 023_lent-computers-keep-encrypted-second-copies; contracts `contracts/21_data_server/ports.md`, `contracts/21_data_server/storage_machines.md`, `contracts/04_blobstore/stored-form.md`
 - **Lent computers** (AZ-4739 to AZ-4752): `lending/` (joining, permission, lists), `lent/` (copies, proofs, erasing, files that leave the main disk, what the computers add to the shared space, on the main server), `reading/` (the reading connections), `lender/` (the program on a member's computer); install package `deploy/storage-machine/`
 
+### Component: 22_live_edit (ADR-025)
+- **Epic**: AZ-4763 · **Directory**: `src/components/22_live_edit/` (library `sunnycloud-live-edit`)
+- **Public API**: `src/components/22_live_edit/src/lib.rs` · **Internal**: every other file in the directory
+- **Owns**: `src/components/22_live_edit/**`, `src/migrations/*_live_edit_*.sql`
+- **Browser side**: `src/web/src/lib/live/` (component 16)
+
 ### Crate: contracts (server ports)
 - **Epic**: AZ-3621 (E-00) · **Directory**: `src/contracts/`
 - **Public API**: `src/contracts/src/lib.rs` (every port trait and shared DTO of `canonical-names.md` § Ports and E-00's list; signatures only)
