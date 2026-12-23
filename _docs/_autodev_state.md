@@ -134,3 +134,10 @@ role: launcher
   - tasks: AZ-4775 to AZ-4777 Edit Word files together in the web app (waits for AZ-4771 of loop 28)
   - expected done: 2026-12-24T18:00Z
   - status: in progress
+- bun-only-367a4b
+  - path: /home/zxsanny/dev/sunnycloud-dc0ecbda19295b37/bun-only-367a4b
+  - branch: claude/bun-only-367a4b
+  - session: uds:/run/user/1000/cc-socks/2832180.sock
+  - tasks: bun-only JavaScript tools run on Bun without Node (3 pts)
+  - expected done: 2026-12-23T14:43Z
+  - status: in progress
