@@ -16,7 +16,7 @@ what is already in the history.
 
 | Secret | Used by | State |
 |--------|---------|-------|
-| `provider_oidc_client_secret` | live site, Google sign-in | replaced 2026-12-23, sign-in checked by the owner; the old value waits to be disabled at Google |
+| `provider_oidc_client_secret` | live site, Google sign-in | replaced 2026-12-23, sign-in seen in the live database; Google refuses the old value since 08:31 UTC that day |
 | `apple_p8` | live site, Sign in with Apple | replaced 2026-12-23 (key `D33YALGN9P`); the owner reports the old key `L4AXDF3Z29` revoked. **Not proven yet**: the live database holds no Apple identity, so no Apple sign-in has ever completed, with either key |
 | `apple.env` | live site: Services ID, Team ID, Key ID | in use, not secret; the Key ID changes with the key |
 | `oidc_client_id` | live site | in use, not secret |
