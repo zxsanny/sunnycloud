@@ -6,11 +6,11 @@ Numeric targets are initial defaults refined by research (`_docs/00_research/00_
 - AC-1 [v1.0]: One installation supports at least 500 registered users and 100 concurrent syncing sessions, tested at an aggregate of 1 Gbps with a mix of 70% idle long-poll sessions, 20% small-file edits and 10% large transfers.
 
 ## Transfer
-- AC-2 [v1.0]: A single large-file transfer reaches at least 90% of available link speed, up to 1 Gbps (SSD or NVMe on both ends, round-trip time of at most 20 ms, file of at least 1 GiB, reverse-proxy request buffering off), including with blob encryption at rest (AC-43). The reference server (REF-SRV) has 8 physical cores, 32 GB RAM, NVMe storage and a 1 GbE link.
+- AC-2 [v1.0]: A single large-file transfer reaches at least 90% of available link speed, up to 1 Gbps (SSD or NVMe on both ends, round-trip time of at most 20 ms, file of at least 1 GiB, reverse-proxy request buffering off), including with blob encryption at rest (AC-43). It holds for files on the main disk; a file that lies only on lent computers (AC-74) comes as fast as their connection. The reference server (REF-SRV) has 8 physical cores, 32 GB RAM, NVMe storage and a 1 GbE link.
 - AC-3 [v1.0]: An interrupted upload resumes and re-sends at most 16 MiB (4 lanes x 2 MiB in flight plus one 8 MiB checkpoint interval). (Changed from 10 MiB on 2026-11-11 by the owner, AZ-3731, G-03-1.)
 - AC-4 [v1.0]: Files up to 50 GiB can be uploaded and downloaded; finishing an upload takes constant time regardless of file size.
 - AC-38 [v1.0]: A block is acknowledged only after it is flushed to disk. After `kill -9` of the server during 100 concurrent uploads, 0 committed files contain missing or zero-filled blocks.
-- AC-39 [v1.0]: 100 upload sessions that each declare 50 GiB are refused beyond the per-account session cap and the quota, and free disk space never falls below the configured floor.
+- AC-39 [v1.0]: 100 upload sessions that each declare 50 GiB are refused beyond the per-account session cap and the quota (an own limit, the installation default, or the free space people without a limit share), and free disk space never falls below the configured floor, nor do the files take more than the space limit set for the server, also when several people upload at once. Uploads are always admitted by the real room of the main disk, never by the room lent computers add.
 - AC-40 [v1.0]: 10,000 files of up to 1 MiB upload in at most 60 s at 20 ms round-trip time, using single-request upload for files up to 2 MiB and a batch commit.
 
 ## Sync
@@ -39,7 +39,7 @@ Numeric targets are initial defaults refined by research (`_docs/00_research/00_
 - AC-47 [v1.0]: Inline display is allowed only for image/jpeg, image/png, image/gif, image/webp, image/avif, video/mp4 and video/webm, served with `nosniff`. Every other type (HTML, SVG, XML, JS, PDF, polyglots) is served as an attachment with `nosniff` and a sandbox CSP; the automated test shows 0 inline renders of other types.
 
 ## Encryption at rest
-- AC-43 [v1.0]: Blobs are encrypted on disk by the server with per-blob keys wrapped by an operator-supplied master key. A stolen disk without the master key yields no plaintext. Key rotation rewraps keys without rewriting blobs. Range reads and downloads meet AC-2. Losing the master key makes data unrecoverable, and the install guide says so and describes its backup. A 4 KiB range read takes at most 5 ms at p95. Thumbnails and transcodes are encrypted like every other blob.
+- AC-43 [v1.0]: Blobs are encrypted on disk by the server with per-blob keys wrapped by an operator-supplied master key. A stolen disk without the master key yields no plaintext. Key rotation rewraps keys without rewriting blobs. Range reads and downloads meet AC-2. Losing the master key makes data unrecoverable, and the install guide says so and describes its backup. A 4 KiB range read of a file on the main disk takes at most 5 ms at p95. Thumbnails and transcodes are encrypted like every other blob.
 
 ## Vault (end-to-end encryption)
 - AC-13 [v1.2]: The server stores only ciphertext for vault files. A vault file downloaded from the server differs byte for byte from the plaintext and decrypts correctly on the client. Tampered, truncated, reordered or wrong-vault ciphertext is rejected by the client.
@@ -86,7 +86,7 @@ Numeric targets are initial defaults refined by research (`_docs/00_research/00_
 - AC-59 [v1.0]: A generated two-account matrix over every API operation and every ID parameter shows 0 successful cross-account calls (all 404), except through a stored share (AC-84, ADR-020); CI fails when a new operation is not covered. Opening 1,000 stalled unauthenticated HTTP/2 connections raises server memory by at most 200 MB and delays an authenticated 1 GiB upload by at most 10%.
 - AC-24 [v1.0]: A scheduled scrub re-verifies stored blobs, reports any mismatch, and is throttled so it does not degrade user transfers. Transfers keep at least 90% of their baseline throughput while the scrub runs.
 - AC-25 [v1.0]: A decoder process has no database credentials, no blob-store mount and no network, and runs under CPU, memory and time limits; a red-team corpus (SVG or PDF renamed .png, an HLS playlist referencing `/etc/passwd`, a 30000x30000 PNG, a 20 GB sparse video, a truncated HEIC) ends in job failure without data exposure. Limits: photos 2 CPU, 2 GiB, 120 s; video 4 CPU, 4 GiB, 40 min.
-- AC-27 [v1.0]: Deleting an account removes its files, thumbnails, transcodes, shares and sessions from the server. The deletion finishes within 15 min of the request. Files the person wrote into another user's shared folder belong to that user and stay (ADR-020).
+- AC-27 [v1.0]: Deleting an account removes its files, thumbnails, transcodes, shares and sessions from the server. The deletion finishes within 15 min of the request. Encrypted copies on computers that members lend (ADR-023) are asked to be erased at that computer's next contact; one that is off does it when it is next on, and nobody can read them there. Files the person wrote into another user's shared folder belong to that user and stay (ADR-020).
 - AC-63 [v1.0]: CI fails on any RustSec advisory without a dated, reasoned ignore, and ignores older than 90 days fail the build. Release images are signed with an SBOM; the worker image has 0 known HIGH or CRITICAL CVEs in ffmpeg, libheif, libvips and libwebp at release and is rebuilt at least every 7 days.
 
 ## Installation and operation
@@ -100,8 +100,8 @@ Numeric targets are initial defaults refined by research (`_docs/00_research/00_
 - AC-70 [v1.0]: When device A moves a folder while device B edits a file inside it, the edit ends up inside the moved folder with 0 conflict copies and an unchanged file ID.
 - AC-71 [v1.0]: Killing the media supervisor mid-job leaves exactly one thumbnail or transcode per (account, content hash, parameters) after the retry; no duplicate derived files and no orphaned scratch data.
 - AC-72 [v1.0]: A worker fetch of a 1 GiB blob through the internal endpoint equals the plaintext hash, and the server refuses to start when the master key does not match the stored key check.
-- AC-73 [v1.0]: After a restore, `sunnycloud doctor` lists every revision whose blob is missing; those files show as unavailable to users and never produce server errors on listing.
-- AC-74 [v1.0]: After 1,000 concurrent commits and deletes on one account, the stored usage equals the sum of its current live revisions and never exceeds the quota.
+- AC-73 [v1.0]: After a restore, `sunnycloud doctor` lists every revision whose blob is missing; those files show as unavailable to users and never produce server errors on listing. A file that moved out to lent computers is not missing: with all of them off it answers `content_unavailable` with the reason `holders_offline` and is not marked.
+- AC-74 [v1.0]: After 1,000 concurrent commits and deletes on one account, the stored usage equals the sum of its current live revisions and never exceeds the quota; people who share the free space together never store more than the main disk has above the floor plus what lent computers of at least two people can hold twice. A file leaves the main disk only after computers of two people proved, for that very move, that they hold it; the last good copies are never erased before the file is back (AZ-4746).
 - AC-75 [v1.0]: Two concurrent redemptions of one invite token create exactly one account.
 - AC-76 [v1.0]: A device code can be exchanged for a token exactly once; the second exchange fails, and the token cannot be minted after the code has expired.
 - AC-77 [v1.0]: A share link follows its file across rename and move, and deleting the file makes the link answer as missing within 5 s.
@@ -116,11 +116,12 @@ Numeric targets are initial defaults refined by research (`_docs/00_research/00_
 - AC-86 [sharing]: After a share is ended, or an item is moved out of the shared folder, the member's next request is refused, a write that had not committed is refused, and an open page of the shared folder stops receiving changes within 5 s.
 - AC-87 [sharing]: What an editor writes counts against the owner's storage and never takes it over the quota (AC-74), and each stored revision names the person who wrote it.
 - AC-88 [sharing]: Two editors who upload a file of the same name and size into the same shared folder at once get two sessions and two files, one under a conflict-copy name, never a mixed file.
-- AC-89 [sharing]: A vault, and anything in it, cannot be shared, is not shown inside a shared folder, and cannot be deleted or moved by an editor, also not with the folder that contains it.
+- AC-89 [sharing]: Nothing inside a vault can be shared on its own; only the vault root can (ADR-021, 2026-12-19), and its members open it with the owner's passphrase or recovery key. A vault is not shown inside a shared folder of another share, and an editor of that folder cannot delete or move it, also not with the folder that contains it.
 - AC-90 [trash]: A user's Trash lists what that user deleted within the retention period (default 30 days): a deleted file or folder, not the contents of a deleted folder one by one. Trashed bytes do not count against the quota.
 - AC-91 [trash]: Restoring a folder from the Trash brings back the folder and everything deleted with it, under the same node ids, in its old place (a taken name gets a conflict-copy name; a deleted parent puts it in a root `Restored` folder); every device sees it come back through the feed. A restore that would exceed the quota is refused and changes nothing.
-- AC-92 [trash]: "Delete forever" on an item, and "Empty trash", make the items unrestorable at once and end their share links; for the vault it frees the account to create a new vault.
-- AC-93 [trash]: A deleted vault is listed as one item, with no names from inside it; the vault page of an account whose vault is in the Trash offers to restore it.
+- AC-92 [trash]: "Delete forever" on an item, and "Empty trash", make the items unrestorable at once and end their share links; for a vault this removes it for good.
+- AC-93 [trash]: A deleted vault is listed as one item, with no names from inside it; the list of vaults marks it, and its page offers to restore it.
+- AC-94 [vaults]: A person has any number of vaults, each with a name, a passphrase and a recovery key of its own, on its own address `/vaults/{vault id}`; `/vaults` lists them with the vaults shared with the person. Each is shared on its own: a member of one learns nothing of another. A browser refuses a vault it knows when the server swaps it or offers an older copy, also under a new id (ADR-024).
 
 ## Out of scope
 - Version history (a user Trash is in scope since ADR-008).

@@ -107,6 +107,7 @@ async fn build_service(
     AdminServiceImpl::new(
         accounts.clone(),
         quota.clone(),
+        Arc::new(super::space_limits_double::SpaceLimitsDouble::default()),
         contributors,
         AdminConfig::from_settings(&settings),
         audit,

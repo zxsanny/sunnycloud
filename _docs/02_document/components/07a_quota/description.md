@@ -8,7 +8,7 @@
 
 **Architectural pattern**: single-row atomic counter per account; stateless.
 
-**Scope in**: `quota` table, reserve/release/adjust/recompute, effective limit (per-user or installation default), the `quota` row lifecycle hook (create at account creation, delete at account erase).
+**Scope in**: `quota` table, reserve/release/adjust/recompute, effective limit (per-user, installation default, or the shared free space), the `quota` row lifecycle hook (create at account creation, delete at account erase).
 **Scope out**: session cap and free-space floor (03/04 refuse before calling the ledger), derived storage (never counted), billing, organizations, user-facing trash, admin user listing and role changes (07), HTTP (11).
 
 ## 2. Ports (declared in `contracts`)
@@ -17,10 +17,10 @@
 | Port | Methods | Consumers |
 |---|---|---|
 | `QuotaLedger` | `reserve`, `release_reservation`, `adjust_used` (all take `&mut DbTx`) | 02 (inside the commit transaction), 03 (session start, expiry, abort) |
-| `QuotaAdmin` | `view`, `views`, `set_limit`, `default_quota_bytes` (sync), `recompute(account, live_bytes, reserved_bytes, repair)` | 07, 11 (own quota view), 12 (doctor drift check) |
+| `QuotaAdmin` | `view`, `views`, `set_limit`, `default_quota_bytes` (sync), `shared_free_bytes`, `recompute(account, live_bytes, reserved_bytes, repair)` | 07, 11 (own quota view), 12 (doctor drift check) |
 | `AccountLifecycleHook` | `initialize(tx, account)` inserts the `quota` row; `erase_batch(account, limit) -> EraseProgress{remaining}` deletes it (`remaining = 0`) | 01 (initialize), 07 (erase_batch; registered late by 12, run last) |
 
-**Requires**: none. The caller of `recompute` (12 doctor, 07) takes `live_bytes` from 02's `LiveUsageSource` and `reserved_bytes` from 03's `ReservationSource` and passes them in, so the crate graph has no edge from 07a to 02 or 03.
+**Requires**: `SharedSpace` (04 `BlobVolumeSpace`, wired by 12): the bytes the blob volume can still take above its free-space floor. Read only when the installation has no default limit. The caller of `recompute` (12 doctor, 07) takes `live_bytes` from 02's `LiveUsageSource` and `reserved_bytes` from 03's `ReservationSource` and passes them in, so the crate graph has no edge from 07a to 02 or 03.
 
 Helpers: db (`DbTx`, system scope), clock, error. No other component is imported.
 
@@ -40,12 +40,15 @@ Helpers: db (`DbTx`, system scope), clock, error. No other component is imported
 ### QuotaAdmin
 | Method | Input | Output | Errors |
 |---|---|---|---|
-| `view` | account | `QuotaView{limit_bytes?, effective_limit, used, reserved}` | `NotFound` |
+| `view` | account | `QuotaView{limit_bytes?, effective_limit, used, reserved, shared_free?}` | `NotFound` |
 | `views` | `[account]` | map; an unknown id is omitted | none |
-| `set_limit` | account, `Option<i64>` (None = installation default) | `()` | `NotFound`, `InvalidLimit` (valid: 0 <= limit <= 2^53 bytes; 0 = no new data) |
+| `set_limit` | account, `Option<i64>` (None = installation default or shared space) | `()` | `NotFound`, `InvalidLimit` (valid: 0 <= limit <= 2^53 bytes; 0 = no new data) |
 | `recompute` | account (system scope), `live_bytes`, `reserved_bytes`, `repair: bool` | `Drift{stored, computed}`, repaired when asked | none |
 
 Lowering a limit below current use is allowed: it blocks new reservations and deletes nothing. `recompute` compares the stored `used_bytes` with the `live_bytes` and `reserved_bytes` it is given; it is used only by doctor and tests, never on a request path.
+
+### Shared space (AZ-4733)
+With `default_quota` unset, accounts without a limit of their own share the free space of the blob volume. `reserve` does not refuse them; 04 refuses the file under its admission lock when it would take the volume below the floor (`FreeSpaceFloor`), and a large upload's file is preallocated there, so two uploads at once never take more than is free. `view` then answers `shared_free` = free bytes above the floor, measured now, and `effective_limit` = used + reserved + `shared_free`, so a client that knows only the limit still shows the right free space. An own limit holds as before and has `shared_free = None`. With `blob_preallocate = false` a running upload does not hold its space.
 
 ## 4. Data Access Patterns
 **Owned**: `quota` (`account_id` PK, `limit_bytes`, `used_bytes`, `reserved_bytes`, CHECK >= 0). No other tables.
@@ -62,7 +65,7 @@ No cache. One row per account. **Rollback**: none; `recompute` repairs drift.
 **Libraries**: sqlx 0.9 only. **Errors**: typed enums above.
 
 ## 6. Configuration keys
-`default_quota_bytes` (operator-set); `sign_up_quota_bytes` (`sign_up_quota`, 5 GiB): the own limit `initialize_signed_up` writes for an account that signed itself up (AZ-4709), so a later change of `default_quota` does not raise it. Durations: none.
+`default_quota_bytes` (`default_quota`, optional; unset = shared space); `sign_up_quota_bytes` (`sign_up_quota`, 5 GiB): the own limit `initialize_signed_up` writes for an account that signed itself up (AZ-4709), so a later change of `default_quota` does not raise it. Durations: none.
 
 ## 7. Security notes
 Every query is scoped by `account_id`; `set_limit` is reachable only through 07 (`Scope::Admin`) or the operator CLI. A `QuotaExceeded` maps to problem code `quota_exceeded` in 11, with nothing reserved. No PII is stored.

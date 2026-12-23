@@ -28,6 +28,20 @@
 //! Replication (AZ-4518, D16, D24): [`MainReplication`] is the main server's `ReplicationAccess`, calling the SECURITY
 //! DEFINER functions of `sunnycloud_replication_admin` (`deploy/postgres/initdb.d/20-replication-admin.sql`).
 //!
+//! Lent computers (AZ-4739, D67 to D70): [`MainLending`] is `StorageLending` (a person adds a computer, it joins, the
+//! person or an administrator removes it) and the account hook that sets who may lend; [`MainMachineAuthenticator`]
+//! checks its token. Statements: `lending/repo.rs`.
+//!
+//! Copies on lent computers (AZ-4740, AZ-4741, D66, D68, D69): [`MainLentCopies`] is `LentCopies` (what to fetch, prove
+//! and erase) and `LentEraseStop`; [`LentCopyJanitor`] assigns copies, retires those of gone files and checks the
+//! answers. Statements: `lent/repo.rs`, `lent/step_repo.rs`.
+//!
+//! The program on such a computer (AZ-4743): [`Lender`] over a [`LenderLink`] and its [`LentStore`]. It has no key and
+//! no database.
+//!
+//! Reading moved files (AZ-4748): the program's [`ReadingChannel`] keeps one outgoing WebSocket open; on the main server
+//! [`LentReadingHub`] holds the open ones and [`MainLentReader`] is `LentReader`. Statements: `reading/repo.rs`.
+//!
 //! Contracts: `_docs/02_document/contracts/21_data_server/`.
 
 mod admin;
@@ -42,8 +56,13 @@ mod enrolment;
 mod extra;
 mod fault;
 mod https;
+mod lender;
+mod lending;
+mod lent;
 mod main_link;
+mod main_socket;
 mod owner_files;
+mod reading;
 mod receiver;
 mod removal;
 mod replication;
@@ -71,7 +90,18 @@ pub use enrolment::{
     DEFAULT_JOIN_CODE_TTL, EnrolmentMetrics, EnrolmentPorts, MainAuthenticator, MainEnrolment,
 };
 pub use https::AddressError;
+pub use lender::{
+    Ended, HttpLenderLink, JoinError, Lender, LenderConfig, LenderError, LenderLink,
+    LenderSettings, LentStore, ReadingChannel, StoreError,
+};
+pub use lending::{
+    DEFAULT_MACHINE_CODE_TTL, LendingMetrics, MAX_MACHINES_PER_PERSON, MainLending,
+    MainMachineAuthenticator,
+};
+pub use lent::{LentCopyJanitor, LentSharedSpace, MainLentCopies};
 pub use main_link::{MainLink, MainReadiness};
+pub use main_socket::TunnelAddressError;
+pub use reading::{LentReadingHub, MainLentReader};
 pub use receiver::{Held, KeyBundleReceiver, ReceivedBundle};
 pub use removal::{
     DELAY_FLOOR, MainClockSkew, MassDeleteStop, RemovalKeeper, RemovalPorts, RemovalSettings,
@@ -89,4 +119,4 @@ pub use status::{
     CheckIn, CheckInMessage, CheckInSetupError, DataServerHealth, MainCheckIn, MainStatusBoard,
     StatusBook, StatusInputs, StatusSettings,
 };
-pub use tunnel_client::{ReplicationTunnelClient, TunnelAddressError};
+pub use tunnel_client::ReplicationTunnelClient;

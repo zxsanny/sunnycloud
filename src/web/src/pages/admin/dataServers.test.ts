@@ -4,8 +4,11 @@ import {
   canRotate,
   confirmedKeysText,
   formatWhen,
+  gateSignature,
+  mergePushed,
   missingNames,
   parseKeyId,
+  withPushed,
   type DataServer,
 } from './dataServers';
 
@@ -87,5 +90,58 @@ describe('master key gate rules (AC-4)', () => {
 
     // Assert
     expect(parsed.ok).toBe(ok);
+  });
+});
+
+describe('pushed data server rows (AZ-4554)', () => {
+  it('puts a pushed row in place of its row and adds a server the list does not have', () => {
+    // Arrange
+    const list = [server('a', 'One'), server('b', 'Two')];
+
+    // Act
+    const replaced = withPushed(list, server('b', 'Two', { state: 'revoked' }));
+    const added = withPushed(list, server('c', 'Three'));
+
+    // Assert
+    expect(replaced.map((row) => [row.id, row.state])).toEqual([
+      ['a', 'enrolled'],
+      ['b', 'revoked'],
+    ]);
+    expect(added.map((row) => row.id)).toEqual(['a', 'b', 'c']);
+    expect(list[1]?.state).toBe('enrolled');
+  });
+
+  it('keeps a row pushed while the REST answer was on its way over the row of the answer', () => {
+    // Arrange
+    const answer = [server('a', 'One'), server('b', 'Two')];
+    const pushed = [
+      server('b', 'Two', { last_contact_at: '2026-12-19T09:00:00Z' }),
+      server('b', 'Two', { last_contact_at: '2026-12-19T10:00:00Z' }),
+    ];
+
+    // Act
+    const merged = mergePushed(answer, pushed);
+
+    // Assert
+    expect(merged.map((row) => row.last_contact_at ?? null)).toEqual([
+      null,
+      '2026-12-19T10:00:00Z',
+    ]);
+  });
+
+  it('changes the gate signature on a state, mark or key change and not on a last contact', () => {
+    // Arrange
+    const list = [server('a', 'One', { confirmed_key_ids: [2, 1] })];
+    const before = gateSignature(list);
+
+    // Act
+    const contact = gateSignature([{ ...list[0]!, last_contact_at: '2026-12-19T10:00:00Z' }]);
+    const keys = gateSignature([{ ...list[0]!, confirmed_key_ids: [1, 2, 3] }]);
+    const state = gateSignature([{ ...list[0]!, state: 'revoked' }]);
+    const mark = gateSignature([{ ...list[0]!, needs_new_enrolment: true }]);
+
+    // Assert
+    expect(contact).toBe(before);
+    expect(new Set([before, keys, state, mark]).size).toBe(4);
   });
 });

@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use contracts::ThumbNotifier;
+use contracts::{DriveImportNotifier, ThumbNotifier};
 use contracts::{EpochAdmin, KeyError, Marker, MarkerStatus};
 use sc_db::{Db, DbError, MigrationError, Migrator, SchemaState};
 use sc_error::ErrorCode;
@@ -86,9 +86,11 @@ pub(super) async fn start(services: &ServiceContext) -> Result<Started, CliError
     web::announce(&settings.web_root, web.as_ref());
 
     let thumbs = services.get::<dyn ThumbNotifier>().await?;
+    let drive_imports = services.get::<dyn DriveImportNotifier>().await?;
     let mut server = HttpServer::new(api, config)
         .map_err(http_refusal)?
         .with_thumb_events(thumbs)
+        .with_drive_imports(drive_imports)
         .with_data_servers(data_servers.services());
     if let Some(files) = web {
         server = server.with_spa(files.into_spa());

@@ -8,7 +8,9 @@
   import DataServersTab from './admin/DataServersTab.svelte';
   import HealthTab from './admin/HealthTab.svelte';
   import InvitesTab from './admin/InvitesTab.svelte';
+  import LentComputersTab from './admin/LentComputersTab.svelte';
   import QuotasTab from './admin/QuotasTab.svelte';
+  import TeamsTab from './admin/TeamsTab.svelte';
   import UsersTab from './admin/UsersTab.svelte';
   import { isAdmin, TAB_LABELS, TABS, tabOf } from './admin/view';
 
@@ -50,12 +52,16 @@
       </div>
       {#if tab === 'users'}
         <UsersTab />
+      {:else if tab === 'teams'}
+        <TeamsTab />
       {:else if tab === 'invites'}
         <InvitesTab />
       {:else if tab === 'quotas'}
         <QuotasTab />
       {:else if tab === 'data-servers'}
         <DataServersTab />
+      {:else if tab === 'lent-computers'}
+        <LentComputersTab />
       {:else}
         <HealthTab />
       {/if}

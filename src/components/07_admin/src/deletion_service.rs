@@ -57,7 +57,11 @@ impl AccountDeletionServiceImpl {
 
     /// The last-admin guard, `begin_deletion` (01 marks the account `deleting` and revokes its sessions, device
     /// tokens and grants) and the audit row, in one transaction in the account's scope.
-    async fn begin(&self, actor: &Actor, account: Uuid) -> Result<DeletionAccepted, DeletionError> {
+    pub(crate) async fn begin(
+        &self,
+        actor: &Actor,
+        account: Uuid,
+    ) -> Result<DeletionAccepted, DeletionError> {
         let deadline = deadline(self.clock.now_utc(), &self.config)?;
         self.db
             .run(Scope::Account(account), async |tx| {

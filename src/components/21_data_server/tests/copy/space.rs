@@ -52,6 +52,45 @@ async fn the_space_limit_stops_before_the_next_file_and_a_raised_limit_resumes()
 }
 
 #[tokio::test]
+async fn the_limit_set_on_the_main_server_holds_from_the_next_step_and_the_smaller_one_wins() {
+    // Arrange
+    let env = Env::new().await;
+    let ds = env.data_server("ds").await;
+    let files = [
+        env.committed(&data(26, FILE)).await,
+        env.committed(&data(27, FILE)).await,
+    ];
+    let stored = env.main_bytes(files[0]).await.len() as u64;
+    let set = ds.gauge.held() + stored + stored / 2;
+    let (id, own) = (ds.id, 1 << 40);
+    env.db
+        .admin_exec(&format!(
+            "INSERT INTO server_space_limits (data_server_id, limit_bytes) VALUES ('{id}', {set})"
+        ))
+        .await;
+    let engine = env.engine(
+        &ds,
+        CopySettings {
+            space_limit: Some(own),
+            ..settings()
+        },
+    );
+
+    // Act
+    let limited = engine.copy_step(100).await.expect("limited step");
+    let while_set = engine.space_limit();
+    env.db.admin_exec("DELETE FROM server_space_limits").await;
+    let resumed = engine.copy_step(100).await.expect("limit removed");
+
+    // Assert
+    assert_eq!((limited.verified, limited.stopped_full), (1, true));
+    assert_eq!((while_set, engine.space_limit()), (Some(set), Some(own)));
+    assert_eq!((resumed.verified, resumed.stopped_full), (1, false));
+    drop((engine, ds));
+    env.finish().await;
+}
+
+#[tokio::test]
 async fn the_free_space_floor_stops_copying_keeps_held_copies_and_resumes_where_it_stopped() {
     // Arrange
     let env = Env::new().await;

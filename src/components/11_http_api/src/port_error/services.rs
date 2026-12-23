@@ -54,6 +54,7 @@ impl PortError for AdminError {
             Self::LastAdmin => business(ErrorCode::LastAdmin),
             Self::NotFound => not_found(),
             Self::InvalidLimit => invalid_field("limit", "out_of_range"),
+            Self::InvalidName => invalid_field("name", "invalid"),
             Self::Unexpected(source) => fault(source, request_id),
         }
     }

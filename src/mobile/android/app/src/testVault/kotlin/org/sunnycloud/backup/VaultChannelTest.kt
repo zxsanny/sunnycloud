@@ -67,6 +67,50 @@ class VaultChannelTest {
     }
 
     @Test
+    fun the_vault_tab_makes_no_picture_while_it_is_shown_in_any_state() {
+        // Arrange
+        val seen = mutableListOf<Boolean>()
+
+        // Act
+        send(VaultCommands.SCREEN_SHOWN, VaultFields.SHOWN to true)
+        seen += front.secret
+        vault.state = VaultState.Locked
+        send(VaultCommands.LOCK)
+        seen += front.secret
+        send(VaultCommands.SCREEN_SHOWN, VaultFields.SHOWN to false)
+        seen += front.secret
+
+        // Assert
+        assertEquals(listOf(true, true, false), seen)
+    }
+
+    @Test
+    fun the_recovery_key_stays_hidden_from_pictures_after_the_tab_left_until_it_is_closed() {
+        // Arrange
+        send(VaultCommands.SCREEN_SHOWN, VaultFields.SHOWN to true)
+        send(VaultCommands.CREATE, VaultFields.PASSPHRASE to PASSPHRASE, VaultFields.NAME to "Vault")
+
+        // Act
+        send(VaultCommands.SCREEN_SHOWN, VaultFields.SHOWN to false)
+        val afterTabLeft = front.secret
+        send(VaultCommands.RECOVERY_KEY_CLOSED)
+
+        // Assert
+        assertTrue(afterTabLeft)
+        assertFalse(front.secret)
+    }
+
+    @Test
+    fun a_screen_shown_without_its_flag_is_invalid() {
+        // Act
+        send(VaultCommands.SCREEN_SHOWN)
+
+        // Assert
+        assertEquals("Invalid", capture.errors.single().first)
+        assertFalse(front.secret)
+    }
+
+    @Test
     fun a_row_is_meant_by_its_id_and_is_forgotten_with_the_lock() {
         // Arrange
         openWith(file("a", "Passport scan.pdf"))
@@ -283,8 +327,8 @@ private class FakeVaultFront : VaultFront {
 
     override fun chooseTarget(name: String, answer: (ForeignDownloadSink?) -> Unit) = answer(NoContent)
 
-    override fun showsSecret(secret: Boolean) {
-        this.secret = secret
+    override fun securesScreen(secure: Boolean) {
+        this.secret = secure
     }
 
     private object NoContent : ForeignFileSource, ForeignDownloadSink {

@@ -12,7 +12,7 @@ mod admin;
 mod handlers;
 mod hub;
 mod join;
-mod range;
+pub(super) mod range;
 mod status;
 mod tunnel;
 mod wire;
@@ -26,6 +26,9 @@ use super::RouteContext;
 use super::classes::{AuthClass, BodyClass, HttpMethod};
 use super::spec::{Param, ParamLocation, ParamType, RouteDef, RouteSpec};
 use hub::Hub;
+
+pub(super) use handlers::{offered_piece, stored_response};
+pub(super) use wire::{NO_MEMBERS, PIECE_ANSWER};
 
 const ENROLMENTS: &str = "/api/v1/data-server-enrolments";
 const BUNDLE: &str = "/api/v1/data-server/key-bundles/current";
@@ -61,7 +64,7 @@ const PAGE: &[Param] = &[
 ];
 const VERSION: &[Param] = &[Param::path("version", ParamType::Integer)];
 const STORED_PARAMS: &[Param] = &[BLOB_ID, RANGE];
-const PIECE_PARAMS: &[Param] = &[
+pub(in crate::registry) const PIECE_PARAMS: &[Param] = &[
     BLOB_ID,
     Param::path("offset", ParamType::Integer),
     Param::query("stored_len", ParamType::Integer).required(),
@@ -78,7 +81,8 @@ const STORED_ERRORS: &[ErrorCode] = &[
     ErrorCode::InvalidRequest,
     ErrorCode::RangeNotSatisfiable,
 ];
-const PIECE_ERRORS: &[ErrorCode] = &[ErrorCode::InvalidRequest, ErrorCode::PreconditionFailed];
+pub(in crate::registry) const PIECE_ERRORS: &[ErrorCode] =
+    &[ErrorCode::InvalidRequest, ErrorCode::PreconditionFailed];
 const ADD_ERRORS: &[ErrorCode] = &[ErrorCode::InvalidName, ErrorCode::InvalidRequest];
 const REPORT_ERRORS: &[ErrorCode] = &[ErrorCode::InvalidRequest];
 const TARGET_ERRORS: &[ErrorCode] = &[ErrorCode::InvalidRequest, ErrorCode::NotFound];

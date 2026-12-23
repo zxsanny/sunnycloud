@@ -12,16 +12,20 @@ use crate::listing::{merge, page_limit};
 
 pub(crate) const SUBJECT_TYPE: &str = "account";
 
+/// 2^53 bytes, as for a quota: the largest whole number every client reads exactly.
+const MAX_SPACE_LIMIT: i64 = 1 << 53;
+
 /// The bodies of `AdminService::list_users`, `update_user` and `set_quota` (`crate::admin_service`), run after the
 /// caller is authorized.
 impl AdminServiceImpl {
-    /// One page of accounts with their usage: one `list_accounts` call and one `views` call, and the installation
-    /// default limit that 07a holds.
+    /// One page of accounts with their usage: one `list_accounts` call and one `views` call, and what 07a holds
+    /// for people without a limit: the installation default, or the free space they share.
     pub(crate) async fn users_page(&self, page: Page) -> Result<AdminUserPage, AdminError> {
         let items = self.user_views(page).await?;
         Ok(AdminUserPage {
             items,
             default_quota_bytes: self.quota.default_quota_bytes(),
+            shared_free_bytes: self.quota.shared_free_bytes().await.map_err(unexpected)?,
         })
     }
 
@@ -33,7 +37,10 @@ impl AdminServiceImpl {
         let accounts = self
             .accounts
             .list_accounts(
-                AccountFilter::default(),
+                AccountFilter {
+                    people_only: true,
+                    ..AccountFilter::default()
+                },
                 Page {
                     offset: page.offset,
                     limit,
@@ -129,6 +136,39 @@ impl AdminServiceImpl {
             .record(admin_action(actor, account, action))
             .await
             .map_err(unexpected)
+    }
+
+    /// 04 commits the limit in its own transaction, so the audit row follows it, as for a quota.
+    pub(crate) async fn apply_space_limit(
+        &self,
+        actor: &Actor,
+        data_server: Option<Uuid>,
+        limit: Option<i64>,
+    ) -> Result<(), AdminError> {
+        if limit.is_some_and(|bytes| !(0..=MAX_SPACE_LIMIT).contains(&bytes)) {
+            return Err(AdminError::InvalidLimit);
+        }
+        let known = self
+            .space_limits
+            .set(data_server, limit)
+            .await
+            .map_err(AdminError::Unexpected)?;
+        if !known {
+            return Err(AdminError::NotFound);
+        }
+        let action = if limit.is_some() {
+            "space_limit_set"
+        } else {
+            "space_limit_removed"
+        };
+        let event = AuditEvent {
+            subject: data_server.map(|id| SubjectRef {
+                subject_type: "data_server",
+                id,
+            }),
+            ..admin_action(actor, Uuid::nil(), action)
+        };
+        self.audit.record(event).await.map_err(unexpected)
     }
 
     /// 01 reports an unknown account to `set_role` and `set_state` only as an untyped failure; 07a's `view` is

@@ -3,13 +3,15 @@
 **Component**: 07_admin
 **Producer task**: E-17/c02 (construction, AZ-3816), E-17/c06 (behaviour, AZ-3820)
 **Consumer tasks**: E-22/c03 (builds the hook list), E-22/c06 (schedules the janitor); hook implementers E-16/c08, E-13/c13, E-14/c12, E-18/c10, E-30/c05, E-12/c06, E-11/c03; in batch E-17/c09, E-17/c10, E-17/c11; pipeline AZ-3665
-**Version**: 1.2.0
+**Version**: 1.3.0
 **Status**: draft (open point 3 below)
-**Last Updated**: 2026-11-14
+**Last Updated**: 2026-12-20
 
 ## Purpose
 
 The rules by which 07 erases an account across components (F13, AC-27, AC-30). Hook implementers read this file to know how `AccountLifecycleHook::erase_batch` is called; the composition root reads it to build the purger. Trait signatures are in `contracts` part 1.
+
+Copies on lent computers are not a hook: 21 orders them erased by itself when it sees the account in state `deleting` (`contracts/21_data_server/storage_machines.md`, ADR-023), and the purge does not wait for them.
 
 ## Shape
 
@@ -23,6 +25,10 @@ The rules by which 07 erases an account across components (F13, AC-27, AC-30). H
 ### Construction (composition root)
 
 `DeletionPurger::new(accounts: Arc<dyn AccountAdmin>, hooks: Vec<Arc<dyn AccountLifecycleHook>>, config: AdminConfig, audit: AuditWriter, db: Db, clock: Arc<dyn Clock>)`, then `.with_metrics(&Metrics)` to register `account_deletion_seconds` (a process without a registry leaves it out). `db` runs the claim transactions; `clock` measures the cycle budget (monotonic) and the deletion time (wall). The list order is the call order. Production order: 06 sharing, 20 vault_service (v1.2 builds only), 02 tree, 03 transfer, 08 media_jobs, then 05 sync_feed and 07a quota. 20 runs before 02 because `vaults.root_node_id` references 02's nodes (owner decision 2026-11-05). The purger keeps the order it is given and never sorts it.
+
+### Google Drive grant (AZ-4732)
+
+`.with_drive_grants(Arc<dyn DriveGrantRevoker>)` (01's `IdentityDriveConnections`; owner decision D19, 2026-12-20). Each walk first calls `revoke_for_erase(account)`, outside any claim transaction because it calls Google: 01 deletes the account's Drive connection only while the account is `deleting` and asks Google to revoke the token within `provider_timeout`. A failure is logged at WARN (`google drive grant of an erased account not revoked`) and the walk goes on; the finalize deletes the row anyway. A process without the Drive connection leaves it out.
 
 ### Settings
 
@@ -78,3 +84,4 @@ Obligations of every hook implementer:
 | 1.0.1 | 2026-11-05 | Production order: 20 vault_service moved before 02 tree (owner decision 2026-11-05); the order rule itself is unchanged | decompose Step 4 |
 | 1.1.0 | 2026-11-07 | Claim mechanism fixed: per-step claim through `AccountAdmin::lock_deleting` (proposed); claim transaction exception to the no-transaction-across-hook-calls rule (AZ-3814) | spike AZ-3814 |
 | 1.2.0 | 2026-11-14 | Behaviour landed: constructor and `with_metrics`; claim lock mode `FOR NO KEY UPDATE SKIP LOCKED`; `account_delete_cycle_budget`; walk in passes with a confirming pass before the finalize; log lines and metric named. Hook obligations unchanged | AZ-3820 |
+| 1.3.0 | 2026-12-20 | `with_drive_grants`: each walk revokes the erased account's Google Drive grant first, best effort, outside the claim transaction (owner decision D19). Hook obligations unchanged | AZ-4732 |

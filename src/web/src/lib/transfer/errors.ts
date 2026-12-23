@@ -70,7 +70,7 @@ export const UPLOAD_ERROR_TEXT: Record<UploadError, string> = {
   NoAccess: 'You can no longer change files here.',
   TooManyFiles: 'Too many files in one selection.',
   StagedCapReached: 'The server holds too many uploads waiting to be committed.',
-  VaultEntryNotEncrypted: 'This folder is in the vault. Add files to it on the Vault page.',
+  VaultEntryNotEncrypted: 'This folder is in a vault. Add files to it on the Vaults page.',
   FileUnreadable: 'The file could not be read. It may have been moved or deleted.',
   FileChanged: 'The file changed while it was uploading.',
   UploadSessionGone:
@@ -115,6 +115,8 @@ export const DOWNLOAD_FAILURE_TEXT: Record<DownloadFailure, string> = {
     'Not saved: the downloaded bytes did not match the file on the server, so no file was kept as good.',
   Forbidden: 'You cannot download this item.',
   NotFound: 'This item no longer exists.',
+  HoldersOffline:
+    'Not downloaded: the file lies on family computers that are off right now. It is safe; try again when they are on.',
   Network: 'The download did not finish. Nothing was kept as good.',
   SaveFailed: 'The file could not be written to the place you chose.',
   Cancelled: 'Cancelled',

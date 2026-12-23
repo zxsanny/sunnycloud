@@ -4,13 +4,14 @@
 
 use contracts::{CreatedVault, ETag, VaultError, VaultHeader, VaultRef};
 use serde_json::json;
+use uuid::Uuid;
 
 use super::support::{H0_TAG, H1_TAG, ROOT, Stack, VAULT, quoted};
 use crate::auth::support::MEMBER_ACCOUNT;
 
 const VAULTS: &str = "/api/v1/vaults";
 const CREATE: &str = "VaultService::create_vault";
-const FIND: &str = "VaultService::find_vault";
+const LIST: &str = "VaultService::list_vaults";
 const GET: &str = "VaultService::get_header";
 const REPLACE: &str = "VaultService::replace_header";
 const REPORT: &str = "VaultService::report_unlock_failure";
@@ -58,17 +59,20 @@ async fn create_answers_201_with_the_quoted_etag_and_passes_the_decoded_header()
 }
 
 #[tokio::test]
-async fn the_list_has_the_accounts_vault_or_nothing() {
+async fn the_list_has_the_accounts_vaults_in_the_ports_order_or_nothing() {
     // Arrange
     let stack = Stack::start().await;
-    let vault = VaultRef {
-        vault_id: VAULT,
-        root_node_id: ROOT,
-    };
-    stack.script.push(FIND, Ok::<_, VaultError>(Some(vault)));
+    let second = Uuid::from_u128(0x5ec0);
+    let vaults = [(VAULT, ROOT), (second, second)].map(|(vault_id, root_node_id)| VaultRef {
+        vault_id,
+        root_node_id,
+    });
     stack
         .script
-        .push(FIND, Ok::<Option<VaultRef>, VaultError>(None));
+        .push(LIST, Ok::<_, VaultError>(vaults.to_vec()));
+    stack
+        .script
+        .push(LIST, Ok::<Vec<VaultRef>, VaultError>(Vec::new()));
 
     // Act
     let with_vault = stack.as_member("GET", VAULTS, &[], "").await;
@@ -78,12 +82,15 @@ async fn the_list_has_the_accounts_vault_or_nothing() {
     assert_eq!((with_vault.status, without.status), (200, 200));
     assert_eq!(
         with_vault.json(),
-        json!({"items": [{"id": VAULT, "root_node_id": ROOT}]})
+        json!({"items": [
+            {"id": VAULT, "root_node_id": ROOT},
+            {"id": second, "root_node_id": second},
+        ]})
     );
     assert_eq!(without.json(), json!({"items": []}));
     assert_eq!(
         stack.vault_calls(),
-        vec![format!("{FIND} ({MEMBER_ACCOUNT},)"); 2]
+        vec![format!("{LIST} ({MEMBER_ACCOUNT},)"); 2]
     );
     stack.stop().await;
 }

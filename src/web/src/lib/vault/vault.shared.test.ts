@@ -12,7 +12,7 @@ type Page = ReturnType<typeof browser>;
 
 async function ownerWithVault(server = new VaultServer()) {
   const owner = browser(server, freshStorage());
-  await owner.store.load();
+  await owner.store.startCreate();
   await owner.store.create(PASSPHRASE, 'Vault');
   owner.store.recoveryKeySaved();
   return { server, owner, root: owner.store.rootId ?? '' };
@@ -41,7 +41,7 @@ describe('a vault shared with one passphrase', () => {
     const member = browser(server, freshStorage(), MEMBER);
 
     // Act
-    await member.store.load(SHARE);
+    await member.store.load(null, SHARE);
     const locked = { phase: member.store.phase, sharedBy: member.store.sharedBy };
     await member.store.unlock(OTHER, 'passphrase');
     const wrong = member.store.phase;
@@ -69,7 +69,7 @@ describe('a vault shared with one passphrase', () => {
     const { server, owner, root } = await ownerWithVault();
     server.shares.push({ share_id: SHARE, role: 'editor', owner_name: 'Olena' });
     const member = browser(server, freshStorage(), MEMBER);
-    await member.store.load(SHARE);
+    await member.store.load(null, SHARE);
     await member.store.unlock(PASSPHRASE, 'passphrase');
     const bytes = patternBytes(5_000);
 
@@ -90,16 +90,17 @@ describe('a vault shared with one passphrase', () => {
     // Arrange
     const storage = freshStorage();
     const own = browser(new VaultServer(), storage, MEMBER);
-    await own.store.load();
+    await own.store.startCreate();
     await own.store.create(OTHER, 'Mine');
     own.store.recoveryKeySaved();
     const { server } = await ownerWithVault();
     server.shares.push({ share_id: SHARE, role: 'viewer', owner_name: 'Olena' });
     const shared = browser(server, storage, MEMBER);
-    const ownRecord = storage.getItem(`vault-known:${MEMBER}`);
+    const ownKey = `vault-known:${MEMBER}:own:${own.store.vaultId}`;
+    const ownRecord = storage.getItem(ownKey);
 
     // Act
-    await shared.store.load(SHARE);
+    await shared.store.load(null, SHARE);
     await shared.store.unlock(PASSPHRASE, 'passphrase');
     const sharedPhase = shared.store.phase;
     own.store.lock();
@@ -108,7 +109,8 @@ describe('a vault shared with one passphrase', () => {
     // Assert
     expect(sharedPhase).toBe('open');
     expect(own.store.phase).toBe('open');
-    expect(storage.getItem(`vault-known:${MEMBER}`)).toBe(ownRecord);
+    expect(ownRecord).not.toBeNull();
+    expect(storage.getItem(ownKey)).toBe(ownRecord);
     expect(storage.getItem(`vault-known:${MEMBER}:shared:${server.vault?.id}`)).not.toBeNull();
   });
 
@@ -118,7 +120,7 @@ describe('a vault shared with one passphrase', () => {
     const member = browser(server, freshStorage(), MEMBER);
 
     // Act
-    await member.store.load(SHARE);
+    await member.store.load(null, SHARE);
 
     // Assert
     expect(member.store.phase).toBe('ended');

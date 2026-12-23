@@ -6,7 +6,7 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { onMount } from 'svelte';
   import type { TrashItem } from '$lib/api';
-  import { folderHref } from '$lib/files';
+  import { folderHref, vaultHref } from '$lib/files';
   import { formatBytes, formatDate } from '$lib/format';
   import { trash } from '$lib/trash';
   import { Banner, Button, EmptyState } from '$lib/ui';
@@ -36,7 +36,7 @@
     if (result.ok) {
       const into = result.value.placement === 'restored' ? ' to the folder "Restored"' : '';
       outcome = item.vault
-        ? { ok: true, text: 'The vault is back.', href: '/vault' }
+        ? { ok: true, text: 'The vault is back.', href: vaultHref(item.node_id) }
         : {
             ok: true,
             text: `"${result.value.name}" is back${into}.`,
@@ -183,7 +183,7 @@
                       >
                     {:else if item.vault}
                       <span class="truncate text-small text-ink-2"
-                        >Your vault, with everything in it</span
+                        >A vault, with everything in it</span
                       >
                     {:else}
                       <span class="truncate text-small text-ink-2 md:hidden"

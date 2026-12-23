@@ -340,14 +340,13 @@ fn every_hostile_client_vector_is_refused_and_the_server_ones_are_server_frames(
         .collect();
 
     // Assert
-    assert_eq!(client.len(), 9);
+    assert_eq!(client.len(), 15);
     assert!(refused.iter().all(Result::is_err), "{refused:?}");
-    assert_eq!(server.len(), 3);
-    assert!(
-        server
-            .iter()
-            .all(|name| (HELLO..=0x3f).contains(&vector(name)[0]))
-    );
+    assert_eq!(server.len(), 6);
+    assert!(server.iter().all(|name| {
+        let number = vector(name)[0];
+        (HELLO..=0x3f).contains(&number) || (0x70..=0x72).contains(&number)
+    }));
 }
 
 #[test]

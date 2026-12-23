@@ -2,8 +2,8 @@
 //! SHA-256 of the stored bytes, computed by the database over the stored column (`crate::vault_repo`).
 //!
 //! One transaction creates a vault, under the account's lock: a member of a share who deletes or moves a folder checks
-//! under the same lock that no vault lies below it (ADR-020). The `vaults` row comes first (one vault per account and one per root are kept by its
-//! unique keys; an unknown or foreign root fails its composite foreign key), then 02's `VaultRoots::claim_root`
+//! under the same lock that no vault lies below it (ADR-020). The `vaults` row comes first (one vault per folder is kept by its
+//! unique key; an unknown or foreign root fails its composite foreign key), then 02's `VaultRoots::claim_root`
 //! (AZ-3927) locks the root folder, checks it and makes it the vault's first member. An unknown, foreign or
 //! tombstoned node (also under a tombstoned ancestor), a file and the account's own root folder (owner decision
 //! 2026-11-13: every file the account creates would sit in the vault) are `NotFound`; a folder with a live child
@@ -126,12 +126,12 @@ impl VaultService for PgVaultService {
                     .map_err(unexpected)?;
                 let etag = match vault_repo::insert(tx, &vault).await {
                     Ok(Some(etag)) => etag,
-                    // A unique conflict: the caller's own vault, or another account's vault root, which must not be
-                    // told apart from an unknown root.
+                    // The folder is a vault already: the caller's own, or another account's, which must not be told
+                    // apart from an unknown root.
                     Ok(None) => {
-                        return match vault_repo::has_vault(tx, account).await {
-                            Ok(true) => Err(VaultError::VaultExists),
-                            Ok(false) => Err(VaultError::NotFound),
+                        return match vault_repo::find_by_root(tx, account, root_node_id).await {
+                            Ok(Some(_)) => Err(VaultError::VaultExists),
+                            Ok(None) => Err(VaultError::NotFound),
                             Err(other) => Err(unexpected(other)),
                         };
                     }
@@ -168,10 +168,10 @@ impl VaultService for PgVaultService {
         }
     }
 
-    async fn find_vault(&self, account: Uuid) -> Result<Option<VaultRef>, VaultError> {
+    async fn list_vaults(&self, account: Uuid) -> Result<Vec<VaultRef>, VaultError> {
         self.db
             .run(Scope::Account(account), async |tx| {
-                vault_repo::find(tx, account).await
+                vault_repo::list(tx, account).await
             })
             .await
             .map_err(run_unexpected)
@@ -260,17 +260,16 @@ impl VaultService for PgVaultService {
 }
 
 impl PgVaultService {
-    /// The owner's one vault when the share's item is its root (ADR-021). 06 opened the scope just before, so the
+    /// The owner's vault whose root is the share's item (ADR-021), whatever other vaults the owner has. 06 opened the scope just before, so the
     /// share was live then; a share of anything else is `NotFound`, as a random id is.
     async fn shared_vault(&self, scope: &SharedScope) -> Result<VaultRef, VaultError> {
         let owner = scope.owner();
         self.db
             .run(Scope::Account(owner), async |tx| {
-                vault_repo::find(tx, owner).await
+                vault_repo::find_by_root(tx, owner, scope.top()).await
             })
             .await
             .map_err(run_unexpected)?
-            .filter(|vault| vault.root_node_id == scope.top())
             .ok_or(VaultError::NotFound)
     }
 }

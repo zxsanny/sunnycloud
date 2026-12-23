@@ -3,11 +3,12 @@ use std::sync::Arc;
 use contracts::{
     AccountDeletionService, AccountService, AdminService, Authenticator, ChangeFeed, CommitService,
     CopySource, DataServerAuthenticator, DataServerEnrolment, DataServerStatusBoard, DerivedOpener,
-    DeviceGrantService, DownloadService, InviteService, KeyDelivery, PeopleDirectory,
-    PrincipalRevalidator, PublicShareService, ReadinessCheck, RepairIntake, SessionService,
-    ShareService, SharedTree, SharedUploads, SignInService, ThumbnailStateSource, TreeReader,
-    TreeService, TreeTrash, UploadService, UserShareService, VaultService, WorkerAuthenticator,
-    WorkerJobs,
+    DeviceGrantService, DownloadService, DriveConnectionService, DriveImportService, InviteService,
+    KeyDelivery, LentChannels, LentCopies, LentEraseStop, PeopleDirectory, PrincipalRevalidator,
+    PublicShareService, ReadinessCheck, RepairIntake, SessionService, ShareService, SharedTree,
+    SharedUploads, SignInService, StorageLending, StorageMachineAuthenticator, TeamAdmin,
+    ThumbnailStateSource, TreeReader, TreeService, TreeTrash, UploadService, UserShareService,
+    VaultService, WorkerAuthenticator, WorkerJobs,
 };
 use sc_clock::Clock;
 use sc_observability::Metrics;
@@ -34,6 +35,18 @@ pub struct DataServerServices {
     pub release: String,
 }
 
+/// The ports of the computers that lend disk space (AZ-4742): their token check, adding, joining and removing them,
+/// their copies, and the stop after a mass deletion.
+pub struct StorageMachineServices {
+    pub authenticator: Arc<dyn StorageMachineAuthenticator>,
+    pub lending: Arc<dyn StorageLending>,
+    pub copies: Arc<dyn LentCopies>,
+    pub erase_stop: Arc<dyn LentEraseStop>,
+    /// Where the reading connections the computers open are kept (AZ-4748).
+    pub channels: Arc<dyn LentChannels>,
+    pub repair_intake: Arc<dyn RepairIntake>,
+}
+
 /// Everything 11 calls, built by 12. 11 constructs none of it.
 pub struct ApiServices {
     pub authenticator: Arc<dyn Authenticator>,
@@ -42,6 +55,10 @@ pub struct ApiServices {
     pub sessions: Arc<dyn SessionService>,
     pub device_grants: Arc<dyn DeviceGrantService>,
     pub invites: Arc<dyn InviteService>,
+    /// The Google Drive connection of the import (AZ-4722); `feature_off` without the Google client files.
+    pub google_drive: Arc<dyn DriveConnectionService>,
+    /// The Google Drive import's runs (AZ-4723): start, pause, resume, cancel and the current run.
+    pub google_drive_import: Arc<dyn DriveImportService>,
     pub tree: Arc<dyn TreeService>,
     pub tree_reader: Arc<dyn TreeReader>,
     /// The user trash (ADR-008).
@@ -60,12 +77,15 @@ pub struct ApiServices {
     pub shared_uploads: Arc<dyn SharedUploads>,
     pub people: Arc<dyn PeopleDirectory>,
     pub admin: Arc<dyn AdminService>,
+    /// Teams on the admin page (ADR-022).
+    pub teams: Arc<dyn TeamAdmin>,
     pub accounts: Arc<dyn AccountService>,
     pub account_deletion: Arc<dyn AccountDeletionService>,
     pub thumbnail_states: Arc<dyn ThumbnailStateSource>,
     pub derived: Arc<dyn DerivedOpener>,
     pub worker_auth: Arc<dyn WorkerAuthenticator>,
     pub worker_jobs: Arc<dyn WorkerJobs>,
+    pub storage_machines: StorageMachineServices,
     /// Absent in v1.0 and v1.1 builds.
     pub vault: Option<Arc<dyn VaultService>>,
     /// The checks `/readyz` runs, registered by 12.

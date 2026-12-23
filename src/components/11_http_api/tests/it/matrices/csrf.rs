@@ -75,7 +75,7 @@ async fn a_same_origin_proof_or_a_bearer_passes_the_layer_on_every_checked_opera
 }
 
 #[tokio::test]
-async fn no_get_or_head_changes_state_except_the_named_exemption() {
+async fn no_get_or_head_changes_state_except_the_named_exemptions() {
     // Arrange
     let target = Target::stub().await;
     let (doc, plan) = plan(&target);
@@ -86,7 +86,13 @@ async fn no_get_or_head_changes_state_except_the_named_exemption() {
     // Assert
     outcome.report("reads");
     let exempt: Vec<String> = plan.exempt.iter().map(|o| o.label()).collect();
-    assert_eq!(exempt, ["GET /api/v1/auth/providers/{provider}/callback"]);
+    assert_eq!(
+        exempt,
+        [
+            "GET /api/v1/auth/providers/{provider}/callback",
+            "GET /api/v1/imports/google-drive/callback",
+        ]
+    );
     assert_eq!(outcome.cases, plan.reads.len());
     assert_eq!(failing_operations(&outcome), READ_SCHEMA_GAPS);
     for failure in &outcome.failures {

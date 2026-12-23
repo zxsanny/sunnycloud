@@ -34,6 +34,9 @@ class VaultChannel {
 
   Future<void> recoveryKeyClosed() => _call('recoveryKeyClosed');
 
+  /// Whether the Vault tab is on screen; while it is, the phone makes no picture of it, whatever the vault's state.
+  Future<void> screenShown(bool shown) => _call('screenShown', {'shown': shown});
+
   Future<void> unlock(String passphrase) => _call('unlock', {'passphrase': passphrase});
 
   Future<void> unlockWithRecovery(String recoveryKey) => _call('unlockWithRecovery', {'recovery_key': recoveryKey});

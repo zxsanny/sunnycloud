@@ -12,6 +12,7 @@
   import AccountMenu from './shell/AccountMenu.svelte';
   import ShellNav from './shell/ShellNav.svelte';
   import StorageMeter from './shell/StorageMeter.svelte';
+  import { provideStorageRefresh } from './shell/storage';
 
   interface Props {
     children: Snippet;
@@ -25,15 +26,20 @@
   let drawerOpen = $state(false);
   let quota = $state<Quota | null>(null);
   let quotaFailed = $state(false);
+
+  function readQuota() {
+    void api.getAccountsMeQuota().then((result) => {
+      if (result.ok) quota = result.value;
+      else quotaFailed = true;
+    });
+  }
+  provideStorageRefresh(readQuota);
   const admin = $derived(isAdmin(session.account));
 
   onMount(() => {
     // The role and the name come from the session profile; a page that already read it is not asked again.
     if (session.status === 'idle') void session.load();
-    void api.getAccountsMeQuota().then((result) => {
-      if (result.ok) quota = result.value;
-      else quotaFailed = true;
-    });
+    readQuota();
   });
 
   // Following a link closes the drawer.

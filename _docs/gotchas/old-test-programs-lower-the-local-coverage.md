@@ -10,3 +10,15 @@ When the code of a component changed since, the functions of its old builds coun
 
 Run `cargo llvm-cov clean --workspace` (in `src/`) before the run whose figure matters; it costs one full instrumented build.
 CI starts with an empty folder and is not affected. The folder also grows: 97 GB on 2026-12-16.
+
+Without a clean (loop 14, 2026-12-22; seconds, not a full build): a full run that has just passed leaves its profile in
+`llvm-cov-target/src.profdata`. Export it with the programs this run linked (`find ... -newermt '<start of the run>'`, plus the
+newest of every other name), then apply the gate to that file:
+
+```bash
+llvm-cov export --summary-only -instr-profile=src.profdata -ignore-filename-regex='(/\.cargo/registry|/rustc/|/tests/|/target/)' \
+  $(sed 's|^|-object target/llvm-cov-target/debug/deps/|' current.txt) > summary.json
+COVERAGE_SUMMARY_JSON=$PWD/summary.json scripts/ci/check-coverage.sh
+```
+
+It showed 98% and 92.6% where the gate had said 58% and 87% (two builds of component 11 in the folder).

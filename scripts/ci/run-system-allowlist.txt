@@ -4,7 +4,9 @@
 # that has no run_system call fails the gate, so the list cannot go stale.
 # Adding a line is the review: state in the pull request which function runs in system scope and why.
 src/components/01_identity/src/auth_repo.rs
+src/components/01_identity/src/team_repo.rs
 src/components/04_blobstore/tests/blobstore/system_scope_repo.rs
+src/components/04_blobstore/tests/stored/moved_system_scope_repo.rs
 src/components/07a_quota/tests/rls/system_scope_repo.rs
 src/components/05_sync_feed/tests/feed/system_scope_repo.rs
 src/components/07a_quota/src/admin_repo.rs
@@ -17,6 +19,8 @@ src/components/04_blobstore/src/gc_sweeper/sweep_repo.rs
 src/components/04_blobstore/src/orphan_sweeper/orphan_repo.rs
 src/components/04_blobstore/src/scrub/scrub_repo.rs
 src/components/04_blobstore/src/stored/mark_repo.rs
+src/components/04_blobstore/src/moved/moved_repo.rs
+src/components/04_blobstore/src/space_limits/limit_repo.rs
 src/components/05_sync_feed/src/epoch_repo.rs
 src/components/02_tree/src/maintenance_repo.rs
 src/components/06_sharing/src/lookup_repo.rs
@@ -25,6 +29,14 @@ src/components/03_transfer/src/janitor_repo.rs
 src/components/03_transfer/tests/transfer/real_account_repo.rs
 src/components/21_data_server/src/delivery/key_repo.rs
 src/components/21_data_server/src/enrolment/repo.rs
+src/components/21_data_server/src/lending/repo.rs
+src/components/21_data_server/src/lent/repo.rs
+src/components/21_data_server/src/lent/step_repo.rs
+src/components/21_data_server/src/lent/good_repo.rs
+src/components/21_data_server/src/lent/move_repo.rs
+src/components/21_data_server/src/lent/pool_repo.rs
+src/components/21_data_server/src/reading/repo.rs
+src/components/21_data_server/tests/lending/account_repo.rs
 src/components/21_data_server/src/copy/source_repo.rs
 src/components/21_data_server/src/copy/record_repo.rs
 src/components/21_data_server/src/removal/replica_repo.rs

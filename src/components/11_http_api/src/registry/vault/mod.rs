@@ -69,11 +69,11 @@ const CREATE: RouteSpec = RouteSpec::new(
 const LIST: RouteSpec = RouteSpec::new(
     HttpMethod::Get,
     VAULTS,
-    "VaultService::find_vault",
+    "VaultService::list_vaults",
     AuthClass::Session,
     BodyClass::None,
 )
-.summary("The caller's vault: its id and root folder, or an empty list")
+.summary("The caller's vaults, oldest first: the id and root folder of each")
 .response(wire::VAULT_LIST);
 
 const READ: RouteSpec = RouteSpec::new(

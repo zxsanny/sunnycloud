@@ -51,3 +51,8 @@ The dev database (`sunnycloud-pg18`) has `max_connections=100`. A whole-workspac
 `check-coverage.sh`) with the default parallelism fails about 15–150 sync-feed and transfer tests with "sorry, too many
 clients already" (some tests open 50 connections). Run with `-j 8`, then re-run only the failed tests with `-j 2`; a
 failure that repeats there is real (2026-12-19, loop 4 and 5 merge gates).
+
+A private gate server under the rootless daemon must set `PGDATA=/var/lib/postgresql/data` and mount a named volume at
+`/var/lib/postgresql`, as `sunnycloud-pg18` does: with the image's default `PGDATA` it exits at once with
+`mkdir: cannot create directory '/var/lib/postgresql/18': Permission denied`. Working form (2026-12-19, loop 9):
+`docker run -d --name sunnycloud-pg18-<loop> -e POSTGRES_PASSWORD=dev -e PGDATA=/var/lib/postgresql/data -v sunnycloud-pg18-<loop>:/var/lib/postgresql -p 127.0.0.1:<port>:5432 postgres:18-trixie -c max_connections=400`.

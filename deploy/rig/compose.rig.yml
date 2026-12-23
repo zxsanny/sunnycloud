@@ -53,6 +53,8 @@ secrets:
   provider_github_client_secret: { file: "${RIG_SHARED_DIR}/secrets/provider_github_client_secret" }
   provider_oidc_client_secret: { file: "${RIG_SHARED_DIR}/secrets/provider_oidc_client_secret" }
   apple_p8: { file: "${RIG_SHARED_DIR}/secrets/apple_p8" }
+  google_drive_client_id: { file: "${RIG_SHARED_DIR}/secrets/google_drive_client_id" }
+  google_drive_client_secret: { file: "${RIG_SHARED_DIR}/secrets/google_drive_client_secret" }
 
 services:
   caddy:
@@ -64,6 +66,7 @@ services:
     cap_add: !reset []
     volumes:
       - ./rig/Caddyfile.rig:/etc/caddy/Caddyfile:ro
+      - ${RIG_SHARED_DIR}/lend:/srv/lend:ro
     healthcheck:
       # Caddy's plain-HTTP site answers through to the api: the probe covers the hop Caddy to the api as well.
       test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8088/api/v1/server-info || wget -q -O /dev/null http://127.0.0.1:8088/api/v1/server-info"]

@@ -15,6 +15,7 @@
   import AppShell from './AppShell.svelte';
   import BrowserSessionsSection from './account/BrowserSessionsSection.svelte';
   import DevicesSection from './account/DevicesSection.svelte';
+  import LendStorageSection from './account/LendStorageSection.svelte';
   import LeaveSection from './account/LeaveSection.svelte';
   import ProfileCard from './account/ProfileCard.svelte';
   import StorageCard from './account/StorageCard.svelte';
@@ -148,11 +149,14 @@
           onretry={loadSessions}
           onrevoked={revoked}
         />
+        <LendStorageSection />
       </div>
       <div class="flex flex-col gap-6">
         <StorageCard {quota} error={quotaError} onretry={loadQuota} />
         <LeaveSection accountId={account?.id ?? null} ondeleted={deleted} />
         <p class="text-small text-ink-2">
+          <a class="text-link underline" href="/privacy">Privacy</a> ·
+          <a class="text-link underline" href="/terms">Terms</a> ·
           <a class="text-link underline" href="/licences">Open-source licences</a>
         </p>
       </div>

@@ -9,7 +9,8 @@ use crate::audit_commands;
 use crate::build_info;
 use crate::command_config;
 use crate::commands::{
-    AdminCommand, AuditCommand, Command, DataServerCommand, ScrubCommand, UserCommand,
+    AdminCommand, AuditCommand, Command, DataServerCommand, ScrubCommand, StorageMachineCommand,
+    UserCommand,
 };
 use crate::data_server_commands;
 use crate::dev_seed_commands;
@@ -19,6 +20,7 @@ use crate::exit::Exit;
 use crate::handler::{BoxFuture, Call, Handler};
 use crate::healthcheck;
 use crate::identity_commands;
+use crate::import_commands;
 use crate::key_commands;
 use crate::maintenance_commands;
 use crate::media_commands;
@@ -26,6 +28,7 @@ use crate::migration;
 use crate::outcome::Outcome;
 use crate::scrub_commands;
 use crate::serve;
+use crate::storage_machine_commands;
 use crate::user_commands;
 
 /// The binary's handler: every command calls into its own module. The match has no catch-all arm, so a command added
@@ -116,6 +119,9 @@ impl Handler for Commands {
                     command: AdminCommand::MediaStats,
                 } => media_commands::stats(call.services).await,
                 Command::Admin {
+                    command: AdminCommand::Import(args),
+                } => import_commands::run(args, &call).await,
+                Command::Admin {
                     command: AdminCommand::DataServers,
                 } => data_server_commands::list(call.services).await,
                 Command::Admin {
@@ -133,6 +139,9 @@ impl Handler for Commands {
                 Command::DataServer {
                     command: DataServerCommand::Check,
                 } => data_server_commands::check(call.services).await,
+                Command::StorageMachine {
+                    command: StorageMachineCommand::Run,
+                } => storage_machine_commands::run(call.services, call.cancel).await,
                 Command::Scrub {
                     command: ScrubCommand::Run { full, rate },
                 } => scrub_commands::run(*full, *rate, &call).await,

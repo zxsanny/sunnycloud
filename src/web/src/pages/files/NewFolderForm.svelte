@@ -15,7 +15,7 @@
     parent_not_found: 'This folder no longer exists.',
     not_found: 'This folder is not available any more.',
     forbidden: 'You can only view this folder.',
-    vault_entry_not_encrypted: 'This folder is in the vault. Add folders to it on the Vault page.',
+    vault_entry_not_encrypted: 'This folder is in a vault. Add folders to it on the Vaults page.',
   };
 
   async function create(event: SubmitEvent) {

@@ -171,7 +171,6 @@ impl DataServerConfig {
             step_files: STEP_FILES,
             check_files: STEP_FILES,
             clock_limit: RemovalSettings::default().clock_limit,
-            space_limit: self.space_limit,
             tunnel_port: self.tunnel_port(),
             stage_sweep: STAGE_SWEEP,
         }

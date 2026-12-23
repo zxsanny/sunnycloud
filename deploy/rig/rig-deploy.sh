@@ -294,6 +294,18 @@ build() { # build <sha>
   [[ -z "$missing" ]] || die "build finished but images are missing: $missing"
 }
 
+# What https://<site>/lend/ hands to a computer that lends a disk, packed from the release that is about to run. Readable for
+# Caddy, which has no right to read past the modes; each file is replaced whole.
+publish_lend() { # publish_lend <sha>
+  log "packing the setup file for lending computers from ${1:0:12}"
+  rrun 'src="$ROOT/releases/$1/deploy/storage-machine"; [ -f "$src/lend.sh" ] || { echo "this release has no lend.sh: the file is left as it is"; mkdir -p "$SHARED/lend"; exit 0; }
+    new="$SHARED/lend.new"; rm -rf "$new"; mkdir -p "$new" "$SHARED/lend"
+    bash "$src/storage-machine.sh" pack "sunnycloud-api:${1:0:12}" "$new/sunnycloud-storage-machine.tar.gz"
+    cp "$src/lend.sh" "$new/lend.sh"
+    chmod 755 "$SHARED/lend"; chmod 644 "$new"/*
+    mv -f "$new"/* "$SHARED/lend/"; rmdir "$new"' "$1" || die "the setup file for lending computers could not be packed: nothing was changed on the running stack"
+}
+
 up() { # up <sha>
   log "compose up -d (no build) for ${1:0:12}"
   SSH_LIMIT=900 rrun 'echo "$1" > "$SHARED/current"; rcompose "$1" up -d --no-build' "$1" \
@@ -358,6 +370,7 @@ cmd_deploy() {
   cmd_preflight || die "preflight failed: fix the FAIL lines above"
   upload "$sha"
   build "$sha" || { rc=$?; log "build did not finish (exit $rc); nothing was changed on the running stack"; exit "$rc"; }
+  publish_lend "$sha"
   up "$sha"
   wait_healthy "$sha" || die "the stack is not healthy; rollback with: rig-deploy.sh rollback (previous-good), logs with: rig-deploy.sh logs"
   probe || die "the loopback probe failed"
@@ -374,6 +387,7 @@ cmd_rollback() {
   [[ "$(rrun 'for img in sunnycloud-api sunnycloud-worker sunnycloud-decoder; do docker images -q "$img:${1:0:12}" </dev/null; done | wc -l' "$sha")" -ge 3 ]] \
     || die "images of $short are gone from rig: deploy it again"
   log "rollback to $short (a release that applied a database migration cannot be rolled back this way: the api refuses an older schema)"
+  publish_lend "$sha"
   up "$sha"
   wait_healthy "$sha" || die "rolled-back stack is not healthy"
   probe || die "the loopback probe failed"

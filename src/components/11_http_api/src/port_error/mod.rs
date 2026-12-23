@@ -6,6 +6,7 @@ mod data_server;
 mod files;
 mod identity;
 mod services;
+mod storage_machine;
 
 use std::time::Duration;
 
@@ -20,6 +21,11 @@ pub use files::entry_error_code;
 pub trait PortError {
     /// The failure for the request `request_id`. A tier-3 variant keeps its fault for the log only.
     fn into_domain(self, request_id: CorrelationId) -> DomainError;
+
+    /// More about a business failure for the body's `reason`, where the code alone is too coarse.
+    fn reason(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 /// A port variant whose meaning has no row in the `sc_error` table yet. It is answered as an opaque 500 and

@@ -76,7 +76,7 @@ impl Owner {
             .expect("gc queue"),
         );
         let ledger = Arc::new(PgQuotaLedger::new(QuotaConfig {
-            default_quota_bytes: 1 << 40,
+            default_quota_bytes: Some(1 << 40),
             sign_up_quota_bytes: 1 << 40,
         }));
         let tree = Arc::new(PgTreeService::new(

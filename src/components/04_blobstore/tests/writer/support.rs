@@ -14,8 +14,8 @@ use sc_config::Secret;
 use sc_db::Db;
 use sc_testdb::{TestDb, clock_at_start};
 use sunnycloud_blobstore::{
-    BlobLayout, BlobstoreConfig, ChunkCipher, FileBlobWriter, HEADER_LEN, Header, MasterKeyring,
-    SyncBarrier, SyncHook, blob_path,
+    BlobLayout, BlobVolumeSpace, BlobstoreConfig, ChunkCipher, FileBlobWriter, HEADER_LEN, Header,
+    MasterKeyring, PgSpaceLimits, SyncBarrier, SyncHook, blob_path,
 };
 use uuid::Uuid;
 
@@ -110,6 +110,19 @@ impl Rig {
         let audit = AuditWriter::new(self.api.clone(), clock_at_start());
         let keyring = Arc::new(MasterKeyring::new(config.clone(), self.api.clone(), audit));
         FileBlobWriter::new(&config, keyring, SyncBarrier::new(Duration::ZERO)).expect("writer")
+    }
+
+    /// A writer over a space with the stored limits, as a process builds them at its start.
+    pub async fn limited_writer(&self) -> (FileBlobWriter, PgSpaceLimits) {
+        let config = config(
+            &self.volume,
+            &self.scratch.0.join("master.key"),
+            &Settings::default(),
+        );
+        let space = Arc::new(BlobVolumeSpace::new(&config));
+        let limits = PgSpaceLimits::new(self.api.clone(), Arc::clone(&space));
+        limits.load().await.expect("limits");
+        (self.second_writer().with_space(space), limits)
     }
 
     /// Another writer on the same volume and the same loaded keyring: it shares no state with `writer`.

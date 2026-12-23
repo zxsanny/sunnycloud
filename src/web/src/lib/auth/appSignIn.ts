@@ -31,20 +31,49 @@ export function readAppAttempt(query: URLSearchParams): AppAttempt | null {
   return checked(query.get('client'), query.get('code_challenge'), query.get('state'));
 }
 
-/** Kept for this tab only, because the way leads over the provider's pages. It holds no secret. */
-export function keepAppAttempt(attempt: AppAttempt) {
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(attempt));
+/**
+ * Kept for this tab only, because the way leads over the provider's pages. It holds no secret. A browser that blocks
+ * storage keeps nothing: `false`, and the return page cannot open the app (the theme's rule for blocked storage).
+ */
+export function keepAppAttempt(attempt: AppAttempt): boolean {
+  try {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(attempt));
+    return true;
+  } catch (cause) {
+    console.warn('The phone sign-in cannot be kept in browser storage.', cause);
+    return false;
+  }
 }
 
+/** The attempt this tab keeps; null when there is none, it is malformed, or the browser blocks storage. */
 export function keptAppAttempt(): AppAttempt | null {
-  const stored = sessionStorage.getItem(STORAGE_KEY);
+  let stored: string | null;
+  try {
+    stored = sessionStorage.getItem(STORAGE_KEY);
+  } catch (cause) {
+    console.warn('The phone sign-in cannot be read from browser storage.', cause);
+    return null;
+  }
   if (stored === null) return null;
-  const { client, challenge, state } = JSON.parse(stored) as Record<string, unknown>;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stored);
+  } catch (cause) {
+    if (!(cause instanceof SyntaxError)) throw cause;
+    return null;
+  }
+  if (typeof parsed !== 'object' || parsed === null) return null;
+  const { client, challenge, state } = parsed as Record<string, unknown>;
   return checked(client, challenge, state);
 }
 
+/** A browser that blocks storage holds no attempt, so there is nothing to forget. */
 export function forgetAppAttempt() {
-  sessionStorage.removeItem(STORAGE_KEY);
+  try {
+    sessionStorage.removeItem(STORAGE_KEY);
+  } catch (cause) {
+    console.warn('The phone sign-in cannot be removed from browser storage.', cause);
+  }
 }
 
 /** The address that opens the app signed in. */

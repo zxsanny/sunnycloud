@@ -153,7 +153,7 @@ impl MainLink {
 }
 
 /// A failed send: unreachable (connection, timeout), else unexpected.
-pub(super) fn transport(error: reqwest::Error) -> LinkError {
+pub(crate) fn transport(error: reqwest::Error) -> LinkError {
     if error.is_connect() || error.is_timeout() || error.is_request() {
         LinkError::Unreachable
     } else {
@@ -166,7 +166,7 @@ pub(super) fn transport(error: reqwest::Error) -> LinkError {
 }
 
 /// An answer that is not a success.
-pub(super) fn refused(status: StatusCode) -> LinkError {
+pub(crate) fn refused(status: StatusCode) -> LinkError {
     match status {
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => LinkError::Refused,
         StatusCode::NOT_FOUND => LinkError::NotAvailable,

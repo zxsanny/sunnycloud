@@ -190,6 +190,7 @@ fn reader_error(error: TreeReaderError) -> DownloadError {
 fn blob_error(error: BlobError, total_size: i64) -> DownloadError {
     match error {
         BlobError::BlobMissing | BlobError::Corrupt => DownloadError::ContentUnavailable,
+        BlobError::HoldersOffline => DownloadError::HoldersOffline,
         BlobError::RangeNotSatisfiable => DownloadError::RangeNotSatisfiable { total_size },
         other => DownloadError::Storage(Box::new(other)),
     }

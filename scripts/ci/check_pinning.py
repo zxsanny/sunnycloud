@@ -12,7 +12,8 @@ usage: check_pinning.py ROOT
   and the release decoder image `ghcr.io/zxsanny/sunnycloud-decoder:${SUNNYCLOUD_VERSION:?...}`
   (the one tag, named in the release outline of containerization.md), and the data server image
   `sunnycloud-data-server:${SC_DS_TAG:?...}`, which data-server.sh builds on the host from the repository's pinned Dockerfile
-  (AZ-4517), so it has no registry digest
+  (AZ-4517), so it has no registry digest, and the lent computer's `sunnycloud-storage-machine:${SC_SM_TAG:?...}`, which
+  storage-machine.sh loads from the file it was packed into (AZ-4743)
 """
 
 import re
@@ -27,6 +28,8 @@ DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 DIGEST_VARIABLE = re.compile(r"@\$\{[A-Z][A-Z0-9_]*_IMAGE_DIGEST:\?[^}]*\}\s*$")
 RELEASE_DECODER_TAG = re.compile(r"^ghcr\.io/zxsanny/sunnycloud-decoder:\$\{SUNNYCLOUD_VERSION:\?[^}]*\}\s*$")
 HOST_BUILT_DATA_SERVER = re.compile(r"^sunnycloud-data-server:\$\{SC_DS_TAG:\?[^}]*\}\s*$")
+HANDED_OVER_STORAGE_MACHINE = re.compile(r"^sunnycloud-storage-machine:\$\{SC_SM_TAG:\?[^}]*\}\s*$")
+LOCAL_IMAGES = (RELEASE_DECODER_TAG, HOST_BUILT_DATA_SERVER, HANDED_OVER_STORAGE_MACHINE)
 FROM = re.compile(r"^\s*FROM\s+(?:--\S+\s+)*(?P<image>\S+)(?:\s+AS\s+(?P<name>\S+))?\s*$", re.IGNORECASE)
 IMAGE_LINE = re.compile(r"^(?P<indent>\s*)(?:-\s+)?image:\s*(?P<value>[^\s#]+)")
 FORK_CHECKOUT = re.compile(r"github\.event\.pull_request\.head|github\.head_ref|pull_request\.head\.(?:sha|ref|repo)|head\.repo")
@@ -127,7 +130,7 @@ def check_compose(path, report):
             continue
         # the whole value: a `${NAME:?message}` has spaces in it
         value = line.split("image:", 1)[1].split(" #", 1)[0].strip().strip("\"'")
-        if DIGEST_VARIABLE.search(value) or RELEASE_DECODER_TAG.match(value) or HOST_BUILT_DATA_SERVER.match(value):
+        if DIGEST_VARIABLE.search(value) or any(image.match(value) for image in LOCAL_IMAGES):
             continue
         indent = len(match.group("indent"))
         if line.lstrip().startswith("- "):

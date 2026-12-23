@@ -8,7 +8,10 @@ mod held;
 mod install;
 mod keys;
 mod kit;
+mod lent;
 mod motion;
+mod moved;
+mod moved_system_scope_repo;
 #[allow(dead_code)]
 #[path = "../reader/support.rs"]
 mod support;

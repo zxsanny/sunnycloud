@@ -3,7 +3,7 @@ kind: queue-item
 order: 850
 source: operator, 2026-12-03 (chat): company features, to be designed in a later autodev session, after team spaces
 origin: operator
-depends_on: [AZ-4492, AZ-4495, AZ-4500]
+depends_on: [AZ-4736]
 status: ready
 blocked_on:
 created: 2026-12-03
@@ -25,7 +25,7 @@ An administrator manages the installation from the web and can see who did what.
 
 ## Code sections
 Components 07 admin, 11 http_api, 16 web_app (admin page); helper audit log (`data_model.md` § 10.1). Space
-administration is already tasked (AZ-4495).
+administration is built (AZ-4736, Admin, Teams).
 
 ## Acceptance checks
 An admin reads an activity log in the web panel; a non-admin cannot. The rest is written by the design.

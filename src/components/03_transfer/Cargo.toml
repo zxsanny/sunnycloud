@@ -21,6 +21,15 @@ sc_observability = { path = "../../shared/observability" }
 # `stage_small` hands its verified body to the writer as a one-piece stream; the versions `contracts` uses.
 bytes = { workspace = true }
 futures-core = { version = "0.3", default-features = false }
+# The Google Drive import's download body as a stream (AZ-4723); the version and features 02 uses.
+# `std` for its async lock, which the copies under way share (AZ-4755).
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+# The Google Drive import calls Drive API v3 (AZ-4723). TLS as in 01 and sync-core: rustls with the ring provider and
+# the platform verifier; JSON answers through serde.
+reqwest = { workspace = true, features = ["rustls-no-provider"] }
+rustls = { workspace = true }
+rustls-platform-verifier = "0.7.1"
+serde = { workspace = true }
 # The stored response of a batch commit (`commit_receipts.response`, jsonb); the workspace version.
 serde_json = { workspace = true }
 # The repository modules run their statements on the transaction's connection; same features as sc_db.
@@ -50,3 +59,5 @@ sunnycloud-identity = { path = "../01_identity" }
 media-api = { path = "../08_media_jobs" }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 uuid = { workspace = true, features = ["v4"] }
+# The access token the Google Drive import tests hand the job (AZ-4723).
+zeroize = { workspace = true }

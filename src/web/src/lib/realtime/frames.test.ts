@@ -1,12 +1,11 @@
-import { BinaryPacker } from 'packbin';
 import { describe, expect, it } from 'vitest';
 import { hexOf, loadVectors } from '../../../tests/support/realtimeVectors';
+import { repack } from '../../../tests/support/realtimeRepack';
 import {
   decodeClientFrame,
   decodeServerFrame,
   encodePing,
   encodeSubscribe,
-  schemes,
   type ChangeFrame,
 } from './frames';
 
@@ -19,85 +18,6 @@ const vector = (name: string) => {
 
 const seq = (from: number, count: number) => Uint8Array.from({ length: count }, (_, i) => from + i);
 const hexSeq = (from: number, count: number) => hexOf(seq(from, count));
-
-/** The row packbin packs for a decoded server frame, to prove fields and bytes agree both ways. */
-function repack(frame: ReturnType<typeof expectFrame>): Uint8Array {
-  const raw = (hex: string | null) =>
-    hex === null
-      ? null
-      : Uint8Array.from(hex.replaceAll('-', '').match(/../g) ?? [], (b) => parseInt(b, 16));
-  switch (frame.type) {
-    case 'hello':
-      return BinaryPacker.pack(schemes.hello, {
-        version: frame.version,
-        ping_interval_s: frame.pingIntervalS,
-        max_client_frame: frame.maxClientFrame,
-      });
-    case 'pong':
-      return BinaryPacker.pack(schemes.pong, { nonce: frame.nonce });
-    case 'reset':
-      return BinaryPacker.pack(schemes.reset, {
-        reason: frame.reason,
-        epoch: frame.epoch,
-        seq: frame.seq,
-      });
-    case 'thumbState':
-      return BinaryPacker.pack(schemes.thumbState, {
-        content_hash: raw(frame.contentHash) as Uint8Array,
-        state: ['none', 'pending', 'ready', 'failed'].indexOf(frame.state),
-      });
-    case 'change':
-      return BinaryPacker.pack(schemes.change, {
-        epoch: frame.epoch,
-        seq: frame.seq,
-        node_id: raw(frame.nodeId) as Uint8Array,
-        kind: frame.nodeKind === 'file' ? 0 : 1,
-        thumb: ['none', 'pending', 'ready', 'failed'].indexOf(frame.thumb),
-        name: frame.name,
-        parent_id: raw(frame.parentId),
-        revision_id: raw(frame.revisionId),
-        size: frame.size,
-        content_hash: raw(frame.contentHash),
-        media_type: frame.mediaType,
-        deleted: frame.deleted ? true : null,
-        end: frame.end ? true : null,
-      });
-    case 'sharedOpened':
-      return BinaryPacker.pack(schemes.sharedOpened, {
-        folder_id: raw(frame.folderId) as Uint8Array,
-      });
-    case 'sharedChange':
-      return BinaryPacker.pack(schemes.sharedChange, {
-        folder_id: raw(frame.folderId) as Uint8Array,
-        seq: frame.seq,
-        node_id: raw(frame.nodeId) as Uint8Array,
-        kind: frame.nodeKind === 'file' ? 0 : 1,
-        thumb: ['none', 'pending', 'ready', 'failed'].indexOf(frame.thumb),
-        name: frame.name,
-        revision_id: raw(frame.revisionId),
-        size: frame.size,
-        content_hash: raw(frame.contentHash),
-        media_type: frame.mediaType,
-      });
-    case 'sharedGone':
-      return BinaryPacker.pack(schemes.sharedGone, {
-        folder_id: raw(frame.folderId) as Uint8Array,
-        node_id: raw(frame.nodeId) as Uint8Array,
-        seq: frame.seq,
-      });
-    case 'sharedEnded':
-      return BinaryPacker.pack(schemes.sharedEnded, {
-        folder_id: raw(frame.folderId) as Uint8Array,
-        reason: frame.reason,
-      });
-    case 'sharedThumb':
-      return BinaryPacker.pack(schemes.sharedThumb, {
-        folder_id: raw(frame.folderId) as Uint8Array,
-        content_hash: raw(frame.contentHash) as Uint8Array,
-        state: ['none', 'pending', 'ready', 'failed'].indexOf(frame.state),
-      });
-  }
-}
 
 function expectFrame(bytes: Uint8Array) {
   const decoded = decodeServerFrame(bytes);
@@ -259,6 +179,15 @@ describe('the server frames: the good vectors', () => {
     'shared_gone',
     'shared_ended_folder_gone',
     'shared_thumb_ready',
+    'data_server_row_active',
+    'data_server_row_waiting',
+    'data_server_row_revoked_must_enrol',
+    'storage_machine_row_waiting',
+    'storage_machine_row_joined',
+    'storage_machine_row_removed',
+    'storage_machine_gone',
+    'drive_import_running',
+    'drive_import_failed_reconnect',
   ])('packs the decoded fields of %s back to the bytes of the vector', (name) => {
     // Act
     const bytes = repack(expectFrame(vector(name)));

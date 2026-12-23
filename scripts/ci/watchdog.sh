@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Runs a command and never lets it hang silently: prints a heartbeat every WATCHDOG_TICK seconds
-# (elapsed, state, output growth) and, when the command prints nothing for WATCHDOG_STALL seconds,
-# reports STALLED, kills the whole process group and exits 124.
+# (elapsed, state, output growth, processor time) and, when the command neither prints nor uses processor time for
+# WATCHDOG_STALL seconds, reports STALLED, kills the whole process group and exits 124. Processor time counts as work
+# because a long silent step (a fat-LTO link: the settings-release job, AZ-4730) is busy, while a hung one waits.
 # usage: watchdog.sh [--name LABEL] -- COMMAND [ARGS...]      (the "--" is optional)
 # Exit code: the command's own code, 124 on STALLED.
-# Defaults: WATCHDOG_TICK=30, WATCHDOG_STALL=120 (seconds, integers). The environment variables exist for the fast test only.
+# Defaults: WATCHDOG_TICK=30, WATCHDOG_STALL=120 (seconds, integers). The environment variables exist for the fast check
+# (scripts/ci/README.md) and for the steps of ci.yml that set a longer limit.
 set -uo pipefail
 
 tick="${WATCHDOG_TICK:-30}"
@@ -34,13 +36,15 @@ done
 log="$(mktemp)"
 tail_pid=""
 alive() { ps -p "$1" >/dev/null; }
+# Processor seconds of the processes still running in the command's session (its own pid is the session id).
+cpu_seconds() { ps -s "$1" -o times= | awk '{ total += $1 } END { print total + 0 }'; }
 cleanup() {
   if [ -n "$tail_pid" ] && alive "$tail_pid"; then kill "$tail_pid" || echo "$tag could not stop the output follower $tail_pid" >&2; fi
   rm -f "$log"
 }
 trap cleanup EXIT
 
-echo "$tag $name: start, heartbeat every ${tick}s, silence limit ${stall}s"
+echo "$tag $name: start, heartbeat every ${tick}s, limit ${stall}s without output or processor time"
 
 # The command gets its own session so a kill reaches every child it spawned (pid == process group id).
 setsid "$@" </dev/null >"$log" 2>&1 &
@@ -50,6 +54,7 @@ tail_pid=$!
 
 start=$SECONDS
 prev_size=0
+prev_cpu=0
 last_beat_size=0
 last_change=$SECONDS
 idle=0
@@ -59,13 +64,15 @@ stalled=0
 while alive "$cmd_pid"; do
   sleep 1
   size="$(stat -c %s "$log")"
-  if [ "$size" -ne "$prev_size" ]; then last_change=$SECONDS; fi
+  cpu="$(cpu_seconds "$cmd_pid")"
+  if [ "$size" -ne "$prev_size" ] || [ "$cpu" -ne "$prev_cpu" ]; then last_change=$SECONDS; fi
   idle=$((SECONDS - last_change))
   prev_size="$size"
+  prev_cpu="$cpu"
   if [ "$SECONDS" -ge "$next_beat" ]; then
     growth=$((size - last_beat_size))
-    if [ "$growth" -gt 0 ]; then state="PROGRESSING"; else state="QUIET"; fi
-    echo "$tag $name: elapsed=$((SECONDS - start))s state=$state output=+${growth}B total=${size}B idle=${idle}s"
+    if [ "$growth" -gt 0 ]; then state="PROGRESSING"; elif [ "$idle" -eq 0 ]; then state="BUSY"; else state="QUIET"; fi
+    echo "$tag $name: elapsed=$((SECONDS - start))s state=$state output=+${growth}B total=${size}B cpu=${cpu}s idle=${idle}s"
     last_beat_size="$size"
     next_beat=$((SECONDS + tick))
   fi
@@ -76,7 +83,7 @@ while alive "$cmd_pid"; do
 done
 
 if [ "$stalled" -eq 1 ]; then
-  echo "$tag $name: STALLED elapsed=$((SECONDS - start))s no output for ${idle}s (limit ${stall}s), aborting process group $cmd_pid"
+  echo "$tag $name: STALLED elapsed=$((SECONDS - start))s no output and no processor time for ${idle}s (limit ${stall}s), aborting process group $cmd_pid"
   kill -TERM -- "-$cmd_pid" || echo "$tag $name: process group $cmd_pid was already gone"
   for _ in $(seq 1 "$kill_grace"); do
     alive "$cmd_pid" || break

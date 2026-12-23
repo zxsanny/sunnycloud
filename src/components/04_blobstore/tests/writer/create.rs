@@ -5,7 +5,7 @@
 
 use std::os::unix::fs::MetadataExt;
 
-use contracts::{BlobError, BlobWriter};
+use contracts::{BlobError, BlobWriter, SpaceLimits};
 use uuid::Uuid;
 
 use crate::support::{MIB, Rig, Settings, created, write_in_order};
@@ -34,6 +34,49 @@ async fn a_file_that_would_leave_less_than_the_reserve_is_free_space_floor_and_l
     );
     assert!(!rig.path(blob_id).exists());
     assert!(rig.blob_files().is_empty());
+    rig.finish().await;
+}
+
+#[tokio::test]
+async fn a_set_space_limit_holds_at_once_and_after_a_restart_until_it_is_removed() {
+    // Arrange
+    let rig = Rig::new().await;
+    let size = 30 * MIB as i64;
+    let plan = || rig.writer.plan(Uuid::new_v4(), size).expect("plan");
+    let (writer, limits) = rig.limited_writer().await;
+
+    // Act
+    let unknown = limits
+        .set(Some(Uuid::new_v4()), Some(1))
+        .await
+        .expect("set");
+    let set = limits.set(None, Some(50 * MIB as i64)).await.expect("set");
+    let first = writer.create_file(plan(), size, true).await;
+    let second = writer.create_file(plan(), size, true).await;
+    let (restarted, after_restart) = rig.limited_writer().await;
+    let third = restarted.create_file(plan(), size, true).await;
+    let stored = after_restart.all().await.expect("limits");
+    let disk = after_restart.main_disk_bytes().await.expect("disk");
+    after_restart.set(None, None).await.expect("removed");
+    let fourth = restarted.create_file(plan(), size, true).await;
+
+    // Assert
+    assert!(set && !unknown);
+    assert!(first.is_ok(), "{first:?}");
+    assert!(
+        matches!(second, Err(BlobError::FreeSpaceFloor)),
+        "{second:?}"
+    );
+    assert!(matches!(third, Err(BlobError::FreeSpaceFloor)), "{third:?}");
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].limit_bytes, 50 * MIB as i64);
+    assert!(
+        disk > 50 * MIB as i64,
+        "the size of the disk, not the limit: {disk}"
+    );
+    assert!(fourth.is_ok(), "{fourth:?}");
+    assert_eq!(rig.blob_files().len(), 2);
+    drop((writer, limits, restarted, after_restart));
     rig.finish().await;
 }
 

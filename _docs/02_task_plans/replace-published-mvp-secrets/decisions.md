@@ -55,7 +55,7 @@ harvestable ciphertext in the public history, which is the problem this item exi
 **Recommendation**: C. It is the only option that does not leak, and among the two that do not, it is the simpler
 one: no second repository, keys or scripts for about two values the consoles can issue again.
 **Second opinion**: an independent agent (Opus, read-only) chose C, with B as runner-up: **agrees**.
-**Outcome**: waiting: asked 2026-12-19
+**Outcome**: waiting: asked 2026-12-19, again 2026-12-23
 **Flagged**: no
 
 ### S2: The stopped zxstation MVP's data
@@ -72,7 +72,10 @@ wrapped by the published `master_key`.
 | If it is wrong | data loss of whatever was only there | nothing | leak, for someone who gets a copy of the disk and the published key |
 | Automation | one command (`mvp-down.sh` is already done; remove the volume and the blobs folder) | the MVP stack up again, `sunnycloud admin rewrap`, down again | none |
 
+**Evidence (2026-12-23)**: the blobs folder holds 6 files (190 MB), all written on 2026-11-20 and 2026-11-21; no
+container of the stack exists; the volume `sunnycloud-mvp_pgdata` was not opened (which files these are: not verified).
+
 **Recommendation**: A if nothing on it is still needed, B otherwise; only the owner knows which.
 **Second opinion**: not run (the choice turns on a fact only the owner has: whether the data is still needed).
-**Outcome**: waiting: asked 2026-12-19
+**Outcome**: waiting: asked 2026-12-19, again 2026-12-23
 **Flagged**: no

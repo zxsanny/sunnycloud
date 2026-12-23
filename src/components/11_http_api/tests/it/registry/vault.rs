@@ -185,7 +185,7 @@ fn each_vault_operation_declares_its_classes_owner_id_params_and_statuses() {
                 "owner": "VaultService::create_vault", "ids": [{"name": "root_node_id", "in": "body"}],
                 "statuses": ["201", "400", "401", "403", "404", "409", "413", "426", "500", "503"]}),
             json!({"auth": "Session", "body": "None", "mutates": false,
-                "owner": "VaultService::find_vault", "ids": [],
+                "owner": "VaultService::list_vaults", "ids": [],
                 "statuses": ["200", "401", "403", "426", "500"]}),
             json!({"auth": "Session", "body": "None", "mutates": false,
                 "owner": "VaultService::get_header", "ids": path_id,

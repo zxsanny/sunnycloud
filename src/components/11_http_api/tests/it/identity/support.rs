@@ -15,6 +15,7 @@ use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::auth::support::{DEVICE_TOKEN, MEMBER_TOKEN, ScriptedAuthenticator, ScriptedWorkerAuth};
+use crate::harness::recording_drive::RecordingDrive;
 use crate::harness::recording_identity::{
     RecordingAccounts, RecordingAdmin, RecordingDeletion, RecordingDeviceGrants, RecordingInvites,
     RecordingSessions, RecordingSignIn,
@@ -67,6 +68,8 @@ impl Stack {
             admin: RecordingAdmin::new(&script),
             accounts: RecordingAccounts::new(&script),
             account_deletion: RecordingDeletion::new(&script),
+            google_drive: RecordingDrive::new(&script),
+            google_drive_import: RecordingDrive::new(&script),
             ..stub_services(&script, metrics.clone())
         };
         let mut config = default_config();
@@ -183,6 +186,7 @@ pub fn quota() -> QuotaView {
         effective_limit: 1_000_000,
         used: 400,
         reserved: 25,
+        shared_free: Some(999_575),
     }
 }
 

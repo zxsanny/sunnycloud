@@ -131,6 +131,30 @@ Limit `0` and `i64::MAX` behaviour is not in the description (gap G-07a-1); the 
 **Max execution time**: 3 s
 **Dependencies**: PostgreSQL
 
+### IT-07a-15: People without a limit share the free space (AZ-4733)
+**Summary**: with no installation default, everyone without an own limit reads the same `shared_free`, and it follows the disk.
+**Traces to**: AC-39
+**Input data**: no `default_quota`; two accounts; a `SharedSpace` double whose free space changes.
+**Expected result**: `shared_free` is the same for both, `effective_limit = used + reserved + shared_free`; both fall with the disk; a reservation above any old default is `Reserved`.
+**Max execution time**: 2 s
+**Dependencies**: PostgreSQL
+
+### IT-07a-16: An own limit still holds beside the shared space (AZ-4733)
+**Summary**: a person with a limit is refused at it and does not see the shared space.
+**Traces to**: AC-39
+**Input data**: no `default_quota`; one account with a limit, one without; the same reservation on both.
+**Expected result**: the first gets `QuotaExceeded` and `shared_free = null`; the second gets `Reserved`.
+**Max execution time**: 2 s
+**Dependencies**: PostgreSQL
+
+### IT-07a-17: A default shares nothing; no default and no space is a failure (AZ-4733)
+**Summary**: `default_quota` set works as before; without it a missing `SharedSpace` is an error, never an unlimited account.
+**Traces to**: AC-39
+**Input data**: a default of 1 GiB; then no default and no `SharedSpace`.
+**Expected result**: `shared_free = null` and the default as the limit; then an internal failure from `view`.
+**Max execution time**: 2 s
+**Dependencies**: PostgreSQL
+
 ## Performance Tests
 
 > **WAIVED 2026-12-02** (owner decision, AZ-4457; `tests/gap-decisions.md` row 38): the numeric performance budgets in this section are waived. They were measured only on reference hardware (REF-SRV, REF-CPU4), were `NOT-RUN(HW-REF)` since creation and never gave a PASS; reason: hardware performance is not our product logic. The perf cases that carry only a budget are deleted; the functional behaviour of each AC stays tested by the other cases of this file. Any "As built" line below that names a deleted perf test describes a removed case.

@@ -7,7 +7,8 @@
 //!
 //! Repairs (AZ-4515): a file needs repair when its row is `committed` and marked unavailable (the reader or the scrub
 //! found it damaged or missing). The mark is only ever set on committed rows, and an upload or a file being collected
-//! is never committed, so neither is listed nor taken (AC-6).
+//! is never committed, so neither is listed nor taken (AC-6). A moved file that is wanted back (`storage_returns`, AZ-4747)
+//! is taken the same way.
 
 use contracts::BlobRef;
 use sc_db::{Db, DbError, RunError};
@@ -36,14 +37,32 @@ const HANDOUT: &str = "SELECT EXISTS (SELECT 1 FROM blobs b \
 const NEEDS: &str = "SELECT b.id, b.master_key_id FROM blobs b \
      WHERE EXISTS (SELECT 1 FROM data_servers d WHERE d.id = $1 AND d.state = 'enrolled') \
      AND ($2::uuid IS NULL OR b.id > $2) AND b.size IS NOT NULL \
-     AND b.state = 'committed' AND b.unavailable_at IS NOT NULL \
+     AND ((b.state = 'committed' AND b.unavailable_at IS NOT NULL) \
+     OR EXISTS (SELECT 1 FROM storage_returns r WHERE r.blob_id = b.id)) \
      ORDER BY b.id LIMIT $3";
 
 /// The record a repair of `$2` offered by the enrolled data server `$1` is checked against, while the file still
 /// needs repair.
 const REPAIRABLE: &str = "SELECT b.size, b.wrapped_key, b.master_key_id FROM blobs b \
-     WHERE b.id = $2 AND b.size IS NOT NULL AND b.state = 'committed' AND b.unavailable_at IS NOT NULL \
+     WHERE b.id = $2 AND b.size IS NOT NULL AND ((b.state = 'committed' AND b.unavailable_at IS NOT NULL) \
+     OR EXISTS (SELECT 1 FROM storage_returns r WHERE r.blob_id = b.id)) \
      AND EXISTS (SELECT 1 FROM data_servers d WHERE d.id = $1 AND d.state = 'enrolled')";
+
+/// The same for the lent computer `$1` (AZ-4744): with a copy that is not ordered erased. A removed computer gives files back before
+/// it erases (AZ-4747).
+const REPAIRABLE_BY_LENT: &str = "SELECT b.size, b.wrapped_key, b.master_key_id FROM blobs b \
+     WHERE b.id = $2 AND b.size IS NOT NULL AND ((b.state = 'committed' AND b.unavailable_at IS NOT NULL) \
+     OR EXISTS (SELECT 1 FROM storage_returns r WHERE r.blob_id = b.id)) \
+     AND EXISTS (SELECT 1 FROM storage_copies c JOIN storage_machines m ON m.id = c.machine_id \
+     WHERE m.id = $1 AND m.state <> 'waiting_for_join' AND c.blob_id = b.id AND c.claimed_at IS NOT NULL \
+     AND c.erase_ordered_at IS NULL)";
+
+/// Whose offer a repair is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SenderKind {
+    DataServer,
+    LentComputer,
+}
 
 /// One wanted row: blob id, master key id, whether the main server can hand it out.
 pub(super) type WantedRow = (Uuid, i16, bool);
@@ -100,16 +119,21 @@ pub(super) async fn needs(
     .await
 }
 
-/// The record of `blob_id` when the data server is enrolled and the file needs repair; `None` otherwise.
+/// The record of `blob_id` when the sender may repair it and the file needs repair; `None` otherwise.
 pub(super) async fn repairable(
     db: &Db,
-    data_server_id: Uuid,
+    kind: SenderKind,
+    sender_id: Uuid,
     blob_id: Uuid,
 ) -> Result<Option<BlobRef>, RunError<DbError>> {
+    let statement = match kind {
+        SenderKind::DataServer => REPAIRABLE,
+        SenderKind::LentComputer => REPAIRABLE_BY_LENT,
+    };
     let row: Option<(i64, Vec<u8>, i16)> = db
         .run_system("data_server_repair_record", async |tx| {
-            sqlx::query_as(REPAIRABLE)
-                .bind(data_server_id)
+            sqlx::query_as(statement)
+                .bind(sender_id)
                 .bind(blob_id)
                 .fetch_optional(tx.conn())
                 .await

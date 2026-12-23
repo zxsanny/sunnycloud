@@ -1,3 +1,7 @@
+---
+kind: process
+---
+
 # `doctor` fails `media_worker` for up to 30 s after every worker start
 
 **Timestamp**: 2026-11-26

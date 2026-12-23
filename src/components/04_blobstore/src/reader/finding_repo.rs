@@ -4,11 +4,11 @@
 use sc_db::{Db, DbError, RunError};
 use uuid::Uuid;
 
-/// Only the first finding of a committed blob changes the row, so the caller writes its audit event only when
+/// A file that moved out is not missing. Only the first finding of a committed blob changes the row, so the caller writes its audit event only when
 /// this returns the account.
 const MARK: &str = "UPDATE blobs \
      SET unavailable_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' \
-     WHERE id = $1 AND state = 'committed' AND unavailable_at IS NULL \
+     WHERE id = $1 AND state = 'committed' AND unavailable_at IS NULL AND moved_out_at IS NULL \
      RETURNING account_id";
 
 const COUNT_UNAVAILABLE: &str = "SELECT count(*) FROM blobs WHERE unavailable_at IS NOT NULL";

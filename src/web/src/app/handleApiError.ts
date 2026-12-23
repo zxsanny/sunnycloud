@@ -26,6 +26,16 @@ function isSharePage(path: string): boolean {
 
 async function quotaReached() {
   const quota = await api.getAccountsMeQuota();
+  if (quota.ok && quota.value.shared_free !== null) {
+    notices.show({
+      key: 'quota',
+      variant: 'danger',
+      title: 'The server has no space for this.',
+      text: `${formatBytes(quota.value.shared_free)} is free for everyone. Delete files or ask your administrator for more space.`,
+      dismissible: true,
+    });
+    return;
+  }
   const numbers = quota.ok
     ? ` You use ${formatBytes(quota.value.used)} of ${formatBytes(quota.value.effective_limit)}.`
     : '';

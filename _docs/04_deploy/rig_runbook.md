@@ -73,12 +73,34 @@ The stack is now reachable on rig's loopback only. The public name works after t
 ## Later deploys, rollback, logs
 
 - `rig-deploy.sh deploy [sha]` as above; a release stays on rig with its images. The old releases are not pruned automatically; remove one by hand (`rm -rf` of `releases/<sha>` and `docker image rm sunnycloud-{api,worker,decoder}:<sha12>`) only for a sha that is neither `last-good` nor `previous-good`.
+- Before `up`, a deploy packs the setup for lending computers (AZ-4757) from its own api image into `shared/lend/`; Caddy hands the
+  folder out at `/lend/` (`lend.sh`, `sunnycloud-storage-machine.tar.gz`), so nobody has to be given a file.
 - `rig-deploy.sh rollback [sha]` re-ups an earlier release (default `previous-good`) from its kept images, with no build. A release that applied a database migration cannot be rolled back this way: the api refuses an older schema and the way back is a restore (`deployment_procedures.md`).
 - A failed deploy leaves the running stack as it was while the build fails; once `up` has started, a failed health wait prints how to roll back and does not roll back by itself.
 - `rig-deploy.sh logs [service] [lines]`, `rig-deploy.sh status`.
 - The replication admin role (AZ-4518, decision D24): every deploy runs the one-shot `db-roles` before `migrate`; it applies `postgres/initdb.d/20-replication-admin.sql` as the database superuser (idempotent; a NOLOGIN role, the schema `sc_replication` and four functions, no login and no slot until a data server joins). The first deploy that carries it also adds `max_slot_wal_keep_size` (default `2GB`, `DB_SLOT_HISTORY_CAP` in `.env` to change it) to the database's start settings, so Compose recreates the `db` container: announce the short outage, and roll it out only with the owner's OK. The same release turns on the database's TLS for replication (decision D25): the one-shot `db-tls` makes the key and certificate once (volumes `db_tls_key`, `db_certs`), and `db` reads `postgres/pg_hba.conf` (replication only through the API's tunnel). The application's own connections stay as they are.
 - Data servers (AZ-4521): rig needs no step for them; `docker compose exec api sunnycloud admin data-servers` lists their status, and `admin key-gate-override --key-id <id> --yes` lets a key rotation go ahead without a data server that has not confirmed the key (`deployment_procedures.md` §Data servers). The outside check-in (D14) is optional: to turn it on, put the address in `secrets/check_in_url`, add it to the `secrets:` list and to `api`'s secrets, and set `SUNNYCLOUD_CHECK_IN_URL_FILE: /run/secrets/check_in_url` (a compose change; deploy as usual).
 - Never run `docker compose down -v` or `docker volume rm` on this project: the database (`sunnycloud_pgdata`) and the blobs are the data. The master key (`shared/secrets/master_key`) must be backed up separately from the data, in two places (`environment_strategy.md`, master-key backup rule).
+
+## Import a folder into someone's files (AZ-4718)
+
+For a large one-time copy, for example ~400 GB from Google Drive: fetch it onto rig first, then import it as uploads. The
+import is not a sync: re-run it to pick up files added or changed since (files already there are skipped by size and
+modification time).
+
+1. As the owner, fetch with `rclone` into a folder outside the release (`rclone config` once for the Google account):
+   `rclone copy gdrive: /srv/sunnycloud-import/gdrive --progress --transfers 8`. Make it readable by the api user (uid
+   10001): `chmod -R a+rX /srv/sunnycloud-import`.
+2. Find the person's account id: `docker compose --env-file <shared>/.env -f deploy/compose.yml -f deploy/rig/compose.rig.yml exec api sunnycloud admin user list`.
+3. Run the import as a one-off api container with the folder mounted read-only, beside the running stack (same
+   secrets, same database):
+   `docker compose --env-file <shared>/.env -f deploy/compose.yml -f deploy/rig/compose.rig.yml run --rm --no-deps -v /srv/sunnycloud-import/gdrive:/import:ro api admin import /import --account <id> --into "Google Drive"`.
+   It prints the plan first (files to write, bytes, already there, skipped), then a progress line every 2 s. Links are
+   not followed; skipped entries are listed with their reason at the end. A refusal for space names the bytes needed and
+   free: raise the quota (`admin user set-quota`) and run again. Ctrl-C stops after the file under way; running the same
+   command again continues.
+4. The person's devices download the files as they would another device's uploads; a waiting device sees them within a
+   minute.
 
 ## Not verified without rig (for the first run)
 
@@ -131,3 +153,30 @@ are accepted. The shared `.env` from before the three settings is `.env.before-a
 
 Redeployed 2026-12-14 with `6b840cd` (the web app plays videos, AZ-4633; no database changes): `doctor` 19 checks ok a minute after
 (the usual `media_worker` failure in the first seconds), the public pages answer and the served script holds the player.
+
+Redeployed 2026-12-22 with `a7053d60` (the server limit slider, AZ-4738; no database changes; reported by the loop 15 session): `doctor`
+20 checks ok (the usual `media_worker` failure in the first seconds), the public pages answer and the served script holds the slider.
+Not tested: a signed-in change of the limit on the live site. No CI run was listed for that commit; its checks ran locally. The lent
+computers (AZ-4739 to AZ-4745) are not on rig.
+
+Redeployed 2026-12-22, 15:15 UTC, with `b07f19fb` (one shared space over all lent disks AZ-4746 to AZ-4752, with the lent computers
+AZ-4739 to AZ-4745; several vaults AZ-4754; Drive import with four files at once AZ-4755; before it the import fix `cd9f9681`). CI green
+on the same code (`9a69b057`). `doctor` 20 checks ok (the usual `media_worker` failure in the first seconds), the public pages answer,
+the WebSockets of lent computers and data servers reach the API (403 without a token; 502 before this release). The release applied five
+database migrations, so `rollback` cannot go back to `cd9f9681`: the way back is a restore of
+`/azaion/sunnycloud/backups/db-before-b07f19fb-20261222T151447Z.dump` (read back in full; same machine as the database). A Drive import
+was running: after a deploy it goes on by itself when the lease of the old server ends, up to ten minutes later. Not tested: a signed-in
+walk on the live site, a real lent computer in another home.
+The setup file for lent computers was packed from this image (`dist/sunnycloud-storage-machine.tar.gz` in the checkout, program
+`0b2ecf9f6dc9`; checked: it unpacks, starts, reaches the live server, and a made-up join code is refused).
+
+Redeployed 2026-12-22, 17:02 UTC, with `6750cf14` (lend a disk with one command AZ-4757; the import's button says Stop import). CI green
+on that commit; no database changes, so `rollback` to `b07f19fb` works. `doctor` 20 checks ok; `/lend/lend.sh` is the committed file and the
+packed program downloads through the public address (Cloudflare does not cache it); the one command, run on zxstation with a made-up code,
+downloads, starts and is refused by the live server as it should be. Backup before it: `db-before-6750cf14-20261222T170112Z.dump`. Not
+tested: a join with a real code on the live site.
+
+Google Drive import (AZ-4722, from the release after `ee168558`). The release mounts `secrets/google_drive_client_id` and
+`secrets/google_drive_client_secret`. Rig already holds both, filled (N21, `google_drive_import_setup.md` step 7), so the next
+deploy needs no `init`; an install without them needs `rig-deploy.sh init` once (it creates them empty, the import stays off;
+preflight fails without them). After that deploy, `doctor` shows `google_drive_import` with the redirect URI.

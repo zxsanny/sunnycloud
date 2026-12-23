@@ -21,12 +21,16 @@ const OWNS_IDENTITY: &str = "SELECT EXISTS (SELECT 1 FROM identities \
     WHERE account_id = $1 AND provider = $2 AND provider_user_id = $3)";
 
 const ANY_ACCOUNT: &str = "SELECT EXISTS (SELECT 1 FROM accounts)";
-const COUNT_ACCOUNTS: &str = "SELECT count(*) FROM accounts";
+// People only: a team is no sign-up (ADR-022).
+const COUNT_ACCOUNTS: &str = "SELECT count(*) FROM accounts WHERE kind = 'person'";
 
 const TOUCH_IDENTITY: &str = "UPDATE identities \
     SET last_login_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' WHERE id = $1";
 
 const LOCK_STATE: &str = "SELECT state FROM accounts WHERE id = $1 FOR UPDATE";
+
+// An identity is bound to a person only: nobody signs in as a team (ADR-022).
+const LOCK_PERSON: &str = "SELECT state FROM accounts WHERE id = $1 AND kind = 'person' FOR UPDATE";
 
 // The purger's claim: a second purger skips the row instead of waiting. `NO KEY UPDATE` leaves `FOR KEY SHARE`
 // free, which a foreign-key check of an insert referencing the account takes on another connection.
@@ -37,7 +41,10 @@ const LOCK_ROLE_STATE: &str = "SELECT role, state FROM accounts WHERE id = $1 FO
 
 const DELETE_IDENTITIES: &str = "DELETE FROM identities WHERE account_id = $1";
 
-const SET_ROLE: &str = "UPDATE accounts SET role = $2 WHERE id = $1";
+/// Sets the role and says whether it changed: `old` is the row as it was before this statement (its lock is the
+/// update's own), so an unknown account returns no row.
+const SET_ROLE: &str = "WITH old AS (SELECT id, role FROM accounts WHERE id = $1 FOR UPDATE) \
+     UPDATE accounts a SET role = $2 FROM old WHERE a.id = old.id RETURNING old.role <> $2";
 
 const SET_STATE: &str = "UPDATE accounts SET state = $2 WHERE id = $1";
 
@@ -57,10 +64,11 @@ const LIST: &str = "SELECT a.id, a.display_name, a.role, a.state, \
      WHERE i.account_id = a.id), \
     (extract(epoch FROM a.deletion_requested_at) * 1000000)::bigint \
     FROM accounts a WHERE ($1::text IS NULL OR a.role = $1) AND ($2::text IS NULL OR a.state = $2) \
-    ORDER BY a.created_at, a.id LIMIT $3 OFFSET $4";
+    AND (NOT $5 OR a.kind = 'person') ORDER BY a.created_at, a.id LIMIT $3 OFFSET $4";
 
 // Children before the account row: every reference to it is ON DELETE RESTRICT.
-const DELETE_OWNED: [&str; 5] = [
+const DELETE_OWNED: [&str; 6] = [
+    "DELETE FROM google_drive_connections WHERE account_id = $1",
     "DELETE FROM login_codes WHERE account_id = $1",
     "DELETE FROM device_grants WHERE account_id = $1",
     "DELETE FROM device_tokens WHERE account_id = $1",
@@ -86,7 +94,7 @@ macro_rules! select_people {
 
 // `strpos` takes the text as it is, so `%` and `_` are ordinary characters.
 const FIND_PEOPLE: &str = select_people!(
-    "WHERE state = 'active' AND id <> $1 \
+    "WHERE state = 'active' AND kind = 'person' AND id <> $1 \
      AND strpos(lower(display_name COLLATE \"pg_c_utf8\"), lower($2 COLLATE \"pg_c_utf8\")) > 0 \
      ORDER BY lower(display_name COLLATE \"pg_c_utf8\"), id LIMIT $3"
 );
@@ -252,15 +260,17 @@ pub(crate) async fn delete_identities(tx: &mut DbTx, account: Uuid) -> Result<()
     Ok(())
 }
 
-/// Whether the account exists (and so had its role set).
-pub(crate) async fn set_role(tx: &mut DbTx, account: Uuid, role: &str) -> Result<bool, DbError> {
-    Ok(sqlx::query(SET_ROLE)
+/// Sets the role: `None` for an unknown account, else whether the role changed.
+pub(crate) async fn set_role(
+    tx: &mut DbTx,
+    account: Uuid,
+    role: &str,
+) -> Result<Option<bool>, DbError> {
+    Ok(sqlx::query_scalar(SET_ROLE)
         .bind(account)
         .bind(role)
-        .execute(tx.conn())
-        .await?
-        .rows_affected()
-        == 1)
+        .fetch_optional(tx.conn())
+        .await?)
 }
 
 pub(crate) async fn set_state(tx: &mut DbTx, account: Uuid, state: &str) -> Result<(), DbError> {
@@ -327,16 +337,16 @@ fn lock_failure(error: sqlx::Error) -> AdminLockError {
 
 pub(crate) async fn list(
     tx: &mut DbTx,
-    role: Option<&str>,
-    state: Option<&str>,
+    filter: &ListFilter<'_>,
     limit: i64,
     offset: i64,
 ) -> Result<Vec<ListedAccount>, DbError> {
     let rows = sqlx::query_as::<_, ListedTuple>(LIST)
-        .bind(role)
-        .bind(state)
+        .bind(filter.role)
+        .bind(filter.state)
         .bind(limit)
         .bind(offset)
+        .bind(filter.people_only)
         .fetch_all(tx.conn())
         .await?;
     Ok(rows
@@ -357,6 +367,21 @@ pub(crate) async fn list(
 }
 
 /// Deletes the account row and everything of identity that belongs to it.
+/// The filter of `list`; `None` matches any.
+pub(crate) struct ListFilter<'a> {
+    pub(crate) role: Option<&'a str>,
+    pub(crate) state: Option<&'a str>,
+    pub(crate) people_only: bool,
+}
+
+/// `lock` of a person's row: `None` for a team, as for an unknown account.
+pub(crate) async fn lock_person(tx: &mut DbTx, account: Uuid) -> Result<Option<String>, DbError> {
+    Ok(sqlx::query_scalar(LOCK_PERSON)
+        .bind(account)
+        .fetch_optional(tx.conn())
+        .await?)
+}
+
 pub(crate) async fn delete_with_owned_rows(tx: &mut DbTx, account: Uuid) -> Result<(), DbError> {
     for sql in DELETE_OWNED.into_iter().chain([DELETE_ACCOUNT]) {
         sqlx::query(sql)

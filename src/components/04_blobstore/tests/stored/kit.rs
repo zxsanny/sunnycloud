@@ -19,7 +19,7 @@ use sc_audit::AuditWriter;
 use sc_db::Scope;
 use sc_testdb::clock_at_start;
 use sunnycloud_blobstore::{
-    BlobstoreConfig, FileBlobWriter, FileStoredBlobs, MasterKeyring, SyncBarrier,
+    BlobstoreConfig, FileBlobReader, FileBlobWriter, FileStoredBlobs, MasterKeyring, SyncBarrier,
 };
 use uuid::Uuid;
 
@@ -40,6 +40,18 @@ pub fn data_server(rig: &Rig) -> FileStoredBlobs {
 /// The main server role: the unavailable mark is cleared in the rig's database.
 pub fn main_server(rig: &Rig) -> FileStoredBlobs {
     data_server(rig).with_unavailable_marks(rig.api.clone())
+}
+
+/// Another reader over the rig's volume and database.
+pub fn new_reader(rig: &Rig) -> FileBlobReader {
+    FileBlobReader::new(
+        &rig_config(rig),
+        Arc::clone(&rig.keyring),
+        rig.api.clone(),
+        AuditWriter::new(rig.api.clone(), clock_at_start()),
+        clock_at_start(),
+    )
+    .expect("reader")
 }
 
 struct Pieces(VecDeque<Result<Bytes, StreamError>>);

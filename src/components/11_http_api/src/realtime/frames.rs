@@ -10,6 +10,11 @@ use packbin::{
 };
 use uuid::Uuid;
 
+use super::admin_frames::{DATA_SERVER_ROW, WATCH_DATA_SERVERS, decode_watch};
+use super::lent_frames::{
+    self, STORAGE_MACHINE_GONE, STORAGE_MACHINE_ROW, WATCH_STORAGE_MACHINES, Whose,
+};
+
 pub(super) const SUBSCRIBE: u8 = 0x01;
 pub(super) const PING: u8 = 0x02;
 pub(super) const OPEN_SHARED: u8 = 0x10;
@@ -31,10 +36,28 @@ pub(super) const PROTOCOL_VERSION: u16 = 1;
 /// A frame the client may send.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ClientFrame {
-    Subscribe { epoch: u64, seq: u64 },
-    Ping { nonce: u32 },
-    OpenShared { share_id: Uuid, folder_id: Uuid },
-    CloseShared { folder_id: Uuid },
+    Subscribe {
+        epoch: u64,
+        seq: u64,
+    },
+    Ping {
+        nonce: u32,
+    },
+    OpenShared {
+        share_id: Uuid,
+        folder_id: Uuid,
+    },
+    CloseShared {
+        folder_id: Uuid,
+    },
+    /// `true` starts following the data servers (or asks for a look at once), `false` stops.
+    WatchDataServers {
+        watch: bool,
+    },
+    /// Starts following lent computers (or asks for a look at once); `None` stops.
+    WatchStorageMachines {
+        whose: Option<Whose>,
+    },
 }
 
 /// Why a client message is not a frame. Each is a close 1002 whose reason is a fixed word, never the bytes.
@@ -259,7 +282,15 @@ pub(super) fn decode_client(message: &[u8]) -> Result<ClientFrame, FrameError> {
                 folder_id: id(&values, "folder_id")?,
             })
         }
-        HELLO..=0x3f => Err(FrameError::ServerOnlyType(number)),
+        WATCH_DATA_SERVERS => Ok(ClientFrame::WatchDataServers {
+            watch: decode_watch(message)?,
+        }),
+        WATCH_STORAGE_MACHINES => Ok(ClientFrame::WatchStorageMachines {
+            whose: lent_frames::decode_watch(message)?,
+        }),
+        HELLO..=0x3f | DATA_SERVER_ROW | STORAGE_MACHINE_ROW | STORAGE_MACHINE_GONE => {
+            Err(FrameError::ServerOnlyType(number))
+        }
         _ => Err(FrameError::UnknownType(number)),
     })
 }

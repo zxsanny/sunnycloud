@@ -1,6 +1,6 @@
 use contracts::{
-    ChangeFeedError, CommitServiceError, DownloadError, EntryError, ResyncReason, TrashError,
-    TreeReaderError, TreeServiceError, UploadError,
+    ChangeFeedError, CommitServiceError, DownloadError, DriveImportError, EntryError, ResyncReason,
+    TrashError, TreeReaderError, TreeServiceError, UploadError,
 };
 use sc_error::{
     BusinessError, BusinessParams, CorrelationId, DomainError, ErrorCode,
@@ -135,9 +135,16 @@ impl PortError for DownloadError {
         match self {
             Self::NotFound => not_found(),
             Self::RangeNotSatisfiable { .. } => business(ErrorCode::RangeNotSatisfiable),
-            Self::ContentUnavailable => business(ErrorCode::ContentUnavailable),
+            // One code: a client that knows no reason treats both alike, and a desktop client stops on a new code.
+            Self::ContentUnavailable | Self::HoldersOffline => {
+                business(ErrorCode::ContentUnavailable)
+            }
             Self::Storage(source) | Self::Unexpected(source) => fault(source, request_id),
         }
+    }
+
+    fn reason(&self) -> Option<&'static str> {
+        matches!(self, Self::HoldersOffline).then_some("holders_offline")
     }
 }
 
@@ -158,6 +165,24 @@ impl PortError for ChangeFeedError {
             Self::Unauthenticated => business(ErrorCode::Unauthenticated),
             Self::BadCursor => business(ErrorCode::InvalidCursor),
             Self::TooManyHolds { retry_after: delay } => retry_after(ErrorCode::RateLimited, delay),
+            Self::Unexpected(source) => fault(source, request_id),
+        }
+    }
+}
+
+/// The Google Drive import's runs (AZ-4723). No connection and no run are both 404 `not_found`; a target folder
+/// name the tree refuses is the tree's own `invalid_name`.
+impl PortError for DriveImportError {
+    fn into_domain(self, request_id: CorrelationId) -> DomainError {
+        match self {
+            Self::FeatureOff => business(ErrorCode::FeatureOff),
+            Self::NotConnected | Self::NoRun => not_found(),
+            Self::ReconnectNeeded => business(ErrorCode::ReconnectNeeded),
+            Self::ProviderUnavailable => business(ErrorCode::ServiceUnavailable),
+            Self::StateConflict => business(ErrorCode::ImportStateConflict),
+            Self::TargetInvalid(..) => business(ErrorCode::InvalidName),
+            Self::FolderInvalid => invalid_field("parent", "malformed"),
+            Self::FolderNotFound => not_found(),
             Self::Unexpected(source) => fault(source, request_id),
         }
     }

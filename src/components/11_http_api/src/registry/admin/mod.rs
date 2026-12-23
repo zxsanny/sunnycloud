@@ -3,6 +3,7 @@
 //! `LastAdmin` (409).
 
 mod invites;
+mod teams;
 mod users;
 mod wire;
 
@@ -17,11 +18,15 @@ use super::spec::{Param, ParamLocation, ParamType, RouteDef, RouteSpec};
 const USERS: &str = "/api/v1/admin/users";
 const USER: &str = "/api/v1/admin/users/{id}";
 const USER_QUOTA: &str = "/api/v1/admin/users/{id}/quota";
+const SPACE_LIMITS: &str = "/api/v1/admin/space-limits";
+const SPACE_LIMIT: &str = "/api/v1/admin/space-limits/{server}";
 const HEALTH: &str = "/api/v1/admin/health";
 const INVITES: &str = "/api/v1/admin/invites";
 const INVITE: &str = "/api/v1/admin/invites/{id}";
 
 const ID: &[Param] = &[Param::id(ParamLocation::Path, "id", ParamType::Uuid)];
+/// `main` or a data server's id.
+const SERVER: &[Param] = &[Param::id(ParamLocation::Path, "server", ParamType::String)];
 const LIST_PARAMS: &[Param] = &[
     Param::query("offset", ParamType::Integer),
     Param::query("limit", ParamType::Integer),
@@ -72,6 +77,29 @@ const SET_QUOTA: RouteSpec = RouteSpec::new(
 .params(ID)
 .errors(QUOTA_ERRORS)
 .request(wire::QUOTA_REQUEST)
+.success(204);
+
+const LIST_SPACE_LIMITS: RouteSpec = RouteSpec::new(
+    HttpMethod::Get,
+    SPACE_LIMITS,
+    "AdminService::space_limits",
+    AuthClass::Admin,
+    BodyClass::None,
+)
+.summary("The servers that have a space limit; one not listed has only its disk")
+.response(wire::SPACE_LIMIT_LIST);
+
+const SET_SPACE_LIMIT: RouteSpec = RouteSpec::new(
+    HttpMethod::Put,
+    SPACE_LIMIT,
+    "AdminService::set_space_limit",
+    AuthClass::Admin,
+    BodyClass::Small,
+)
+.summary("Set the most the files of a server may take together in bytes (`main` or a data server's id), or remove the limit with null")
+.params(SERVER)
+.errors(QUOTA_ERRORS)
+.request(wire::SPACE_LIMIT_REQUEST)
 .success(204);
 
 const HEALTH_SPEC: RouteSpec = RouteSpec::new(
@@ -129,6 +157,12 @@ pub(super) fn routes() -> Vec<RouteDef> {
         RouteDef::new(SET_QUOTA, |context, filter| {
             on(filter, users::set_quota).with_state(services(context))
         }),
+        RouteDef::new(LIST_SPACE_LIMITS, |context, filter| {
+            on(filter, users::space_limits).with_state(services(context))
+        }),
+        RouteDef::new(SET_SPACE_LIMIT, |context, filter| {
+            on(filter, users::set_space_limit).with_state(services(context))
+        }),
         RouteDef::new(HEALTH_SPEC, |context, filter| {
             on(filter, users::health).with_state(services(context))
         }),
@@ -144,4 +178,7 @@ pub(super) fn routes() -> Vec<RouteDef> {
             on(filter, invites::revoke).with_state(services(context))
         }),
     ]
+    .into_iter()
+    .chain(teams::routes())
+    .collect()
 }

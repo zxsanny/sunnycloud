@@ -10,7 +10,7 @@ const TEXTS: Record<Action, Record<string, string>> = {
     not_found: 'This item no longer exists.',
     parent_deleted: 'This folder was deleted.',
     forbidden: 'You cannot rename this item.',
-    vault_entry_not_encrypted: 'This item is in the vault. Rename it on the Vault page.',
+    vault_entry_not_encrypted: 'This item is in a vault. Rename it on the Vaults page.',
   },
   move: {
     name_conflict: 'That folder already has an item with this name.',

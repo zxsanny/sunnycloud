@@ -45,8 +45,6 @@ pub struct RoleSettings {
     pub check_files: u32,
     /// A main server clock further off than this is the `clock_skew` alarm (the removal keeper's `clock_limit`).
     pub clock_limit: Duration,
-    /// Bytes the held copies may take (`CopySettings::space_limit`), for the status.
-    pub space_limit: Option<u64>,
     /// The tunnel client's local port, which the standby connects to.
     pub tunnel_port: u16,
     /// How often the volume is swept of stale staging files (04's `orphan_sweep_interval`).

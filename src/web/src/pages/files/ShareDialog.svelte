@@ -2,6 +2,8 @@
   import Info from '@lucide/svelte/icons/info';
   import { onMount } from 'svelte';
   import { api, type NodeView } from '$lib/api';
+  import { vaultHref } from '$lib/files';
+  import { navigate } from '$lib/router';
   import { ItemPeople, OwnerShares } from '$lib/shares';
   import { Banner, Button, Modal, Skeleton } from '$lib/ui';
   import CreatedPanel from './share/CreatedPanel.svelte';
@@ -15,6 +17,11 @@
   const shares = new OwnerShares(api, node.node_id, globalThis.location.origin);
   // svelte-ignore state_referenced_locally
   const people = new ItemPeople(api, node.node_id);
+
+  function toVault() {
+    onclose();
+    navigate(vaultHref(node.node_id));
+  }
 
   onMount(() => {
     if (node.kind !== 'file') return;
@@ -37,7 +44,7 @@
   {#if shares.created}
     <CreatedPanel created={shares.created} />
   {:else}
-    <PeopleSection {people} kind={node.kind} vault={node.vault === true} />
+    <PeopleSection {people} kind={node.kind} vault={node.vault === true} onvault={toVault} />
     <hr class="border-line" />
   {/if}
   {#if node.kind === 'file'}

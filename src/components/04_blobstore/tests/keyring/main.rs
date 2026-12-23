@@ -4,6 +4,7 @@
 
 mod init;
 mod rotation;
+mod seal;
 mod start;
 mod support;
 mod transfer;

@@ -117,6 +117,7 @@ pub fn route_context_for(
         write_cap,
         realtime: sunnycloud_http_api::RealtimeLimits::default(),
         thumb_events: None,
+        drive_imports: None,
         data_servers: None,
     }
 }

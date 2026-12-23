@@ -94,6 +94,7 @@ Generated from the coverage indexes of the five scenario files; `UNCOVERED` rows
 | AC-87 | sharing | An editor's files count against the owner's quota, and each revision names its author. | `shared_commits.rs` (02), `shared_limits.rs` (03) | Covered (server ports) |
 | AC-88 | sharing | Two editors uploading the same name and size get two sessions and two files. | `shared_uploads.rs` (03) | Covered (server ports) |
 | AC-89 | sharing | A vault cannot be shared, is not shown in a shared folder, and an editor cannot delete or move it. | `shared_scope.rs` (02), `user_shares.rs`, `user_share_rules.rs` (06) | Covered (server ports) |
+| AC-94 | vaults | A person has any number of vaults, each at its own address and shared on its own. | `service_root.rs`, `service_shared.rs` (20), `shared_vault.rs`, `vault_moves.rs` (02), `vault.several.test.ts`, `vault.ui.spec.ts` (16) | Covered |
 
 ## Restrictions Coverage
 
@@ -220,3 +221,62 @@ Inputs: `architecture.md`, `system-flows.md` error rows, component interfaces an
 Not added: the F15 "Server stops mid-run" row (oldest-first resume needs a new read-only probe; scrub coverage stays with FT-P-43, NFT-SEC-26 and NFT-RES-39) and UI states that only restate covered behaviour (verified and unverified download labels: FT-P-68; limited photo access: FT-P-35). New owner decisions from the mockups: `spec-gaps.md` G-AS-1 and G-AS-2.
 
 <!-- autodev-step5-post-architecture-pass: 2026-11-04 -->
+
+## Google Drive import (loop 10, epic AZ-4721, 2026-12-20)
+
+The epic adds no project-level AC: its acceptance checks are the task specs' (`_docs/02_tasks/done/AZ-4722` to
+`AZ-4726`, `AZ-4731`, `AZ-4732`), unit tests of core logic on the real PostgreSQL (owner, 2026-12-02). No black-box
+scenario is added: the five new paths under `/api/v1/imports/google-drive` (connection, callback, runs, runs/current, folders) are checked by 11's in-process HTTP tests,
+the CSRF and coverage matrices, and Google itself is outside the product boundary (a fake `DriveSource`).
+
+| Check | Epic outcome (`_docs/02_tasks/backlog/google-drive-import.md`) | Tests | Status |
+|-------|-----------|-------|--------|
+| AZ-4722 1-4 (consent URL and PKCE, sealed token, disconnect revokes once, `invalid_grant` → reconnect needed) | 1 connect, 4 disconnect; constraint: token sealed | `01_identity/tests/google_drive.rs`, `11_http_api/tests/it/identity/google_drive.rs`, `contracts/tests/google_drive.rs` | Covered |
+| AZ-4723 1-3 (plan from a listing, space check, pause/resume/cancel without a double copy) | 2 choose and space check, 3 the copy | `03_transfer/src/import/drive/{plan_tests,listing_tests}.rs`, `03_transfer/tests/transfer/drive_import.rs` | Covered |
+| AZ-4724 1-2 (a change list into steps, an expired token re-plans) | 4 keep in sync | `sync_tests.rs`, `syncing.rs` unit test, `drive_sync.rs` | Covered |
+| AZ-4725 1-2 (the frame's content, to the owner only; about one a second, a state change at once) | 3 progress | `progress_tests.rs`, `drive_progress.rs`, `11_http_api/src/realtime/drive_frames/tests.rs`, `tests/it/realtime/drive_import.rs` | Covered |
+| AZ-4726 1-3 (each page state, progress only from frames, disconnect asks once) | 1-4 on the page | `src/web/src/pages/import/view.test.ts`, `src/web/src/pages/GoogleDriveImportPage.test.ts` | Covered |
+| AZ-4731 1-4 (subfolders sorted, a missing chosen folder skipped, a malformed id refused before Google, the picker) | 2 whole Drive or chosen folders | `import/drive/folders.rs`, `listing_tests.rs`, `plan_tests.rs`, `drive_import.rs`, `tests/it/identity/google_drive_folders.rs`, `picker.test.ts` | Covered |
+| AZ-4732 1-3 (revoke at erase, a failed revoke still erases, two audit events with ids only) | 4 disconnect revokes; decisions D19, D20 | `01_identity/tests/google_drive_erase.rs`, `07_admin/tests/purger/drive_grant.rs` | Covered |
+
+## Computers of members that keep encrypted copies (loop 14, epic AZ-4473, 2026-12-22)
+
+Scenarios S1 to S12 of `_docs/02_task_plans/storage-machines-of-members/feature-description.md`. Unit tests of core logic on the
+real PostgreSQL (owner, 2026-12-02); the real program and package run once by hand, `_docs/loops/loop14/smoke14.md`. Test paths are
+under `21_data_server/tests/` unless a path says otherwise.
+
+| Scenario | Tests | Status |
+|---|---|---|
+| S1 a member adds a computer | `lending` (a code joins one computer once), `lent/program.rs`, `src/server/tests/pipeline_storage_machine.rs`, `pages/LentStorage.test.ts` | Covered |
+| S2 a person who signed up without an invite | `lending` (only after an administrator allows it), `pages/LentStorage.test.ts` | Covered |
+| S3 another member's computer | `lending` (not found, an administrator reaches all) | Covered |
+| S4 off for a week | `lent` (replaced, its copies stay on record), `lent/program.rs` | Covered |
+| S5 a cut transfer | `lent/program.rs` (goes on where it stopped), `lent/prove.rs` | Covered |
+| S6 a full disk or a lower limit | `lent` (gives copies back), `lent/program.rs` (nothing past the limit or into the owner's free space) | Covered |
+| S7 a damaged or missing copy | `lent/prove.rs` (a wrong answer), `lent/program.rs` (noticed and fetched again) | Covered |
+| S8 a damaged file on the main server | `lent/repair.rs`, `lent/program.rs` (comes back in pieces) | Covered |
+| S9, AC-27 an account is deleted | `lent` (ordered erased at once, also during a stop) | Covered |
+| S10 200 files gone within a day | `lent` (stop until an administrator releases it; an account is no mass deletion), `pages/LentStorage.test.ts` | Covered |
+| S11 a computer removed, its owner disabled or deleted | `lent`, `lending`, `lent/program.rs` (a refusal erases nothing, a removal everything) | Covered |
+| S12 an older database restored | `lent` (must join again; copies brought along are used) | Covered |
+
+## Files that live only on lent computers (loop 18, epic AZ-4473, 2026-12-22)
+
+Scenarios M1 to M15 of `_docs/02_task_plans/files-move-to-lent-space/feature-description.md`. The same rule: unit tests of core
+logic; the real program, two lending computers of two people, `_docs/loops/loop18/smoke18.md`. `lent/` is under
+`21_data_server/tests/`, `stored/` under `04_blobstore/tests/`.
+
+| Scenario | Tests | Status |
+|---|---|---|
+| M1, M2 a full main disk, one person who lends | `lent/leave.rs`, `21/src/lent/mover.rs` (15 % and 20 %) | Covered |
+| M3 a moved file changes hands, is previewed | `lent/leave.rs` (previews stay); a move changes neither owner nor node | Covered |
+| M4 opened, skipped through | `stored/lent.rs` (whole, ranges) | Covered |
+| M5, M7 one holder off, silent, slow or wrong | `stored/lent.rs`, `lent/reading.rs`, `21/src/reading/tests.rs` | Covered |
+| M6 both off (AC-73) | `stored/lent.rs`, `11_http_api/tests/it/problem`, `web/src/lib/files/offline.test.ts` | Covered |
+| M8 silent for a week | `lent/moved.rs` | Covered |
+| M9, M10 removed, a lower limit | `lent/moved.rs`, `lent/last_copies.rs` | Covered |
+| M11, M12 account or file deleted | `lent/moved.rs`, `stored/moved.rs` | Covered |
+| M13 the server stops in between | `stored/moved.rs` (the mark goes, the file stays) | Covered |
+| M14 an older database restored | `lent/moved.rs`, `lent/last_copies.rs` (the server only believes to have the file) | Covered |
+| M15 a data server is given a moved file | `stored/lent.rs` | Covered |
+| AC-39, AC-74 the shared space | `lent/leave.rs` (computers that are mostly on), `21/src/lent/pool.rs` | Covered |

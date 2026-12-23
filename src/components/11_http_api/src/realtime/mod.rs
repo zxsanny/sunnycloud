@@ -5,12 +5,17 @@
 //! `Origin` of a cookie-authenticated handshake must equal `public_url`, and a per-account cap bounds the open
 //! sockets. After the upgrade one task per socket reads the feed through the same `ChangeFeed::read` as
 //! `GET /changes`, so there is one source of truth. A socket can also follow one folder that somebody shares with the
-//! caller (`shared.rs`).
+//! caller (`shared.rs`), and an admin's socket can follow the data servers (`data_servers.rs`).
 
+mod admin_frames;
 mod changes;
+mod data_servers;
+mod drive_frames;
 mod frames;
+mod lent_frames;
 mod session;
 mod shared;
+mod storage_machines;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,7 +26,7 @@ use axum::extract::ws::WebSocketUpgrade;
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use axum::routing::on;
-use contracts::ThumbNotifier;
+use contracts::{DriveImportNotifier, ThumbNotifier};
 use sc_error::{BusinessError, BusinessParams, CorrelationId, DomainError, ErrorCode};
 
 use self::session::Connection;
@@ -29,7 +34,7 @@ use super::auth::{Authenticated, CredentialSource};
 use super::csrf::CsrfGuard;
 use super::problem::ApiProblem;
 use super::registry::{AuthClass, BodyClass, HttpMethod, RouteContext, RouteDef, RouteSpec};
-use super::services::ApiServices;
+use super::services::{ApiServices, DataServerServices};
 use crate::account_cap::AccountCap;
 
 const PATH: &str = "/api/v1/realtime";
@@ -73,6 +78,8 @@ pub struct RealtimeLimits {
     pub max_client_frame: usize,
     /// An open shared folder is looked at this often without a wake, so that the end of a share is noticed.
     pub shared_recheck: Duration,
+    /// A socket that follows data servers or lent computers looks at them this often.
+    pub data_server_look: Duration,
 }
 
 impl Default for RealtimeLimits {
@@ -85,6 +92,7 @@ impl Default for RealtimeLimits {
             send_timeout: Duration::from_secs(10),
             max_client_frame: 1024,
             shared_recheck: Duration::from_secs(2),
+            data_server_look: Duration::from_secs(5),
         }
     }
 }
@@ -105,6 +113,8 @@ struct Realtime {
     cap: Arc<AccountCap>,
     limits: RealtimeLimits,
     thumbs: Option<Arc<dyn ThumbNotifier>>,
+    drive_imports: Option<Arc<dyn DriveImportNotifier>>,
+    data_servers: Option<Arc<DataServerServices>>,
 }
 
 impl Realtime {
@@ -115,6 +125,8 @@ impl Realtime {
             cap: AccountCap::new(context.realtime.max_connections_per_account),
             limits: context.realtime,
             thumbs: context.thumb_events.clone(),
+            drive_imports: context.drive_imports.clone(),
+            data_servers: context.data_servers.clone(),
         }
     }
 }
@@ -151,6 +163,8 @@ async fn connect(
         request_id,
         limits: realtime.limits,
         thumbs: realtime.thumbs.clone(),
+        drive_imports: realtime.drive_imports.clone(),
+        data_servers: realtime.data_servers.clone(),
         _permit: permit,
     };
     upgrade

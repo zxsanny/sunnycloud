@@ -101,7 +101,13 @@ export class TreeServer {
     const path = url.pathname;
     if (request.method === 'GET' && path === '/api/v1/accounts/me') return json(account);
     if (request.method === 'GET' && path === '/api/v1/accounts/me/quota') {
-      return json({ limit_bytes: null, effective_limit: 100e9, used: 38.2e9, reserved: 0 });
+      return json({
+        limit_bytes: null,
+        effective_limit: 100e9,
+        used: 38.2e9,
+        reserved: 0,
+        shared_free: null,
+      });
     }
     if (request.method === 'GET' && path === '/api/v1/auth/providers') {
       return json({ providers: [{ key: 'oidc', display_name: 'Google' }], setup_required: false });
@@ -109,6 +115,8 @@ export class TreeServer {
     if (request.method === 'GET' && path === '/api/v1/changes/head')
       return json({ cursor: this.head });
     if (request.method === 'GET' && path === '/api/v1/nodes/root') return json(this.root);
+    // Nobody else has an account here.
+    if (request.method === 'GET' && path === '/api/v1/people') return json({ items: [] });
     const received = /^\/api\/v1\/received-shares(?:\/([^/]+)(\/.*)?)?$/.exec(path);
     if (received)
       return this.received(request.method, received[1], received[2] ?? '', url.searchParams, body);
@@ -117,6 +125,8 @@ export class TreeServer {
       return this.listing(children[1] ?? '', url.searchParams);
     const members = /^\/api\/v1\/nodes\/([^/]+)\/members$/.exec(path);
     if (request.method === 'GET' && members) return this.membersOf(members[1] ?? '');
+    if (request.method === 'GET' && /^\/api\/v1\/nodes\/[^/]+\/content$/.test(path))
+      return new Response('x', { status: 206 });
     const one = /^\/api\/v1\/nodes\/([^/]+)$/.exec(path);
     if (one) return this.node(request.method, one[1] ?? '', url.searchParams);
     if (request.method === 'POST' && path === '/api/v1/nodes') return this.create(body);

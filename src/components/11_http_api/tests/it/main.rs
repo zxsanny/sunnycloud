@@ -21,6 +21,7 @@ mod realtime;
 mod registry;
 mod sharing;
 mod shutdown;
+mod storagemachine;
 mod vault;
 mod version;
 mod worker;

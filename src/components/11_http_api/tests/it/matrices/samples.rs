@@ -68,6 +68,7 @@ fn quota() -> QuotaView {
         effective_limit: 1_000_000,
         used: 0,
         reserved: 0,
+        shared_free: None,
     }
 }
 
@@ -122,10 +123,40 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
             "AdminService::list_users",
             Ok::<AdminUserPage, AdminError>(AdminUserPage {
                 items: Vec::new(),
-                default_quota_bytes: 1 << 30,
+                default_quota_bytes: None,
+                shared_free_bytes: Some(1 << 30),
             }),
         ),
-        "AdminService::update_user" | "AdminService::set_quota" => {
+        "AdminService::space_limits" => script.push(
+            "AdminService::space_limits",
+            Ok::<_, AdminError>(contracts::ServerSpace {
+                limits: Vec::new(),
+                main_disk_bytes: 9,
+            }),
+        ),
+        "AdminService::update_user"
+        | "AdminService::set_quota"
+        | "AdminService::set_space_limit" => {
+            script.push(static_key(owner), Ok::<(), AdminError>(()));
+        }
+        "TeamAdmin::teams" => script.push(
+            "TeamAdmin::teams",
+            Ok::<Vec<TeamView>, AdminError>(Vec::new()),
+        ),
+        "TeamAdmin::create_team" => script.push(
+            "TeamAdmin::create_team",
+            Ok::<_, AdminError>(TeamView {
+                id: Uuid::from_u128(0x7E),
+                name: "Family".to_owned(),
+                folder_id: Some(NODE),
+                created_at: WHEN,
+                members: Vec::new(),
+            }),
+        ),
+        "TeamAdmin::rename_team"
+        | "TeamAdmin::delete_team"
+        | "TeamAdmin::set_member"
+        | "TeamAdmin::remove_member" => {
             script.push(static_key(owner), Ok::<(), AdminError>(()));
         }
         "InviteService::create_invite" => script.push(
@@ -153,6 +184,35 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
                 url: "https://idp.test/authorize".to_owned(),
                 browser_binding: BrowserBinding("binding".to_owned()),
             }),
+        ),
+        "DriveConnectionService::begin" => script.push(
+            "DriveConnectionService::begin",
+            Ok::<_, DriveConnectionError>(AuthorizationRedirect {
+                url: "https://accounts.google.test/authorize".to_owned(),
+                browser_binding: BrowserBinding("binding".to_owned()),
+            }),
+        ),
+        "DriveConnectionService::status" => script.push(
+            "DriveConnectionService::status",
+            Ok::<Option<DriveConnection>, DriveConnectionError>(None),
+        ),
+        "DriveConnectionService::disconnect" => script.push(
+            "DriveConnectionService::disconnect",
+            Ok::<(), DriveConnectionError>(()),
+        ),
+        "DriveImportService::start" | "DriveImportService::act" => {
+            script.push(drive_key(owner), Ok::<_, DriveImportError>(drive_run()));
+        }
+        "DriveImportService::current" => script.push(
+            "DriveImportService::current",
+            Ok::<_, DriveImportError>(Some(drive_run())),
+        ),
+        "DriveImportService::folders" => script.push(
+            "DriveImportService::folders",
+            Ok::<_, DriveImportError>(vec![DriveFolderEntry {
+                id: "f1".into(),
+                name: "Work".into(),
+            }]),
         ),
         "SessionService::list" => script.push(
             "SessionService::list",
@@ -359,12 +419,12 @@ fn prepare_shares(script: &Script, owner: &str) -> bool {
                 etag: vault_etag(),
             }),
         ),
-        "VaultService::find_vault" => script.push(
-            "VaultService::find_vault",
-            Ok::<_, VaultError>(Some(VaultRef {
+        "VaultService::list_vaults" => script.push(
+            "VaultService::list_vaults",
+            Ok::<_, VaultError>(vec![VaultRef {
                 vault_id: VAULT,
                 root_node_id: NODE,
-            })),
+            }]),
         ),
         "VaultService::get_header" => script.push(
             "VaultService::get_header",
@@ -406,7 +466,9 @@ fn prepare_shares(script: &Script, owner: &str) -> bool {
             Ok::<(), VaultError>(()),
         ),
         _ => {
-            return PORTLESS.contains(&owner) || super::samples_data_server::prepare(script, owner);
+            return PORTLESS.contains(&owner)
+                || super::samples_data_server::prepare(script, owner)
+                || super::samples_storage_machine::prepare(script, owner);
         }
     }
     true
@@ -422,7 +484,12 @@ pub(super) fn committed() -> Committed {
 
 /// The `'static` key of an owner the match above names; the script keys calls by `&'static str`.
 fn static_key(owner: &str) -> &'static str {
-    const KEYS: [&str; 6] = [
+    const KEYS: [&str; 11] = [
+        "TeamAdmin::rename_team",
+        "TeamAdmin::delete_team",
+        "TeamAdmin::set_member",
+        "TeamAdmin::remove_member",
+        "AdminService::set_space_limit",
         "AdminService::update_user",
         "AdminService::set_quota",
         "DeviceGrantService::decide",
@@ -438,4 +505,37 @@ fn static_key(owner: &str) -> &'static str {
 /// Whether `owner` has Mode S case data.
 pub fn has_case_data(owner: &str) -> bool {
     prepare(&Script::default(), owner)
+}
+
+/// The `'static` key of a Google Drive run owner.
+fn drive_key(owner: &str) -> &'static str {
+    ["DriveImportService::start", "DriveImportService::act"]
+        .into_iter()
+        .find(|key| *key == owner)
+        .expect("only the Drive run owners reach drive_key")
+}
+
+/// A run being copied (AZ-4723).
+fn drive_run() -> DriveRun {
+    DriveRun {
+        id: Uuid::from_u128(0xD1),
+        state: DriveRunState::Running,
+        failure: None,
+        choices: DriveImportChoices {
+            folders: Vec::new(),
+            include_shared: false,
+            target: "Google Drive".to_owned(),
+            keep_in_sync: true,
+        },
+        files_total: 3,
+        bytes_total: 3000,
+        free_bytes: Some(1 << 30),
+        files_done: 1,
+        bytes_done: 1000,
+        already_there: 0,
+        skipped: 1,
+        first_skipped: Vec::new(),
+        started_at: Timestamp::from_unix_micros(1_765_000_000_000_000),
+        finished_at: None,
+    }
 }

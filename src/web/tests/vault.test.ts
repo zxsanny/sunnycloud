@@ -1,4 +1,4 @@
-// AZ-3948 (E-26/c18): the /vault route of a v1.0 build is the "not available in this version" placeholder and the
+// AZ-3948 (E-26/c18): the /vaults route of a v1.0 build is the "not available in this version" placeholder and the
 // bundle holds no vault code; only the build-time switch WEB_VAULT_PAGE=1 (vite.config.ts) routes it to the
 // v1.2 vault page. The build cases read the run's shared release build (support/bundles.ts, also bundle.test.ts's)
 // and make the switched-on build into a temporary folder of their own.
@@ -52,7 +52,7 @@ function scriptsWith(files: OutputFile[], text: string): string[] {
     });
 }
 
-describe('the /vault route of this build (made without WEB_VAULT_PAGE)', () => {
+describe('the /vaults route of this build (made without WEB_VAULT_PAGE)', () => {
   afterEach(() => {
     localStorage.clear();
     history.replaceState(null, '', '/');
@@ -62,7 +62,7 @@ describe('the /vault route of this build (made without WEB_VAULT_PAGE)', () => {
 
   it('shows "not available in this version" and no vault page (AC-1)', () => {
     // Arrange
-    const page = matchRoute(routes, '/vault')?.route.component;
+    const page = matchRoute(routes, '/vaults')?.route.component;
     expect(page).toBeDefined();
 
     // Act
@@ -74,10 +74,10 @@ describe('the /vault route of this build (made without WEB_VAULT_PAGE)', () => {
   });
 
   it.each([
-    { name: 'a query parameter', set: () => history.replaceState(null, '', '/vault?vault=1') },
+    { name: 'a query parameter', set: () => history.replaceState(null, '', '/vaults?vault=1') },
     {
       name: 'the switch as a query parameter',
-      set: () => history.replaceState(null, '', '/vault?WEB_VAULT_PAGE=1'),
+      set: () => history.replaceState(null, '', '/vaults?WEB_VAULT_PAGE=1'),
     },
     { name: 'a stored preference', set: () => localStorage.setItem('vault', '1') },
     { name: 'the switch at run time', set: () => vi.stubEnv('WEB_VAULT_PAGE', '1') },
@@ -93,13 +93,13 @@ describe('the /vault route of this build (made without WEB_VAULT_PAGE)', () => {
     const vaultPage = (await import('../src/pages/VaultPageV12.svelte')).default;
 
     // Assert
-    const page = match(fresh.routes, '/vault')?.route.component;
+    const page = match(fresh.routes, '/vaults')?.route.component;
     expect(page).toBe(placeholder);
     expect(page).not.toBe(vaultPage);
   });
 });
 
-describe('the build output of the /vault route (IT-16-19)', () => {
+describe('the build output of the /vaults route (IT-16-19)', () => {
   let off: OutputFile[];
   let on: OutputFile[];
   const dirs: string[] = [];

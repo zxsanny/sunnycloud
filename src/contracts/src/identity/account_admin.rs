@@ -32,6 +32,8 @@ pub trait AccountAdmin: Send + Sync {
     /// any target row. A lost lock race is retried once inside the call; a second one is `Unexpected`.
     async fn lock_active_admins(&self, tx: &mut DbTx) -> Result<Vec<Uuid>, AccountAdminError>;
 
+    /// A role that really changes revokes the account's sessions (not its device tokens) in the same transaction,
+    /// so a live session's role never changes; setting the role it already has revokes nothing.
     async fn set_role(
         &self,
         tx: &mut DbTx,

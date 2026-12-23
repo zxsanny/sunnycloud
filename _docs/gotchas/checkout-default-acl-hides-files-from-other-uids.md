@@ -30,3 +30,4 @@ A linked worktree inherits the same ACL (2026-12-14, AZ-4635): `scripts/dev/acce
 
 The test stack too (2026-12-17, AZ-4027): `tests/run.sh` from a new worktree ends with "db not healthy after 120 s (last status:
 unhealthy)", for the same folder, and takes the container with its log away. Once per worktree: `chmod -R o+rX deploy tests`.
+The main checkout too (2026-12-19, AZ-4715): a rebase on 2026-12-18 rewrote `deploy/postgres/initdb.d/*` as 0770/0660 and `tests/run.sh --profile web` stopped on "10-roles.sh: Permission denied". Same `chmod -R o+rX deploy tests` after any checkout that rewrites those files.

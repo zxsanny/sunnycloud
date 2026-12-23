@@ -39,7 +39,8 @@ async function checkShell(page: Page, admin: boolean): Promise<string[]> {
       const drawer = page.getByRole('dialog', { name: 'Navigation' });
       for (const link of await drawer.getByRole('link').all()) {
         const b = await box(page, link);
-        if (b.height < 44)
+        // Half a pixel of room: Firefox lays out a 44 px link as 43.99997 px (sub-pixel rounding).
+        if (b.height < 43.5)
           issues.push(`375: drawer link ${await link.textContent()} ${b.height}px`);
       }
       if ((await drawer.getByRole('navigation', { name: 'Admin' }).count()) !== (admin ? 1 : 0))

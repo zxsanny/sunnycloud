@@ -93,7 +93,11 @@ impl Walk {
             .create_staging()
             .await
             .map_err(StepError::Unexpected)?;
-        let settings = self.shared.settings;
+        self.shared.read_set_limit().await;
+        let settings = CopySettings {
+            space_limit: self.shared.space_limit(),
+            ..self.shared.settings
+        };
         let mut report = CopyStepSummary::default();
         let (mut handled, mut scanned) = (0_u32, 0_u32);
         let mut after = self.after;

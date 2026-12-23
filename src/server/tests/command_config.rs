@@ -105,6 +105,10 @@ fn each_command_asks_only_for_the_keys_of_what_it_builds() {
     ] {
         assert_eq!(check_of(args), data_server, "{args:?}");
     }
+    assert_eq!(
+        check_of(&["storage-machine", "run"]),
+        ConfigCheck::Services(&[KeyGroup::StorageMachine])
+    );
     assert_eq!(check_of(&["admin", "data-servers"]), ConfigCheck::Server);
     assert_eq!(
         check_of(&["admin", "key-gate-override", "--key-id", "2", "--yes"]),
@@ -146,6 +150,11 @@ fn each_key_group_lists_exactly_the_keys_its_owner_reads() {
         (
             KeyGroup::DataServer,
             "../components/21_data_server/src/config.rs",
+            &[],
+        ),
+        (
+            KeyGroup::StorageMachine,
+            "../components/21_data_server/src/lender/config.rs",
             &[],
         ),
         (
@@ -382,6 +391,7 @@ fn a_plain_secret_variable_refuses_every_command_that_binds_keys() {
         ConfigCheck::Services(&[KeyGroup::Database, KeyGroup::Blobstore]),
         ConfigCheck::Services(&[KeyGroup::Database, KeyGroup::Identity]),
         ConfigCheck::Services(&[KeyGroup::DataServer, KeyGroup::BlobVolume]),
+        ConfigCheck::Services(&[KeyGroup::StorageMachine]),
         ConfigCheck::Server,
     ];
 

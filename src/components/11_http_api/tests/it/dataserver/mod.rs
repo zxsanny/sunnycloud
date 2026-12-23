@@ -11,3 +11,5 @@ mod routes;
 mod status;
 mod support;
 mod unwired;
+
+pub use support::stored_bytes;

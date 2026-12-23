@@ -7,7 +7,7 @@
 #                TLS-ALPN-01, so ports 80 and 443 must be reachable and caddy_data must persist) or `internal` (Caddy's own
 #                local CA; the test stack sets it and exports the root certificate to its consumer).
 #
-# Routes: the realtime WebSocket goes to the API over HTTP/1.1 (Go's HTTP/2 client cannot carry an HTTP/1.1
+# Routes: the three WebSocket routes go to the API over HTTP/1.1 (Go's HTTP/2 client cannot carry an HTTP/1.1
 # Upgrade); every other request goes to the API's public listener over h2c. The web app (served by the API) gets the
 # Content-Security-Policy of 16_web_app/description.md section 5 on every answer the API writes outside /api (Caddy's
 # own error answers, such as a 502 with the API down, have no body and no policy); /api answers keep the API's own
@@ -54,7 +54,8 @@
 
 	# The API's realtime route is the exact path /api/v1/realtime (11_http_api realtime/mod.rs). The timeout bounds only
 	# the wait for the 101; after the upgrade the socket lives as long as the client keeps it.
-	@realtime expression `{http.request.uri}.matches("^/api/v1/realtime([?]|$)")`
+	# The three WebSocket routes: live updates, a data server's replication tunnel, a lent computer's reading connection.
+	@realtime expression `{http.request.uri}.matches("^/api/v1/(realtime|data-server/replication-tunnel|storage-machine/reading-channel)([?]|$)")`
 	handle @realtime {
 		reverse_proxy api:8080 {
 			flush_interval -1
@@ -63,6 +64,14 @@
 			}
 			header_up X-Forwarded-For {remote_host}
 		}
+	}
+
+	# The setup of a computer that lends a disk: lend.sh and the packed program, put there by the deploy. A missing file is
+	# 404, never the web app's page, which a shell would try to run. No cache between here and the computer keeps an old one.
+	handle /lend/* {
+		header Cache-Control "no-store"
+		root * /srv
+		file_server
 	}
 
 	@api expression `{http.request.uri}.matches("^/api([/?]|$)")`

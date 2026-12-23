@@ -26,8 +26,8 @@ interface VaultFront {
 
     fun chooseTarget(name: String, answer: (ForeignDownloadSink?) -> Unit)
 
-    /** While [secret] Android makes no picture of the screen, also not for the list of open apps. */
-    fun showsSecret(secret: Boolean)
+    /** While [secure] Android makes no picture of the screen, also not for the list of open apps. */
+    fun securesScreen(secure: Boolean)
 }
 
 /** A file of another app. It is opened with the first call of [content]; [close] ends every read and does not wait. */
@@ -61,6 +61,8 @@ class VaultChannel(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var sink: EventChannel.EventSink? = null
     private var open = false
+    private var screenShown = false
+    private var recoveryKeyShown = false
     private val entries = mutableMapOf<String, VaultEntry>()
     private val transfers = linkedMapOf<Long, Transfer>()
     private var lastTransfer = 0L
@@ -70,6 +72,9 @@ class VaultChannel(
         vault.lock()
         platform.runOnMain(::locked)
     }
+
+    /** The Vault tab, in every state, and the recovery key make no picture (AZ-4729). */
+    private fun secureWhileShown() = front.securesScreen(screenShown || recoveryKeyShown)
 
     private fun locked() {
         entries.clear()
@@ -112,12 +117,21 @@ class VaultChannel(
                 VaultCommands.CREATE -> {
                     val (passphrase, name) = text(VaultFields.PASSPHRASE) to text(VaultFields.NAME)
                     answer(result, { vault.create(passphrase, name) }) { recoveryKey ->
-                        front.showsSecret(true)
+                        recoveryKeyShown = true
+                        secureWhileShown()
                         recoveryKey
                     }
                 }
                 VaultCommands.RECOVERY_KEY_CLOSED -> {
-                    front.showsSecret(false)
+                    recoveryKeyShown = false
+                    secureWhileShown()
+                    result.success(null)
+                }
+                VaultCommands.SCREEN_SHOWN -> {
+                    screenShown = requireNotNull((call.arguments as? Map<*, *>)?.get(VaultFields.SHOWN) as? Boolean) {
+                        VaultFields.SHOWN
+                    }
+                    secureWhileShown()
                     result.success(null)
                 }
                 VaultCommands.UNLOCK -> {

@@ -12,9 +12,10 @@ use sc_db::Db;
 use sc_observability::Metrics;
 use sunnycloud_blobstore::{
     ActivityGauge, BlobCatalog, BlobHealth, BlobInventory, BlobMetrics, BlobRegistry, BlobScrubber,
-    BlobstoreConfig, FileBlobReader, FileBlobWriter, FileEpochMarker, GcQueue, MasterKeyring,
-    ScrubMetrics, SyncBarrier,
+    BlobVolumeSpace, BlobstoreConfig, FileBlobReader, FileBlobWriter, FileEpochMarker, GcQueue,
+    MasterKeyring, PgSpaceLimits, ScrubMetrics, SyncBarrier,
 };
+use sunnycloud_data_server::MainLentReader;
 
 use super::failed;
 use crate::command_config::ServeSettings;
@@ -79,6 +80,21 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
                 .map_err(|error| failed("the epoch marker", error))?;
             Ok(Arc::new(marker))
         })
+        // Builds the one space of the writer and the quota views, with the stored limit of this server in it.
+        .register::<PgSpaceLimits, _, _>(|services| async move {
+            let settings = services.get::<ServeSettings>().await?;
+            let db = Db::clone(&*services.get::<Db>().await?);
+            let config = BlobstoreConfig::from_settings(&settings);
+            let limits = PgSpaceLimits::new(db, Arc::new(BlobVolumeSpace::new(&config)));
+            limits.load().await.map_err(|source| CliError::Build {
+                service: "the space limits",
+                source,
+            })?;
+            Ok(Arc::new(limits))
+        })
+        .register::<BlobVolumeSpace, _, _>(|services| async move {
+            Ok(services.get::<PgSpaceLimits>().await?.space())
+        })
         .register::<Blobstore, _, _>(
             |services| async move { blobstore(&services).await.map(Arc::new) },
         )
@@ -108,12 +124,14 @@ async fn blobstore(services: &ServiceContext) -> Result<Blobstore, CliError> {
     )
     .map_err(blob)?
     .with_activity(activity.clone())
-    .with_metrics(Arc::clone(&blob_metrics));
+    .with_metrics(Arc::clone(&blob_metrics))
+    .with_lent(services.get::<MainLentReader>().await?);
     let barrier =
         SyncBarrier::new(config.blob_sync_coalesce_delay).with_metrics(Arc::clone(&blob_metrics));
     let writer = FileBlobWriter::new(&config, Arc::clone(&keyring), barrier.clone())
         .map_err(blob)?
-        .with_activity(activity.clone());
+        .with_activity(activity.clone())
+        .with_space(services.get::<BlobVolumeSpace>().await?);
     let health = BlobHealth::new(&config, db.clone())
         .map_err(blob)?
         .with_metrics(blob_metrics);

@@ -2,10 +2,10 @@ use std::time::Duration;
 
 use contracts::{
     AccountServiceError, AdminError, AuthenticatorError, ChangeFeedError, CommitServiceError,
-    DeletionError, DerivedError, DeviceGrantError, DownloadError, EntryError, InviteError,
-    PeopleError, PublicShareError, ResyncReason, RevalidatorError, SessionError, ShareError,
-    SignInError, ThumbnailStateError, TreeReaderError, TreeServiceError, UploadError,
-    UserShareError, VaultError, WorkerAuthError, WorkerJobError,
+    DeletionError, DerivedError, DeviceGrantError, DownloadError, DriveConnectionError,
+    DriveImportError, EntryError, InviteError, PeopleError, PublicShareError, ResyncReason,
+    RevalidatorError, SessionError, ShareError, SignInError, ThumbnailStateError, TreeReaderError,
+    TreeServiceError, UploadError, UserShareError, VaultError, WorkerAuthError, WorkerJobError,
 };
 use sc_error::{CorrelationId, DomainError, ErrorCode};
 use sunnycloud_http_api::{PortError, entry_error_code};
@@ -81,6 +81,14 @@ fn identity_rows(id: CorrelationId) -> Vec<Row> {
         Fault => DeviceGrantError::Unexpected(fault()),
         Code(ErrorCode::NotFound) => InviteError::NotFound,
         Fault => InviteError::Unexpected(fault()),
+        Code(ErrorCode::FeatureOff) => DriveConnectionError::FeatureOff,
+        Field("host") => DriveConnectionError::HostMismatch,
+        Code(ErrorCode::InvalidRequest) => DriveConnectionError::UntrustedState,
+        AwaitingCode => DriveConnectionError::Refused,
+        Code(ErrorCode::NotFound) => DriveConnectionError::NotConnected,
+        AwaitingCode => DriveConnectionError::ReconnectNeeded,
+        Code(ErrorCode::ServiceUnavailable) => DriveConnectionError::ProviderUnavailable,
+        Fault => DriveConnectionError::Unexpected(fault()),
     ]
 }
 
@@ -157,6 +165,16 @@ fn transfer_rows(id: CorrelationId) -> Vec<Row> {
         Code(ErrorCode::InvalidCursor) => ChangeFeedError::BadCursor,
         Code(ErrorCode::RateLimited) => ChangeFeedError::TooManyHolds { retry_after: delay() },
         Fault => ChangeFeedError::Unexpected(fault()),
+        Code(ErrorCode::FeatureOff) => DriveImportError::FeatureOff,
+        Code(ErrorCode::NotFound) => DriveImportError::NotConnected,
+        Code(ErrorCode::ReconnectNeeded) => DriveImportError::ReconnectNeeded,
+        Code(ErrorCode::ServiceUnavailable) => DriveImportError::ProviderUnavailable,
+        Code(ErrorCode::ImportStateConflict) => DriveImportError::StateConflict,
+        Code(ErrorCode::NotFound) => DriveImportError::NoRun,
+        Code(ErrorCode::InvalidName) => DriveImportError::TargetInvalid("a\u{0}".to_owned(), "a control character".to_owned()),
+        Field("parent") => DriveImportError::FolderInvalid,
+        Code(ErrorCode::NotFound) => DriveImportError::FolderNotFound,
+        Fault => DriveImportError::Unexpected(fault()),
     ]
 }
 
@@ -278,6 +296,8 @@ fn variants_without_an_sc_error_code_are_exactly_the_known_gaps() {
             "DeviceGrantError::SlowDown",
             "DeviceGrantError::AccessDenied",
             "DeviceGrantError::ExpiredToken",
+            "DriveConnectionError::Refused",
+            "DriveConnectionError::ReconnectNeeded",
             "UploadError::ClientKeyMismatch",
         ]
     );

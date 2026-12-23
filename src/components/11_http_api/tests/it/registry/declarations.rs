@@ -381,6 +381,7 @@ fn security_follows_the_auth_class_and_the_worker_scheme_marks_internal_operatio
             "bearerDataServer",
             "bearerDevice",
             "bearerSession",
+            "bearerStorageMachine",
             "bearerWorker",
             "cookieSession"
         ]

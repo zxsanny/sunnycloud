@@ -25,6 +25,16 @@ pub struct TransferConfig {
     pub max_buffered_block_bytes: u64,
     pub session_reap_interval: Duration,
     pub receipt_janitor_interval: Duration,
+    /// How often the Google Drive import job looks for a run to work on (AZ-4723).
+    pub google_drive_import_interval: Duration,
+    /// How long one cycle of the job copies before the next run gets its turn.
+    pub google_drive_import_cycle_budget: Duration,
+    /// How long a claim on a run lasts; renewed while the job copies.
+    pub google_drive_import_lease: Duration,
+    /// How long after reading Drive's change list a syncing run reads it again (AZ-4724).
+    pub google_drive_sync_interval: Duration,
+    /// The least time between two progress announcements of a run while it copies (AZ-4725).
+    pub google_drive_progress_interval: Duration,
     /// The largest file in a vault (v1.2, E-30/c01). The key belongs to 20's vault section, which refuses zero;
     /// 03 applies it at upload start and at commit.
     pub max_vault_file_bytes: u64,
@@ -48,6 +58,11 @@ impl TransferConfig {
             max_buffered_block_bytes: settings.max_buffered_block_bytes.bytes(),
             session_reap_interval: settings.session_reap_interval.get(),
             receipt_janitor_interval: settings.receipt_janitor_interval.get(),
+            google_drive_import_interval: settings.google_drive_import_interval.get(),
+            google_drive_import_cycle_budget: settings.google_drive_import_cycle_budget.get(),
+            google_drive_import_lease: settings.google_drive_import_lease.get(),
+            google_drive_sync_interval: settings.google_drive_sync_interval.get(),
+            google_drive_progress_interval: settings.google_drive_progress_interval.get(),
             max_vault_file_bytes: settings.max_vault_file_bytes.bytes(),
         }
     }
@@ -63,6 +78,23 @@ impl TransferConfig {
             ("commit_receipt_ttl", self.commit_receipt_ttl),
             ("session_reap_interval", self.session_reap_interval),
             ("receipt_janitor_interval", self.receipt_janitor_interval),
+            (
+                "google_drive_import_interval",
+                self.google_drive_import_interval,
+            ),
+            (
+                "google_drive_import_cycle_budget",
+                self.google_drive_import_cycle_budget,
+            ),
+            ("google_drive_import_lease", self.google_drive_import_lease),
+            (
+                "google_drive_sync_interval",
+                self.google_drive_sync_interval,
+            ),
+            (
+                "google_drive_progress_interval",
+                self.google_drive_progress_interval,
+            ),
         ] {
             if value.is_zero() {
                 problems.push(out_of_range(key, "1ms", "no ceiling"));

@@ -145,6 +145,9 @@ settings_table! {
     provider_oidc_client_secret: Opt<Sec> = unset(A);
     apple_p8: Opt<Sec> = unset(A);
     setup_token: Opt<Sec> = unset(A);
+    // The Google OAuth client of the Drive import (AZ-4722): both files set, or the import is off.
+    google_drive_client_id: Opt<Sec> = unset(A);
+    google_drive_client_secret: Opt<Sec> = unset(A);
     // How often 12 runs 01's `IdentityMaintenance` (owner decision 2026-11-14).
     identity_janitor_interval: Dur = dflt("5m", A);
 
@@ -181,6 +184,11 @@ settings_table! {
     max_buffered_block_bytes: Size = dflt("1GiB", A);
     session_reap_interval: Dur = dflt("1m", A);
     receipt_janitor_interval: Dur = dflt("1h", A);
+    google_drive_import_interval: Dur = dflt("10s", A);
+    google_drive_import_cycle_budget: Dur = dflt("5m", A);
+    google_drive_import_lease: Dur = dflt("10m", A);
+    google_drive_sync_interval: Dur = dflt("1m", A);
+    google_drive_progress_interval: Dur = dflt("1s", A);
 
     // Sharing (06)
     share_default_ttl: Dur = dflt("7d", A).range("1m", "365d");
@@ -202,7 +210,8 @@ settings_table! {
     account_delete_cycle_budget: Dur = dflt("5s", A);
     health_check_timeout: Opt<Dur> = unset(A);
     admin_list_page_size: Opt<Count> = unset(A);
-    default_quota: Size = dflt("100GiB", A);
+    // Unset: people without a limit of their own share the free space of the blob volume (AZ-4733).
+    default_quota: Opt<Size> = unset(A);
     // The own limit of an account that signed itself up (AZ-4709).
     sign_up_quota: Size = dflt("5GiB", A);
     audit_retention: Dur = dflt("365d", A);
@@ -217,6 +226,7 @@ settings_table! {
     orphan_sweep_interval: Dur = dflt("24h", A);
     blob_free_reserve: Size = dflt("10GiB", A);
     blob_free_reserve_percent: Count = dflt("5", A).range("0", "100");
+    // Bytes the blob files of this server may take together; unset, the volume's free space is the only limit.
     gc_interval: Dur = dflt("5m", A);
     gc_batch: Count = dflt("100", A);
     gc_claim_lease: Dur = dflt("10m", A);
@@ -272,6 +282,19 @@ settings_table! {
     data_server_scan_budget: Count = dflt("10000", A).range("1", "10000000");
     // Stored bytes one self-check step reads.
     data_server_check_budget: Size = dflt("512MiB", A).range("1B", "1TiB");
+
+    // A computer that lends disk space (21, AZ-4743), read only by `sunnycloud storage-machine ...`; a main server sets
+    // none of them. The address and the limit are required by `storage-machine run`.
+    storage_machine_server_url: Opt<Text> = unset(A);
+    // The lent folder: the encrypted files, the computer's token and, before the join, `join-code`.
+    storage_machine_root: Text = dflt("/var/lib/sunnycloud/storage-machine", A);
+    // The most the copies may take.
+    storage_machine_limit: Opt<Size> = unset(A);
+    // Bytes that stay free on that disk for its owner.
+    storage_machine_free_floor: Size = dflt("10GiB", A).range("0B", "1024TiB");
+
+    // How often the main server decides which lent computer gets, proves or erases a copy (21, AZ-4740).
+    lent_copies_interval: Dur = dflt("1m", A);
 
     // Media jobs (08)
     job_lease: Dur = dflt("5m", A).range("5s", "1h");

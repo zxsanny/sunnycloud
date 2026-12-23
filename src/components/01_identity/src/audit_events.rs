@@ -1,7 +1,8 @@
 //! The identity audit events (01 §5, §7, §10) and how each is written.
 //!
 //! Mandatory events (owner decision 2026-11-13: account created, provider linked, sessions revoked, admin reset,
-//! and the identity re-bound by the reset's invite) are written
+//! and the identity re-bound by the reset's invite; owner decision D20, 2026-12-20: Google Drive connected and
+//! disconnected) are written
 //! with `AuditWriter::record_in` inside the transaction of the change, so a failed write rolls the change back
 //! and the request fails. The other events (sign-in, device approval, refresh reuse, limiter trips) go through
 //! [`record_logged`]: a failed write is logged at ERROR and the request outcome is unchanged. Every builder takes
@@ -96,6 +97,27 @@ pub(crate) fn provider_linked(principal: &Principal, identity: Uuid) -> AuditEve
         actor_session_id: Some(principal.session_or_device_id),
         subject: Some(subject(IDENTITY, identity)),
         detail: AuditDetail::new().with_code("action", "provider_linked"),
+        ..AuditEvent::new(AuditEventKind::SignIn)
+    }
+}
+
+/// Google Drive connected, or connected again (mandatory, in the transaction that stores the connection; AZ-4732).
+/// The account and the acting session only: no Google address, no token.
+pub(crate) fn google_drive_connected(principal: &Principal) -> AuditEvent {
+    google_drive(principal, "google_drive_connected")
+}
+
+/// Google Drive disconnected by the person (mandatory, in the transaction that deletes the connection; AZ-4732).
+pub(crate) fn google_drive_disconnected(principal: &Principal) -> AuditEvent {
+    google_drive(principal, "google_drive_disconnected")
+}
+
+fn google_drive(principal: &Principal, action: &'static str) -> AuditEvent {
+    AuditEvent {
+        actor_account_id: Some(principal.account_id),
+        actor_session_id: Some(principal.session_or_device_id),
+        subject: Some(subject(ACCOUNT, principal.account_id)),
+        detail: AuditDetail::new().with_code("action", action),
         ..AuditEvent::new(AuditEventKind::SignIn)
     }
 }
@@ -212,6 +234,8 @@ mod tests {
             admin_reset(a, c),
             identity_rebound(a, b, c),
             provider_linked(&approver, b),
+            google_drive_connected(&approver),
+            google_drive_disconnected(&approver),
             signed_in(a, b, Some(c)),
             signed_in(a, b, None),
             device_approved(&approver, c),

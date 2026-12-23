@@ -1,4 +1,5 @@
 import { BinaryPacker, type SchemeHandler } from 'packbin';
+import type { DataServerList, GoogleDriveImportRun, StorageMachine } from '$lib/api';
 import { schemes } from './schemes';
 
 export { schemes };
@@ -85,6 +86,48 @@ export interface SharedThumbFrame {
   contentHash: string;
   state: ThumbCode;
 }
+/** A data server as the REST list gives it (`GET /api/v1/data-servers`), pushed to a socket that watches. */
+export interface DataServerRowFrame {
+  type: 'dataServerRow';
+  server: DataServerList['items'][number];
+}
+/** A lent computer as the REST lists give it, pushed to a socket that watches (AZ-4745). */
+export interface StorageMachineRowFrame {
+  type: 'storageMachineRow';
+  machine: StorageMachine;
+}
+/** A lent computer that is no longer on record. */
+export interface StorageMachineGoneFrame {
+  type: 'storageMachineGone';
+  id: string;
+}
+/** A file the Google Drive import skipped, with the reason a person reads. */
+export interface DriveSkippedFile {
+  path: string;
+  reason: string;
+}
+/**
+ * Where the person's Google Drive import stands (AZ-4725), pushed on each state change and about once a second while
+ * it copies. Each frame is the whole picture, so a lost one costs nothing. State and failure carry the REST names
+ * (`GoogleDriveImportRun`), and the counts are numbers as there.
+ */
+export interface DriveImportFrame {
+  type: 'driveImport';
+  runId: string;
+  state: GoogleDriveImportRun['state'];
+  failure: GoogleDriveImportRun['failure'];
+  filesTotal: number;
+  filesDone: number;
+  bytesTotal: number;
+  bytesDone: number;
+  skipped: number;
+  /** The first skipped files in the order of the plan, at most 100; `skipped` counts them all. */
+  firstSkipped: DriveSkippedFile[];
+  /** Whole seconds at the pace of the copy, rounded up; null unless it is copying. */
+  timeLeftS: number | null;
+  /** The free space the plan was checked against; null until the run is planned. */
+  freeBytes: number | null;
+}
 /** What the page of a shared folder is told after `SharedOpened`. */
 export type SharedUpdate =
   SharedChangeFrame | SharedGoneFrame | SharedEndedFrame | SharedThumbFrame;
@@ -95,7 +138,11 @@ export type ServerFrame =
   | ResetFrame
   | PongFrame
   | SharedOpenedFrame
-  | SharedUpdate;
+  | SharedUpdate
+  | DataServerRowFrame
+  | StorageMachineRowFrame
+  | StorageMachineGoneFrame
+  | DriveImportFrame;
 
 export interface SubscribeFrame {
   type: 'subscribe';
@@ -115,7 +162,23 @@ export interface CloseSharedFrame {
   type: 'closeShared';
   folderId: string;
 }
-export type ClientFrame = SubscribeFrame | PingFrame | OpenSharedFrame | CloseSharedFrame;
+export interface WatchDataServersFrame {
+  type: 'watchDataServers';
+  watch: boolean;
+}
+/** Whose lent computers a page watches: the person's own, or everybody's (admin). */
+export type LentWatch = 'own' | 'all';
+export interface WatchStorageMachinesFrame {
+  type: 'watchStorageMachines';
+  whose: LentWatch | null;
+}
+export type ClientFrame =
+  | SubscribeFrame
+  | PingFrame
+  | OpenSharedFrame
+  | CloseSharedFrame
+  | WatchDataServersFrame
+  | WatchStorageMachinesFrame;
 
 /** Why a message was not decoded. A refusal is a value: bytes from the network never throw. */
 export type Refusal =
@@ -138,6 +201,42 @@ const idBytes = (id: string) =>
 
 const THUMBS: ThumbCode[] = ['none', 'pending', 'ready', 'failed'];
 const thumbOf = (code: number): ThumbCode => THUMBS[code] ?? 'none';
+
+const SERVER_STATES = ['waiting_for_join', 'enrolled', 'revoked'] as const;
+const MACHINE_STATES = ['waiting_for_join', 'joined', 'removed'] as const;
+const LENT_WATCHES: readonly LentWatch[] = ['own', 'all'];
+
+/** `DriveImport.state` 1 to 7 and `failure` 1 to 10 (0 is none), in the contract's order. */
+const RUN_STATES: GoogleDriveImportRun['state'][] = [
+  'planning',
+  'running',
+  'paused',
+  'syncing',
+  'done',
+  'cancelled',
+  'failed',
+];
+const RUN_FAILURES: NonNullable<GoogleDriveImportRun['failure']>[] = [
+  'no_space',
+  'quota_exceeded',
+  'storage_full',
+  'reconnect_needed',
+  'disconnected',
+  'target_in_vault',
+  'target_not_a_folder',
+  'tree_changed',
+  'account_not_active',
+  'listing_refused',
+  'drive_too_large',
+];
+
+/** Microseconds since 1970 as the REST API writes a time: `2026-11-06T10:11:12.123456Z`. */
+export function rfc3339(micros: bigint): string {
+  const millis = micros / 1000n - (micros % 1000n < 0n ? 1n : 0n);
+  const sub = ((micros % 1_000_000n) + 1_000_000n) % 1_000_000n;
+  const iso = new Date(Number(millis)).toISOString();
+  return `${iso.slice(0, 19)}.${sub.toString().padStart(6, '0')}Z`;
+}
 
 function present<T>(value: T | null | undefined): value is T {
   return value !== null && value !== undefined;
@@ -248,6 +347,82 @@ export function decodeServerFrame(message: ArrayBuffer | Uint8Array): Decoded<Se
         state: thumbOf(row.state),
       }),
     ),
+    schemes.dataServerRow.on((row) => {
+      const state = SERVER_STATES[row.state - 1];
+      if (state === undefined) return refuse(0x70, 'state');
+      const time = (micros: bigint | null | undefined) =>
+        present(micros) ? rfc3339(micros) : null;
+      take({
+        type: 'dataServerRow',
+        server: {
+          id: uuid(row.id),
+          name: row.name,
+          state,
+          added_at: rfc3339(row.added_at),
+          enrolled_at: time(row.enrolled_at),
+          revoked_at: time(row.revoked_at),
+          last_contact_at: time(row.last_contact_at),
+          bundle_version: present(row.bundle_version) ? Number(row.bundle_version) : null,
+          confirmed_key_ids: [...row.confirmed_key_ids],
+          needs_new_enrolment: row.needs_new_enrolment === true,
+        },
+      });
+    }),
+    schemes.storageMachineRow.on((row) => {
+      const state = MACHINE_STATES[row.state - 1];
+      if (state === undefined) return refuse(0x71, 'state');
+      const time = (micros: bigint | null | undefined) =>
+        present(micros) ? rfc3339(micros) : null;
+      const size = (value: bigint | null | undefined) => (present(value) ? Number(value) : null);
+      take({
+        type: 'storageMachineRow',
+        machine: {
+          id: uuid(row.id),
+          account_id: uuid(row.account_id),
+          name: row.name,
+          state,
+          added_at: rfc3339(row.added_at),
+          joined_at: time(row.joined_at),
+          removed_at: time(row.removed_at),
+          last_contact_at: time(row.last_contact_at),
+          limit_bytes: size(row.limit_bytes),
+          used_bytes: size(row.used_bytes),
+          free_bytes: size(row.free_bytes),
+          files: Number(row.files),
+          proven_files: Number(row.proven_files),
+          proven_bytes: Number(row.proven_bytes),
+          giving_back: Number(row.giving_back),
+          needs_new_join: row.needs_new_join === true,
+        },
+      });
+    }),
+    schemes.storageMachineGone.on((row) => take({ type: 'storageMachineGone', id: uuid(row.id) })),
+    schemes.driveImport.on((row) => {
+      const state = RUN_STATES[row.state - 1];
+      if (state === undefined) return refuse(0x25, 'state');
+      const failure = row.failure === 0 ? null : RUN_FAILURES[row.failure - 1];
+      if (failure === undefined) return refuse(0x25, 'failure');
+      if (row.skipped_paths.length !== row.skipped_reasons.length) {
+        return refuse(0x25, 'skipped_reasons');
+      }
+      take({
+        type: 'driveImport',
+        runId: uuid(row.run_id),
+        state,
+        failure,
+        filesTotal: Number(row.files_total),
+        filesDone: Number(row.files_done),
+        bytesTotal: Number(row.bytes_total),
+        bytesDone: Number(row.bytes_done),
+        skipped: Number(row.skipped),
+        firstSkipped: row.skipped_paths.map((path, at) => ({
+          path,
+          reason: row.skipped_reasons[at] ?? '',
+        })),
+        timeLeftS: present(row.time_left_s) ? row.time_left_s : null,
+        freeBytes: present(row.free_bytes) ? Number(row.free_bytes) : null,
+      });
+    }),
   ] as unknown as [Handler, ...Handler[]];
   const outcome = dispatch(message, handlers);
   if (!outcome.ok) return outcome;
@@ -278,6 +453,12 @@ export function decodeClientFrame(message: ArrayBuffer | Uint8Array): Decoded<Cl
     schemes.closeShared.on((row) => {
       frame = { type: 'closeShared', folderId: uuid(row.folder_id) };
     }),
+    schemes.watchDataServers.on((row) => {
+      frame = { type: 'watchDataServers', watch: row.watch === 1 };
+    }),
+    schemes.watchStorageMachines.on((row) => {
+      frame = { type: 'watchStorageMachines', whose: LENT_WATCHES[row.whose - 1] ?? null };
+    }),
   ] as unknown as [Handler, ...Handler[]];
   const outcome = dispatch(message, handlers);
   if (!outcome.ok) return outcome;
@@ -304,4 +485,16 @@ export function encodeOpenShared(shareId: string, folderId: string): Uint8Array 
 
 export function encodeCloseShared(folderId: string): Uint8Array {
   return BinaryPacker.pack(schemes.closeShared, { folder_id: idBytes(folderId) });
+}
+
+/** 1 starts the watch (and asks the server to look at once when it runs), 0 stops it. */
+export function encodeWatchDataServers(watch: boolean): Uint8Array {
+  return BinaryPacker.pack(schemes.watchDataServers, { watch: watch ? 1 : 0 });
+}
+
+/** Starts the watch (or asks the server to look at once when the same one runs); null stops it. */
+export function encodeWatchStorageMachines(whose: LentWatch | null): Uint8Array {
+  return BinaryPacker.pack(schemes.watchStorageMachines, {
+    whose: whose === null ? 0 : LENT_WATCHES.indexOf(whose) + 1,
+  });
 }

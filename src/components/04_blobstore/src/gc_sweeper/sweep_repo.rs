@@ -13,14 +13,14 @@ use crate::registry::BlobRegistry;
 /// The blob row is locked together with its queue row, in the order the reinstate path takes them (blob first).
 /// `SKIP LOCKED` leaves a row that a reinstate or another sweeper holds, so the claim never waits.
 const CLAIM: &str = "WITH due AS ( \
-         SELECT g.blob_id FROM blobs b JOIN blob_gc g ON g.blob_id = b.id \
+         SELECT g.blob_id, b.moved_out_at IS NOT NULL AS moved_out FROM blobs b JOIN blob_gc g ON g.blob_id = b.id \
          WHERE g.due_at <= 'epoch'::timestamptz + $1::bigint * interval '1 microsecond' \
              AND b.state = 'gc_pending' \
          ORDER BY g.due_at, g.blob_id LIMIT $3 \
          FOR UPDATE OF b, g SKIP LOCKED) \
      UPDATE blob_gc SET due_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond' \
      FROM due WHERE blob_gc.blob_id = due.blob_id \
-     RETURNING blob_gc.blob_id";
+     RETURNING blob_gc.blob_id, due.moved_out";
 
 /// Locks the blob rows (blocking: a reinstate in flight finishes first) and tells whether the queue row still
 /// carries this sweeper's lease. A re-queued blob has a different `due_at`. The owner account is what the
@@ -55,14 +55,15 @@ pub(super) enum Verdict {
     Failed(Fault),
 }
 
+/// The claimed blobs, each with whether its file moved out.
 pub(super) async fn claim(
     db: &Db,
     now_micros: i64,
     lease_until_micros: i64,
     limit: i64,
-) -> Result<Vec<Uuid>, RunError<DbError>> {
+) -> Result<Vec<(Uuid, bool)>, RunError<DbError>> {
     db.run_system("blob_gc_claim", async |tx| {
-        let ids: Vec<Uuid> = sqlx::query_scalar(CLAIM)
+        let ids: Vec<(Uuid, bool)> = sqlx::query_as(CLAIM)
             .bind(now_micros)
             .bind(lease_until_micros)
             .bind(limit)

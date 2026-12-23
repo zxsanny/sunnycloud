@@ -19,14 +19,15 @@ use sunnycloud_blobstore::{
 use sunnycloud_data_server::{CheckIn, MainCheckIn};
 use sunnycloud_http_api::{ProbeTls, ProxyCheck, PublicUrlCheck};
 use sunnycloud_identity::{
-    IdentityAccounts, IdentityConfig, IdentityError, IdentityProvidersCheck, IdentitySetupCheck,
+    GoogleDriveImportCheck, IdentityAccounts, IdentityConfig, IdentityDriveConnections,
+    IdentityError, IdentityProvidersCheck, IdentitySetupCheck,
 };
 use sunnycloud_transfer::{IdleFlush, ReceiptJanitor, SessionReaper};
 use sunnycloud_tree::TreeJanitor;
 
 use super::base::{DatabaseReady, MigrationsReady, Shutdown};
 use super::data_servers::DataServers;
-use super::domain::{Admin, Feed, Identity, Quota, Sharing, Transfer, Tree};
+use super::domain::{Admin, Feed, GoogleDriveImport, Identity, Quota, Sharing, Transfer, Tree};
 use super::failed;
 use super::media::{Media, MediaPlanning};
 use super::storage::Blobstore;
@@ -56,9 +57,9 @@ pub(super) fn items<T: ?Sized>(list: &[Registered<T>]) -> Vec<Arc<T>> {
     list.iter().map(|entry| Arc::clone(&entry.item)).collect()
 }
 
-/// 06 first so links stop at once, 20 (v1.2 builds) before 02 because vault roots reference 02's nodes, then 02,
-/// 03, 08, and 05, 07a last because the tree's batches still use the feed and the quota row (07 §4). Given to
-/// 07's `DeletionPurger` and to 01's account creation.
+/// 06 first so links stop at once, 21 next so the person's lent computers are told to erase, 20 (v1.2 builds) before
+/// 02 because vault roots reference 02's nodes, then 02, 03, 08, and 05, 07a last because the tree's batches still use
+/// the feed and the quota row (07 §4). Given to 07's `DeletionPurger` and to 01's account creation.
 pub struct AccountHooks(pub Vec<Registered<dyn AccountLifecycleHook>>);
 
 /// The commit effects 03 adds to its own on every commit: 08's media effect, one instance for every account (it
@@ -99,6 +100,18 @@ fn providers_check(
     Ok(Arc::new(check))
 }
 
+/// 01's Google Drive import check (AZ-4722): whether the import is on, and the redirect URI Google must list.
+fn google_drive_check(settings: &ServeSettings) -> Result<Arc<dyn DoctorCheck>, CliError> {
+    let check =
+        GoogleDriveImportCheck::new(&IdentityConfig::from_settings(settings)).map_err(|error| {
+            match error {
+                IdentityError::Config(problems) => CliError::Config(ConfigError::Invalid(problems)),
+                other => failed("the Google Drive import check", other),
+            }
+        })?;
+    Ok(Arc::new(check))
+}
+
 /// 11's two doctor checks, sharing one TLS client that trusts what the api container trusts. Building them never
 /// fails: a TLS client that cannot be built (no CA in the container) is a `public_url` finding, so the other
 /// checks still run. `doctor_probe_timeout` bounds each probe (AZ-4023).
@@ -132,6 +145,11 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
                 .sign_in
                 .register_hooks(items(&hooks))
                 .map_err(|error| failed("the account hook list", error))?;
+            // Teams are made with the same hooks as a person's account (ADR-022).
+            identity
+                .accounts
+                .register_hooks(items(&hooks))
+                .map_err(|error| failed("the account hook list of teams", error))?;
             Ok(Arc::new(AccountHooks(hooks)))
         })
         .register::<CommitEffects, _, _>(|services| async move {
@@ -213,6 +231,7 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
                 )),
                 media.health.clone(),
                 providers_check(&settings, Arc::clone(&clock))?,
+                google_drive_check(&settings)?,
                 Arc::new(IdentitySetupCheck::new(db, clock)),
                 public_url,
                 proxy,
@@ -284,8 +303,11 @@ async fn account_hooks(
     let media = services.get::<Media>().await?;
     let feed = services.get::<super::domain::Feed>().await?;
     let quota = services.get::<Quota>().await?;
-    let mut hooks: Vec<Registered<dyn AccountLifecycleHook>> =
-        vec![Registered::new("06", sharing.lifecycle.clone())];
+    let data_servers = services.get::<DataServers>().await?;
+    let mut hooks: Vec<Registered<dyn AccountLifecycleHook>> = vec![
+        Registered::new("06", sharing.lifecycle.clone()),
+        Registered::new("21", data_servers.lending.clone()),
+    ];
     #[cfg(feature = "vault")]
     hooks.push(Registered::new(
         "20",
@@ -318,6 +340,7 @@ async fn janitors(services: &ServiceContext) -> Result<Janitors, CliError> {
     let clock = services.get::<dyn Clock>().await?;
     let metrics = services.get::<Metrics>().await?;
     let transfer = services.get::<Transfer>().await?;
+    let drive_import = services.get::<GoogleDriveImport>().await?;
     let blobs = services.get::<Blobstore>().await?;
     let tree = services.get::<Tree>().await?;
     let identity = services.get::<Identity>().await?;
@@ -337,6 +360,7 @@ async fn janitors(services: &ServiceContext) -> Result<Janitors, CliError> {
         db.clone(),
         Arc::clone(&clock),
     )
+    .with_drive_grants(services.get::<IdentityDriveConnections>().await?)
     .with_metrics(&metrics)
     .map_err(|error| failed("the deletion purger metrics", error))?;
     let media = &planning.config;
@@ -354,6 +378,10 @@ async fn janitors(services: &ServiceContext) -> Result<Janitors, CliError> {
         every(
             Arc::new(IdleFlush::new(transfer.service.clone())),
             transfer.config.checkpoint_interval,
+        ),
+        every(
+            drive_import.job.clone(),
+            transfer.config.google_drive_import_interval,
         ),
         every(gc, blobs.config.gc_interval),
         every(Arc::new(orphans), blobs.config.orphan_sweep_interval),
@@ -401,6 +429,14 @@ async fn janitors(services: &ServiceContext) -> Result<Janitors, CliError> {
                 settings.audit_retention.get(),
             )),
             settings.audit_retention_interval.get(),
+        ),
+        every(
+            services
+                .get::<DataServers>()
+                .await?
+                .lent_copy_janitor
+                .clone(),
+            settings.lent_copies_interval.get(),
         ),
     ];
     // D14: only with a check-in address (AC-2 of AZ-4521: the list is unchanged without one).

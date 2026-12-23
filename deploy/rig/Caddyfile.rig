@@ -43,7 +43,8 @@ http://:8088 {
 		max_size 64GiB
 	}
 
-	@realtime expression `{http.request.uri}.matches("^/api/v1/realtime([?]|$)")`
+	# The three WebSocket routes: live updates, a data server's replication tunnel, a lent computer's reading connection.
+	@realtime expression `{http.request.uri}.matches("^/api/v1/(realtime|data-server/replication-tunnel|storage-machine/reading-channel)([?]|$)")`
 	handle @realtime {
 		reverse_proxy api:8080 {
 			flush_interval -1
@@ -52,6 +53,14 @@ http://:8088 {
 			}
 			header_up X-Forwarded-For {client_ip}
 		}
+	}
+
+	# The setup of a computer that lends a disk: lend.sh and the packed program, put there by the deploy. A missing file is
+	# 404, never the web app's page, which a shell would try to run. No cache between here and the computer keeps an old one.
+	handle /lend/* {
+		header Cache-Control "no-store"
+		root * /srv
+		file_server
 	}
 
 	@api expression `{http.request.uri}.matches("^/api([/?]|$)")`

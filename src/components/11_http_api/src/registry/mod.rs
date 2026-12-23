@@ -8,6 +8,7 @@ mod data_server;
 mod devices;
 mod document;
 mod feed;
+mod imports;
 mod media;
 mod mount;
 mod naming;
@@ -18,6 +19,7 @@ mod shared_uploads;
 mod sharing;
 mod signin;
 mod spec;
+mod storage_machine;
 mod system;
 mod transfer;
 mod trash;
@@ -59,6 +61,8 @@ pub struct RouteContext {
     pub realtime: crate::realtime::RealtimeLimits,
     /// The preview events the realtime sockets push as `ThumbState`; `None` pushes none.
     pub thumb_events: Option<Arc<dyn contracts::ThumbNotifier>>,
+    /// The Google Drive import's progress the realtime sockets push as `DriveImport`; `None` pushes none.
+    pub drive_imports: Option<Arc<dyn contracts::DriveImportNotifier>>,
     /// The data server ports; `None` makes every data server route refuse every caller alike.
     pub data_servers: Option<Arc<DataServerServices>>,
 }
@@ -80,10 +84,12 @@ pub fn production_routes() -> Vec<RouteDef> {
     routes.extend(tree::routes());
     routes.extend(trash::routes());
     routes.extend(transfer::routes());
+    routes.extend(imports::routes());
     routes.extend(feed::routes());
     routes.extend(crate::realtime::routes());
     routes.extend(worker::routes());
     routes.extend(data_server::routes());
+    routes.extend(storage_machine::routes());
     #[cfg(feature = "test-clock")]
     routes.extend(crate::test_clock::routes());
     routes

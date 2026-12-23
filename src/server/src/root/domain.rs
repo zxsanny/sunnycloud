@@ -5,8 +5,9 @@
 use std::sync::Arc;
 
 use contracts::{
-    AccountDeletionService, AdminService, EpochAdmin, ErasedNodesHook, InviteService,
-    OperatorIdentityOps, ThumbNotifier, TreeRestore,
+    AccountDeletionService, AdminService, DriveAccess, DriveImportNotifier, EpochAdmin,
+    ErasedNodesHook, FolderImport, InviteService, OperatorIdentityOps, SecretSealer, ThumbNotifier,
+    TreeRestore,
 };
 use sc_audit::AuditWriter;
 use sc_clock::Clock;
@@ -17,21 +18,26 @@ use sc_ratelimit::AbuseLimiter;
 use sunnycloud_admin::{
     AccountDeletionServiceImpl, AccountServiceImpl, AdminConfig, AdminServiceImpl,
 };
-use sunnycloud_blobstore::FileEpochMarker;
+use sunnycloud_blobstore::{
+    BlobVolumeSpace, FileEpochMarker, MasterKeyring, PgSpaceLimits, SharedBlobSpace,
+};
+use sunnycloud_data_server::LentSharedSpace;
 use sunnycloud_identity::{
-    IdentityAccounts, IdentityAuthenticator, IdentityConfig, IdentityDeviceGrants, IdentityInvites,
-    IdentityMaintenance, IdentitySessions, IdentitySignIn, MaxmindGeoLookup,
+    IdentityAccounts, IdentityAuthenticator, IdentityConfig, IdentityDeviceGrants,
+    IdentityDriveConnections, IdentityInvites, IdentityMaintenance, IdentitySessions,
+    IdentitySignIn, MaxmindGeoLookup,
 };
 use sunnycloud_quota::{PgQuotaAdmin, PgQuotaLedger, QuotaConfig};
 use sunnycloud_sharing::{
     PgShareGuard, PgShareLifecycle, PgShareService, PgUserShareService, ShareConfig,
 };
 use sunnycloud_sync_feed::{
-    FeedConfig, InProcessNotifier, InProcessThumbNotifier, PgChangeFeed, PgEpochAdmin,
-    PgFeedHorizon, PgFeedLifecycle, PgFeedReader, PgFeedStamp,
+    FeedConfig, InProcessDriveImportNotifier, InProcessNotifier, InProcessThumbNotifier,
+    PgChangeFeed, PgEpochAdmin, PgFeedHorizon, PgFeedLifecycle, PgFeedReader, PgFeedStamp,
 };
 use sunnycloud_transfer::{
-    PgSharedUploads, PgTransferLifecycle, PgUploadService, TransferConfig, UploadPorts,
+    DriveImportJob, PgDriveImport, PgFolderImport, PgSharedUploads, PgTransferLifecycle,
+    PgUploadService, TransferConfig, UploadPorts, google_drive_import,
 };
 use sunnycloud_tree::{
     PgSharedTree, PgTreeLifecycle, PgTreeMaintenance, PgTreeReader, PgTreeRestore, PgTreeService,
@@ -87,6 +93,12 @@ pub struct Transfer {
     pub lifecycle: Arc<PgTransferLifecycle>,
 }
 
+/// The Google Drive import (AZ-4723): the service 11 serves and the job on the janitor list.
+pub struct GoogleDriveImport {
+    pub service: Arc<PgDriveImport>,
+    pub job: Arc<DriveImportJob>,
+}
+
 pub struct Sharing {
     pub service: Arc<PgShareService>,
     pub users: Arc<PgUserShareService>,
@@ -136,14 +148,29 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
         .register::<Quota, _, _>(|services| async move {
             let base = Base::get(&services).await?;
             let config = QuotaConfig::from_settings(&base.settings);
+            // Not from `Blobstore`: a command that reads quotas needs no key ring.
+            let main = SharedBlobSpace(services.get::<BlobVolumeSpace>().await?);
+            let space = LentSharedSpace::new(
+                base.db.clone(),
+                services.get::<dyn Clock>().await?,
+                services.get::<PgEpochAdmin>().await?,
+                Arc::new(main),
+            );
             Ok(Arc::new(Quota {
                 ledger: Arc::new(PgQuotaLedger::new(config)),
-                admin: Arc::new(PgQuotaAdmin::new(base.db, config)),
+                admin: Arc::new(
+                    PgQuotaAdmin::new(base.db, config).with_shared_space(Arc::new(space)),
+                ),
             }))
         })
         // The one wake of previews: 08 announces into it, 11's realtime sockets subscribe to it.
         .register::<dyn ThumbNotifier, _, _>(|_services| async move {
             let notifier: Arc<dyn ThumbNotifier> = InProcessThumbNotifier::new();
+            Ok(notifier)
+        })
+        // The one wake of the Google Drive import's progress: 03 announces, 11's sockets subscribe (AZ-4725).
+        .register::<dyn DriveImportNotifier, _, _>(|_services| async move {
+            let notifier: Arc<dyn DriveImportNotifier> = InProcessDriveImportNotifier::new();
             Ok(notifier)
         })
         .register::<PgEpochAdmin, _, _>(|services| async move {
@@ -159,6 +186,17 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
             let deletion: Arc<dyn AccountDeletionService> =
                 services.get::<Admin>().await?.deletion.clone();
             Ok(deletion)
+        })
+        // Its own builder, so only `serve` builds it: it seals the Google token with 04's keyring, which `serve`
+        // loads and verifies before it serves (AZ-4722).
+        .register::<IdentityDriveConnections, _, _>(|services| async move {
+            let base = Base::get(&services).await?;
+            let config = IdentityConfig::from_settings(&base.settings);
+            let sealer: Arc<dyn SecretSealer> = services.get::<MasterKeyring>().await?;
+            let drive =
+                IdentityDriveConnections::new(base.db, base.clock, &config, sealer, base.audit)
+                    .map_err(|error| failed("the Google Drive connection", error))?;
+            Ok(Arc::new(drive))
         })
         // Its own builder, so the operator commands of 01 build no sign-in service (which needs a provider).
         .register::<IdentityInvites, _, _>(|services| async move {
@@ -189,6 +227,38 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
         .register::<Transfer, _, _>(
             |services| async move { transfer(&services).await.map(Arc::new) },
         )
+        // The folder import (AZ-4718): 03's uploads and commits, with the tree's folders and the space view; `admin
+        // import` reads a server folder through it, the Google Drive import its Drive.
+        .register::<PgFolderImport, _, _>(|services| async move {
+            let base = Base::get(&services).await?;
+            let tree = services.get::<Tree>().await?;
+            let transfer = services.get::<Transfer>().await?;
+            let quota = services.get::<Quota>().await?;
+            Ok(Arc::new(PgFolderImport::new(
+                transfer.service.clone(),
+                tree.reader.clone(),
+                tree.service.clone(),
+                quota.admin.clone(),
+                base.clock,
+            )))
+        })
+        .register::<dyn FolderImport, _, _>(|services| async move {
+            let import: Arc<dyn FolderImport> = services.get::<PgFolderImport>().await?;
+            Ok(import)
+        })
+        // After 01's Drive connection, whose tokens it asks for, so only `serve` builds it too (AZ-4723).
+        .register::<GoogleDriveImport, _, _>(|services| async move {
+            let transfer = services.get::<Transfer>().await?;
+            let folders = services.get::<PgFolderImport>().await?;
+            let access: Arc<dyn DriveAccess> = services.get::<IdentityDriveConnections>().await?;
+            let progress = services.get::<dyn DriveImportNotifier>().await?;
+            let (service, job) = google_drive_import(folders, access, progress, &transfer.config)
+                .map_err(|error| failed("the Google Drive import", error))?;
+            Ok(Arc::new(GoogleDriveImport {
+                service: Arc::new(service),
+                job: Arc::new(job),
+            }))
+        })
         .register::<Sharing, _, _>(|services| async move {
             let base = Base::get(&services).await?;
             let tree = services.get::<Tree>().await?;
@@ -417,6 +487,7 @@ async fn admin(services: &ServiceContext) -> Result<Admin, CliError> {
         admin: Arc::new(AdminServiceImpl::new(
             accounts.clone(),
             quota.admin.clone(),
+            services.get::<PgSpaceLimits>().await?,
             health.0.clone(),
             config.clone(),
             base.audit,

@@ -85,7 +85,12 @@ impl ApiProblem {
 
     /// A port's own error, converted by [`PortError`].
     pub fn from_port(error: impl PortError, request_id: CorrelationId) -> ApiProblem {
-        ApiProblem::new(error.into_domain(request_id), request_id)
+        let reason = error.reason();
+        let mut problem = ApiProblem::new(error.into_domain(request_id), request_id);
+        if let Some(reason) = reason {
+            problem.extras.push(("reason", reason.to_owned()));
+        }
+        problem
     }
 }
 

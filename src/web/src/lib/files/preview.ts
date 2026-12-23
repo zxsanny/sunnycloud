@@ -35,9 +35,18 @@ export const revisionContentUrl = (revisionId: string, shareId: string | null = 
 export const folderHref = (nodeId: string, shareId: string | null = null) =>
   shareId === null ? `/folders/${nodeId}` : `/shared/${shareId}/${nodeId}`;
 
-/** The vault page: the person's own vault, or a vault reached through a share (ADR-021). */
-export const vaultHref = (shareId: string | null = null) =>
-  shareId === null ? '/vault' : `/shared/${encodeURIComponent(shareId)}/vault`;
+/**
+ * The page of one of the person's own vaults, by the vault's id. The id of its folder leads there too, for places that
+ * know only the folder: the page then puts the vault's id in the address.
+ */
+export const vaultHref = (id: string) => `/vaults/${encodeURIComponent(id)}`;
+
+/** The page of a vault reached through a share (ADR-021). */
+export const sharedVaultHref = (shareId: string) => `/shared/${encodeURIComponent(shareId)}/vault`;
+
+/** The page of the vault with this folder: the person's own, or one that is reached through a share. */
+export const vaultFolderHref = (nodeId: string, shareId: string | null = null) =>
+  shareId === null ? vaultHref(nodeId) : sharedVaultHref(shareId);
 
 export type LightboxSource =
   | { kind: 'image'; url: string }

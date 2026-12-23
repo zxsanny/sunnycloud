@@ -39,7 +39,7 @@ async fn block_admin_action_rows(harness: &Harness) {
 }
 
 #[tokio::test]
-async fn setting_the_role_commits_the_change_and_its_audit_row() {
+async fn setting_the_role_commits_the_change_and_its_audit_row_and_ends_the_users_sessions() {
     // Arrange
     let Scene {
         harness,
@@ -61,7 +61,8 @@ async fn setting_the_role_commits_the_change_and_its_audit_row() {
         ("admin".into(), "active".into())
     );
     assert_eq!(seed::row_count(&mut conn, "audit_log").await, 1);
-    assert_eq!(seed::revoked_credentials(&mut conn, user).await, (0, 0));
+    // AZ-4554 DS-1: a session never keeps an old role; the device token is no admin credential and stays.
+    assert_eq!(seed::revoked_credentials(&mut conn, user).await, (2, 0));
     harness.finish().await;
 }
 

@@ -252,6 +252,7 @@ impl SeedWorld {
         let admin = Arc::new(AdminServiceImpl::new(
             accounts,
             quota,
+            Arc::new(crate::support::space_limits_double::SpaceLimitsDouble::default()),
             Vec::new(),
             AdminConfig::from_settings(&settings),
             audit,

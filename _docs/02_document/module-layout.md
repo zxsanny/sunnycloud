@@ -38,8 +38,8 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 - **Epic**: AZ-3643 (E-14) · **Directory**: `src/components/03_transfer/` (library `sunnycloud-transfer`, proposed)
 - **Public API**: `src/components/03_transfer/src/lib.rs` · **Internal**: every other file in the directory
 - **Owns**: `src/components/03_transfer/**`, `src/migrations/*_transfer_*.sql`
-- **Imports from**: `contracts`; helpers config, error, clock, ids_hashing, names, db. Ports used: `TreeCommit`, `TreeReader` (02), `QuotaLedger`, `QuotaAdmin::view` (07a), `BlobWriter`, `BlobReader`, `BlobRegistry`, `BlobCatalog`, `GcQueue` (04), `CommitEffect` from 08 (injected)
-- **Consumed by** (ports): 11 (`UploadService`, `CommitService`, `DownloadService`), 02 (`CommitEffect`), 07 and 12 (`ReservationSource`), 12 (`Janitor`), 01 and 07 (`AccountLifecycleHook`)
+- **Imports from**: `contracts`; helpers config, error, clock, ids_hashing, names, db. Ports used: `TreeCommit`, `TreeReader`, `TreeService` (02; `TreeService::create_folder` for the folder import only), `QuotaLedger`, `QuotaAdmin::view` (07a), `BlobWriter`, `BlobReader`, `BlobRegistry`, `BlobCatalog`, `GcQueue` (04), `CommitEffect` from 08 (injected)
+- **Consumed by** (ports): 11 (`UploadService`, `CommitService`, `DownloadService`), 02 (`CommitEffect`), 07 and 12 (`ReservationSource`), 12 (`Janitor`, `FolderImport`), 01 and 07 (`AccountLifecycleHook`)
 > See ADR 015_ports-only-component-dependencies, ADR 004_blocklist-sync-over-http2-with-server-ordered-feed
 
 ### Component: 04_blobstore
@@ -232,7 +232,8 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 - **Owns**: `src/components/21_data_server/**`, `src/migrations/*_dataserver_*.sql`
 - **Imports from**: `contracts`; helpers config, error, clock, audit, ids_hashing, db. Ports used: 04's `StoredBlobs`, `EpochAdmin` (05)
 - **Consumed by** (ports `contracts::data_server`): 11 (data-server routes, replication tunnel route), 12 (composition, commands, run loop), 07 (`HealthContributor`)
-> See ADR 019_standby-data-server-with-manual-takeover (Accepted), ADR 015_ports-only-component-dependencies; contracts `contracts/21_data_server/ports.md`, `contracts/04_blobstore/stored-form.md`
+> See ADR 019_standby-data-server-with-manual-takeover (Accepted), ADR 015_ports-only-component-dependencies; ADR 023_lent-computers-keep-encrypted-second-copies; contracts `contracts/21_data_server/ports.md`, `contracts/21_data_server/storage_machines.md`, `contracts/04_blobstore/stored-form.md`
+- **Lent computers** (AZ-4739 to AZ-4752): `lending/` (joining, permission, lists), `lent/` (copies, proofs, erasing, files that leave the main disk, what the computers add to the shared space, on the main server), `reading/` (the reading connections), `lender/` (the program on a member's computer); install package `deploy/storage-machine/`
 
 ### Crate: contracts (server ports)
 - **Epic**: AZ-3621 (E-00) · **Directory**: `src/contracts/`
@@ -317,7 +318,7 @@ The directory, the committed `src/.sqlx/` data and the `cargo sqlx prepare --che
 | `job` | 08 | AZ-3629 | jobs, derived, worker_status |
 | `audit` | helper audit | AZ-3642 | audit_log and its `SECURITY DEFINER` purge function |
 | `vault` | 20 | AZ-3648 | vaults (v1.2, additive) |
-| `dataserver` | 21 (ADR-019) | AZ-4508 (E-33) | data_servers, data_server_key_overrides (`20261205100000_create_dataserver_table`); no serving authority yet (takeover, later) |
+| `dataserver` | 21 (ADR-019) | AZ-4508 (E-33) | data_servers, data_server_key_overrides (`20261205100000_create_dataserver_table`); storage_machines, storage_lending_permissions (`20261222120000_create_dataserver_storage_machines`); no serving authority yet (takeover, later) |
 
 > See ADR 003_postgresql-metadata-with-plain-file-content, ADR 014_two-database-roles-with-row-level-security
 

@@ -176,7 +176,7 @@ async fn rebind(
     audit: &AuditWriter,
 ) -> Result<Redeemed, CreateError> {
     let now = registration.now;
-    let state = account_repo::lock(tx, target)
+    let state = account_repo::lock_person(tx, target)
         .await?
         .ok_or(CreateError::InviteNotRedeemable)?;
     if !invite_repo::redeem(tx, invite, target, now).await? {

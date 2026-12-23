@@ -3,13 +3,15 @@ kind: queue-item
 order: 830
 source: operator, 2026-12-03 (chat): company features, to be designed in a later autodev session, after team spaces
 origin: operator
-depends_on: [AZ-4492, AZ-4495, AZ-4500]
+depends_on: [AZ-4736]
 status: ready
 blocked_on:
 created: 2026-12-03
 scanned:
 ---
 # File version history and user trash
+
+**2026-12-22**: the user trash is built (ADR-008, AZ-4698 to AZ-4700). Only the version history is left; the text below predates that.
 
 ## Problem
 Teams need to get back an earlier version of a file, or a deleted file, without asking the server operator. Today users

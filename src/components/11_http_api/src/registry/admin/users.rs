@@ -66,6 +66,38 @@ pub(super) async fn set_quota(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
+pub(super) async fn space_limits(State(services): State<Services>, user: User) -> Answer {
+    let space = services
+        .admin
+        .space_limits(&actor(&user))
+        .await
+        .map_err(refused(user.request_id))?;
+    Ok(Json(wire::space_limits(&space)).into_response())
+}
+
+pub(super) async fn set_space_limit(
+    State(services): State<Services>,
+    user: User,
+    params: RawPathParams,
+    body: Body,
+) -> Answer {
+    let main = params
+        .iter()
+        .any(|(key, value)| key == "server" && value == wire::MAIN_SERVER);
+    let server = match main {
+        true => None,
+        false => Some(uuid_param(&params, "server", user.request_id)?),
+    };
+    let body = json_body::read(body, BODY_LIMIT, user.request_id).await?;
+    let limit = wire::quota_request(&body).ok_or_else(|| malformed(user.request_id))?;
+    services
+        .admin
+        .set_space_limit(&actor(&user), server, limit)
+        .await
+        .map_err(refused(user.request_id))?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
 /// A contributor that failed is an item of the report; the call itself fails only for a caller who may not
 /// administer.
 pub(super) async fn health(State(services): State<Services>, user: User) -> Answer {

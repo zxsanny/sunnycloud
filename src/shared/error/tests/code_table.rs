@@ -15,6 +15,7 @@ const EXPECTED: &[(u16, &[&str])] = &[
             "revision_obsolete",
             "thumbnail_not_ready",
             "thumbnail_unavailable",
+            "feature_off",
         ],
     ),
     (
@@ -31,6 +32,8 @@ const EXPECTED: &[(u16, &[&str])] = &[
             "lease_lost",
             "vault_boundary",
             "vault_exists",
+            "import_state_conflict",
+            "reconnect_needed",
         ],
     ),
     (

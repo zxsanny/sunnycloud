@@ -11,8 +11,8 @@ use std::time::Duration;
 use axum::body::Bytes;
 use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use contracts::{
-    ChangeFeedError, ChangePage, Cursor, Principal, ThumbEvent, ThumbNotifier, ThumbSubscription,
-    ThumbWake,
+    ChangeFeedError, ChangePage, Cursor, DriveImportNotifier, Principal, ThumbEvent, ThumbNotifier,
+    ThumbSubscription, ThumbWake,
 };
 use sc_error::CorrelationId;
 use sc_observability::{log_debug, log_error, log_warn};
@@ -21,13 +21,17 @@ use uuid::Uuid;
 
 use super::RealtimeLimits;
 use super::changes::{change_frames, thumb_number};
+use super::data_servers::{self, Watch};
+use super::drive_frames::{drive_import_frame, next_drive_import};
 use super::frames::{
     ClientFrame, FrameError, ResetReason, decode_client, encode_hello, encode_pong, encode_reset,
     encode_shared_thumb, encode_thumb_state,
 };
+use super::lent_frames::Whose;
 use super::shared::{self, OpenFolder};
+use super::storage_machines;
 use crate::account_cap::AccountPermit;
-use crate::services::ApiServices;
+use crate::services::{ApiServices, DataServerServices};
 
 /// The longest a held read waits; the feed clamps it to `longpoll_wait_max`.
 const READ_WAIT: Duration = Duration::from_secs(55);
@@ -41,6 +45,10 @@ pub(super) struct Connection {
     pub limits: RealtimeLimits,
     /// The preview events of the process; `None` where nothing announces them (no `ThumbState` is pushed).
     pub thumbs: Option<Arc<dyn ThumbNotifier>>,
+    /// The Google Drive import's progress (AZ-4725); `None` where nothing announces it (no `DriveImport` is pushed).
+    pub drive_imports: Option<Arc<dyn DriveImportNotifier>>,
+    /// The data server ports; `None` refuses every `WatchDataServers`.
+    pub data_servers: Option<Arc<DataServerServices>>,
     /// Held for as long as the socket is open.
     pub _permit: AccountPermit,
 }
@@ -107,6 +115,10 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
         .thumbs
         .as_ref()
         .map(|notifier| notifier.subscribe());
+    let mut imports = connection
+        .drive_imports
+        .as_ref()
+        .map(|notifier| notifier.subscribe());
     let hello = encode_hello(limits.ping_interval_secs(), limits.max_client_frame_bytes())
         .map_err(|error| internal("hello did not pack", &error))?;
     send_binary(socket, hello, limits.send_timeout).await?;
@@ -116,6 +128,8 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
     let mut subscription = Subscription::default();
     let mut subscribed = false;
     let mut folder: Option<OpenFolder> = None;
+    let mut watch: Option<Watch> = None;
+    let mut lent: Option<storage_machines::Watch> = None;
     loop {
         let deadline = if subscribed {
             last_inbound + limits.idle_timeout
@@ -148,6 +162,14 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
                     Ask::Close { folder_id } => {
                         folder = folder.filter(|open| open.ids().1 != folder_id);
                     }
+                    Ask::Watch(true) => {
+                        watch = data_servers::start(socket, connection, watch.take()).await?;
+                    }
+                    Ask::Watch(false) => watch = None,
+                    Ask::WatchLent(Some(whose)) => {
+                        lent = storage_machines::start(socket, connection, whose, lent.take()).await?;
+                    }
+                    Ask::WatchLent(None) => lent = None,
                 }
             }
             _ = keepalive.tick() => {
@@ -169,6 +191,14 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
                     }
                 }
             },
+            // Each frame is the whole picture: a lag inside the subscription goes on with the newest, no `Reset`.
+            progress = next_drive_import(&mut imports) => {
+                let frame = drive_import_frame(connection.principal.account_id, &progress)
+                    .map_err(|error| internal("drive import did not pack", &error))?;
+                if let Some(frame) = frame {
+                    send_binary(socket, frame, limits.send_timeout).await?;
+                }
+            }
             page = next_page(&mut subscription.read) => {
                 subscription.read = None;
                 if let Some(cursor) = deliver(socket, connection, page).await? {
@@ -178,6 +208,16 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
             () = shared::due(&mut folder) => {
                 if let Some(open) = folder.take() {
                     folder = shared::look(socket, connection, open).await?;
+                }
+            }
+            () = data_servers::due(&mut watch) => {
+                if let Some(current) = watch.take() {
+                    watch = data_servers::look(socket, connection, current).await?;
+                }
+            }
+            () = storage_machines::due(&mut lent) => {
+                if let Some(current) = lent.take() {
+                    lent = storage_machines::look(socket, connection, current).await?;
                 }
             }
         }
@@ -244,6 +284,8 @@ enum Ask {
     Subscribe(Cursor),
     Open { share_id: Uuid, folder_id: Uuid },
     Close { folder_id: Uuid },
+    Watch(bool),
+    WatchLent(Option<Whose>),
 }
 
 async fn inbound(
@@ -277,6 +319,8 @@ async fn inbound(
                     folder_id,
                 }),
                 Ok(ClientFrame::CloseShared { folder_id }) => Ok(Ask::Close { folder_id }),
+                Ok(ClientFrame::WatchDataServers { watch }) => Ok(Ask::Watch(watch)),
+                Ok(ClientFrame::WatchStorageMachines { whose }) => Ok(Ask::WatchLent(whose)),
                 Err(error) => Err(malformed(connection, &error)),
             }
         }

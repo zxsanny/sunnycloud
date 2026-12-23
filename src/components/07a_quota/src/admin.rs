@@ -1,16 +1,18 @@
 use std::collections::HashMap;
+use std::fmt;
+use std::sync::Arc;
 
 use contracts::{
     AccountLifecycleHook, Drift, EraseProgress, LifecycleError, QuotaAdmin, QuotaAdminError,
-    QuotaView, async_trait,
+    QuotaView, SharedSpace, async_trait,
 };
 use sc_db::{Db, DbTx, Scope};
 use sc_observability::{log_info, log_warn};
 use uuid::Uuid;
 
-use crate::admin_repo;
+use crate::admin_repo::{self, Row};
 use crate::config::{MAX_LIMIT_BYTES, QuotaConfig};
-use crate::error::{admin_error, db_error, lifecycle_error};
+use crate::error::{NoSharedSpace, admin_error, db_error, lifecycle_error};
 
 /// Drift of both counters of one account: `stored` is the value in the row, `computed` the one the caller supplied.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,11 +29,38 @@ impl CounterDrift {
 
 /// The admin calls and the lifecycle hook over the `quota` table. The admin calls open their own short
 /// transaction; `initialize` runs in the caller's.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct PgQuotaAdmin {
     db: Db,
-    default_quota_bytes: i64,
+    default_quota_bytes: Option<i64>,
     sign_up_quota_bytes: i64,
+    space: Option<Arc<dyn SharedSpace>>,
+}
+
+impl fmt::Debug for PgQuotaAdmin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PgQuotaAdmin")
+            .field("default_quota_bytes", &self.default_quota_bytes)
+            .field("sign_up_quota_bytes", &self.sign_up_quota_bytes)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The view of a row. `shared_free` is read only for an account that no limit holds.
+fn quota_view(row: Row, default_limit: Option<i64>, shared_free: Option<i64>) -> QuotaView {
+    let limit = row.limit.or(default_limit);
+    let shared_free = if limit.is_none() { shared_free } else { None };
+    QuotaView {
+        limit_bytes: row.limit,
+        effective_limit: limit.unwrap_or_else(|| {
+            row.used
+                .saturating_add(row.reserved)
+                .saturating_add(shared_free.unwrap_or(0))
+        }),
+        used: row.used,
+        reserved: row.reserved,
+        shared_free,
+    }
 }
 
 impl PgQuotaAdmin {
@@ -40,17 +69,47 @@ impl PgQuotaAdmin {
             db,
             default_quota_bytes: config.default_quota_bytes,
             sign_up_quota_bytes: config.sign_up_quota_bytes,
+            space: None,
         }
     }
 
+    /// The space shared by people without a limit. Required when the installation has no default limit: without it
+    /// the views of such accounts fail.
+    pub fn with_shared_space(mut self, space: Arc<dyn SharedSpace>) -> Self {
+        self.space = Some(space);
+        self
+    }
+
+    /// Measured now; `None` when an installation default is set.
+    pub async fn shared_free_bytes(&self) -> Result<Option<i64>, QuotaAdminError> {
+        if self.default_quota_bytes.is_some() {
+            return Ok(None);
+        }
+        let space = self
+            .space
+            .as_ref()
+            .ok_or_else(|| QuotaAdminError::Unexpected(Box::new(NoSharedSpace)))?;
+        space
+            .free_bytes()
+            .await
+            .map(Some)
+            .map_err(QuotaAdminError::Unexpected)
+    }
+
     pub async fn view(&self, account: Uuid) -> Result<QuotaView, QuotaAdminError> {
-        self.db
+        let row = self
+            .db
             .run(Scope::Account(account), async |tx| {
-                admin_repo::view(tx, account, self.default_quota_bytes).await
+                admin_repo::view(tx, account).await
             })
             .await
             .map_err(|error| admin_error(db_error(error)))?
-            .ok_or(QuotaAdminError::NotFound)
+            .ok_or(QuotaAdminError::NotFound)?;
+        let shared_free = match row.limit {
+            Some(_) => None,
+            None => self.shared_free_bytes().await?,
+        };
+        Ok(quota_view(row, self.default_quota_bytes, shared_free))
     }
 
     /// Unknown ids are omitted.
@@ -58,12 +117,26 @@ impl PgQuotaAdmin {
         &self,
         accounts: &[Uuid],
     ) -> Result<HashMap<Uuid, QuotaView>, QuotaAdminError> {
-        admin_repo::views(&self.db, accounts, self.default_quota_bytes)
+        let rows = admin_repo::views(&self.db, accounts)
             .await
-            .map_err(|error| admin_error(db_error(error)))
+            .map_err(|error| admin_error(db_error(error)))?;
+        let shared_free = if rows.iter().any(|(_, row)| row.limit.is_none()) {
+            self.shared_free_bytes().await?
+        } else {
+            None
+        };
+        Ok(rows
+            .into_iter()
+            .map(|(account, row)| {
+                (
+                    account,
+                    quota_view(row, self.default_quota_bytes, shared_free),
+                )
+            })
+            .collect())
     }
 
-    /// `None` restores the installation default. A limit below the current use is accepted.
+    /// `None` restores the installation default or the shared space. A limit below the current use is accepted.
     pub async fn set_limit(
         &self,
         account: Uuid,
@@ -133,8 +206,12 @@ impl QuotaAdmin for PgQuotaAdmin {
         PgQuotaAdmin::set_limit(self, account, limit).await
     }
 
-    fn default_quota_bytes(&self) -> i64 {
+    fn default_quota_bytes(&self) -> Option<i64> {
         self.default_quota_bytes
+    }
+
+    async fn shared_free_bytes(&self) -> Result<Option<i64>, QuotaAdminError> {
+        PgQuotaAdmin::shared_free_bytes(self).await
     }
 
     /// The `used_bytes` column. `recompute_columns` reports both columns.

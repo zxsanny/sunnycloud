@@ -3,7 +3,7 @@
 **Component**: `contracts` (server-only port crate, E-00)
 **Producer task**: E-00/c05 — `_docs/02_tasks/todo/B01-14_contracts_part3.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: other batches: E-10, E-13, E-14, E-16, E-18, E-21, E-22, E-30
-**Version**: 1.8.0
+**Version**: 1.9.0
 **Status**: draft (frozen when the producer task is accepted; `VaultService` stays a v1.2 proposal, 20 §1)
 **Last Updated**: 2026-12-15
 
@@ -93,7 +93,7 @@ Errors are the typed enum `BlobError` = `NoSpace`, `FreeSpaceFloor`, `Io`, `Blob
 | Port | Method | Input -> Output | Errors |
 |---|---|---|---|
 | `VaultService` | `create_vault` | `account, header: bytes, root_node_id` -> `(vault_id, ETag)`; one transaction: the `vaults` row, then 02's `VaultRoots::claim_root` (part 2) makes the root the vault's first member | `VaultExists`, `HeaderTooLarge`, `NotFound` |
-| | `find_vault` | `account` -> `Option<VaultRef{vault_id, root_node_id}>`: the account's one vault | none |
+| | `list_vaults` | `account` -> `Vec<VaultRef{vault_id, root_node_id}>`: the account's vaults, oldest first | none |
 | | `get_header` | `account, vault_id` -> `VaultHeader{header, etag, root_node_id}` (root node id added 2026-11-13 for the GET route) | `NotFound` |
 | | `replace_header` | `account, vault_id, header, if_match: ETag` -> `ETag` | `NotFound`, `HeaderTooLarge`, `PreconditionFailed` |
 | | `report_unlock_failure` | `account, vault_id` -> `()` (best effort) | none |
@@ -148,3 +148,4 @@ Errors are the typed enum `BlobError` = `NoSpace`, `FreeSpaceFloor`, `Io`, `Blob
 | 1.6.0 | 2026-11-22 | `PublicShareService::open` takes `Option<&AccessGrant>` (between `token` and `client_ip`), so a password link opened with a valid grant answers `Available` instead of `PasswordRequired` forever; breaking for implementers and callers of `open` (06, 11, the test doubles); wire unchanged | AZ-3943 AC-8 bug fix |
 | 1.7.0 | 2026-11-23 | `ShareOpen::Available` gains `content_hash: FileHash` (the current revision's hash), so a recipient can check the bytes of a share download; breaking for code that builds `Available` or matches it without `..` (06, 11, test doubles) | AZ-4350 |
 | 1.8.0 | 2026-12-15 | `VaultService::find_vault` and `VaultRef` for `GET /api/v1/vaults`; additive for callers, required of an implementer | AZ-4661 |
+| 1.9.0 | 2026-12-22 | `VaultService::list_vaults` replaces `find_vault` (an account has several vaults, ADR-024); breaking for 11 and 20, the only two sides | AZ-4754 |

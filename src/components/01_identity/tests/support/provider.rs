@@ -25,6 +25,11 @@ use tokio::task::{JoinHandle, JoinSet};
 
 use mini_http::{Request, Response, read_request, url_form, write_response};
 
+/// Offline access (AZ-4722): refresh tokens, the refresh grant and the revocation endpoint. The path is explicit,
+/// as for `mini_http`, because other crates' tests include this file by `#[path]`.
+#[path = "provider/offline.rs"]
+mod offline;
+
 const KEY_ID: &str = "fake-key-1";
 const ID_TOKEN_LIFETIME_SECS: i64 = 3600;
 const STALL: Duration = Duration::from_secs(3600);
@@ -51,6 +56,12 @@ pub struct Behaviour {
     pub github_emails: Vec<(String, bool, bool)>,
     /// GitHub's `/user` answers `"name": null`, leaving only the `login`.
     pub github_no_name: bool,
+    /// The `/revoke` endpoint answers this status instead of 200.
+    pub revoke_status: Option<u16>,
+    /// A refresh grant also answers a new refresh token, and the old one stops working.
+    pub rotate_refresh_tokens: bool,
+    /// The `scope` of a code grant's token response; absent by default.
+    pub granted_scope: Option<String>,
 }
 
 /// The values behind one authorization code; the fields can be changed before the callback.
@@ -66,6 +77,8 @@ pub struct Grant {
     pub preferred_username: Option<String>,
     /// `None` for an Apple grant: its authorization URL carries no PKCE challenge.
     code_challenge: Option<String>,
+    /// The authorization URL asked for `access_type=offline`: the code grant also answers a refresh token.
+    offline: bool,
 }
 
 struct Inner {
@@ -76,6 +89,10 @@ struct Inner {
     counter: u64,
     client_secret_check: Option<ClientSecretCheck>,
     client_secrets: Vec<String>,
+    /// Live refresh tokens and their subject.
+    refresh_tokens: HashMap<String, String>,
+    /// The `token` of every `/revoke` request, in order.
+    revocations: Vec<String>,
 }
 
 struct Shared {
@@ -121,6 +138,8 @@ impl FakeProvider {
                 counter: 0,
                 client_secret_check: None,
                 client_secrets: Vec::new(),
+                refresh_tokens: HashMap::new(),
+                revocations: Vec::new(),
             }),
         });
         let task = tokio::spawn(accept_loop(listener, Arc::clone(&shared)));
@@ -209,6 +228,9 @@ impl FakeProvider {
             name: None,
             preferred_username: None,
             code_challenge,
+            offline: query
+                .get("access_type")
+                .is_some_and(|value| value == "offline"),
         };
         change(&mut grant);
         let mut inner = self.lock();
@@ -281,6 +303,7 @@ impl Shared {
             ("POST" | "GET", "/login/oauth/access_token") if !apple => {
                 self.token(&request, &behaviour, Kind::Github).await
             }
+            ("POST", "/revoke") => self.revoke(&request, &behaviour),
             ("GET", "/user") => self.github_user(&request, &behaviour),
             ("GET", "/user/emails") => self.github_emails(&behaviour),
             _ => Response::json(404, &json!({"error": "not_found"})),
@@ -342,6 +365,12 @@ impl Shared {
         let form: HashMap<String, String> = url_form(&request.body);
         let invalid_grant = || Response::json(400, &json!({"error": "invalid_grant"}));
         let mut inner = self.lock();
+        if form
+            .get("grant_type")
+            .is_some_and(|grant| grant == "refresh_token")
+        {
+            return offline::refresh(&mut inner, &form, behaviour);
+        }
         if kind == Kind::Apple {
             let secret = form.get("client_secret").map_or("", String::as_str);
             inner.client_secrets.push(secret.to_owned());
@@ -375,6 +404,7 @@ impl Shared {
             body["token_type"] = json!("Bearer");
             body["expires_in"] = json!(ID_TOKEN_LIFETIME_SECS);
             body["id_token"] = json!(self.id_token(&grant, kind == Kind::Apple, behaviour));
+            offline::add_offline_fields(&mut inner, &mut body, &grant, behaviour);
         }
         Response::json(200, &body)
     }

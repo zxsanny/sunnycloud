@@ -1,3 +1,7 @@
+---
+kind: process
+---
+
 # Reference-server timing rows not run (REF-SRV)
 
 **Timestamp**: 2026-11-14

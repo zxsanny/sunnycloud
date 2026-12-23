@@ -49,6 +49,7 @@ Sources: `components/11_http_api/description.md` §6; `common-helpers/02_helper_
 |------|--------|-------|
 | missing, foreign, expired or revoked id or share | 404 `not_found`, byte-identical apart from `request_id` | 02, 03, 06 (AC-12, AC-59) |
 | missing blob file | 404 `content_unavailable`, never 5xx | 03, 04 (AC-73) |
+| file on lent computers only, none of them on | 404 `content_unavailable` with `reason` = `holders_offline`; one code, because desktop programs stop on one they do not know | 03, 04 (AZ-4749) |
 | quota exceeded | 507 `quota_exceeded`, nothing reserved | 07a |
 | last admin | 409 `last_admin` | 07 (G-11-5) |
 | password-protected share without grant, or a wrong password | 401 `password_required`, no file name, size or type in the body | 06 (G-9) |
@@ -71,6 +72,9 @@ Sources: `components/11_http_api/description.md` §6; `common-helpers/02_helper_
 | worker output without `Content-Length` | 411 `length_required` | 11 |
 | a device token on an owner share route | 403 `forbidden` | 06, 11 (AC-57) |
 | thumbnail or transcode not yet produced / never produced | 404 `thumbnail_not_ready` / 404 `thumbnail_unavailable` | 08 |
+| a Google Drive import route on a server without the Google client files | 404 `feature_off` | 01, 03, 11 (AZ-4722, AZ-4723) |
+| a Google Drive run started while one is planning, running or paused, or an action its state does not allow | 409 `import_state_conflict` | 03, 11 (AZ-4723) |
+| a Google Drive run started after Google refused the stored token | 409 `reconnect_needed` | 03, 11 (AZ-4723) |
 | `thumbnail-states` with more than 1,000 hashes | 422 `batch_too_large` | 08, 11 |
 | worker call without `X-Worker-Id`, a `job_id` that is not a UUID, a malformed worker body or header | 400 `invalid_request` | 11 |
 | tree, transfer or feed request that does not bind (an id that is not a UUID, an unknown or mistyped body member, a number or percent escape that is malformed, a missing or malformed `X-Blake3`, a missing `cursor`, a content hash that is not 64 hex digits) | 400 `invalid_request` with the field, before any port call | 11 |

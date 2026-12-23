@@ -33,12 +33,12 @@ use crate::error::{BlobIds, blob_error_from_io, event_fault};
 use crate::header::Header;
 use crate::keyring::MasterKeyring;
 use crate::path::blob_path;
+use crate::shared_space::BlobVolumeSpace;
 use block::{BlockLocks, OpenBlob, blob_ids, check_block, format_failure, layout_of};
 
 pub struct FileBlobWriter {
     root: PathBuf,
-    reserve: u64,
-    reserve_percent: u64,
+    space: Arc<BlobVolumeSpace>,
     preallocate: bool,
     keyring: Arc<MasterKeyring>,
     barrier: SyncBarrier,
@@ -80,8 +80,7 @@ impl FileBlobWriter {
         );
         Ok(FileBlobWriter {
             root: PathBuf::from(root),
-            reserve: config.blob_free_reserve,
-            reserve_percent: config.blob_free_reserve_percent,
+            space: Arc::new(BlobVolumeSpace::new(config)),
             preallocate: config.blob_preallocate,
             keyring,
             barrier,
@@ -97,6 +96,12 @@ impl FileBlobWriter {
     /// Every block write, from its first byte to its durability, counts in `gauge`.
     pub fn with_activity(mut self, gauge: ActivityGauge) -> Self {
         self.activity = Some(gauge);
+        self
+    }
+
+    /// Admits files with `space`, so another reader of it sees each one at once. By default the writer has its own.
+    pub fn with_space(mut self, space: Arc<BlobVolumeSpace>) -> Self {
+        self.space = space;
         self
     }
 
@@ -144,7 +149,7 @@ impl FileBlobWriter {
         })
     }
 
-    /// Floor check and the file with its header and reserved space under the admission lock, then the directory
+    /// Floor and cap check and the file with its header and reserved space under the admission lock, then the directory
     /// sync. The returned blob holds the open file. Without preallocation the file takes its space only as blocks
     /// arrive, so the floor is checked against the free space of this moment and not held for the file.
     async fn create_blob(
@@ -156,7 +161,7 @@ impl FileBlobWriter {
     ) -> Result<OpenBlob, BlobError> {
         let layout = layout_of(size)?;
         let root = self.root.clone();
-        let (reserve, reserve_percent) = (self.reserve, self.reserve_percent);
+        let space = Arc::clone(&self.space);
         let preallocate = preallocate && self.preallocate;
         let blob_id = plan.blob_id;
         let admission = Arc::clone(&self.admission);
@@ -166,13 +171,15 @@ impl FileBlobWriter {
                 let io_failure = |error| blob_error_from_io(error, ids);
                 let needed = layout.file_len();
                 let header = Header::generate().map_err(|error| format_failure(error, ids))?;
+                space.prepare(needed).map_err(io_failure)?;
                 let (file, folder) = {
                     let _admitting = admission.lock().unwrap_or_else(PoisonError::into_inner);
-                    let space = volume::volume_space(&root).map_err(io_failure)?;
-                    let floor = volume::free_floor(reserve, reserve_percent, space.total);
-                    volume::admit(space.available, needed, floor)?;
-                    volume::create_blob_file(&root, blob_id, &header, needed, preallocate)
-                        .map_err(io_failure)?
+                    space.check(needed)?;
+                    let created =
+                        volume::create_blob_file(&root, blob_id, &header, needed, preallocate)
+                            .map_err(io_failure)?;
+                    space.admitted(needed);
+                    created
                 };
                 volume::sync_new_file(&root, blob_id, &folder).map_err(io_failure)?;
                 Ok(OpenBlob::new(
@@ -187,7 +194,10 @@ impl FileBlobWriter {
             .inspect_err(|error| {
                 if matches!(error, BlobError::FreeSpaceFloor) {
                     let fault = event_fault("free space floor", blob_ids(blob_id));
-                    log_warn!("blob volume at its free-space floor", err = &*fault);
+                    log_warn!(
+                        "blob volume at its free-space floor or space limit",
+                        err = &*fault
+                    );
                 }
             })?;
         #[cfg(feature = "sync-hook")]

@@ -19,6 +19,7 @@ mod health;
 mod last_admin;
 mod listing;
 mod purge_step;
+mod team_admin;
 mod user_admin;
 
 pub use account_service::AccountServiceImpl;
@@ -30,3 +31,4 @@ pub use dev_seed::{
     ADMIN_SUBJECT, DevSeedImpl, DevSeedPorts, DevSeedTarget, ProviderLogin, USER_SUBJECTS,
 };
 pub use error::{admin_error_code, deletion_error_code};
+pub use team_admin::{TeamAdminImpl, TeamAdminPorts};

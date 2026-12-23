@@ -1,5 +1,5 @@
 //! The JSON of the account routes. `QuotaView` is shared with the admin routes' wording: the limit is `null` when
-//! the installation default applies.
+//! the account has none of its own.
 
 use contracts::{AccountView, DeletionAccepted, QuotaView, Role};
 use serde_json::{Value, json};
@@ -27,6 +27,7 @@ pub(super) fn quota(quota: &QuotaView) -> Value {
         "effective_limit": quota.effective_limit,
         "used": quota.used,
         "reserved": quota.reserved,
+        "shared_free": quota.shared_free,
     })
 }
 
@@ -59,12 +60,13 @@ pub(super) fn deletion(accepted: &DeletionAccepted) -> Value {
 fn quota_schema() -> Value {
     json!({
         "type": "object",
-        "required": ["limit_bytes", "effective_limit", "used", "reserved"],
+        "required": ["limit_bytes", "effective_limit", "used", "reserved", "shared_free"],
         "properties": {
-            "limit_bytes": {"type": ["integer", "null"], "description": "The account's own limit; null when the installation default applies."},
-            "effective_limit": {"type": "integer"},
+            "limit_bytes": {"type": ["integer", "null"], "description": "The account's own limit; null when it has none."},
+            "effective_limit": {"type": "integer", "description": "The own limit, else the installation default, else used + reserved + shared_free."},
             "used": {"type": "integer"},
-            "reserved": {"type": "integer"}
+            "reserved": {"type": "integer"},
+            "shared_free": {"type": ["integer", "null"], "description": "Bytes free for everybody on this server; null when a limit holds the account."}
         }
     })
 }

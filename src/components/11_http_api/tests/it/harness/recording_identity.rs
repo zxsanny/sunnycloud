@@ -343,6 +343,25 @@ impl AdminService for RecordingAdmin {
         self.next("AdminService::set_quota")
     }
 
+    async fn space_limits(&self, actor: &Actor) -> Result<contracts::ServerSpace, AdminError> {
+        self.0
+            .record(format!("AdminService::space_limits {}", actor_text(actor)));
+        self.next("AdminService::space_limits")
+    }
+
+    async fn set_space_limit(
+        &self,
+        actor: &Actor,
+        data_server: Option<Uuid>,
+        limit: Option<i64>,
+    ) -> Result<(), AdminError> {
+        self.0.record(format!(
+            "AdminService::set_space_limit {} {data_server:?} {limit:?}",
+            actor_text(actor)
+        ));
+        self.next("AdminService::set_space_limit")
+    }
+
     async fn health(&self, actor: &Actor) -> Result<HealthReport, AdminError> {
         self.0
             .record(format!("AdminService::health {}", actor_text(actor)));

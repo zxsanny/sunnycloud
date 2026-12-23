@@ -105,6 +105,7 @@ impl World {
         let admin = AdminServiceImpl::new(
             account_admin,
             quota.clone(),
+            Arc::new(super::space_limits_double::SpaceLimitsDouble::default()),
             contributors,
             AdminConfig::from_settings(&settings),
             AuditWriter::new(api.clone(), dyn_clock),

@@ -5,7 +5,14 @@
   import X from '@lucide/svelte/icons/x';
   import { untrack } from 'svelte';
   import type { NodeView } from '$lib/api';
-  import { contentUrl, folderStore, lightboxSource } from '$lib/files';
+  import {
+    contentUrl,
+    folderStore,
+    isOffline,
+    lightboxSource,
+    noticeIfOffline,
+    OFFLINE_TEXT,
+  } from '$lib/files';
   import { modalDialog } from '$lib/ui';
 
   /**
@@ -58,10 +65,18 @@
   // How many of a video's addresses the browser could not play.
   let failed = $state(0);
   // Another file starts with its first address again.
+  let offline = $state(false);
   $effect(() => {
     void node.node_id;
     failed = 0;
+    offline = false;
   });
+
+  async function lookWhy() {
+    const shown = node.node_id;
+    const isOff = await isOffline(shown, shareId);
+    if (node.node_id === shown) offline = isOff;
+  }
   const videoUrl = $derived(source.kind === 'video' ? source.urls[failed] : undefined);
 </script>
 
@@ -83,6 +98,7 @@
         class="inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-small font-[650] text-ink hover:bg-hover"
         href={contentUrl(node.node_id, shareId)}
         download={node.name}
+        onclick={() => void noticeIfOffline(node.node_id, shareId, node.name)}
       >
         <Download class="size-4" aria-hidden="true" />Download
       </a>
@@ -96,7 +112,11 @@
         <X class="size-4" aria-hidden="true" />
       </button>
     </header>
-    {#if source.kind === 'none'}
+    {#if offline}
+      <p class="py-10 text-center text-small text-ink-2" role="status">
+        This file cannot be shown now. {OFFLINE_TEXT}
+      </p>
+    {:else if source.kind === 'none'}
       <p class="py-10 text-center text-small text-ink-2">
         No preview is available for this file. Download it to open it.
       </p>
@@ -110,7 +130,10 @@
           controls
           playsinline
           preload="metadata"
-          onerror={() => (failed += 1)}
+          onerror={() => {
+            failed += 1;
+            void lookWhy();
+          }}
         ></video>
       {:else}
         <p class="py-10 text-center text-small text-ink-2">
@@ -125,6 +148,7 @@
         alt={node.name}
         onerror={() => {
           if (shareId !== null) folderStore.previewMissing(node);
+          void lookWhy();
         }}
       />
     {/if}

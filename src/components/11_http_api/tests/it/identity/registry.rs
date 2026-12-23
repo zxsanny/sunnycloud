@@ -22,7 +22,7 @@ type Row = (
 
 const NONE: BodyClass = BodyClass::None;
 
-const ROWS: [Row; 26] = [
+const ROWS: [Row; 28] = [
     (
         Get,
         "/api/v1/auth/providers",
@@ -219,6 +219,24 @@ const ROWS: [Row; 26] = [
         Small,
         true,
         "AdminService::set_quota",
+        204,
+    ),
+    (
+        Get,
+        "/api/v1/admin/space-limits",
+        Admin,
+        NONE,
+        false,
+        "AdminService::space_limits",
+        200,
+    ),
+    (
+        Put,
+        "/api/v1/admin/space-limits/{server}",
+        Admin,
+        Small,
+        true,
+        "AdminService::set_space_limit",
         204,
     ),
     (

@@ -27,6 +27,7 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use super::link::{CopyLink, LinkError, SpaceGauge};
+use super::record_repo;
 use super::settings::CopySettings;
 use super::staging::Staging;
 use super::tally::{self, CopyTally, TallyState};
@@ -34,6 +35,7 @@ use super::walk::Walk;
 use super::{repair, self_check};
 use crate::fault;
 use crate::removal::owners::Owners;
+use sc_observability::log_warn;
 
 /// What the run loop wires in (AZ-4521).
 pub struct CopyPorts {
@@ -115,12 +117,42 @@ pub(super) struct Shared {
     pub data_server_id: Uuid,
     pub ports: CopyPorts,
     pub settings: CopySettings,
+    /// The limit set on the main server, as last read from the replica.
+    pub set_limit: std::sync::Mutex<Option<u64>>,
     pub staging: Staging,
     /// The owners files the removals read (D23).
     pub owners: Owners,
 }
 
 impl Shared {
+    /// The smaller of this machine's own limit and the one set on the main server.
+    pub fn space_limit(&self) -> Option<u64> {
+        let set = *self
+            .set_limit
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        [self.settings.space_limit, set].into_iter().flatten().min()
+    }
+
+    /// Reads the limit set on the main server. When it cannot be read (a main server of an older release has no such
+    /// table) the last one stays, and copying goes on.
+    pub async fn read_set_limit(&self) {
+        match record_repo::space_limit(&self.ports.replica, self.data_server_id).await {
+            Ok(limit) => {
+                *self
+                    .set_limit
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                    limit.map(|bytes| u64::try_from(bytes).unwrap_or(0));
+            }
+            Err(error) => log_warn!(
+                "space limit not read",
+                err_code = "space_limit_not_read",
+                err = &error
+            ),
+        }
+    }
+
     /// Makes the owner-only staging folder the transfers write to.
     pub async fn create_staging(&self) -> Result<(), Fault> {
         let (staging, id) = (self.staging.clone(), self.data_server_id);
@@ -154,11 +186,17 @@ impl CopyEngine {
                 data_server_id,
                 ports,
                 settings: settings.bounded(),
+                set_limit: std::sync::Mutex::default(),
                 staging: Staging::new(staging_root, data_server_id),
                 owners: Owners::new(book_root, data_server_id),
             }),
             state: Mutex::new(StepState::default()),
         }
+    }
+
+    /// Bytes the held copies may take; `None` is no limit.
+    pub fn space_limit(&self) -> Option<u64> {
+        self.shared.space_limit()
     }
 
     pub fn data_server_id(&self) -> Uuid {

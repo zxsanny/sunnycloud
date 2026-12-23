@@ -14,4 +14,5 @@ pub mod health_doubles;
 pub mod quota_double;
 pub mod seed;
 pub mod settings;
+pub mod space_limits_double;
 pub mod world;

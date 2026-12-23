@@ -2,6 +2,9 @@
 # Release image: no build args. Test image: --build-arg FEATURES=test-clock --build-arg TEST_CLOCK=true
 # Supervisor only: no database secret and no media libraries (ADR-009).
 FROM rust:1.97.1-trixie@sha256:b1b3c9c0d921d7fa0a6d1f9ec7e4eab87f8c8ec97644c3d791450f131dec813f AS chef
+# Image builds use every CPU of the build host: the 12-job cap of src/.cargo/config.toml is for developer machines
+# (_docs/00_problem/restrictions.md).
+ENV CARGO_BUILD_JOBS=default
 # RUSTUP_TOOLCHAIN overrides src/rust-toolchain.toml, whose extra components and targets are not in the image
 ENV RUSTUP_TOOLCHAIN=1.97.1 \
     SQLX_OFFLINE=true

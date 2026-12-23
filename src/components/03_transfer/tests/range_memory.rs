@@ -163,6 +163,11 @@ fn transfer_config() -> TransferConfig {
         max_buffered_block_bytes: 1 << 30,
         session_reap_interval: Duration::from_secs(60),
         receipt_janitor_interval: Duration::from_secs(3600),
+        google_drive_import_interval: Duration::from_secs(10),
+        google_drive_import_cycle_budget: Duration::from_secs(300),
+        google_drive_import_lease: Duration::from_secs(600),
+        google_drive_sync_interval: Duration::from_secs(60),
+        google_drive_progress_interval: Duration::from_secs(1),
         max_vault_file_bytes: 104_857_600,
     }
 }
@@ -188,7 +193,7 @@ async fn service(db: &TestDb, dir: &std::path::Path) -> PgUploadService {
     let writer =
         FileBlobWriter::new(&config, keyring, SyncBarrier::new(Duration::ZERO)).expect("writer");
     let quota = QuotaConfig {
-        default_quota_bytes: 10 * GIB,
+        default_quota_bytes: Some(10 * GIB),
         sign_up_quota_bytes: 10 * GIB,
     };
     let ledger = Arc::new(PgQuotaLedger::new(quota));

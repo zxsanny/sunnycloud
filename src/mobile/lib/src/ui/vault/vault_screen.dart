@@ -29,6 +29,7 @@ class _VaultScreenState extends State<VaultScreen> {
   void initState() {
     super.initState();
     widget.model.addListener(_changed);
+    unawaited(widget.model.channel.screenShown(true));
     // Another device may have changed something since the tab was open.
     unawaited(widget.model.refresh());
   }
@@ -36,6 +37,7 @@ class _VaultScreenState extends State<VaultScreen> {
   @override
   void dispose() {
     widget.model.removeListener(_changed);
+    unawaited(widget.model.channel.screenShown(false));
     super.dispose();
   }
 

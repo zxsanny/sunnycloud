@@ -18,7 +18,7 @@ fn role(role: ShareRole) -> &'static str {
 }
 
 /// `{role}`: `viewer` or `editor`; anything else is `None`.
-pub(super) fn grant_request(body: &Value) -> Option<ShareRole> {
+pub(crate) fn grant_request(body: &Value) -> Option<ShareRole> {
     let [role] = crate::json_body::fields(body, ["role"])?;
     match role.as_str()? {
         VIEWER => Some(ShareRole::Viewer),
@@ -41,7 +41,7 @@ pub(super) fn person_list(people: &[Person]) -> Value {
     json!({"items": items})
 }
 
-pub(super) fn member_list(members: &[ShareMember]) -> Value {
+pub(crate) fn member_list(members: &[ShareMember]) -> Value {
     let items: Vec<Value> = members
         .iter()
         .map(|member| {
@@ -74,11 +74,11 @@ pub(super) fn received_list(shares: &[ReceivedShare]) -> Value {
     json!({"items": items})
 }
 
-fn role_schema() -> Value {
+pub(crate) fn role_schema() -> Value {
     json!({"type": "string", "enum": [VIEWER, EDITOR]})
 }
 
-fn joined_schema() -> Value {
+pub(crate) fn joined_schema() -> Value {
     json!({
         "type": ["string", "null"],
         "format": "date-time",

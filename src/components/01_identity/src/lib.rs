@@ -23,6 +23,8 @@ mod config;
 mod device_grant_repo;
 mod device_grants;
 mod doctor;
+mod drive;
+mod drive_repo;
 mod error;
 mod geo;
 mod invite_repo;
@@ -41,12 +43,17 @@ mod session_repo;
 mod session_service;
 mod sign_in;
 mod successor;
+mod team_repo;
+mod teams;
 
 pub use accounts::IdentityAccounts;
 pub use authenticator::IdentityAuthenticator;
-pub use config::{IdentityConfig, ProviderConfig};
+pub use config::{
+    GOOGLE_ISSUER, GOOGLE_REVOCATION_URL, GoogleDriveConfig, IdentityConfig, ProviderConfig,
+};
 pub use device_grants::IdentityDeviceGrants;
-pub use doctor::{IdentityProvidersCheck, IdentitySetupCheck};
+pub use doctor::{GoogleDriveImportCheck, IdentityProvidersCheck, IdentitySetupCheck};
+pub use drive::IdentityDriveConnections;
 pub use error::{HooksAlreadyRegistered, IdentityError};
 pub use geo::{GeoLookup, MaxmindGeoLookup};
 pub use invites::IdentityInvites;

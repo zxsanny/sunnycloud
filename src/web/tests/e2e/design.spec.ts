@@ -183,10 +183,8 @@ async function adminRoutes(
   const folderPath = new URL(page.url()).pathname;
   const image = 'design-dot.png';
   await uploadInUi(page, image, PNG);
-  // A viewable image's name is a button that opens the viewer once its thumbnail state is known.
-  await expect(filesRegion(page).getByRole('button', { name: image, exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  // The image's entry; a double click on it opens the viewer (AZ-4701).
+  await expect(entry(page, image)).toBeVisible({ timeout: 30_000 });
   await (await openRowMenu(page, image)).getByRole('menuitem', { name: 'Share…' }).click();
   const dialog = page.getByRole('dialog', { name: /^Share / });
   await dialog.getByRole('button', { name: 'Create link' }).click();
@@ -221,7 +219,7 @@ test('AC-4 no inline style, script or handler on any route, both themes and at 3
     '/account',
     ...['users', 'invites', 'quotas', 'health'].map((t) => `/admin?tab=${t}`),
     '/device',
-    '/vault',
+    '/vaults',
     '/no/such/route',
   ];
   const anonymous = await browser.newContext();
@@ -242,7 +240,7 @@ test('AC-4 no inline style, script or handler on any route, both themes and at 3
     await (await openRowMenu(page, image)).getByRole('menuitem', { name: 'Share…' }).click();
     await auditAt(page, `${scheme} share dialog`, problems);
     await page.keyboard.press('Escape');
-    await filesRegion(page).getByRole('button', { name: image, exact: true }).click();
+    await entry(page, image).dblclick();
     await expect(page.getByRole('dialog', { name: image })).toBeVisible();
     await auditAt(page, `${scheme} image viewer`, problems);
     await page.keyboard.press('Escape');

@@ -222,6 +222,91 @@ async fn a_volume_with_blobs_and_no_keycheck_refuses() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_data_server_that_has_not_confirmed_the_current_key_refuses_the_start_naming_the_override()
+ {
+    // Arrange: an enrolled data server that confirmed key 2 only, while this server's current key is 1 (D11).
+    let stack = Stack::new().await;
+    let data_server = Uuid::new_v4();
+    let mut admin = stack.root.db.admin().await;
+    sqlx::query(
+        "INSERT INTO data_servers (id, name, state, added_at, enrolled_at, token_hash, public_key, \
+         confirmed_key_ids, epoch_at_enrol) \
+         VALUES ($1, 'fixture', 'enrolled', '2026-12-01 00:00:00+00', '2026-12-01 00:00:00+00', $2, $3, '{2}', 1)",
+    )
+    .bind(data_server)
+    .bind([0x11u8; 32].as_slice())
+    .bind([0x22u8; 1216].as_slice())
+    .execute(&mut admin)
+    .await
+    .expect("enrolled data server row");
+    admin.close().await.expect("close admin connection");
+
+    // Act
+    let refused = stack.refused();
+
+    // Assert
+    assert_refused(
+        &refused,
+        &[
+            "master key 1 cannot become current",
+            &data_server.to_string(),
+            "key-gate-override --key-id 1",
+        ],
+    );
+    assert!(
+        !refused
+            .exited
+            .messages()
+            .iter()
+            .any(|message| message == "serve start: rotation gate"),
+        "the gate step passed"
+    );
+    stack.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_damaged_epoch_marker_refuses_the_start() {
+    // Arrange: the volume's `.epoch` holds no epoch number.
+    let stack = Stack::new().await;
+    fs::create_dir_all(stack.blob_root()).expect("blob volume");
+    fs::write(stack.blob_root().join(".epoch"), b"not an epoch\n").expect("marker file");
+
+    // Act
+    let refused = stack.refused();
+
+    // Assert
+    assert_refused(&refused, &["rotation gate check failed"]);
+    stack.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_replication_sweep_is_logged_and_the_start_goes_on() {
+    // Arrange: this test database loses the sweep function, so the best-effort sweep at start fails.
+    let stack = Stack::new().await;
+    stack
+        .root
+        .db
+        .admin_exec("ALTER FUNCTION sc_replication.sweep(uuid[]) RENAME TO sweep_gone")
+        .await;
+    let mut server = stack.spawn();
+
+    // Act
+    let ready_after = server.wait_ready(stack.ports.ops, WITHIN);
+    server.signal("TERM");
+    let exited = server.wait_exit(Duration::from_secs(10));
+
+    // Assert
+    assert!(ready_after < WITHIN, "{ready_after:?}");
+    assert_eq!(exited.code, Some(0), "{}", exited.stderr_text());
+    let warned = json_lines(&exited.stderr).into_iter().any(|line| {
+        line["msg"] == "replication sweep at start failed"
+            && line["err_code"] == "replication_sweep_failed"
+    });
+    assert!(warned, "{}", exited.stderr_text());
+    stack.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_schema_owner_url_refuses_naming_the_role_check() {
     // Arrange
     let mut stack = Stack::new().await;

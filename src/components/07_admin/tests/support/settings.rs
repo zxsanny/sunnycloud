@@ -35,6 +35,8 @@ pub fn load_settings(
     };
     let required = [
         ("SUNNYCLOUD_PUBLIC_URL", "https://sunnycloud.test"),
+        // A typed default, so these tests need no blob volume to measure (AZ-4733).
+        ("SUNNYCLOUD_DEFAULT_QUOTA", "100GiB"),
         ("SUNNYCLOUD_GITHUB_CLIENT_ID", "gh-client"),
     ];
     for (key, value) in required.iter().chain(extra) {

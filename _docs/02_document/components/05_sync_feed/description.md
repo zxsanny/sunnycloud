@@ -56,6 +56,7 @@
 | Provides | `EpochAdmin` (`bump_epoch`, `head_report`, `marker_status`) | 12 | `admin epoch-bump`, doctor head report |
 | Provides | `DoctorCheck` impl (epoch marker) | 12 | `doctor`: DB epoch against the `.epoch` marker |
 | Provides | `AccountLifecycleHook` impl | 01 (initialize), 07 (erase_batch) | feed row at account creation and deletion |
+| Provides | `ThumbNotifier` (`InProcessThumbNotifier`), `DriveImportNotifier` (`InProcessDriveImportNotifier`, AZ-4725) | 08 and 03 announce, 11's realtime sockets subscribe | one process-wide broadcast each, filtered by account in the socket: previews that became ready or failed, and where a Google Drive import stands |
 | Requires | `EpochMarker` (`write`, `read`) | 04 | `.epoch` marker after the epoch is set; read by the doctor check |
 
 ## 3. External API Specification (resources owned; routed by 11_http_api)

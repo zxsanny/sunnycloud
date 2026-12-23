@@ -3,22 +3,102 @@
 ## Current Step
 flow: existing-code
 kind: product
-step: 9
-name: Problem
+step: 10
+name: Implement
 status: in_progress
 sub_step:
-  phase: 1
-  name: feature-loop
-  detail: "claim replace-published-mvp-secrets"
+  phase: 6
+  name: batch-loop
+  detail: ""
 retry_count: 0
 tracker: jira
-loop: 8
-branch: loop/8-replace-published-mvp-secrets
-waiting_on:
-plan_artifact: _docs/loops/loop08/plan08.md
-plan_confirmed: false
+loop: 18
+waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20
+branch: dev
+plan_artifact: _docs/loops/loop18/plan18.md
+plan_confirmed: true
 plan_step_index: 0
 assess_round: 0
-role: worktree
-launcher: /develop/zxsanny/sunnycloud
-launcher_session: uds:/run/user/1000/cc-socks/3619414.sock
+role: launcher
+
+## Worktrees
+
+- strange-margulis-4de3d1
+  - branch: claude/strange-margulis-4de3d1 (deleted)
+  - tasks: AZ-3906, AZ-3904, AZ-3917, AZ-3668 to AZ-3670, AZ-3895 to AZ-3900
+  - status: merged (2026-12-11T20:25Z, b7900f2)
+- sunnycloud-loop-1-text-editor
+  - branch: loop/1-text-editor
+  - tasks: AZ-4635 The web app edits text files (3 pts)
+  - status: merged (2026-12-15, 331073b)
+- sunnycloud-loop-2-vault
+  - branch: loop/2-vault
+  - tasks: AZ-4659, AZ-4662, AZ-4013 to AZ-4018, AZ-3954, AZ-4025 to AZ-4027, AZ-3928, AZ-3675
+  - status: merged (2026-12-17T13:32Z, e6c8cf89)
+- sunnycloud-loop-3-drive-like-files
+  - path: /develop/zxsanny/sunnycloud-loop-3-drive-like-files
+  - branch: loop/3-drive-like-files
+  - session: uds:/run/user/1000/cc-socks/2724563.sock
+  - tasks: drive-like-files The Files page works like Google Drive: click selection, keyboard, viewer arrows (5 pts)
+  - expected done: 2026-12-19T12:00Z
+  - status: merged (2026-12-18T15:55Z, 4a3ccc66)
+- sunnycloud-loop-4-waiting-requests-per-person
+  - path: /develop/zxsanny/sunnycloud-loop-4-waiting-requests-per-person
+  - branch: loop/4-waiting-requests-per-person
+  - session: uds:/run/user/1000/cc-socks/3190187.sock
+  - tasks: AZ-4704 Per-person cap on writes under way
+  - status: merged (2026-12-19T13:30Z, 66a0cf31, rebased onto dev by main)
+- sunnycloud-loop-5-open-sign-up
+  - path: /develop/zxsanny/sunnycloud-loop-5-open-sign-up
+  - branch: loop/5-open-sign-up
+  - session: uds:/run/user/1000/cc-socks/3371787.sock
+  - tasks: AZ-4709 Open sign-up (3 pts)
+  - status: merged (2026-12-19T13:12Z, 14ec5ce6)
+- sunnycloud-loop-6-desktop-overloaded-retry-after
+  - path: /develop/zxsanny/sunnycloud-loop-6-desktop-overloaded-retry-after
+  - branch: loop/6-desktop-overloaded-retry-after
+  - session: uds:/run/user/1000/cc-socks/3999772.sock
+  - tasks: desktop-overloaded-retry-after Desktop sync waits for the server's Retry-After on a 503 overloaded (2 pts)
+  - expected done: 2026-12-19T19:00Z
+  - status: merged (2026-12-19, c5a41c45, merged by the worktree session at the operator's request)
+- sunnycloud-loop-7-data-server-live-status
+  - path: /develop/zxsanny/sunnycloud-loop-7-data-server-live-status
+  - branch: loop/7-data-server-live-status
+  - session: uds:/run/user/1000/cc-socks/4015517.sock
+  - tasks: AZ-4554 Live data server state on the admin page over the realtime channel (5 pts)
+  - expected done: 2026-12-19T21:00Z
+  - status: merged (2026-12-19, 4b5c7ac6, pushed by the worktree session at the operator's request; smoke, feature-assess, security audit and coverage not run)
+- sunnycloud-loop-8-replace-published-mvp-secrets
+  - path: /develop/zxsanny/sunnycloud-loop-8-replace-published-mvp-secrets
+  - branch: loop/8-replace-published-mvp-secrets
+  - session: uds:/run/user/1000/cc-socks/4166829.sock
+  - tasks: replace-published-mvp-secrets Replace the secrets whose encrypted copies are public (3 pts)
+  - expected done: 2026-12-20T18:00Z
+  - status: in progress
+- sunnycloud-loop-9-admin-folder-import
+  - path: /develop/zxsanny/sunnycloud-loop-9-admin-folder-import
+  - branch: loop/9-admin-folder-import
+  - session: uds:/run/user/1000/cc-socks/4083122.sock
+  - tasks: admin-folder-import The server owner imports a folder on the server into a person's files (3 pts)
+  - expected done: 2026-12-20T00:00Z
+  - status: merged (2026-12-19, 419037d9; merge gate green: 4620 tests, 8 sync-feed failures from the dev DB connection limit passed on re-run with -j 2; coverage 86.50% overall, start.rs 90.40%; real import on the local stack not run, leftover 2026-12-19_folder-import-not-run-checks.md)
+- sunnycloud-loop-15-quota-limit-slider
+  - path: /develop/zxsanny/sunnycloud-loop-15-quota-limit-slider
+  - branch: loop/15-quota-limit-slider
+  - tasks: quota-limit-slider The server limit on Admin, Quotas is set with a slider (2 pts)
+  - expected done: 2026-12-22T12:19Z
+  - status: merged (2026-12-22T11:59Z, 160a1caa)
+- sunnycloud-loop-16-drive-import-stuck
+  - path: /develop/zxsanny/sunnycloud-loop-16-drive-import-stuck
+  - branch: loop/16-drive-import-stuck
+  - session: uds:/run/user/1000/cc-socks/268362.sock
+  - tasks: drive-import-stuck Google Drive import crashes on the first ordinary file (2 pts)
+  - expected done: 2026-12-22T15:00Z
+  - status: merged (2026-12-22T13:40Z, 34c33c01)
+- sunnycloud-loop-18-drive-import-parallel
+  - path: /develop/zxsanny/sunnycloud-loop-18-drive-import-parallel
+  - branch: loop/18-drive-import-parallel (its loop number becomes 19)
+  - session: uds:/run/user/1000/cc-socks/268362.sock
+  - tasks: drive-import-parallel Google Drive import copies 4 files at once (3 pts)
+  - expected done: 2026-12-22T16:00Z
+  - status: merged (2026-12-22, a983aab0; 4842 tests, lint and quick gates green)

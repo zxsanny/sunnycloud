@@ -4,7 +4,14 @@ import {
   encodeOpenShared,
   encodePing,
   encodeSubscribe,
+  encodeWatchDataServers,
+  encodeWatchStorageMachines,
   type ChangeFrame,
+  type DataServerRowFrame,
+  type LentWatch,
+  type StorageMachineGoneFrame,
+  type StorageMachineRowFrame,
+  type DriveImportFrame,
   type ResetFrame,
   type SharedUpdate,
   type ThumbCode,
@@ -49,6 +56,13 @@ export interface RealtimeHandlers {
    */
   checkSession(): Promise<'signed-out' | 'ok'>;
 }
+
+/** The admin page's receiver of pushed data server rows. */
+export type DataServerListener = (server: DataServerRowFrame['server']) => void;
+export type LentListener = (frame: StorageMachineRowFrame | StorageMachineGoneFrame) => void;
+
+/** The import page's receiver of the Google Drive import's progress. */
+export type DriveImportListener = (progress: DriveImportFrame) => void;
 
 /** The members of a WebSocket the client uses; tests give it a fake. */
 export interface SocketLike {
@@ -129,6 +143,9 @@ export class RealtimeClient {
   private resetting = false;
   private pendingReset: ResetFrame | null = null;
   private followed: SharedFolder | null = null;
+  private dataServers: DataServerListener | null = null;
+  private lent: { whose: LentWatch; listener: LentListener } | null = null;
+  private driveImports: DriveImportListener | null = null;
   private readonly random: () => number;
   private readonly open: (url: string) => SocketLike;
 
@@ -151,6 +168,9 @@ export class RealtimeClient {
     // Coming back later is a first connection again: the folder may be another one.
     this.resume = null;
     this.followed = null;
+    this.dataServers = null;
+    this.lent = null;
+    this.driveImports = null;
     this.everSubscribed = false;
     this.state = 'idle';
   }
@@ -163,6 +183,37 @@ export class RealtimeClient {
     if (conn === null || !conn.subscribed || conn.ws.readyState !== OPEN) return;
     if (folder !== null) this.openShared(conn, folder);
     else if (before !== null) conn.ws.send(encodeCloseShared(before.folderId));
+  }
+
+  /**
+   * The admin page watches the data servers; null stops. Asking again makes the server look at once (after the page's
+   * own change). False without a live socket: the page reads the list over REST, and the watch starts with the socket.
+   */
+  watchDataServers(listener: DataServerListener | null): boolean {
+    const before = this.dataServers;
+    this.dataServers = listener;
+    const conn = this.conn;
+    if (conn === null || !conn.subscribed || conn.ws.readyState !== OPEN) return false;
+    if (listener !== null) conn.ws.send(encodeWatchDataServers(true));
+    else if (before !== null) conn.ws.send(encodeWatchDataServers(false));
+    return true;
+  }
+
+  watchStorageMachines(watch: { whose: LentWatch; listener: LentListener } | null): boolean {
+    const before = this.lent;
+    this.lent = watch;
+    const conn = this.conn;
+    if (conn === null || !conn.subscribed || conn.ws.readyState !== OPEN) return false;
+    if (watch ?? before) conn.ws.send(encodeWatchStorageMachines(watch?.whose ?? null));
+    return true;
+  }
+
+  /**
+   * Every `DriveImport` frame goes to `listener`; null stops. A socket hears its account's imports from `Hello` on, so
+   * nothing is sent. The page reads the run over REST first and after a reconnect: a frame comes only on a change.
+   */
+  followDriveImport(listener: DriveImportListener | null) {
+    this.driveImports = listener;
   }
 
   private openShared(conn: Connection, folder: SharedFolder) {
@@ -243,6 +294,16 @@ export class RealtimeClient {
       case 'sharedThumb':
         if (frame.folderId === this.followed?.folderId) this.options.handlers.onShared(frame);
         break;
+      case 'dataServerRow':
+        this.dataServers?.(frame.server);
+        break;
+      case 'storageMachineRow':
+      case 'storageMachineGone':
+        this.lent?.listener(frame);
+        break;
+      case 'driveImport':
+        this.driveImports?.(frame);
+        break;
       case 'pong':
         if (frame.nonce === conn.nonce && conn.pongTimer !== null) {
           clearTimeout(conn.pongTimer);
@@ -298,6 +359,10 @@ export class RealtimeClient {
     if (conn.ws.readyState !== OPEN) return;
     conn.ws.send(encodeSubscribe(at.epoch, at.seq));
     if (!conn.subscribed && this.followed !== null) this.openShared(conn, this.followed);
+    if (!conn.subscribed && this.dataServers !== null) conn.ws.send(encodeWatchDataServers(true));
+    if (!conn.subscribed && this.lent !== null) {
+      conn.ws.send(encodeWatchStorageMachines(this.lent.whose));
+    }
     conn.subscribed = true;
     this.everSubscribed = true;
     this.state = 'live';

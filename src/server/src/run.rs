@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::Dispatch;
 use tracing::instrument::WithSubscriber;
 
-use crate::commands::{Cli, Command};
+use crate::commands::{Cli, Command, DataServerCommand};
 use crate::context::ServiceContext;
 use crate::error::CliError;
 use crate::exit::Exit;
@@ -128,7 +128,18 @@ async fn execute(
         guard::confirm(&env.terminal, &confirmation, settings.confirm_required)?;
     }
     let cancel = CancellationToken::new();
-    let _sigint = SigintWatch::start(cancel.clone())?;
+    let _interrupt = SignalWatch::start(SignalKind::interrupt(), cancel.clone())?;
+    // A container or service manager stops these with SIGTERM, which a container's first process otherwise ignores;
+    // `serve` watches it itself.
+    let _terminate = matches!(
+        command,
+        Command::StorageMachine { .. }
+            | Command::DataServer {
+                command: DataServerCommand::Run
+            }
+    )
+    .then(|| SignalWatch::start(SignalKind::terminate(), cancel.clone()))
+    .transpose()?;
     env.handler
         .run(Call {
             command,
@@ -165,26 +176,26 @@ fn report_io(env: &CliEnv, result: std::io::Result<()>) {
     }
 }
 
-/// The first SIGINT triggers the token handed to the handler; the process keeps running until the handler
-/// returns. Later SIGINTs are absorbed the same way.
-struct SigintWatch(JoinHandle<()>);
+/// The first signal of its kind triggers the token handed to the handler; the process keeps running until the handler
+/// returns. Later ones are absorbed the same way.
+struct SignalWatch(JoinHandle<()>);
 
-impl SigintWatch {
-    fn start(cancel: CancellationToken) -> Result<Self, CliError> {
-        let mut sigint = signal(SignalKind::interrupt()).map_err(|error| CliError::Operator {
+impl SignalWatch {
+    fn start(kind: SignalKind, cancel: CancellationToken) -> Result<Self, CliError> {
+        let mut received = signal(kind).map_err(|error| CliError::Operator {
             code: ErrorCode::Internal.as_str(),
-            detail: format!("cannot install the SIGINT handler: {error}"),
+            detail: format!("cannot install a signal handler: {error}"),
             exit: Exit::Failed,
         })?;
         Ok(Self(tokio::spawn(async move {
-            while sigint.recv().await.is_some() {
+            while received.recv().await.is_some() {
                 cancel.cancel();
             }
         })))
     }
 }
 
-impl Drop for SigintWatch {
+impl Drop for SignalWatch {
     fn drop(&mut self) {
         self.0.abort();
     }

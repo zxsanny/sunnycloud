@@ -4,6 +4,7 @@
 mod apple;
 mod apple_secret;
 mod github;
+mod google_drive;
 mod oidc;
 mod openid;
 
@@ -18,6 +19,8 @@ use thiserror::Error;
 use crate::config::{IdentityConfig, ProviderConfig};
 use crate::error::IdentityError;
 use crate::outbound::OutboundClient;
+
+pub(crate) use google_drive::{GoogleDriveClient, RefreshError};
 
 /// What the browser is sent to the provider with. The state, nonce and PKCE verifier are random values the
 /// caller stores hashed or sealed; the client derives the PKCE challenge from the verifier.

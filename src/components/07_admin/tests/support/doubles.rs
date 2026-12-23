@@ -92,8 +92,12 @@ impl QuotaAdmin for QuotaAdminDouble {
         Err(QuotaAdminError::Unexpected(NOT_CALLED.into()))
     }
 
-    fn default_quota_bytes(&self) -> i64 {
-        super::quota_double::DEFAULT_LIMIT
+    fn default_quota_bytes(&self) -> Option<i64> {
+        Some(super::quota_double::DEFAULT_LIMIT)
+    }
+
+    async fn shared_free_bytes(&self) -> Result<Option<i64>, QuotaAdminError> {
+        Ok(None)
     }
 
     async fn recompute(

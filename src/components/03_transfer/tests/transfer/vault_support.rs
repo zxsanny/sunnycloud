@@ -35,7 +35,7 @@ impl Rig {
             self.fixture.api.clone(),
             Arc::new(StateGuard::default()),
             Arc::new(PgQuotaLedger::new(QuotaConfig {
-                default_quota_bytes: 10 * GIB,
+                default_quota_bytes: Some(10 * GIB),
                 sign_up_quota_bytes: 10 * GIB,
             })),
             Arc::new(gc),

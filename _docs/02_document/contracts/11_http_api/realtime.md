@@ -2,10 +2,10 @@
 
 **Component**: 11_http_api (adapter code in 05_sync_feed and 08_media_jobs for the hooks of the section "What the server builds")
 **Producer**: MVP roadmap `_docs/02_document/mvp_roadmap.md`, decision D5, package 5E
-**Consumers**: web app (AZ-3938 file browser, AZ-3945 previews), tests of both languages
-**Version**: 0.4.0 (protocol version in `Hello`: 1)
+**Consumers**: web app (AZ-3938 file browser, AZ-3945 previews, AZ-4554 admin data servers tab, AZ-4726 Google Drive import page), tests of both languages
+**Version**: 0.7.2 (protocol version in `Hello`: 1)
 **Status**: implemented (stages 1 and 2): handshake, session loop, every frame of this document, close codes, limits, `media_type`, `ThumbState` pushes
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-22
 
 ## Purpose
 
@@ -90,7 +90,8 @@ Conventions: a frame is one binary WebSocket message; byte 0 is the `packbin` sc
 | 0x22 | server to client | `ThumbState` |
 | 0x23 | server to client | `Reset` |
 | 0x24 | server to client | `Pong` |
-| 0x25 to 0x2F | server to client | free (core) |
+| 0x25 | server to client | `DriveImport` |
+| 0x26 to 0x2F | server to client | free (core) |
 | 0x30 | server to client | `SharedOpened` |
 | 0x31 | server to client | `SharedChange` |
 | 0x32 | server to client | `SharedGone` |
@@ -98,8 +99,15 @@ Conventions: a frame is one binary WebSocket message; byte 0 is the `packbin` sc
 | 0x34 | server to client | `SharedThumb` |
 | 0x35 to 0x3F | server to client | reserved: upload progress, share events |
 | 0x40 to 0x5F | both | reserved: vault (v1.2) |
+| 0x60 | client to server | `WatchDataServers` (admin) |
+| 0x61 | client to server | `WatchStorageMachines` |
+| 0x62 to 0x6F | client to server | free (admin) |
+| 0x70 | server to client | `DataServerRow` (admin) |
+| 0x71 | server to client | `StorageMachineRow` |
+| 0x72 | server to client | `StorageMachineGone` |
+| 0x73 to 0x7F | server to client | free (admin) |
 
-Everything from 0x60 to 0xFF is unassigned. The server closes on an unknown first byte from the client (1002). **The client ignores a frame with an unknown first byte** (logs it), so a newer server can add frames for a newer SPA without breaking a cached older one.
+Everything from 0x80 to 0xFF is unassigned. The server closes on an unknown first byte from the client (1002). **The client ignores a frame with an unknown first byte** (logs it), so a newer server can add frames for a newer SPA without breaking a cached older one.
 
 ### `Subscribe` 0x01 (C to S)
 
@@ -170,6 +178,33 @@ minimal folder, 39 bytes, present = 00:
 
 `23 | 02 | 01 00 00 00 00 00 00 00 | 84 03 00 00 00 00 00 00` = reason 2, head 1.900. After a `Reset` the server sends nothing until a new `Subscribe`. The client reloads its listing and thumbnail states once over REST (first load) and subscribes at the `Reset` position: changes between that head and the reload are re-sent (duplicates, idempotent), none is lost.
 
+### `DriveImport` 0x25 (S to C): where the person's Google Drive import stands
+
+The Google Drive import page (AZ-4726) reads the run once over REST (`GET /api/v1/imports/google-drive/runs/current`)
+and then follows it on this socket (AZ-4725, contract `../03_transfer/google_drive_import.md` rule 11).
+
+| Field | Name | Type | Meaning |
+|-------|------|------|---------|
+| 0 | `run_id` | id | the run |
+| 1 | `state` | u8 | 1 planning, 2 running (copying), 3 paused, 4 syncing, 5 done, 6 cancelled, 7 failed |
+| 2 | `failure` | u8 | 0 none; when `failed`: 1 no_space, 2 quota_exceeded, 3 storage_full, 4 reconnect_needed, 5 disconnected, 6 target_in_vault, 7 target_not_a_folder, 8 tree_changed, 9 account_not_active, 10 listing_refused, 11 drive_too_large |
+| 3 | `files_total` | u64 | files of the plan |
+| 4 | `files_done` | u64 | files copied or found there |
+| 5 | `bytes_total` | u64 | bytes of the plan |
+| 6 | `bytes_done` | u64 | bytes copied |
+| 7 | `skipped` | u64 | every skipped file of the run |
+| - | `skipped_paths` | list of utf8 | the first skipped files (at most 100, in plan order): the path from the target |
+| - | `skipped_reasons` | list of utf8 | the reason of each, in the same order and number as `skipped_paths` |
+| 8 | `present` | flags (anchor 8) | bit 0 `time_left_s` u32: seconds left at the pace of the copy (only while copying, once there is a pace); bit 1 `free_bytes` u64: the free space the plan was checked against (once the run is planned) |
+
+- **Who.** A frame goes to every socket of the run's account and to no other; it needs no `Subscribe`. The socket
+  registers for the announcements before it sends `Hello`, so a change after `Hello` is never missed.
+- **When.** At once when the run's state changes (a start, the person's actions, the job's own steps), and about once
+  a second while it copies, never more often but for one at the end of each of the job's copy steps. Each frame is the whole picture: a frame a slow socket misses is made
+  good by the next one, so a lag needs no `Reset`.
+- A `state` or `failure` this build does not know is shown as the REST API would (the page reads the run again).
+  `failure` is not 0 only with `state` 7; the numbers of `no_space` come from the REST run.
+
 ### Shared folders, 0x10 and 0x11 (C to S), 0x30 to 0x34 (S to C)
 
 A page that shows a folder of somebody else (`06_sharing/user_shares.md`) follows that one folder. `Subscribe` stays as it is: it is the caller's own account, and a socket without it is closed as idle.
@@ -189,6 +224,32 @@ A page that shows a folder of somebody else (`06_sharing/user_shares.md`) follow
 - **Order.** Frames of the folder do not move the resume point of `Subscribe`. Within one look the removals come first. The client applies a frame only if its `seq` is not older than the one it holds for that item.
 - **Not told.** A new name of the open folder itself, and what happens in folders below it.
 
+### Data servers (admin), 0x60 (C to S), 0x70 (S to C)
+
+The data servers tab of the admin page (`registry/data_server`, `GET /api/v1/data-servers`) shows each server's state and last contact live (AZ-4554). It reads the list once over REST and then watches it on this socket.
+
+| Frame | Fields | Meaning |
+|-------|--------|---------|
+| `WatchDataServers` 0x60 | `watch` u8 | 1: watch the data servers, and look at once (also when already watching: the page sends it again after its own change). 0: stop, and forget what was sent. Any other value closes 1002 |
+| `DataServerRow` 0x70 | `id` id, `state` u8, `added_at` u64, `name` utf8, `confirmed_key_ids` list of u16, `present` flags (anchor 4): bit 0 `enrolled_at` u64, 1 `revoked_at` u64, 2 `last_contact_at` u64, 3 `bundle_version` u64, 4 `needs_new_enrolment` (an empty group: the bit alone) | one data server as the REST list gives it. `state` 1 waiting for its join, 2 enrolled, 3 revoked; another value is a bad value. Times are microseconds since 1970 UTC; the web writes them as the REST API does (`2026-11-06T10:11:12.123456Z`) |
+
+- **Who.** Only an admin gets rows. The server asks 21 (`DataServerEnrolment::list`) with the socket's principal as `Actor::Admin`; a refusal (`Forbidden`) sends nothing and keeps the socket open, so a page that is not an admin's learns nothing and breaks nothing. A role change ends the person's sessions (01, `account_admin_and_guard.md`), so a socket never keeps a role its session lost: before each look the server checks the session, and a session that ended closes 4401.
+- **When.** While watching, at once and then every 5 s (`RealtimeLimits::data_server_look`). Each look reads the list once and sends one `DataServerRow` for each server whose row differs from the one this socket sent last (a new server too); nothing when nothing changed, and nothing for zero servers. There are no write hooks: last contact is written by the data servers' own requests, and a 5 s look keeps that one place. A look that fails (database) is skipped and logged; the socket stays and the next look tries again. All frames of one look share one send timeout of 10 s, as above.
+- **The page.** It sends `WatchDataServers 1` once its socket is live and again after every reconnect; a REST answer never puts back an older copy of a row that was pushed while the read was on its way. After the admin's own change (add, rotate, revoke) the page sends `WatchDataServers 1` again, so the row comes within about a second; without a live socket it reads the list over REST instead. The page stops the watch when the tab closes. The key gate panel reads its REST answer again only when a server's state, re-enrolment mark or confirmed keys changed, not for a new last contact.
+- **Not a poll of the client.** The timer runs in the server's connection task and pushes data; no client asks "anything changed?" (rule of the project).
+
+### Lent computers, 0x61 (C to S), 0x71 and 0x72 (S to C)
+
+"Storage you lend" on the Account page and the "Lent computers" tab of the admin page (AZ-4745, ADR-023). Same procedure as the data servers above: a REST read, then a look by the server at once and every 5 s, which sends only what changed.
+
+| Frame | Fields | Meaning |
+|-------|--------|---------|
+| `WatchStorageMachines` 0x61 | `whose` u8 | 1 the person's own, 2 everybody's (admin), 0 stop. Sent again: look at once. Any other value closes 1002 |
+| `StorageMachineRow` 0x71 | `id` id, `account_id` id, `state` u8, `added_at` u64, `name` utf8, `files` u64, `proven_files` u64, `proven_bytes` u64, `giving_back` u64, `present` flags (anchor 9): bit 0 `joined_at` u64, 1 `removed_at` u64, 2 `last_contact_at` u64, 3 `limit_bytes` u64, 4 `used_bytes` u64, 5 `free_bytes` u64, 6 `needs_new_join` (the bit alone) | one computer as the REST lists give it. `state` 1 waiting for its join, 2 joined, 3 removed |
+| `StorageMachineGone` 0x72 | `id` id | the computer is no longer listed: it never joined and was removed, or it erased everything |
+
+- **Who.** `whose` 1 is answered with `StorageLending::own` of the socket's person, 2 with `all`, which refuses everyone but an administrator: nothing is sent and the socket stays open.
+
 ## Semantics
 
 - **Order.** Frames of one connection follow the feed order of the account: `seq` never decreases, items of one `seq` are ordered by node id. `Change` frames and `ThumbState` frames come from one task in the order it handles them.
@@ -207,7 +268,8 @@ A page that shows a folder of somebody else (`06_sharing/user_shares.md`) follow
 3. **Preview events: `ThumbNotifier`, the one new primitive of the package.** Nothing was notified when a preview landed: `DerivedStore::store_row` (08) inserts the `derived` row and closes the job, and the feed (`nodes.seq`) is stamped by tree transactions only. `contracts::ThumbNotifier` has `notify(ThumbEvent{account, content_hash, state})` (non-blocking, called after the commit) and `subscribe()` (a `ThumbSubscription` whose `next()` is an event or a lag notice). `sunnycloud_sync_feed::InProcessThumbNotifier` implements it with one process-wide `tokio::sync::broadcast` (1,024 events); each socket subscribes **before it sends `Hello`** and keeps the events of its own account. 08 announces `Ready` after the commit of `store_row` when the job closed and its kind produces a `thumb` (a still job closes when thumb and preview are both stored), and `Failed` when such a job dies in `JobQueue::fail`, in `reap` or in `claim` (the `Closed` row of those statements now carries the account and the content hash). `serve` builds one notifier, gives it to 08 (`with_thumb_notifier`) and to 11 (`HttpServer::with_thumb_events`). Rejected: stamping the nodes that share the hash into the feed (replayable, but 08 would write 02's table across a component border, find nodes by hash, and serialise on the account feed row); reusing `FeedNotifier` (it wakes a reader with a number, a preview event needs its payload); a per-account map of channels (a global channel filtered by account is 15 lines and needs no cleanup).
 4. **Accept loop.** `accept.rs` serves connections with `serve_connection_with_upgrades`. An upgraded socket leaves hyper's connection list (and, when the connection future ends at the upgrade, the `max_connections` gate: not measured), so the account cap is the limit that is certain; the task watches `feed_shutdown` itself.
 5. **Registry.** `registry::validate` allows success 101; the CSRF read matrix lists this route among the reads that do not run (a plain GET is 400); the OpenAPI document lists it with response 101 and class `Session`.
-6. **Cargo.** `axum` feature `ws`; `packbin =0.5.1`; dev-dependencies `tokio-tungstenite =0.29.0` and `futures-util`. The account cap is a field of `RealtimeLimits` (default 8), not a config key.
+7. **Google Drive import progress: `DriveImportNotifier`** (AZ-4725, shaped like `ThumbNotifier`). `contracts::DriveImportNotifier` has `notify(DriveImportProgress)` (the whole picture of one run, its account, and the first 100 skipped files) and `subscribe()` (a `DriveImportSubscription` whose `next()` is the next announcement; a lagged one goes on with the newest, since each is complete). `sunnycloud_sync_feed::InProcessDriveImportNotifier` is one process-wide `tokio::sync::broadcast` (64 announcements). 03 announces after the commit that changed a run: the service on a start and on the person's actions, the job after a step that changed the state and at most once per `google_drive_progress_interval` (1 s) while it copies, with the time left at the pace of the copy since the job took the run up. `serve` builds one notifier and gives it to 03 (`google_drive_import`) and to 11 (`HttpServer::with_drive_imports`); each socket subscribes before `Hello` and keeps its own account's (`realtime/drive_frames.rs`).
+8. **Cargo.** `axum` feature `ws`; `packbin =0.5.1`; dev-dependencies `tokio-tungstenite =0.29.0` and `futures-util`. The account cap is a field of `RealtimeLimits` (default 8), not a config key.
 
 **Coexistence with `GET /changes`.** Desktop and mobile clients keep the long-poll until they move (roadmap section 7); the web uses only the socket, plus `GET /changes/head` for first load. Both paths end in `ChangeFeed::read`, so a change reaches both by the same code and a divergence is not possible by construction; test RT-16 asserts it. When the last native client has moved, the long-poll route is deleted and one pipeline remains.
 
@@ -215,7 +277,7 @@ A page that shows a folder of somebody else (`06_sharing/user_shares.md`) follow
 
 Rust tests use the real `sunnycloud serve` on PostgreSQL 18 (`src/server/tests/pipeline_support`, as `pipeline_change_feed.rs`) with a WebSocket client; AAA style.
 
-Status: RT-01 to RT-09, RT-13 (with RT-13b failed and RT-13c isolation), RT-14 and RT-07b (the cap coupling) are `src/server/tests/pipeline_realtime.rs` on the real stack, the worker played over the internal listener; RT-10 (oversize), RT-11 (slow consumer), RT-12 (idle), RT-15 (lag: scripted `ThumbWake::Lagged`), RT-17 (document) and the handshake, close-code and thumb-frame cases are `src/components/11_http_api/tests/it/realtime/` over a scripted feed; RT-16 is RT-01 (the socket equals `/changes` and the node, `media_type` included) plus `datapath::feed` (the `/changes` body does not change). 08 has `thumb_announce` (ready, failed, retry, reaper, other kinds) and 05 reads the media type from the revision. V-01 and V-02 are `realtime/frames/tests.rs` reading `src/components/11_http_api/tests/fixtures/realtime_frames.txt`; the TypeScript side (V-01 to V-03) reads the same file.
+Status: RT-01 to RT-09, RT-13 (with RT-13b failed and RT-13c isolation), RT-14 and RT-07b (the cap coupling) are `src/server/tests/pipeline_realtime.rs` on the real stack, the worker played over the internal listener; RT-10 (oversize), RT-11 (slow consumer), RT-12 (idle), RT-15 (lag: scripted `ThumbWake::Lagged`), RT-17 (document) and the handshake, close-code and thumb-frame cases are `src/components/11_http_api/tests/it/realtime/` over a scripted feed; RT-16 is RT-01 (the socket equals `/changes` and the node, `media_type` included) plus `datapath::feed` (the `/changes` body does not change). 08 has `thumb_announce` (ready, failed, retry, reaper, other kinds) and 05 reads the media type from the revision. RT-20 is `realtime/drive_import.rs` in 11 (scripted announcements) and `drive_progress.rs` in 03 (the announcements of a real run on PostgreSQL). V-01 and V-02 are `realtime/frames/tests.rs` reading `src/components/11_http_api/tests/fixtures/realtime_frames.txt`; the TypeScript side (V-01 to V-03) reads the same file.
 
 | ID | Test | Asserts |
 |----|------|---------|
@@ -236,8 +298,10 @@ Status: RT-01 to RT-09, RT-13 (with RT-13b failed and RT-13c isolation), RT-14 a
 | RT-15 | force a lagged broadcast receiver | `Reset` reason 4 |
 | RT-16 | the same commit read by `GET /changes` and by the socket | identical node fields |
 | RT-18 | shared folder (`realtime/shared_folder.rs` in 11, `shared_watch.rs` in 02) | changes at the owner's wake; the end without a wake; the three reasons; one folder at a time; previews of its files only; nothing about private files, vaults or new places |
+| RT-19 | data servers (`realtime/data_servers.rs` in 11; `account_admin.rs` in 01) | an admin's watch gets every row, then only the changed row; no row when nothing changed; a non-admin gets none and keeps the socket; an ended session closes 4401 with no row; a failed look is skipped; stop then watch sends all again; the timed look; no look without a watch. A role change ends the sessions and keeps the device tokens; the same role ends nothing |
+| RT-20 | Google Drive import progress (`realtime/drive_import.rs` in 11; `drive_progress.rs` in 03) | a socket hears its account's run from `Hello` on without `Subscribe`, as the vectors' bytes; another account's run is not pushed. A start, each state change and the person's pause, resume and cancel are announced at once with the counts and the skipped files; while copying, never two within the interval, with the time left |
 | RT-17 | OpenAPI document and registry parity | the operation exists, success 101, existing parity tests green |
-| V-01 | **shared vector file** `src/components/11_http_api/tests/fixtures/realtime_frames.txt` (`name hex` lines, the 9 frame vectors of this document plus the probe) | Rust and TypeScript both pack the rows to exactly those bytes and unpack the bytes to those rows |
+| V-01 | **shared vector file** `src/components/11_http_api/tests/fixtures/realtime_frames.txt` (`name hex` lines, the frame vectors of this document plus the probe) | Rust and TypeScript both pack the rows to exactly those bytes and unpack the bytes to those rows |
 | V-02 | hostile lines of the same file (`bad_*`: empty, `7e`, truncated, trailing byte, `Change` name length that lies) | both languages refuse, naming the field; no panic or throw |
 | V-03 | V-01 and V-02 run in the web unit tests and against the Vite production bundle | minification does not change the bytes |
 
@@ -259,7 +323,7 @@ Reconnect procedure (decision 1): after a reconnect the client subscribes at its
 
 ## Appendix: byte vectors (produced by Rust and by TypeScript, identical; the canonical copy is the fixture file named in the test plan)
 
-Rows: `subscribe` epoch 1 seq 42; `ping` and `pong` nonce 7; `hello` 1, 30, 1024; `thumb_state_ready` hash 20..3f; `reset_below_horizon` reason 2, epoch 1, seq 900; the three `change_*` rows as in the examples above (id bytes count up from the first byte shown); the shared folder rows use share 40..4f and folder 30..3f, the file and the folder of the `change_*` rows, `shared_gone` node 02.. at seq 43, reason 2, and hash 20..3f ready; `probe_all` is the packbin check scheme 0x7f (not a frame), kept to prove `list`, flags and `times` in both languages.
+Rows: `subscribe` epoch 1 seq 42; `ping` and `pong` nonce 7; `hello` 1, 30, 1024; `thumb_state_ready` hash 20..3f; `reset_below_horizon` reason 2, epoch 1, seq 900; the three `change_*` rows as in the examples above (id bytes count up from the first byte shown); the shared folder rows use share 40..4f and folder 30..3f, the file and the folder of the `change_*` rows, `shared_gone` node 02.. at seq 43, reason 2, and hash 20..3f ready; the data server rows (ids 01.., 02.., 03.., added 1,765,000,000,000,000 µs, enrolled 100 s, last contact 200 s and revoked 300 s later): `zxstation` enrolled with keys 1 and 2 at bundle 3, `Backup` waiting for its join, `Офіс` revoked with key 1 at bundle 1 and marked to enrol again; the `drive_import_*` rows are run 60..6f, 10 files and 10,000 bytes with 4 and 4,000 done: `running` with 2 skipped ("Forms/Survey", a Google Form; "Звіт.pdf", a shortcut) and 61.2 s left, sent as 62, and `failed_reconnect` failed with reason 4, nothing skipped, no time left; both with 1.2 TB (1,200,000,000,000 bytes) free; `probe_all` is the packbin check scheme 0x7f (not a frame), kept to prove `list`, flags and `times` in both languages.
 
 ```
 subscribe 0101000000000000002a00000000000000
@@ -279,6 +343,13 @@ shared_change_folder 31303132333435363738393a3b3c3d3e3f2c00000000000000030405060
 shared_gone 32303132333435363738393a3b3c3d3e3f02030405060708090a0b0c0d0e0f10112b00000000000000
 shared_ended_folder_gone 33303132333435363738393a3b3c3d3e3f02
 shared_thumb_ready 34303132333435363738393a3b3c3d3e3f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f02
+watch_data_servers_start 6001
+watch_data_servers_stop 6000
+data_server_row_active 700102030405060708090a0b0c0d0e0f10020050071642450600074bfcfee25255d80200010002000d0031fd1b424506000012f321424506000300000000000000
+data_server_row_waiting 7002030405060708090a0b0c0d0e0f1011010050071642450600060bcf49b7beb9000000
+data_server_row_revoked_must_enrol 70030405060708090a0b0c0d0e0f1011120300500716424506000583e37f2560010001001f0031fd1b4245060000f3e827424506000012f321424506000100000000000000
+drive_import_running 25606162636465666768696a6b6c6d6e6f02000a0000000000000004000000000000001027000000000000a00f000000000000020000000000000002000b2bcddf178ffe9e4758f8320803e6b093e7fbcd37020015e90f9c3bf1607cddf173b2333c9f408fef97c48a0007a90c55f13b7520033e00000000e0926517010000
+drive_import_failed_reconnect 25606162636465666768696a6b6c6d6e6f07040a0000000000000004000000000000001027000000000000a00f0000000000000000000000000000000000000200e0926517010000
 probe_all 7f092c010000ffffffffffffffff062bfcfee119b2020001000200055a00020a000000140000001e0000002800000007
 ```
 
@@ -289,3 +360,10 @@ probe_all 7f092c010000ffffffffffffffff062bfcfee119b2020001000200055a00020a000000
 | 0.1.0 | 2026-11-20 | First draft, phase 1: protocol, frames with verified bytes, test plan, open questions |
 | 0.4.0 | 2026-12-17 | Shared folders: frames 0x10, 0x11, 0x30 to 0x34 (AZ-4674) |
 | 0.4.1 | 2026-12-17 | The web app packs and reads the shared folder frames too (AZ-4678) |
+| 0.5.0 | 2026-12-19 | Admin block: `WatchDataServers` 0x60 and `DataServerRow` 0x70, a 5 s server-side look while an admin watches, 4401 when the session ended (AZ-4554) |
+| 0.6.0 | 2026-12-20 | `DriveImport` 0x25: the Google Drive import's progress, pushed to the run's account at each state change and about once a second while it copies (AZ-4725) |
+| 0.6.1 | 2026-12-20 | `DriveImport` built: item 7 of what the server builds, test RT-20, the vectors `drive_import_running` and `drive_import_failed_reconnect` (AZ-4725) |
+| 0.6.2 | 2026-12-20 | `DriveImport`: `free_bytes` in the `present` flags (bit 1), so the page shows the space check from the frames too; both vectors carry 1.2 TB free (AZ-4726, decision D18) |
+| 0.7.0 | 2026-12-22 | Lent computers: `WatchStorageMachines` 0x61, `StorageMachineRow` 0x71, `StorageMachineGone` 0x72 (AZ-4745) |
+| 0.7.1 | 2026-12-22 | `StorageMachineRow`: `giving_back`, the files a computer still sends back (AZ-4752) |
+| 0.7.2 | 2026-12-22 | `DriveImport.failure` 11 `drive_too_large` (AZ-4756) |

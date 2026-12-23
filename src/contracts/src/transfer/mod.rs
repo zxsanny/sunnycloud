@@ -3,6 +3,8 @@
 
 mod commit;
 mod download;
+mod google_drive;
+mod import;
 mod shared;
 mod upload;
 
@@ -13,6 +15,15 @@ pub use commit::{
 pub use download::{
     Disposition, Download, DownloadError, DownloadOptions, DownloadService, DownloadStatus,
     ReservationError, ReservationSource, RevisionOrCurrent,
+};
+pub use google_drive::{
+    DRIVE_PROGRESS_SKIPPED_MAX, DriveFolderEntry, DriveImportChoices, DriveImportError,
+    DriveImportNotifier, DriveImportProgress, DriveImportService, DriveImportSubscription,
+    DriveRun, DriveRunAction, DriveRunFailure, DriveRunState, DriveSkippedFile,
+};
+pub use import::{
+    ExistingFile, FileOutcome, FolderImport, ImportError, ImportPlan, PlannedFile, ReadyFile,
+    SkipReason, Skipped, SourceEntry, SourceKind, SourcePath,
 };
 pub use shared::SharedUploads;
 pub use upload::{

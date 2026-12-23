@@ -5,13 +5,17 @@
 //! own short claim transaction (`purge_step`), so the purger keeps no position in memory or in a table: a crash,
 //! a failed step or a dropped cycle is resumed by the next cycle from the first hook, and the hooks report 0
 //! quickly for what is already gone.
+//!
+//! Before its hooks, each walk asks 01 to end the account's Google Drive grant (AZ-4732), outside any claim
+//! transaction because it calls Google; best effort: a failure is logged and the erase goes on, and the finalize
+//! deletes the connection row anyway.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use contracts::{
     AccountAdmin, AccountFilter, AccountInfo, AccountLifecycleHook, AccountStatus, CycleStats,
-    Janitor, JanitorError, Page, async_trait,
+    DriveGrantRevoker, Janitor, JanitorError, Page, async_trait,
 };
 use sc_audit::AuditWriter;
 use sc_clock::{Clock, MonotonicInstant, Timestamp};
@@ -45,6 +49,7 @@ pub struct DeletionPurger {
     db: Db,
     clock: Arc<dyn Clock>,
     deletion_seconds: Option<Histogram<NoLabels>>,
+    drive_grants: Option<Arc<dyn DriveGrantRevoker>>,
 }
 
 impl DeletionPurger {
@@ -66,7 +71,15 @@ impl DeletionPurger {
             db,
             clock,
             deletion_seconds: None,
+            drive_grants: None,
         }
+    }
+
+    /// Revokes an erased account's Google Drive grant at the start of each walk (AZ-4732). A process without the
+    /// Drive connection (no master keyring) leaves it out; the finalize still deletes the row.
+    pub fn with_drive_grants(mut self, drive_grants: Arc<dyn DriveGrantRevoker>) -> Self {
+        self.drive_grants = Some(drive_grants);
+        self
     }
 
     /// Registers `account_deletion_seconds`; `Duplicate` when already registered. A process without a registry
@@ -105,6 +118,7 @@ impl DeletionPurger {
         let filter = AccountFilter {
             role: None,
             state: Some(AccountStatus::Deleting),
+            people_only: false,
         };
         let mut accounts = Vec::new();
         loop {
@@ -150,6 +164,7 @@ impl DeletionPurger {
     /// 02 counts until 04's GC removed them), and a hook can report 0 in the call that erased its last rows; so
     /// only a pass that follows a full pass and finds nothing shows that every hook is done.
     async fn walk(&self, account: Uuid, started: MonotonicInstant) -> Walk {
+        self.revoke_drive_grant(account).await;
         let limit = self.limit();
         let mut first_pass = true;
         loop {
@@ -187,6 +202,19 @@ impl DeletionPurger {
             Ok(Claimed::Done(())) => Walk::Finalized,
             Ok(Claimed::Skipped) => Walk::Skipped,
             Err(cause) => failed(account, StepAt::Finalize(self.hooks.len()), cause),
+        }
+    }
+
+    async fn revoke_drive_grant(&self, account: Uuid) {
+        let Some(drive_grants) = &self.drive_grants else {
+            return;
+        };
+        if let Err(error) = drive_grants.revoke_for_erase(account).await {
+            log_warn!(
+                "google drive grant of an erased account not revoked",
+                account_id = account,
+                err = &error
+            );
         }
     }
 

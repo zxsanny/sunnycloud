@@ -29,6 +29,8 @@ const CONTRACT_PATHS: &[&str] = &[
     "/api/v1/admin/users",
     "/api/v1/admin/users/{id}",
     "/api/v1/admin/users/{id}/quota",
+    "/api/v1/admin/space-limits",
+    "/api/v1/admin/space-limits/{server}",
     "/api/v1/admin/health",
     "/api/v1/admin/invites",
     "/api/v1/admin/invites/{id}",

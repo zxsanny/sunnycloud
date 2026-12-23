@@ -17,7 +17,7 @@ fn token_text_is_url_safe_without_padding() {
     );
 }
 
-const KINDS: [(TokenKind, &str); 10] = [
+const KINDS: [(TokenKind, &str); 12] = [
     (TokenKind::Session, "sc_ses_"),
     (TokenKind::Refresh, "sc_ref_"),
     (TokenKind::DeviceToken, "sc_dev_"),
@@ -28,6 +28,8 @@ const KINDS: [(TokenKind, &str); 10] = [
     (TokenKind::MobileLoginCode, "sc_lgc_"),
     (TokenKind::DataServerJoinCode, "sc_dsj_"),
     (TokenKind::DataServerToken, "sc_dsv_"),
+    (TokenKind::StorageMachineJoinCode, "sc_smj_"),
+    (TokenKind::StorageMachineToken, "sc_smt_"),
 ];
 
 #[test]

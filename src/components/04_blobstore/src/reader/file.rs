@@ -7,8 +7,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use contracts::BlobError;
+use tokio::sync::OwnedSemaphorePermit;
 use uuid::Uuid;
 
+use super::lent::LentPieces;
 use super::probe::ReadProbe;
 use crate::chunk::ChunkCipher;
 use crate::error::{BlobIds, blob_error_from_io};
@@ -24,8 +26,14 @@ pub(crate) fn blob_ids(blob_id: Uuid) -> BlobIds {
     }
 }
 
+enum Source {
+    File(File),
+    /// On lent computers only; opening verified its first chunk.
+    Lent(Box<LentPieces>),
+}
+
 pub(crate) struct OpenedBlob {
-    file: File,
+    source: Source,
     cipher: ChunkCipher,
     layout: BlobLayout,
     blob_id: Uuid,
@@ -66,7 +74,7 @@ impl OpenedBlob {
         let (wrapped_key, master_key_id) = key_material;
         let key = keyring.unwrap_data_key(blob_id, wrapped_key, master_key_id)?;
         Ok(OpenedBlob {
-            file,
+            source: Source::File(file),
             cipher: ChunkCipher::new(&key, header.nonce_prefix, blob_id),
             layout,
             blob_id,
@@ -74,10 +82,60 @@ impl OpenedBlob {
         })
     }
 
+    pub fn from_lent(
+        cipher: ChunkCipher,
+        pieces: LentPieces,
+        probe: Arc<ReadProbe>,
+        blob_id: Uuid,
+        layout: BlobLayout,
+    ) -> Self {
+        OpenedBlob {
+            source: Source::Lent(Box::new(pieces)),
+            cipher,
+            layout,
+            blob_id,
+            probe,
+        }
+    }
+
+    /// Waits for a turn to read when reading waits for a computer, so that slow computers never take all threads that read
+    /// files. `None` for a file that is here.
+    pub async fn turn(&self) -> Option<OwnedSemaphorePermit> {
+        match &self.source {
+            Source::File(_) => None,
+            Source::Lent(pieces) => pieces.turn().await,
+        }
+    }
+
+    /// The stored header, as it lies in the file.
+    pub fn header_bytes(&self) -> Result<[u8; HEADER_LEN], BlobError> {
+        let file = match &self.source {
+            Source::File(file) => file,
+            Source::Lent(pieces) => return Ok(pieces.header()),
+        };
+        let mut bytes = [0; HEADER_LEN];
+        read_at(file, &mut bytes, 0, blob_ids(self.blob_id))?;
+        Ok(bytes)
+    }
+
     /// The plaintext of chunk `index` once its tag verifies under this blob, index and last-chunk flag. A chunk that
     /// is cut short by the end of the file is `Corrupt`. The last chunk also needs the file to end exactly where the
     /// layout says, so appended bytes are `Corrupt` before any byte of that chunk is released.
     pub fn read_chunk(&self, index: u64) -> Result<Vec<u8>, BlobError> {
+        self.read_chunk_with(index, |_| ())
+    }
+
+    /// [`OpenedBlob::read_chunk`], with the chunk's stored bytes shown to `sealed`: before they are opened, or for a file
+    /// on lent computers after they verified. There a chunk that does not verify is asked from another computer.
+    pub fn read_chunk_with(
+        &self,
+        index: u64,
+        sealed: impl FnOnce(&[u8]),
+    ) -> Result<Vec<u8>, BlobError> {
+        let file = match &self.source {
+            Source::File(file) => file,
+            Source::Lent(pieces) => return self.read_lent(pieces, index, sealed),
+        };
         let ids = blob_ids(self.blob_id);
         let offset = self
             .layout
@@ -85,8 +143,7 @@ impl OpenedBlob {
             .ok_or(BlobError::OutOfRange)?;
         let plain_len = self.layout.plain_len(index).ok_or(BlobError::OutOfRange)?;
         if self.layout.is_last(index) {
-            let length = self
-                .file
+            let length = file
                 .metadata()
                 .map_err(|error| blob_error_from_io(error, ids))?
                 .len();
@@ -96,10 +153,32 @@ impl OpenedBlob {
         }
         let mut buffer =
             vec![0; usize::try_from(plain_len + TAG_LEN).map_err(|_| BlobError::OutOfRange)?];
-        read_at(&self.file, &mut buffer, offset, ids)?;
+        read_at(file, &mut buffer, offset, ids)?;
         self.probe.chunk_read(buffer.len());
+        sealed(&buffer);
         self.cipher.open_chunk(&self.layout, index, &mut buffer)?;
         Ok(buffer)
+    }
+
+    fn read_lent(
+        &self,
+        pieces: &LentPieces,
+        index: u64,
+        sealed: impl FnOnce(&[u8]),
+    ) -> Result<Vec<u8>, BlobError> {
+        loop {
+            let (bytes, from) = pieces.chunk(index)?;
+            let mut buffer = bytes.to_vec();
+            match self.cipher.open_chunk(&self.layout, index, &mut buffer) {
+                Ok(()) => {
+                    self.probe.chunk_read(bytes.len());
+                    sealed(&bytes);
+                    return Ok(buffer);
+                }
+                Err(BlobError::Corrupt) => pieces.reject(from),
+                Err(error) => return Err(error),
+            }
+        }
     }
 }
 

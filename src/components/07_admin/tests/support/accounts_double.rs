@@ -1,7 +1,7 @@
 //! A double of 01's `AccountAdmin` over the real `accounts`, `sessions` and `device_tokens` tables, because
 //! 07 may not link the identity crate (ADR 015, `crate_graph`). It keeps the two properties 07 relies on:
-//! `lock_active_admins`, `set_role` and `set_state` run on the caller's transaction, and disabling revokes the
-//! credentials in it.
+//! `lock_active_admins`, `set_role` and `set_state` run on the caller's transaction, disabling revokes the
+//! credentials in it, and a role that changes revokes the sessions in it.
 //! Listing is oldest first, as 01 does it. The calls the user administration does not make answer with a typed
 //! failure.
 
@@ -122,13 +122,26 @@ impl AccountAdmin for AccountsDouble {
             Role::User => "user",
             Role::Admin => "admin",
         };
-        sqlx::query("UPDATE accounts SET role = $2 WHERE id = $1")
+        let changed = sqlx::query("UPDATE accounts SET role = $2 WHERE id = $1 AND role <> $2")
             .bind(account)
             .bind(text)
             .execute(tx.conn())
             .await
-            .map(drop)
-            .map_err(database)
+            .map_err(database)?
+            .rows_affected()
+            == 1;
+        if changed {
+            sqlx::query(
+                "UPDATE sessions SET revoked_at = 'epoch'::timestamptz + $2::bigint * interval '1 microsecond', \
+                 revoke_reason = 'admin' WHERE account_id = $1 AND revoked_at IS NULL",
+            )
+            .bind(account)
+            .bind(START.as_unix_micros())
+            .execute(tx.conn())
+                .await
+                .map_err(database)?;
+        }
+        Ok(())
     }
 
     async fn set_state(

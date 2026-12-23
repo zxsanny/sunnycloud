@@ -10,6 +10,7 @@ secrets-dev/
 
 # Web app (src/web)
 src/web/node_modules/
+dist/
 src/web/dist/
 src/web/wasm/
 

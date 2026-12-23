@@ -22,10 +22,7 @@
   }
 </script>
 
-<Step
-  title={vault.sharedBy ? `${vault.sharedBy.owner}'s vault is locked` : 'The vault is locked'}
-  badge
->
+<Step title="“{vault.name}” is locked" badge>
   {#if vault.sharedBy}
     <p class="text-small text-ink-2">
       {vault.sharedBy.owner} shares this vault with you. It opens with their passphrase or recovery key.

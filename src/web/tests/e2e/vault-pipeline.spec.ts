@@ -33,8 +33,8 @@ const press = (page: Page, name: string) => page.getByRole('button', { name, exa
 const inVault = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
 async function createVault(page: Page): Promise<void> {
-  await page.goto('/vault');
-  await press(page, 'Create a vault');
+  await page.goto('/vaults/new');
+  await page.getByRole('tab', { name: 'My own' }).click();
   await page.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
   await page.getByLabel('Passphrase again').fill(PASSPHRASE);
   await press(page, 'Create the vault');
@@ -153,7 +153,7 @@ test('AC-3: exchanged files are refused, and so is a changed header in another b
     });
   });
   const elsewhere = await other.newPage();
-  await elsewhere.goto('/vault');
+  await elsewhere.goto(`/vaults/${id}`);
   await unlock(elsewhere, PASSPHRASE);
 
   // Assert
@@ -185,10 +185,11 @@ test('AC-4, AC-5: too large is refused, a stale change gets 412, a wrong passphr
   // Act, Assert: another browser changes the passphrase while this one is about to.
   const second = await browser.newContext({ storageState: await page.context().storageState() });
   const other = await second.newPage();
-  await other.goto('/vault');
+  await other.goto(`/vaults/${(await vaultOf(page)).id}`);
   await unlock(other, PASSPHRASE);
   const change = async (tab: Page, to: string) => {
     await press(tab, 'Change the passphrase');
+    await tab.getByRole('tab', { name: 'My own' }).click();
     await tab.getByLabel('New passphrase', { exact: true }).fill(to);
     await tab.getByLabel('New passphrase again').fill(to);
     const answer = tab.waitForResponse((response) => response.url().endsWith('/header'));

@@ -17,7 +17,7 @@ pub fn problem_schema() -> Value {
             "need_blocks": {"type": "array", "items": {"type": "integer", "minimum": 0}},
             "reason": {
                 "type": "string",
-                "enum": ["epoch_changed", "below_purge_horizon", "cursor_ahead"]
+                "enum": ["epoch_changed", "below_purge_horizon", "cursor_ahead", "holders_offline"]
             },
             "min_version": {"type": "string"},
             "update_url": {"type": "string"},

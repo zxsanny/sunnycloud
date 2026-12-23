@@ -1,9 +1,9 @@
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use contracts::{
     AccountAdmin, AccountAdminError, AccountFilter, AccountGuard, AccountGuardError, AccountInfo,
-    AccountProfile, AccountState, AccountStatus, IdentityView, Page, RevokeReason, Role,
-    async_trait,
+    AccountLifecycleHook, AccountProfile, AccountState, AccountStatus, IdentityView, Page,
+    RevokeReason, Role, async_trait,
 };
 use sc_clock::{Clock, Timestamp};
 use sc_db::{Db, DbError, DbTx, Scope};
@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::account_repo::{self, AdminLockError, ListedAccount};
 use crate::auth_repo;
 use crate::device_grant_repo;
-use crate::error::IdentityError;
+use crate::error::{HooksAlreadyRegistered, IdentityError};
 use crate::session_repo;
 
 const ACTIVE: &str = "active";
@@ -27,12 +27,26 @@ const DELETING: &str = "deleting";
 /// other scope.
 pub struct IdentityAccounts {
     pub(crate) db: Db,
-    clock: Arc<dyn Clock>,
+    pub(crate) clock: Arc<dyn Clock>,
+    /// The account-creation hooks a team is made with (`TeamAccounts`), the same list as sign-in's.
+    pub(crate) hooks: OnceLock<Vec<Arc<dyn AccountLifecycleHook>>>,
 }
 
 impl IdentityAccounts {
     pub fn new(db: Db, clock: Arc<dyn Clock>) -> Self {
-        IdentityAccounts { db, clock }
+        IdentityAccounts {
+            db,
+            clock,
+            hooks: OnceLock::new(),
+        }
+    }
+
+    /// Sets the hook list teams are created with, once. Called by the composition root (12) only.
+    pub fn register_hooks(
+        &self,
+        hooks: Vec<Arc<dyn AccountLifecycleHook>>,
+    ) -> Result<(), HooksAlreadyRegistered> {
+        self.hooks.set(hooks).map_err(|_| HooksAlreadyRegistered)
     }
 
     /// Revokes the account's sessions and device tokens with `reason`.
@@ -42,12 +56,7 @@ impl IdentityAccounts {
         at: Timestamp,
         reason: RevokeReason,
     ) -> Result<(), AccountAdminError> {
-        let reason = match reason {
-            RevokeReason::Admin => "admin",
-            RevokeReason::AccountDeleted => "account_deleted",
-            RevokeReason::User => "user",
-            RevokeReason::RefreshReuse => "refresh_reuse",
-        };
+        let reason = revoke_reason(reason);
         session_repo::revoke_all(tx, account, at, reason)
             .await
             .map_err(unexpected)?;
@@ -62,6 +71,15 @@ impl IdentityAccounts {
             .await
             .map_err(unexpected)?
             .ok_or(AccountAdminError::NotFound)
+    }
+}
+
+const fn revoke_reason(reason: RevokeReason) -> &'static str {
+    match reason {
+        RevokeReason::Admin => "admin",
+        RevokeReason::AccountDeleted => "account_deleted",
+        RevokeReason::User => "user",
+        RevokeReason::RefreshReuse => "refresh_reuse",
     }
 }
 
@@ -139,8 +157,11 @@ impl AccountAdmin for IdentityAccounts {
     ) -> Result<Vec<AccountInfo>, AccountAdminError> {
         let rows = auth_repo::list_accounts(
             &self.db,
-            filter.role.map(role_text),
-            filter.state.map(status_text),
+            &account_repo::ListFilter {
+                role: filter.role.map(role_text),
+                state: filter.state.map(status_text),
+                people_only: filter.people_only,
+            },
             i64::from(page.limit),
             i64::try_from(page.offset).unwrap_or(i64::MAX),
         )
@@ -198,14 +219,19 @@ impl AccountAdmin for IdentityAccounts {
         account: Uuid,
         role: Role,
     ) -> Result<(), AccountAdminError> {
-        if account_repo::set_role(tx, account, role_text(role))
+        let changed = account_repo::set_role(tx, account, role_text(role))
             .await
             .map_err(unexpected)?
-        {
-            Ok(())
-        } else {
-            Err(AccountAdminError::NotFound)
+            .ok_or(AccountAdminError::NotFound)?;
+        // A live session's role never changes: the sessions end with the change, so whatever holds one (a realtime
+        // socket's principal, the session cache) cannot keep the old role. Device tokens never pass an admin check.
+        if changed {
+            let reason = revoke_reason(RevokeReason::Admin);
+            session_repo::revoke_all(tx, account, self.clock.now_utc(), reason)
+                .await
+                .map_err(unexpected)?;
         }
+        Ok(())
     }
 
     /// A `deleting` account stays `deleting`: the change is refused.

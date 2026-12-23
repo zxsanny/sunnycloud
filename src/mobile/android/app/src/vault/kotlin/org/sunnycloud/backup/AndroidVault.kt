@@ -45,7 +45,7 @@ private class AndroidVault(app: BackupApplication) : VaultPart, VaultFront {
 
     override fun unregister() {
         channel.lock()
-        showsSecret(false)
+        securesScreen(false)
         answerDialog(null)
         channels?.let { (methods, events) ->
             methods.setMethodCallHandler(null)
@@ -82,9 +82,9 @@ private class AndroidVault(app: BackupApplication) : VaultPart, VaultFront {
         ask(create) { document -> answer(document?.let { uri -> activity?.let { DocumentTarget(it.contentResolver, uri) } }) }
     }
 
-    override fun showsSecret(secret: Boolean) {
+    override fun securesScreen(secure: Boolean) {
         val window = activity?.window ?: return
-        if (secret) {
+        if (secure) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)

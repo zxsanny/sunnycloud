@@ -1,10 +1,12 @@
 //! The Auth and Identity operations of `api_v1_surface.md` (01 section 3): the provider list, sign-in begin and
-//! callback, the mobile code exchange, the refresh, the browser's session renewal and the identity-link attempt.
+//! callback, the mobile code exchange, the refresh, the browser's session renewal and the identity-link attempt;
+//! and, in `google_drive`, the Google Drive connection of the import (AZ-4722), which shares their callback code.
 //!
 //! `complete_link` has no route of its own: the provider callback calls it for a request that carries a live
 //! session cookie (open point 34 of the surface contract).
 
 pub(super) mod cookie;
+mod google_drive;
 mod handlers;
 mod wire;
 
@@ -155,4 +157,7 @@ pub(super) fn routes() -> Vec<RouteDef> {
                 .with_state(services(context))
         }),
     ]
+    .into_iter()
+    .chain(google_drive::routes())
+    .collect()
 }

@@ -86,7 +86,7 @@ describe('the Trash page (AZ-4700)', () => {
     await screen.findByRole('row', { name: 'report.pdf' });
 
     // Assert
-    expect(within(rowOf('Vault')).getByText('Your vault, with everything in it')).toBeVisible();
+    expect(within(rowOf('Vault')).getByText('A vault, with everything in it')).toBeVisible();
     expect(within(rowOf('Vault')).getByLabelText('Vault')).toBeInTheDocument();
   });
 

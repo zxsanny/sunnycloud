@@ -185,7 +185,15 @@ async fn an_offer_cancelled_mid_transfer_leaves_no_staged_file() {
 
     // Assert
     assert!(cancelled.is_err_and(|error| error.is_cancelled()));
-    assert!(folder_names(&rig, blob.blob_id).is_empty());
+    // The job that made the file removes it itself when the cancel came before its answer.
+    let cancelled_at = std::time::Instant::now();
+    while !folder_names(&rig, blob.blob_id).is_empty() {
+        assert!(
+            cancelled_at.elapsed() < Duration::from_secs(10),
+            "the staged file stays"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     rig.finish().await;
 }
 

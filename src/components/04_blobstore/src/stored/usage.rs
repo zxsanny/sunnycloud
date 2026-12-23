@@ -24,7 +24,7 @@ pub(super) fn volume_usage(root: &Path) -> io::Result<VolumeUsage> {
 /// The summed lengths of the blob files below `root`. An absent `blobs` folder (a volume nothing was written to yet)
 /// holds nothing; any other failure is an error, so the caller never works from a partial sum. A file or folder that
 /// goes away during the walk (collected or removed meanwhile) no longer counts.
-fn held_bytes(root: &Path) -> io::Result<u64> {
+pub(crate) fn held_bytes(root: &Path) -> io::Result<u64> {
     drop(fs::read_dir(root)?);
     let mut total: u64 = 0;
     for high in hex_folders(&root.join("blobs"))? {

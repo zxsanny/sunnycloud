@@ -6,13 +6,16 @@ pub mod clients;
 pub mod data_servers;
 pub mod raw_h2;
 pub mod recording;
+pub mod recording_drive;
 pub mod recording_identity;
 pub mod recording_stream;
 pub mod router_server;
 pub mod script;
 pub mod shared_tree;
 pub mod shared_uploads;
+pub mod storage_machines;
 mod stubs;
+mod team_stub;
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -31,6 +34,7 @@ use tokio_util::sync::CancellationToken;
 pub use script::Script;
 
 use stubs::*;
+use team_stub::TeamStub;
 
 /// Longest a test waits for an event it expects; a bound for failure, never a sleep.
 pub const EVENT_BOUND: Duration = Duration::from_secs(10);
@@ -122,6 +126,8 @@ pub fn stub_services(script: &Script, metrics: Arc<Metrics>) -> ApiServices {
         sessions: SessionStub::new(script),
         device_grants: DeviceGrantStub::new(script),
         invites: InviteStub::new(script),
+        google_drive: DriveConnectionStub::new(script),
+        google_drive_import: DriveImportStub::new(script),
         tree: TreeStub::new(script),
         tree_reader: TreeReaderStub::new(script),
         trash: TrashStub::new(script),
@@ -136,12 +142,14 @@ pub fn stub_services(script: &Script, metrics: Arc<Metrics>) -> ApiServices {
         shared_uploads: shared_uploads::RecordingSharedUploads::new(script),
         people: PeopleStub::new(script),
         admin: AdminStub::new(script),
+        teams: TeamStub::new(script),
         accounts: AccountStub::new(script),
         account_deletion: AccountDeletionStub::new(script),
         thumbnail_states: ThumbnailStateStub::new(script),
         derived: DerivedStub::new(script),
         worker_auth: WorkerAuthStub::new(script),
         worker_jobs: WorkerJobsStub::new(script),
+        storage_machines: storage_machines::storage_machine_services(script, Arc::default()),
         // v1.0 and v1.1 builds; the vault tests fill the slot (`vault_stub`).
         vault: None,
         readiness: Vec::new(),

@@ -351,7 +351,8 @@ fn operations() -> Vec<Operation> {
                     "AdminService::list_users",
                     Ok::<_, AdminError>(AdminUserPage {
                         items: Vec::new(),
-                        default_quota_bytes: 1 << 30,
+                        default_quota_bytes: None,
+                        shared_free_bytes: Some(1 << 30),
                     }),
                 )
             },
@@ -373,6 +374,32 @@ fn operations() -> Vec<Operation> {
             204,
             "AdminService::set_quota",
             |s| s.push("AdminService::set_quota", Ok::<(), AdminError>(())),
+        ),
+        op(
+            Admin,
+            "GET",
+            "/api/v1/admin/space-limits",
+            "",
+            200,
+            "AdminService::space_limits",
+            |s| {
+                s.push(
+                    "AdminService::space_limits",
+                    Ok::<_, AdminError>(contracts::ServerSpace {
+                        limits: Vec::new(),
+                        main_disk_bytes: 9,
+                    }),
+                )
+            },
+        ),
+        op(
+            Admin,
+            "PUT",
+            "/api/v1/admin/space-limits/main",
+            r#"{"limit":9}"#,
+            204,
+            "AdminService::set_space_limit",
+            |s| s.push("AdminService::set_space_limit", Ok::<(), AdminError>(())),
         ),
         op(
             Admin,
@@ -461,7 +488,7 @@ async fn every_operation_makes_one_call_to_its_port_with_the_account_of_the_prin
     }
 
     // Assert
-    assert_eq!(operations.len(), 25);
+    assert_eq!(operations.len(), 27);
     for (operation, status, calls) in &outcomes {
         let label = format!("{} {}", operation.method, operation.path);
         assert_eq!(*status, operation.status, "{label}");

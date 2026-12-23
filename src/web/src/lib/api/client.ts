@@ -34,10 +34,18 @@ export type AdminUserList = components['schemas']['AdminUserList'];
 export type AdminUserUpdate = components['schemas']['AdminUserUpdate'];
 export type AdminHealth = components['schemas']['AdminHealth'];
 export type InviteList = components['schemas']['InviteList'];
+export type AdminTeam = components['schemas']['AdminTeam'];
+export type AdminTeamList = components['schemas']['AdminTeamList'];
 export type CreatedInvite = components['schemas']['CreatedInvite'];
 export type DataServerList = components['schemas']['DataServerList'];
+export type StorageMachine = components['schemas']['StorageMachineList']['items'][number];
 export type AddedDataServer = components['schemas']['AddedDataServer'];
 export type DataServerKeyGate = components['schemas']['DataServerKeyGate'];
+export type GoogleDriveImportRun = components['schemas']['GoogleDriveImportRun'];
+export type GoogleDriveConnection = components['schemas']['GoogleDriveConnection'];
+export type GoogleDriveImportStart = components['schemas']['GoogleDriveImportStart'];
+export type GoogleDriveImportAction = components['schemas']['GoogleDriveImportAction']['action'];
+export type GoogleDriveFolder = components['schemas']['GoogleDriveFolderList']['folders'][number];
 export type ShareList = components['schemas']['ShareList'];
 export type ShareCreateRequest = components['schemas']['ShareCreateRequest'];
 export type CreatedShare = components['schemas']['CreatedShare'];
@@ -160,6 +168,27 @@ export function createApi(options: ApiOptions = {}) {
       send(() => client.DELETE('/api/v1/devices/{id}', { params: { path: { id } } })),
     postIdentityLinkAttempt: (body: IdentityLinkAttemptRequest) =>
       send(() => client.POST('/api/v1/identity-link-attempts', { body })),
+    /** Whether the person's Google Drive is connected; 404 `feature_off` when the server has no Google client. */
+    getGoogleDriveConnection: () =>
+      send(() => client.GET('/api/v1/imports/google-drive/connection')),
+    /** Google's authorization URL; Google sends the browser back to `/imports/google-drive`. */
+    postGoogleDriveConnection: () =>
+      send(() => client.POST('/api/v1/imports/google-drive/connection', { body: {} })),
+    /** Revokes the access at Google and deletes the token; copied files stay. */
+    deleteGoogleDriveConnection: () =>
+      send(() => client.DELETE('/api/v1/imports/google-drive/connection')),
+    /** The active run, else the latest one; 404 `not_found` when the person never started one. */
+    getGoogleDriveRunsCurrent: () =>
+      send(() => client.GET('/api/v1/imports/google-drive/runs/current')),
+    postGoogleDriveRun: (body: GoogleDriveImportStart) =>
+      send(() => client.POST('/api/v1/imports/google-drive/runs', { body })),
+    /** The folders inside one Drive folder (none: the top of My Drive), for the folder picker; read from Google. */
+    getGoogleDriveFolders: (parent?: string) =>
+      send(() =>
+        client.GET('/api/v1/imports/google-drive/folders', { params: { query: { parent } } }),
+      ),
+    patchGoogleDriveRunsCurrent: (action: GoogleDriveImportAction) =>
+      send(() => client.PATCH('/api/v1/imports/google-drive/runs/current', { body: { action } })),
     getDeviceGrant: (userCode: string) =>
       send(() =>
         client.GET('/api/v1/device-grants', { params: { query: { user_code: userCode } } }),
@@ -183,6 +212,38 @@ export function createApi(options: ApiOptions = {}) {
           body: { limit },
         }),
       ),
+    getAdminSpaceLimits: () => send(() => client.GET('/api/v1/admin/space-limits')),
+    /** `server` is `main` or a data server's id; `limit` in whole bytes, null removes it. */
+    putAdminSpaceLimit: (server: string, limit: number | null) =>
+      send(() =>
+        client.PUT('/api/v1/admin/space-limits/{server}', {
+          params: { path: { server } },
+          body: { limit },
+        }),
+      ),
+    getAdminTeams: () => send(() => client.GET('/api/v1/admin/teams')),
+    postAdminTeam: (name: string) =>
+      send(() => client.POST('/api/v1/admin/teams', { body: { name } })),
+    patchAdminTeam: (id: string, name: string) =>
+      send(() =>
+        client.PATCH('/api/v1/admin/teams/{id}', { params: { path: { id } }, body: { name } }),
+      ),
+    /** Deletes the team's folder and every file in it, as an account is deleted. */
+    deleteAdminTeam: (id: string) =>
+      send(() => client.DELETE('/api/v1/admin/teams/{id}', { params: { path: { id } } })),
+    putAdminTeamMember: (id: string, memberId: string, role: 'viewer' | 'editor') =>
+      send(() =>
+        client.PUT('/api/v1/admin/teams/{id}/members/{member_id}', {
+          params: { path: { id, member_id: memberId } },
+          body: { role },
+        }),
+      ),
+    deleteAdminTeamMember: (id: string, memberId: string) =>
+      send(() =>
+        client.DELETE('/api/v1/admin/teams/{id}/members/{member_id}', {
+          params: { path: { id, member_id: memberId } },
+        }),
+      ),
     getAdminInvites: () => send(() => client.GET('/api/v1/admin/invites')),
     /** The answer carries the plaintext token, the only time any answer does. */
     postAdminInvite: (note: string) =>
@@ -190,6 +251,26 @@ export function createApi(options: ApiOptions = {}) {
     deleteAdminInvite: (id: string) =>
       send(() => client.DELETE('/api/v1/admin/invites/{id}', { params: { path: { id } } })),
     getAdminHealth: () => send(() => client.GET('/api/v1/admin/health')),
+    getStorageMachines: () => send(() => client.GET('/api/v1/storage-machines')),
+    /** The answer carries the join code, the only time any answer does. */
+    postStorageMachine: (name: string) =>
+      send(() => client.POST('/api/v1/storage-machines', { body: { name } })),
+    deleteStorageMachine: (id: string) =>
+      send(() => client.DELETE('/api/v1/storage-machines/{id}', { params: { path: { id } } })),
+    getAdminStorageMachines: () => send(() => client.GET('/api/v1/admin/storage-machines')),
+    deleteAdminStorageMachine: (id: string) =>
+      send(() =>
+        client.DELETE('/api/v1/admin/storage-machines/{id}', { params: { path: { id } } }),
+      ),
+    putAdminStorageLending: (id: string, mayLend: boolean) =>
+      send(() =>
+        client.PUT('/api/v1/admin/users/{id}/storage-lending', {
+          params: { path: { id } },
+          body: { may_lend: mayLend },
+        }),
+      ),
+    postAdminStorageEraseRelease: () =>
+      send(() => client.POST('/api/v1/admin/storage-erase-releases', { body: {} })),
     getAdminDataServers: () => send(() => client.GET('/api/v1/admin/data-servers')),
     /** The answer carries the join code, the only time any answer does. */
     postAdminDataServer: (name: string) =>

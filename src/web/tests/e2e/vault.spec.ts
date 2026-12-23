@@ -62,7 +62,7 @@ test('v1.0: /vault shows "not available in this version" and no vault surface ex
   await page.getByRole('button', { name: 'Open navigation' }).click();
   found.push(...(await vaultControls(page, 'navigation drawer')));
   await page.keyboard.press('Escape');
-  await page.goto('/vault');
+  await page.goto('/vaults');
 
   // Assert
   await expect(page.getByText('The vault is not available in this version.')).toBeVisible();

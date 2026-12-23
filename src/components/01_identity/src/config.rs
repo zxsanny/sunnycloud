@@ -27,6 +27,22 @@ pub struct ProviderConfig {
     pub key_id: Option<String>,
 }
 
+/// Google's issuer and revocation endpoint, the defaults of [`GoogleDriveConfig`].
+pub const GOOGLE_ISSUER: &str = "https://accounts.google.com";
+pub const GOOGLE_REVOCATION_URL: &str = "https://oauth2.googleapis.com/revoke";
+
+/// The Google OAuth client of the Drive import (AZ-4722), from the secret files `google_drive_client_id` and
+/// `google_drive_client_secret`. Absent, the import is off.
+#[derive(Debug, Clone)]
+pub struct GoogleDriveConfig {
+    pub client_id: Secret<String>,
+    pub client_secret: Secret<String>,
+    /// [`GOOGLE_ISSUER`]; a test points it at its in-process provider.
+    pub issuer: String,
+    /// [`GOOGLE_REVOCATION_URL`]; a test points it at its in-process provider.
+    pub revocation_url: String,
+}
+
 /// The identity section of the key table, typed. Defaults and per-key ranges come from `sc_config`.
 #[derive(Debug, Clone)]
 pub struct IdentityConfig {
@@ -55,6 +71,10 @@ pub struct IdentityConfig {
     /// The settings keys a partly configured provider lacks, in table order; [`IdentityConfig::validate`]
     /// refuses each as `MissingRequired`. Empty when every provider is configured whole or not at all.
     pub missing_provider_keys: Vec<&'static str>,
+    /// `None` while the Drive import is off.
+    pub google_drive: Option<GoogleDriveConfig>,
+    /// The one Drive client file that is unset while the other is set; refused as `MissingRequired`.
+    pub missing_google_drive_key: Option<&'static str>,
 }
 
 impl IdentityConfig {
@@ -62,6 +82,7 @@ impl IdentityConfig {
     /// unset keys go to `missing_provider_keys`, and [`IdentityConfig::validate`] refuses the start naming each.
     pub fn from_settings(settings: &Settings) -> Self {
         let (providers, missing_provider_keys) = read_providers(PROVIDERS, settings);
+        let (google_drive, missing_google_drive_key) = read_google_drive(settings);
         IdentityConfig {
             environment: settings.environment,
             public_url: settings.public_url.clone(),
@@ -85,6 +106,8 @@ impl IdentityConfig {
             geoip_db_path: settings.geoip_db_path.clone(),
             allow_plain_http_dev: settings.allow_plain_http_dev,
             missing_provider_keys,
+            google_drive,
+            missing_google_drive_key,
         }
     }
 
@@ -94,6 +117,9 @@ impl IdentityConfig {
         let mut problems = Vec::new();
         self.check_public_url(&mut problems);
         self.check_providers(&mut problems);
+        if let Some(key) = self.missing_google_drive_key {
+            problems.push(KeyProblem::new(key, Reason::MissingRequired));
+        }
         problems
     }
 
@@ -311,6 +337,27 @@ fn read_providers(
         }
     }
     (providers, missing)
+}
+
+/// Both Drive client files set: the import is on; one alone: the other is named as missing.
+fn read_google_drive(settings: &Settings) -> (Option<GoogleDriveConfig>, Option<&'static str>) {
+    match (
+        &settings.google_drive_client_id,
+        &settings.google_drive_client_secret,
+    ) {
+        (Some(client_id), Some(client_secret)) => (
+            Some(GoogleDriveConfig {
+                client_id: client_id.clone(),
+                client_secret: client_secret.clone(),
+                issuer: GOOGLE_ISSUER.to_owned(),
+                revocation_url: GOOGLE_REVOCATION_URL.to_owned(),
+            }),
+            None,
+        ),
+        (Some(_), None) => (None, Some("google_drive_client_secret")),
+        (None, Some(_)) => (None, Some("google_drive_client_id")),
+        (None, None) => (None, None),
+    }
 }
 
 fn is_team_id(text: &str) -> bool {

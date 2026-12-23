@@ -17,7 +17,12 @@ describe('the client routes of the web app', () => {
     '/app-sign-in',
     '/app-return',
     '/s/share-token',
+    '/vaults',
+    '/vaults/new',
+    '/vaults/0190a1b2-0000-7000-8000-000000000001',
+    '/vaults/0190a1b2-0000-7000-8000-000000000001/0190a1b2-0000-7000-8000-000000000002',
     '/vault',
+    '/imports/google-drive',
   ])('has a page for %s', (path) => {
     // Act
     const found = matchRoute(routes, path);
@@ -34,7 +39,7 @@ describe('the client routes of the web app', () => {
     expect(found).toBeNull();
   });
 
-  it('opens the sign-in, invite, setup, licences and share pages without a session and nothing else', () => {
+  it('opens the sign-in, invite, setup, licences, privacy, terms and share pages without a session and nothing else', () => {
     // Act
     const open = routes.filter((route) => isPublicPath(route.path)).map((route) => route.path);
 
@@ -44,6 +49,8 @@ describe('the client routes of the web app', () => {
       '/invite',
       '/setup',
       '/licences',
+      '/privacy',
+      '/terms',
       '/app-sign-in',
       '/app-return',
       '/s/:token',
@@ -51,9 +58,9 @@ describe('the client routes of the web app', () => {
     ]);
   });
 
-  it('shows the v1.0 vault placeholder on /vault', () => {
+  it('shows the v1.0 vault placeholder on /vaults', () => {
     // Act
-    const page = matchRoute(routes, '/vault')?.route.component;
+    const page = matchRoute(routes, '/vaults')?.route.component;
     render(VaultPage);
 
     // Assert

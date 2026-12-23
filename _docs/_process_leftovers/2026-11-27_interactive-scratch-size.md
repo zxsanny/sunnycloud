@@ -1,3 +1,7 @@
+---
+kind: process
+---
+
 # The test stack's interactive scratch tmpfs is 1 GiB; the 09 description fixes 512 MiB
 
 **Timestamp**: 2026-11-27

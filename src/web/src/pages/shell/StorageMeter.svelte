@@ -16,9 +16,16 @@
 >
   <div class="flex items-baseline justify-between gap-2">
     <h2 id="{id}-h" class="text-label text-ink-2 uppercase">Storage</h2>
-    {#if view}<span class="text-small text-ink-2">{view.percent}%</span>{/if}
+    {#if view && view.sharedFree === null}<span class="text-small text-ink-2">{view.percent}%</span
+      >{/if}
   </div>
-  {#if view}
+  {#if view && view.sharedFree !== null}
+    <p class="text-row">{view.used} <span class="text-small text-ink-2">used by you</span></p>
+    <p class="text-small text-ink-2">{view.sharedFree} free for everyone</p>
+    {#if view.sharedLow}
+      <p class="text-small font-semibold text-warning">The server is almost full.</p>
+    {/if}
+  {:else if view}
     <p class="text-row">{view.used} <span class="text-small text-ink-2">of {view.limit}</span></p>
     <ProgressBar value={view.percent} label="Storage used" />
   {:else if failed}

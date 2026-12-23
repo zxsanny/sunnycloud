@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use contracts::ThumbNotifier;
+use contracts::{DriveImportNotifier, ThumbNotifier};
 use sc_observability::{Liveness, ReadinessRegistry, log_info, ops_router};
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
@@ -57,6 +57,7 @@ pub struct HttpServer {
     spa: Option<Arc<SpaBundle>>,
     realtime: RealtimeLimits,
     thumb_events: Option<Arc<dyn ThumbNotifier>>,
+    drive_imports: Option<Arc<dyn DriveImportNotifier>>,
     data_servers: Option<Arc<DataServerServices>>,
 }
 
@@ -119,6 +120,7 @@ impl HttpServer {
             spa: None,
             realtime: RealtimeLimits::default(),
             thumb_events: None,
+            drive_imports: None,
             data_servers: None,
         })
     }
@@ -138,6 +140,13 @@ impl HttpServer {
     /// The process-wide preview events the realtime sockets push as `ThumbState` frames (08 announces them).
     pub fn with_thumb_events(mut self, events: Arc<dyn ThumbNotifier>) -> Self {
         self.thumb_events = Some(events);
+        self
+    }
+
+    /// The process-wide Google Drive import progress the realtime sockets push as `DriveImport` frames (03 announces
+    /// it, AZ-4725).
+    pub fn with_drive_imports(mut self, imports: Arc<dyn DriveImportNotifier>) -> Self {
+        self.drive_imports = Some(imports);
         self
     }
 
@@ -189,6 +198,7 @@ impl HttpServer {
             write_cap: Arc::clone(&self.write_cap),
             realtime: self.realtime,
             thumb_events: self.thumb_events.clone(),
+            drive_imports: self.drive_imports.clone(),
             data_servers: self.data_servers.clone(),
         };
         let routers = mount(&self.routes, &context, self.spa.clone());

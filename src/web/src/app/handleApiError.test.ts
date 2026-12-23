@@ -11,6 +11,7 @@ function failure(status: number, code: string, extra: Partial<ApiError> = {}): A
     status,
     code,
     title: null,
+    reason: null,
     requestId: null,
     retryAfterSeconds: null,
     minVersion: null,
@@ -125,6 +126,7 @@ describe('the app-level error mapping', () => {
         effective_limit: 100_000_000_000,
         used: 100_000_000_000,
         reserved: 0,
+        shared_free: null,
       }),
     });
 

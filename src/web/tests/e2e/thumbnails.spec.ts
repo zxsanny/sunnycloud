@@ -94,12 +94,11 @@ function rowOf(page: Page, name: string): Locator {
     .filter({ has: page.getByTitle(name, { exact: true }) });
 }
 
-/** The photo-grid tile of an entry. */
+/** The photo-grid tile of an entry: a row of the grid named "Photo grid" (AZ-4701). */
 function tileOf(page: Page, name: string): Locator {
   return filesRegion(page)
-    .getByRole('list', { name: 'Photo grid' })
-    .getByRole('listitem')
-    .filter({ has: page.getByTitle(name, { exact: true }) });
+    .getByRole('grid', { name: 'Photo grid' })
+    .getByRole('row', { name, exact: true });
 }
 
 /** Counts the page's thumbnail-state requests and opened sockets (a reconnect may ask once, as its catch-up). */

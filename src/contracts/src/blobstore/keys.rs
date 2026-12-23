@@ -7,7 +7,7 @@ use thiserror::Error;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use super::error::KeyError;
+use super::error::{BlobError, KeyError};
 use crate::common::Fault;
 
 /// A master key candidate as read from a file; its length is checked by the provider. `Debug` prints a
@@ -39,6 +39,33 @@ pub trait MasterKeyring: Send + Sync {
 
     /// Re-wraps up to `n` rows in short transactions and returns how many; never rewrites files.
     async fn rewrap_batch(&self, from_id: i16, to_id: i16, n: u32) -> Result<u64, KeyError>;
+}
+
+/// A small secret sealed under a master key, such as a person's Google refresh token (AZ-4722). The caller stores both
+/// fields and hands them back to [`SecretSealer::open`]. `Debug` prints the key id and the length only.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SealedSecret {
+    pub bytes: Vec<u8>,
+    pub master_key_id: i16,
+}
+
+impl fmt::Debug for SealedSecret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SealedSecret")
+            .field("master_key_id", &self.master_key_id)
+            .field("len", &self.bytes.len())
+            .finish()
+    }
+}
+
+/// Seals and opens small secrets with the installation's master key: one XChaCha20-Poly1305 call, the caller's
+/// `aad` binding the secret to its owner. The key material never leaves 04, and nothing is cached.
+pub trait SecretSealer: Send + Sync {
+    /// Under the current master key. `KeyUnavailable` while no ring is loaded.
+    fn seal(&self, aad: &[u8], plaintext: &[u8]) -> Result<SealedSecret, BlobError>;
+
+    /// `KeyUnavailable` for a key id the loaded ring does not hold, another `aad`, or damaged bytes.
+    fn open(&self, aad: &[u8], sealed: &SealedSecret) -> Result<Zeroizing<Vec<u8>>, BlobError>;
 }
 
 #[derive(Debug, Error)]

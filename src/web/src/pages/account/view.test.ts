@@ -13,7 +13,12 @@ const NOW = Date.parse('2026-11-21T12:00:00Z');
 describe('quotaView', () => {
   it('marks the quota as the server default only when the account has no limit of its own', () => {
     // Arrange
-    const base = { effective_limit: 100_000_000_000, used: 38_200_000_000, reserved: 0 };
+    const base = {
+      effective_limit: 100_000_000_000,
+      used: 38_200_000_000,
+      reserved: 0,
+      shared_free: null,
+    };
 
     // Act
     const inherited = quotaView({ ...base, limit_bytes: null });
@@ -25,10 +30,23 @@ describe('quotaView', () => {
     expect(inherited.percent).toBe(38);
   });
 
+  it('names the shared free space and warns when little of it is left', () => {
+    // Arrange
+    const base = { limit_bytes: null, used: 63_300_000, reserved: 0 };
+
+    // Act
+    const plenty = quotaView({ ...base, effective_limit: 1.3e12, shared_free: 1.3e12 });
+    const little = quotaView({ ...base, effective_limit: 5e9, shared_free: 5e9 });
+
+    // Assert
+    expect(plenty).toMatchObject({ sharedFree: '1.3 TB', sharedLow: false, serverDefault: false });
+    expect(little).toMatchObject({ sharedFree: '5.0 GB', sharedLow: true });
+  });
+
   it('caps the bar at 100 percent and tolerates a zero limit', () => {
     // Arrange
-    const over = { effective_limit: 10, used: 25, reserved: 0, limit_bytes: 10 };
-    const none = { effective_limit: 0, used: 0, reserved: 0, limit_bytes: 0 };
+    const over = { effective_limit: 10, used: 25, reserved: 0, shared_free: null, limit_bytes: 10 };
+    const none = { effective_limit: 0, used: 0, reserved: 0, shared_free: null, limit_bytes: 0 };
 
     // Act and Assert
     expect(quotaView(over).percent).toBe(100);

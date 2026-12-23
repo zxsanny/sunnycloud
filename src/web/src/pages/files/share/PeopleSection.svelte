@@ -5,15 +5,21 @@
   import { onMount } from 'svelte';
   import type { NodeView } from '$lib/api';
   import type { Access, ItemPeople } from '$lib/shares';
-  import { navigate } from '$lib/router';
   import { Banner, Button, Field, Skeleton } from '$lib/ui';
 
-  /** `vault`: the item is the person's vault, shared with one passphrase (ADR-021). */
+  /** `vault`: the item is one of the person's vaults, shared with one passphrase (ADR-021). */
   let {
     people,
     kind,
     vault = false,
-  }: { people: ItemPeople; kind: NodeView['kind']; vault?: boolean } = $props();
+    onvault,
+  }: {
+    people: ItemPeople;
+    kind: NodeView['kind'];
+    vault?: boolean;
+    /** Leaves the dialog for the vault, where the passphrase is changed. */
+    onvault?: () => void;
+  } = $props();
 
   /** Somebody lost access to the vault here: they still know the passphrase. */
   let removedFromVault = $state(false);
@@ -149,16 +155,16 @@
       They no longer reach the vault, but they still know its passphrase and may have kept what they
       opened. Change the passphrase to be safe.
       {#snippet action()}
-        <Button size="sm" onclick={() => navigate('/vault')}>Change the passphrase</Button>
+        <Button size="sm" onclick={onvault}>Change the passphrase</Button>
       {/snippet}
     </Banner>
   {/if}
   <p class="flex items-start gap-2 text-small text-ink-2">
     <Info class="mt-0.5 size-4 flex-none" aria-hidden="true" />
     {#if vault}
-      People you share the vault with open it with your passphrase and can keep what they open.
-      People who can edit also add, rename, move and delete in it, for good. What they add uses your
-      storage.
+      People you share the vault with open it with its passphrase, which you tell them, and can keep
+      what they open. People who can edit also add, rename, move and delete in it, for good. What
+      they add uses your storage.
     {:else if kind === 'folder'}
       People who can edit can also delete what is in this folder, for good. The folder stays yours:
       what they add uses your storage and is deleted with your account.

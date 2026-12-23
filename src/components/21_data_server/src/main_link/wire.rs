@@ -115,7 +115,7 @@ pub(super) fn repair_needs(value: &Value) -> Option<RepairPage> {
     })
 }
 
-pub(super) fn piece(value: &Value) -> Option<PieceOutcome> {
+pub(crate) fn piece(value: &Value) -> Option<PieceOutcome> {
     match text(value, "status")? {
         "staged" => Some(PieceOutcome::Staged {
             received: value.get("received")?.as_u64()?,

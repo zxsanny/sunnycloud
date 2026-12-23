@@ -89,7 +89,7 @@ pub(super) fn created(vault_id: Uuid) -> Value {
     json!({"id": vault_id})
 }
 
-pub(super) fn vault_list(found: Option<VaultRef>) -> Value {
+pub(super) fn vault_list(found: &[VaultRef]) -> Value {
     let items: Vec<Value> = found
         .iter()
         .map(|vault| json!({"id": vault.vault_id, ROOT: vault.root_node_id}))

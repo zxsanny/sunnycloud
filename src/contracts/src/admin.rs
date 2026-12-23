@@ -8,8 +8,9 @@ use uuid::Uuid;
 use crate::common::{Fault, Page};
 pub use crate::identity::IdentityView;
 use crate::identity::{AccountState, AccountStatus, Principal, Role};
-use crate::quota::QuotaView;
+use crate::quota::{QuotaView, ServerSpace};
 use crate::registries::HealthItem;
+use crate::sharing::{ShareMember, ShareRole};
 
 /// Who performs an admin call: a signed-in admin or the operator CLI.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,12 +31,13 @@ pub struct AdminUserView {
     pub limit: Option<i64>,
 }
 
-/// One page of `list_users`. `default_quota_bytes` is the installation default that an item's `limit` of
-/// `None` stands for.
+/// One page of `list_users`. An item's `limit` of `None` stands for `default_quota_bytes`, or, when that is
+/// `None`, for the space everybody shares: `shared_free_bytes` of it are free.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdminUserPage {
     pub items: Vec<AdminUserView>,
-    pub default_quota_bytes: i64,
+    pub default_quota_bytes: Option<i64>,
+    pub shared_free_bytes: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +72,9 @@ pub enum AdminError {
     NotFound,
     #[error("invalid limit")]
     InvalidLimit,
+    /// A team name that is empty, longer than 100 characters, or not a valid folder name.
+    #[error("invalid name")]
+    InvalidName,
     #[error("unexpected failure")]
     Unexpected(#[source] Fault),
 }
@@ -91,6 +96,18 @@ pub trait AdminService: Send + Sync {
         &self,
         actor: &Actor,
         account: Uuid,
+        limit: Option<i64>,
+    ) -> Result<(), AdminError>;
+
+    /// The servers that have a space limit, and the size of the main server's disk.
+    async fn space_limits(&self, actor: &Actor) -> Result<ServerSpace, AdminError>;
+
+    /// The most the files of one server may take together (`data_server` of `None` is the main server); `None`
+    /// removes the limit.
+    async fn set_space_limit(
+        &self,
+        actor: &Actor,
+        data_server: Option<Uuid>,
         limit: Option<i64>,
     ) -> Result<(), AdminError>;
 
@@ -152,4 +169,50 @@ pub enum DevSeedError {
 #[async_trait]
 pub trait DevSeed: Send + Sync {
     async fn seed(&self) -> Result<(), DevSeedError>;
+}
+
+/// A team (ADR-022): an account nobody signs in to, whose one folder is shared with its people. `folder_id` is
+/// `None` only when its folder could not be made; such a team can still be deleted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamView {
+    pub id: Uuid,
+    pub name: String,
+    pub folder_id: Option<Uuid>,
+    pub created_at: Timestamp,
+    pub members: Vec<ShareMember>,
+}
+
+/// Teams as an admin sets them up (AZ-4736). Every call is refused with `Forbidden` unless the actor administers;
+/// each change writes an `admin_action` audit row. A person in a team is a member of the share of its folder, so
+/// access is checked by the one check of in-place sharing.
+#[async_trait]
+pub trait TeamAdmin: Send + Sync {
+    /// The active teams by name, each with its people.
+    async fn teams(&self, actor: &Actor) -> Result<Vec<TeamView>, AdminError>;
+
+    /// A team and its folder, both named `name`, without people.
+    async fn create_team(&self, actor: &Actor, name: &str) -> Result<TeamView, AdminError>;
+
+    async fn rename_team(&self, actor: &Actor, team: Uuid, name: &str) -> Result<(), AdminError>;
+
+    /// Deletes the team and its files, as an account is deleted.
+    async fn delete_team(&self, actor: &Actor, team: Uuid) -> Result<(), AdminError>;
+
+    /// Adds a person, or changes their role. `NotFound` for an unknown team and for an unknown, inactive or team
+    /// account as the person.
+    async fn set_member(
+        &self,
+        actor: &Actor,
+        team: Uuid,
+        member: Uuid,
+        role: ShareRole,
+    ) -> Result<(), AdminError>;
+
+    /// Idempotent: access ends at once; what the person wrote stays in the team's folder.
+    async fn remove_member(
+        &self,
+        actor: &Actor,
+        team: Uuid,
+        member: Uuid,
+    ) -> Result<(), AdminError>;
 }

@@ -38,6 +38,7 @@ mod media;
 mod quota;
 mod registries;
 mod sharing;
+mod storage_machine;
 mod transfer;
 mod tree;
 mod vault;
@@ -47,16 +48,17 @@ pub use async_trait::async_trait;
 pub use admin::{
     AccountDeletionService, AccountService, AccountServiceError, AccountView, Actor, AdminError,
     AdminService, AdminUserPage, AdminUserView, DeletionAccepted, DeletionError, DevSeed,
-    DevSeedError, HealthReport, IdentityView,
+    DevSeedError, HealthReport, IdentityView, TeamAdmin, TeamView,
 };
 pub use blob::{BlobRef, ByteRange, ByteStream, PlaintextStream, StreamError};
 pub use blobstore::{
     BlobCatalog, BlobCatalogError, BlobError, BlobHandle, BlobInventory, BlobPlan, BlobReader,
-    BlobRegistry, BlobRegistryError, BlobWriter, ByteRate, Due, DurableToken, EpochMarker,
-    EpochMarkerError, GcQueue, GcQueueError, GcReason, InstalledRing, InventoryError, KeyError,
-    KeyTransferError, Keyring, KeyringTransfer, MasterKey, MasterKeyring, OfferOutcome,
-    RECIPIENT_PUBLIC_KEY_LEN, RecipientSecret, RegisterState, ReinstateOutcome, ScrubError,
-    ScrubMode, ScrubRun, ScrubStatus, ScrubSummary, Scrubber, SealContext, SealedRing, StepResult,
+    BlobRegistry, BlobRegistryError, BlobWriter, ByteRate, CopyCheck, Due, DurableToken,
+    EpochMarker, EpochMarkerError, GcQueue, GcQueueError, GcReason, InstalledRing, InventoryError,
+    KeyError, KeyTransferError, Keyring, KeyringTransfer, MainRoom, MasterKey, MasterKeyring,
+    MovedFiles, OfferOutcome, RECIPIENT_PUBLIC_KEY_LEN, RecipientSecret, RegisterState,
+    ReinstateOutcome, ScrubError, ScrubMode, ScrubRun, ScrubStatus, ScrubSummary, Scrubber,
+    SealContext, SealedRing, SealedSecret, SecretSealer, StepResult, StoredAnswer, StoredAnswers,
     StoredBlobs, StoredCheck, VolumeUsage, WrittenBlob, WrittenOrPlanned,
 };
 pub use common::{Fault, Page};
@@ -86,6 +88,7 @@ pub use media::{
 };
 pub use quota::{
     Drift, QuotaAdmin, QuotaAdminError, QuotaLedger, QuotaLedgerError, QuotaView, Reserved,
+    ServerSpace, SharedSpace, SpaceLimit, SpaceLimits,
 };
 pub use registries::{
     AccountLifecycleHook, BlobCleanupError, BlobOwnerCleanup, CheckFuture, CycleStats, DoctorCheck,
@@ -98,12 +101,24 @@ pub use sharing::{
     ShareContent, ShareDerived, ShareError, ShareGuard, ShareGuardError, ShareInfo, ShareMember,
     ShareOpen, ShareRole, ShareService, SharedScope, UserShareError, UserShareService,
 };
+pub use storage_machine::{
+    AddedStorageMachine, CopyAnswer, CopyQuestion, EraseStopError, ForeignFrame,
+    JoinedStorageMachine, LendingError, LentChannel, LentChannels, LentCopies, LentCopyError,
+    LentEraseStop, LentFile, LentPool, LentReadError, LentReader, LentSpace, LentTally, LentWork,
+    MAX_LENT_PIECE, MAX_LENT_RANGE, MAX_LENT_REPORT, MAX_READING_FRAME, OwnLending, StorageLending,
+    StorageMachineAuthError, StorageMachineAuthenticator, StorageMachineIdentity,
+    StorageMachineState, StorageMachineView,
+};
 pub use transfer::{
     BatchCommit, BatchEntry, BatchEntryResult, BatchResult, BlockAck, CommitService,
-    CommitServiceError, CommitUpload, Committed, Disposition, Download, DownloadError,
-    DownloadOptions, DownloadService, DownloadStatus, EntryError, ReservationError,
-    ReservationSource, RevisionOrCurrent, SharedUploads, Staged, StartUpload, StartUploadOutcome,
-    Started, UploadError, UploadService, UploadState,
+    CommitServiceError, CommitUpload, Committed, DRIVE_PROGRESS_SKIPPED_MAX, Disposition, Download,
+    DownloadError, DownloadOptions, DownloadService, DownloadStatus, DriveFolderEntry,
+    DriveImportChoices, DriveImportError, DriveImportNotifier, DriveImportProgress,
+    DriveImportService, DriveImportSubscription, DriveRun, DriveRunAction, DriveRunFailure,
+    DriveRunState, DriveSkippedFile, EntryError, ExistingFile, FileOutcome, FolderImport,
+    ImportError, ImportPlan, PlannedFile, ReadyFile, ReservationError, ReservationSource,
+    RevisionOrCurrent, SharedUploads, SkipReason, Skipped, SourceEntry, SourceKind, SourcePath,
+    Staged, StartUpload, StartUploadOutcome, Started, UploadError, UploadService, UploadState,
 };
 pub use tree::{
     Begin, BlobRevision, CommitActor, CommitEffect, EffectError, EntryFailure, EntryOutcome,

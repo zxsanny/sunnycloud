@@ -2,6 +2,8 @@
 # cannot lean on an in-process lock to keep another test of its binary away.
 
 [profile.default]
+# At most 18 tests at once (owner, 2026-12-22: raised from 12 to 18; restrictions.md). The "run alone" overrides below take all 18.
+test-threads = 18
 # A hung test is stopped and reported after 10 minutes instead of holding the job until its timeout.
 slow-timeout = { period = "60s", terminate-after = 10 }
 

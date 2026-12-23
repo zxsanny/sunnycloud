@@ -10,15 +10,19 @@ use crate::ledger_repo;
 /// The ledger over the `quota` table. It keeps no state besides the installation default limit, and it never
 /// opens, commits or rolls back a transaction: everything it changes rolls back with the caller's transaction
 /// or savepoint. A successful `reserve` holds the account's row lock until the caller's transaction ends.
+///
+/// Without an installation default an account with no limit of its own is not refused here: 04 refuses the file
+/// itself, under its admission lock, when it would take the volume below the free-space floor.
 #[derive(Debug, Clone)]
 pub struct PgQuotaLedger {
-    default_quota_bytes: i64,
+    /// `i64::MAX` when the installation has no default.
+    default_limit: i64,
 }
 
 impl PgQuotaLedger {
     pub fn new(config: QuotaConfig) -> Self {
         PgQuotaLedger {
-            default_quota_bytes: config.default_quota_bytes,
+            default_limit: config.default_quota_bytes.unwrap_or(i64::MAX),
         }
     }
 }
@@ -43,13 +47,13 @@ impl QuotaLedger for PgQuotaLedger {
         bytes: i64,
     ) -> Result<Reserved, QuotaLedgerError> {
         require_non_negative(bytes)?;
-        let granted = ledger_repo::reserve(tx, account, bytes, self.default_quota_bytes)
+        let granted = ledger_repo::reserve(tx, account, bytes, self.default_limit)
             .await
             .map_err(ledger_error)?;
         if let Some(reserved_bytes) = granted {
             return Ok(Reserved { reserved_bytes });
         }
-        let refused = ledger_repo::counters(tx, account, self.default_quota_bytes)
+        let refused = ledger_repo::counters(tx, account, self.default_limit)
             .await
             .map_err(ledger_error)?
             .ok_or_else(|| missing_row(account))?;

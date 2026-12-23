@@ -55,6 +55,7 @@ error_codes! {
     RevisionObsolete => "revision_obsolete", 404, "Revision obsolete";
     ThumbnailNotReady => "thumbnail_not_ready", 404, "Thumbnail not ready";
     ThumbnailUnavailable => "thumbnail_unavailable", 404, "Thumbnail unavailable";
+    FeatureOff => "feature_off", 404, "Feature off";
 
     NameConflict => "name_conflict", 409, "Name conflict";
     EditedSince => "edited_since", 409, "Edited since";
@@ -67,6 +68,8 @@ error_codes! {
     LeaseLost => "lease_lost", 409, "Lease lost";
     VaultBoundary => "vault_boundary", 409, "Move across a vault boundary";
     VaultExists => "vault_exists", 409, "Vault exists";
+    ImportStateConflict => "import_state_conflict", 409, "Import state conflict";
+    ReconnectNeeded => "reconnect_needed", 409, "Reconnect needed";
 
     UploadSessionGone => "upload_session_gone", 410, "Upload session gone";
     ParentDeleted => "parent_deleted", 410, "Parent deleted";

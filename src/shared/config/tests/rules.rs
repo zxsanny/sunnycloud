@@ -300,7 +300,7 @@ fn defaults_match_the_key_table() {
     assert!(section.blob_preallocate);
     assert!(section.cli_confirm_required);
     assert!(!section.allow_plain_http_dev);
-    assert_eq!(section.default_quota.bytes(), 100 << 30);
+    assert!(section.default_quota.is_none());
     assert_eq!(section.job_attempts, 3);
     assert!(section.trusted_proxies.is_empty());
     assert!(section.blob_io_threads.is_none());

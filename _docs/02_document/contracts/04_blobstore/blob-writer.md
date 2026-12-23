@@ -3,7 +3,7 @@
 **Component**: 04_blobstore
 **Producer task**: E-10/c06 — `_docs/02_tasks/todo/B02-06_blob_writer.md`; the `await_durable` barrier part: E-10/c07 — `B02-07_group_commit_barrier.md` (both renamed to their AZ keys at Step 4)
 **Consumer tasks**: E-14 transfer (start_upload, put_block, stage_small, session reaper), E-18 media_jobs (derived outputs through `write_complete`), E-22 pipelines (large and small upload, media)
-**Version**: 2.0.0
+**Version**: 2.2.0
 **Status**: draft (frozen when E-10/c06 is accepted)
 **Last Updated**: 2026-11-11
 
@@ -29,6 +29,7 @@ The behaviour every caller of `BlobWriter` relies on: when bytes are durable, wh
 
 - `plan` does no I/O: it picks a new v4 blob id and wraps a fresh data key under the current master key id. No file and no row exist after `plan`.
 - `create_file` refuses with `FreeSpaceFloor` when the volume's free space would fall below the free-space floor = the smaller of `blob_free_reserve` (10 GiB) and `blob_free_reserve_percent` (5) of the volume's size (owner decision 2026-11-13); it then leaves no file. The check and the creation of the file it admits, with its reserved space, run under one lock of the writer (owner decision 2026-11-14; one writer per API process), so concurrent `create_file` calls each see the space the one before reserved; the lock never covers a block write, a directory sync or a data sync. With `preallocate = true` the whole ciphertext length is reserved, so a later `write_block` of that blob does not fail with `NoSpace` because other writers filled the disk. Without preallocation (`preallocate = false`, `blob_preallocate = false`, and always for `write_complete`) the file takes only its header at create: the floor is checked against the free space of that moment and is not held for the file, so concurrent or later writes can take the volume below the floor and a block write can fail with `NoSpace`. `blob_preallocate` defaults to on. The directory entry is synced once at create.
+- With a space limit set for this server (`server_space_limits`, set on the admin page; in force from the next file), `create_file` and `write_complete` also refuse with `FreeSpaceFloor` a file that would take all blob files of this server together over it (AZ-4734, AZ-4735). The files are summed by walking the volume at most every 30 s (a slow sum less often), files admitted since are added at once, and files removed count until the next sum; a file that would not fit triggers a new sum first. A second process writing to the same volume (the folder import command) is seen only at the next sum. Copies a repair puts back are not held to it.
 - `write_block` encrypts the block and writes it at the offset fixed by the file format; blocks may arrive in any order and from several tasks. A returned `DurableToken` does **not** mean durable.
 - `await_durable` returns `Ok` only after an `fdatasync` that started after the write has completed. `Err(Io)` means the caller must not acknowledge the block; every waiter of a failed group gets `Io`. There is no artificial wait: one uncontended write is acknowledged in at most 20 ms.
 - `write_complete` writes the whole object and syncs it before it returns, and creates **no** `blobs` row; the caller registers the row afterwards (a crash in between leaves an orphan file that the orphan sweep removes). Any error leaves no partial file. A stream shorter or longer than `size` is `SizeMismatch`.
@@ -71,3 +72,5 @@ The behaviour every caller of `BlobWriter` relies on: when bytes are durable, wh
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B02) |
 | 1.1.0 | 2026-11-11 | Block-rewrite rule: identical bytes accepted, different bytes `BlockConflict`; new `BlobError::BlockConflict` variant for E-10/c06 in `contracts` part 3 | AZ-3721 |
 | 2.0.0 | 2026-11-13 | `create_file` takes the plaintext size; the writer holds no plans (a start refused before `create_file` leaked its plan) | AZ-4264 |
+| 2.1.0 | 2026-12-21 | `blob_space_limit` | AZ-4734 |
+| 2.2.0 | 2026-12-21 | The limit is stored and set at run time, no longer a setting | AZ-4735 |

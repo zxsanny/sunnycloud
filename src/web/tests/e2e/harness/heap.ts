@@ -98,9 +98,13 @@ class FirefoxHeap implements HeapSource {
   }
 }
 
+/** Finished reports only: Firefox writes `incomplete-…` and renames it when done, so that name can vanish mid-read. */
 function reportFiles(dir: string, pid: number): string[] {
   return readdirSync(dir).filter(
-    (name) => name.includes('memory-report-') && name.includes(`-${pid}.json`),
+    (name) =>
+      !name.startsWith('incomplete-') &&
+      name.includes('memory-report-') &&
+      name.includes(`-${pid}.json`),
   );
 }
 

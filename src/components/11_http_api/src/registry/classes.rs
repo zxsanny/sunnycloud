@@ -78,6 +78,7 @@ const DEVICE: u8 = 4;
 const GRANT: u8 = 8;
 const WORKER: u8 = 16;
 const DATA_SERVER: u8 = 32;
+const STORAGE_MACHINE: u8 = 64;
 
 /// The credential an operation demands (`api_v1_surface.md`, auth classes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -92,10 +93,12 @@ pub enum AuthClass {
     Worker,
     /// A data server's own bearer token (`sc_dsv_`), checked by 21 alone (AZ-4516); no other credential matches.
     DataServer,
+    /// The token of a computer that lends disk space (`sc_smt_`), checked by 21 alone (AZ-4742).
+    StorageMachine,
 }
 
 impl AuthClass {
-    pub const ALL: [AuthClass; 9] = [
+    pub const ALL: [AuthClass; 10] = [
         AuthClass::Public,
         AuthClass::Session,
         AuthClass::SessionOrDevice,
@@ -105,6 +108,7 @@ impl AuthClass {
         AuthClass::ShareGrant,
         AuthClass::Worker,
         AuthClass::DataServer,
+        AuthClass::StorageMachine,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -118,6 +122,7 @@ impl AuthClass {
             AuthClass::ShareGrant => "ShareGrant",
             AuthClass::Worker => "Worker",
             AuthClass::DataServer => "DataServer",
+            AuthClass::StorageMachine => "StorageMachine",
         }
     }
 
@@ -139,6 +144,7 @@ impl AuthClass {
             AuthClass::ShareGrant => GRANT,
             AuthClass::Worker => WORKER,
             AuthClass::DataServer => DATA_SERVER,
+            AuthClass::StorageMachine => STORAGE_MACHINE,
         }
     }
 
@@ -158,6 +164,7 @@ impl AuthClass {
             AuthClass::DeviceOnly => &["bearerDevice"],
             AuthClass::Worker => &["bearerWorker"],
             AuthClass::DataServer => &["bearerDataServer"],
+            AuthClass::StorageMachine => &["bearerStorageMachine"],
         }
     }
 
@@ -167,8 +174,8 @@ impl AuthClass {
             AuthClass::Public => &[],
             AuthClass::ShareGrant => &[ErrorCode::PasswordRequired, ErrorCode::UpgradeRequired],
             AuthClass::Worker => &[ErrorCode::Forbidden, ErrorCode::UpgradeRequired],
-            // The version gate skips data server routes (`VersionGate::guard`): one refusal, never an upgrade.
-            AuthClass::DataServer => &[ErrorCode::Forbidden],
+            // The version gate skips these routes (`VersionGate::guard`): one refusal, never an upgrade.
+            AuthClass::DataServer | AuthClass::StorageMachine => &[ErrorCode::Forbidden],
             AuthClass::Session
             | AuthClass::SessionOrDevice
             | AuthClass::DeviceOnly

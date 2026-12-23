@@ -11,6 +11,10 @@
 # probe_all is the packbin check scheme 0x7f (not a frame): u8 kind 9, u32 n 300, u64 big 2^64-1, utf8 name
 # "zxsanny", list of u16 [1, 2], flags{heading u16 90, on bool true}, u8 count 2, times(count){lat u32, lon u32}
 # = (10, 20), (30, 40), u8 tail 7.
+# The admin block (AZ-4554): watch_data_servers_start and _stop are `WatchDataServers` 1 and 0. The data_server_row_*
+# rows (added 1_765_000_000_000_000 us; enrolled +100 s, last contact +200 s, revoked +300 s): active is id 01..,
+# enrolled, "zxstation", keys [1, 2], bundle 3; waiting is id 02.., waiting for join, "Backup", no keys and no optional
+# field; revoked_must_enrol is id 03.., revoked, "Офіс", keys [1], bundle 1, needs a new enrolment.
 subscribe 0101000000000000002a00000000000000
 ping 0207000000
 pong 2407000000
@@ -28,7 +32,29 @@ shared_change_folder 31303132333435363738393a3b3c3d3e3f2c00000000000000030405060
 shared_gone 32303132333435363738393a3b3c3d3e3f02030405060708090a0b0c0d0e0f10112b00000000000000
 shared_ended_folder_gone 33303132333435363738393a3b3c3d3e3f02
 shared_thumb_ready 34303132333435363738393a3b3c3d3e3f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f02
+watch_data_servers_start 6001
+watch_data_servers_stop 6000
+data_server_row_active 700102030405060708090a0b0c0d0e0f10020050071642450600074bfcfee25255d80200010002000d0031fd1b424506000012f321424506000300000000000000
+data_server_row_waiting 7002030405060708090a0b0c0d0e0f1011010050071642450600060bcf49b7beb9000000
+data_server_row_revoked_must_enrol 70030405060708090a0b0c0d0e0f1011120300500716424506000583e37f2560010001001f0031fd1b4245060000f3e827424506000012f321424506000100000000000000
+# The Google Drive import (AZ-4725): `DriveImport` 0x25 of run 60..6f. running: 10 files and 10,000 bytes, 4 and
+# 4,000 done, 2 skipped ("Forms/Survey" a Google Form, "Звіт.pdf" a shortcut), 61.2 s left sent as 62, 1.2 TB free;
+# failed_reconnect: the same counts, failed with reason 4 (reconnect needed), nothing skipped, no time left, 1.2 TB
+# free.
+drive_import_running 25606162636465666768696a6b6c6d6e6f02000a0000000000000004000000000000001027000000000000a00f000000000000020000000000000002000b2bcddf178ffe9e4758f8320803e6b093e7fbcd37020015e90f9c3bf1607cddf173b2333c9f408fef97c48a0007a90c55f13b7520033e00000000e0926517010000
+drive_import_failed_reconnect 25606162636465666768696a6b6c6d6e6f07040a0000000000000004000000000000001027000000000000a00f0000000000000000000000000000000000000200e0926517010000
 probe_all 7f092c010000ffffffffffffffff062bfcfee119b2020001000200055a00020a000000140000001e0000002800000007
+# Lent computers (AZ-4745): `WatchStorageMachines` 0x61 is 1 own, 2 everybody's, 0 stop. The storage_machine_row_*
+# rows have owner 40..4f, added 1_765_000_000_000_000 us. waiting: id 02.., "NAS", no optional field. joined: id 01..,
+# "Вітальня", 2 of 3 copies proven, 300,000 bytes, joined +100 s, last contact +200 s, limit 5e11, used 400,000, free
+# 499,999,600,000. removed: as joined, id 03.., "Old", removed +300 s, needs a new join. gone names id 02...
+watch_storage_machines_own 6101
+watch_storage_machines_all 6102
+watch_storage_machines_stop 6100
+storage_machine_row_waiting 7102030405060708090a0b0c0d0e0f1011404142434445464748494a4b4c4d4e4f01005007164245060004104e4153000000000000000000000000000000000000000000000000000000000000000000
+storage_machine_row_joined 710102030405060708090a0b0c0d0e0f10404142434445464748494a4b4c4d4e4f02005007164245060007a3e424e53e170003000000000000000200000000000000e09304000000000000000000000000003d0031fd1b424506000012f321424506000088526a74000000801a060000000000806d4c6a74000000
+storage_machine_row_removed 71030405060708090a0b0c0d0e0f101112404142434445464748494a4b4c4d4e4f03005007164245060004104f6c6403000000000000000200000000000000e09304000000000001000000000000007f0031fd1b4245060000f3e827424506000012f321424506000088526a74000000801a060000000000806d4c6a74000000
+storage_machine_gone 7202030405060708090a0b0c0d0e0f1011
 #
 # Hostile lines: `bad_client_*` are client messages the server must refuse (an error, never a frame; `-` is the
 # empty message); `bad_server_*` are server messages the client must refuse (an error, never a throw).
@@ -41,6 +67,15 @@ bad_client_ping_trailing_byte 0207000000ff
 bad_client_open_shared_truncated 10404142434445464748494a4b4c4d4e4f303132333435363738393a3b3c3d3e
 bad_client_close_shared_trailing_byte 11303132333435363738393a3b3c3d3e3fff
 bad_client_shared_server_type 30303132333435363738393a3b3c3d3e3f
+bad_client_watch_data_servers_value 6002
+bad_client_watch_data_servers_trailing_byte 6001ff
+bad_client_watch_data_servers_truncated 60
+bad_client_data_server_row_server_type 7002030405060708090a0b0c0d0e0f1011010050071642450600060bcf49b7beb9000000
+bad_client_watch_storage_machines_value 6103
+bad_client_storage_machine_gone_server_type 7202030405060708090a0b0c0d0e0f1011
 bad_server_hello_truncated 20010000
 bad_server_hello_trailing_byte 2001001e0000040000ff
 bad_server_change_name_length_lies 2101000000000000002a000000000000000102030405060708090a0b0c0d0e0f1000c801
+bad_server_data_server_row_truncated 7002030405060708090a0b0c0d0e0f1011010050071642
+bad_server_data_server_row_trailing_byte 7002030405060708090a0b0c0d0e0f1011010050071642450600060bcf49b7beb9000000ff
+bad_server_storage_machine_row_truncated 7102030405060708090a0b0c0d0e0f1011404142434445464748494a4b4c

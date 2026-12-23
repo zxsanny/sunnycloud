@@ -230,6 +230,22 @@ stub_port!(AccountStub: AccountService, AccountServiceError, {
     async fn quota_view(&self, principal: &Principal) -> Result<QuotaView, AccountServiceError>;
 });
 
+stub_port!(DriveConnectionStub: DriveConnectionService, DriveConnectionError, {
+    async fn begin(&self, principal: &Principal) -> Result<AuthorizationRedirect, DriveConnectionError>;
+    async fn complete(&self, principal: &Principal, callback_params: CallbackParams,
+        browser_binding: &BrowserBinding, host: &str) -> Result<DriveConnection, DriveConnectionError>;
+    async fn status(&self, principal: &Principal) -> Result<Option<DriveConnection>, DriveConnectionError>;
+    async fn disconnect(&self, principal: &Principal) -> Result<(), DriveConnectionError>;
+});
+
+stub_port!(DriveImportStub: DriveImportService, DriveImportError, {
+    async fn start(&self, principal: &Principal, choices: DriveImportChoices) -> Result<DriveRun, DriveImportError>;
+    async fn act(&self, principal: &Principal, action: DriveRunAction) -> Result<DriveRun, DriveImportError>;
+    async fn current(&self, principal: &Principal) -> Result<Option<DriveRun>, DriveImportError>;
+    async fn folders(&self, principal: &Principal, parent: Option<&str>)
+        -> Result<Vec<DriveFolderEntry>, DriveImportError>;
+});
+
 stub_port!(AccountDeletionStub: AccountDeletionService, DeletionError, {
     async fn request(&self, principal: &Principal, confirmation: &str)
         -> Result<DeletionAccepted, DeletionError>;
@@ -276,7 +292,7 @@ stub_port!(WorkerJobsStub: WorkerJobs, WorkerJobError, {
 stub_port!(VaultStub: VaultService, VaultError, {
     async fn create_vault(&self, account: Uuid, header: &[u8], root_node_id: Uuid)
         -> Result<CreatedVault, VaultError>;
-    async fn find_vault(&self, account: Uuid) -> Result<Option<VaultRef>, VaultError>;
+    async fn list_vaults(&self, account: Uuid) -> Result<Vec<VaultRef>, VaultError>;
     async fn get_header(&self, account: Uuid, vault_id: Uuid) -> Result<VaultHeader, VaultError>;
     async fn replace_header(&self, account: Uuid, vault_id: Uuid, header: &[u8], if_match: &ETag)
         -> Result<ETag, VaultError>;
@@ -351,6 +367,27 @@ impl AdminService for AdminStub {
     ) -> Result<(), AdminError> {
         let _arguments = (actor, account, limit);
         let key = "AdminService::set_quota";
+        self.0
+            .take(key)
+            .unwrap_or_else(|| Err(AdminError::Unexpected(unscripted(key))))
+    }
+
+    async fn space_limits(&self, actor: &Actor) -> Result<contracts::ServerSpace, AdminError> {
+        let _arguments = actor;
+        let key = "AdminService::space_limits";
+        self.0
+            .take(key)
+            .unwrap_or_else(|| Err(AdminError::Unexpected(unscripted(key))))
+    }
+
+    async fn set_space_limit(
+        &self,
+        actor: &Actor,
+        data_server: Option<Uuid>,
+        limit: Option<i64>,
+    ) -> Result<(), AdminError> {
+        let _arguments = (actor, data_server, limit);
+        let key = "AdminService::set_space_limit";
         self.0
             .take(key)
             .unwrap_or_else(|| Err(AdminError::Unexpected(unscripted(key))))

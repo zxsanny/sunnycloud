@@ -1,7 +1,8 @@
 //! 03's part of the account lifecycle (`AccountLifecycleHook`, AC-27, AC-30). A new account has no transfer rows.
 //! The erase, driven by 07's purger once the account is `deleting` (starts, stages and commits are then refused by
-//! the account guard), removes the account's session rows, staged rows, committed-key records and commit receipts
-//! in one short account-scoped transaction per call, without the account advisory lock.
+//! the account guard), removes the account's session rows, staged rows, committed-key records, commit receipts and
+//! Google Drive import rows (runs, their planned files, the copies) in one short account-scoped transaction per
+//! call, without the account advisory lock.
 //!
 //! Session rows go through the reaper's statement (`session_repo::delete_rows`, every row instead of the expired
 //! ones), and each open row's blob is queued `AccountDeleted`, `Due::Now` in the same transaction, so no row goes
@@ -18,6 +19,7 @@ use sc_db::{DbTx, Scope};
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::import::drive::file_repo;
 use crate::reaper::run_fault;
 use crate::receipt_repo;
 use crate::session_repo::{self, DeletedRow};
@@ -40,7 +42,8 @@ impl PgTransferLifecycle {
     }
 
     /// In the caller's transaction: up to `limit` session rows deleted with their open blobs queued, then
-    /// receipts with the rest of `limit`; returns the deleted session rows and what is left.
+    /// receipts, then Google Drive import rows with the rest of `limit`; returns the deleted session rows and what
+    /// is left.
     async fn erase_in_tx(
         &self,
         tx: &mut DbTx,
@@ -56,19 +59,24 @@ impl PgTransferLifecycle {
         let deleted = i64::try_from(rows.len()).unwrap_or(i64::MAX);
         let budget = receipt_budget(limit, deleted);
         if budget > 0 {
-            receipt_repo::delete_account(tx, account, budget).await?;
+            let receipts = receipt_repo::delete_account(tx, account, budget).await?;
+            let drive_budget = receipt_budget(budget, i64::try_from(receipts).unwrap_or(i64::MAX));
+            if drive_budget > 0 {
+                file_repo::delete_account(tx, account, drive_budget).await?;
+            }
         }
         let (sessions, receipts) = receipt_repo::account_rows(tx, account).await?;
-        Ok((rows, remaining(sessions, receipts)?))
+        let drive = file_repo::account_rows(tx, account).await?;
+        Ok((rows, remaining(sessions, receipts.saturating_add(drive))?))
     }
 }
 
-/// What is left of the call's `limit` for receipts once `sessions_deleted` session rows went.
-fn receipt_budget(limit: i64, sessions_deleted: i64) -> i64 {
-    limit.saturating_sub(sessions_deleted).max(0)
+/// What is left of the call's `limit` for the next table once `deleted` rows went.
+fn receipt_budget(limit: i64, deleted: i64) -> i64 {
+    limit.saturating_sub(deleted).max(0)
 }
 
-/// The account's session rows plus its receipts.
+/// The account's session rows plus its receipts and Google Drive import rows.
 fn remaining(sessions: i64, receipts: i64) -> Result<u64, NegativeCount> {
     let sessions = u64::try_from(sessions).map_err(|_| NegativeCount(sessions))?;
     let receipts = u64::try_from(receipts).map_err(|_| NegativeCount(receipts))?;
@@ -82,8 +90,9 @@ impl AccountLifecycleHook for PgTransferLifecycle {
         Ok(())
     }
 
-    /// One short account-scoped transaction per call: up to `limit` rows, session rows first, then receipts.
-    /// `remaining` counts the account's `upload_sessions` and `commit_receipts` rows left after the call; an
+    /// One short account-scoped transaction per call: up to `limit` rows, session rows first, then receipts, then
+    /// Google Drive import rows. `remaining` counts the account's `upload_sessions`, `commit_receipts` and
+    /// `google_drive_*` rows left after the call; an
     /// account with none, erased or unknown, reports 0 again.
     async fn erase_batch(
         &self,

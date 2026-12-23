@@ -165,7 +165,11 @@ async fn run_case(doc: &Document, target: &Target, case: &IdorCase) -> Result<()
         own.insert(param.name.clone(), target.id_b());
     }
     match case.category {
-        Category::Account | Category::Admin | Category::Worker | Category::DataServer => {
+        Category::Account
+        | Category::Admin
+        | Category::Worker
+        | Category::DataServer
+        | Category::StorageMachine => {
             for (whose, id) in [
                 ("A's", target.id_a()),
                 ("the share owner's", target.id_of_share_owner()),

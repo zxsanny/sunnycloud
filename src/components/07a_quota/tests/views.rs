@@ -41,7 +41,7 @@ async fn the_port_names_the_installation_default_it_was_configured_with() {
     let default = QuotaAdmin::default_quota_bytes(&quota);
 
     // Assert
-    assert_eq!(default, DEFAULT);
+    assert_eq!(default, Some(DEFAULT));
     harness.finish().await;
 }
 
@@ -69,7 +69,8 @@ async fn view_matches_views_and_an_unknown_id_is_not_found() {
             limit_bytes: Some(2 * GIB),
             effective_limit: 2 * GIB,
             used: 5,
-            reserved: 6
+            reserved: 6,
+            shared_free: None,
         }
     );
     assert_eq!(second.limit_bytes, None);

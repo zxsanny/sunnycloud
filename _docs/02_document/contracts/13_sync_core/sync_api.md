@@ -3,9 +3,9 @@
 **Component**: 13_sync_core (crate `sync-core`)
 **Producer task**: E-23/c07 — `_docs/02_tasks/todo/B09-07_http_sync_client_connect.md` (trait, construction, negotiation, transport); contributors: E-23/c06 typed errors and wire table (`B09-06`), E-23/c08 tree operations (`B09-08`), E-23/c09a `hash_file` (`B09-09`), E-23/c09b `upload` (`B09-10`), E-23/c10 `stage_small`/`batch_commit` (`B09-11`), E-23/c11 `download` (`B09-12`), E-23/c12 feed (`B09-13`), E-23/c13 token lifecycle (`B09-14`), E-23/c14 `cancel`, rate limits, `SyncConfig` (`B09-15`); keys assigned at Step 4
 **Consumer tasks**: this batch: E-23/c15, c18a, c18b; other batches: E-24 (14 daemon: device login, uploads, downloads, feed loop, first-sync merge), E-27 (`mobile_backup`: sign-in, refresh, uploads, reinstall rebuild), E-28 through `mobile_backup`; pipelines AZ-3668, AZ-3669, AZ-3670, AZ-3672, AZ-3673, AZ-3674; resolved at Step 4
-**Version**: 1.9.0
+**Version**: 1.10.0
 **Status**: draft
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-19
 
 ## Purpose
 
@@ -99,7 +99,7 @@ A session left open when `NothingToSend` answers a commit that never applied is 
 | `session_cap_exceeded` (409) | `SessionCapReached` | wait for an open session to finish |
 | `not_found` (404), `content_unavailable` (404) | `NotFound`, `BlobUnavailable` | |
 | `unauthenticated` (401) | refresh path (session) or `Unauthorized` (device token) | token lifecycle |
-| `rate_limited` (429, `Retry-After`) | `RateLimited{retry_after}` | next attempt not before `retry_after` |
+| `rate_limited` (429, `Retry-After`), `overloaded` (503, `Retry-After`) | `RateLimited{retry_after}` | next attempt not before `retry_after`; without `Retry-After`, the caller's own backoff. `overloaded` is refused before the body is read (writes under way per person, AZ-4704; a busy block lane), so a write is re-sent unchanged |
 | `upgrade_required` (426) | `UpgradeRequired{message, update_url}` | show the server text, no retry |
 | any other code | `Unexpected{code, request_id}` | report |
 
@@ -136,6 +136,7 @@ A session left open when `NothingToSend` answers a commit that never applied is 
 | cancel | 3 uploads in flight, `cancel()` | all `Cancelled` within 1 s, nothing sent after | IT-13-18 |
 | lost-commit | commit response dropped once: (A) base revision set, (B) brand-new file, (C) name taken at commit | `NothingToSend{revision}`, 1 revision, 0 block bytes re-sent, no second file | IT-13-16 (A), (B), (C) |
 | rate-limit | 429 `Retry-After: 3` | next attempt not before 3 s, jitter under 1 s | IT-13-19 |
+| overloaded | folder create answered 503 `overloaded` `Retry-After: 1`, then 201; the same without `Retry-After` | re-sent after 1 to 2 s and created, no warning logged; re-sent after the policy's base backoff | `request_retry.rs` (AZ-4716) |
 
 ## Open points
 
@@ -143,7 +144,7 @@ A session left open when `NothingToSend` answers a commit that never applied is 
 2. Resolved 2026-11-28 (AZ-4400, decision D12): the 409 `edited_since` body carries the optional `current_revision` (`problem_details.md` 1.0.7, `sc_error` `BusinessParams.current_revision`); the wire table maps it to `EditedSince{current}`. `current` tells the host what to fetch; a host never re-sends the refused operation with it as the base (AC-8: an edit beats a delete).
 3. `InvalidCode` (reused or expired mobile code) has no `sc_error` row; until E-15 adds one, the server answers 400 `invalid_request` naming the field `code` and sync-core reads that answer on the code exchange only (AZ-4238, 2026-11-12). The RFC 8628 device-poll answers (`authorization_pending`, `slow_down`, `access_denied`, `expired_token`) have no rows in the `sc_error` table yet (`sc_error.md` open point 1); E-15 adds them.
 4. Answered: a session signs out with `DELETE /api/v1/sessions/current`, a device token with `DELETE /api/v1/devices/me`.
-5. Handling of 500 and 503 outside block PUTs (retry with backoff, or surfaced) is not stated; IT-13-15 covers block PUTs only.
+5. Handling of 500 and 503 outside block PUTs (retry with backoff, or surfaced) is not stated; IT-13-15 covers block PUTs only. Answered for 503 `overloaded` (AZ-4716, 2026-12-19): a wait, as 429 (row above). Other 500 and 503 codes stay `Unexpected`.
 6. Gate S1 may require a second HTTP/2 connection (13 risk 1); the decision is E-23/c02's and would add a config key.
 7. Resolved 2026-11-11 (G-03-3, `contracts/03_transfer/commit_service.md` 1.1.0): `Committed` without `conflict_copy` is `Published`; with one it is `ConflictCopy{node, copy}`, where `copy == node` means the file itself carries the conflict-copy name; commit never answers `EditedSince` or `name_conflict`. Lost-commit recovery: § Lost-commit recovery (AZ-3949, 2026-11-13).
 8. Resolved 2026-11-13 (AZ-3962): the `upload` error list drops `NameConflict` and `EditedSince` (commit never answers them; the variants stay for tree operations) and adds `NotAFolder` and `Io`.
@@ -163,3 +164,4 @@ A session left open when `NothingToSend` answers a commit that never applied is 
 | 1.7.0 | 2026-12-10 | `resume_batches` takes no file resolver and returns nothing: a saved batch is never shortened or staged again under its id | AZ-4611 |
 | 1.8.0 | 2026-12-11 | `HttpSyncClient::set_pace`: a bandwidth limit and the hashing share, both for a connected client | AZ-3917 |
 | 1.9.0 | 2026-12-11 | `server_certificates()`: what the server showed in the last full handshake | AZ-3996 |
+| 1.10.0 | 2026-12-19 | 503 `overloaded` maps to `RateLimited{retry_after}` and is retried after `Retry-After` like a 429; open point 5 answered for it | AZ-4716 |

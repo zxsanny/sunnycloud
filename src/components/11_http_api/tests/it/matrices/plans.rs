@@ -6,9 +6,13 @@ use super::document::{Document, IdParam, Operation};
 use super::synth::check_placement;
 
 /// GETs that change state by protocol. `api_v1_surface.md` Open point 3: the provider callback consumes the
-/// state row and creates a session, and its registry row names `SignInService::complete` as the one GET allowed
-/// to be declared state-changing; the generated matrix must exempt the same name.
-pub const MUTATING_GET_EXEMPTIONS: [&str; 1] = ["SignInService::complete"];
+/// state row and creates a session, and the Google Drive callback (AZ-4722) consumes its state row and stores the
+/// token; their registry rows are the GETs allowed to be declared state-changing, and the generated matrix must
+/// exempt the same names.
+pub const MUTATING_GET_EXEMPTIONS: [&str; 2] = [
+    "SignInService::complete",
+    "DriveConnectionService::complete",
+];
 
 /// The CSRF cases of one document.
 pub struct CsrfPlan {
@@ -116,6 +120,8 @@ pub enum Category {
     Worker,
     /// A session is no data server (AZ-4516): 403 before any port call, whatever the id.
     DataServer,
+    /// Nor a lent computer (AZ-4742).
+    StorageMachine,
     /// A share token is a capability, not an account's id: B's credential must change nothing.
     Capability,
 }
@@ -133,6 +139,7 @@ fn category(auth: &str) -> Option<Category> {
         "Admin" => Some(Category::Admin),
         "Worker" => Some(Category::Worker),
         "DataServer" => Some(Category::DataServer),
+        "StorageMachine" => Some(Category::StorageMachine),
         "Public" | "ShareGrant" => Some(Category::Capability),
         _ => None,
     }

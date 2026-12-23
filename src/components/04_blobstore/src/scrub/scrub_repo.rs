@@ -8,7 +8,7 @@ use uuid::Uuid;
 /// The run's set, oldest first, on the partial scrub index. `$1` is the run start (a blob committed later belongs
 /// to the next run), `$2` the age threshold, `$3` the blobs this run set aside, `$4` the batch.
 const SELECT: &str = "SELECT id, size, wrapped_key, master_key_id FROM blobs \
-     WHERE state = 'committed' \
+     WHERE state = 'committed' AND moved_out_at IS NULL \
          AND created_at <= 'epoch'::timestamptz + $1::bigint * interval '1 microsecond' \
          AND (last_scrubbed_at IS NULL \
              OR last_scrubbed_at < 'epoch'::timestamptz + $2::bigint * interval '1 microsecond') \
@@ -21,7 +21,7 @@ const SELECT: &str = "SELECT id, size, wrapped_key, master_key_id FROM blobs \
 /// first finding of the blob, the only one that writes an audit event.
 const MARK: &str = "WITH hit AS ( \
          SELECT id, unavailable_at IS NULL AS first FROM blobs \
-         WHERE id = $1 AND state = 'committed' FOR UPDATE) \
+         WHERE id = $1 AND state = 'committed' AND moved_out_at IS NULL FOR UPDATE) \
      UPDATE blobs b \
      SET unavailable_at = COALESCE(b.unavailable_at, 'epoch'::timestamptz + $2::bigint * interval '1 microsecond') \
      FROM hit WHERE b.id = hit.id \
@@ -33,13 +33,13 @@ const SCRUBBED: &str = "UPDATE blobs \
 
 const STATUS: &str = "SELECT \
          (SELECT (EXTRACT(EPOCH FROM min(last_scrubbed_at)) * 1000000)::bigint \
-          FROM blobs WHERE state = 'committed'), \
-         (SELECT count(*) FROM blobs WHERE state = 'committed' AND last_scrubbed_at IS NULL), \
+          FROM blobs WHERE state = 'committed' AND moved_out_at IS NULL), \
+         (SELECT count(*) FROM blobs WHERE state = 'committed' AND moved_out_at IS NULL AND last_scrubbed_at IS NULL), \
          (SELECT count(*) FROM blobs WHERE unavailable_at IS NOT NULL)";
 
-/// One page of the inventory walk: committed ids in key order, after `$1` (all when null).
+/// One page of the inventory walk: committed ids whose file belongs on this disk, in key order, after `$1` (all when null).
 const COMMITTED_PAGE: &str = "SELECT id FROM blobs \
-     WHERE state = 'committed' AND ($1::uuid IS NULL OR id > $1) \
+     WHERE state = 'committed' AND moved_out_at IS NULL AND ($1::uuid IS NULL OR id > $1) \
      ORDER BY id LIMIT $2";
 
 pub(super) struct Candidate {
@@ -90,7 +90,7 @@ pub(super) async fn select(
     .await
 }
 
-/// `None` when the blob is no longer `committed` (collected, being collected, or gone).
+/// `None` when the blob is no longer `committed` (collected, being collected, or gone) or its file moved out.
 pub(super) async fn recheck_and_mark(
     db: &Db,
     blob_id: Uuid,

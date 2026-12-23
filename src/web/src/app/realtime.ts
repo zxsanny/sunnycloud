@@ -87,6 +87,7 @@ const SESSION_ENDED: ApiError = {
   status: 401,
   code: 'unauthenticated',
   title: null,
+  reason: null,
   requestId: null,
   retryAfterSeconds: null,
   minVersion: null,
