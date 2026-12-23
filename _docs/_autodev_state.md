@@ -124,16 +124,14 @@ role: launcher
   - status: merged (2026-12-23, 8ec80355; web checks and all browser tests of the merge green)
 - excel-editor-b5025a
   - path: /home/zxsanny/dev/sunnycloud-dc0ecbda19295b37/excel-editor-b5025a
-  - branch: claude/excel-editor-b5025a (AZ-4771 merged 2026-12-23 from loop/28-office-process at 28e5608b; the worktree stays for AZ-4772 to AZ-4774)
+  - branch: claude/excel-editor-b5025a (merged 2026-12-23 up to b2e2ba7e, with loop 29; its close is still to come)
   - session: uds:/run/user/1000/cc-socks/2812721.sock
   - tasks: AZ-4771 to AZ-4774 Edit Excel files together in the web app
   - status: in progress
 - word-editor-4c95f9
-  - path: /home/zxsanny/dev/sunnycloud-dc0ecbda19295b37/word-editor-4c95f9
   - branch: claude/word-editor-4c95f9
-  - tasks: AZ-4775 to AZ-4777 Edit Word files together in the web app (waits for AZ-4771 of loop 28)
-  - expected done: 2026-12-24T18:00Z
-  - status: in progress
+  - tasks: AZ-4775 to AZ-4777 Edit Word files together in the web app
+  - status: merged (2026-12-23, df641caf; server, web and browser checks of the merge green)
 - sunnycloud-loop-31-vault-upload-progress
   - branch: loop/31-vault-upload-progress
   - tasks: AZ-4778, AZ-4779 Steady vault uploads; vault names of 256 letters (8 pts)
