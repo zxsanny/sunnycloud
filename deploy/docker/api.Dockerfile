@@ -30,7 +30,7 @@ RUN CARGO_TARGET_DIR=/build/wasm-target bash web/scripts/build-wasm.sh
 
 # The web app bundle: the bun pin of the repository (tests/mocks/idp uses the same image), the committed lockfile, the
 # production build. Bun runs Vite itself (src/web/bunfig.toml); no Node is needed.
-FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS web
+FROM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS web
 WORKDIR /build/web
 COPY src/web/package.json src/web/bun.lock src/web/bunfig.toml ./
 RUN bun install --frozen-lockfile
@@ -52,7 +52,7 @@ RUN case ",${FEATURES}," in *,vault,*) export WEB_VAULT_PAGE=1 ;; *) export WEB_
     IMAGE_VERSION="${VERSION}" WEB_VERSION="${WEB_VERSION}" bun run build && chmod -R a+rX,go-w dist
 
 # The Word engine of the Office process (src/word): one script and its WASM files, run by the Bun of the next stage.
-FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS word
+FROM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS word
 WORKDIR /build/word
 COPY src/word/package.json src/word/bun.lock src/word/bunfig.toml ./
 RUN bun install --frozen-lockfile --production
@@ -61,7 +61,7 @@ COPY src/word/src ./src
 RUN bun run build && chmod -R a+rX,go-w dist
 
 # The same Bun for the C library of the last stage.
-FROM oven/bun:1.4.5-distroless@sha256:3a210956422ad81cf7532e1fc1f2eb9275d6ef4c2337a9d25d530f798e80726a AS bun
+FROM oven/bun:1.5.0-distroless@sha256:68cb4fac8a13b70a8f4921ef471fef7978959debf5b7381210665a873b354df2 AS bun
 
 FROM chef AS planner
 COPY src/ ./
