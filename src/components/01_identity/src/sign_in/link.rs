@@ -18,7 +18,7 @@ use super::{IdentitySignIn, StateRequest, unexpected};
 use crate::account_repo::{self, IDENTITY_KEY, NewIdentity};
 use crate::audit_events::{self, TxError};
 use crate::auth_repo;
-use crate::config::ProviderConfig;
+use crate::config::{GOOGLE_ISSUER, ProviderConfig};
 
 /// `begin_link` takes no return path (`contracts::SignInService`); the stored one is never used, since
 /// `complete_link` answers `Linked` and the route decides where the browser goes.
@@ -41,10 +41,18 @@ pub(super) fn provider_list(providers: &[ProviderConfig]) -> Vec<ProviderInfo> {
 fn display_name(provider: &ProviderConfig) -> &str {
     match provider.kind.as_str() {
         "github" => "GitHub",
+        "oidc" if is_google(provider) => "Google",
         "oidc" => "OpenID Connect",
         "apple" => "Apple",
         _ => provider.key.as_str(),
     }
+}
+
+fn is_google(provider: &ProviderConfig) -> bool {
+    provider
+        .issuer
+        .as_deref()
+        .is_some_and(|issuer| issuer.trim_end_matches('/') == GOOGLE_ISSUER)
 }
 
 /// What the link transaction did.
@@ -178,6 +186,31 @@ mod tests {
                 ("oidc", "OpenID Connect", "oidc"),
                 ("github", "GitHub", "github")
             ]
+        );
+    }
+
+    #[test]
+    fn an_openid_provider_is_named_google_only_for_the_issuer_of_google() {
+        // Arrange
+        let issuers = [
+            "https://accounts.google.com",
+            "https://accounts.google.com/",
+            "https://accounts.google.com.example.org",
+            "https://login.example.org",
+        ];
+        let configured = issuers.map(|issuer| ProviderConfig {
+            issuer: Some(issuer.to_owned()),
+            ..provider("oidc", "oidc")
+        });
+
+        // Act
+        let list = provider_list(&configured);
+
+        // Assert
+        let names: Vec<&str> = list.iter().map(|info| info.display_name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec!["Google", "Google", "OpenID Connect", "OpenID Connect"]
         );
     }
 

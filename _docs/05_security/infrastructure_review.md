@@ -93,7 +93,7 @@
   - Use identities for this project only.
   - Protect them with a passphrase or hardware (`age-plugin-yubikey` or `age-plugin-tpm`).
   - Plan for hybrid post-quantum age recipients once SOPS supports them. `scripts/dev/secrets-check.sh:13` will need to accept them.
-  - `security_approach.md:12` ("never from git") contradicts decision D15: update the document.
+  - `security_approach.md:12` ("never from git") contradicts decision D15: update the document. **Done 2026-12-23.**
 
 ### I8. Medium: the live web pages miss the API's security headers
 - **Location**: `deploy/compose/Caddyfile.mvp` (the web handle). Compare `deploy/compose/Caddyfile:128-130`.

@@ -563,3 +563,4 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4757 | lend_with_one_command | 3 | AZ-4743, AZ-4752 | AZ-4473 |
 | AZ-4758 | mail_about_a_shared_vault | 5 | AZ-4711 | - |
 | AZ-4759 | vault_download_all | 5 | AZ-4711 | - |
+| AZ-4760 | replace_published_secrets | 3 | AZ-4403 | AZ-3621 |
