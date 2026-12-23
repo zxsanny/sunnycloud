@@ -372,7 +372,7 @@
   </div>
   <textarea
     bind:this={box}
-    class="absolute resize-none overflow-hidden border-2 border-action bg-raised px-1 text-small whitespace-pre text-ink outline-none {typing
+    class="absolute resize-none overflow-hidden border-2 border-action bg-raised px-1 text-small whitespace-pre text-ink {typing
       ? ''
       : 'pointer-events-none opacity-0'}"
     aria-label={said}

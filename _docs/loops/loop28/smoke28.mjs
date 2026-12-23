@@ -9,7 +9,7 @@ const { chromium } = createRequire(process.env.WEB + "/package.json")(
 );
 const { ORIGIN, ISSUER, TOKEN, SHOTS, RESTART, SAMPLES } = process.env;
 const headers = { Origin: ORIGIN };
-const TOTAL = 25;
+const TOTAL = 26;
 let n = 0;
 let passed = 0;
 const check = (title, good, seen = "") => {
@@ -366,6 +366,23 @@ try {
   await ann.screenshot({ path: `${SHOTS}/after.png` });
   await close(ann);
   await close(bob);
+
+  // Closed in the middle of a word.
+  await open(ann, "2-MergeCell.xlsx");
+  await opened(ann);
+  await press(ann, "Control+Home");
+  await ann.keyboard.type("half a wor");
+  await close(ann);
+  await ann.getByRole("tab").first().waitFor({ state: "detached" });
+  check(
+    "closing while typing keeps what was typed",
+    await until(async () => {
+      const all =
+        ((await part("2-MergeCell.xlsx", "xl/sharedStrings.xml")) ?? "") +
+        ((await part("2-MergeCell.xlsx", "xl/worksheets/sheet1.xml")) ?? "");
+      return all.includes("half a wor");
+    }, 30_000),
+  );
 
   // Without its row of headings a table could not be saved.
   await open(ann, "1-Book1.xlsx");

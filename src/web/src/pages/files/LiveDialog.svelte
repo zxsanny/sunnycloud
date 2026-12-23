@@ -154,7 +154,11 @@
   }}
 />
 
-<div class="fixed inset-0 z-40 grid place-items-center bg-overlay p-4" role="presentation">
+<!-- The one cell of the grid is as large as the window: a wide sheet must not make the dialog wider. -->
+<div
+  class="fixed inset-0 z-40 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center bg-overlay p-4"
+  role="presentation"
+>
   <div
     class="flex h-full {wide ? '' : 'max-h-[90vh]'} w-full {wide
       ? 'max-w-none'
