@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # Entry command of the `android-emulator` container (tests/compose.test.yml; started by tests/run.sh): a fresh virtual
 # phone of API E2E_ANDROID_IMAGE, the stack's root certificate as a user certificate, the release app, the snapshot
-# `clean` that every test starts from, Appium, then pytest with the given arguments (default: every test here).
+# `clean` that every test starts from, then pytest with the given arguments (default: every test here).
 set -euo pipefail
 
 api="$E2E_ANDROID_IMAGE"
 out="$E2E_RESULTS_DIR/android"
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-export ANDROID_AVD_HOME="$out/avd" ANDROID_USER_HOME=/tmp/home/.android APPIUM_HOME=/tmp/appium
-export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+export ANDROID_AVD_HOME="$out/avd" ANDROID_USER_HOME=/tmp/home/.android
 
 log() { printf '[android %s] %s\n' "$(date +%T)" "$*"; }
 die() { log "ERROR: $*" >&2; tail -n 40 "$out/emulator.log" >&2; exit 1; }
@@ -79,17 +78,6 @@ log "the phone reaches the server"
 timeout 120 adb emu avd snapshot save clean
 log "snapshot 'clean' saved"
 stop_emulator # every test starts its own from the snapshot (Phone.reset)
-
-# Appium wants to write into its home; the packages themselves are in the read-only image.
-mkdir -p "$APPIUM_HOME/node_modules"
-cp /appium/package.json "$APPIUM_HOME/"
-ln -s /appium/node_modules/* "$APPIUM_HOME/node_modules/"
-bun /appium/node_modules/appium/index.js server --address 127.0.0.1 --port 4723 > "$out/appium.log" 2>&1 </dev/null &
-started=$SECONDS
-until (exec 3<>/dev/tcp/127.0.0.1/4723) 2>/dev/null; do # fallback probe: refused until Appium listens
-  (( SECONDS - started < 60 )) || { tail -n 20 "$out/appium.log" >&2; die "Appium does not listen after 60 s"; }
-  sleep 1
-done
 
 (( $# )) || set -- android
 rc=0

@@ -76,16 +76,12 @@ class Phone:
         self.shell(f"am start -W -n {ACTIVITY}")
         self._until(self.pid, 20, "the app process")
 
-    def sign_in_at(self, server, warned=True):
-        """The address typed on the sign-in screen of the open app, and the tap on its button. The stack's certificate
-        is one the user added (run-in-container.sh), so with `warned` the first tap stops at the warning about it and
-        a second one goes on; once the warning was shown for that address, one tap goes on."""
-        self.tap("android.widget.EditText")
-        self.shell(f"input keyevent MOVE_END; input keyevent {'DEL ' * 60}; input text '{server}'")
+    def sign_in(self):
+        """The button of the sign-in screen in the open app, up to the browser. The stack's certificate is one the user
+        added (run-in-container.sh), so the first tap stops at the warning about it and a second one goes on; while the
+        screen still shows the warning, one tap goes on."""
         if not self.place_of("Sign in anyway"):
             self.tap("Sign in with browser")
-            if not warned:
-                return
             self.see(TRUST_WARNING)
         self.tap("Sign in anyway")
 
@@ -147,6 +143,10 @@ class Phone:
     def tap(self, text):
         x, y = self.see(text)
         self.shell(f"input tap {x} {y}")
+
+    def scroll_down(self):
+        """To the end of the list on the screen; what is outside the screen is not among its elements."""
+        self.shell("for i in 1 2 3; do input swipe 540 1800 540 600 300; done")
 
     def pid(self):
         return self.shell(f"pidof {PACKAGE} || true").strip()

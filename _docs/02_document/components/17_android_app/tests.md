@@ -1,6 +1,6 @@
 # Test Specification — 17 Android App
 
-Component tests complement the system-level scenarios (`02_document/tests/`) and reference them by ID. Tiers: **Unit (Rust)** = `mobile_backup` with a fake `AssetSource` (Kotlin-side callback trait) and, at the client trait boundary only, a fake `SyncApi`; **IT-EMU** = release-signed build on the API 34+ emulator (KVM host, userdebug image for `adb root` kill loops) against the real server container with real PostgreSQL, driven by Appium UiAutomator2 and `adb`; **IT-DEV** = physical Pixel, Samsung, Xiaomi (`H-ANDROID`); a run without phones is `NOT-RUN(HW-DEVICE)`, never PASS. Extra emulator images API 30 and 33 cover the minSdk 30 and foreground-service paths. Interfaces used are only those in the description (`BackupCore`, `AssetSource`, `TokenVault`, `AuthReturn`, `TlsTrustBridge`, the Kotlin entry points). Mobile durations come from config mocks (`android.catchup_interval` driven through WorkManager's test driver).
+Component tests complement the system-level scenarios (`02_document/tests/`) and reference them by ID. Tiers: **Unit (Rust)** = `mobile_backup` with a fake `AssetSource` (Kotlin-side callback trait) and, at the client trait boundary only, a fake `SyncApi`; **IT-EMU** = release-signed build on the API 34+ emulator (KVM host, userdebug image for `adb root` kill loops) against the real server container with real PostgreSQL, driven by `adb` and `uiautomator`; **IT-DEV** = physical Pixel, Samsung, Xiaomi (`H-ANDROID`); a run without phones is `NOT-RUN(HW-DEVICE)`, never PASS. Extra emulator images API 30 and 33 cover the minSdk 30 and foreground-service paths. Interfaces used are only those in the description (`BackupCore`, `AssetSource`, `TokenVault`, `AuthReturn`, `TlsTrustBridge`, the Kotlin entry points). Mobile durations come from config mocks (`android.catchup_interval` driven through WorkManager's test driver).
 
 ## Acceptance Criteria Traceability
 
@@ -60,7 +60,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 ### IT-17-6: Plain-HTTP address refused
 - **Summary**: A release build refuses `http://` and sends nothing.
 - **Traces to**: AC-54
-- **Input**: enter `http://sunnycloud.test:8080` on the server-address screen of the release build; a debug build with the debug-only flag.
+- **Input**: a release build made with `--dart-define=SC_SERVER_URL=http://sunnycloud.test:8080`, then Sign in; a debug build with the debug-only flag.
 - **Expected**: clear error, 0 cleartext requests (tcpdump on the emulator network), no code or token ever in a cleartext request; debug flag build allows it; BLOCKED sub-case: `BackupCore` has no method to set or validate the server address (only `exchange_code(code, code_verifier, device label)`), so the refusal point inside Rust (`ConnectError::InsecureScheme` of 13) cannot be asserted at the `BackupCore` boundary. System NFT-SEC-12.
 - **Max time / Deps**: 5 min; emulator.
 
@@ -236,7 +236,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 - **Summary**: A user signs in and the first photo reaches the server.
 - **Traces to**: AC-9, AC-54
 - **Preconditions**: release build, server with mock-idp, battery exemption granted, Wi-Fi.
-- **Steps**: (1) enter the HTTPS address and sign in through the browser: status screen shows signed in; (2) take a photo: it appears in `Camera Uploads/<label>/` within 60 s (Pixel); (3) status shows uploaded count increased by 1.
+- **Steps**: (1) sign in through the browser: status screen shows signed in; (2) take a photo: it appears in `Camera Uploads/<label>/` within 60 s (Pixel); (3) status shows uploaded count increased by 1.
 
 ### AT-17-2: Limited access
 - **Summary**: The coverage banner and picks work.
@@ -264,6 +264,6 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 | GPS fixture | JPEG with Exif GPS | repository fixture | < 1 MB |
 | Token fixture | 15-minute access and rotating refresh server with test clock | NFT-RES-33 fixture | n/a |
 
-**Setup**: `tests/run.sh --profile android-emu`; Appium server, `adb push` of assets and `content call`/media scan; account via invite token; short WorkManager periods through the test driver; real devices through the lab controller with Wi-Fi adb.
+**Setup**: `tests/run.sh --profile android-emu`; `adb push` of assets and `content call`/media scan; account via invite token; short WorkManager periods through the test driver; real devices through the lab controller with Wi-Fi adb.
 **Teardown**: uninstall the app, clear MediaStore test assets, purge the account through `e2e-ctl`, reset the emulator snapshot after kill loops.
 **Isolation**: one emulator snapshot, one account and one device label per test; fakes (`AssetSource`, `SyncApi`) only in the Rust unit tests; every IT runs against the real server container with real PostgreSQL; kill loops and test-clock runs are group `X`.

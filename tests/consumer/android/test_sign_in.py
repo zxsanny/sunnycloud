@@ -30,7 +30,7 @@ def test_the_phones_browser_signs_the_app_in_after_a_refusal_and_beside_a_web_se
 
     # Act: a refused account, and back to the app
     idp_user("bob")
-    phone.sign_in_at(SERVER)
+    phone.sign_in()
     phone.tap("Continue with")
     phone.see("This account is not invited.")
     phone.tap("Back to the app")
@@ -42,7 +42,7 @@ def test_the_phones_browser_signs_the_app_in_after_a_refusal_and_beside_a_web_se
     phone.tap("Continue with")
     phone.see("New folder")
     phone.start_app()
-    phone.sign_in_at(SERVER)
+    phone.sign_in()
     phone.tap("Continue with")
     phone.see("Tab 2 of 2")
     front = phone.front_app()

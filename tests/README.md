@@ -47,9 +47,9 @@ hardening, limits and H2 timings) on their own socket and scratch volumes, and F
 
 ### `android-emu`
 
-The container `android-emulator` (target `android` of `tests/consumer/Dockerfile`) holds the emulator, adb, Appium and the
+The container `android-emulator` (target `android` of `tests/consumer/Dockerfile`) holds the emulator, adb and the
 tests of `tests/consumer/android`. `run-in-container.sh` boots a fresh phone, adds the stack's root as a user certificate,
-installs the release app and saves the snapshot `clean`. The fixtures `phone` (adb) and `screen` (Appium) start every test
+installs the release app and saves the snapshot `clean`. The fixture `phone` (adb) starts every test
 from that snapshot, so a test cleans nothing up. The phone resolves `sunnycloud.test` and `idp.test`.
 
 `phone.Phone` has what the app's tests need: photos seen by MediaStore, kills at seeded moments, memory, a packet capture.
@@ -58,11 +58,12 @@ process are the app's instrumented tests, started with `am instrument`.
 
 Needs `/dev/kvm`, `ANDROID_HOME` with `emulator`, `platform-tools`, NDK and `system-images;android-<30|33|34>;google_apis;x86_64`,
 Flutter, a JDK 17 to 21 in `JAVA_HOME`, and `cargo-about` on `PATH` (`scripts/ci/install-tools.sh cargo-about`, for the
-app's third-party notices). The APKs are built first (`tests/tools/build-android-apks.sh`).
+app's third-party notices). The APKs are built first (`tests/tools/build-android-apks.sh`), with
+the stack's address as `SC_SERVER_URL`; `app-release-http.apk` is the release app for a plain HTTP server, which it must refuse.
 `tests/run.sh rerun android/test_app.py -k kills` repeats a part on a kept stack with the APKs already in
 `e2e-results/android`; `E2E_ANDROID_IMAGE=30` chooses the phone there. `E2E_ANDROID_LIBRARY=50000` turns on the first
 backup of a library with ten kills (`android/test_first_sync.py`, about 95 minutes, 30 GB of disk); start its stack with `E2E_RESET_BUDGET_SECONDS=300`,
-because the reset afterwards deletes 11 GB and takes longer than the usual limit of 60 s. Logs: `emulator.log` and `appium.log` in that folder.
+because the reset afterwards deletes 11 GB and takes longer than the usual limit of 60 s. Log: `emulator.log` in that folder.
 
 Exit codes: 0 all good, 1 a FAIL or a setup error, 2 usage, 3 profile not available yet.
 

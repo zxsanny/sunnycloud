@@ -48,7 +48,7 @@ profiles: ${KNOWN_PROFILES// /, }
   web    the core stack plus the browsers container (Playwright 1.65.0): the web app's suites (src/web/tests/e2e) in
          Chromium and Firefox (WebKit for the inline checks), then the Safari runner (NOT-RUN(HW-DEVICE) off a Mac)
   android-emu  the core stack plus a virtual Android phone (KVM; --image: API 30, 33 or 34, default 34) with the release
-         app, driven through Appium and adb: tests/consumer/android. Needs ANDROID_HOME with the emulator and the image
+         app, driven through adb: tests/consumer/android. Needs ANDROID_HOME with the emulator and the image
   the others have no services yet and refuse to run ("not available yet"): they never report a pass
 
   --keep   leave the stack up after the run (needed for 'reset'); remove it with 'down'

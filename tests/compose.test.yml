@@ -212,11 +212,11 @@ services:
       caddy: { condition: service_healthy }
       mock-idp: { condition: service_healthy }
 
-  # The Android emulator of profile `android-emu` (AZ-4003), with Appium, adb and the tests of tests/consumer/android in
+  # The Android emulator of profile `android-emu` (AZ-4003), with adb and the tests of tests/consumer/android in
   # one container, so nothing listens on the host and the container's end is the teardown. The guest resolves
   # sunnycloud.test and idp.test through the container's resolver. The SDK (emulator, system images) is the host's.
   android-emulator:
-    build: { context: ./consumer, target: android, args: { RUN_UID: "${E2E_UID:-1000}" } }
+    build: { context: ./consumer, target: android }
     image: sunnycloud-e2e-android:local${E2E_STACK:+-${E2E_STACK}}
     profiles: [android]
     user: "${E2E_UID:-1000}:${E2E_GID:-1000}"
