@@ -102,9 +102,3 @@ role: launcher
   - tasks: drive-import-parallel Google Drive import copies 4 files at once (3 pts)
   - expected done: 2026-12-22T16:00Z
   - status: merged (2026-12-22, a983aab0; 4842 tests, lint and quick gates green)
-- sunnycloud-loop-21-drive-listing-ceiling
-  - path: /develop/zxsanny/sunnycloud-loop-21-drive-listing-ceiling
-  - branch: loop/21-drive-listing-ceiling
-  - tasks: google-drive-listing-ceiling Google Drive import: a ceiling on a listing (3 pts)
-  - expected done: 2026-12-22T19:00Z
-  - status: in progress
