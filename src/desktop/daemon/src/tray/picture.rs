@@ -3,12 +3,11 @@ pub(super) const SIDE: u32 = 32;
 
 const SUN: [u8; 3] = [0xF2, 0xB7, 0x05];
 const CLOUD: [u8; 3] = [0x22, 0x57, 0xCC];
-/// The beams of the sun that the cloud leaves free, from end to end.
-const BEAMS: [[(f32, f32); 2]; 4] = [
-    [(15.3, 6.3), (13.4, 4.4)],
-    [(20.5, 4.1), (20.5, 1.5)],
-    [(25.7, 6.3), (27.6, 4.4)],
-    [(27.9, 11.5), (30.5, 11.5)],
+/// The three beams of the sun, from end to end.
+const BEAMS: [[(f32, f32); 2]; 3] = [
+    [(20.5, 4.1), (20.5, 2.2)],
+    [(25.7, 6.3), (27.1, 4.9)],
+    [(27.9, 11.5), (29.8, 11.5)],
 ];
 /// Half the width of a beam; its ends are round.
 const BEAM_RADIUS: f32 = 0.9;
