@@ -65,6 +65,9 @@ test('edits the source of a page with colours, line numbers and search, and runs
   await dialog.getByPlaceholder('Find').pressSequentially('theirs');
   await expect(box.locator('.cm-searchMatch')).toHaveText('theirs');
   await page.screenshot({ path: `${process.env.UI_SHOTS ?? test.info().outputDir}/editor.png` });
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Escape');
 
   // Assert

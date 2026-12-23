@@ -154,11 +154,76 @@ fn a_bad_edit_changes_nothing() {
         );
     }
     assert_eq!(
-        room.edit(&ann.change(0, 0, "yyyyyyyy"), 8),
+        room.edit(&Browser::join(12, &room).change(0, 0, "yyyyyyyy"), 8),
         Err(EditRefused::TooLarge)
     );
+    assert_eq!(room.edit(&after_a_gap, LIMIT), Err(EditRefused::Unreadable));
     assert_eq!(room.to_file(), b"safe");
-    assert_eq!(room.edit(&after_a_gap, LIMIT), Err(EditRefused::Broken));
+    let bob = Browser::join(22, &room);
+    room.edit(&bob.change(0, 0, "still "), LIMIT)
+        .expect("the room goes on");
+    assert_eq!(room.to_file(), b"still safe");
+}
+
+#[test]
+fn an_edit_brings_text_and_nothing_else() {
+    // Arrange: one author, one block at 0 in the root "text", and no deletions.
+    let room = SharedText::open(b"").expect("text");
+    let block = |kind: u8, root: &[u8], content: &[u8]| {
+        let mut update = vec![1, 1, 11, 0, kind, 1, root.len() as u8];
+        update.extend_from_slice(root);
+        update.extend_from_slice(content);
+        update.push(0);
+        update
+    };
+    // A list in a list in a list, deep enough to use up the stack of whoever follows it down.
+    let mut deep = vec![1];
+    deep.extend([117, 1].repeat(1 << 20));
+    deep.push(126);
+
+    // Act and assert
+    for (what, update) in [
+        ("nested lists", block(8, b"text", &deep)),
+        ("another text", block(4, b"more", b"\x01x")),
+        ("a mark", block(6, b"text", b"\x01b\x04true")),
+        ("a carriage return", block(4, b"text", b"\x01\r")),
+        ("too many authors", vec![0xff, 0xff, 0xff, 0xff, 0x0f]),
+    ] {
+        assert_eq!(
+            room.edit(&update, LIMIT),
+            Err(EditRefused::Unreadable),
+            "{what}"
+        );
+    }
+    assert!(room.missing_from(&[0xff, 0xff, 0xff, 0xff, 0x0f]).is_err());
+    room.edit(&block(4, b"text", b"\x01x"), LIMIT)
+        .expect("text");
+    assert_eq!(room.to_file(), b"x");
+}
+
+#[test]
+fn an_edit_that_is_merged_already_passes_in_a_full_file() {
+    // Arrange
+    let room = SharedText::open(b"").expect("text");
+    let edit = Browser::join(11, &room).change(0, 0, "12345678");
+    room.edit(&edit, 40).expect("merges");
+    let full = room.to_file().len();
+
+    // Act and assert
+    room.edit(&edit, full).expect("sent again");
+    assert_eq!(room.to_file(), b"12345678");
+}
+
+#[test]
+fn every_kind_of_line_break_is_one_line_break() {
+    // Arrange
+    let room = SharedText::open(b"a\r\r\nb\rc\nd").expect("text");
+
+    // Act
+    let ann = Browser::join(11, &room);
+
+    // Assert: the browser counts the same.
+    assert_eq!(ann.text(), "a\n\nb\nc\nd");
 }
 
 #[test]

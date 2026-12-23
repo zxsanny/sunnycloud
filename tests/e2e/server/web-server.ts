@@ -12,7 +12,8 @@ const webDist = requiredEnv("WEB_DIST");
 const CSP = readFileSync(join(import.meta.dir, "../../../deploy/compose/csp.txt"), "utf8").trim();
 const HOP_BY_HOP = ["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host"];
 // As the matcher in the Caddyfiles.
-const SOCKETS = ["/api/v1/realtime", "/api/v1/data-server/replication-tunnel", "/api/v1/storage-machine/reading-channel"];
+const SOCKETS =
+  /^\/api\/v1\/(realtime|data-server\/replication-tunnel|storage-machine\/reading-channel|(received-shares\/[^/?]+\/)?nodes\/[^/?]+\/live)$/;
 
 function requiredEnv(name: string): string {
   const value = process.env[name];
@@ -97,7 +98,7 @@ const server = Bun.serve<SocketData>({
     const { pathname } = new URL(request.url);
     const clientIp = server.requestIP(request)?.address ?? "127.0.0.1";
     if (pathname === "/__acceptance/health") return new Response("ok\n");
-    if (SOCKETS.includes(pathname) && request.headers.get("upgrade")?.toLowerCase() === "websocket") {
+    if (SOCKETS.test(pathname) && request.headers.get("upgrade")?.toLowerCase() === "websocket") {
       let upstream: WebSocket;
       try {
         upstream = await openUpstream(request, clientIp);

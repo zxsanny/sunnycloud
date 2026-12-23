@@ -15,10 +15,11 @@
 | File | Does |
 |---|---|
 | `text.rs` | `SharedText`: the text as a `yrs` document with LF ends; reading and writing the file with its byte-order mark and CRLF; the size limit |
+| `wire.rs` | checks what a browser sent before `yrs` decodes it: only text and deletions, only on top of known edits. The library follows nested content down the stack without a limit, so one small update could end the process |
 | `room.rs` | the room: one task that owns the text, the people in it, the journal writes and the saves |
 | `journal_repo.rs` | the sealed journal in PostgreSQL (`live_edit_rooms`, `live_edit_updates`) |
 | `store.rs` | rights, reading the file and saving a revision through the ports |
-| `service.rs` | `LiveRooms`: finds or opens a room, and brings rooms with unsaved edits back at the start of the server |
+| `service.rs` | `LiveRooms`: finds or opens a room, and brings rooms with unsaved edits back at the start of the server and after a room broke |
 
 ## 3. Rules
 - Only the room writes the file while it is open, always on the revision it last saved or read. A file changed outside becomes a conflict copy, as with any upload (ADR-005).
@@ -28,10 +29,12 @@
 - Rights are read again every 2 s and at each save (AC-96).
 - A room has an id. A browser's copy from another room is never merged, because all its text would appear twice.
 - A room stays 10 minutes after the last person has left, so a lost connection can come back.
+- With 64 rooms open, the one that has been empty and saved the longest ends for a new one.
+- A file in the trash keeps its journal, and the save is tried again until it is restored or deleted for good.
 - Vault files are never opened here: the server cannot read them.
 
 ## 4. Limits
-File 2 MiB, 20 people in a room, 64 rooms in the process, 8 sockets of one account. A journal over 16 MiB is written anew from the merged text.
+File 2 MiB, 20 people in a room, 64 rooms in the process, 8 sockets of one account. A journal over 16 MiB is written anew from the merged text, and one over 32 MiB takes no more edits.
 
 ## 5. Data owned
 `live_edit_rooms` and `live_edit_updates`, both under row-level security by owner and sealed like other content. A room's rows go when it closes with everything saved.

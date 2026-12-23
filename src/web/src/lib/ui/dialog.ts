@@ -14,6 +14,14 @@ function focusables(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
 }
 
+/** The text editor has controls of its own in a shadow root, where the focus is still on the way to the last one. */
+function moreInside(element: Element | null | undefined): boolean {
+  const inside = element?.shadowRoot;
+  if (!inside?.activeElement) return false;
+  const controls = [...inside.querySelectorAll(`${FOCUSABLE}, [contenteditable="true"]`)];
+  return controls.indexOf(inside.activeElement) < controls.length - 1;
+}
+
 /**
  * Makes an element a modal dialog: focus moves in (to `[data-autofocus]`, else the first control), Tab and
  * Shift+Tab stay inside, Escape calls `onclose`, and focus goes back to the opener when it closes. The keys and
@@ -52,7 +60,7 @@ export function modalDialog(onclose: () => void): Attachment<HTMLElement> {
       if (event.shiftKey && at <= 0) {
         event.preventDefault();
         tail.focus();
-      } else if (!event.shiftKey && (at === -1 || at === items.length - 1)) {
+      } else if (!event.shiftKey && (at === -1 || (at === items.length - 1 && !moreInside(tail)))) {
         event.preventDefault();
         head.focus();
       }

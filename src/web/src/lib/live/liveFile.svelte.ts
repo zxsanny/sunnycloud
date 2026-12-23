@@ -25,6 +25,12 @@ export type LiveEnd =
   /** Edits left over from an ended room could not be stored beside the file. */
   | 'NotStored';
 
+/** Edits the server refused. They are gone from the shared text, so the page keeps the text that had them. */
+export interface TakenBack {
+  why: 'TooLarge' | 'ReadOnly';
+  text: string;
+}
+
 export interface LivePerson {
   name: string;
   /** Opaque here; the editor reads it. */
@@ -43,6 +49,8 @@ export interface LiveOptions {
 }
 
 const OPEN = 1;
+/** Of one edit. The server closes the socket on a message over 2.5 MiB, and the file ends at 2. */
+const MOST_BYTES = 2.4 * 1024 * 1024;
 const PING_MS = 30_000;
 /** Nothing at all this long after a Ping means a dead socket. */
 const ANSWER_MS = 10_000;
@@ -79,8 +87,7 @@ export class LiveFile {
   trouble = $state<SaveTrouble | null>(null);
   /** The file had changed outside, so there is a conflict copy now. */
   copied = $state(false);
-  /** The last edit would have made the file too large and is gone. */
-  tookBack = $state(false);
+  takenBack = $state.raw<TakenBack | null>(null);
   readonly people = new SvelteMap<number, LivePerson>();
 
   private readonly socketOf: (url: string) => SocketLike;
@@ -190,18 +197,23 @@ export class LiveFile {
         if (person) this.people.set(frame.person, { ...person, cursor: frame.cursor });
         break;
       }
-      case 'saved':
+      case 'saved': {
+        const isNew = frame.revisionId !== this.lastRevision;
         this.lastRevision = frame.revisionId;
         this.unsaved = false;
         this.trouble = null;
         this.copied ||= frame.copy;
-        this.options.onsaved?.();
+        // Also said on joining, when there is nothing to save.
+        if (isNew) this.options.onsaved?.();
         break;
+      }
       case 'saveFailed':
         this.trouble = frame.trouble;
         break;
       case 'rights':
         this.mayEdit = frame.mayEdit;
+        // What was on its way is refused, and every later edit would build on it.
+        if (!frame.mayEdit && this.unconfirmed.length > 0) this.takeBack('ReadOnly');
         break;
       case 'pong':
       case 'unknown':
@@ -218,6 +230,8 @@ export class LiveFile {
       return;
     }
     this.mayEdit = frame.mayEdit;
+    // Until the room says that everything is saved.
+    this.unsaved = true;
     this.form = { bom: frame.bom, crlf: frame.crlf };
     if (this.roomId !== frame.roomId) this.startCopy();
     this.send(encodeJoin(this.roomId, Y.encodeStateVector(this.doc)));
@@ -235,9 +249,7 @@ export class LiveFile {
     this.doc = new Y.Doc();
     this.cursor = null;
     this.doc.on('update', (update: Uint8Array, origin: unknown) => {
-      if (origin === FROM_ROOM) return;
-      this.tookBack = false;
-      this.sendEdit(update);
+      if (origin !== FROM_ROOM) this.sendEdit(update);
     });
   }
 
@@ -245,7 +257,19 @@ export class LiveFile {
     this.seq += 1;
     this.unconfirmed.push({ seq: this.seq, update });
     this.waiting = this.unconfirmed.length;
-    if (this.joined) this.send(encodeEdit(this.seq, update));
+    if (!this.joined) return;
+    if (update.length <= MOST_BYTES) return this.send(encodeEdit(this.seq, update));
+    // Not in the middle of the edit: the text it is made in goes.
+    queueMicrotask(() => {
+      if (this.joined && !this.stopped) this.takeBack('TooLarge');
+    });
+  }
+
+  /** The copy with the refused edits goes, and the room's own text comes back. */
+  private takeBack(why: TakenBack['why']) {
+    this.takenBack = { why, text: this.doc.getText('text').toString() };
+    this.forgetCopy();
+    this.lost(true);
   }
 
   /** What was not confirmed before the connection was lost, as one edit. Merging one twice changes nothing. */
@@ -299,11 +323,9 @@ export class LiveFile {
         return this.end('Full');
       case 1002:
         return this.end('Failed');
+      case 1009:
       case 4413:
-        // The copy with the refused edit goes; the room's own text comes back.
-        this.forgetCopy();
-        this.tookBack = true;
-        return this.lost(true);
+        return this.takeBack('TooLarge');
       case 4401:
         void this.options.checkSession();
         return this.lost(true);

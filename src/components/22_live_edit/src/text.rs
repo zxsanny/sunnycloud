@@ -10,8 +10,10 @@ use yrs::{
     Doc, GetString, OffsetKind, Options, ReadTxn, StateVector, Text, TextRef, Transact, Update,
 };
 
+use crate::wire;
+
 /// The name of the text inside the document; the browser opens the same one.
-const ROOT: &str = "text";
+pub(crate) const ROOT: &str = "text";
 /// The author of the text a room starts with. No browser takes it: `yjs` picks random ids, and 0 is left out there.
 const SERVER: u64 = 0;
 const BOM: &str = "\u{feff}";
@@ -26,11 +28,11 @@ pub enum EditRefused {
     /// Nothing was applied.
     #[error("the text would be too large")]
     TooLarge,
-    /// The bytes are not an update. Nothing was applied.
-    #[error("not an update")]
+    /// Not an edit of this text: other bytes, other content than text, or built on edits this text does not have.
+    /// Nothing was applied.
+    #[error("not an edit of this text")]
     Unreadable,
-    /// The update builds on edits this text does not have, or broke the merge. The text must not be used again: it is
-    /// rebuilt from the journal.
+    /// The update broke the merge. The text must not be used again: it is rebuilt from the journal.
     #[error("the text cannot be used any more")]
     Broken,
 }
@@ -70,7 +72,8 @@ impl SharedText {
         let inside = whole
             .strip_prefix(BOM)
             .unwrap_or(whole)
-            .replace("\r\n", "\n");
+            .replace("\r\n", "\n")
+            .replace('\r', "\n");
         if !inside.is_empty() {
             shared
                 .text
@@ -119,10 +122,13 @@ impl SharedText {
 
     /// Merges one edit of a person. `limit` is the largest file that may come out, in bytes. The size of the update
     /// bounds what it can insert, so near the limit an edit may be refused that would just have fitted. An edit that
-    /// only deletes always passes.
+    /// only deletes always passes, and so does one that is merged already.
     pub fn edit(&self, update: &[u8], limit: usize) -> Result<(), EditRefused> {
+        let known = self.doc.transact().state_vector();
+        let adds = wire::check_edit(update, |author| known.get(&ClientID::new(author)))
+            .ok_or(EditRefused::Unreadable)?;
         let edit = read(update)?;
-        let inserts = !edit.insertions(true).is_empty();
+        let inserts = adds && !edit.insertions(true).is_empty();
         // Each line break of a CRLF file is one byte more in the file than here.
         let most = if self.form.crlf { 2 } else { 1 } * (self.len() + update.len()) + BOM.len();
         if inserts && most > limit && self.to_file().len() + 2 * update.len() > limit {
@@ -149,11 +155,10 @@ impl SharedText {
     pub fn missing_from(&self, state_vector: &[u8]) -> Result<Vec<u8>, EditRefused> {
         let known = if state_vector.is_empty() {
             StateVector::default()
+        } else if wire::is_state_vector(state_vector) {
+            StateVector::decode_v1(state_vector).map_err(|_| EditRefused::Unreadable)?
         } else {
-            catch_unwind(|| StateVector::decode_v1(state_vector))
-                .ok()
-                .and_then(Result::ok)
-                .ok_or(EditRefused::Unreadable)?
+            return Err(EditRefused::Unreadable);
         };
         Ok(self.doc.transact().encode_state_as_update_v1(&known))
     }
@@ -166,7 +171,7 @@ impl SharedText {
     pub fn to_file(&self) -> Vec<u8> {
         let inside = self.text.get_string(&self.doc.transact());
         let lines = if self.form.crlf {
-            inside.replace("\r\n", "\n").replace('\n', "\r\n")
+            inside.replace('\n', "\r\n")
         } else {
             inside
         };

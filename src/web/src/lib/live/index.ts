@@ -1,4 +1,4 @@
 /** Files that several people edit at once. Loaded when the first one is opened: the page does not carry it. */
 export { TextView } from './editor';
 export { LiveFile } from './liveFile.svelte';
-export type { LiveEnd, LiveOptions, LivePerson } from './liveFile.svelte';
+export type { LiveEnd, LiveOptions, LivePerson, TakenBack } from './liveFile.svelte';

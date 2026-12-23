@@ -5,10 +5,10 @@
   import type { Attachment } from 'svelte/attachments';
   import { api, type NodeView } from '$lib/api';
   import { contentUrl, folderStore, noticeIfOffline } from '$lib/files';
-  import type { LiveEnd, LiveFile, LiveOptions, TextView } from '$lib/live';
+  import type { LiveEnd, LiveFile, LiveOptions, TakenBack, TextView } from '$lib/live';
   import { guardLeave } from '$lib/router';
   import { transfer } from '$lib/transfer';
-  import { Banner, Button, modalDialog } from '$lib/ui';
+  import { Banner, Button, CopyButton, modalDialog } from '$lib/ui';
 
   interface Props {
     node: NodeView;
@@ -36,6 +36,10 @@
     Full: 'Too many people have files open right now. Try again later.',
     Failed: 'The page and the server disagree about a message. Reload the page.',
     NotStored: 'Your last changes could not be saved. Copy them from here before you close.',
+  };
+  const TAKEN_BACK: Record<TakenBack['why'], string> = {
+    TooLarge: 'The file would be over 2 MB with your last changes, so they were taken back.',
+    ReadOnly: 'You may only read this file now, so your last changes were taken back.',
   };
   const TROUBLE = {
     NoSpace:
@@ -182,9 +186,13 @@
         {TROUBLE[live.trouble]}
       </Banner>
     {/if}
-    {#if live?.tookBack}
+    {#if live?.takenBack}
       <Banner variant="info">
-        The file would be over 2 MB with your last change, so it was taken back.
+        {TAKEN_BACK[live.takenBack.why]}
+        {#snippet action()}
+          <CopyButton text={live?.takenBack?.text ?? ''} label="Copy the text with them" />
+          <Button size="sm" onclick={() => live && (live.takenBack = null)}>Dismiss</Button>
+        {/snippet}
       </Banner>
     {/if}
     {#if live?.copied}

@@ -62,7 +62,10 @@ export class TextView {
           drawSelection(),
           EditorState.allowMultipleSelections.of(true),
           EditorView.lineWrapping,
-          EditorView.contentAttributes.of({ 'aria-label': `Text of ${name}` }),
+          EditorView.contentAttributes.of({
+            'aria-label': `Text of ${name}`,
+            'aria-description': 'Tab indents. After Control+M, Tab moves on.',
+          }),
           bracketMatching(),
           closeBrackets(),
           indentOnInput(),

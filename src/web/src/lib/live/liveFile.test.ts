@@ -188,8 +188,60 @@ describe('a file that several people edit', () => {
 
     // Assert
     expect(live.text?.toString()).toBe('hello');
-    expect([live.tookBack, live.waiting]).toEqual([true, 0]);
+    expect(live.takenBack).toEqual({ why: 'TooLarge', text: 'hellox' });
+    expect(live.waiting).toBe(0);
     expect(store).not.toHaveBeenCalled();
+  });
+
+  it('takes back a paste that the server would not even read', async () => {
+    // Arrange
+    letIn();
+
+    // Act
+    type(0, 'x'.repeat(3 << 20));
+    await Promise.resolve();
+    vi.advanceTimersByTime(2_000);
+    letIn();
+
+    // Assert
+    expect(room.edits).toHaveLength(0);
+    expect(live.text?.toString()).toBe('hello');
+    expect(live.takenBack).toMatchObject({ why: 'TooLarge' });
+  });
+
+  it('takes back what was on its way when the right to edit ended, and can edit again later', () => {
+    // Arrange
+    letIn();
+    room.confirms = false;
+    type(5, ' refused');
+    room.replace('hello');
+
+    // Act
+    FakeSocket.last.deliver(told.rights(false));
+    room.confirms = true;
+    vi.advanceTimersByTime(2_000);
+    letIn();
+    type(0, 'x');
+
+    // Assert
+    expect(live.takenBack).toEqual({ why: 'ReadOnly', text: 'hello refused' });
+    expect([room.text, live.waiting]).toEqual(['xhello', 0]);
+  });
+
+  it('says that everything is saved when the save came while it was away', () => {
+    // Arrange
+    letIn();
+    type(5, '!');
+    const before = live.unsaved;
+
+    // Act
+    drop();
+    room.saved = SAVED;
+    vi.advanceTimersByTime(2_000);
+    letIn();
+
+    // Assert
+    expect([before, live.unsaved]).toEqual([true, false]);
   });
 
   it.each([

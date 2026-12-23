@@ -31,6 +31,8 @@ export class LiveRoom {
   form = 0;
   /** Off: edits stay unconfirmed, as when the answer is lost. */
   confirms = true;
+  /** The revision that has everything; empty while something is not saved. */
+  saved = '0190aaaa-0000-7000-8000-00000000f002';
   saves = 0;
   cursors: Uint8Array[] = [];
   edits: { seq: number; update: Uint8Array }[] = [];
@@ -69,6 +71,7 @@ export class LiveRoom {
     switch (frame[0]) {
       case 0x01:
         this.tell(join([0x21], Y.encodeStateAsUpdate(this.doc, frame.slice(17))));
+        if (this.saved) this.tell(told.saved(this.saved));
         break;
       case 0x02: {
         const seq = view.getUint32(1, true);

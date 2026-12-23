@@ -138,6 +138,17 @@ impl StoredFile {
         Ok(content)
     }
 
+    /// From the trash, or from a folder in it, a file can come back, and then the edits are saved; its content goes
+    /// only when it is deleted for good.
+    async fn why_gone(&self) -> SaveTrouble {
+        let node = NodeSelector::Id(self.node);
+        match self.ports.tree.get_node(self.owner, node).await {
+            Ok(file) if file.current_revision_id.is_some() => SaveTrouble::Other,
+            Ok(_) | Err(TreeReaderError::NotFound) => SaveTrouble::Gone,
+            Err(error) => trouble("the file was not read", &error),
+        }
+    }
+
     async fn commit(
         &self,
         by: Option<&LiveCaller>,
@@ -268,7 +279,7 @@ impl RoomFile for StoredFile {
         match found.await {
             Ok(LiveFileLookup::Found(_)) => {}
             Ok(LiveFileLookup::Gone) | Err(TreeReaderError::NotFound) => {
-                return Err(SaveTrouble::Gone);
+                return Err(self.why_gone().await);
             }
             Err(error) => return Err(trouble("the file was not read", &error)),
         }

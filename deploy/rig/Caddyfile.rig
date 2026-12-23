@@ -44,7 +44,7 @@ http://:8088 {
 	}
 
 	# The three WebSocket routes: live updates, a data server's replication tunnel, a lent computer's reading connection.
-	@realtime expression `{http.request.uri}.matches("^/api/v1/(realtime|data-server/replication-tunnel|storage-machine/reading-channel)([?]|$)")`
+	@realtime expression `{http.request.uri}.matches("^/api/v1/(realtime|data-server/replication-tunnel|storage-machine/reading-channel|(received-shares/[^/?]+/)?nodes/[^/?]+/live)([?]|$)")`
 	handle @realtime {
 		reverse_proxy api:8080 {
 			flush_interval -1

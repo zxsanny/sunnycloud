@@ -11,7 +11,7 @@ use uuid::Uuid;
 use yrs::updates::decoder::Decode;
 use yrs::{Doc, Text, Transact, Update};
 
-use super::{LiveLimits, Note, Room};
+use super::{Idle, LiveLimits, Note, Room};
 use crate::ports::{Access, JournalFailed, Kept, RoomFile, Stored, Whole};
 
 #[derive(Default)]
@@ -21,6 +21,8 @@ struct Disk {
     /// Who saved what; `None` is the owner.
     saves: Vec<(Option<Uuid>, String)>,
     trouble: Option<SaveTrouble>,
+    /// Saves that failed.
+    tries: usize,
     journal: Option<Kept>,
     journal_fails: bool,
     /// Accounts that may only view, and accounts whose share ended.
@@ -79,6 +81,7 @@ impl RoomFile for Memory {
     ) -> Result<Stored, SaveTrouble> {
         let mut disk = self.disk();
         if let Some(trouble) = disk.trouble {
+            disk.tries += 1;
             return Err(trouble);
         }
         let copy = base != disk.revision;
@@ -128,7 +131,7 @@ async fn start(memory: &Memory) -> mpsc::Sender<Note> {
     let room = Room::open(memory.clone(), LiveLimits::default())
         .await
         .unwrap_or_else(|end| panic!("the room opens: {end:?}"));
-    tokio::spawn(room.run(notes, mpsc::Receiver::is_empty));
+    tokio::spawn(room.run(notes, Idle::default(), mpsc::Receiver::is_empty));
     sender
 }
 
@@ -159,6 +162,10 @@ impl Guest {
             panic!("a join is answered with the text");
         };
         guest.receive(&state);
+        let journal = memory.disk().journal.clone().expect("a journal");
+        if journal.unsaved_by.is_none() {
+            assert!(!guest.saved().await, "told that nothing is unsaved");
+        }
         guest
     }
 
@@ -535,4 +542,72 @@ async fn a_long_journal_is_written_anew_and_keeps_what_is_not_saved() {
     let bytes: usize = kept.updates.iter().map(Vec::len).sum();
     assert!(bytes < 17 << 20, "{bytes}");
     assert_eq!(kept.unsaved_by.map(|by| by.account), Some(ann.account));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_empty_room_that_cannot_save_waits_between_its_tries() {
+    // Arrange
+    let memory = Memory::with("end");
+    let room = start(&memory).await;
+    let mut ann = Guest::enter(&memory, &room, "Ann").await;
+    memory.disk().trouble = Some(SaveTrouble::NoSpace);
+    ann.types("a ").await;
+    ann.confirmed().await;
+    let author = ann.account;
+    ann.leaves().await;
+
+    // Act: long after an empty room would have ended.
+    tokio::time::sleep(Duration::from_secs(1200)).await;
+    let tries = memory.disk().tries;
+
+    // Assert: with a clock that only moves when everything sleeps, a room that never sleeps would hang here.
+    assert!((30..=41).contains(&tries), "{tries}");
+    memory.disk().trouble = None;
+    tokio::time::sleep(Duration::from_secs(31)).await;
+    assert_eq!(memory.saves(), [(Some(author), "a end".to_owned())]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_edit_on_top_of_a_refused_one_ends_only_its_sender() {
+    // Arrange
+    let memory = Memory::with("end");
+    let room = start(&memory).await;
+    let mut ann = Guest::enter(&memory, &room, "Ann").await;
+    let mut eve = Guest::enter(&memory, &room, "Eve").await;
+    memory.disk().viewers.push(eve.account);
+    let may_edit = |wanted: bool| {
+        move |tell: &LiveTell| (*tell == LiveTell::Rights { may_edit: wanted }).then_some(())
+    };
+    eve.until(may_edit(false)).await;
+    eve.types("refused ").await;
+    eve.until(may_edit(false)).await;
+    memory.disk().viewers.clear();
+    eve.until(may_edit(true)).await;
+
+    // Act
+    eve.types("x").await;
+
+    // Assert
+    eve.until(|tell| (*tell == LiveTell::End(LiveEnd::Broken)).then_some(()))
+        .await;
+    ann.types("a ").await;
+    ann.saved().await;
+    assert_eq!(memory.saves(), [(Some(ann.account), "a end".to_owned())]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_empty_room_makes_room_for_others_and_one_in_use_does_not() {
+    // Arrange
+    let memory = Memory::with("end");
+    let room = start(&memory).await;
+    let ann = Guest::enter(&memory, &room, "Ann").await;
+
+    // Act and assert
+    assert!(room.send(Note::MakeRoom).await.is_ok());
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert!(!room.is_closed());
+    ann.leaves().await;
+    assert!(room.send(Note::MakeRoom).await.is_ok());
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert!(room.is_closed() && memory.disk().journal.is_none());
 }
