@@ -4,11 +4,11 @@ Turns a Word file into the shared state people edit together, and a shared state
 
 The document engine is [`@betteroffice/docx`](https://github.com/openooxml/betteroffice) (Apache-2.0). It writes edited paragraphs and keeps the others, but in some files it writes everything anew and drops what it does not know. So every save goes through three steps:
 
-1. `repair.ts` puts back what the engine left out: untouched paragraphs and table settings from the original, page breaks, details of pictures.
-2. `content.ts` opens the saved file again and compares it with the shared state: text, looks, breaks.
+1. `repair.ts` puts back what the engine left out: untouched paragraphs, table settings, page breaks, pictures and paragraph settings nobody changed.
+2. `content.ts` opens the saved file again and compares it with the shared state: text, looks, breaks, pictures.
 3. `untouched.ts` looks for anything of the original that nobody touched and that is missing.
 
-A difference in step 2 or 3 refuses the save. Nothing is lost silently.
+A difference in step 2 or 3 refuses the save.
 
 ## What it answers
 
@@ -22,9 +22,26 @@ It keeps the original between questions and no edits.
 
 ## Known refusals
 
-- A link over text of a tracked change: the engine writes it without its address.
-- A link over a content control inside a paragraph.
+An edit of this kind makes every later save fail until it is undone, so the editor must not offer it:
+
+- A link over text of a tracked change (the engine writes it without its address), or over a content control inside a paragraph.
+- A change of a table: rows, columns, widths, colours, joined cells. Text in cells, new tables and deleting a whole table are fine.
+- Another style for a paragraph whose old style centred it: the shared state keeps the old alignment. Set the alignment together with the style.
+- A comment added to, changed or resolved in a file that already has comments.
+- A new section, and joining paragraphs across an embedded document (`w:altChunk`).
+- Characters XML cannot hold, such as U+0001. The browser has to leave them out of typed and pasted text.
+
+Depending on the file:
+
+- Typing in a paragraph with `w:ptab`, `w:customXml`, `w:smartTag` or `w:permStart`, where the engine drops it.
 - Text with effects such as glow, in files with elements of a foreign namespace.
+- Files with CDATA text are not opened, for the engine does not read it.
+
+Two things the engine does and people see: Enter inside the last paragraph of a section copies the end of the section. In an edited paragraph a field of the format the engine does not know, outside the lists above, can still be lost without a word.
+
+## Size
+
+Time grows with the document: 3,000 paragraphs take about 5 s to open, 12,000 about 20 s. The JavaScript engine collects garbage late; `BUN_JSC_forceRAMSize=300000000` keeps 3,000 paragraphs below 600 MB instead of 1 GB, at the same speed.
 
 ## Commands
 

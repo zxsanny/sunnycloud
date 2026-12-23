@@ -1,7 +1,7 @@
 // The last word on a saved document: everything nobody touched has to be in it. The engine keeps the bytes of untouched
 // paragraphs in most documents, but sometimes it writes a whole part anew, and details it does not know are gone then.
 
-import { elements, parse, type Element } from './xml.ts';
+import { attribute, elements, named, parse, type Element } from './xml.ts';
 
 export type Parts = Record<string, Uint8Array>;
 
@@ -12,6 +12,8 @@ export interface Edited {
   removed: Map<string, Set<number>>;
   /** The places of those that are still there. A table that has none of them and some that are gone may be gone too. */
   left: Map<string, Set<number>>;
+  /** Paragraphs some of whose text was deleted, and maybe with it what nobody sees. */
+  shortened: Map<string, Set<number>>;
 }
 
 /** Statistics and dates, made again by the programs that save. */
@@ -22,6 +24,10 @@ const NOTES = new Set(['w:proofErr', 'w:lastRenderedPageBreak']);
 const PROPERTIES = new Set(['w:pPr', 'w:rPr']);
 const TEXTS = new Set(['w:t', 'w:delText', 'w:instrText', 'w:delInstrText', 'm:t']);
 const IDS = /^(?:w:rsid\w*|w14:paraId|w14:textId|xml:space)$/;
+/** Parts that are a text, where the order counts. Others are lists of entries with a name or number each. */
+const FLOWS = new Set(['w:document', 'w:hdr', 'w:ftr']);
+/** What an edited paragraph may have in it that no person sees in the editor. When it is gone, nobody deleted it. */
+const UNSEEN = ['w:ptab', 'w:permStart', 'w:permEnd', 'w:customXml', 'w:smartTag'];
 
 const decoder = new TextDecoder();
 
@@ -37,8 +43,13 @@ export function lostParts(original: Parts, saved: Parts, edited: Edited): string
     const to = parse(decoder.decode(after));
     if (!from || !to || from.name !== to.name || !keepsRoot(from, to)) return true;
     const [touched, removed] = [edited.paragraphs.get(name), edited.removed.get(name)];
-    return touched || removed
-      ? !inOrder(units(from, touched, removed, edited.left.get(name)), units(to))
+    return touched || removed || FLOWS.has(from.name)
+      ? !inOrder(units(from, touched, removed, edited.left.get(name)), units(to)) ||
+          !keepsUnseen(
+            from,
+            to,
+            new Set([...(removed ?? []), ...(edited.shortened.get(name) ?? [])]),
+          )
       : !keepsEntries(from, to);
   });
 }
@@ -60,6 +71,14 @@ function keepsEntries(from: Element, to: Element): boolean {
   return elements(from).every((entry) => have.has(written(entry)));
 }
 
+function keepsUnseen(from: Element, to: Element, deleted: Set<number>): boolean {
+  const gone = named(from, 'w:p').filter((_, ordinal) => deleted.has(ordinal));
+  return UNSEEN.every((name) => {
+    const without = gone.reduce((sum, paragraph) => sum + named(paragraph, name).length, 0);
+    return named(to, name).length >= named(from, name).length - without;
+  });
+}
+
 function inOrder(wanted: string[], have: string[]): boolean {
   let at = 0;
   return wanted.every((unit) => {
@@ -70,7 +89,12 @@ function inOrder(wanted: string[], have: string[]): boolean {
 
 /** What a text part consists of, in its order: each paragraph as a whole, without the touched and removed ones, and
  *  the tags and properties of the tables and blocks around them. */
-function units(root: Element, touched = new Set<number>(), removed = new Set<number>(), left = new Set<number>()): string[] {
+function units(
+  root: Element,
+  touched = new Set<number>(),
+  removed = new Set<number>(),
+  left = new Set<number>(),
+): string[] {
   const found: string[] = [];
   let ordinal = 0;
   const visit = (element: Element) => {
@@ -105,10 +129,15 @@ function count(element: Element): number {
 /** The element as one text; the same for two that say the same. */
 function written(element: Element): string {
   if (NOTES.has(element.name)) return '';
+  // Without this mark, programs leave out the spaces at both ends.
+  const trimmed = element.name === 'w:t' && attribute(element, 'xml:space') !== 'preserve';
   const content = element.content.map((child) => {
     if (typeof child !== 'string') return written(child);
+    if (trimmed) child = child.trim();
     // Line breaks and indents between elements.
-    return TEXTS.has(element.name) || child.trim() ? child.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;')) : '';
+    return TEXTS.has(element.name) || child.trim()
+      ? child.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))
+      : '';
   });
   const inside = content.join('');
   const tag = start(element);

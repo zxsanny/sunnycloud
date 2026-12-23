@@ -21,5 +21,7 @@ test('messages come out whole, however the stream is cut', async () => {
 
 test('an impossible length ends the talk', () => {
   expect(Array.fromAsync(messages(pieces(new Uint8Array([0, 0, 0, 0, 1]), 5)))).rejects.toThrow();
-  expect(Array.fromAsync(messages(pieces(new Uint8Array([255, 255, 255, 255, 1]), 5)))).rejects.toThrow();
+  expect(
+    Array.fromAsync(messages(pieces(new Uint8Array([255, 255, 255, 255, 1]), 5))),
+  ).rejects.toThrow();
 });

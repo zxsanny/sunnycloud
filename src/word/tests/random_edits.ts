@@ -6,7 +6,13 @@ import type { YrsSession } from '@betteroffice/docx/yrs';
 import { open, save } from '../src/word.ts';
 import { person } from './documents.ts';
 
-type Edit = (session: YrsSession, story: string, paraId: string, length: number, next?: string) => unknown;
+type Edit = (
+  session: YrsSession,
+  story: string,
+  paraId: string,
+  length: number,
+  next?: string,
+) => unknown;
 
 let seed = 7;
 const random = (below: number) => {
@@ -21,18 +27,28 @@ const range = (story: string, paraId: string, from: number, to: number, last = p
 const half = (length: number) => Math.max(1, length >> 1);
 
 const EDITS: Record<string, Edit> = {
-  type: (session, story, paraId, length) => session.insertText({ story, paraId, offset: random(length + 1) }, 'typed '),
-  split: (session, story, paraId, length) => session.splitParagraph({ story, paraId, offset: random(length + 1) }),
+  type: (session, story, paraId, length) =>
+    session.insertText({ story, paraId, offset: random(length + 1) }, 'typed '),
+  split: (session, story, paraId, length) =>
+    session.splitParagraph({ story, paraId, offset: random(length + 1) }),
   merge: (session, story, paraId) => session.mergeParagraphs(story, paraId),
-  delete: (session, story, paraId, length) => session.deleteRange(range(story, paraId, random(half(length)), length)),
-  deleteAcross: (session, story, paraId, length, next) => next && session.deleteRange(range(story, paraId, length, 1, next)),
-  bold: (session, story, paraId, length) => session.toggleMark(range(story, paraId, 0, half(length)), { type: 'bold' }),
-  align: (session, story, paraId) => session.setParagraphAttrs(range(story, paraId, 0, 0), { alignment: 'center' }),
-  heading: (session, story, paraId) => session.applyParagraphStyle(range(story, paraId, 0, 0), 'Heading1'),
+  delete: (session, story, paraId, length) =>
+    session.deleteRange(range(story, paraId, random(half(length)), length)),
+  deleteAcross: (session, story, paraId, length, next) =>
+    next && session.deleteRange(range(story, paraId, length, 1, next)),
+  bold: (session, story, paraId, length) =>
+    session.toggleMark(range(story, paraId, 0, half(length)), { type: 'bold' }),
+  align: (session, story, paraId) =>
+    session.setParagraphAttrs(range(story, paraId, 0, 0), { alignment: 'center' }),
+  heading: (session, story, paraId) =>
+    session.applyParagraphStyle(range(story, paraId, 0, 0), 'Heading1'),
   link: (session, story, paraId, length) =>
     session.setHyperlink(range(story, paraId, 0, half(length)), { href: 'https://example.com/' }),
   bullet: (session, story, paraId) =>
-    session.setParagraphAttrs(range(story, paraId, 0, 0), session.ensureListDefinition(story, paraId, 'bullet')),
+    session.setParagraphAttrs(
+      range(story, paraId, 0, 0),
+      session.ensureListDefinition(story, paraId, 'bullet'),
+    ),
 };
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -54,7 +70,13 @@ async function run(path: string, seconds: number): Promise<void> {
       const name = Object.keys(EDITS)[random(Object.keys(EDITS).length)]!;
       if (!all[index]) continue;
       try {
-        EDITS[name]!(session, story, all[index].paraId, all[index].text.length, all[index + 1]?.paraId);
+        EDITS[name]!(
+          session,
+          story,
+          all[index].paraId,
+          all[index].text.length,
+          all[index + 1]?.paraId,
+        );
         done.push(name);
       } catch {
         // The engine takes no such edit here; nor does it from a person.
@@ -70,4 +92,5 @@ async function run(path: string, seconds: number): Promise<void> {
 
 console.debug = () => {};
 const [seconds, ...paths] = process.argv.slice(2);
-for (const path of paths) await run(path, Number(seconds)).catch((error) => console.log(path, reason(error)));
+for (const path of paths)
+  await run(path, Number(seconds)).catch((error) => console.log(path, reason(error)));

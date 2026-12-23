@@ -9,7 +9,8 @@ export interface Element {
   at: [number, number, number, number];
 }
 
-const TAG = /<!--[^]*?-->|<\?[^]*?\?>|<!\[CDATA\[[^]*?\]\]>|<(\/?)([^\s/>!?]+)((?:"[^"]*"|'[^']*'|[^"'<>])*?)(\/?)>/g;
+const TAG =
+  /<!--[^]*?-->|<\?[^]*?\?>|<!\[CDATA\[[^]*?\]\]>|<(\/?)([^\s/>!?]+)((?:"[^"]*"|'[^']*'|[^"'<>])*?)(\/?)>/g;
 const ATTRIBUTE = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
@@ -34,7 +35,12 @@ export function parse(xml: string): Element | null {
       path.pop();
       continue;
     }
-    const element: Element = { name, attributes: read(attributes!), content: [], at: [tag.index, at, at, at] };
+    const element: Element = {
+      name,
+      attributes: read(attributes!),
+      content: [],
+      at: [tag.index, at, at, at],
+    };
     parent.content.push(element);
     if (!empty) path.push(element);
   }
@@ -58,15 +64,28 @@ const text = (written: string) =>
     return String.fromCodePoint(hex ? parseInt(hex, 16) : Number(decimal));
   });
 
-/** The part with other text in the given places, which must not overlap. */
-export function replaced(xml: string, places: { from: number; to: number; text: string }[]): string {
-  const ordered = [...places].sort((a, b) => b.from - a.from);
-  return ordered.reduce((all, { from, to, text }) => all.slice(0, from) + text + all.slice(to), xml);
+/** The part with other text in the given places, which must not overlap. Texts for one place keep their order. */
+export function replaced(
+  xml: string,
+  places: { from: number; to: number; text: string }[],
+): string {
+  const pieces: string[] = [];
+  let at = 0;
+  for (const { from, to, text } of places.toSorted((a, b) => a.from - b.from || a.to - b.to)) {
+    pieces.push(xml.slice(at, from), text);
+    at = to;
+  }
+  return places.length > 0 ? [...pieces, xml.slice(at)].join('') : xml;
 }
 
 /** Every element of that name, the inner ones too, in the order of the part. */
-export function named(element: Element, ...names: string[]): Element[] {
-  return elements(element).flatMap((child) => [...(names.includes(child.name) ? [child] : []), ...named(child, ...names)]);
+export function named(element: Element, name: string, found: Element[] = []): Element[] {
+  for (const child of elements(element)) {
+    if (child.name === name) found.push(child);
+    named(child, name, found);
+  }
+  return found;
 }
 
-export const attribute = (element: Element, name: string) => element.attributes.find(([key]) => key === name)?.[1];
+export const attribute = (element: Element, name: string) =>
+  element.attributes.find(([key]) => key === name)?.[1];

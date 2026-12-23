@@ -1,7 +1,7 @@
 // One Word file and the questions about it. It keeps the original and no edits: those are with the server, which sends
 // all of them with every save.
 
-import type { Message } from './frames.ts';
+import { MOST_BYTES, type Message } from './frames.ts';
 import { open, Refused, save, Unreadable } from './word.ts';
 
 export const ASK = {
@@ -20,11 +20,16 @@ export class Engine {
 
   async answer({ kind, bytes }: Message): Promise<Message> {
     try {
-      return { kind: ANSWER.DONE, bytes: await this.ask(kind, bytes) };
+      const answer = await this.ask(kind, bytes);
+      if (answer.length > MOST_BYTES) throw new Refused('above the largest answer');
+      return { kind: ANSWER.DONE, bytes: answer };
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
       // What was not foreseen is no edit either: the file on the disk is as it was.
-      return { kind: error instanceof Unreadable ? ANSWER.UNREADABLE : ANSWER.REFUSED, bytes: Buffer.from(why) };
+      return {
+        kind: error instanceof Unreadable ? ANSWER.UNREADABLE : ANSWER.REFUSED,
+        bytes: Buffer.from(why),
+      };
     }
   }
 

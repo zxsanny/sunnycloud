@@ -3,12 +3,24 @@ import { strToU8 } from 'fflate';
 
 import { lostParts, type Edited } from '../src/untouched.ts';
 
-const NOBODY: Edited = { paragraphs: new Map(), removed: new Map(), left: new Map() };
+const NOBODY: Edited = {
+  paragraphs: new Map(),
+  removed: new Map(),
+  left: new Map(),
+  shortened: new Map(),
+};
 const TEXT = 'word/document.xml';
 
-const parts = (body: string, more = {}) => ({ [TEXT]: strToU8(`<w:body>${body}</w:body>`), ...more });
-const paragraph = (words: string, looks = '') => `<w:p><w:r>${looks}<w:t>${words}</w:t></w:r></w:p>`;
-const edited = (...ordinals: number[]): Edited => ({ ...NOBODY, paragraphs: new Map([[TEXT, new Set(ordinals)]]) });
+const parts = (body: string, more = {}) => ({
+  [TEXT]: strToU8(`<w:body>${body}</w:body>`),
+  ...more,
+});
+const paragraph = (words: string, looks = '') =>
+  `<w:p><w:r>${looks}<w:t>${words}</w:t></w:r></w:p>`;
+const edited = (...ordinals: number[]): Edited => ({
+  ...NOBODY,
+  paragraphs: new Map([[TEXT, new Set(ordinals)]]),
+});
 
 test('a loss is found', () => {
   const [one, two] = [paragraph('One'), paragraph('Two', '<w:rPr><w:noProof/></w:rPr>')];
@@ -22,7 +34,9 @@ test('a loss is found', () => {
 });
 
 test('an edit is no loss, nor is another way to write the same', () => {
-  const original = parts(paragraph('One') + '<w:p w:rsidR="00A1"><w:pPr></w:pPr><w:proofErr w:type="spellStart"/></w:p>');
+  const original = parts(
+    paragraph('One') + '<w:p w:rsidR="00A1"><w:pPr></w:pPr><w:proofErr w:type="spellStart"/></w:p>',
+  );
 
   expect(lostParts(original, parts(paragraph('Other') + '\n <w:p/>'), edited(0))).toEqual([]);
 });
@@ -31,7 +45,7 @@ test('a table goes only with its last paragraph', () => {
   const row = (words: string) => `<w:tr><w:tc>${paragraph(words)}</w:tc></w:tr>`;
   const original = parts(`<w:tbl>${row('One')}${row('Two')}</w:tbl>`);
   const gone = (removed: number[], left: number[]): Edited => ({
-    paragraphs: new Map(),
+    ...NOBODY,
     removed: new Map([[TEXT, new Set(removed)]]),
     left: new Map([[TEXT, new Set(left)]]),
   });
