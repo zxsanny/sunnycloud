@@ -628,8 +628,8 @@ jobs:
             ~/.pub-cache
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
-  # AZ-3935: the web app (src/web). Bun 1.4.5 installs and runs the scripts; the runner's Node (22 or newer) runs vite,
-  # vitest, eslint and svelte-check. Lint, typecheck, unit tests (they include a scan of a real production build for
+  # AZ-3935: the web app (src/web). Bun 1.4.5 installs the packages and runs every tool
+  # (vite, vitest, eslint, svelte-check, Playwright), without Node. Lint, typecheck, unit tests (they include a scan of a real production build for
   # inline scripts and foreign URLs, the CSP of the deployment), the production build, client drift (the OpenAPI
   # snapshot equals 11's document from `openapi_diff print`, and the committed client equals what the snapshot
   # generates), bun audit. The Worker's sync-core-wasm is built first (wasm-pack). Steps live in src/web/ci/web-ci.sh.
@@ -649,11 +649,6 @@ jobs:
           key: web-${{ hashFiles('src/rust-toolchain.toml', 'src/Cargo.lock', 'src/Cargo.toml') }}
           cache-on-failure: true
           save-if: ${{ github.event_name == 'push' }}
-      # Bun installs packages and runs the scripts, but hands the tools' node-shebang bins (vite, vitest, eslint) to Node,
-      # so Node 22 is pinned here instead of relying on what the runner image ships.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '22'
       - name: Install bun, wasm-pack and the wasm-bindgen CLI
         run: scripts/ci/watchdog.sh --name install-tools -- scripts/ci/install-tools.sh bun wasm-pack wasm-bindgen cargo-about
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

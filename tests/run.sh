@@ -240,6 +240,7 @@ run_web_suites() { # run_web_suites <ctl-net gateway> [playwright arguments...]
   rm -f "$RESULTS/report.csv" "$RESULTS/not-run.csv" "$RESULTS/metrics.json"
   mkdir -p "$RESULTS/web"
   dc rm --force browsers
+  dc build browsers
   log "running the web suites: Playwright in the browsers container ($*)"
   dc run --rm --no-deps -T -e "E2E_CTL_URL=http://$gateway:$CTL_PORT" browsers "$@" || rc=$?
   log "web suites exit code: $rc"

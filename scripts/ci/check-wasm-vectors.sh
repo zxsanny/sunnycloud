@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Cross-implementation vector gate of sync-core (AZ-3969, contract 13_sync_core/wasm_exports.md):
-# the shared vector file must give 0 differences natively, in the WASM build under Node, Chromium, Firefox
+# the shared vector file must give 0 differences natively, in the WASM build under Bun, Chromium, Firefox
 # and WebKit, and (EMU tier) in the Kotlin UniFFI build. A difference fails the gate and names the case.
 #
-#   scripts/ci/check-wasm-vectors.sh [--vectors FILE] [--legs native,node,browsers,uniffi] [--require-browsers]
+#   scripts/ci/check-wasm-vectors.sh [--vectors FILE] [--legs native,bun,browsers,uniffi] [--require-browsers]
 #
 # Browsers run through Playwright 1.65.0 (PLAYWRIGHT_DIR=<node_modules/playwright>, else the web app's own);
 # a browser that cannot start reports NOT-RUN(<reason>), which fails the gate only with --require-browsers.
@@ -13,7 +13,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 crate="$repo_root/src/sync-core-wasm"
 vectors="$crate/vectors/sync_core_vectors.txt"
-legs="native,node,browsers,uniffi"
+legs="native,bun,browsers,uniffi"
 require_browsers=0
 pkg="${WASM_VECTORS_PKG_DIR:-$repo_root/src/target/wasm-vectors/pkg}"
 tag="[check-wasm-vectors]"
@@ -59,7 +59,7 @@ if [ -n "$forbidden" ]; then
   exit 1
 fi
 
-if has_leg node || has_leg browsers; then
+if has_leg bun || has_leg browsers; then
   echo "$tag step 2/6: wasm-pack build --target web -> $pkg"
   wasm-pack build "$crate" --target web --release --out-dir "$pkg" --out-name sync_core_wasm -- --locked
   for export in "function hash_block" "function rollup" "function new_commit_id" "function client_key_for_mobile" \
@@ -80,9 +80,9 @@ if has_leg native; then
   fi
 fi
 
-echo "$tag step 4/6: Node leg ($(node --version))"
-if has_leg node; then
-  run_legs node node "$crate/js/node-runner.mjs" "$pkg" "$vectors"
+echo "$tag step 4/6: Bun leg ($(bun --version))"
+if has_leg bun; then
+  run_legs bun bun "$crate/js/bun-runner.mjs" "$pkg" "$vectors"
 fi
 
 echo "$tag step 5/6: browser legs"
@@ -93,7 +93,7 @@ if has_leg browsers; then
     playwright="$own"
   fi
   echo "$tag playwright: ${playwright:-not found}"
-  run_legs browsers node "$crate/js/browser-runner.mjs" "$pkg" "$vectors" "$playwright"
+  run_legs browsers bun "$crate/js/browser-runner.mjs" "$pkg" "$vectors" "$playwright"
 fi
 
 echo "$tag step 6/6: UniFFI leg"

@@ -1,6 +1,7 @@
 // AZ-3945 (amended 2026-11-20): thumbnail states come as pushed frames; REST asks only on first load and as the one
 // catch-up after a reconnect, each time in one request for all the hashes it needs.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { json } from '../../../tests/support/http';
 import { TreeServer, makeNode, type Node } from '../../../tests/support/treeServer';
 import { folderStore } from './folder.svelte';
 
@@ -57,6 +58,52 @@ describe('thumbnail states: first load', () => {
     expect(folderStore.thumbs[hashOf(ready)]).toBe('ready');
     expect(folderStore.thumbs[hashOf(pending)]).toBe('pending');
     expect(folderStore.thumbs[hashOf(failed)]).toBe('failed');
+  });
+});
+
+describe('thumbnail states: a push that arrives while an answer is on its way', () => {
+  /** Holds the next answer to `POST /thumbnail-states` back; the returned function lets it go. */
+  function holdAnswer(states: Record<string, string>) {
+    let release = () => {};
+    const held = new Promise<Response>((resolve) => {
+      release = () => resolve(json({ states }));
+    });
+    server.intercept = (_method, path) => (path === '/api/v1/thumbnail-states' ? held : undefined);
+    return () => release();
+  }
+
+  it('keeps the pushed state when the older answer of the first load still says pending', async () => {
+    // Arrange
+    const photo = file('a.jpg', 'image/jpeg');
+    const other = file('b.jpg', 'image/jpeg');
+    const release = holdAnswer({ [hashOf(photo)]: 'pending', [hashOf(other)]: 'failed' });
+    await folderStore.open(null);
+    await vi.waitFor(() => expect(stateCalls()).toHaveLength(1));
+
+    // Act
+    folderStore.setThumbState(hashOf(photo), 'ready');
+    release();
+
+    // Assert
+    await vi.waitFor(() => expect(folderStore.thumbs[hashOf(other)]).toBe('failed'));
+    expect(folderStore.thumbs[hashOf(photo)]).toBe('ready');
+  });
+
+  it('keeps the pushed state when the older answer of the catch-up still says pending', async () => {
+    // Arrange
+    const photo = file('a.jpg', 'image/jpeg', 'pending');
+    await folderStore.open(null);
+    await vi.waitFor(() => expect(folderStore.thumbs[hashOf(photo)]).toBe('pending'));
+    const release = holdAnswer({ [hashOf(photo)]: 'pending' });
+    const caughtUp = folderStore.refreshPendingThumbs();
+
+    // Act
+    folderStore.setThumbState(hashOf(photo), 'ready');
+    release();
+    await caughtUp;
+
+    // Assert
+    expect(folderStore.thumbs[hashOf(photo)]).toBe('ready');
   });
 });
 

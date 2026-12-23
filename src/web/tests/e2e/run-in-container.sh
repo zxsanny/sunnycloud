@@ -7,9 +7,9 @@ set -uo pipefail
 cd /web || exit 1
 mkdir -p "$HOME"
 rc=0
-node node_modules/@playwright/test/cli.js test --config playwright.config.ts "$@" </dev/null || rc=$?
+bun node_modules/@playwright/test/cli.js test --config playwright.config.ts "$@" </dev/null || rc=$?
 safari_rc=0
-node tests/e2e/safari/run-safari.mjs --append --results "$E2E_RESULTS_DIR" </dev/null || safari_rc=$?
+bun tests/e2e/safari/run-safari.mjs --append --results "$E2E_RESULTS_DIR" </dev/null || safari_rc=$?
 if (( safari_rc != 0 )); then
   printf '[web] the Safari runner exited %s\n' "$safari_rc" >&2
   (( rc == 0 )) && rc=$safari_rc

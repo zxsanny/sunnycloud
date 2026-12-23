@@ -1,2 +1,6 @@
 [install]
 exact = true
+
+# Playwright's and TypeScript's files start with `#!/usr/bin/env node`: Bun runs them itself, no Node is needed.
+[run]
+bun = true

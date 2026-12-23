@@ -7,11 +7,11 @@ next to the `/api` proxy. Conventions: `_docs/02_document/components/16_web_app/
 ## Commands
 
 Bun 1.4.5 is the package manager and script runner (`packageManager`, `bunfig.toml` with `exact = true`; the lockfile is
-`bun.lock`). Node 22 or newer must also be on PATH: the bins of vite, vitest, eslint and svelte-check start with
-`#!/usr/bin/env node`, so `bun run <script>` runs them under Node. Forcing them under Bun (`bun --bun run test`) breaks
-vitest's forks pool (`child.channel.unref is not a function`), and under the threads pool Bun's `Request` reports
-`credentials: "include"`, which fails one client test; so the scripts do not use `--bun`. Bun itself runs
-`bun scripts/gen-api.mjs`. Bun loads `.env` (no dotenv); see `.env.example`.
+`bun.lock`). It also runs every tool; Node is not needed. The files of vite, vitest, eslint and svelte-check start with
+`#!/usr/bin/env node`; `[run] bun = true` in `bunfig.toml` makes Bun run them itself. Three things about vitest under
+Bun 1.4.5: the forks pool does not start (`child.channel.unref is not a function`), so the tests use threads; 18 threads
+in one process hang, so `scripts/test.sh` runs up to four processes of 4; and Bun's `Request` always reports
+`credentials: "include"`, so `tests/setup.ts` makes it keep the value it was given. Bun loads `.env` (no dotenv); see `.env.example`.
 
 | Command                                 | What it does                                                                                                                                                                                                                                                      |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -22,10 +22,10 @@ vitest's forks pool (`child.channel.unref is not a function`), and under the thr
 | `bun run lint`                          | ESLint and `prettier --check`.                                                                                                                                                                                                                                    |
 | `bun run format` / `bun run format:fix` | `prettier --check` / `prettier --write`.                                                                                                                                                                                                                          |
 | `bun run typecheck`                     | `svelte-check`, failing on warnings (types for `.svelte` and `.ts`).                                                                                                                                                                                              |
-| `bun run test`                          | Vitest, verbose. Includes a real production build and its CSP scan.                                                                                                                                                                                               |
+| `bun run test`                          | Vitest, verbose (`scripts/test.sh`); a file or a vitest option after it runs only that. Includes a real production build and its CSP scan.                                                                                                                        |
 | `bun run build:wasm`                    | Builds `sync-core-wasm` into `wasm/pkg` and `vault-core` into `wasm/vault` (both gitignored). Needed before `build`, `typecheck` and `test`.                                                                                                                      |
 | `bun run test:ui`                       | Light browser specs (AZ-3671): one Chromium on the built app with the unit tests' fake servers, no stack: 21-file drop, resume after a reload, changed file, thumbnail push, verified and refused download. About 15 s. Needs `playwright install chromium` once. |
-| `bun run check:large`                   | Manual: pushes a generated file (1 GiB; `LARGE_CHECK_MIB`) through the Worker code path against a fake server and prints the peak RSS. Runs under Node (it uses `fs.openAsBlob`).                                                                                 |
+| `bun run check:large`                   | Manual: pushes a generated file (1 GiB; `LARGE_CHECK_MIB`) through the Worker code path against a fake server and prints the peak RSS.                                                                                                                            |
 | `bun run gen:api`                       | Regenerates the typed client sources from `openapi/openapi.json`; `bun run gen:api --refresh <path/to/sunnycloud>` first replaces the snapshot with the output of `<binary> openapi`; build that binary with `--features vault`.                                  |
 | `bun audit --audit-level=high`          | Known advisories of the lockfile.                                                                                                                                                                                                                                 |
 | `src/web/ci/web-ci.sh`                  | All of the above in CI order, plus client drift. The `web` job in `ci.yml` runs it.                                                                                                                                                                               |

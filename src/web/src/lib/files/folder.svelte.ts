@@ -427,8 +427,14 @@ class FolderStore {
     if (generation !== this.generation || !answer.ok) return;
     for (const hash of hashes) {
       const state = answer.value.states[hash];
-      if (state) this.thumbs[hash] = state;
+      if (state && !this.pushedMeanwhile(hash)) this.thumbs[hash] = state;
     }
+  }
+
+  /** True when a frame brought the state while the REST answer was on its way: that answer may be older. */
+  private pushedMeanwhile(hash: string): boolean {
+    const state = this.thumbs[hash];
+    return state !== undefined && state !== 'pending';
   }
 
   /** One `POST /thumbnail-states` for the previewable files of a page (a REST first load, not a poll). */
@@ -452,6 +458,7 @@ class FolderStore {
     const answer = await api.postThumbnailStates(hashes);
     if (generation !== this.generation) return;
     for (const hash of hashes) {
+      if (this.pushedMeanwhile(hash)) continue;
       // A hash the server leaves out has no preview job: it shows the neutral icon.
       this.thumbs[hash] = answer.ok ? (answer.value.states[hash] ?? 'none') : 'none';
     }

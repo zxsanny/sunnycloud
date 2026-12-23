@@ -1,6 +1,6 @@
 // Browser legs of the vector gate: serves the package, this directory and the vector file on 127.0.0.1,
 // opens browser-host.html in each Playwright browser and reads the Worker's result.
-// Usage: node browser-runner.mjs <pkg dir> <vector file> <playwright package dir or ""> [browser...]
+// Usage: bun browser-runner.mjs <pkg dir> <vector file> <playwright package dir or ""> [browser...]
 // Prints `LEG <browser> PASS|FAIL(...)|NOT-RUN(<reason>)`; a browser that cannot start is NOT-RUN, never
 // PASS. Exit 1 when any browser FAILs.
 

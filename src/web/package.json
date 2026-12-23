@@ -4,9 +4,6 @@
   "private": true,
   "type": "module",
   "description": "sunnycloud web app: Svelte 5 single-page application served as static files",
-  "engines": {
-    "node": ">=22"
-  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -15,7 +12,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --check .",
     "format:fix": "prettier --write .",
-    "test": "vitest run --reporter verbose",
+    "test": "bash scripts/test.sh",
     "gen:api": "bun scripts/gen-api.mjs",
     "build:wasm": "bash scripts/build-wasm.sh",
     "test:ui": "playwright test --config playwright.ui.config.ts",

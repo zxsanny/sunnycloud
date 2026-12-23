@@ -29,7 +29,7 @@ COPY src/ ./
 RUN CARGO_TARGET_DIR=/build/wasm-target bash web/scripts/build-wasm.sh
 
 # The web app bundle: the bun pin of the repository (tests/mocks/idp uses the same image), the committed lockfile, the
-# production build. The image runs the node-shebang bins of Vite with bun itself, so no Node install is needed.
+# production build. Bun runs Vite itself (src/web/bunfig.toml); no Node is needed.
 FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS web
 WORKDIR /build/web
 COPY src/web/package.json src/web/bun.lock src/web/bunfig.toml ./

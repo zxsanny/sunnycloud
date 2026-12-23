@@ -13,7 +13,7 @@ const intermediate = process.env.E2E_CHROMIUM_TRUST ?? '/certs/intermediate.pem'
 /**
  * Chromium reads no file trust store on Linux. `--ignore-certificate-errors-spki-list` with the key of Caddy's
  * intermediate CA (the one that signs the site certificate) makes it ignore any certificate error (issuer, name,
- * expiry) for a chain that holds that key; it checks neither issuer nor host name itself. The global setup's Node TLS
+ * expiry) for a chain that holds that key; it checks neither issuer nor host name itself. The global setup's own TLS
  * check against Caddy's root alone verifies the chain and the host name once per run.
  */
 function chromiumTrust(): string[] {
