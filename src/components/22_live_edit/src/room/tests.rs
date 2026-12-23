@@ -83,7 +83,8 @@ impl RoomFile for Memory {
     }
 
     async fn open(&self, kind: Kind, content: Vec<u8>) -> Result<Box<dyn Content>, LiveEnd> {
-        let inner = content::open(kind, content, &LiveLimits::default(), None).await?;
+        let now = sc_clock::Timestamp::from_unix_micros(0);
+        let inner = content::open(kind, content, &LiveLimits::default(), None, now).await?;
         Ok(Box::new(Fragile(inner, self.clone())))
     }
 

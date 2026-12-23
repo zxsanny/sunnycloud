@@ -5,6 +5,8 @@ mod book;
 mod copy;
 mod edit;
 pub mod parts;
+#[cfg(feature = "wasm")]
+pub mod web;
 
 pub use book::{Act, Book, BookError, Entry, Refusal};
 pub use copy::{Copy, Followed};

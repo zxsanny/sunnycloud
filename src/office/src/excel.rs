@@ -56,8 +56,9 @@ fn propose(book: &mut Book, payload: &[u8]) -> Answer {
 }
 
 fn follow(book: &mut Book, log: &[u8]) -> Result<(), String> {
-    let (place, mut entries) = log.split_first_chunk().ok_or("the log is cut off")?;
-    book.starts_at(u64::from_le_bytes(*place));
+    let (place, rest) = log.split_first_chunk().ok_or("the log is cut off")?;
+    let (now, mut entries) = rest.split_first_chunk().ok_or("the log is cut off")?;
+    book.starts_at(u64::from_le_bytes(*place), f64::from_le_bytes(*now));
     while !entries.is_empty() {
         let (entry, rest) = split(entries).ok_or("the log is cut off")?;
         let entry: Entry = from_slice(entry).map_err(|error| error.to_string())?;

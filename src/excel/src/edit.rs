@@ -87,13 +87,31 @@ impl Area {
         CellRange::new(cell(self.row, self.col), cell(self.to_row, self.to_col))
     }
 
-    fn cell(row: u32, col: u32) -> Self {
+    pub(crate) fn cell(row: u32, col: u32) -> Self {
         Area {
             row,
             col,
             to_row: row,
             to_col: col,
         }
+    }
+
+    /// Both together, when they meet and `other` is not inside.
+    #[cfg(feature = "wasm")]
+    pub(crate) fn with(self, other: CellRange) -> Option<Self> {
+        let other = Area {
+            row: other.start.row,
+            col: other.start.col,
+            to_row: other.end.row,
+            to_col: other.end.col,
+        };
+        let both = Area {
+            row: self.row.min(other.row),
+            col: self.col.min(other.col),
+            to_row: self.to_row.max(other.to_row),
+            to_col: self.to_col.max(other.to_col),
+        };
+        (self.meets(other) && both != self).then_some(both)
     }
 
     fn meets(self, other: Area) -> bool {

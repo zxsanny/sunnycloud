@@ -7,7 +7,7 @@ import {
   type DecorationSet,
 } from '@codemirror/view';
 import * as Y from 'yjs';
-import type { LivePerson } from './liveFile.svelte';
+import type { LivePerson } from './connection.svelte';
 
 /** Colours to tell people apart by, `--person-0` and up of the editor's theme. */
 export const PERSON_COLOURS = 6;

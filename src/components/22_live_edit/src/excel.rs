@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use contracts::LiveEnd;
 use office_shared::{excel as ask, split};
+use sc_clock::Timestamp;
 use sc_observability::log_warn;
 
 use crate::content::NotWritten;
@@ -27,32 +28,47 @@ pub(crate) struct ExcelFile {
     file: OfficeFile,
     /// How many edits of the log the file has in it.
     file_at: u64,
+    /// The time in its formulas, in days since the end of 1899.
+    now: f64,
     /// The log from this place on: some of it may be older than the file, for people who lost their connection.
     log_from: u64,
     log: Vec<Vec<u8>>,
 }
 
 impl ExcelFile {
-    pub(crate) async fn open(office: &Path, file: Vec<u8>) -> Result<Self, LiveEnd> {
+    pub(crate) async fn open(
+        office: &Path,
+        file: Vec<u8>,
+        now: Timestamp,
+    ) -> Result<Self, LiveEnd> {
         let file = OfficeFile::open(office, office_shared::EXCEL, file).await?;
-        Ok(ExcelFile {
-            file,
-            file_at: 0,
-            log_from: 0,
-            log: Vec::new(),
-        })
+        Self::start(file, 0, excel_time(now), Vec::new()).await
     }
 
     pub(crate) async fn restore(office: &Path, journal: &[Vec<u8>]) -> Result<Self, LiveEnd> {
         let (state, since) = journal.split_first().ok_or(LiveEnd::Failed)?;
-        let (at, file, before) = read_state(state).ok_or(LiveEnd::Failed)?;
+        let State {
+            at,
+            now,
+            file,
+            log: before,
+        } = read_state(state).ok_or(LiveEnd::Failed)?;
         let log: Vec<Vec<u8>> = before.into_iter().chain(since.iter().cloned()).collect();
         // It was opened before, so a refusal now is the process's fault, not the file's.
-        let mut file = OfficeFile::open(office, office_shared::EXCEL, file.to_vec())
+        let file = OfficeFile::open(office, office_shared::EXCEL, file.to_vec())
             .await
             .map_err(|_| LiveEnd::Failed)?;
+        Self::start(file, at, now, log).await
+    }
+
+    async fn start(
+        mut file: OfficeFile,
+        at: u64,
+        now: f64,
+        log: Vec<Vec<u8>>,
+    ) -> Result<Self, LiveEnd> {
         let entries: Vec<u8> = log.iter().flat_map(|entry| behind_length(entry)).collect();
-        let payload: [&[u8]; 2] = [&at.to_le_bytes(), &entries];
+        let payload: [&[u8]; 3] = [&at.to_le_bytes(), &now.to_le_bytes(), &entries];
         let followed = file.engine.ask(ask::FOLLOW, &payload, FOLLOW_WAIT);
         if let Err(error) = followed.await {
             log_warn!("the edits of a workbook were not made again", err = &error);
@@ -61,6 +77,7 @@ impl ExcelFile {
         Ok(ExcelFile {
             file,
             file_at: at,
+            now,
             log_from: at,
             log,
         })
@@ -115,6 +132,7 @@ impl ExcelFile {
         };
         let (at, file, since) = known.unwrap_or_else(all);
         let mut state = at.to_le_bytes().to_vec();
+        state.extend(self.now.to_le_bytes());
         state.extend(behind_length(file));
         state.extend(since.iter().flat_map(|entry| behind_length(entry)));
         Ok(state)
@@ -161,11 +179,27 @@ fn behind_length(bytes: &[u8]) -> impl Iterator<Item = u8> {
         .chain(bytes.iter().copied())
 }
 
-/// How many edits the file has in it, the file, and the edits after them.
-type State<'a> = (u64, &'a [u8], Vec<Vec<u8>>);
+fn excel_time(now: Timestamp) -> f64 {
+    const DAY_MICROS: f64 = 86_400_000_000.0;
+    const FIRST_OF_1970: f64 = 25_569.0;
+    // Exact: a double holds microseconds of this and the next century whole.
+    #[allow(clippy::cast_precision_loss)]
+    let micros = now.as_unix_micros() as f64;
+    FIRST_OF_1970 + micros / DAY_MICROS
+}
+
+struct State<'a> {
+    /// How many edits the file has in it.
+    at: u64,
+    now: f64,
+    file: &'a [u8],
+    /// The edits after them.
+    log: Vec<Vec<u8>>,
+}
 
 fn read_state(state: &[u8]) -> Option<State<'_>> {
-    let (at, rest) = state.split_first_chunk::<8>()?;
+    let (at, rest) = state.split_first_chunk()?;
+    let (now, rest) = rest.split_first_chunk()?;
     let (file, mut rest) = split(rest)?;
     let mut log = Vec::new();
     while !rest.is_empty() {
@@ -173,5 +207,10 @@ fn read_state(state: &[u8]) -> Option<State<'_>> {
         log.push(entry.to_vec());
         rest = after;
     }
-    Some((u64::from_le_bytes(*at), file, log))
+    Some(State {
+        at: u64::from_le_bytes(*at),
+        now: f64::from_le_bytes(*now),
+        file,
+        log,
+    })
 }

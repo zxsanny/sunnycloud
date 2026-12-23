@@ -9,7 +9,14 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The exports for the page's Worker (src/web.rs).
+wasm = ["dep:wasm-bindgen", "dep:serde_json", "dep:xlsx_render"]
+
 [dependencies]
+serde_json = { workspace = true, optional = true }
+wasm-bindgen = { workspace = true, optional = true }
+xlsx_render = { package = "betteroffice-xlsx-render", version = "=0.7.1", optional = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 betteroffice-opc = "=0.7.1"

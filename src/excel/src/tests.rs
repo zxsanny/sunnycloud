@@ -2,7 +2,9 @@
 
 use std::collections::VecDeque;
 
-use betteroffice_xlsx::{CellRange, Sheet, SheetId, StylePatch, Workbook, WorkbookModel};
+use betteroffice_xlsx::{
+    CellRange, CellValue, Sheet, SheetId, StylePatch, Workbook, WorkbookModel,
+};
 
 use crate::edit::cell;
 use crate::{Act, Area, Axis, Book, Copy, Edit, Entry, Followed, Refusal, Typed};
@@ -193,6 +195,39 @@ fn a_value_typed_while_a_row_comes_in_above_lands_in_the_row_its_author_saw() {
     room.settle();
     assert_eq!(input(&room.server, 6, 0), "mine");
     assert_eq!(input(&room.server, 7, 5), "=A7+Two!A6");
+}
+
+#[test]
+fn a_selection_stays_on_the_cells_its_person_sees() {
+    let mut room = Room::new(&file(), 2);
+    let area = Area {
+        row: 4,
+        col: 1,
+        to_row: 6,
+        to_col: 1,
+    };
+    room.edit(0, rows(2, 3, true)).expect("possible");
+    room.settle();
+    let moved = Area {
+        row: 7,
+        to_row: 9,
+        ..area
+    };
+    assert_eq!(room.people[1].0.moved(0, area), Some((0, moved)));
+    room.edit(0, rows(7, 3, false)).expect("possible");
+    room.settle();
+    assert_eq!(room.people[1].0.moved(0, moved), None);
+}
+
+#[test]
+fn the_time_in_formulas_is_the_one_the_workbook_was_opened_at() {
+    let mut book = Book::open(&file(), 0).expect("a book");
+    book.starts_at(0, 46_379.5);
+    book.apply(&types(8, 5, "=TODAY()")).expect("possible");
+    let value = book.workbook().model().sheets[0]
+        .cell(cell(8, 5))
+        .map(|cell| cell.value.clone());
+    assert_eq!(value, Some(CellValue::Number { value: 46_379.0 }));
 }
 
 #[test]

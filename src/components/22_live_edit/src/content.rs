@@ -4,6 +4,7 @@ use std::path::Path;
 
 use async_trait::async_trait;
 use contracts::LiveEnd;
+use sc_clock::Timestamp;
 
 use crate::excel::ExcelFile;
 use crate::room::LiveLimits;
@@ -73,6 +74,7 @@ pub(crate) async fn open(
     file: Vec<u8>,
     limits: &LiveLimits,
     office: Option<&Path>,
+    now: Timestamp,
 ) -> Result<Box<dyn Content>, LiveEnd> {
     if file.len() > kind.most_bytes(limits) {
         return Err(LiveEnd::Unreadable);
@@ -87,7 +89,7 @@ pub(crate) async fn open(
         }
         Kind::Excel => {
             let office = office.ok_or(LiveEnd::Unreadable)?;
-            Ok(Box::new(ExcelFile::open(office, file).await?))
+            Ok(Box::new(ExcelFile::open(office, file, now).await?))
         }
     }
 }

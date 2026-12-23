@@ -96,6 +96,8 @@ pub struct Book {
     opened_at: u64,
     /// An edit is new, not from the log: nobody has seen it saved yet.
     tries_saves: bool,
+    /// The time in formulas, as Excel counts it: the same for everybody, however long the workbook is open.
+    now: Option<f64>,
     log: Vec<Logged>,
     pub(crate) standing: Vec<Standing>,
     names_at_open: Arc<[String]>,
@@ -116,6 +118,7 @@ impl Book {
             first,
             opened_at: first,
             tries_saves: false,
+            now: None,
             log: Vec::new(),
             standing: Vec::new(),
         })
@@ -130,9 +133,11 @@ impl Book {
         &self.workbook
     }
 
-    /// For a file that has the first `place` entries of the log in it already. Before any other is taken.
-    pub fn starts_at(&mut self, place: u64) {
+    /// For a file that has the first `place` entries of the log in it already, opened first at `now`, in days since the
+    /// end of 1899. Before any other is taken.
+    pub fn starts_at(&mut self, place: u64, now: f64) {
         (self.first, self.opened_at) = (place, place);
+        self.now = Some(now);
     }
 
     /// Opens its own saved file in its place, so that the steps to undo do not grow without end. Edits made on the
@@ -335,7 +340,7 @@ impl Book {
 
     /// Whether the engine has a step to undo now; an edit that changes nothing leaves none.
     pub(crate) fn apply(&mut self, edit: &Edit) -> Result<bool, Refusal> {
-        let options = CalculationOptions::default();
+        let options = self.options();
         let done = match edit {
             Edit::Cells { sheet, cells } => {
                 let copied: Vec<bool> = cells.iter().map(|typed| typed.copied).collect();
@@ -357,9 +362,16 @@ impl Book {
             .map_err(|error| Refusal::NotPossible(error.to_string()))
     }
 
+    fn options(&self) -> CalculationOptions {
+        CalculationOptions {
+            now_serial: self.now,
+        }
+    }
+
     pub(crate) fn step_back(&mut self) -> Result<(), Refusal> {
+        let options = self.options();
         self.workbook
-            .undo(CalculationOptions::default())
+            .undo(options)
             .map(drop)
             .map_err(|error| Refusal::NotPossible(error.to_string()))
     }

@@ -26,7 +26,8 @@ pub mod ask {
 pub mod excel {
     /// How many edits its author had seen, as a u64, and the edit. Answered with the edit as it goes into the log.
     pub const PROPOSE: u8 = 16;
-    /// How many edits of the log the opened file has in it, as a u64, and those after them, each behind its length as a
+    /// How many edits of the log the opened file has in it, as a u64, the time in its formulas, as an f64 in
+    /// days since the end of 1899, and those after them, each behind its length as a
     /// u32. Asked before any other. Answered with nothing.
     pub const FOLLOW: u8 = 17;
     /// Answered with the names of the sheets that were taken out since the file was opened, one a line.

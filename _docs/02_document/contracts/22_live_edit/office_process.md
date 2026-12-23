@@ -24,7 +24,7 @@ Length u32 little-endian (of kind and bytes), kind u8, bytes. At most 64 MiB. On
 | Compare, to `check` only | 1 | u32 length + the names of the sheets people took out, one a line (empty for other kinds); u32 length + the original; the saved file | nothing, or a refusal that names the part |
 | An engine's own | 16 and up | | |
 | `excel`: propose | 16 | u64 how many edits its author had seen, then the edit (`live_edit.md`, "A workbook") | the edit as it goes into the log; refused with the reason of `Refused` there |
-| `excel`: follow, asked once and before any edit | 17 | u64 how many edits of the log the opened file has in it, then those after them, each behind its length as a u32 | nothing |
+| `excel`: follow, asked once and before any edit | 17 | u64 how many edits of the log the opened file has in it, f64 the time in its formulas, then those after them, each behind its length as a u32 | nothing |
 | `excel`: removed | 18 | - | the names, in the opened file, of the sheets taken out since, one a line |
 | `excel`: renew | 19 | the file it has just saved | nothing; it goes on from that file, and an undo does not reach behind it |
 

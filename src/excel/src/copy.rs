@@ -2,8 +2,10 @@
 
 use std::collections::VecDeque;
 
+use betteroffice_xlsx::NumberFormatMutation;
+
 use crate::book::{Act, Book, Entry, Refusal, Undone, names_after};
-use crate::edit::Edit;
+use crate::edit::{Area, Edit};
 
 struct Pending {
     entry: Entry,
@@ -23,6 +25,8 @@ pub struct Copy {
     /// What this person has undone, as it reads now.
     undone: Vec<Edit>,
     given_up: usize,
+    /// What the last thing from the server did to the places this person sees.
+    moved: Vec<Edit>,
 }
 
 /// What an entry from the server did here.
@@ -42,6 +46,7 @@ impl Copy {
             own: Vec::new(),
             undone: Vec::new(),
             given_up: 0,
+            moved: Vec::new(),
         }
     }
 
@@ -127,6 +132,24 @@ impl Copy {
     /// How many of this person's edits were given up because their place went, since the last time this was asked.
     pub fn given_up(&mut self) -> usize {
         std::mem::take(&mut self.given_up)
+    }
+
+    /// Where cells this person sees are after the last thing from the server. None when they went.
+    pub fn moved(&self, sheet: u32, area: Area) -> Option<(u32, Area)> {
+        let format = NumberFormatMutation::Automatic;
+        let mut place = Edit::Format {
+            sheet,
+            area,
+            format,
+        };
+        for edit in &self.moved {
+            // Only formulas ask for the names of sheets.
+            place = place.after(edit, &[])?;
+        }
+        match place {
+            Edit::Format { sheet, area, .. } => Some((sheet, area)),
+            _ => None,
+        }
     }
 
     /// The next entry of the log, somebody else's or this person's own.
@@ -238,6 +261,7 @@ impl Copy {
             }
             names = made_on;
         }
+        self.moved = shifts;
     }
 }
 

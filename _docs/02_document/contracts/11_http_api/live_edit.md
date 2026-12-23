@@ -53,7 +53,7 @@ There is one log of edits, and its order is the server's. Everybody holds the fi
 | Payload | Bytes |
 |---|---|
 | State vector in `Join` | empty, or a u64: how many edits of the log the page has |
-| `State` | u64: how many edits of the log the file has in it; u32 length + the file; then the edits after that, each behind its length as a u32. With an empty file these are only the ones the page lacks |
+| `State` | u64: how many edits of the log the file has in it; f64: the time in its formulas, in days since the end of 1899 (UTC), the same for everybody as long as the room lives; u32 length + the file; then the edits after that, each behind its length as a u32. With an empty file these are only the ones the page lacks |
 | `Edit` | u64: how many edits of the log its author had seen; the edit |
 | `Changed` | the edit as the log has it |
 
