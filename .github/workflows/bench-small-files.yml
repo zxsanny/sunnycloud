@@ -26,4 +26,15 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq libdbus-1-dev pkg-config >/dev/null
           cd src && cargo build --release --locked -p sunnycloud-server -p sunnycloud-daemon
       - name: Measure
-        run: bench/run.sh base="$PWD/src/target/release/sunnycloud-daemon" </dev/null
+        env:
+          SETS: n2000 big
+        run: |
+          daemon="$PWD/src/target/release/sunnycloud-daemon"
+          variant() { printf '#!/bin/sh\n%s exec %s "$@"\n' "$2" "$daemon" > "$RUNNER_TEMP/$1"; chmod +x "$RUNNER_TEMP/$1"; }
+          variant base ""
+          variant a32 "BENCH_AT_ONCE=32"
+          variant s16 "BENCH_AT_ONCE=16 BENCH_SEAL_IN_FETCH=1"
+          variant s32 "BENCH_AT_ONCE=32 BENCH_SEAL_IN_FETCH=1"
+          variant s64 "BENCH_AT_ONCE=64 BENCH_SEAL_IN_FETCH=1"
+          args=(); for v in base a32 s16 s32 s64; do args+=("$v=$RUNNER_TEMP/$v"); done
+          bench/run.sh "${args[@]}" </dev/null

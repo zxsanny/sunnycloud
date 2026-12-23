@@ -20,6 +20,18 @@ use crate::platform_fs::{FsError, PlatformFs, TempFile};
 /// Downloads at the same time. Each holds one block in memory.
 const AT_ONCE: usize = 4;
 
+/// MEASURING ONLY.
+fn at_once() -> usize {
+    std::env::var("BENCH_AT_ONCE")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(AT_ONCE)
+}
+
+fn seals_in_fetch() -> bool {
+    std::env::var_os("BENCH_SEAL_IN_FETCH").is_some()
+}
+
 #[derive(Debug)]
 pub(super) struct Download {
     pub node: Uuid,
@@ -50,6 +62,7 @@ struct Fetched<T> {
     download: Download,
     temp: T,
     answer: Result<Verified, SyncError>,
+    sealed: Option<io::Result<crate::platform_fs::FileStat>>,
 }
 
 impl<F, S> Pass<F, S>
@@ -69,7 +82,7 @@ where
         let mut stop = None;
         loop {
             while stop.is_none()
-                && running.len() < AT_ONCE
+                && running.len() < at_once()
                 && let Some(row) = next.pop_front()
             {
                 let node = row.item.node_id;
@@ -104,7 +117,7 @@ where
                 break;
             };
             sync_core::bench::add("main.wait", t);
-            let Some(fetched) = done? else { continue };
+            let Some(fetched) = done?? else { continue };
             let node = fetched.download.node;
             if self.settle(fetched, &mut stop)? {
                 let t = std::time::Instant::now();
@@ -130,6 +143,7 @@ where
             download,
             temp,
             answer,
+            sealed,
         } = fetched;
         let verified = match answer {
             Ok(verified) if verified.file_hash == download.hash => verified,
@@ -148,7 +162,7 @@ where
                 return Ok(false);
             }
         };
-        self.put_in_place(&download, temp, verified.mtime_ns)
+        self.put_in_place(&download, temp, verified.mtime_ns, sealed)
     }
 
     /// The entry is written first, so the file is known when its hint arrives. Until the name is there the index
@@ -158,10 +172,11 @@ where
         download: &Download,
         temp: F::Temp,
         mtime_ns: Option<i64>,
+        sealed: Option<io::Result<crate::platform_fs::FileStat>>,
     ) -> Result<bool, Stop> {
         let path = &download.path;
         let t = std::time::Instant::now();
-        let sealed = temp.seal(mtime_ns);
+        let sealed = sealed.unwrap_or_else(|| temp.seal(mtime_ns));
         sync_core::bench::add("main.sync_all", t);
         let t = std::time::Instant::now();
         let sealed = match sealed {
@@ -234,7 +249,7 @@ async fn fetch<S: PairServer, T: TempFile + 'static>(
     server: Arc<S>,
     download: Download,
     temp: T,
-) -> Option<Fetched<T>> {
+) -> Result<Option<Fetched<T>>, tokio::task::JoinError> {
     let temp = Arc::new(temp);
     let revision = RevisionRef {
         revision_id: download.revision,
@@ -244,11 +259,29 @@ async fn fetch<S: PairServer, T: TempFile + 'static>(
     };
     let sink = Arc::new(TempSink(Arc::clone(&temp)));
     let answer = server.download(revision, sink).await;
-    Some(Fetched {
+    let Some(temp) = Arc::into_inner(temp) else {
+        return Ok(None);
+    };
+    let (temp, sealed) = match &answer {
+        Ok(verified) if seals_in_fetch() => {
+            let mtime_ns = verified.mtime_ns;
+            let t = std::time::Instant::now();
+            let (temp, sealed) = tokio::task::spawn_blocking(move || {
+                let sealed = temp.seal(mtime_ns);
+                (temp, sealed)
+            })
+            .await?;
+            sync_core::bench::add("task.sync_all", t);
+            (temp, Some(sealed))
+        }
+        _ => (temp, None),
+    };
+    Ok(Some(Fetched {
         download,
-        temp: Arc::into_inner(temp)?,
+        temp,
         answer,
-    })
+        sealed,
+    }))
 }
 
 /// The others may go on. A revision that is gone has a newer row, or gets one.

@@ -85,5 +85,5 @@ P
   sudo pkill -x sunnycloud-daem || true; sleep 1; rm -rf $h
 }
 for r in $(seq "$RUNS"); do
-  for b in "$@"; do for x in n200 n2000 big; do one $x $r "${b#*=}" "${b%%=*}"; done; done
+  for b in "$@"; do for x in ${SETS:-n200 n2000 big}; do one $x $r "${b#*=}" "${b%%=*}"; done; done
 done
