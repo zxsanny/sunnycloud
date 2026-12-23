@@ -31,12 +31,12 @@ class _MarkPainter extends CustomPainter {
     ..close();
 
   static final _beams = Path()
-    ..moveTo(20.5, 4.1)
-    ..lineTo(20.5, 2.2)
-    ..moveTo(25.7, 6.3)
-    ..lineTo(27.1, 4.9)
-    ..moveTo(27.9, 11.5)
-    ..lineTo(29.8, 11.5);
+    ..moveTo(22.29, 4.32)
+    ..lineTo(22.75, 2.48)
+    ..moveTo(26.84, 7.69)
+    ..lineTo(28.47, 6.71)
+    ..moveTo(27.68, 13.29)
+    ..lineTo(29.52, 13.75);
 
   @override
   void paint(Canvas canvas, Size size) {

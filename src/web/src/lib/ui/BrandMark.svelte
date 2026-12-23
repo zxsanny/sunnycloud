@@ -10,7 +10,7 @@
     <circle class="fill-sun" cx="20.5" cy="11.5" r="5.5" />
     <path
       class="stroke-sun"
-      d="M20.5 4.1V2.2M25.7 6.3 27.1 4.9M27.9 11.5h1.9"
+      d="M22.29 4.32 22.75 2.48M26.84 7.69 28.47 6.71M27.68 13.29 29.52 13.75"
       stroke-width="1.8"
       stroke-linecap="round"
     />
