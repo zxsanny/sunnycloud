@@ -43,7 +43,8 @@ const type = (what: string) => {
 /** The dialog with the room's text in it. */
 async function opened(onclose = vi.fn(), name = 'notes.txt', letIn = true) {
   render(TextEditor, { node: textFile(name), onclose, socket: (url) => new RoomSocket(url) });
-  await vi.waitFor(() => FakeSocket.last);
+  // The first text loads the editor's code, which takes over a second on a busy CI runner.
+  await vi.waitFor(() => FakeSocket.last, { timeout: 15_000 });
   FakeSocket.last.open();
   if (letIn) room.greet();
   flushSync();
@@ -80,8 +81,9 @@ describe('the text editor', () => {
 
     // Assert
     expect(await screen.findByRole('dialog', { name })).toBeInTheDocument();
-    await vi.waitFor(() =>
-      expect(FakeSocket.all.some(({ url }) => url.endsWith('/live'))).toBe(true),
+    await vi.waitFor(
+      () => expect(FakeSocket.all.some(({ url }) => url.endsWith('/live'))).toBe(true),
+      { timeout: 15_000 },
     );
   });
 

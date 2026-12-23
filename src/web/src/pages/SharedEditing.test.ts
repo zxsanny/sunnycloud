@@ -78,13 +78,16 @@ const changes = () =>
     .map((r) => [r.method, r.path.replace(`/api/v1/received-shares/${share}`, ''), r.body]);
 const names = () => folderStore.items.map((item) => item.name);
 
-/** The socket of the open text. */
+/** The socket of the open text. The first text loads the editor's code, which takes over a second on a busy CI runner. */
 const liveSocket = () =>
-  vi.waitFor(() => {
-    const socket = FakeSocket.all.find(({ url }) => url.endsWith('/live'));
-    if (!socket) throw new Error('no text is open');
-    return socket;
-  });
+  vi.waitFor(
+    () => {
+      const socket = FakeSocket.all.find(({ url }) => url.endsWith('/live'));
+      if (!socket) throw new Error('no text is open');
+      return socket;
+    },
+    { timeout: 15_000 },
+  );
 
 describe('editing below a shared folder (AC-1)', () => {
   it('offers an editor what the own files have, but no sharing', async () => {
