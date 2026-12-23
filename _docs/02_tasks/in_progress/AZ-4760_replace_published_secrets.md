@@ -30,7 +30,7 @@ branch: loop/8-replace-published-mvp-secrets
 **AC-2**: Given values in use on rig, when `replace-secrets` runs with new ones, then only those change, names only are printed, and the api is recreated, healthy and probed.
 **AC-3**: Given a blank secret, a file that is not a private key, or an Apple key without its Key ID, then nothing changes and the api is not recreated.
 **AC-4**: Given a lost connection, then no uploaded value stays on rig, or the error names the folder to delete.
-**AC-5**: On the live site sign-in works with the new Google secret and the new Apple key; Google refuses the old secret; the old Apple key is revoked.
+**AC-5**: On the live site sign-in works with the new Google secret and the new Apple key; Google refuses the old secret; the old Apple key is revoked. Both sign-ins are seen in `identities.last_login_at`.
 **AC-6**: The old MVP's data is deleted, or rewrapped under a key that was never published.
 
 ## Tests

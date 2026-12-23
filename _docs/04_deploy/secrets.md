@@ -17,7 +17,7 @@ what is already in the history.
 | Secret | Used by | State |
 |--------|---------|-------|
 | `provider_oidc_client_secret` | live site, Google sign-in | replaced 2026-12-23, sign-in checked by the owner; the old value waits to be disabled at Google |
-| `apple_p8` | live site, Sign in with Apple | replaced 2026-12-23 (key `D33YALGN9P`), sign-in checked by the owner; the old key `L4AXDF3Z29` waits to be revoked at Apple |
+| `apple_p8` | live site, Sign in with Apple | replaced 2026-12-23 (key `D33YALGN9P`); the owner reports the old key `L4AXDF3Z29` revoked. **Not proven yet**: the live database holds no Apple identity, so no Apple sign-in has ever completed, with either key |
 | `apple.env` | live site: Services ID, Team ID, Key ID | in use, not secret; the Key ID changes with the key |
 | `oidc_client_id` | live site | in use, not secret |
 | `master_key` | old MVP only; rig made its own | out of use, but it still opens the old MVP's data on disk (decision S2) |
@@ -38,7 +38,8 @@ Save the new values beside the old ones, in the git-ignored `secrets-dev/`: `pro
    --apple-key-file secrets-dev/apple_p8.new --apple-key-id <Key ID>` (leave out what does not change). It prints names
    only, recreates the api (the site is away for some seconds), waits for health and probes the pages. A blank secret
    or a file that is not a private key is refused before anything changes.
-3. Sign in with Google and with Apple. **For Apple this is the only proof**: its token endpoint gives the same answer to
+3. Sign in with Google and with Apple, then check that both arrived: `identities.last_login_at` per `provider` in the live
+   database is newer than the switch (an open session answers without asking the provider). **For Apple this is the only proof**: its token endpoint gives the same answer to
    a wrong key.
 4. If a sign-in fails: run step 2 again with the old file. That works until step 6.
 5. Rename each `.new` over the old file, put the new Key ID into `secrets-dev/apple.env`, then

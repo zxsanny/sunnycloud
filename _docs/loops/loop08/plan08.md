@@ -29,6 +29,6 @@ ship: false   # no release: the live change is `replace-secrets`, run only on th
 |------|-----|-------------|--------|
 | `secrets-dev/provider_oidc_client_secret.new` | AC-5 | `google-secret-probe.sh` says accepted | ok 2026-12-23 |
 | `secrets-dev/apple_p8.new` and its Key ID | AC-5 | `openssl pkey` reads it | ok 2026-12-23 |
-| The owner's word to change the live site, then two sign-ins | AC-5 | chat | ok 2026-12-23: both work |
+| The owner's word to change the live site, then two sign-ins | AC-5 | chat | Google ok 2026-12-23 (seen in the database); Apple open: no Apple sign-in has reached the server |
 | The old Google secret disabled, the old Apple key revoked | AC-5 | `google-secret-probe.sh` with the old value says refused; Apple: the owner's word | asked 2026-12-23 |
 | Decision S2: the old MVP's data | AC-6 | chat | asked 2026-12-19, 2026-12-23 |
