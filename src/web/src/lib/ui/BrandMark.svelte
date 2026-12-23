@@ -7,7 +7,13 @@
   class="inline-flex items-center gap-2.5 text-[1.125rem] font-extrabold tracking-tight {extra}"
 >
   <svg class="size-[30px] flex-none" viewBox="0 0 32 32" aria-hidden="true">
-    <circle class="fill-sun" cx="20.5" cy="11.5" r="7" />
+    <circle class="fill-sun" cx="20.5" cy="11.5" r="5.5" />
+    <path
+      class="stroke-sun"
+      d="M20.5 4.1V2.2M25.7 6.3 27.1 4.9M27.9 11.5h1.9"
+      stroke-width="1.8"
+      stroke-linecap="round"
+    />
     <path
       class="fill-action"
       d="M9 26a6 6 0 0 1-.7-11.96A8 8 0 0 1 23.6 15.6 5.2 5.2 0 0 1 23 26z"
