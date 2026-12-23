@@ -251,7 +251,8 @@ export class VaultEngine {
       const progress = this.progress(job);
       const size = stream.chunk_size();
       const parts: Blob[] = [];
-      for (let at = 0; at < file.size; at += size) {
+      // An empty file is one empty chunk: without a last chunk it would count as cut short.
+      for (let at = 0; at === 0 || at < file.size; at += size) {
         const chunk = await readChunk(file, at, at + size);
         // A Blob per chunk: the browser may keep it outside the heap, so a large file is never in memory twice.
         parts.push(new Blob([stream.next_chunk(chunk) as Uint8Array<ArrayBuffer>]));
