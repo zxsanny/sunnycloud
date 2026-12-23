@@ -124,7 +124,7 @@ role: launcher
   - status: merged (2026-12-23, 8ec80355; web checks and all browser tests of the merge green)
 - excel-editor-b5025a
   - path: /home/zxsanny/dev/sunnycloud-dc0ecbda19295b37/excel-editor-b5025a
-  - branch: claude/excel-editor-b5025a (AZ-4771 comes first, from loop/28-office-process; that merge keeps the worktree)
+  - branch: claude/excel-editor-b5025a (AZ-4771 merged 2026-12-23 from loop/28-office-process at 28e5608b; the worktree stays for AZ-4772 to AZ-4774)
   - session: uds:/run/user/1000/cc-socks/2812721.sock
   - tasks: AZ-4771 to AZ-4774 Edit Excel files together in the web app
   - status: in progress
@@ -133,11 +133,4 @@ role: launcher
   - branch: claude/word-editor-4c95f9
   - tasks: AZ-4775 to AZ-4777 Edit Word files together in the web app (waits for AZ-4771 of loop 28)
   - expected done: 2026-12-24T18:00Z
-  - status: in progress
-- bun-only-367a4b
-  - path: /home/zxsanny/dev/sunnycloud-dc0ecbda19295b37/bun-only-367a4b
-  - branch: claude/bun-only-367a4b
-  - session: uds:/run/user/1000/cc-socks/2832180.sock
-  - tasks: bun-only JavaScript tools run on Bun without Node (3 pts)
-  - expected done: 2026-12-23T14:43Z
   - status: in progress
