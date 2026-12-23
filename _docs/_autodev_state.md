@@ -123,11 +123,9 @@ role: launcher
   - tasks: AZ-4762 Right-click menus on the Files page (5 pts)
   - status: merged (2026-12-23, 8ec80355; web checks and all browser tests of the merge green)
 - excel-editor-b5025a
-  - path: /home/zxsanny/dev/sunnycloud-dc0ecbda19295b37/excel-editor-b5025a
-  - branch: claude/excel-editor-b5025a (merged 2026-12-23 up to b2e2ba7e, with loop 29; its close is still to come)
-  - session: uds:/run/user/1000/cc-socks/2812721.sock
+  - branch: loop/28-office-process, then claude/excel-editor-b5025a
   - tasks: AZ-4771 to AZ-4774 Edit Excel files together in the web app
-  - status: in progress
+  - status: merged (2026-12-23, df641caf with loop 29, close 5ff97ec5; server, web and browser checks of the merge green)
 - word-editor-4c95f9
   - branch: claude/word-editor-4c95f9
   - tasks: AZ-4775 to AZ-4777 Edit Word files together in the web app
