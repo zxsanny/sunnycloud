@@ -30,6 +30,7 @@ sunnycloud-quota = { path = "../components/07a_quota" }
 media-api = { path = "../components/08_media_jobs" }
 sunnycloud-http-api = { path = "../components/11_http_api" }
 sunnycloud-data-server = { path = "../components/21_data_server" }
+sunnycloud-live-edit = { path = "../components/22_live_edit" }
 # v1.2 only: linked with feature `vault` (module-layout exception 6, owner decision 2026-11-14).
 sunnycloud-vault-service = { path = "../components/20_vault_service", optional = true }
 chrono = { version = "0.4", default-features = false }
@@ -73,6 +74,8 @@ uuid = { workspace = true, features = ["v4"] }
 tokio-tungstenite = { version = "=0.29.0", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc", "sink"] }
 packbin = "=0.5.1"
+# The browsers of `pipeline_live_edit`: the same shared text the web app holds.
+yrs = "=0.28.2"
 
 # The two devices of `pipeline_vault` (feature `vault`); never a normal dependency: the server has no vault key.
 vault-core = { path = "../vault-core", features = ["os-rng", "passphrase-policy"] }

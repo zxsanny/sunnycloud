@@ -9,10 +9,10 @@
 ## Endpoint
 | Who | Route |
 |---|---|
-| The owner of the file, and a team member in the team's own space | `GET /api/v1/nodes/{node_id}/live` |
-| A person the file, or a folder above it, is shared with | `GET /api/v1/received-shares/{share_id}/nodes/{node_id}/live` |
+| The owner of the file | `GET /api/v1/nodes/{id}/live` |
+| A person the file, or a folder above it, is shared with; a team member for the team's files | `GET /api/v1/received-shares/{share_id}/nodes/{id}/live` |
 
-A WebSocket upgrade with the session cookie. Before the upgrade, as on `/api/v1/realtime`: version gate, session (401), `Origin` equal to `public_url` (403), at most 8 live sockets per account (429). After it, a refusal is a close code, because a browser cannot read the status of a refused upgrade.
+A WebSocket upgrade with the session cookie. Before the upgrade, as on `/api/v1/realtime`: version gate, session (401), `Origin` equal to `public_url` (403), at most 8 live sockets per account on each of the two routes (429). After it, a refusal is a close code, because a browser cannot read the status of a refused upgrade.
 
 ## Limits
 | What | Value |
@@ -49,6 +49,7 @@ An `Edit` of a person who may only view is not applied; the server answers with 
 | Code | Meaning | Client |
 |---|---|---|
 | 1001 | server stops | connects again |
+| 1011 | the server failed; what was confirmed is kept | connects again |
 | 1002 | a message that is not in this contract, or an update that cannot be read | reports it, does not connect again |
 | 4401 | session ended | sign-in |
 | 4404 | no such file, share ended, or a file in a vault | says so; unsent edits can be copied |

@@ -250,6 +250,8 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
                 has_more: false,
             }),
         ),
+        // A plain request ends before the port.
+        "LiveEditing::enter" => {}
         "ChangeFeed::head" => script.push("ChangeFeed::head", Ok::<_, ChangeFeedError>(cursor())),
         _ => return prepare_files(script, owner),
     }

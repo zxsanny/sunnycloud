@@ -310,7 +310,16 @@ pub struct Socket {
 impl Socket {
     /// A handshake with exactly `headers`.
     pub async fn open(addr: SocketAddr, headers: &[(&str, String)]) -> Result<Socket, String> {
-        let mut request = "ws://cloud.sunnycloud.invalid/api/v1/realtime"
+        Self::open_at(addr, "realtime", headers).await
+    }
+
+    /// The same to another WebSocket route under `/api/v1/`.
+    pub async fn open_at(
+        addr: SocketAddr,
+        route: &str,
+        headers: &[(&str, String)],
+    ) -> Result<Socket, String> {
+        let mut request = format!("ws://cloud.sunnycloud.invalid/api/v1/{route}")
             .into_client_request()
             .expect("a request");
         for (name, value) in headers {

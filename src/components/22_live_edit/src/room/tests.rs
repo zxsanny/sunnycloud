@@ -66,10 +66,6 @@ impl RoomFile for Memory {
         })
     }
 
-    async fn name_of(&self, caller: &LiveCaller) -> String {
-        caller.label.clone()
-    }
-
     async fn read(&self) -> Result<(Uuid, Vec<u8>), LiveEnd> {
         let disk = self.disk();
         Ok((disk.revision, disk.content.clone()))
@@ -104,7 +100,7 @@ impl RoomFile for Memory {
             room_id: whole.room_id,
             base: whole.base,
             form: whole.form,
-            unsaved_by: None,
+            unsaved_by: whole.unsaved_by.cloned(),
             updates: vec![whole.state.to_vec()],
         });
         Ok(())
@@ -212,6 +208,18 @@ impl Guest {
         let update = {
             let mut txn = self.doc.transact_mut();
             text.insert(&mut txn, 0, words);
+            txn.encode_update_v1()
+        };
+        self.sent += 1;
+        let seq = self.sent;
+        self.ask(LiveAsk::Edit { seq, update }).await;
+    }
+
+    async fn takes_back(&mut self, length: usize) {
+        let text = self.doc.get_or_insert_text("text");
+        let update = {
+            let mut txn = self.doc.transact_mut();
+            text.remove_range(&mut txn, 0, length as u32);
             txn.encode_update_v1()
         };
         self.sent += 1;
@@ -484,4 +492,47 @@ async fn a_full_room_turns_people_away() {
 
     // Assert
     assert_eq!(late.next().await, LiveTell::End(LiveEnd::Full));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_save_that_the_journal_missed_makes_no_copy() {
+    // Arrange: the server stopped after the save and before the journal knew of it.
+    let memory = Memory::with("end");
+    let room = start(&memory).await;
+    let mut ann = Guest::enter(&memory, &room, "Ann").await;
+    ann.types("a ").await;
+    ann.confirmed().await;
+    let journal = memory.disk().journal.clone();
+    ann.saved().await;
+
+    // Act
+    memory.disk().journal = journal;
+    let _room = start(&memory).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+
+    // Assert
+    assert_eq!(memory.saves().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_long_journal_is_written_anew_and_keeps_what_is_not_saved() {
+    // Arrange
+    let memory = Memory::with("end");
+    memory.disk().trouble = Some(SaveTrouble::NoSpace);
+    let room = start(&memory).await;
+    let mut ann = Guest::enter(&memory, &room, "Ann").await;
+    let much = "x".repeat(1 << 20);
+
+    // Act: typed and taken back again, over and over.
+    for _ in 0..20 {
+        ann.types(&much).await;
+        ann.takes_back(much.len()).await;
+        ann.confirmed().await;
+    }
+
+    // Assert
+    let kept = memory.disk().journal.clone().expect("a journal");
+    let bytes: usize = kept.updates.iter().map(Vec::len).sum();
+    assert!(bytes < 17 << 20, "{bytes}");
+    assert_eq!(kept.unsaved_by.map(|by| by.account), Some(ann.account));
 }

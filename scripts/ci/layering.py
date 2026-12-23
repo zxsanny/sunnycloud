@@ -36,6 +36,7 @@ COMPONENTS = {
     "sunnycloud-http-api": "components/11_http_api",
     "sunnycloud-vault-service": "components/20_vault_service",
     "sunnycloud-data-server": "components/21_data_server",
+    "sunnycloud-live-edit": "components/22_live_edit",
     "sunnycloud-testkit": "components/testkit",
 }
 SERVER_CRATES = ["contracts", "sunnycloud-server", *COMPONENTS]
@@ -45,18 +46,18 @@ NOBODY = ["no-crate-may"]
 
 SQLX_USERS = [
     "media-api", "sc_audit", "sc_db", "sc_testdb", "sunnycloud-blobstore", "sunnycloud-data-server",
-    "sunnycloud-identity", "sunnycloud-quota", "sunnycloud-sharing", "sunnycloud-sync-feed",
+    "sunnycloud-identity", "sunnycloud-live-edit", "sunnycloud-quota", "sunnycloud-sharing", "sunnycloud-sync-feed",
     "sunnycloud-testkit", "sunnycloud-transfer", "sunnycloud-tree", "sunnycloud-vault-service",
 ]
 SC_DB_USERS = [
     "contracts", "media-api", "sc_audit", "sc_observability", "sc_testdb", "sunnycloud-admin",
-    "sunnycloud-blobstore", "sunnycloud-data-server", "sunnycloud-identity", "sunnycloud-quota", "sunnycloud-server",
+    "sunnycloud-blobstore", "sunnycloud-data-server", "sunnycloud-identity", "sunnycloud-live-edit", "sunnycloud-quota", "sunnycloud-server",
     "sunnycloud-sharing", "sunnycloud-sync-feed", "sunnycloud-testkit", "sunnycloud-transfer",
     "sunnycloud-tree", "sunnycloud-vault-service",
 ]
 CONTRACTS_USERS = [
     "media-api", "sunnycloud-admin", "sunnycloud-blobstore", "sunnycloud-data-server",
-    "sunnycloud-http-api", "sunnycloud-identity", "sunnycloud-quota", "sunnycloud-server",
+    "sunnycloud-http-api", "sunnycloud-identity", "sunnycloud-live-edit", "sunnycloud-quota", "sunnycloud-server",
     "sunnycloud-sharing", "sunnycloud-sync-feed", "sunnycloud-testkit", "sunnycloud-transfer",
     "sunnycloud-tree", "sunnycloud-vault-service",
 ]

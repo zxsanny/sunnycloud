@@ -52,6 +52,7 @@ mod error;
 mod gate;
 mod json_body;
 mod limits;
+mod live_edit;
 mod metrics;
 mod middleware;
 mod openapi_diff;

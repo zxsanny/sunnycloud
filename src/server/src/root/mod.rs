@@ -13,6 +13,7 @@ mod data_server_role;
 mod data_servers;
 mod domain;
 mod lists;
+mod live_edit;
 mod media;
 mod seed;
 mod storage;
@@ -60,6 +61,7 @@ pub fn register(builder: ContextBuilder, clock: Arc<dyn Clock>) -> ContextBuilde
     let builder = storage::register(builder);
     let builder = domain::register(builder);
     let builder = media::register(builder);
+    let builder = live_edit::register(builder);
     let builder = data_servers::register(builder);
     let builder = data_server_role::register(builder);
     let builder = seed::register(builder);

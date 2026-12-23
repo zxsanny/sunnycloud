@@ -139,6 +139,7 @@ impl Gated {
             thumb_events: None,
             drive_imports: None,
             data_servers: None,
+            live_edit: None,
         };
         let Routers { public, internal } = mount(&defs, &context, None);
         Gated {

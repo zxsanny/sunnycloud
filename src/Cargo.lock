@@ -7535,7 +7535,15 @@ name = "sunnycloud-live-edit"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "contracts",
+ "futures-util",
+ "sc_clock",
+ "sc_db",
+ "sc_error",
+ "sc_ids",
+ "sc_observability",
+ "sqlx",
  "thiserror 2.0.21",
  "tokio",
  "uuid",
@@ -7596,6 +7604,7 @@ dependencies = [
  "sunnycloud-data-server",
  "sunnycloud-http-api",
  "sunnycloud-identity",
+ "sunnycloud-live-edit",
  "sunnycloud-quota",
  "sunnycloud-sharing",
  "sunnycloud-sync-feed",
@@ -7613,6 +7622,7 @@ dependencies = [
  "tracing",
  "uuid",
  "vault-core",
+ "yrs",
 ]
 
 [[package]]

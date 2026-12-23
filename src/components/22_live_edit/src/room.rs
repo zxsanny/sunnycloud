@@ -16,6 +16,9 @@ use crate::text::{EditRefused, SharedText};
 /// Edits taken into one journal write.
 const TOGETHER: usize = 64;
 
+/// Bytes of edits after which the journal is written anew as one state, when no save has done it.
+const LONG_JOURNAL: usize = 16 << 20;
+
 /// The numbers of `live_edit.md`; tests shorten them.
 #[derive(Debug, Clone, Copy)]
 pub struct LiveLimits {
@@ -93,6 +96,8 @@ pub(crate) struct Room<F> {
     people: HashMap<Uuid, Person>,
     numbers: u32,
     unsaved: Option<Unsaved>,
+    /// Bytes of edits in the journal since its last whole state.
+    journal: usize,
     /// Not before this, after a save that failed.
     retry_at: Option<Instant>,
     /// The file is gone for good: only an edit or an asked save tries again.
@@ -124,11 +129,20 @@ impl<F: RoomFile> Room<F> {
             }) => {
                 let text = SharedText::restore(form, updates.iter().map(Vec::as_slice))
                     .map_err(|_| LiveEnd::Failed)?;
-                let unsaved = unsaved_by.map(|by| Unsaved {
+                let mut unsaved = unsaved_by.map(|by| Unsaved {
                     by,
                     since: now,
                     last: now,
                 });
+                let mut base = base;
+                // The server may have stopped after a save and before the journal knew of it: saved again, the file
+                // would get a conflict copy of itself. A file that cannot be read now is saved as usual.
+                if unsaved.is_some()
+                    && let Ok((revision, content)) = file.read().await
+                    && content == text.to_file()
+                {
+                    (base, unsaved) = (revision, None);
+                }
                 (room_id, base, text, unsaved)
             }
             None => {
@@ -145,6 +159,7 @@ impl<F: RoomFile> Room<F> {
             people: HashMap::new(),
             numbers: 0,
             unsaved,
+            journal: 0,
             retry_at: None,
             stuck: false,
             empty_since: now,
@@ -172,10 +187,18 @@ impl<F: RoomFile> Room<F> {
                 self.end_all(LiveEnd::Failed);
                 return;
             }
-            if self.is_over() && may_close(&notes) {
-                // A journal that stays is read again by the next room, which finds nothing unsaved in it.
-                let _logged = self.file.forget().await;
-                return;
+            if self.is_over() {
+                // Before the way in is closed: the next room must not find the journal half gone. Whoever comes in
+                // now gets it written again.
+                if self.file.forget().await.is_ok() && may_close(&notes) {
+                    return;
+                }
+                if self.keep_whole().await == Step::Broken {
+                    notes.close();
+                    self.end_all(LiveEnd::Failed);
+                    return;
+                }
+                self.empty_since += self.limits.recheck;
             }
         }
     }
@@ -404,6 +427,7 @@ impl<F: RoomFile> Room<F> {
         if self.file.keep_edits(&by, &updates).await.is_err() {
             return (Step::Broken, None);
         }
+        self.journal += updates.iter().map(Vec::len).sum::<usize>();
         let now = Instant::now();
         let since = self.unsaved.as_ref().map_or(now, |unsaved| unsaved.since);
         self.unsaved = Some(Unsaved {
@@ -412,6 +436,9 @@ impl<F: RoomFile> Room<F> {
             last: now,
         });
         self.stuck = false;
+        if self.journal > LONG_JOURNAL && self.keep_whole().await == Step::Broken {
+            return (Step::Broken, None);
+        }
         for ((seat, seq), update) in merged.into_iter().zip(updates) {
             self.tell_others(seat, &LiveTell::Changed(update.into()));
             self.tell(seat, LiveTell::Confirmed(seq));
@@ -461,17 +488,7 @@ impl<F: RoomFile> Room<F> {
                 self.base = stored.revision;
                 self.unsaved = None;
                 self.retry_at = None;
-                let state = match self.text.missing_from(&[]) {
-                    Ok(state) => state,
-                    Err(_) => return Step::Broken,
-                };
-                let whole = Whole {
-                    room_id: self.id,
-                    base: self.base,
-                    form: self.text.form(),
-                    state: &state,
-                };
-                if self.file.keep_whole(whole).await.is_err() {
+                if self.keep_whole().await == Step::Broken {
                     return Step::Broken;
                 }
                 self.tell_all(&LiveTell::Saved {
@@ -485,6 +502,25 @@ impl<F: RoomFile> Room<F> {
                 self.tell_all(&LiveTell::SaveFailed(trouble));
             }
         }
+        Step::On
+    }
+
+    /// The journal as one state.
+    async fn keep_whole(&mut self) -> Step {
+        let Ok(state) = self.text.missing_from(&[]) else {
+            return Step::Broken;
+        };
+        let whole = Whole {
+            room_id: self.id,
+            base: self.base,
+            form: self.text.form(),
+            state: &state,
+            unsaved_by: self.unsaved.as_ref().map(|unsaved| &unsaved.by),
+        };
+        if self.file.keep_whole(whole).await.is_err() {
+            return Step::Broken;
+        }
+        self.journal = 0;
         Step::On
     }
 
@@ -510,6 +546,14 @@ impl<F: RoomFile> Room<F> {
             .map(|(seat, person)| (*seat, person.caller.clone()))
             .collect();
         for (seat, caller) in callers {
+            if self
+                .people
+                .get(&seat)
+                .is_some_and(|person| person.tells.is_closed())
+            {
+                self.leave(seat);
+                continue;
+            }
             match self.file.access(&caller).await {
                 Ok(access) => {
                     let Some(person) = self.people.get_mut(&seat) else {
@@ -611,6 +655,7 @@ async fn fresh<F: RoomFile>(
         base,
         form: text.form(),
         state: &state,
+        unsaved_by: None,
     };
     file.keep_whole(whole).await.map_err(|_| LiveEnd::Failed)?;
     Ok((room_id, base, text))

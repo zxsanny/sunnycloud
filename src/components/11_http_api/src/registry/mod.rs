@@ -65,6 +65,8 @@ pub struct RouteContext {
     pub drive_imports: Option<Arc<dyn contracts::DriveImportNotifier>>,
     /// The data server ports; `None` makes every data server route refuse every caller alike.
     pub data_servers: Option<Arc<DataServerServices>>,
+    /// The rooms of files edited together; `None` answers every file as one that is not there.
+    pub live_edit: Option<Arc<dyn contracts::LiveEditing>>,
 }
 
 /// Every operation of a server without the vault slot (v1.0 and v1.1 builds). Each group of E-21 adds its own
@@ -87,6 +89,7 @@ pub fn production_routes() -> Vec<RouteDef> {
     routes.extend(imports::routes());
     routes.extend(feed::routes());
     routes.extend(crate::realtime::routes());
+    routes.extend(crate::live_edit::routes());
     routes.extend(worker::routes());
     routes.extend(data_server::routes());
     routes.extend(storage_machine::routes());

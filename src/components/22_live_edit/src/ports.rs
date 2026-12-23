@@ -30,6 +30,8 @@ pub(crate) struct Whole<'a> {
     pub base: Uuid,
     pub form: u8,
     pub state: &'a [u8],
+    /// Who edited last, when something in it is not saved.
+    pub unsaved_by: Option<&'a LiveCaller>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,8 +49,6 @@ pub(crate) struct JournalFailed;
 pub(crate) trait RoomFile: Send + Sync {
     async fn access(&self, caller: &LiveCaller) -> Result<Access, LiveEnd>;
 
-    async fn name_of(&self, caller: &LiveCaller) -> String;
-
     /// The content of the current revision, and that revision.
     async fn read(&self) -> Result<(Uuid, Vec<u8>), LiveEnd>;
 
@@ -62,7 +62,7 @@ pub(crate) trait RoomFile: Send + Sync {
 
     async fn kept(&self) -> Result<Option<Kept>, JournalFailed>;
 
-    /// Replaces the journal; nothing is unsaved then.
+    /// Replaces the journal.
     async fn keep_whole(&self, whole: Whole<'_>) -> Result<(), JournalFailed>;
 
     /// Durable when it returns.

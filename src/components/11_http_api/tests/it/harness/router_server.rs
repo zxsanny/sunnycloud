@@ -119,6 +119,7 @@ pub fn route_context_for(
         thumb_events: None,
         drive_imports: None,
         data_servers: None,
+        live_edit: None,
     }
 }
 
