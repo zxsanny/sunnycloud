@@ -71,7 +71,10 @@ An edit is JSON: `{"id": u64, "act": {"edit": …}}` or `{"id": u64, "act": {"un
 | `gone` | somebody deleted its place |
 | `changed` | undo: somebody has changed the same place since |
 | `old` | too long ago |
-| `impossible: …` | the engine's own reason, in English: a pivot table, a drawing, a table heading |
+| `impossible: …` | the reason, in English: a pivot table, a drawing, a table heading, or a table or conditional formatting that rows or columns would leave in its old place |
+
+- The engine moves merged cells, filters, validation, links, comments, drawings, charts and names with rows and columns. It leaves page breaks, protected ranges, sparklines and "ignore this error" marks where they were; no edit is refused for these.
+- A `Cursor` of a workbook is JSON, `[sheet, first row, first column, last row, last column]`, all from 0. A page takes anything else as nobody's.
 
 ## Close codes
 | Code | Meaning | Client |

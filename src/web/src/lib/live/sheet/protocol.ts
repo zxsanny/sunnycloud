@@ -93,7 +93,8 @@ export interface Calls {
   /** A drawing list as JSON (`paint.ts`). */
   frame(sheet: number, x: number, y: number, width: number, height: number): string;
   look(sheet: number, row: number, col: number, area: Area): Look;
-  moved(version: number, places: Place[]): (Place | null)[];
+  /** Where places seen in `version` are now, and which version that is. */
+  moved(version: number, places: Place[]): { version: number; places: (Place | null)[] };
   step(sheet: number, row: number, col: number, way: Way, far: boolean): [number, number];
   placeOf(sheet: number, row: number, col: number): [number, number, number, number];
   copied(place: Place): Copied;

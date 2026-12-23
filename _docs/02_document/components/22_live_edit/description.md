@@ -1,6 +1,6 @@
 # 22 Live edit
 
-**Status**: text files (AZ-4766 to AZ-4768) and the opening and saving of Excel files (AZ-4771); editing them follows (AZ-4772). Word files come later in the same rooms.
+**Status**: text files (AZ-4766 to AZ-4768) and Excel workbooks (AZ-4771, AZ-4772). Word files come later in the same rooms.
 
 ## 1. Overview
 **Purpose**: several people edit one file at once, and the server owns the file while they do (ADR-025).

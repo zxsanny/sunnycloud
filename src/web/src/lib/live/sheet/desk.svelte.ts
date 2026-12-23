@@ -1,6 +1,6 @@
 import { areaOf, COLS, ROWS, writeSelection } from './places';
 import type { LiveSheet } from './liveSheet.svelte';
-import type { Area, Axis, Edit, Look, NumberFormat, StylePatch, Tab, Way } from './protocol';
+import type { Area, Axis, Edit, Look, NumberFormat, Place, StylePatch, Tab, Way } from './protocol';
 import { fromText, toText } from './tsv';
 
 interface Cell {
@@ -28,6 +28,8 @@ export class Desk {
   area = $state.raw<Area>(areaOf(0, 0, 0, 0));
   look = $state.raw<Look | null>(null);
   draft = $state.raw<Draft | null>(null);
+  /** The sheet whose menu is open or whose name is being typed. */
+  marked = $state<number | null>(null);
   /** Something on the sheet, or the sheet, is another one. */
   onchange: () => void = () => undefined;
   /** The active cell is to be seen. */
@@ -38,12 +40,20 @@ export class Desk {
   /** The copy these places were seen in. */
   private version = 0;
   private asked = 0;
+  private reading: Promise<void> = Promise.resolve();
   /** `look` is of the selection as it is. */
   private looked = false;
-  private copied: { text: string; from: [number, number] | null; inputs: string[][] } | null = null;
+  private copied: {
+    text: string;
+    from: [number, number] | null;
+    inputs: string[][];
+    /** Cells that were cut, to be emptied. */
+    empties: { version: number; place: Place } | null;
+  } | null = null;
 
   constructor(readonly live: LiveSheet) {
     live.onchange = () => void this.follow();
+    live.desk = this;
     this.version = live.version;
     this.sheet = Math.max(
       0,
@@ -90,8 +100,13 @@ export class Desk {
     void this.readLook();
   }
 
+  private readLook(): Promise<void> {
+    this.reading = this.readNow();
+    return this.reading;
+  }
+
   /** Asks what is in the selection; an answer that a later question overtook is dropped. */
-  private async readLook() {
+  private async readNow() {
     this.asked += 1;
     this.looked = false;
     const { asked, sheet, active, area } = this;
@@ -113,23 +128,27 @@ export class Desk {
     const { version, sheet, area, active, head } = this;
     const { live } = this;
     if (version !== live.version) {
-      const now = live.version;
       const cell = ({ row, col }: Cell) => ({ sheet, area: areaOf(row, col, row, col) });
-      const [place, start, end] = await live.ask('moved', version, [
+      const { marked } = this;
+      const { version: now, places } = await live.ask('moved', version, [
         { sheet, area },
         cell(active),
         cell(head),
+        { sheet: marked ?? sheet, area: areaOf(0, 0, 0, 0) },
       ]);
+      const [place, start, end, mark] = places;
       // Another selection, or a later change, came between.
-      if (this.sheet !== sheet || this.active !== active || this.version !== version) {
+      const other = this.sheet !== sheet || this.active !== active || this.marked !== marked;
+      if (other || this.area !== area || this.version !== version) {
         return this.follow();
       }
       this.version = now;
+      if (marked !== null) this.marked = mark?.sheet ?? null;
       if (place && start) {
         this.sheet = place.sheet;
         this.area = place.area;
-        this.active = { row: start.area.row, col: start.area.col };
-        this.head = end ? { row: end.area.row, col: end.area.col } : this.active;
+        this.active = asIs(active, start.area);
+        this.head = end ? asIs(head, end.area) : this.active;
       } else {
         if (this.draft) live.problem = { why: 'gone' };
         this.draft = null;
@@ -199,8 +218,9 @@ export class Desk {
     else if (this.draft) this.draft = { ...this.draft, where };
     else {
       const { active } = this;
-      if (!this.looked) await this.readLook();
-      if (active !== this.active) return;
+      // A later question may overtake the one that is waited for.
+      for (let last; !this.looked && this.reading !== last;) await (last = this.reading);
+      if (active !== this.active || !this.looked) return;
       const was = this.look?.input ?? '';
       // Letters typed while the engine was asked come after what is there.
       const typed = (this.draft as Draft | null)?.text ?? '';
@@ -211,6 +231,11 @@ export class Desk {
 
   type(text: string) {
     if (this.draft) this.draft = { ...this.draft, text };
+  }
+
+  /** What was typed and is not in the workbook yet. */
+  get unentered(): string | null {
+    return this.draft && this.draft.text !== this.draft.was ? this.draft.text : null;
   }
 
   dropDraft() {
@@ -297,29 +322,47 @@ export class Desk {
 
   // The clipboard
 
-  /** The text for the clipboard. Cells that are cut are emptied, and what they refer to stays when they are pasted. */
+  /** The text for the clipboard. What cells that are cut refer to stays when they are pasted; `empty` takes them away. */
   async copy(cut: boolean): Promise<string> {
     const { sheet, area, version } = this;
     const { text, inputs } = await this.live.ask('copied', { sheet, area });
     const shown = toText(text);
-    this.copied = { text: shown, from: cut ? null : [area.row, area.col], inputs };
-    if (cut && this.mayEdit) await this.live.clear(version, { sheet, area });
+    this.copied = {
+      text: shown,
+      from: cut ? null : [area.row, area.col],
+      inputs,
+      empties: cut ? { version, place: { sheet, area } } : null,
+    };
     return shown;
+  }
+
+  /** Empties the cells that were cut, once the clipboard has them. */
+  async empty() {
+    const empties = this.copied?.empties;
+    if (!this.copied || !empties) return;
+    this.copied.empties = null;
+    if (this.live.mayEdit) await this.live.clear(empties.version, empties.place);
   }
 
   /** Text from the clipboard, from this workbook or from anywhere. */
   async paste(text: string) {
     if (!this.mayEdit || text === '') return;
-    const { sheet, area, copied } = this;
+    const { sheet, area, copied, active } = this;
     const own = copied && sameText(copied.text, text) ? copied : null;
     const rows = own?.inputs ?? fromText(text);
     const { row, col } = area;
     const pasted = { sheet, row, col, from: own?.from ?? null, rows };
     if (!(await this.live.paste(this.version, pasted))) return;
+    // The person may be somewhere else by now.
+    if (this.sheet !== sheet || this.active !== active || this.draft) return;
     const wide = Math.max(...rows.map((cells) => cells.length));
     this.select(row, col, row + rows.length - 1, col + wide - 1);
   }
 }
+
+/** The same cell stays the same object, which is how others see that nobody has moved. */
+const asIs = (cell: Cell, { row, col }: Cell) =>
+  cell.row === row && cell.col === col ? cell : { row, col };
 
 /** Windows gives lines back with other ends. */
 const sameText = (left: string, right: string) =>

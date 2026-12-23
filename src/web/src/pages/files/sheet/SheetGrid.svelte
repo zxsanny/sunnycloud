@@ -3,6 +3,7 @@
   import type { Attachment } from 'svelte/attachments';
   import { rectOf, type Desk } from '$lib/live/sheet';
   import type { MenuPlace } from '../browse';
+  import { letterOf } from '../keys';
   import { SheetView, SIDE, TOP } from './view.svelte';
 
   /** The cells on their canvas, and the box where typing goes. */
@@ -37,8 +38,10 @@
       const { row, col } = desk.moving;
       void made.reveal(row, col);
     };
-    made.refresh();
-    untrack(focus);
+    untrack(() => {
+      made.refresh();
+      focus();
+    });
     $effect(() => {
       // All that is drawn over the cells.
       void [desk.area, desk.active, desk.look, made.guide];
@@ -273,10 +276,10 @@
   }
 
   function shortcut(event: KeyboardEvent) {
-    const key = event.key.toLowerCase();
+    const key = letterOf(event);
     const { live, look, mayEdit } = desk;
     if (key === 'z' && !event.shiftKey) live.undo();
-    else if (key === 'y' || key === 'z') void live.redo();
+    else if (key === 'y' || key === 'z') live.redo();
     else if (key === 'a') desk.selectAll();
     else if (key === 'b' && mayEdit) desk.style({ bold: !look?.formatting?.bold });
     else if (key === 'i' && mayEdit) desk.style({ italic: !look?.formatting?.italic });
@@ -301,20 +304,27 @@
     }
   }
 
+  async function putText(text: Promise<string>) {
+    // Browsers give a page without HTTPS no clipboard.
+    if (!navigator.clipboard) throw new Error(`No clipboard for ${(await text).length} letters.`);
+    const plain = text.then((shown) => new Blob([shown], { type: 'text/plain' }));
+    await Promise.all([
+      plain,
+      navigator.clipboard.write([new ClipboardItem({ 'text/plain': plain })]),
+    ]);
+  }
+
   /** Copying needs the engine's answer, which the clipboard waits for. */
   function copy(event: ClipboardEvent, cut: boolean) {
     if (typing) return;
     event.preventDefault();
     const text = desk.copy(cut);
-    const put = navigator.clipboard?.write([
-      new ClipboardItem({
-        'text/plain': text.then((shown) => new Blob([shown], { type: 'text/plain' })),
-      }),
-    ]);
-    Promise.all([text, put]).catch((cause: unknown) => {
-      console.warn('The cells could not be copied.', cause);
-      desk.live.problem = { why: 'notCopied' };
-    });
+    putText(text)
+      .then(() => desk.empty())
+      .catch((cause: unknown) => {
+        console.warn('The cells could not be copied.', cause);
+        desk.live.problem = { why: 'notCopied' };
+      });
   }
 
   function paste(event: ClipboardEvent) {

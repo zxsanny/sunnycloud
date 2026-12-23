@@ -176,6 +176,16 @@ impl Sheets {
         if let Edit::Style { sheet, area, .. } | Edit::Format { sheet, area, .. } = &mut edit {
             *area = self.within(SheetId(*sheet), *area);
         }
+        if let Edit::Cells { sheet, cells } = &mut edit
+            && let [typed] = cells.as_mut_slice()
+            && let Ok(sheet) = self.copy.book().workbook().sheet(SheetId(*sheet))
+        {
+            // What a merged cell shows is in its first one.
+            let place = Area::cell(typed.row, typed.col);
+            if let Some(whole) = sheet.merges.iter().find_map(|merge| place.with(*merge)) {
+                (typed.row, typed.col) = (whole.row, whole.col);
+            }
+        }
         self.copy.edit(self.id(id), edit).err().map(|no| no.code())
     }
 
@@ -422,6 +432,7 @@ impl Sheets {
 
     pub fn copied(&self, sheet: u32, area: &str) -> Result<String, JsError> {
         let area: Area = from_str(area).map_err(text)?;
+        let area = self.within(SheetId(sheet), area);
         let lines = |from: u32, to: u32| u64::from(to.saturating_sub(from)) + 1;
         if lines(area.row, area.to_row) * lines(area.col, area.to_col) > MOST_CELLS {
             return Err(JsError::new("too many cells"));

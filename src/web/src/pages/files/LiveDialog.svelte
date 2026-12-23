@@ -8,6 +8,7 @@
   import { guardLeave } from '$lib/router';
   import { transfer } from '$lib/transfer';
   import { Banner, Button, modalDialog } from '$lib/ui';
+  import { letterOf } from './keys';
 
   /** The window around a file that several people edit at once; what is in it, the kind of file decides. */
   interface Props {
@@ -67,7 +68,8 @@
   let live = $state.raw<LiveConnection | null>(null);
   let notLoaded = $state(false);
   let discarding = $state(false);
-  const waiting = $derived((live?.waiting ?? 0) > 0);
+  const drafting = $derived(live?.drafting ?? false);
+  const waiting = $derived((live?.waiting ?? 0) > 0 || drafting);
   const others = $derived(live ? [...live.people.values()].map((person) => person.name) : []);
   const status = $derived.by(() => {
     if (!live || live.ended) return '';
@@ -77,6 +79,7 @@
         : 'Offline. You can go on; changes are sent when the connection is back.';
     }
     if (!live.mayEdit) return 'You can read this file, not change it.';
+    if (drafting) return 'Not saved yet.';
     if (waiting) return 'Sending your changes.';
     return live.unsaved ? 'Saving.' : 'All changes are saved.';
   });
@@ -104,25 +107,43 @@
   onMount(() => {
     void open();
     const release = guardLeave(() => {
-      if (waiting) discarding = true;
-      return waiting;
+      const stay = waiting;
+      discarding = stay;
+      if (drafting) void live?.settle();
+      return stay;
     });
     return () => {
+      clearTimeout(closing);
       closed = true;
       release();
       live?.close();
     };
   });
 
-  function requestClose() {
-    if (waiting) discarding = true;
-    else onclose();
+  /** Closes when what was typed last has arrived, and asks when that takes longer than this. */
+  const ARRIVES_MS = 1500;
+  let closing = $state<ReturnType<typeof setTimeout>>();
+  $effect(() => {
+    if (closing !== undefined && !waiting) onclose();
+  });
+
+  async function requestClose() {
+    if (!waiting) return onclose();
+    if (!drafting) return void (discarding = true);
+    await live?.settle();
+    // It was not possible, and says why.
+    if (drafting) return void (discarding = true);
+    clearTimeout(closing);
+    closing = setTimeout(() => {
+      closing = undefined;
+      discarding = true;
+    }, ARRIVES_MS);
   }
 
   function keydown(event: KeyboardEvent) {
-    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
+    if (!(event.ctrlKey || event.metaKey) || letterOf(event) !== 's') return;
     event.preventDefault();
-    live?.save();
+    void live?.settle().then(() => live?.save());
   }
 </script>
 
@@ -142,7 +163,7 @@
     aria-modal="true"
     aria-label={node.name}
     tabindex="-1"
-    {@attach modalDialog(() => requestClose())}
+    {@attach modalDialog(() => void requestClose())}
   >
     <header class="flex items-center gap-2">
       <h2 class="min-w-0 flex-1 truncate text-h3" title={node.name}>{node.name}</h2>
