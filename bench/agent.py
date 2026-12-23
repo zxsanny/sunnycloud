@@ -52,7 +52,7 @@ def req(url, method='GET', body=None):
     return a.status, a.headers, t
 def signin(setup):
     JAR.clear()
-    st,_,t = req(B+'/api/v1/auth/login-attempts','POST',{'provider':'oidc','return_to':'/','client_kind':'web','setup_token':setup})
+    st,_,t = req(B+'/api/v1/auth/login-attempts','POST',{'provider':'oidc','return_to':'/','client_kind':'web',**({'setup_token':setup} if setup else {})})
     assert st==201,(st,t); u=json.loads(t)['authorization_url']
     st,h,t = req(u+'&login_hint=alice'); assert st==302,(st,t)
     st,h,t = req(h['Location']); assert st==302,(st,t)

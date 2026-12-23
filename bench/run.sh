@@ -56,10 +56,12 @@ for name,n in (('n200',200),('n2000',2000)):
         open(f'{d}/f{i:05d}.bin','wb').write(os.urandom(int(1024*1024**r.random())))
 os.makedirs('/bench/src/big'); f=open('/bench/src/big/big.bin','wb')
 for _ in range(1024): f.write(os.urandom(1<<20))
+os.makedirs('/bench/src/mid')
+for i in range(40): open(f'/bench/src/mid/m{i:02d}.bin','wb').write(os.urandom(20<<20))
 P
 daemon /bench/c/up
 want=0
-for x in n200 n2000 big; do
+for x in n200 n2000 big mid; do
   read -r n size < <(python3 bench/agent.py scan /bench/src/$x); want=$((want+n)); echo "set $x: $n files, $size bytes"
   cli python3 bench/agent.py pair /bench/c/up /bench/src/$x /$x
   for _ in $(seq 1200); do [ "$(revs)" -ge $want ] && break; sleep .5; done; [ "$(revs)" -ge $want ]
@@ -72,11 +74,11 @@ one() { # SET RUN BINARY LABEL
   python3 bench/agent.py wait $d $n $size 900 >/dev/null || { echo "TIMEOUT $1"; tail -20 $h/out; tail -5 $h/.local/state/sunnycloud/daemon.log; return 1; }
   t1=$(date +%s.%N); sleep 1
   [ "$(python3 bench/agent.py digest $d)" = "$(python3 bench/agent.py digest /bench/src/$1)" ] || { echo "CONTENT DIFFERS"; return 1; }
-  local rss; rss=$(ps -o rss= -C sunnycloud-daem | sort -n | tail -1)
+  local rss; rss=$(awk '/VmHWM/{print $2}' "/proc/$(pgrep -nx sunnycloud-daem)/status")
   python3 - "$4" "$1" "$2" "$t0" "$t1" "${rss:-0}" "$h/out" <<'P'
 import sys
 label,st,run,t0,t1,rss,out=sys.argv[1:]; t0=float(t0); total=float(t1)-t0
-print(f"RESULT {label} {st} run {run}: {total:.2f} s, hashes ok, rss {int(rss)//1024} MiB")
+print(f"RESULT {label} {st} run {run}: {total:.2f} s, hashes ok, peak rss {int(rss)//1024} MiB")
 for l in open(out):
     p=l.split()
     if p[:2]==['BENCH','mark'] and float(p[2])>t0: print(f"  +{float(p[2])-t0:7.3f} {' '.join(p[3:])}")
@@ -85,5 +87,6 @@ P
   sudo pkill -x sunnycloud-daem || true; sleep 1; rm -rf $h
 }
 for r in $(seq "$RUNS"); do
+  cli python3 bench/agent.py signin ""; [ "$r" = 1 ] && SETS="n2000 big mid" || SETS=n2000
   for b in "$@"; do for x in ${SETS:-n200 n2000 big}; do one $x $r "${b#*=}" "${b%%=*}"; done; done
 done
