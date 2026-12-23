@@ -79,5 +79,5 @@ container of the stack exists; the volume `sunnycloud-mvp_pgdata` was not opened
 
 **Recommendation**: A if nothing on it is still needed, B otherwise; only the owner knows which.
 **Second opinion**: not run (the choice turns on a fact only the owner has: whether the data is still needed).
-**Outcome**: waiting: asked 2026-12-19, again 2026-12-23
+**Outcome**: A (owner, 2026-12-23). Read from a copy first: one account (the owner), 4 files of 2026-11-21 (a JSON, two PDFs, a Drive download zip). The blobs and the volume are deleted; its logs, web build and caddy volumes hold no files of users and stay.
 **Flagged**: no

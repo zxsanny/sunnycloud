@@ -20,7 +20,7 @@ what is already in the history.
 | `apple_p8` | live site, Sign in with Apple | replaced 2026-12-23 (key `D33YALGN9P`); the owner reports the old key `L4AXDF3Z29` revoked. The new key is proven: an Apple identity was linked on the live site at 08:32 UTC that day |
 | `apple.env` | live site: Services ID, Team ID, Key ID | in use, not secret; the Key ID changes with the key |
 | `oidc_client_id` | live site | in use, not secret |
-| `master_key` | old MVP only; rig made its own | out of use, but it still opens the old MVP's data on disk (decision S2) |
+| `master_key` | old MVP only; rig made its own | out of use; the old MVP's files and database on zxstation were deleted 2026-12-23 (decision S2) |
 | `postgres_password`, `db_api_url`, `db_migrator_url` | old MVP only; rig made its own | out of use |
 | `worker_api_token`, `share_grant_key` | old MVP only; rig made its own | out of use |
 | `acme_email`, `mvp.env` | old MVP: the owner's addresses and settings | not credentials; cannot be taken back |
