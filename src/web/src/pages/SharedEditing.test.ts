@@ -144,7 +144,8 @@ describe('editing below a shared folder (AC-1)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
     await screen.findByTitle('a plan.txt');
     await choose('Day 2', 'Delete');
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const question = screen.getByRole('group', { name: 'Confirm delete' });
+    await user.click(within(question).getByRole('button', { name: 'Delete' }));
 
     // Assert
     await waitFor(() => expect(names()).toEqual(['a plan.txt', 'Day 1', 'Day 3']));

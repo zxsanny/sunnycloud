@@ -31,7 +31,8 @@
   import FileGrid from './files/FileGrid.svelte';
   import FileList from './files/FileList.svelte';
   import Lightbox from './files/Lightbox.svelte';
-  import NewFolderForm from './files/NewFolderForm.svelte';
+  import NewItems from './files/NewItems.svelte';
+  import type { NewKind } from './files/newItem';
   import { canEdit } from './files/access.svelte';
   import { rowRefusals } from './files/refusals.svelte';
   import RowDialogs from './files/RowDialogs.svelte';
@@ -49,7 +50,8 @@
   const share = $derived(receivedShares.find(shareId));
   const editable = $derived(canEdit(shareId));
 
-  let creating = $state(false);
+  /** What the dialog is making. */
+  let creating = $state<NewKind | null>(null);
   let opened = $state<NodeView | null>(null);
   // Not cleared when the folder changes (the Back button): the editor may hold text that is not saved yet.
   let editing = $state<{ node: NodeView; shareId: string | null } | null>(null);
@@ -59,6 +61,8 @@
   /** Where the menu of the selection is open; it is for the selected rows that are still in the folder. */
   let menu = $state<MenuPlace | null>(null);
   const menuNodes = $derived(menu === null ? [] : selection.pick(folderStore.items));
+  /** Where the menu of the empty space is open. */
+  let blankMenu = $state<MenuPlace | null>(null);
   /** The server has another page of this folder and the last request for it did not fail. */
   const more = $derived(folderStore.next !== null && !folderStore.moreFailed);
   let picker: HTMLInputElement | undefined = $state();
@@ -74,7 +78,8 @@
 
   // Opening by folder id: every visit reads the folder again (no client-side path cache).
   $effect(() => {
-    creating = false;
+    creating = null;
+    blankMenu = null;
     opened = null;
     menu = null;
     const id = folderId;
@@ -147,6 +152,18 @@
       target.shareId,
     );
     if (!result.ok) uploadError = result.error.text;
+  }
+
+  /** A right click beside the entries (theirs is handled by then): what can be made here (AZ-4762). */
+  function onblank(event: MouseEvent) {
+    const onControl =
+      event.target instanceof Element &&
+      event.target.closest('a, button, input, [role="menu"]') !== null;
+    if (event.defaultPrevented || onControl) return;
+    if (!editable || folderStore.status !== 'ready') return;
+    event.preventDefault();
+    selection.clear();
+    blankMenu = { x: event.clientX, y: event.clientY };
   }
 
   function openPicker(resume: { id: string | null } | null = null) {
@@ -225,7 +242,7 @@
 
 <AppShell>
   <div
-    class="flex flex-col gap-5 rounded-card {dragging
+    class="flex flex-1 flex-col gap-5 rounded-card {dragging
       ? 'outline-2 outline-dashed outline-action'
       : ''}"
     role="region"
@@ -236,6 +253,7 @@
     }}
     ondragleave={() => (dragging = false)}
     ondrop={dropped}
+    oncontextmenu={onblank}
   >
     <div class="flex flex-wrap items-center gap-3">
       {#if folderStore.trail.length > 0}
@@ -274,7 +292,7 @@
           variant="secondary"
           disabled={folderStore.folder === null}
           disabledReason="Open a folder first."
-          onclick={() => (creating = true)}
+          onclick={() => (creating = 'folder')}
         >
           <FolderPlus class="size-4" aria-hidden="true" />New folder
         </Button>
@@ -322,9 +340,6 @@
       <p class="text-small text-ink-2">
         Shared by {share.owner_name} · {ACCESS_TEXT[share.role]}
       </p>
-    {/if}
-    {#if creating}
-      <NewFolderForm ondone={() => (creating = false)} />
     {/if}
     {#if stopped.length > 0}
       <Banner variant="info">
@@ -463,6 +478,11 @@
       />
     {/key}
   {/if}
+  <NewItems
+    bind:place={blankMenu}
+    bind:kind={creating}
+    oncreated={(node) => selection.only(node.node_id, true)}
+  />
   <RowDialogs />
   {#snippet panel()}
     <TransfersPanel onselect={(id) => openPicker({ id })} />

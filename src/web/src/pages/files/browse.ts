@@ -17,8 +17,11 @@ export interface BrowseOptions {
   /** Items on one line: 1 for the list, the column count for the grid; Up and Down move by it. */
   perLine: () => number;
   onopen: (node: NodeView) => void;
-  /** A right click on an entry, or the menu key: the selection is what the menu is for (AZ-4762). */
-  onmenu: (place: MenuPlace) => void;
+  /**
+   * A right click on an entry, or the menu key: the selection is what the menu is for (AZ-4762). A page without such a
+   * menu keeps the browser's.
+   */
+  onmenu?: (place: MenuPlace) => void;
   /** The server has another page; `onmore` asks for it when the focus reaches the last loaded item. */
   more: () => boolean;
   onmore: () => void;
@@ -63,7 +66,7 @@ export function browseHandlers(options: BrowseOptions) {
     event.preventDefault();
     const entry = list.querySelector(`[data-index="${at}"]`) ?? list;
     const box = entry.getBoundingClientRect();
-    options.onmenu({ x: box.left + box.width / 4, y: entry === list ? box.top : box.bottom });
+    options.onmenu?.({ x: box.left + box.width / 4, y: entry === list ? box.top : box.bottom });
   }
 
   function step(event: KeyboardEvent): number | null {
@@ -110,6 +113,7 @@ export function browseHandlers(options: BrowseOptions) {
         event.preventDefault();
         return;
       }
+      if (!options.onmenu) return;
       const list = event.currentTarget;
       if (keyed && event.target === list && list instanceof Element) {
         menuByKey(event, list);

@@ -116,3 +116,25 @@ test('the menu opens at the pointer, stays inside the window and answers the men
   expect(atPointer?.y).toBeCloseTo(middle, 0);
   expect((nearEdge?.y ?? 0) + (nearEdge?.height ?? 0)).toBeLessThanOrEqual(middle + 40);
 });
+
+test('the empty space below the list makes a new document in the folder', async ({ page }) => {
+  // Arrange
+  const api = new FakeApi();
+  addFile(api, api.tree.root, 'notes.txt', 11);
+  await api.attach(page.context());
+  await page.goto('/');
+  await expect(page.getByRole('row', { name: 'notes.txt' })).toBeVisible();
+
+  // Act
+  await page.mouse.click(800, 600, { button: 'right' });
+  await page.getByRole('menuitem', { name: 'New Excel Document' }).click();
+  await page.keyboard.type('Budget');
+  await page.keyboard.press('Enter');
+
+  // Assert
+  await expect(page.getByRole('row', { name: 'Budget.xlsx' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(api.uploads.nodes.map((node) => node.name)).toEqual(['Budget.xlsx']);
+  const sent = api.uploads.nodes[0]?.revision?.bytes ?? new Uint8Array();
+  expect(Buffer.from(sent.slice(0, 4)).toString('latin1')).toBe('PK\u0003\u0004');
+});
