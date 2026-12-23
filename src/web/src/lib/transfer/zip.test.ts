@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { patternBytes } from '../../../tests/support/files';
-import { memorySink } from './engine';
-import { ZipWriter, crc32 } from './zip';
+import { memorySink } from './sinks';
+import { StreamedZip, ZipWriter, crc32 } from './zip';
 import { FolderNames, safeName } from './zipNames';
 
 // AZ-4759: what the writer makes is read by a program that shares no code with it (Python's zipfile, which checks
@@ -83,6 +83,43 @@ describe('the zip writer', () => {
     // Assert
     await expect(first).rejects.toThrow('disk full');
     await expect(end).rejects.toThrow('disk full');
+  });
+});
+
+describe('a zip written as its files arrive', () => {
+  async function streamed(limits?: { u16: number; u32: number }) {
+    const zip = new StreamedZip(memorySink(), limits);
+    const large = patternBytes(5_000_000);
+    await zip.addFolder('Папери', MODIFIED);
+    await zip.addStream('Папери/large.bin', large.length, MODIFIED, async (write) => {
+      await write(large.subarray(0, 2_000_000));
+      await write(large.subarray(2_000_000));
+    });
+    const broken = zip.addStream('lost.bin', 9, MODIFIED, async (write) => {
+      await write(patternBytes(4));
+      throw new Error('connection lost');
+    });
+    await expect(broken).rejects.toThrow('connection lost');
+    await zip.addStream('empty.txt', 0, MODIFIED, async () => {});
+    await zip.addStream('hi.txt', 2, MODIFIED, (write) => write(new TextEncoder().encode('hi')));
+    const file = await zip.finish();
+    return new Uint8Array((await file?.arrayBuffer()) ?? new ArrayBuffer(0));
+  }
+
+  it('has right checksums, and nothing of a file that failed half way', async () => {
+    // Act
+    const entries = read(await streamed());
+
+    // Assert
+    expect(entries).toEqual(EXPECTED);
+  });
+
+  it('keeps both in the long form for more than 4 GB', async () => {
+    // Act
+    const entries = read(await streamed({ u16: 2, u32: 1 }));
+
+    // Assert
+    expect(entries).toEqual(EXPECTED);
   });
 });
 

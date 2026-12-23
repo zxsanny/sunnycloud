@@ -15,7 +15,7 @@
     onvault,
   }: {
     people: ItemPeople;
-    kind: NodeView['kind'];
+    kind: NodeView['kind'] | 'several';
     vault?: boolean;
     /** Leaves the dialog for the vault, where the passphrase is changed. */
     onvault?: () => void;
@@ -40,11 +40,11 @@
     void people.find('');
   });
 
-  async function change(select: HTMLSelectElement, member: string, before: Access) {
+  async function change(select: HTMLSelectElement, member: string, before: Access | null) {
     await people.share(member, select.value as Access);
     // The field shows what the server holds: a refused change is undone by hand, one whose answer was lost is kept.
     if (people.failure !== null)
-      select.value = people.members.find((one) => one.member_id === member)?.role ?? before;
+      select.value = people.members.find((one) => one.member_id === member)?.role ?? before ?? '';
   }
 
   /** The name for a screen reader, with what tells the person apart from another of that name. */
@@ -135,14 +135,22 @@
         <li class="flex flex-wrap items-center gap-3 px-4 py-2">
           <User class="size-4 flex-none text-ink-2" aria-hidden="true" />
           <!-- The basis keeps the name readable on a phone: the controls move to a line of their own. -->
-          <div class="min-w-0 flex-1 basis-40">{@render who(member)}</div>
+          <div class="min-w-0 flex-1 basis-40">
+            {@render who(member)}
+            {#if member.on < people.items.length}
+              <span class="block text-small text-ink-2"
+                >{member.on} of {people.items.length} items</span
+              >
+            {/if}
+          </div>
           <select
             class={SELECT}
             aria-label="Access of {spoken(member)}"
-            value={member.role}
+            value={member.role ?? ''}
             disabled={people.busy !== null}
             onchange={(event) => void change(event.currentTarget, member.member_id, member.role)}
           >
+            {#if member.role === null}<option value="" disabled>Different access</option>{/if}
             {@render choices()}
           </select>
           <Button
@@ -173,6 +181,9 @@
       People you share the vault with open it with its passphrase, which you tell them, and can keep
       what they open. People who can edit also add, rename, move and delete in it, for good. What
       they add uses your storage.
+    {:else if kind === 'several'}
+      The person gets the same access to every selected item. People who can edit can replace the
+      files and delete what is in the folders, for good. The items stay yours and use your storage.
     {:else if kind === 'folder'}
       People who can edit can also delete what is in this folder, for good. The folder stays yours:
       what they add uses your storage and is deleted with your account.

@@ -4,10 +4,12 @@ order: 500
 source: operator question, 2026-12-16 (chat, "post-quantum safe encryption"); finding I7 of infrastructure_review.md
 origin: agent
 depends_on: []
-status: ready
+status: claimed
+loop: 8
+branch: loop/8-replace-published-mvp-secrets
 blocked_on:
 created: 2026-12-16
-scanned:
+scanned: 2026-12-19
 ---
 # Replace the secrets whose encrypted copies are public
 

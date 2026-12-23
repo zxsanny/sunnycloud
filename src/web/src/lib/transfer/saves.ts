@@ -9,13 +9,16 @@ import {
 import { BATCH_ATTEMPTS, BATCH_RETRY_MS, refuse, type Refusal, type TransferDeps } from './jobs';
 import type { Failure, FromWorker, ToWorker } from './protocol';
 
-/** The file an edit is written back to. `baseRevision` names the file itself and the content the edit started from. */
+/**
+ * The file an edit is written back to. `baseRevision` names the file itself and the content the edit started from;
+ * without it a new file is made, which never replaces one that has the name already.
+ */
 export interface SaveTarget {
   /** The share that gives access to the file; null for the person's own. */
   shareId: string | null;
   parentId: string;
   name: string;
-  baseRevision: string;
+  baseRevision?: string;
 }
 
 /**

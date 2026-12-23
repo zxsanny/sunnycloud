@@ -4,13 +4,23 @@
   import { vault } from '$lib/vault';
 
   // The files page's move dialog, kept inside the vault and with the names opened.
-  let { node, trail, onclose }: { node: NodeView; trail: NodeView[]; onclose: () => void } =
-    $props();
+  let {
+    nodes,
+    trail,
+    onclose,
+    onmoved,
+  }: {
+    nodes: NodeView[];
+    trail: NodeView[];
+    onclose: () => void;
+    onmoved?: (moved: NodeView[]) => void;
+  } = $props();
 </script>
 
 <MoveDialog
-  nodes={[node]}
+  {nodes}
   {onclose}
+  {onmoved}
   start={trail}
   nameOf={(item) =>
     item.node_id === vault.rootId

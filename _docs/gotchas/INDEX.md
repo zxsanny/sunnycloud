@@ -57,3 +57,4 @@
 - [Two checkouts that share one Cargo target folder can run each other's old code](two-checkouts-one-cargo-target-mix-builds.md) — when testing an exported copy with the main checkout's `src/target`
 - [A new WebSocket route answers 502 behind Caddy until all front doors name it](a-new-websocket-route-needs-the-front-door.md) — when adding an API route that upgrades to a WebSocket, or one answers 400 or 502 only through the web address
 - [Rust already links with lld here](rust-links-with-lld-already.md) — when someone wants a faster linker, or to clear Cargo flags through the environment
+- [A long ACC_DATA path stops the decoders of a second acceptance stack ("path must be shorter than SUN_LEN")](acceptance-data-path-must-be-short.md) — when starting acceptance-up.sh with its own ACC_DATA, for example from a worktree

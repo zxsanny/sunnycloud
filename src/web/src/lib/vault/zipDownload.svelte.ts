@@ -1,10 +1,9 @@
 import { treeOf, type ApiError, type NodeView } from '$lib/api';
-import type { DownloadEnv } from '$lib/transfer';
+import { FolderNames, fitsZip, safeName, type DownloadEnv } from '$lib/transfer';
 import { labelOf } from './names';
 import type { VaultFailure } from './protocol';
 import { failureText, leftOutText } from './texts';
 import type { VaultDeps } from './types';
-import { FolderNames, fitsZip, safeName } from './zipNames';
 
 const PAGE_SIZE = 200;
 /** As many files at a time as the transfers have lanes. */

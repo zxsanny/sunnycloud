@@ -67,7 +67,11 @@ export class TreeServer {
   }
 
   add(parent: Node, partial: Partial<Node> & Pick<Node, 'name' | 'kind'>): Node {
-    const node = makeNode({ ...partial, parent_id: parent.node_id });
+    const node = makeNode({
+      ...(parent.vault ? { vault: true } : {}),
+      ...partial,
+      parent_id: parent.node_id,
+    });
     this.nodes.set(node.node_id, node);
     return node;
   }
@@ -128,7 +132,7 @@ export class TreeServer {
     if (request.method === 'GET' && /^\/api\/v1\/nodes\/[^/]+\/content$/.test(path))
       return new Response('x', { status: 206 });
     const one = /^\/api\/v1\/nodes\/([^/]+)$/.exec(path);
-    if (one) return this.node(request.method, one[1] ?? '', url.searchParams);
+    if (one) return this.node(request.method, one[1] ?? '', url.searchParams, body);
     if (request.method === 'POST' && path === '/api/v1/nodes') return this.create(body);
     if (request.method === 'POST' && path === '/api/v1/thumbnail-states') {
       const states: Record<string, string> = {};
@@ -203,8 +207,13 @@ export class TreeServer {
     if (method === 'GET') return json(node === share.top ? { ...node, parent_id: null } : node);
     if (node === share.top) return problem(403, 'forbidden');
     if (method === 'DELETE') return this.node(method, id, query);
-    const { name, parent_id } = body as { name?: string; parent_id?: string };
+    const { parent_id } = body as { parent_id?: string };
     if (parent_id !== undefined && !reach(parent_id)) return problem(404, 'not_found');
+    return this.patch(node, body);
+  }
+
+  private patch(node: Node, body: unknown): Response {
+    const { name, parent_id } = body as { name?: string; parent_id?: string };
     Object.assign(node, { name: name ?? node.name, parent_id: parent_id ?? node.parent_id });
     node.seq += 1000;
     return json(node);
@@ -216,10 +225,11 @@ export class TreeServer {
     return false;
   }
 
-  private node(method: string, id: string, query: URLSearchParams): Response {
+  private node(method: string, id: string, query: URLSearchParams, body?: unknown): Response {
     const node = this.nodes.get(id);
     if (!node) return problem(404, 'not_found');
     if (method === 'GET') return json(node);
+    if (method === 'PATCH') return this.patch(node, body);
     if (method === 'DELETE') {
       if (node.kind === 'file' && query.get('base_revision') !== node.current_revision) {
         return problem(409, 'edited_since');

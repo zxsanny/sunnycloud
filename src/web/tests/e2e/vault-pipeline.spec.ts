@@ -30,7 +30,7 @@ test.afterEach(async ({ logs }) => {
 });
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
-const inVault = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const inVault = (page: Page, name: string) => page.getByRole('row', { name, exact: true });
 
 async function createVault(page: Page): Promise<void> {
   await page.goto('/vaults/new');
@@ -51,7 +51,7 @@ async function add(page: Page, name: string, content: Buffer): Promise<void> {
   // Through a file: Playwright takes no buffer above 50 MB.
   const path = test.info().outputPath(name);
   writeFileSync(path, content);
-  await expect(inVault(page, 'Add files')).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Add files', exact: true })).toBeEnabled();
   await page.locator('[data-vault-picker]').setInputFiles(path);
 }
 
@@ -81,7 +81,7 @@ test('AC-1, AC-2: a file comes back as it was, the server has ciphertext, no med
   await press(page, 'Lock');
   await unlock(page, PASSPHRASE);
   const download = page.waitForEvent('download');
-  await inVault(page, 'Medical records.zip').click();
+  await inVault(page, 'Medical records.zip').dblclick();
   const back = readFileSync(await downloads.save(await download));
 
   // Assert
@@ -129,7 +129,7 @@ test('AC-3: exchanged files are refused, and so is a changed header in another b
   await page.reload();
   await unlock(page, PASSPHRASE);
   for (const name of ['Will.odt', 'Passport.pdf']) {
-    await inVault(page, name).click();
+    await inVault(page, name).dblclick();
     await expect(
       page.getByText('This file was changed or damaged on the server. Nothing was saved.'),
     ).toBeVisible();
@@ -160,7 +160,7 @@ test('AC-3: exchanged files are refused, and so is a changed header in another b
   await expect(
     elsewhere.getByText('The vault could not be opened', { exact: false }),
   ).toBeVisible();
-  await expect(inVault(elsewhere, 'Lock')).toBeHidden();
+  await expect(elsewhere.getByRole('button', { name: 'Lock', exact: true })).toBeHidden();
   await other.close();
 });
 

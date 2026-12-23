@@ -67,12 +67,12 @@ export interface Calls {
     result: SealedFile;
   };
   decryptFile: {
-    args: Encrypted & { sink: DownloadSink | { kind: 'memory' } };
+    args: Encrypted & { sink: DownloadSink };
     /** The file, when the browser still has to save it. */
     result: { file: File | null };
   };
   /** Starts the zip of a whole vault; one at a time. */
-  zipOpen: { args: { sink: DownloadSink | { kind: 'memory' } }; result: null };
+  zipOpen: { args: { sink: DownloadSink }; result: null };
   /** `modified` is in milliseconds since 1970. */
   zipFolder: { args: { path: string; modified: number }; result: null };
   /** Puts a file into the zip once all of it was checked. One that was altered or cut short adds nothing. */

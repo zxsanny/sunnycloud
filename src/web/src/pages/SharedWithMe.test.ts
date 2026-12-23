@@ -248,7 +248,7 @@ describe('Shared with me: what a viewer may do (AC-2)', () => {
 
     // Assert: a text has no viewer, so its one action is the download
     expect(menus).toEqual([
-      ['Open', 'Leave'],
+      ['Open', 'Download', 'Leave'],
       ['Open', 'Download', 'Leave'],
       ['Download', 'Leave'],
     ]);
@@ -266,7 +266,7 @@ describe('Shared with me: what a viewer may do (AC-2)', () => {
       const menus = [await menuOf('Day 1'), await menuOf('beach.jpg'), await menuOf('plan.txt')];
 
       // Assert
-      expect(menus).toEqual([['Open'], ['Open', 'Download'], ['Download']]);
+      expect(menus).toEqual([['Open', 'Download'], ['Open', 'Download'], ['Download']]);
       expect(screen.queryByRole('checkbox')).toBeNull();
       for (const name of ['New folder', 'Upload files', 'Upload folder'])
         expect(screen.queryByRole('button', { name })).toBeNull();

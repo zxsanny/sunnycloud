@@ -159,13 +159,15 @@ Sign in with Apple (added 2026-12-14, live the same day with `cb44d60`). The rel
 --apple-key-file <the .p8>`, set `SUNNYCLOUD_APPLE_CLIENT_ID`, `SUNNYCLOUD_APPLE_TEAM_ID` and `SUNNYCLOUD_APPLE_KEY_ID` in the shared
 `.env`, deploy. Set the three together with the key: with only some of them the server refuses to start.
 
+To replace the Google secret or the Apple key later: `rig-deploy.sh replace-secrets`, steps in `secrets.md`.
+
 The key and the three settings are in the store (`apple_p8`, `apple.env`; `scripts/dev/secrets-install.sh` writes them into
 `secrets-dev/`). Once the three settings are in the shared `.env`, a `rollback` to a release older than `e140bcb` does not start
 until they are removed: it has the settings but mounts no key, and the server refuses a partly set provider.
 
 Checked after that deploy: `doctor` 19 checks ok; the providers list has `oidc` and `apple`; Apple's authorize page accepts the
-Services ID and return URL; Apple's token endpoint answers a made-up code with `invalid_grant`, so the key, Team ID and key id
-are accepted. The shared `.env` from before the three settings is `.env.before-apple`. Not tested yet: a real sign-in and upload.
+Services ID and return URL. Apple's token endpoint answers a made-up code with `invalid_grant`, which proves nothing about the key:
+it gives a wrong key or key id the same answer (tried 2026-12-23). The shared `.env` from before the three settings is `.env.before-apple`. Not tested yet: a real sign-in and upload.
 
 Redeployed 2026-12-14 with `6b840cd` (the web app plays videos, AZ-4633; no database changes): `doctor` 19 checks ok a minute after
 (the usual `media_worker` failure in the first seconds), the public pages answer and the served script holds the player.

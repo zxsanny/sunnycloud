@@ -6,6 +6,10 @@
 #   init [--oidc-id-file F] [--oidc-secret-file F] [--apple-key-file F]   once: folders, shared/.env from rig.env.example (only when missing),
 #                                                    secret files (rig-secrets.sh runs on rig); F are local files, streamed
 #                                                    file to file, never printed, removed from rig after use
+#   replace-secrets [--oidc-secret-file F] [--apple-key-file F] [--apple-key-id ID]
+#                                                    a new Google client secret and/or a new Apple key (with its Key ID)
+#                                                    overwrite rig's copies (rig-secrets.sh --replace), then the api is
+#                                                    recreated and probed; names only are printed (_docs/04_deploy/secrets.md)
 #   preflight                                        ssh, docker, free space, env, secrets, edge port; nginx vhost is a warning
 #   deploy [SHA]                                     SHA defaults to HEAD: upload the committed tree, build on rig (detached,
 #                                                    watched every 30 s), up, wait healthy, probe on the loopback port
@@ -34,7 +38,7 @@ MIN_FREE_GIB="${RIG_MIN_FREE_GIB:-40}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 log() { printf '[rig-deploy] %s\n' "$*"; }
-die() { printf '[rig-deploy] ERROR: %s\n' "$*" >&2; exit "${2:-1}"; }
+die() { printf '[rig-deploy] ERROR: %s\n' "$1" >&2; exit "${2:-1}"; }
 
 # The one ssh call. SSH_LIMIT is the time limit of the call in seconds.
 ssh_base() { timeout "${SSH_LIMIT:-120}" "$RIG_SSH" -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$RIG_HOST" "$@"; }
@@ -99,6 +103,51 @@ cmd_init() {
     rm -f "$SHARED/incoming/oidc_client_id" "$SHARED/incoming/oidc_client_secret" "$SHARED/incoming/apple_p8"
     exit "$rc"' "$has_id" "$has_secret" "$has_apple"
   log "init done: next is preflight"
+}
+
+# ---- replace-secrets --------------------------------------------------------------------------------------------------
+# A step failed: the uploaded values must not stay on rig beside the ones in use.
+drop_incoming() {
+  rrun 'rm -f "$SHARED/incoming/oidc_client_secret" "$SHARED/incoming/apple_p8"' \
+    || die "replace-secrets failed and rig does not answer: run it again, or delete $RIG_ROOT/shared/incoming/ on rig (it may hold a new value)"
+  die "replace-secrets failed: the uploaded files are removed from rig and the api was not recreated; run it again"
+}
+
+# The api is the only service that mounts the client secret and the Apple key (deploy/compose.yml). A secret file is a bind
+# mount of the file as it was when the container started, so the api is recreated, not restarted.
+cmd_replace_secrets() {
+  local secret_file="" apple_key="" apple_key_id="" has_secret=0 has_apple=0 cur
+  while [[ $# -gt 0 ]]; do
+    if [[ "$1" == --oidc-secret-file && $# -ge 2 ]]; then secret_file="$2"; shift 2
+    elif [[ "$1" == --apple-key-file && $# -ge 2 ]]; then apple_key="$2"; shift 2
+    elif [[ "$1" == --apple-key-id && $# -ge 2 ]]; then apple_key_id="$2"; shift 2
+    else die "replace-secrets: unknown argument $1" 2; fi
+  done
+  [[ -n "$secret_file$apple_key" ]] || die "replace-secrets: give --oidc-secret-file and/or --apple-key-file" 2
+  [[ -z "$apple_key" || -n "$apple_key_id" ]] || die "replace-secrets: a new Apple key has a new Key ID: give --apple-key-id" 2
+  [[ -z "$secret_file" || -s "$secret_file" ]] || die "replace-secrets: $secret_file is missing or empty" 2
+  [[ -z "$apple_key" || -s "$apple_key" ]] || die "replace-secrets: $apple_key is missing or empty" 2
+  cur="$(rrun 'cat "$SHARED/current"')" || die "replace-secrets: no release is deployed on rig (shared/current)"
+  if [[ -n "$secret_file" ]]; then
+    has_secret=1; rrun_with "$secret_file" 'umask 077; mkdir -p "$SHARED/incoming"; cat > "$SHARED/incoming/oidc_client_secret"' || drop_incoming
+  fi
+  if [[ -n "$apple_key" ]]; then
+    has_apple=1; rrun_with "$apple_key" 'umask 077; mkdir -p "$SHARED/incoming"; cat > "$SHARED/incoming/apple_p8"' || drop_incoming
+  fi
+  rrun_with "$REPO_ROOT/deploy/rig/rig-secrets.sh" '
+    args=(--replace)
+    if [ "$1" = 1 ]; then args+=(--oidc-secret-file "$SHARED/incoming/oidc_client_secret"); fi
+    if [ "$2" = 1 ]; then args+=(--apple-key-file "$SHARED/incoming/apple_p8"); fi
+    if [ -n "$3" ]; then args+=(--apple-key-id "$3"); fi
+    rc=0
+    RIG_SHARED_DIR="$SHARED" bash -s -- "${args[@]}" || rc=$?
+    rm -f "$SHARED/incoming/oidc_client_secret" "$SHARED/incoming/apple_p8"
+    exit "$rc"' "$has_secret" "$has_apple" "$apple_key_id" || drop_incoming
+  log "recreating the api of ${cur:0:12} so it reads the new files"
+  SSH_LIMIT=300 rrun 'rcompose "$1" up -d --no-build --no-deps --force-recreate api' "$cur" || die "the api did not start again: read 'rig-deploy.sh logs api'"
+  wait_healthy "$cur" || die "the stack is not healthy after the api was recreated"
+  probe || die "the loopback probe failed"
+  log "replace-secrets done: check sign-in, then disable the old secret or revoke the old key at the provider"
 }
 
 # ---- preflight --------------------------------------------------------------------------------------------------------
@@ -373,6 +422,7 @@ main() {
   local cmd="${1:-}"
   [[ $# -eq 0 ]] || shift
   if [[ "$cmd" == init ]]; then cmd_init "$@"
+  elif [[ "$cmd" == replace-secrets ]]; then cmd_replace_secrets "$@"
   elif [[ "$cmd" == preflight ]]; then cmd_preflight
   elif [[ "$cmd" == deploy ]]; then cmd_deploy "$@"
   elif [[ "$cmd" == status ]]; then cmd_status

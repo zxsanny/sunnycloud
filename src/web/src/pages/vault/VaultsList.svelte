@@ -109,5 +109,5 @@
 </div>
 
 {#if sharing}
-  <ShareDialog node={sharing} onclose={() => (sharing = null)} />
+  <ShareDialog nodes={[sharing]} onclose={() => (sharing = null)} />
 {/if}

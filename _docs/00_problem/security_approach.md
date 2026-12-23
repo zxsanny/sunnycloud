@@ -9,5 +9,5 @@
 - **Vault:** opt-in end-to-end encryption. The client encrypts; the server sees only ciphertext and sizes. The key comes from a separate vault passphrase, with a one-time recovery key. Lost passphrase and recovery key mean unrecoverable data. Share links for vault files carry the key in the URL fragment, so the server never sees it.
 - **Share links:** expiry (default 7 days), optional password, and revocation within 5 s.
 - **Integrity:** end-to-end hash verification on every transfer.
-- **Secrets:** provider client secrets and tokens come from environment or a secret store, never from git.
+- **Secrets:** provider client secrets and tokens come from environment or a secret store, never from git in plain text. One exception to "not in git": the owner's store `deploy/vault/mvp/`, encrypted with SOPS + age in this public repository (owner decision D15, confirmed 2026-12-23; `_docs/04_deploy/secrets.md`).
 - **Open for research:** the vault cipher and key-derivation parameters, token format and lifetime, and the threat model for a multi-tenant installation.

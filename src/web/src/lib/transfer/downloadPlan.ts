@@ -14,6 +14,8 @@ export type UnverifiedReason =
 export type DownloadOutcome =
   | { kind: 'VerifiedSaved' }
   | { kind: 'SavedUnverified'; reason: UnverifiedReason; serverHash: string | null }
+  /** A zip that lacks some of what was chosen; the row's `leftOut` names it. */
+  | { kind: 'SavedPartly' }
   | { kind: 'Failed'; reason: DownloadFailure };
 
 /**

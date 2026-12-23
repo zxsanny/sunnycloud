@@ -1,4 +1,4 @@
-import type { Sink } from './download';
+import type { RewritableSink } from './download';
 import type { DownloadSink } from './protocol';
 
 /** A private browser file of an earlier download is kept at most this long (nothing tells the page when its save finished). */
@@ -8,6 +8,7 @@ export const OPFS_PREFIX = 'dl-';
 /** The Worker-only synchronous access handle (not in the DOM typings of this TypeScript version). */
 interface SyncAccess {
   write(block: Uint8Array, options: { at: number }): number;
+  truncate(size: number): void;
   flush(): void;
   close(): void;
 }
@@ -34,10 +35,22 @@ export async function removeStale(directory: DirectoryLike, now: number): Promis
 }
 
 /** Streams into a file the person chose in the save dialog; the browser keeps the bytes in a swap file until `close`. */
-async function pickerSink(handle: FileSystemFileHandle): Promise<Sink> {
+async function pickerSink(handle: FileSystemFileHandle): Promise<RewritableSink> {
   const writable = await handle.createWritable();
+  let end = 0;
+  // Always with the place: a rewrite moves the browser's own position.
+  const put = (position: number, block: Uint8Array) =>
+    writable.write({ type: 'write', position, data: block as Uint8Array<ArrayBuffer> });
   return {
-    write: (block) => writable.write(block as Uint8Array<ArrayBuffer>),
+    async write(block) {
+      await put(end, block);
+      end += block.length;
+    },
+    rewrite: put,
+    async truncate(size) {
+      await writable.truncate(size);
+      end = size;
+    },
     async commit() {
       await writable.close();
       return null;
@@ -52,7 +65,7 @@ async function pickerSink(handle: FileSystemFileHandle): Promise<Sink> {
 }
 
 /** Writes a private browser file (OPFS) with the Worker-only synchronous handle: no copy of the file in the heap. */
-async function opfsSink(name: string): Promise<Sink> {
+async function opfsSink(name: string): Promise<RewritableSink> {
   const root = await navigator.storage.getDirectory();
   try {
     await removeStale(root as unknown as DirectoryLike, Date.now());
@@ -62,13 +75,20 @@ async function opfsSink(name: string): Promise<Sink> {
   }
   const handle = await root.getFileHandle(name, { create: true });
   const access = await (handle as unknown as SyncCapable).createSyncAccessHandle();
-  let at = 0;
+  let end = 0;
+  const put = (at: number, block: Uint8Array) => {
+    if (access.write(block, { at }) !== block.length)
+      throw new Error('The browser stored fewer bytes than were written.');
+  };
   return {
     async write(block) {
-      const written = access.write(block, { at });
-      if (written !== block.length)
-        throw new Error('The browser stored fewer bytes than were written.');
-      at += written;
+      put(end, block);
+      end += block.length;
+    },
+    rewrite: async (at, bytes) => put(at, bytes),
+    async truncate(size) {
+      access.truncate(size);
+      end = size;
     },
     async commit() {
       access.flush();
@@ -82,6 +102,54 @@ async function opfsSink(name: string): Promise<Sink> {
   };
 }
 
-export function openSink(spec: DownloadSink): Promise<Sink> {
-  return spec.kind === 'picker' ? pickerSink(spec.handle) : opfsSink(spec.name);
+/** For a browser with neither. */
+export function memorySink(): RewritableSink {
+  let parts: Blob[] = [];
+  return {
+    async write(block) {
+      parts.push(new Blob([block as Uint8Array<ArrayBuffer>]));
+    },
+    async rewrite(at, bytes) {
+      let start = 0;
+      let index = 0;
+      for (; start + (parts[index]?.size ?? Infinity) <= at; index += 1)
+        start += (parts[index] as Blob).size;
+      const part = parts[index];
+      const from = at - start;
+      if (part === undefined || from + bytes.length > part.size)
+        throw new Error('A rewrite must stay inside one earlier write.');
+      const data = bytes as Uint8Array<ArrayBuffer>;
+      parts[index] = new Blob([part.slice(0, from), data, part.slice(from + bytes.length)]);
+    },
+    async truncate(size) {
+      let held = parts.reduce((sum, part) => sum + part.size, 0);
+      while (held > size) {
+        const last = parts.pop() as Blob;
+        held -= last.size;
+        if (held < size) {
+          parts.push(last.slice(0, size - held));
+          held = size;
+        }
+      }
+    },
+    async commit() {
+      const file = new File(parts, 'download');
+      parts = [];
+      return file;
+    },
+    async discard() {
+      parts = [];
+    },
+  };
+}
+
+export async function openSink(spec: DownloadSink): Promise<RewritableSink> {
+  switch (spec.kind) {
+    case 'picker':
+      return pickerSink(spec.handle);
+    case 'opfs':
+      return opfsSink(spec.name);
+    case 'memory':
+      return memorySink();
+  }
 }

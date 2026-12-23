@@ -87,7 +87,7 @@ test('a vault is made, used, locked and opened again, and nothing readable is le
     mimeType: 'application/pdf',
     buffer: Buffer.from(content),
   });
-  await page.getByRole('button', { name: 'Salary.pdf', exact: true }).click();
+  await page.getByRole('row', { name: 'Salary.pdf', exact: true }).dblclick();
 
   // Assert
   const hash = createHash('sha256').update(content).digest('hex');
@@ -123,7 +123,7 @@ test('a vault is made, used, locked and opened again, and nothing readable is le
   await page.getByRole('button', { name: 'Open', exact: true }).click();
 
   // Assert
-  await expect(page.getByRole('button', { name: 'Salary.pdf', exact: true })).toBeVisible();
+  await expect(page.getByRole('row', { name: 'Salary.pdf', exact: true })).toBeVisible();
   expect(api.vaults[0]?.failures).toBe(1);
   expect(requested.filter((url) => new URL(url).hostname !== 'localhost')).toEqual([]);
   const refused = await page.evaluate(
@@ -269,7 +269,7 @@ test('the whole vault is saved as one zip, and a panel at the bottom right shows
   ];
   await page.locator('[data-vault-picker]').setInputFiles(files);
   for (const { name } of files)
-    await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+    await expect(page.getByRole('row', { name, exact: true })).toBeVisible();
   const panel = page.getByRole('complementary', { name: /Transfers/ });
   await expect(panel).toHaveCount(0);
   const release = await hold(page, '**/api/v1/revisions/*/content*');
@@ -324,4 +324,86 @@ test('the whole vault is saved as one zip, and a panel at the bottom right shows
     'import hashlib,sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); print(z.testzip(), sorted(z.namelist()), hashlib.sha256(z.read("video.mov")).hexdigest())';
   const said = execFileSync('python3', ['-I', '-c', script, zip]).toString().trim();
   expect(said).toBe(`None ['Notes.txt', 'video.mov'] ${hash}`);
+});
+
+test('the open vault selects and opens like the files page (AZ-4761)', async ({ page }, info) => {
+  // Arrange: files a to d and a folder.
+  const api = new FakeApi();
+  await open(page, api);
+  await makeVault(page, 'correct horse battery staple wagon');
+  await page.locator('[data-vault-picker]').setInputFiles(
+    ['a.txt', 'b.txt', 'c.txt', 'd.txt'].map((name) => ({
+      name,
+      mimeType: 'text/plain',
+      buffer: Buffer.from(`text of ${name}`),
+    })),
+  );
+  await page.getByRole('button', { name: 'New folder' }).click();
+  await page.getByRole('dialog').getByRole('textbox').fill('Papers');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  const row = (name: string) => page.getByRole('row', { name, exact: true });
+  for (const name of ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'Papers'])
+    await expect(row(name)).toBeVisible();
+  const selected = () =>
+    page
+      .locator('[data-entry][aria-selected="true"]')
+      .evaluateAll((rows) => rows.map((item) => item.getAttribute('aria-label')));
+  const path = () => new URL(page.url()).pathname;
+  const top = path();
+  let reads = 0;
+  page.on('request', (request) => (reads += Number(request.url().includes('/api/v1/revisions'))));
+
+  // Act
+  await row('a.txt').click();
+  const one = await selected();
+  await row('c.txt').click({ modifiers: ['Control'] });
+  const two = await selected();
+  await row('a.txt').click();
+  await row('d.txt').click({ modifiers: ['Shift'] });
+  const range = await selected();
+  await page.screenshot({ path: info.outputPath('selected.png') });
+  await row('Papers').click();
+
+  // Assert: a click opens nothing.
+  expect(one).toEqual(['a.txt']);
+  expect(two).toEqual(['a.txt', 'c.txt']);
+  expect(range).toEqual(['a.txt', 'b.txt', 'c.txt', 'd.txt']);
+  expect(path()).toBe(top);
+  expect(reads).toBe(0);
+  expect(await savedHash(page)).toBe(createHash('sha256').update('').digest('hex'));
+
+  // Act: two files go into the folder, which a double click opens.
+  await row('a.txt').click();
+  await row('b.txt').click({ modifiers: ['Control'] });
+  await page.getByRole('button', { name: 'Move to…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Move 2 items' });
+  await dialog.getByRole('button', { name: 'Papers' }).click();
+  await dialog.getByRole('button', { name: 'Move here' }).click();
+  await expect(row('a.txt')).toHaveCount(0);
+  await row('c.txt').click();
+  await row('Papers').dblclick();
+
+  // Assert: the other folder starts with nothing selected.
+  await expect(row('b.txt')).toBeVisible();
+  expect(path()).toMatch(new RegExp(`^${top}/.+`));
+  await expect(row('c.txt')).toHaveCount(0);
+  expect(await selected()).toEqual([]);
+
+  // Act: a double click saves a file.
+  await row('b.txt').dblclick();
+
+  // Assert
+  const hash = createHash('sha256').update('text of b.txt').digest('hex');
+  await expect.poll(() => savedHash(page)).toBe(hash);
+
+  // Act: both are deleted, after the ordinary question.
+  await row('a.txt').click();
+  await row('b.txt').click({ modifiers: ['Shift'] });
+  const bar = page.getByRole('toolbar', { name: 'Selected items' });
+  await bar.getByRole('button', { name: 'Delete' }).click();
+  await expect(bar).toContainText('Delete 2 items?');
+  await bar.getByRole('button', { name: 'Delete' }).click();
+
+  // Assert
+  await expect(page.getByText('Nothing here yet')).toBeVisible();
 });

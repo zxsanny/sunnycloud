@@ -3,6 +3,14 @@ pub(super) const SIDE: u32 = 32;
 
 const SUN: [u8; 3] = [0xF2, 0xB7, 0x05];
 const CLOUD: [u8; 3] = [0x22, 0x57, 0xCC];
+/// The three beams of the sun, from end to end.
+const BEAMS: [[(f32, f32); 2]; 3] = [
+    [(22.27, 4.42), (22.41, 3.83)],
+    [(26.76, 7.74), (27.27, 7.43)],
+    [(27.58, 13.27), (28.17, 13.41)],
+];
+/// Half the width of a beam; its ends are round.
+const BEAM_RADIUS: f32 = 0.75;
 /// Samples per pixel and direction, for smooth edges.
 const FINE: u32 = 4;
 
@@ -37,9 +45,15 @@ fn color_at(x: f32, y: f32) -> Option<[u8; 3]> {
         || ((9.0..=23.0).contains(&x) && (17.0..=26.0).contains(&y));
     if is_cloud && y <= 26.0 {
         Some(CLOUD)
-    } else if in_circle(20.5, 11.5, 7.0) {
+    } else if in_circle(20.5, 11.5, 5.5) || BEAMS.iter().any(|beam| in_beam(x, y, beam)) {
         Some(SUN)
     } else {
         None
     }
+}
+
+fn in_beam(x: f32, y: f32, [(ax, ay), (bx, by)]: &[(f32, f32); 2]) -> bool {
+    let (dx, dy) = (bx - ax, by - ay);
+    let along = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+    (x - ax - along * dx).hypot(y - ay - along * dy) <= BEAM_RADIUS
 }

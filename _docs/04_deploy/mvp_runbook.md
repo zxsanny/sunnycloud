@@ -128,6 +128,7 @@ for older backups).
 - After changing a value in `secrets-dev/`: `scripts/dev/secrets-put.sh <name>` (checks the copy decrypts to the same
   bytes), commit. To take the store's value over a local one: `scripts/dev/secrets-install.sh --replace`.
 - `scripts/dev/secrets-check.sh` (no key needed, also in CI) checks names, encryption and recipients.
+- Which of these values are in use, and how to replace one on the live site: `secrets.md`.
 - Add or remove a machine key: edit `.sops.yaml`, `scripts/dev/secrets-rekey.sh`, commit; after removing one, rotate.
 
 **Restore drill (zxstation lost):** on the laptop, with its age key in `~/.config/sops/age/keys.txt` (the owner's
