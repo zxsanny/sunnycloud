@@ -5,9 +5,9 @@ const SUN: [u8; 3] = [0xF2, 0xB7, 0x05];
 const CLOUD: [u8; 3] = [0x22, 0x57, 0xCC];
 /// The three beams of the sun, from end to end.
 const BEAMS: [[(f32, f32); 2]; 3] = [
-    [(22.27, 4.42), (22.63, 2.96)],
-    [(26.76, 7.74), (28.04, 6.97)],
-    [(27.58, 13.27), (29.04, 13.63)],
+    [(22.27, 4.42), (22.41, 3.83)],
+    [(26.76, 7.74), (27.27, 7.43)],
+    [(27.58, 13.27), (28.17, 13.41)],
 ];
 /// Half the width of a beam; its ends are round.
 const BEAM_RADIUS: f32 = 0.75;
