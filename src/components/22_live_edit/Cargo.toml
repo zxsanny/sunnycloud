@@ -1,0 +1,15 @@
+[package]
+name = "sunnycloud-live-edit"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+# The CRDT behind shared text (ADR-025); the browser side is `yjs`, which reads and writes the same updates.
+yrs = "=0.28.2"

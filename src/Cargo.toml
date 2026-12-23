@@ -25,6 +25,7 @@ members = [
     "components/11_http_api",
     "components/20_vault_service",
     "components/21_data_server",
+    "components/22_live_edit",
     "components/testkit",
     "server",
     "worker",
