@@ -25,7 +25,7 @@ Two people of the mock sign-in, Chromium, the real server and the real Office pr
 - [x] A sheet of 50,000 rows by 20 columns scrolls without freezing (longest frame about 50 ms)
 - [x] No conflict copy, no error on a page, the content policy held
 
-Also looked at: 16 sample workbooks opened in the page (light or dark), the mouse (dragging, whole rows and columns, sizes, the menu),
+Also looked at: 15 sample workbooks opened in the page (light or dark), the mouse (dragging, whole rows and columns, sizes, the menu),
 and 125 random edits on each of 24 workbooks against the Office process, each result saved, compared and opened again.
 
 Not checked: Excel itself (the files were read back by our engine and looked at as XML), Safari, Firefox, a phone, and
