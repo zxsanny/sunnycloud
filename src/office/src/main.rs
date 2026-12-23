@@ -4,7 +4,8 @@ use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitCode};
 
 use office_runner::{
-    Kind, OfficeConfig, OfficeError, bind, enter_jail, kind_of, limit_memory, serve, talk,
+    Kind, OfficeConfig, OfficeError, bind, enter_built_in, enter_jail, kind_of, serve, talk,
+    try_engine,
 };
 use sc_config::ConfigSources;
 use sc_observability::logging::Level;
@@ -61,6 +62,8 @@ fn listen() -> Result<(), OfficeError> {
     let io = |what| move |source| OfficeError::Io { what, source };
     let config = config()?;
     let program = std::env::current_exe().map_err(io("find this program"))?;
+    // Better no process than one that says of every file that it cannot be opened.
+    try_engine(&program)?;
     let listener = bind(&config)?;
     log_info!("office runner listening");
     serve(&listener, &program);
@@ -82,8 +85,7 @@ fn run_engine(name: &str) -> Result<(), OfficeError> {
     let io = |what| move |source| OfficeError::Io { what, source };
     match kind_of(name).ok_or(OfficeError::Usage)? {
         Kind::BuiltIn(start) => {
-            enter_jail(&[])?;
-            limit_memory()?;
+            enter_built_in()?;
             talk(
                 start().as_mut(),
                 io::stdin().lock(),

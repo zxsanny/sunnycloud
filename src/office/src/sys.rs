@@ -10,7 +10,48 @@ pub(crate) fn disable_dumps() -> io::Result<()> {
     done(unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0) })
 }
 
+/// Makes this process the parent of every descendant whose own parent has ended.
+pub(crate) fn become_subreaper() -> io::Result<()> {
+    // SAFETY: PR_SET_CHILD_SUBREAPER takes one integer argument; there are no pointers.
+    done(unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1) })
+}
+
+/// Kills a child of this process and waits for it.
+pub(crate) fn end_child(pid: libc::pid_t) -> io::Result<()> {
+    // SAFETY: `kill` takes two integers. The caller has not waited for this child, so the number is still its own.
+    done(unsafe { libc::kill(pid, libc::SIGKILL) })?;
+    // SAFETY: a null status is allowed and says that nobody wants it.
+    if unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) } == pid {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+/// The process at the other end; 0 when it is outside of this one's PID namespace.
+pub(crate) fn peer_of(socket: BorrowedFd<'_>) -> io::Result<libc::pid_t> {
+    let mut peer = libc::ucred {
+        pid: 0,
+        uid: 0,
+        gid: 0,
+    };
+    let mut length = size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: `peer` and `length` are valid for writes, and `length` is the size of `peer`.
+    done(unsafe {
+        libc::getsockopt(
+            socket.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&raw mut peer).cast(),
+            &raw mut length,
+        )
+    })?;
+    Ok(peer.pid)
+}
+
 pub(crate) enum Limit {
+    /// Processes and threads of the user the engine runs as; 0 lets it start none.
+    Processes,
     /// Bytes of memory the process may write to, however it asks for them.
     Memory,
     OpenFiles,
@@ -20,6 +61,7 @@ pub(crate) enum Limit {
 
 pub(crate) fn set_limit(limit: Limit, value: u64) -> io::Result<()> {
     let resource = match limit {
+        Limit::Processes => libc::RLIMIT_NPROC,
         Limit::Memory => libc::RLIMIT_DATA,
         Limit::OpenFiles => libc::RLIMIT_NOFILE,
         Limit::CoreDump => libc::RLIMIT_CORE,

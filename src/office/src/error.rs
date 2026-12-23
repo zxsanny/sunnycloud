@@ -17,6 +17,8 @@ pub enum OfficeError {
     NotASocket,
     #[error("the kernel cannot shut an engine off from files and network (Landlock)")]
     NoLandlock,
+    #[error("no engine can run here: {0}")]
+    NoEngine(String),
     #[error("landlock: {0}")]
     Landlock(#[from] landlock::RulesetError),
     #[error("landlock: {0}")]

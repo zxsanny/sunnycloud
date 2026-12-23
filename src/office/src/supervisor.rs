@@ -19,7 +19,8 @@ use crate::MEMORY;
 use crate::config::OfficeConfig;
 use crate::engine::kind_of;
 use crate::error::OfficeError;
-use crate::sys::{hung_up, memory_of};
+use crate::family::{Family, is_descendant};
+use crate::sys::{become_subreaper, hung_up, memory_of, peer_of};
 
 /// The server's group connects; nobody else on the machine does.
 const SOCKET_MODE: u32 = 0o660;
@@ -56,10 +57,31 @@ fn remove_stale(path: &Path) -> Result<(), OfficeError> {
     }
 }
 
+/// Starts one engine and lets it end, to learn whether this machine can shut one off.
+pub fn try_engine(program: &Path) -> Result<(), OfficeError> {
+    become_subreaper().map_err(OfficeError::io("take over what engines leave behind"))?;
+    let ended = Command::new(program)
+        .args(["--engine", office_shared::CHECK])
+        .env_clear()
+        .stdin(Stdio::null())
+        .output()
+        .map_err(OfficeError::io("start an engine"))?;
+    if ended.status.success() {
+        return Ok(());
+    }
+    let why = String::from_utf8_lossy(&ended.stderr);
+    Err(OfficeError::NoEngine(format!(
+        "{} {}",
+        ended.status,
+        why.trim()
+    )))
+}
+
 /// Serves connections for as long as the process lives. `program` is this program itself: it is started once more for
 /// every engine, as `<program> --engine <name>`.
 pub fn serve(listener: &UnixListener, program: &Path) {
     let running = Arc::new(AtomicUsize::new(0));
+    let family = Family::default();
     loop {
         let connection = match listener.accept() {
             Ok((connection, _)) => connection,
@@ -75,9 +97,10 @@ pub fn serve(listener: &UnixListener, program: &Path) {
             continue;
         }
         let program = program.to_owned();
+        let family = family.clone();
         let started = thread::Builder::new().spawn(move || {
             let _place = place;
-            if let Err(error) = attend(connection, &program) {
+            if let Err(error) = attend(connection, &program, &family) {
                 log_warn!("an office engine did not run", err = &error);
             }
         });
@@ -121,25 +144,29 @@ enum End {
 
 /// One connection from its first line to its end. The server hangs up: the engine is ended. The engine ends: the
 /// connection is closed, which is how the server learns of it.
-fn attend(connection: UnixStream, program: &Path) -> io::Result<()> {
+fn attend(connection: UnixStream, program: &Path, family: &Family) -> io::Result<()> {
     let Some(engine) = read_name(&connection)? else {
         return Ok(());
     };
     if kind_of(&engine).is_none() {
         return Err(io::Error::other("no such engine"));
     }
+    if is_descendant(peer_of(connection.as_fd())?) {
+        return Err(io::Error::other("asked for by an engine"));
+    }
     let end = || connection.try_clone().map(OwnedFd::from).map(Stdio::from);
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(["--engine", &engine])
         .env_clear()
         .stdin(end()?)
         .stdout(end()?)
-        .stderr(Stdio::null())
-        .spawn()?;
+        .stderr(Stdio::null());
+    let mut child = family.start(&mut command)?;
+    // It holds this program's copies of the connection.
+    drop(command);
     let ended = follow(&connection, &mut child);
-    // An engine that has ended and was not waited for yet cannot be killed any more, and that is no error.
-    child.kill()?;
-    child.wait()?;
+    family.end(&mut child)?;
     match ended? {
         End::HungUp => {}
         End::Itself(status) if status.success() => {}

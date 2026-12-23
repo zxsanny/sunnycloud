@@ -34,6 +34,14 @@ pub(crate) enum OfficeError {
     Unreadable(String),
 }
 
+#[derive(Debug, Error)]
+enum WriteError {
+    #[error("writing it: {0}")]
+    Engine(#[source] OfficeError),
+    #[error("checking it: {0}")]
+    Check(#[source] OfficeError),
+}
+
 /// One engine process, for as long as this lives.
 pub(crate) struct Engine {
     connection: Option<UnixStream>,
@@ -114,12 +122,23 @@ impl OfficeFile {
         engine: &str,
         original: Vec<u8>,
     ) -> Result<Self, LiveEnd> {
-        let opened = async {
-            let mut engine = Engine::start(office, engine).await?;
-            engine.ask(ask::OPEN, &[&original], OPEN_WAIT).await?;
-            Ok(engine)
+        let opened = async || {
+            let mut started = Engine::start(office, engine).await?;
+            started.ask(ask::OPEN, &[&original], OPEN_WAIT).await?;
+            Ok(started)
         };
-        match opened.await {
+        let opened = match opened().await {
+            // Once more: the Office process itself may have been started anew.
+            Err(OfficeError::Gone(error)) => {
+                log_warn!(
+                    "an office engine ended while it opened a file",
+                    err = &error
+                );
+                opened().await
+            }
+            opened => opened,
+        };
+        match opened {
             Ok(engine) => Ok(OfficeFile {
                 office: office.to_owned(),
                 engine,
@@ -150,15 +169,18 @@ impl OfficeFile {
             Err(error) => {
                 log_warn!("an office file was not written", err = &error);
                 Err(match error {
-                    OfficeError::Refused(_) => NotWritten::Loss,
-                    _ => NotWritten::Broken,
+                    WriteError::Engine(OfficeError::Refused(_))
+                    | WriteError::Check(OfficeError::Refused(_)) => NotWritten::Loss,
+                    WriteError::Engine(_) => NotWritten::Broken,
+                    WriteError::Check(_) => NotWritten::Unchecked,
                 })
             }
         }
     }
 
-    async fn written(&mut self, gone: &str) -> Result<Vec<u8>, OfficeError> {
-        let file = self.engine.ask(ask::SAVE, &[], SAVE_WAIT).await?;
+    async fn written(&mut self, gone: &str) -> Result<Vec<u8>, WriteError> {
+        let file = self.engine.ask(ask::SAVE, &[], SAVE_WAIT).await;
+        let file = file.map_err(WriteError::Engine)?;
         if file == self.original {
             return Ok(file);
         }
@@ -170,8 +192,11 @@ impl OfficeFile {
             &self.original,
             &file,
         ];
-        let mut check = Engine::start(&self.office, office_shared::CHECK).await?;
-        check.ask(ask::COMPARE, &payload, CHECK_WAIT).await?;
+        let checked = async {
+            let mut check = Engine::start(&self.office, office_shared::CHECK).await?;
+            check.ask(ask::COMPARE, &payload, CHECK_WAIT).await
+        };
+        checked.await.map_err(WriteError::Check)?;
         Ok(file)
     }
 }

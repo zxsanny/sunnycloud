@@ -31,6 +31,8 @@ pub(crate) trait Content: Send + Sync {
 pub(crate) enum NotWritten {
     /// The new file would lack something of the old one that nobody touched.
     Loss,
+    /// It could not be checked now; it may be possible later.
+    Unchecked,
     /// The content cannot be used any more; the journal has it.
     Broken,
 }

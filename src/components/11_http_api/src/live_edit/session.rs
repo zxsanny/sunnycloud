@@ -54,10 +54,11 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
                 return Err(End::Close(4408, "idle"));
             }
             message = socket.recv() => {
-                last_inbound = Instant::now();
                 match message {
                     Some(Ok(message)) => {
                         inbound(socket, seat.as_mut(), message, limits.send_timeout).await?;
+                        // A room that saves takes the message late, and that is not the client's silence.
+                        last_inbound = Instant::now();
                     }
                     Some(Err(error)) => return Err(on_socket_error(&error)),
                     None => return Err(End::Gone),

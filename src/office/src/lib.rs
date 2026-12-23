@@ -7,6 +7,7 @@ mod config;
 mod engine;
 mod error;
 mod excel;
+mod family;
 mod jail;
 mod supervisor;
 mod sys;
@@ -14,8 +15,8 @@ mod sys;
 pub use config::OfficeConfig;
 pub use engine::{Answer, Engine, Kind, kind_of, talk};
 pub use error::OfficeError;
-pub use jail::{enter as enter_jail, limit_memory};
-pub use supervisor::{bind, serve};
+pub use jail::{enter as enter_jail, enter_built_in};
+pub use supervisor::{bind, serve, try_engine};
 
 /// Bytes a file may take unpacked. A larger one is refused before an engine reads it.
 const MOST_UNPACKED: u64 = 256 << 20;

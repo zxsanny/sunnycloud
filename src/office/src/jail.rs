@@ -47,8 +47,12 @@ pub fn enter(reads: &[&str]) -> Result<(), OfficeError> {
     Ok(())
 }
 
-/// The kernel refuses this process more memory than an engine may take. Not for a program that reserves far more than
-/// it uses, as a JavaScript engine does: only the supervisor's look at what it uses holds that one.
-pub fn limit_memory() -> Result<(), OfficeError> {
-    set_limit(Limit::Memory, MEMORY).map_err(OfficeError::io("limit the engine's memory"))
+/// What a built-in engine gives up besides: starting processes, and more memory than an engine may take. A JavaScript
+/// engine starts threads and reserves far more than it uses, so there only the supervisor holds both.
+pub fn enter_built_in() -> Result<(), OfficeError> {
+    enter(&[])?;
+    for (limit, value) in [(Limit::Processes, 0), (Limit::Memory, MEMORY)] {
+        set_limit(limit, value).map_err(OfficeError::io("limit the built-in engine"))?;
+    }
+    Ok(())
 }

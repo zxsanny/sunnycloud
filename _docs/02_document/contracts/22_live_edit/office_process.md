@@ -10,6 +10,8 @@ What reads an office file runs here and nowhere else in the server. The process 
 ## One connection is one engine
 - The server connects to `office_socket` (mode 0660, group `office_gid`) and sends one line, the name of the engine: `excel`, `check`, later `word`. An unknown name closes the connection.
 - The supervisor starts one process for the connection. It ends with the connection, and the connection ends with it. At most 100 at a time.
+- What an engine leaves running is ended with it, and an engine cannot ask for another one: a connection from inside the process is refused.
+- Before it listens the process tries one engine. Where the kernel cannot shut one off, it stops with the reason.
 - Engines share nothing: what ends one ends one open file.
 
 ## Messages
@@ -35,7 +37,7 @@ Length u32 little-endian (of kind and bytes), kind u8, bytes. At most 64 MiB. On
 | What | Value |
 |---|---|
 | Unpacked file | 256 MiB |
-| Memory of an engine | 768 MiB resident, looked at every 100 ms; built-in engines also have it as their data limit |
+| Memory of an engine | 768 MiB resident, looked at every 100 ms; built-in engines also have it as their data limit, and start no other process |
 | Time (the server's side) | opening 30 s, saving 60 s, checking 30 s; after that the connection is dropped and the engine killed |
 
 ## What an engine may do

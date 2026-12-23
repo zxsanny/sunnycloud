@@ -176,7 +176,8 @@ office_isolation() {
   local line
   isolation=()
   while IFS= read -r line; do isolation+=("$line"); done < <(hardening_base)
-  isolation+=(--property=PrivateNetwork=yes --property=RestrictAddressFamilies=AF_UNIX
+  # Its PID namespace holds only its own engines, and it has to see them to end what they leave behind.
+  isolation+=(--property=ProtectProc=default --property=PrivateNetwork=yes --property=RestrictAddressFamilies=AF_UNIX
     "--property=SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self"
     --property=MemoryMax=4G --property=MemorySwapMax=0
     "--property=BindReadOnlyPaths=$(binary_of office)" "--property=BindPaths=$MVP_RUN/office")

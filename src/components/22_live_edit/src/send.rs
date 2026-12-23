@@ -10,6 +10,7 @@ use contracts::{
 };
 use futures_util::stream;
 use sc_ids::{BLOCK_SIZE, Hash32, hash_block, new_id};
+use sc_observability::log_warn;
 use uuid::Uuid;
 
 use crate::store::{LivePorts, trouble};
@@ -101,7 +102,7 @@ impl Sender<'_> {
         }
     }
 
-    /// A larger one, block by block. What a failed one leaves behind goes when its upload expires.
+    /// A larger one, block by block.
     async fn send_large(&self, target: Target, content: Vec<u8>) -> Result<Committed, SaveTrouble> {
         let ports = self.ports;
         let content = Bytes::from(content);
@@ -124,6 +125,26 @@ impl Sender<'_> {
             return Err(SaveTrouble::Other);
         };
         let upload = started.upload_id;
+        let sent = self.fill(upload, target, content).await;
+        if sent.is_err() {
+            // Left open, it would keep its space, and a few of them would stop every further save.
+            let given_up = match self.scope {
+                Some(scope) => ports.shared_uploads.abort_upload(scope, upload).await,
+                None => ports.uploads.abort_upload(self.owner, upload).await,
+            };
+            if let Err(error) = given_up {
+                log_warn!("a failed save left its upload open", err = &error);
+            }
+        }
+        sent
+    }
+
+    async fn fill(
+        &self,
+        upload: Uuid,
+        target: Target,
+        content: Bytes,
+    ) -> Result<Committed, SaveTrouble> {
         let mut blocklist = Vec::new();
         for (index, at) in (0..content.len()).step_by(BLOCK_SIZE).enumerate() {
             let end = content.len().min(at + BLOCK_SIZE);
@@ -147,10 +168,15 @@ impl Sender<'_> {
         };
         let committed = match self.scope {
             Some(scope) => {
-                let uploads = &ports.shared_uploads;
+                let uploads = &self.ports.shared_uploads;
                 uploads.commit_upload(scope, self.label, request).await
             }
-            None => ports.commits.commit_upload(self.actor(), request).await,
+            None => {
+                self.ports
+                    .commits
+                    .commit_upload(self.actor(), request)
+                    .await
+            }
         };
         committed.map_err(|error| not_committed(&error))
     }

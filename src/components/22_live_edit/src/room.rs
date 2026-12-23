@@ -210,11 +210,13 @@ impl<F: RoomFile> Room<F> {
             *idle.lock().unwrap_or_else(PoisonError::into_inner) =
                 waits.then_some(self.empty_since);
             let step = tokio::select! {
+                // First what is due: after a long save no edit is taken with rights from before it.
+                biased;
+                () = sleep_until(self.next_look()) => self.look().await,
                 note = notes.recv() => match note {
                     Some(note) => self.take(note, &mut notes).await,
                     None => return Ended::Over,
                 },
-                () = sleep_until(self.next_look()) => self.look().await,
             };
             if step == Step::Broken {
                 notes.close();
@@ -551,6 +553,10 @@ impl<F: RoomFile> Room<F> {
             Ok(content) => content,
             Err(NotWritten::Loss) => {
                 self.not_saved(SaveTrouble::Loss);
+                return Step::On;
+            }
+            Err(NotWritten::Unchecked) => {
+                self.not_saved(SaveTrouble::Other);
                 return Step::On;
             }
             Err(NotWritten::Broken) => return Step::Broken,

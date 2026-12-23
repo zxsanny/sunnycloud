@@ -78,7 +78,7 @@ export function decode(data: ArrayBuffer): ServerFrame | null {
       if (!fixed(2)) return null;
       return {
         type: 'saveFailed',
-        trouble: TROUBLES[bytes[1]] ?? 'Other',
+        trouble: TROUBLES[view.getUint8(1)] ?? 'Other',
       };
     case 0x29:
       return fixed(2) ? { type: 'rights', mayEdit: bytes[1] === 1 } : null;
