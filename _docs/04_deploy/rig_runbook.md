@@ -24,9 +24,10 @@ On rig:
 /azaion/sunnycloud/scratch/          scratch of decoder-general (SCRATCH_PATH)
 /azaion/sunnycloud/logs/             build-<sha12>.log, .exit (exit code), .pid
 /azaion-media/sunnycloud/blobs/      the blob volume (BLOB_PATH), owned by uid 10001 after the first `up`
+/azaion-media/sunnycloud/db/         the database's files (DB_PATH), owned by the postgres user (uid 999); see "Database folder"
 ```
 
-Compose project `sunnycloud`; images `sunnycloud-api`, `sunnycloud-worker`, `sunnycloud-decoder`, tagged with the first 12 characters of the commit (never `latest`); Docker's data root (`/azaion/ci-cd/docker`, 650 GB free) holds the images, the database volume `sunnycloud_pgdata` and Caddy's volumes. The root disk of rig (28 GB free) gets nothing large.
+Compose project `sunnycloud`; images `sunnycloud-api`, `sunnycloud-worker`, `sunnycloud-decoder`, tagged with the first 12 characters of the commit (never `latest`); Docker's data root (`/azaion/ci-cd/docker`, 650 GB free) holds the images and Caddy's volumes. The root disk of rig (28 GB free) gets nothing large.
 
 ## Decisions made for rig
 
@@ -66,7 +67,7 @@ The stack is now reachable on rig's loopback only. The public name works after t
 
 **Why `zz-` and no `http2`** (review of 2026-12-02): rig's nginx (1.24) sets no `default_server` anywhere (checked), so the vhost that loads first answers unknown names; `sites-enabled` loads alphabetically (`azaion-*` first), and the `zz-` name keeps ours last so unmatched hosts keep going where they go today. The `http2` listen flag is left out: in nginx 1.24 it is merged per socket and would switch HTTP/2 on for the other vhosts on 443; Cloudflare talks HTTP/1.1 to the origin anyway.
 
-**Things to know**: every `deploy` recreates the `db` and `caddy` containers (their bind mounts live in the release folder, so the config hash changes): a short Postgres restart, the data stays in the volume. The first build is long and loads the host (`-j 8` in the decoder build, cargo on all cores): run it when tradibit is quiet. No docker prune job was found on rig (`/etc/cron*`, timers; Jenkins and Woodpecker jobs were not searched): the `sunnycloud-*:<sha>` images are the rollback and must not be pruned. Back up `shared/secrets/master_key` by hand after the first `init`: nothing automatic does it, and without it the stored files are unreadable.
+**Things to know**: every `deploy` recreates the `db` and `caddy` containers (their bind mounts live in the release folder, so the config hash changes): a short Postgres restart, the data stays in `DB_PATH`. The first build is long and loads the host (`-j 8` in the decoder build, cargo on all cores): run it when tradibit is quiet. No docker prune job was found on rig (`/etc/cron*`, timers; Jenkins and Woodpecker jobs were not searched): the `sunnycloud-*:<sha>` images are the rollback and must not be pruned. Back up `shared/secrets/master_key` by hand after the first `init`: nothing automatic does it, and without it the stored files are unreadable.
 
 **Check** (AC5): `https://drive.zxsanny.com/` serves the web app; `/api/v1/server-info` answers 200; sign in reaches Google and returns. First admin: while no account exists the server prints a one-time setup token once in the api log (`rig-deploy.sh logs api 300`); the owner reads it there. Google's redirect URI is `https://drive.zxsanny.com/api/v1/auth/providers/oidc/callback`, the one the MVP already has registered for this host.
 
@@ -80,7 +81,22 @@ The stack is now reachable on rig's loopback only. The public name works after t
 - `rig-deploy.sh logs [service] [lines]`, `rig-deploy.sh status`.
 - The replication admin role (AZ-4518, decision D24): every deploy runs the one-shot `db-roles` before `migrate`; it applies `postgres/initdb.d/20-replication-admin.sql` as the database superuser (idempotent; a NOLOGIN role, the schema `sc_replication` and four functions, no login and no slot until a data server joins). The first deploy that carries it also adds `max_slot_wal_keep_size` (default `2GB`, `DB_SLOT_HISTORY_CAP` in `.env` to change it) to the database's start settings, so Compose recreates the `db` container: announce the short outage, and roll it out only with the owner's OK. The same release turns on the database's TLS for replication (decision D25): the one-shot `db-tls` makes the key and certificate once (volumes `db_tls_key`, `db_certs`), and `db` reads `postgres/pg_hba.conf` (replication only through the API's tunnel). The application's own connections stay as they are.
 - Data servers (AZ-4521): rig needs no step for them; `docker compose exec api sunnycloud admin data-servers` lists their status, and `admin key-gate-override --key-id <id> --yes` lets a key rotation go ahead without a data server that has not confirmed the key (`deployment_procedures.md` §Data servers). The outside check-in (D14) is optional: to turn it on, put the address in `secrets/check_in_url`, add it to the `secrets:` list and to `api`'s secrets, and set `SUNNYCLOUD_CHECK_IN_URL_FILE: /run/secrets/check_in_url` (a compose change; deploy as usual).
-- Never run `docker compose down -v` or `docker volume rm` on this project: the database (`sunnycloud_pgdata`) and the blobs are the data. The master key (`shared/secrets/master_key`) must be backed up separately from the data, in two places (`environment_strategy.md`, master-key backup rule).
+- Never run `docker compose down -v` or `docker volume rm` on this project: the database (`DB_PATH`) and the blobs (`BLOB_PATH`) are the data. The master key (`shared/secrets/master_key`) must be backed up separately from the data, in two places (`environment_strategy.md`, master-key backup rule).
+
+## Database folder (owner decision 2026-12-23)
+
+The database's files are `DB_PATH=/azaion-media/sunnycloud/db`, on the same disk as the blobs, no longer the Docker volume
+`sunnycloud_pgdata` on `/azaion`.
+
+- Compose does not create the folder: when `/azaion-media` is not mounted, `db` fails to start instead of starting an empty
+  database. Mount the disk, then `docker start sunnycloud-db-1` (or `rig-deploy.sh deploy` of the running commit).
+- A release from before the move would start on the old copy in the volume. `rig-deploy.sh` refuses such a release; `6750cf14` and
+  `b07f19fb` on rig have the `DB_PATH` lines added by hand (the one difference from their git archive).
+- The old copy stays in `sunnycloud_pgdata` for now. Its `PG_VERSION` is renamed, so PostgreSQL does not start on it by accident.
+- Moved 2026-12-23, 08:21 to 08:22 UTC, under the running release `6750cf14`: the copy compared identical to the stopped original, the
+  row counts of all 40 tables are the same, `doctor` 20 checks ok, the public pages answer. Dump before it:
+  `db-before-disk-move-20261223T082113Z.dump` (read back in full). Not tested: a signed-in walk, a reboot of rig.
+- The dumps in `/azaion/sunnycloud/backups` are now on the other disk than the database. They are made by hand before a deploy.
 
 ## Import a folder into someone's files (AZ-4718)
 

@@ -76,7 +76,7 @@ cmd_init() {
   [[ -z "$secret_file" || -s "$secret_file" ]] || die "init: $secret_file is missing or empty" 2
   [[ -z "$apple_key" || -s "$apple_key" ]] || die "init: $apple_key is missing or empty" 2
   log "init: folders on $RIG_HOST ($RIG_ROOT, $RIG_MEDIA)"
-  rrun 'mkdir -p "$ROOT/releases" "$ROOT/shared/secrets" "$ROOT/scratch" "$ROOT/logs" "$MEDIA/blobs"; chmod 700 "$SHARED/secrets"'
+  rrun 'mkdir -p "$ROOT/releases" "$ROOT/shared/secrets" "$ROOT/scratch" "$ROOT/logs" "$MEDIA/blobs" "$MEDIA/db"; chmod 700 "$SHARED/secrets"'
   rrun_with "$REPO_ROOT/deploy/rig/rig.env.example" '
     if [ -e "$SHARED/.env" ]; then echo "kept    shared/.env"; exit 0; fi
     umask 077; cat > "$SHARED/.env.tmp"; mv "$SHARED/.env.tmp" "$SHARED/.env"; echo "created shared/.env (edit it on rig if a value differs)"'
@@ -265,6 +265,9 @@ publish_lend() { # publish_lend <sha>
 }
 
 up() { # up <sha>
+  # An older release would start on the database left behind in the volume sunnycloud_pgdata.
+  rrun 'grep -q "DB_PATH" "$ROOT/releases/$1/deploy/rig/compose.rig.yml"' "$1" \
+    || die "release ${1:0:12} is from before the database moved to DB_PATH and would start on the old copy: nothing was changed (rig_runbook.md, \"Database folder\")"
   log "compose up -d (no build) for ${1:0:12}"
   SSH_LIMIT=900 rrun 'echo "$1" > "$SHARED/current"; rcompose "$1" up -d --no-build' "$1" \
     || die "compose up failed for ${1:0:12}: the stack may be half started; read 'rig-deploy.sh status' and 'logs', then 'rig-deploy.sh rollback' to the last good release"
