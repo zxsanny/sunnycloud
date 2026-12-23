@@ -103,12 +103,9 @@ role: launcher
   - expected done: 2026-12-22T16:00Z
   - status: merged (2026-12-22, a983aab0; 4842 tests, lint and quick gates green)
 - sunnycloud-loop-23-office-editors
-  - path: /develop/zxsanny/sunnycloud-loop-23-office-editors
   - branch: loop/23-office-editors
-  - session: uds:/run/user/1000/cc-socks/424288.sock
-  - tasks: office-editors Edit docx, xlsx and more text formats in the web app
-  - expected done: 2026-12-24T20:00Z
-  - status: in progress
+  - tasks: AZ-4764 to AZ-4770 People edit text and code files together (29 pts)
+  - status: merged (2026-12-23, 5c7b7c34; server, web and browser checks of the merge green)
 - sunnycloud-loop-24-sun-beams
   - branch: loop/24-sun-beams
   - tasks: no-ticket sun beams on the logo (1 pts)
