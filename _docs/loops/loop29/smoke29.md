@@ -16,6 +16,6 @@ Two people of the mock sign-in in Chromium, the real server and the real Office 
 Earlier, against the real Word engine without the rest of the server: own-only undo, lists, alignment, links, paste, tables, input methods, emoji,
 a phone-sized window, the dark theme.
 
-Opening the 6-page sample took 12 to 27 s on a machine with a load of 45 to 97; not measured on a quiet one.
+Opening the sample document took 12 to 27 s on a machine with a load of 45 to 97; not measured on a quiet one.
 
 Not checked: Microsoft Word itself, Safari, Firefox, a real phone, and Caddy in front of the server.
