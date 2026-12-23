@@ -283,6 +283,7 @@ Full records are captured in `adr/` (Step 4.5).
 - **ADR-007 Opt-in client-side vault (v1.2)** — end-to-end encryption only where the owner asks for it.
 - **ADR-008 Built-in OIDC sign-in and device grant** — rejected Dex/Keycloak; Apple has no device flow.
 - **ADR-009 Sandboxed media pipeline with API-only workers** — contains decoder compromise; no worker database login.
+  The Office process (`office-runner`, ADR-025) follows the same model for the office files that people edit together.
 - **ADR-010 CPU-first transcoding with opt-in GPU** — transcode only when not compliant; NVENC in v1.1.
 - **ADR-011 AGPL-3.0 with App Store exception** — worker image ships GPL ffmpeg/x264 with a source offer.
 - **ADR-012 Native desktop daemon with a separate Slint settings process** — Tauri is the fallback.

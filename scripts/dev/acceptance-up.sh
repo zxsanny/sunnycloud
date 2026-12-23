@@ -42,7 +42,7 @@ chmod 600 "$MVP_SECRETS/oidc_client_id" "$MVP_SECRETS/provider_oidc_client_secre
 write_acceptance_env
 load_env
 
-# Build the three binaries and the SPA in the background and report every 30 s.
+# Build the four binaries and the SPA in the background and report every 30 s.
 run_watched() {
   local label="$1" build_log="$2" started waited=0 pid status=0
   shift 2
@@ -65,7 +65,7 @@ run_watched() {
 build_binaries() {
   cd "$REPO_ROOT/src"
   export CARGO_INCREMENTAL=0 RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.97.1}"
-  exec cargo build --release --locked -p sunnycloud-server -p sunnycloud-worker -p decoder-runner
+  exec cargo build --release --locked -p sunnycloud-server -p sunnycloud-worker -p decoder-runner -p office-runner
 }
 
 # The SPA is built from a copy: src/web is never written to.

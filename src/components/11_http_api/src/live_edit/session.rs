@@ -54,10 +54,11 @@ async fn drive(socket: &mut WebSocket, connection: &Connection) -> Result<Infall
                 return Err(End::Close(4408, "idle"));
             }
             message = socket.recv() => {
-                last_inbound = Instant::now();
                 match message {
                     Some(Ok(message)) => {
                         inbound(socket, seat.as_mut(), message, limits.send_timeout).await?;
+                        // A room that saves takes the message late, and that is not the client's silence.
+                        last_inbound = Instant::now();
                     }
                     Some(Err(error)) => return Err(on_socket_error(&error)),
                     None => return Err(End::Gone),
@@ -104,7 +105,7 @@ async fn inbound(
 const fn closed(end: LiveEnd) -> End {
     match end {
         LiveEnd::NotFound => End::Close(4404, "not found"),
-        LiveEnd::NotText => End::Close(4415, "not text"),
+        LiveEnd::Unreadable => End::Close(4415, "cannot be opened"),
         LiveEnd::TooLarge => End::Close(4413, "too large"),
         LiveEnd::Full => End::Close(4503, "full"),
         LiveEnd::Slow => End::Slow,

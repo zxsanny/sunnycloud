@@ -56,6 +56,10 @@ section!(
     DecoderSettings, Reader::Decoder
 );
 section!(
+    /// Settings of `office-runner`.
+    OfficeSettings, Reader::Office
+);
+section!(
     /// Settings of the desktop daemon and the mobile backup crate.
     ClientSettings, Reader::Clients
 );

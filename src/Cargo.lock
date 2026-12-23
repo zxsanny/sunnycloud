@@ -712,6 +712,121 @@ dependencies = [
 ]
 
 [[package]]
+name = "betteroffice-drawingml"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1e36fcbbf6c8ec7a06cd15a53000db4469a452ed714372bac15f10af85bfac7"
+dependencies = [
+ "indexmap 2.14.2",
+ "libm",
+ "serde",
+]
+
+[[package]]
+name = "betteroffice-fonts"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5f14018652719002e3ea71518c712e1634dbe4859833e6dac838170af131d841"
+dependencies = [
+ "cc",
+ "ruzstd",
+ "wuff",
+]
+
+[[package]]
+name = "betteroffice-opc"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "137b522abef9518be3452a4645b3f93c9d1932ddc1f852ea5fd2021b198986ff"
+dependencies = [
+ "js-sys",
+ "quick-xml",
+ "zip",
+]
+
+[[package]]
+name = "betteroffice-xlsx"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd33091a5acbf1060492fa960d37dc3b08c467ea0d5a5e42527a470b1b349fd9"
+dependencies = [
+ "betteroffice-drawingml",
+ "betteroffice-fonts",
+ "betteroffice-opc",
+ "betteroffice-xlsx-calc",
+ "betteroffice-xlsx-model",
+ "betteroffice-xlsx-ops",
+ "betteroffice-xlsx-parse",
+ "betteroffice-xlsx-render",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "yrs 0.27.4",
+]
+
+[[package]]
+name = "betteroffice-xlsx-calc"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ea564d00295279cc1d4165b608881b2ec2f84dd9abb80aa3a9fdb2391ab301c"
+dependencies = [
+ "betteroffice-xlsx-model",
+ "libm",
+]
+
+[[package]]
+name = "betteroffice-xlsx-model"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6327de5d136ed2517cf2ca0ccea1f1de76af4ec14e7213217d53a8b0ee0be880"
+dependencies = [
+ "libm",
+ "serde",
+]
+
+[[package]]
+name = "betteroffice-xlsx-ops"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6096c0b6c1c40ce46f7b11180200f56e85c27ffc1c107c3453ced0d417b9fbc4"
+dependencies = [
+ "betteroffice-xlsx-calc",
+ "betteroffice-xlsx-model",
+ "quick-xml",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "betteroffice-xlsx-parse"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9944090079033c408324cca4c75138053d07d382066a2b33e283c87dedba212a"
+dependencies = [
+ "betteroffice-drawingml",
+ "betteroffice-xlsx-calc",
+ "betteroffice-xlsx-model",
+ "memchr",
+ "quick-xml",
+ "serde",
+]
+
+[[package]]
+name = "betteroffice-xlsx-render"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0a1828de0a7e97a4d2915d1b50f65395010cf45dc0afc21e7a9059085000c59e"
+dependencies = [
+ "betteroffice-drawingml",
+ "betteroffice-xlsx-model",
+ "betteroffice-xlsx-parse",
+ "hashbrown 0.17.1",
+ "libm",
+ "serde",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "bincode"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -807,7 +922,7 @@ dependencies = [
  "arrayvec",
  "cc",
  "cfg-if",
- "constant_time_eq",
+ "constant_time_eq 0.4.2",
  "cpufeatures 0.3.1",
  "zeroize",
 ]
@@ -1275,6 +1390,15 @@ name = "constant_time_eq"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
+
+[[package]]
+name = "constant_time_eq"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "144e7f1de087984240b7816d47f698b414979faa6f40839c5b86d6bd47db57b7"
+dependencies = [
+ "rustversion",
+]
 
 [[package]]
 name = "contracts"
@@ -2683,6 +2807,8 @@ version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 dependencies = [
+ "allocator-api2",
+ "equivalent",
  "foldhash 0.2.0",
 ]
 
@@ -3823,6 +3949,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "landlock"
+version = "0.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03795bb5dba9d001e861618f7301289e3ad0bb146d0a8192ff5fd8b06d069087"
+dependencies = [
+ "enumflags2",
+ "libc",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4913,6 +5050,25 @@ dependencies = [
  "objc2-core-location",
  "objc2-foundation 0.2.2",
 ]
+
+[[package]]
+name = "office-runner"
+version = "0.1.0"
+dependencies = [
+ "betteroffice-opc",
+ "landlock",
+ "libc",
+ "office-shared",
+ "quick-xml",
+ "sc_config",
+ "sc_observability",
+ "sunnycloud-excel",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "office-shared"
+version = "0.1.0"
 
 [[package]]
 name = "oid-registry"
@@ -6161,6 +6317,15 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
+dependencies = [
+ "twox-hash",
+]
 
 [[package]]
 name = "ryu"
@@ -7443,6 +7608,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sunnycloud-excel"
+version = "0.1.0"
+dependencies = [
+ "betteroffice-xlsx",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sunnycloud-fake-decoder"
 version = "0.1.0"
 dependencies = [
@@ -7538,6 +7711,7 @@ dependencies = [
  "bytes",
  "contracts",
  "futures-util",
+ "office-shared",
  "sc_clock",
  "sc_db",
  "sc_error",
@@ -7547,7 +7721,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "uuid",
- "yrs",
+ "yrs 0.28.2",
 ]
 
 [[package]]
@@ -7622,7 +7796,7 @@ dependencies = [
  "tracing",
  "uuid",
  "vault-core",
- "yrs",
+ "yrs 0.28.2",
 ]
 
 [[package]]
@@ -8512,6 +8686,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
+
+[[package]]
 name = "typed-index-collections"
 version = "3.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8520,6 +8700,12 @@ dependencies = [
  "bincode",
  "serde",
 ]
+
+[[package]]
+name = "typed-path"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e"
 
 [[package]]
 name = "typenum"
@@ -9707,6 +9893,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
+name = "wuff"
+version = "0.2.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f6a992b57b3d1ee972b2e3fd9225e44793104d49818836dd812d5459187712dd"
+dependencies = [
+ "bytes",
+]
+
+[[package]]
 name = "x-wing"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9876,6 +10071,24 @@ dependencies = [
  "quote",
  "syn 3.0.9",
  "synstructure 0.14.0",
+]
+
+[[package]]
+name = "yrs"
+version = "0.27.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3987db9bdbe6f0f49c58ec3d0daf4750a70b40019c190f6c6708abfcdfe6bea0"
+dependencies = [
+ "arc-swap",
+ "async-lock",
+ "async-trait",
+ "dashmap",
+ "fastrand",
+ "serde",
+ "serde_json",
+ "smallstr",
+ "smallvec",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -10167,6 +10380,25 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "zip"
+version = "9.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "63e50f7b2212e4635244be3c363b53273d159f2523eb7db3096c1d2861c1b603"
+dependencies = [
+ "constant_time_eq 0.6.2",
+ "crc32fast",
+ "flate2",
+ "getrandom 0.4.3",
+ "indexmap 2.14.2",
+ "libc",
+ "memchr",
+ "nix",
+ "typed-path",
+ "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]

@@ -113,7 +113,7 @@ impl House {
             ports: Arc::clone(&self.ports),
             owner,
             node,
-            limit: self.limits.file,
+            limits: self.limits,
         };
         tokio::spawn(host(Arc::clone(self), file, notes, idle, wait));
         sender
@@ -166,7 +166,9 @@ async fn host(
                 nobody
             };
             let ended = room.run(notes, idle, may_close).await;
-            (ended == Ended::Broken).then_some(house.limits.retry)
+            // One that was opened again without anybody asking, and broke again, waits ever longer.
+            let next = wait.map_or(house.limits.retry, |wait| (wait * 2).min(LONGEST_WAIT));
+            (ended == Ended::Broken).then_some(next)
         }
         Err(end) => {
             // From here on the next one to come opens a new room.

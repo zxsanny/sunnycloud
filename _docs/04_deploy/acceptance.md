@@ -8,7 +8,7 @@ stack (`mvp_runbook.md`).
 
 ```bash
 export PATH="$HOME/.bun/bin:$PATH"                          # Bun 1.4.5
-scripts/dev/acceptance-up.sh                                # build (own target), database, mock IdP, api, worker, 2 decoders, web server
+scripts/dev/acceptance-up.sh                                # build (own target), database, mock IdP, api, worker, 2 decoders, office, web server
 scripts/dev/acceptance-status.sh                            # units, container, five health URLs, listeners; exit 1 when anything is down
 scripts/dev/acceptance-curl-check.sh                        # sign-in proof without a browser: setup token, then an invite for bob, then the WebSocket upgrade
 scripts/dev/acceptance-down.sh && scripts/dev/acceptance-up.sh   # the setup token works once per database, so the next run starts fresh
@@ -28,7 +28,7 @@ Playwright is pinned at 1.65.0, whose Chromium revision 1254 is the one in `~/.c
 |---|---|---|
 | Origin | `https://drive.zxsanny.com` (Caddy 80/443) | `http://localhost:18800` (Bun web server), or `https://<ACC_HOST>:18800` |
 | Loopback ports | 8080, 8081, 9091, 9092, 5532 | 18800 to 18806 (`ACC_PORT_BASE`; start refuses a taken port) |
-| systemd --user units | `sunnycloud-mvp-*` | `sunnycloud-acc-{api,worker,decoder-interactive,decoder-general,idp,web}` |
+| systemd --user units | `sunnycloud-mvp-*` | `sunnycloud-acc-{api,worker,decoder-interactive,decoder-general,office,idp,web}` |
 | Database | Postgres container, volume `pgdata`, database `sunnycloud` | container `sunnycloud-acc-db`, database `acceptance`, data on tmpfs |
 | Data, secrets, logs | `sunnycloud-data/`, `secrets-dev/` | `/develop/zxsanny/sunnycloud-acceptance/` (`ACC_DATA`, must end in `sunnycloud-acceptance`) |
 | Binaries | `/develop/zxsanny/targets/stack` | `/develop/zxsanny/targets/acceptance` (cargo target and a copy of `src/web` with its bundle; a build cache that `down` keeps, `ACC_PURGE_BUILD=1` removes) |

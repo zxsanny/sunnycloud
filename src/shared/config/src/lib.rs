@@ -2,7 +2,7 @@
 //!
 //! [`load`] binds compiled defaults, config files (JSON objects keyed by table key),
 //! `SUNNYCLOUD_*` variables and secret files, later sources winning, into an immutable section
-//! ([`ApiSettings`], [`WorkerSettings`], [`DecoderSettings`], [`ClientSettings`]). It refuses
+//! ([`ApiSettings`], [`WorkerSettings`], [`DecoderSettings`], [`OfficeSettings`], [`ClientSettings`]). It refuses
 //! with every problem listed at once ([`ConfigError::Invalid`]), or [`ConfigError::MissingSecret`]
 //! when a required secret is the only problem.
 //!
@@ -72,7 +72,9 @@ mod value;
 pub use bind::{load, load_keys};
 pub use client::ClientSettingsHandle;
 pub use error::{ConfigError, KeyProblem, Reason};
-pub use section::{ApiSettings, ClientSettings, ConfigSection, DecoderSettings, WorkerSettings};
+pub use section::{
+    ApiSettings, ClientSettings, ConfigSection, DecoderSettings, OfficeSettings, WorkerSettings,
+};
 pub use sources::ConfigSources;
 pub use spec::{KeySpec, Reader, Readers};
 pub use table::{Settings, TABLE};

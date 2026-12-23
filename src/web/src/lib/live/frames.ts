@@ -2,7 +2,10 @@
 
 const PROTOCOL = 1;
 
-export type SaveTrouble = 'NoSpace' | 'Gone' | 'Other';
+export type SaveTrouble = 'NoSpace' | 'Gone' | 'Loss' | 'Other';
+
+/** By the byte in `SaveFailed`; 3 and anything a newer server says is `Other`. */
+const TROUBLES: Record<number, SaveTrouble> = { 1: 'NoSpace', 2: 'Gone', 4: 'Loss' };
 
 export type ServerFrame =
   | {
@@ -75,7 +78,7 @@ export function decode(data: ArrayBuffer): ServerFrame | null {
       if (!fixed(2)) return null;
       return {
         type: 'saveFailed',
-        trouble: bytes[1] === 1 ? 'NoSpace' : bytes[1] === 2 ? 'Gone' : 'Other',
+        trouble: TROUBLES[view.getUint8(1)] ?? 'Other',
       };
     case 0x29:
       return fixed(2) ? { type: 'rights', mayEdit: bytes[1] === 1 } : null;

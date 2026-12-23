@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 contracts = { path = "../../contracts" }
+office-shared = { path = "../../office-shared" }
 sc_clock = { path = "../../shared/clock" }
 sc_db = { path = "../../shared/db" }
 sc_error = { path = "../../shared/error" }
@@ -22,7 +23,7 @@ futures-util = { version = "0.3", default-features = false }
 sqlx = { workspace = true, features = ["postgres", "runtime-tokio", "tls-none", "uuid"] }
 thiserror = { workspace = true }
 # The CRDT behind shared text (ADR-025); the browser side is `yjs`, which reads and writes the same updates.
-tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 uuid = { workspace = true, features = ["v4"] }
 yrs = "=0.28.2"
 

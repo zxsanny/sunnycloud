@@ -3,7 +3,7 @@
 # Runbook: _docs/04_deploy/rig_runbook.md. The relative paths below resolve against deploy/ (the folder of the first file).
 #
 # What it changes against the release file:
-#   build        api, migrate, worker and the two decoders are built on rig from the checked-out release (local tags
+#   build        api, migrate, office, worker and the two decoders are built on rig from the checked-out release (local tags
 #                sunnycloud-<service>:<sha12>, never `latest`); the digest variables of the base file keep documented
 #                placeholder values in rig.env, because Compose interpolates the base file before it merges. Services that share
 #                an image share its `build:` mapping (an anchor): the deploy builds api, worker and decoder-general only.
@@ -84,6 +84,10 @@ services:
     build: *api-build
     env_file: !override
       - { path: "${RIG_SHARED_DIR}/.env", required: false }
+
+  office:
+    image: sunnycloud-api:${RIG_TAG:?set by rig-deploy.sh}
+    build: *api-build
 
   db:
     volumes:

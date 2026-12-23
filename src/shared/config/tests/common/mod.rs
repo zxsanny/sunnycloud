@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use sc_config::{
     ApiSettings, ClientSettings, ConfigError, ConfigSources, DecoderSettings, Environment,
-    KeyProblem, KeySpec, Reader, Reason, TABLE, ValueKind, WorkerSettings, load,
+    KeyProblem, KeySpec, OfficeSettings, Reader, Reason, TABLE, ValueKind, WorkerSettings, load,
 };
 
 pub const PUBLIC_URL: &str = "https://cloud.example";
@@ -126,15 +126,17 @@ pub fn load_reader(reader: Reader, sources: &ConfigSources) -> Result<(), Config
         Reader::Api => load::<ApiSettings>(sources).map(drop),
         Reader::Worker => load::<WorkerSettings>(sources).map(drop),
         Reader::Decoder => load::<DecoderSettings>(sources).map(drop),
+        Reader::Office => load::<OfficeSettings>(sources).map(drop),
         Reader::Clients => load::<ClientSettings>(sources).map(drop),
     }
 }
 
-pub const READERS: [Reader; 4] = [
+pub const READERS: [Reader; 5] = [
     Reader::Api,
     Reader::Worker,
     Reader::Decoder,
     Reader::Clients,
+    Reader::Office,
 ];
 
 pub fn problems_of(result: Result<(), ConfigError>) -> Vec<KeyProblem> {

@@ -65,13 +65,13 @@ RUN case ",${FEATURES}," in \
       echo "TEST_CLOCK=${TEST_CLOCK} does not match FEATURES=${FEATURES}" >&2; exit 1; \
     fi
 COPY --from=planner /build/recipe.json /build/recipe.json
-RUN cargo chef cook --release --locked --recipe-path /build/recipe.json -p sunnycloud-server --features "${FEATURES:-}"
+RUN cargo chef cook --release --locked --recipe-path /build/recipe.json -p sunnycloud-server -p office-runner --features "${FEATURES:-}"
 COPY src/ ./
 # The one place VERSION enters the build: after the dependency layers and the source copy, so a version bump
 # recompiles only the server crate. The binary reports it (`sunnycloud version`, the build_info metric). Set on this RUN
 # only, never as ENV: the runtime settings refuse an unknown SUNNYCLOUD_* variable.
 ARG VERSION=0.0.0-dev
-RUN SUNNYCLOUD_BUILD_VERSION="${VERSION}" cargo build --release --locked -p sunnycloud-server --features "${FEATURES:-}"
+RUN SUNNYCLOUD_BUILD_VERSION="${VERSION}" cargo build --release --locked -p sunnycloud-server -p office-runner --features "${FEATURES:-}"
 
 # The data server's image (ADR-019, D26, AZ-4517): the same binary on the main database's pinned PostgreSQL image, whose
 # programs run the standby and the dated copies as children of `sunnycloud data-server run`. Built with
@@ -100,6 +100,8 @@ LABEL org.opencontainers.image.source="https://github.com/zxsanny/sunnycloud" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.sunnycloud.test-clock="${TEST_CLOCK}"
 COPY --from=builder /build/src/target/release/sunnycloud /usr/local/bin/sunnycloud
+# Run by the `office` service in a container of its own, never by the api (ADR-009).
+COPY --from=builder /build/src/target/release/office-runner /usr/local/bin/office-runner
 COPY --from=web /build/web/dist /usr/share/sunnycloud/web
 USER 10001:10001
 EXPOSE 8080 8081 9090

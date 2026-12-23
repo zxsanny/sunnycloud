@@ -2,26 +2,27 @@
 //! the journal.
 
 use std::error::Error;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use bytes::Bytes;
 use contracts::{
-    BatchCommit, BatchEntry, BatchEntryResult, BlobError, ByteStream, CommitActor, CommitService,
-    Committed, DownloadOptions, DownloadService, EntryError, LiveCaller, LiveEnd, LiveFileLookup,
-    NodeKind, NodeSelector, PeopleDirectory, RevisionOrCurrent, SaveTrouble, SealedSecret,
-    SecretSealer, ShareRole, SharedScope, SharedTree, SharedUploads, TreeReader, TreeReaderError,
-    UploadError, UploadService, UserShareError, UserShareService,
+    BlobError, CommitService, Committed, DownloadOptions, DownloadService, LiveCaller, LiveEnd,
+    LiveFileLookup, NodeKind, NodeSelector, PeopleDirectory, RevisionOrCurrent, SaveTrouble,
+    SealedSecret, SecretSealer, ShareRole, SharedScope, SharedTree, SharedUploads, TreeReader,
+    TreeReaderError, UploadService, UserShareError, UserShareService,
 };
-use futures_util::{StreamExt, stream};
+use futures_util::StreamExt;
 use sc_clock::Clock;
 use sc_db::{Db, DbError, RunError, Scope};
-use sc_ids::{hash_block, new_id};
 use sc_observability::log_error;
 use uuid::Uuid;
 
+use crate::content::{self, Content, Kind};
 use crate::journal_repo::{self, Editor, RoomRow};
-use crate::ports::{Access, JournalFailed, Kept, RoomFile, Stored, Whole};
+use crate::ports::{Access, Found, JournalFailed, Kept, RoomFile, Stored, Whole};
+use crate::room::LiveLimits;
+use crate::send::{Sender, Target};
 
 /// The device in the history and in conflict copies when the owner saves for somebody who may not any more.
 const OWN_LABEL: &str = "live editing";
@@ -39,6 +40,8 @@ pub struct LivePorts {
     pub uploads: Arc<dyn UploadService>,
     pub commits: Arc<dyn CommitService>,
     pub shared_uploads: Arc<dyn SharedUploads>,
+    /// The socket of the Office process; without one no office file is opened.
+    pub office: Option<PathBuf>,
 }
 
 impl LivePorts {
@@ -103,8 +106,7 @@ pub(crate) struct StoredFile {
     pub ports: Arc<LivePorts>,
     pub owner: Uuid,
     pub node: Uuid,
-    /// Bytes of the largest file that is read.
-    pub limit: usize,
+    pub limits: LiveLimits,
 }
 
 impl StoredFile {
@@ -113,12 +115,12 @@ impl StoredFile {
         self.ports.sealer.seal(self.node.as_bytes(), plain)
     }
 
-    fn open(&self, sealed: &SealedSecret) -> Result<Vec<u8>, BlobError> {
+    fn unseal(&self, sealed: &SealedSecret) -> Result<Vec<u8>, BlobError> {
         let plain = self.ports.sealer.open(self.node.as_bytes(), sealed)?;
         Ok(plain.to_vec())
     }
 
-    async fn read_revision(&self, revision: Uuid) -> Result<Vec<u8>, LiveEnd> {
+    async fn read_revision(&self, revision: Uuid, limit: usize) -> Result<Vec<u8>, LiveEnd> {
         let target = RevisionOrCurrent::Revision(revision);
         let mut download = self
             .ports
@@ -127,8 +129,8 @@ impl StoredFile {
             .await
             .map_err(|error| failed("the content was not opened", &error))?;
         let size = usize::try_from(download.total_size).unwrap_or(usize::MAX);
-        if size > self.limit {
-            return Err(LiveEnd::NotText);
+        if size > limit {
+            return Err(LiveEnd::Unreadable);
         }
         let mut content = Vec::with_capacity(size);
         while let Some(part) = download.body.next().await {
@@ -174,81 +176,24 @@ impl StoredFile {
             ),
             _ => None,
         };
-        let staged_key = new_id(ports.clock.as_ref());
-        let length = content.len() as u64;
-        let hash = (length > 0).then(|| hash_block(&content));
-        let body: ByteStream = Box::pin(stream::iter([Ok(Bytes::from(content))]));
-        let staged = match &scope {
-            Some(scope) => {
-                let uploads = &ports.shared_uploads;
-                uploads
-                    .stage_small(scope, staged_key, hash, body, length)
-                    .await
-            }
-            None => {
-                let uploads = &ports.uploads;
-                uploads
-                    .stage_small(self.owner, staged_key, hash, body, length)
-                    .await
-            }
+        let sender = Sender {
+            ports,
+            owner: self.owner,
+            scope: scope.as_ref(),
+            label: by.map_or(OWN_LABEL, |by| by.label.as_str()),
         };
-        staged.map_err(|error| match error {
-            UploadError::QuotaExceeded | UploadError::FreeSpaceFloor | UploadError::StorageFull => {
-                SaveTrouble::NoSpace
-            }
-            error => trouble("the content was not staged", &error),
-        })?;
-        let request = BatchCommit {
-            commit_id: new_id(ports.clock.as_ref()),
-            entries: vec![BatchEntry {
-                staged_key,
-                parent_id: file.parent_id.unwrap_or(self.node),
-                name: file.name,
-                base_revision: Some(base),
-                client_mtime: None,
-                client_meta: None,
-                import_hint: false,
-            }],
+        let target = Target {
+            parent: file.parent_id.unwrap_or(self.node),
+            name: file.name,
+            base,
         };
-        let label = by.map_or(OWN_LABEL, |by| by.label.as_str());
-        let result = match &scope {
-            Some(scope) => {
-                let uploads = &ports.shared_uploads;
-                uploads.commit_batch(scope, label, request).await
-            }
-            None => {
-                let actor = CommitActor {
-                    account_id: self.owner,
-                    device_label: label.to_owned(),
-                };
-                ports.commits.commit_batch(actor, request).await
-            }
-        };
-        let entry = result
-            .map_err(|error| trouble("the save was not committed", &error))?
-            .per_entry
-            .pop();
-        match entry {
-            Some(BatchEntryResult::Committed(committed)) => Ok(committed),
-            Some(BatchEntryResult::Failed(error)) => Err(refused(&error)),
-            None => Err(SaveTrouble::Other),
-        }
+        sender.send(target, content).await
     }
 }
 
-fn trouble(what: &'static str, error: &(dyn Error + 'static)) -> SaveTrouble {
+pub(crate) fn trouble(what: &'static str, error: &(dyn Error + 'static)) -> SaveTrouble {
     log_error!("live editing save failed", kind = what, err = error);
     SaveTrouble::Other
-}
-
-fn refused(error: &EntryError) -> SaveTrouble {
-    match error {
-        EntryError::EffectFailed(sc_error::ErrorCode::QuotaExceeded) => SaveTrouble::NoSpace,
-        other => {
-            let error: Box<dyn Error> = format!("{other:?}").into();
-            trouble("the save was refused", error.as_ref())
-        }
-    }
 }
 
 #[async_trait]
@@ -257,15 +202,34 @@ impl RoomFile for StoredFile {
         self.ports.access(caller, self.node).await
     }
 
-    async fn read(&self) -> Result<(Uuid, Vec<u8>), LiveEnd> {
+    async fn read(&self) -> Result<Found, LiveEnd> {
         let owner = LiveCaller {
             account: self.owner,
             label: String::new(),
             share: None,
         };
         let access = self.access(&owner).await?;
-        let content = self.read_revision(access.revision).await?;
-        Ok((access.revision, content))
+        let file = NodeSelector::Id(self.node);
+        let file = match self.ports.tree.get_node(self.owner, file).await {
+            Ok(file) => file,
+            Err(TreeReaderError::NotFound) => return Err(LiveEnd::NotFound),
+            Err(error) => return Err(failed("the file was not read", &error)),
+        };
+        let kind = Kind::of_name(&file.name);
+        let limit = kind.most_bytes(&self.limits);
+        Ok(Found {
+            revision: access.revision,
+            kind,
+            content: self.read_revision(access.revision, limit).await?,
+        })
+    }
+
+    async fn open(&self, kind: Kind, content: Vec<u8>) -> Result<Box<dyn Content>, LiveEnd> {
+        content::open(kind, content, &self.limits, self.ports.office.as_deref()).await
+    }
+
+    async fn restore(&self, form: u8, updates: &[Vec<u8>]) -> Result<Box<dyn Content>, LiveEnd> {
+        content::restore(form, updates, &self.limits, self.ports.office.as_deref()).await
     }
 
     async fn save(
@@ -304,7 +268,7 @@ impl RoomFile for StoredFile {
         };
         let mut updates = Vec::with_capacity(later.len() + 1);
         for sealed in std::iter::once(&room.state).chain(&later) {
-            let plain = self.open(sealed);
+            let plain = self.unseal(sealed);
             updates.push(plain.map_err(|error| journal_failed("open", &error))?);
         }
         Ok(Some(Kept {

@@ -13,6 +13,8 @@ pub enum Reader {
     Decoder,
     /// Desktop and mobile clients.
     Clients,
+    /// `office-runner`.
+    Office,
 }
 
 /// Set of readers of one key.
@@ -41,9 +43,11 @@ pub(crate) mod readers {
     pub const W: Readers = Readers::of(Reader::Worker);
     pub const R: Readers = Readers::of(Reader::Decoder);
     pub const C: Readers = Readers::of(Reader::Clients);
+    pub const O: Readers = Readers::of(Reader::Office);
+    pub const AO: Readers = A.or(O);
     pub const AW: Readers = A.or(W);
     pub const WR: Readers = W.or(R);
-    pub const ALL: Readers = A.or(W).or(R).or(C);
+    pub const ALL: Readers = A.or(W).or(R).or(C).or(O);
 }
 
 pub(crate) const ENV_PREFIX: &str = "SUNNYCLOUD_";

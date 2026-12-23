@@ -1,0 +1,54 @@
+//! What the server and an office engine say to each other (contract `office_process.md`). One connection is one engine
+//! process: the server names the engine in a first line, then each question gets one answer.
+
+/// Starts nothing but the save check: is everything still in the saved file that nobody touched?
+pub const CHECK: &str = "check";
+pub const EXCEL: &str = "excel";
+
+/// Bytes of the largest message either side takes. The largest files, twice, for the check, and room for the rest.
+pub const MOST_BYTES: usize = 64 << 20;
+
+/// Bytes of the longest first line, with its end.
+pub const LONGEST_NAME: usize = 16;
+
+/// Questions every file engine answers. An engine may have more, from 16 up.
+pub mod ask {
+    /// The file. Answered with nothing.
+    pub const OPEN: u8 = 1;
+    /// Answered with the file as it is now.
+    pub const SAVE: u8 = 2;
+    /// To the `check` engine: the names of parts that may be missing, one a line, then the file as it was opened, then
+    /// the saved one, each of the first two behind its length as a u32.
+    pub const COMPARE: u8 = 1;
+}
+
+/// The first byte of an answer.
+pub mod answer {
+    pub const OK: u8 = 0;
+    /// Not done, and nothing changed; the text says why.
+    pub const REFUSED: u8 = 1;
+    /// These bytes are no file of this kind, or one above the limits.
+    pub const UNREADABLE: u8 = 2;
+}
+
+/// The bytes before a message: its length as a little-endian u32, counted from the kind on, and the kind.
+pub fn head(kind: u8, length: usize) -> Option<[u8; 5]> {
+    let whole = u32::try_from(length.checked_add(1)?).ok()?;
+    let [a, b, c, d] = whole.to_le_bytes();
+    (length <= MOST_BYTES).then_some([a, b, c, d, kind])
+}
+
+/// The kind of the message behind this head and the bytes that follow; `None` when no side sends that.
+pub fn read_head(head: [u8; 5]) -> Option<(u8, usize)> {
+    let [a, b, c, d, kind] = head;
+    let length = usize::try_from(u32::from_le_bytes([a, b, c, d]))
+        .ok()?
+        .checked_sub(1)?;
+    (length <= MOST_BYTES).then_some((kind, length))
+}
+
+/// Splits what stands behind its length as a u32 from the rest.
+pub fn split(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (length, rest) = bytes.split_first_chunk::<4>()?;
+    rest.split_at_checked(usize::try_from(u32::from_le_bytes(*length)).ok()?)
+}
