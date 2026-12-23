@@ -61,3 +61,4 @@
 - [With TMPDIR below /develop 13 tests of sunnycloud-settings fail, and with a full /tmp pipeline_data_servers does](tmpdir-below-develop-breaks-settings-tests.md) — when the server suite runs on zxstation and `/tmp` has less than 10 GiB free
 - [Under Bun, vitest runs only with the threads pool and few threads per process; Bun's Request forgets `credentials`](vitest-under-bun-threads-only.md) — when vitest hangs with "Timeout terminating threads worker", "Failed to start forks worker", or a web unit test sees `credentials: "include"`
 - [A release build on rig can overload its UPS and cut the power of the whole server](rig-ups-overload-during-build.md) — before a deploy to rig, or any long CPU or GPU job there
+- [A module Worker that awaits at its top level loses its first messages](a-worker-loses-messages-sent-before-it-listens.md) — when a page sometimes waits for ever for a Worker, or before writing one
