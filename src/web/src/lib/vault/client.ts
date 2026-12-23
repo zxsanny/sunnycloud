@@ -40,8 +40,8 @@ export class VaultClient {
     });
   }
 
-  /** `encryptFile` and `decryptFile` report how far they are under the `job` of their arguments. */
-  async callWithProgress<N extends 'encryptFile' | 'decryptFile'>(
+  /** `encryptFile`, `decryptFile` and `zipFile` report how far they are under the `job` of their arguments. */
+  async callWithProgress<N extends 'encryptFile' | 'decryptFile' | 'zipFile'>(
     call: N,
     args: Args<N>,
     onProgress: (bytesDone: number) => void,

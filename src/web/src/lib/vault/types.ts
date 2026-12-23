@@ -46,4 +46,6 @@ export interface VaultDeps {
   /** Bytes of an upload that the server has. */
   uploaded: (id: string) => number;
   download: DownloadEnv;
+  /** Waits before a request is tried again; tests wait for nothing. */
+  pause?: (ms: number) => Promise<void>;
 }

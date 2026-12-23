@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as core from '$vault-wasm/vault_core';
 import type { Api, ApiError, NodeView } from '$lib/api';
+import type { Sink } from '$lib/transfer/parts';
 import type { SealedUpload, SealedUploadEnd } from '$lib/transfer';
 import { VaultClient, type VaultWorkerLike } from '$lib/vault/client';
 import { VaultEngine } from '$lib/vault/engine';
@@ -47,6 +48,10 @@ export class VaultServer {
   sharedUnlockFailures = 0;
   /** The share each revision and content read went through; null for the owner's own. */
   readsThrough: (string | null)[] = [];
+  /** Pages of a folder hold at most this many items. */
+  pageSize = 200;
+  /** The next reads of content that find no server. */
+  lostReads = 0;
   private counter = 0;
 
   /** The vault of a test that has one. */
@@ -104,7 +109,13 @@ export class VaultServer {
       });
     },
     getRevision: (id: string) => this.revision(id, null),
+    getNodeChildren: (id: string, after: string | null = null, limit = 200) =>
+      this.children(id, after, limit),
     received: (shareId: string) => ({
+      getNodeChildren: (id: string, after: string | null = null, limit = 200) =>
+        this.shares.some((share) => share.share_id === shareId)
+          ? this.children(id, after, limit)
+          : refused('not_found', 404),
       getRevision: (id: string) =>
         this.shares.some((share) => share.share_id === shareId)
           ? this.revision(id, shareId)
@@ -133,13 +144,25 @@ export class VaultServer {
       end: number,
     ) => {
       this.readsThrough.push(route.shareId ?? null);
+      if (this.lostReads > 0) {
+        this.lostReads -= 1;
+        return lost();
+      }
       const { bytes } = this.contents.get(route.id) as Content;
       return ok({ status: 206, body: new Response(bytes.slice(start, end + 1)).body });
     },
   };
 
+  private children(id: string, after: string | null, limit: number) {
+    const all = this.nodes.filter((node) => node.parent_id === id);
+    const from = after === null ? 0 : Number(after);
+    const to = from + Math.min(limit, this.pageSize);
+    return ok({ items: all.slice(from, to), next: to < all.length ? String(to) : null });
+  }
+
   private revision(id: string, shareId: string | null) {
     this.readsThrough.push(shareId);
+    if (!this.contents.has(id)) return refused('not_found', 404);
     const { meta, bytes } = this.contents.get(id) as Content;
     const content_hash = fileHashOf(bytes);
     return ok({ revision_id: id, size: bytes.length, content_hash, client_meta: meta });
@@ -173,6 +196,7 @@ export class VaultServer {
       kind,
       state: 'live',
       seq: 1,
+      updated_at: '2026-12-20T10:30:00Z',
     } as NodeView;
     this.nodes.push(node);
     return node;
@@ -188,11 +212,18 @@ export class VaultServer {
   }
 }
 
+/** A save dialog and the file chosen in it. */
+export interface SaveDialog {
+  pick: (name: string) => Promise<FileSystemFileHandle>;
+  open: () => Promise<Sink>;
+}
+
 /** One browser: its page, the vault Worker's engine run in this process, and its storage. */
 export function browser(
   server: VaultServer,
   storage: Storage = localStorage,
   accountId = 'account-1',
+  dialog?: SaveDialog,
 ) {
   const saved: { name: string; file: File }[] = [];
   const workers: { asked: Request[]; ended: boolean }[] = [];
@@ -203,7 +234,8 @@ export function browser(
     const post = (data: FromVault) => {
       if (!log.ended) worker.onmessage?.({ data });
     };
-    const openSink = () => Promise.reject(new Error('no save dialog in this test'));
+    const openSink = () =>
+      dialog ? dialog.open() : Promise.reject(new Error('no save dialog in this test'));
     const engine = new VaultEngine({ core, wasm, api, post, openSink });
     const worker: VaultWorkerLike = {
       onmessage: null,
@@ -230,7 +262,9 @@ export function browser(
     },
     cancelUpload: () => {},
     uploaded: () => 0,
+    pause: () => Promise.resolve(),
     download: {
+      pickFile: dialog?.pick,
       opfsVerified: () => false,
       freeStorage: () => Promise.resolve(null),
       saveFile: (file, name) => saved.push({ name, file: file as File }),

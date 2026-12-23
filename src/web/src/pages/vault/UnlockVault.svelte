@@ -34,6 +34,12 @@
       was locked before {vault.cutOff === 1 ? 'it was' : 'they were'} encrypted.
     </Banner>
   {/if}
+  {#if vault.zipCutOff}
+    <Banner variant="warning">
+      The download of the whole vault was not finished, because the vault was locked. Nothing was
+      saved.
+    </Banner>
+  {/if}
   <form class="flex flex-col gap-5" onsubmit={open}>
     {#if by === 'passphrase'}
       <Field

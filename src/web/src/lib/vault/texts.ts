@@ -30,6 +30,9 @@ const TEXTS: Record<string, string> = {
   Network: 'The connection was lost.',
   Forbidden: 'You cannot open this item.',
   NotFound: 'This item no longer exists.',
+  HoldersOffline: 'The computer that holds this file is offline.',
+  ShareEnded: 'This vault is not shared with you any more.',
+  PathTooLong: 'Its folders are nested too deep for a zip file.',
   SaveFailed: 'The file could not be written to the place you chose.',
 };
 
@@ -48,6 +51,13 @@ export function failureText({ code, detail }: VaultFailure): string {
   }
   if (code === 'NameNotAllowed') return NAME_RULES[String(detail)] ?? 'This name is not allowed.';
   return TEXTS[code] ?? 'Something went wrong. Try again.';
+}
+
+/** Why one item is not in the zip of the whole vault. */
+export function leftOutText(code: string): string {
+  if (TEXTS[code] === DAMAGED_FILE) return 'Changed or damaged on the server.';
+  if (code === 'NameRejected') return 'Its name was changed or damaged on the server.';
+  return failureText({ code });
 }
 
 /** The limit is a round number of binary megabytes (100 MiB). As `100 MB` it is easier to read, and never too much. */
