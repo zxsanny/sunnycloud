@@ -3,7 +3,7 @@
 loop: 32
 feature: phone-list-of-vaults
 rounds: 1
-verdict: COMPLETE for the Android app, the walk on the virtual phone (E) still to run
+verdict: COMPLETE for the Android app
 report_of_round: 1
 
 ## Round 1
@@ -20,12 +20,12 @@ server), K = `VaultChannelTest.kt`, W = `src/mobile/test/vault_test.dart`, E = `
 | AZ-4783 AC-3 | The oldest is erased, the next opens without an alarm | covered | C |
 | AZ-4783 AC-4 | A swapped or older header, also under a new id, is refused | covered | C |
 | AZ-4783 AC-5 | The record of the time with one vault is found and moves | covered | C |
-| AZ-4783 AC-6 | A shared vault with edit rights is used through its share | covered | C, S, P |
-| AZ-4783 AC-7 | A vault that may only be viewed is never changed | covered | C, P |
+| AZ-4783 AC-6 | A shared vault with edit rights is used through its share | covered | C, S, P, E |
+| AZ-4783 AC-7 | A vault that may only be viewed is never changed | covered | C, P, E |
 | AZ-4784 AC-1 | The list, with owner and rights; the page as before without a vault | covered | W, E |
 | AZ-4784 AC-2 | Choosing a vault, and back to the list | covered | W, K, E |
 | AZ-4784 AC-3 | A name for a further vault; a name in use is refused | covered | W, P, E |
-| AZ-4784 AC-4 | No Add a file, Rename or Delete in a vault to view | covered | W |
+| AZ-4784 AC-4 | No Add a file, Rename or Delete in a vault to view | covered | W, E |
 | AZ-4784 AC-5 | A vault in the Trash says so and does not open | covered | W |
 | AZ-4784 AC-6 | A lock shows the page of that vault and no name of a file | covered | W |
 

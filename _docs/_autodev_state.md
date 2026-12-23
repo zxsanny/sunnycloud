@@ -3,20 +3,18 @@
 ## Current Step
 flow: existing-code
 kind: product
-step: 10
-name: Implement
-status: in_progress
+step: 9
+name: New Task
+status: not_started
 sub_step:
-  phase: 6
-  name: batch-loop
+  phase: 0
+  name: awaiting-invocation
   detail: ""
 retry_count: 0
 tracker: jira
 loop: 32
 waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20
 branch: dev
-plan_artifact: _docs/loops/loop32/plan32.md
-plan_confirmed: true
 plan_step_index: 0
 assess_round: 0
 role: launcher
@@ -135,3 +133,8 @@ role: launcher
   - tasks: AZ-4778, AZ-4779 Steady vault uploads; vault names of 256 letters (8 pts)
   - release order: the updated phone app before, or with, the web app (D73)
   - status: merged (2026-12-23, 5762079f; server, web and browser checks of the merge green)
+- sunnycloud-loop-33-small-file-downloads
+  - path: /develop/zxsanny/sunnycloud/.claude/worktrees/sunnycloud-loop-33-small-file-downloads
+  - branch: loop/33-small-file-downloads
+  - tasks: AZ-4785, AZ-4786 Faster small-file downloads of the desktop client (5 pts)
+  - status: in progress

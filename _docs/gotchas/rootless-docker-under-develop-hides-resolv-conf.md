@@ -15,11 +15,16 @@ Repair, done 2026-12-23 with the owner's yes (it comes back if the data folder i
 - `find containers buildkit -xdev -type d -user $(id -u) -print0 | xargs -0 setfacl -k`
 - `chmod o+r buildkit/executor/resolv*.conf`: builds reuse this file, which was written before.
 
-Not repaired yet (N24): `vfs` (the stored images) and `volumes` have the same rule. Every folder that a program makes inside a container
-then comes out `drwxrwx---`, whatever its umask. PostgreSQL's start script makes `/var/lib/postgresql/18` as root and its own user cannot
-enter it: "mkdir: cannot create directory '/var/lib/postgresql/18': Permission denied", the test database stays unhealthy. Proof: on a
-volume without the rule (`volume-nocopy`, or Docker copies the rule from the image) it starts. The files of stored images belong to ids
-of the engine, so their repair runs inside its user namespace.
+`vfs` (the stored images) and `volumes` had the same rule. Every folder that a program made inside a container came out `drwxrwx---`,
+whatever its umask: PostgreSQL's start script made `/var/lib/postgresql/18` as root and its own user could not enter it ("mkdir: cannot
+create directory '/var/lib/postgresql/18': Permission denied", the test database stays unhealthy). Repaired the same day, also with the
+owner's yes. The files of stored images belong to ids of the engine, so it runs inside its user namespace:
+
+`nsenter -U --preserve-credentials -m -t $(pgrep -u $(id -u) -x dockerd) bash`, then in the data folder `setfacl -k volumes` and
+`find vfs -xdev -type d -print0 | xargs -0 setfacl -k`. Data inside existing volumes was not touched.
+
+An image built before the repair keeps the closed modes in its layers (the server's program was `0770 root`): delete such images and the
+build cache (`docker builder prune -af`) and build again. The rights before: `docker-acl-backup-2026-12-23-{vfs.txt.gz,volumes.txt}`.
 
 The data folder itself stays closed to others. The rights before: `~/.local/state/docker-acl-backup-2026-12-23.txt` (`setfacl --restore`).
 The engine also uses the storage driver `vfs`, which keeps a whole copy for each layer of an image: watch the free space.
