@@ -17,7 +17,7 @@ A docx file can only be downloaded.
 **AC-3**: What nobody touched is still in the file.
 
 ## Constraints
-**Waits for the owner**: the package's own save is TypeScript and needs a JavaScript runtime (Bun) in the separate process; the other way is to add the missing cases to its Rust save (`decisions.md`, Result of the proof).
+The separate process may run Bun and saves with the package's own TypeScript save, `saveYrsDocx` (owner, 2026-12-23: "yes, use Bun"; `decisions.md`, Result of the proof).
 `_docs/02_task_plans/office-editors/decisions.md` and `feature-description.md` (Fit decisions).
 
 ## Out of scope

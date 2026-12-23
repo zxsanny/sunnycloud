@@ -14,7 +14,7 @@ The section above is the loop-end setting from `_docs/04_deploy/ci_cd_pipeline.m
 
 - **One canonical path.** All logic lives in repository scripts (`scripts/ci/*.sh`, `tests/run.sh`). GitHub Actions and Woodpecker only check out, restore caches, call the same scripts and upload artefacts. A job that cannot be expressed as a script call is a smell.
 - **Platform**: GitHub Actions on `https://github.com/zxsanny/sunnycloud` is primary. Fallback: Forgejo `git.azaion.com` with Woodpecker `ci.azaion.com` (remote not yet configured, see `infra_topology.md`). The fallback only builds and tests: it carries the PR gate (`core`, supply chain, image build); it never signs, never pushes release or `stage`/`main` tags and never creates a release. Self-hosted-runner tiers run there only if a matching Woodpecker agent label exists.
-- **Pinning (RESTRICT-30)**: every `uses:` is a full commit SHA with a version comment; every base and service image is a digest; toolchains are pinned (`rust-toolchain.toml`, `.nvmrc`, Flutter version file). Dependabot (ecosystems `github-actions`, `docker`, `cargo`, `npm`, `pub`, daily) raises the bumps; a bump PR runs the full PR gate.
+- **Pinning (RESTRICT-30)**: every `uses:` is a full commit SHA with a version comment; every base and service image is a digest; toolchains are pinned (`rust-toolchain.toml`, `.nvmrc`, Flutter version file). Dependabot (ecosystems `github-actions`, `docker`, `cargo`, `bun`, `pub`, daily) raises the bumps; a bump PR runs the full PR gate.
 - **No quiet test runs.** Test commands print progress (`cargo test` without `-q`; `tests/run.sh` verbose). Any step without new log output and without processor time for 2 minutes is reported STALLED and aborted by `scripts/ci/watchdog.sh` (30 s tick; a silent step that computes, such as a fat-LTO link, is not a stall: AZ-4730), per the long-running-jobs rule and `tests/environment.md`.
 - **Least privilege**: workflow default `permissions: contents: read`; jobs that push images get `packages: write`, signing gets `id-token: write`, and only the `release` job runs in the protected GitHub Environment `release` (required reviewer = owner) that holds signing material.
 - **Self-hosted runners** (REF-SRV, KVM, lab controller, owner Mac) run only on `push` to `dev`, `stage`, `main`, tags, `schedule` and `workflow_dispatch`. Never on `pull_request` from forks. Runners are ephemeral or wiped per job.
@@ -43,7 +43,7 @@ Jobs run in parallel unless `needs:` is shown. Tier codes are those of `tests/en
 | `rust-lint` | `cargo fmt --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings`; `SQLX_OFFLINE` drift check (`cargo sqlx prepare --check`) | GitHub-hosted ubuntu-24.04 | 0 errors |
 | `rust-test` | `cargo test --workspace --locked` against a **PostgreSQL 18 service container** (digest-pinned); coverage by `cargo llvm-cov` | ubuntu-24.04 | all pass; 75% overall, 90% critical paths |
 | `pg18-migrations` | Apply all migrations to an empty PG 18; apply to the previous-release schema snapshot; kill the migration mid-way and assert rollback and refusal to start (AC-65) | ubuntu-24.04 | pass |
-| `web` | `npm ci`, `svelte-check`, lint, `vitest`, build; OpenAPI client generated and diffed | ubuntu-24.04 | pass, 0 drift |
+| `web` | `bun install --frozen-lockfile`, `svelte-check`, lint, `vitest`, build; OpenAPI client generated and diffed | ubuntu-24.04 | pass, 0 drift |
 | `openapi` | Lint the spec; generate the two-account IDOR matrix and the CSRF matrix; fail when an operation is not covered (AC-58, AC-59) | ubuntu-24.04 | pass |
 | `mobile` (path filter) | `flutter analyze`, `flutter test`, Android build (`assembleDebug`), NDK r28+ 16 KB alignment check, UniFFI bindings drift | ubuntu-24.04 | pass |
 | `desktop-build` (path filter) | Linux and Windows daemon + settings builds; no signing | ubuntu-24.04, windows-2022 | build succeeds |
@@ -146,7 +146,7 @@ cargo test --workspace --locked
 bash scripts/ci/audit.sh
 cargo deny check advisories bans licenses sources
 cargo sqlx prepare --check --workspace
-( cd web && npm ci && npm run check && npm test && npm run build )
+( cd src/web && bun install --frozen-lockfile && bun run typecheck && bun run lint && bun run test && bun run build )
 bash scripts/ci/check-openapi-drift.sh
 ```
 The `core` black-box tier needs Docker and runs through `tests/run.sh --profile core` when a change touches server behaviour.

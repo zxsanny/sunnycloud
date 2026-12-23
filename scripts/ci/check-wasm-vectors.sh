@@ -5,7 +5,7 @@
 #
 #   scripts/ci/check-wasm-vectors.sh [--vectors FILE] [--legs native,node,browsers,uniffi] [--require-browsers]
 #
-# Browsers run through Playwright 1.65.0 (PLAYWRIGHT_DIR=<node_modules/playwright>, else the npx cache);
+# Browsers run through Playwright 1.65.0 (PLAYWRIGHT_DIR=<node_modules/playwright>, else the web app's own);
 # a browser that cannot start reports NOT-RUN(<reason>), which fails the gate only with --require-browsers.
 # The UniFFI leg has no runner or emulator yet and always reports NOT-RUN(EMU).
 set -euo pipefail
@@ -88,13 +88,9 @@ fi
 echo "$tag step 5/6: browser legs"
 if has_leg browsers; then
   playwright="${PLAYWRIGHT_DIR:-}"
-  if [ -z "$playwright" ]; then
-    for candidate in "$(npm config get cache)"/_npx/*/node_modules/playwright; do
-      if [ -f "$candidate/package.json" ] && grep -q '"version": "1.65.0"' "$candidate/package.json"; then
-        playwright="$candidate"
-        break
-      fi
-    done
+  own="$repo_root/src/web/node_modules/playwright"
+  if [ -z "$playwright" ] && [ -f "$own/package.json" ] && grep -q '"version": "1.65.0"' "$own/package.json"; then
+    playwright="$own"
   fi
   echo "$tag playwright: ${playwright:-not found}"
   run_legs browsers node "$crate/js/browser-runner.mjs" "$pkg" "$vectors" "$playwright"

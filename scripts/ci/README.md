@@ -112,7 +112,7 @@ Advisory ignore format in `src/deny.toml`: `{ id = "RUSTSEC-YYYY-NNNN", reason =
 
 ## `check-wasm-vectors.sh`: native, WASM and UniFFI give the same results
 
-Builds `sync-core-wasm` with wasm-pack and runs the shared vector file (`src/sync-core-wasm/vectors/sync_core_vectors.txt`) through the native, Node, browser (Chromium, Firefox, WebKit through Playwright) and UniFFI legs; prints `LEG <name> PASS|FAIL|NOT-RUN(reason)` per leg and fails on any difference, naming the case (contract `13_sync_core/wasm_exports.md`). Needs wasm-pack 0.15.x and node; Playwright from `PLAYWRIGHT_DIR` or the npx cache. The UniFFI leg reports `NOT-RUN(EMU)` until an emulator harness exists.
+Builds `sync-core-wasm` with wasm-pack and runs the shared vector file (`src/sync-core-wasm/vectors/sync_core_vectors.txt`) through the native, Node, browser (Chromium, Firefox, WebKit through Playwright) and UniFFI legs; prints `LEG <name> PASS|FAIL|NOT-RUN(reason)` per leg and fails on any difference, naming the case (contract `13_sync_core/wasm_exports.md`). Needs wasm-pack 0.15.x and node; Playwright from `PLAYWRIGHT_DIR` or `src/web/node_modules`. The UniFFI leg reports `NOT-RUN(EMU)` until an emulator harness exists.
 
 ```bash
 scripts/ci/check-wasm-vectors.sh                      # browsers that cannot launch are NOT-RUN

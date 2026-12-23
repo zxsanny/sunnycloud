@@ -195,5 +195,6 @@ BetterOffice's own server uses it (`apps/wopi/src/replica/engines.ts`). Typing a
 saves, none refused, slowest 1.3 s. Compared with the originals, 15 documents lost nothing; in `20-word-floats.docx` two saves of 50
 lost a picture detail; `fidelity.docx` lost a text effect and an old-format fallback picture, `wordprocessingml-comprehensive.docx` some
 text formatting, and one of its saves has changed text. Not examined further.
-Consequence: the separate process for Word needs a JavaScript runtime (Bun) on the server. Text and Excel do not. To be decided with
-the Word tasks; the other way is to add the missing cases to the Rust save.
+Consequence: the separate process for Word needs a JavaScript runtime (Bun) on the server. Text and Excel do not.
+**Decided** (owner, 2026-12-23: "yes, use Bun. actually, use bun for the whole project"): that process runs Bun and saves with
+`saveYrsDocx`. The other way, adding the missing cases to the Rust save, is dropped.
