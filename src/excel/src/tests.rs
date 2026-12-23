@@ -3,12 +3,13 @@
 use std::collections::VecDeque;
 
 use betteroffice_xlsx::{
-    CellRange, CellValue, ConditionalFormatting, Sheet, SheetId, StylePatch, Workbook,
-    WorkbookModel,
+    CellRange, CellValue, Sheet, SheetId, StylePatch, Workbook, WorkbookModel,
 };
 
-use crate::book::left_behind;
-use crate::edit::cell;
+mod stays;
+mod undo;
+
+use crate::area::cell;
 use crate::{Act, Area, Axis, Book, Copy, Edit, Entry, Followed, Refusal, Typed};
 
 /// Two sheets, "One" and "Two"; in each A1 to C20 hold numbers and D1 a sum of them.
@@ -261,75 +262,6 @@ fn results_the_file_lacks_are_worked_out_on_opening() {
 }
 
 #[test]
-fn undo_takes_back_only_the_persons_own_last_edit() {
-    let mut room = Room::new(&file(), 2);
-    room.edit(0, types(4, 0, "first")).expect("possible");
-    room.settle();
-    room.edit(1, types(9, 1, "other")).expect("possible");
-    room.edit(1, rows(0, 2, true)).expect("possible");
-    room.settle();
-    assert!(room.undo(0));
-    room.settle();
-    assert_eq!(input(&room.server, 6, 0), "12");
-    assert_eq!(input(&room.server, 11, 1), "other");
-    assert!(room.redo(0));
-    room.settle();
-    assert_eq!(input(&room.server, 6, 0), "first");
-}
-
-#[test]
-fn undo_says_why_it_cannot() {
-    let mut room = Room::new(&file(), 2);
-    room.edit(0, types(4, 0, "first")).expect("possible");
-    room.settle();
-    room.edit(1, types(4, 0, "second")).expect("possible");
-    room.settle();
-    let before = seen(&room.server);
-    assert!(room.undo(0));
-    room.settle();
-    assert_eq!(room.refusals, [Refusal::ChangedSince]);
-    assert_eq!(seen(&room.server), before);
-}
-
-#[test]
-fn undo_gives_back_the_content_of_deleted_rows_and_sheets() {
-    for edit in [rows(3, 4, false), Edit::RemoveSheet { index: 1 }] {
-        let mut room = Room::new(&file(), 2);
-        let before = seen(&room.server);
-        room.edit(0, edit).expect("possible");
-        room.settle();
-        assert_ne!(seen(&room.server), before);
-        assert!(room.undo(0));
-        room.settle();
-        assert_eq!(seen(&room.server), before);
-    }
-}
-
-#[test]
-fn rows_somebody_has_typed_in_do_not_go_with_an_undo() {
-    let mut room = Room::new(&file(), 2);
-    room.edit(0, rows(3, 1, true)).expect("possible");
-    room.settle();
-    room.edit(1, types(3, 0, "inside")).expect("possible");
-    room.settle();
-    assert!(room.undo(0));
-    room.settle();
-    assert_eq!(room.refusals, [Refusal::ChangedSince]);
-    assert_eq!(input(&room.server, 3, 0), "inside");
-}
-
-#[test]
-fn a_row_put_into_a_block_that_goes_stays() {
-    let mut room = Room::new(&file(), 2);
-    room.edit(0, rows(2, 4, false)).expect("possible");
-    room.edit(1, rows(4, 1, true)).expect("possible");
-    room.edit(1, types(4, 0, "new")).expect("possible");
-    room.settle();
-    assert_eq!(input(&room.server, 2, 0), "new");
-    assert_eq!(input(&room.server, 3, 0), "18");
-}
-
-#[test]
 fn the_sheets_people_took_out_are_named_as_the_file_has_them() {
     let mut book = Book::open(&file(), 0).expect("a book");
     let edits = [
@@ -489,42 +421,24 @@ fn whatever_three_people_do_at_once_all_end_with_the_servers_workbook() {
 }
 
 #[test]
-fn rows_do_not_go_in_or_out_where_a_table_or_a_format_would_stay_behind() {
+fn an_edit_sent_again_after_a_lost_connection_is_made_once() {
     // Arrange
-    let table = r#"{"name":"Prices","sheet":0,"range":{"start":{"row":4,"col":1},"end":{"row":8,"col":2}},
-        "header_rows":1,"totals_rows":0,"columns":["What","How much"]}"#;
-    let mut two = Sheet::new("Two");
-    two.conditional_formats = vec![ConditionalFormatting {
-        sqref: "A1:A1048576 D3:D4".into(),
-        rules: Vec::new(),
-    }];
-    let model = WorkbookModel {
-        sheets: vec![Sheet::new("One"), two],
-        tables: vec![serde_json::from_str(table).expect("a table")],
-        ..WorkbookModel::default()
-    };
-    let refused = |sheet, axis, at| {
-        let (count, insert) = (1, true);
-        left_behind(
-            &model,
-            &Edit::Lines {
-                sheet,
-                axis,
-                at,
-                count,
-                insert,
-            },
-        )
-        .is_some()
-    };
+    let mut room = Room::new(&file(), 2);
+    room.edit(0, rows(0, 1, true)).expect("possible");
+    room.send(0);
+    let (_, seen, entry) = room.asked[0].clone();
+    room.people[0].0.send_again();
+    room.send(0);
 
-    // Act and assert
-    assert!(refused(0, Axis::Rows, 0));
-    assert!(refused(0, Axis::Rows, 8));
-    assert!(!refused(0, Axis::Rows, 9));
-    assert!(refused(0, Axis::Cols, 2));
-    assert!(!refused(0, Axis::Cols, 3));
-    assert!(refused(1, Axis::Rows, 3));
-    assert!(!refused(1, Axis::Rows, 4));
-    assert!(refused(1, Axis::Cols, 0));
+    // Act: the first one arrives when its author has a new connection, and hears of it as of anybody's.
+    let taken = room.server.propose(seen, entry).expect("possible");
+    room.asked.pop_front();
+    for (_, told) in &mut room.people {
+        told.push_back(Tell::Entry(taken.clone()));
+    }
+    room.settle();
+
+    // Assert
+    assert_eq!(room.refusals, [Refusal::Nothing]);
+    assert_eq!(input(&room.server, 5, 0), "12");
 }

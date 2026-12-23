@@ -4,8 +4,9 @@ use std::collections::VecDeque;
 
 use betteroffice_xlsx::NumberFormatMutation;
 
+use crate::area::Area;
 use crate::book::{Act, Book, Entry, Refusal, Undone, names_after};
-use crate::edit::{Area, Edit};
+use crate::edit::Edit;
 
 struct Pending {
     entry: Entry,
@@ -227,6 +228,10 @@ impl Copy {
 
     /// The server did not take the edit that was on its way.
     pub fn refused(&mut self) -> Followed {
+        // It had arrived before the connection was lost, came back as an entry of the log, and was sent again.
+        if !self.flying {
+            return Followed::Fine;
+        }
         if self.hide().is_err() {
             return Followed::Apart;
         }
@@ -239,7 +244,13 @@ impl Copy {
             Act::Edit(edit) if !first.lost => {
                 self.show_again(edit.back(&names), names_after(&names, &edit));
             }
-            _ => self.show_again(None, names.to_vec()),
+            act => {
+                // Asked for again it would be refused again, and those before it never reached.
+                if let Act::Undo(of) = act {
+                    self.own.retain(|own| *own != of);
+                }
+                self.show_again(None, names.to_vec());
+            }
         }
         Followed::Fine
     }

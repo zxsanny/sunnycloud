@@ -4,7 +4,7 @@
 //! The server only counts and keeps the edits; what is in one is the engine's business.
 
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use contracts::LiveEnd;
 use office_shared::{excel as ask, split};
@@ -16,13 +16,17 @@ use crate::office::{OfficeError, OfficeFile};
 use crate::text::EditRefused;
 
 /// An edit that takes longer ends the engine.
-const EDIT_WAIT: Duration = Duration::from_secs(15);
+const EDIT_WAIT: Duration = Duration::from_secs(30);
+/// For making the log again: this, and as much more for every edit in it.
 const FOLLOW_WAIT: Duration = Duration::from_secs(60);
+const FOLLOW_EACH: Duration = Duration::from_secs(1);
 
 /// Edits, and bytes of them, after which the file they were made on is left behind at the next save. Everybody who
 /// comes in makes all of them again.
 const MANY: usize = 300;
 const LONG: usize = 4 << 20;
+/// The same for how long they took.
+const SLOW: Duration = Duration::from_secs(10);
 
 pub(crate) struct ExcelFile {
     file: OfficeFile,
@@ -33,6 +37,8 @@ pub(crate) struct ExcelFile {
     /// The log from this place on: some of it may be older than the file, for people who lost their connection.
     log_from: u64,
     log: Vec<Vec<u8>>,
+    /// How long the engine took for the edits the file does not have in it.
+    took: Duration,
 }
 
 impl ExcelFile {
@@ -69,7 +75,10 @@ impl ExcelFile {
     ) -> Result<Self, LiveEnd> {
         let entries: Vec<u8> = log.iter().flat_map(|entry| behind_length(entry)).collect();
         let payload: [&[u8]; 3] = [&at.to_le_bytes(), &now.to_le_bytes(), &entries];
-        let followed = file.engine.ask(ask::FOLLOW, &payload, FOLLOW_WAIT);
+        let count = u32::try_from(log.len()).unwrap_or(u32::MAX);
+        let wait = FOLLOW_WAIT + FOLLOW_EACH.saturating_mul(count);
+        let start = Instant::now();
+        let followed = file.engine.ask(ask::FOLLOW, &payload, wait);
         if let Err(error) = followed.await {
             log_warn!("the edits of a workbook were not made again", err = &error);
             return Err(LiveEnd::Failed);
@@ -80,6 +89,7 @@ impl ExcelFile {
             now,
             log_from: at,
             log,
+            took: start.elapsed(),
         })
     }
 
@@ -95,13 +105,12 @@ impl ExcelFile {
 
     /// `update` starts with how many edits its author had seen.
     pub(crate) async fn edit(&mut self, update: Vec<u8>) -> Result<Vec<u8>, EditRefused> {
-        match self
-            .file
-            .engine
-            .ask(ask::PROPOSE, &[&update], EDIT_WAIT)
-            .await
-        {
+        let start = Instant::now();
+        let payload: [&[u8]; 1] = [&update];
+        let asked = self.file.engine.ask(ask::PROPOSE, &payload, EDIT_WAIT);
+        match asked.await {
             Ok(entry) => {
+                self.took += start.elapsed();
                 self.log.push(entry.clone());
                 Ok(entry)
             }
@@ -151,7 +160,7 @@ impl ExcelFile {
             })?
         };
         let file = self.file.save(&gone).await?;
-        if count > MANY || length > LONG {
+        if count > MANY || length > LONG || self.took > SLOW {
             let saved: [&[u8]; 1] = [&file];
             let renewed = self.file.engine.ask(ask::RENEW, &saved, EDIT_WAIT);
             if let Err(error) = renewed.await {
@@ -164,6 +173,7 @@ impl ExcelFile {
             self.log.drain(..old);
             self.log_from = self.file_at;
             self.file_at = self.seen();
+            self.took = Duration::ZERO;
             self.file.went_on_from(file.clone());
         }
         Ok(file)

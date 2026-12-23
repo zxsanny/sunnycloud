@@ -51,6 +51,8 @@ export class LiveSheet extends LiveConnection {
   private open = $state(false);
   /** The copy has everything the room said on joining. */
   private current = false;
+  /** The number of the edit sent last. */
+  private flying = 0;
   /** Asked for while an edit was on its way. */
   private steps: ('undo' | 'redo')[] = [];
   /** Engines that broke since the last one that opened the file. */
@@ -227,9 +229,12 @@ export class LiveSheet extends LiveConnection {
         if (!(await this.ask('follow', frame.update))) return this.fellApart();
         break;
       case 'confirmed':
+        if (frame.seq !== this.flying) return;
         if (!(await this.ask('confirmed'))) return this.fellApart();
         break;
       case 'refused':
+        // About one that had arrived before the connection was lost, and was sent again.
+        if (frame.seq !== this.flying) return;
         if (!(await this.ask('refused'))) return this.fellApart();
         this.problem = problemOf(frame.why);
         break;
@@ -250,7 +255,10 @@ export class LiveSheet extends LiveConnection {
     const update = await this.ask('next');
     // Without a room now, joining the next one sends it again.
     if (update === null || !this.joined) return;
-    if (update.length <= MOST_BYTES) return this.sendEdit(this.nextNumber(), update);
+    if (update.length <= MOST_BYTES) {
+      this.flying = this.nextNumber();
+      return this.sendEdit(this.flying, update);
+    }
     await this.ask('refused');
     this.problem = { why: 'tooLarge' };
     this.onchange();

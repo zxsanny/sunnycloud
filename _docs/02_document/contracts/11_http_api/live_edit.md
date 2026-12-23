@@ -63,7 +63,8 @@ An edit is JSON: `{"id": u64, "act": {"edit": …}}` or `{"id": u64, "act": {"un
 - `Confirmed` means that the edit is the next one of the log for its author; the others get it as `Changed`.
 - Before an edit is confirmed the server writes the file once, so what cannot be saved never gets into the log.
 - Undo makes the workbook as if that edit had never been and everything since had. The server does not ask whose edit it is: who may edit may also overwrite.
-- After 300 edits or 4 MiB of them the saved file takes the place of the old one in `State`. An undo does not reach behind that.
+- After 300 edits, 4 MiB of them, or 10 s of the engine's work on them, the saved file takes the place of the old one in `State`. An undo does not reach behind that, nor behind edits that took the engine more than 4 s together: it has to make them again.
+- An edit with the `id` of one already in the log is refused with `nothing`: its author lost the connection before hearing of it, and sent it again.
 
 | `Refused` | Meaning |
 |---|---|
@@ -71,9 +72,9 @@ An edit is JSON: `{"id": u64, "act": {"edit": …}}` or `{"id": u64, "act": {"un
 | `gone` | somebody deleted its place |
 | `changed` | undo: somebody has changed the same place since |
 | `old` | too long ago |
-| `impossible: …` | the reason, in English: a pivot table, a drawing, a table heading, or a table or conditional formatting that rows or columns would leave in its old place |
+| `impossible: …` | the reason, in English: a pivot table, a drawing, a table heading; a table, conditional formatting, sparklines, protected ranges or scenarios that rows or columns would leave in their old place (also those of another sheet that are about cells of this one); a part of an array formula; merged cells over a table; the last sheet that can be seen |
 
-- The engine moves merged cells, filters, validation, links, comments, drawings, charts and names with rows and columns. It leaves page breaks, protected ranges, sparklines and "ignore this error" marks where they were; no edit is refused for these.
+- The engine moves merged cells, filters, validation, links, comments, drawings, charts and names with rows and columns. It leaves page breaks, the remembered sort order, the selection in custom views and "ignore this error" marks where they were; no edit is refused for these.
 - A `Cursor` of a workbook is JSON, `[sheet, first row, first column, last row, last column]`, all from 0. A page takes anything else as nobody's.
 
 ## Close codes
