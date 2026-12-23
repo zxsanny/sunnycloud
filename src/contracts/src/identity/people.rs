@@ -31,4 +31,8 @@ pub trait PeopleDirectory: Send + Sync {
     /// The accounts among `ids`, in any state and in no order; an unknown id is left out. `caller` is the account the
     /// read runs for.
     async fn describe(&self, caller: Uuid, ids: &[Uuid]) -> Result<Vec<Person>, PeopleError>;
+
+    /// Where the server writes to `account` (AZ-4758): the verified address of the identity they signed in with last.
+    /// For a mail of the server only, never for another user's eyes.
+    async fn mail_address(&self, account: Uuid) -> Result<Option<String>, PeopleError>;
 }

@@ -109,6 +109,14 @@
     <p class="text-small font-semibold text-danger" role="alert">{people.failure}</p>
   {/if}
 
+  <p class="text-small text-ink-2 empty:hidden" role="status">
+    {#if people.told?.emailed}
+      {people.told.name} was told by email. Give them the passphrase yourself.
+    {:else if people.told}
+      {people.told.name} could not be told by email. Tell them yourself, and give them the passphrase.
+    {/if}
+  </p>
+
   <h4 id="access-h" class="text-small font-[650]">Who has access</h4>
   {#if people.status === 'loading'}
     <Skeleton class="h-12 w-full" />

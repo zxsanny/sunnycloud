@@ -401,6 +401,18 @@ pub(crate) async fn start_session(
     .await
 }
 
+/// The verified address of this sign-in, kept to write to the person (AZ-4758); never a key to an account.
+pub(crate) async fn keep_email(
+    db: &Db,
+    identity: &KnownIdentity,
+    email: Option<&str>,
+) -> Result<(), RunError<DbError>> {
+    db.run(Scope::Account(identity.account_id), async |tx| {
+        account_repo::keep_email(tx, identity.identity_id, email).await
+    })
+    .await
+}
+
 /// Stores a new pending grant; a duplicate user code is a unique violation for the caller to retry. A pending
 /// grant has no account, so the insert runs in system scope.
 pub(crate) async fn insert_grant(db: &Db, grant: &NewGrant<'_>) -> Result<(), RunError<DbError>> {

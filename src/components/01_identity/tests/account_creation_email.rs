@@ -203,3 +203,54 @@ async fn without_an_allowlist_no_email_is_read_or_stored() {
     assert_eq!(stored, [(None, false), (None, false)]);
     rig.finish().await;
 }
+
+/// AZ-4758: a server that sends mail keeps the verified address of the last sign-in, allowlist or not.
+#[tokio::test]
+async fn with_mail_each_sign_in_replaces_the_kept_address_by_the_verified_one() {
+    // Arrange
+    let mut rig = Rig::new(
+        POOL,
+        |config| {
+            config.email_allowlist.clear();
+            config.sends_mail = true;
+        },
+        Vec::new(),
+    )
+    .await;
+    rig.member_invite("sc_inv_i-oidc").await;
+    let steps = [
+        (Some("sc_inv_i-oidc"), Some(("first@example.test", true))),
+        (None, Some(("second@example.test", true))),
+        (None, Some(("third@example.test", false))),
+    ];
+
+    // Act
+    let mut kept = Vec::new();
+    for (invite, email) in steps {
+        let outcome = sign_in(&rig.world, OIDC, "mia", invite, |grant| {
+            grant.email = email.map(|(address, verified)| (address.to_owned(), verified));
+        })
+        .await;
+        assert!(
+            matches!(outcome, Ok(SignInOutcome::Session { .. })),
+            "{outcome:?}"
+        );
+        let stored: (Option<String>, bool) =
+            sqlx::query_as("SELECT email, email_verified FROM identities")
+                .fetch_one(&mut rig.world.conn)
+                .await
+                .expect("read the identity");
+        kept.push(stored);
+    }
+
+    // Assert
+    assert_eq!(
+        kept,
+        [
+            (Some("first@example.test".to_owned()), true),
+            (Some("second@example.test".to_owned()), true),
+            (None, false),
+        ]
+    );
+    rig.finish().await;
+}

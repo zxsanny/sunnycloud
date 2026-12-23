@@ -176,6 +176,10 @@ packed program downloads through the public address (Cloudflare does not cache i
 downloads, starts and is refused by the live server as it should be. Backup before it: `db-before-6750cf14-20261222T170112Z.dump`. Not
 tested: a join with a real code on the live site.
 
+Mail about a shared vault (AZ-4758, from the release after `6750cf14`). The release mounts `secrets/smtp_password`, which rig does not
+have yet: run `rig-deploy.sh init` once before that deploy (it creates the file empty and keeps every other one; preflight fails without
+it). Filling it is `share_mail_setup.md`.
+
 Google Drive import (AZ-4722, from the release after `ee168558`). The release mounts `secrets/google_drive_client_id` and
 `secrets/google_drive_client_secret`. Rig already holds both, filled (N21, `google_drive_import_setup.md` step 7), so the next
 deploy needs no `init`; an install without them needs `rig-deploy.sh init` once (it creates them empty, the import stays off;

@@ -55,6 +55,7 @@ secrets:
   apple_p8: { file: "${RIG_SHARED_DIR}/secrets/apple_p8" }
   google_drive_client_id: { file: "${RIG_SHARED_DIR}/secrets/google_drive_client_id" }
   google_drive_client_secret: { file: "${RIG_SHARED_DIR}/secrets/google_drive_client_secret" }
+  smtp_password: { file: "${RIG_SHARED_DIR}/secrets/smtp_password" }
 
 services:
   caddy:

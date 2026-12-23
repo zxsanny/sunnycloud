@@ -29,6 +29,8 @@ mod public;
 mod secret;
 mod service;
 mod share_repo;
+mod smtp;
+mod vault_mail;
 
 pub use config::{
     ARGON2_PARAMS_KEY, GRANT_KEY_KEY, GRANT_KEY_MIN_BYTES, PASSWORD_MAX_CONCURRENCY_KEY,
@@ -39,3 +41,5 @@ pub use lifecycle::PgShareLifecycle;
 pub use members::{PgShareGuard, PgUserShareService};
 pub use secret::SHARE_TOKEN_PREFIX;
 pub use service::PgShareService;
+pub use smtp::{MailConfig, SmtpMailer};
+pub use vault_mail::ShareMail;

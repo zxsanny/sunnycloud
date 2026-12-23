@@ -36,7 +36,7 @@ pub(super) async fn discover(
 }
 
 /// Validates the id token of `token` against the keys `client` holds and maps its claims. `read_email` is false
-/// when no allowlist is configured; the email is then not read at all.
+/// when neither an allowlist nor mail is configured; the email is then not read at all.
 pub(super) fn validated_identity(
     client: &Discovered,
     token: &CoreTokenResponse,

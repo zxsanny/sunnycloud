@@ -561,3 +561,5 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4755 | drive_import_parallel | 3 | AZ-4753 | - |
 | AZ-4756 | drive_listing_ceiling | 3 | AZ-4723, AZ-4724 | - |
 | AZ-4757 | lend_with_one_command | 3 | AZ-4743, AZ-4752 | AZ-4473 |
+| AZ-4758 | mail_about_a_shared_vault | 5 | AZ-4711 | - |
+| AZ-4759 | vault_download_all | 5 | AZ-4711 | - |

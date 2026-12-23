@@ -2,8 +2,8 @@
 //! a device token, and each refusal of 06 under its status and code.
 
 use contracts::{
-    NodeKind, NodeState, NodeView, PeopleError, Person, ReceivedShare, ShareMember, ShareRole,
-    ThumbState, UserShareError,
+    NodeKind, NodeState, NodeView, PeopleError, Person, ReceivedShare, ShareEmail, ShareMember,
+    ShareRole, ThumbState, UserShareError,
 };
 use sc_clock::Timestamp;
 use serde_json::json;
@@ -85,8 +85,12 @@ async fn an_owner_finds_a_person_shares_an_item_sees_who_has_it_and_stops() {
             joined_at: Some(WHEN),
         }]),
     );
-    stack.script.push(GRANT, ok());
-    stack.script.push(GRANT, ok());
+    stack
+        .script
+        .push(GRANT, Ok::<_, UserShareError>(ShareEmail::Sent));
+    stack
+        .script
+        .push(GRANT, Ok::<_, UserShareError>(ShareEmail::NotDue));
     stack.script.push(
         MEMBERS,
         Ok::<_, UserShareError>(vec![ShareMember {
@@ -117,7 +121,11 @@ async fn an_owner_finds_a_person_shares_an_item_sees_who_has_it_and_stops() {
         found.json(),
         json!({"items": [{"id": PERSON, "name": "Olena", "joined_at": WHEN_TEXT}]})
     );
-    assert_eq!((view.status, edit.status, end.status), (204, 204, 204));
+    assert_eq!((view.status, edit.status, end.status), (200, 200, 204));
+    assert_eq!(
+        (view.json(), edit.json()),
+        (json!({"emailed": true}), json!({"emailed": null}))
+    );
     assert_eq!(
         (list.status, list.json()),
         (
@@ -216,7 +224,9 @@ async fn each_refusal_of_a_grant_has_the_status_and_code_of_the_contract() {
 
     for (refusal, status, code) in refusals {
         let name = format!("{refusal:?}");
-        stack.script.push(GRANT, Err::<(), UserShareError>(refusal));
+        stack
+            .script
+            .push(GRANT, Err::<ShareEmail, UserShareError>(refusal));
 
         // Act
         let answer = stack.as_member("PUT", &member_path(), EDITOR).await;

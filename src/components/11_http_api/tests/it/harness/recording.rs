@@ -94,7 +94,7 @@ recording_port!(RecordingShares: ShareService, ShareError, {
 
 recording_port!(RecordingUserShares: UserShareService, UserShareError, {
     async fn grant(&self, owner: Uuid, node_id: Uuid, member: Uuid, role: ShareRole)
-        -> Result<(), UserShareError>;
+        -> Result<ShareEmail, UserShareError>;
     async fn list(&self, owner: Uuid, node_id: Uuid) -> Result<Vec<ShareMember>, UserShareError>;
     async fn end(&self, owner: Uuid, node_id: Uuid, member: Uuid) -> Result<(), UserShareError>;
     async fn leave(&self, member: Uuid, share_id: Uuid) -> Result<(), UserShareError>;
@@ -105,6 +105,7 @@ recording_port!(RecordingUserShares: UserShareService, UserShareError, {
 recording_port!(RecordingPeople: PeopleDirectory, PeopleError, {
     async fn find(&self, caller: Uuid, text: &str) -> Result<Vec<Person>, PeopleError>;
     async fn describe(&self, caller: Uuid, ids: &[Uuid]) -> Result<Vec<Person>, PeopleError>;
+    async fn mail_address(&self, account: Uuid) -> Result<Option<String>, PeopleError>;
 });
 
 recording_port!(RecordingDownloads: DownloadService, DownloadError, {

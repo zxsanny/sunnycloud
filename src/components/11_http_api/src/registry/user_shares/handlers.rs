@@ -56,12 +56,12 @@ pub(super) async fn grant(
     let member = uuid_param(&params, MEMBER_ID, user.request_id)?;
     let body = json_body::read(body, BODY_LIMIT, user.request_id).await?;
     let role = wire::grant_request(&body).ok_or_else(|| malformed(user.request_id))?;
-    services
+    let email = services
         .user_shares
         .grant(user.account, node, member, role)
         .await
         .map_err(refused(user.request_id))?;
-    Ok(StatusCode::NO_CONTENT.into_response())
+    Ok(Json(wire::granted(email)).into_response())
 }
 
 pub(super) async fn end(

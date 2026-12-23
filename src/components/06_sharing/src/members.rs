@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use contracts::{
     AccountGuard, AccountGuardError, Fault, NodeSelector, NodeShares, NodeState, NodeView,
-    PeopleDirectory, PeopleError, Person, ReceivedShare, ShareGuard, ShareGuardError, ShareMember,
-    ShareRole, SharedScope, SharedTree, TreeReader, TreeReaderError, UserShareError,
+    PeopleDirectory, PeopleError, Person, ReceivedShare, ShareEmail, ShareGuard, ShareGuardError,
+    ShareMember, ShareRole, SharedScope, SharedTree, TreeReader, TreeReaderError, UserShareError,
     UserShareService, async_trait,
 };
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter, SubjectRef};
@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use crate::error::TxError;
 use crate::member_repo::{self, StoredShare};
+use crate::vault_mail::{ShareMail, SharedVault};
 
 const USER_SHARE: &str = "user_share";
 
@@ -31,6 +32,8 @@ pub struct PgUserShareService {
     tree: Arc<dyn TreeReader>,
     shared_tree: Arc<dyn SharedTree>,
     audit: AuditWriter,
+    /// `None`: the server has no mail account.
+    mail: Option<ShareMail>,
 }
 
 impl PgUserShareService {
@@ -51,12 +54,19 @@ impl PgUserShareService {
             tree,
             shared_tree,
             audit,
+            mail: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_mail(mut self, mail: Option<ShareMail>) -> Self {
+        self.mail = mail;
+        self
     }
 
     /// A live node of the owner other than the top folder, outside every vault or the root of one (ADR-021): a part
     /// of a vault would hand over the whole vault's key.
-    async fn check_target(&self, owner: Uuid, node_id: Uuid) -> Result<(), UserShareError> {
+    async fn check_target(&self, owner: Uuid, node_id: Uuid) -> Result<NodeView, UserShareError> {
         let node = self.live_node(owner, node_id).await?;
         let Some(parent_id) = node.parent_id else {
             return Err(UserShareError::TargetNotShareable);
@@ -64,7 +74,7 @@ impl PgUserShareService {
         if node.vault && self.live_node(owner, parent_id).await?.vault {
             return Err(UserShareError::TargetNotShareable);
         }
-        Ok(())
+        Ok(node)
     }
 
     async fn live_node(&self, owner: Uuid, node_id: Uuid) -> Result<NodeView, UserShareError> {
@@ -93,6 +103,41 @@ impl PgUserShareService {
             .into_iter()
             .map(|person| (person.id, person))
             .collect())
+    }
+}
+
+impl PgUserShareService {
+    /// Tells the member about the vault. The share is stored already, so nothing here fails the call.
+    async fn tell(&self, mail: &ShareMail, share: &StoredShare, vault: &str) -> ShareEmail {
+        let (address, people) = match (
+            self.people.mail_address(share.member).await,
+            self.people(share.owner, vec![share.owner, share.member])
+                .await,
+        ) {
+            (Ok(Some(address)), Ok(people)) => (address, people),
+            (Ok(None), _) => return ShareEmail::NotSent,
+            (Err(error), _) => {
+                tracing::warn!(share_id = %share.id, %error, "share mail: no address could be read");
+                return ShareEmail::NotSent;
+            }
+            (_, Err(error)) => {
+                tracing::warn!(share_id = %share.id, %error, "share mail: no names could be read");
+                return ShareEmail::NotSent;
+            }
+        };
+        let name = |id: Uuid| people.get(&id).map_or("", |person| person.name.as_str());
+        let shared = SharedVault {
+            share_id: share.id,
+            owner: name(share.owner),
+            member: name(share.member),
+            vault,
+            role: share.role,
+        };
+        if mail.send(share.owner, address, &shared).await {
+            ShareEmail::Sent
+        } else {
+            ShareEmail::NotSent
+        }
     }
 }
 
@@ -161,11 +206,11 @@ impl UserShareService for PgUserShareService {
         node_id: Uuid,
         member: Uuid,
         role: ShareRole,
-    ) -> Result<(), UserShareError> {
+    ) -> Result<ShareEmail, UserShareError> {
         if member == owner {
             return Err(UserShareError::MemberNotFound);
         }
-        self.check_target(owner, node_id).await?;
+        let node = self.check_target(owner, node_id).await?;
         let share = StoredShare {
             id: new_id(self.clock.as_ref()),
             owner,
@@ -189,10 +234,10 @@ impl UserShareService for PgUserShareService {
                         AccountGuardError::AccountNotActive => GrantError::MemberNotActive,
                         other => GrantError::Guard(other),
                     })?;
-                if let Some(id) = member_repo::grant(tx, &share)
+                let changed = member_repo::grant(tx, &share)
                     .await
-                    .map_err(TxError::from)?
-                {
+                    .map_err(TxError::from)?;
+                if let Some(id) = changed {
                     let mut event =
                         share_event(AuditEventKind::ShareCreated, owner, id, node_id, member);
                     event.detail = event.detail.with_code("role", member_repo::role_code(role));
@@ -201,12 +246,22 @@ impl UserShareService for PgUserShareService {
                         .await
                         .map_err(TxError::from)?;
                 }
-                Ok::<_, GrantError>(())
+                // The id of an older share stays, so this one is new only under its own.
+                Ok::<_, GrantError>(changed == Some(share.id))
             })
             .await;
         match stored {
-            Ok(()) if role == ShareRole::Viewer => self.running_write_ended(owner).await,
-            Ok(()) => Ok(()),
+            Ok(new) => {
+                if role == ShareRole::Viewer {
+                    self.running_write_ended(owner).await?;
+                }
+                match &self.mail {
+                    Some(mail) if new && node.vault => {
+                        Ok(self.tell(mail, &share, &node.name).await)
+                    }
+                    _ => Ok(ShareEmail::NotDue),
+                }
+            }
             Err(RunError::Closure(GrantError::MemberNotActive)) => {
                 Err(UserShareError::MemberNotFound)
             }

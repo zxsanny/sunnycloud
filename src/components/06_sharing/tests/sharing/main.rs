@@ -4,7 +4,8 @@
 //! constant-work lookup (AZ-3698), the visitor's `authorize_content` over files changed through the real 02
 //! (AZ-3700), the visitor's password check and access grant (AZ-3699), the account erase hook (AZ-3702), and the
 //! owner-visible acceptance scenarios AT-06-1..3 (AZ-3704), and the visitor's `authorize_derived` with the four visitor
-//! operations through `PublicShareService` (AZ-4310), and the shares between users (AZ-4666).
+//! operations through `PublicShareService` (AZ-4310), and the shares between users (AZ-4666) with the mail about a
+//! shared vault (AZ-4758).
 
 mod acceptance;
 mod cascade;
@@ -23,6 +24,7 @@ mod share_vault;
 mod user_share_rules;
 mod user_share_support;
 mod user_shares;
+mod vault_mail;
 mod vault_support;
 mod visitor_content;
 mod visitor_content_timing;

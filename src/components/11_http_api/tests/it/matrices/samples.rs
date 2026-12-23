@@ -366,7 +366,10 @@ fn prepare_shares(script: &Script, owner: &str) -> bool {
         ),
         "ShareService::revoke" => script.push("ShareService::revoke", Ok::<(), ShareError>(())),
         "UserShareService::grant" => {
-            script.push("UserShareService::grant", Ok::<(), UserShareError>(()));
+            script.push(
+                "UserShareService::grant",
+                Ok::<_, UserShareError>(ShareEmail::Sent),
+            );
         }
         "UserShareService::end" => {
             script.push("UserShareService::end", Ok::<(), UserShareError>(()));

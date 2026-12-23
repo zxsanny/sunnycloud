@@ -50,6 +50,8 @@ pub struct IdentityConfig {
     pub public_url: String,
     pub providers: Vec<ProviderConfig>,
     pub email_allowlist: Vec<String>,
+    /// The server sends mail (AZ-4758), so it reads and keeps the verified address of each sign-in.
+    pub sends_mail: bool,
     /// Open sign-up creates accounts while fewer than this many exist; 0 makes the server invite-only.
     pub sign_up_account_limit: u64,
     pub access_token_ttl: Duration,
@@ -88,6 +90,7 @@ impl IdentityConfig {
             public_url: settings.public_url.clone(),
             providers,
             email_allowlist: settings.allowlist_emails.clone().unwrap_or_default(),
+            sends_mail: settings.smtp_password.is_some(),
             sign_up_account_limit: settings.sign_up_account_limit,
             access_token_ttl: settings.access_token_ttl.get(),
             refresh_token_ttl: settings.refresh_token_ttl.get(),
@@ -109,6 +112,11 @@ impl IdentityConfig {
             google_drive,
             missing_google_drive_key,
         }
+    }
+
+    /// Without an allowlist and without mail no email is read at all.
+    pub(crate) fn reads_email(&self) -> bool {
+        self.sends_mail || !self.email_allowlist.is_empty()
     }
 
     /// Start validation: every problem, each naming its key. The duration ceilings are `sc_config`'s, bound in

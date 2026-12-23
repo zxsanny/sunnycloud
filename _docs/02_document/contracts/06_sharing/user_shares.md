@@ -3,9 +3,9 @@
 **Component**: 06_sharing (table, service, guard), 02_tree (the access check), 03_transfer (uploads), 11_http_api (routes)
 **Producer tasks**: AZ-4666 (06), AZ-4667 and AZ-4668 (02), AZ-4670 (03)
 **Consumer tasks**: AZ-4671 to AZ-4674 and AZ-4676 (11), AZ-4675 (12), AZ-4677 to AZ-4679 (16)
-**Version**: 1.9.0
+**Version**: 1.10.0
 **Status**: frozen for the server ports; the HTTP section is final
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-23
 
 ## Purpose
 
@@ -102,7 +102,7 @@ Row-level security: owner and member read and delete; only the owner inserts and
 |-------|---------|--------|
 | `GET /people` | `name`, optional | 200 `{items: [{id, name, joined_at}]}`; `joined_at` is null when no other account has the name |
 | `GET /nodes/{id}/members` | | 200 `{items: [{member_id, name, joined_at, role, created_at}]}`; `joined_at` as above, `created_at` is the share's |
-| `PUT .../members/{member_id}` | `{role}`: `viewer` or `editor` | 204 |
+| `PUT .../members/{member_id}` | `{role}`: `viewer` or `editor` | 200 `{emailed}`: whether a person newly given a vault was told by email; null when no mail was due |
 | `DELETE .../members/{member_id}` | | 204 |
 | `GET /received-shares` | | 200 `{items: [{share_id, owner_id, owner_name, role, created_at, item}]}`, `item` as in `GET /nodes/{id}` |
 | `DELETE /received-shares/{share_id}` | | 204 |
@@ -114,6 +114,10 @@ Opening and changing an item: bodies, headers and codes are those of the persona
 Not offered under the prefix: `/revisions:lookup`, `/thumbnail-states`, `/changes`, `/revisions?client_device=`, kept old revisions.
 
 Live updates of an open folder: frames 0x10, 0x11 and 0x30 to 0x34 of `11_http_api/realtime.md`.
+
+## Mail about a shared vault (AZ-4758)
+
+`grant` answers `ShareEmail`. A mail is due only for a new share of a vault root on a server with a mail account (`smtp_*`); a role change, a file or a folder sends none (`NotDue`). It goes out after the share is committed, for at most 10 seconds, to `PeopleDirectory::mail_address` (01). The share stands whatever becomes of the mail: refused, no known address, or more than 20 mails of this owner in an hour are all `NotSent`, and the reason is never told, so the owner learns nothing about the person's address. The mail holds the two names, the vault's name and the link `/shared/{share_id}/vault`, never the passphrase. Logs hold ids only.
 
 ## Change log
 
@@ -129,3 +133,4 @@ Live updates of an open folder: frames 0x10, 0x11 and 0x30 to 0x34 of `11_http_a
 | 1.7.0 | 2026-12-17 | A share ends or becomes view only at once, and the call then waits for the running write; `hold_for_write` locks no row (AZ-4681) |
 | 1.8.0 | 2026-12-17 | `joined_at` of a person whose name another account has too (AZ-4682) |
 | 1.9.0 | 2026-12-19 | A vault root may be shared: its vault is the reach, `client_meta` of vault files is shown and stored for members, a shared folder is not made a vault (ADR-021, AZ-4711) |
+| 1.10.0 | 2026-12-23 | `grant` answers `ShareEmail`, `PUT .../members/{member_id}` answers 200 `{emailed}` instead of 204: a person is told by mail about a vault newly shared with them (AZ-4758) |

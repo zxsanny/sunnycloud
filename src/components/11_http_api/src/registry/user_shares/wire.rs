@@ -1,6 +1,6 @@
 //! The JSON of sharing with users (`user_shares.md`, HTTP section).
 
-use contracts::{Person, ReceivedShare, ShareMember, ShareRole};
+use contracts::{Person, ReceivedShare, ShareEmail, ShareMember, ShareRole};
 use sc_clock::rfc3339;
 use serde_json::{Value, json};
 
@@ -162,6 +162,32 @@ pub(super) const GRANT_REQUEST: SchemaRef = SchemaRef {
             "required": ["role"],
             "additionalProperties": false,
             "properties": {"role": role_schema()}
+        })
+    },
+};
+
+/// `{emailed}`: null when no mail was due. It never says why a mail was not sent.
+pub(super) fn granted(email: ShareEmail) -> Value {
+    let emailed = match email {
+        ShareEmail::NotDue => None,
+        ShareEmail::Sent => Some(true),
+        ShareEmail::NotSent => Some(false),
+    };
+    json!({"emailed": emailed})
+}
+
+pub(super) const GRANTED: SchemaRef = SchemaRef {
+    name: "ShareGranted",
+    build: || {
+        json!({
+            "type": "object",
+            "required": ["emailed"],
+            "properties": {
+                "emailed": {
+                    "type": ["boolean", "null"],
+                    "description": "Whether the person was told by email about a vault newly shared with them; null when no email was due."
+                }
+            }
         })
     },
 };

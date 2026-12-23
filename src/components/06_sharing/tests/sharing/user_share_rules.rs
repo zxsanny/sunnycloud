@@ -91,7 +91,10 @@ async fn the_owners_call_stops_the_writes_that_wait_and_returns_after_the_one_th
     let shares = &world.shares;
 
     // Act
-    let lowered = shares.grant(owner, folder, member, ShareRole::Viewer);
+    let lowered = async {
+        let grant = shares.grant(owner, folder, member, ShareRole::Viewer);
+        grant.await.map(drop)
+    };
     let after_the_change = write_before(&world, &scope, lowered).await;
     world.grant(folder, member, ShareRole::Editor).await;
     let after_the_return = write(&world, &scope).await;

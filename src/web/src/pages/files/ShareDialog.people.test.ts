@@ -16,6 +16,8 @@ const PEOPLE = 'GET /api/v1/people';
 const MEMBERS = `GET /api/v1/nodes/${FOLDER.node_id}/members`;
 const member = (id: string) => `/api/v1/nodes/${FOLDER.node_id}/members/${id}`;
 const none = () => new Response(null, { status: 204 });
+/** No mail was due: the item is not a vault. */
+const granted = () => json({ emailed: null });
 
 /** A server with two people, which keeps who has access to the folder; only Mia's access can change. */
 function serve(extra: Record<string, Reply> = {}, known: Known[] = [MIA, OLE]) {
@@ -41,7 +43,7 @@ function serve(extra: Record<string, Reply> = {}, known: Known[] = [MIA, OLE]) {
     [`PUT ${member(MIA.id)}`]: () => {
       const { role } = server.calls.at(-1)?.body as { role: string };
       access.set(MIA.id, role);
-      return none();
+      return granted();
     },
     [`DELETE ${member(MIA.id)}`]: () => {
       access.delete(MIA.id);
@@ -87,6 +89,21 @@ describe('the share dialog: people (AZ-4677)', () => {
     expect(within(dialog).queryByRole('button', { name: 'Share with Mia' })).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Share with Ole' })).toBeEnabled();
     expect(within(dialog).queryByText('New link')).toBeNull();
+  });
+
+  it.each([
+    [true, 'Mia was told by email. Give them the passphrase yourself.'],
+    [false, 'Mia could not be told by email. Tell them yourself, and give them the passphrase.'],
+  ])('says whether the person was told about a vault by email: %s', async (emailed, text) => {
+    // Arrange
+    serve({ [`PUT ${member(MIA.id)}`]: () => json({ emailed }) });
+    const { user, dialog } = await openDialog();
+
+    // Act
+    await user.click(await shareWithMia(dialog));
+
+    // Assert
+    expect(await within(dialog).findByText(text)).toBeVisible();
   });
 
   it('tells two people with one name apart by the day they joined, also once one of them has access', async () => {
@@ -168,7 +185,7 @@ describe('the share dialog: people (AZ-4677)', () => {
     let lost = false;
     const server = serve({
       [`PUT ${member(MIA.id)}`]: () => {
-        if (!lost) return none();
+        if (!lost) return granted();
         stored = 'editor';
         throw new TypeError('connection lost');
       },
@@ -205,7 +222,7 @@ describe('the share dialog: people (AZ-4677)', () => {
     // Arrange
     let refuse = false;
     const server = serve({
-      [`PUT ${member(MIA.id)}`]: () => (refuse ? problem(404, 'not_found') : none()),
+      [`PUT ${member(MIA.id)}`]: () => (refuse ? problem(404, 'not_found') : granted()),
       [MEMBERS]: () =>
         json({
           items: server.calls.some((call) => call.method === 'PUT')

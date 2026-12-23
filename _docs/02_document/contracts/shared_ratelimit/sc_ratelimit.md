@@ -3,9 +3,9 @@
 **Component**: shared/ratelimit (crate `sc_ratelimit`, server only)
 **Producer task**: E-08/c01 — `_docs/02_tasks/todo/B01-19_sc_ratelimit.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: E-09/c01 (stats snapshot); other batches: 01 (E-15), 06 (E-16), 11 (E-21, maps to 429), 12 (E-22, constructs it once)
-**Version**: 1.0.0
+**Version**: 1.1.0
 **Status**: draft
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-23
 
 ## Purpose
 
@@ -25,7 +25,7 @@ Sources: `common-helpers/08_helper_ratelimit.md`, `epics/E-08_cross-cutting-abus
 
 | Type | Shape |
 |---|---|
-| `LimitId` | `SigninIp`, `DeviceGrantIp`, `DeviceApprovalSession`, `DeviceApprovalAccount`, `DeviceApprovalIp`, `InvalidTokenIp`, `SharePasswordLink`, `ShareTokenIp` (each maps to one `limit` label of `auth_rate_limited_total`) |
+| `LimitId` | `SigninIp`, `DeviceGrantIp`, `DeviceApprovalSession`, `DeviceApprovalAccount`, `DeviceApprovalIp`, `InvalidTokenIp`, `SharePasswordLink`, `ShareTokenIp`, `ShareMailAccount` (20 mails per hour per owner; each mail counts, not a failure; AZ-4758) (each maps to one `limit` label of `auth_rate_limited_total`) |
 | `Subject` | `Ip(IpAddr)`, `Session(Uuid)`, `Account(Uuid)`, `Link(Uuid)` — never a name, email or token |
 | `LimitSpec` | `capacity, window` (refill `capacity / window`) |
 | `LimitTable` | one `LimitSpec` per `LimitId`; defaults: sign-in 10/min per IP; device approvals 5 per session, 20 per account, 50 per IP per hour; wrong share passwords 10 per link per 10 min; invalid share tokens 100/min per IP; `DeviceGrantIp` and `InvalidTokenIp` from `device_grant_ip_limit`, `invalid_token_ip_limit` (AC-20 values as defaults) |
@@ -69,3 +69,4 @@ Sources: `common-helpers/08_helper_ratelimit.md`, `epics/E-08_cross-cutting-abus
 | Version | Date | Change | Author |
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B01) |
+| 1.1.0 | 2026-12-23 | Additive: `ShareMailAccount` | AZ-4758 |
