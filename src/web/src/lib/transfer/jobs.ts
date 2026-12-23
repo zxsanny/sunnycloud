@@ -1,7 +1,7 @@
 import type { Api } from '$lib/api';
 import type { DownloadEnv, DownloadOutcome } from './downloadPlan';
 import type { UploadError } from './errors';
-import type { FromWorker, ToWorker } from './protocol';
+import type { FromWorker, LeftOut, ToWorker } from './protocol';
 import type { FolderMaker } from './folders';
 import type { ResumePort, ResumeRecord } from './resume';
 
@@ -23,7 +23,7 @@ export interface JobProgress {
   size: number;
   /** `stopped`: a large upload that ended with the tab (or its file) and keeps its resume record. */
   state: 'queued' | 'running' | 'committing' | 'done' | 'failed' | 'stopped' | 'cancelled';
-  /** `preparing` is the hash pass of a large file, before any byte is sent. */
+  /** `preparing` is the hash pass of a large file, before any byte is sent, or a zip whose folders are being read. */
   phase: 'preparing' | 'sending' | null;
   bytesDone: number;
   lanes: number;
@@ -33,7 +33,9 @@ export interface JobProgress {
   note?: string;
   /** Downloads only: how it ended, with the label the panel shows. */
   outcome?: DownloadOutcome;
-  /** A selection of several files (or a folder): how many of its files are committed, of how many. */
+  /** A zip only: what is not in it. */
+  leftOut?: LeftOut[];
+  /** Several files (or a folder): how many of them are committed, or are in the zip, of how many. */
   files?: { done: number; total: number };
 }
 

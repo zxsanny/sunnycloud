@@ -1,6 +1,5 @@
 import { contentUrl, revisionContentUrl } from '$lib/files';
-import { treeOf, type ApiError, type ContentRoute } from '$lib/api';
-import { downloadFailureOf } from './download';
+import { treeOf, type ApiError, type ContentRoute, type NodeView } from '$lib/api';
 import {
   HASH_VERIFY_MAX_FF_SAFARI,
   chooseStrategy,
@@ -9,11 +8,14 @@ import {
   type DownloadEnv,
   type Strategy,
 } from './downloadPlan';
-import { DOWNLOAD_FAILURE_TEXT, VERIFIED_TEXT, unverifiedText } from './errors';
+import { DOWNLOAD_FAILURE_TEXT, PARTLY_TEXT, VERIFIED_TEXT, unverifiedText } from './errors';
 import type { JobProgress } from './jobs';
-import type { DownloadFailure, DownloadSink, FromWorker } from './protocol';
+import type { DownloadFailure, DownloadSink, FromWorker, ToWorker } from './protocol';
 import { SelectionQueue } from './selections.svelte';
 import { OPFS_PREFIX } from './sinks';
+import { downloadFailureOf } from './verifiedRead';
+import { zipItemOf } from './zipEngine';
+import { safeName } from './zipNames';
 
 /** What a download needs before it starts: the file's name, size, the server's file hash and where its bytes are. */
 interface Source {
@@ -31,6 +33,16 @@ type Answer = Extract<FromWorker, { type: 'downloadDone' | 'downloadFailed' }>;
 
 const failed = (reason: DownloadFailure): DownloadOutcome => ({ kind: 'Failed', reason });
 const failureOfApi = (error: ApiError) => failed(downloadFailureOf(error));
+const privateFile = () => ({ kind: 'opfs', name: `${OPFS_PREFIX}${crypto.randomUUID()}` }) as const;
+
+/** The folder's own name, or the day for several items. */
+function zipNameOf(items: NodeView[]): string {
+  const [only] = items;
+  if (items.length === 1 && only) return `${safeName(only.name)}.zip`;
+  const now = new Date();
+  const two = (value: number) => String(value).padStart(2, '0');
+  return `sunnycloud ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}.zip`;
+}
 
 /**
  * Downloads (contract transfer_service.md): the strategy by browser and size, the verified read in the Worker, and the
@@ -40,6 +52,24 @@ export class DownloadQueue extends SelectionQueue {
   // Plain map: no template reads it.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   private readonly downloadAnswers = new Map<string, (answer: Answer) => void>();
+
+  /** One file as it is; a folder, or several items, as one zip. All of them come from one folder. */
+  downloadItems(items: NodeView[], shareId: string | null): Promise<DownloadOutcome> {
+    const [only] = items;
+    return items.length === 1 && only?.kind === 'file'
+      ? this.download({ nodeId: only.node_id, shareId })
+      : this.downloadZip(items, shareId);
+  }
+
+  /** Stops a running download; nothing of it is kept. */
+  cancelDownload(id: string) {
+    const answer = this.downloadAnswers.get(id);
+    if (answer === undefined) return;
+    this.send({ type: 'cancel', job: id });
+    // The row ends now: the Worker may be waiting for the server.
+    answer({ type: 'downloadFailed', job: id, reason: 'Cancelled' });
+    this.downloadAnswers.delete(id);
+  }
 
   /** Never rejects. Every call ends with a row in the panel that carries the outcome. */
   async download(target: DownloadTarget): Promise<DownloadOutcome> {
@@ -65,15 +95,7 @@ export class DownloadQueue extends SelectionQueue {
       case 'picker':
         return this.end(row, await this.saveWithPicker(env, row, source));
       case 'opfs':
-        return this.end(
-          row,
-          await this.verify(
-            row,
-            source,
-            { kind: 'opfs', name: `${OPFS_PREFIX}${crypto.randomUUID()}` },
-            env,
-          ),
-        );
+        return this.end(row, await this.verify(row, source, privateFile(), env));
     }
   }
 
@@ -98,15 +120,62 @@ export class DownloadQueue extends SelectionQueue {
     row: JobProgress,
     source: Source,
   ): Promise<DownloadOutcome> {
-    let handle: FileSystemFileHandle;
+    const chosen = await this.pick(env, source.name);
+    return chosen.kind === 'Failed' ? chosen : this.verify(row, source, chosen, env);
+  }
+
+  private async pick(env: DownloadEnv, name: string) {
     try {
-      handle = await (env.pickFile as NonNullable<DownloadEnv['pickFile']>)(source.name);
+      const handle = await (env.pickFile as NonNullable<DownloadEnv['pickFile']>)(name);
+      return { kind: 'picker', handle } as const;
     } catch (cause) {
-      if (cause instanceof DOMException && cause.name === 'AbortError') return failed('Cancelled');
+      if (cause instanceof DOMException && cause.name === 'AbortError')
+        return { kind: 'Failed', reason: 'Cancelled' } as const;
       console.error('The save dialog could not be opened.', cause);
-      return failed('SaveFailed');
+      return { kind: 'Failed', reason: 'SaveFailed' } as const;
     }
-    return this.verify(row, source, { kind: 'picker', handle }, env);
+  }
+
+  private async downloadZip(items: NodeView[], shareId: string | null): Promise<DownloadOutcome> {
+    const row = this.addDownloadRow();
+    row.name = zipNameOf(items);
+    row.phase = 'preparing';
+    const env = this.deps.download;
+    if (env === undefined) {
+      console.error('Downloads are not set up: the browser capabilities were not provided.');
+      return this.end(row, failed('SaveFailed'));
+    }
+    let sink: DownloadSink;
+    let maxBytes: number | null = null;
+    if (env.pickFile) {
+      // Before any request: the browser opens the dialog only right after the click.
+      const chosen = await this.pick(env, row.name);
+      if (chosen.kind === 'Failed') return this.end(row, chosen);
+      sink = chosen;
+    } else {
+      maxBytes = this.deps.hashVerifyMax ?? HASH_VERIFY_MAX_FF_SAFARI;
+      sink = env.opfsVerified() ? privateFile() : { kind: 'memory' };
+    }
+    const answer = await this.ask(row, {
+      type: 'zip',
+      job: row.id,
+      shareId,
+      items: items.map(zipItemOf),
+      sink,
+      maxBytes,
+    });
+    if (answer.leftOut?.length) row.leftOut = answer.leftOut;
+    if (answer.type === 'downloadFailed') return this.end(row, failed(answer.reason));
+    if (answer.file !== undefined) env.saveFile(answer.file, row.name);
+    return this.end(row, { kind: row.leftOut ? 'SavedPartly' : 'VerifiedSaved' });
+  }
+
+  /** The Worker's one answer to the row's job. */
+  private ask(row: JobProgress, message: ToWorker): Promise<Answer> {
+    return new Promise<Answer>((resolve) => {
+      this.downloadAnswers.set(row.id, resolve);
+      this.send(message);
+    });
   }
 
   /** The Worker reads, hashes and writes; the outcome is `VerifiedSaved` only after the hashes matched. */
@@ -117,16 +186,13 @@ export class DownloadQueue extends SelectionQueue {
     env: DownloadEnv,
   ): Promise<DownloadOutcome> {
     row.state = 'running';
-    const answer = await new Promise<Answer>((resolve) => {
-      this.downloadAnswers.set(row.id, resolve);
-      this.send({
-        type: 'download',
-        job: row.id,
-        source: source.route as ContentRoute,
-        size: source.size,
-        hash: source.hash as string,
-        sink,
-      });
+    const answer = await this.ask(row, {
+      type: 'download',
+      job: row.id,
+      source: source.route as ContentRoute,
+      size: source.size,
+      hash: source.hash as string,
+      sink,
     });
     if (answer.type === 'downloadFailed') return failed(answer.reason);
     if (sink.kind === 'opfs') {
@@ -194,6 +260,7 @@ export class DownloadQueue extends SelectionQueue {
 
   private end(row: JobProgress, outcome: DownloadOutcome): DownloadOutcome {
     row.outcome = outcome;
+    row.phase = null;
     this.downloadAnswers.delete(row.id);
     if (outcome.kind === 'Failed') {
       row.state = outcome.reason === 'Cancelled' ? 'cancelled' : 'failed';
@@ -201,15 +268,31 @@ export class DownloadQueue extends SelectionQueue {
     } else {
       row.state = 'done';
       row.bytesDone = row.size;
-      row.note =
-        outcome.kind === 'VerifiedSaved'
-          ? VERIFIED_TEXT
-          : unverifiedText(outcome.reason, this.deps.hashVerifyMax ?? HASH_VERIFY_MAX_FF_SAFARI);
+      row.note = this.noteOf(outcome);
     }
     return outcome;
   }
 
+  private noteOf(outcome: Exclude<DownloadOutcome, { kind: 'Failed' }>): string {
+    switch (outcome.kind) {
+      case 'VerifiedSaved':
+        return VERIFIED_TEXT;
+      case 'SavedPartly':
+        return PARTLY_TEXT;
+      case 'SavedUnverified':
+        return unverifiedText(outcome.reason, this.deps.hashVerifyMax ?? HASH_VERIFY_MAX_FF_SAFARI);
+    }
+  }
+
   protected override receive(m: FromWorker) {
+    if (m.type === 'zipProgress') {
+      const row = this.jobs.find((r) => r.id === m.job);
+      if (row?.state === 'running') {
+        const { bytesDone, size, files } = m;
+        Object.assign(row, { bytesDone, size, files, phase: 'sending' });
+      }
+      return;
+    }
     if (m.type === 'downloadProgress') {
       const row = this.jobs.find((r) => r.id === m.job);
       if (row) row.bytesDone = m.bytesDone;

@@ -2,7 +2,7 @@
   import { tick, untrack } from 'svelte';
   import type { NodeView } from '$lib/api';
   import { Skeleton } from '$lib/ui';
-  import { browseHandlers, reveal } from './browse';
+  import { browseHandlers, reveal, type MenuPlace } from './browse';
   import { rowRefusals } from './refusals.svelte';
   import RowActions from './RowActions.svelte';
   import type { Selection } from './selection.svelte';
@@ -23,12 +23,15 @@
     more,
     onmore,
     onopen,
+    onmenu,
     selection,
   }: {
     items: NodeView[];
     more: boolean;
     onmore: () => void;
     onopen: (node: NodeView) => void;
+    /** Asks for the menu of the selection (AZ-4762). */
+    onmenu: (place: MenuPlace) => void;
     selection: Selection;
   } = $props();
 
@@ -66,6 +69,7 @@
     selection: () => selection,
     perLine: () => columns,
     onopen: (node) => onopen(node),
+    onmenu: (place) => onmenu(place),
     more: () => more,
     onmore: () => onmore(),
   });

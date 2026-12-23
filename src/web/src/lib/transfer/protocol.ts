@@ -28,7 +28,32 @@ export type DownloadFailure =
   | 'NotFound'
   | 'Network'
   | 'SaveFailed'
-  | 'Cancelled';
+  | 'Cancelled'
+  /** A zip: more than this browser can hold. */
+  | 'TooLarge'
+  /** A zip: not one of its files could be read. */
+  | 'NothingSaved';
+
+/** Why one item is not in a zip. */
+export type LeftOutReason =
+  'HoldersOffline' | 'HashMismatch' | 'Forbidden' | 'NotFound' | 'Vault' | 'PathTooLong';
+export interface LeftOut {
+  path: string;
+  reason: LeftOutReason;
+}
+
+/** A file or folder on its way into a zip. */
+export interface ZipItem {
+  id: string;
+  kind: 'file' | 'folder';
+  name: string;
+  size: number;
+  hash: string | null;
+  revision: string | null;
+  /** Milliseconds since 1970. */
+  modified: number;
+  vault: boolean;
+}
 
 /**
  * Which content route a download reads (each answers Range); for a share link `id` is its token. `shareId` reads a node
@@ -40,9 +65,14 @@ export type ContentSource = {
   shareId?: string | null;
 };
 
-/** Where verified bytes go: a file the person chose in the save dialog, or a private browser file (OPFS) for later. */
+/**
+ * Where verified bytes go: a file the person chose in the save dialog, a private browser file (OPFS) for later, or the
+ * browser's memory where it has neither.
+ */
 export type DownloadSink =
-  { kind: 'picker'; handle: FileSystemFileHandle } | { kind: 'opfs'; name: string };
+  | { kind: 'picker'; handle: FileSystemFileHandle }
+  | { kind: 'opfs'; name: string }
+  | { kind: 'memory' };
 
 export type ToWorker =
   /**
@@ -56,6 +86,15 @@ export type ToWorker =
       size: number;
       hash: string;
       sink: DownloadSink;
+    }
+  /** One zip of the files and folders, each file checked like a download. `maxBytes`: the most this browser can hold. */
+  | {
+      type: 'zip';
+      job: string;
+      shareId: string | null;
+      items: ZipItem[];
+      sink: DownloadSink;
+      maxBytes: number | null;
     }
   /** Small file (at most one block): hash, then `PUT /staged-uploads/{key}`. */
   | { type: 'stage'; job: string; shareId: string | null; file: Blob; stagedKey?: string }
@@ -139,6 +178,17 @@ export type FromWorker =
   | { type: 'failed'; job: string; clientKey: string | null; failure: Failure }
   | { type: 'cancelled'; job: string }
   | { type: 'downloadProgress'; job: string; bytesDone: number }
-  /** The roll-up matched and the bytes are saved. `file` is set for an `opfs` sink: the page hands it to the browser. */
-  | { type: 'downloadDone'; job: string; file?: File }
-  | { type: 'downloadFailed'; job: string; reason: DownloadFailure };
+  /** The folders of a zip were read: from here on its size is known. */
+  | {
+      type: 'zipProgress';
+      job: string;
+      bytesDone: number;
+      size: number;
+      files: { done: number; total: number };
+    }
+  /**
+   * The roll-up matched and the bytes are saved. `file` is set for every sink but the save dialog's: the page hands it
+   * to the browser. `leftOut`: what is not in the zip.
+   */
+  | { type: 'downloadDone'; job: string; file?: File; leftOut?: LeftOut[] }
+  | { type: 'downloadFailed'; job: string; reason: DownloadFailure; leftOut?: LeftOut[] };

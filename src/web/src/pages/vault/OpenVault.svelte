@@ -276,7 +276,7 @@
 {:else if dialog?.kind === 'passphrase'}
   <ChangePassphrase onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'share'}
-  <ShareDialog node={dialog.node} onclose={() => (dialog = null)} />
+  <ShareDialog nodes={[dialog.node]} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'recovery'}
   <NewRecoveryKey onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'taken'}

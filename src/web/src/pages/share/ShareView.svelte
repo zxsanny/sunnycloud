@@ -34,7 +34,9 @@
         ? VERIFIED_TEXT
         : outcome.kind === 'SavedUnverified'
           ? unverifiedText(outcome.reason, HASH_VERIFY_MAX_FF_SAFARI)
-          : DOWNLOAD_FAILURE_TEXT[outcome.reason],
+          : outcome.kind === 'Failed'
+            ? DOWNLOAD_FAILURE_TEXT[outcome.reason]
+            : null,
   );
 
   async function download() {

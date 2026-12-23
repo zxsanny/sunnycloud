@@ -2,6 +2,9 @@ import type * as VaultCore from '$vault-wasm/vault_core';
 import type { Api } from '$lib/api';
 import {
   DownloadEngine,
+  ZipWriter,
+  crc32,
+  memorySink,
   type DownloadSink,
   type FromWorker,
   type Sink,
@@ -19,7 +22,6 @@ import type {
   VaultFailure,
 } from './protocol';
 import { randomFor } from './random';
-import { ZipWriter, crc32 } from './zip';
 
 /** The rule a name breaks, or undefined; the server's own rules (`sc_names`), compiled into sync-core-wasm. */
 type NameRules = { name_problem(name: string): string | undefined };
@@ -269,6 +271,7 @@ export class VaultEngine {
     return { file: await this.decrypt(args, () => this.target(sink)) };
   }
 
+  /** In memory without a save dialog: a private browser file, as an ordinary download uses, would keep plain text on disk. */
   private async target(sink: Args<'decryptFile'>['sink']): Promise<Sink> {
     return sink.kind === 'memory' ? memorySink() : this.deps.openSink(sink);
   }
@@ -444,23 +447,5 @@ export function decryptingSink(
       return target.commit();
     },
     discard: () => target.discard(),
-  };
-}
-
-/** For a browser without a save dialog. The private browser files of an ordinary download would keep plain text on disk. */
-export function memorySink(): Sink {
-  let parts: Blob[] = [];
-  return {
-    async write(block) {
-      parts.push(new Blob([block as Uint8Array<ArrayBuffer>]));
-    },
-    async commit() {
-      const file = new File(parts, 'vault-file');
-      parts = [];
-      return file;
-    },
-    async discard() {
-      parts = [];
-    },
   };
 }

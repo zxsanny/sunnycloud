@@ -12,16 +12,20 @@
   $effect(() => {
     const open = rowDialog.current;
     const folder = folderStore.folder;
-    const left = folder !== null && open?.node.parent_id !== folder.node_id;
+    const left =
+      folder !== null && open?.nodes.some((node) => node.parent_id !== folder.node_id) === true;
     if (open && (left || folderStore.status === 'ended')) close();
   });
   onDestroy(close);
 </script>
 
-{#if rowDialog.current?.kind === 'share'}
-  <ShareDialog node={rowDialog.current.node} onclose={close} />
-{:else if rowDialog.current?.kind === 'rename'}
-  <RenameDialog node={rowDialog.current.node} onclose={close} />
-{:else if rowDialog.current?.kind === 'move'}
-  <MoveDialog nodes={[rowDialog.current.node]} onclose={close} />
+{#if rowDialog.current}
+  {@const { kind, nodes } = rowDialog.current}
+  {#if kind === 'share'}
+    <ShareDialog {nodes} onclose={close} />
+  {:else if kind === 'move'}
+    <MoveDialog {nodes} onclose={close} />
+  {:else if nodes[0]}
+    <RenameDialog node={nodes[0]} onclose={close} />
+  {/if}
 {/if}

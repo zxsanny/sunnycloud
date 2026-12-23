@@ -62,7 +62,7 @@ export default defineConfig(
         {
           patterns: [
             {
-              group: ['$lib/*/*', '!$lib/transfer/parts'],
+              group: ['$lib/*/*', '!$lib/transfer/parts', '!$lib/files/names'],
               message: 'Import a module through its barrel: $lib/<module>.',
             },
           ],

@@ -1,6 +1,5 @@
-import { nameKey } from '$lib/files';
-
-// Not in zip.ts: that one is part of the Worker, which must not load the code of the pages.
+// Not the barrel of `$lib/files`: the Worker uses this file and must not load the code of the pages.
+import { nameKey } from '$lib/files/names';
 
 const MAX_NAME_BYTES = 0xffff;
 

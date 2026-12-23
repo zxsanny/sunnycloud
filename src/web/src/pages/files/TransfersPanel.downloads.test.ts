@@ -101,4 +101,22 @@ describe('the transfers panel: download outcomes', () => {
     expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Dismiss backup-2026.tar' })).toBeInTheDocument();
   });
+
+  it('names what is missing in a zip and does not call it verified', () => {
+    // Arrange
+    transfer.jobs = [
+      row({
+        outcome: { kind: 'SavedPartly' },
+        leftOut: [{ path: 'Trips/asleep.txt', reason: 'HoldersOffline' }],
+      }),
+    ];
+
+    // Act
+    render(TransfersPanel, { onselect: () => {} });
+
+    // Assert
+    expect(screen.getByText('Not complete')).toBeInTheDocument();
+    expect(screen.getByText(/Trips\/asleep\.txt/)).toBeInTheDocument();
+    expect(screen.queryByText('Verified')).toBeNull();
+  });
 });

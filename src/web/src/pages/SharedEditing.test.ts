@@ -100,7 +100,7 @@ describe('editing below a shared folder (AC-1)', () => {
 
     // Assert
     expect(menus).toEqual([
-      ['Open', 'Rename…', 'Move to…', 'Delete'],
+      ['Open', 'Download', 'Rename…', 'Move to…', 'Delete'],
       ['Open', 'Download', 'Rename…', 'Move to…', 'Delete'],
     ]);
     expect(screen.getByRole('button', { name: 'Upload files' })).toBeEnabled();
@@ -123,6 +123,7 @@ describe('editing below a shared folder (AC-1)', () => {
     // Assert
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
       'Open',
+      'Download',
       'Leave',
     ]);
   });

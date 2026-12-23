@@ -1,9 +1,8 @@
-import type { Sink } from '$lib/transfer/parts';
+import type { RewritableSink, Sink } from './download';
 
 /**
  * A zip file written as it grows, with no compression: photos, videos and office files do not get smaller, and the zip
- * must keep pace with the download. Every entry is complete before it is written, so its size and checksum stand in
- * front of it. The zip64 fields appear only where a value needs them; `limits` lets a test reach that case.
+ * must keep pace with the download. The size and checksum of an entry stand in front of it. The zip64 fields appear only where a value needs them; `limits` lets a test reach that case.
  */
 
 const LOCAL = 0x04034b50;
@@ -21,6 +20,9 @@ const FILE_MODE = 0o100644;
 const FOLDER_MODE = 0o040755;
 const FOLDER_BIT = 0x10;
 const COPY_BYTES = 4 * 1024 * 1024;
+
+/** Where the checksum stands in the header in front of an entry. */
+const CRC_AT = 14;
 
 const FULL = { u16: 0xffff, u32: 0xffffffff };
 
@@ -90,8 +92,8 @@ function exactTime(extra: Fields, date: Date) {
 }
 
 export class ZipWriter {
-  private readonly entries: Entry[] = [];
-  private offset = 0;
+  protected readonly entries: Entry[] = [];
+  protected offset = 0;
   /** Entries are written one after the other, whoever calls first. */
   private turn: Promise<unknown> = Promise.resolve();
 
@@ -102,12 +104,14 @@ export class ZipWriter {
 
   /** `path` uses `/`; the caller made each part of it a harmless name. */
   addFolder(path: string, modified: Date): Promise<void> {
-    return this.inTurn(() => this.begin(`${path}/`, true, new Blob(), 0, modified));
+    return this.inTurn(async () => {
+      await this.begin(`${path}/`, true, 0, 0, modified);
+    });
   }
 
   addFile(path: string, content: Blob, crc: number, modified: Date): Promise<void> {
     return this.inTurn(async () => {
-      await this.begin(path, false, content, crc, modified);
+      await this.begin(path, false, content.size, crc, modified);
       for (let at = 0; at < content.size; at += COPY_BYTES)
         await this.write(new Uint8Array(await content.slice(at, at + COPY_BYTES).arrayBuffer()));
     });
@@ -127,7 +131,7 @@ export class ZipWriter {
     return this.sink.discard();
   }
 
-  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+  protected inTurn<T>(work: () => Promise<T>): Promise<T> {
     // After a failed write the file is broken: every later call fails with the same cause.
     const mine = this.turn.then(work);
     this.turn = mine;
@@ -135,14 +139,14 @@ export class ZipWriter {
     return mine;
   }
 
-  private async write(bytes: Uint8Array) {
+  protected async write(bytes: Uint8Array) {
     await this.sink.write(bytes);
     this.offset += bytes.length;
   }
 
-  private async begin(path: string, folder: boolean, content: Blob, crc: number, modified: Date) {
+  protected async begin(path: string, folder: boolean, size: number, crc: number, modified: Date) {
     const name = new TextEncoder().encode(path);
-    const entry = { name, folder, size: content.size, crc, modified, offset: this.offset };
+    const entry = { name, folder, size, crc, modified, offset: this.offset };
     const large = entry.size >= this.limits.u32;
     const extra = new Fields();
     if (large) extra.u16(1).u16(16).u64(entry.size).u64(entry.size);
@@ -151,6 +155,7 @@ export class ZipWriter {
     this.common(head, entry, large).u16(name.length).u16(extra.length);
     await this.write(head.raw(name).raw(extra.done()).done());
     this.entries.push(entry);
+    return entry;
   }
 
   /** The fields that the local and the central header share. */
@@ -209,5 +214,43 @@ export class ZipWriter {
       .u32(far ? FULL.u32 : start)
       .u16(0)
       .done();
+  }
+}
+
+/** A zip whose files are written as they arrive, however large: the checksum goes into the header afterwards. */
+export class StreamedZip extends ZipWriter {
+  constructor(
+    private readonly file: RewritableSink,
+    limits = FULL,
+  ) {
+    super(file, limits);
+  }
+
+  /** `fill` writes exactly `size` bytes. When it fails, the zip is as it was before, and the cause is thrown. */
+  async addStream(
+    path: string,
+    size: number,
+    modified: Date,
+    fill: (write: (bytes: Uint8Array) => Promise<void>) => Promise<void>,
+  ): Promise<void> {
+    const failed = await this.inTurn(async () => {
+      const start = this.offset;
+      const count = this.entries.length;
+      try {
+        const entry = await this.begin(path, false, size, 0, modified);
+        await fill(async (bytes) => {
+          await this.write(bytes);
+          entry.crc = crc32(bytes, entry.crc);
+        });
+        await this.file.rewrite(start + CRC_AT, new Fields().u32(entry.crc).done());
+        return null;
+      } catch (cause) {
+        await this.file.truncate(start);
+        this.offset = start;
+        this.entries.length = count;
+        return { cause };
+      }
+    });
+    if (failed !== null) throw failed.cause;
   }
 }

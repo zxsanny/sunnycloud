@@ -26,6 +26,8 @@
   import { Banner, Button, EmptyState } from '$lib/ui';
   import AppShell from './AppShell.svelte';
   import Breadcrumb from './files/Breadcrumb.svelte';
+  import type { MenuPlace } from './files/browse';
+  import ContextMenu from './files/ContextMenu.svelte';
   import FileGrid from './files/FileGrid.svelte';
   import FileList from './files/FileList.svelte';
   import Lightbox from './files/Lightbox.svelte';
@@ -54,6 +56,9 @@
   let uploadError = $state<string | null>(null);
   let dragging = $state(false);
   const selection = new Selection();
+  /** Where the menu of the selection is open; it is for the selected rows that are still in the folder. */
+  let menu = $state<MenuPlace | null>(null);
+  const menuNodes = $derived(menu === null ? [] : selection.pick(folderStore.items));
   /** The server has another page of this folder and the last request for it did not fail. */
   const more = $derived(folderStore.next !== null && !folderStore.moreFailed);
   let picker: HTMLInputElement | undefined = $state();
@@ -71,6 +76,7 @@
   $effect(() => {
     creating = false;
     opened = null;
+    menu = null;
     const id = folderId;
     const from = shareId;
     untrack(() => {
@@ -397,6 +403,7 @@
           {more}
           onmore={() => void folderStore.loadMore()}
           onopen={open}
+          onmenu={(place) => (menu = place)}
           {selection}
         />
       {:else}
@@ -406,6 +413,7 @@
           {more}
           onmore={() => void folderStore.loadMore()}
           onopen={open}
+          onmenu={(place) => (menu = place)}
           {selection}
         />
       {/if}
@@ -443,6 +451,17 @@
         realtime.start();
       }}
     />
+  {/if}
+  {#if menu && menuNodes.length > 0 && folderStore.status === 'ready'}
+    {#key menu}
+      <ContextMenu
+        nodes={menuNodes}
+        place={menu}
+        shareId={folderStore.shareId}
+        onopen={open}
+        onclose={() => (menu = null)}
+      />
+    {/key}
   {/if}
   <RowDialogs />
   {#snippet panel()}
