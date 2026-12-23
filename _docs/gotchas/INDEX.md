@@ -59,3 +59,4 @@
 - [Rust already links with lld here](rust-links-with-lld-already.md) — when someone wants a faster linker, or to clear Cargo flags through the environment
 - [A long ACC_DATA path stops the decoders of a second acceptance stack ("path must be shorter than SUN_LEN")](acceptance-data-path-must-be-short.md) — when starting acceptance-up.sh with its own ACC_DATA, for example from a worktree
 - [With TMPDIR below /develop 13 tests of sunnycloud-settings fail, and with a full /tmp pipeline_data_servers does](tmpdir-below-develop-breaks-settings-tests.md) — when the server suite runs on zxstation and `/tmp` has less than 10 GiB free
+- [Under Bun, vitest runs only with the threads pool and few threads per process; Bun's Request forgets `credentials`](vitest-under-bun-threads-only.md) — when vitest hangs with "Timeout terminating threads worker", "Failed to start forks worker", or a web unit test sees `credentials: "include"`

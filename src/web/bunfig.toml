@@ -1,2 +1,6 @@
 [install]
 exact = true
+
+# The tools' files start with `#!/usr/bin/env node`: Bun runs them itself, no Node is needed.
+[run]
+bun = true

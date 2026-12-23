@@ -84,7 +84,7 @@ stop_emulator # every test starts its own from the snapshot (Phone.reset)
 mkdir -p "$APPIUM_HOME/node_modules"
 cp /appium/package.json "$APPIUM_HOME/"
 ln -s /appium/node_modules/* "$APPIUM_HOME/node_modules/"
-node /appium/node_modules/appium/index.js server --address 127.0.0.1 --port 4723 > "$out/appium.log" 2>&1 </dev/null &
+bun /appium/node_modules/appium/index.js server --address 127.0.0.1 --port 4723 > "$out/appium.log" 2>&1 </dev/null &
 started=$SECONDS
 until (exec 3<>/dev/tcp/127.0.0.1/4723) 2>/dev/null; do # fallback probe: refused until Appium listens
   (( SECONDS - started < 60 )) || { tail -n 20 "$out/appium.log" >&2; die "Appium does not listen after 60 s"; }

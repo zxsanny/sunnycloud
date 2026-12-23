@@ -69,8 +69,11 @@ export default defineConfig({
     // The transfer tests hash megabytes with WASM and wait up to 15 s for a state, while the CI job runs a production
     // build beside them on four shared vCPUs: the 5 s default failed one 160 ms test there. The bound is for a hang.
     testTimeout: 30_000,
-    // At most 18 test workers (owner, 2026-12-22: raised from 12 to 18; _docs/00_problem/restrictions.md).
-    maxWorkers: 18,
+    // Bun: the `forks` pool does not start (its child process has no `channel.unref`), and 18 threads in one process
+    // hang. scripts/test.sh runs several of these processes, never more than 18 threads in all (owner, 2026-12-22;
+    // _docs/00_problem/restrictions.md).
+    pool: 'threads',
+    maxWorkers: 4,
     hookTimeout: 30_000,
   },
 });

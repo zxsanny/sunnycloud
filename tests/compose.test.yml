@@ -166,7 +166,7 @@ services:
       caddy: { condition: service_healthy }
       mock-idp: { condition: service_healthy }
 
-  # The web client driver of profile `web` (AZ-3950): Playwright's own image, at the version of `@playwright/test` in
+  # The web client driver of profile `web` (AZ-3950): Playwright's own image plus Bun, which runs it, at the version of `@playwright/test` in
   # src/web/package.json (1.65.0: Chromium, Firefox and WebKit builds of that release). It runs the Playwright runner
   # of the web project (src/web/tests/e2e, mounted read-only) against Caddy with the release Caddyfile, so it has the
   # consumer's place and networks: client-net for sunnycloud.test and idp.test, ctl-net for e2e-ctl (the per-test
@@ -174,10 +174,11 @@ services:
   # NODE_EXTRA_CA_CERTS, Firefox through the enterprise policy that installs the root, WebKit through the root as the
   # only system bundle. Chromium reads no file trust store: `--ignore-certificate-errors-spki-list` with the key of
   # Caddy's intermediate CA (/certs/intermediate.pem) ignores any certificate error (issuer, name, expiry) for a chain
-  # holding that key; the global setup's Node TLS check (root only) verifies the chain and the host name.
+  # holding that key; the global setup's own TLS check (root only) verifies the chain and the host name.
   # No capability is added: Playwright starts Chromium without its sandbox.
   browsers:
-    image: mcr.microsoft.com/playwright:v1.65.0-noble@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
+    build: { context: ../src/web/tests/e2e }
+    image: sunnycloud-e2e-browsers:local${E2E_STACK:+-${E2E_STACK}}
     profiles: [web]
     user: "${E2E_UID:-1000}:${E2E_GID:-1000}"
     read_only: true
