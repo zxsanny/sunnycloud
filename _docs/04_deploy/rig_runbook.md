@@ -194,6 +194,26 @@ packed program downloads through the public address (Cloudflare does not cache i
 downloads, starts and is refused by the live server as it should be. Backup before it: `db-before-6750cf14-20261222T170112Z.dump`. Not
 tested: a join with a real code on the live site.
 
+Redeployed 2026-12-23, 13:10 UTC, with `ef7cea45` (live editing of text files AZ-4764 to AZ-4770; the vault as a folder, with Download all
+AZ-4759, AZ-4761; right-click menus AZ-4762; mail about a shared vault AZ-4758, off until the mail account exists; the Office process
+AZ-4771; 500,000 files per Drive import; the new logo; Bun without Node). All checks ran green on zxstation; GitHub's run of the commit was not
+finished. The build on rig overloaded the UPS and rig lost its power at 12:54 UTC (`_docs/gotchas/rig-ups-overload-during-build.md`);
+the old release came back by itself, PostgreSQL recovered from its log. The api and worker images were then built on zxstation, see "Build
+on zxstation". After the switch: 11 services healthy, the public pages answer, the live-edit sockets reach the API (401 without a
+session), the API reaches the Office process. Two database migrations, so `rollback` cannot go back to `6750cf14`: the way back is a
+restore of `/azaion/sunnycloud/backups/db-before-ef7cea45-20261223T130758Z.dump` (read back in full). Not tested: a signed-in walk.
+
+## Build on zxstation (owner's go, 2026-12-23)
+
+While rig hangs on the 700 VA UPS, build the images on zxstation; `deploy` finds them on rig and skips its own build.
+
+1. `git archive <sha>` into an empty folder below `src/target/`; set `RIG_TAG` (12 characters), `RIG_REVISION`, `RIG_BUILD_TIMESTAMP` and
+   `RIG_BUILD_DATE` as `rig-deploy.sh` does (`.rig-release`), and compare the `build` sections of `docker compose config` here and on rig.
+2. `docker compose --env-file deploy/rig/rig.env.example -f deploy/compose.yml -f deploy/rig/compose.rig.yml build --builder
+   sunnycloud-release api worker` (a buildx container builder held to 16 threads; `decoder-general` too when the decoder changed).
+3. `docker save` both, `docker load` on rig over ssh, compare the layers on both sides.
+4. `upsc eaton ups.load` on rig below 80 %, a fresh dump, then `rig-deploy.sh deploy <sha>`.
+
 Mail about a shared vault (AZ-4758, from the release after `6750cf14`). The release mounts `secrets/smtp_password`, which rig does not
 have yet: run `rig-deploy.sh init` once before that deploy (it creates the file empty and keeps every other one; preflight fails without
 it). Filling it is `share_mail_setup.md`.
