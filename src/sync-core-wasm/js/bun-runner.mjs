@@ -1,5 +1,5 @@
-// Node leg of the vector gate: loads the wasm-pack `--target web` package and runs the shared vectors.
-// Usage: node node-runner.mjs <pkg dir> <vector file>. Prints `LEG node PASS|FAIL`; exit 1 on FAIL.
+// Bun leg of the vector gate: loads the wasm-pack `--target web` package and runs the shared vectors.
+// Usage: bun bun-runner.mjs <pkg dir> <vector file>. Prints `LEG bun PASS|FAIL`; exit 1 on FAIL.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import { runVectors } from "./run-vectors.mjs";
 
 const [pkgDir, vectorPath] = process.argv.slice(2);
 if (!pkgDir || !vectorPath) {
-  console.error("usage: node node-runner.mjs <pkg dir> <vector file>");
+  console.error("usage: bun bun-runner.mjs <pkg dir> <vector file>");
   process.exit(2);
 }
 
@@ -18,10 +18,10 @@ const exports = wasm.initSync({ module: readFileSync(join(pkgDir, "sync_core_was
 const started = Date.now();
 const result = runVectors(wasm, exports.memory, readFileSync(vectorPath, "utf8"));
 
-for (const diff of result.diffs) console.log(`DIFF node ${diff}`);
+for (const diff of result.diffs) console.log(`DIFF bun ${diff}`);
 console.log(
-  `[node] ${result.cases} cases in ${Date.now() - started} ms; memory after 6 MiB ${result.memory.afterSixMib}, ` +
+  `[bun] ${result.cases} cases in ${Date.now() - started} ms; memory after 6 MiB ${result.memory.afterSixMib}, ` +
     `after 100 MiB ${result.memory.afterHundredMib}, growth ${result.memory.growth}`,
 );
-console.log(`LEG node ${result.diffs.length === 0 ? "PASS" : `FAIL(${result.diffs.length} differences)`}`);
+console.log(`LEG bun ${result.diffs.length === 0 ? "PASS" : `FAIL(${result.diffs.length} differences)`}`);
 process.exit(result.diffs.length === 0 ? 0 : 1);

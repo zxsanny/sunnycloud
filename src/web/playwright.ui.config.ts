@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test';
 // the specs answer its API calls from the unit tests' fake servers (tests/support). The build goes to a folder of its
 // own, never src/web/dist (AZ-4443: a local run must not touch a folder anything serves).
 // The vault page is only in a build of its own (WEB_VAULT_PAGE, vite.config.ts): tests/ui/vault.ui.spec.ts uses it.
-const vite = 'node node_modules/vite/bin/vite.js';
+const vite = 'bun node_modules/vite/bin/vite.js';
 
 function served(port: number, dist: string, vaultPage: '0' | '1') {
   const out = `node_modules/.cache/${dist}`;

@@ -21,7 +21,7 @@ Thank you for helping. Bug reports, ideas, documentation and code are all welcom
 | You change | You need | Run |
 |---|---|---|
 | Rust code (`src/`) | `rustup` (the toolchain version is pinned) and a throwaway PostgreSQL 18, see [scripts/ci/README.md](scripts/ci/README.md) | the commands in [README.md](README.md#local-pr-gate) |
-| Web app (`src/web/`) | Bun 1.4.5 and Node 22 or newer | `bun run build:wasm` once, then `bun run lint`, `bun run typecheck`, `bun run test`, see [src/web/README.md](src/web/README.md) |
+| Web app (`src/web/`) | Bun 1.4.5 | `bun run build:wasm` once, then `bun run lint`, `bun run typecheck`, `bun run test`, see [src/web/README.md](src/web/README.md) |
 | Phone apps (`src/mobile/`) | Flutter, installed by `scripts/ci/mobile-setup.sh` | `scripts/ci/mobile-test.sh`, see [scripts/ci/README.md](scripts/ci/README.md) |
 
 CI runs the same checks on every pull request.

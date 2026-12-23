@@ -3,7 +3,7 @@
 // (W3C WebDriver) on the owner Mac. Playwright WebKit is not Safari (environment.md "Client drivers"), so this does
 // not use Playwright. Off a Mac, or without safaridriver, every case is NOT-RUN(HW-DEVICE), never PASS.
 //
-//   node tests/e2e/safari/run-safari.mjs [--append] [--results <dir>]
+//   bun tests/e2e/safari/run-safari.mjs [--append] [--results <dir>]
 //
 // On the Mac it needs the stack of the `lan` profile (a certificate Safari trusts) and these variables:
 // SUNNYCLOUD_URL (the stack's public URL), E2E_IDP_URL (the mock provider), E2E_CTL_URL and E2E_CTL_TOKEN_FILE

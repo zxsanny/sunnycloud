@@ -1,6 +1,6 @@
 // WASM leg of the vector gate (AZ-3969): runs every case of the shared vector file through the
 // wasm-bindgen exports and returns the differences, each naming its case. No Node or DOM API is used, so
-// the same code runs in Node and in a browser Worker. Expectations come only from the file (native).
+// the same code runs in Bun and in a browser Worker. Expectations come only from the file (native).
 
 const MIB = 1024 * 1024;
 
