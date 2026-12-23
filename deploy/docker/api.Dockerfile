@@ -76,7 +76,7 @@ RUN SUNNYCLOUD_BUILD_VERSION="${VERSION}" cargo build --release --locked -p sunn
 # The data server's image (ADR-019, D26, AZ-4517): the same binary on the main database's pinned PostgreSQL image, whose
 # programs run the standby and the dated copies as children of `sunnycloud data-server run`. Built with
 # `--target data-server` (deploy/data-server/data-server.sh); the last stage below stays the api image, the default target.
-FROM postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583 AS data-server
+FROM postgres:18-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579 AS data-server
 ARG VERSION=0.0.0-dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.source="https://github.com/zxsanny/sunnycloud" \
