@@ -4,6 +4,7 @@ from android.test_automatic import SAMPLE
 
 PHOTOS_BEFORE, VIDEO_BYTES = 200, 20 * 1024 * 1024
 SENT_LIMIT_BYTES = 2 * 1024 * 1024
+ALBUMS = "Camera,Other"  # the user's choice; a new install has only the default ones
 
 
 def sent_bytes(phone):
@@ -18,7 +19,7 @@ def test_a_reinstalled_app_sends_nothing_again_and_an_edit_is_a_new_file(session
     phone.add_photos(PHOTOS_BEFORE, SAMPLE)
     phone.put_large_video("DCIM/Camera/VID_0001.mp4", VIDEO_BYTES)
     phone.put_photo("Pictures/Other/IMG_000007.jpg", SAMPLE.read_bytes() + b"other")
-    first = session.step("run")
+    first = session.step("run", albums=ALBUMS)
     before = session.uploaded_files()
     assert (first["outcome"], len(before)) == ("Completed", PHOTOS_BEFORE + 2), first
 
@@ -26,7 +27,7 @@ def test_a_reinstalled_app_sends_nothing_again_and_an_edit_is_a_new_file(session
     phone.adb("uninstall", PACKAGE)
     session.install()
     session.sign_in()
-    session.step("manual")
+    session.step("manual", albums=ALBUMS)
     sent = sent_bytes(phone)
     again = session.step("run")
     sent = sent_bytes(phone) - sent
