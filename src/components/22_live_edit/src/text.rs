@@ -79,17 +79,24 @@ impl SharedText {
         Ok(shared)
     }
 
-    /// The text of a room that is rebuilt: `file` is what the room was opened with, `state` its journal.
+    /// The text of a room that is rebuilt from its journal: the `form` it had and every update since.
     pub fn restore<'a>(
-        file: &[u8],
-        state: impl IntoIterator<Item = &'a [u8]>,
+        form: u8,
+        updates: impl IntoIterator<Item = &'a [u8]>,
     ) -> Result<SharedText, EditRefused> {
-        let whole = std::str::from_utf8(file).map_err(|_| EditRefused::Unreadable)?;
-        let shared = SharedText::empty(Form::of(whole));
-        for update in state {
-            shared.merge(update)?;
+        let shared = SharedText::empty(Form {
+            bom: form & 1 != 0,
+            crlf: form & 2 != 0,
+        });
+        for update in updates {
+            shared.apply(read(update)?)?;
         }
         Ok(shared)
+    }
+
+    /// Whether the file has a byte order mark and CRLF line endings, as one number for the journal.
+    pub fn form(&self) -> u8 {
+        u8::from(self.form.bom) | u8::from(self.form.crlf) << 1
     }
 
     fn empty(form: Form) -> SharedText {
@@ -102,21 +109,22 @@ impl SharedText {
         SharedText { doc, text, form }
     }
 
-    /// Merges one edit of a person. `limit` is in bytes of UTF-8. The size of the update bounds what it can insert, so
-    /// a text near the limit may refuse an edit that would just have fitted.
+    /// Merges one edit of a person. `limit` is the largest file that may come out, in bytes. The size of the update
+    /// bounds what it can insert, so near the limit an edit may be refused that would just have fitted. An edit that
+    /// only deletes always passes.
     pub fn edit(&self, update: &[u8], limit: usize) -> Result<(), EditRefused> {
-        if self.len().saturating_add(update.len()) > limit {
+        let edit = read(update)?;
+        let inserts = !edit.insertions(true).is_empty();
+        // Each line break of a CRLF file is one byte more in the file than here.
+        let most = if self.form.crlf { 2 } else { 1 } * (self.len() + update.len()) + BOM.len();
+        if inserts && most > limit && self.to_file().len() + 2 * update.len() > limit {
             return Err(EditRefused::TooLarge);
         }
-        self.merge(update)
+        self.apply(edit)
     }
 
-    fn merge(&self, update: &[u8]) -> Result<(), EditRefused> {
-        // The bytes come from a browser: a panic inside the merge must not end the room's task.
-        let update = catch_unwind(|| Update::decode_v1(update))
-            .ok()
-            .and_then(Result::ok)
-            .ok_or(EditRefused::Unreadable)?;
+    fn apply(&self, update: Update) -> Result<(), EditRefused> {
+        // The update comes from a browser: a panic inside the merge must not end the room's task.
         let whole = catch_unwind(AssertUnwindSafe(|| {
             let mut txn = self.doc.transact_mut();
             txn.apply_update(update).is_ok()
@@ -166,4 +174,11 @@ impl SharedText {
     fn len(&self) -> usize {
         self.text.len(&self.doc.transact()) as usize
     }
+}
+
+fn read(update: &[u8]) -> Result<Update, EditRefused> {
+    catch_unwind(|| Update::decode_v1(update))
+        .ok()
+        .and_then(Result::ok)
+        .ok_or(EditRefused::Unreadable)
 }

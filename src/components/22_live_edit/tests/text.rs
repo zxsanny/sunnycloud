@@ -116,7 +116,7 @@ fn a_rebuilt_room_is_the_same_room() {
 
     // Act
     let journal = std::iter::once(&start).chain(&edits).map(Vec::as_slice);
-    let rebuilt = SharedText::restore(file, journal).expect("rebuilt");
+    let rebuilt = SharedText::restore(room.form(), journal).expect("rebuilt");
 
     // Assert: the same file, and a browser that was in the room before goes on without a second copy of the text.
     assert_eq!(rebuilt.to_file(), room.to_file());
@@ -159,6 +159,27 @@ fn a_bad_edit_changes_nothing() {
     );
     assert_eq!(room.to_file(), b"safe");
     assert_eq!(room.edit(&after_a_gap, LIMIT), Err(EditRefused::Broken));
+}
+
+#[test]
+fn a_text_never_outgrows_the_file_limit_and_can_always_shrink() {
+    for file in ["0123456789", "0\r\n1\r\n2\r\n3\r\n4"] {
+        // Arrange
+        let limit = 200;
+        let room = SharedText::open(file.as_bytes()).expect("text");
+        let ann = Browser::join(11, &room);
+
+        // Act
+        let refused = (0..200).find_map(|_| room.edit(&ann.change(0, 0, "\n"), limit).err());
+
+        // Assert
+        assert_eq!(refused, Some(EditRefused::TooLarge));
+        assert!(room.to_file().len() <= limit);
+        let full = room.to_file().len();
+        let bob = Browser::join(22, &room);
+        room.edit(&bob.change(0, 3, ""), full).expect("shrinks");
+        assert!(room.to_file().len() < full);
+    }
 }
 
 trait Encoded {

@@ -18,8 +18,7 @@ A WebSocket upgrade with the session cookie. Before the upgrade, as on `/api/v1/
 | What | Value |
 |---|---|
 | Message to the server | 2.5 MiB, so that a paste as large as the file limit fits |
-| File when opened, and text when saved | 2 MiB of UTF-8 |
-| Text in a room | 4 MiB; an edit that could pass it is refused with 4413 |
+| File, when opened and as edited | 2 MiB of UTF-8. An edit that could pass it is refused with 4413; one that only deletes always passes |
 | People in a room, rooms open in the process | 20, 64 |
 | No message for | 90 s closes with 4408; the client sends `Ping` every 30 s |
 
@@ -41,7 +40,7 @@ Binary: one byte for the type, then the fields. Numbers are little-endian. `rest
 | `PersonLeft` 0x25 | to client | `person` u32 | |
 | `CursorOf` 0x26 | to client | `person` u32, `rest` | |
 | `Saved` 0x27 | to client | `revision_id` 16 bytes, `copy` u8 | Everything confirmed so far is in this revision. `copy` 1: the file had changed outside, and that content is now a conflict copy |
-| `SaveFailed` 0x28 | to client | `reason` u8: 1 no space, 2 too large, 3 the file is gone, 4 other | The edits stay in the room. 1 and 4 are tried again |
+| `SaveFailed` 0x28 | to client | `reason` u8: 1 no space, 2 the file is gone for good, 3 other | The edits stay in the room. 1 and 3 are tried again after 30 s |
 | `Rights` 0x29 | to client | `may_edit` u8 | The share changed |
 
 An `Edit` of a person who may only view is not applied; the server answers with `Rights` 0.

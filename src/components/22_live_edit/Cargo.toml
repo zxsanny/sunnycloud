@@ -10,6 +10,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+contracts = { path = "../../contracts" }
+async-trait = "0.1"
 thiserror = { workspace = true }
 # The CRDT behind shared text (ADR-025); the browser side is `yjs`, which reads and writes the same updates.
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+uuid = { workspace = true, features = ["v4"] }
 yrs = "=0.28.2"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "test-util", "time"] }
