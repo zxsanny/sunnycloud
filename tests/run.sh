@@ -172,12 +172,19 @@ teardown() {
 
 cmd_down() { teardown; }
 
+# The ids of the containers that write into e2e-results. A rootless engine maps its root to the caller, and every other
+# id to one that owns nothing here.
+set_caller_ids() {
+  E2E_UID="$(id -u)"
+  E2E_GID="$(id -g)"
+  if [[ "$(docker info -f '{{.SecurityOptions}}')" == *name=rootless* ]]; then E2E_UID=0 E2E_GID=0; fi
+}
+
 # Rebuilds the consumer image and runs pytest (the given arguments) against the kept stack: no stack start, no teardown.
 # On a `web` stack it runs the web suites instead, with the given arguments for Playwright.
 cmd_rerun() {
   load_state
-  E2E_UID="$(id -u)"
-  E2E_GID="$(id -g)"
+  set_caller_ids
   export E2E_PROFILE="$HARNESS_PROFILE" E2E_UID E2E_GID
   local gateway db_addr rc=0
   gateway="$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' "${PROJECT}_ctl-net")"
@@ -323,8 +330,7 @@ run_core() {
   ( cd "$ROOT/tests/tools/e2e-ctl" && python3 -B -m unittest -v )
 
   E2E_SECRETS_DIR="$(generate_secrets)"
-  E2E_UID="$(id -u)"
-  E2E_GID="$(id -g)"
+  set_caller_ids
   export E2E_SECRETS_DIR E2E_PROFILE="$HARNESS_PROFILE" E2E_UID E2E_GID
   E2E_BUILD_TIMESTAMP="$(git -C "$ROOT" log -1 --format=%ct)"
   E2E_BUILD_DATE="$(date -u -d "@$E2E_BUILD_TIMESTAMP" +%Y%m%d)"

@@ -10,5 +10,16 @@ source: 2026-12-23, loop 32 (tests/run.sh --profile android-emu: "Temporary fail
 
 Check: `docker run --rm --entrypoint ls <image> -l /etc/resolv.conf` shows `-rw-r-----`.
 
-Repair (not done yet, asked of the owner): take the default ACL off the engine's own folders; the data folder itself stays closed to
-others. The engine also uses the storage driver `vfs`, which keeps a whole copy for each layer of an image.
+Repair, done 2026-12-23 with the owner's yes (it comes back if the data folder is made anew): in `/develop/zxsanny/.local/share/docker`
+
+- `find containers buildkit -xdev -type d -user $(id -u) -print0 | xargs -0 setfacl -k`
+- `chmod o+r buildkit/executor/resolv*.conf`: builds reuse this file, which was written before.
+
+Not repaired yet (N24): `vfs` (the stored images) and `volumes` have the same rule. Every folder that a program makes inside a container
+then comes out `drwxrwx---`, whatever its umask. PostgreSQL's start script makes `/var/lib/postgresql/18` as root and its own user cannot
+enter it: "mkdir: cannot create directory '/var/lib/postgresql/18': Permission denied", the test database stays unhealthy. Proof: on a
+volume without the rule (`volume-nocopy`, or Docker copies the rule from the image) it starts. The files of stored images belong to ids
+of the engine, so their repair runs inside its user namespace.
+
+The data folder itself stays closed to others. The rights before: `~/.local/state/docker-acl-backup-2026-12-23.txt` (`setfacl --restore`).
+The engine also uses the storage driver `vfs`, which keeps a whole copy for each layer of an image: watch the free space.
