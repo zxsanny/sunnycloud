@@ -67,6 +67,10 @@ pub enum LiveTell {
         person: u32,
         may_edit: bool,
         room_id: Uuid,
+        /// The file starts with a byte-order mark. The shared text never holds it.
+        bom: bool,
+        /// The file's lines end in CRLF. The shared text has LF only.
+        crlf: bool,
     },
     State(Arc<[u8]>),
     Changed(Arc<[u8]>),

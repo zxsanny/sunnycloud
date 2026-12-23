@@ -324,6 +324,8 @@ impl<F: RoomFile> Room<F> {
             person: person.number,
             may_edit: person.may_edit,
             room_id: self.id,
+            bom: self.text.bom(),
+            crlf: self.text.crlf(),
         };
         self.people.insert(seat, person);
         self.tell(seat, hello);

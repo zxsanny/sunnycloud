@@ -32,7 +32,7 @@ Binary: one byte for the type, then the fields. Numbers are little-endian. `rest
 | `Cursor` 0x03 | to server | `rest` at most 256 bytes | Where the person's cursor is; opaque to the server |
 | `Save` 0x04 | to server | - | Save now |
 | `Ping` 0x05 | to server | - | Answered with `Pong` 0x2A |
-| `Hello` 0x20 | to client | `protocol` u8, `person` u32, `may_edit` u8, `room_id` 16 bytes | Before anything else |
+| `Hello` 0x20 | to client | `protocol` u8, `person` u32, `may_edit` u8, `room_id` 16 bytes, `form` u8 (bit 0: the file starts with a byte-order mark, bit 1: its lines end in CRLF) | Before anything else. The shared text has neither; a client that stores its text itself puts them back |
 | `State` 0x21 | to client | `rest` update | Answer to `Join` |
 | `Changed` 0x22 | to client | `rest` update | An edit of somebody else |
 | `Confirmed` 0x23 | to client | `seq` u32 | Every edit up to `seq` is in the journal |

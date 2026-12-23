@@ -33,7 +33,8 @@ export function modalDialog(onclose: () => void): Attachment<HTMLElement> {
     (first ?? dialog).focus();
 
     function onkeydown(event: KeyboardEvent) {
-      if (!top()) return;
+      // A control that used the key itself (Escape closes the search of the text editor) has answered it.
+      if (!top() || event.defaultPrevented) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         onclose();

@@ -6,6 +6,12 @@ export interface Finding {
 /** String constants of the Svelte runtime and the SVG namespace: never requested, only compared or printed. */
 const ALLOWED_URL_PREFIXES = ['https://svelte.dev/e/', 'http://www.w3.org/'];
 
+/** Text of the editor's libraries that no page asks for: a hint in an error message, and the picture of a tab mark. */
+const UNUSED = [
+  'https://github.com/yjs/yjs/issues/438',
+  /"\.cm-highlightTab":\{backgroundImage:`url\('data:[^`]*`/g,
+];
+
 const ABSOLUTE_URL = /https?:\/\/[^\s"'`)\\<>]+/g;
 
 /** A `style` attribute inside a markup string of a script: Svelte clones such templates as parsed HTML. */
@@ -39,7 +45,9 @@ export function scanHtml(html: string, file: string): Finding[] {
 export function scanAsset(raw: string, file: string): Finding[] {
   const findings: Finding[] = [];
   // Comments are never requested (the Tailwind banner names its home page).
-  const text = file.endsWith('.css') ? raw.replace(/\/\*[\s\S]*?\*\//g, '') : raw;
+  const text = file.endsWith('.css')
+    ? raw.replace(/\/\*[\s\S]*?\*\//g, '')
+    : UNUSED.reduce<string>((rest, unused) => rest.replace(unused, ''), raw);
   for (const url of text.matchAll(ABSOLUTE_URL)) {
     if (!ALLOWED_URL_PREFIXES.some((prefix) => url[0].startsWith(prefix))) {
       findings.push({ file, problem: `URL to another host: ${url[0]}` });

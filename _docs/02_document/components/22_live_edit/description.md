@@ -1,0 +1,40 @@
+# 22 Live edit
+
+**Status**: text files (AZ-4766 to AZ-4768). Excel and Word files come later in the same rooms.
+
+## 1. Overview
+**Purpose**: several people edit one file at once, and the server owns the file while they do (ADR-025).
+
+**Single responsibility**: one room per open file, which merges edits, keeps them safe and saves the file.
+
+**Upstream**: `contracts` ports of 02 (who may see and change a file, commits), 03 and 04 (file content), 01 (names); the database for the journal; `yrs` for merging. It imports no component crate.
+
+**Downstream**: 11 (the two `/live` sockets), 12 (composition).
+
+## 2. Parts
+| File | Does |
+|---|---|
+| `text.rs` | `SharedText`: the text as a `yrs` document with LF ends; reading and writing the file with its byte-order mark and CRLF; the size limit |
+| `room.rs` | the room: one task that owns the text, the people in it, the journal writes and the saves |
+| `journal_repo.rs` | the sealed journal in PostgreSQL (`live_edit_rooms`, `live_edit_updates`) |
+| `store.rs` | rights, reading the file and saving a revision through the ports |
+| `service.rs` | `LiveRooms`: finds or opens a room, and brings rooms with unsaved edits back at the start of the server |
+
+## 3. Rules
+- Only the room writes the file while it is open, always on the revision it last saved or read. A file changed outside becomes a conflict copy, as with any upload (ADR-005).
+- An edit is confirmed only after it is in the journal, so a hard stop loses nothing that was confirmed.
+- A save waits for 5 quiet seconds, at most 60 s after the first unsaved edit, and comes at once on request and when the last person leaves. It is an ordinary revision by the person who edited last.
+- A failed save is told to everyone and tried again every 30 s; the edits stay in the journal.
+- Rights are read again every 2 s and at each save (AC-96).
+- A room has an id. A browser's copy from another room is never merged, because all its text would appear twice.
+- A room stays 10 minutes after the last person has left, so a lost connection can come back.
+- Vault files are never opened here: the server cannot read them.
+
+## 4. Limits
+File 2 MiB, 20 people in a room, 64 rooms in the process, 8 sockets of one account. A journal over 16 MiB is written anew from the merged text.
+
+## 5. Data owned
+`live_edit_rooms` and `live_edit_updates`, both under row-level security by owner and sealed like other content. A room's rows go when it closes with everything saved.
+
+## 6. Contract
+`contracts/11_http_api/live_edit.md`.

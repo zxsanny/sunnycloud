@@ -1,34 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { decodeText, encodeText, opensInEditor } from './textFile';
+import { encodeText, opensInEditor } from './textFile';
 
 const file = (name: string, media_type: string | null = null) => ({ name, media_type });
 
-async function bytesOf(blob: Blob): Promise<number[]> {
-  return [...new Uint8Array(await blob.arrayBuffer())];
-}
-
 describe('which files open in the editor', () => {
-  it('takes text extensions in any case and a bare dot name', () => {
+  it('takes text extensions in any case, a bare dot name, and the source of a page or a drawing', () => {
     // Arrange
-    const names = ['notes.txt', 'APP.LOG', 'config.yaml', '.env', 'data.csv', 'main.py'];
+    const files = [
+      ...['notes.txt', 'APP.LOG', 'config.yaml', '.env', 'data.csv', 'main.py', 'run.cmd'],
+      ...['note.xml', 'app.js', 'drawing.svg'],
+    ].map((name) => file(name));
 
     // Act
-    const opened = names.map((name) => opensInEditor(file(name)));
+    const opened = [...files, file('page.html', 'text/html')].map(opensInEditor);
 
     // Assert
-    expect(opened).toEqual(names.map(() => true));
+    expect(opened).toEqual(opened.map(() => true));
   });
 
-  it('leaves images, videos, active content, other types and names without an extension alone', () => {
+  it('leaves images, videos, other types and names without an extension alone', () => {
     // Arrange
     const files = [
       file('photo.txt', 'image/jpeg'),
       file('clip.ts', 'video/mp4'),
       file('report.pdf', 'application/pdf'),
-      file('page.html', 'text/html'),
-      file('note.xml'),
-      file('app.js'),
-      file('drawing.svg'),
+      file('polyglot.gif', 'text/html'),
       file('archive.zip'),
       file('README'),
       file('txt'),
@@ -42,41 +38,17 @@ describe('which files open in the editor', () => {
   });
 });
 
-describe('reading and writing a text', () => {
-  it('writes an unchanged CRLF file with a byte-order mark back byte for byte', async () => {
-    // Arrange
-    const original = new TextEncoder().encode('\uFEFFодин\r\ntwo\r\n');
+it('writes a text with the line ends and the byte-order mark of its file', async () => {
+  // Act
+  const written = await Promise.all(
+    [
+      { text: 'один\ntwo\n', crlf: true, bom: true },
+      { text: 'one\ntwo', crlf: false, bom: false },
+    ].map(async (document) => [...new Uint8Array(await encodeText(document).arrayBuffer())]),
+  );
 
-    // Act
-    const document = decodeText(original);
-    const written = document && (await bytesOf(encodeText(document)));
-
-    // Assert
-    expect(document).toEqual({ text: 'один\ntwo\n', crlf: true, bom: true });
-    expect(written).toEqual([...original]);
-  });
-
-  it('keeps LF endings and adds no mark', async () => {
-    // Arrange
-    const original = new TextEncoder().encode('one\ntwo');
-
-    // Act
-    const document = decodeText(original);
-    const written = document && (await bytesOf(encodeText(document)));
-
-    // Assert
-    expect(written).toEqual([...original]);
-  });
-
-  it('refuses bytes that are not UTF-8 text', () => {
-    // Arrange
-    const latin1 = new Uint8Array([0x63, 0x61, 0x66, 0xe9]);
-    const binary = new Uint8Array([0x61, 0x00, 0x62]);
-
-    // Act
-    const documents = [decodeText(latin1), decodeText(binary)];
-
-    // Assert
-    expect(documents).toEqual([null, null]);
-  });
+  // Assert
+  expect(written).toEqual(
+    ['\uFEFFодин\r\ntwo\r\n', 'one\ntwo'].map((text) => [...new TextEncoder().encode(text)]),
+  );
 });

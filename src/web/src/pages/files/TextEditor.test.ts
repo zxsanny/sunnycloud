@@ -1,47 +1,59 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { EditorView } from '@codemirror/view';
+import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeSocket } from '../../../tests/support/fakeSocket';
+import { LiveRoom, told } from '../../../tests/support/liveRoom';
 import { TreeServer } from '../../../tests/support/treeServer';
 import { App } from '../../app';
 import { folderStore, viewPreference } from '$lib/files';
 import { navigate, route, startRouter } from '$lib/router';
 import { session } from '$lib/session';
-import { transfer } from '$lib/transfer';
 import TextEditor from './TextEditor.svelte';
 
-const REVISION = '0190aaaa-0000-7000-8000-00000000f002';
-const NEXT = '0190aaaa-0000-7000-8000-00000000f004';
-
 let server: TreeServer;
+let room: LiveRoom;
 
-/** A text file whose current revision holds `content`, served by the revision content route. */
-function textFile(name: string, content: Uint8Array<ArrayBuffer> | string, size?: number) {
-  const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
-  const node = server.add(server.root, {
-    name,
-    kind: 'file',
-    size: size ?? bytes.length,
-    current_revision: REVISION,
-    media_type: null,
-  });
-  server.intercept = (_method, path) =>
-    path === `/api/v1/revisions/${REVISION}/content`
-      ? new Response(bytes, { status: 206 })
-      : undefined;
-  return node;
+const textFile = (name: string) =>
+  server.add(server.root, { name, kind: 'file', size: 5, media_type: null });
+
+class RoomSocket extends FakeSocket {
+  override send(data: Uint8Array) {
+    super.send(data);
+    room.receive(data);
+  }
 }
 
-const saved = (conflictCopy = false, nodeId = '') =>
-  vi.spyOn(transfer, 'saveFile').mockResolvedValue({
-    ok: true,
-    value: { nodeId, revisionId: NEXT, conflictCopy },
-  });
+/** The editor inside its shadow root. */
+function editor(): EditorView {
+  for (const host of document.querySelectorAll('*')) {
+    const content = host.shadowRoot?.querySelector<HTMLElement>('.cm-editor');
+    const view = content && EditorView.findFromDOM(content);
+    if (view) return view;
+  }
+  throw new Error('no editor is open');
+}
+const type = (what: string) => {
+  const view = editor();
+  view.dispatch({ changes: { from: view.state.doc.length, insert: what } });
+  flushSync();
+};
 
-const textbox = () => screen.findByRole('textbox') as Promise<HTMLTextAreaElement>;
-const saveButton = () => screen.getByRole('button', { name: 'Save' });
+/** The dialog with the room's text in it. */
+async function opened(onclose = vi.fn(), name = 'notes.txt', letIn = true) {
+  render(TextEditor, { node: textFile(name), onclose, socket: (url) => new RoomSocket(url) });
+  await vi.waitFor(() => FakeSocket.last);
+  FakeSocket.last.open();
+  if (letIn) room.greet();
+  flushSync();
+  return onclose;
+}
 
 beforeEach(() => {
   server = new TreeServer();
+  FakeSocket.reset();
+  room = new LiveRoom('hello', (frame) => FakeSocket.last.deliver(frame));
   vi.stubGlobal('fetch', (request: Request) => server.fetch(request));
   session.status = 'idle';
   session.account = null;
@@ -55,107 +67,128 @@ afterEach(() => {
 });
 
 describe('the text editor', () => {
-  it('opens a text file from the list instead of downloading it', async () => {
+  it.each(['notes.txt', 'page.html', 'app.js'])('opens %s from the list', async (name) => {
     // Arrange
-    textFile('notes.txt', 'hello\n');
+    textFile(name);
+    vi.stubGlobal('WebSocket', RoomSocket);
     navigate('/', { replace: true });
     render(App);
     const user = userEvent.setup();
 
     // Act
-    await user.dblClick(await screen.findByRole('row', { name: 'notes.txt' }));
+    await user.dblClick(await screen.findByRole('row', { name }));
 
     // Assert
-    expect(await textbox()).toHaveValue('hello\n');
-    expect(screen.getByRole('dialog', { name: 'notes.txt' })).toBeInTheDocument();
-    expect(saveButton()).toBeDisabled();
+    expect(await screen.findByRole('dialog', { name })).toBeInTheDocument();
+    await vi.waitFor(() =>
+      expect(FakeSocket.all.some(({ url }) => url.endsWith('/live'))).toBe(true),
+    );
   });
 
-  it('saves an edit on the opened revision, keeping CRLF and the byte-order mark', async () => {
+  it('sends what is typed and says when the file has it', async () => {
     // Arrange
-    const node = textFile('notes.txt', '\uFEFFone\r\n');
-    const saveFile = saved();
-    render(TextEditor, { node, onclose: () => {} });
+    await opened();
+
+    // Act
+    type('!');
+    const before = screen.getByRole('status').textContent;
+    FakeSocket.last.deliver(told.saved('0190aaaa-0000-7000-8000-00000000f004'));
+    flushSync();
+
+    // Assert
+    expect(room.text).toBe('hello!');
+    expect(before).toBe('Saving.');
+    expect(screen.getByRole('status')).toHaveTextContent('All changes are saved.');
+  });
+
+  it('asks for a save now with Ctrl+S', async () => {
+    // Arrange
+    await opened();
     const user = userEvent.setup();
 
     // Act
-    await user.type(await textbox(), 'two\n', { initialSelectionStart: 4 });
-    await user.click(saveButton());
-    await screen.findByText('No unsaved changes');
-
-    // Assert
-    const [content, target] = saveFile.mock.calls[0] ?? [];
-    const written = new Uint8Array((await content?.arrayBuffer()) ?? new ArrayBuffer(0));
-    expect([...written]).toEqual([...new TextEncoder().encode('\uFEFFone\r\ntwo\r\n')]);
-    expect(target).toEqual({
-      shareId: null,
-      parentId: server.root.node_id,
-      name: 'notes.txt',
-      baseRevision: REVISION,
-    });
-  });
-
-  it('saves with Ctrl+S and builds the next save on the new revision', async () => {
-    // Arrange
-    const node = textFile('app.log', 'a');
-    const saveFile = saved();
-    render(TextEditor, { node, onclose: () => {} });
-    const user = userEvent.setup();
-
-    // Act
-    await user.type(await textbox(), 'b');
-    await user.keyboard('{Control>}s{/Control}');
-    await screen.findByText('No unsaved changes');
-    await user.type(await textbox(), 'c');
     await user.keyboard('{Control>}s{/Control}');
 
     // Assert
-    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(2));
-    expect(saveFile.mock.calls[1]?.[1].baseRevision).toBe(NEXT);
+    expect(room.saves).toBe(1);
   });
 
-  it('says when the file had changed elsewhere', async () => {
+  it('shows the others with their names and cursors', async () => {
     // Arrange
-    const node = textFile('notes.txt', 'mine');
-    saved(true, node.node_id);
-    render(TextEditor, { node, onclose: () => {} });
-    const user = userEvent.setup();
+    await opened();
+    const { encodeSelection } = await import('$lib/live/cursors');
 
     // Act
-    await user.type(await textbox(), '!');
-    await user.click(saveButton());
+    FakeSocket.last.deliver(told.person(2, 'Olena'));
+    FakeSocket.last.deliver(told.cursorOf(2, encodeSelection(room.doc.getText('text'), 0, 4)));
+    flushSync();
 
     // Assert
-    expect(await screen.findByText(/changed elsewhere/)).toBeInTheDocument();
+    expect(screen.getByText('Also here: Olena')).toBeInTheDocument();
+    expect(editor().dom.querySelector('.cm-person-name')).toHaveTextContent('Olena');
+    expect(editor().dom.querySelector('.cm-picked')).toHaveTextContent('hell');
   });
 
-  it('keeps the text and shows why when a save fails', async () => {
+  it('undoes only what was typed here', async () => {
     // Arrange
-    const node = textFile('notes.txt', 'mine');
-    vi.spyOn(transfer, 'saveFile').mockResolvedValue({
-      ok: false,
-      error: { code: 'Network', text: 'The connection was lost.' },
-    });
-    render(TextEditor, { node, onclose: () => {} });
-    const user = userEvent.setup();
+    await opened();
+    type(' mine');
+    room.edit((text) => text.insert(0, 'theirs '));
 
     // Act
-    await user.type(await textbox(), '!');
-    await user.click(saveButton());
+    editor().contentDOM.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }),
+    );
 
     // Assert
-    expect(await screen.findByRole('alert')).toHaveTextContent('The connection was lost.');
-    expect(await textbox()).toHaveValue('mine!');
-    expect(saveButton()).toBeEnabled();
+    expect(room.text).toBe('theirs hello');
   });
 
-  it('asks before closing over unsaved changes', async () => {
+  it('lets a viewer read and copy, not change', async () => {
     // Arrange
-    const node = textFile('notes.txt', 'mine');
-    const onclose = vi.fn();
-    render(TextEditor, { node, onclose });
+    room.mayEdit = false;
+
+    // Act
+    await opened();
+    const reading = editor().state.readOnly;
+    FakeSocket.last.deliver(told.rights(true));
+    flushSync();
+
+    // Assert
+    expect([reading, editor().state.readOnly]).toEqual([true, false]);
+  });
+
+  it('says that the connection is gone and that the typed text is kept', async () => {
+    // Arrange
+    await opened();
+
+    // Act
+    FakeSocket.last.serverClose(1006);
+    type('!');
+
+    // Assert
+    expect(screen.getByRole('status')).toHaveTextContent(/^Offline. Your changes are kept/);
+    expect(editor().state.doc.toString()).toBe('hello!');
+  });
+
+  it('says why the file cannot be saved', async () => {
+    // Arrange
+    await opened();
+
+    // Act
+    FakeSocket.last.deliver(told.saveFailed(1));
+    flushSync();
+
+    // Assert
+    expect(screen.getByRole('alert')).toHaveTextContent('There is no space left.');
+  });
+
+  it('asks before closing over changes that the server does not have', async () => {
+    // Arrange
+    room.confirms = false;
+    const onclose = await opened();
     const user = userEvent.setup();
-    await user.type(await textbox(), '!');
+    type('!');
 
     // Act
     await user.keyboard('{Escape}');
@@ -169,32 +202,29 @@ describe('the text editor', () => {
     expect(onclose).toHaveBeenCalledOnce();
   });
 
-  it('holds the Back button while there are unsaved changes', async () => {
+  it('holds the Back button while the server does not have the changes', async () => {
     // Arrange
-    const node = textFile('notes.txt', 'mine');
+    room.confirms = false;
     navigate('/', { replace: true });
     const stop = startRouter();
-    render(TextEditor, { node, onclose: () => {} });
-    const user = userEvent.setup();
-    await user.type(await textbox(), '!');
+    await opened();
+    type('!');
 
     // Act: the browser moves back, then tells the app
     history.replaceState(null, '', '/account');
     dispatchEvent(new PopStateEvent('popstate'));
 
     // Assert
-    expect(await screen.findByText('Your changes are not saved.')).toBeInTheDocument();
+    expect(await screen.findByText(/have not reached the server/)).toBeInTheDocument();
     expect(route.path).toBe('/');
     expect(location.pathname).toBe('/');
     stop();
   });
 
-  it('asks the browser to warn before the tab closes only while there are unsaved changes', async () => {
+  it('asks the browser to warn before the tab closes only over unsent changes', async () => {
     // Arrange
-    const node = textFile('notes.txt', 'mine');
-    render(TextEditor, { node, onclose: () => {} });
-    const user = userEvent.setup();
-    const box = await textbox();
+    room.confirms = false;
+    await opened();
     const leaving = () => {
       const event = new Event('beforeunload', { cancelable: true });
       dispatchEvent(event);
@@ -203,20 +233,18 @@ describe('the text editor', () => {
 
     // Act
     const unchanged = leaving();
-    await user.type(box, '!');
+    type('!');
     const changed = leaving();
 
     // Assert
     expect([unchanged, changed]).toEqual([false, true]);
   });
 
-  it('closes at once when nothing was changed', async () => {
+  it('closes at once when the server has everything', async () => {
     // Arrange
-    const node = textFile('notes.txt', '');
-    const onclose = vi.fn();
-    render(TextEditor, { node, onclose });
+    const onclose = await opened();
     const user = userEvent.setup();
-    await textbox();
+    type('!');
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Close' }));
@@ -225,29 +253,16 @@ describe('the text editor', () => {
     expect(onclose).toHaveBeenCalledOnce();
   });
 
-  it('does not read a file above 2 MiB and offers the download', async () => {
+  it('offers the download of a file that is not text', async () => {
     // Arrange
-    const node = textFile('app.log', 'x', 3 * 1024 * 1024);
+    await opened(vi.fn(), 'data.txt', false);
 
     // Act
-    render(TextEditor, { node, onclose: () => {} });
+    FakeSocket.last.serverClose(4415);
+    flushSync();
 
     // Assert
-    expect(await screen.findByText(/too large to edit here/)).toBeInTheDocument();
-    expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Download' })).toHaveAttribute('download', 'app.log');
-    expect(server.requests.some((r) => r.path.endsWith('/content'))).toBe(false);
-  });
-
-  it('does not open bytes that are not text', async () => {
-    // Arrange
-    const node = textFile('data.txt', new Uint8Array([0xff, 0xfe, 0x00]));
-
-    // Act
-    render(TextEditor, { node, onclose: () => {} });
-
-    // Assert
-    expect(await screen.findByText(/not plain text/)).toBeInTheDocument();
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByText(/not plain text/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download' })).toHaveAttribute('download', 'data.txt');
   });
 });

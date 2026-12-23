@@ -7,3 +7,6 @@ import { FakeSocket } from './support/fakeSocket';
 beforeEach(() => {
   vi.stubGlobal('WebSocket', FakeSocket);
 });
+
+// jsdom calls itself a browser of Apple; CodeMirror then takes a path for Safari that jsdom cannot walk.
+Object.defineProperty(navigator, 'vendor', { value: '', configurable: true });

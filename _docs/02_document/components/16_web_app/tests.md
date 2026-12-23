@@ -25,7 +25,10 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 | AC-77 | Share dialog lists links per node, survives rename/move | IT-16-16 | Covered (contribution); system FT-P-37 and the 02/06 scenarios |
 | AC-13, AC-14, AC-62 | Vault web half [v1.2] | IT-16-19 | v1.2: v1.0 placeholder tested here (FT-P-73); full coverage by system FT-P-47, FT-P-44, NFT-SEC-42, NFT-PERF-29, NFT-RES-LIM-08 |
 | AC-82 | A video plays from the server's MP4 or an MP4/WebM original; else a message and the download | `preview.test.ts`, `previews.test.ts` | Covered; playback in `smoke.spec.ts` |
-| AC-83 | Text files open in an editor; a save keeps line endings and never overwrites another change unnoticed; unsaved text is not dropped | `textFile.test.ts`, `saves.test.ts`, `TextEditor.test.ts`, `handleApiError.test.ts` | Covered (unit) |
+| AC-83 | Text files open in an editor; a save keeps line endings and never overwrites another change unnoticed; unsaved text is not dropped | `textFile.test.ts`, `liveFile.test.ts`, `languages.test.ts`, `TextEditor.test.ts`, `saves.test.ts`, `editor.ui.spec.ts` (real Chromium under the site CSP), `pipeline_live_edit.rs` | Covered |
+| AC-95 | Several people edit one text at once and end with the same text | `22_live_edit/tests/text.rs`, `room/tests.rs`, `liveFile.test.ts`, `pipeline_live_edit.rs` | Covered |
+| AC-96 | A viewer sees changes and makes none; a changed right applies within 5 s | `room/tests.rs`, `TextEditor.test.ts`, `pipeline_live_edit.rs` | Covered |
+| AC-97 | Confirmed edits survive a hard stop; others are sent again or kept as a copy | `room/tests.rs`, `liveFile.test.ts`, `pipeline_live_edit.rs` | Covered |
 
 ## Blackbox Tests
 

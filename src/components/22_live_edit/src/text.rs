@@ -49,7 +49,7 @@ struct Form {
 }
 
 impl Form {
-    /// Lines count as CRLF when the first one ends so, the rule of the browser's `decodeText`.
+    /// Lines count as CRLF when the first one ends so.
     fn of(text: &str) -> Form {
         let first_break = text.find('\n');
         Form {
@@ -97,6 +97,14 @@ impl SharedText {
     /// Whether the file has a byte order mark and CRLF line endings, as one number for the journal.
     pub fn form(&self) -> u8 {
         u8::from(self.form.bom) | u8::from(self.form.crlf) << 1
+    }
+
+    pub fn bom(&self) -> bool {
+        self.form.bom
+    }
+
+    pub fn crlf(&self) -> bool {
+        self.form.crlf
     }
 
     fn empty(form: Form) -> SharedText {

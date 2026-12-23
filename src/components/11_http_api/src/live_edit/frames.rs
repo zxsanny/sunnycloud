@@ -48,11 +48,14 @@ pub(super) fn encode(tell: &LiveTell) -> Option<Vec<u8>> {
             person,
             may_edit,
             room_id,
+            bom,
+            crlf,
         } => [
             &[0x20, PROTOCOL][..],
             &person.to_le_bytes(),
             &[u8::from(*may_edit)],
             room_id.as_bytes(),
+            &[u8::from(*bom) | u8::from(*crlf) << 1],
         ]
         .concat(),
         LiveTell::State(update) => [&[0x21][..], update].concat(),
