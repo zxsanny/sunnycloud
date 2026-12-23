@@ -580,3 +580,5 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4775 | shared_word_on_the_server | 5 | AZ-4764, AZ-4771 | AZ-4763 |
 | AZ-4776 | web_word_pages | 5 | AZ-4775 | AZ-4763 |
 | AZ-4777 | web_word_toolbar | 5 | AZ-4776 | AZ-4763 |
+| AZ-4783 | phone_library_several_vaults | 5 | AZ-4754, AZ-4712, AZ-4026 | AZ-3637 |
+| AZ-4784 | android_list_of_vaults | 5 | AZ-4783, AZ-4027 | AZ-3637 |
