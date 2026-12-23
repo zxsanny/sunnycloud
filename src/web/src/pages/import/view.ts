@@ -209,6 +209,11 @@ export function failureText(run: RunView): string {
       return 'Your account is deactivated. Ask your administrator to turn it back on.';
     case 'listing_refused':
       return 'Google refused to list your Drive. Try again later.';
+    case 'drive_too_large':
+      return (
+        'Your Google Drive is larger than this server imports at once, counting the files shared with you. ' +
+        'The files copied so far stay.'
+      );
     case null:
       return 'The import stopped. Import again.';
   }

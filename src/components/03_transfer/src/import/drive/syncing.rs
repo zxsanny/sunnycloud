@@ -15,6 +15,7 @@ use sc_names::{NameKey, name_key, validate_name};
 use sc_observability::log_warn;
 use uuid::Uuid;
 
+use super::ceiling::Gathered;
 use super::changes::{DriveChange, NextChanges};
 use super::file_repo::{self, PlanRow};
 use super::google::GoogleError;
@@ -29,8 +30,8 @@ use super::sync_repo;
 enum Read {
     /// The changes since the run's token, and the token after them.
     Changes(Vec<DriveChange>, String),
-    /// Google refused the list: the run is planned again.
-    Refused,
+    /// Google refused the list, or it is longer than one read takes: the run is planned again.
+    Replan,
 }
 
 impl DriveImportJob {
@@ -61,7 +62,7 @@ impl DriveImportJob {
         };
         let (changes, next) = match self.read_changes(run, from).await? {
             Read::Changes(changes, next) => (changes, next),
-            Read::Refused => {
+            Read::Replan => {
                 return self
                     .in_account(account, async |tx| run_repo::replan(tx, run.id).await)
                     .await;
@@ -153,7 +154,7 @@ impl DriveImportJob {
         let account = run.account_id;
         let mut token = None;
         let source = Arc::clone(&self.source);
-        let mut changes = Vec::new();
+        let mut changes = Gathered::new();
         let mut page = from;
         loop {
             let asked = page.clone();
@@ -169,15 +170,27 @@ impl DriveImportJob {
                 .await?;
             let read = match read {
                 Ok(read) => read,
-                Err(error) => return token_refused(error).map(|()| Read::Refused),
+                Err(error) => return token_refused(error).map(|()| Read::Replan),
             };
-            changes.extend(read.changes);
+            let next = match &read.next {
+                NextChanges::Page(next) => Some(next.as_str()),
+                NextChanges::End(_) => None,
+            };
+            if changes.add(Some(&page), read.changes, next).is_err() {
+                log_warn!(
+                    "google drive import: the change list is too long, the run is planned again",
+                    account_id = account
+                );
+                return Ok(Read::Replan);
+            }
             let until = self.lease_end();
             self.in_account(account, async |tx| run_repo::renew(tx, run.id, until).await)
                 .await?;
             match read.next {
                 NextChanges::Page(next) => page = next,
-                NextChanges::End(next) => return Ok(Read::Changes(changes, next)),
+                NextChanges::End(next) => {
+                    return Ok(Read::Changes(changes.into_items(), next));
+                }
             }
         }
     }

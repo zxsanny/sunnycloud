@@ -104,6 +104,8 @@ pub struct FakeGoogle {
     pub exports: AtomicUsize,
     /// Google answers the listing with a refusal (a 400, say).
     pub refuse_listing: AtomicBool,
+    /// The first page of the listing alone holds this many items, when set (AZ-4756).
+    pub crowded_page: AtomicUsize,
     /// The change list; a token is the position of the next change.
     pub changes: Mutex<Vec<DriveChange>>,
     pub change_reads: AtomicUsize,
@@ -172,6 +174,10 @@ impl DriveSource for FakeGoogle {
     ) -> Result<(Vec<DriveItem>, Option<String>), GoogleError> {
         if self.refuse_listing.load(Ordering::SeqCst) {
             return Err(GoogleError::Refused("Google answered 400".to_owned()));
+        }
+        let crowded = self.crowded_page.load(Ordering::SeqCst);
+        if crowded > 0 {
+            return Ok((vec![folder("", "", ""); crowded], None));
         }
         let items = self.items.lock().expect("items").clone();
         let start: usize = page.map_or(0, |page| page.parse().expect("a page token"));

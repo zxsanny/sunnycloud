@@ -142,6 +142,7 @@ export function repack(frame: ServerFrame): Uint8Array {
                 'tree_changed',
                 'account_not_active',
                 'listing_refused',
+                'drive_too_large',
               ].indexOf(frame.failure) + 1,
         files_total: BigInt(frame.filesTotal),
         files_done: BigInt(frame.filesDone),

@@ -425,8 +425,10 @@ fn network(error: reqwest::Error) -> GoogleError {
     GoogleError::Unavailable(Box::new(error))
 }
 
+/// Where the answer has another shape, never what is there: serde quotes values, and those are the person's names.
 pub(super) fn shape(error: &serde_json::Error) -> GoogleError {
-    unexpected(&format!("an answer of another shape: {error}"))
+    let (line, column) = (error.line(), error.column());
+    unexpected(&format!("unreadable at line {line} column {column}"))
 }
 
 pub(super) fn unexpected(what: &str) -> GoogleError {

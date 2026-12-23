@@ -66,6 +66,7 @@ const fn failure_number(failure: Option<&DriveRunFailure>) -> u8 {
         Some(DriveRunFailure::TreeChanged) => 8,
         Some(DriveRunFailure::AccountNotActive) => 9,
         Some(DriveRunFailure::ListingRefused) => 10,
+        Some(DriveRunFailure::DriveTooLarge) => 11,
     }
 }
 

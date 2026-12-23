@@ -76,6 +76,8 @@ pub enum DriveRunFailure {
     AccountNotActive,
     /// Google refused to list the Drive, or answered in a shape the server does not read; a new run lists again.
     ListingRefused,
+    /// The Drive (with the files shared with the person) has more items than one listing takes.
+    DriveTooLarge,
 }
 
 /// A run as the person sees it. `bytes_total` and `files_total` are known once planned (the files to copy; for

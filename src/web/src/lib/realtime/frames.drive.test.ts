@@ -66,7 +66,7 @@ describe('DriveImport (AZ-4725): the vectors of the server', () => {
   it.each([
     ['state', STATE_AT, 0],
     ['state', STATE_AT, 8],
-    ['failure', STATE_AT + 1, 11],
+    ['failure', STATE_AT + 1, 12],
   ])('refuses a %s number outside the contract (byte %i = %i)', (field, at, value) => {
     // Arrange
     const bytes = Uint8Array.from(vector('drive_import_failed_reconnect'));

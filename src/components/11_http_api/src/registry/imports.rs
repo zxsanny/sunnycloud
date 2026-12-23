@@ -281,6 +281,7 @@ fn failure_text(failure: &DriveRunFailure) -> &'static str {
         DriveRunFailure::TreeChanged => "tree_changed",
         DriveRunFailure::AccountNotActive => "account_not_active",
         DriveRunFailure::ListingRefused => "listing_refused",
+        DriveRunFailure::DriveTooLarge => "drive_too_large",
     }
 }
 
@@ -363,11 +364,12 @@ const DRIVE_RUN: SchemaRef = SchemaRef {
                     "enum": [
                         "no_space", "quota_exceeded", "storage_full", "reconnect_needed", "disconnected",
                         "target_in_vault", "target_not_a_folder", "tree_changed", "account_not_active",
-                        "listing_refused", null
+                        "listing_refused", "drive_too_large", null
                     ],
                     "description": "Set when `state` is `failed`. `no_space`: the new bytes (`bytes_total`) are more \
                                     than the free space (`free_bytes`). `listing_refused`: Google refused to list \
-                                    the Drive; a new run lists again."
+                                    the Drive; a new run lists again. `drive_too_large`: the Drive, with the files shared \
+                                    with the person, has more than 500,000 items."
                 },
                 "choices": {
                     "type": "object",
