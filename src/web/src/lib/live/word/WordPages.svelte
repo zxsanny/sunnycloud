@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Attachment } from 'svelte/attachments';
-  import { PERSON_COLOURS } from '../cursors';
+  import { PERSON_COLOURS } from '../people';
   import type { WordDocument } from './document';
   import { Keyboard } from './keyboard';
   import type { LiveWord } from './liveWord.svelte';
@@ -71,7 +71,6 @@
     if (!place) return;
     if (event.ctrlKey || event.metaKey) return follow(event);
     const anchor = event.shiftKey ? word.selection?.anchor : undefined;
-    if (event.detail > 1) return view.selectAround(place, Math.min(3, event.detail));
     view.select(anchor?.story === place.story ? anchor : place, place);
     dragged = true;
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -85,9 +84,12 @@
   }
 
   function click(event: MouseEvent) {
-    if (!view || (event as PointerEvent).pointerType !== 'touch') return;
+    if (!view) return;
+    const isTouch = (event as PointerEvent).pointerType === 'touch';
+    if (!isTouch && event.detail < 2) return;
     const place = view.placeAt(event.clientX, event.clientY);
-    if (place) view.select(place);
+    if (place && event.detail > 1) view.selectAround(place, Math.min(3, event.detail));
+    else if (place) view.select(place);
     view.focus();
   }
 
@@ -161,9 +163,10 @@
 </div>
 
 <style>
+  /* Out of the flow: the pages must not make the window around them larger. */
   .pages {
-    position: relative;
-    height: 100%;
+    position: absolute;
+    inset: 0;
     overflow: auto;
     background: var(--bg-sunken);
     cursor: text;

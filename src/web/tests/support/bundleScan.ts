@@ -4,18 +4,25 @@ export interface Finding {
 }
 
 /**
- * String constants of the Svelte runtime, the SVG namespace and the names inside a new Office file (`blankOffice.ts`):
+ * String constants of the Svelte runtime, the SVG namespace and the names inside Office files:
  * never requested, only compared, printed or written into a file.
  */
 const ALLOWED_URL_PREFIXES = [
   'https://svelte.dev/e/',
   'http://www.w3.org/',
   'http://schemas.openxmlformats.org/',
+  'http://schemas.microsoft.com/office/',
+  // The address of a link that a person types without it (`WordToolbar.svelte`).
+  'https://${',
 ];
 
-/** Text of the editor's libraries that no page asks for: a hint in an error message, and the picture of a tab mark. */
+/**
+ * Text of the editors' libraries that no page asks for: a hint in an error message, the picture of a tab mark, and the
+ * font host of the Word engine, which `live/word/layout.ts` turns off (`word.ui.spec.ts` watches the requests).
+ */
 const UNUSED = [
   'https://github.com/yjs/yjs/issues/438',
+  /https:\/\/cdn\.jsdelivr\.net\/npm\//g,
   /"\.cm-highlightTab":\{backgroundImage:`url\('data:[^`]*`/g,
 ];
 

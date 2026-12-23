@@ -8,9 +8,7 @@ import {
 } from '@codemirror/view';
 import * as Y from 'yjs';
 import type { LivePerson } from './connection.svelte';
-
-/** Colours to tell people apart by, `--person-0` and up of the editor's theme. */
-export const PERSON_COLOURS = 6;
+import { PERSON_COLOURS } from './people';
 
 /** Both ends of a selection as places in the shared text, so that they move with everyone's edits. */
 export function encodeSelection(text: Y.Text, anchor: number, head: number): Uint8Array {

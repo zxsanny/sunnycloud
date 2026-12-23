@@ -11,6 +11,8 @@ const TEXT_EXTENSIONS = new Set(
   ).split(' '),
 );
 
+export const isWordFile = ({ name }: Pick<NodeView, 'name'>) => /\.docx$/i.test(name);
+
 /**
  * Whether a click on the file opens the editor: a text extension, and nothing the viewer shows as an image or a
  * video. What the bytes really are is checked when it opens.
@@ -18,6 +20,7 @@ const TEXT_EXTENSIONS = new Set(
 export function opensInEditor(node: Pick<NodeView, 'name' | 'media_type'>): boolean {
   const dot = node.name.lastIndexOf('.');
   if (dot === -1 || previewKind(node.media_type) !== 'none') return false;
+  if (isWordFile(node)) return true;
   return TEXT_EXTENSIONS.has(node.name.slice(dot + 1).toLowerCase());
 }
 

@@ -30,6 +30,8 @@ export interface Other {
 
 const GAP = 16;
 const EDGE = 24;
+/** Smaller letters cannot be read: a narrow screen scrolls sideways instead. */
+const LEAST_SCALE = 0.6;
 /** The fonts of new text are looked for when nobody has typed for so long. */
 const FONTS_MS = 400;
 
@@ -66,8 +68,10 @@ export class WordView {
 
   /** Takes the keys back after a button was used. */
   focus: () => void = () => undefined;
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read when the document is drawn, not by the page
   private people: ReadonlyMap<number, LivePerson> = new Map();
   private readonly painter: Painter;
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not for the page either
   private readonly sheets = new Map<bigint, Sheet>();
   private boxes: Paper[] = [];
   private scale = 1;
@@ -88,6 +92,12 @@ export class WordView {
     this.painter = new Painter(word.session);
     word.onchange = () => this.textChanged();
     this.draw();
+    // The stack has its size after this.
+    requestAnimationFrame(() => {
+      // On a narrow screen the text begins at its edge, not the paper.
+      scroller.scrollLeft = (this.caret?.x ?? 0) - 12;
+    });
+    void this.findFonts();
   }
 
   destroy() {
@@ -229,9 +239,9 @@ export class WordView {
     const { pages } = this.word.layout;
     const widest = Math.max(1, ...pages.map(({ page }) => page.width));
     const room = this.scroller.clientWidth;
-    // The width of a page fits; on a narrow screen its margin at the sides is less.
     const edge = room < 640 ? 8 : EDGE;
-    this.scale = room > 0 ? Math.min(1, (room - 2 * edge) / widest) : 1;
+    const fits = (room - 2 * edge) / (pages[0]?.page.width ?? widest);
+    this.scale = room > 0 ? Math.min(1, Math.max(LEAST_SCALE, fits)) : 1;
     const width = Math.max(room, widest * this.scale);
     let y = edge;
     this.boxes = pages.map(({ page, pageId }, index) => {
@@ -332,6 +342,12 @@ export class WordView {
     if (!caret) return;
     const { scroller } = this;
     const room = Math.min(48, scroller.clientHeight / 4);
+    if (
+      caret.x < scroller.scrollLeft + 8 ||
+      caret.x > scroller.scrollLeft + scroller.clientWidth - 8
+    ) {
+      scroller.scrollLeft = caret.x - scroller.clientWidth / 2;
+    }
     if (caret.y < scroller.scrollTop + room) scroller.scrollTop = caret.y - room;
     else if (caret.y + caret.height > scroller.scrollTop + scroller.clientHeight - room) {
       scroller.scrollTop = caret.y + caret.height + room - scroller.clientHeight;
@@ -374,7 +390,11 @@ export class WordView {
         if (!caret) return null;
         const by = this.scroller.clientHeight * 0.85 * (move === 'pageUp' ? -1 : 1);
         this.scroller.scrollTop += by;
-        return this.placeOn(caret.x, caret.y + caret.height / 2 + by);
+        const y = caret.y + caret.height / 2 + by;
+        if (y < 0) return this.target(head, 'start');
+        if (y > this.size.height) return this.target(head, 'end');
+        // Between two pages there is no text; the lines nearby are.
+        return this.placeOn(caret.x, y) ?? this.placeOn(caret.x, y - by / 4);
       }
       case 'lineStart':
       case 'lineEnd': {

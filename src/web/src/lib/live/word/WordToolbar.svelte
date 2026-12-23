@@ -145,12 +145,11 @@
   </button>
   {#if address !== null}
     <form class="flex items-center gap-1" onsubmit={submit}>
-      <!-- svelte-ignore a11y_autofocus (it was just asked for) -->
       <input
         class="h-8 w-56 rounded-control border border-line-strong bg-raised px-2 text-small text-ink"
         aria-label="Address of the link"
         placeholder="https://"
-        autofocus
+        {@attach (input) => input.focus()}
         bind:value={address}
       />
       <Button size="sm" type="submit">Set</Button>
