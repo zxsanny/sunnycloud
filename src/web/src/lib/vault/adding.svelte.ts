@@ -13,6 +13,7 @@ export class AddingRun {
   done = $state(0);
   /** The name of the only file; of several files, their number. */
   private first = $state('');
+  private last = '';
   private all = $state(0);
   private finished = $state(0);
 
@@ -27,7 +28,8 @@ export class AddingRun {
     this.all += weight(size);
   }
 
-  added({ size }: VaultJob) {
+  added({ name, size }: VaultJob) {
+    this.last = name;
     this.done += 1;
     this.finished += weight(size);
   }
@@ -37,12 +39,13 @@ export class AddingRun {
     this.files -= 1;
     this.all -= weight(size);
     const only = others.find((job) => job.direction === 'in' && job.state !== 'failed');
-    if (this.files === 1 && only) this.first = only.name;
+    // The one that is left is still on its way, or was the last to get in.
+    if (this.files === 1) this.first = only?.name ?? this.last;
   }
 
   clear() {
     this.files = this.done = this.all = this.finished = 0;
-    this.first = '';
+    this.first = this.last = '';
   }
 
   /** 0 to 100. Encrypting a file is the first half of its way, sending it the second. */

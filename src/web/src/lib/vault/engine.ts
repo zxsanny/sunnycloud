@@ -24,7 +24,10 @@ import type {
 import { randomFor } from './random';
 
 /** The rule a name breaks, or undefined; the server's own rules (`sc_names`), compiled into sync-core-wasm. */
-type NameRules = { name_problem(name: string): string | undefined };
+type NameRules = {
+  name_problem(name: string): string | undefined;
+  entry_name_problem(name: string): string | undefined;
+};
 
 export interface VaultEngineDeps {
   core: typeof VaultCore;
@@ -130,7 +133,12 @@ export class VaultEngine {
 
   private create({ passphrase, name }: Args<'create'>): Answer<'create'> {
     const { core } = this.deps;
-    const made = core.create_vault(passphrase, this.allowed(name), this.random());
+    const made = core.create_vault(
+      passphrase,
+      // The vault itself is a folder of the drive, with the length limit of one.
+      this.allowed(name, this.deps.wasm.name_problem(name)),
+      this.random(),
+    );
     this.hold(made.vault);
     const answer = {
       header: made.header_bytes,
@@ -179,8 +187,7 @@ export class VaultEngine {
   }
 
   /** The server cannot read a name, so the ordinary rules are applied here, before it is sealed. */
-  private allowed(name: string): string {
-    const problem = this.deps.wasm.name_problem(name);
+  private allowed(name: string, problem = this.deps.wasm.entry_name_problem(name)): string {
     if (problem !== undefined) throw new Refused({ code: 'NameNotAllowed', detail: problem });
     return name;
   }

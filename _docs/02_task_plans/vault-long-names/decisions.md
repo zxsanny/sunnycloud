@@ -1,4 +1,4 @@
-### D66: how a vault name of 256 letters is stored
+### D73: how a vault name of 256 letters is stored
 
 **Needs attention because**: cryptography, and a format that stored data and installed phone apps depend on
 **Came up in**: AZ-4779; it reopens D54, whose option C (the server stores longer names) the owner's request needs
@@ -16,4 +16,7 @@
 
 **Recommendation**: A
 **Second opinion** (independent, Opus): the same option A
-**Outcome**: open
+**Outcome**: B (owner, 2026-12-23: "Every new name"), against the recommendation. The server learns nothing about the
+length of a name. The price: an installed phone app shows a new entry as unreadable until it is updated.
+**Release requirement**: the phone app that reads names of version 2 ships before, or together with, the web app that
+writes them. The server and its migration may go first: they accept both forms.

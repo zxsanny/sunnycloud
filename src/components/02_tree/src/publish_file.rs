@@ -4,7 +4,7 @@
 use contracts::{EntryFailure, NodeKind, PublishOutcome, TreeCommitError, TreeServiceError};
 use sc_db::{DbError, DbTx};
 use sc_ids::new_id;
-use sc_names::{name_key, validate_name};
+use sc_names::{name_key, validate_stored_name};
 use uuid::Uuid;
 
 use crate::conflict::insert_as_copy;
@@ -28,7 +28,7 @@ impl PgTreeService {
         name: &str,
     ) -> Result<Written, EntryError> {
         let (account, entry, now) = (at.account, at.entry, at.now);
-        let name = validate_name(name)
+        let name = validate_stored_name(name)
             .map_err(|reason| EntryError::Failed(EntryFailure::NameInvalid(reason.to_string())))?;
         at.access
             .check_parent(tx, parent_id)

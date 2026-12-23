@@ -27,4 +27,4 @@ ship: false
 ## Needs
 | need | for | verified by | status |
 |------|-----|-------------|--------|
-| decision D66 | AZ-4779 | asked | asked 2026-12-23 |
+| decision D73 | AZ-4779 | owner answered: B, every new name | met 2026-12-23 |

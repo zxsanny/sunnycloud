@@ -735,6 +735,8 @@ Black-box specifications (no test code). Attacks are mounted through public inte
 | 3 | Raise the configured limit to 200 MiB | 101 MiB accepted |
 | 4 | Take a photo with camera backup on | Uploaded to a normal folder; vault entry count unchanged |
 | 5 | Search the database and API responses for a vault file name marker | 0 matches; only sizes and ciphertext IDs visible |
+| 5b | Compare the stored length of new names of 1 and of 256 letters | Equal: 1,444 characters (AZ-4779); the length of a name is not visible |
+| 5c | Create a folder outside a vault with a name of 1,444 characters | Refused as an invalid name |
 | 6 | Thumbnail and transcode jobs for vault files | Jobs = 0; thumbnail endpoint 404 |
 | 7 | Unlock a vault (key derivation) on a native client and in the browser | ≤ 1 s native, ≤ 2 s browser (RR Thresholds #6) |
 

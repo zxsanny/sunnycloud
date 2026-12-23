@@ -93,7 +93,7 @@ test('a vault is made, used, locked and opened again, and nothing readable is le
   const hash = createHash('sha256').update(content).digest('hex');
   await expect.poll(() => savedHash(page)).toBe(hash);
   const inVault = api.tree.childrenOf(api.vaults[0]?.root ?? '');
-  expect(inVault.map((node) => node.name.length)).toEqual([216]);
+  expect(inVault.map((node) => node.name.length)).toEqual([1444]);
   const stored = api.content.files.get(inVault[0]?.current_revision ?? '');
   expect(Buffer.from(stored?.bytes ?? []).includes(Buffer.from(content.slice(0, 64)))).toBe(false);
 

@@ -1,6 +1,6 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { ApiError, NodeView } from '$lib/api';
-import { UPLOAD_ERROR_TEXT } from '$lib/transfer';
+import { UPLOAD_ERROR_TEXT, savedName } from '$lib/transfer';
 import { AddingRun } from './adding.svelte';
 import type { VaultResult } from './client';
 import type { KnownRecord } from './known';
@@ -600,13 +600,15 @@ export class VaultStore {
     const { api, client, download } = this.deps;
     const label = this.labelOf(node);
     if (label === null || !node.current_revision) return;
+    // A name in the vault can be longer than a disk takes.
+    const target = savedName(label, node.kind);
     let sink: { kind: 'memory' } | { kind: 'picker'; handle: FileSystemFileHandle } = {
       kind: 'memory',
     };
     if (download.pickFile) {
       try {
         // Before any request: the browser opens the dialog only right after the click.
-        sink = { kind: 'picker', handle: await download.pickFile(label) };
+        sink = { kind: 'picker', handle: await download.pickFile(target) };
       } catch (cause) {
         if (cause instanceof DOMException && cause.name === 'AbortError') return;
         throw cause;
@@ -639,7 +641,7 @@ export class VaultStore {
       (done) => (job.bytesDone = done),
     );
     if (!saved.ok) return this.fail(job, failureText(saved.failure));
-    if (saved.value.file !== null) download.saveFile(new File([saved.value.file], label), label);
+    if (saved.value.file !== null) download.saveFile(new File([saved.value.file], target), target);
     this.dismiss(job.id);
   }
 

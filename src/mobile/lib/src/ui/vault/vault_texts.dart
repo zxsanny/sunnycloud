@@ -27,7 +27,7 @@ String vaultErrorText(Object error) => switch (error) {
     'Locked' => 'The vault was locked.',
     'NameNotAllowed' => 'This name is not allowed. A name cannot be empty or have a slash (/) in it.',
     'NameTooLong' =>
-      'This name is too long: a name in the vault can have up to $limit bytes (about $limit Latin letters).',
+      'This name is too long: a name in the vault can have up to $limit letters.',
     'NameTaken' => 'The folder has this name already.',
     'FileTooLarge' => 'A file in the vault can be up to ${limitText(limit ?? 0)}.',
     'FileDamaged' => 'It was changed or damaged on the server.',

@@ -1,9 +1,10 @@
-//! AZ-4659: a sealed name survives the server's name rules and says when it was changed.
+//! AZ-4659, AZ-4779: a sealed name survives the server's name rules and says when it was changed.
 
+use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use sc_names::{conflict_copy_name, is_sealed_name, name_key, validate_name};
+use sc_names::{conflict_copy_name, is_sealed_name, name_key, validate_stored_name};
 
 use super::*;
 use crate::tests::{Seeded, seeded, vault};
@@ -11,7 +12,17 @@ use crate::tests::{Seeded, seeded, vault};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
-const LONGEST: &str = "Протокол засідання наукової ради від 16 грудня 2026 р. (2026).pdf";
+/// [`ENTRY_NAME_MAX_CHARS`] letters.
+fn longest() -> String {
+    format!(
+        "{}.pdf",
+        "Протокол засідання ради від 16.12.26 "
+            .repeat(7)
+            .chars()
+            .take(252)
+            .collect::<String>()
+    )
+}
 
 fn file_id(source: &mut Seeded) -> FileId {
     FileId::new(source).expect("the seeded source never fails")
@@ -35,7 +46,8 @@ fn names_come_back_after_the_servers_name_rules() {
     // Arrange
     let mut source = seeded(1);
     let vault = vault(&mut source);
-    assert_eq!(LONGEST.len(), ENTRY_NAME_MAX_BYTES, "the longest name");
+    let (longest, emoji) = (longest(), "📷".repeat(ENTRY_NAME_MAX_CHARS));
+    assert_eq!(longest.chars().count(), ENTRY_NAME_MAX_CHARS);
     let names = [
         "Readme.md",
         "README.MD",
@@ -45,14 +57,15 @@ fn names_come_back_after_the_servers_name_rules() {
         "straße",
         "STRASSE",
         "x",
-        LONGEST,
+        &longest,
+        &emoji,
     ];
     let mut keys = Vec::new();
 
     for name in names.iter().chain(&names) {
         for (text, kind, id) in sealed(&vault, name, &mut source) {
             // Act
-            let stored = validate_name(&text).expect("the server accepts a sealed name");
+            let stored = validate_stored_name(&text).expect("the server accepts a sealed name");
             keys.push(name_key(&stored).as_str().to_string());
             let opened = open_name(&vault, stored.as_str(), kind).expect("its own name");
 
@@ -77,12 +90,14 @@ fn copies_of_copies_made_by_the_server_stay_readable() {
     let vault = vault(&mut source);
     let at = sc_clock::Timestamp::from_unix_micros(1_793_889_059_000_000);
     let long = "Ноутбук ".repeat(30);
+    let longest = longest();
     let labels = ["", "v1.2", "laptop", "a.b.c.d", ".", &long];
 
     for number in [1, 2, 999] {
         for label in labels {
-            for (text, kind, id) in sealed(&vault, LONGEST, &mut source) {
-                let mut listed = validate_name(&text).expect("the server accepts a sealed name");
+            for (text, kind, id) in sealed(&vault, &longest, &mut source) {
+                let mut listed =
+                    validate_stored_name(&text).expect("the server accepts a sealed name");
                 for copy in 1..=5 {
                     // Act
                     listed = conflict_copy_name(&listed, at, label, number);
@@ -93,7 +108,7 @@ fn copies_of_copies_made_by_the_server_stay_readable() {
                     let opened = opened.unwrap_or_else(|error| {
                         panic!("copy {copy} for {label:?}, number {number}: {error}")
                     });
-                    assert_eq!(opened.name.as_str(), LONGEST);
+                    assert_eq!(opened.name.as_str(), longest);
                     assert_eq!(opened.file_id, id);
                     assert_eq!(opened.server_suffix, listed.as_str()[SEALED_NAME_LEN..]);
                     assert!(opened.server_suffix.contains(" (conflict copy "));
@@ -134,7 +149,16 @@ fn altered_foreign_and_plain_names_are_refused() {
     let plain = "holiday photo ".repeat(18);
     let cut = &file[..SEALED_NAME_LEN - 1];
     let cyrillic = "ж".repeat(127);
-    for text in ["", "Звіт.pdf", &plain, cut, &cyrillic] {
+    let (long_plain, long_cyrillic) = (plain.repeat(8), cyrillic.repeat(8));
+    for text in [
+        "",
+        "Звіт.pdf",
+        &plain,
+        cut,
+        &cyrillic,
+        &long_plain,
+        &long_cyrillic,
+    ] {
         assert_eq!(refused(text, EntryKind::File), rejected, "{text:?}");
     }
 }
@@ -146,17 +170,17 @@ fn sealed_content_that_breaks_the_layout_is_refused() {
     let mut source = seeded(4);
     let vault = vault(&mut source);
     let mut too_long = [0; CONTENT_LEN];
-    too_long[FILE_ID_LEN] = ENTRY_NAME_MAX_BYTES as u8 + 1;
+    too_long[FILE_ID_LEN..FILE_ID_LEN + 2].copy_from_slice(&(NAME_ROOM as u16 + 1).to_be_bytes());
     let mut hidden = [0; CONTENT_LEN];
     hidden[CONTENT_LEN - 1] = b'x';
     let mut not_text = [0; CONTENT_LEN];
-    not_text[FILE_ID_LEN] = 1;
-    not_text[FILE_ID_LEN + 1] = 0xFF;
+    not_text[FILE_ID_LEN + 1] = 1;
+    not_text[FILE_ID_LEN + 2] = 0xFF;
 
     for content in [too_long, hidden, not_text] {
-        let mut bytes = [FORMAT_VERSION; BYTES_LEN];
+        let mut bytes = [V2.version; BYTES_LEN];
         bytes[1..].copy_from_slice(&seal::<SEALED_LEN>(
-            &vault.key.derive(KEY_CONTEXT),
+            &vault.key.derive(V2.key_context),
             &random(&mut source).expect("the seeded source never fails"),
             binding(EntryKind::Folder, &vault.known.vault_id).as_ref(),
             &content,
@@ -186,12 +210,15 @@ fn a_name_above_the_limit_or_without_random_bytes_is_not_sealed() {
     let mut source = Failing(0);
 
     // Act
-    let too_long = seal_name(&vault, &"a".repeat(105), None, &mut source);
+    let too_long = seal_name(&vault, &"a".repeat(257), None, &mut source);
+    let composed_too_long = seal_name(&vault, &"\u{0457}".repeat(257), None, &mut source);
     let asked = source.0;
     let no_randomness = seal_name(&vault, "a", None, &mut source);
 
     // Assert
-    assert_eq!(too_long, Err(VaultError::TooLarge { limit: 104 }));
+    for refused in [too_long, composed_too_long] {
+        assert_eq!(refused, Err(VaultError::TooLarge { limit: 256 }));
+    }
     assert_eq!(asked, 0, "nothing was drawn for a name that is too long");
     assert_eq!(no_randomness, Err(VaultError::Rng));
 }

@@ -69,13 +69,14 @@ fn scratch_files_are_excluded_by_default_and_the_daemons_own_files_always() {
 
 #[test]
 fn what_is_in_a_vault_is_never_synced() {
-    // Arrange: the form of every encrypted name, and a rule that would bring it back.
-    let sealed = "aZ-9".repeat(54);
+    // Arrange: the two forms of an encrypted name, and a rule that would bring them back.
     let rules = Rules::parse("!*\n", false).expect("rules");
 
     // Act, Assert
-    assert!(rules.excludes(&format!("Vault/{sealed}"), false));
-    assert!(rules.excludes(&format!("Vault/{sealed}/{sealed}"), true));
+    for sealed in ["aZ-9".repeat(54), "aZ-9".repeat(361)] {
+        assert!(rules.excludes(&format!("Vault/{sealed}"), false));
+        assert!(rules.excludes(&format!("Vault/{sealed}/{sealed}"), true));
+    }
     assert!(
         !rules.excludes("Vault", true),
         "the vault's own folder has a readable name"

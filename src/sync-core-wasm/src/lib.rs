@@ -59,6 +59,12 @@ pub fn name_problem(name: &str) -> Option<String> {
     pure::name_problem(name).map(str::to_owned)
 }
 
+/// The same for a file or folder in a vault, whose name has a length limit of its own: never `TooLong`.
+#[wasm_bindgen]
+pub fn entry_name_problem(name: &str) -> Option<String> {
+    pure::entry_name_problem(name).map(str::to_owned)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

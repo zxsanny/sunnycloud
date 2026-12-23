@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use common::valid;
 use sc_clock::Timestamp;
-use sc_names::{NameKey, conflict_copy_name, name_key, validate_name};
+use sc_names::{NameKey, conflict_copy_name, name_key, validate_name, validate_stored_name};
 
 // 2026-11-05 14:30:59 UTC
 const AT: Timestamp = Timestamp::from_unix_micros(1_793_889_059_000_000);
@@ -170,24 +170,26 @@ fn numbered_names_fit_255_bytes_and_differ_also_when_the_stem_is_cut() {
     }
 }
 
-/// The vault's encrypted names are 216 characters without a dot (`sc_names.md`, Conflict copy): cutting one would make
+/// The vault's encrypted names are 216 or 1,444 characters without a dot (`sc_names.md`, Conflict copy): cutting one would make
 /// it unreadable for good.
 #[test]
-fn the_first_216_bytes_of_a_name_without_a_dot_survive_copies_of_copies() {
+fn an_encrypted_name_survives_copies_of_copies() {
     // Arrange
-    let name = "Ab_-5678".repeat(27);
-    assert_eq!(name.len(), 216);
+    let (short, long_form) = ("Ab_-5678".repeat(27), "Ab_-".repeat(361));
     let long = "v1.2 ".repeat(60);
 
-    for label in ["", "laptop", "v1.2", ".", &long] {
-        for number in [1, 2, 999] {
-            let mut copy = valid(&name);
-            for _ in 0..5 {
-                // Act
-                copy = conflict_copy_name(&copy, AT, label, number);
+    for name in [&short, &long_form] {
+        for label in ["", "laptop", "v1.2", ".", &long] {
+            for number in [1, 2, 999] {
+                let mut copy = validate_stored_name(name).expect("a stored name");
+                for _ in 0..5 {
+                    // Act
+                    copy = conflict_copy_name(&copy, AT, label, number);
 
-                // Assert
-                assert!(copy.as_str().starts_with(&name), "{label:?}: {copy}");
+                    // Assert
+                    assert!(copy.as_str().starts_with(name), "{label:?}: {copy}");
+                    assert!(validate_stored_name(copy.as_str()).is_ok(), "{copy}");
+                }
             }
         }
     }

@@ -215,7 +215,10 @@ fn encrypted_names_are_those_of_the_vector_file_and_open() {
     let vault = opened(&vectors);
     let id = bytes(&vectors, "file_id");
 
-    for vector in list(&vectors, "names") {
+    // This crate writes no more names of version 1, but the vaults that exist are full of them.
+    let old = list(&vectors, "names_v1").iter().map(|name| (name, false));
+    let new = list(&vectors, "names").iter().map(|name| (name, true));
+    for (vector, is_written) in old.chain(new) {
         let file_id = match vector["folder"].as_bool() {
             Some(true) => None,
             _ => Some(FileId::new(&mut Listed(id.clone())).expect("16 bytes")),
@@ -232,9 +235,11 @@ fn encrypted_names_are_those_of_the_vector_file_and_open() {
 
         // Assert
         let label = &vector["name"];
-        assert_eq!(sealed.as_deref(), Ok(text(vector, "sealed")), "{label}");
+        if is_written {
+            assert_eq!(sealed.as_deref(), Ok(text(vector, "sealed")), "{label}");
+        }
         let opened = opened.expect("its own name");
-        assert_eq!(opened.name.as_str(), name, "{label}");
+        assert_eq!(opened.name.as_str(), text(vector, "opened"), "{label}");
         assert_eq!(opened.file_id, file_id, "{label}");
     }
 }

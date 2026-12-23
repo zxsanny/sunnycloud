@@ -20,7 +20,7 @@ One definition of "a legal name", of the case-insensitive key and of what a clie
 `FsProfile` = `WindowsNtfs`, `PosixCaseSensitive`, `CaseInsensitivePreserving` (APFS, HFS+, exFAT). Profile detection is done by 14_desktop_daemon per sync root (a probe file test), not here.
 
 ## Server rules (AC-37, AC-42, gap 4)
-- Reject a whole name equal to `.` or `..`, any name containing `/`, NUL, a control character (Unicode Cc) or a bidi-control character (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069). Names are at most 255 bytes of UTF-8 (assumption A1). Everything else is accepted: reserved Windows names, trailing dots and spaces, backslash, colon, case variants, leading dashes, emoji.
+- Reject a whole name equal to `.` or `..`, any name containing `/`, NUL, a control character (Unicode Cc) or a bidi-control character (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069). Names are at most 255 bytes of UTF-8 (assumption A1). A name in a vault can have the encrypted form of 1,444 characters (AZ-4779). Everything else is accepted: reserved Windows names, trailing dots and spaces, backslash, colon, case variants, leading dashes, emoji.
 - `name_key` = NFC then full case folding; computed in Rust only (never in SQL), stored with `name_key_version`; `COLLATE "C"` makes uniqueness byte-exact.
 
 ## Conflict-copy names (server-assigned)

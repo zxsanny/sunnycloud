@@ -165,7 +165,7 @@ describe('files', () => {
 
     // Assert
     const stored = server.contentOf(node);
-    expect(node.name).toMatch(/^[\w-]{216}$/);
+    expect(node.name).toMatch(/^[\w-]{1444}$/);
     expect(Object.keys(stored.meta)).toEqual(['vault_envelope']);
     expect(stored.bytes.length).toBe(content.length + 3 * 16);
     expect(Buffer.from(stored.bytes).includes(Buffer.from(content.slice(0, 32)))).toBe(false);
@@ -225,13 +225,13 @@ describe('names (AC-12)', () => {
     const { page } = await withVault();
 
     // Act
-    const longest = await page.store.sealFolderName('n'.repeat(104));
-    const tooLong = await page.store.sealFolderName('n'.repeat(105));
+    const longest = await page.store.sealFolderName('ї'.repeat(256));
+    const tooLong = await page.store.sealFolderName('ї'.repeat(257));
     const slash = await page.store.sealFolderName('a/b');
 
     // Assert
     expect(longest.ok).toBe(true);
-    expect(tooLong).toMatchObject({ ok: false, failure: { code: 'NameTooLong', detail: 104 } });
+    expect(tooLong).toMatchObject({ ok: false, failure: { code: 'NameTooLong', detail: 256 } });
     expect(slash).toMatchObject({
       ok: false,
       failure: { code: 'NameNotAllowed', detail: 'Slash' },

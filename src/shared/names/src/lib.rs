@@ -24,7 +24,9 @@ pub use consts::{COLLISION_SUFFIX_CLOSE, COLLISION_SUFFIX_OPEN, RESERVED_DEVICE_
 pub use escape::{EscapedName, escape_name};
 pub use key::{NAME_KEY_UNICODE_VERSION, NAME_KEY_VERSION, NameKey, name_key};
 pub use lookup::NameLookup;
-pub use name::{MAX_NAME_BYTES, NameError, ValidName, validate_name};
-pub use path::split_path;
+pub use name::{MAX_NAME_BYTES, NameError, ValidName, check_name_form, validate_name};
+pub use path::{split_path, split_stored_path};
 pub use portable::{FsProfile, Portable, Reason, portable_check};
-pub use sealed::is_sealed_name;
+pub use sealed::{
+    MAX_LONG_SEALED_NAME_BYTES, is_long_sealed_name, is_sealed_name, validate_stored_name,
+};

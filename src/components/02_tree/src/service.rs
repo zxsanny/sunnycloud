@@ -13,7 +13,7 @@ use contracts::{
 use sc_clock::Clock;
 use sc_db::{Db, DbError, DbTx, Scope};
 use sc_ids::new_id;
-use sc_names::{ValidName, name_key, validate_name};
+use sc_names::{ValidName, name_key, validate_stored_name};
 use uuid::Uuid;
 
 use crate::node_repo::{self, CurrentContent, NewFolder, NodeChange, NodeRow};
@@ -201,10 +201,13 @@ impl PgTreeService {
                     None => current_parent,
                 };
                 // The parent's vault, not the node's: the vault root keeps a name everybody can read.
-                if let (Some(name), Some(_)) = (new_name, node.vault_id) {
-                    let vault = node_repo::vault_of(tx, account, parent_id)
-                        .await
-                        .map_err(unexpected)?;
+                if let Some(name) = new_name {
+                    let vault = match node.vault_id {
+                        Some(_) => node_repo::vault_of(tx, account, parent_id)
+                            .await
+                            .map_err(unexpected)?,
+                        None => None,
+                    };
                     check_name(vault, name)?;
                 }
                 let change = NodeChange {
@@ -397,8 +400,9 @@ fn usable_parent(parent: Option<NodeRow>) -> Result<Option<Uuid>, TreeServiceErr
     }
 }
 
+/// The caller asks `check_name` once it knows the vault.
 fn valid(name: &str) -> Result<ValidName, TreeServiceError> {
-    validate_name(name).map_err(|reason| TreeServiceError::NameInvalid(reason.to_string()))
+    validate_stored_name(name).map_err(|reason| TreeServiceError::NameInvalid(reason.to_string()))
 }
 
 fn name_conflict(error: DbError) -> TreeServiceError {
