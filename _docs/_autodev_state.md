@@ -128,3 +128,9 @@ role: launcher
   - session: uds:/run/user/1000/cc-socks/2812721.sock
   - tasks: AZ-4771 to AZ-4774 Edit Excel files together in the web app
   - status: in progress
+- word-editor-4c95f9
+  - path: /home/zxsanny/dev/sunnycloud-dc0ecbda19295b37/word-editor-4c95f9
+  - branch: claude/word-editor-4c95f9
+  - tasks: AZ-4775 to AZ-4777 Edit Word files together in the web app (waits for AZ-4771 of loop 28)
+  - expected done: 2026-12-24T18:00Z
+  - status: in progress
