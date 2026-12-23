@@ -122,3 +122,9 @@ role: launcher
   - branch: loop/27-files-context-menu
   - tasks: AZ-4762 Right-click menus on the Files page (5 pts)
   - status: merged (2026-12-23, 8ec80355; web checks and all browser tests of the merge green)
+- excel-editor-b5025a
+  - path: /home/zxsanny/dev/sunnycloud-dc0ecbda19295b37/excel-editor-b5025a
+  - branch: claude/excel-editor-b5025a (AZ-4771 comes first, from loop/28-office-process; that merge keeps the worktree)
+  - session: uds:/run/user/1000/cc-socks/2812721.sock
+  - tasks: AZ-4771 to AZ-4774 Edit Excel files together in the web app
+  - status: in progress
