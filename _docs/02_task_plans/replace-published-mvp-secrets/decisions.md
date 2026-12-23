@@ -55,10 +55,10 @@ harvestable ciphertext in the public history, which is the problem this item exi
 **Recommendation**: C. It is the only option that does not leak, and among the two that do not, it is the simpler
 one: no second repository, keys or scripts for about two values the consoles can issue again.
 **Second opinion**: an independent agent (Opus, read-only) chose C, with B as runner-up: **agrees**.
-**Outcome**: partly answered 2026-12-23. The owner: "aren't we would use vault for that?", then "sops + age implementation":
-the SOPS + age store stays, so C is out. Still open: whether the encrypted files stay in this public repository (A) or
-move to a private one (B). Recommendation between the two: B, because A adds a permanent public copy of every new value.
-**Flagged**: no
+**Outcome**: A, owner 2026-12-23 (chat): "sops + age implementation", then "Keep it public". The recommendation was a
+private repository. D15 stands: new values are encrypted into `deploy/vault/mvp/` in this public repository. Accepted
+with it: every new value leaves a permanent public ciphertext, readable by whoever gets one of the two age keys.
+**Flagged**: yes, revisit-security
 
 ### S2: The stopped zxstation MVP's data
 

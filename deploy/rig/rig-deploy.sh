@@ -106,6 +106,13 @@ cmd_init() {
 }
 
 # ---- replace-secrets --------------------------------------------------------------------------------------------------
+# A step failed: the uploaded values must not stay on rig beside the ones in use.
+drop_incoming() {
+  rrun 'rm -f "$SHARED/incoming/oidc_client_secret" "$SHARED/incoming/apple_p8"' \
+    || die "replace-secrets failed and rig does not answer: run it again, or delete $RIG_ROOT/shared/incoming/ on rig (it may hold a new value)"
+  die "replace-secrets failed: the uploaded files are removed from rig and the api was not recreated; run it again"
+}
+
 # The api is the only service that mounts the client secret and the Apple key (deploy/compose.yml). A secret file is a bind
 # mount of the file as it was when the container started, so the api is recreated, not restarted.
 cmd_replace_secrets() {
@@ -122,10 +129,10 @@ cmd_replace_secrets() {
   [[ -z "$apple_key" || -s "$apple_key" ]] || die "replace-secrets: $apple_key is missing or empty" 2
   cur="$(rrun 'cat "$SHARED/current"')" || die "replace-secrets: no release is deployed on rig (shared/current)"
   if [[ -n "$secret_file" ]]; then
-    has_secret=1; rrun_with "$secret_file" 'umask 077; mkdir -p "$SHARED/incoming"; cat > "$SHARED/incoming/oidc_client_secret"'
+    has_secret=1; rrun_with "$secret_file" 'umask 077; mkdir -p "$SHARED/incoming"; cat > "$SHARED/incoming/oidc_client_secret"' || drop_incoming
   fi
   if [[ -n "$apple_key" ]]; then
-    has_apple=1; rrun_with "$apple_key" 'umask 077; mkdir -p "$SHARED/incoming"; cat > "$SHARED/incoming/apple_p8"'
+    has_apple=1; rrun_with "$apple_key" 'umask 077; mkdir -p "$SHARED/incoming"; cat > "$SHARED/incoming/apple_p8"' || drop_incoming
   fi
   rrun_with "$REPO_ROOT/deploy/rig/rig-secrets.sh" '
     args=(--replace)
@@ -135,7 +142,7 @@ cmd_replace_secrets() {
     rc=0
     RIG_SHARED_DIR="$SHARED" bash -s -- "${args[@]}" || rc=$?
     rm -f "$SHARED/incoming/oidc_client_secret" "$SHARED/incoming/apple_p8"
-    exit "$rc"' "$has_secret" "$has_apple" "$apple_key_id"
+    exit "$rc"' "$has_secret" "$has_apple" "$apple_key_id" || drop_incoming
   log "recreating the api of ${cur:0:12} so it reads the new files"
   SSH_LIMIT=300 rrun 'rcompose "$1" up -d --no-build --no-deps --force-recreate api' "$cur" || die "the api did not start again: read 'rig-deploy.sh logs api'"
   wait_healthy "$cur" || die "the stack is not healthy after the api was recreated"

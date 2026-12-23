@@ -1,0 +1,33 @@
+# Autodev Loop Plan — Loop 8
+
+loop: 8
+kind: product
+confirmed: true
+branch: loop/8-replace-published-mvp-secrets
+ship: false   # no release: the live change is `replace-secrets`, run only on the owner's word
+
+## Steps
+| id | step | name | include | reason |
+|----|------|------|---------|--------|
+| decompose-feature | 9.5 | Decompose Feature | no | 3 points |
+| implement | 10 | Implement | yes | AZ-4760 |
+| feature-assess | 10.5 | Feature Assessment | yes | always |
+| run-tests | 11 | Run Tests | yes | deploy scripts and docs only: shellcheck, stand-in runs, `check-pinning.sh`, `secrets-check.sh` |
+| test-spec-sync | 12 | Test-Spec Sync | no | no product scenario changes |
+| update-docs | 13 | Update Docs | no | the runbooks are part of the task |
+| security | 14 | Security Audit | yes | `full`: secrets and `deploy/**`, a revisit-security row |
+| performance | 15 | Performance Test | no | no performance criterion |
+| local-deploy | — | Local deploy | yes | |
+| smoke | — | Smoke | yes | the sign-ins need the owner |
+| deploy | 16 | Deploy | no | |
+| release | 16.5 | Release | no | |
+| migration | 16.7 | Cutover | no | |
+| retrospective | 17 | Retrospective | no | no incident |
+
+## Needs
+| need | for | verified by | status |
+|------|-----|-------------|--------|
+| `secrets-dev/provider_oidc_client_secret.new` | AC-5 | `google-secret-probe.sh` says accepted | asked 2026-12-23 |
+| `secrets-dev/apple_p8.new` and its Key ID | AC-5 | `openssl pkey` reads it | asked 2026-12-23 |
+| The owner's word to change the live site, then two sign-ins | AC-5 | chat | asked 2026-12-23 |
+| Decision S2: the old MVP's data | AC-6 | chat | asked 2026-12-19, 2026-12-23 |

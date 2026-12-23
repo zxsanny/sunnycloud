@@ -20,8 +20,8 @@ Found on 2026-12-19 (names only):
 - `rig-secrets.sh` never overwrites a secret file that has content, so it has no way to put a replaced secret in place.
 
 ## Outcome
-Every secret published this way is either replaced or known to be out of use. How new secrets are kept is decided and
-written down, and no new secret is added to the public repository.
+Every secret published this way is either replaced or known to be out of use, and how new ones are kept is written down.
+The owner decided on 2026-12-23 that they stay encrypted in this public repository (decisions.md S1).
 
 ## Code sections
 `.sops.yaml`, `deploy/vault/mvp/`, `scripts/dev/secrets-*.sh`, `deploy/rig/rig-secrets.sh`, `deploy/rig/rig-deploy.sh`,
@@ -30,7 +30,8 @@ written down, and no new secret is added to the public repository.
 ## Acceptance checks
 1. A list names each published secret, where it is used, and whether it is replaced or out of use.
 2. rig can take a replaced Google client secret and a replaced Apple key without a fresh install, and prints names only.
-3. Google's token endpoint accepts the new client secret and refuses the old one; the same for the Apple key.
+3. Google's token endpoint accepts the new client secret and refuses the old one. For Apple a real sign-in is
+   the check: its token endpoint gives a wrong key the same answer (tried 2026-12-23).
 4. The zxstation MVP data is either deleted or rewrapped under a master key that was never published.
 
 ## Needs
