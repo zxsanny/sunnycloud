@@ -3,14 +3,13 @@
 
 use std::sync::Arc;
 
-use betteroffice_xlsx::{
-    CalculationOptions, CellInput, CellRange, Error, MAX_COLS, MAX_ROWS, MutationResult, SheetId,
-    Workbook, WorkbookModel,
-};
+use betteroffice_xlsx::{CalculationOptions, CellInput, Error, MutationResult, SheetId, Workbook};
 use serde::{Deserialize, Serialize};
 
-use crate::edit::{Axis, Edit, cell};
+use crate::area::cell;
+use crate::edit::Edit;
 use crate::parts::with_names_as_referred;
+use crate::stays::Opened;
 
 /// Later edits an undo reads anew at most.
 const MOST_REREAD: usize = 200;
@@ -80,6 +79,7 @@ pub(crate) struct Standing {
 
 /// What an entry of the log did to the places in the workbook, for edits made before it was known.
 struct Logged {
+    id: u64,
     shift: Option<Edit>,
     names: Arc<[String]>,
 }
@@ -103,7 +103,9 @@ pub struct Book {
     now: Option<f64>,
     log: Vec<Logged>,
     pub(crate) standing: Vec<Standing>,
-    names_at_open: Arc<[String]>,
+    opened: Opened,
+    /// After each step the engine can undo, and before the first: which sheet of the opened file each one is.
+    sheets: Vec<Arc<[Option<u32>]>>,
 }
 
 impl Book {
@@ -117,8 +119,12 @@ impl Book {
         let workbook = Workbook::open_recalculating_stale(file, options, Some(SEED))
             .map_err(BookError::Unreadable)?;
         let names = names(&workbook);
+        let sheets = (0..).zip(names.iter()).map(|(at, _)| Some(at)).collect();
+        let opened =
+            Opened::read(file, names).map_err(|why| BookError::Unreadable(Error::Package(why)))?;
         Ok(Book {
-            names_at_open: names,
+            opened,
+            sheets: vec![sheets],
             workbook,
             first,
             opened_at: first,
@@ -162,26 +168,21 @@ impl Book {
         self.opened_at = new.first;
         self.workbook = new.workbook;
         self.standing.clear();
-        self.names_at_open = new.names_at_open;
+        (self.opened, self.sheets) = (new.opened, new.sheets);
         Ok(())
     }
 
     /// Names in the opened file of the sheets that people have taken out since.
     pub fn removed(&self) -> Vec<&str> {
-        let mut sheets: Vec<Option<&str>> = self.names_at_open.iter().map(|n| Some(&**n)).collect();
-        let mut removed = Vec::new();
-        for standing in &self.standing {
-            match &standing.edit {
-                Edit::AddSheet { index, .. } => {
-                    sheets.insert((*index as usize).min(sheets.len()), None);
-                }
-                Edit::RemoveSheet { index } if (*index as usize) < sheets.len() => {
-                    removed.extend(sheets.remove(*index as usize));
-                }
-                _ => {}
-            }
-        }
-        removed
+        (0..)
+            .zip(self.opened.names.iter())
+            .filter(|(at, _)| !self.sheets().contains(&Some(*at)))
+            .map(|(_, name)| name.as_str())
+            .collect()
+    }
+
+    fn sheets(&self) -> &[Option<u32>] {
+        self.sheets.last().map_or(&[], |sheets| sheets)
     }
 
     /// How many entries of the log it has.
@@ -191,6 +192,10 @@ impl Book {
 
     /// Takes an edit whose author had seen `seen` entries of the log. What comes back is the entry for the log.
     pub fn propose(&mut self, seen: u64, entry: Entry) -> Result<Entry, Refusal> {
+        // Its author lost the connection before hearing that it had arrived, and sent it again.
+        if self.log.iter().any(|logged| logged.id == entry.id) {
+            return Err(Refusal::Nothing);
+        }
         let act = match entry.act {
             Act::Edit(edit) => {
                 let since = seen
@@ -237,6 +242,7 @@ impl Book {
             Act::Undo(place) => self.take_back(*place)?,
         };
         self.log.push(Logged {
+            id: entry.id,
             shift: undone.shift.clone(),
             names,
         });
@@ -309,7 +315,9 @@ impl Book {
     fn reread(&self, from: usize) -> Result<(Vec<Edit>, Undone), Refusal> {
         let gone = self.standing[from].edit.clone();
         let mut shift = gone.back(&self.names());
-        let mut own = (!gone.moves()).then(|| gone.clone());
+        // A name moves formulas and can also be set again.
+        let sets = !gone.moves() || matches!(gone, Edit::RenameSheet { .. });
+        let mut own = sets.then(|| gone.clone());
         let mut again = Some(gone.clone());
         let mut later = Vec::new();
         let mut with = names_after(&self.names(), &gone);
@@ -353,6 +361,12 @@ impl Book {
     /// Whether the engine has a step to undo now; an edit that changes nothing leaves none.
     pub(crate) fn apply(&mut self, edit: &Edit) -> Result<bool, Refusal> {
         let options = self.options();
+        if let Some(why) = self
+            .opened
+            .why_not(self.workbook.model(), self.sheets(), edit)
+        {
+            return Err(Refusal::NotPossible(why));
+        }
         let done = match edit {
             Edit::Cells { sheet, cells } => {
                 let copied: Vec<bool> = cells.iter().map(|typed| typed.copied).collect();
@@ -366,16 +380,25 @@ impl Book {
                 self.workbook
                     .edit_pasted_cells(SheetId(*sheet), &inputs, &copied, options)
             }
-            edit => {
-                if let Some(why) = left_behind(self.workbook.model(), edit) {
-                    return Err(Refusal::NotPossible(why));
-                }
-                self.workbook
-                    .apply_ops(edit.op().into_iter().collect(), options)
-            }
+            edit => self
+                .workbook
+                .apply_ops(edit.op().into_iter().collect(), options),
         };
-        done.map(|done: MutationResult| done.applied)
-            .map_err(|error| Refusal::NotPossible(error.to_string()))
+        let done: MutationResult = done.map_err(|error| Refusal::NotPossible(error.to_string()))?;
+        if done.applied {
+            let mut sheets = self.sheets().to_vec();
+            match edit {
+                Edit::AddSheet { index, .. } => {
+                    sheets.insert((*index as usize).min(sheets.len()), None);
+                }
+                Edit::RemoveSheet { index } => {
+                    sheets.remove(*index as usize);
+                }
+                _ => {}
+            }
+            self.sheets.push(sheets.into());
+        }
+        Ok(done.applied)
     }
 
     fn options(&self) -> CalculationOptions {
@@ -388,8 +411,9 @@ impl Book {
         let options = self.options();
         self.workbook
             .undo(options)
-            .map(drop)
-            .map_err(|error| Refusal::NotPossible(error.to_string()))
+            .map_err(|error| Refusal::NotPossible(error.to_string()))?;
+        self.sheets.pop();
+        Ok(())
     }
 
     pub(crate) fn names(&self) -> Arc<[String]> {
@@ -421,32 +445,4 @@ pub(crate) fn names_after(names: &[String], edit: &Edit) -> Vec<String> {
         _ => {}
     }
     names
-}
-
-/// What an edit of rows or columns would leave in its old place. The engine moves everything with them but tables and
-/// conditional formatting: a table would lose its headings, and other programs would call the file damaged.
-pub(crate) fn left_behind(model: &WorkbookModel, edit: &Edit) -> Option<String> {
-    let Edit::Lines {
-        sheet, axis, at, ..
-    } = *edit
-    else {
-        return None;
-    };
-    let moves = |area: &CellRange| match axis {
-        Axis::Rows => area.end.row >= at && (area.start.row, area.end.row) != (0, MAX_ROWS - 1),
-        Axis::Cols => area.end.col >= at && (area.start.col, area.end.col) != (0, MAX_COLS - 1),
-    };
-    let mut tables = model.tables.iter();
-    if let Some(table) = tables.find(|table| table.sheet == SheetId(sheet) && moves(&table.range)) {
-        return Some(format!(
-            "the table {} cannot move with the cells",
-            table.name
-        ));
-    }
-    let formats = &model.sheets.get(sheet as usize)?.conditional_formats;
-    formats
-        .iter()
-        .flat_map(|group| group.sqref.split_whitespace())
-        .find(|place| CellRange::parse_a1(place).map_or(true, |area| moves(&area)))
-        .map(|place| format!("the conditional formatting of {place} cannot move with the cells"))
 }

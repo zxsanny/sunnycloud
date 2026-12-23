@@ -9,7 +9,7 @@ use serde_json::{from_slice, from_str, to_string, to_vec};
 use wasm_bindgen::prelude::*;
 use xlsx_render::display_text;
 
-use crate::edit::cell;
+use crate::area::cell;
 use crate::{Area, Book, Copy, Edit, Entry, Followed, Refusal, Typed};
 
 /// Cells looked at or changed at once, at most; the engine's own limit for looks.

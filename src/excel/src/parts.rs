@@ -77,6 +77,32 @@ pub(crate) fn with_names_as_referred(file: &[u8]) -> Result<Option<Vec<u8>>, Str
     rezip_parts(&parts).map(Some)
 }
 
+/// The sheets of the workbook: the name, whether it is hidden, and where its part is in the package.
+pub(crate) fn sheet_parts(
+    package: &RetainedPackage,
+) -> Result<Vec<(String, bool, Option<usize>)>, String> {
+    let at: HashMap<&str, usize> = package
+        .parts()
+        .enumerate()
+        .map(|(at, (name, _))| (name, at))
+        .collect();
+    let read = |name: &str| at.get(name).map(|at| package.read(*at)).transpose();
+    let relations = read(&relations_of(WORKBOOK))?.unwrap_or_default();
+    let targets: HashMap<String, String> = elements(&relations, b"Relationship")
+        .iter()
+        .filter_map(|relation| Some((attribute(relation, b"Id")?, attribute(relation, b"Target")?)))
+        .collect();
+    let workbook = read(WORKBOOK)?.unwrap_or_default();
+    let sheets = elements(&workbook, b"sheet");
+    let sheets = sheets.iter().filter_map(|sheet| {
+        let target = targets.get(&attribute(sheet, b"id")?)?;
+        let part = at.get(resolve(WORKBOOK, target).as_str()).copied();
+        let hidden = attribute(sheet, b"state").is_some_and(|state| state != "visible");
+        Some((attribute(sheet, b"name")?, hidden, part))
+    });
+    Ok(sheets.collect())
+}
+
 /// Everything the file refers to, from its root on, but not through the `without` relations of the workbook.
 fn reached(files: &HashMap<&str, &[u8]>, without: &HashSet<String>) -> HashSet<String> {
     let mut found = HashSet::new();
@@ -165,7 +191,7 @@ fn elements<'a>(xml: &'a [u8], name: &[u8]) -> Vec<BytesStart<'a>> {
     }
 }
 
-fn attribute(element: &BytesStart<'_>, name: &[u8]) -> Option<String> {
+pub(crate) fn attribute(element: &BytesStart<'_>, name: &[u8]) -> Option<String> {
     element
         .attributes()
         .flatten()

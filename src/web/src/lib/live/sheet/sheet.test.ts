@@ -132,6 +132,26 @@ describe('a workbook that several people edit', () => {
     expect([await input(0, 0), live.waiting]).toEqual(['', 0]);
   });
 
+  it('keeps the next edit when one that had arrived is sent again and refused', async () => {
+    // Arrange
+    await opened();
+    room.confirms = false;
+    await live.edit(live.version, typed(0, 0, 'x'));
+    await live.edit(live.version, typed(1, 0, 'y'));
+    await vi.waitFor(() => expect(room.held).toHaveLength(1));
+
+    // Act: it comes back as an entry of the log, and only then the answer to the second one.
+    room.arrived();
+    await vi.waitFor(() => expect(room.held).toHaveLength(2));
+    room.refuse('nothing');
+    room.confirm();
+
+    // Assert
+    await vi.waitFor(() => expect(live.waiting).toBe(0));
+    expect([await input(0, 0), await input(1, 0)]).toEqual(['x', 'y']);
+    expect(live.problem).toBeNull();
+  });
+
   it('undoes an edit only after the server has confirmed it', async () => {
     // Arrange
     await opened();
@@ -339,13 +359,19 @@ describe('what a person has in front of them', () => {
     // Arrange
     const desk = await opened();
     const area = { row: 0, col: 0, toRow: 1, toCol: 1 };
-    await live.edit(live.version, { type: 'merge', sheet: 0, area, merged: true });
+    const merge = async (merged: boolean) => {
+      const { version } = live;
+      room.edit({ type: 'merge', sheet: 0, area, merged });
+      await vi.waitFor(() => expect(live.version).toBeGreaterThan(version));
+    };
+    await merge(true);
 
     // Act
     desk.select(1, 1);
     await desk.startDraft('cell', 'whole');
     await desk.commit();
-    await live.edit(live.version, { type: 'merge', sheet: 0, area, merged: false });
+    await vi.waitFor(() => expect(live.waiting).toBe(0));
+    await merge(false);
 
     // Assert
     expect([await input(0, 0), await input(1, 1)]).toEqual(['whole', '']);

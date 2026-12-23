@@ -77,6 +77,13 @@ export class SheetRoom {
     this.tell(join([0x22], entry));
   }
 
+  /** What was sent last had come over an older connection too. */
+  arrived() {
+    const entry = this.held.at(-1)?.entry ?? new Uint8Array();
+    this.log.push(entry);
+    this.tell(join([0x22], entry));
+  }
+
   refuse(why: string) {
     const { seq = 0 } = this.held.shift() ?? {};
     this.tell(join([0x2b], number(4, seq), new TextEncoder().encode(why)));
