@@ -38,7 +38,7 @@ export function lostParts(original: Parts, saved: Parts, edited: Edited): string
     const before = original[name]!;
     const after = saved[name];
     if (after === undefined) return true;
-    if (Buffer.from(before).equals(after)) return false;
+    if (isSame(before, after)) return false;
     const from = parse(decoder.decode(before));
     const to = parse(decoder.decode(after));
     if (!from || !to || from.name !== to.name || !keepsRoot(from, to)) return true;
@@ -148,4 +148,11 @@ function written(element: Element): string {
 function start({ name, attributes }: Element): string {
   const kept = attributes.filter(([key]) => !IDS.test(key));
   return `<${[name, ...kept.map(([key, value]) => `${key}=${JSON.stringify(value)}`)].join(' ')}>`;
+}
+
+/** Without `Buffer`: this also runs in the page. */
+function isSame(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let at = 0; at < a.length; at += 1) if (a[at] !== b[at]) return false;
+  return true;
 }

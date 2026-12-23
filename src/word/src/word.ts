@@ -82,7 +82,7 @@ function unpacked(document: Uint8Array): Parts {
   }
   // The engine does not see it, so people would not either, and their edits would delete it.
   const hidden = Object.keys(parts).find(
-    (name) => /^word\/.*\.xml$/.test(name) && Buffer.from(parts[name]!).includes('<![CDATA['),
+    (name) => /^word\/.*\.xml$/.test(name) && decoder.decode(parts[name]).includes('<![CDATA['),
   );
   if (hidden) throw new Refused(`text the engine does not read in ${hidden}`);
   return parts;

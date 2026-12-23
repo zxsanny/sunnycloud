@@ -36,6 +36,8 @@ COPY src/web/package.json src/web/bun.lock src/web/bunfig.toml ./
 RUN bun install --frozen-lockfile
 # .dockerignore keeps a local build's dist and wasm out of the context: both come from this build only.
 COPY src/web/ ./
+# The save of a Word file, which the page shares with the Word engine (`$word-file` in vite.config.ts).
+COPY src/word/src /build/word/src
 COPY --from=wasm /build/src/web/wasm ./wasm
 # Vite copies public/ with the modes of the build context (a checkout with a default ACL gives 0660), and `serve`
 # runs as 10001 and refuses a bundle it cannot read whole: every file world-readable, nothing writable.

@@ -39,11 +39,15 @@ export default defineConfig({
     }),
   ],
   resolve: {
+    // `$word-file` has a node_modules of its own beside it; the page takes one engine.
+    dedupe: ['@betteroffice/docx', 'fflate'],
     alias: {
       $lib: fileURLToPath(new URL('./src/lib', import.meta.url)),
       // Output of scripts/build-wasm.sh (gitignored).
       $wasm: fileURLToPath(new URL('./wasm/pkg', import.meta.url)),
       '$vault-wasm': fileURLToPath(new URL('./wasm/vault', import.meta.url)),
+      // The save of the server's Word engine, for edits that outlived their room.
+      '$word-file': fileURLToPath(new URL('../word/src/word.ts', import.meta.url)),
       '$vault-page': fileURLToPath(new URL(vaultPage, import.meta.url)),
     },
   },
