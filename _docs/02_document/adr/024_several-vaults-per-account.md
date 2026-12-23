@@ -46,6 +46,6 @@ vaults, each created and shared on its own, with the list at `/vaults` and every
 - A person can give two vaults the same passphrase; sharing one then gives away the other's. The form says so, nothing prevents it.
 - A made-up vault under a new id is not noticed. The same holds for a browser from the time with one vault until it has opened that
   vault once more: its record does not say which server id it belongs to.
-- The phone app shows the oldest vault only until it has a list of its own. When that vault is erased for good, the phone meets the
-  next one and says that the vault was changed; the person has to confirm it there.
+- A phone app from before 2026-12-23 shows the oldest vault only. When that vault is erased for good, it meets the next one and says
+  that the vault was changed; the person has to confirm it there. Since AZ-4783 the app has the list and a record for each vault.
 - The migration goes back only while no account has more than one vault.

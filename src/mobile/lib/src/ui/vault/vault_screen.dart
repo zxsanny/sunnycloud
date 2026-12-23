@@ -9,6 +9,7 @@ import '../parts.dart';
 import '../theme.dart';
 import 'vault_create.dart';
 import 'vault_folder.dart';
+import 'vault_list.dart';
 import 'vault_parts.dart';
 import 'vault_texts.dart';
 
@@ -49,8 +50,15 @@ class _VaultScreenState extends State<VaultScreen> {
   }
 
   Future<void> _create() async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (context) => CreateVaultPage(channel: widget.model.channel)));
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => CreateVaultPage(
+          channel: widget.model.channel,
+          // Two folders cannot have one name: only the first vault gets a name to start from.
+          name: widget.model.vaults.any((vault) => vault.sharedBy == null) ? '' : 'Vault',
+        ),
+      ),
+    );
     await widget.model.refresh();
   }
 
@@ -61,13 +69,17 @@ class _VaultScreenState extends State<VaultScreen> {
       VaultPhase.open => VaultFolderView(model: model),
       VaultPhase.loading => const _Page(children: [LinearProgressIndicator(semanticsLabel: 'Looking for your vault')]),
       VaultPhase.none => _Page(children: _none(context, model.maxFileBytes!)),
+      VaultPhase.list => _Page(
+        children: [VaultListView(model: model, onCreate: () => unawaited(_create()))],
+      ),
       VaultPhase.locked => _Page(
+        vault: model,
         children: [
           for (final problem in model.problems) ProblemBanner(problem),
-          _Locked(model: model),
+          _Locked(key: ValueKey(model.chosen!.id), model: model),
         ],
       ),
-      VaultPhase.replaced => _Page(children: _replaced(context)),
+      VaultPhase.replaced => _Page(vault: model, children: _replaced(context)),
       VaultPhase.failed => _Page(
         children: [
           SunnyBanner('The vault cannot be shown.', vaultErrorText(model.failure!), danger: true),
@@ -78,6 +90,7 @@ class _VaultScreenState extends State<VaultScreen> {
   }
 
   List<Widget> _none(BuildContext context, int limit) => [
+    if (widget.model.gone case final name?) GoneVaultBanner(name),
     const VaultSign(),
     Text('Keep some files to yourself', style: context.texts.titleLarge),
     Text(
@@ -105,38 +118,52 @@ class _VaultScreenState extends State<VaultScreen> {
       danger: true,
     ),
     Text(
-      'If you did not expect this, stop here and ask the person who runs the server.',
+      'If you did not expect this, stop here and ask the person who runs the server. An old copy could still accept a '
+      'passphrase that you have changed.',
       style: context.texts.bodyLarge,
     ),
-    Text(
-      'It is expected after you made a new vault, or after the server was restored from a backup.',
-      style: context.texts.bodyLarge,
-    ),
+    Text('It is expected after the server was restored from a backup.', style: context.texts.bodyLarge),
     TextButton(
       style: TextButton.styleFrom(foregroundColor: context.tokens.danger, minimumSize: const Size.fromHeight(44)),
       onPressed: () => unawaited(widget.model.acceptReplaced()),
-      child: const Text('I made a new vault, or the server was restored', textAlign: TextAlign.center),
+      child: const Text('The server was restored from a backup', textAlign: TextAlign.center),
     ),
   ];
 }
 
 class _Page extends StatelessWidget {
-  const _Page({required this.children});
+  const _Page({required this.children, this.vault});
 
   final List<Widget> children;
 
+  /// Set on the page of the chosen vault, from which the way back is the list.
+  final VaultModel? vault;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Row(spacing: 12, children: [BrandMark(), Text('Vault')])),
-    body: ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      children: [for (final child in children) Padding(padding: const EdgeInsets.only(bottom: 16), child: child)],
+  Widget build(BuildContext context) => PopScope(
+    canPop: vault == null,
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped) vault?.leave();
+    },
+    child: Scaffold(
+      appBar: AppBar(
+        leading: vault == null
+            ? null
+            : IconButton(icon: const Icon(LucideIcons.chevronLeft), tooltip: 'Back', onPressed: vault!.leave),
+        title: vault == null
+            ? const Row(spacing: 12, children: [BrandMark(), Text('Vault')])
+            : Text(vault!.chosen!.name),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        children: [for (final child in children) Padding(padding: const EdgeInsets.only(bottom: 16), child: child)],
+      ),
     ),
   );
 }
 
 class _Locked extends StatefulWidget {
-  const _Locked({required this.model});
+  const _Locked({super.key, required this.model});
 
   final VaultModel model;
 

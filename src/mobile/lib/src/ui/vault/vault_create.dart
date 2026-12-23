@@ -12,9 +12,12 @@ import 'vault_texts.dart';
 /// Makes a vault: the passphrase, then the recovery key, which is shown once. There is no way back while the vault is
 /// being made or the key is on the screen: nobody can show the key again.
 class CreateVaultPage extends StatefulWidget {
-  const CreateVaultPage({super.key, required this.channel});
+  const CreateVaultPage({super.key, required this.channel, required this.name});
 
   final VaultChannel channel;
+
+  /// What the name of the vault starts from.
+  final String name;
 
   @override
   State<CreateVaultPage> createState() => _CreateVaultPageState();
@@ -23,6 +26,8 @@ class CreateVaultPage extends StatefulWidget {
 class _CreateVaultPageState extends State<CreateVaultPage> {
   final _passphrase = TextEditingController();
   final _again = TextEditingController();
+  late final _name = TextEditingController(text: widget.name);
+  String? _nameError;
   String? _suggestion;
   String? _error;
   var _busy = false;
@@ -39,6 +44,7 @@ class _CreateVaultPageState extends State<CreateVaultPage> {
   void dispose() {
     _passphrase.dispose();
     _again.dispose();
+    _name.dispose();
     super.dispose();
   }
 
@@ -61,19 +67,28 @@ class _CreateVaultPageState extends State<CreateVaultPage> {
   Future<void> _create() async {
     setState(() {
       _busy = true;
-      _error = null;
+      _error = _nameError = null;
     });
     String? recoveryKey;
     String? error;
+    String? nameError;
     try {
-      recoveryKey = await widget.channel.create(_passphrase.text, 'Vault');
+      recoveryKey = await widget.channel.create(_passphrase.text, _name.text.trim());
     } on VaultError catch (e) {
-      error = vaultErrorText(e);
+      switch (e.code) {
+        case 'NameTaken':
+          nameError = 'Your files already have a folder with this name. Choose another name for the vault.';
+        case 'NameNotAllowed' || 'NameTooLong':
+          nameError = vaultErrorText(e);
+        default:
+          error = vaultErrorText(e);
+      }
     }
     if (!mounted) return;
     setState(() {
       _busy = false;
       _error = error;
+      _nameError = nameError;
       _recoveryKey = recoveryKey;
       if (recoveryKey == null) return;
       _passphrase.clear();
@@ -99,12 +114,13 @@ class _CreateVaultPageState extends State<CreateVaultPage> {
 
   Widget _form(BuildContext context) {
     final differs = _again.text.isNotEmpty && _again.text != _passphrase.text;
-    final ready = _passphrase.text.isNotEmpty && _again.text == _passphrase.text;
+    final ready = _name.text.trim().isNotEmpty && _passphrase.text.isNotEmpty && _again.text == _passphrase.text;
     return _Page(
       title: 'New vault',
       children: [
         Text(
-          'You type it each time you open the vault. The easiest strong one is six random words.',
+          'You type the passphrase each time you open the vault. The easiest strong one is six random words. To share the '
+          'vault you tell people its passphrase, so give each vault a passphrase of its own.',
           style: context.texts.bodyLarge,
         ),
         if (_suggestion case final suggestion?)
@@ -134,6 +150,29 @@ class _CreateVaultPageState extends State<CreateVaultPage> {
           error: differs ? 'The two are not the same.' : null,
           enabled: !_busy,
           onChanged: (_) => setState(() {}),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
+          children: [
+            ExcludeSemantics(child: Text('Name of the vault', style: context.texts.titleMedium)),
+            Semantics(
+              container: true,
+              label: 'Name of the vault',
+              child: TextField(
+                controller: _name,
+                enabled: !_busy,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  errorText: _nameError,
+                  errorMaxLines: 3,
+                  helperText: 'The server can read this name, unlike the names inside the vault.',
+                  helperMaxLines: 3,
+                ),
+                onChanged: (_) => setState(() => _nameError = null),
+              ),
+            ),
+          ],
         ),
         VaultButton('Create the vault', busy: _busy, onPressed: ready ? () => unawaited(_create()) : null),
         Text(

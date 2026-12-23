@@ -9,6 +9,7 @@ mod error;
 mod ffi;
 mod known;
 mod names;
+mod opening;
 mod phone_vault;
 mod scratch;
 mod server;
@@ -16,8 +17,11 @@ mod transfer;
 
 pub use error::PhoneVaultError;
 pub use names::VaultEntry;
-pub use phone_vault::{PhoneVault, VaultState};
-pub use server::{AccountKey, Accounts, SealedFile, ServedVault, VaultItem, VaultServer};
+pub use opening::VaultState;
+pub use phone_vault::PhoneVault;
+pub use server::{
+    AccountKey, Accounts, ListedVault, OfferedHeader, SealedFile, VaultItem, VaultServer,
+};
 
 // The other crates of the library: their exports are part of it.
 pub use mobile_backup;

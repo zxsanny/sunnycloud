@@ -63,3 +63,4 @@
 - [A release build on rig can overload its UPS and cut the power of the whole server](rig-ups-overload-during-build.md) — before a deploy to rig, or any long CPU or GPU job there
 - [Two sessions cannot run the web UI specs at the same time (port 4173 and one results folder in /tmp)](two-sessions-share-the-web-ui-test-port.md) — when `bun run test:ui` says port 4173 is used, or a trace file is missing
 - [A module Worker that awaits at its top level loses its first messages](a-worker-loses-messages-sent-before-it-listens.md) — when a page sometimes waits for ever for a Worker, or before writing one
+- [In the per-user Docker engine on zxstation only root can look up names: image builds fail in `apt-get update`](rootless-docker-under-develop-hides-resolv-conf.md) — before building images or a test stack on the per-user engine

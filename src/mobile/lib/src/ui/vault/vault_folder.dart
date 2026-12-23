@@ -31,7 +31,15 @@ class VaultFolderView extends StatelessWidget {
           leading: inside
               ? IconButton(icon: const Icon(LucideIcons.chevronLeft), tooltip: 'Back', onPressed: model.up)
               : null,
-          title: inside ? Text(model.path.last.name) : const Row(spacing: 12, children: [BrandMark(), Text('Vault')]),
+          title: inside
+              ? Text(model.path.last.name)
+              : Row(
+                  spacing: 12,
+                  children: [
+                    const BrandMark(),
+                    Flexible(child: Text(model.chosen!.name, overflow: TextOverflow.ellipsis)),
+                  ],
+                ),
           actions: [
             TextButton.icon(
               onPressed: () => unawaited(model.lock()),
@@ -53,10 +61,11 @@ class VaultFolderView extends StatelessWidget {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: VaultButton('Add a file', icon: LucideIcons.plus, onPressed: () => unawaited(model.add())),
-            ),
+            if (!model.chosen!.readOnly)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: VaultButton('Add a file', icon: LucideIcons.plus, onPressed: () => unawaited(model.add())),
+              ),
           ],
         ),
       ),
@@ -88,7 +97,9 @@ class VaultFolderView extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 24),
           child: Text(
-            'Nothing here yet. A file you add is encrypted on this phone before it is sent.',
+            model.chosen!.readOnly
+                ? 'Nothing here yet.'
+                : 'Nothing here yet. A file you add is encrypted on this phone before it is sent.',
             style: context.texts.bodySmall,
           ),
         ),
@@ -162,13 +173,15 @@ class _EntryRow extends StatelessWidget {
               subtitle: 'Other apps can read the saved file',
               onTap: () => Navigator.pop(context, (_) => model.save(entry)),
             ),
-            SunnyRow(icon: LucideIcons.pencil, title: 'Rename', onTap: () => Navigator.pop(context, _rename)),
-            SunnyRow(
-              icon: LucideIcons.trash2,
-              title: 'Delete',
-              color: danger,
-              onTap: () => Navigator.pop(context, _delete),
-            ),
+            if (!model.chosen!.readOnly) ...[
+              SunnyRow(icon: LucideIcons.pencil, title: 'Rename', onTap: () => Navigator.pop(context, _rename)),
+              SunnyRow(
+                icon: LucideIcons.trash2,
+                title: 'Delete',
+                color: danger,
+                onTap: () => Navigator.pop(context, _delete),
+              ),
+            ],
           ],
         ),
       ),

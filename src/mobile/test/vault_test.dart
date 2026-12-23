@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -12,13 +13,19 @@ void main() {
 
   Future<void> open(WidgetTester tester, VaultSide side) async {
     vault = side;
-    tester.view.physicalSize = const Size(1080, 3000);
+    tester.view.physicalSize = const Size(1080, 3600);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     NativeSide(statusEvent({'vault': true}));
     await tester.pumpWidget(SunnyCloudApp());
     await tester.pumpAndSettle();
     await tester.tap(find.text('Vault'));
+    await tester.pumpAndSettle();
+  }
+
+  /// Goes from the list to the page of the vault with this name.
+  Future<void> choose(WidgetTester tester, String name) async {
+    await tester.tap(find.byTooltip('Open $name'));
     await tester.pumpAndSettle();
   }
 
@@ -58,6 +65,8 @@ void main() {
     expect(limit, findsOneWidget);
     await press(tester, 'Create a vault');
 
+    expect(tester.widget<TextField>(field('Name of the vault')).controller!.text, 'Vault');
+
     // Act: a weak one first, then the suggestion.
     await tester.enterText(field('Passphrase'), 'summer2026!!');
     await tester.enterText(field('Passphrase again'), 'summer');
@@ -93,9 +102,142 @@ void main() {
     expect(find.text('Add a file'), findsOneWidget);
   });
 
+  testWidgets('own vaults come first, then the shared ones; one in the Trash does not open', (tester) async {
+    // Arrange
+    final side = VaultSide()
+      ..vaults = [
+        listed('papers', 'Papers'),
+        listed('old', 'Old', inTrash: true),
+        listed('share', 'Family', sharedBy: 'Bob', readOnly: true),
+        listed('share2', 'Trip', sharedBy: 'Eve'),
+      ];
+    await open(tester, side);
+
+    // Assert
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    final order = ['YOUR VAULTS', 'Papers', 'Old', 'SHARED WITH YOU', 'Family', 'Trip', 'New vault'].map(top).toList();
+    expect(order, [...order]..sort());
+    expect(find.text('Bob · Can view'), findsOneWidget);
+    expect(find.text('Eve · Can edit'), findsOneWidget);
+    expect(find.textContaining('In the Trash'), findsOneWidget);
+
+    // Act: the one in the Trash, then a shared one and the way back.
+    await press(tester, 'Old');
+    expect(find.text('The vault is locked'), findsNothing);
+    await choose(tester, 'Family');
+    await tester.enterText(field('Passphrase'), 'the words of Bob');
+    await tester.pump();
+    vault.refuse['unlock'] = refusal('WrongPassphrase');
+    await press(tester, 'Open');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    // Assert
+    expect(vault.calls('unlock').single.arguments, {'id': 'share', 'passphrase': 'the words of Bob'});
+    expect(find.text('Papers'), findsOneWidget);
+  });
+
+  testWidgets('a further vault needs a name of its own', (tester) async {
+    // Arrange
+    await open(tester, VaultSide());
+    await press(tester, 'New vault');
+    await press(tester, 'Use this one');
+    final unnamed = enabled(tester, 'Create the vault');
+
+    // Act
+    vault.refuse['create'] = refusal('NameTaken');
+    await tester.enterText(field('Name of the vault'), ' Papers ');
+    await tester.pump();
+    await press(tester, 'Create the vault');
+
+    // Assert
+    expect(unnamed, isFalse);
+    expect((vault.calls('create').single.arguments as Map)['name'], 'Papers');
+    expect(find.textContaining('already have a folder with this name'), findsOneWidget);
+  });
+
+  testWidgets('a vault that may only be viewed offers no change', (tester) async {
+    // Arrange
+    final side = VaultSide(state: 'open')..vaults = [listed('share', 'Family', sharedBy: 'Bob', readOnly: true)];
+    side.folders['root'] = [row('w', 'Will.odt')];
+    await open(tester, side);
+
+    // Act
+    await press(tester, 'Will.odt');
+
+    // Assert
+    expect(find.text('Family'), findsOneWidget);
+    expect(find.text('Save to this phone'), findsOneWidget);
+    for (final change in ['Add a file', 'Rename', 'Delete']) {
+      expect(find.text(change), findsNothing);
+    }
+  });
+
+  testWidgets('a vault that is gone leads back to the list, which says so', (tester) async {
+    // Arrange
+    final side = VaultSide()..vaults = [listed('papers', 'Papers'), listed('share', 'Family', sharedBy: 'Bob')];
+    await open(tester, side);
+    await choose(tester, 'Family');
+
+    // Act
+    side.vaults = [listed('papers', 'Papers')];
+    vault.refuse['unlock'] = refusal('NoVault');
+    await tester.enterText(field('Passphrase'), 'a passphrase');
+    await tester.pump();
+    await press(tester, 'Open');
+
+    // Assert
+    expect(find.textContaining('“Family” cannot be opened any more.', findRichText: true), findsOneWidget);
+    expect(find.text('Papers'), findsOneWidget);
+  });
+
+  for (final outcome in ['opens', 'is refused']) {
+    testWidgets('a vault that $outcome after the way back to the list leaves the list as it is', (tester) async {
+      // Arrange
+      await open(tester, VaultSide());
+      await choose(tester, 'Papers');
+      final answer = vault.hold['unlock'] = Completer<void>();
+      await tester.enterText(field('Passphrase'), 'a passphrase');
+      await tester.pump();
+      await tester.tap(find.text('Open'));
+      await tester.pump();
+
+      // Act
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump();
+      if (outcome == 'is refused') vault.lateRefusal = refusal('NotTheKnownVault');
+      answer.complete();
+      await tester.pumpAndSettle();
+
+      // Assert
+      expect(find.byTooltip('Open Papers'), findsOneWidget);
+    });
+  }
+
+  testWidgets('a vault that is no longer shared closes, and the list says so', (tester) async {
+    // Arrange
+    final side = VaultSide(state: 'open')..vaults = [listed('share', 'Family', sharedBy: 'Bob')];
+    side.folders['root'] = [row('w', 'Will.odt')];
+    await open(tester, side);
+    final shown = find.text('Will.odt').evaluate().length;
+
+    // Act: the app comes back to the front.
+    side.vaultsOnceLocked = [listed('papers', 'Papers')];
+    vault.refuse['list'] = refusal('NotFound');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    // Assert
+    expect(shown, 1);
+    expect(find.text('Will.odt'), findsNothing);
+    expect(find.textContaining('cannot be opened any more', findRichText: true), findsOneWidget);
+  });
+
   testWidgets('a wrong passphrase leaves the vault closed, the recovery key opens it', (tester) async {
     // Arrange
     await open(tester, VaultSide());
+    await choose(tester, 'Papers');
 
     // Act
     vault.refuse['unlock'] = refusal('WrongPassphrase');
@@ -118,6 +260,7 @@ void main() {
   testWidgets('another vault than before is opened only after the person says it is expected', (tester) async {
     // Arrange
     await open(tester, VaultSide());
+    await choose(tester, 'Papers');
     vault.refuse['unlock'] = refusal('NotTheKnownVault');
     await tester.enterText(field('Passphrase'), 'a passphrase');
     await tester.pump();
@@ -130,7 +273,7 @@ void main() {
     await press(tester, 'Vault');
     expect(warned, findsOneWidget);
     expect(vault.calls('forgetKnownVault'), isEmpty);
-    await press(tester, 'I made a new vault, or the server was restored');
+    await press(tester, 'The server was restored from a backup');
 
     // Assert
     expect(vault.calls('forgetKnownVault'), hasLength(1));
@@ -253,6 +396,7 @@ void main() {
   ) async {
     // Arrange
     await open(tester, VaultSide());
+    await choose(tester, 'Papers');
     final whileLocked = [for (final call in vault.calls('screenShown')) call.arguments];
     await tester.enterText(field('Passphrase'), VaultSide.suggestion);
     await tester.pump();

@@ -19,9 +19,10 @@ class VaultChannel {
   Future<VaultState> state() async {
     final answer = await _call<Map<Object?, Object?>>('state');
     return switch (answer!['state']) {
-      'none' => NoVault(answer['max_file_bytes']! as int),
-      'locked' => const LockedVault(),
-      'open' => OpenVault(answer['root']! as String),
+      'closed' => ClosedVaults([
+        for (final vault in answer['vaults']! as List<Object?>) ListedVault._(vault as Map<Object?, Object?>),
+      ], answer['max_file_bytes']! as int),
+      'open' => OpenVault(ListedVault._(answer['vault']! as Map<Object?, Object?>), answer['root']! as String),
       final other => throw FormatException('unknown state of the vault', other),
     };
   }
@@ -37,9 +38,11 @@ class VaultChannel {
   /// Whether the Vault tab is on screen; while it is, the phone makes no picture of it, whatever the vault's state.
   Future<void> screenShown(bool shown) => _call('screenShown', {'shown': shown});
 
-  Future<void> unlock(String passphrase) => _call('unlock', {'passphrase': passphrase});
+  /// [vault] is the id of one that [state] listed.
+  Future<void> unlock(String vault, String passphrase) => _call('unlock', {'id': vault, 'passphrase': passphrase});
 
-  Future<void> unlockWithRecovery(String recoveryKey) => _call('unlockWithRecovery', {'recovery_key': recoveryKey});
+  Future<void> unlockWithRecovery(String vault, String recoveryKey) =>
+      _call('unlockWithRecovery', {'id': vault, 'recovery_key': recoveryKey});
 
   Future<void> forgetKnownVault() => _call('forgetKnownVault');
 
@@ -95,20 +98,39 @@ sealed class VaultState {
   const VaultState();
 }
 
-class NoVault extends VaultState {
-  const NoVault(this.maxFileBytes);
+/// No vault is open. The person's own vaults come first, the oldest at the top, then those that others share with them.
+class ClosedVaults extends VaultState {
+  const ClosedVaults(this.vaults, this.maxFileBytes);
 
+  final List<ListedVault> vaults;
   final int maxFileBytes;
 }
 
-class LockedVault extends VaultState {
-  const LockedVault();
+class OpenVault extends VaultState {
+  const OpenVault(this.vault, this.root);
+
+  final ListedVault vault;
+  final String root;
 }
 
-class OpenVault extends VaultState {
-  const OpenVault(this.root);
+/// One of the vaults the person can open.
+class ListedVault {
+  ListedVault._(Map<Object?, Object?> map)
+    : id = map['id']! as String,
+      name = map['name']! as String,
+      sharedBy = map['shared_by'] as String?,
+      readOnly = map['read_only']! as bool,
+      inTrash = map['in_trash']! as bool;
 
-  final String root;
+  final String id;
+  final String name;
+
+  /// The owner's name when somebody shares the vault with the person.
+  final String? sharedBy;
+
+  /// The person may open and save the files and change nothing.
+  final bool readOnly;
+  final bool inTrash;
 }
 
 class VaultStatus {

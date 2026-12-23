@@ -28,4 +28,4 @@ ship: false
 | need | for | verified by | status |
 |------|-----|-------------|--------|
 | Android SDK, JDK 21, emulator image | app build, smoke | folders in `~/Android/sdk` | ok |
-| Docker from this session | smoke on the test stack | `docker ps` | to check: the socket refused this shell after the reboot of 2026-12-23 |
+| Docker from this session | smoke on the test stack | `docker ps` | ok: the per-user engine (`DOCKER_HOST=unix:///run/user/1000/docker.sock`); the shared one is not for this account (D10) |

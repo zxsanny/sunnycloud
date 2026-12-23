@@ -17,7 +17,7 @@ Epic E-28 has no task for the vault. The Rust library (`mobile_vault`) has no An
 Flutter ones, so what is missing is the Swift side.
 
 ## Outcome
-The iPhone app of v1.2 has the Vault tab with the same screens as Android.
+The iPhone app of v1.2 has the Vault tab with the same screens as Android, the list of vaults included.
 
 ## Code sections
 `scripts/ci/ios-*.sh` and `mobile-check-bindings.sh` (the library from `mobile_vault` and its Swift), `src/mobile/ios/` (the

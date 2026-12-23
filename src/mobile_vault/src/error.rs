@@ -23,11 +23,12 @@ pub enum PhoneVaultError {
     /// A server of a version without the vault.
     #[error("the server offers no vault")]
     NotOffered,
-    #[error("no vault")]
+    /// The vault was erased for good, or is no longer shared with the person.
+    #[error("no such vault")]
     NoVault,
-    /// The account has its vault already, perhaps made by another device a moment ago.
-    #[error("the account has a vault already")]
-    VaultExists,
+    /// The vault may only be viewed: its owner did not let the person change it.
+    #[error("the vault may only be viewed")]
+    ReadOnly,
     /// The vault is locked, or was locked while the call ran.
     #[error("the vault is locked")]
     Locked,
@@ -119,7 +120,8 @@ impl From<SyncError> for PhoneVaultError {
             SyncError::UpgradeRequired { message, .. } => Self::UpgradeRequired { message },
             SyncError::Unauthorized | SyncError::CredentialUnavailable => Self::NotSignedIn,
             SyncError::HashMismatch { .. } => Self::FileDamaged,
-            SyncError::Unexpected { ref code, .. } if code == "vault_exists" => Self::VaultExists,
+            // The owner took the right to change the vault away since it was listed.
+            SyncError::Unexpected { ref code, .. } if code == "forbidden" => Self::ReadOnly,
             SyncError::Transport(_) | SyncError::Cancelled | SyncError::RateLimited { .. } => {
                 warn!(%error, "a request of the vault failed");
                 Self::ServerUnreachable

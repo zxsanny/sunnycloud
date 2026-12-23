@@ -13,7 +13,9 @@ use sync_core_proto::{BLOCK_SIZE, NodeKind, RevisionRef, RevisionView};
 use uuid::Uuid;
 
 use crate::error::PhoneVaultError;
-use crate::server::{AccountKey, Accounts, SealedFile, ServedVault, VaultItem, VaultServer};
+use crate::server::{
+    AccountKey, Accounts, ListedVault, OfferedHeader, SealedFile, VaultItem, VaultServer,
+};
 
 #[derive(Clone)]
 pub(super) struct Revision {
@@ -24,10 +26,16 @@ pub(super) struct Revision {
 pub(super) struct State {
     pub(super) account: AccountKey,
     pub(super) signed_in: bool,
-    pub(super) vault: Option<(ServedVault, Vec<u8>)>,
+    /// Each vault as it is listed, and its header with the server's id of the vault.
+    pub(super) vaults: Vec<(ListedVault, OfferedHeader)>,
     pub(super) items: BTreeMap<Uuid, (Uuid, VaultItem)>,
     pub(super) revisions: BTreeMap<Uuid, Revision>,
-    pub(super) reports: u32,
+    /// The id that the next new vault gets.
+    pub(super) next_vault: Option<Uuid>,
+    /// The vault, or the share, of every reported failure.
+    pub(super) reports: Vec<Uuid>,
+    /// The share each call for a file or folder went through.
+    pub(super) through: Vec<Option<Uuid>>,
     pub(super) limit: u64,
     /// The answer to the next `create_vault` is lost, with the vault made or not.
     pub(super) lose_answer: Option<bool>,
@@ -35,6 +43,7 @@ pub(super) struct State {
 
 pub(super) struct Server {
     account: AccountKey,
+    share: Option<Uuid>,
     state: Arc<Mutex<State>>,
     next: Arc<AtomicU64>,
 }
@@ -58,10 +67,12 @@ impl Phone {
                 root: id(1),
             },
             signed_in: true,
-            vault: None,
+            vaults: Vec::new(),
             items: BTreeMap::new(),
             revisions: BTreeMap::new(),
-            reports: 0,
+            next_vault: None,
+            reports: Vec::new(),
+            through: Vec::new(),
             limit: 100 << 20,
             lose_answer: None,
         }));
@@ -82,6 +93,7 @@ impl Accounts for Phone {
             }
             Ok(Arc::new(Server {
                 account: state.account.clone(),
+                share: None,
                 state: Arc::clone(&self.state),
                 next: Arc::clone(&self.next),
             }) as Arc<dyn VaultServer>)
@@ -92,6 +104,13 @@ impl Accounts for Phone {
 impl Server {
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap()
+    }
+
+    /// The state for a call on a file or folder.
+    fn files(&self) -> MutexGuard<'_, State> {
+        let mut state = self.state();
+        state.through.push(self.share);
+        state
     }
 
     fn id(&self) -> Uuid {
@@ -106,20 +125,45 @@ impl VaultServer for Server {
         &self.account
     }
 
-    fn find_vault(&self) -> Answer<'_, Option<ServedVault>> {
-        Box::pin(async move { Ok(self.state().vault.as_ref().map(|(vault, _)| *vault)) })
+    fn vaults(&self) -> Answer<'_, Vec<ListedVault>> {
+        Box::pin(async move {
+            let state = self.state();
+            Ok(state
+                .vaults
+                .iter()
+                .map(|(vault, _)| vault.clone())
+                .collect())
+        })
+    }
+
+    fn within_share(&self, share: Uuid) -> Arc<dyn VaultServer> {
+        Arc::new(Self {
+            account: self.account.clone(),
+            share: Some(share),
+            state: Arc::clone(&self.state),
+            next: Arc::clone(&self.next),
+        })
     }
 
     fn create_vault(&self, root: Uuid, header: Vec<u8>) -> Answer<'_, Uuid> {
         Box::pin(async move {
             let mut state = self.state();
-            if state.vault.is_some() {
-                return Err(PhoneVaultError::VaultExists);
-            }
             let lost = state.lose_answer.take();
-            let id = self.id();
+            let id = state.next_vault.take().unwrap_or_else(|| self.id());
             if lost != Some(false) {
-                state.vault = Some((ServedVault { id, root }, header));
+                let vault = ListedVault {
+                    id,
+                    root,
+                    name: state.items[&root].1.name.clone(),
+                    shared_by: None,
+                    read_only: false,
+                    in_trash: false,
+                };
+                let offered = OfferedHeader {
+                    vault: id,
+                    bytes: header,
+                };
+                state.vaults.push((vault, offered));
             }
             match lost {
                 Some(_) => Err(PhoneVaultError::ServerUnreachable),
@@ -128,18 +172,18 @@ impl VaultServer for Server {
         })
     }
 
-    fn header(&self, vault: Uuid) -> Answer<'_, Vec<u8>> {
+    fn header<'a>(&'a self, vault: &'a ListedVault) -> Answer<'a, OfferedHeader> {
         Box::pin(async move {
             let state = self.state();
-            let (served, header) = state.vault.as_ref().ok_or(PhoneVaultError::NotFound)?;
-            assert_eq!(served.id, vault);
-            Ok(header.clone())
+            let mut vaults = state.vaults.iter();
+            let found = vaults.find(|(listed, _)| listed.id == vault.id);
+            Ok(found.ok_or(PhoneVaultError::NotFound)?.1.clone())
         })
     }
 
-    fn report_unlock_failure(&self, _vault: Uuid) -> Answer<'_, ()> {
+    fn report_unlock_failure<'a>(&'a self, vault: &'a ListedVault) -> Answer<'a, ()> {
         Box::pin(async move {
-            self.state().reports += 1;
+            self.state().reports.push(vault.id);
             Ok(())
         })
     }
@@ -150,7 +194,7 @@ impl VaultServer for Server {
 
     fn list(&self, folder: Uuid) -> Answer<'_, Vec<VaultItem>> {
         Box::pin(async move {
-            let state = self.state();
+            let state = self.files();
             let here = state.items.values().filter(|(parent, _)| *parent == folder);
             Ok(here.map(|(_, item)| item.clone()).collect())
         })
@@ -167,14 +211,14 @@ impl VaultServer for Server {
                 size: None,
                 updated_at: None,
             };
-            self.state().items.insert(node_id, (parent, item));
+            self.files().items.insert(node_id, (parent, item));
             Ok(node_id)
         })
     }
 
     fn rename(&self, node: Uuid, _parent: Uuid, name: String) -> Answer<'_, ()> {
         Box::pin(async move {
-            let mut state = self.state();
+            let mut state = self.files();
             let (_, item) = state
                 .items
                 .get_mut(&node)
@@ -186,14 +230,14 @@ impl VaultServer for Server {
 
     fn delete(&self, node: Uuid, _revision: Option<Uuid>) -> Answer<'_, ()> {
         Box::pin(async move {
-            let gone = self.state().items.remove(&node);
+            let gone = self.files().items.remove(&node);
             gone.map(drop).ok_or(PhoneVaultError::NotFound)
         })
     }
 
     fn revision(&self, revision: Uuid) -> Answer<'_, RevisionView> {
         Box::pin(async move {
-            let state = self.state();
+            let state = self.files();
             let stored = state
                 .revisions
                 .get(&revision)
@@ -227,7 +271,7 @@ impl VaultServer for Server {
                 size: Some(len),
                 updated_at: None,
             };
-            let mut state = self.state();
+            let mut state = self.files();
             state.items.insert(node_id, (file.parent, item));
             let stored = Revision {
                 content: content.unwrap().to_vec(),
@@ -241,7 +285,7 @@ impl VaultServer for Server {
 
     fn download(&self, revision: RevisionRef, sink: Arc<dyn DownloadSink>) -> Answer<'_, ()> {
         Box::pin(async move {
-            let content = self.state().revisions[&revision.revision_id]
+            let content = self.files().revisions[&revision.revision_id]
                 .content
                 .clone();
             for (index, block) in content.chunks(BLOCK_SIZE).enumerate() {

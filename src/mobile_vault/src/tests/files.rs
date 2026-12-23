@@ -218,7 +218,7 @@ async fn a_file_above_the_servers_limit_is_refused_before_anything_is_sent() {
     (device.phone, device.server) = (phone, server);
     device.restarted();
     device.create().await.unwrap();
-    let root = device.server.lock().unwrap().vault.as_ref().unwrap().0.root;
+    let root = device.listed(0).root;
 
     // Act
     let at_the_limit = device.add(root, "a.bin", &content(CHUNK)).await;

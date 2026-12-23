@@ -11,6 +11,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import uniffi.mobile_vault.ListedVault
 import uniffi.mobile_vault.PhoneVaultException
 import uniffi.mobile_vault.PhoneVaultInterface
 import uniffi.mobile_vault.VaultEntry
@@ -44,7 +45,8 @@ class VaultChannel(
     private val front: VaultFront,
     private val suggestPassphrase: () -> String,
 ) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
-    private class Transfer(val name: String, val adding: Boolean) : ProgressSink {
+    /** [locks] is the channel's count when the file started: it belongs to the vault that was open then. */
+    private class Transfer(val name: String, val adding: Boolean, val locks: Int) : ProgressSink {
         @Volatile var done = 0L
         @Volatile var total = 0L
         var job: Job? = null
@@ -63,9 +65,13 @@ class VaultChannel(
     private var open = false
     private var screenShown = false
     private var recoveryKeyShown = false
+    private val vaults = mutableMapOf<String, ListedVault>()
     private val entries = mutableMapOf<String, VaultEntry>()
     private val transfers = linkedMapOf<Long, Transfer>()
     private var lastTransfer = 0L
+
+    /** How often a vault was locked. What began before the last lock is about a vault that is closed. */
+    private var locks = 0
 
     /** Wipes the keys at once; files on their way end with `Locked`. Safe from any thread. */
     fun lock() {
@@ -77,6 +83,7 @@ class VaultChannel(
     private fun secureWhileShown() = front.securesScreen(screenShown || recoveryKeyShown)
 
     private fun locked() {
+        locks++
         entries.clear()
         open = false
         publish()
@@ -95,7 +102,7 @@ class VaultChannel(
         sink?.success(
             mapOf(
                 VaultFields.OPEN to open,
-                VaultFields.TRANSFERS to transfers.map { (id, transfer) ->
+                VaultFields.TRANSFERS to transfers.filterValues { it.locks == locks }.map { (id, transfer) ->
                     mapOf(
                         VaultFields.ID to id,
                         VaultFields.NAME to transfer.name,
@@ -135,14 +142,17 @@ class VaultChannel(
                     result.success(null)
                 }
                 VaultCommands.UNLOCK -> {
-                    val passphrase = text(VaultFields.PASSPHRASE)
-                    answer(result, { vault.unlock(passphrase) }) { null }
+                    val (listed, passphrase) = listed(text(VaultFields.ID)) to text(VaultFields.PASSPHRASE)
+                    answer(result, { vault.unlock(listed, passphrase) }) { null }
                 }
                 VaultCommands.UNLOCK_WITH_RECOVERY -> {
-                    val recoveryKey = text(VaultFields.RECOVERY_KEY)
-                    answer(result, { vault.unlockWithRecovery(recoveryKey) }) { null }
+                    val (listed, recoveryKey) = listed(text(VaultFields.ID)) to text(VaultFields.RECOVERY_KEY)
+                    answer(result, { vault.unlockWithRecovery(listed, recoveryKey) }) { null }
                 }
-                VaultCommands.FORGET_KNOWN_VAULT -> answer(result, { vault.forgetKnownVault() }) { null }
+                VaultCommands.FORGET_KNOWN_VAULT -> {
+                    vault.forgetKnownVault()
+                    result.success(null)
+                }
                 VaultCommands.LIST -> list(text(VaultFields.FOLDER), result)
                 VaultCommands.RENAME -> {
                     val (entry, name) = entry(text(VaultFields.ID)) to text(VaultFields.NAME)
@@ -176,19 +186,44 @@ class VaultChannel(
     private fun entry(id: String) =
         entries[id] ?: throw if (open) PhoneVaultException.NotFound() else PhoneVaultException.Locked()
 
+    /** The vault the screen means, as the last `state` listed it. */
+    private fun listed(id: String) = vaults[id] ?: throw PhoneVaultException.NoVault()
+
     private fun state(state: VaultState): Map<String, Any?> {
         open = state is VaultState.Open
         publish()
         return when (state) {
-            is VaultState.None ->
-                mapOf(VaultFields.STATE to "none", VaultFields.MAX_FILE_BYTES to state.maxFileBytes.toLong())
-            is VaultState.Locked -> mapOf(VaultFields.STATE to "locked")
-            is VaultState.Open -> mapOf(VaultFields.STATE to "open", VaultFields.ROOT to state.root)
+            is VaultState.Closed -> {
+                vaults.clear()
+                state.vaults.associateByTo(vaults) { it.id }
+                mapOf(
+                    VaultFields.STATE to "closed",
+                    VaultFields.VAULTS to state.vaults.map(::row),
+                    VaultFields.MAX_FILE_BYTES to state.maxFileBytes.toLong(),
+                )
+            }
+            is VaultState.Open -> {
+                // The page of this vault stays after a lock, and opens it again without another listing.
+                vaults[state.vault.id] = state.vault
+                mapOf(
+                    VaultFields.STATE to "open",
+                    VaultFields.VAULT to row(state.vault),
+                    VaultFields.ROOT to state.vault.root,
+                )
+            }
         }
     }
 
-    private fun list(folder: String, result: MethodChannel.Result) = answer(result, { vault.list(folder) }) { listed ->
-        if (!open) throw PhoneVaultException.Locked()
+    private fun row(vault: ListedVault) = mapOf(
+        VaultFields.ID to vault.id,
+        VaultFields.NAME to vault.name,
+        VaultFields.SHARED_BY to vault.sharedBy,
+        VaultFields.READ_ONLY to vault.readOnly,
+        VaultFields.IN_TRASH to vault.inTrash,
+    )
+
+    private fun list(folder: String, result: MethodChannel.Result, before: Int = locks) = answer(result, { vault.list(folder) }) { listed ->
+        if (!open || locks != before) throw PhoneVaultException.Locked()
         entries.values.removeAll { it.parent == folder }
         listed.associateByTo(entries) { it.nodeId }
         listed.map {
@@ -206,7 +241,7 @@ class VaultChannel(
     private fun add(folder: String, result: MethodChannel.Result) = front.pickFile { file ->
         if (file == null) return@pickFile reply(result, CancellationException())
         val about = mapOf(VaultFields.NAME to file.name, VaultFields.SIZE to file.size)
-        transfer(Transfer(file.name, adding = true), result, about, ended = file.close) {
+        transfer(Transfer(file.name, adding = true, locks), result, about, ended = file.close) {
             vault.addFile(folder, file.name, file.content, it)
         }
     }
@@ -215,7 +250,7 @@ class VaultChannel(
         val name = entry.name ?: return reply(result, PhoneVaultException.FileDamaged())
         front.chooseTarget(name) { target ->
             if (target == null) return@chooseTarget reply(result, CancellationException())
-            transfer(Transfer(name, adding = false), result, mapOf(VaultFields.NAME to name)) {
+            transfer(Transfer(name, adding = false, locks), result, mapOf(VaultFields.NAME to name)) {
                 vault.saveFile(entry, target, it)
             }
         }
@@ -247,16 +282,25 @@ class VaultChannel(
         about: Map<String, Any?> = emptyMap(),
         ended: () -> Unit = {},
         wire: (T) -> Any?,
-    ): Job = scope.launch(start = CoroutineStart.ATOMIC) {
-        val outcome = runCatching { call() }
-        platform.runOnMain {
-            ended()
-            outcome.mapCatching(wire).fold(onSuccess = result::success, onFailure = { reply(result, it, about) })
+    ): Job {
+        val before = locks
+        return scope.launch(start = CoroutineStart.ATOMIC) {
+            val outcome = runCatching { call() }
+            platform.runOnMain {
+                ended()
+                outcome.mapCatching(wire).fold(
+                    onSuccess = result::success,
+                    onFailure = {
+                        val now = it is PhoneVaultException.Locked && locks == before
+                        if (now || it is PhoneVaultException.NotSignedIn) locked()
+                        reply(result, it, about)
+                    },
+                )
+            }
         }
     }
 
     private fun reply(result: MethodChannel.Result, error: Throwable, about: Map<String, Any?> = emptyMap()) {
-        if (error is PhoneVaultException.Locked || error is PhoneVaultException.NotSignedIn) locked()
         val details = about + when (error) {
             is PhoneVaultException.UpgradeRequired -> mapOf(VaultFields.MESSAGE to error.userMessage)
             is PhoneVaultException.FileTooLarge -> mapOf(VaultFields.LIMIT to error.limit.toLong())
@@ -274,7 +318,7 @@ class VaultChannel(
             is PhoneVaultException.UpgradeRequired -> "UpgradeRequired"
             is PhoneVaultException.NotOffered -> "NotOffered"
             is PhoneVaultException.NoVault -> "NoVault"
-            is PhoneVaultException.VaultExists -> "VaultExists"
+            is PhoneVaultException.ReadOnly -> "ReadOnly"
             is PhoneVaultException.Locked -> "Locked"
             is PhoneVaultException.PassphraseTooShort -> "PassphraseTooShort"
             is PhoneVaultException.PassphraseTooWeak -> "PassphraseTooWeak"

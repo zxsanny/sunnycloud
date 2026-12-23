@@ -17,6 +17,7 @@ Component tests complement the system-level scenarios (`02_document/tests/`) and
 | AC-64 | `UpgradeRequired` pauses with the server text | IT-17-15 | Covered; system FT-N-27 |
 | AC-76 | Mobile code single use; client discards code and verifier | IT-17-7 | Covered (client side); server rule owned by 01 |
 | AC-78 | Foreground and background upload one asset once | IT-17-1, IT-17-2, IT-17-3 | Covered; system FT-P-76 (EMU) |
+| ADR-024, ADR-021 | Several vaults, and vaults that others share, on the phone [v1.2] | `phone_vault.md` and `vault_channel.md`, Tests | Covered (AZ-4783, AZ-4784): rules in the crate's tests, two people on the real server (`pipeline_vault`), screens as widget tests, two vaults on the virtual phone (`test_vault.py`) |
 | RESTRICT-33 | Token excluded from platform backups | IT-17-5, ST-17-1 | Covered; system FT-N-36, NFT-SEC-44 |
 
 ## Blackbox Tests

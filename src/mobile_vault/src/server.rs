@@ -21,6 +21,7 @@ use uuid::Uuid;
 use crate::error::PhoneVaultError;
 
 const VAULTS: &str = "/api/v1/vaults";
+const RECEIVED: &str = "/api/v1/received-shares";
 
 /// Whose vault it is. What the phone remembers is kept for this pair and never for an id the server names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,11 +31,35 @@ pub struct AccountKey {
     pub root: Uuid,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-pub struct ServedVault {
+/// One of the vaults the person can open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct ListedVault {
+    /// Of the person's own vault its id, of a shared one the id of the share.
     pub id: Uuid,
-    #[serde(rename = "root_node_id")]
+    /// The vault's own folder.
     pub root: Uuid,
+    /// The name of that folder, which the server can read.
+    pub name: String,
+    /// The owner's name when somebody shares the vault with the person (ADR-021).
+    pub shared_by: Option<String>,
+    /// The person may open and save the files and change nothing.
+    pub read_only: bool,
+    /// Its folder waits in the trash; it opens again when it is restored.
+    pub in_trash: bool,
+}
+
+impl ListedVault {
+    pub(crate) fn share(&self) -> Option<Uuid> {
+        self.shared_by.as_ref().map(|_| self.id)
+    }
+}
+
+/// The header that the server offers for a vault, with the vault's id there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfferedHeader {
+    pub vault: Uuid,
+    pub bytes: Vec<u8>,
 }
 
 /// A file or folder of the vault as the server lists it, with a sealed name.
@@ -76,15 +101,18 @@ pub trait Accounts: Send + Sync {
 pub trait VaultServer: Send + Sync {
     fn account(&self) -> &AccountKey;
 
-    /// The account's one vault.
-    fn find_vault(&self) -> Answer<'_, Option<ServedVault>>;
+    /// The person's own vaults, oldest first, then those that others share with them.
+    fn vaults(&self) -> Answer<'_, Vec<ListedVault>>;
+
+    /// This server for the files of an item that is shared with the person.
+    fn within_share(&self, share: Uuid) -> Arc<dyn VaultServer>;
 
     fn create_vault(&self, root: Uuid, header: Vec<u8>) -> Answer<'_, Uuid>;
 
-    fn header(&self, vault: Uuid) -> Answer<'_, Vec<u8>>;
+    fn header<'a>(&'a self, vault: &'a ListedVault) -> Answer<'a, OfferedHeader>;
 
     /// Ids only: nothing of what was typed goes with it.
-    fn report_unlock_failure(&self, vault: Uuid) -> Answer<'_, ()>;
+    fn report_unlock_failure<'a>(&'a self, vault: &'a ListedVault) -> Answer<'a, ()>;
 
     /// The largest file a vault takes, in bytes of readable content.
     fn max_file_bytes(&self) -> Answer<'_, u64>;
@@ -116,6 +144,7 @@ impl Accounts for Arc<BackupCore> {
                     root: signed_in.account_root(),
                 },
                 signed_in,
+                shared: None,
             }) as Arc<dyn VaultServer>)
         })
     }
@@ -124,11 +153,15 @@ impl Accounts for Arc<BackupCore> {
 struct Http {
     account: AccountKey,
     signed_in: SignedIn,
+    /// The client for the files of one share.
+    shared: Option<HttpSyncClient>,
 }
 
 impl Http {
     fn client(&self) -> &HttpSyncClient {
-        self.signed_in.client()
+        self.shared
+            .as_ref()
+            .unwrap_or_else(|| self.signed_in.client())
     }
 
     /// A session that the server refused is signed out, as when the backup meets it.
@@ -181,6 +214,84 @@ impl Http {
     ) -> Result<T, PhoneVaultError> {
         parse(op, &self.send(op, Method::Get, target, None).await?)
     }
+
+    async fn own_vaults(&self) -> Result<Vec<ListedVault>, PhoneVaultError> {
+        #[derive(Deserialize)]
+        struct Vaults {
+            items: Vec<Served>,
+        }
+        #[derive(Deserialize)]
+        struct Served {
+            id: Uuid,
+            root_node_id: Uuid,
+        }
+        let served = self.read::<Vaults>("list_vaults", VAULTS.to_owned()).await;
+        let served = served.map_err(|error| match error {
+            PhoneVaultError::NotFound => PhoneVaultError::NotOffered,
+            other => other,
+        })?;
+        let mut vaults = Vec::with_capacity(served.items.len());
+        for Served { id, root_node_id } in served.items {
+            let target = format!("/api/v1/nodes/{root_node_id}");
+            let folder: Folder = match self.read("vault_folder", target).await {
+                // Erased for good between the two answers.
+                Err(PhoneVaultError::NotFound) => continue,
+                folder => folder?,
+            };
+            vaults.push(ListedVault {
+                id,
+                root: folder.node_id,
+                in_trash: folder.state == "tombstone",
+                name: folder.name,
+                shared_by: None,
+                read_only: false,
+            });
+        }
+        Ok(vaults)
+    }
+
+    async fn shared_vaults(&self) -> Result<Vec<ListedVault>, PhoneVaultError> {
+        #[derive(Deserialize)]
+        struct Shares {
+            items: Vec<Share>,
+        }
+        #[derive(Deserialize)]
+        struct Share {
+            share_id: Uuid,
+            owner_name: String,
+            role: String,
+            item: Folder,
+        }
+        let shares: Shares = self.read("received_shares", RECEIVED.to_owned()).await?;
+        let vaults = shares.items.into_iter().filter(|share| share.item.vault);
+        let vaults = vaults.map(|share| ListedVault {
+            id: share.share_id,
+            root: share.item.node_id,
+            name: share.item.name,
+            shared_by: Some(share.owner_name),
+            read_only: share.role != "editor",
+            in_trash: false,
+        });
+        Ok(vaults.collect())
+    }
+}
+
+/// The folder of a vault, or another item that somebody shares.
+#[derive(Deserialize)]
+struct Folder {
+    node_id: Uuid,
+    name: String,
+    state: String,
+    #[serde(default)]
+    vault: bool,
+}
+
+/// The routes of one vault: a member has those of the share.
+fn route_of(vault: &ListedVault) -> String {
+    match vault.share() {
+        Some(share) => format!("{RECEIVED}/{share}/vault"),
+        None => format!("{VAULTS}/{}", vault.id),
+    }
 }
 
 fn malformed(op: &'static str) -> PhoneVaultError {
@@ -197,18 +308,19 @@ impl VaultServer for Http {
         &self.account
     }
 
-    fn find_vault(&self) -> Answer<'_, Option<ServedVault>> {
-        #[derive(Deserialize)]
-        struct Vaults {
-            items: Vec<ServedVault>,
-        }
+    fn vaults(&self) -> Answer<'_, Vec<ListedVault>> {
         Box::pin(async move {
-            let vaults = self.read::<Vaults>("find_vault", VAULTS.to_owned()).await;
-            let vaults = vaults.map_err(|error| match error {
-                PhoneVaultError::NotFound => PhoneVaultError::NotOffered,
-                other => other,
-            })?;
-            Ok(vaults.items.first().copied())
+            let mut vaults = self.own_vaults().await?;
+            vaults.extend(self.shared_vaults().await?);
+            Ok(vaults)
+        })
+    }
+
+    fn within_share(&self, share: Uuid) -> Arc<dyn VaultServer> {
+        Arc::new(Self {
+            account: self.account.clone(),
+            signed_in: self.signed_in.clone(),
+            shared: Some(self.signed_in.client().within_share(share)),
         })
     }
 
@@ -227,21 +339,26 @@ impl VaultServer for Http {
         })
     }
 
-    fn header(&self, vault: Uuid) -> Answer<'_, Vec<u8>> {
+    fn header<'a>(&'a self, vault: &'a ListedVault) -> Answer<'a, OfferedHeader> {
         #[derive(Deserialize)]
         struct Stored {
+            id: Uuid,
             header: String,
         }
         Box::pin(async move {
             let op = "vault_header";
-            let stored: Stored = self.read(op, format!("{VAULTS}/{vault}")).await?;
-            STANDARD.decode(stored.header).map_err(|_| malformed(op))
+            let stored: Stored = self.read(op, route_of(vault)).await?;
+            let bytes = STANDARD.decode(stored.header).map_err(|_| malformed(op))?;
+            Ok(OfferedHeader {
+                vault: stored.id,
+                bytes,
+            })
         })
     }
 
-    fn report_unlock_failure(&self, vault: Uuid) -> Answer<'_, ()> {
+    fn report_unlock_failure<'a>(&'a self, vault: &'a ListedVault) -> Answer<'a, ()> {
         Box::pin(async move {
-            let target = format!("{VAULTS}/{vault}/unlock-failures");
+            let target = format!("{}/unlock-failures", route_of(vault));
             self.send("report_unlock_failure", Method::Post, target, None)
                 .await
                 .map(drop)

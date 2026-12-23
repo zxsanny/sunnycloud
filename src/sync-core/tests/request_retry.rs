@@ -306,3 +306,20 @@ async fn an_overloaded_write_without_retry_after_waits_the_own_backoff() {
         "retried after {waited:?}"
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_request_within_a_share_goes_to_its_prefix_and_ends_with_the_client() {
+    let rig = rig(Script::new()).await;
+    let share = uuid::Uuid::from_u128(7);
+    let shared = rig.path.within_share(share);
+
+    // The fixture knows no such route; what counts is where the request went.
+    let unknown = shared.send("test", get("/api/v1/nodes/x", 1)).await;
+    rig.path.cancel();
+    let after = shared.send("test", get(TARGET, 1)).await;
+
+    assert!(unknown.is_err());
+    let target = rig.fixture.requests()[0].target.clone();
+    assert_eq!(target, format!("/api/v1/received-shares/{share}/nodes/x"));
+    assert!(matches!(after, Err(Mapped::Error(SyncError::Cancelled))));
+}

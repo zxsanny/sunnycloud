@@ -400,6 +400,7 @@ impl BackupCore {
 
 /// The signed-in client for another crate of the app's library (the vault, v1.2). It is the backup's own client, so the
 /// tokens have one owner; the backup ends it when a run is cancelled, and the next call gets a new one.
+#[derive(Clone)]
 pub struct SignedIn {
     core: Arc<BackupCore>,
     connected: Arc<Connected>,

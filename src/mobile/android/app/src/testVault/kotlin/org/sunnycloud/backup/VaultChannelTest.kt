@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import uniffi.mobile_vault.ListedVault
 import uniffi.mobile_vault.PhoneVaultException
 import uniffi.mobile_vault.PhoneVaultInterface
 import uniffi.mobile_vault.VaultEntry
@@ -19,6 +20,9 @@ import uniffi.sync_core.ProgressSink
 import uniffi.sync_core_proto.NodeKind
 
 private const val ROOT = "root"
+private val PAPERS = ListedVault("papers", ROOT, "Papers", null, false, false)
+private val FAMILY = ListedVault("share", "family", "Family", "Bob", true, false)
+private val CLOSED = VaultState.Closed(listOf(PAPERS, FAMILY), 104_857_600UL)
 private const val PASSPHRASE = "cactus ripple harbor unwind tidal mosaic"
 private const val RECOVERY_KEY = "60RK-4CSM-6MV3"
 
@@ -40,7 +44,7 @@ class VaultChannelTest {
 
     /** An open vault whose one row the screen has listed. */
     private fun openWith(entry: VaultEntry) {
-        vault.state = VaultState.Open(ROOT)
+        vault.state = VaultState.Open(PAPERS)
         vault.rows = listOf(entry)
         send(VaultCommands.STATE)
         send(VaultCommands.LIST, VaultFields.FOLDER to ROOT)
@@ -50,12 +54,16 @@ class VaultChannelTest {
 
     @Test
     fun secrets_are_passed_through_and_the_recovery_key_is_answered_once_and_hidden_from_pictures() {
+        // Arrange
+        send(VaultCommands.STATE)
+        capture.results.clear()
+
         // Act
         send(VaultCommands.CREATE, VaultFields.PASSPHRASE to PASSPHRASE, VaultFields.NAME to "Vault")
         val whileShown = front.secret
         send(VaultCommands.RECOVERY_KEY_CLOSED)
         vault.failure = PhoneVaultException.WrongPassphrase()
-        send(VaultCommands.UNLOCK, VaultFields.PASSPHRASE to PASSPHRASE)
+        send(VaultCommands.UNLOCK, VaultFields.ID to PAPERS.id, VaultFields.PASSPHRASE to PASSPHRASE)
 
         // Assert
         assertEquals(listOf(PASSPHRASE, PASSPHRASE), vault.passphrases)
@@ -67,6 +75,21 @@ class VaultChannelTest {
     }
 
     @Test
+    fun a_vault_is_meant_by_its_id_in_the_last_list() {
+        // Act
+        send(VaultCommands.STATE)
+        send(VaultCommands.UNLOCK, VaultFields.ID to FAMILY.id, VaultFields.PASSPHRASE to PASSPHRASE)
+        send(VaultCommands.UNLOCK, VaultFields.ID to "gone", VaultFields.PASSPHRASE to PASSPHRASE)
+
+        // Assert
+        val listed = (capture.results.first() as Map<*, *>)[VaultFields.VAULTS] as List<*>
+        val shared = mapOf("id" to "share", "name" to "Family", "shared_by" to "Bob", "read_only" to true, "in_trash" to false)
+        assertEquals(shared, listed[1])
+        assertEquals(listOf(FAMILY), vault.unlocked)
+        assertEquals("NoVault", capture.errors.single().first)
+    }
+
+    @Test
     fun the_vault_tab_makes_no_picture_while_it_is_shown_in_any_state() {
         // Arrange
         val seen = mutableListOf<Boolean>()
@@ -74,7 +97,7 @@ class VaultChannelTest {
         // Act
         send(VaultCommands.SCREEN_SHOWN, VaultFields.SHOWN to true)
         seen += front.secret
-        vault.state = VaultState.Locked
+        vault.state = CLOSED
         send(VaultCommands.LOCK)
         seen += front.secret
         send(VaultCommands.SCREEN_SHOWN, VaultFields.SHOWN to false)
@@ -142,6 +165,28 @@ class VaultChannelTest {
         listing.await()
 
         // Assert
+        assertEquals("Locked", capture.errors.single().first)
+    }
+
+    @Test
+    fun a_file_of_a_locked_vault_neither_shows_in_the_next_one_nor_locks_it() {
+        // Arrange
+        openWith(file("a", "Will.odt"))
+        val slow = CompletableDeferred<Unit>()
+        vault.adding = { slow.await(); throw PhoneVaultException.Locked() }
+        val adding = begin(VaultCommands.ADD_FILE, VaultFields.FOLDER to ROOT)
+
+        // Act
+        send(VaultCommands.LOCK)
+        openWith(file("b", "Taxes.pdf"))
+        val meanwhile = lastEvent()
+        slow.complete(Unit)
+        adding.await()
+        send(VaultCommands.DELETE, VaultFields.ID to "b")
+
+        // Assert
+        assertEquals(emptyList<Any>(), meanwhile[VaultFields.TRANSFERS])
+        assertEquals(true, lastEvent()[VaultFields.OPEN])
         assertEquals("Locked", capture.errors.single().first)
     }
 
@@ -261,7 +306,7 @@ class AwayLockTest {
 }
 
 private class FakeVault : PhoneVaultInterface {
-    var state: VaultState = VaultState.Locked
+    var state: VaultState = CLOSED
     var rows = emptyList<VaultEntry>()
 
     /** What the next calls fail with. */
@@ -270,6 +315,7 @@ private class FakeVault : PhoneVaultInterface {
     var beforeList: suspend () -> Unit = {}
     var adding: suspend () -> Unit = {}
     val passphrases = mutableListOf<String>()
+    val unlocked = mutableListOf<ListedVault>()
     val renamed = mutableListOf<Pair<String, String>>()
     var locks = 0
 
@@ -282,14 +328,15 @@ private class FakeVault : PhoneVaultInterface {
         return answer(RECOVERY_KEY)
     }
 
-    override suspend fun unlock(passphrase: String): String {
+    override suspend fun unlock(vault: ListedVault, passphrase: String) {
         passphrases += passphrase
-        return answer(ROOT)
+        unlocked += vault
+        answer(Unit)
     }
 
-    override suspend fun unlockWithRecovery(recoveryKey: String) = answer(ROOT)
+    override suspend fun unlockWithRecovery(vault: ListedVault, recoveryKey: String) = answer(Unit)
 
-    override suspend fun forgetKnownVault() = answer(Unit)
+    override fun forgetKnownVault() = Unit
 
     override suspend fun list(folder: String): List<VaultEntry> {
         beforeList()

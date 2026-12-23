@@ -38,12 +38,15 @@ class VaultTab:
         self.phone.shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}; input keyevent MOVE_END; "
                          f"input keyevent {'DEL ' * 60}; input text '{text.replace(' ', '%s')}'")
 
-    def create(self, passphrase=PASSPHRASE):
-        """Makes the vault and answers its recovery key, read from the screen."""
-        self.phone.tap("Create a vault")
+    def create(self, passphrase=PASSPHRASE, name=None):
+        """Makes a vault and answers its recovery key, read from the screen. The first one is called "Vault" without
+        being asked; a further one needs a `name`."""
+        self.phone.tap("New vault" if name else "Create a vault")
         self.phone.see("Create the vault")
         self.fill(0, passphrase)
         self.fill(1, passphrase)
+        if name:
+            self.fill(2, name)
         self.phone.tap("Create the vault")
         return self.write_key_down()
 
@@ -120,6 +123,33 @@ def test_a_vault_is_made_with_the_rules_of_the_core_and_opened_again_in_both_way
     phone.tap("Use the recovery key")
     vault.unlock(recovery_key)
     phone.see("Add a file")
+
+
+def test_each_of_two_vaults_opens_from_the_list_with_its_own_passphrase(vault):
+    phone, second = vault.phone, "walnut copper violin glacier orbit"
+    # Arrange: the page of a locked vault leads back to the list.
+    vault.create()
+    phone.tap("Lock")
+    phone.see("The vault is locked")
+    phone.tap("Back")
+
+    # Act
+    vault.create(second, name="Family")
+    phone.tap("Lock")
+    vault.unlock(PASSPHRASE)
+    phone.see("This passphrase does not open the vault.")
+    vault.unlock(second)
+    phone.see("Add a file")
+    phone.tap("Lock")
+    phone.tap("Back")
+    phone.tap("Open Vault")
+    vault.unlock(PASSPHRASE)
+
+    # Assert
+    phone.see("Add a file")
+    roots = [item["root_node_id"] for item in vault.drive.ok(200, "/api/v1/vaults")["items"]]
+    names = [vault.drive.ok(200, f"/api/v1/nodes/{root}")["name"] for root in roots]
+    assert names == ["Vault", "Family"]
 
 
 def test_a_file_goes_in_and_comes_out_and_the_server_has_only_ciphertext(vault):

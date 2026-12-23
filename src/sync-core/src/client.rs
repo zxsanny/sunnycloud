@@ -176,8 +176,8 @@ pub struct HttpSyncClient {
     path: Arc<RequestPath>,
     limits: Limits,
     clock: Arc<dyn Clock>,
-    hashing: Hashing,
-    feed: Feed,
+    hashing: Arc<Hashing>,
+    feed: Arc<Feed>,
     batch_max_bytes_in_flight: u64,
     policy: RetryPolicy,
     pub(crate) shown: Shown,
@@ -206,6 +206,22 @@ impl HttpSyncClient {
     /// The request path every operation sends through, for routes that this crate has no operation for (the vault's).
     pub fn request_path(&self) -> &RequestPath {
         &self.path
+    }
+
+    /// This client for the files of an item that somebody shares with the person: the same sign-in, limits and end, and
+    /// ids of the share only. It has no lookup by content and no change feed.
+    #[must_use]
+    pub fn within_share(&self, share: Uuid) -> Self {
+        Self {
+            path: Arc::new(self.path.within_share(share)),
+            limits: self.limits,
+            clock: Arc::clone(&self.clock),
+            hashing: Arc::clone(&self.hashing),
+            feed: Arc::clone(&self.feed),
+            batch_max_bytes_in_flight: self.batch_max_bytes_in_flight,
+            policy: self.policy,
+            shown: Arc::clone(&self.shown),
+        }
     }
 
     pub fn limits(&self) -> Limits {
@@ -326,8 +342,8 @@ impl HttpSyncClient {
             Self {
                 path: Arc::new(path),
                 limits,
-                hashing: Hashing::new(Arc::clone(&clock), &config),
-                feed,
+                hashing: Arc::new(Hashing::new(Arc::clone(&clock), &config)),
+                feed: Arc::new(feed),
                 clock,
                 batch_max_bytes_in_flight: config.batch_max_bytes_in_flight,
                 policy: config.retry_policy(),

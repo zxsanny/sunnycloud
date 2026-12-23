@@ -4,6 +4,7 @@
 mod files;
 mod opening;
 mod server;
+mod several;
 
 use std::sync::Arc;
 
@@ -11,7 +12,7 @@ use server::{HostFile, HostTarget, Phone, Progress, Shared};
 use tempfile::TempDir;
 use uuid::Uuid;
 
-use crate::{PhoneVault, PhoneVaultError, VaultEntry};
+use crate::{ListedVault, PhoneVault, PhoneVaultError, VaultEntry, VaultState};
 
 pub(crate) const PASSPHRASE: &str = "cactus ripple harbor unwind tidal mosaic";
 
@@ -39,17 +40,43 @@ impl Device {
     async fn with_vault() -> (Self, String, Uuid) {
         let device = Self::new();
         let recovery_key = device.create().await.unwrap();
-        let root = device.server.lock().unwrap().vault.as_ref().unwrap().0.root;
+        let root = device.listed(0).root;
         (device, recovery_key, root)
     }
 
     async fn create(&self) -> Result<String, PhoneVaultError> {
-        let name = "Vault".to_owned();
-        self.vault.create(PASSPHRASE.to_owned(), name).await
+        self.create_named("Vault", PASSPHRASE).await
     }
 
-    async fn unlock(&self) -> Result<Uuid, PhoneVaultError> {
-        self.vault.unlock(PASSPHRASE.to_owned()).await
+    async fn create_named(&self, name: &str, passphrase: &str) -> Result<String, PhoneVaultError> {
+        self.vault
+            .create(passphrase.to_owned(), name.to_owned())
+            .await
+    }
+
+    /// The vault at this place of the server's list.
+    fn listed(&self, at: usize) -> ListedVault {
+        self.server.lock().unwrap().vaults[at].0.clone()
+    }
+
+    async fn unlock(&self) -> Result<(), PhoneVaultError> {
+        self.unlock_at(0, PASSPHRASE).await
+    }
+
+    async fn unlock_at(&self, at: usize, passphrase: &str) -> Result<(), PhoneVaultError> {
+        self.vault
+            .unlock(self.listed(at), passphrase.to_owned())
+            .await
+    }
+
+    async fn recover(&self, recovery_key: String) -> Result<(), PhoneVaultError> {
+        self.vault
+            .unlock_with_recovery(self.listed(0), recovery_key)
+            .await
+    }
+
+    async fn is_open(&self) -> bool {
+        matches!(self.vault.state().await, Ok(VaultState::Open { .. }))
     }
 
     /// The app after Android ended it: the files stay, the memory does not.

@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'vault_channel.dart';
 
-enum VaultPhase { loading, none, locked, replaced, open, failed }
+enum VaultPhase { loading, none, list, locked, replaced, open, failed }
 
 /// A folder the person went into; the vault's own folder is the first one.
 typedef VaultFolder = ({String id, String name});
@@ -19,14 +19,24 @@ class VaultModel extends ChangeNotifier {
   final VaultChannel channel;
   late final StreamSubscription<VaultStatus> _listening;
   var _disposed = false;
+  var _refreshes = 0;
 
   var phase = VaultPhase.loading;
 
   /// Why [phase] is `failed`.
   Object? failure;
 
-  /// The largest file of a new vault, while there is none.
+  /// The largest file of a new vault, once the vaults are known.
   int? maxFileBytes;
+
+  /// The vaults the person can open, as last listed.
+  var vaults = const <ListedVault>[];
+
+  /// The vault that is open or whose page is shown; it stays when that vault locks.
+  ListedVault? chosen;
+
+  /// The name of a vault that was chosen and is no longer there.
+  String? gone;
 
   var path = const <VaultFolder>[];
 
@@ -74,26 +84,57 @@ class VaultModel extends ChangeNotifier {
 
   /// Looks at the vault again: when the tab or the app comes to the front, and after a change of state.
   Future<void> refresh() async {
+    final turn = ++_refreshes;
     try {
       final state = await channel.state();
-      // Only "I made a new vault" leaves this one.
-      if (phase == VaultPhase.replaced && state is LockedVault) return;
+      // A later look has the newer answer.
+      if (turn != _refreshes) return;
       _changed(() {
         switch (state) {
-          case NoVault(maxFileBytes: final limit):
-            _closed(VaultPhase.none);
-            maxFileBytes = limit;
-          case LockedVault():
-            _closed(VaultPhase.locked);
-          case OpenVault(:final root):
-            if (path.firstOrNull?.id != root) path = [(id: root, name: 'Vault')];
+          case ClosedVaults():
+            _listed(state);
+          case OpenVault(:final vault, :final root):
+            chosen = vault;
+            if (path.firstOrNull?.id != root) path = [(id: root, name: vault.name)];
             phase = VaultPhase.open;
         }
       });
       if (state is OpenVault) await list();
     } on VaultError catch (e) {
-      _failed(e);
+      if (turn == _refreshes) _failed(e);
     }
+  }
+
+  void _listed(ClosedVaults state) {
+    vaults = state.vaults;
+    maxFileBytes = state.maxFileBytes;
+    final before = chosen;
+    chosen = vaults.where((vault) => vault.id == before?.id && !vault.inTrash).firstOrNull;
+    if (chosen == null) {
+      gone = before?.name ?? gone;
+      _closed(vaults.isEmpty ? VaultPhase.none : VaultPhase.list);
+    } else if (phase != VaultPhase.replaced) {
+      // Neither time nor another tab makes the warning about a replaced vault go away.
+      _closed(VaultPhase.locked);
+    }
+  }
+
+  void choose(ListedVault vault) => _changed(() {
+    chosen = vault;
+    gone = null;
+    problems = const [];
+    _closed(VaultPhase.locked);
+  });
+
+  /// From the page of a vault back to the list, which may have changed meanwhile. A vault that is still being opened stays
+  /// locked.
+  void leave() {
+    _changed(() {
+      chosen = null;
+      problems = const [];
+      _closed(VaultPhase.list);
+    });
+    unawaited(lock());
   }
 
   /// Reads the folder; what is shown stays until the answer is there.
@@ -110,6 +151,11 @@ class VaultModel extends ChangeNotifier {
       });
     } on VaultError catch (e) {
       if (!current()) return;
+      if (e.code == 'NotFound' && path.length == 1) {
+        // The vault itself was erased or is no longer shared: the list says so.
+        await lock();
+        return;
+      }
       _changed(() {
         entries = null;
         listFailure = e;
@@ -131,11 +177,14 @@ class VaultModel extends ChangeNotifier {
     unawaited(list());
   }
 
-  /// Opens the vault, or answers why it stays closed.
+  /// Opens the chosen vault, or answers why it stays closed.
   Future<VaultError?> unlock(String secret, {required bool recovery}) async {
+    final vault = chosen!.id;
     try {
-      await (recovery ? channel.unlockWithRecovery(secret) : channel.unlock(secret));
+      await (recovery ? channel.unlockWithRecovery(vault, secret) : channel.unlock(vault, secret));
     } on VaultError catch (e) {
+      // The person has left the page of this vault meanwhile.
+      if (chosen?.id != vault) return null;
       if (e.code == 'NotTheKnownVault') {
         _changed(() => _closed(VaultPhase.replaced));
         return null;
@@ -148,7 +197,7 @@ class VaultModel extends ChangeNotifier {
     return null;
   }
 
-  /// "I made a new vault, or the server was restored."
+  /// "The server was restored from a backup."
   Future<void> acceptReplaced() async {
     try {
       await channel.forgetKnownVault();
@@ -158,7 +207,11 @@ class VaultModel extends ChangeNotifier {
     }
   }
 
-  Future<void> lock() => channel.lock();
+  /// The vaults are read again: the person's rights may have changed since.
+  Future<void> lock() async {
+    await channel.lock();
+    await refresh();
+  }
 
   Future<void> add() {
     final folder = path.last.id;
@@ -168,11 +221,12 @@ class VaultModel extends ChangeNotifier {
   Future<void> save(VaultEntry entry) => _move(channel.saveFile(entry.id), adding: false);
 
   Future<void> _move(Future<void> work, {required bool adding, String? folder}) async {
+    final vault = chosen?.id;
     _changed(() => problems = const []);
     try {
       await work;
     } on VaultError catch (e) {
-      if (e.code != 'Cancelled') {
+      if (e.code != 'Cancelled' && chosen?.id == vault) {
         _changed(() => problems = [...problems, VaultProblem(adding: adding, error: e)]);
       }
       return;

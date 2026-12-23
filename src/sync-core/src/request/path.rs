@@ -6,6 +6,7 @@ use bytes::Bytes;
 use sc_clock::{CancellationToken, Clock};
 use sc_error::CorrelationId;
 use sync_core_proto::RetryPolicy;
+use uuid::Uuid;
 
 use super::jitter::jitter;
 use super::pace::Pace;
@@ -13,6 +14,8 @@ use super::transport::{Method, Transport, WireRequest, WireResponse};
 use crate::error::{Mapped, SyncError};
 use crate::host::{Credential, CredentialProvider, CredentialUnavailable};
 use crate::wire_table::map_problem;
+
+const API: &str = "/api/v1";
 
 /// One request of an operation. `max_attempts` counts sends: 1 means no retry, so a 429 surfaces as
 /// `RateLimited{retry_after}` and the caller decides.
@@ -40,20 +43,24 @@ enum Auth {
 /// after [`cancel`](Self::cancel), stops all work after `account_not_active`, waits out `Retry-After`,
 /// rotates a mobile session's tokens once on a 401 and repeats the request (`refresh.rs`), stops all work
 /// when the session or device token is revoked, and turns every non-2xx answer into a value through the wire table.
+/// A clone has the same sign-in, limits and end.
+#[derive(Clone)]
 pub struct RequestPath {
     transport: Arc<dyn Transport>,
     pub(super) credentials: Arc<dyn CredentialProvider>,
     pub(super) clock: Arc<dyn Clock>,
     policy: RetryPolicy,
-    pub(super) pace: Pace,
+    pub(super) pace: Arc<Pace>,
     pub(super) cancel: CancellationToken,
-    account_stopped: AtomicBool,
+    account_stopped: Arc<AtomicBool>,
     /// Set when the session is revoked, the device token is refused or the rotated pair could not be stored.
-    pub(super) auth_stopped: AtomicBool,
+    pub(super) auth_stopped: Arc<AtomicBool>,
     /// Written by the one rotation in flight (later 401s wait on it); read while a request takes its credential.
-    pub(super) refresh_gate: tokio::sync::RwLock<()>,
+    pub(super) refresh_gate: Arc<tokio::sync::RwLock<()>>,
     /// Counts completed rotations: a 401 older than the current value is answered by the rotation that finished.
-    pub(super) generation: AtomicU64,
+    pub(super) generation: Arc<AtomicU64>,
+    /// The share whose files the requests are about; `None` for the account's own.
+    share: Option<Uuid>,
 }
 
 impl RequestPath {
@@ -68,12 +75,32 @@ impl RequestPath {
             credentials,
             clock,
             policy,
-            pace: Pace::default(),
+            pace: Arc::default(),
             cancel: CancellationToken::new(),
-            account_stopped: AtomicBool::new(false),
-            auth_stopped: AtomicBool::new(false),
-            refresh_gate: tokio::sync::RwLock::new(()),
-            generation: AtomicU64::new(0),
+            account_stopped: Arc::default(),
+            auth_stopped: Arc::default(),
+            refresh_gate: Arc::default(),
+            generation: Arc::default(),
+            share: None,
+        }
+    }
+
+    /// This path for the files of an item that somebody shares with the person: every request with the session goes to
+    /// the same route under the share's prefix (`user_shares.md`, HTTP).
+    #[must_use]
+    pub fn within_share(&self, share: Uuid) -> Self {
+        Self {
+            share: Some(share),
+            ..self.clone()
+        }
+    }
+
+    fn target_of(&self, request: &Request, auth: Auth) -> String {
+        match (self.share, request.target.strip_prefix(API)) {
+            (Some(share), Some(route)) if auth == Auth::Session => {
+                format!("{API}/received-shares/{share}{route}")
+            }
+            _ => request.target.clone(),
         }
     }
 
@@ -289,7 +316,7 @@ impl RequestPath {
         self.transport
             .send(WireRequest {
                 method: request.method,
-                target: request.target.clone(),
+                target: self.target_of(request, auth),
                 headers: request.headers.clone(),
                 bearer,
                 body: request.body.clone(),

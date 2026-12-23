@@ -706,23 +706,23 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_mobile_vault_checksum_method_phonevault_create(
     ): Int
-    external fun uniffi_mobile_vault_checksum_method_phonevault_create_folder(
-    ): Int
-    external fun uniffi_mobile_vault_checksum_method_phonevault_delete(
-    ): Int
     external fun uniffi_mobile_vault_checksum_method_phonevault_forget_known_vault(
-    ): Int
-    external fun uniffi_mobile_vault_checksum_method_phonevault_list(
-    ): Int
-    external fun uniffi_mobile_vault_checksum_method_phonevault_lock(
-    ): Int
-    external fun uniffi_mobile_vault_checksum_method_phonevault_rename(
     ): Int
     external fun uniffi_mobile_vault_checksum_method_phonevault_state(
     ): Int
     external fun uniffi_mobile_vault_checksum_method_phonevault_unlock(
     ): Int
     external fun uniffi_mobile_vault_checksum_method_phonevault_unlock_with_recovery(
+    ): Int
+    external fun uniffi_mobile_vault_checksum_method_phonevault_create_folder(
+    ): Int
+    external fun uniffi_mobile_vault_checksum_method_phonevault_delete(
+    ): Int
+    external fun uniffi_mobile_vault_checksum_method_phonevault_list(
+    ): Int
+    external fun uniffi_mobile_vault_checksum_method_phonevault_lock(
+    ): Int
+    external fun uniffi_mobile_vault_checksum_method_phonevault_rename(
     ): Int
     external fun uniffi_mobile_vault_checksum_constructor_phonevault_new(
     ): Int
@@ -761,23 +761,23 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_mobile_vault_fn_method_phonevault_create(`ptr`: Long,`passphrase`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,
     ): Long
+    external fun uniffi_mobile_vault_fn_method_phonevault_forget_known_vault(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_mobile_vault_fn_method_phonevault_state(`ptr`: Long,
+    ): Long
+    external fun uniffi_mobile_vault_fn_method_phonevault_unlock(`ptr`: Long,`vault`: RustBuffer.ByValue,`passphrase`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_mobile_vault_fn_method_phonevault_unlock_with_recovery(`ptr`: Long,`vault`: RustBuffer.ByValue,`recoveryKey`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_mobile_vault_fn_method_phonevault_create_folder(`ptr`: Long,`parent`: RustBufferUuid.ByValue,`name`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_mobile_vault_fn_method_phonevault_delete(`ptr`: Long,`entry`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_mobile_vault_fn_method_phonevault_forget_known_vault(`ptr`: Long,
     ): Long
     external fun uniffi_mobile_vault_fn_method_phonevault_list(`ptr`: Long,`folder`: RustBufferUuid.ByValue,
     ): Long
     external fun uniffi_mobile_vault_fn_method_phonevault_lock(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_mobile_vault_fn_method_phonevault_rename(`ptr`: Long,`entry`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_mobile_vault_fn_method_phonevault_state(`ptr`: Long,
-    ): Long
-    external fun uniffi_mobile_vault_fn_method_phonevault_unlock(`ptr`: Long,`passphrase`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_mobile_vault_fn_method_phonevault_unlock_with_recovery(`ptr`: Long,`recoveryKey`: RustBuffer.ByValue,
     ): Long
     external fun ffi_mobile_vault_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -904,16 +904,25 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_mobile_vault_checksum_method_phonevault_save_file() and 0xFFFF) != 55530) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_mobile_vault_checksum_method_phonevault_create() and 0xFFFF) != 5778) {
+    if ((lib.uniffi_mobile_vault_checksum_method_phonevault_create() and 0xFFFF) != 10642) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mobile_vault_checksum_method_phonevault_forget_known_vault() and 0xFFFF) != 3697) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mobile_vault_checksum_method_phonevault_state() and 0xFFFF) != 10265) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mobile_vault_checksum_method_phonevault_unlock() and 0xFFFF) != 48890) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mobile_vault_checksum_method_phonevault_unlock_with_recovery() and 0xFFFF) != 54161) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mobile_vault_checksum_method_phonevault_create_folder() and 0xFFFF) != 64767) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mobile_vault_checksum_method_phonevault_delete() and 0xFFFF) != 3644) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_mobile_vault_checksum_method_phonevault_forget_known_vault() and 0xFFFF) != 52056) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mobile_vault_checksum_method_phonevault_list() and 0xFFFF) != 19228) {
@@ -923,15 +932,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mobile_vault_checksum_method_phonevault_rename() and 0xFFFF) != 20490) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_mobile_vault_checksum_method_phonevault_state() and 0xFFFF) != 25901) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_mobile_vault_checksum_method_phonevault_unlock() and 0xFFFF) != 23998) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_mobile_vault_checksum_method_phonevault_unlock_with_recovery() and 0xFFFF) != 604) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mobile_vault_checksum_constructor_phonevault_new() and 0xFFFF) != 42450) {
@@ -1160,6 +1160,29 @@ public object FfiConverterULong: FfiConverter<ULong, Long> {
 /**
  * @suppress
  */
+public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
+    override fun lift(value: Byte): Boolean {
+        return value.toInt() != 0
+    }
+
+    override fun read(buf: ByteBuffer): Boolean {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: Boolean): Byte {
+        return if (value) 1.toByte() else 0.toByte()
+    }
+
+    override fun allocationSize(value: Boolean) = 1UL
+
+    override fun write(value: Boolean, buf: ByteBuffer) {
+        buf.put(lower(value))
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     // Note: we don't inherit from FfiConverterRustBuffer, because we use a
     // special encoding when lowering/lifting.  We can use `RustBuffer.len` to
@@ -1323,10 +1346,27 @@ public interface PhoneVaultInterface {
     suspend fun `saveFile`(`entry`: VaultEntry, `target`: ForeignDownloadSink, `progress`: ProgressSink)
     
     /**
-     * Makes the account's vault and leaves it open, unless it was locked meanwhile. The answer is the recovery key: it
-     * is shown once and kept nowhere.
+     * Makes a vault, whatever others the account has, and leaves it open, unless it was locked meanwhile. The answer is
+     * the recovery key: it is shown once and kept nowhere. `NameTaken` when the person's files have a folder `name`.
      */
     suspend fun `create`(`passphrase`: kotlin.String, `name`: kotlin.String): kotlin.String
+    
+    /**
+     * After `NotTheKnownVault`, when the person says that the vault is a new one or that the server was restored from a
+     * backup: the next `unlock` takes the header that was refused, and no other. What the phone remembers gives way
+     * only when that header has opened.
+     */
+    fun `forgetKnownVault`()
+    
+    suspend fun `state`(): VaultState
+    
+    /**
+     * Opens one of the vaults that `state` listed. A wrong passphrase opens nothing and is reported to the server,
+     * without what was typed.
+     */
+    suspend fun `unlock`(`vault`: ListedVault, `passphrase`: kotlin.String)
+    
+    suspend fun `unlockWithRecovery`(`vault`: ListedVault, `recoveryKey`: kotlin.String)
     
     suspend fun `createFolder`(`parent`: Uuid, `name`: kotlin.String): Uuid
     
@@ -1334,12 +1374,6 @@ public interface PhoneVaultInterface {
      * Also for an entry whose name cannot be read. `ChangedMeanwhile` when another device changed the file since.
      */
     suspend fun `delete`(`entry`: VaultEntry)
-    
-    /**
-     * After `NotTheKnownVault`, when the person says that the vault is a new one or that the server was restored from a
-     * backup: the next `unlock` takes the vault that the server offers.
-     */
-    suspend fun `forgetKnownVault`()
     
     /**
      * The rows of a folder of the vault, by name. A row without a name was changed or damaged on the server.
@@ -1355,16 +1389,6 @@ public interface PhoneVaultInterface {
      * A file keeps its id, which is in its name: without it its content cannot be opened.
      */
     suspend fun `rename`(`entry`: VaultEntry, `name`: kotlin.String)
-    
-    suspend fun `state`(): VaultState
-    
-    /**
-     * Opens the vault and answers its folder. A wrong passphrase opens nothing and is reported to the server, without
-     * what was typed.
-     */
-    suspend fun `unlock`(`passphrase`: kotlin.String): Uuid
-    
-    suspend fun `unlockWithRecovery`(`recoveryKey`: kotlin.String): Uuid
     
     companion object
 }
@@ -1542,8 +1566,8 @@ open class PhoneVault: Disposable, AutoCloseable, PhoneVaultInterface
 
     
     /**
-     * Makes the account's vault and leaves it open, unless it was locked meanwhile. The answer is the recovery key: it
-     * is shown once and kept nowhere.
+     * Makes a vault, whatever others the account has, and leaves it open, unless it was locked meanwhile. The answer is
+     * the recovery key: it is shown once and kept nowhere. `NameTaken` when the person's files have a folder `name`.
      */
     @Throws(PhoneVaultException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -1562,6 +1586,96 @@ open class PhoneVault: Disposable, AutoCloseable, PhoneVaultInterface
         { future -> UniffiLib.ffi_mobile_vault_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterString.lift(it) },
+        // Error FFI converter
+        PhoneVaultException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * After `NotTheKnownVault`, when the person says that the vault is a new one or that the server was restored from a
+     * backup: the next `unlock` takes the header that was refused, and no other. What the phone remembers gives way
+     * only when that header has opened.
+     */override fun `forgetKnownVault`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_mobile_vault_fn_method_phonevault_forget_known_vault(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    @Throws(PhoneVaultException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `state`() : VaultState {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_mobile_vault_fn_method_phonevault_state(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_mobile_vault_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_mobile_vault_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_mobile_vault_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeVaultState.lift(it) },
+        // Error FFI converter
+        PhoneVaultException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Opens one of the vaults that `state` listed. A wrong passphrase opens nothing and is reported to the server,
+     * without what was typed.
+     */
+    @Throws(PhoneVaultException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `unlock`(`vault`: ListedVault, `passphrase`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_mobile_vault_fn_method_phonevault_unlock(
+                uniffiHandle,
+                
+        FfiConverterTypeListedVault.lower(`vault`),
+        FfiConverterString.lower(`passphrase`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_mobile_vault_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_mobile_vault_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_mobile_vault_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        PhoneVaultException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(PhoneVaultException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `unlockWithRecovery`(`vault`: ListedVault, `recoveryKey`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_mobile_vault_fn_method_phonevault_unlock_with_recovery(
+                uniffiHandle,
+                
+        FfiConverterTypeListedVault.lower(`vault`),
+        FfiConverterString.lower(`recoveryKey`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_mobile_vault_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_mobile_vault_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_mobile_vault_rust_future_free_void(future) },
+        // lift function
+        { },
+        
         // Error FFI converter
         PhoneVaultException.ErrorHandler,
     )
@@ -1603,32 +1717,6 @@ open class PhoneVault: Disposable, AutoCloseable, PhoneVaultInterface
                 uniffiHandle,
                 
         FfiConverterTypeVaultEntry.lower(`entry`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_mobile_vault_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_mobile_vault_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_mobile_vault_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        PhoneVaultException.ErrorHandler,
-    )
-    }
-
-    
-    /**
-     * After `NotTheKnownVault`, when the person says that the vault is a new one or that the server was restored from a
-     * backup: the next `unlock` takes the vault that the server offers.
-     */
-    @Throws(PhoneVaultException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `forgetKnownVault`() {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_mobile_vault_fn_method_phonevault_forget_known_vault(
-                uniffiHandle,
-                
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_mobile_vault_rust_future_poll_void(future, callback, continuation) },
@@ -1710,75 +1798,6 @@ open class PhoneVault: Disposable, AutoCloseable, PhoneVaultInterface
     }
 
     
-    @Throws(PhoneVaultException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `state`() : VaultState {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_mobile_vault_fn_method_phonevault_state(
-                uniffiHandle,
-                
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_mobile_vault_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_mobile_vault_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_mobile_vault_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeVaultState.lift(it) },
-        // Error FFI converter
-        PhoneVaultException.ErrorHandler,
-    )
-    }
-
-    
-    /**
-     * Opens the vault and answers its folder. A wrong passphrase opens nothing and is reported to the server, without
-     * what was typed.
-     */
-    @Throws(PhoneVaultException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `unlock`(`passphrase`: kotlin.String) : Uuid {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_mobile_vault_fn_method_phonevault_unlock(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`passphrase`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_mobile_vault_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_mobile_vault_rust_future_complete_rust_buffer(future, continuation).let { RustBufferUuid.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_mobile_vault_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeUuid.lift(it) },
-        // Error FFI converter
-        PhoneVaultException.ErrorHandler,
-    )
-    }
-
-    
-    @Throws(PhoneVaultException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `unlockWithRecovery`(`recoveryKey`: kotlin.String) : Uuid {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_mobile_vault_fn_method_phonevault_unlock_with_recovery(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`recoveryKey`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_mobile_vault_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_mobile_vault_rust_future_complete_rust_buffer(future, continuation).let { RustBufferUuid.create(it.capacity.toULong(), it.len.toULong(), it.data) } },
-        { future -> UniffiLib.ffi_mobile_vault_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeUuid.lift(it) },
-        // Error FFI converter
-        PhoneVaultException.ErrorHandler,
-    )
-    }
-
-    
 
     
 
@@ -1813,6 +1832,85 @@ public object FfiConverterTypePhoneVault: FfiConverter<PhoneVault, Long> {
 
     override fun write(value: PhoneVault, buf: ByteBuffer) {
         buf.putLong(lower(value))
+    }
+}
+
+
+
+/**
+ * One of the vaults the person can open.
+ */
+data class ListedVault (
+    /**
+     * Of the person's own vault its id, of a shared one the id of the share.
+     */
+    var `id`: Uuid
+    , 
+    /**
+     * The vault's own folder.
+     */
+    var `root`: Uuid
+    , 
+    /**
+     * The name of that folder, which the server can read.
+     */
+    var `name`: kotlin.String
+    , 
+    /**
+     * The owner's name when somebody shares the vault with the person (ADR-021).
+     */
+    var `sharedBy`: kotlin.String?
+    , 
+    /**
+     * The person may open and save the files and change nothing.
+     */
+    var `readOnly`: kotlin.Boolean
+    , 
+    /**
+     * Its folder waits in the trash; it opens again when it is restored.
+     */
+    var `inTrash`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeListedVault: FfiConverterRustBuffer<ListedVault> {
+    override fun read(buf: ByteBuffer): ListedVault {
+        return ListedVault(
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterTypeUuid.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ListedVault) = (
+            FfiConverterTypeUuid.allocationSize(value.`id`) +
+            FfiConverterTypeUuid.allocationSize(value.`root`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`sharedBy`) +
+            FfiConverterBoolean.allocationSize(value.`readOnly`) +
+            FfiConverterBoolean.allocationSize(value.`inTrash`)
+    )
+
+    override fun write(value: ListedVault, buf: ByteBuffer) {
+            FfiConverterTypeUuid.write(value.`id`, buf)
+            FfiConverterTypeUuid.write(value.`root`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`sharedBy`, buf)
+            FfiConverterBoolean.write(value.`readOnly`, buf)
+            FfiConverterBoolean.write(value.`inTrash`, buf)
     }
 }
 
@@ -1945,6 +2043,9 @@ sealed class PhoneVaultException: kotlin.Exception() {
             get() = ""
     }
     
+    /**
+     * The vault was erased for good, or is no longer shared with the person.
+     */
     class NoVault(
         ) : PhoneVaultException() {
         override val message
@@ -1952,9 +2053,9 @@ sealed class PhoneVaultException: kotlin.Exception() {
     }
     
     /**
-     * The account has its vault already, perhaps made by another device a moment ago.
+     * The vault may only be viewed: its owner did not let the person change it.
      */
-    class VaultExists(
+    class ReadOnly(
         ) : PhoneVaultException() {
         override val message
             get() = ""
@@ -2155,7 +2256,7 @@ public object FfiConverterTypePhoneVaultError : FfiConverterRustBuffer<PhoneVaul
                 )
             4 -> PhoneVaultException.NotOffered()
             5 -> PhoneVaultException.NoVault()
-            6 -> PhoneVaultException.VaultExists()
+            6 -> PhoneVaultException.ReadOnly()
             7 -> PhoneVaultException.Locked()
             8 -> PhoneVaultException.PassphraseTooShort()
             9 -> PhoneVaultException.PassphraseTooWeak()
@@ -2210,7 +2311,7 @@ public object FfiConverterTypePhoneVaultError : FfiConverterRustBuffer<PhoneVaul
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
             )
-            is PhoneVaultException.VaultExists -> (
+            is PhoneVaultException.ReadOnly -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
             )
@@ -2334,7 +2435,7 @@ public object FfiConverterTypePhoneVaultError : FfiConverterRustBuffer<PhoneVaul
                 buf.putInt(5)
                 Unit
             }
-            is PhoneVaultException.VaultExists -> {
+            is PhoneVaultException.ReadOnly -> {
                 buf.putInt(6)
                 Unit
             }
@@ -2442,9 +2543,11 @@ public object FfiConverterTypePhoneVaultError : FfiConverterRustBuffer<PhoneVaul
 sealed class VaultState {
     
     /**
-     * The account has no vault yet. A file in a new one can have up to `max_file_bytes`.
+     * No vault is open. `vaults` are those the person can open: their own, oldest first, then those that others share
+     * with them. A file in a new vault can have up to `max_file_bytes`.
      */
-    data class None(
+    data class Closed(
+        val `vaults`: List<uniffi.mobile_vault.ListedVault>, 
         val `maxFileBytes`: kotlin.ULong) : VaultState()
         
     {
@@ -2453,14 +2556,8 @@ sealed class VaultState {
         companion object
     }
     
-    object Locked : VaultState()
-    
-    
-    /**
-     * `root` is the vault's own folder.
-     */
     data class Open(
-        val `root`: uniffi.sync_core_proto.Uuid) : VaultState()
+        val `vault`: uniffi.mobile_vault.ListedVault) : VaultState()
         
     {
         
@@ -2484,54 +2581,46 @@ sealed class VaultState {
 public object FfiConverterTypeVaultState : FfiConverterRustBuffer<VaultState>{
     override fun read(buf: ByteBuffer): VaultState {
         return when(buf.getInt()) {
-            1 -> VaultState.None(
+            1 -> VaultState.Closed(
+                FfiConverterSequenceTypeListedVault.read(buf),
                 FfiConverterULong.read(buf),
                 )
-            2 -> VaultState.Locked
-            3 -> VaultState.Open(
-                FfiConverterTypeUuid.read(buf),
+            2 -> VaultState.Open(
+                FfiConverterTypeListedVault.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
 
     override fun allocationSize(value: VaultState): ULong = when(value) {
-        is VaultState.None -> {
+        is VaultState.Closed -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
+                + FfiConverterSequenceTypeListedVault.allocationSize(value.`vaults`)
                 + FfiConverterULong.allocationSize(value.`maxFileBytes`)
-            )
-        }
-        is VaultState.Locked -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
             )
         }
         is VaultState.Open -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterTypeUuid.allocationSize(value.`root`)
+                + FfiConverterTypeListedVault.allocationSize(value.`vault`)
             )
         }
     }
 
     override fun write(value: VaultState, buf: ByteBuffer) {
         when(value) {
-            is VaultState.None -> {
+            is VaultState.Closed -> {
                 buf.putInt(1)
+                FfiConverterSequenceTypeListedVault.write(value.`vaults`, buf)
                 FfiConverterULong.write(value.`maxFileBytes`, buf)
                 Unit
             }
-            is VaultState.Locked -> {
-                buf.putInt(2)
-                Unit
-            }
             is VaultState.Open -> {
-                buf.putInt(3)
-                FfiConverterTypeUuid.write(value.`root`, buf)
+                buf.putInt(2)
+                FfiConverterTypeListedVault.write(value.`vault`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -2632,6 +2721,34 @@ public object FfiConverterOptionalTypeUuid: FfiConverterRustBuffer<Uuid?> {
         } else {
             buf.put(1)
             FfiConverterTypeUuid.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeListedVault: FfiConverterRustBuffer<List<ListedVault>> {
+    override fun read(buf: ByteBuffer): List<ListedVault> {
+        val len = buf.getInt()
+        return List<ListedVault>(len) {
+            FfiConverterTypeListedVault.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ListedVault>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeListedVault.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ListedVault>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeListedVault.write(it, buf)
         }
     }
 }
