@@ -16,6 +16,15 @@ use crate::small::blocking;
 use crate::tree_ops::{get_revision, send};
 
 const BLOCK: u64 = BLOCK_SIZE as u64;
+
+/// MEASURING ONLY.
+static GATE: std::sync::LazyLock<tokio::sync::Semaphore> = std::sync::LazyLock::new(|| {
+    let places = std::env::var("BENCH_GATE")
+        .ok()
+        .and_then(|n| n.parse().ok());
+    tokio::sync::Semaphore::new(places.unwrap_or(1000))
+});
+
 const ACCEPT: &str = "application/octet-stream, application/problem+json";
 
 /// A download whose every block and whole file matched the revision.
@@ -42,6 +51,11 @@ pub(crate) async fn download(
     crate::bench::add("net.get_revision", t);
     check_view(&view, revision, resume_from)?;
     let first = usize::try_from(align_down(resume_from) / BLOCK).unwrap_or(usize::MAX);
+    let _place = if view.blocklist.len() > 1 {
+        Some(GATE.acquire().await.expect("never closed"))
+    } else {
+        None
+    };
     let file_hash = match fetch_blocks(path, &view, first, &sink).await {
         Ok(hash) if hash == view.content_hash => hash,
         Ok(_) => {

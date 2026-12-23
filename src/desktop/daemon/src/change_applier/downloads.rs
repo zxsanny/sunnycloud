@@ -45,10 +45,15 @@ pub(super) struct Download {
 }
 
 /// Writes what sync-core verified; a block that does not match never gets here.
-struct TempSink<T>(Arc<T>);
+struct TempSink<T>(Arc<T>, Arc<std::sync::atomic::AtomicBool>);
+
+static ONE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
 impl<T: TempFile> DownloadSink for TempSink<T> {
     fn write_verified(&self, offset: u64, bytes: Bytes) -> io::Result<()> {
+        if offset > 0 {
+            self.1.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         self.0.write_all_at(offset, &bytes)
     }
 
@@ -257,7 +262,8 @@ async fn fetch<S: PairServer, T: TempFile + 'static>(
         content_hash: download.hash,
         client_meta: None,
     };
-    let sink = Arc::new(TempSink(Arc::clone(&temp)));
+    let large = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let sink = Arc::new(TempSink(Arc::clone(&temp), Arc::clone(&large)));
     let answer = server.download(revision, sink).await;
     let Some(temp) = Arc::into_inner(temp) else {
         return Ok(None);
@@ -265,6 +271,9 @@ async fn fetch<S: PairServer, T: TempFile + 'static>(
     let (temp, sealed) = match &answer {
         Ok(verified) if seals_in_fetch() => {
             let mtime_ns = verified.mtime_ns;
+            let one = std::env::var_os("BENCH_SEAL_ONE").is_some()
+                && large.load(std::sync::atomic::Ordering::Relaxed);
+            let _one = if one { ONE.acquire().await.ok() } else { None };
             let t = std::time::Instant::now();
             let (temp, sealed) = tokio::task::spawn_blocking(move || {
                 let sealed = temp.seal(mtime_ns);

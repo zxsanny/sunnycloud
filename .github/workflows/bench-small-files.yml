@@ -34,9 +34,10 @@ jobs:
           daemon="$PWD/src/target/release/sunnycloud-daemon"
           variant() { printf '#!/bin/sh\n%s exec %s "$@"\n' "$2" "$daemon" > "$RUNNER_TEMP/$1"; chmod +x "$RUNNER_TEMP/$1"; }
           variant n4 ""
-          variant s4 "BENCH_SEAL_IN_FETCH=1"
-          variant s16 "BENCH_AT_ONCE=16 BENCH_SEAL_IN_FETCH=1"
           variant s32 "BENCH_AT_ONCE=32 BENCH_SEAL_IN_FETCH=1"
-          args=(); for v in n4 s4 s16 s32; do args+=("$v=$RUNNER_TEMP/$v"); done
+          variant g4 "BENCH_AT_ONCE=32 BENCH_SEAL_IN_FETCH=1 BENCH_GATE=4"
+          variant g4one "BENCH_AT_ONCE=32 BENCH_SEAL_IN_FETCH=1 BENCH_GATE=4 BENCH_SEAL_ONE=1"
+          variant g3one "BENCH_AT_ONCE=32 BENCH_SEAL_IN_FETCH=1 BENCH_GATE=3 BENCH_SEAL_ONE=1"
+          args=(); for v in n4 s32 g4 g4one g3one; do args+=("$v=$RUNNER_TEMP/$v"); done
           bench/run.sh "${args[@]}" </dev/null
           nstat -az TcpRetransSegs; tc -s qdisc show dev v0
