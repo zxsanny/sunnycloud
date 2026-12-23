@@ -15,6 +15,8 @@ ignore = [
     { id = "RUSTSEC-2026-0441", reason = "added=2026-12-11; expires=2027-03-11; why=pin-utils unmaintained, no fix; a build tool of Slint (slint-build, slint-macros through spin_on) uses it, it is in no shipped binary" },
     { id = "RUSTSEC-2026-0192", reason = "added=2026-12-11; expires=2027-03-11; why=ttf-parser unmaintained, no fix; winit draws the title bar of the settings window on Wayland with it (sctk-adwaita) and reads only fonts installed on the user's system" },
     { id = "RUSTSEC-2025-0141", reason = "added=2026-12-11; expires=2027-03-11; why=bincode unmaintained, no fix; only named in Cargo.lock by a feature of typed-index-collections (Slint's compiler) that is off, so it is never built; cargo audit reads the lock file" },
+    # Live editing (ADR-025), found 2026-12-23.
+    { id = "RUSTSEC-2026-0215", reason = "added=2026-12-23; expires=2027-03-23; why=smallstr unmaintained, no fix; yrs keeps short pieces of merged text in it; what a browser sends is checked as valid UTF-8 text before yrs reads it" },
 ]
 
 [licenses]
