@@ -1,5 +1,5 @@
 """AZ-3996: a server that only a certificate the user added vouches for. The stack's root is such a certificate on the
-virtual phone (run-in-container.sh); the warning at sign-in is passed in every sign-in test (`Phone.sign_in_at`)."""
+virtual phone (run-in-container.sh); the warning at sign-in is passed in every sign-in test (`Phone.sign_in`)."""
 from android.phone import TRUST_WARNING
 from android.test_photos import SAMPLE
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Android app (E-27/c18, AZ-4002 AC-1): `flutter build apk` in debug or release mode over the libraries
 # that mobile-build-native.sh put into jniLibs (Gradle fails when one is missing), then mobile-check-apk.sh on the APK.
-# usage: mobile-build-app.sh debug|release
+# usage: mobile-build-app.sh debug|release [more `flutter build apk` options, such as --dart-define=SC_SERVER_URL=https://…]
 # Release without android/key.properties is signed with the debug key and is not shippable (Play keys are the owner's).
 set -euo pipefail
 
@@ -20,10 +20,10 @@ android_sdk >/dev/null
 require_java
 require_flutter
 
-echo "$tag step 2/3: flutter build apk --$mode"
+echo "$tag step 2/3: flutter build apk --$mode ${*:2}"
 cd "$mobile_dir"
 flutter pub get
-flutter build apk "--$mode" -v
+flutter build apk "--$mode" -v "${@:2}"
 apk="$mobile_dir/build/app/outputs/flutter-apk/app-$mode.apk"
 [ -f "$apk" ] || fail "flutter did not produce $apk"
 ls -l "$apk"

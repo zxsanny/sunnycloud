@@ -3,19 +3,26 @@ from android.phone import OUT, PACKAGE, kill_moments
 
 
 def test_the_release_app_refuses_an_http_address_before_it_sends_anything(phone):
-    # Arrange
+    # Arrange: the release app built for a plain HTTP server; the address is a build setting
     phone.prepare_browser()
+    phone.adb("install", "-r", str(OUT / "app-release-http.apk"), timeout=180)
     phone.start_app()
     phone.start_capture()
 
     # Act
-    phone.sign_in_at("http://sunnycloud.test:8080", warned=False)
+    phone.tap("Sign in with browser")
     phone.see("Use an address that starts with https://. sunnycloud does not sign in over plain HTTP.")
-    phone.sign_in_at("https://sunnycloud.test")
+    front = phone.front_app()
+
+    # Act: the build for the HTTPS server, in the same capture
+    phone.adb("install", "-r", str(OUT / "app-release.apk"), timeout=180)
+    phone.start_app()
+    phone.sign_in()
     phone.wait_for_front("com.android.chrome")
     phone.stop_capture("http-address.pcap")
 
     # Assert
+    assert front == PACKAGE
     assert phone.captured("tcp port 8080") == 0
     assert phone.captured("tcp port 443") > 0
 

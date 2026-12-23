@@ -62,7 +62,7 @@ flowchart TD
 
 **External dependencies**:
 - Flutter, UniFFI 0.32.2, AndroidX WorkManager, rustls-platform-verifier (Kotlin component), rusqlite (bundled), NDK r28+, JNA >= 5.17.0.
-- Google Play account and media-permission declarations (R18, R32, owner items); devices Pixel, Samsung, Xiaomi (R03, owner hardware); Android emulator API 34+ (userdebug, KVM), plus API 30 and 33 images; Appium.
+- Google Play account and media-permission declarations (R18, R32, owner items); devices Pixel, Samsung, Xiaomi (R03, owner hardware); Android emulator API 34+ (userdebug, KVM), plus API 30 and 33 images.
 
 ### Effort Estimation
 
@@ -165,7 +165,7 @@ sequenceDiagram
 
 ### Testing Strategy
 
-- Component tests: `components/17_android_app/tests.md` — IT-17-1..19, PT-17-1..3, ST-17-1..4, AT-17-1..4. Tiers: Rust unit with fake `AssetSource` (and a fake `SyncApi` only at the client trait boundary); IT-EMU on the API 34+ emulator (rooted kill loops, Appium + `adb`) against the real server container; IT-DEV on Pixel/Samsung/Xiaomi (H-ANDROID); no phones means `NOT-RUN(HW-DEVICE)`, never PASS. Durations come from config mocks and WorkManager's test driver.
+- Component tests: `components/17_android_app/tests.md` — IT-17-1..19, PT-17-1..3, ST-17-1..4, AT-17-1..4. Tiers: Rust unit with fake `AssetSource` (and a fake `SyncApi` only at the client trait boundary); IT-EMU on the API 34+ emulator (rooted kill loops, `adb` + `uiautomator`) against the real server container; IT-DEV on Pixel/Samsung/Xiaomi (H-ANDROID); no phones means `NOT-RUN(HW-DEVICE)`, never PASS. Durations come from config mocks and WorkManager's test driver.
 - System scenarios: FT-P-29, FT-P-30, FT-P-32, FT-P-34, FT-P-35, FT-P-76 (AC-78), FT-N-26, FT-N-36, NFT-PERF-12, NFT-PERF-22, NFT-PERF-23, NFT-RES-27, NFT-RES-28, NFT-RES-33, NFT-RES-LIM-03, NFT-SEC-12, NFT-SEC-44 (owned by E-31).
 - `tests.md` still marks IT-17-6 and IT-17-10 BLOCKED, but `set_server` and `BackupStatus.location_redacted` were added at the Step 5 gap pass (`tests/spec-gaps.md` section 1); the child tasks treat them as unblocked. IT-17-17 private-CA leg resolved by the owner (user-added CAs accepted with warning).
 - Coverage 75% overall, 90% on run mutex, token lifecycle, checkpoint transitions.
@@ -234,4 +234,4 @@ sequenceDiagram
 | Task | Flutter channel bridge: EventChannel status, MethodChannel commands, no-token payload check | 3 |
 | Task | Battery/OEM help pages and diagnostics export with confirmation (ST-17-4) | 1 |
 | Enabler | Native library CI: per-ABI cdylib build, 16 KB alignment check, UniFFI drift check | 3 |
-| Enabler | Emulator test harness: Appium + `adb` media push, rooted kill loop, token-fixture hookup (profile `android-emu`) | 5 |
+| Enabler | Emulator test harness: `adb` media push, rooted kill loop, token-fixture hookup (profile `android-emu`) | 5 |

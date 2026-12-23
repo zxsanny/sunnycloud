@@ -1,8 +1,6 @@
 import pytest
-from appium import webdriver
-from appium.options.android import UiAutomator2Options
 
-from android.phone import ACTIVITY, PACKAGE, Phone
+from android.phone import Phone
 from android.session import Session
 from stackkit import restore_and_wait
 
@@ -19,18 +17,6 @@ def phone():
     device = Phone()
     device.reset()
     return device
-
-
-@pytest.fixture
-def screen(phone):
-    """The started app, driven through Appium."""
-    options = UiAutomator2Options().load_capabilities({
-        "appPackage": PACKAGE, "appActivity": ACTIVITY.split("/")[1], "noReset": True, "newCommandTimeout": 300,
-    })
-    driver = webdriver.Remote("http://127.0.0.1:4723", options=options)
-    driver.implicitly_wait(20)
-    yield driver
-    driver.quit()
 
 
 @pytest.fixture
