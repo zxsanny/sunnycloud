@@ -144,6 +144,10 @@ class Phone:
         x, y = self.see(text)
         self.shell(f"input tap {x} {y}")
 
+    def scroll_down(self):
+        """To the end of the list on the screen; what is outside the screen is not among its elements."""
+        self.shell("for i in 1 2 3; do input swipe 540 1800 540 600 300; done")
+
     def pid(self):
         return self.shell(f"pidof {PACKAGE} || true").strip()
 

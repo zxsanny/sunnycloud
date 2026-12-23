@@ -8,11 +8,15 @@ def test_the_settings_warn_about_the_server_also_after_the_app_was_killed(automa
     phone = automatic.phone
     phone.start_app()
     phone.tap("Settings")
+    phone.see("When to back up")
+    phone.scroll_down()
     phone.see(TRUST_WARNING)
 
     # Act
     phone.kill_at([0])
     phone.tap("Settings")
+    phone.see("When to back up")
+    phone.scroll_down()
 
     # Assert
     phone.see(TRUST_WARNING)
