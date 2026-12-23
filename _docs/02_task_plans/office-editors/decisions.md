@@ -171,3 +171,29 @@ Undo per person is ours to write. The first task proves the points listed above 
 D6 addition: CodeMirror's language list has no Windows batch files; `.cmd` and `.bat` need a small word-list highlighter of ours. PowerShell,
 bash, SQL, YAML, TOML, INI and Markdown are covered. `html`, `htm`, `svg`, `xml` and `js` have to join `TEXT_EXTENSIONS`
 (`src/web/src/lib/files/textFile.ts:9`), as D5 decided.
+
+## Result of the proof (AZ-4764, 2026-12-23)
+Test programs: `proof/excel_three_people.rs` (BetterOffice 6f987ad, built natively) and `proof/word_save.mjs` (npm `@betteroffice/docx` 0.7.1).
+
+**Excel: passes, D13 stands.** Three simulated people, one server order, one edit under way per person, random delays, up to 40 rounds a
+workbook. 17 of 18 workbooks gave a result: cells and saved files equal for everyone in every round, and no edit landed in another place
+than its author saw. Edits were values, sums, rows and columns in and out, sheet renames. Adding a sheet was tested only in the earlier
+two-copy run; removing a sheet was not tested.
+What the Excel tasks must handle:
+- An edit that changes nothing leaves no undo step (`"applied": false`). Counting it undoes somebody else's edit.
+- Undo of one's own last cell edit was right in all but one case, or refused because the place was deleted or changed since. The wrong case is
+  in `4-test-issue-880.xlsx`, which has `#REF!` formulas; the test retypes the old content, the likely cause. Restore the stored cell
+  instead. Undo of row, column and sheet edits was not tested.
+- `1-Book1.xlsx` gave no result: the engine accepted an edit and then refused the save, because a table heading no longer matched its
+  caption. The server has to check that before it confirms the edit.
+- Undoing a row delete at the edge of a picture left the picture one row taller (engine defect, `1-Book1.xlsx`).
+- Row and column changes are refused in workbooks with pivot tables, and partly in some with drawings. The person has to be told.
+
+**Word: passes only with the package's own save (`saveYrsDocx`).** The pure Rust save refuses a document with comments in its text, and
+edits in paragraphs with some bookmarks, links, page breaks and form fields. `saveYrsDocx` is TypeScript around the Rust writer and runs without a browser;
+BetterOffice's own server uses it (`apps/wopi/src/replica/engines.ts`). Typing and splitting in up to 25 paragraphs of 18 documents: 489
+saves, none refused, slowest 1.3 s. Compared with the originals, 14 documents lost nothing; in `20-word-floats.docx` two saves of 50
+lost a picture detail; `fidelity.docx` lost a text effect and an old-format fallback picture, `wordprocessingml-comprehensive.docx` some
+text formatting, and one of its saves has changed text. Not examined further.
+Consequence: the separate process for Word needs a JavaScript runtime (Bun) on the server. Text and Excel do not. To be decided with
+the Word tasks; the other way is to add the missing cases to the Rust save.
