@@ -88,7 +88,7 @@ P
   sudo pkill -x sunnycloud-daem || true; sleep 1; rm -rf $h
 }
 for r in $(seq "$RUNS"); do
-  cli python3 bench/agent.py signin ""; [ "$r" = 1 ] && SETS="n2000 big mid" || SETS=n2000
+  cli python3 bench/agent.py signin ""; SETS=${ONLY:-n2000}
   for b in "$@"; do for x in ${SETS:-n200 n2000 big}; do one $x $r "${b#*=}" "${b%%=*}"; done; done
 done
 if [ -n "${SMOKE:-}" ]; then cli python3 bench/agent.py signin ""; cli python3 bench/smoke.py "$SMOKE"; fi
