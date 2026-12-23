@@ -16,8 +16,8 @@ what is already in the history.
 
 | Secret | Used by | State |
 |--------|---------|-------|
-| `provider_oidc_client_secret` | live site, Google sign-in | **in use: replace** |
-| `apple_p8` | live site, Sign in with Apple | **in use: replace** |
+| `provider_oidc_client_secret` | live site, Google sign-in | replaced 2026-12-23, sign-in checked by the owner; the old value waits to be disabled at Google |
+| `apple_p8` | live site, Sign in with Apple | replaced 2026-12-23 (key `D33YALGN9P`), sign-in checked by the owner; the old key `L4AXDF3Z29` waits to be revoked at Apple |
 | `apple.env` | live site: Services ID, Team ID, Key ID | in use, not secret; the Key ID changes with the key |
 | `oidc_client_id` | live site | in use, not secret |
 | `master_key` | old MVP only; rig made its own | out of use, but it still opens the old MVP's data on disk (decision S2) |
