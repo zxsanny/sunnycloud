@@ -40,7 +40,7 @@ Compose project `sunnycloud`; images `sunnycloud-api`, `sunnycloud-worker`, `sun
 - **Edge port**: `RIG_EDGE_PORT=18090` (free on 2026-12-02; 18080 and 18081 are taken). The port is in `rig.env` and in the vhost (`proxy_pass`); keep the two equal by hand (no check reads both since AZ-4457: compare `grep -n RIG_EDGE_PORT deploy/rig/rig.env.example` with `grep -n proxy_pass deploy/rig/nginx-drive.zxsanny.com.conf`), and `preflight` fails when another process holds it.
 - **Version**: `SUNNYCLOUD_VERSION=0.0.0-dev` (the non-release form: the web client then keeps its package version and no minimum-version gate refuses it). Set a strict `MAJOR.MINOR.PATCH` in `shared/.env` for a numbered build.
 - **Vault on (owner decision 2026-12-19)**: the api image is built with `FEATURES=vault` (`compose.rig.yml`), so drive.zxsanny.com serves the vault page and its routes before the outside security review (OPERATOR_TODO N20). If that review changes the vault format, files kept in the vault may have to be added again.
-- **One build per image**: `migrate` shares the api image and `decoder-interactive` the decoder image (the same `build:` mapping); the script builds `decoder-general`, `api` and `worker`, one after the other, so the shared host is not loaded by three compiles at once.
+- **One build per image**: `migrate` and `office` share the api image and `decoder-interactive` the decoder image (the same `build:` mapping); the script builds `decoder-general`, `api` and `worker`, one after the other, so the shared host is not loaded by three compiles at once.
 
 ## First install, in order
 

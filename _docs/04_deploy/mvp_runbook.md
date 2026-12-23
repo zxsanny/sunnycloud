@@ -1,6 +1,6 @@
 # MVP stack runbook (zxstation, `https://drive.zxsanny.com`)
 
-Postgres 18 and Caddy run in Docker (`deploy/compose/compose.mvp.yml`, `deploy/compose/Caddyfile.mvp`). The API, the worker and two decoder-runners (interactive and general lane) run as host processes from release binaries. Nothing here is a release bundle: it is the MVP host setup of `_docs/02_document/mvp_roadmap.md` (package A). Exposure facts: `mvp_exposure_review.md`.
+Postgres 18 and Caddy run in Docker (`deploy/compose/compose.mvp.yml`, `deploy/compose/Caddyfile.mvp`). The API, the worker, two decoder-runners (interactive and general lane) and the Office process run as host processes from release binaries. Nothing here is a release bundle: it is the MVP host setup of `_docs/02_document/mvp_roadmap.md` (package A). Exposure facts: `mvp_exposure_review.md`.
 
 ## Files
 
@@ -47,7 +47,7 @@ Rollback: restore `compose.mvp.yml`, `Caddyfile.mvp` and `mvp-lib.sh`/`mvp-up.sh
 
 ## Supervision
 
-api, worker and the two decoder-runners run as transient `systemd --user` units `sunnycloud-mvp-<name>.service` (`api`, `worker`, `decoder-interactive`, `decoder-general`) with `Restart=always`, a restart delay growing from 1 s to 5 s, no start limit and output appended to `run/<name>.log`. Any exit restarts the process: a crash, `kill -9`, or the decoder's deliberate exit 3 after a hostile-class outcome (the worker reports "decoder unreachable" until it is back, a few seconds). systemd never resets the delay step while the unit lives, so after a few restarts every restart waits the 5 s cap; `mvp-down.sh` then `mvp-up.sh` resets it. User lingering is on for this account, so the units survive logout, but they are transient: after a host reboot run `mvp-up.sh`.
+api, worker, the two decoder-runners and the Office process run as transient `systemd --user` units `sunnycloud-mvp-<name>.service` (`api`, `worker`, `decoder-interactive`, `decoder-general`, `office`) with `Restart=always`, a restart delay growing from 1 s to 5 s, no start limit and output appended to `run/<name>.log`. Any exit restarts the process: a crash, `kill -9`, or the decoder's deliberate exit 3 after a hostile-class outcome (the worker reports "decoder unreachable" until it is back, a few seconds). systemd never resets the delay step while the unit lives, so after a few restarts every restart waits the 5 s cap; `mvp-down.sh` then `mvp-up.sh` resets it. User lingering is on for this account, so the units survive logout, but they are transient: after a host reboot run `mvp-up.sh`.
 
 ```bash
 systemctl --user status sunnycloud-mvp-decoder-general.service
@@ -55,6 +55,8 @@ journalctl --user -u sunnycloud-mvp-decoder-general.service -n 20
 ```
 
 The decoder units also get `NoNewPrivileges`, an empty capability set, no network, a read-only root (run and scratch folders writable) and an environment of their own keys only, because the worker refuses a decoder whose self-check fails (`acceptance.md`, "Decoders under systemd are isolated like the container"); a restart of the live stack with an older `mvp-lib.sh` leaves the worker unready. The decoder refuses to start unless `vipsthumbnail`, `vipsheader`, `ffmpeg` and `ffprobe` are on its `PATH`; the units get `PATH=/usr/local/bin:/usr/bin:/bin`. `mvp-up.sh` checks it before starting and `mvp-status.sh` prints the path of each tool.
+
+The `office` unit reads the office files people edit together (contract `22_live_edit/office_process.md`). It has no network, no credentials and at most 4 GB of memory, and the API reaches it over `run/office/office.sock`. Before it listens it starts one engine as a trial: on a kernel without Landlock it stops, with the reason in `run/office.log`. Without it, text files still open and Excel files do not.
 
 ## Logs
 
