@@ -103,7 +103,7 @@ impl Content for WordFile {
     }
 
     async fn to_file(&mut self) -> Result<Vec<u8>, NotWritten> {
-        let file = self.file.save("").await?;
+        let file = self.file.save(b"").await?;
         if !self.since.is_empty() {
             let state: Result<_, OfficeError> =
                 self.file.engine.ask(ask::STATE, &[], EDIT_WAIT).await;

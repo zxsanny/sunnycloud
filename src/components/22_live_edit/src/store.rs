@@ -225,7 +225,9 @@ impl RoomFile for StoredFile {
     }
 
     async fn open(&self, kind: Kind, content: Vec<u8>) -> Result<Box<dyn Content>, LiveEnd> {
-        content::open(kind, content, &self.limits, self.ports.office.as_deref()).await
+        let office = self.ports.office.as_deref();
+        let now = self.ports.clock.now_utc();
+        content::open(kind, content, &self.limits, office, now).await
     }
 
     async fn restore(&self, form: u8, updates: &[Vec<u8>]) -> Result<Box<dyn Content>, LiveEnd> {

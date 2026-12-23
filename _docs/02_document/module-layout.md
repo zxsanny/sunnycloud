@@ -240,7 +240,7 @@ Sources: E-00 § Interface specification (authoritative), `architecture.md`, `ca
 - **Public API**: `src/components/22_live_edit/src/lib.rs` · **Internal**: every other file in the directory
 - **Owns**: `src/components/22_live_edit/**`, `src/migrations/*_live_edit_*.sql`
 - **Browser side**: `src/web/src/lib/live/` (component 16)
-- **The Office process**: `src/office/` (binary `office-runner`), `src/office-shared/` (its messages, no dependency), `src/excel/` (the Excel engine). `src/word/` (the Word engine, a Bun program with its own `package.json`). Only `office-runner` links `src/excel`; the server links `office-shared` alone (`scripts/ci/layering.py`). Contract: `contracts/22_live_edit/office_process.md`
+- **The Office process**: `src/office/` (binary `office-runner`), `src/office-shared/` (its messages, no dependency), `src/excel/` (the Excel engine, and the rules by which edits of several people meet), `src/word/` (the Word engine, a Bun program with its own `package.json`). Only `office-runner` links `src/excel`; the server links `office-shared` alone (`scripts/ci/layering.py`). Contract: `contracts/22_live_edit/office_process.md`
 
 ### Crate: contracts (server ports)
 - **Epic**: AZ-3621 (E-00) · **Directory**: `src/contracts/`

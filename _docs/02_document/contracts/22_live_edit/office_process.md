@@ -21,8 +21,12 @@ Length u32 little-endian (of kind and bytes), kind u8, bytes. At most 64 MiB. On
 |---|---|---|---|
 | Open, first and once | 1 | the file | nothing |
 | Save | 2 | - | the file as it is now |
-| Compare, to `check` only | 1 | u32 length + the names of parts that may be missing, one a line; u32 length + the original; the saved file | nothing, or a refusal that names the part |
+| Compare, to `check` only | 1 | u32 length + the names of the sheets people took out, one a line (empty for other kinds); u32 length + the original; the saved file | nothing, or a refusal that names the part |
 | An engine's own | 16 and up | | |
+| `excel`: propose | 16 | u64 how many edits its author had seen, then the edit (`live_edit.md`, "A workbook") | the edit as it goes into the log; refused with the reason of `Refused` there |
+| `excel`: follow, asked once and before any edit | 17 | u64 how many edits of the log the opened file has in it, f64 the time in its formulas, then those after them, each behind its length as a u32 | nothing |
+| `excel`: removed | 18 | - | the names, in the opened file, of the sheets taken out since, one a line |
+| `excel`: renew | 19 | the file it has just saved | nothing; it goes on from that file, and an undo does not reach behind it |
 | `word`: state | 16 | - | the shared state as it is now, a `yjs` update. The first time the engine tries whether an edit of this file can be saved, and refuses the file when not |
 | `word`: follow, in place of the first state | 17 | a state and the edits since, each behind its length as a u32 | nothing |
 | `word`: edit | 18 | an edit of a person, a `yjs` update | nothing. One that is no edit of this document ends the engine, for the library may have taken in half of it |
@@ -34,7 +38,7 @@ Length u32 little-endian (of kind and bytes), kind u8, bytes. At most 64 MiB. On
 | Unreadable: no file of this kind, or above a limit | 2 | why, as text |
 
 ## The check before a save
-`check` opens both files as packages of parts and refuses the saved one when a part of the original is missing and not named, or is there but damaged while it was whole. It is a process of its own, so the engine that wrote the file does not judge it.
+`check` opens both files as packages of parts and refuses the saved one when a part of the original is missing, or is there but damaged while it was whole. A missing part is right when it is `xl/calcChain.xml`, which Excel makes anew, or when nothing in the original refers to it but the sheets that people took out. It is a process of its own, so the engine that wrote the file does not judge it.
 
 ## Limits
 | What | Value |

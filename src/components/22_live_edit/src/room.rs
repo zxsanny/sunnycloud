@@ -459,7 +459,7 @@ impl<F: RoomFile> Room<F> {
         let mut waiting = Some((seat, seq, update));
         let mut other = None;
         while let Some((seat, seq, update)) = waiting.take() {
-            match self.merge(seat, update).await {
+            match self.merge(seat, seq, update).await {
                 Ok(Some((caller, update))) => {
                     by = Some(caller);
                     merged.push((seat, seq));
@@ -509,6 +509,7 @@ impl<F: RoomFile> Room<F> {
     async fn merge(
         &mut self,
         seat: Uuid,
+        seq: u32,
         update: Vec<u8>,
     ) -> Result<Option<(LiveCaller, Vec<u8>)>, ()> {
         let Some(person) = self.people.get(&seat) else {
@@ -535,6 +536,10 @@ impl<F: RoomFile> Room<F> {
             }
             Err(EditRefused::Unreadable) => {
                 self.end(seat, LiveEnd::Broken);
+                Ok(None)
+            }
+            Err(EditRefused::NotTaken(why)) => {
+                self.tell(seat, LiveTell::Refused { seq, why });
                 Ok(None)
             }
             Err(EditRefused::Broken) => {

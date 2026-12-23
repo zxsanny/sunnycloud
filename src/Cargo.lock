@@ -5062,6 +5062,7 @@ dependencies = [
  "quick-xml",
  "sc_config",
  "sc_observability",
+ "serde_json",
  "sunnycloud-excel",
  "thiserror 2.0.21",
 ]
@@ -7611,8 +7612,15 @@ dependencies = [
 name = "sunnycloud-excel"
 version = "0.1.0"
 dependencies = [
+ "betteroffice-opc",
  "betteroffice-xlsx",
+ "betteroffice-xlsx-ops",
+ "betteroffice-xlsx-render",
+ "quick-xml",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
+ "wasm-bindgen",
 ]
 
 [[package]]

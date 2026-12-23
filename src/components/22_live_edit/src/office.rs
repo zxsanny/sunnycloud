@@ -161,9 +161,14 @@ impl OfficeFile {
         &self.original
     }
 
-    /// The file as it is now, once it is known to have everything of the original but what `gone` names, one part a
-    /// line.
-    pub(crate) async fn save(&mut self, gone: &str) -> Result<Vec<u8>, NotWritten> {
+    /// The engine has opened its saved file, so that is what the next save is compared with.
+    pub(crate) fn went_on_from(&mut self, saved: Vec<u8>) {
+        self.original = saved;
+    }
+
+    /// The file as it is now, once it is known to have everything of the original but what `gone` stands for (contract,
+    /// "The check before a save").
+    pub(crate) async fn save(&mut self, gone: &[u8]) -> Result<Vec<u8>, NotWritten> {
         match self.written(gone).await {
             Ok(file) => Ok(file),
             Err(error) => {
@@ -178,7 +183,7 @@ impl OfficeFile {
         }
     }
 
-    async fn written(&mut self, gone: &str) -> Result<Vec<u8>, WriteError> {
+    async fn written(&mut self, gone: &[u8]) -> Result<Vec<u8>, WriteError> {
         let file = self.engine.ask(ask::SAVE, &[], SAVE_WAIT).await;
         let file = file.map_err(WriteError::Engine)?;
         if file == self.original {
@@ -186,8 +191,8 @@ impl OfficeFile {
         }
         let length = |part: &[u8]| (part.len() as u32).to_le_bytes();
         let payload: [&[u8]; 5] = [
-            &length(gone.as_bytes()),
-            gone.as_bytes(),
+            &length(gone),
+            gone,
             &length(&self.original),
             &self.original,
             &file,

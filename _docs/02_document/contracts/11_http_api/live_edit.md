@@ -3,7 +3,7 @@
 **Component**: 11_http_api (socket), 22_live_edit (rooms, merging, saving, journal)
 **Consumers**: web app
 **Version**: 0.1.0 (protocol version in `Hello`: 1)
-**Status**: draft. Text files and Excel workbooks (`.xlsx`, `.xlsm`); a workbook opens, and its own edit payload follows with AZ-4772. A Word document (`.docx`) has its own too, see "A Word document"
+**Status**: draft. Text files and Excel workbooks (`.xlsx`, `.xlsm`); a workbook has its own payloads, see "A workbook"; a Word document (`.docx`) too, see "A Word document"
 **Decision**: ADR-025
 
 ## Endpoint
@@ -37,6 +37,7 @@ Binary: one byte for the type, then the fields. Numbers are little-endian. `rest
 | `State` 0x21 | to client | `rest` update | Answer to `Join`. `Saved` follows at once when nothing is unsaved |
 | `Changed` 0x22 | to client | `rest` update | An edit of somebody else |
 | `Confirmed` 0x23 | to client | `seq` u32 | Every edit up to `seq` is in the journal |
+| `Refused` 0x2B | to client | `seq` u32, `rest` why | Workbooks: this edit was not made, and the workbook is as before. `why` is a word, see "A workbook" |
 | `Person` 0x24 | to client | `person` u32, `may_edit` u8, `rest` name | Somebody is in the room; sent for each one on joining |
 | `PersonLeft` 0x25 | to client | `person` u32 | |
 | `CursorOf` 0x26 | to client | `person` u32, `rest` | |
@@ -45,6 +46,32 @@ Binary: one byte for the type, then the fields. Numbers are little-endian. `rest
 | `Rights` 0x29 | to client | `may_edit` u8 | The share changed |
 
 An `Edit` of a person who may only view is not applied; the server answers with `Rights` 0. Later edits of that page would build on the refused one, so the page takes a new copy of the text and offers the old one to copy.
+
+## A workbook
+There is one log of edits, and its order is the server's. Everybody holds the file and makes the edits of the log on it with the same code (`src/excel`), so all have the same workbook. A page shows its own edits at once, on top of the log; when another one arrives first, it takes them back, makes the arrived one and puts its own on top again, read anew.
+
+| Payload | Bytes |
+|---|---|
+| State vector in `Join` | empty, or a u64: how many edits of the log the page has |
+| `State` | u64: how many edits of the log the file has in it; f64: the time in its formulas, in days since the end of 1899 (UTC), the same for everybody as long as the room lives; u32 length + the file; then the edits after that, each behind its length as a u32. With an empty file these are only the ones the page lacks |
+| `Edit` | u64: how many edits of the log its author had seen; the edit |
+| `Changed` | the edit as the log has it |
+
+An edit is JSON: `{"id": u64, "act": {"edit": …}}` or `{"id": u64, "act": {"undo": place in the log}}`. `id` is picked by its author, who knows by it after a lost connection whether the edit arrived. `edit` has a `type`: `cells`, `lines` (rows or columns in or out), `size`, `style`, `format`, `merge`, `addSheet`, `removeSheet`, `renameSheet`; the fields are those of `Edit` in `src/excel/src/edit.rs`.
+
+- A page has one edit on its way at a time. The server reads it as it must be after the edits its author had not seen: the cell of a row moves with the row, references in a formula too.
+- `Confirmed` means that the edit is the next one of the log for its author; the others get it as `Changed`.
+- Before an edit is confirmed the server writes the file once, so what cannot be saved never gets into the log.
+- Undo makes the workbook as if that edit had never been and everything since had. The server does not ask whose edit it is: who may edit may also overwrite.
+- After 300 edits or 4 MiB of them the saved file takes the place of the old one in `State`. An undo does not reach behind that.
+
+| `Refused` | Meaning |
+|---|---|
+| `nothing` | it changes nothing |
+| `gone` | somebody deleted its place |
+| `changed` | undo: somebody has changed the same place since |
+| `old` | too long ago |
+| `impossible: …` | the engine's own reason, in English: a pivot table, a drawing, a table heading |
 
 ## A Word document
 | Payload | Bytes |

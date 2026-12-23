@@ -13,11 +13,12 @@ export type ServerFrame =
       person: number;
       mayEdit: boolean;
       roomId: string;
-      bom: boolean;
-      crlf: boolean;
+      /** What the content is and how its file is written; a subclass of the connection reads it. */
+      form: number;
     }
   | { type: 'state' | 'changed'; update: Uint8Array }
   | { type: 'confirmed'; seq: number }
+  | { type: 'refused'; seq: number; why: string }
   | { type: 'person'; person: number; mayEdit: boolean; name: string }
   | { type: 'personLeft'; person: number }
   | { type: 'cursorOf'; person: number; cursor: Uint8Array }
@@ -49,8 +50,7 @@ export function decode(data: ArrayBuffer): ServerFrame | null {
         person: view.getUint32(2, true),
         mayEdit: bytes[6] === 1,
         roomId: uuidOf(bytes.subarray(7, 23)),
-        bom: (view.getUint8(23) & 1) !== 0,
-        crlf: (view.getUint8(23) & 2) !== 0,
+        form: view.getUint8(23),
       };
     case 0x21:
       return { type: 'state', update: bytes.subarray(1) };
@@ -82,6 +82,13 @@ export function decode(data: ArrayBuffer): ServerFrame | null {
       };
     case 0x29:
       return fixed(2) ? { type: 'rights', mayEdit: bytes[1] === 1 } : null;
+    case 0x2b:
+      if (bytes.length < 5) return null;
+      return {
+        type: 'refused',
+        seq: view.getUint32(1, true),
+        why: new TextDecoder().decode(bytes.subarray(5)),
+      };
     case 0x2a:
       return { type: 'pong' };
     default:

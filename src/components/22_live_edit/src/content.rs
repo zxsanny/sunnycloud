@@ -4,6 +4,7 @@ use std::path::Path;
 
 use async_trait::async_trait;
 use contracts::LiveEnd;
+use sc_clock::Timestamp;
 
 use crate::excel::ExcelFile;
 use crate::room::LiveLimits;
@@ -79,6 +80,7 @@ pub(crate) async fn open(
     file: Vec<u8>,
     limits: &LiveLimits,
     office: Option<&Path>,
+    now: Timestamp,
 ) -> Result<Box<dyn Content>, LiveEnd> {
     if file.len() > kind.most_bytes(limits) {
         return Err(LiveEnd::Unreadable);
@@ -93,7 +95,7 @@ pub(crate) async fn open(
         }
         Kind::Excel => {
             let office = office.ok_or(LiveEnd::Unreadable)?;
-            Ok(Box::new(ExcelFile::open(office, file).await?))
+            Ok(Box::new(ExcelFile::open(office, file, now).await?))
         }
         Kind::Word => {
             let office = office.ok_or(LiveEnd::Unreadable)?;
@@ -157,13 +159,12 @@ impl Content for ExcelFile {
         EXCEL_FORM
     }
 
-    /// Edits come with AZ-4772.
-    async fn edit(&mut self, _update: Vec<u8>) -> Result<Vec<u8>, EditRefused> {
-        Err(EditRefused::Unreadable)
+    async fn edit(&mut self, update: Vec<u8>) -> Result<Vec<u8>, EditRefused> {
+        ExcelFile::edit(self, update).await
     }
 
-    fn missing_from(&self, _known: &[u8]) -> Result<Vec<u8>, EditRefused> {
-        Ok(self.state())
+    fn missing_from(&self, known: &[u8]) -> Result<Vec<u8>, EditRefused> {
+        self.state(known)
     }
 
     async fn to_file(&mut self) -> Result<Vec<u8>, NotWritten> {

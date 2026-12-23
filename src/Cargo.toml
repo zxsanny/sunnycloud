@@ -116,6 +116,14 @@ opt-level = 3
 [profile.dev.package.vault-core]
 opt-level = 1
 
+# The Excel engine in the browser (src/web/scripts/build-wasm.sh): people download it.
+[profile.excel-page]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+panic = "abort"
+
 # The settings window (ADR 012): `cargo build --profile settings -p sunnycloud-settings`.
 [profile.settings]
 inherits = "release"
