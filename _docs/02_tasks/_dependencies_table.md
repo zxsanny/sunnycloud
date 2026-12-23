@@ -565,3 +565,4 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4759 | vault_download_all | 5 | AZ-4711 | - |
 | AZ-4760 | replace_published_secrets | 3 | AZ-4403 | AZ-3621 |
 | AZ-4761 | vault_like_a_regular_folder | 3 | AZ-4701, AZ-4754 | AZ-4473 |
+| AZ-4762 | files_context_menu | 5 | AZ-4701, AZ-4759 | - |
