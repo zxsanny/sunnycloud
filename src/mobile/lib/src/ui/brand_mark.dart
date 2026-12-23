@@ -31,12 +31,12 @@ class _MarkPainter extends CustomPainter {
     ..close();
 
   static final _beams = Path()
-    ..moveTo(20.5, 4.1)
-    ..lineTo(20.5, 2.2)
-    ..moveTo(25.7, 6.3)
-    ..lineTo(27.1, 4.9)
-    ..moveTo(27.9, 11.5)
-    ..lineTo(29.8, 11.5);
+    ..moveTo(22.27, 4.42)
+    ..lineTo(22.41, 3.83)
+    ..moveTo(26.76, 7.74)
+    ..lineTo(27.27, 7.43)
+    ..moveTo(27.58, 13.27)
+    ..lineTo(28.17, 13.41);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -48,7 +48,7 @@ class _MarkPainter extends CustomPainter {
         Paint()
           ..color = sun
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.8
+          ..strokeWidth = 1.5
           ..strokeCap = StrokeCap.round,
       )
       ..drawPath(_cloud, Paint()..color = cloud);
