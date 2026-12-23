@@ -1,8 +1,9 @@
-# Loop 25 smoke — the beams of the logo turned 14° clockwise
+# Loop 25 smoke — the beams of the logo turned 14° clockwise and made smaller
 
 The drawings were rendered and looked at; no local stack was deployed.
 
 - [x] `favicon.svg` in Chromium at 200, 64, 32 and 16 px, on white and on dark: three beams, none cut off
+- [x] Android launcher drawing, rendered in a circle mask: eight smaller beams
 - [x] iPhone icon: all 15 files rendered again from `favicon.svg`
 - [ ] NOT RUN: the iOS build (needs a Mac), the phone app on a real device
 

@@ -5,12 +5,12 @@ const SUN: [u8; 3] = [0xF2, 0xB7, 0x05];
 const CLOUD: [u8; 3] = [0x22, 0x57, 0xCC];
 /// The three beams of the sun, from end to end.
 const BEAMS: [[(f32, f32); 2]; 3] = [
-    [(22.29, 4.32), (22.75, 2.48)],
-    [(26.84, 7.69), (28.47, 6.71)],
-    [(27.68, 13.29), (29.52, 13.75)],
+    [(22.27, 4.42), (22.63, 2.96)],
+    [(26.76, 7.74), (28.04, 6.97)],
+    [(27.58, 13.27), (29.04, 13.63)],
 ];
 /// Half the width of a beam; its ends are round.
-const BEAM_RADIUS: f32 = 0.9;
+const BEAM_RADIUS: f32 = 0.75;
 /// Samples per pixel and direction, for smooth edges.
 const FINE: u32 = 4;
 
