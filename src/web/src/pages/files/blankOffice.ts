@@ -33,6 +33,25 @@ async function pack(type: string, files: [name: string, content: string][]): Pro
   return new Blob([(await zip.finish()) as File], { type });
 }
 
+/** Name and size in half points. */
+const HEADINGS: [name: string, size: number][] = [
+  ['Title', 56],
+  ['heading 1', 36],
+  ['heading 2', 28],
+  ['heading 3', 24],
+];
+
+function heading([name, size]: [string, number]): string {
+  const id = name.replace('heading ', 'Heading');
+  const level = /\d/.exec(name);
+  return (
+    `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/>` +
+    '<w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/>' +
+    (level ? `<w:outlineLvl w:val="${Number(level[0]) - 1}"/>` : '') +
+    `</w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr></w:style>`
+  );
+}
+
 export function blankDocx(): Promise<Blob> {
   const word = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const parts: Part[] = [
@@ -48,7 +67,9 @@ export function blankDocx(): Promise<Blob> {
       `<w:styles ${word}><w:docDefaults><w:rPrDefault><w:rPr>` +
         '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/>' +
         '<w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>' +
-        '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>',
+        '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
+        HEADINGS.map(heading).join('') +
+        '</w:styles>',
     ],
   ];
   return pack(`${OFFICE}.wordprocessingml.document`, [

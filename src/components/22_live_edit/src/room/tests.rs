@@ -687,6 +687,26 @@ async fn a_save_that_would_lose_something_is_refused_and_no_edit_is_lost() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_edit_after_a_refused_save_is_saved_without_the_long_wait() {
+    // Arrange
+    let memory = Memory::with("end");
+    let room = start(&memory).await;
+    let mut ann = Guest::enter(&memory, &room, "Ann").await;
+    memory.disk().not_written = Some(NotWritten::Loss);
+    ann.types("a ").await;
+    ann.until(|tell| (*tell == LiveTell::SaveFailed(SaveTrouble::Loss)).then_some(()))
+        .await;
+
+    // Act
+    memory.disk().not_written = None;
+    ann.types("b ").await;
+    tokio::time::sleep(Duration::from_secs(6)).await;
+
+    // Assert
+    assert_eq!(memory.saves().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_edit_that_is_not_taken_is_told_to_its_author_alone_and_leaves_no_trace() {
     // Arrange
     let memory = Memory::with("end");

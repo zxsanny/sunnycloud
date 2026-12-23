@@ -81,6 +81,7 @@
     if (!live.mayEdit) return 'You can read this file, not change it.';
     if (drafting) return 'Not saved yet.';
     if (waiting) return 'Sending your changes.';
+    if (live.trouble) return '';
     return live.unsaved ? 'Saving.' : 'All changes are saved.';
   });
 

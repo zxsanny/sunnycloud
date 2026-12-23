@@ -3,7 +3,7 @@
 **Component**: 11_http_api (socket), 22_live_edit (rooms, merging, saving, journal)
 **Consumers**: web app
 **Version**: 0.1.0 (protocol version in `Hello`: 1)
-**Status**: draft. Text files and Excel workbooks (`.xlsx`, `.xlsm`); a workbook has its own payloads, see "A workbook". Word adds its own later
+**Status**: draft. Text files and Excel workbooks (`.xlsx`, `.xlsm`); a workbook has its own payloads, see "A workbook"; a Word document (`.docx`) too, see "A Word document"
 **Decision**: ADR-025
 
 ## Endpoint
@@ -33,7 +33,7 @@ Binary: one byte for the type, then the fields. Numbers are little-endian. `rest
 | `Cursor` 0x03 | to server | `rest` at most 256 bytes | Where the person's cursor is; opaque to the server |
 | `Save` 0x04 | to server | - | Save now |
 | `Ping` 0x05 | to server | - | Answered with `Pong` 0x2A |
-| `Hello` 0x20 | to client | `protocol` u8, `person` u32, `may_edit` u8, `room_id` 16 bytes, `form` u8 (bit 0: the file starts with a byte-order mark, bit 1: its lines end in CRLF; 4: an Excel workbook, whose `Edit`, `State` and `Changed` carry its own payload) | Before anything else. The shared text has neither; a client that stores its text itself puts them back |
+| `Hello` 0x20 | to client | `protocol` u8, `person` u32, `may_edit` u8, `room_id` 16 bytes, `form` u8 (bit 0: the file starts with a byte-order mark, bit 1: its lines end in CRLF; 4: an Excel workbook, whose `Edit`, `State` and `Changed` carry its own payload; 8: a Word document) | Before anything else. The shared text has neither; a client that stores its text itself puts them back |
 | `State` 0x21 | to client | `rest` update | Answer to `Join`. `Saved` follows at once when nothing is unsaved |
 | `Changed` 0x22 | to client | `rest` update | An edit of somebody else |
 | `Confirmed` 0x23 | to client | `seq` u32 | Every edit up to `seq` is in the journal |
@@ -77,6 +77,18 @@ An edit is JSON: `{"id": u64, "act": {"edit": …}}` or `{"id": u64, "act": {"un
 - The engine moves merged cells, filters, validation, links, comments, drawings, charts and names with rows and columns. It leaves page breaks, the remembered sort order, the selection in custom views and "ignore this error" marks where they were; no edit is refused for these.
 - A `Cursor` of a workbook is JSON, `[sheet, first row, first column, last row, last column]`, all from 0. A page takes anything else as nobody's.
 
+## A Word document
+| Payload | Bytes |
+|---|---|
+| `State` | parts, each behind its length as a u32: the file the room was opened from, the shared state, and every edit since |
+| `Edit`, `Changed` | an edit, as `yjs` update format 1 |
+| `Join` state vector | any byte when the page has the file of this room; then the first part of `State` is empty |
+
+- The page opens the file without its text and then loads the state and the edits, all with `@betteroffice/docx` in the version of `src/word/package.json`. Two versions may give one file other names for the same paragraphs.
+- The file in `State` stays the same as long as the room lives: every save is made from it and the state.
+- An edit that the server cannot merge closes the socket of its author with 1002, and the others connect again.
+- Not every edit can be written into a Word file (`src/word/README.md`, "Known refusals"). The save after 5 quiet seconds, at most 60 s after the first edit, finds it: `SaveFailed` 4, until it is undone.
+
 ## Close codes
 | Code | Meaning | Client |
 |---|---|---|
@@ -88,7 +100,7 @@ An edit is JSON: `{"id": u64, "act": {"edit": …}}` or `{"id": u64, "act": {"un
 | 4408, 4429 | silence; the client does not read | connects again |
 | 1009 | a message over the limit | as 4413; the web app does not send one |
 | 4413 | the text would be too large, or the journal passed 32 MiB | says so, takes the unconfirmed edits back and offers the text that had them to copy |
-| 4415 | cannot be opened here: not UTF-8 text or not a readable workbook, or above the limit when opened | offers the download |
+| 4415 | cannot be opened here: not UTF-8 text, not a readable workbook or Word document, a Word document whose edits could not be saved, or above the limit when opened | offers the download |
 | 4503 | the room or the server is full | says so |
 
 ## Saving

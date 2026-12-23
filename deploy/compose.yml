@@ -263,7 +263,7 @@ services:
       start_period: 120s
 
   # Reads and writes the office files people edit (ADR-009): the api's image, run with no network, secret or data. Every
-  # open file is a process of its own in it, limited to 768 MB.
+  # open file is a process of its own in it, limited to 768 MB, or 1.5 GB for a Word document.
   office:
     image: ghcr.io/zxsanny/sunnycloud-api@${API_IMAGE_DIGEST:?set API_IMAGE_DIGEST (images.lock)}
     <<: *hardened

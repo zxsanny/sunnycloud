@@ -34,9 +34,14 @@ function readJson(path) {
 
 /** The text of the package's licence files, or a line naming its declared licence when it ships none. */
 function licenceText(dir, licence) {
-  const files = readdirSync(dir)
-    .filter((name) => LICENCE_FILE.test(name))
-    .sort();
+  // `LICENSES/` (REUSE) holds those of what is inside: fonts, and the crates of a WASM file.
+  const inside = existsSync(join(dir, 'LICENSES')) ? readdirSync(join(dir, 'LICENSES')) : [];
+  const files = [
+    ...readdirSync(dir)
+      .filter((name) => LICENCE_FILE.test(name))
+      .sort(),
+    ...inside.sort().map((name) => join('LICENSES', name)),
+  ];
   if (files.length === 0) return `Licence: ${licence} (the package ships no licence file)\n`;
   return files.map((name) => readFileSync(join(dir, name), 'utf8').trimEnd() + '\n').join('\n');
 }

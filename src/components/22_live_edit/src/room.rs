@@ -493,7 +493,10 @@ impl<F: RoomFile> Room<F> {
             since,
             last: now,
         });
-        self.stuck = None;
+        // The edit may be the undo of what could not be saved: no long wait then.
+        if self.stuck.take().is_some() {
+            self.retry_at = Some(now + self.limits.quiet);
+        }
         if self.journal > LONG_JOURNAL && self.keep_whole().await == Step::Broken {
             return (Step::Broken, None);
         }
