@@ -1,6 +1,6 @@
 import type { Api } from '$lib/api';
 import type { UnverifiedReason } from './downloadPlan';
-import type { DownloadFailure, Failure, LocalReason } from './protocol';
+import type { DownloadFailure, Failure, LeftOutReason, LocalReason } from './protocol';
 
 export type UploadError =
   | 'InvalidName'
@@ -120,6 +120,19 @@ export const DOWNLOAD_FAILURE_TEXT: Record<DownloadFailure, string> = {
   Network: 'The download did not finish. Nothing was kept as good.',
   SaveFailed: 'The file could not be written to the place you chose.',
   Cancelled: 'Cancelled',
+  TooLarge:
+    'Not downloaded: this browser cannot make a zip this large (over 2 GB). Choose fewer items, or use Chrome, Edge or the desktop app.',
+  NothingSaved: 'Nothing was saved: none of the files could be downloaded.',
+};
+
+/** Why one item is not in the zip, after its name. */
+export const LEFT_OUT_TEXT: Record<LeftOutReason, string> = {
+  HoldersOffline: 'It lies on family computers that are off right now.',
+  HashMismatch: 'The downloaded bytes did not match the file on the server.',
+  Forbidden: 'You cannot download it.',
+  NotFound: 'It no longer exists.',
+  Vault: 'It is an encrypted vault. Download it on the Vaults page.',
+  PathTooLong: 'Its folders are nested too deep for a zip file.',
 };
 
 /** The line under a download that finished without a check (wording of the mockup `web-files.html`). */
@@ -137,3 +150,4 @@ export function unverifiedText(reason: UnverifiedReason, max: number): string {
 }
 
 export const VERIFIED_TEXT = 'Downloaded and checked in the browser.';
+export const PARTLY_TEXT = 'Saved, but these items are not in the zip:';

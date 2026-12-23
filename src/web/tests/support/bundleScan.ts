@@ -3,8 +3,15 @@ export interface Finding {
   problem: string;
 }
 
-/** String constants of the Svelte runtime and the SVG namespace: never requested, only compared or printed. */
-const ALLOWED_URL_PREFIXES = ['https://svelte.dev/e/', 'http://www.w3.org/'];
+/**
+ * String constants of the Svelte runtime, the SVG namespace and the names inside a new Office file (`blankOffice.ts`):
+ * never requested, only compared, printed or written into a file.
+ */
+const ALLOWED_URL_PREFIXES = [
+  'https://svelte.dev/e/',
+  'http://www.w3.org/',
+  'http://schemas.openxmlformats.org/',
+];
 
 const ABSOLUTE_URL = /https?:\/\/[^\s"'`)\\<>]+/g;
 

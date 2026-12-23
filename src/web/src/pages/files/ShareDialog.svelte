@@ -11,12 +11,17 @@
   import NewLinkForm from './share/NewLinkForm.svelte';
   import PeopleSection from './share/PeopleSection.svelte';
 
-  let { node, onclose }: { node: NodeView; onclose: () => void } = $props();
+  /** One item with its people and links, or several that are shared with people in one step. */
+  let { nodes, onclose }: { nodes: NodeView[]; onclose: () => void } = $props();
+
+  const node = $derived(nodes[0] as NodeView);
+  const several = $derived(nodes.length > 1);
+  const linkable = $derived(!several && node.kind === 'file');
 
   // svelte-ignore state_referenced_locally
   const shares = new OwnerShares(api, node.node_id, globalThis.location.origin);
   // svelte-ignore state_referenced_locally
-  const people = new ItemPeople(api, node.node_id);
+  const people = new ItemPeople(api, nodes);
 
   function toVault() {
     onclose();
@@ -24,7 +29,7 @@
   }
 
   onMount(() => {
-    if (node.kind !== 'file') return;
+    if (!linkable) return;
     void shares.load();
     void shares.loadLimits();
   });
@@ -35,19 +40,26 @@
 {/snippet}
 
 <Modal
-  title="Share {node.name}"
+  title={several ? `Share ${nodes.length} items` : `Share ${node.name}`}
   width={560}
   closeLabel="Close share dialog"
   {onclose}
-  footer={shares.created || node.kind === 'folder' ? done : undefined}
+  footer={shares.created || !linkable ? done : undefined}
 >
   {#if shares.created}
     <CreatedPanel created={shares.created} />
   {:else}
-    <PeopleSection {people} kind={node.kind} vault={node.vault === true} onvault={toVault} />
+    <PeopleSection
+      {people}
+      kind={several ? 'several' : node.kind}
+      vault={node.vault === true}
+      onvault={toVault}
+    />
     <hr class="border-line" />
   {/if}
-  {#if node.kind === 'file'}
+  {#if several}
+    <p class="text-small text-ink-2">Links are made for one file at a time.</p>
+  {:else if linkable}
     {@render links()}
   {:else if node.vault}
     <p class="text-small text-ink-2">A vault has no links: only people you add can open it.</p>

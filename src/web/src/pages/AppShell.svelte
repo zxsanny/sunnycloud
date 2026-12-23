@@ -113,8 +113,11 @@
       <ConnectionChip state={realtime.state} />
       <AccountMenu account={session.account} {signingOut} onsignout={signOut} />
     </header>
-    <main class="flex-1">
-      <div class="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 py-6 md:px-6 lg:px-8">
+    <!-- A page can fill the height with `flex-1`: the files page takes drops and right clicks below its list too. -->
+    <main class="flex flex-1 flex-col">
+      <div
+        class="mx-auto flex w-full flex-1 max-w-[1440px] flex-col gap-5 px-4 py-6 md:px-6 lg:px-8"
+      >
         {@render children()}
       </div>
     </main>

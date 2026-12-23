@@ -10,3 +10,4 @@ export { default as Modal } from './Modal.svelte';
 export { default as ProgressBar } from './ProgressBar.svelte';
 export { default as Skeleton } from './Skeleton.svelte';
 export { default as ThemeToggle } from './ThemeToggle.svelte';
+export { MENU_ITEM, menuItems, moveInMenu } from './menu';

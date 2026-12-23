@@ -1,9 +1,18 @@
 import type { ApiError } from '$lib/api';
 
-export type Action = 'rename' | 'move' | 'delete';
+export type Action = 'create' | 'rename' | 'move' | 'delete';
 
 /** The server's refusals in words, per action. A fault the app already reports (server, network, session) has no entry. */
 const TEXTS: Record<Action, Record<string, string>> = {
+  create: {
+    name_conflict: 'A file or folder with this name already exists here.',
+    invalid_name: 'This name is not allowed.',
+    parent_deleted: 'This folder was deleted.',
+    parent_not_found: 'This folder no longer exists.',
+    not_found: 'This folder is not available any more.',
+    forbidden: 'You can only view this folder.',
+    vault_entry_not_encrypted: 'This folder is in a vault. Add folders to it on the Vaults page.',
+  },
   rename: {
     name_conflict: 'A file or folder with this name already exists here.',
     invalid_name: 'This name is not allowed.',
@@ -29,6 +38,7 @@ const TEXTS: Record<Action, Record<string, string>> = {
 };
 
 const FALLBACK: Record<Action, string> = {
+  create: 'The folder could not be created.',
   rename: 'The item could not be renamed.',
   move: 'The item could not be moved.',
   delete: 'The item could not be deleted.',

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '../../../tests/support/http';
 import { notices } from '$lib/notices';
-import { downloadFailureOf } from '../transfer/download';
+import { downloadFailureOf } from '../transfer/verifiedRead';
 import { parseHttpError } from '../api/errors';
 import { noticeIfOffline } from './offline';
 

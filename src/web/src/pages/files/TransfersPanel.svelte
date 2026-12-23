@@ -9,7 +9,7 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import X from '@lucide/svelte/icons/x';
   import { formatBytes } from '$lib/format';
-  import { transfer, type JobProgress } from '$lib/transfer';
+  import { LEFT_OUT_TEXT, transfer, type JobProgress } from '$lib/transfer';
   import { Button, CopyButton, ProgressBar } from '$lib/ui';
 
   /** Opens the file picker of the page for the stopped upload with this id; a page without a picker has none. */
@@ -80,6 +80,10 @@
               <span class="inline-flex items-center gap-1 text-small font-semibold text-warning">
                 <TriangleAlert class="size-4" aria-hidden="true" />Not verified
               </span>
+            {:else if job.outcome?.kind === 'SavedPartly'}
+              <span class="inline-flex items-center gap-1 text-small font-semibold text-warning">
+                <TriangleAlert class="size-4" aria-hidden="true" />Not complete
+              </span>
             {/if}
             {#if job.files && !finished(job)}
               <span class="flex-none text-small text-ink-2"
@@ -95,6 +99,16 @@
                 onclick={() => onselect(job.id)}
               >
                 Select file
+              </Button>
+            {/if}
+            {#if job.direction === 'download' && job.state === 'running' && job.phase !== null}
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Cancel {job.name}"
+                onclick={() => transfer.cancelDownload(job.id)}
+              >
+                <X class="size-4" aria-hidden="true" />
               </Button>
             {/if}
             {#if job.direction === 'upload' && cancellable(job)}
@@ -129,12 +143,14 @@
             {/if}
           </div>
           {#if job.direction === 'download'}
-            {#if job.state === 'running'}
+            {#if job.state === 'running' && job.phase === 'preparing'}
+              <p class="text-small text-ink-2">Reading the folders</p>
+            {:else if job.state === 'running'}
               <ProgressBar value={percent(job)} label="{job.name} downloaded" />
               <p class="text-small text-ink-2">
                 {formatBytes(job.bytesDone)} of {formatBytes(job.size)}
               </p>
-            {:else if job.outcome?.kind === 'VerifiedSaved'}
+            {:else if job.outcome?.kind === 'VerifiedSaved' || job.outcome?.kind === 'SavedPartly'}
               <p class="text-small text-ink-2">{job.note}</p>
             {:else if job.outcome?.kind === 'SavedUnverified'}
               <p class="text-small text-ink-2">
@@ -156,6 +172,19 @@
               <p class="text-small font-semibold text-danger">{job.errorText}</p>
             {:else if job.state === 'cancelled'}
               <p class="text-small text-ink-2">Cancelled</p>
+            {/if}
+            {#if job.leftOut}
+              <ul
+                class="flex max-h-40 flex-col gap-1 overflow-auto text-small text-ink-2"
+                aria-label="Not in {job.name}"
+              >
+                {#each job.leftOut as { path, reason } (path)}
+                  <li class="break-words">
+                    <span class="font-semibold text-ink">{path}</span>
+                    {LEFT_OUT_TEXT[reason]}
+                  </li>
+                {/each}
+              </ul>
             {/if}
           {:else if job.files}
             {#if job.state === 'running'}

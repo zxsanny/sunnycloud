@@ -4,6 +4,12 @@ import type { Selection } from './selection.svelte';
 /** A press this long on a touch screen selects instead of opening (AZ-4701). */
 export const LONG_PRESS_MS = 500;
 
+/** Where a menu opens, in the window. */
+export interface MenuPlace {
+  x: number;
+  y: number;
+}
+
 export interface BrowseOptions {
   items: () => NodeView[];
   /** Read through a function: the component's prop may be replaced. */
@@ -11,6 +17,11 @@ export interface BrowseOptions {
   /** Items on one line: 1 for the list, the column count for the grid; Up and Down move by it. */
   perLine: () => number;
   onopen: (node: NodeView) => void;
+  /**
+   * A right click on an entry, or the menu key: the selection is what the menu is for (AZ-4762). A page without such a
+   * menu keeps the browser's.
+   */
+  onmenu?: (place: MenuPlace) => void;
   /** The server has another page; `onmore` asks for it when the focus reaches the last loaded item. */
   more: () => boolean;
   onmore: () => void;
@@ -27,13 +38,15 @@ function entryOf(target: EventTarget | null): number | null | 'menu' {
 /**
  * The handlers of a list or grid of entries, as in a file manager: click selects, Ctrl and Shift extend, a double
  * click opens, the arrow keys move the selection. On a touch screen a tap opens and a long press selects; while
- * something is selected a tap adds or removes. They go on the element that holds the entries and takes the focus.
+ * something is selected a tap adds or removes. A right click, or the menu key, asks for the menu of the selection. They go on the element that holds the entries and takes the focus.
  */
 export function browseHandlers(options: BrowseOptions) {
   let pointer = 'mouse';
   let pressTimer: ReturnType<typeof setTimeout> | undefined;
   /** A long press selected an item; the click that follows it does nothing. */
   let pressed = false;
+  /** The last thing used was the keyboard: the browser then gives the menu no place of its own. */
+  let keyed = false;
 
   const cancelPress = () => clearTimeout(pressTimer);
   const nodeAt = (at: number) => options.items()[at];
@@ -42,6 +55,19 @@ export function browseHandlers(options: BrowseOptions) {
     if (selection.ids.size > 0) selection.toggle(node.node_id);
     else options.onopen(node);
   };
+
+  /** The menu key: the menu of the selection, below the focused entry; without a selection, of that entry. */
+  function menuByKey(event: MouseEvent, list: Element) {
+    const selection = options.selection();
+    const at = selection.indexOf(options.items());
+    const cursor = at === null ? undefined : nodeAt(at);
+    if (selection.ids.size === 0 && cursor !== undefined) selection.only(cursor.node_id);
+    if (selection.ids.size === 0) return;
+    event.preventDefault();
+    const entry = list.querySelector(`[data-index="${at}"]`) ?? list;
+    const box = entry.getBoundingClientRect();
+    options.onmenu?.({ x: box.left + box.width / 4, y: entry === list ? box.top : box.bottom });
+  }
 
   function step(event: KeyboardEvent): number | null {
     const items = options.items().length;
@@ -66,6 +92,7 @@ export function browseHandlers(options: BrowseOptions) {
   return {
     onpointerdown(event: PointerEvent) {
       pointer = event.pointerType;
+      keyed = false;
       pressed = false;
       cancelPress();
       const at = entryOf(event.target);
@@ -82,8 +109,27 @@ export function browseHandlers(options: BrowseOptions) {
     onpointercancel: cancelPress,
     oncontextmenu(event: MouseEvent) {
       // A long press on a phone also asks for the browser's menu, maybe before the timer: never on an entry.
-      if (pressed || (pointer === 'touch' && typeof entryOf(event.target) === 'number'))
+      if (pressed || (pointer === 'touch' && typeof entryOf(event.target) === 'number')) {
         event.preventDefault();
+        return;
+      }
+      if (!options.onmenu) return;
+      const list = event.currentTarget;
+      if (keyed && event.target === list && list instanceof Element) {
+        menuByKey(event, list);
+        return;
+      }
+      if (pointer === 'touch' || !(event.target instanceof Element)) return;
+      // An open row menu keeps the browser's own; the rest of its cell belongs to the row.
+      const entry = event.target.closest('[role="menu"]')
+        ? null
+        : event.target.closest('[data-entry]');
+      const node = nodeAt(Number(entry?.getAttribute('data-index') ?? -1));
+      if (node === undefined) return;
+      event.preventDefault();
+      const selection = options.selection();
+      if (!selection.has(node.node_id)) selection.only(node.node_id);
+      options.onmenu({ x: event.clientX, y: event.clientY });
     },
     onclick(event: MouseEvent) {
       if (pressed) {
@@ -108,6 +154,7 @@ export function browseHandlers(options: BrowseOptions) {
       if (pointer !== 'touch' && node !== undefined) options.onopen(node);
     },
     onkeydown(event: KeyboardEvent) {
+      keyed = true;
       // Keys on a row's menu button or inside its menu belong to that menu.
       if (event.target !== event.currentTarget) return;
       const items = options.items();

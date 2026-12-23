@@ -14,7 +14,7 @@
   import { folderHref, folderStore, vaultFolderHref } from '$lib/files';
   import { navigate } from '$lib/router';
   import { transfer } from '$lib/transfer';
-  import { Button } from '$lib/ui';
+  import { Button, MENU_ITEM, menuItems, moveInMenu } from '$lib/ui';
   import { canEdit, opensHere } from './access.svelte';
   import { refusalText, rowRefusals } from './refusals.svelte';
   import { rowDialog } from './rowDialog.svelte';
@@ -43,18 +43,11 @@
   let menu: HTMLDivElement | undefined = $state();
   let root: HTMLDivElement | undefined = $state();
 
-  const ITEM =
-    'flex h-10 w-full items-center gap-3 px-3 text-left text-row hover:bg-hover focus-visible:bg-hover disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-3 disabled:hover:bg-sunken';
-
-  const items = () => [
-    ...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []),
-  ];
-
   async function show() {
     open = true;
     confirming = null;
     await tick();
-    items()[0]?.focus();
+    menuItems(menu)[0]?.focus();
   }
 
   function hide() {
@@ -66,8 +59,8 @@
   /** The menu closes and the focus is back on its button first, so the dialog returns the focus there. */
   function choose(next: 'share' | 'rename' | 'move' | 'download') {
     hide();
-    if (next === 'download') void transfer.download({ nodeId: node.node_id, shareId });
-    else rowDialog.current = { kind: next, node };
+    if (next === 'download') void transfer.downloadItems([node], shareId);
+    else rowDialog.current = { kind: next, nodes: [node] };
   }
 
   function openItem() {
@@ -121,19 +114,7 @@
       confirming = null;
       return;
     }
-    const list = items();
-    if (list.length === 0) return;
-    const at = list.indexOf(document.activeElement as HTMLElement);
-    const moves: Record<string, number> = {
-      ArrowDown: at + 1,
-      ArrowUp: at - 1,
-      Home: 0,
-      End: list.length - 1,
-    };
-    const to = moves[event.key];
-    if (to === undefined) return;
-    event.preventDefault();
-    list[(to + list.length) % list.length]?.focus();
+    moveInMenu(menu, event);
   }
 
   function onpointerdown(event: PointerEvent) {
@@ -187,11 +168,11 @@
           </div>
         </div>
       {:else if isVault}
-        <button type="button" class={ITEM} role="menuitem" onclick={openVault}>
+        <button type="button" class={MENU_ITEM} role="menuitem" onclick={openVault}>
           <Lock class="size-4" aria-hidden="true" />Open vault
         </button>
         {#if shareId === null}
-          <button type="button" class={ITEM} role="menuitem" onclick={() => choose('share')}>
+          <button type="button" class={MENU_ITEM} role="menuitem" onclick={() => choose('share')}>
             <UserPlus class="size-4" aria-hidden="true" />Share…
           </button>
         {/if}
@@ -199,7 +180,7 @@
           <hr class="my-1 border-line" />
           <button
             type="button"
-            class="{ITEM} text-danger"
+            class="{MENU_ITEM} text-danger"
             role="menuitem"
             onclick={() => ask('leave')}
           >
@@ -209,7 +190,7 @@
           <hr class="my-1 border-line" />
           <button
             type="button"
-            class="{ITEM} text-danger"
+            class="{MENU_ITEM} text-danger"
             role="menuitem"
             onclick={() => ask('delete')}
           >
@@ -218,7 +199,7 @@
         {/if}
       {:else}
         {#if shareId !== null && (node.kind === 'folder' || opensHere(node, shareId))}
-          <button type="button" class={ITEM} role="menuitem" onclick={openItem}>
+          <button type="button" class={MENU_ITEM} role="menuitem" onclick={openItem}>
             {#if node.kind === 'folder'}
               <FolderOpen class="size-4" aria-hidden="true" />
             {:else}
@@ -227,27 +208,25 @@
             Open
           </button>
         {/if}
-        {#if node.kind === 'file'}
-          <button type="button" class={ITEM} role="menuitem" onclick={() => choose('download')}>
-            <Download class="size-4" aria-hidden="true" />Download
-          </button>
-        {/if}
+        <button type="button" class={MENU_ITEM} role="menuitem" onclick={() => choose('download')}>
+          <Download class="size-4" aria-hidden="true" />Download
+        </button>
         {#if shareId === null}
-          <button type="button" class={ITEM} role="menuitem" onclick={() => choose('share')}>
+          <button type="button" class={MENU_ITEM} role="menuitem" onclick={() => choose('share')}>
             <UserPlus class="size-4" aria-hidden="true" />Share…
           </button>
         {/if}
         {#if editable}
-          <button type="button" class={ITEM} role="menuitem" onclick={() => choose('rename')}>
+          <button type="button" class={MENU_ITEM} role="menuitem" onclick={() => choose('rename')}>
             <Pencil class="size-4" aria-hidden="true" />Rename…
           </button>
-          <button type="button" class={ITEM} role="menuitem" onclick={() => choose('move')}>
+          <button type="button" class={MENU_ITEM} role="menuitem" onclick={() => choose('move')}>
             <FolderInput class="size-4" aria-hidden="true" />Move to…
           </button>
           <hr class="my-1 border-line" />
           <button
             type="button"
-            class="{ITEM} text-danger"
+            class="{MENU_ITEM} text-danger"
             role="menuitem"
             onclick={() => ask('delete')}
           >
@@ -258,7 +237,7 @@
           <hr class="my-1 border-line" />
           <button
             type="button"
-            class="{ITEM} text-danger"
+            class="{MENU_ITEM} text-danger"
             role="menuitem"
             onclick={() => ask('leave')}
           >
