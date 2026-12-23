@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-23
 **Scope**: `rig-deploy.sh replace-secrets`, `rig-secrets.sh --replace`, `google-secret-probe.sh`, the encrypted store and its
-documents. No application source, dependency, image, header or CI file changed, so those phases have nothing new to scan.
+documents. The only application source change is the shown name of the Google provider (`sign_in/link.rs`); no dependency, image, header or CI file changed, so those phases have nothing new to scan.
 Reviewed by the session that wrote the scripts; no independent review.
 **Verdict**: PASS_WITH_WARNINGS
 
@@ -20,7 +20,7 @@ Reviewed by the session that wrote the scripts; no independent review.
 | Cryptographic Failures | F1 Medium | the store is SOPS + age; what opens it is a key file without a passphrase |
 | Injection | PASS | arguments reach rig through `printf %q`; the Key ID must match `[A-Z0-9]{10}` before it is written to `.env` |
 | Security Misconfiguration | F2 Low | uploads are written with umask 077 and removed after use, also when a step fails |
-| Authentication Failures | PASS | an unusable value is refused before a write; the Google sign-in was seen in the live database; an Apple sign-in has not reached the server yet |
+| Authentication Failures | PASS | an unusable value is refused before a write; the Google sign-in was seen in the live database; an Apple identity was linked there with the new key |
 | Logging Failures | PASS | the scripts print names only; checked with marker values in a stand-in run and in the live run's output |
 | Access Control, Insecure Design, Components, Integrity, SSRF | not affected | nothing in the diff |
 

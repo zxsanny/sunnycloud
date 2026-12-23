@@ -12,7 +12,7 @@ ship: false   # no release: the live change is `replace-secrets`, run only on th
 | decompose-feature | 9.5 | Decompose Feature | no | 3 points |
 | implement | 10 | Implement | yes | AZ-4760 |
 | feature-assess | 10.5 | Feature Assessment | yes | always |
-| run-tests | 11 | Run Tests | yes | deploy scripts and docs only: shellcheck, stand-in runs, `check-pinning.sh`, `secrets-check.sh` |
+| run-tests | 11 | Run Tests | yes | shellcheck, stand-in runs, `check-pinning.sh`, `secrets-check.sh`; the identity tests for the provider name Google (owner, 2026-12-23) |
 | test-spec-sync | 12 | Test-Spec Sync | no | no product scenario changes |
 | update-docs | 13 | Update Docs | no | the runbooks are part of the task |
 | security | 14 | Security Audit | yes | `full`: secrets and `deploy/**`, a revisit-security row |
@@ -29,6 +29,6 @@ ship: false   # no release: the live change is `replace-secrets`, run only on th
 |------|-----|-------------|--------|
 | `secrets-dev/provider_oidc_client_secret.new` | AC-5 | `google-secret-probe.sh` says accepted | ok 2026-12-23 |
 | `secrets-dev/apple_p8.new` and its Key ID | AC-5 | `openssl pkey` reads it | ok 2026-12-23 |
-| The owner's word to change the live site, then two sign-ins | AC-5 | chat | Google ok 2026-12-23 (seen in the database); Apple open: no Apple sign-in has reached the server |
+| The owner's word to change the live site, then two sign-ins | AC-5 | chat | Google ok 2026-12-23 (seen in the database); Apple ok 2026-12-23 08:32 UTC (identity linked, seen in the database) |
 | The old Google secret disabled, the old Apple key revoked | AC-5 | `google-secret-probe.sh` with the old value says refused; Apple: the owner's word | ok 2026-12-23 (Google refused 12 of 12; Apple revoked, the owner's word) |
 | Decision S2: the old MVP's data | AC-6 | chat | asked 2026-12-19, 2026-12-23 |
