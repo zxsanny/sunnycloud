@@ -103,19 +103,23 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Formatting">
-  <select
-    class="h-8 max-w-44 rounded-control border border-line-strong bg-raised px-2 text-small text-ink"
-    aria-label="Style"
-    value={shape?.style ?? ''}
-    onchange={(event) => {
-      const style = event.currentTarget.value;
-      act((edits) => edits.setStyle(style));
-    }}
-  >
-    {#each styles as { id, name } (id)}<option value={id}>{name}</option>{/each}
-  </select>
+  {#if styles.length > 0}
+    <select
+      class="h-8 max-w-44 rounded-control border border-line-strong bg-raised px-2 text-small text-ink"
+      aria-label="Style"
+      value={shape?.style ?? ''}
+      onchange={(event) => {
+        const style = event.currentTarget.value;
+        act((edits) => edits.setStyle(style));
+      }}
+    >
+      {#each styles as { id, name } (id)}<option value={id}>{name}</option>{/each}
+    </select>
+  {/if}
   {#each groups as group, index (index)}
-    <span class="mx-1 h-5 w-px bg-line" aria-hidden="true"></span>
+    {#if index > 0 || styles.length > 0}
+      <span class="mx-1 h-5 w-px bg-line" aria-hidden="true"></span>
+    {/if}
     {#each group as { label, icon: Icon, on, edit } (label)}
       <button
         type="button"
