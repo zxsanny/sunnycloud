@@ -1,6 +1,6 @@
 # Word engine
 
-Turns a Word file into the shared state people edit together, and a shared state back into the file. It runs as the `word` engine of the Office process (`_docs/02_document/contracts/22_live_edit/office_process.md`), one process for each open file, on Bun.
+Turns a Word file into the shared state people edit together, and a shared state back into the file. It runs as the `word` engine of the Office process (`_docs/02_document/contracts/22_live_edit/office_process.md`), one process for each open file, on Bun. The web app uses `word.ts` too, for edits that outlived their room, so these files use nothing that only Bun has.
 
 The document engine is [`@betteroffice/docx`](https://github.com/openooxml/betteroffice) (Apache-2.0). It writes edited paragraphs and keeps the others, but in some files it writes everything anew and drops what it does not know. So every save goes through three steps:
 

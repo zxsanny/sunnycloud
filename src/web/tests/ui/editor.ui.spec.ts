@@ -94,7 +94,7 @@ test('loads no language for plain text and names the others at their cursors', a
   // Assert
   await expect(dialog.getByText('Also here: Olena')).toBeVisible();
   await expect(box.locator('.cm-person-name')).toHaveText('Olena');
-  // The page (2), the editor, its libraries, and what it shares with the other editors; no language and no Word engine.
-  expect(scripts).toHaveLength(5);
+  // The page (2), the editor, its libraries, and what it shares with the other editors (2): no language, no office engine.
+  expect(scripts).toHaveLength(6);
   expect(problems).toEqual([]);
 });

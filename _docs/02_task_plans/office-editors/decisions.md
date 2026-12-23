@@ -211,3 +211,13 @@ and could swap two pictures; now a change is saved or refused.
 Opening takes 0.2 to 3 s, a save up to 1.5 s on a quiet machine. **Memory: a document of 3,000 paragraphs needs
 about 590 MB** when Bun is told to collect garbage early, and 6,000 about 980 MB; so the `word` engine may take
 1.5 GB, the others 768 MB.
+
+## The Word pages (AZ-4776, AZ-4777, 2026-12-23)
+The page has the same engine as the server and paints with the library's own page painter; the editor around it (cursor, keyboard, input
+methods, toolbar) is ours, because the library's React editor would bring a second framework and its own look.
+The first opening loads about 14 MB, not the 6.9 MB of D3: the engine that edits (9.6 MB) and the one that reads the file (4.0 MB) are two
+WASM files. It happens once per version, only for docx files.
+Typing costs 40 to 80 ms per letter in a small document and about 90 ms in one of 21 pages.
+About 1,240 random edits over the 23 sample documents, each followed by a save: 5 saves refused, all in documents full of tracked changes and
+special content.
+Pictures come from the engine as `data:` addresses, which our security policy blocks. The page reads them as bytes, and the policy stays.
