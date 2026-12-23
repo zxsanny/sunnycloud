@@ -1,0 +1,29 @@
+# MEASURING ONLY (AZ-4785 / AZ-4786): runs on this one branch and is never merged.
+name: bench-small-files
+on:
+  push:
+    branches: [bench/loop-33-small-files]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/ci/setup-rust.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src
+          cache-on-failure: true
+      - run: TOOLS_BIN="$HOME/.local/bin" scripts/ci/install-tools.sh bun && echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build the release server and daemon
+        env:
+          SQLX_OFFLINE: 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libdbus-1-dev pkg-config >/dev/null
+          cd src && cargo build --release --locked -p sunnycloud-server -p sunnycloud-daemon
+      - name: Measure
+        run: bench/run.sh base="$PWD/src/target/release/sunnycloud-daemon" </dev/null

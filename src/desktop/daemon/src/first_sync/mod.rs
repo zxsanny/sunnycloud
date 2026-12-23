@@ -69,6 +69,7 @@ async fn merge<F: PlatformFs, S: PairServer>(setup: &ApplierSetup<F, S>) -> Resu
     let Some(merge) = Merge::open(setup)? else {
         return Ok(false);
     };
+    sync_core::bench::mark("merge.start");
     setup.index.start_merge(setup.pair_id)?;
     let tree = Tree::list(
         setup.server.as_ref(),
@@ -76,10 +77,12 @@ async fn merge<F: PlatformFs, S: PairServer>(setup: &ApplierSetup<F, S>) -> Resu
         &merge.rules,
     )
     .await?;
+    sync_core::bench::mark("merge.listed");
     let mut rows = merge.known(&tree).await?;
     merge.by_name(&tree).await?;
     rows.extend(merge.rows(tree)?);
     setup.index.finish_merge(setup.pair_id, &rows)?;
+    sync_core::bench::mark("merge.end");
     tracing::info!(
         pair_id = setup.pair_id,
         kind = ?merge.kind,

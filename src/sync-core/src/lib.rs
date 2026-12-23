@@ -4,6 +4,7 @@
 #[cfg(all(feature = "allow-plain-http", not(debug_assertions)))]
 compile_error!("the `allow-plain-http` feature is for debug builds only");
 
+pub mod bench;
 mod client;
 mod config;
 mod connect_error;

@@ -37,7 +37,9 @@ pub(crate) async fn download(
     sink: Arc<dyn DownloadSink>,
     resume_from: u64,
 ) -> Result<Verified, SyncError> {
+    let t = std::time::Instant::now();
     let view = get_revision(path, revision.revision_id).await?;
+    crate::bench::add("net.get_revision", t);
     check_view(&view, revision, resume_from)?;
     let first = usize::try_from(align_down(resume_from) / BLOCK).unwrap_or(usize::MAX);
     let file_hash = match fetch_blocks(path, &view, first, &sink).await {
@@ -94,11 +96,15 @@ async fn fetch_blocks(
     for (index, expected) in view.blocklist.iter().enumerate().skip(first) {
         let start = u64::try_from(index).unwrap_or(u64::MAX) * BLOCK;
         let len = (view.size - start).min(BLOCK);
+        let t = std::time::Instant::now();
         let body = fetch_range(path, view, start, len).await?;
+        crate::bench::add("net.content", t);
+        let t = std::time::Instant::now();
         let block = u32::try_from(index).unwrap_or(u32::MAX);
         let (sink, expected) = (Arc::clone(sink), *expected);
         let hash = blocking(move || verify_and_write(sink.as_ref(), block, start, expected, body))
             .await??;
+        crate::bench::add("net.hash_and_write", t);
         hashes.push(hash);
     }
     Ok(rollup(&hashes))

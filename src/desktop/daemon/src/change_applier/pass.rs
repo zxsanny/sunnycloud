@@ -104,8 +104,9 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
     }
 
     pub(super) async fn run(mut self, confirmed: &BTreeSet<String>) -> Result<Applied, Stop> {
-        // What moved out of a deleted folder goes first, so it is not deleted with it.
+        sync_core::bench::mark("apply.start");
         self.place_all().await?;
+        sync_core::bench::mark("apply.placed");
         if self.delete_all(confirmed)? {
             self.place_all().await?;
             while self.step_aside()? {

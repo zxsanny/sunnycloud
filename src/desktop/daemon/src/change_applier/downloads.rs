@@ -63,6 +63,8 @@ where
     pub(super) async fn download_all(&mut self) -> Result<(), Stop> {
         let mut next: VecDeque<KeptRow> =
             std::mem::take(&mut self.downloads).into_values().collect();
+        sync_core::bench::mark(&format!("downloads.start {}", next.len()));
+        sync_core::bench::dump("before");
         let mut running = JoinSet::new();
         let mut stop = None;
         loop {
@@ -72,13 +74,19 @@ where
             {
                 let node = row.item.node_id;
                 // Its folder may have moved since.
-                match self.place(&row).await? {
+                let t = std::time::Instant::now();
+                let placed = self.place(&row).await?;
+                sync_core::bench::add("main.place", t);
+                match placed {
                     Placed::Done => self.finish(node)?,
                     Placed::Later(_) | Placed::Waits => {
                         self.waiting.insert(node);
                     }
                     Placed::Download(download) => {
-                        match self.setup.fs.create_new_in(&self.root, &download.path) {
+                        let t = std::time::Instant::now();
+                        let temp = self.setup.fs.create_new_in(&self.root, &download.path);
+                        sync_core::bench::add("main.create_temp", t);
+                        match temp {
                             Ok(temp) => {
                                 let server = Arc::clone(&self.setup.server);
                                 running.spawn(fetch(server, download, temp));
@@ -91,17 +99,23 @@ where
                     }
                 }
             }
+            let t = std::time::Instant::now();
             let Some(done) = running.join_next().await else {
                 break;
             };
+            sync_core::bench::add("main.wait", t);
             let Some(fetched) = done? else { continue };
             let node = fetched.download.node;
             if self.settle(fetched, &mut stop)? {
+                let t = std::time::Instant::now();
                 self.finish(node)?;
+                sync_core::bench::add("main.finish_index", t);
             } else {
                 self.waiting.insert(node);
             }
         }
+        sync_core::bench::dump("downloads");
+        sync_core::bench::mark("downloads.end");
         self.waiting.extend(next.iter().map(|row| row.item.node_id));
         stop.map_or(Ok(()), |error: SyncError| Err(error.into()))
     }
@@ -146,7 +160,11 @@ where
         mtime_ns: Option<i64>,
     ) -> Result<bool, Stop> {
         let path = &download.path;
-        let sealed = match temp.seal(mtime_ns) {
+        let t = std::time::Instant::now();
+        let sealed = temp.seal(mtime_ns);
+        sync_core::bench::add("main.sync_all", t);
+        let t = std::time::Instant::now();
+        let sealed = match sealed {
             Ok(stat) => stat,
             Err(error) => {
                 self.refused("a download", &FsError::Io(error));
@@ -176,7 +194,11 @@ where
             escaped_from: download.escaped_from.clone(),
             ..self.new_entry(path, download.node, content, &sealed)
         };
+        sync_core::bench::add("main.checks", t);
+        let t = std::time::Instant::now();
         setup.index.begin_write(&entry, download.node)?;
+        sync_core::bench::add("main.begin_write_index", t);
+        let t = std::time::Instant::now();
         let temp_path = join(split(path).0, temp.name());
         let named = if download.replaces {
             setup.fs.rename_over_in(&self.root, temp, path)
@@ -185,6 +207,7 @@ where
             drop(temp);
             setup.fs.rename_new(&self.root, &temp_path, path)
         };
+        sync_core::bench::add("main.rename", t);
         if let Err(error) = named {
             setup.index.undo_write(self.pair.id, download.node)?;
             self.refused("a download", &error);
