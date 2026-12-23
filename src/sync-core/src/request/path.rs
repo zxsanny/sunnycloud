@@ -6,11 +6,13 @@ use bytes::Bytes;
 use sc_clock::{CancellationToken, Clock};
 use sc_error::CorrelationId;
 use sync_core_proto::RetryPolicy;
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 use super::jitter::jitter;
 use super::pace::Pace;
 use super::transport::{Method, Transport, WireRequest, WireResponse};
+use crate::download::LARGE_AT_ONCE;
 use crate::error::{Mapped, SyncError};
 use crate::host::{Credential, CredentialProvider, CredentialUnavailable};
 use crate::wire_table::map_problem;
@@ -59,6 +61,8 @@ pub struct RequestPath {
     pub(super) refresh_gate: Arc<tokio::sync::RwLock<()>>,
     /// Counts completed rotations: a 401 older than the current value is answered by the rotation that finished.
     pub(super) generation: Arc<AtomicU64>,
+    /// Places for downloads of more than one block (`download.rs`).
+    pub(crate) large_downloads: Arc<Semaphore>,
     /// The share whose files the requests are about; `None` for the account's own.
     share: Option<Uuid>,
 }
@@ -81,6 +85,7 @@ impl RequestPath {
             auth_stopped: Arc::default(),
             refresh_gate: Arc::default(),
             generation: Arc::default(),
+            large_downloads: Arc::new(Semaphore::new(LARGE_AT_ONCE)),
             share: None,
         }
     }

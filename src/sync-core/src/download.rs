@@ -16,6 +16,9 @@ use crate::small::blocking;
 use crate::tree_ops::{get_revision, send};
 
 const BLOCK: u64 = BLOCK_SIZE as u64;
+/// Files of more than one block that are fetched at the same time. A few of them fill the link; more would only take the
+/// disk and the memory from each other. A small file mostly waits for answers and takes no place.
+pub(crate) const LARGE_AT_ONCE: usize = 4;
 const ACCEPT: &str = "application/octet-stream, application/problem+json";
 
 /// A download whose every block and whole file matched the revision.
@@ -40,6 +43,11 @@ pub(crate) async fn download(
     let view = get_revision(path, revision.revision_id).await?;
     check_view(&view, revision, resume_from)?;
     let first = usize::try_from(align_down(resume_from) / BLOCK).unwrap_or(usize::MAX);
+    let _place = if view.blocklist.len() > 1 {
+        path.large_downloads.acquire().await.ok()
+    } else {
+        None
+    };
     let file_hash = match fetch_blocks(path, &view, first, &sink).await {
         Ok(hash) if hash == view.content_hash => hash,
         Ok(_) => {
