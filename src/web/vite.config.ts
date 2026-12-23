@@ -44,6 +44,7 @@ export default defineConfig({
       // Output of scripts/build-wasm.sh (gitignored).
       $wasm: fileURLToPath(new URL('./wasm/pkg', import.meta.url)),
       '$vault-wasm': fileURLToPath(new URL('./wasm/vault', import.meta.url)),
+      '$excel-wasm': fileURLToPath(new URL('./wasm/excel', import.meta.url)),
       '$vault-page': fileURLToPath(new URL(vaultPage, import.meta.url)),
     },
   },

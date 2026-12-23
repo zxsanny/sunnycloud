@@ -3,16 +3,20 @@
 use std::collections::VecDeque;
 
 use betteroffice_xlsx::{
-    CellRange, CellValue, Sheet, SheetId, StylePatch, Workbook, WorkbookModel,
+    CellRange, CellValue, ConditionalFormatting, Sheet, SheetId, StylePatch, Workbook,
+    WorkbookModel,
 };
 
+use crate::book::left_behind;
 use crate::edit::cell;
 use crate::{Act, Area, Axis, Book, Copy, Edit, Entry, Followed, Refusal, Typed};
 
 /// Two sheets, "One" and "Two"; in each A1 to C20 hold numbers and D1 a sum of them.
 fn file() -> Vec<u8> {
-    let mut model = WorkbookModel::default();
-    model.sheets = ["One", "Two"].map(sheet).into();
+    let model = WorkbookModel {
+        sheets: ["One", "Two"].map(Sheet::new).into(),
+        ..WorkbookModel::default()
+    };
     let workbook = Workbook::from_model(model).expect("a workbook");
     let mut book = Book::open(&workbook.save().expect("a file"), 0).expect("a book");
     for sheet in 0..2 {
@@ -23,12 +27,6 @@ fn file() -> Vec<u8> {
         book.apply(&Edit::Cells { sheet, cells }).expect("typed");
     }
     book.save().expect("a file")
-}
-
-fn sheet(name: &str) -> Sheet {
-    let mut sheet = Sheet::default();
-    sheet.name = name.into();
-    sheet
 }
 
 fn typed(row: u32, col: u32, input: &str) -> Typed {
@@ -206,6 +204,7 @@ fn a_selection_stays_on_the_cells_its_person_sees() {
         to_row: 6,
         to_col: 1,
     };
+    let before = room.people[1].0.version();
     room.edit(0, rows(2, 3, true)).expect("possible");
     room.settle();
     let moved = Area {
@@ -213,10 +212,14 @@ fn a_selection_stays_on_the_cells_its_person_sees() {
         to_row: 9,
         ..area
     };
-    assert_eq!(room.people[1].0.moved(0, area), Some((0, moved)));
+    assert_eq!(room.people[1].0.moved(before, 0, area), Some((0, moved)));
     room.edit(0, rows(7, 3, false)).expect("possible");
     room.settle();
-    assert_eq!(room.people[1].0.moved(0, moved), None);
+    let copy = &room.people[1].0;
+    assert_eq!(copy.moved(before, 0, area), None);
+    assert_eq!(copy.moved(copy.version(), 0, area), Some((0, area)));
+    let late = types(20, 0, "=A21+A1");
+    assert_eq!(copy.read_now(before, late.clone()), Some(late));
 }
 
 #[test]
@@ -228,6 +231,33 @@ fn the_time_in_formulas_is_the_one_the_workbook_was_opened_at() {
         .cell(cell(8, 5))
         .map(|cell| cell.value.clone());
     assert_eq!(value, Some(CellValue::Number { value: 46_379.0 }));
+}
+
+#[test]
+fn results_the_file_lacks_are_worked_out_on_opening() {
+    let mut book = Book::open(&file(), 0).expect("a book");
+    book.apply(&types(8, 5, "=TODAY()")).expect("possible");
+    let mut parts = ooxml_opc::unzip_parts(&book.save().expect("a file")).expect("a zip");
+    let sheet = parts
+        .iter_mut()
+        .find(|part| part.0.ends_with("sheet1.xml"))
+        .expect("a first sheet");
+    let text = String::from_utf8(sheet.1.clone()).expect("text");
+    let mut pieces = text.split("</f>");
+    let mut without = pieces.next().expect("a formula").to_owned();
+    for piece in pieces {
+        let (_, rest) = piece.split_once("</v>").expect("a result");
+        without += &format!("</f>{rest}");
+    }
+    sheet.1 = without.into_bytes();
+    let mut book = Book::open(&ooxml_opc::rezip_parts(&parts).expect("a zip"), 0).expect("a book");
+    book.starts_at(0, 46_379.5);
+    let value = |row, col| {
+        let sheet = &book.workbook().model().sheets[0];
+        sheet.cell(cell(row, col)).map(|cell| cell.value.clone())
+    };
+    assert_eq!(value(0, 3), Some(CellValue::Number { value: 574.0 }));
+    assert_eq!(value(8, 5), Some(CellValue::Number { value: 46_379.0 }));
 }
 
 #[test]
@@ -456,4 +486,45 @@ fn whatever_three_people_do_at_once_all_end_with_the_servers_workbook() {
         assert_eq!(seen(&opened), seen(&room.server), "round {round}");
     }
     assert!(undos > 10, "{undos} undos");
+}
+
+#[test]
+fn rows_do_not_go_in_or_out_where_a_table_or_a_format_would_stay_behind() {
+    // Arrange
+    let table = r#"{"name":"Prices","sheet":0,"range":{"start":{"row":4,"col":1},"end":{"row":8,"col":2}},
+        "header_rows":1,"totals_rows":0,"columns":["What","How much"]}"#;
+    let mut two = Sheet::new("Two");
+    two.conditional_formats = vec![ConditionalFormatting {
+        sqref: "A1:A1048576 D3:D4".into(),
+        rules: Vec::new(),
+    }];
+    let model = WorkbookModel {
+        sheets: vec![Sheet::new("One"), two],
+        tables: vec![serde_json::from_str(table).expect("a table")],
+        ..WorkbookModel::default()
+    };
+    let refused = |sheet, axis, at| {
+        let (count, insert) = (1, true);
+        left_behind(
+            &model,
+            &Edit::Lines {
+                sheet,
+                axis,
+                at,
+                count,
+                insert,
+            },
+        )
+        .is_some()
+    };
+
+    // Act and assert
+    assert!(refused(0, Axis::Rows, 0));
+    assert!(refused(0, Axis::Rows, 8));
+    assert!(!refused(0, Axis::Rows, 9));
+    assert!(refused(0, Axis::Cols, 2));
+    assert!(!refused(0, Axis::Cols, 3));
+    assert!(refused(1, Axis::Rows, 3));
+    assert!(!refused(1, Axis::Rows, 4));
+    assert!(refused(1, Axis::Cols, 0));
 }

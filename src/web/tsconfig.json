@@ -16,7 +16,8 @@
     "paths": {
       "$lib/*": ["./src/lib/*"],
       "$wasm/*": ["./wasm/pkg/*"],
-      "$vault-wasm/*": ["./wasm/vault/*"]
+      "$vault-wasm/*": ["./wasm/vault/*"],
+      "$excel-wasm/*": ["./wasm/excel/*"]
     }
   },
   "include": [

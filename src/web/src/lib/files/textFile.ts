@@ -11,15 +11,21 @@ const TEXT_EXTENSIONS = new Set(
   ).split(' '),
 );
 
+type Named = Pick<NodeView, 'name' | 'media_type'>;
+
 /**
- * Whether a click on the file opens the editor: a text extension, and nothing the viewer shows as an image or a
- * video. What the bytes really are is checked when it opens.
+ * Which editor a click on the file opens, by its extension; null for none, and for what the viewer shows as an image
+ * or a video. What the bytes really are is checked when it opens.
  */
-export function opensInEditor(node: Pick<NodeView, 'name' | 'media_type'>): boolean {
+export function editorOf(node: Named): 'text' | 'sheet' | null {
   const dot = node.name.lastIndexOf('.');
-  if (dot === -1 || previewKind(node.media_type) !== 'none') return false;
-  return TEXT_EXTENSIONS.has(node.name.slice(dot + 1).toLowerCase());
+  if (dot === -1 || previewKind(node.media_type) !== 'none') return null;
+  const extension = node.name.slice(dot + 1).toLowerCase();
+  if (extension === 'xlsx' || extension === 'xlsm') return 'sheet';
+  return TEXT_EXTENSIONS.has(extension) ? 'text' : null;
 }
+
+export const opensInEditor = (node: Named) => editorOf(node) !== null;
 
 const BOM = '\uFEFF';
 

@@ -162,13 +162,27 @@ impl Sheets {
         self.copy.refused() == Followed::Fine
     }
 
-    /// Why the edit is not possible, as in `Refused`; nothing when it is made.
-    pub fn edit(&mut self, id: u32, edit: &str) -> Result<Option<String>, JsError> {
-        let mut edit: Edit = from_str(edit).map_err(text)?;
+    /// An edit by somebody who saw `version` of the workbook. Why it is not possible, as in `Refused`; nothing when it
+    /// is made.
+    pub fn edit(&mut self, id: u32, version: u32, edit: &str) -> Result<Option<String>, JsError> {
+        let edit = from_str(edit).map_err(text)?;
+        Ok(self.make(id, version, edit))
+    }
+
+    fn make(&mut self, id: u32, version: u32, edit: Edit) -> Option<String> {
+        let Some(mut edit) = self.copy.read_now(version.into(), edit) else {
+            return Some(Refusal::PlaceGone.code());
+        };
         if let Edit::Style { sheet, area, .. } | Edit::Format { sheet, area, .. } = &mut edit {
             *area = self.within(SheetId(*sheet), *area);
         }
-        Ok(self.copy.edit(self.id(id), edit).err().map(|no| no.code()))
+        self.copy.edit(self.id(id), edit).err().map(|no| no.code())
+    }
+
+    /// Counts what has come from the server.
+    pub fn version(&self) -> u32 {
+        // A room would have to live for years to get there.
+        u32::try_from(self.copy.version()).unwrap_or(u32::MAX)
     }
 
     pub fn undo(&mut self, id: u32) -> bool {
@@ -204,10 +218,10 @@ impl Sheets {
         self.copy.given_up()
     }
 
-    /// Where `{sheet, area}` is after the last thing from the server; nothing when it went.
-    pub fn moved(&self, place: &str) -> Result<Option<String>, JsError> {
+    /// Where `{sheet, area}` of `version` is now; nothing when it went.
+    pub fn moved(&self, version: u32, place: &str) -> Result<Option<String>, JsError> {
         let place: Place = from_str(place).map_err(text)?;
-        let moved = self.copy.moved(place.sheet, place.area);
+        let moved = self.copy.moved(version.into(), place.sheet, place.area);
         moved
             .map(|(sheet, area)| to_string(&Place { sheet, area }).map_err(text))
             .transpose()
@@ -372,8 +386,17 @@ impl Sheets {
     }
 
     /// Empties the filled cells of an area. As [`Sheets::edit`].
-    pub fn clear(&mut self, id: u32, sheet: u32, area: &str) -> Result<Option<String>, JsError> {
+    pub fn clear(
+        &mut self,
+        id: u32,
+        version: u32,
+        sheet: u32,
+        area: &str,
+    ) -> Result<Option<String>, JsError> {
         let area: Area = from_str(area).map_err(text)?;
+        let Some((sheet, area)) = self.copy.moved(version.into(), sheet, area) else {
+            return Ok(Some(Refusal::PlaceGone.code()));
+        };
         let found = self.copy.book().workbook().sheet(SheetId(sheet));
         let cells: Vec<Typed> = found
             .map_err(text)?
@@ -389,8 +412,7 @@ impl Sheets {
         if cells.is_empty() {
             return Ok(Some(Refusal::Nothing.code()));
         }
-        let made = self.copy.edit(self.id(id), Edit::Cells { sheet, cells });
-        Ok(made.err().map(|no| no.code()))
+        Ok(self.make(id, self.version(), Edit::Cells { sheet, cells }))
     }
 
     /// The whole file, with what the server has not confirmed.
@@ -428,7 +450,12 @@ impl Sheets {
     }
 
     /// As [`Sheets::edit`].
-    pub fn paste(&mut self, id: u32, pasted: &str) -> Result<Option<String>, JsError> {
+    pub fn paste(
+        &mut self,
+        id: u32,
+        version: u32,
+        pasted: &str,
+    ) -> Result<Option<String>, JsError> {
         let pasted: Pasted = from_str(pasted).map_err(text)?;
         let mut cells = Vec::new();
         for (row, inputs) in (pasted.row..).zip(pasted.rows) {
@@ -451,8 +478,7 @@ impl Sheets {
             }
         }
         let sheet = pasted.sheet;
-        let made = self.copy.edit(self.id(id), Edit::Cells { sheet, cells });
-        Ok(made.err().map(|no| no.code()))
+        Ok(self.make(id, version, Edit::Cells { sheet, cells }))
     }
 
     /// The bytes of a picture that `frame` names.
