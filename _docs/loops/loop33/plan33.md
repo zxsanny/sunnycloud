@@ -27,5 +27,5 @@ ship: false
 ## Needs
 | need | for | verified by | status |
 |------|-----|-------------|--------|
-| A machine that does not serve the live Drive | measuring | zxstation; the live Drive runs on rig | ok |
+| A machine that may take the load | measuring (AZ-4785, AC-1 and AC-6 of AZ-4786) | a throwaway GitHub-hosted runner, branch `bench/loop-33-small-files` (never merged): zxstation went down at 14:50:35 on 2026-12-23, 6 s after an earlier load test began, and rig serves the live Drive with a weak UPS | ok, nothing to ask |
 | Docker | database of the server | `docker ps` on the per-user engine | ok |
