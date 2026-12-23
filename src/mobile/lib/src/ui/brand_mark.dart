@@ -30,11 +30,29 @@ class _MarkPainter extends CustomPainter {
     ..arcToPoint(const Offset(23, 26), radius: const Radius.circular(5.2))
     ..close();
 
+  static final _beams = Path()
+    ..moveTo(15.3, 6.3)
+    ..lineTo(13.4, 4.4)
+    ..moveTo(20.5, 4.1)
+    ..lineTo(20.5, 1.5)
+    ..moveTo(25.7, 6.3)
+    ..lineTo(27.6, 4.4)
+    ..moveTo(27.9, 11.5)
+    ..lineTo(30.5, 11.5);
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas
       ..scale(size.width / 32)
-      ..drawCircle(const Offset(20.5, 11.5), 7, Paint()..color = sun)
+      ..drawCircle(const Offset(20.5, 11.5), 5.5, Paint()..color = sun)
+      ..drawPath(
+        _beams,
+        Paint()
+          ..color = sun
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8
+          ..strokeCap = StrokeCap.round,
+      )
       ..drawPath(_cloud, Paint()..color = cloud);
   }
 
