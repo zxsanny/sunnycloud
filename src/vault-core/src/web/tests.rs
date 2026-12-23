@@ -57,8 +57,8 @@ fn errors_arrive_as_named_errors_with_their_fields() {
             r#"HeaderRolledBack {"name":"HeaderRolledBack","seen":1,"pinned":2}"#,
         ),
         (
-            VaultError::TooLarge { limit: 104 },
-            r#"TooLarge {"name":"TooLarge","limit":104}"#,
+            VaultError::TooLarge { limit: 256 },
+            r#"TooLarge {"name":"TooLarge","limit":256}"#,
         ),
         (
             VaultError::ChunkAuthFailed { index: 7 },

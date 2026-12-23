@@ -82,18 +82,18 @@ async fn names_are_checked_before_anything_is_sent_and_listed_as_a_person_expect
 
     // Act
     let mut refused = Vec::new();
-    for name in [&*"x".repeat(105), "a/b", "", "ARCHIVE.ZIP"] {
+    for name in [&*"ї".repeat(257), "a/b", "", "ARCHIVE.ZIP"] {
         refused.push(device.add(root, name, b"d").await.unwrap_err());
         let folder = device.vault.create_folder(root, name.to_owned()).await;
         refused.push(folder.unwrap_err());
     }
     let after = device.server.lock().unwrap().items.len();
-    device.add(root, &"x".repeat(104), b"e").await.unwrap();
+    device.add(root, &"ї".repeat(256), b"e").await.unwrap();
     let listed = device.names(root).await;
 
     // Assert
     let expected = [
-        PhoneVaultError::NameTooLong { limit: 104 },
+        PhoneVaultError::NameTooLong { limit: 256 },
         PhoneVaultError::NameNotAllowed,
         PhoneVaultError::NameNotAllowed,
         PhoneVaultError::NameTaken,
@@ -107,7 +107,7 @@ async fn names_are_checked_before_anything_is_sent_and_listed_as_a_person_expect
         "Will (conflict copy 2026-11-05 14-30 laptop).odt",
     ];
     let mut expected: Vec<_> = names.iter().map(|name| Some((*name).to_owned())).collect();
-    expected.extend([Some("x".repeat(104)), None]);
+    expected.extend([Some("ї".repeat(256)), None]);
     assert_eq!(listed, expected);
     assert!(taxes.is_ok());
 }

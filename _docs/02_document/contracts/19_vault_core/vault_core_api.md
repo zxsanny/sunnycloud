@@ -3,7 +3,7 @@
 **Component**: 19_vault_core (crate `vault-core`; native, WebAssembly and UniFFI builds)
 **Producer task**: E-29/c04 — AZ-4007 (`_docs/02_tasks/todo/AZ-4007_vault_core_skeleton.md`; `RandomSource`, `VaultError`, constants, build targets); contributors: E-29/c05 (`B13-24`, passphrase policy), E-29/c07 (`B13-26`, create, unlock, rewrap), E-29/c08 (`B13-27`, file encryption), E-29/c09 (`B13-28`, lock and handle rules), E-29/c10 (`B13-29`, WASM exports), E-29/c11 (`B13-30`, UniFFI surface); keys assigned at Step 4
 **Consumer tasks**: E-26/n01 (web vault page, written by batch B12; WASM in a module Web Worker), E-29/c12, c13, c14, c15; pipeline AZ-3675; mobile vault callers in 17/18 are not planned (flagged on E-29/c11 and AZ-3675)
-**Version**: 4.3.0
+**Version**: 5.0.0
 **Status**: draft (the construction is a proposal for the external review; frozen by E-29/c01, changed only by a reviewed format bump)
 **Last Updated**: 2026-12-19
 
@@ -31,8 +31,8 @@ Sources: `components/19_vault_core/description.md` §2, §3, §5, §6, §7; `com
 | `begin_decrypt` | `(&UnlockedVault, &FileId, &FileEnvelope) -> FileDecryptor`; the id comes from the encrypted name, never from the envelope | `WrappedKeyRejected` (another file, another vault, altered) | sync |
 | `new_recovery_key` | `(&UnlockedVault, header_bytes, passphrase, known: Option<&KnownVault>, &mut dyn RandomSource) -> NewRecoveryKey{header_bytes, recovery_key, known}`; `passphrase` is the present one and must open `header_bytes`; the result has its generation + 1, a new recovery key (text shown once) and the same passphrase | the errors of `rewrap_header`, and `WrongPassphraseOrTampered` for a passphrase that does not open the header | sync (one Argon2id derivation) |
 | `FileDecryptor::next_chunk` / `finish` | `(ciphertext chunk) -> plaintext chunk`; every chunk but the last holds `chunk_size()` bytes, tag included; `finish() -> Result<(), VaultError>` | `ChunkAuthFailed{index}` (altered, reordered, foreign, or a wrong final flag), `ChunkSize`, `Truncated`, `TrailingData`; after an error every later call returns the same one | sync |
-| `seal_name` | `(&UnlockedVault, name, Option<&FileId>, &mut dyn RandomSource) -> String`: the name of a file with its id, of a folder without; always 216 characters, different at every call. The caller first applies the ordinary name rules (`sc_names` `validate_name`), because the server cannot read the name, and warns when the folder already lists it (AC-42) | `TooLarge{limit: 104}`, `Rng` | sync |
-| `open_name` | `(&UnlockedVault, listed name, EntryKind) -> OpenedName{name, file_id: Option<FileId>, server_suffix}`; the kind is the one the listing states | `NameRejected` (altered, another vault, the other kind, or never sealed), `UnknownVersion` | sync |
+| `seal_name` | `(&UnlockedVault, name, Option<&FileId>, &mut dyn RandomSource) -> String`: the name of a file with its id, of a folder without; always 1,444 characters, different at every call. The caller first applies the ordinary name rules (`sc_names` `check_name_form`: all but the length), because the server cannot read the name, and warns when the folder already lists it (AC-42) | `TooLarge{limit: 256}` (characters after NFC), `Rng` | sync |
+| `open_name` | `(&UnlockedVault, listed name, EntryKind) -> OpenedName{name, file_id: Option<FileId>, server_suffix}`; the kind is the one the listing states; both versions of a name are read | `NameRejected` (altered, another vault, the other kind, or never sealed), `UnknownVersion` | sync |
 | `lock` | `(UnlockedVault)` (consumes it); a `FileEncryptor` or `FileDecryptor` still open keeps the key of its one file, so the caller drops those too | none | sync |
 
 ### Types
@@ -63,7 +63,7 @@ What exists in `src/vault-core` before the operations above. The values are stat
 | Argon2id memory floor and default | `constants::KDF_M_COST_MIN_KIB`, `DEFAULT_KDF_M_COST_KIB: u32` (KiB) | `vault_format.md` row `m_cost`; row `KdfParams` above |
 | Argon2id memory caps | `constants::KDF_M_COST_NATIVE_CAP_KIB`, `KDF_M_COST_SHARED_CAP_KIB: u32` (KiB; the second one for WASM, mobile and every creation or rewrap) | `vault_format.md`, row `m_cost` |
 | Header length, known vault record, longest name | `constants::HEADER_LEN`, `KNOWN_VAULT_LEN`, `VAULT_NAME_MAX_BYTES: usize` | `vault_format.md`, Vault header |
-| Longest entry name, length of a sealed one | `constants::ENTRY_NAME_MAX_BYTES`, `SEALED_NAME_LEN: usize` | `vault_format.md`, Encrypted names |
+| Version of a name, longest entry name, length of a sealed one (and of version 1) | `constants::NAME_VERSION: u8`, `ENTRY_NAME_MAX_CHARS`, `SEALED_NAME_LEN`, `SEALED_NAME_V1_LEN: usize` | `vault_format.md`, Encrypted names |
 | Argon2id passes and lanes | `constants::KDF_T_COST_MIN`, `KDF_T_COST_MAX`, `KDF_P_COST`, `DEFAULT_KDF_T_COST`, `DEFAULT_KDF_P_COST: u32` | `vault_format.md` rows `t_cost`, `p_cost`; row `KdfParams` above |
 | Passphrase minimum | `constants::PASSPHRASE_MIN_CHARS: usize` (characters) | row `check_passphrase` above |
 | Passphrase policy (AZ-4008) | `constants::PASSPHRASE_MIN_ZXCVBN_SCORE: u8`; `GENERATED_PASSPHRASE_WORDS`, `PASSPHRASE_WORD_LIST_LEN: usize` | rows `check_passphrase` and `generate_passphrase` above |
@@ -106,7 +106,7 @@ Both have the same calls, with the names in the style of the language; content p
 | `new_file_id()` | `FileId`, an opaque object |
 | `OpenVault`: `name()`, `known()`, `rewrap_header(header_bytes, new_passphrase, known?)`, `new_recovery_key(header_bytes, passphrase, known?)` | text; the record; `ChangedHeader{header_bytes, known}`; `RenewedRecovery{header_bytes, recovery_key, known}` |
 | `OpenVault`: `begin_encrypt(file_id, plaintext_len, max_file_bytes)`, `begin_decrypt(file_id, envelope)` | `FileStream`: `chunk_size()`, `next_chunk(bytes)`, `finish()`, `envelope()` (the text of `vault_envelope` in `client_meta`) |
-| `OpenVault`: `seal_file_name(name, file_id)`, `seal_folder_name(name)`, `open_name(listed, kind)` | 216 characters; `EntryName{name, file_id?, server_suffix}` |
+| `OpenVault`: `seal_file_name(name, file_id)`, `seal_folder_name(name)`, `open_name(listed, kind)` | 1,444 characters; `EntryName{name, file_id?, server_suffix}` |
 | `OpenVault`: `lock()` | wipes the vault key and the keys of all files still open; every later call on the vault or on one of its files is `Closed` |
 
 ### WASM form (AZ-4013; `wasm-bindgen =0.2.130`, `--target web`)
@@ -199,3 +199,4 @@ Both have the same calls, with the names in the style of the language; content p
 | 4.1.0 | 2026-12-19 | `new_recovery_key` and its browser export: a new recovery key for an open vault, checked by the present passphrase; no existing operation changed | AZ-4706 |
 | 4.2.0 | 2026-12-19 | What a device remembers: a vault shared with the person has its own record, by vault id (ADR-021); no operation changed | AZ-4713 |
 | 4.3.0 | 2026-12-22 | What a device remembers: a record for each of the account's vaults and which one is tried (ADR-024); no operation changed. The phone app follows with its own list of vaults | AZ-4754 |
+| 5.0.0 | 2026-12-23 | `seal_name` writes names of version 2: 1,444 characters, up to 256 characters of name (owner decision D73); `ENTRY_NAME_MAX_BYTES` became `ENTRY_NAME_MAX_CHARS`; `open_name` reads both versions | AZ-4779 |

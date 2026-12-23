@@ -6,7 +6,7 @@ XChaCha20-Poly1305 come from the system's libsodium; BLAKE3 is written out below
 they count up, and the file lists them.
 
     vault_oracle.py            compare the committed file with what this makes (the CI gate)
-    vault_oracle.py --write    write the file; only together with a new `format_version`
+    vault_oracle.py --write    write the file; only together with a new version of the format
     vault_oracle.py --keys     the keys that `tests/wiping.rs` searches for
 """
 import base64
@@ -182,12 +182,19 @@ def encrypt_file(vault_key, vault_id, file_id, plaintext, chunk_size, random):
 
 
 # --- `vault_format.md`, Encrypted names ---
-def seal_name(vault_key, vault_id, file_id, name, random):
+def spelling(name, room):
+    """The name as typed, or composed when only that fits."""
+    return name if len(name.encode()) <= room else unicodedata.normalize("NFC", name)
+
+
+def seal_name(version, vault_key, vault_id, file_id, name, random):
     label = b"folder name" if file_id is None else b"file name"
-    content = (file_id or bytes(16)) + bytes([len(name.encode())]) + name.encode().ljust(104, b"\0")
-    assert len(content) == 121
-    key = derive_key(b"sunnycloud vault names v1", vault_key)
-    return base64.urlsafe_b64encode(b"\x01" + seal(key, random(24), label + vault_id, content)).decode()
+    length_len, room = {1: (1, 104), 2: (2, 1024)}[version]
+    text = spelling(name, room).encode()
+    content = (file_id or bytes(16)) + len(text).to_bytes(length_len, "big") + text.ljust(room, b"\0")
+    assert len(content) == 16 + length_len + room
+    key = derive_key(b"sunnycloud vault names v%d" % version, vault_key)
+    return base64.urlsafe_b64encode(bytes([version]) + seal(key, random(24), label + vault_id, content)).decode()
 
 
 # --- The vectors ---
@@ -197,8 +204,13 @@ SECOND = "wK4$nT8&xB1%"
 FILE_ID = bytes(range(0xD0, 0xE0))
 NAMES = (
     ("a file", FILE_ID, "Звіт 2026.pdf"),
-    ("the longest name", FILE_ID, "Протокол засідання наукової ради від 16 грудня 2026 р. (2026).pdf"),
+    ("the longest name of version 1", FILE_ID, "Протокол засідання наукової ради від 16 грудня 2026 р. (2026).pdf"),
     ("a folder", None, "Папери"),
+)
+LONG_NAMES = (
+    ("the longest name", FILE_ID, "\N{CAMERA}" * 252 + ".jpg"),
+    ("a name that only fits composed", FILE_ID, "e\N{COMBINING DOT BELOW}\N{COMBINING CIRCUMFLEX ACCENT}" * 256),
+    ("the longest folder name", None, "Ї" * 256),
 )
 # Name, plaintext length, chunk size. The plaintext is the bytes `i % 251`.
 FILES = (
@@ -235,13 +247,17 @@ def vectors():
             "client_meta": client_meta, "ciphertext_sha256": hashlib.sha256(stream).hexdigest(),
             "last_tag": stream[-16:].hex(),
         })
-    names = []
-    for name, file_id, text in NAMES:
-        name_random = Random(0x40)
-        sealed_text = seal_name(vault_key, vault_id, file_id, text, name_random)
-        assert len(sealed_text) == 216
-        names.append({"name": name, "text": text, "folder": file_id is None, "random": name_random.taken.hex(),
-                      "sealed": sealed_text})
+
+    def names(version, length, entries):
+        made = []
+        for name, file_id, text in entries:
+            name_random = Random(0x40)
+            sealed_text = seal_name(version, vault_key, vault_id, file_id, text, name_random)
+            assert len(sealed_text) == length
+            made.append({"name": name, "text": text, "opened": spelling(text, 1024), "folder": file_id is None,
+                         "random": name_random.taken.hex(), "sealed": sealed_text})
+        return made
+
     return {
         "format_version": 1,
         "passphrase_keys": keys,
@@ -255,7 +271,8 @@ def vectors():
         },
         "file_id": FILE_ID.hex(),
         "files": files,
-        "names": names,
+        "names_v1": names(1, 216, NAMES),
+        "names": names(2, 1444, NAMES + LONG_NAMES),
     }
 
 
@@ -275,7 +292,7 @@ def wiping_keys():
     # The order of the random bytes is that of `vault_format.md`: a vault of 200 bytes, then a file of 91.
     vault_key, recovery_key, salt = random(16, 32), random(48, 32), random(80, 16)
     file_key, prefix = random(184, 32), random(216, 19)
-    names_key = derive_key(b"sunnycloud vault names v1", vault_key)
+    names_key = derive_key(b"sunnycloud vault names v2", vault_key)
     passphrase = "correct horse battery staple wagon"
     keys = {
         "CONTROL": random(1000, 32),

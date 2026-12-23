@@ -3,7 +3,7 @@
 **Component**: 02_tree
 **Producer task**: E-13/c04 — `_docs/02_tasks/todo/B03-04_tree_folder_mutations.md` (contributor: E-13/c12 `B03-12_tree_revision_lookups.md` for `resolve_path` and `find_revisions`); keys assigned at Step 4
 **Consumer tasks**: E-13/c09, E-13/c11 (this batch); E-21/c13 (11 handlers), E-22/c10 (`admin restore`), resolved at Step 4
-**Version**: 1.4.0
+**Version**: 1.7.0
 **Status**: draft (frozen when the producer task passes review)
 **Last Updated**: 2026-12-16
 
@@ -25,15 +25,16 @@ Signatures: part 2 § 02 tree (`TreeService`). Behaviour per method:
 
 Stable codes (helper 02): `name_conflict` 409, `invalid_name` 422, `cycle` 409, `vault_boundary` 409 (v1.2), `vault_entry_not_encrypted` 422 (v1.2), `edited_since` 409, `parent_deleted` 410, `parent_not_found` 404, `not_a_folder` 422, `invalid_cursor` 422, `not_found` 404.
 
-## Encrypted entries (v1.2, AZ-4662; owner decision D54)
+## Encrypted entries (v1.2, AZ-4662; owner decisions D54 and D73)
 
 Under a vault root the server takes only entries that have the form of encrypted ones, so that a client that knows nothing of vaults cannot put a readable file or name there:
 
-- A name given by a client (new folder, new file, rename) is 216 base64url characters (`sc_names::is_sealed_name`; `vault_format.md`, Encrypted names). Names the server makes itself, a conflict copy or a restore, are such a name plus the server's suffix and pass.
+- A name given by a client (new folder, new file, rename) is 1,444 base64url characters, or 216 from a client older than AZ-4779 (`sc_names::is_sealed_name`; `vault_format.md`, Encrypted names). Names the server makes itself, a conflict copy or a restore, are such a name plus the server's suffix and pass.
+- Outside a vault, and for the vault root itself, the long form is `NameInvalid` like every name above 255 bytes.
 - A revision's `client_meta` is one JSON object with the one key `vault_envelope`, a string of 160 base64url characters.
 - Anything else is `VaultEntryNotEncrypted` and nothing is written. A move inside a vault keeps the name and is not checked.
 
-The server has no key and checks the form only: a client that sends 216 characters of nonsense harms its own vault and nobody else's.
+The server has no key and checks the form only: a client that sends that many characters of nonsense harms its own vault and nobody else's.
 
 ## Invariants
 
@@ -91,3 +92,4 @@ The server has no key and checks the form only: a client that sends 216 characte
 | 1.4.0 | 2026-12-16 | v1.2: entries of a vault must have the form of encrypted ones, `VaultEntryNotEncrypted` (422 `vault_entry_not_encrypted`) from `create_folder` and `update_node` | AZ-4662 |
 | 1.5.0 | 2026-12-18 | `TreeTrash` (list, restore whole); the cascade copies the folder's `deleted_at` | AZ-4698 |
 | 1.6.0 | 2026-12-18 | `erase_from_trash`, `empty_trash`, `ErasedNodesHook`; `nodes.erased` | AZ-4699 |
+| 1.7.0 | 2026-12-23 | An entry of a vault may have a name of 1,444 characters (owner decision D73) | AZ-4779 |

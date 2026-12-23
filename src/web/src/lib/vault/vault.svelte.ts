@@ -1,6 +1,7 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { ApiError, NodeView } from '$lib/api';
-import { UPLOAD_ERROR_TEXT } from '$lib/transfer';
+import { UPLOAD_ERROR_TEXT, savedName } from '$lib/transfer';
+import { AddingRun } from './adding.svelte';
 import type { VaultResult } from './client';
 import type { KnownRecord } from './known';
 import type { VaultDeps, VaultJob, VaultPhase } from './types';
@@ -33,6 +34,8 @@ export class VaultStore {
   /** The vault whose new recovery key nobody has confirmed as saved: the person left while it was made or shown. */
   keyNotSaved = $state<string | null>(null);
   jobs = $state<VaultJob[]>([]);
+  /** The files on their way into the vault, taken together. */
+  readonly adding = new AddingRun();
   /** What the lock cut off; the locked page says so. */
   cutOff = $state(0);
   /** The lock ended the download of the whole vault. */
@@ -399,6 +402,7 @@ export class VaultStore {
     if (this.zip.end()) this.zipCutOff = true;
     this.waiting.length = 0;
     this.jobs = [];
+    this.adding.clear();
     this.names.clear();
     this.recoveryKey = null;
     this.recoveryReplaced = false;
@@ -428,12 +432,19 @@ export class VaultStore {
     fresh.forEach((node, at) => this.names.set(node.name, opened.value[at] ?? null));
   }
 
-  /** The rows whose names were tried, in the order of their names. */
-  entriesOf(nodes: NodeView[]): VaultEntry[] {
+  /**
+   * The rows whose names were tried, in the order of their names. A row of `before` whose new name is not open yet stays
+   * as it was.
+   */
+  entriesOf(nodes: NodeView[], before: VaultEntry[] = []): VaultEntry[] {
+    // Plain map: no template reads it.
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    const old = new Map(before.map((entry) => [entry.node.node_id, entry]));
     return sortEntries(
-      nodes
-        .filter((node) => this.names.has(node.name))
-        .map((node) => ({ node, label: this.labelOf(node) })),
+      nodes.flatMap((node) => {
+        if (this.names.has(node.name)) return { node, label: this.labelOf(node) };
+        return old.get(node.node_id) ?? [];
+      }),
     );
   }
 
@@ -461,7 +472,10 @@ export class VaultStore {
     for (const file of files) {
       const job = this.addJob({ name: file.name, parentId, direction: 'in', size: file.size });
       if (file.size > this.maxBytes) this.fail(job, tooLargeText(this.maxBytes, file.size));
-      else this.waiting.push({ job, file });
+      else {
+        this.adding.add(job);
+        this.waiting.push({ job, file });
+      }
     }
     void this.pump();
   }
@@ -480,14 +494,32 @@ export class VaultStore {
     return job.uploadId === undefined ? job.bytesDone : this.deps.uploaded(job.uploadId);
   }
 
-  /** A file that waits is dropped; one that is on its way is cancelled like any upload. */
-  cancel(id: string) {
-    const job = this.jobs.find((one) => one.id === id);
-    if (job?.uploadId !== undefined) return this.deps.cancelUpload(job.uploadId);
-    const at = this.waiting.findIndex((entry) => entry.job.id === id);
-    if (at === -1) return;
-    this.waiting.splice(at, 1);
-    this.dismiss(id);
+  /** How far the files being added are, 0 to 100. */
+  addingPercent(): number {
+    const active = this.jobs.filter((job) => job.direction === 'in' && job.state !== 'failed');
+    return this.adding.percent(active, (job) => this.bytesDone(job));
+  }
+
+  /** Stops adding: what waits or is encrypted is dropped, what is being sent is cancelled like any upload. */
+  cancelAdding() {
+    this.waiting.length = 0;
+    for (const job of this.jobs.filter((one) => one.direction === 'in' && one.state !== 'failed'))
+      if (job.uploadId === undefined) this.leave(job);
+      else this.deps.cancelUpload(job.uploadId);
+  }
+
+  /** The messages about files that were not added or not downloaded. */
+  dismissFailed() {
+    this.jobs = this.jobs.filter((job) => job.state !== 'failed');
+  }
+
+  private leave(job: VaultJob) {
+    this.dismiss(job.id);
+    this.adding.leave(job, this.jobs);
+  }
+
+  private isGone(job: VaultJob): boolean {
+    return !this.jobs.some((one) => one.id === job.id);
   }
 
   private async pump() {
@@ -520,9 +552,9 @@ export class VaultStore {
       { file, name: file.name, maxBytes: this.maxBytes, job: job.id },
       (done) => (job.bytesDone = done),
     );
-    if (session !== this.session) return null;
+    if (session !== this.session || this.isGone(job)) return null;
     if (!sealed.ok) {
-      this.fail(job, failureText(sealed.failure));
+      this.refuseAdded(job, failureText(sealed.failure));
       return null;
     }
     const { content, name, envelope } = sealed.value;
@@ -535,14 +567,24 @@ export class VaultStore {
       shareId: this.shareId,
     });
     if (!started.ok) {
-      this.fail(job, started.error.text);
+      if (!this.isGone(job)) this.refuseAdded(job, started.error.text);
+      return null;
+    }
+    // Cancelled while the upload was being set up.
+    if (session === this.session && this.isGone(job)) {
+      this.deps.cancelUpload(started.id);
       return null;
     }
     job.state = 'sending';
     job.uploadId = started.id;
     const sent = started.ended.then((end) => {
-      if (end === 'done' || end === 'cancelled') this.dismiss(job.id);
-      else this.fail(job, UPLOAD_ERROR_TEXT[end]);
+      // Locked meanwhile: the panel shows nothing of this file any more.
+      if (session !== this.session) return;
+      if (end === 'done') {
+        this.dismiss(job.id);
+        this.adding.added(job);
+      } else if (end === 'cancelled') this.leave(job);
+      else this.refuseAdded(job, UPLOAD_ERROR_TEXT[end]);
     });
     return { sent };
   }
@@ -558,13 +600,15 @@ export class VaultStore {
     const { api, client, download } = this.deps;
     const label = this.labelOf(node);
     if (label === null || !node.current_revision) return;
+    // A name in the vault can be longer than a disk takes.
+    const target = savedName(label, node.kind);
     let sink: { kind: 'memory' } | { kind: 'picker'; handle: FileSystemFileHandle } = {
       kind: 'memory',
     };
     if (download.pickFile) {
       try {
         // Before any request: the browser opens the dialog only right after the click.
-        sink = { kind: 'picker', handle: await download.pickFile(label) };
+        sink = { kind: 'picker', handle: await download.pickFile(target) };
       } catch (cause) {
         if (cause instanceof DOMException && cause.name === 'AbortError') return;
         throw cause;
@@ -597,7 +641,7 @@ export class VaultStore {
       (done) => (job.bytesDone = done),
     );
     if (!saved.ok) return this.fail(job, failureText(saved.failure));
-    if (saved.value.file !== null) download.saveFile(new File([saved.value.file], label), label);
+    if (saved.value.file !== null) download.saveFile(new File([saved.value.file], target), target);
     this.dismiss(job.id);
   }
 
@@ -611,6 +655,12 @@ export class VaultStore {
   private fail(job: VaultJob, text: string) {
     job.state = 'failed';
     job.error = text;
+  }
+
+  /** A file of the run that did not get into the vault: it has a message of its own. */
+  private refuseAdded(job: VaultJob, text: string) {
+    this.fail(job, text);
+    this.adding.leave(job, this.jobs);
   }
 
   private refuse(failure: VaultFailure): null {

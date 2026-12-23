@@ -2184,6 +2184,9 @@ Functional black-box scenarios for sunnycloud. Every scenario drives a public in
 | 1 | Perform each swap on server-side stored objects and open the file on the client | Client rejects |
 | 1b | Move a vault file to another folder of the same vault (tree change only) and open it | Opens, content hash equal |
 | 2 | Set the format version byte to unknown values (current + 1, 0xFF) | Rejected |
+| 3 | Give an entry a name of 256 letters of two or more bytes each, reload and open the vault | The name is read back whole (AZ-4779) |
+| 3b | Give an entry a name of 257 letters | Refused in the panel; nothing is sent |
+| 3c | Open a vault with names written before AZ-4779 (216 characters stored) | Every name is read |
 
 **Expected outcome**: 1,000 of 1,000 swaps rejected; unknown versions rejected (2 of 2).
 **Max execution time**: 600 s

@@ -1,5 +1,5 @@
 import { treeOf, type ApiError, type NodeView } from '$lib/api';
-import { FolderNames, fitsZip, safeName, type DownloadEnv } from '$lib/transfer';
+import { FolderNames, fitsZip, safeName, savedName, type DownloadEnv } from '$lib/transfer';
 import { labelOf } from './names';
 import type { VaultFailure } from './protocol';
 import { failureText, leftOutText } from './texts';
@@ -65,7 +65,7 @@ export class ZipDownload {
   async start(source: ZipSource) {
     if (this.active) return;
     const { download, client } = this.deps;
-    const name = `${safeName(source.name)}.zip`;
+    const name = savedName(`${safeName(source.name)}.zip`, 'file');
     // Before the dialog: a second click must not open another one.
     this.run = {
       name,

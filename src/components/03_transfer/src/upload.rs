@@ -18,7 +18,7 @@ use contracts::{
 use sc_clock::{Clock, Timestamp};
 use sc_db::{Db, DbError, DbTx, RunError, Scope};
 use sc_ids::new_id;
-use sc_names::{is_sealed_name, validate_name};
+use sc_names::{is_long_sealed_name, is_sealed_name, validate_stored_name};
 use sc_observability::{Metrics, ObsError, log_error, log_warn};
 use thiserror::Error;
 use uuid::Uuid;
@@ -162,10 +162,13 @@ impl PgUploadService {
             return Err(UploadError::SizeTooLarge);
         }
         check_request(&request)?;
-        let name = validate_name(&request.name).map_err(|_| UploadError::InvalidName)?;
+        let name = validate_stored_name(&request.name).map_err(|_| UploadError::InvalidName)?;
         let base = request.base_revision;
         let in_vault =
             shortcut::check_parent(self.tree.as_ref(), access, request.parent_id, base).await?;
+        if !in_vault && base.is_none() && is_long_sealed_name(name.as_str()) {
+            return Err(UploadError::InvalidName);
+        }
         if in_vault && !within_vault_limit(size, self.config.max_vault_file_bytes) {
             return Err(UploadError::VaultFileTooLarge);
         }

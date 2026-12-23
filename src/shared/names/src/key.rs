@@ -24,7 +24,8 @@ impl NameKey {
         self.0.as_bytes()
     }
 
-    pub(crate) fn from_name_str(s: &str) -> Self {
+    /// The key of any text: [`name_key`] for a name that is longer than a valid one, as a name in a vault can be.
+    pub fn from_name_str(s: &str) -> Self {
         Self(fold(s))
     }
 }

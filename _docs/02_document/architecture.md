@@ -310,7 +310,7 @@ Confirmed by the owner after the first drafts of the flows, data model and deplo
 8. **Supervisor to decoder** — the decoder container runs a long-lived loop on a Unix socket in a shared volume, one job at a time, with a shared scratch area; no Docker socket is exposed.
 9. **Master-key check** — a key-check value is stored at first start so a wrong master key fails closed.
 10. **Data model** — no change-event table (the feed reads `nodes.seq` and returns the latest state of each changed node); the setup token is an invite with kind `setup`; derived files are keyed by account and content hash; the job unique key adds the account.
-11. **Data model assumptions** — names up to 255 bytes; upload sessions expire after 24 h of inactivity (rolling); device tokens do not rotate in v1.0; the orphan sweep deletes by default.
+11. **Data model assumptions** — names up to 255 bytes (in a vault 256 characters, stored encrypted as 1,444; AZ-4779); upload sessions expire after 24 h of inactivity (rolling); device tokens do not rotate in v1.0; the orphan sweep deletes by default.
 12. **Camera backup** — per-revision client metadata (device, MediaStore asset id, link to original).
 13. **Vault failures** — the client reports wrong-passphrase failures best-effort so the audit log can record them.
 14. **Delivery** — GHCR only, amd64 images only, SignPath Foundation for Windows signing in v1.0.

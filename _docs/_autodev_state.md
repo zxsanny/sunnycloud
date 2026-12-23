@@ -134,3 +134,8 @@ role: launcher
   - tasks: AZ-4775 to AZ-4777 Edit Word files together in the web app (waits for AZ-4771 of loop 28)
   - expected done: 2026-12-24T18:00Z
   - status: in progress
+- sunnycloud-loop-31-vault-upload-progress
+  - branch: loop/31-vault-upload-progress
+  - tasks: AZ-4778, AZ-4779 Steady vault uploads; vault names of 256 letters (8 pts)
+  - release order: the updated phone app before, or with, the web app (D73)
+  - status: merged (2026-12-23, 5762079f; server, web and browser checks of the merge green)

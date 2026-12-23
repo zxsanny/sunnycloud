@@ -5,7 +5,7 @@
 use std::borrow::Cow;
 
 use contracts::{EntryFailure, PublishEntry, TreeServiceError};
-use sc_names::{ValidName, is_sealed_name};
+use sc_names::{NameError, ValidName, is_long_sealed_name, is_sealed_name};
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -20,25 +20,44 @@ struct Meta<'a> {
     vault_envelope: Cow<'a, str>,
 }
 
-/// A name given to an entry of a vault has the form of an encrypted one.
+/// A name given to an entry of a vault has the form of an encrypted one; any other name has at most 255 bytes.
 pub(crate) fn check_name(vault: Option<Uuid>, name: &ValidName) -> Result<(), TreeServiceError> {
-    if vault.is_none() || is_sealed_name(name.as_str()) {
+    if vault.is_none() {
+        return check_length(name)
+            .map_err(|reason| TreeServiceError::NameInvalid(reason.to_string()));
+    }
+    if is_sealed_name(name.as_str()) {
         Ok(())
     } else {
         Err(TreeServiceError::VaultEntryNotEncrypted)
     }
 }
 
-/// In a vault the envelope of a revision and, for a new file, its name have the form of encrypted ones. A name the
+/// `sc_names::validate_stored_name` lets the long form of an encrypted name through before the vault is known.
+fn check_length(name: &ValidName) -> Result<(), NameError> {
+    if is_long_sealed_name(name.as_str()) {
+        Err(NameError::TooLong(name.as_str().len()))
+    } else {
+        Ok(())
+    }
+}
+
+/// In a vault the envelope of a revision and, for a new file, its name have the form of encrypted ones; outside it the
+/// name of a new file has at most 255 bytes. A name the
 /// server gives itself (a copy) starts from one that passed here.
 pub(crate) fn check_entry(
     vault: Option<Uuid>,
     new_name: Option<&ValidName>,
     entry: &PublishEntry,
 ) -> Result<(), EntryFailure> {
+    if vault.is_none() {
+        return new_name
+            .map_or(Ok(()), check_length)
+            .map_err(|reason| EntryFailure::NameInvalid(reason.to_string()));
+    }
     let encrypted = new_name.is_none_or(|name| is_sealed_name(name.as_str()))
         && has_envelope(entry.revision.client_meta.as_deref());
-    if vault.is_none() || encrypted {
+    if encrypted {
         Ok(())
     } else {
         Err(EntryFailure::VaultEntryNotEncrypted)

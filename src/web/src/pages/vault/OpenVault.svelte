@@ -12,7 +12,7 @@
   import { folderStore, sharedVaultHref, vaultHref } from '$lib/files';
   import { navigate, route } from '$lib/router';
   import { Banner, Button, EmptyState, Modal, Skeleton } from '$lib/ui';
-  import { failureText, isTaken, vault } from '$lib/vault';
+  import { failureText, isTaken, vault, type VaultEntry } from '$lib/vault';
   import { rowRefusals } from '../files/refusals.svelte';
   import SelectionBar from '../files/SelectionBar.svelte';
   import { Selection } from '../files/selection.svelte';
@@ -49,9 +49,15 @@
     folderStore.trail.slice(folderStore.trail.findIndex((node) => node.node_id === vault.rootId)),
   );
   const inside = $derived(trail[0]?.node_id === vault.rootId);
-  const entries = $derived(vault.entriesOf(folderStore.items));
   const complete = $derived(folderStore.status === 'ready' && folderStore.next === null);
-  const loading = $derived(!complete || entries.length < folderStore.items.length);
+  /**
+   * The folder once it was read to its end with every name open. From then on it stays on the screen: a new row joins
+   * when its name is open, and a reload keeps the old rows until all its pages are here.
+   */
+  let shown = $state.raw<{ folder: string; entries: VaultEntry[] } | null>(null);
+  const here = $derived(shown !== null && shown.folder === folderStore.folder?.node_id);
+  const entries = $derived(here && shown ? shown.entries : []);
+  const loading = $derived(!here);
   const atTop = $derived(folderStore.folder?.node_id === vault.rootId);
   const empty = $derived(atTop && complete && folderStore.items.length === 0);
   const title = $derived(
@@ -79,6 +85,15 @@
   $effect(() => {
     if (folderStore.next !== null && !folderStore.loadingMore && !folderStore.moreFailed)
       void folderStore.loadMore();
+  });
+
+  $effect.pre(() => {
+    const folder = folderStore.folder?.node_id;
+    if (!complete || folder === undefined) return;
+    const before = untrack(() => (shown?.folder === folder ? shown.entries : null));
+    const rows = vault.entriesOf(folderStore.items, before ?? []);
+    if (before === null && rows.length < folderStore.items.length) return;
+    shown = { folder, entries: rows };
   });
 
   $effect(() => {
@@ -243,7 +258,11 @@
     />
   {/if}
   <!-- Room to scroll the last rows out from under the panel at the bottom right. -->
-  <p class="text-small text-ink-2 {vault.jobs.length > 0 || vault.zip.run ? 'pb-96' : ''}">
+  <p
+    class="text-small text-ink-2 {vault.jobs.length > 0 || vault.adding.files > 0 || vault.zip.run
+      ? 'pb-96'
+      : ''}"
+  >
     {#if vault.sharedBy}
       {vault.sharedBy.owner} shares this vault with you{vault.sharedBy.canEdit
         ? ': what you add uses their storage'

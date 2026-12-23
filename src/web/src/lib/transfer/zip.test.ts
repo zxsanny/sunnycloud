@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { patternBytes } from '../../../tests/support/files';
 import { memorySink } from './sinks';
 import { StreamedZip, ZipWriter, crc32 } from './zip';
-import { FolderNames, safeName } from './zipNames';
+import { FolderNames, safeName, savedName } from './zipNames';
 
 // AZ-4759: what the writer makes is read by a program that shares no code with it (Python's zipfile, which checks
 // every checksum).
@@ -152,5 +152,49 @@ describe('names in the zip', () => {
     // Assert
     expect(free).toEqual(['a.txt', 'A (2).TXT', 'a (2) (2).txt', 'a (3).txt']);
     expect(folder).toEqual(['v1.0', 'V1.0 (2)']);
+  });
+});
+
+describe('names that a computer can save (AZ-4779)', () => {
+  it('cuts a longer name by whole characters and keeps its extension', () => {
+    // Arrange: name, what is saved. A letter of the first is 2 bytes, an emoji 4.
+    const cases: [string, string][] = [
+      ['Звіт.pdf', 'Звіт.pdf'],
+      [`${'ї'.repeat(252)}.pdf`, `${'ї'.repeat(125)}.pdf`],
+      [`${'📷'.repeat(252)}.jpg`, `${'📷'.repeat(62)}.jpg`],
+      [`a.${'x'.repeat(300)}`, `a.${'x'.repeat(253)}`],
+    ];
+
+    for (const [name, expected] of cases) {
+      // Act
+      const saved = savedName(name, 'file');
+
+      // Assert
+      expect(saved).toBe(expected);
+      expect(new TextEncoder().encode(saved).length).toBeLessThanOrEqual(255);
+    }
+  });
+
+  it('leaves nothing that climbs out of the folder when a name is cut', () => {
+    // Arrange: harmless whole, `..` and nothing once cut.
+    const hostile = [`..${' '.repeat(254)}`, '\u3000'.repeat(256)];
+
+    // Act
+    const free = hostile.map((name) => new FolderNames().free(safeName(name), 'folder'));
+
+    // Assert
+    expect(free).toEqual(['__', '_']);
+  });
+
+  it('gives two long names that are cut to the same one a number each', () => {
+    // Arrange
+    const names = new FolderNames();
+    const start = 'ї'.repeat(240);
+
+    // Act
+    const free = ['one', 'two'].map((end) => names.free(`${start}${end}.pdf`, 'file'));
+
+    // Assert
+    expect(free).toEqual([`${'ї'.repeat(125)}.pdf`, `${'ї'.repeat(123)} (2).pdf`]);
   });
 });
