@@ -18,7 +18,7 @@ use contracts::{
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
 use sc_ids::new_id;
-use sc_names::{name_key, split_path, validate_name};
+use sc_names::{name_key, split_stored_path, validate_name, validate_stored_name};
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -255,7 +255,8 @@ impl PgTreeRestore {
             }
             (folder, false) => folder,
         };
-        let name = validate_name(&file.name).map_err(|_| broken("a stored name is invalid"))?;
+        let name =
+            validate_stored_name(&file.name).map_err(|_| broken("a stored name is invalid"))?;
         let key = name_key(&name);
         let node = NewFile {
             id: new_id(self.tree.clock.as_ref()),
@@ -428,7 +429,7 @@ fn beyond_retention(now: Timestamp, retention: Duration, at: Timestamp) -> bool 
 /// Each part of the path is the live child of that name, else its most recently tombstoned one, so a file under
 /// a deleted folder is reachable (owner decision 2026-11-14). An invalid path is `NotFound`.
 async fn resolve(tx: &mut DbTx, account: Uuid, path: &str) -> Result<Uuid, RestoreError> {
-    let names = split_path(path).map_err(|_| RestoreError::NotFound)?;
+    let names = split_stored_path(path).map_err(|_| RestoreError::NotFound)?;
     let mut node = reader_repo::root(tx, account)
         .await
         .map_err(unexpected)?

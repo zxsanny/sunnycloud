@@ -1,6 +1,6 @@
 //! Format and bound constants (19 §3 and §6, `vault_format.md`). Compile-time values, not operator config.
 
-/// The only format version this build reads and writes.
+/// The only format version of headers and files, and the older one of names.
 pub const FORMAT_VERSION: u8 = 1;
 
 /// Argon2id memory floor in KiB (64 MiB); also the default.
@@ -25,10 +25,15 @@ pub const HEADER_LEN: usize = 557;
 pub const KNOWN_VAULT_LEN: usize = 56;
 /// Longest vault name in UTF-8 bytes.
 pub const VAULT_NAME_MAX_BYTES: usize = 255;
-/// Longest name of a file or folder in a vault, in UTF-8 bytes, extension included (owner decision D54).
-pub const ENTRY_NAME_MAX_BYTES: usize = 104;
-/// Characters of every sealed name. The server may add up to 39 bytes to a name of at most 255.
-pub const SEALED_NAME_LEN: usize = 216;
+/// The version of every name this build writes (owner decision D73). It also reads names of [`FORMAT_VERSION`].
+pub const NAME_VERSION: u8 = 2;
+/// Longest name of a file or folder in a vault, in Unicode characters after NFC, extension included (owner decision
+/// D73).
+pub const ENTRY_NAME_MAX_CHARS: usize = 256;
+/// Characters of every sealed name this build writes. The server may add up to 39 bytes to it.
+pub const SEALED_NAME_LEN: usize = 1444;
+/// Characters of every sealed name of [`FORMAT_VERSION`].
+pub const SEALED_NAME_V1_LEN: usize = 216;
 
 /// Shortest passphrase `check_passphrase` accepts, in characters (19 §3).
 pub const PASSPHRASE_MIN_CHARS: usize = 12;

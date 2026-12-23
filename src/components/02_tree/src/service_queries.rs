@@ -5,7 +5,7 @@ use contracts::{
     NodeKind, NodeState, NodeView, Page, RevisionRef, TreeService, TreeServiceError, async_trait,
 };
 use sc_db::{DbError, DbTx, Scope};
-use sc_names::{name_key, split_path};
+use sc_names::{name_key, split_stored_path};
 use uuid::Uuid;
 
 use crate::retry::run_retrying_each;
@@ -24,7 +24,7 @@ impl PgTreeService {
         account: Uuid,
         path: &str,
     ) -> Result<(Uuid, NodeState), TreeServiceError> {
-        let Ok(names) = split_path(path) else {
+        let Ok(names) = split_stored_path(path) else {
             return Err(TreeServiceError::NotFound);
         };
         let keys: Vec<_> = names.iter().map(name_key).collect();
@@ -151,9 +151,9 @@ mod tests {
         // Act
         let split: Vec<bool> = refused
             .iter()
-            .map(|path| split_path(path).is_err())
+            .map(|path| split_stored_path(path).is_err())
             .collect();
-        let accepted = split_path("a/b.txt").map(|names| names.len());
+        let accepted = split_stored_path("a/b.txt").map(|names| names.len());
 
         // Assert
         assert_eq!(split, [true; 8]);

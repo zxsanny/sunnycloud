@@ -49,9 +49,13 @@ async fn node_rows_are_refused_or_accepted_by_exactly_the_rule_they_break() {
     let accounts = two_accounts().await;
     let mut conn = accounts.fixture.owner_conn().await;
     let (a, root) = (accounts.a, accounts.root);
-    let key_1025 = "k".repeat(1025);
+    let key_1601 = "k".repeat(1601);
     let name_256 = "n".repeat(256);
     let two_byte_name = "é".repeat(128);
+    // The long form of an encrypted name (AZ-4779).
+    let sealed = "Az_-".repeat(361);
+    let with_suffix = |bytes: usize| format!("{sealed}{:x<bytes$}", " (");
+    let long_plain = format!(" {}", &sealed[1..]);
     let cases: Vec<(&str, Option<Uuid>, &str, String, String)> = vec![
         ("bad kind", Some(root), "link", "x".into(), "x".into()),
         (
@@ -87,11 +91,32 @@ async fn node_rows_are_refused_or_accepted_by_exactly_the_rule_they_break() {
             "e".into(),
         ),
         (
-            "name key of 1025 bytes",
+            "long name with another character",
+            Some(root),
+            "folder",
+            long_plain,
+            "p".into(),
+        ),
+        (
+            "long name one byte short",
+            Some(root),
+            "folder",
+            sealed[1..].into(),
+            "p".into(),
+        ),
+        (
+            "encrypted name with 40 bytes after it",
+            Some(root),
+            "folder",
+            with_suffix(40),
+            "p".into(),
+        ),
+        (
+            "name key of 1601 bytes",
             Some(root),
             "folder",
             "k".into(),
-            key_1025,
+            key_1601,
         ),
     ];
 
@@ -111,16 +136,21 @@ async fn node_rows_are_refused_or_accepted_by_exactly_the_rule_they_break() {
         "n",
     )
     .await;
-    let key_1024 = node_row(
+    let key_1600 = node_row(
         &mut conn,
         Uuid::new_v4(),
         a,
         Some(root),
         "folder",
         "k",
-        &"k".repeat(1024),
+        &"k".repeat(1600),
     )
     .await;
+    let mut long = Vec::new();
+    for (name, key) in [(sealed.clone(), "s1"), (with_suffix(39), "s2")] {
+        let parent = Some(root);
+        long.push(node_row(&mut conn, Uuid::new_v4(), a, parent, "folder", &name, key).await);
+    }
     let dotted = node_row(
         &mut conn,
         Uuid::new_v4(),
@@ -179,13 +209,28 @@ async fn node_rows_are_refused_or_accepted_by_exactly_the_rule_they_break() {
                 refused(CHECK_VIOLATION, "nodes_name_size_check")
             ),
             (
-                "name key of 1025 bytes",
+                "long name with another character",
+                refused(CHECK_VIOLATION, "nodes_name_size_check")
+            ),
+            (
+                "long name one byte short",
+                refused(CHECK_VIOLATION, "nodes_name_size_check")
+            ),
+            (
+                "encrypted name with 40 bytes after it",
+                refused(CHECK_VIOLATION, "nodes_name_size_check")
+            ),
+            (
+                "name key of 1601 bytes",
                 refused(CHECK_VIOLATION, "nodes_name_key_size_check")
             ),
         ]
     );
     name_255.expect("names at the limits: 255 bytes");
-    key_1024.expect("names at the limits: 1024 bytes");
+    key_1600.expect("names at the limits: 1600 bytes");
+    for row in long {
+        row.expect("an encrypted name, alone and as a conflict copy");
+    }
     dotted.expect("names at the limits: three dots is an ordinary name");
     assert_eq!(
         refusal(folder_with_revision),

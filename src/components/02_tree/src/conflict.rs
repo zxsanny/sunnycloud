@@ -8,7 +8,7 @@ use contracts::{PublishOutcome, TreeCommitError};
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
 use sc_ids::new_id;
-use sc_names::{NameKey, ValidName, conflict_copy_name, name_key, validate_name};
+use sc_names::{NameKey, ValidName, conflict_copy_name, name_key, validate_stored_name};
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -92,7 +92,8 @@ struct CopyNamer<'a> {
 
 impl<'a> CopyNamer<'a> {
     fn new(contested: &str, naming: &'a Naming<'a>, parent: Uuid) -> Result<Self, EntryError> {
-        let contested = validate_name(contested).map_err(|_| broken("a stored name is invalid"))?;
+        let contested =
+            validate_stored_name(contested).map_err(|_| broken("a stored name is invalid"))?;
         Ok(CopyNamer {
             contested,
             naming,

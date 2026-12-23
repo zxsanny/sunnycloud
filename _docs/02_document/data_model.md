@@ -185,7 +185,7 @@ Created at the provider callback for a mobile sign-in; the app exchanges the one
 | `cascade_pending` | boolean NOT NULL DEFAULT false | a tombstoned folder whose descendants are not marked yet |
 | `created_at`, `updated_at` | timestamptz | server time |
 
-Constraints: `UNIQUE (id, account_id)`; `CHECK (kind = 'folder' OR parent_id IS NOT NULL)`; folders have `current_revision_id IS NULL`; `name` is not `.`/`..` and contains no `/`; `octet_length(name) <= 255`, `octet_length(name_key) <= 1024` (assumption A1); the root has `name = ''`.
+Constraints: `UNIQUE (id, account_id)`; `CHECK (kind = 'folder' OR parent_id IS NOT NULL)`; folders have `current_revision_id IS NULL`; `name` is not `.`/`..` and contains no `/`; `octet_length(name) <= 255` (assumption A1), or 1,444 base64url characters and at most 39 bytes after them: the encrypted name of an entry in a vault (D73); `octet_length(name_key) <= 1600`; the root has `name = ''`.
 Indexes:
 - `nodes_parent_name_key` **UNIQUE** `(parent_id, name_key) WHERE deleted_at IS NULL` — case-insensitive uniqueness per folder (AC-42), the listing range scan, and keyset paging by `name_key`. A concurrent duplicate raises 23505 and the commit path turns it into a conflict copy or a rename.
 - `nodes_root_key` UNIQUE `(account_id) WHERE parent_id IS NULL` — exactly one root.
@@ -490,7 +490,7 @@ AC-1, AC-2, AC-9, AC-16, AC-17, AC-26, AC-48, AC-49, AC-51, AC-53, AC-63 constra
 - **Further additions confirmed 2026-11-04 (decision 11)**: `revisions.client_meta`; staged small uploads as completed `upload_sessions` rows under a staged-file cap; optional `blobs.unavailable_at`; job outcome `obsolete` and the `jobs_queued_idx` partial index.
 
 **Assumptions to confirm:**
-- **A1** Name length limit 255 bytes (matches ext4, XFS, NTFS component limits); the API otherwise accepts all names per gap decision 4.
+- **A1** Name length limit 255 bytes (matches ext4, XFS, NTFS component limits), but for the encrypted names in a vault (D73); the API otherwise accepts all names per gap decision 4.
 - **A2** Upload session expiry is 24 h of inactivity (rolling), not 24 h from creation, so a slow 50 GiB upload is not cut off.
 - **A3** Quota counts only current revisions of live files; retained and derived blobs do not count.
 - **A4** Device tokens do not rotate in v1.0.

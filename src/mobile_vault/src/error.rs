@@ -53,8 +53,8 @@ pub enum PhoneVaultError {
 
     #[error("name not allowed")]
     NameNotAllowed,
-    /// `limit` is in UTF-8 bytes.
-    #[error("name above {limit} bytes")]
+    /// `limit` is in characters.
+    #[error("name above {limit} characters")]
     NameTooLong { limit: u64 },
     #[error("the folder has this name already")]
     NameTaken,

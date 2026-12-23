@@ -1,12 +1,14 @@
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import { vault, type ZipRun } from '$lib/vault';
+import { vault, type VaultJob, type ZipRun } from '$lib/vault';
 import VaultJobs from './VaultJobs.svelte';
 
 afterEach(() => {
   vault.zip.run = null;
   vault.jobs = [];
+  vault.adding.clear();
 });
 
 const run = (extra: Partial<ZipRun>): ZipRun => ({
@@ -18,6 +20,68 @@ const run = (extra: Partial<ZipRun>): ZipRun => ({
   files: 4,
   leftOut: [],
   ...extra,
+});
+
+const incoming = (name: string, extra: Partial<VaultJob> = {}): VaultJob => ({
+  id: name,
+  name,
+  parentId: 'root',
+  direction: 'in',
+  state: 'waiting',
+  size: 99,
+  bytesDone: 0,
+  ...extra,
+});
+
+describe('the panel of the vault: files being added (AZ-4778)', () => {
+  it('is one row with one bar, whatever the number of files, and stays as the result', async () => {
+    // Arrange
+    const jobs = ['a', 'b', 'c', 'd'].map((name) => incoming(name));
+    jobs.forEach((job) => vault.adding.add(job));
+    vault.jobs = jobs.slice(1).map((job, at) => ({
+      ...job,
+      ...(at === 0 ? { state: 'encrypting' as const, bytesDone: 99 } : {}),
+    }));
+    vault.adding.added(jobs[0]!);
+    render(VaultJobs);
+
+    // Act
+    const rows = screen.getAllByRole('listitem').length;
+    const value = screen.getByRole('progressbar').getAttribute('aria-valuenow');
+    const text = screen.getByText('1 of 4 added');
+    jobs.slice(1).forEach((job) => vault.adding.added(job));
+    vault.jobs = [];
+    await tick();
+
+    // Assert: one file of four, and half the way of the second.
+    expect(rows).toBe(1);
+    expect(value).toBe('37');
+    expect(text).toHaveTextContent('Added to the vault');
+    expect(screen.getByRole('status')).toHaveTextContent('4 files added to the vault');
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss 4 files' }));
+    expect(screen.queryByRole('complementary')).toBeNull();
+  });
+
+  it('lists refused files under it and clears their messages together', async () => {
+    // Arrange
+    vault.adding.add(incoming('c'));
+    vault.jobs = [
+      incoming('a', { state: 'failed', error: 'Too long.' }),
+      incoming('b', { state: 'failed', error: 'Too long.' }),
+      incoming('c'),
+    ];
+    render(VaultJobs);
+
+    // Act
+    const rows = screen.getAllByRole('listitem').map((item) => item.textContent?.trim());
+    await userEvent.click(screen.getByRole('button', { name: 'Clear messages' }));
+
+    // Assert
+    expect(rows[0]).toMatch(/^c/);
+    expect(rows[1]).toMatch(/^a was not added\./);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('progressbar', { name: 'Adding c' })).toBeInTheDocument();
+  });
 });
 
 describe('the panel of the vault: the zip of the whole vault (AZ-4759)', () => {

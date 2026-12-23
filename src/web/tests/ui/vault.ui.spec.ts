@@ -93,7 +93,7 @@ test('a vault is made, used, locked and opened again, and nothing readable is le
   const hash = createHash('sha256').update(content).digest('hex');
   await expect.poll(() => savedHash(page)).toBe(hash);
   const inVault = api.tree.childrenOf(api.vaults[0]?.root ?? '');
-  expect(inVault.map((node) => node.name.length)).toEqual([216]);
+  expect(inVault.map((node) => node.name.length)).toEqual([1444]);
   const stored = api.content.files.get(inVault[0]?.current_revision ?? '');
   expect(Buffer.from(stored?.bytes ?? []).includes(Buffer.from(content.slice(0, 64)))).toBe(false);
 
@@ -271,6 +271,7 @@ test('the whole vault is saved as one zip, and a panel at the bottom right shows
   for (const { name } of files)
     await expect(page.getByRole('row', { name, exact: true })).toBeVisible();
   const panel = page.getByRole('complementary', { name: /Transfers/ });
+  await panel.getByRole('button', { name: 'Dismiss 2 files' }).click();
   await expect(panel).toHaveCount(0);
   const release = await hold(page, '**/api/v1/revisions/*/content*');
   const bar = (name: string) => panel.getByRole('progressbar', { name });
@@ -406,4 +407,45 @@ test('the open vault selects and opens like the files page (AZ-4761)', async ({ 
 
   // Assert
   await expect(page.getByText('Nothing here yet')).toBeVisible();
+});
+
+test('the list stays on the screen and the panel keeps its height while files are added (AZ-4778)', async ({
+  page,
+}, info) => {
+  // Arrange: a folder with a file, and a watch on everything that comes and goes.
+  await open(page, new FakeApi());
+  await makeVault(page, 'correct horse battery staple wagon');
+  const picker = page.locator('[data-vault-picker]');
+  const text = (name: string) => ({
+    name,
+    mimeType: 'text/plain',
+    buffer: Buffer.from(`text of ${name}`),
+  });
+  await picker.setInputFiles(text('first.txt'));
+  await expect(page.getByRole('row', { name: 'first.txt', exact: true })).toBeVisible();
+  const panel = page.getByRole('complementary', { name: /Transfers/ });
+  await panel.getByRole('button', { name: 'Dismiss first.txt' }).click();
+  await page.evaluate(() => {
+    const seen = { withoutList: 0, heights: [] as number[] };
+    Object.assign(window, { seen });
+    new MutationObserver(() => {
+      if (document.querySelector('[data-entry]') === null) seen.withoutList += 1;
+      const height = document.querySelector('aside[aria-labelledby="vault-jobs-h"]')?.clientHeight;
+      if (height !== undefined && !seen.heights.includes(height)) seen.heights.push(height);
+    }).observe(document.body, { childList: true, subtree: true, attributes: true });
+  });
+  const names = Array.from({ length: 25 }, (_, at) => `scan ${String(at).padStart(2, '0')}.txt`);
+
+  // Act
+  await picker.setInputFiles(names.map(text));
+  await expect(panel).toContainText('Added to the vault');
+
+  // Assert
+  await expect(page.locator('[data-entry]')).toHaveCount(26);
+  const seen = await page.evaluate(
+    () => (window as unknown as { seen: { withoutList: number; heights: number[] } }).seen,
+  );
+  expect(seen.withoutList).toBe(0);
+  expect(seen.heights).toHaveLength(1);
+  await page.screenshot({ path: info.outputPath('added.png') });
 });

@@ -2033,7 +2033,7 @@ sealed class PhoneVaultException: kotlin.Exception() {
     }
     
     /**
-     * `limit` is in UTF-8 bytes.
+     * `limit` is in characters.
      */
     class NameTooLong(
         

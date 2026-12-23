@@ -63,6 +63,8 @@ async fn every_refused_start_is_typed_and_leaves_the_reservation_the_rows_and_th
     let floor = refused(&rig, request(rig.root, "a.bin", 10 * MIB, "k1")).await;
     rig.writer.set(CreateFault::None);
     let slash = refused(&rig, request(rig.root, "a/b", MIB, "k1")).await;
+    let for_vaults = sunnycloud_testkit::sealed_name("a");
+    let long = refused(&rig, request(rig.root, &for_vaults, MIB, "k1")).await;
     let missing_parent = refused(&rig, request(Uuid::new_v4(), "a.bin", MIB, "k1")).await;
     let file_parent = refused(&rig, request(parent, "a.bin", MIB, "k1")).await;
     let deleted_parent = refused(&rig, request(folder, "a.bin", MIB, "k1")).await;
@@ -117,6 +119,12 @@ async fn every_refused_start_is_typed_and_leaves_the_reservation_the_rows_and_th
         slash.0
     );
     assert_eq!(slash.2, nothing, "a name with a slash");
+    assert!(
+        matches!(long.0, Err(UploadError::InvalidName)),
+        "a long encrypted name outside a vault is invalid: {:?}",
+        long.0
+    );
+    assert_eq!(long.2, nothing, "a long encrypted name outside a vault");
     assert!(
         matches!(missing_parent.0, Err(UploadError::ParentNotFound)),
         "a missing parent is not found: {:?}",

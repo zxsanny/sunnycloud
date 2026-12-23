@@ -1,7 +1,7 @@
-//! The names of files and folders in the vault (owner decision D54). The server stores them sealed, so it can neither
+//! The names of files and folders in the vault (owner decisions D54 and D73). The server stores them sealed, so it can neither
 //! check nor sort them, nor see that a folder has a name already: all of that happens here.
 
-use sc_names::{name_key, validate_name};
+use sc_names::{NameKey, check_name_form};
 use sync_core_proto::NodeKind;
 use uuid::Uuid;
 use vault_core::{EntryKind, OpenedName, Session, VaultError, open_name};
@@ -36,15 +36,10 @@ pub(crate) fn kind_of(kind: NodeKind) -> EntryKind {
     }
 }
 
-/// The rules of every name on the server, which cannot apply them to a sealed one.
+/// The rules of every name on the server, which cannot apply them to a sealed one. The length has a limit of its own,
+/// which `seal_name` checks.
 pub(crate) fn allowed(name: &str) -> Result<(), PhoneVaultError> {
-    match validate_name(name) {
-        Ok(_) => Ok(()),
-        Err(sc_names::NameError::TooLong(_)) => Err(PhoneVaultError::NameTooLong {
-            limit: vault_core::constants::ENTRY_NAME_MAX_BYTES as u64,
-        }),
-        Err(_) => Err(PhoneVaultError::NameNotAllowed),
-    }
+    check_name_form(name).map_err(|_| PhoneVaultError::NameNotAllowed)
 }
 
 /// The folder as a person sees it: by name, what cannot be read last.
@@ -96,12 +91,9 @@ fn shown(opened: &OpenedName, kind: NodeKind) -> String {
     }
 }
 
-/// Two names with one key are the same name for a person. A shown name with a suffix can be longer than a valid one.
-fn key_of(name: &str) -> String {
-    validate_name(name).map_or_else(
-        |_| name.to_lowercase(),
-        |name| name_key(&name).as_str().to_owned(),
-    )
+/// Two names with one key are the same name for a person.
+fn key_of(name: &str) -> NameKey {
+    NameKey::from_name_str(name)
 }
 
 /// Whether the folder lists `name` already, also in another case, for an entry other than `except`.

@@ -165,7 +165,7 @@ describe('files', () => {
 
     // Assert
     const stored = server.contentOf(node);
-    expect(node.name).toMatch(/^[\w-]{216}$/);
+    expect(node.name).toMatch(/^[\w-]{1444}$/);
     expect(Object.keys(stored.meta)).toEqual(['vault_envelope']);
     expect(stored.bytes.length).toBe(content.length + 3 * 16);
     expect(Buffer.from(stored.bytes).includes(Buffer.from(content.slice(0, 32)))).toBe(false);
@@ -225,13 +225,13 @@ describe('names (AC-12)', () => {
     const { page } = await withVault();
 
     // Act
-    const longest = await page.store.sealFolderName('n'.repeat(104));
-    const tooLong = await page.store.sealFolderName('n'.repeat(105));
+    const longest = await page.store.sealFolderName('ї'.repeat(256));
+    const tooLong = await page.store.sealFolderName('ї'.repeat(257));
     const slash = await page.store.sealFolderName('a/b');
 
     // Assert
     expect(longest.ok).toBe(true);
-    expect(tooLong).toMatchObject({ ok: false, failure: { code: 'NameTooLong', detail: 104 } });
+    expect(tooLong).toMatchObject({ ok: false, failure: { code: 'NameTooLong', detail: 256 } });
     expect(slash).toMatchObject({
       ok: false,
       failure: { code: 'NameNotAllowed', detail: 'Slash' },
@@ -444,5 +444,68 @@ describe('a new recovery key (backlog new-recovery-key-for-a-vault)', () => {
 
     // Assert
     expect(page.store.phase).toBe('replaced');
+  });
+});
+
+describe('files on their way into the vault, taken together (AZ-4778)', () => {
+  it('counts what got in, leaves out what was refused, and starts anew with the next files', async () => {
+    // Arrange
+    const { server, page, root } = await withVault();
+    server.fileLimit = 1000;
+    await page.store.load();
+    await page.store.unlock(PASSPHRASE, 'passphrase');
+
+    // Act
+    await add(page, root, [
+      new File([patternBytes(500)], 'a'),
+      new File([patternBytes(2000)], 'too large'),
+      new File([patternBytes(500)], 'with/slash'),
+      new File([], 'empty'),
+    ]);
+    const { files, done, name } = page.store.adding;
+    const percent = page.store.addingPercent();
+    await add(page, root, [new File(['x'], 'next')]);
+
+    // Assert
+    expect({ files, done, name, percent }).toEqual({
+      files: 2,
+      done: 2,
+      name: '2 files',
+      percent: 100,
+    });
+    expect(page.store.adding.name).toBe('next');
+    expect(inVault(server, root)).toHaveLength(3);
+  });
+
+  it('takes an empty file and gives it back', async () => {
+    // Arrange
+    const { server, page, root } = await withVault();
+
+    // Act
+    await add(page, root, [new File([], 'empty.txt')]);
+    const [node] = inVault(server, root);
+    await page.store.openNames(node ? [node] : []);
+    if (node) await page.store.download(node);
+
+    // Assert
+    expect(page.store.jobs).toEqual([]);
+    expect(page.saved.map(({ name, file }) => [name, file.size])).toEqual([['empty.txt', 0]]);
+  });
+
+  it('adds nothing more once cancelled, also not the file that is being encrypted', async () => {
+    // Arrange
+    const { server, page, root } = await withVault();
+
+    // Act
+    page.store.addFiles([new File(['a'], 'a'), new File(['b'], 'b')], root);
+    const before = page.store.jobs.map((job) => job.state);
+    page.store.cancelAdding();
+    await add(page, root, [new File(['c'], 'c')]);
+
+    // Assert
+    expect(before).toEqual(['encrypting', 'waiting']);
+    expect(inVault(server, root)).toHaveLength(1);
+    expect(page.store.adding.files).toBe(1);
+    expect(page.store.jobs).toEqual([]);
   });
 });

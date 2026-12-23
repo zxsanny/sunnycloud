@@ -128,7 +128,8 @@ private class Vectors(private val json: String) {
     /** The first `field` after the text `"section"`. */
     fun text(section: String, field: String): String {
         val from = json.indexOf("\"$section\"")
-        val found = Regex("\"$field\": \"((?:[^\"\\\\]|\\\\.)*)\"").find(json, from)
+        // Runs of plain characters, possessive: one step for each character overflows the stack on a sealed name.
+        val found = Regex("\"$field\": \"([^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+)\"").find(json, from)
         val quoted = checkNotNull(found) { "no $field in $section" }.groupValues[1]
         return Regex("""\\(?:u([0-9a-f]{4})|(.))""").replace(quoted) {
             it.groupValues[2].ifEmpty { it.groupValues[1].toInt(16).toChar().toString() }

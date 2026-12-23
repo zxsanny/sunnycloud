@@ -47,7 +47,7 @@ const NAME_RULES: Record<string, string> = {
 export function failureText({ code, detail }: VaultFailure): string {
   if (code === 'TooLarge' && typeof detail === 'number') return tooLargeText(detail);
   if (code === 'NameTooLong') {
-    return `This name is too long: a name in the vault can have up to ${detail} bytes (about ${detail} Latin letters).`;
+    return `This name is too long: a name in the vault can have up to ${detail} letters.`;
   }
   if (code === 'NameNotAllowed') return NAME_RULES[String(detail)] ?? 'This name is not allowed.';
   return TEXTS[code] ?? 'Something went wrong. Try again.';

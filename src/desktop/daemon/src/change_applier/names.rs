@@ -3,7 +3,9 @@
 
 use std::collections::HashSet;
 
-use sc_names::{NameKey, escape_name, name_key, portable_check, validate_name};
+use sc_names::{
+    NameKey, escape_name, is_long_sealed_name, name_key, portable_check, validate_name,
+};
 use sync_core_proto::ChangeItem;
 use uuid::Uuid;
 
@@ -59,6 +61,10 @@ impl<F: PlatformFs + 'static, S: PairServer> Pass<F, S> {
         name: &str,
         own: &[Entry],
     ) -> Result<LocalName, Stop> {
+        // An entry of a vault (`Rules::excludes`): no disk has room for its name.
+        if is_long_sealed_name(name) {
+            return Ok(LocalName::Never);
+        }
         let Ok(valid) = validate_name(name) else {
             tracing::error!("the server sent a name that is not allowed; it is left out");
             return Ok(LocalName::Never);

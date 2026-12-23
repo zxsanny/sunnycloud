@@ -1,5 +1,7 @@
 use std::fmt;
 
+use crate::sealed::validate_stored_name;
+
 /// Longest legal name in bytes of UTF-8 (assumption A1).
 pub const MAX_NAME_BYTES: usize = 255;
 
@@ -24,9 +26,10 @@ pub enum NameError {
     BidiControl,
 }
 
-/// A name that passed [`validate_name`]: 1 to 255 bytes of UTF-8, original case kept.
+/// A name that passed [`validate_name`] or [`validate_stored_name`](crate::validate_stored_name): 1 to 255 bytes of
+/// UTF-8, or the long form of an encrypted name; original case kept.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ValidName(String);
+pub struct ValidName(pub(crate) String);
 
 impl ValidName {
     pub fn as_str(&self) -> &str {
@@ -39,7 +42,10 @@ impl ValidName {
 
     /// Callers guarantee the invariants by construction and assert them with `debug_assert!`.
     pub(crate) fn new_unchecked(s: String) -> Self {
-        debug_assert!(validate_name(&s).is_ok(), "invalid name built: {s:?}");
+        debug_assert!(
+            validate_stored_name(&s).is_ok(),
+            "invalid name built: {s:?}"
+        );
         Self(s)
     }
 }
@@ -65,13 +71,18 @@ pub(crate) fn is_bidi_control(c: char) -> bool {
 /// NUL, another Unicode Cc control character or a bidi control. When several classes apply, the length
 /// check wins, then `.`/`..`, then the first offending character in reading order.
 pub fn validate_name(s: &str) -> Result<ValidName, NameError> {
-    if s.is_empty() {
-        return Err(NameError::Empty);
-    }
     if s.len() > MAX_NAME_BYTES {
         return Err(NameError::TooLong(s.len()));
     }
+    check_name_form(s)?;
+    Ok(ValidName(s.to_owned()))
+}
+
+/// Every rule of [`validate_name`] but the length. A client asks it before it encrypts a name, whose length has a limit
+/// of its own.
+pub fn check_name_form(s: &str) -> Result<(), NameError> {
     match s {
+        "" => return Err(NameError::Empty),
         "." => return Err(NameError::Dot),
         ".." => return Err(NameError::DotDot),
         _ => {}
@@ -90,5 +101,5 @@ pub fn validate_name(s: &str) -> Result<ValidName, NameError> {
             return Err(NameError::BidiControl);
         }
     }
-    Ok(ValidName(s.to_owned()))
+    Ok(())
 }

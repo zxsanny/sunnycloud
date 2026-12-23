@@ -10,14 +10,14 @@ use contracts::{
     SharedScope, ThumbnailStateSource, TreeReaderError,
 };
 use sc_db::{Db, DbError, DbTx, RunError, Scope};
-use sc_names::{MAX_NAME_BYTES, name_key, validate_name};
+use sc_names::{MAX_NAME_BYTES, name_key, validate_name, validate_stored_name};
 use uuid::Uuid;
 
 use crate::config::TreeConfig;
 use crate::{conflict_repo, node_repo, reader_repo, shared_repo};
 
 /// The largest stored `name_key` (`nodes_name_key_size_check`): a fold can make a key longer than its name.
-const MAX_KEY_BYTES: usize = 1024;
+const MAX_KEY_BYTES: usize = 1600;
 
 /// Separate from `PgTreeService` because it reads the listing limits of `TreeConfig` and needs none of the
 /// mutation ports. `TreeReader` and `LiveUsageSource` are implemented in `crate::reader_revisions`, which adds the
@@ -143,7 +143,7 @@ impl PgTreeReader {
         parent_id: Uuid,
         name: &str,
     ) -> Result<Option<NodeRef>, TreeReaderError> {
-        let Ok(name) = validate_name(name) else {
+        let Ok(name) = validate_stored_name(name) else {
             return Ok(None);
         };
         let key = name_key(&name);
@@ -280,6 +280,7 @@ pub(crate) fn unexpected(error: DbError) -> TreeReaderError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sc_names::MAX_LONG_SEALED_NAME_BYTES;
 
     #[test]
     fn a_limit_above_the_maximum_is_clamped_and_zero_asks_for_the_default() {
@@ -312,13 +313,20 @@ mod tests {
             &"x".repeat(MAX_KEY_BYTES + 1),
         ];
         let stored = name_key(&validate_name("Straße Ünïcode.TXT").expect("valid name"));
+        // The longest name of an entry in a vault, after which a page can end; folding `ŉ` makes 3 bytes of 2.
+        let copy = format!("{} ({}", "Az_-".repeat(361), "ŉ".repeat(18));
+        let in_vault = name_key(&validate_stored_name(&copy).expect("a stored name"));
 
         // Act
         let refused: Vec<bool> = garbage.iter().map(|cursor| is_name_key(cursor)).collect();
-        let accepted = [is_name_key(stored.as_str()), is_name_key(&long_key)];
+        let accepted = [stored.as_str(), &long_key, in_vault.as_str()].map(is_name_key);
 
         // Assert
         assert_eq!(refused, [false; 7]);
-        assert_eq!(accepted, [true, true]);
+        assert_eq!(accepted, [true; 3]);
+        assert!(
+            in_vault.as_str().len() > MAX_LONG_SEALED_NAME_BYTES,
+            "the fold grew it"
+        );
     }
 }
