@@ -10,5 +10,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde = { workspace = true }
 thiserror = { workspace = true }
+betteroffice-opc = "=0.7.1"
+quick-xml = "0.41"
 betteroffice-xlsx = { version = "=0.7.1", default-features = false }
+xlsx_ops = { package = "betteroffice-xlsx-ops", version = "=0.7.1" }

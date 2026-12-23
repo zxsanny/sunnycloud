@@ -7,6 +7,7 @@ use office_shared::ask;
 use ooxml_opc::unzip_parts_with_limits;
 use quick_xml::Reader;
 use quick_xml::events::Event;
+use sunnycloud_excel::parts;
 
 use crate::MOST_UNPACKED;
 use crate::engine::{Answer, Engine};
@@ -31,17 +32,22 @@ impl Engine for Check {
     }
 }
 
-/// The first thing the saved file lost, in words; `gone` names the parts that may be missing, one a line. `Err` when the
-/// original itself cannot be read.
+/// The first thing the saved file lost, in words; `gone` names the sheets that people took out, one a line. `Err` when
+/// the original itself cannot be read.
 pub fn lost(original: &[u8], saved: &[u8], gone: &str) -> Result<Option<String>, String> {
     let original = unzip_parts_with_limits(original, MOST_UNPACKED)?;
+    // Names of parts are the same in capitals and small letters.
     let saved: HashMap<String, Vec<u8>> = match unzip_parts_with_limits(saved, MOST_UNPACKED) {
-        Ok(parts) => parts.into_iter().collect(),
+        Ok(parts) => {
+            let small = |(name, bytes): (String, _)| (name.to_lowercase(), bytes);
+            parts.into_iter().map(small).collect()
+        }
         Err(why) => return Ok(Some(format!("the saved file cannot be read: {why}"))),
     };
+    let may_go = parts::only_for(&original, gone);
     for (name, before) in &original {
-        let Some(after) = saved.get(name) else {
-            if gone.lines().any(|gone| gone == name) {
+        let Some(after) = saved.get(&name.to_lowercase()) else {
+            if may_go.contains(name) {
                 continue;
             }
             return Ok(Some(format!("{name} is missing")));
@@ -54,7 +60,7 @@ pub fn lost(original: &[u8], saved: &[u8], gone: &str) -> Result<Option<String>,
     let came_so = |name: &str, bytes: &[u8]| {
         original
             .iter()
-            .any(|(was, before)| was == name && before == bytes)
+            .any(|(was, before)| was.to_lowercase() == name && before == bytes)
     };
     Ok(saved
         .iter()
@@ -103,24 +109,74 @@ mod tests {
     }
 
     const OPENED: Parts = &[
-        ("xl/workbook.xml", "<book><sheet/></book>"),
+        (
+            "_rels/.rels",
+            r#"<r><Relationship Id="a" Target="xl/workbook.xml"/></r>"#,
+        ),
+        (
+            "xl/workbook.xml",
+            r#"<book><sheet name="One" r:id="r1"/><sheet name="Two" r:id="r2"/></book>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<r><Relationship Id="r1" Target="sheets/1.xml"/><Relationship Id="r2" Target="/xl/sheets/2.xml"/></r>"#,
+        ),
+        ("xl/sheets/1.xml", "<sheet/>"),
+        ("xl/sheets/2.xml", "<sheet/>"),
+        (
+            "xl/sheets/_rels/1.xml.rels",
+            r#"<r><Relationship Id="a" Target="../media/image1.png"/></r>"#,
+        ),
+        (
+            "xl/sheets/_rels/2.xml.rels",
+            r#"<r><Relationship Id="a" Target="../media/image1.png"/><Relationship Id="b" Target="../media/image2.png"/></r>"#,
+        ),
         ("xl/media/image1.png", "pixels"),
+        ("xl/media/image2.png", "pixels"),
         ("xl/calcChain.xml", "<chain/>"),
         ("customXml/odd.xml", "<never closed>"),
     ];
+    const BOOK: usize = 1;
+    const IMAGE: usize = 7;
 
-    /// What the check says of `OPENED` after `change`, when the calculation chain may be missing.
+    /// What the check says of `OPENED` after `change`, when nobody took a sheet out.
     fn said(change: impl Fn(&mut Vec<(&'static str, &'static str)>)) -> Option<String> {
+        said_without("", change)
+    }
+
+    fn said_without(
+        gone: &str,
+        change: impl Fn(&mut Vec<(&'static str, &'static str)>),
+    ) -> Option<String> {
         let mut parts = OPENED.to_vec();
         change(&mut parts);
-        lost(&file(OPENED), &file(&parts), "xl/calcChain.xml").expect("the original is readable")
+        lost(&file(OPENED), &file(&parts), gone).expect("the original is readable")
+    }
+
+    #[test]
+    fn a_sheet_taken_out_takes_only_what_nothing_else_needs() {
+        let own = |name: &str| {
+            ["2.xml", "2.xml.rels", "image2.png"]
+                .iter()
+                .any(|own| name.ends_with(own))
+        };
+        assert_eq!(
+            said_without("Two", |parts| parts.retain(|part| !own(part.0))),
+            None
+        );
+        let whole = said(|parts| parts.retain(|part| !own(part.0)));
+        assert_eq!(whole.as_deref(), Some("xl/sheets/2.xml is missing"));
+        let shared = said_without("Two", |parts| {
+            parts.remove(IMAGE);
+        });
+        assert_eq!(shared.as_deref(), Some("xl/media/image1.png is missing"));
     }
 
     #[test]
     fn a_file_with_everything_in_it_passes() {
         assert_eq!(said(|_| {}), None);
         assert_eq!(
-            said(|parts| parts[0].1 = "<book><sheet/><sheet/></book>"),
+            said(|parts| parts[BOOK].1 = "<book><sheet/><sheet/></book>"),
             None
         );
         assert_eq!(said(|parts| parts.push(("xl/new.xml", "<new/>"))), None);
@@ -134,16 +190,16 @@ mod tests {
     fn a_file_that_lost_something_is_refused_with_its_name() {
         let missing = said(|parts| parts.retain(|part| part.0 != "xl/media/image1.png"));
         assert_eq!(missing.as_deref(), Some("xl/media/image1.png is missing"));
-        let renamed = said(|parts| parts[0].0 = "xl/Workbook.xml");
-        assert_eq!(renamed.as_deref(), Some("xl/workbook.xml is missing"));
-        let changed = said(|parts| parts[1].1 = "pixel");
+        let renamed = said(|parts| parts[IMAGE].0 = "xl/media/Image1.png");
+        assert_eq!(renamed, None);
+        let changed = said(|parts| parts[IMAGE].1 = "pixel");
         assert_eq!(changed.as_deref(), Some("xl/media/image1.png has changed"));
     }
 
     #[test]
     fn a_damaged_part_is_refused_unless_it_came_so() {
         for damaged in ["<book><sheet></book>", "<book>", "", "<a/><b/>"] {
-            let said = said(|parts| parts[0].1 = damaged);
+            let said = said(|parts| parts[BOOK].1 = damaged);
             assert_eq!(
                 said.as_deref(),
                 Some("xl/workbook.xml is damaged"),

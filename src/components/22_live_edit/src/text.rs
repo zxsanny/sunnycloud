@@ -32,6 +32,9 @@ pub enum EditRefused {
     /// Nothing was applied.
     #[error("not an edit of this text")]
     Unreadable,
+    /// The content stands as before, and the person is told why.
+    #[error("not taken: {0}")]
+    NotTaken(String),
     /// The update broke the merge. The text must not be used again: it is rebuilt from the journal.
     #[error("the text cannot be used any more")]
     Broken,

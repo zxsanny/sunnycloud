@@ -17,7 +17,7 @@
 | `text.rs` | `SharedText`: the text as a `yrs` document with LF ends; reading and writing the file with its byte-order mark and CRLF; the size limit |
 | `content.rs` | what a room holds, whatever the kind of the file: `Content`, and which kind a file name is |
 | `office.rs` | an office file in the Office process: starting its engine, opening, saving, and the check of what was saved |
-| `excel.rs` | an Excel workbook as the content of a room |
+| `excel.rs` | an Excel workbook as the content of a room: a file and the log of edits since |
 | `send.rs` | storing the saved bytes: at once up to 2 MiB, in blocks above |
 | `wire.rs` | checks what a browser sent before `yrs` decodes it: only text and deletions, only on top of known edits. The library follows nested content down the stack without a limit, so one small update could end the process |
 | `room.rs` | the room: one task that owns the text, the people in it, the journal writes and the saves |
@@ -36,6 +36,7 @@
 - With 64 rooms open, the one that has been empty and saved the longest ends for a new one.
 - A file in the trash keeps its journal, and the save is tried again until it is restored or deleted for good.
 - An office file is never parsed in the API process. Its engine is a process of its own: when that crashes, hangs or takes too much memory, this room ends, is rebuilt from the journal, and no other room notices. A room that breaks again and again waits ever longer.
+- The edits of a workbook are one log in the server's order, made on the same file with the same code (`src/excel`) by the engine and by every page. An edit is read anew after those its author had not seen, tried and written once before it is confirmed, and refused with a reason otherwise (`contracts/11_http_api/live_edit.md`, "A workbook").
 - A saved office file is compared with the one it came from before it is stored. When a part that nobody touched is gone or damaged, nothing is stored, the last good revision stays and the people are told; the save is tried again after the next edit or `Save`.
 - Vault files are never opened here: the server cannot read them.
 
