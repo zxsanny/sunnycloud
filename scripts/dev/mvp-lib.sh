@@ -12,6 +12,7 @@ MVP_COMPOSE="$REPO_ROOT/deploy/compose/compose.mvp.yml"
 MVP_ENV_FILE="$MVP_SECRETS/mvp.env"
 MVP_TARGET="${CARGO_TARGET_DIR:-/develop/zxsanny/targets/stack}"
 BIN_DIR="$MVP_TARGET/release"
+BUN="${BUN:-$(command -v bun || printf '%s/.bun/bin/bun' "$HOME")}"
 # Used by mvp-up, -down and -status.
 # Process name -> binary. The two decoders are two instances of decoder-runner (09: one per lane).
 # shellcheck disable=SC2034 # used by the scripts that source this file
@@ -169,6 +170,14 @@ decoder_isolation() {
   command=("$DECODER_INIT" -- env -i "PATH=$SUPERVISED_PATH" "${keys[@]}" "${command[@]}")
 }
 
+# The Word engine of the Office process, from a copy: src/word is never written to.
+build_word() {
+  [ -x "$BUN" ] || die "bun not found (set BUN=/path/to/bun)"
+  mkdir -p "$MVP_TARGET/word"
+  rsync -a --delete --exclude node_modules --exclude dist "$REPO_ROOT/src/word/" "$MVP_TARGET/word/"
+  (cd "$MVP_TARGET/word" && PATH="$(dirname "$BUN"):$PATH" && bun install --frozen-lockfile --production && bun run build)
+}
+
 # The Office process reads files that people upload (ADR-009): no network, its socket folder and nothing else, and an
 # environment of that one setting. It puts each of its engines behind Landlock itself, hence the three system calls.
 # Sets `isolation`, `setenv` and `command` of start_process.
@@ -180,7 +189,11 @@ office_isolation() {
   isolation+=(--property=ProtectProc=default --property=PrivateNetwork=yes --property=RestrictAddressFamilies=AF_UNIX
     "--property=SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self"
     --property=MemoryMax=4G --property=MemorySwapMax=0
-    "--property=BindReadOnlyPaths=$(binary_of office)" "--property=BindPaths=$MVP_RUN/office")
+    "--property=BindReadOnlyPaths=$(binary_of office)" "--property=BindPaths=$MVP_RUN/office"
+    # Its Word engine, where the image has it (src/office/src/engine.rs).
+    --property=TemporaryFileSystem=/usr/local:ro
+    "--property=BindReadOnlyPaths=$(readlink -f "$BUN"):/usr/local/bin/bun $MVP_TARGET/word/dist:/usr/local/lib/sunnycloud/word")
+  [ -f "$MVP_TARGET/word/dist/main.js" ] || die "the Word engine is not built: $MVP_TARGET/word/dist is missing"
   setenv=()
   [ -x "$DECODER_INIT" ] || die "$DECODER_INIT is missing: the office process needs it as PID 1 (Docker's tini)"
   command=("$DECODER_INIT" -- env -i "SUNNYCLOUD_OFFICE_SOCKET=$SUNNYCLOUD_OFFICE_SOCKET" "${command[@]}")

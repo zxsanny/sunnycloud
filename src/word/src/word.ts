@@ -62,6 +62,9 @@ export async function save(original: Uint8Array, state: Uint8Array): Promise<Uin
   }
 }
 
+/** A copy of the document that has no content yet: that comes with a state. */
+export const follow = (original: Uint8Array): Promise<YrsSession> => start(original, false);
+
 /** The parts of a document. The sizes it names are the most each part is given, so they are added up first. */
 function unpacked(document: Uint8Array): Parts {
   let size = 0;

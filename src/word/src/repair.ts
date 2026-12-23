@@ -267,14 +267,12 @@ function broughtTogether(
     const { part, ordinal: after } = now.place;
     const one = live.paragraphs[index]!;
     if (!pairs.has(part)) pairs.set(part, []);
-    pairs
-      .get(part)!
-      .push({
-        before: one.place?.part === part ? one.place.ordinal : undefined,
-        after,
-        live: one,
-        now,
-      });
+    pairs.get(part)!.push({
+      before: one.place?.part === part ? one.place.ordinal : undefined,
+      after,
+      live: one,
+      now,
+    });
   }
   return changed(parts, (text, name) => {
     const root = pairs.has(name) && parse(text);

@@ -5,12 +5,14 @@
   "type": "module",
   "description": "Opens and saves Word documents for the server's shared editing",
   "scripts": {
+    "build": "bun build.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },
   "dependencies": {
     "@betteroffice/docx": "0.7.1",
-    "fflate": "0.8.4"
+    "fflate": "0.8.4",
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "@types/bun": "1.5.0",

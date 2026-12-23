@@ -209,4 +209,5 @@ Measured on 23 documents with about 23,000 saves after random edits: outside lin
 two more refused 2 of 266 saves. An independent review found that the first version undid changes of tables and pictures without a word
 and could swap two pictures; now a change is saved or refused.
 Opening takes 0.2 to 3 s, a save up to 1.5 s on a quiet machine. **Memory: a document of 3,000 paragraphs needs
-about 590 MB** when Bun is told to collect garbage early, and 6,000 about 980 MB; an engine may take 768 MB.
+about 590 MB** when Bun is told to collect garbage early, and 6,000 about 980 MB; so the `word` engine may take
+1.5 GB, the others 768 MB.

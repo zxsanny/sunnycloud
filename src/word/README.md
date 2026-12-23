@@ -15,10 +15,12 @@ A difference in step 2 or 3 refuses the save.
 | Question | Kind | Bytes | Answer |
 |---|---|---|---|
 | Open | 1 | the file | nothing |
-| State | 16 | - | the shared state before the first edit; tries one save first, so a file that cannot be saved is refused at once |
-| Write | 17 | a shared state | the file as this state has it |
+| Save | 2 | - | the file as it is now |
+| State | 16 | - | the shared state as it is now; the first time it tries one save, so a file that cannot be saved is refused at once |
+| Follow | 17 | a state and the edits since, each behind its length | nothing; in place of the first State, for a room that was there before |
+| Edit | 18 | an edit of a person | nothing; one that is no edit of this document ends the process |
 
-It keeps the original between questions and no edits.
+`room.ts` holds the live copy. `build.ts` makes `dist/`: one script and the WASM files, which is what the image has.
 
 ## Known refusals
 
@@ -41,8 +43,8 @@ Two things the engine does and people see: Enter inside the last paragraph of a 
 
 ## Size
 
-Time grows with the document: 3,000 paragraphs take about 5 s to open, 12,000 about 20 s. The JavaScript engine collects garbage late; `BUN_JSC_forceRAMSize=300000000` keeps 3,000 paragraphs below 600 MB instead of 1 GB, at the same speed.
+Time grows with the document: 3,000 paragraphs take about 5 s to open, 12,000 about 20 s. The JavaScript engine collects garbage late; `BUN_JSC_forceRAMSize=300000000`, which `src/office/src/engine.rs` sets, keeps 3,000 paragraphs below 600 MB instead of 1 GB, at the same speed.
 
 ## Commands
 
-`bun install`, `bun run typecheck`, `bun test`. Before a new version of the engine: `bun tests/random_edits.ts 60 <files>` on a folder of real documents.
+`bun install`, `bun run typecheck`, `bun test`, `bun run build`. Before a new version of the engine: `bun tests/random_edits.ts 60 <files>` on a folder of real documents.

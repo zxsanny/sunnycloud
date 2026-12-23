@@ -39,3 +39,16 @@ export function frame({ kind, bytes }: Message): Uint8Array {
   head[HEAD - 1] = kind;
   return Buffer.concat([head, bytes]);
 }
+
+/** Several texts in one message, each behind its length. */
+export function split(bytes: Uint8Array): Uint8Array[] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  const found: Uint8Array[] = [];
+  for (let at = 0; at < bytes.length;) {
+    const end = at + 4 + view.getUint32(at, true);
+    if (end > bytes.length) throw new Error('a list that is cut off');
+    found.push(bytes.subarray(at + 4, end));
+    at = end;
+  }
+  return found;
+}

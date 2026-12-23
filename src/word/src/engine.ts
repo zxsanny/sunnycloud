@@ -1,24 +1,36 @@
-// One Word file and the questions about it. It keeps the original and no edits: those are with the server, which sends
-// all of them with every save.
+// The questions of the server about one Word file (contract `office_process.md`).
 
-import { MOST_BYTES, type Message } from './frames.ts';
-import { open, Refused, save, Unreadable } from './word.ts';
+import { MOST_BYTES, split, type Message } from './frames.ts';
+import { Room } from './room.ts';
+import { Refused, Unreadable } from './word.ts';
 
 export const ASK = {
   /** The file. Answered with nothing. */
   OPEN: 1,
-  /** Answered with the shared state of the file before the first edit. */
+  /** Answered with the file as it is now. */
+  SAVE: 2,
+  /** Answered with the shared state as it is now. The first time it tries whether an edit of this file can be saved. */
   STATE: 16,
-  /** A shared state of the file. Answered with the file as this state has it. */
-  WRITE: 17,
+  /** A state and the edits since, each behind its length. Asked in place of the first `STATE`. Answered with nothing. */
+  FOLLOW: 17,
+  /** An edit of a person. Answered with nothing. */
+  EDIT: 18,
 };
 
 export const ANSWER = { DONE: 0, REFUSED: 1, UNREADABLE: 2 };
 
+const NOTHING = new Uint8Array();
+
 export class Engine {
   private original: Uint8Array | null = null;
+  private room: Room | null = null;
 
+  /** Throws after an edit that is none: the document may be damaged, and the process has to end. */
   async answer({ kind, bytes }: Message): Promise<Message> {
+    if (kind === ASK.EDIT && this.room) {
+      this.room.edit(bytes);
+      return { kind: ANSWER.DONE, bytes: NOTHING };
+    }
     try {
       const answer = await this.ask(kind, bytes);
       if (answer.length > MOST_BYTES) throw new Refused('above the largest answer');
@@ -34,12 +46,22 @@ export class Engine {
   }
 
   private async ask(question: number, bytes: Uint8Array): Promise<Uint8Array> {
-    if (question === ASK.OPEN && !this.original) {
+    const { original, room } = this;
+    if (question === ASK.OPEN && !original) {
       this.original = bytes;
-      return new Uint8Array();
+      return NOTHING;
     }
-    if (question === ASK.STATE && this.original) return open(this.original);
-    if (question === ASK.WRITE && this.original) return save(this.original, bytes);
+    if (question === ASK.STATE && original) {
+      this.room ??= await Room.open(original);
+      return this.room.state();
+    }
+    if (question === ASK.FOLLOW && original && !room) {
+      const [state, ...edits] = split(bytes);
+      if (!state) throw new Refused('no state to go on from');
+      this.room = await Room.follow(original, state, edits);
+      return NOTHING;
+    }
+    if (question === ASK.SAVE && room) return room.save();
     throw new Refused('no such question now');
   }
 }
