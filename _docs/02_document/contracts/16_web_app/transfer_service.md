@@ -3,9 +3,9 @@
 **Component**: 16_web_app
 **Producer task**: E-26/c09 — `_docs/02_tasks/todo/B12-10_transfer_service_small_path.md` (facade, `enqueueUpload`, `cancelUpload`, `progress`); contributors E-26/c10 `B12-11_worker_large_upload.md` (Worker protocol, large path), E-26/c11 `B12-12_resume_edit_detection.md` (`resumeUpload`, resume record), E-26/c12 `B12-13_download_strategies.md` (`download`); keys assigned at Step 4
 **Consumer tasks**: E-26/c08 (file browser row actions), E-26/c13 (public share page download), E-26/c17 (open action download offer), E-26/c19b (50 GiB runs), E-26/n01 (vault page, v1.2, needs the minor version below), pipeline `AZ-3671_pipeline_web_transfer`; resolved at Step 4
-**Version**: 1.4.0
+**Version**: 1.5.0
 **Status**: draft
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-23
 
 ## Purpose
 
@@ -31,9 +31,11 @@ type UploadError =
 // NoAccess: a whole request was refused with 403 or 404; the share has ended or the person may only view now (1.3.0).
 // A refusal carries the code and the text the page shows: { ok: false, error: { code: UploadError; text: string } }.
 type ResumeError = 'FileUnreadable' | 'UploadSessionGone';
-type DownloadFailure = 'HashMismatch' | 'Forbidden' | 'NotFound' | 'Network' | 'SaveFailed' | 'Cancelled';
+type DownloadFailure = 'HashMismatch' | 'Forbidden' | 'NotFound' | 'Network' | 'SaveFailed' | 'Cancelled'
+  | 'HoldersOffline'                               // its bytes lie on family computers that are off
+  | 'TooLarge' | 'NothingSaved';                   // only of a zip (1.5.0)
 // SaveFailed: the chosen place could not be written, or the browser has no capabilities set up. Cancelled: the person
-// closed the save dialog; the row is `cancelled`, not `failed`.
+// closed the save dialog or pressed Cancel; the row is `cancelled`, not `failed`.
 
 type ResumeOutcome =
   | { kind: 'Resumed'; resentBytes: number }
@@ -51,6 +53,7 @@ type DownloadTarget =
 
 type DownloadOutcome =
   | { kind: 'VerifiedSaved' }
+  | { kind: 'SavedPartly' }                        // a zip without the items in `JobProgress.leftOut` (1.5.0)
   | { kind: 'SavedUnverified'; reason: UnverifiedReason; serverHash: string | null }
   | { kind: 'Failed'; reason: DownloadFailure };
 
@@ -69,7 +72,8 @@ interface JobProgress {
   errorText?: string;
   note?: string;                                 // something to know about a running job (a restart after a change)
   outcome?: DownloadOutcome;
-  files?: { done: number; total: number };      // a multi-file selection's row: files settled of the selection
+  files?: { done: number; total: number };      // a multi-file selection's row, or a zip: files settled of all
+  leftOut?: { path: string; reason: LeftOutReason }[];   // what is not in the zip (1.5.0)
 }
 
 interface TransferService {
@@ -87,6 +91,8 @@ interface TransferService {
   resumeSame(files: File[]): { changed: string[]; unknown: string[] };   // files picked for all stopped uploads (1.3.0)
   cancelUpload(job: UploadJobId): Promise<void>;
   download(target: DownloadTarget): Promise<DownloadOutcome>;
+  downloadItems(items: NodeView[], shareId: string | null): Promise<DownloadOutcome>;   // one file, or one zip (1.5.0)
+  cancelDownload(job: string): void;                // a running download; nothing of it is kept (1.5.0)
   saveFile(content: Blob, target: SaveTarget): Promise<SaveResult>;   // an edited file written back (1.2.0)
   uploadSealed(file: SealedUpload): Promise<SealedUploadStarted>;     // an encrypted file of the vault (1.3.0)
   jobs: JobProgress[];                               // Svelte 5 `$state`, read reactively by the panel (was a store up to 1.0.2)
@@ -94,7 +100,7 @@ interface TransferService {
 ```
 
 ```ts
-interface SaveTarget { shareId: string | null; parentId: NodeId; name: string; baseRevision: string }
+interface SaveTarget { shareId: string | null; parentId: NodeId; name: string; baseRevision?: string }   // without it: a new file (1.5.0)
 type SaveResult =
   | { ok: true; value: { nodeId: NodeId; revisionId: string; conflictCopy: boolean } }
   | { ok: false; error: { code: UploadError; text: string } };
@@ -120,6 +126,14 @@ Uploads into a shared folder (1.3.0): with a `shareId` every request of the job,
 
 Rules: no whole-file `Blob` or buffer on any path (one 2 MiB block at a time); a status or `Content-Length` is never verification; a body that ends early, a status other than 206 for a range (200 only when the range is the whole file) and a failed write end as `Network` or `SaveFailed`, never as a good file; `VerifiedSaved` is returned only after the roll-up of the block hashes equals the server's hash. `Cancelled` and `SaveFailed` apply to the dialog strategy. A page that is hidden or put away ends a running download as `Failed{Network}`. A public link has no server hash, so it is always `SavedUnverified{NoServerHash, null}`. The displayed and copied hash is the 64 hex digits of `content_hash`, without a prefix.
 
+### Folders and several items (1.5.0, AZ-4762)
+
+`downloadItems` takes items of one folder. One file is `download`. A folder, or more than one item, is one zip without compression, named after the folder or `sunnycloud YYYY-MM-DD.zip`. The save dialog opens before any request. The Worker reads the folders to their end, then each file by its listed revision through the same verified read, and writes it into the zip as it arrives; the checksum goes into the entry's header afterwards.
+
+- A file that fails its check, is gone, is refused or lies on computers that are off is taken out of the zip again and named in `leftOut` (`HoldersOffline`, `HashMismatch`, `Forbidden`, `NotFound`); so are a vault (`Vault`) and a path too long for the format (`PathTooLong`). The outcome is then `SavedPartly`, never `VerifiedSaved`. When no file is left, no zip is kept: `NothingSaved`.
+- A request that found no server is made again after 1, 4 and 10 s; then the whole zip ends as `Network` and is discarded.
+- Without a save dialog the zip goes to a private browser file (Firefox) or to memory, and more than `web.hash_verify_max_ff_safari` is refused as `TooLarge` before any file is read.
+
 ### Routing rule
 
 A file of at most `ServerLimits.smallFileMax` bytes (2 MiB) takes the small path: `PUT /api/v1/staged-uploads/{client_key}`, then `POST /api/v1/commits:batch` (at most `batchMaxEntries` entries, one random UUIDv7 commit ID per batch, kept in memory and reused on every retry). A larger file goes to the module Worker. `uploadsEnabled: false` refuses every upload.
@@ -137,6 +151,8 @@ Selections (1.1.0): a folder upload creates each folder once with `POST /api/v1/
 | Worker → page | `done` | job id, `revision` |
 | Worker → page | `failed` | job id, typed error |
 | page → Worker | `download` | job id, content route (`node` or `revision` id), `size`, server `hash`, sink (`picker` handle or `opfs` file name) |
+| page → Worker | `zip` | job id, `shareId`, items (id, kind, name, size, hash, revision, modified, vault), sink (also `memory`), `maxBytes` |
+| Worker → page | `zipProgress` | job id, `bytesDone`, `size`, `files` |
 | Worker → page | `downloadProgress` / `downloadDone` (`file` for an OPFS sink) / `downloadFailed` | job id, bytes done / the finished file / `DownloadFailure` |
 
 ### Resume record (IndexedDB, per signed-in account)
@@ -202,3 +218,4 @@ Stored per account: the key is `(accountId, clientKey)`, and a listing reads one
 | 1.2.1 | 2026-12-15 | The page keeps a file's handle (not its bytes) until the upload is done or cancelled, because Retry needs it; the earlier text said it keeps none after hand-off (owner decision D47). Docs only, no message or type changed | AZ-3940 |
 | 1.3.0 | 2026-12-17 | Uploads and saves into a shared folder: optional `shareId` of `enqueueUpload`, `SaveTarget.shareId`, the share in the Worker messages, the resume record and `JobProgress`, one share per batch, `NoAccess`; `resumeSame`: files picked for all stopped uploads continue only their own upload | AZ-4679 |
 | 1.4.0 | 2026-12-17 | `uploadSealed`: one encrypted file of the vault, with its sealed name and wrapped key, without a modified time and without a resume record | AZ-3954 |
+| 1.5.0 | 2026-12-23 | `downloadItems`: folders and several items as one verified zip (`SavedPartly`, `leftOut`, `TooLarge`, `NothingSaved`, `zip` and `zipProgress` messages, the `memory` sink); `cancelDownload`; `saveFile` without `baseRevision` makes a new file | AZ-4762 |
