@@ -4,6 +4,8 @@ use async_trait::async_trait;
 use contracts::{LiveCaller, LiveEnd, SaveTrouble};
 use uuid::Uuid;
 
+use crate::content::{Content, Kind};
+
 /// What a person may do with the file now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Access {
@@ -40,6 +42,13 @@ pub(crate) struct Stored {
     pub copy: bool,
 }
 
+/// The file as it is stored now.
+pub(crate) struct Found {
+    pub revision: Uuid,
+    pub kind: Kind,
+    pub content: Vec<u8>,
+}
+
 /// The journal could not be read or written. It is logged where it happened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct JournalFailed;
@@ -50,7 +59,13 @@ pub(crate) trait RoomFile: Send + Sync {
     async fn access(&self, caller: &LiveCaller) -> Result<Access, LiveEnd>;
 
     /// The content of the current revision, and that revision.
-    async fn read(&self) -> Result<(Uuid, Vec<u8>), LiveEnd>;
+    async fn read(&self) -> Result<Found, LiveEnd>;
+
+    /// Opens what was read, for people to edit.
+    async fn open(&self, kind: Kind, content: Vec<u8>) -> Result<Box<dyn Content>, LiveEnd>;
+
+    /// Opens what the journal has.
+    async fn restore(&self, form: u8, updates: &[Vec<u8>]) -> Result<Box<dyn Content>, LiveEnd>;
 
     /// A new revision on top of `base`, in the name of `by`; of the owner when `None`.
     async fn save(

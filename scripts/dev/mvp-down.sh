@@ -8,7 +8,7 @@ set -euo pipefail
 require_systemd_user
 
 # Reverse start order: the worker and the decoders before the API they talk to.
-for name in worker api decoder-general decoder-interactive; do
+for name in worker api office decoder-general decoder-interactive; do
   stop_process "$name"
 done
 compose down

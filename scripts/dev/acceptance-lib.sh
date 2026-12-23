@@ -142,6 +142,6 @@ start_aux() {
 }
 
 # Every unit of the stack, in stop order (the worker and the decoders before the API they talk to).
-all_units_stop_order() { printf '%s\n' web worker api decoder-general decoder-interactive idp; }
+all_units_stop_order() { printf '%s\n' web worker api office decoder-general decoder-interactive idp; }
 
 db_running() { [ "$(docker inspect --format '{{.State.Running}}' "$ACC_DB_CONTAINER" 2>/dev/null || true)" = true ]; }

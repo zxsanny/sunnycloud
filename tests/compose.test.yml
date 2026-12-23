@@ -41,6 +41,7 @@ volumes:
   caddy_config: {}
   sock_interactive: {}
   sock_general: {}
+  sock_office: {}
   scratch_interactive:
     driver_opts: { type: tmpfs, device: tmpfs, o: "size=1g" }
   scratch_general: {}
@@ -250,14 +251,14 @@ services:
       mock-idp: { condition: service_healthy }
 
   # One-shot steps, run by tests/run.sh before the long-running services.
-  # A named volume is root-owned and the services run as 10001 (api), 10002 (worker) and 10003 (decoders): this step
+  # A named volume is root-owned and the services run as 10001 (api), 10002 (worker) 10003 (decoders) and 10004 (office): this step
   # gives the blob volume to the api and opens the socket and scratch volumes (sticky, world-writable) to the three.
   volumes-init:
     image: postgres:18-trixie@sha256:bd5dfa494a5a259704365813dbfa5fa6b3e69be7348d43b547f540c730478583
     profiles: [core]
     user: "0:0"
     restart: "no"
-    entrypoint: ["sh", "-c", "chown 10001:10001 /v/blobs && chmod 1777 /v/sock-interactive /v/sock-general /v/scratch-general"]
+    entrypoint: ["sh", "-c", "chown 10001:10001 /v/blobs && chmod 1777 /v/sock-interactive /v/sock-general /v/sock-office /v/scratch-general"]
     cap_drop: [ALL]
     cap_add: [CHOWN, FOWNER]
     security_opt: ["no-new-privileges:true"]
@@ -265,6 +266,7 @@ services:
       - blobs:/v/blobs
       - sock_interactive:/v/sock-interactive
       - sock_general:/v/sock-general
+      - sock_office:/v/sock-office
       - scratch_general:/v/scratch-general
 
   migrate:
@@ -296,8 +298,11 @@ services:
     profiles: [core]
     read_only: true
     tmpfs: [/tmp]
+    # The office socket is mode 0660 and of the group of the `office` service.
+    group_add: ["10004"]
     environment:
       <<: *sunnycloud-env
+      SUNNYCLOUD_OFFICE_SOCKET: /run/office/office.sock
       # The doctor's public URL and proxy checks (AZ-4023) reach https://sunnycloud.test through Caddy, whose
       # certificate comes from its internal test CA. The platform verifier reads SSL_CERT_DIR on Linux, and it then
       # replaces the system store, so the list keeps the image's own store first: the api starts before Caddy has
@@ -307,6 +312,7 @@ services:
     secrets: [master_key, master_key_file, db_api_url, worker_api_token, worker_api_token_next, share_grant_key, provider_oidc_client_secret]
     volumes:
       - blobs:/var/lib/sunnycloud/blobs
+      - sock_office:/run/office
       - ../e2e-results/certs:/caddy-root:ro
     networks: [proxy, backend]
     stop_grace_period: 120s
@@ -319,6 +325,29 @@ services:
       timeout: 5s
       retries: 20
       start_period: 60s
+
+  # As in deploy/compose.yml: reads and writes the office files people edit, with no network, secret or data (ADR-009).
+  office:
+    <<: [*api-image, *hardened]
+    profiles: [core]
+    security_opt: ["no-new-privileges:true", "seccomp=../deploy/seccomp/decoder.json"]
+    entrypoint: ["office-runner"]
+    command: []
+    environment:
+      SUNNYCLOUD_OFFICE_SOCKET: /run/office/office.sock
+    network_mode: none
+    read_only: true
+    user: "10004:10004"
+    volumes:
+      - sock_office:/run/office
+    mem_limit: 4g
+    memswap_limit: 4g
+    pids_limit: 1024
+    healthcheck:
+      test: ["CMD", "office-runner", "health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   worker:
     <<: *hardened

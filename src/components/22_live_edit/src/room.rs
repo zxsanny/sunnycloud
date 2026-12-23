@@ -10,8 +10,9 @@ use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until};
 use uuid::Uuid;
 
+use crate::content::{Content, NotWritten};
 use crate::ports::{Access, Kept, RoomFile, Whole};
-use crate::text::{EditRefused, SharedText};
+use crate::text::EditRefused;
 
 /// Edits taken into one journal write.
 const TOGETHER: usize = 64;
@@ -29,8 +30,10 @@ pub(crate) type Idle = Arc<Mutex<Option<Instant>>>;
 /// The numbers of `live_edit.md`; tests shorten them.
 #[derive(Debug, Clone, Copy)]
 pub struct LiveLimits {
-    /// Bytes of a file that can be opened, and that an edit may make of it.
+    /// Bytes of a text file that can be opened, and that an edit may make of it.
     pub file: usize,
+    /// Bytes of an office file that can be opened.
+    pub office_file: usize,
     pub people: usize,
     pub rooms: usize,
     /// Without an edit for this long the text is saved.
@@ -48,6 +51,7 @@ impl Default for LiveLimits {
     fn default() -> Self {
         LiveLimits {
             file: 2 << 20,
+            office_file: 10 << 20,
             people: 20,
             rooms: 64,
             quiet: Duration::from_secs(5),
@@ -100,7 +104,7 @@ pub(crate) struct Room<F> {
     file: F,
     limits: LiveLimits,
     id: Uuid,
-    text: SharedText,
+    content: Box<dyn Content>,
     base: Uuid,
     people: HashMap<Uuid, Person>,
     numbers: u32,
@@ -110,8 +114,8 @@ pub(crate) struct Room<F> {
     journal: usize,
     /// Not before this, after a save that failed.
     retry_at: Option<Instant>,
-    /// The file is gone for good: only an edit or an asked save tries again.
-    stuck: bool,
+    /// Why waiting does not help the save: only an edit or an asked save tries again.
+    stuck: Option<SaveTrouble>,
     empty_since: Instant,
     /// Somebody asked for the place.
     make_room: bool,
@@ -122,7 +126,7 @@ pub(crate) struct Room<F> {
 #[derive(Debug, PartialEq, Eq)]
 enum Step {
     On,
-    /// The text in memory is not the one in the journal any more.
+    /// The content in memory is not the one in the journal any more.
     Broken,
 }
 
@@ -144,7 +148,7 @@ impl<F: RoomFile> Room<F> {
             .flat_map(|kept| &kept.updates)
             .map(Vec::len)
             .sum();
-        let (id, base, text, unsaved) = match kept {
+        let (id, base, content, unsaved) = match kept {
             Some(Kept {
                 room_id,
                 base,
@@ -152,8 +156,7 @@ impl<F: RoomFile> Room<F> {
                 unsaved_by,
                 updates,
             }) => {
-                let text = SharedText::restore(form, updates.iter().map(Vec::as_slice))
-                    .map_err(|_| LiveEnd::Failed)?;
+                let mut content = file.restore(form, &updates).await?;
                 let mut unsaved = unsaved_by.map(|by| Unsaved {
                     by,
                     since: now,
@@ -163,23 +166,23 @@ impl<F: RoomFile> Room<F> {
                 // The server may have stopped after a save and before the journal knew of it: saved again, the file
                 // would get a conflict copy of itself. A file that cannot be read now is saved as usual.
                 if unsaved.is_some()
-                    && let Ok((revision, content)) = file.read().await
-                    && content == text.to_file()
+                    && let Ok(found) = file.read().await
+                    && content.to_file().await.as_ref() == Ok(&found.content)
                 {
-                    (base, unsaved) = (revision, None);
+                    (base, unsaved) = (found.revision, None);
                 }
-                (room_id, base, text, unsaved)
+                (room_id, base, content, unsaved)
             }
             None => {
-                let (id, base, text) = fresh(&file, &limits).await?;
-                (id, base, text, None)
+                let (id, base, content) = fresh(&file).await?;
+                (id, base, content, None)
             }
         };
         Ok(Room {
             file,
             limits,
             id,
-            text,
+            content,
             base,
             people: HashMap::new(),
             numbers: 0,
@@ -187,7 +190,7 @@ impl<F: RoomFile> Room<F> {
             whole: 0,
             journal,
             retry_at: None,
-            stuck: false,
+            stuck: None,
             empty_since: now,
             make_room: false,
             recheck_at: now + limits.recheck,
@@ -219,6 +222,15 @@ impl<F: RoomFile> Room<F> {
                 return Ended::Broken;
             }
             if self.is_over() {
+                // The edits that cannot be written stay in the journal for whoever opens the file next.
+                if self.stuck == Some(SaveTrouble::Loss) {
+                    if may_close(&notes) {
+                        return Ended::Over;
+                    }
+                    self.empty_since += self.limits.recheck;
+                    self.make_room = false;
+                    continue;
+                }
                 // Before the way in is closed: the next room must not find the journal half gone. Whoever comes in
                 // now gets it written again.
                 if self.file.forget().await.is_ok() && may_close(&notes) {
@@ -237,12 +249,12 @@ impl<F: RoomFile> Room<F> {
 
     fn is_over(&self) -> bool {
         self.people.is_empty()
-            && (self.unsaved.is_none() || self.stuck)
+            && (self.unsaved.is_none() || self.stuck.is_some())
             && (self.make_room || self.empty_since.elapsed() >= self.limits.linger)
     }
 
     fn save_at(&self) -> Option<Instant> {
-        let unsaved = self.unsaved.as_ref().filter(|_| !self.stuck)?;
+        let unsaved = self.unsaved.as_ref().filter(|_| self.stuck.is_none())?;
         let due = (unsaved.last + self.limits.quiet).min(unsaved.since + self.limits.unsaved);
         let due = if self.people.is_empty() {
             unsaved.last
@@ -300,7 +312,7 @@ impl<F: RoomFile> Room<F> {
                     LiveAsk::Save => {
                         if self.unsaved.is_some() {
                             self.retry_at = None;
-                            self.stuck = false;
+                            self.stuck = None;
                             return self.save().await;
                         }
                         self.tell(seat, self.is_saved());
@@ -332,8 +344,10 @@ impl<F: RoomFile> Room<F> {
         }
         let idle = self.people.is_empty() && self.unsaved.is_none();
         if idle && access.revision != self.base && self.changed_outside(&caller).await {
-            match fresh(&self.file, &self.limits).await {
-                Ok((id, base, text)) => (self.id, self.base, self.text) = (id, base, text),
+            match fresh(&self.file).await {
+                Ok((id, base, content)) => {
+                    (self.id, self.base, self.content) = (id, base, content);
+                }
                 Err(end) => {
                     let _gone = tells.try_send(LiveTell::End(end));
                     return Step::On;
@@ -355,8 +369,7 @@ impl<F: RoomFile> Room<F> {
             person: person.number,
             may_edit: person.may_edit,
             room_id: self.id,
-            bom: self.text.bom(),
-            crlf: self.text.crlf(),
+            form: self.content.form(),
         };
         self.people.insert(seat, person);
         self.tell(seat, hello);
@@ -374,7 +387,7 @@ impl<F: RoomFile> Room<F> {
         } else {
             &[]
         };
-        let state = match self.text.missing_from(known) {
+        let state = match self.content.missing_from(known) {
             Ok(state) => state,
             Err(_) => return self.end(seat, LiveEnd::Broken),
         };
@@ -444,8 +457,8 @@ impl<F: RoomFile> Room<F> {
         let mut waiting = Some((seat, seq, update));
         let mut other = None;
         while let Some((seat, seq, update)) = waiting.take() {
-            match self.merge(seat, &update) {
-                Ok(Some(caller)) => {
+            match self.merge(seat, update).await {
+                Ok(Some((caller, update))) => {
                     by = Some(caller);
                     merged.push((seat, seq));
                     updates.push(update);
@@ -478,7 +491,7 @@ impl<F: RoomFile> Room<F> {
             since,
             last: now,
         });
-        self.stuck = false;
+        self.stuck = None;
         if self.journal > LONG_JOURNAL && self.keep_whole().await == Step::Broken {
             return (Step::Broken, None);
         }
@@ -489,8 +502,13 @@ impl<F: RoomFile> Room<F> {
         (Step::On, other)
     }
 
-    /// `None` when the edit was refused and nothing changed; `Err` when the text broke.
-    fn merge(&mut self, seat: Uuid, update: &[u8]) -> Result<Option<LiveCaller>, ()> {
+    /// Who made the edit, and what the others get of it. `None` when it was refused and nothing changed; `Err` when the
+    /// content broke.
+    async fn merge(
+        &mut self,
+        seat: Uuid,
+        update: Vec<u8>,
+    ) -> Result<Option<(LiveCaller, Vec<u8>)>, ()> {
         let Some(person) = self.people.get(&seat) else {
             return Ok(None);
         };
@@ -507,8 +525,8 @@ impl<F: RoomFile> Room<F> {
             self.end(seat, LiveEnd::TooLarge);
             return Ok(None);
         }
-        match self.text.edit(update, self.limits.file) {
-            Ok(()) => Ok(Some(caller)),
+        match self.content.edit(update).await {
+            Ok(update) => Ok(Some((caller, update))),
             Err(EditRefused::TooLarge) => {
                 self.end(seat, LiveEnd::TooLarge);
                 Ok(None)
@@ -528,8 +546,16 @@ impl<F: RoomFile> Room<F> {
         let Some(unsaved) = &self.unsaved else {
             return Step::On;
         };
-        let content = self.text.to_file();
-        let by = self.author(&unsaved.by).await;
+        let last = unsaved.by.clone();
+        let content = match self.content.to_file().await {
+            Ok(content) => content,
+            Err(NotWritten::Loss) => {
+                self.not_saved(SaveTrouble::Loss);
+                return Step::On;
+            }
+            Err(NotWritten::Broken) => return Step::Broken,
+        };
+        let by = self.author(&last).await;
         match self.file.save(by.as_ref(), self.base, content).await {
             Ok(stored) => {
                 self.base = stored.revision;
@@ -543,24 +569,26 @@ impl<F: RoomFile> Room<F> {
                     copy: stored.copy,
                 });
             }
-            Err(trouble) => {
-                self.stuck = trouble == SaveTrouble::Gone;
-                self.retry_at = Some(Instant::now() + self.limits.retry);
-                self.tell_all(&LiveTell::SaveFailed(trouble));
-            }
+            Err(trouble) => self.not_saved(trouble),
         }
         Step::On
     }
 
+    fn not_saved(&mut self, trouble: SaveTrouble) {
+        self.stuck = matches!(trouble, SaveTrouble::Gone | SaveTrouble::Loss).then_some(trouble);
+        self.retry_at = Some(Instant::now() + self.limits.retry);
+        self.tell_all(&LiveTell::SaveFailed(trouble));
+    }
+
     /// The journal as one state.
     async fn keep_whole(&mut self) -> Step {
-        let Ok(state) = self.text.missing_from(&[]) else {
+        let Ok(state) = self.content.missing_from(&[]) else {
             return Step::Broken;
         };
         let whole = Whole {
             room_id: self.id,
             base: self.base,
-            form: self.text.form(),
+            form: self.content.form(),
             state: &state,
             unsaved_by: self.unsaved.as_ref().map(|unsaved| &unsaved.by),
         };
@@ -686,26 +714,21 @@ fn introduction(person: &Person) -> LiveTell {
 }
 
 /// A new room from the file as it is now, its journal written.
-async fn fresh<F: RoomFile>(
-    file: &F,
-    limits: &LiveLimits,
-) -> Result<(Uuid, Uuid, SharedText), LiveEnd> {
-    let (base, content) = file.read().await?;
-    if content.len() > limits.file {
-        return Err(LiveEnd::NotText);
-    }
-    let text = SharedText::open(&content).map_err(|_| LiveEnd::NotText)?;
-    let state = text.missing_from(&[]).map_err(|_| LiveEnd::Failed)?;
+async fn fresh<F: RoomFile>(file: &F) -> Result<(Uuid, Uuid, Box<dyn Content>), LiveEnd> {
+    let found = file.read().await?;
+    let base = found.revision;
+    let content = file.open(found.kind, found.content).await?;
+    let state = content.missing_from(&[]).map_err(|_| LiveEnd::Failed)?;
     let room_id = Uuid::new_v4();
     let whole = Whole {
         room_id,
         base,
-        form: text.form(),
+        form: content.form(),
         state: &state,
         unsaved_by: None,
     };
     file.keep_whole(whole).await.map_err(|_| LiveEnd::Failed)?;
-    Ok((room_id, base, text))
+    Ok((room_id, base, content))
 }
 
 #[cfg(test)]

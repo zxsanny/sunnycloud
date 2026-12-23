@@ -158,6 +158,13 @@ def crate_rules():
             deny=[*server_only, "sqlx", "sc_audit", *MEDIA_LIBRARIES],
         ),
         Rule("decoder-runner: no SQL", "decoder", deny=["sqlx", "sc_db"]),
+        # What reads an office file a person uploaded runs only in the Office process (ADR-009).
+        Rule(
+            "sunnycloud-server reads no office file",
+            "server",
+            deny=["betteroffice-opc", "betteroffice-xlsx", "office-runner", "sunnycloud-excel"],
+        ),
+        Rule("office-runner: no database, no server", "office", deny=[*server_only, "sqlx"]),
         Rule(
             "sc_observability reaches no contracts",
             "shared/observability",

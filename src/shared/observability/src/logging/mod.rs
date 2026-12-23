@@ -103,6 +103,7 @@ pub enum Component {
     Api,
     Worker,
     DecoderRunner,
+    OfficeRunner,
 }
 
 impl Component {
@@ -111,6 +112,7 @@ impl Component {
             Component::Api => "api",
             Component::Worker => "worker",
             Component::DecoderRunner => "decoder-runner",
+            Component::OfficeRunner => "office-runner",
         }
     }
 }

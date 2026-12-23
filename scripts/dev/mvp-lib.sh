@@ -15,7 +15,7 @@ BIN_DIR="$MVP_TARGET/release"
 # Used by mvp-up, -down and -status.
 # Process name -> binary. The two decoders are two instances of decoder-runner (09: one per lane).
 # shellcheck disable=SC2034 # used by the scripts that source this file
-PROCESSES=(api worker decoder-interactive decoder-general)
+PROCESSES=(office api worker decoder-interactive decoder-general)
 PLACEHOLDER_PREFIX="PLACEHOLDER"
 
 log() { printf '[mvp] %s\n' "$*"; }
@@ -35,6 +35,9 @@ load_env() {
   # The worker hands the scratch folders to this group (decoder_gid); the decoders run as the same user.
   export SUNNYCLOUD_DECODER_GID
   SUNNYCLOUD_DECODER_GID="$(id -g)"
+  # A folder of its own: the api sees the folder, so a socket made anew after a restart reaches it.
+  export SUNNYCLOUD_OFFICE_SOCKET="$MVP_RUN/office/office.sock"
+  mkdir -p "$MVP_RUN/office"
   set +a
   export PUBLIC_HOST="${PUBLIC_HOST:-drive.zxsanny.com}"
 }
@@ -62,6 +65,7 @@ binary_of() {
     api) printf '%s/sunnycloud' "$BIN_DIR" ;;
     worker) printf '%s/sunnycloud-worker' "$BIN_DIR" ;;
     decoder-*) printf '%s/decoder-runner' "$BIN_DIR" ;;
+    office) printf '%s/office-runner' "$BIN_DIR" ;;
     *) die "unknown process $1" ;;
   esac
 }
@@ -115,7 +119,7 @@ service_isolation() {
     "--property=BindReadOnlyPaths=$(binary_of "$name")")
   case "$name" in
     api)
-      isolation+=("--property=BindReadOnlyPaths=$MVP_SECRETS" "--property=BindPaths=$SUNNYCLOUD_BLOB_ROOT"
+      isolation+=("--property=BindReadOnlyPaths=$MVP_SECRETS $MVP_RUN/office" "--property=BindPaths=$SUNNYCLOUD_BLOB_ROOT"
         # Where a data server or a lent computer sends a repair; unset in an mvp.env older than 2026-12-22.
         ${SUNNYCLOUD_DATA_SERVER_REPAIR_ROOT:+"--property=BindPaths=-$SUNNYCLOUD_DATA_SERVER_REPAIR_ROOT"}
         "--property=InaccessiblePaths=-$MVP_SECRETS/postgres_password -$MVP_SECRETS/mvp.env") ;;
@@ -165,6 +169,22 @@ decoder_isolation() {
   command=("$DECODER_INIT" -- env -i "PATH=$SUPERVISED_PATH" "${keys[@]}" "${command[@]}")
 }
 
+# The Office process reads files that people upload (ADR-009): no network, its socket folder and nothing else, and an
+# environment of that one setting. It puts each of its engines behind Landlock itself, hence the three system calls.
+# Sets `isolation`, `setenv` and `command` of start_process.
+office_isolation() {
+  local line
+  isolation=()
+  while IFS= read -r line; do isolation+=("$line"); done < <(hardening_base)
+  isolation+=(--property=PrivateNetwork=yes --property=RestrictAddressFamilies=AF_UNIX
+    "--property=SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self"
+    --property=MemoryMax=4G --property=MemorySwapMax=0
+    "--property=BindReadOnlyPaths=$(binary_of office)" "--property=BindPaths=$MVP_RUN/office")
+  setenv=()
+  [ -x "$DECODER_INIT" ] || die "$DECODER_INIT is missing: the office process needs it as PID 1 (Docker's tini)"
+  command=("$DECODER_INIT" -- env -i "SUNNYCLOUD_OFFICE_SOCKET=$SUNNYCLOUD_OFFICE_SOCKET" "${command[@]}")
+}
+
 # Starts one process under systemd --user, once. Restart=always with a delay that grows from 1 s to 5 s;
 # systemd never resets the step counter while the unit lives (NRestarts only grows), so the cap is kept low: a
 # decoder that ends after a hostile file is back within 5 s. StartLimitIntervalSec=0 so the unit is never given up. SIGTERM, then 60 s (the API's
@@ -190,6 +210,7 @@ start_process() {
   local -a isolation=()
   case "$name" in
     decoder-*) decoder_isolation "$name" ;;
+    office) office_isolation ;;
     *) service_isolation "$name" ;;
   esac
   systemd-run --user --quiet --unit="$(unit_of "$name")" --description="sunnycloud MVP $name" \

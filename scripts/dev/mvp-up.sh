@@ -29,7 +29,7 @@ build() {
   (
     cd "$REPO_ROOT/src"
     export CARGO_TARGET_DIR="$MVP_TARGET" CARGO_INCREMENTAL=0 RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-1.97.1}"
-    exec cargo build --release --locked -p sunnycloud-server -p sunnycloud-worker -p decoder-runner
+    exec cargo build --release --locked -p sunnycloud-server -p sunnycloud-worker -p decoder-runner -p office-runner
   ) > "$build_log" 2>&1 &
   pid=$!
   while [ -d "/proc/$pid" ]; do

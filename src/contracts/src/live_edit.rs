@@ -38,6 +38,8 @@ pub enum SaveTrouble {
     NoSpace,
     /// The file does not exist any more, for anybody.
     Gone,
+    /// The new file would lack something of the old one that nobody touched, so the old one stays.
+    Loss,
     Other,
 }
 
@@ -46,8 +48,8 @@ pub enum SaveTrouble {
 pub enum LiveEnd {
     /// No such file for this person, the share ended, or a file in a vault.
     NotFound,
-    /// Not UTF-8 text, or above the size limit when it was opened.
-    NotText,
+    /// No text and no file the editors read, a damaged one, or above the size limit when it was opened.
+    Unreadable,
     /// The edit could make the file larger than the limit.
     TooLarge,
     /// The room or the server is full.
@@ -67,10 +69,10 @@ pub enum LiveTell {
         person: u32,
         may_edit: bool,
         room_id: Uuid,
-        /// The file starts with a byte-order mark. The shared text never holds it.
-        bom: bool,
-        /// The file's lines end in CRLF. The shared text has LF only.
-        crlf: bool,
+        /// The kind of the file: 4 is a workbook, below that it is text. In text, bit 0 says that the file starts with
+        /// a byte-order mark, which the shared text never holds, and bit 1 that its lines end in CRLF, of which the
+        /// shared text has LF only.
+        form: u8,
     },
     State(Arc<[u8]>),
     Changed(Arc<[u8]>),

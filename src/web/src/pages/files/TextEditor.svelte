@@ -45,6 +45,7 @@
     NoSpace:
       'There is no space left. The text is kept on the server and saved as soon as there is.',
     Gone: 'The file was deleted. Copy the text from here if you need it.',
+    Loss: 'Saving would lose a part of the file, so the last good version was kept.',
     Other: 'The text is kept on the server, which tries again.',
   };
 

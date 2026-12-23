@@ -11,7 +11,7 @@
 //! key of a feature build only.
 
 use crate::bind::Binder;
-use crate::spec::readers::{A, ALL, AW, C, R, W, WR};
+use crate::spec::readers::{A, ALL, AO, AW, C, O, R, W, WR};
 use crate::spec::{KeySpec, Readers};
 use crate::value::{DurationSetting, Environment, ListenAddr, Secret, Size};
 
@@ -359,6 +359,10 @@ settings_table! {
     photo_max_pixels: Count = dflt("250000000", R);
     decoder_max_output_photo: Size = dflt("32MiB", WR).range("1B", "1TiB");
     decoder_max_output_video: Size = dflt("10GiB", WR).range("1B", "1TiB");
+
+    // Office files people edit together (ADR-009). The api without a socket opens none of them.
+    office_socket: Opt<Text> = unset(AO);
+    office_gid: Opt<Count> = unset(O).range("0", "4294967295");
 
     // Vault (20, v1.2)
     max_vault_file_bytes: Size = dflt("100MiB", A);

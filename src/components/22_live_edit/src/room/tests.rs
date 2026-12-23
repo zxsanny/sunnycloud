@@ -12,7 +12,8 @@ use yrs::updates::decoder::Decode;
 use yrs::{Doc, Text, Transact, Update};
 
 use super::{Idle, LiveLimits, Note, Room};
-use crate::ports::{Access, JournalFailed, Kept, RoomFile, Stored, Whole};
+use crate::content::{self, Content, Kind, NotWritten};
+use crate::ports::{Access, Found, JournalFailed, Kept, RoomFile, Stored, Whole};
 
 #[derive(Default)]
 struct Disk {
@@ -28,6 +29,8 @@ struct Disk {
     /// Accounts that may only view, and accounts whose share ended.
     viewers: Vec<Uuid>,
     ended: Vec<Uuid>,
+    /// Why the content cannot be written.
+    not_written: Option<NotWritten>,
 }
 
 #[derive(Clone, Default)]
@@ -68,9 +71,23 @@ impl RoomFile for Memory {
         })
     }
 
-    async fn read(&self) -> Result<(Uuid, Vec<u8>), LiveEnd> {
+    async fn read(&self) -> Result<Found, LiveEnd> {
         let disk = self.disk();
-        Ok((disk.revision, disk.content.clone()))
+        Ok(Found {
+            revision: disk.revision,
+            kind: Kind::Text,
+            content: disk.content.clone(),
+        })
+    }
+
+    async fn open(&self, kind: Kind, content: Vec<u8>) -> Result<Box<dyn Content>, LiveEnd> {
+        let inner = content::open(kind, content, &LiveLimits::default(), None).await?;
+        Ok(Box::new(Fragile(inner, self.clone())))
+    }
+
+    async fn restore(&self, form: u8, updates: &[Vec<u8>]) -> Result<Box<dyn Content>, LiveEnd> {
+        let inner = content::restore(form, updates, &LiveLimits::default(), None).await?;
+        Ok(Box::new(Fragile(inner, self.clone())))
     }
 
     async fn save(
@@ -123,6 +140,32 @@ impl RoomFile for Memory {
     async fn forget(&self) -> Result<(), JournalFailed> {
         self.disk().journal = None;
         Ok(())
+    }
+}
+
+/// A text that can fail to be written, as an office file can.
+struct Fragile(Box<dyn Content>, Memory);
+
+#[async_trait]
+impl Content for Fragile {
+    fn form(&self) -> u8 {
+        self.0.form()
+    }
+
+    async fn edit(&mut self, update: Vec<u8>) -> Result<Vec<u8>, crate::text::EditRefused> {
+        self.0.edit(update).await
+    }
+
+    fn missing_from(&self, known: &[u8]) -> Result<Vec<u8>, crate::text::EditRefused> {
+        self.0.missing_from(known)
+    }
+
+    async fn to_file(&mut self) -> Result<Vec<u8>, NotWritten> {
+        let trouble = self.1.disk().not_written;
+        match trouble {
+            Some(trouble) => Err(trouble),
+            None => self.0.to_file().await,
+        }
     }
 }
 
@@ -610,4 +653,48 @@ async fn an_empty_room_makes_room_for_others_and_one_in_use_does_not() {
     assert!(room.send(Note::MakeRoom).await.is_ok());
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert!(room.is_closed() && memory.disk().journal.is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_save_that_would_lose_something_is_refused_and_no_edit_is_lost() {
+    // Arrange
+    let memory = Memory::with("end");
+    let room = start(&memory).await;
+    let mut ann = Guest::enter(&memory, &room, "Ann").await;
+    memory.disk().not_written = Some(NotWritten::Loss);
+
+    // Act
+    ann.types("a ").await;
+    ann.until(|tell| (*tell == LiveTell::SaveFailed(SaveTrouble::Loss)).then_some(()))
+        .await;
+    ann.leaves().await;
+    tokio::time::sleep(Duration::from_secs(700)).await;
+
+    // Assert: the file is as it was, and the next one to open it finds the edit, which is saved as soon as it can be.
+    assert!(room.is_closed() && memory.saves().is_empty());
+    assert_eq!(memory.disk().content, b"end");
+    memory.disk().not_written = None;
+    let room = start(&memory).await;
+    let _bob = Guest::enter(&memory, &room, "Bob").await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(memory.saves()[0].1, "a end");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dead_engine_ends_the_room_and_leaves_its_journal() {
+    // Arrange
+    let memory = Memory::with("end");
+    let room = start(&memory).await;
+    let mut ann = Guest::enter(&memory, &room, "Ann").await;
+    memory.disk().not_written = Some(NotWritten::Broken);
+
+    // Act
+    ann.types("a ").await;
+
+    // Assert
+    ann.until(|tell| (*tell == LiveTell::End(LiveEnd::Failed)).then_some(()))
+        .await;
+    let kept = memory.disk().journal.clone().expect("a journal");
+    assert_eq!(kept.unsaved_by.map(|by| by.account), Some(ann.account));
+    assert!(memory.saves().is_empty());
 }

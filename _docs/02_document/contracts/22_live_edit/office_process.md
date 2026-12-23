@@ -1,0 +1,45 @@
+# Contract: the Office process
+
+**Component**: `office-runner` (`src/office`), messages in `src/office-shared`
+**Consumers**: 22_live_edit
+**Version**: 0.1.0
+**Decision**: ADR-025, on the model of ADR-009
+
+What reads an office file runs here and nowhere else in the server. The process has no network, no secret, no database and no folder of files; it gets bytes over a Unix socket and answers with bytes. It keeps nothing that a restart needs: a room's journal is in the API.
+
+## One connection is one engine
+- The server connects to `office_socket` (mode 0660, group `office_gid`) and sends one line, the name of the engine: `excel`, `check`, later `word`. An unknown name closes the connection.
+- The supervisor starts one process for the connection. It ends with the connection, and the connection ends with it. At most 100 at a time.
+- Engines share nothing: what ends one ends one open file.
+
+## Messages
+Length u32 little-endian (of kind and bytes), kind u8, bytes. At most 64 MiB. One question, one answer, in turn.
+
+| Question | Kind | Bytes | Answer |
+|---|---|---|---|
+| Open, first and once | 1 | the file | nothing |
+| Save | 2 | - | the file as it is now |
+| Compare, to `check` only | 1 | u32 length + the names of parts that may be missing, one a line; u32 length + the original; the saved file | nothing, or a refusal that names the part |
+| An engine's own | 16 and up | | |
+
+| Answer | Kind | Bytes |
+|---|---|---|
+| Done | 0 | as above |
+| Refused; nothing changed | 1 | why, as text |
+| Unreadable: no file of this kind, or above a limit | 2 | why, as text |
+
+## The check before a save
+`check` opens both files as packages of parts and refuses the saved one when a part of the original is missing and not named, or is there but damaged while it was whole. It is a process of its own, so the engine that wrote the file does not judge it.
+
+## Limits
+| What | Value |
+|---|---|
+| Unpacked file | 256 MiB |
+| Memory of an engine | 768 MiB resident, looked at every 100 ms; built-in engines also have it as their data limit |
+| Time (the server's side) | opening 30 s, saving 60 s, checking 30 s; after that the connection is dropped and the engine killed |
+
+## What an engine may do
+Landlock lets it read only the paths its row names, write nothing and open no TCP connection. The container (or the systemd unit) has no network at all, a read-only root and no capabilities. An engine is the first process the kernel kills when memory runs out, and cannot be read by another one.
+
+## Adding an engine
+One row in `kind_of` (`src/office/src/engine.rs`): `BuiltIn` for a Rust engine in this binary, `Program` for another program (a Bun one, for example) with its command and the paths it may read, which for Bun include `/proc/self`. The program speaks the messages above on stdin and stdout.

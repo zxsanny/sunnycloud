@@ -362,7 +362,7 @@ run_core() {
   dc run --rm --no-deps keycheck
   take_golden_snapshot
   log "starting the system under test: mock identity provider, api, worker, decoders, Caddy"
-  dc up -d --wait mock-idp api worker decoder-interactive decoder-general caddy
+  dc up -d --wait mock-idp api worker decoder-interactive decoder-general office caddy
   export_root_certificate
 
   log "creating the consumer container so that the ctl-net gateway exists"
