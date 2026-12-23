@@ -74,7 +74,7 @@ role: launcher
   - session: uds:/run/user/1000/cc-socks/4166829.sock
   - tasks: replace-published-mvp-secrets Replace the secrets whose encrypted copies are public (3 pts)
   - expected done: 2026-12-20T18:00Z
-  - status: in progress
+  - status: merged (2026-12-23, b4196fc0; the full gate ran on the branch with dev 6a8266b7 in it)
 - sunnycloud-loop-9-admin-folder-import
   - path: /develop/zxsanny/sunnycloud-loop-9-admin-folder-import
   - branch: loop/9-admin-folder-import
@@ -102,3 +102,14 @@ role: launcher
   - tasks: drive-import-parallel Google Drive import copies 4 files at once (3 pts)
   - expected done: 2026-12-22T16:00Z
   - status: merged (2026-12-22, a983aab0; 4842 tests, lint and quick gates green)
+- sunnycloud-loop-23-office-editors
+  - path: /develop/zxsanny/sunnycloud-loop-23-office-editors
+  - branch: loop/23-office-editors
+  - session: uds:/run/user/1000/cc-socks/424288.sock
+  - tasks: office-editors Edit docx, xlsx and more text formats in the web app
+  - expected done: 2026-12-24T20:00Z
+  - status: in progress
+- sunnycloud-loop-24-sun-beams
+  - branch: loop/24-sun-beams
+  - tasks: no-ticket sun beams on the logo (1 pts)
+  - status: merged (2026-12-23, 16f9e162; web, desktop and mobile checks of the merge green)
