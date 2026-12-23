@@ -1,0 +1,72 @@
+# Contract: live editing — one open file, several people
+
+**Component**: 11_http_api (socket), 22_live_edit (rooms, merging, saving, journal)
+**Consumers**: web app
+**Version**: 0.1.0 (protocol version in `Hello`: 1)
+**Status**: draft, text files only; Excel and Word add their own edit payloads later
+**Decision**: ADR-025
+
+## Endpoint
+| Who | Route |
+|---|---|
+| The owner of the file, and a team member in the team's own space | `GET /api/v1/nodes/{node_id}/live` |
+| A person the file, or a folder above it, is shared with | `GET /api/v1/received-shares/{share_id}/nodes/{node_id}/live` |
+
+A WebSocket upgrade with the session cookie. Before the upgrade, as on `/api/v1/realtime`: version gate, session (401), `Origin` equal to `public_url` (403), at most 8 live sockets per account (429). After it, a refusal is a close code, because a browser cannot read the status of a refused upgrade.
+
+## Limits
+| What | Value |
+|---|---|
+| Message to the server | 2.5 MiB, so that a paste as large as the file limit fits |
+| File when opened, and text when saved | 2 MiB of UTF-8 |
+| Text in a room | 4 MiB; an edit that could pass it is refused with 4413 |
+| People in a room, rooms open in the process | 20, 64 |
+| No message for | 90 s closes with 4408; the client sends `Ping` every 30 s |
+
+## Frames
+Binary: one byte for the type, then the fields. Numbers are little-endian. `rest` is all remaining bytes.
+
+| Type | Direction | Fields | Meaning |
+|---|---|---|---|
+| `Join` 0x01 | to server | `room_id` 16 bytes (zero: none), `rest` state vector | First message. With the id of the current room the answer holds only what is missing |
+| `Edit` 0x02 | to server | `seq` u32, `rest` update | One edit. `seq` counts up in this socket |
+| `Cursor` 0x03 | to server | `rest` at most 256 bytes | Where the person's cursor is; opaque to the server |
+| `Save` 0x04 | to server | - | Save now |
+| `Ping` 0x05 | to server | - | Answered with `Pong` 0x2A |
+| `Hello` 0x20 | to client | `protocol` u8, `person` u32, `may_edit` u8, `room_id` 16 bytes | Before anything else |
+| `State` 0x21 | to client | `rest` update | Answer to `Join` |
+| `Changed` 0x22 | to client | `rest` update | An edit of somebody else |
+| `Confirmed` 0x23 | to client | `seq` u32 | Every edit up to `seq` is in the journal |
+| `Person` 0x24 | to client | `person` u32, `may_edit` u8, `rest` name | Somebody is in the room; sent for each one on joining |
+| `PersonLeft` 0x25 | to client | `person` u32 | |
+| `CursorOf` 0x26 | to client | `person` u32, `rest` | |
+| `Saved` 0x27 | to client | `revision_id` 16 bytes, `copy` u8 | Everything confirmed so far is in this revision. `copy` 1: the file had changed outside, and that content is now a conflict copy |
+| `SaveFailed` 0x28 | to client | `reason` u8: 1 no space, 2 too large, 3 the file is gone, 4 other | The edits stay in the room. 1 and 4 are tried again |
+| `Rights` 0x29 | to client | `may_edit` u8 | The share changed |
+
+An `Edit` of a person who may only view is not applied; the server answers with `Rights` 0.
+
+## Close codes
+| Code | Meaning | Client |
+|---|---|---|
+| 1001 | server stops | connects again |
+| 1002 | a message that is not in this contract, or an update that cannot be read | reports it, does not connect again |
+| 4401 | session ended | sign-in |
+| 4404 | no such file, share ended, or a file in a vault | says so; unsent edits can be copied |
+| 4408, 4429 | silence; the client does not read | connects again |
+| 4413 | the text would be too large | says so, takes the edit back |
+| 4415 | not UTF-8 text, or above the limit when opened | offers the download |
+| 4503 | the room or the server is full | says so |
+
+## Saving
+- After `Save`, after 5 s without an edit, at the latest 60 s after the first unsaved edit, and when the last person leaves. Nothing is stored when the content is equal to the saved one.
+- As the person who edited last. When that person has lost the right meanwhile: as another person in the room who may edit, else as the owner.
+- The text gets back the line endings and the byte order mark it had when it was opened.
+
+## The room and its id
+- The room stays 10 minutes after the last person has left, so that a lost connection can come back with its edits. After a restart of the server it is rebuilt from the journal under the same id.
+- Opening a file that changed outside starts a new room when the old one has nobody in it and nothing unsaved.
+- A client with unsent edits that gets another `room_id` in `Hello` does **not** send `Join` with its old state. It stores its text through the ordinary upload with its last revision as base, so ADR-005 keeps both, and then opens the new room.
+
+## Rights
+Checked before joining, again every 2 s while the socket is open, and by the tree at each save.

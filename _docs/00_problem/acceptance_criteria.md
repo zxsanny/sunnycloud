@@ -110,7 +110,7 @@ Numeric targets are initial defaults refined by research (`_docs/00_research/00_
 - AC-80 [v1.0]: The scrub never reports a blob that is being uploaded or removed by garbage collection as corrupt.
 - AC-81 [v1.1 iOS]: When the foreground app and a background task upload the same asset at once, exactly one server file is created. (iOS sibling of AC-78; added by the owner 2026-11-11, AZ-3973.)
 - AC-82 [v1.0]: The web app plays a video in its viewer: the MP4 the server made, or the original when it is already MP4 or WebM. When neither plays, the viewer says so and offers the download. (Added by the owner 2026-12-14, AZ-4633.)
-- AC-83 [v1.0]: The web app opens a text file (by its extension) of at most 2 MiB of UTF-8 in an editor; HTML, SVG, XML and JavaScript stay download-only (AC-47). Saving stores a new revision of the same file and keeps CRLF line endings and the byte-order mark; a save over a file changed meanwhile keeps the other content as a conflict copy. Unsaved changes are never discarded without asking. (Added by the owner 2026-12-14, AZ-4635.)
+- AC-83 [v1.0]: The web app opens a text or code file (by its extension) of at most 2 MiB of UTF-8 in an editor. HTML, SVG, XML and JavaScript open as source text only: nothing in them is run or rendered, and AC-47 stays as it is. Saving stores a new revision of the same file and keeps CRLF line endings and the byte-order mark; a file changed meanwhile outside the editor is kept as a conflict copy. Unsaved changes are never discarded without asking. (Added by the owner 2026-12-14, AZ-4635; source files and live editing 2026-12-23, AZ-4763.)
 - AC-84 [sharing]: A user shares a file or folder with another user, who finds it under "Shared with me" in the web app. A request for any item that is not the shared one or below it, in any ID of the path or body, answers 404, the same as for a random ID, and changes nothing; so does every request of a user without a share. (AC-84 to AC-89 added by the owner's decision of 2026-12-16, ADR-020; the release is not fixed.)
 - AC-85 [sharing]: A user who may only view gets 403 on every write. A user who may edit can add, replace, rename, move and delete below the shared item, but cannot rename, move or delete the shared item itself, move anything out of it, or share it onward.
 - AC-86 [sharing]: After a share is ended, or an item is moved out of the shared folder, the member's next request is refused, a write that had not committed is refused, and an open page of the shared folder stops receiving changes within 5 s.
@@ -122,12 +122,14 @@ Numeric targets are initial defaults refined by research (`_docs/00_research/00_
 - AC-92 [trash]: "Delete forever" on an item, and "Empty trash", make the items unrestorable at once and end their share links; for a vault this removes it for good.
 - AC-93 [trash]: A deleted vault is listed as one item, with no names from inside it; the list of vaults marks it, and its page offers to restore it.
 - AC-94 [vaults]: A person has any number of vaults, each with a name, a passphrase and a recovery key of its own, on its own address `/vaults/{vault id}`; `/vaults` lists them with the vaults shared with the person. Each is shared on its own: a member of one learns nothing of another. A browser refuses a vault it knows when the server swaps it or offers an older copy, also under a new id (ADR-024).
+- AC-95 [v1.0]: Several people who may edit a text file have it open at once, and everybody ends with the same text that holds the edits of all of them; own typing never waits for the network. (Owner 2026-12-23, AZ-4763.)
+- AC-96 [v1.0]: A person who may only view an open file sees the changes and cannot make any. When a share is ended or lowered, it applies to an open file within 5 s.
+- AC-97 [v1.0]: The server saves an open file. After a hard stop of the server every edit it had confirmed is in the file; edits not confirmed are still in the person's browser and are sent again or kept as a conflict copy, never merged twice.
 
 ## Out of scope
 - Version history (a user Trash is in scope since ADR-008).
 - Adaptive video streaming (HLS, DASH). The web app plays the server's MP4 (AC-82).
 - Local passwords.
 - Facebook sign-in.
-- Real-time collaborative editing.
 - Files-on-demand placeholders on desktop.
 - Cross-user deduplication.

@@ -192,7 +192,7 @@ What the Excel tasks must handle:
 **Word: passes only with the package's own save (`saveYrsDocx`).** The pure Rust save refuses a document with comments in its text, and
 edits in paragraphs with some bookmarks, links, page breaks and form fields. `saveYrsDocx` is TypeScript around the Rust writer and runs without a browser;
 BetterOffice's own server uses it (`apps/wopi/src/replica/engines.ts`). Typing and splitting in up to 25 paragraphs of 18 documents: 489
-saves, none refused, slowest 1.3 s. Compared with the originals, 14 documents lost nothing; in `20-word-floats.docx` two saves of 50
+saves, none refused, slowest 1.3 s. Compared with the originals, 15 documents lost nothing; in `20-word-floats.docx` two saves of 50
 lost a picture detail; `fidelity.docx` lost a text effect and an old-format fallback picture, `wordprocessingml-comprehensive.docx` some
 text formatting, and one of its saves has changed text. Not examined further.
 Consequence: the separate process for Word needs a JavaScript runtime (Bun) on the server. Text and Excel do not. To be decided with
