@@ -25,19 +25,21 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libdbus-1-dev pkg-config >/dev/null
           cd src && cargo build --release --locked -p sunnycloud-server -p sunnycloud-daemon
-      - name: Measure files of 20 MiB
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: loop/33-small-file-downloads
+          path: product
+      - name: Build the product daemon
         env:
-          RUNS: 5
-          UPLOADS: mid
-          ONLY: mid
+          SQLX_OFFLINE: 'true'
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target-product
+        run: cd product/src && git log -1 --oneline && cargo build --release --locked -p sunnycloud-daemon
+      - name: Measure and smoke walk
+        env:
+          RUNS: 3
+          UPLOADS: n200 n2000 big mid
+          ONLY: n2000 big mid
         run: |
-          daemon="$PWD/src/target/release/sunnycloud-daemon"
-          variant() { printf '#!/bin/sh\n%s exec %s "$@"\n' "$2" "$daemon" > "$RUNNER_TEMP/$1"; chmod +x "$RUNNER_TEMP/$1"; }
-          variant n4 ""
-          variant s32 "BENCH_AT_ONCE=32 BENCH_SEAL_IN_FETCH=1"
-          variant g4 "BENCH_AT_ONCE=32 BENCH_SEAL_IN_FETCH=1 BENCH_GATE=4"
-          variant g4one "BENCH_AT_ONCE=32 BENCH_SEAL_IN_FETCH=1 BENCH_GATE=4 BENCH_SEAL_ONE=1"
-          variant g3one "BENCH_AT_ONCE=32 BENCH_SEAL_IN_FETCH=1 BENCH_GATE=3 BENCH_SEAL_ONE=1"
-          args=(); for v in n4 s32 g4 g4one g3one; do args+=("$v=$RUNNER_TEMP/$v"); done
-          bench/run.sh "${args[@]}" </dev/null
-          nstat -az TcpRetransSegs; tc -s qdisc show dev v0
+          new="$PWD/target-product/release/sunnycloud-daemon"
+          SMOKE="$new" bench/run.sh base="$PWD/src/target/release/sunnycloud-daemon" new="$new" </dev/null
