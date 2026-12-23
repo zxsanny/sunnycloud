@@ -2,7 +2,7 @@
 // eval or a style element, nothing may be asked of another host, and what one person types must reach the other.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser } from '@playwright/test';
-import { emptyDocx, WordRoom } from '../support/wordRoom';
+import { emptyDocx, pictureDocx, WordRoom } from '../support/wordRoom';
 import { FakeApi } from './fakeApi';
 
 const CSP = readFileSync('../../deploy/compose/csp.txt', 'utf8').trim();
@@ -73,4 +73,27 @@ test('two people write and format one new Word document', async ({ browser }) =>
     path: `${process.env.UI_SHOTS ?? test.info().outputDir}/word.png`,
   });
   expect([...ann.problems, ...bob.problems]).toEqual([]);
+});
+
+test('a picture of the document is on its page', async ({ browser }) => {
+  // Arrange
+  const room = await WordRoom.of(pictureDocx());
+
+  // Act
+  const ann = await person(browser, room, 'Ann');
+
+  // Assert: the security policy lets it in, and it is painted.
+  const redPoints = () =>
+    ann.dialog
+      .locator('canvas')
+      .first()
+      .evaluate((canvas: HTMLCanvasElement) => {
+        const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+        let red = 0;
+        for (let at = 0; at < data.length; at += 4)
+          if (data[at]! > 240 && data[at + 1]! < 20 && data[at + 2]! < 20) red += 1;
+        return red;
+      });
+  await expect.poll(redPoints).toBeGreaterThan(1000);
+  expect(ann.problems).toEqual([]);
 });

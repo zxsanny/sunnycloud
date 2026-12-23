@@ -8,17 +8,44 @@ import {
 } from '@betteroffice/docx/layout/render';
 import type { YrsSession } from '@betteroffice/docx/yrs';
 
+/**
+ * Finds the pictures that are in the document itself; nothing is fetched because of what a document says. They are
+ * written in it as `data:` addresses, which the page's security policy does not load, so they are read as bytes.
+ */
+function pictures() {
+  const sources: string[] = [];
+  const tokens = new Map<string, string>();
+  const resolve = createCanvasImageResolver({
+    media: (token) => pictureOf(sources[Number(token.slice('media:'.length))] ?? ''),
+  });
+  return (source: string) => {
+    if (!source.startsWith('data:')) return null;
+    let token = tokens.get(source);
+    if (!token) {
+      token = `media:${sources.push(source) - 1}`;
+      tokens.set(source, token);
+    }
+    return resolve(token);
+  };
+}
+
+function pictureOf(source: string) {
+  const [, mimeType, base64] = /^data:(image\/[\w.+-]+);base64,(.*)$/s.exec(source) ?? [];
+  if (!mimeType || !base64) return null;
+  try {
+    return { mimeType, bytes: Uint8Array.from(atob(base64), (one) => one.charCodeAt(0)) };
+  } catch {
+    return null; // Not base64: painted as a grey box.
+  }
+}
+
 /** Paints pages on canvases, and a page again only when it looks different. */
 export class Painter {
   private readonly tools;
 
   constructor(session: YrsSession) {
     this.tools = {
-      // Only pictures that are in the file: nothing is fetched because of what a document says.
-      resolveImage: createCanvasImageResolver({
-        media: (token) => session.mediaSource(token),
-        mediaScope: () => session.mediaScope(),
-      }),
+      resolveImage: pictures(),
       glyphCache: new GlyphCache({
         provider: (font, glyph, bold) => session.outlineGlyphJson(font, glyph, bold),
       }),
