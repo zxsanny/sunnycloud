@@ -2,6 +2,7 @@
   import FolderInput from '@lucide/svelte/icons/folder-input';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import X from '@lucide/svelte/icons/x';
+  import type { Snippet } from 'svelte';
   import type { NodeView } from '$lib/api';
   import { folderStore } from '$lib/files';
   import { Button } from '$lib/ui';
@@ -11,11 +12,27 @@
   import VaultDeleteWarning from './VaultDeleteWarning.svelte';
   import { hasVault } from './vaultRow';
 
-  /** `loaded`: the rows on the page; the actions reach only the ticked ones among them. */
-  let { selection, loaded }: { selection: Selection; loaded: NodeView[] } = $props();
+  /**
+   * `loaded`: the rows on the page; the actions reach only the ticked ones among them. The page of an open vault gives
+   * its own move dialog (`mover`): what is selected there lies in the vault, so it moves and is deleted as any item.
+   */
+  let {
+    selection,
+    loaded,
+    opening = 'open',
+    movable = () => true,
+    mover,
+  }: {
+    selection: Selection;
+    loaded: NodeView[];
+    /** What a double click does, for the hint. */
+    opening?: string;
+    movable?: (nodes: NodeView[]) => boolean;
+    mover?: Snippet<[NodeView[], (moved: NodeView[]) => void, () => void]>;
+  } = $props();
 
   const picked = $derived(selection.pick(loaded));
-  const withVault = $derived(hasVault(picked));
+  const withVault = $derived(mover === undefined && hasVault(picked));
   let confirming = $state(false);
   let deleting = $state(false);
   let moving = $state<NodeView[] | null>(null);
@@ -90,7 +107,7 @@
             </Button>
           </div>
         {:else}
-          {#if !withVault}
+          {#if !withVault && movable(picked)}
             <Button size="sm" onclick={() => (moving = [...picked])}>
               <FolderInput class="size-4" aria-hidden="true" />Move to…
             </Button>
@@ -111,12 +128,16 @@
   {:else}
     <p class="flex h-[50px] items-center px-4 text-small text-ink-2">
       <span class="pointer-coarse:hidden"
-        >Click to select, Ctrl or Shift to select more, double-click to open.</span
+        >Click to select, Ctrl or Shift to select more, double-click to {opening}.</span
       >
-      <span class="hidden pointer-coarse:inline">Tap to open, press and hold to select.</span>
+      <span class="hidden pointer-coarse:inline">Tap to {opening}, press and hold to select.</span>
     </p>
   {/if}
 </div>
 {#if moving}
-  <MoveDialog nodes={moving} onmoved={moved} onclose={() => (moving = null)} />
+  {#if mover}
+    {@render mover(moving, moved, () => (moving = null))}
+  {:else}
+    <MoveDialog nodes={moving} onmoved={moved} onclose={() => (moving = null)} />
+  {/if}
 {/if}

@@ -1,9 +1,6 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import Download from '@lucide/svelte/icons/download';
-  import File from '@lucide/svelte/icons/file';
-  import Folder from '@lucide/svelte/icons/folder';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import KeyRound from '@lucide/svelte/icons/key-round';
   import LifeBuoy from '@lucide/svelte/icons/life-buoy';
@@ -13,16 +10,18 @@
   import { untrack } from 'svelte';
   import type { NodeView } from '$lib/api';
   import { folderStore, sharedVaultHref, vaultHref } from '$lib/files';
-  import { formatBytes, formatDate } from '$lib/format';
-  import { route } from '$lib/router';
+  import { navigate, route } from '$lib/router';
   import { Banner, Button, EmptyState, Modal, Skeleton } from '$lib/ui';
   import { failureText, isTaken, vault } from '$lib/vault';
+  import { rowRefusals } from '../files/refusals.svelte';
+  import SelectionBar from '../files/SelectionBar.svelte';
+  import { Selection } from '../files/selection.svelte';
   import ShareDialog from '../files/ShareDialog.svelte';
   import ChangePassphrase from './ChangePassphrase.svelte';
   import NewRecoveryKey from './NewRecoveryKey.svelte';
   import MoveEntry from './MoveEntry.svelte';
   import NameDialog from './NameDialog.svelte';
-  import VaultRowActions from './VaultRowActions.svelte';
+  import VaultFileList from './VaultFileList.svelte';
 
   type Dialog =
     | { kind: 'folder' }
@@ -31,7 +30,7 @@
     | { kind: 'share'; node: NodeView }
     | { kind: 'rename' | 'move'; node: NodeView }
     /** Files whose names the folder has already: the person decides. */
-    | { kind: 'taken'; files: globalThis.File[]; taken: string[] };
+    | { kind: 'taken'; files: File[]; taken: string[] };
 
   const folderId = $derived(route.params.id ?? vault.rootId);
   /** The vault's address: by the vault's id, or of the share it is reached through (ADR-021). */
@@ -42,6 +41,7 @@
   const editable = $derived(vault.sharedBy === null || vault.sharedBy.canEdit);
   let dialog = $state<Dialog | null>(null);
   let dragging = $state(false);
+  const selection = new Selection();
   let picker: HTMLInputElement | undefined = $state();
 
   /** Root of the vault first; empty when the address names a folder outside it. */
@@ -68,7 +68,11 @@
 
   $effect(() => {
     const id = folderId;
-    untrack(() => void folderStore.open(id, vault.shareId));
+    untrack(() => {
+      selection.reset();
+      rowRefusals.clear();
+      void folderStore.open(id, vault.shareId);
+    });
   });
 
   // The server pages by sealed names, which says nothing of the real order, so a folder is read to its end.
@@ -81,7 +85,13 @@
     void vault.openNames([...folderStore.items, ...trail.slice(1)]);
   });
 
-  function add(files: globalThis.File[]) {
+  /** A double click, Enter or a tap, as on the files page. The vault has no viewer: a file is saved to the computer. */
+  function open(node: NodeView) {
+    if (node.kind === 'folder') navigate(`${base}/${node.node_id}`);
+    else void vault.download(node);
+  }
+
+  function add(files: File[]) {
     // A vault shared to view takes nothing: files dropped on it are ignored.
     if (!editable) return;
     const folder = inside ? folderStore.folder : null;
@@ -91,7 +101,7 @@
     else vault.addFiles(files, folder.node_id);
   }
 
-  function addAnyway(files: globalThis.File[]) {
+  function addAnyway(files: File[]) {
     dialog = null;
     if (folderStore.folder) vault.addFiles(files, folderStore.folder.node_id);
     else vault.refuseFiles(files);
@@ -123,6 +133,14 @@
     return done.ok ? null : 'The item could not be renamed.';
   }
 </script>
+
+{#snippet moveSelected(
+  nodes: NodeView[],
+  onmoved: (moved: NodeView[]) => void,
+  onclose: () => void,
+)}
+  <MoveEntry {nodes} {trail} {onmoved} {onclose} />
+{/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
@@ -188,6 +206,16 @@
     <input bind:this={picker} type="file" multiple hidden onchange={picked} data-vault-picker />
   </div>
 
+  <!-- Outside the list, which gives way to a skeleton while a new name is opened: a question or dialog stays. -->
+  {#if editable && folderStore.status === 'ready' && folderStore.items.length > 0}
+    <SelectionBar
+      {selection}
+      loaded={entries.map(({ node }) => node)}
+      opening="open a folder or download a file"
+      movable={(nodes) => nodes.every((node) => vault.labelOf(node) !== null)}
+      mover={moveSelected}
+    />
+  {/if}
   {#if folderStore.status === 'failed' || folderStore.moreFailed}
     <Banner variant="danger">
       <strong class="font-bold">The folder could not be loaded.</strong>
@@ -204,67 +232,15 @@
       Add files with the button, or drop them on this page. They are encrypted before they are sent.
     </EmptyState>
   {:else}
-    <div class="rounded-card border border-line bg-raised">
-      <table class="w-full table-fixed border-collapse" aria-label="Files in {title}">
-        <thead>
-          <tr class="h-10 border-b border-line text-left text-small text-ink-2">
-            <th class="px-3 font-[650]" scope="col">Name</th>
-            <th class="hidden w-28 px-3 font-[650] sm:table-cell" scope="col">Size</th>
-            <th class="hidden w-36 px-3 font-[650] md:table-cell" scope="col">Changed</th>
-            <th class="w-14"><span class="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each entries as { node, label } (node.node_id)}
-            <tr class="h-[52px] border-b border-line last:border-b-0 hover:bg-hover">
-              <td class="px-3">
-                <div class="flex min-w-0 items-center gap-3">
-                  {#if label === null}
-                    <CircleAlert class="size-5 flex-none text-ink-3" aria-hidden="true" />
-                    <span class="min-w-0">
-                      <span class="block truncate text-row">A name that cannot be read</span>
-                      <span class="block truncate text-small text-ink-2"
-                        >Changed or damaged on the server. It cannot be opened.</span
-                      >
-                    </span>
-                  {:else if node.kind === 'folder'}
-                    <Folder class="size-5 flex-none text-action" aria-hidden="true" />
-                    <a
-                      class="truncate text-row hover:underline"
-                      href="{base}/{node.node_id}"
-                      title={label}>{label}</a
-                    >
-                  {:else}
-                    <File class="size-5 flex-none text-ink-2" aria-hidden="true" />
-                    <button
-                      type="button"
-                      class="truncate text-left text-row hover:underline"
-                      title="Download {label}"
-                      onclick={() => vault.download(node)}>{label}</button
-                    >
-                  {/if}
-                </div>
-              </td>
-              <td class="hidden px-3 text-small text-ink-2 sm:table-cell"
-                >{node.size === null || node.size === undefined ? '–' : formatBytes(node.size)}</td
-              >
-              <td class="hidden px-3 text-small text-ink-2 md:table-cell"
-                >{formatDate(node.updated_at) || '–'}</td
-              >
-              <td class="px-2">
-                <VaultRowActions
-                  {node}
-                  {label}
-                  {editable}
-                  onrename={() => (dialog = { kind: 'rename', node })}
-                  onmove={() => (dialog = { kind: 'move', node })}
-                />
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
+    <VaultFileList
+      {entries}
+      {title}
+      {editable}
+      {selection}
+      onopen={open}
+      onrename={(node) => (dialog = { kind: 'rename', node })}
+      onmove={(node) => (dialog = { kind: 'move', node })}
+    />
   {/if}
   <!-- Room to scroll the last rows out from under the panel at the bottom right. -->
   <p class="text-small text-ink-2 {vault.jobs.length > 0 || vault.zip.run ? 'pb-96' : ''}">
@@ -296,7 +272,7 @@
     onclose={() => (dialog = null)}
   />
 {:else if dialog?.kind === 'move'}
-  <MoveEntry node={dialog.node} {trail} onclose={() => (dialog = null)} />
+  <MoveEntry nodes={[dialog.node]} {trail} onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'passphrase'}
   <ChangePassphrase onclose={() => (dialog = null)} />
 {:else if dialog?.kind === 'share'}

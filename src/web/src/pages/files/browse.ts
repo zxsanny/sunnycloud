@@ -127,7 +127,8 @@ export function browseHandlers(options: BrowseOptions) {
       else if (event.key === 'Enter') {
         // Consumed, so the key press does not reach the Close button of the viewer it opens.
         event.preventDefault();
-        options.onopen(node);
+        // Once per press: a key held down would download a vault file again and again.
+        if (!event.repeat) options.onopen(node);
       } else if (event.key === ' ') {
         event.preventDefault();
         if (ctrl) selection.toggle(node.node_id);
