@@ -113,3 +113,17 @@ role: launcher
   - branch: loop/24-sun-beams
   - tasks: no-ticket sun beams on the logo (1 pts)
   - status: merged (2026-12-23, 16f9e162; web, desktop and mobile checks of the merge green)
+- sunnycloud-loop-25-rotate-sun-beams
+  - branch: loop/25-rotate-sun-beams
+  - tasks: no-ticket turn the logo's sun beams (1 pts)
+  - status: merged (2026-12-23, 8231dea2; web, desktop and mobile checks of the merge green)
+- sunnycloud-loop-26-vault-like-folder
+  - branch: loop/26-vault-like-folder
+  - tasks: AZ-4761 The open vault selects and opens like a regular folder (3 pts)
+  - status: merged (2026-12-23, 20fc826b; web checks and vault browser tests of the merge green)
+- sunnycloud-loop-27-files-context-menu
+  - path: /develop/zxsanny/sunnycloud/.claude/worktrees/sunnycloud-loop-27-files-context-menu
+  - branch: loop/27-files-context-menu
+  - tasks: files-context-menu Right-click menu in the file list (5 pts)
+  - expected done: 2026-12-23T18:00Z
+  - status: in progress
