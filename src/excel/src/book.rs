@@ -3,10 +3,13 @@
 
 use std::sync::Arc;
 
-use betteroffice_xlsx::{CalculationOptions, CellInput, Error, MutationResult, SheetId, Workbook};
+use betteroffice_xlsx::{
+    CalculationOptions, CellInput, CellRange, Error, MAX_COLS, MAX_ROWS, MutationResult, SheetId,
+    Workbook, WorkbookModel,
+};
 use serde::{Deserialize, Serialize};
 
-use crate::edit::{Edit, cell};
+use crate::edit::{Axis, Edit, cell};
 use crate::parts::with_names_as_referred;
 
 /// Later edits an undo reads anew at most.
@@ -109,8 +112,10 @@ impl Book {
         // One that cannot be looked into gets its reason from the engine.
         let named = with_names_as_referred(file).unwrap_or(None);
         let file = named.as_deref().unwrap_or(file);
-        let mut workbook = Workbook::open(file).map_err(BookError::Unreadable)?;
-        workbook.set_rand_seed(Some(SEED));
+        // Programs write formulas without their results; those are worked out here.
+        let options = CalculationOptions { now_serial: None };
+        let workbook = Workbook::open_recalculating_stale(file, options, Some(SEED))
+            .map_err(BookError::Unreadable)?;
         let names = names(&workbook);
         Ok(Book {
             names_at_open: names,
@@ -138,12 +143,19 @@ impl Book {
     pub fn starts_at(&mut self, place: u64, now: f64) {
         (self.first, self.opened_at) = (place, place);
         self.now = Some(now);
+        // What was worked out on opening did not know the time.
+        if !self.workbook.last_calculation().changed.is_empty() {
+            self.workbook.recalculate_all(self.options());
+        }
     }
 
     /// Opens its own saved file in its place, so that the steps to undo do not grow without end. Edits made on the
     /// workbook of before are still taken.
     pub fn renew(&mut self, file: &[u8]) -> Result<(), BookError> {
-        let new = Book::open(file, self.seen())?;
+        let mut new = Book::open(file, self.seen())?;
+        if let Some(now) = self.now {
+            new.starts_at(new.first, now);
+        }
         let old = usize::try_from(self.opened_at - self.first).unwrap_or(usize::MAX);
         self.log.drain(..old.min(self.log.len()));
         self.first = self.opened_at;
@@ -354,9 +366,13 @@ impl Book {
                 self.workbook
                     .edit_pasted_cells(SheetId(*sheet), &inputs, &copied, options)
             }
-            edit => self
-                .workbook
-                .apply_ops(edit.op().into_iter().collect(), options),
+            edit => {
+                if let Some(why) = left_behind(self.workbook.model(), edit) {
+                    return Err(Refusal::NotPossible(why));
+                }
+                self.workbook
+                    .apply_ops(edit.op().into_iter().collect(), options)
+            }
         };
         done.map(|done: MutationResult| done.applied)
             .map_err(|error| Refusal::NotPossible(error.to_string()))
@@ -405,4 +421,32 @@ pub(crate) fn names_after(names: &[String], edit: &Edit) -> Vec<String> {
         _ => {}
     }
     names
+}
+
+/// What an edit of rows or columns would leave in its old place. The engine moves everything with them but tables and
+/// conditional formatting: a table would lose its headings, and other programs would call the file damaged.
+pub(crate) fn left_behind(model: &WorkbookModel, edit: &Edit) -> Option<String> {
+    let Edit::Lines {
+        sheet, axis, at, ..
+    } = *edit
+    else {
+        return None;
+    };
+    let moves = |area: &CellRange| match axis {
+        Axis::Rows => area.end.row >= at && (area.start.row, area.end.row) != (0, MAX_ROWS - 1),
+        Axis::Cols => area.end.col >= at && (area.start.col, area.end.col) != (0, MAX_COLS - 1),
+    };
+    let mut tables = model.tables.iter();
+    if let Some(table) = tables.find(|table| table.sheet == SheetId(sheet) && moves(&table.range)) {
+        return Some(format!(
+            "the table {} cannot move with the cells",
+            table.name
+        ));
+    }
+    let formats = &model.sheets.get(sheet as usize)?.conditional_formats;
+    formats
+        .iter()
+        .flat_map(|group| group.sqref.split_whitespace())
+        .find(|place| CellRange::parse_a1(place).map_or(true, |area| moves(&area)))
+        .map(|place| format!("the conditional formatting of {place} cannot move with the cells"))
 }

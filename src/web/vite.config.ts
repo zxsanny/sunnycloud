@@ -48,6 +48,7 @@ export default defineConfig({
       '$vault-wasm': fileURLToPath(new URL('./wasm/vault', import.meta.url)),
       // The save of the server's Word engine, for edits that outlived their room.
       '$word-file': fileURLToPath(new URL('../word/src/word.ts', import.meta.url)),
+      '$excel-wasm': fileURLToPath(new URL('./wasm/excel', import.meta.url)),
       '$vault-page': fileURLToPath(new URL(vaultPage, import.meta.url)),
     },
   },

@@ -17,5 +17,5 @@ export type { LightboxSource, PreviewKind, ThumbState } from './preview';
 export { viewPreference } from './prefs.svelte';
 export type { ViewMode } from './prefs.svelte';
 export { renderMode } from './renderMode';
-export { encodeText, isWordFile, opensInEditor } from './textFile';
+export { encodeText, editorOf, opensInEditor } from './textFile';
 export type { TextDocument } from './textFile';

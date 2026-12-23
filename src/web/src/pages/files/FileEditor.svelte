@@ -1,10 +1,23 @@
 <script lang="ts">
-  import type { ComponentProps } from 'svelte';
-  import { isWordFile } from '$lib/files';
+  import type { NodeView } from '$lib/api';
+  import { editorOf } from '$lib/files';
+  import SheetEditor from './SheetEditor.svelte';
   import TextEditor from './TextEditor.svelte';
   import WordEditor from './WordEditor.svelte';
 
-  let { node, ...rest }: ComponentProps<typeof WordEditor> = $props();
+  /** The editor of a file, by its kind. */
+  let props: {
+    node: NodeView;
+    shareId: string | null;
+    onclose: () => void;
+    onsaved?: () => void;
+  } = $props();
+
+  // The name may change while the file is open; its editor stays.
+  // svelte-ignore state_referenced_locally
+  const Editor = { text: TextEditor, sheet: SheetEditor, word: WordEditor }[
+    editorOf(props.node) ?? 'text'
+  ];
 </script>
 
-{#if isWordFile(node)}<WordEditor {node} {...rest} />{:else}<TextEditor {node} {...rest} />{/if}
+<Editor {...props} />

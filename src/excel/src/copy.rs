@@ -25,9 +25,20 @@ pub struct Copy {
     /// What this person has undone, as it reads now.
     undone: Vec<Edit>,
     given_up: usize,
-    /// What the last thing from the server did to the places this person sees.
-    moved: Vec<Edit>,
+    /// What each thing from the server did to the places this person sees, the last ones.
+    moves: VecDeque<Moves>,
+    /// How many there have been.
+    version: u64,
 }
+
+/// On sheets with these names, these edits happened.
+struct Moves {
+    names: Vec<String>,
+    edits: Vec<Edit>,
+}
+
+/// More than arrive while a page draws.
+const MOST_MOVES: usize = 200;
 
 /// What an entry from the server did here.
 #[derive(Debug, PartialEq, Eq)]
@@ -46,7 +57,8 @@ impl Copy {
             own: Vec::new(),
             undone: Vec::new(),
             given_up: 0,
-            moved: Vec::new(),
+            moves: VecDeque::new(),
+            version: 0,
         }
     }
 
@@ -134,19 +146,30 @@ impl Copy {
         std::mem::take(&mut self.given_up)
     }
 
-    /// Where cells this person sees are after the last thing from the server. None when they went.
-    pub fn moved(&self, sheet: u32, area: Area) -> Option<(u32, Area)> {
+    /// Counts what has come from the server. A page that drew an older version means the places it drew.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// An edit made by somebody who saw `version`, as it reads now. None when its place went.
+    pub fn read_now(&self, version: u64, mut edit: Edit) -> Option<Edit> {
+        let since = usize::try_from(self.version - version.min(self.version)).ok()?;
+        let from = self.moves.len().checked_sub(since)?;
+        for Moves { names, edits } in self.moves.iter().skip(from) {
+            edit = pass(&edit, edits, names.clone())?.0;
+        }
+        Some(edit)
+    }
+
+    /// Where cells are that this person saw in `version`. None when they went.
+    pub fn moved(&self, version: u64, sheet: u32, area: Area) -> Option<(u32, Area)> {
         let format = NumberFormatMutation::Automatic;
-        let mut place = Edit::Format {
+        let place = Edit::Format {
             sheet,
             area,
             format,
         };
-        for edit in &self.moved {
-            // Only formulas ask for the names of sheets.
-            place = place.after(edit, &[])?;
-        }
-        match place {
+        match self.read_now(version, place)? {
             Edit::Format { sheet, area, .. } => Some((sheet, area)),
             _ => None,
         }
@@ -261,7 +284,14 @@ impl Copy {
             }
             names = made_on;
         }
-        self.moved = shifts;
+        self.version += 1;
+        self.moves.push_back(Moves {
+            names,
+            edits: shifts,
+        });
+        if self.moves.len() > MOST_MOVES {
+            self.moves.pop_front();
+        }
     }
 }
 

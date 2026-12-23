@@ -17,7 +17,8 @@
       "$lib/*": ["./src/lib/*"],
       "$wasm/*": ["./wasm/pkg/*"],
       "$vault-wasm/*": ["./wasm/vault/*"],
-      "$word-file": ["./src/lib/live/word/wordFile.d.ts"]
+      "$word-file": ["./src/lib/live/word/wordFile.d.ts"],
+      "$excel-wasm/*": ["./wasm/excel/*"]
     }
   },
   "include": [
