@@ -77,7 +77,9 @@
     <div class="min-w-0 flex-1 basis-full sm:basis-0">
       <p class="text-row">{when}</p>
       <p class="text-small text-ink-2">
-        {authorOf(version)} · {formatBytes(version.size)}
+        {version.through_upload_link ? 'Received through an upload link' : authorOf(version)} · {formatBytes(
+          version.size,
+        )}
         {#if version.kept_until}· kept until {formatDate(version.kept_until)}{/if}
       </p>
       {#if hidden > 0}

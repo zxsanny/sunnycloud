@@ -4,6 +4,7 @@ import type { components, paths } from './generated/schema';
 import { type ServerLimits, serverLimitsOf } from './limits';
 import { uuidV7 } from './requestId';
 import { withRenewal } from './renewal';
+import { linkCalls } from './link';
 import { pathsOf, treeCalls, type Raw } from './tree';
 
 export type Account = components['schemas']['Account'];
@@ -26,6 +27,8 @@ export type RevisionView = components['schemas']['RevisionView'];
 /** What a link answers: a file to download, or (an upload link) a folder that takes files. */
 export type LinkOpen = components['schemas']['ShareOpen'];
 export type ShareOpen = Extract<LinkOpen, { size: number }>;
+/** What a visitor learns of a link that takes files. */
+export type UploadLinkOpen = Extract<LinkOpen, { bytes_left: number }>;
 export type DeviceList = components['schemas']['DeviceList'];
 export type SessionList = components['schemas']['SessionList'];
 export type IdentityLinkAttemptRequest = components['schemas']['IdentityLinkAttemptRequest'];
@@ -139,6 +142,8 @@ export function createApi(options: ApiOptions = {}) {
     ...treeCalls(client, send, null),
     /** The same calls for the item of a share the caller received. */
     received: (shareId: string) => treeCalls(client, send, shareId),
+    /** The upload calls of a visitor's link; `linkApi` puts them in the place of the person's own. */
+    link: (token: string) => linkCalls(client, send, token),
     /** True once the server answered 426: nothing more is sent until the page reloads. */
     upgradeRequired: () => upgradeRequired !== null,
     /** Runs the error handler for a failure that did not come through this client (a Worker's). */

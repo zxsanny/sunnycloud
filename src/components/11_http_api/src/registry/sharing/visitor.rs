@@ -17,6 +17,7 @@ use sc_ids::{RawToken, TokenKind};
 use std::net::IpAddr;
 
 use super::{grant, wire};
+use crate::account_cap::AccountPermit;
 use crate::content::{content_response, download_options, starts_download};
 use crate::json_body::{self, malformed};
 use crate::middleware::ClientIp;
@@ -25,6 +26,7 @@ use crate::registry::media::wire::thumbnail_kind;
 use crate::registry::request::{
     Answer, BODY_LIMIT, Services, missing_layer, query_value, refused, request_id,
 };
+use crate::write_cap::WriteCap;
 
 const TOKEN_PARAM: &str = "token";
 const SIZE_PARAM: &str = "size";
@@ -49,6 +51,18 @@ impl Visitor {
             .authorize_upload(&self.token, self.grant.as_ref(), self.client_ip)
             .await
             .map_err(refused(self.request_id))
+    }
+
+    /// The same for a request that writes, with its slot of the owner's links (`write_cap`): taken before the body is read
+    /// and before the write waits for the owner's lock.
+    pub(super) async fn upload_slot(
+        &self,
+        services: &Services,
+        writes: &WriteCap,
+    ) -> Result<(UploadLinkScope, AccountPermit), ApiProblem> {
+        let scope = self.upload_scope(services).await?;
+        let slot = writes.link_slot(scope.owner, self.request_id)?;
+        Ok((scope, slot))
     }
 }
 

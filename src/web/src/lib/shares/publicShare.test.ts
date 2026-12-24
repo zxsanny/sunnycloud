@@ -142,6 +142,27 @@ describe('what a visitor can see of a link', () => {
     expect(state.share).toBeNull();
   });
 
+  it('stays when the connection breaks after the password: only a 404 says the link is gone', async () => {
+    // Arrange
+    const { state } = setup(
+      [failure(401, 'password_required'), failure(null, 'network'), { ok: true, value: OPEN }],
+      [
+        { ok: true, value: undefined },
+        { ok: true, value: undefined },
+      ],
+    );
+    await state.open();
+
+    // Act
+    await state.unlock('right');
+    const broken = [state.phase, state.failure];
+    await state.unlock('right');
+
+    // Assert
+    expect(broken).toEqual(['password', 'failed']);
+    expect(state.phase).toBe('available');
+  });
+
   it('blocks Unlock until Retry-After has passed and sends nothing meanwhile', async () => {
     // Arrange
     const { state, calls } = setup(

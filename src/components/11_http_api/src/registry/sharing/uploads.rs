@@ -2,12 +2,14 @@
 //! link again before anything of its body is read, so a stranger without a live link makes the server hold nothing.
 //! The routes lie below the link's own path, where its password grant cookie is sent.
 
-use axum::Json;
+use std::sync::Arc;
+
 use axum::body::Body;
 use axum::extract::{RawPathParams, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::on;
+use axum::{Extension, Json};
 use sc_error::ErrorCode;
 
 use super::upload_wire;
@@ -21,6 +23,7 @@ use crate::registry::spec::{Param, ParamLocation, ParamType, RouteDef, RouteSpec
 use crate::registry::transfer::{
     BlockRequest, HASH_HEADER, StagedRequest, UPLOAD_ID, UPLOAD_PARAM, wire,
 };
+use crate::write_cap::WriteCap;
 
 const UPLOADS: &str = "/api/v1/public-shares/{token}/uploads";
 const UPLOAD: &str = "/api/v1/public-shares/{token}/uploads/{upload_id}";
@@ -61,12 +64,20 @@ const START_ERRORS: &[ErrorCode] = &[
     ErrorCode::SessionCapExceeded,
     ErrorCode::UploadLinkFull,
     ErrorCode::CannotReceive,
+    ErrorCode::Overloaded,
 ];
 const UPLOAD_ERRORS: &[ErrorCode] = &[
     ErrorCode::InvalidRequest,
     ErrorCode::NotFound,
     ErrorCode::RateLimited,
     ErrorCode::UploadSessionGone,
+];
+const ABORT_ERRORS: &[ErrorCode] = &[
+    ErrorCode::InvalidRequest,
+    ErrorCode::NotFound,
+    ErrorCode::RateLimited,
+    ErrorCode::UploadSessionGone,
+    ErrorCode::Overloaded,
 ];
 const BLOCK_ERRORS: &[ErrorCode] = &[
     ErrorCode::NotFound,
@@ -98,12 +109,14 @@ const COMMIT_ERRORS: &[ErrorCode] = &[
     ErrorCode::BlocklistMismatch,
     ErrorCode::UploadSessionGone,
     ErrorCode::InvalidName,
+    ErrorCode::Overloaded,
 ];
 const BATCH_ERRORS: &[ErrorCode] = &[
     ErrorCode::NotFound,
     ErrorCode::RateLimited,
     ErrorCode::BatchTooLarge,
     ErrorCode::CommitIdReused,
+    ErrorCode::Overloaded,
 ];
 
 const fn route(
@@ -146,7 +159,7 @@ const ABORT_UPLOAD: RouteSpec = route(
 )
 .summary("Abort an upload through the link and release its reservation")
 .params(UPLOAD_PARAMS)
-.errors(UPLOAD_ERRORS)
+.errors(ABORT_ERRORS)
 .success(204);
 
 const PUT_BLOCK: RouteSpec = route(
@@ -195,8 +208,13 @@ const COMMIT_BATCH: RouteSpec = route(
 .request(upload_wire::BATCH_REQUEST)
 .response(upload_wire::BATCH_RESULT);
 
-async fn start(State(services): State<Services>, visitor: Visitor, body: Body) -> Answer {
-    let scope = visitor.upload_scope(&services).await?;
+async fn start(
+    State(services): State<Services>,
+    Extension(writes): Extension<Arc<WriteCap>>,
+    visitor: Visitor,
+    body: Body,
+) -> Answer {
+    let (scope, _slot) = visitor.upload_slot(&services, &writes).await?;
     let body = json_body::read(body, BODY_LIMIT, visitor.request_id).await?;
     let request = upload_wire::start(&body).ok_or_else(|| malformed(visitor.request_id))?;
     let outcome = services
@@ -224,11 +242,12 @@ async fn state(
 
 async fn abort(
     State(services): State<Services>,
+    Extension(writes): Extension<Arc<WriteCap>>,
     visitor: Visitor,
     params: RawPathParams,
 ) -> Answer {
     let upload = uuid_param(&params, UPLOAD_PARAM, visitor.request_id)?;
-    let scope = visitor.upload_scope(&services).await?;
+    let (scope, _slot) = visitor.upload_slot(&services, &writes).await?;
     services
         .link_uploads
         .abort_upload(&scope, upload)
@@ -263,13 +282,14 @@ async fn put_block(
 
 async fn stage_small(
     State(services): State<Services>,
+    Extension(writes): Extension<Arc<WriteCap>>,
     visitor: Visitor,
     params: RawPathParams,
     headers: HeaderMap,
     body: Body,
 ) -> Answer {
     let file = StagedRequest::read(&params, &headers, &body, visitor.request_id)?;
-    let scope = visitor.upload_scope(&services).await?;
+    let (scope, _slot) = visitor.upload_slot(&services, &writes).await?;
     let staged = services
         .link_uploads
         .stage_small(&scope, file.key, file.hash, byte_stream(body), file.length)
@@ -278,8 +298,13 @@ async fn stage_small(
     Ok(Json(wire::staged(&staged)).into_response())
 }
 
-async fn commit(State(services): State<Services>, visitor: Visitor, body: Body) -> Answer {
-    let scope = visitor.upload_scope(&services).await?;
+async fn commit(
+    State(services): State<Services>,
+    Extension(writes): Extension<Arc<WriteCap>>,
+    visitor: Visitor,
+    body: Body,
+) -> Answer {
+    let (scope, _slot) = visitor.upload_slot(&services, &writes).await?;
     let body = json_body::read(body, BODY_LIMIT, visitor.request_id).await?;
     let request = upload_wire::commit(&body).ok_or_else(|| malformed(visitor.request_id))?;
     services
@@ -290,8 +315,13 @@ async fn commit(State(services): State<Services>, visitor: Visitor, body: Body) 
     Ok(Json(upload_wire::received()).into_response())
 }
 
-async fn commit_batch(State(services): State<Services>, visitor: Visitor, body: Body) -> Answer {
-    let scope = visitor.upload_scope(&services).await?;
+async fn commit_batch(
+    State(services): State<Services>,
+    Extension(writes): Extension<Arc<WriteCap>>,
+    visitor: Visitor,
+    body: Body,
+) -> Answer {
+    let (scope, _slot) = visitor.upload_slot(&services, &writes).await?;
     let body = json_body::read(body, BODY_LIMIT, visitor.request_id).await?;
     let request = upload_wire::batch(&body).ok_or_else(|| malformed(visitor.request_id))?;
     let entries = services
@@ -305,25 +335,35 @@ async fn commit_batch(State(services): State<Services>, visitor: Visitor, body: 
 pub(super) fn routes() -> Vec<RouteDef> {
     vec![
         RouteDef::new(START, |context, filter| {
-            on(filter, start).with_state(services(context))
+            on(filter, start)
+                .route_layer(Extension(Arc::clone(&context.write_cap)))
+                .with_state(services(context))
         }),
         RouteDef::new(GET_UPLOAD, |context, filter| {
             on(filter, state).with_state(services(context))
         }),
         RouteDef::new(ABORT_UPLOAD, |context, filter| {
-            on(filter, abort).with_state(services(context))
+            on(filter, abort)
+                .route_layer(Extension(Arc::clone(&context.write_cap)))
+                .with_state(services(context))
         }),
         RouteDef::new(PUT_BLOCK, |context, filter| {
             on(filter, put_block).with_state(services(context))
         }),
         RouteDef::new(STAGE_SMALL, |context, filter| {
-            on(filter, stage_small).with_state(services(context))
+            on(filter, stage_small)
+                .route_layer(Extension(Arc::clone(&context.write_cap)))
+                .with_state(services(context))
         }),
         RouteDef::new(COMMIT, |context, filter| {
-            on(filter, commit).with_state(services(context))
+            on(filter, commit)
+                .route_layer(Extension(Arc::clone(&context.write_cap)))
+                .with_state(services(context))
         }),
         RouteDef::new(COMMIT_BATCH, |context, filter| {
-            on(filter, commit_batch).with_state(services(context))
+            on(filter, commit_batch)
+                .route_layer(Extension(Arc::clone(&context.write_cap)))
+                .with_state(services(context))
         }),
     ]
 }

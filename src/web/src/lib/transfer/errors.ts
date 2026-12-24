@@ -14,6 +14,8 @@ export type UploadError =
   | 'TooManyFiles'
   | 'StagedCapReached'
   | 'VaultEntryNotEncrypted'
+  | 'LinkFull'
+  | 'CannotReceive'
   | 'FileUnreadable'
   | 'FileChanged'
   | 'UploadSessionGone'
@@ -33,6 +35,8 @@ const BY_CODE: Record<string, UploadError> = {
   account_not_active: 'AccountNotActive',
   staged_cap_reached: 'StagedCapReached',
   vault_entry_not_encrypted: 'VaultEntryNotEncrypted',
+  upload_link_full: 'LinkFull',
+  cannot_receive: 'CannotReceive',
 };
 
 export function uploadErrorOfCode(code: string): UploadError {
@@ -71,6 +75,8 @@ export const UPLOAD_ERROR_TEXT: Record<UploadError, string> = {
   TooManyFiles: 'Too many files in one selection.',
   StagedCapReached: 'The server holds too many uploads waiting to be committed.',
   VaultEntryNotEncrypted: 'This folder is in a vault. Add files to it on the Vaults page.',
+  LinkFull: 'It does not fit into the space that is left in this link.',
+  CannotReceive: 'Files cannot be received right now. Try again later.',
   FileUnreadable: 'The file could not be read. It may have been moved or deleted.',
   FileChanged: 'The file changed while it was uploading.',
   UploadSessionGone:

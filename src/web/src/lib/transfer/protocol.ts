@@ -75,6 +75,8 @@ export type DownloadSink =
   | { kind: 'memory' };
 
 export type ToWorker =
+  /** Sent first, or not at all: every upload of this Worker goes through a visitor's link. The token stays in memory. */
+  | { type: 'link'; token: string }
   /**
    * Download and verify: read `size` bytes in ranged pulls, hash each 2 MiB block as it arrives, and keep the bytes
    * only if the roll-up equals `hash`. Nothing is kept in memory but the block being read.

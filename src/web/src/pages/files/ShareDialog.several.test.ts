@@ -66,7 +66,9 @@ describe('sharing several items in one step (AZ-4762 AC-4)', () => {
       Work: 'editor',
     });
     expect(dialog.queryByRole('button', { name: 'Share with Mia' })).toBeNull();
-    expect(dialog.getByText('Links are made for one file at a time.')).toBeInTheDocument();
+    expect(
+      dialog.getByText('Links are made for one file or folder at a time.'),
+    ).toBeInTheDocument();
   });
 
   it('shows who has only some of the items, with different access, and can complete it', async () => {

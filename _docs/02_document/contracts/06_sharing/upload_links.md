@@ -2,7 +2,7 @@
 
 **Component**: 06 sharing, with 03 transfer, 02 tree and 11 http_api
 **Producer task**: AZ-4787 (link), AZ-4788 (receiving). Decision: ADR-027
-**Version**: 1.0.0
+**Version**: 1.1.0
 **Status**: frozen
 **Last Updated**: 2026-12-24
 
@@ -29,6 +29,8 @@ what the folder or the account holds.
    and nothing lists uploads.
 4. A session never lasts longer than its link.
 5. The bytes count against the owner's quota like any other file.
+6. The links of one owner have 16 places together (`max_writes_per_account`) for requests that write, blocks aside: they all
+   wait for that owner's lock with a database connection in hand. One more is 503 `overloaded`, before its body is read.
 
 ## Answers to a visitor
 | Answer | Covers |
@@ -37,6 +39,7 @@ what the folder or the account holds.
 | 401 `password_required` | password link without a valid grant |
 | 507 `upload_link_full` | the link's own limit of bytes or files |
 | 507 `cannot_receive` | the owner's quota, the free-space floor or a full disk: not told apart |
+| 503 `overloaded` | every place for writes of the owner's links is taken; `Retry-After` 1 s |
 | 410 `upload_session_gone` | an upload that ended, or that is not the link's |
 | `{"outcome": "received"}` | saved; also a start whose key was finished before. No id, no name |
 
@@ -46,3 +49,4 @@ A repeated `commit_upload` after its answer was lost gets 410; the start with th
 | Version | Date | Change | Task |
 |---|---|---|---|
 | 1.0.0 | 2026-12-24 | Initial contract | AZ-4788 |
+| 1.1.0 | 2026-12-24 | Guarantee 6: the places for writes, 503 `overloaded` | AZ-4789 |

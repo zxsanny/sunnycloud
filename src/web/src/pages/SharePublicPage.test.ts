@@ -282,7 +282,7 @@ describe('the public page: a password link (AC-8, AC-11)', () => {
     // Assert
     expect(
       await screen.findByText(
-        'The password was accepted, but the server did not show the file. Try again later.',
+        'The password was accepted, but the server did not open the link. Try again later.',
       ),
     ).toBeVisible();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();

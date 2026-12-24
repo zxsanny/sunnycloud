@@ -3,6 +3,9 @@
 //! whole pool. A counted request is admitted after auth, keyed by the caller, before its body is read or a handler
 //! takes a connection; one more than `max_writes_per_account` is 503 `overloaded` with `Retry-After`. Block and staged
 //! uploads are not counted here: 03 caps them per person already (`client_protocol.md`).
+//!
+//! The visitors of upload links (ADR-027) have a cap of the same size of their own: all links of one owner together, since
+//! they all wait for that owner's lock. It counts small files too, and each handler takes its slot once the link is open.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,8 +16,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::MethodRouter;
 use sc_clock::Clock;
 use sc_error::{BusinessError, BusinessParams, CorrelationId, DomainError, ErrorCode};
+use uuid::Uuid;
 
-use crate::account_cap::AccountCap;
+use crate::account_cap::{AccountCap, AccountPermit};
 use crate::auth::Authenticated;
 use crate::problem::ApiProblem;
 use crate::registry::{AuthClass, BodyClass, ListenerKind, RouteSpec};
@@ -40,6 +44,7 @@ pub(crate) fn counts(spec: &RouteSpec) -> bool {
 /// The writes under way of every person of this server process.
 pub struct WriteCap {
     cap: Arc<AccountCap>,
+    links: Arc<AccountCap>,
     clock: Arc<dyn Clock>,
 }
 
@@ -48,6 +53,7 @@ impl WriteCap {
     pub fn new(max_per_account: usize, clock: Arc<dyn Clock>) -> Arc<WriteCap> {
         Arc::new(WriteCap {
             cap: AccountCap::new(max_per_account),
+            links: AccountCap::new(max_per_account),
             clock,
         })
     }
@@ -59,6 +65,28 @@ impl WriteCap {
         }
         handler.route_layer(from_fn_with_state(Arc::clone(self), admit))
     }
+
+    /// A slot for a write through an upload link of `owner`, held until the answer is ready.
+    pub(crate) fn link_slot(
+        &self,
+        owner: Uuid,
+        request_id: CorrelationId,
+    ) -> Result<AccountPermit, ApiProblem> {
+        self.links
+            .acquire(owner)
+            .ok_or_else(|| overloaded(request_id))
+    }
+}
+
+fn overloaded(request_id: CorrelationId) -> ApiProblem {
+    let error = BusinessError::new(
+        ErrorCode::Overloaded,
+        BusinessParams {
+            retry_after: Some(RETRY_AFTER),
+            ..BusinessParams::default()
+        },
+    );
+    ApiProblem::new(DomainError::Business(error), request_id)
 }
 
 async fn admit(State(writes): State<Arc<WriteCap>>, request: Request, next: Next) -> Response {
@@ -78,14 +106,7 @@ async fn admit(State(writes): State<Arc<WriteCap>>, request: Request, next: Next
         return ApiProblem::new(error, request_id).into_response();
     };
     let Some(_permit) = writes.cap.acquire(account) else {
-        let error = BusinessError::new(
-            ErrorCode::Overloaded,
-            BusinessParams {
-                retry_after: Some(RETRY_AFTER),
-                ..BusinessParams::default()
-            },
-        );
-        return ApiProblem::new(DomainError::Business(error), request_id).into_response();
+        return overloaded(request_id).into_response();
     };
     // The slot is held until the handler's answer is ready; a client that goes away drops this future and the slot.
     next.run(request).await

@@ -130,6 +130,31 @@ async fn a_revoke_stops_running_uploads_and_frees_their_space() {
 }
 
 #[tokio::test]
+async fn progress_saved_across_a_revoke_does_not_open_the_upload_again() {
+    // Arrange: an unsaved block, and a flush that read its clock just before the revoke.
+    let inbox = Inbox::new(ROOM).await;
+    let scope = inbox.scope().await;
+    let upload = inbox
+        .upload(&scope, "a.bin", content(7, 5 * MIB as usize))
+        .await;
+    inbox.put(&scope, &upload, 0).await.expect("block 0");
+    let before = inbox.rig.clock.now_utc();
+    inbox.rig.clock.tick(Duration::from_secs(1));
+    inbox.revoke().await;
+
+    // Act
+    inbox.rig.service.flush_all(before).await.expect("flush");
+    SessionReaper::new(Arc::clone(&inbox.rig.service))
+        .run_cycle(inbox.rig.clock.now_utc())
+        .await
+        .expect("reaper cycle");
+
+    // Assert
+    assert_eq!(inbox.rig.reserved().await, 0);
+    inbox.finish().await;
+}
+
+#[tokio::test]
 async fn a_revoke_just_before_the_file_is_saved_wins() {
     // Arrange: the commit has checked everything and stands before the tree's transaction.
     let inbox = Inbox::new(ROOM).await;

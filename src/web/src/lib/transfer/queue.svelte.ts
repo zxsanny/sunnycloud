@@ -247,8 +247,11 @@ export class UploadQueue {
     this.worker = worker;
     this.ready = new Promise((resolve, reject) => {
       worker.onmessage = (event) => {
-        if (event.data.type === 'ready') resolve();
-        else if (event.data.type === 'fatal') reject(new Error(event.data.message));
+        if (event.data.type === 'ready') {
+          const token = this.deps.link;
+          if (token !== undefined) worker.postMessage({ type: 'link', token });
+          resolve();
+        } else if (event.data.type === 'fatal') reject(new Error(event.data.message));
         else this.receive(event.data);
       };
       worker.onerror = () => reject(new Error('The transfer worker failed to start.'));
@@ -324,7 +327,8 @@ export class UploadQueue {
         if (!job) break;
         this.largeActive -= 1;
         if (m.clientKey) job.clientKey = m.clientKey;
-        this.fail(job, m.failure);
+        if (job.cancelled) this.finish(job, 'cancelled');
+        else this.fail(job, m.failure);
         break;
       }
       case 'cancelled': {
@@ -368,17 +372,11 @@ export class UploadQueue {
     if (!batch) return;
     batch.commitId = commitId;
     reportFailure(this.deps.api, failure, batch.jobs[0]?.shareId ?? null);
-    if (
-      failure.kind === 'api' &&
-      isTransientError(failure.error) &&
-      batch.attempts < BATCH_ATTEMPTS
-    ) {
+    if (this.mayResend(batch, failure)) {
       batch.attempts += 1;
       // The same commit ID, so a batch that did commit answers with its stored result and nothing is duplicated.
-      setTimeout(
-        () => this.resendBatch(batch),
-        (this.deps.batchRetryMs ?? BATCH_RETRY_MS) * (batch.attempts - 1),
-      );
+      const delayMs = (this.deps.batchRetryMs ?? BATCH_RETRY_MS) * Math.min(batch.attempts - 1, 30);
+      this.resendLater(batch, failure, delayMs);
       return;
     }
     this.endBatch();
@@ -386,6 +384,16 @@ export class UploadQueue {
       if (job.cancelled) this.finish(job, 'cancelled');
       else this.fail(job, failure, false);
     }
+  }
+
+  protected mayResend(batch: BatchInFlight, failure: Failure): boolean {
+    return (
+      failure.kind === 'api' && isTransientError(failure.error) && batch.attempts < BATCH_ATTEMPTS
+    );
+  }
+
+  protected resendLater(batch: BatchInFlight, _failure: Failure, delayMs: number) {
+    setTimeout(() => this.resendBatch(batch), delayMs);
   }
 
   /**
@@ -398,7 +406,7 @@ export class UploadQueue {
   }
 
   /** A batch whose every file was cancelled meanwhile is not sent again. */
-  private resendBatch(batch: BatchInFlight) {
+  protected resendBatch(batch: BatchInFlight) {
     if (this.batch !== batch) return;
     if (!batch.jobs.every((job) => job.cancelled)) {
       this.sendBatch(batch);

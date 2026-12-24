@@ -10,6 +10,8 @@ export interface NewLink {
   expiresIn: number | undefined;
   /** Null for a link without a password. */
   password: string | null;
+  /** A folder's link takes files, this many bytes in total; undefined for the download link of a file. */
+  uploadLimit?: number;
 }
 
 export interface CreateFailure {
@@ -18,11 +20,16 @@ export interface CreateFailure {
   text: string;
 }
 
-function createFailureOf(error: ApiError, sentExpiry: boolean): CreateFailure {
+function createFailureOf(error: ApiError, sentExpiry: boolean, folder: boolean): CreateFailure {
   if (error.status === 422) {
-    return { place: 'form', text: 'This item cannot be shared. Links work for files only.' };
+    const text = folder
+      ? 'This folder cannot take files through a link.'
+      : 'This item cannot be shared.';
+    return { place: 'form', text };
   }
-  if (error.status === 404) return { place: 'form', text: 'This file no longer exists.' };
+  if (error.status === 404) {
+    return { place: 'form', text: `This ${folder ? 'folder' : 'file'} no longer exists.` };
+  }
   if (error.status === 403) return { place: 'form', text: 'You cannot share this item.' };
   // The only field of the request that the server can refuse with 400 is the expiry (ExpiryOutOfRange).
   if (error.status === 400 && error.code === 'invalid_request' && sentExpiry) {
@@ -34,7 +41,7 @@ function createFailureOf(error: ApiError, sentExpiry: boolean): CreateFailure {
   return { place: 'form', text: 'The link could not be created. Try again.' };
 }
 
-/** The links of one file for the owner's dialog. The token exists here only in `created`, from the create answer. */
+/** The links of one file or folder for the owner's dialog. The token exists here only in `created`, from the create answer. */
 export class OwnerShares {
   items = $state<ShareInfo[]>([]);
   /** The server's default and longest link lifetime; null until `loadLimits` has an answer. */
@@ -80,12 +87,17 @@ export class OwnerShares {
       node_id: this.nodeId,
       ...(link.expiresIn === undefined ? {} : { expires_in: link.expiresIn }),
       ...(link.password === null ? {} : { password: link.password }),
+      ...(link.uploadLimit === undefined ? {} : { upload_limit: link.uploadLimit }),
     });
     if (result.ok) {
       this.created = { share: result.value, url: `${this.origin}${result.value.url_path}` };
       await this.load();
     } else {
-      this.failure = createFailureOf(result.error, link.expiresIn !== undefined);
+      this.failure = createFailureOf(
+        result.error,
+        link.expiresIn !== undefined,
+        link.uploadLimit !== undefined,
+      );
     }
     this.creating = false;
   }

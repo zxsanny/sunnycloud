@@ -3,7 +3,7 @@
 **Component**: 11_http_api
 **Producer task**: E-21/c11 — `_docs/02_tasks/todo/B07-11_route_registry_openapi.md` (contributors: E-21/c04 security headers, E-21/c05 body classes and timeouts, E-21/c07 auth classes and credential transport, E-21/c08 CSRF rule, E-21/c12, c13, c14 route rows; E-21/c15 worker and test-clock rows, `_docs/02_tasks/todo/AZ-3831_internal_router_test_clock.md`); keys assigned at Step 4
 **Consumer tasks**: E-21/c18 (CSRF and IDOR generators), E-15/c13 (scope declaration check), E-30/c06 (vault routes, v1.2), E-23 (`HttpSyncClient`, all operations it calls), E-26/c06 (generated `ApiClient`), E-24 and E-27/E-28 (through `sync-core` and `mobile_backup`), E-20/c03 (worker routes), E-31 (FT-P-70, NFT-SEC-09, NFT-SEC-13, NFT-SEC-50); resolved at Step 4
-**Version**: 1.33.0
+**Version**: 1.34.0
 **Status**: draft
 **Last Updated**: 2026-12-24
 
@@ -403,3 +403,4 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | 1.31.0 | 2026-12-24 | Body class `Finish` (20 MiB) for the two commit routes, 4 large ones at a time | AZ-4791 |
 | 1.32.0 | 2026-12-24 | Additive: upload links: `POST /shares` takes `upload_limit`, `GET /shares` items gain `upload`, `GET /public-shares/{token}` answers `{name, expires_at, bytes_left}` for one (ADR-027) | AZ-4787 |
 | 1.33.0 | 2026-12-24 | Additive: the upload routes of a visitor (`/public-shares/{token}/uploads`, `/staged-uploads`, `/commits`, `/commits:batch`), codes `upload_link_full` and `cannot_receive` (507), `through_upload_link` in a version | AZ-4788 |
+| 1.34.0 | 2026-12-24 | The writing routes of a visitor may answer 503 `overloaded`: 16 at a time for the links of one owner | AZ-4789 |

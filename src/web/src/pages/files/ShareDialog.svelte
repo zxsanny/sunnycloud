@@ -16,7 +16,8 @@
 
   const node = $derived(nodes[0] as NodeView);
   const several = $derived(nodes.length > 1);
-  const linkable = $derived(!several && node.kind === 'file');
+  const folder = $derived(node.kind === 'folder');
+  const linkable = $derived(!several && node.vault !== true);
 
   // svelte-ignore state_referenced_locally
   const shares = new OwnerShares(api, node.node_id, globalThis.location.origin);
@@ -58,23 +59,24 @@
     <hr class="border-line" />
   {/if}
   {#if several}
-    <p class="text-small text-ink-2">Links are made for one file at a time.</p>
+    <p class="text-small text-ink-2">Links are made for one file or folder at a time.</p>
   {:else if linkable}
     {@render links()}
-  {:else if node.vault}
-    <p class="text-small text-ink-2">A vault has no links: only people you add can open it.</p>
   {:else}
-    <p class="text-small text-ink-2">Links work for files only.</p>
+    <p class="text-small text-ink-2">
+      A vault has no links: only people you add can open it, and files from a visitor would arrive
+      unencrypted.
+    </p>
   {/if}
 </Modal>
 
 {#snippet links()}
   {#if !shares.created}
-    <NewLinkForm {shares} oncancel={onclose} />
+    <NewLinkForm {shares} {folder} oncancel={onclose} />
     <hr class="border-line" />
   {/if}
   <section class="flex flex-col gap-3" aria-labelledby="links-h">
-    <h3 id="links-h" class="text-h3">Links for this file</h3>
+    <h3 id="links-h" class="text-h3">Links for this {folder ? 'folder' : 'file'}</h3>
     {#if shares.status === 'loading'}
       <Skeleton class="h-16 w-full" />
     {:else if shares.status === 'failed'}
@@ -85,11 +87,12 @@
         {/snippet}
       </Banner>
     {:else}
-      <LinkList {shares} />
+      <LinkList {shares} {folder} />
     {/if}
     <p class="flex items-start gap-2 text-small text-ink-2">
-      <Info class="mt-0.5 size-4 flex-none" aria-hidden="true" />Links follow the file: they keep
-      working after you rename or move it. Deleting the file ends its links.
+      <Info class="mt-0.5 size-4 flex-none" aria-hidden="true" />Links follow the
+      {folder ? 'folder' : 'file'}: they keep working after you rename or move it. Deleting it ends
+      its links.
     </p>
   </section>
 {/snippet}

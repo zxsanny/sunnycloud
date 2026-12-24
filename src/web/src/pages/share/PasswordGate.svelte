@@ -16,7 +16,7 @@
       : share.failure === 'failed'
         ? 'The password could not be checked. Try again.'
         : share.failure === 'unseen'
-          ? 'The password was accepted, but the server did not show the file. Try again later.'
+          ? 'The password was accepted, but the server did not open the link. Try again later.'
           : undefined,
   );
 

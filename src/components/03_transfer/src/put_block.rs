@@ -155,6 +155,7 @@ impl PgUploadService {
             unsaved: &unsaved,
             now,
             expires_at,
+            known_expiry: session.expires_at(),
         };
         let written = self
             .db

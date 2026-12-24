@@ -19,6 +19,13 @@
 # (SUNNYCLOUD_TRUSTED_PROXIES=172.29.1.2/32). Any other peer (a container on `proxy`) keeps its own address as the client.
 {
 	admin off
+	# A failed request is logged with its address, and the address of a share link holds its secret token (AZ-4788).
+	log {
+		format filter {
+			request>uri regexp "(/s/|/public-shares/)[^/?]+" "${1}TOKEN"
+			request>headers>Referer delete
+		}
+	}
 	auto_https off
 	servers {
 		protocols h1

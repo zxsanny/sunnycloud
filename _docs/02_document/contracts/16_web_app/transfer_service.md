@@ -3,9 +3,9 @@
 **Component**: 16_web_app
 **Producer task**: E-26/c09 — `_docs/02_tasks/todo/B12-10_transfer_service_small_path.md` (facade, `enqueueUpload`, `cancelUpload`, `progress`); contributors E-26/c10 `B12-11_worker_large_upload.md` (Worker protocol, large path), E-26/c11 `B12-12_resume_edit_detection.md` (`resumeUpload`, resume record), E-26/c12 `B12-13_download_strategies.md` (`download`); keys assigned at Step 4
 **Consumer tasks**: E-26/c08 (file browser row actions), E-26/c13 (public share page download), E-26/c17 (open action download offer), E-26/c19b (50 GiB runs), E-26/n01 (vault page, v1.2, needs the minor version below), pipeline `AZ-3671_pipeline_web_transfer`; resolved at Step 4
-**Version**: 1.5.0
+**Version**: 1.6.0
 **Status**: draft
-**Last Updated**: 2026-12-23
+**Last Updated**: 2026-12-24
 
 ## Purpose
 
@@ -134,6 +134,18 @@ Rules: no whole-file `Blob` or buffer on any path (one 2 MiB block at a time); a
 - A request that found no server is made again after 1, 4 and 10 s; then the whole zip ends as `Network` and is discarded.
 - Without a save dialog the zip goes to a private browser file (Firefox) or to memory, and more than `web.hash_verify_max_ff_safari` is refused as `TooLarge` before any file is read.
 
+### A visitor's link (1.6.0, AZ-4789)
+
+`openLinkTransfer(token, {onended, onlocked})` gives a `LinkTransfer`: the same queue and Worker engine with the link in the place of the person's own files (`linkApi`), so there is no second engine. Differences:
+
+- The page sends the Worker `{type: 'link', token}` before the first upload; the token is in no other message, in no row and in no storage.
+- `sendFiles(files)`: one row per file, no folders. A file that matches a stopped upload continues it.
+- Resume records belong to `link:<SHA-256 of the token>`. Without WebCrypto (no HTTPS) nothing is resumed.
+- An upload that meets a lost connection, a taken place (`session_cap_exceeded`, `staged_cap_reached`, 429) or a server fault (5xx but 507) goes back to `queued` with a `note` and is tried again after 2 s, doubled up to a minute, or after `Retry-After`. A large one goes on from its record. A small-file batch keeps its commit id through all of these and through a `password_required`, so a lost answer saves nothing twice. The hashes of a file whose start was refused are kept for its next try.
+- `upload_session_gone` starts the upload once more with the same key: the server answers `received` when it was the answer that got lost.
+- The first `not_found` ends everything: the Worker stops, the link's records are removed, `onended` runs once.
+- `password_required` runs `onlocked`; the uploads wait until `unlocked()`.
+
 ### Routing rule
 
 A file of at most `ServerLimits.smallFileMax` bytes (2 MiB) takes the small path: `PUT /api/v1/staged-uploads/{client_key}`, then `POST /api/v1/commits:batch` (at most `batchMaxEntries` entries, one random UUIDv7 commit ID per batch, kept in memory and reused on every retry). A larger file goes to the module Worker. `uploadsEnabled: false` refuses every upload.
@@ -219,3 +231,4 @@ Stored per account: the key is `(accountId, clientKey)`, and a listing reads one
 | 1.3.0 | 2026-12-17 | Uploads and saves into a shared folder: optional `shareId` of `enqueueUpload`, `SaveTarget.shareId`, the share in the Worker messages, the resume record and `JobProgress`, one share per batch, `NoAccess`; `resumeSame`: files picked for all stopped uploads continue only their own upload | AZ-4679 |
 | 1.4.0 | 2026-12-17 | `uploadSealed`: one encrypted file of the vault, with its sealed name and wrapped key, without a modified time and without a resume record | AZ-3954 |
 | 1.5.0 | 2026-12-23 | `downloadItems`: folders and several items as one verified zip (`SavedPartly`, `leftOut`, `TooLarge`, `NothingSaved`, `zip` and `zipProgress` messages, the `memory` sink); `cancelDownload`; `saveFile` without `baseRevision` makes a new file | AZ-4762 |
+| 1.6.0 | 2026-12-24 | `LinkTransfer`: a visitor's uploads through a link; the Worker message `link`; errors `LinkFull`, `CannotReceive` | AZ-4789 |

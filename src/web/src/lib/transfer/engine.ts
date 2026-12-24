@@ -51,6 +51,8 @@ interface OpenSession {
  */
 export class UploadEngine {
   private readonly jobs = new Map<string, AbortController>();
+  /** The hashes of a file whose start was refused, for its next try: a large file is not read again for each. */
+  private readonly hashed = new Map<string, { stamp: FileStamp; hashes: Uint8Array }>();
   private readonly now: () => number;
   private readonly random: (bytes: number) => Uint8Array;
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -160,11 +162,12 @@ export class UploadEngine {
       return;
     }
     const entries: BatchEntryResult[] = result.value.entries.map((entry) =>
-      entry.status === 'committed' && entry.node_id && entry.revision_id
+      // A link's answer has no ids.
+      entry.status === 'committed'
         ? {
             status: 'committed',
-            nodeId: entry.node_id,
-            revisionId: entry.revision_id,
+            nodeId: entry.node_id ?? '',
+            revisionId: entry.revision_id ?? '',
             conflictCopy: entry.conflict_copy ?? undefined,
           }
         : { status: 'error', code: entry.code ?? 'internal' },
@@ -234,7 +237,7 @@ export class UploadEngine {
     const count = Math.ceil(size / blockSize);
     const opened =
       (record && (await this.openFromRecord(record, count, signal))) ||
-      (await this.openFresh(m, clientKey, count, blockSize, signal, progress));
+      (await this.openFresh(m, clientKey, count, blockSize, signal, progress, stamp));
     if ('kind' in opened) return opened;
     progress.sessionId = opened.uploadId;
     if (m.type === 'resume' && record) {
@@ -285,17 +288,12 @@ export class UploadEngine {
     blockSize: number,
     signal: AbortSignal,
     progress: { sessionId: string | null },
+    stamp: FileStamp,
   ): Promise<OpenSession | SessionEnd> {
     const { wasm } = this.deps;
     const size = m.file.size;
-    const hashes = new Uint8Array(count * 32);
-    let lastPost = 0;
-    for (let i = 0; i < count; i += 1) {
-      if (signal.aborted) throw new Cancelled();
-      const end = Math.min(size, (i + 1) * blockSize);
-      hashes.set(wasm.hash_block(await readSlice(m.file, i * blockSize, end)), i * 32);
-      lastPost = this.postProgress(m.job, 'preparing', end, 0, lastPost);
-    }
+    const hashes =
+      this.takeHashes(m.job, stamp) ?? (await this.hashFile(m, count, blockSize, signal));
     const blocklist = Array.from({ length: count }, (_, i) =>
       hex(hashes.subarray(i * 32, (i + 1) * 32)),
     );
@@ -311,6 +309,7 @@ export class UploadEngine {
     );
     if (!started.ok) {
       if (signal.aborted) throw new Cancelled();
+      this.hashed.set(m.job, { stamp, hashes });
       throw new Stopped(apiFailure(started.error));
     }
     if (started.value.outcome === 'nothing_to_send' || !started.value.upload_id) {
@@ -331,6 +330,36 @@ export class UploadEngine {
       need: started.value.need_blocks ?? [],
       fromRecord: false,
     };
+  }
+
+  /** The kept hashes of the job, once, and only while the file has the size and time it had. */
+  private takeHashes(job: string, stamp: FileStamp): Uint8Array | null {
+    const kept = this.hashed.get(job);
+    this.hashed.delete(job);
+    const same =
+      kept !== undefined &&
+      stamp.lastModified !== undefined &&
+      kept.stamp.size === stamp.size &&
+      kept.stamp.lastModified === stamp.lastModified;
+    return same ? kept.hashes : null;
+  }
+
+  private async hashFile(
+    m: UploadMessage,
+    count: number,
+    blockSize: number,
+    signal: AbortSignal,
+  ): Promise<Uint8Array> {
+    const hashes = new Uint8Array(count * 32);
+    let lastPost = 0;
+    for (let i = 0; i < count; i += 1) {
+      if (signal.aborted) throw new Cancelled();
+      const end = Math.min(m.file.size, (i + 1) * blockSize);
+      const block = await readSlice(m.file, i * blockSize, end);
+      hashes.set(this.deps.wasm.hash_block(block), i * 32);
+      lastPost = this.postProgress(m.job, 'preparing', end, 0, lastPost);
+    }
+    return hashes;
   }
 
   /** Before commit the file is looked at again: an edit since the upload began stops the job, nothing is committed. */

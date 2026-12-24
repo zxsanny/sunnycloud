@@ -1,4 +1,4 @@
-import type { Api } from '$lib/api';
+import { linkApi, type Api } from '$lib/api';
 import { DownloadEngine, type RewritableSink } from './download';
 import { UploadEngine } from './engine';
 import type { DownloadSink, FromWorker, ToWorker } from './protocol';
@@ -15,11 +15,13 @@ export interface EngineDeps {
 
 /** Takes the page's messages to the engine each is for: the Worker without its shell. */
 export function engines(deps: EngineDeps): (message: ToWorker) => void {
-  const uploads = new UploadEngine(deps);
+  let uploads = new UploadEngine(deps);
   const downloads = new DownloadEngine(deps);
   const zips = new ZipEngine(deps);
   return (message) => {
-    if (message.type === 'download') void downloads.handle(message);
+    if (message.type === 'link')
+      uploads = new UploadEngine({ ...deps, api: linkApi(deps.api, message.token) });
+    else if (message.type === 'download') void downloads.handle(message);
     else if (message.type === 'zip') void zips.handle(message);
     else if (
       message.type !== 'cancel' ||

@@ -29,6 +29,17 @@ describe('the saves of one sitting', () => {
     ]);
   });
 
+  it('do not take in a version that a visitor sent', () => {
+    // Arrange
+    const received = { ...saved(1), through_upload_link: true };
+
+    // Act
+    const sittings = idsOf([saved(0), received, saved(2)]);
+
+    // Assert
+    expect(sittings).toHaveLength(3);
+  });
+
   it('end where another person saved', () => {
     // Act
     const sittings = idsOf([saved(0, 'kim'), saved(1), saved(2, 'kim'), saved(3, 'kim')]);

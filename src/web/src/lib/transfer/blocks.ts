@@ -105,6 +105,8 @@ export async function sendBlock(
     return { i, outcome: { kind: 'BlockConflict', retry_after_ms: retryAfterMs } };
   }
   if (error.code === 'upload_session_gone') return { i, outcome: { kind: 'SessionGone' } };
+  // A full disk is not cured by sending the block again.
+  if (error.code === 'cannot_receive') return { stop: apiFailure(error) };
   if (isTransientError(error))
     return { i, outcome: { kind: 'Transient', retry_after_ms: retryAfterMs } };
   return { stop: apiFailure(error) };

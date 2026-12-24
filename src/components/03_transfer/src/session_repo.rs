@@ -72,12 +72,14 @@ const DELETE_OPEN: &str = "DELETE FROM upload_sessions \
 
 // A checkpoint rewrites the progress columns (empty for a session of more than one block, whose changed pieces
 // follow in `upload_session_pieces`) and rolls the expiry; a committed or already expired row is never
-// written (the reaper owns an expired one).
+// written (the reaper owns an expired one). `$7` is the expiry its writer knows: an earlier one in the row was set by a
+// revoke of the upload link, and stays.
 const CHECKPOINT: &str = "UPDATE upload_sessions SET received = $3, block_hashes = $4, \
      last_checkpoint_at = 'epoch'::timestamptz + $5::bigint * interval '1 microsecond', \
      expires_at = 'epoch'::timestamptz + $6::bigint * interval '1 microsecond' \
      WHERE id = $1 AND account_id = $2 AND committed_revision_id IS NULL \
-     AND expires_at > 'epoch'::timestamptz + $5::bigint * interval '1 microsecond'";
+     AND expires_at > 'epoch'::timestamptz + $5::bigint * interval '1 microsecond' \
+     AND expires_at >= 'epoch'::timestamptz + $7::bigint * interval '1 microsecond'";
 
 // An open session that has not expired: what the progress entry is rebuilt from after a restart.
 const OPEN_SESSION: &str = "SELECT blob_id, declared_size, block_count, received, block_hashes, \
@@ -372,9 +374,11 @@ pub(crate) struct Progress<'a> {
     pub unsaved: &'a Unsaved,
     pub now: Timestamp,
     pub expires_at: Timestamp,
+    /// The expiry of the last checkpoint, the start or the load.
+    pub known_expiry: Timestamp,
 }
 
-/// Writes a checkpoint; returns the rows written, 0 when the session is gone, committed or expired.
+/// Writes a checkpoint; returns the rows written, 0 when the session is gone, committed, expired or ended early.
 pub(crate) async fn checkpoint(tx: &mut DbTx, progress: &Progress<'_>) -> Result<u64, DbError> {
     let done = sqlx::query(CHECKPOINT)
         .bind(progress.id)
@@ -383,6 +387,7 @@ pub(crate) async fn checkpoint(tx: &mut DbTx, progress: &Progress<'_>) -> Result
         .bind(&progress.unsaved.block_hashes)
         .bind(progress.now.as_unix_micros())
         .bind(progress.expires_at.as_unix_micros())
+        .bind(progress.known_expiry.as_unix_micros())
         .execute(tx.conn())
         .await?;
     // The update holds the row lock, so the pieces of one session are written by one checkpoint at a time.

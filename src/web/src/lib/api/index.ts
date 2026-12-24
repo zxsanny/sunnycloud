@@ -40,6 +40,7 @@ export type {
   ShareMemberList,
   LinkOpen,
   ShareOpen,
+  UploadLinkOpen,
   StartUploadOutcome,
   StorageMachine,
   ThumbnailStates,
@@ -52,6 +53,7 @@ export type {
   UploadState,
 } from './client';
 export type { ServerLimits } from './limits';
+export { linkApi } from './link';
 export { treeOf } from './tree';
 export type { TreeApi } from './tree';
 export { isAppLevelError, isTransientError } from './errors';

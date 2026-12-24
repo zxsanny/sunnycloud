@@ -8,6 +8,13 @@
 # directory is https://acme-v02.api.letsencrypt.org/directory), ACME_EMAIL_LINE (`email <address>` or empty).
 {
 	admin off
+	# A failed request is logged with its address, and the address of a share link holds its secret token (AZ-4788).
+	log {
+		format filter {
+			request>uri regexp "(/s/|/public-shares/)[^/?]+" "${1}TOKEN"
+			request>headers>Referer delete
+		}
+	}
 	servers {
 		protocols h1 h2
 	}

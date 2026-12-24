@@ -16,6 +16,7 @@ export function foldVersions(versions: readonly FileVersion[]): Sitting[] {
     const near =
       last !== undefined &&
       last[0].author?.account_id === version.author?.account_id &&
+      last[0].through_upload_link === version.through_upload_link &&
       Date.parse(last[0].created_at) - Date.parse(version.created_at) <= ONE_SITTING_MS;
     if (near) last.push(version);
     else sittings.push([version]);

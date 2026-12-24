@@ -2,9 +2,12 @@
 //! the folder, and a malformed or refused one reaches no upload.
 
 use contracts::*;
+use tokio::io::AsyncWriteExt;
+use tokio::net::TcpStream;
 use uuid::Uuid;
 
 use super::support::*;
+use crate::harness::wait_until;
 use crate::worker::support::Reply;
 
 const UPLOAD: Uuid = Uuid::from_u128(0xF4);
@@ -231,5 +234,46 @@ async fn a_visitor_is_told_apart_only_that_the_link_is_full_or_cannot_receive() 
             (507, "cannot_receive".to_owned()),
         ]
     );
+    stack.stop().await;
+}
+
+#[tokio::test]
+async fn visitors_at_once_take_no_more_than_the_places_of_an_owners_links() {
+    // Arrange: 16 requests, the cap, whose bodies never come.
+    let stack = Stack::start().await;
+    let head = format!(
+        "POST {} HTTP/1.1\r\nhost: sunnycloud.test\r\ncontent-type: application/json\r\ncontent-length: 9\r\n\r\n",
+        link("/commits:batch")
+    );
+    let mut held = Vec::new();
+    for _ in 0..16 {
+        open_link(&stack);
+        let mut stream = TcpStream::connect(stack.public).await.expect("connect");
+        stream.write_all(head.as_bytes()).await.expect("head");
+        held.push(stream);
+    }
+    wait_until("every held request at its link", || async {
+        stack.log(AUTHORIZE_UPLOAD).len() == 16
+    })
+    .await;
+
+    // Act
+    let mut refused = Vec::new();
+    for (method, route, body, port) in routes() {
+        if ["LinkUploads::get_upload", "LinkUploads::put_block"].contains(&port) {
+            continue;
+        }
+        open_link(&stack);
+        let reply = send(&stack, method, &route, &body).await;
+        refused.push((port, reply.status, reply.json()["code"].to_string()));
+    }
+    drop(held);
+
+    // Assert
+    assert_eq!(refused.len(), 5);
+    for (port, status, code) in &refused {
+        assert_eq!((*status, code.as_str()), (503, "\"overloaded\""), "{port}");
+        assert!(stack.log(port).is_empty(), "{port}");
+    }
     stack.stop().await;
 }

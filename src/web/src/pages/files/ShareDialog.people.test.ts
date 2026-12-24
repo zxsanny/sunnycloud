@@ -23,6 +23,8 @@ const granted = () => json({ emailed: null });
 function serve(extra: Record<string, Reply> = {}, known: Known[] = [MIA, OLE]) {
   const access = new Map<string, string>();
   const server = stubServer({
+    'GET /api/v1/shares': json({ items: [] }),
+    'GET /api/v1/server-info': json({ api_versions: ['v1'], block_size: 2_097_152 }),
     [PEOPLE]: () => {
       const asked = server.calls.at(-1)?.url.searchParams.get('name') ?? '';
       const named = known.filter((p) => p.name.toLowerCase().includes(asked.toLowerCase()));

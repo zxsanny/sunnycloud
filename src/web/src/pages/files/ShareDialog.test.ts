@@ -287,9 +287,7 @@ describe('the share dialog: refusals (AC-3)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Create link' }));
 
     // Assert
-    expect(
-      await within(dialog).findByText('This item cannot be shared. Links work for files only.'),
-    ).toBeVisible();
+    expect(await within(dialog).findByText('This item cannot be shared.')).toBeVisible();
     expect(within(dialog).getByText('This file has no links yet.')).toBeVisible();
   });
 

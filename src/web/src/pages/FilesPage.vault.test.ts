@@ -77,7 +77,7 @@ describe('the vault on the Files page (AZ-4700)', () => {
       ),
     ).toBeVisible();
     expect(
-      within(dialog).getByText('A vault has no links: only people you add can open it.'),
+      within(dialog).getByText(/^A vault has no links: only people you add can open it/),
     ).toBeVisible();
   });
 

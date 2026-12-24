@@ -2,11 +2,11 @@
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import Link from '@lucide/svelte/icons/link';
   import Lock from '@lucide/svelte/icons/lock';
-  import { formatDate } from '$lib/format';
+  import { formatBytes, formatDate } from '$lib/format';
   import type { OwnerShares, ShareInfo } from '$lib/shares';
   import { Button } from '$lib/ui';
 
-  let { shares }: { shares: OwnerShares } = $props();
+  let { shares, folder = false }: { shares: OwnerShares; folder?: boolean } = $props();
 
   let confirming = $state<string | null>(null);
 
@@ -20,7 +20,7 @@
 </script>
 
 {#if shares.items.length === 0}
-  <p class="text-small text-ink-2">This file has no links yet.</p>
+  <p class="text-small text-ink-2">This {folder ? 'folder' : 'file'} has no links yet.</p>
 {:else}
   <p class="text-small tabular-nums text-ink-2">{active} active</p>
   <ul class="divide-y divide-line overflow-hidden rounded-card border border-line">
@@ -50,6 +50,14 @@
                 <span>No password</span>
               {/if}
             </p>
+            {#if item.upload}
+              <p class="text-small tabular-nums text-ink-2">
+                Received {item.upload.received_files}
+                {item.upload.received_files === 1 ? 'file' : 'files'}, {formatBytes(
+                  item.upload.received_bytes,
+                )} of {formatBytes(item.upload.limit)}
+              </p>
+            {/if}
           </div>
           {#if confirming !== item.id}
             <Button
@@ -71,8 +79,9 @@
             <p
               class="flex flex-1 basis-52 items-start gap-2 text-small font-semibold text-danger-on"
             >
-              <CircleAlert class="mt-0.5 size-4 flex-none" aria-hidden="true" />People who have this
-              link lose access.
+              <CircleAlert class="mt-0.5 size-4 flex-none" aria-hidden="true" />{folder
+                ? 'People who have this link can send nothing more. What arrived stays.'
+                : 'People who have this link lose access.'}
             </p>
             <div class="ml-auto flex gap-2">
               <Button

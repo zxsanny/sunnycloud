@@ -25,6 +25,13 @@
 # while the API answers them as web app paths: the policy would be missing.
 {
 	admin off
+	# A failed request is logged with its address, and the address of a share link holds its secret token (AZ-4788).
+	log {
+		format filter {
+			request>uri regexp "(/s/|/public-shares/)[^/?]+" "${1}TOKEN"
+			request>headers>Referer delete
+		}
+	}
 	servers {
 		protocols h1 h2
 	}

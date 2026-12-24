@@ -78,6 +78,7 @@ impl PgUploadService {
                     unsaved: &unsaved,
                     now,
                     expires_at,
+                    known_expiry: session.expires_at(),
                 };
                 self.db
                     .run(Scope::Account(account), async |tx| -> Result<u64, Fault> {

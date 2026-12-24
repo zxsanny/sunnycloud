@@ -140,6 +140,8 @@ export interface TransferDeps {
   batchRetryMs?: number;
   /** Resume records. Without it no upload can be resumed after the tab closed. */
   resume?: ResumePort;
+  /** The token of a visitor's link: the Worker sends through it. */
+  link?: string;
   /** The signed-in account, once known: the owner of every resume record. */
   accountId?: () => string | null;
   /** What this browser offers for downloads. Without it `download` cannot run. */
