@@ -14,8 +14,8 @@ export interface BrowseOptions {
   items: () => NodeView[];
   /** Read through a function: the component's prop may be replaced. */
   selection: () => Selection;
-  /** Items on one line: 1 for the list, the column count for the grid; Up and Down move by it. */
-  perLine: () => number;
+  /** How many items Down (`down`) or Up moves from the item at `index`: 1 for a list, a line of tiles for the grid. */
+  lineStep: (index: number, down: boolean) => number;
   onopen: (node: NodeView) => void;
   /**
    * A right click on an entry, or the menu key: the selection is what the menu is for (AZ-4762). A page without such a
@@ -71,11 +71,12 @@ export function browseHandlers(options: BrowseOptions) {
 
   function step(event: KeyboardEvent): number | null {
     const items = options.items().length;
+    const at = options.selection().indexOf(options.items()) ?? 0;
     switch (event.key) {
       case 'ArrowDown':
-        return options.perLine();
+        return options.lineStep(at, true);
       case 'ArrowUp':
-        return -options.perLine();
+        return -options.lineStep(at, false);
       case 'ArrowRight':
         return 1;
       case 'ArrowLeft':
