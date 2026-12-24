@@ -19,8 +19,8 @@ Measured on PostgreSQL 18, zxstation, 2026-12-24, ten saves each:
 | Reversible | yes; open uploads end with the change back | yes | yes |
 
 **Recommendation**: A
-**Second opinion**: not taken yet
-**Outcome**: open
+**Second opinion**: not taken; the owner chose from the measured numbers
+**Outcome**: A (owner, 2026-12-24: "Save only changes")
 
 Also found: the desktop and phone clients refuse an answer above 16 MiB (`src/sync-core/src/http_transport.rs`, `MAX_BODY_BYTES`), and
 the block list of 500 GiB takes about 17 MB. It has to be raised with the limits.

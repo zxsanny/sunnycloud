@@ -10,7 +10,7 @@ review (Opus, 2026-12-24) of the specs and the code. Its evidence was not checke
 | Effect | a link takes that much once, then it is full | a stranger can refill the folder for as long as the owner tidies it |
 | Reversible | yes, B can come later | hard: people would rely on it |
 
-The owner can set another limit for each link. **Recommendation**: A. **Second opinion**: A. **Outcome**: open
+The owner can set another limit for each link. **Recommendation**: A. **Second opinion**: A. **Outcome**: A (owner, 2026-12-24: "No, counted once")
 
 ### D79: is the sender's internet address recorded
 **Needs attention because**: personal data of strangers
@@ -18,14 +18,14 @@ The owner can set another limit for each link. **Recommendation**: A. **Second o
 |---|---|---|
 | Effect | after abuse there is something to trace | nothing personal is kept; only "came through this link" is known |
 
-**Recommendation**: A. **Second opinion**: leaves it to the owner. **Outcome**: open
+**Recommendation**: A. **Second opinion**: leaves it to the owner. **Outcome**: A (owner, 2026-12-24: "Yes, for a year")
 
 ### D80: files of strangers are not scanned, and sync to the owner's computers
 **Needs attention because**: a received program lands on synced computers like any other file
 | | A: accept, with a warning when the link is made and a "received" mark | B: no upload links before there is a virus scan |
 |---|---|---|
 
-**Recommendation**: A. **Second opinion**: A. **Outcome**: open
+**Recommendation**: A. **Second opinion**: A. **Outcome**: A (owner, 2026-12-24: "Yes, with a warning")
 
 ## Safe to accept unread
 - `share_links` gets an upload limit and counters; no second table. Both the kind and the target are checked.
