@@ -13,7 +13,7 @@ sub_step:
 retry_count: 0
 tracker: jira
 loop: 36
-waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20
+waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20, N23, N25, N26
 branch: dev
 plan_step_index: 0
 assess_round: 0
@@ -137,3 +137,7 @@ role: launcher
   - branch: loop/33-small-file-downloads
   - tasks: AZ-4785, AZ-4786 Faster small-file downloads of the desktop client (5 pts)
   - status: merged (2026-12-24, 55736de9; lint and the 783 tests of the desktop daemon and the sync libraries green)
+- sunnycloud-loop-37-look-and-feel-improvements
+  - branch: loop/37-look-and-feel-improvements
+  - tasks: no ticket: Files toolbar icons when narrow, low folder tiles in the grid (4 pts)
+  - status: merged (2026-12-24, 17c296a0, merged by the worktree session at the operator's request; types, lint, build, 1,641 web tests, 27 UI and the container browser tests of the merge green)
