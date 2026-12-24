@@ -228,7 +228,10 @@ async fn fetch<S: PairServer, T: TempFile + 'static>(
         client_meta: None,
     };
     let sink = Arc::new(TempSink(Arc::clone(&temp)));
+    sync_core::bench::mark("file.start");
     let answer = server.download(revision, sink).await;
+    sync_core::bench::mark("file.downloaded");
+    sync_core::bench::dump("downloads");
     let Some(temp) = Arc::into_inner(temp) else {
         return Ok(None);
     };
@@ -239,7 +242,9 @@ async fn fetch<S: PairServer, T: TempFile + 'static>(
                 let hash = verified.file_hash;
                 (temp, Ok(Content { hash, sealed }))
             };
-            spawn_blocking(seal).await?
+            let sealed = spawn_blocking(seal).await?;
+            sync_core::bench::mark("file.sealed");
+            sealed
         }
         Err(error) => (temp, Err(error)),
     };

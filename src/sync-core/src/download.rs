@@ -115,19 +115,26 @@ async fn fetch_blocks(
                 let len = (size - start).min(BLOCK);
                 path.wait_for_rate(len).await?;
                 Ok::<_, SyncError>(async move {
-                    let body = fetch_range(&path, revision, size, start, len).await?;
+                        let asked = std::time::Instant::now();
+                let body = fetch_range(&path, revision, size, start, len).await?;
+                    crate::bench::add("block.request", asked);
                     Ok((index, start, body))
                 })
             }
         })
         .try_buffered(blocks_at_once());
     let mut bodies = std::pin::pin!(bodies);
+    let mut waited = std::time::Instant::now();
     while let Some((index, start, body)) = bodies.try_next().await? {
+        crate::bench::add("block.wait", waited);
+        let writing = std::time::Instant::now();
         let block = u32::try_from(index).unwrap_or(u32::MAX);
         let (sink, expected) = (Arc::clone(sink), view.blocklist[index]);
         let hash = blocking(move || verify_and_write(sink.as_ref(), block, start, expected, body))
             .await??;
         hashes.push(hash);
+        crate::bench::add("block.verify_write", writing);
+        waited = std::time::Instant::now();
     }
     Ok(rollup(&hashes))
 }
