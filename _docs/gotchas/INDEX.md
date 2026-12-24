@@ -66,3 +66,4 @@
 - [In the per-user Docker engine on zxstation only root can look up names: image builds fail in `apt-get update`](rootless-docker-under-develop-hides-resolv-conf.md) — before building images or a test stack on the per-user engine
 - [Load tests of the sync client run on a throwaway GitHub runner, not on zxstation or rig](load-tests-run-on-a-github-runner.md) — when measuring transfer speed, or before starting anything heavy with a network delay on zxstation
 - [The decoder container suite does not run on the rootless Docker of zxstation ("did not answer hello", Permission denied)](decoder-suite-needs-rootful-docker.md) — when running decoder-suite.sh or a case of it on zxstation
+- [Developing on rig, the live server: 8 threads, its own Docker, release images still built on zxstation](developing-on-rig.md) — when a session runs in the checkout on rig, before any build, test or Docker command there
