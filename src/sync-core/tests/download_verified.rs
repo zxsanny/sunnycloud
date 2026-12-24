@@ -7,7 +7,9 @@ mod request_support;
 mod support;
 mod tree_support;
 
+use std::io;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -407,4 +409,54 @@ async fn a_rate_holds_back_the_next_block_until_it_is_lifted() {
     assert_eq!(asked_while_limited, 1);
     assert!(result.is_ok(), "{result:?}");
     assert_eq!(sink.content(), data);
+}
+
+/// Counts the files that are between their first block and their end.
+#[derive(Default)]
+struct OpenFiles {
+    now: AtomicUsize,
+    most: AtomicUsize,
+}
+
+struct CountingSink(Arc<OpenFiles>);
+
+impl DownloadSink for CountingSink {
+    fn write_verified(&self, offset: u64, _bytes: Bytes) -> io::Result<()> {
+        if offset == 0 {
+            let now = self.0.now.fetch_add(1, Ordering::SeqCst) + 1;
+            self.0.most.fetch_max(now, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+
+    fn finish(&self, _verified: bool) -> io::Result<()> {
+        self.0.now.fetch_sub(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn at_most_four_files_of_more_than_one_block_are_fetched_at_once() {
+    // Arrange
+    let data = seeded_bytes(50, 3 * BLOCK);
+    let view = view_of(&data);
+    let (api, _fixture) = connected(content_script(&view, move |_| {
+        Answer::content(data.clone())
+    }))
+    .await;
+    let files = Arc::new(OpenFiles::default());
+
+    // Act
+    let mut downloads = tokio::task::JoinSet::new();
+    let api = Arc::new(api);
+    for _ in 0..12 {
+        let (api, revision) = (Arc::clone(&api), reference(&view));
+        let sink = Arc::new(CountingSink(Arc::clone(&files)));
+        downloads.spawn(async move { api.download(&revision, sink, 0).await });
+    }
+    let results = downloads.join_all().await;
+
+    // Assert
+    assert!(results.iter().all(Result::is_ok), "{results:?}");
+    assert_eq!(files.most.load(Ordering::SeqCst), 4);
 }

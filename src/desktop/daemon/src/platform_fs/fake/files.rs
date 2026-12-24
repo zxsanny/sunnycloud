@@ -19,7 +19,7 @@ pub struct FakeSource {
 
 /// What kind of disk it is.
 impl FakeFs {
-    /// Nothing can be created.
+    /// Nothing can be created, or synced to the disk.
     pub fn set_read_only(&self) {
         self.state().read_only = true;
     }
@@ -50,6 +50,9 @@ impl TempFile for FakeTemp {
 
     fn seal(&self, mtime_ns: Option<i64>) -> io::Result<FileStat> {
         let mut st = self.fs.state();
+        if st.read_only {
+            return Err(io::ErrorKind::ReadOnlyFilesystem.into());
+        }
         let file = st
             .files
             .get_mut(&self.path)

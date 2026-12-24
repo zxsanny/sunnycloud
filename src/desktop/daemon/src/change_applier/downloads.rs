@@ -5,9 +5,9 @@ use std::io;
 use std::sync::Arc;
 
 use bytes::Bytes;
-use sync_core::{DownloadSink, SyncError, Verified};
+use sync_core::{DownloadSink, SyncError};
 use sync_core_proto::{FileHash, RevisionRef};
-use tokio::task::JoinSet;
+use tokio::task::{JoinError, JoinSet, spawn_blocking};
 use uuid::Uuid;
 
 use super::names::note_escaped;
@@ -15,10 +15,11 @@ use super::pass::{Pass, join};
 use super::place::Placed;
 use crate::local_index::{Entry, KeptRow};
 use crate::pair_worker::{PairServer, Seen, Stop, split};
-use crate::platform_fs::{FsError, PlatformFs, TempFile};
+use crate::platform_fs::{FileStat, FsError, PlatformFs, TempFile};
 
-/// Downloads at the same time. Each holds one block in memory.
-const AT_ONCE: usize = 4;
+/// Downloads at the same time. A small file is mostly waiting for answers, so many wait together. Each holds one block
+/// in memory.
+const AT_ONCE: usize = 32;
 
 #[derive(Debug)]
 pub(super) struct Download {
@@ -49,7 +50,13 @@ impl<T: TempFile> DownloadSink for TempSink<T> {
 struct Fetched<T> {
     download: Download,
     temp: T,
-    answer: Result<Verified, SyncError>,
+    answer: Result<Content, SyncError>,
+}
+
+/// What a download brought, and whether it is safe on the disk.
+struct Content {
+    hash: FileHash,
+    sealed: io::Result<FileStat>,
 }
 
 impl<F, S> Pass<F, S>
@@ -94,7 +101,7 @@ where
             let Some(done) = running.join_next().await else {
                 break;
             };
-            let Some(fetched) = done? else { continue };
+            let Some(fetched) = done?? else { continue };
             let node = fetched.download.node;
             if self.settle(fetched, &mut stop)? {
                 self.finish(node)?;
@@ -117,8 +124,8 @@ where
             temp,
             answer,
         } = fetched;
-        let verified = match answer {
-            Ok(verified) if verified.file_hash == download.hash => verified,
+        let sealed = match answer {
+            Ok(content) if content.hash == download.hash => content.sealed,
             Ok(_) => {
                 tracing::error!(node = %download.node, "the content is not that of the feed row");
                 self.discard(temp);
@@ -134,7 +141,7 @@ where
                 return Ok(false);
             }
         };
-        self.put_in_place(&download, temp, verified.mtime_ns)
+        self.put_in_place(&download, temp, sealed)
     }
 
     /// The entry is written first, so the file is known when its hint arrives. Until the name is there the index
@@ -143,10 +150,10 @@ where
         &mut self,
         download: &Download,
         temp: F::Temp,
-        mtime_ns: Option<i64>,
+        sealed: io::Result<FileStat>,
     ) -> Result<bool, Stop> {
         let path = &download.path;
-        let sealed = match temp.seal(mtime_ns) {
+        let sealed = match sealed {
             Ok(stat) => stat,
             Err(error) => {
                 self.refused("a download", &FsError::Io(error));
@@ -206,12 +213,13 @@ where
     }
 }
 
-/// `None` when sync-core still holds the sink, which it never does after its answer.
+/// The sync to the disk is part of it, so files do not wait for each other's. `None` when sync-core still holds the
+/// sink, which it never does after its answer.
 async fn fetch<S: PairServer, T: TempFile + 'static>(
     server: Arc<S>,
     download: Download,
     temp: T,
-) -> Option<Fetched<T>> {
+) -> Result<Option<Fetched<T>>, JoinError> {
     let temp = Arc::new(temp);
     let revision = RevisionRef {
         revision_id: download.revision,
@@ -221,11 +229,25 @@ async fn fetch<S: PairServer, T: TempFile + 'static>(
     };
     let sink = Arc::new(TempSink(Arc::clone(&temp)));
     let answer = server.download(revision, sink).await;
-    Some(Fetched {
+    let Some(temp) = Arc::into_inner(temp) else {
+        return Ok(None);
+    };
+    let (temp, answer) = match answer {
+        Ok(verified) => {
+            let seal = move || {
+                let sealed = temp.seal(verified.mtime_ns);
+                let hash = verified.file_hash;
+                (temp, Ok(Content { hash, sealed }))
+            };
+            spawn_blocking(seal).await?
+        }
+        Err(error) => (temp, Err(error)),
+    };
+    Ok(Some(Fetched {
         download,
-        temp: Arc::into_inner(temp)?,
+        temp,
         answer,
-    })
+    }))
 }
 
 /// The others may go on. A revision that is gone has a newer row, or gets one.

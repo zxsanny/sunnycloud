@@ -38,6 +38,43 @@ async fn content_that_does_not_match_never_gets_the_name() {
 }
 
 #[tokio::test]
+async fn content_that_is_not_on_the_disk_never_gets_the_name() {
+    // Arrange
+    let mut a = device();
+    a.fx.server.add_file(ROOT, "new", LARGE);
+    let fs = a.fx.fs.clone();
+    a.fx.server.during_download(move || fs.set_read_only());
+
+    // Act
+    let waiting = a.pull().await;
+
+    // Assert
+    assert_eq!(waiting, 1);
+    assert!(a.fx.entry("new").is_none());
+    assert!(a.paths().is_empty(), "{:?}", a.paths());
+}
+
+#[tokio::test]
+async fn one_file_that_cannot_be_downloaded_does_not_stop_the_others() {
+    // Arrange
+    let mut a = device();
+    for i in 0..50 {
+        a.fx.server.add_file(ROOT, &format!("f{i}"), SMALL);
+    }
+    a.fx.server.add_file(ROOT, "lost", LARGE);
+    a.fx.server.lose_content(LARGE);
+
+    // Act
+    let waiting = a.pull().await;
+
+    // Assert
+    assert_eq!(waiting, 1);
+    assert_eq!(a.paths().len(), 50);
+    assert!(a.fx.entry("lost").is_none());
+    a.fx.assert_synced("f0");
+}
+
+#[tokio::test]
 async fn a_stop_before_the_rename_leaves_the_old_file_and_is_made_up_for() {
     // Arrange
     let mut a = device();
@@ -185,7 +222,7 @@ async fn at_the_start_old_temp_files_go_unless_they_are_the_only_copy() {
 async fn when_the_server_is_gone_the_rest_waits_for_it() {
     // Arrange
     let mut a = device();
-    for i in 0..10 {
+    for i in 0..100 {
         a.fx.server.add_file(ROOT, &format!("f{i}"), LARGE);
     }
     a.poll();
@@ -201,8 +238,8 @@ async fn when_the_server_is_gone_the_rest_waits_for_it() {
 
     // Assert
     assert!(matches!(stopped, Err(Stop::Server(_))), "{stopped:?}");
-    assert!(tries < 10, "{tries}");
+    assert!(tries < 100, "{tries}");
     assert!(temps.is_empty(), "{temps:?}");
     assert_eq!(left, 0);
-    assert_eq!(a.paths().len(), 10);
+    assert_eq!(a.paths().len(), 100);
 }

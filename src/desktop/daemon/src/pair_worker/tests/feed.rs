@@ -7,7 +7,7 @@ use sync_core::{DownloadSink, SyncError, Verified};
 use sync_core_proto::{ChangeItem, ChangeState, NodeKind, RevisionRef};
 use uuid::Uuid;
 
-use super::server::{FakeServer, Node};
+use super::server::{FakeServer, Node, hash_of};
 
 /// What one device knows: the nodes as they were when it last read the feed.
 pub type SeenNodes = BTreeMap<Uuid, Node>;
@@ -110,6 +110,12 @@ impl FakeServer {
         let mut state = self.state();
         let moved = state.nodes.get_mut(&node).expect("node");
         (moved.parent, moved.name) = (parent, name.to_owned());
+    }
+
+    /// The server has the file, but its content is gone.
+    pub fn lose_content(&self, content: &[u8]) {
+        let hash = hash_of(content).file_hash;
+        self.state().contents.remove(&hash);
     }
 
     /// Every download fails like this after the first bytes.
