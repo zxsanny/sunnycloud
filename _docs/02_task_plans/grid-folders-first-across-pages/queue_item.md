@@ -2,10 +2,11 @@
 kind: queue-item
 order: 520
 source: loop 37, src/web/src/pages/files/gridLayout.ts
-origin: agent
+origin: operator
 severity: low
 depends_on: []
-status: ready
+status: claimed
+loop: 40
 blocked_on:
 created: 2026-12-24
 scanned:
