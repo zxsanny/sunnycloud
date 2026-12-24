@@ -3,7 +3,7 @@
 **Component**: 13_sync_core (crate `sync-core`)
 **Producer task**: E-23/c07 — `_docs/02_tasks/todo/B09-07_http_sync_client_connect.md` (trait, construction, negotiation, transport); contributors: E-23/c06 typed errors and wire table (`B09-06`), E-23/c08 tree operations (`B09-08`), E-23/c09a `hash_file` (`B09-09`), E-23/c09b `upload` (`B09-10`), E-23/c10 `stage_small`/`batch_commit` (`B09-11`), E-23/c11 `download` (`B09-12`), E-23/c12 feed (`B09-13`), E-23/c13 token lifecycle (`B09-14`), E-23/c14 `cancel`, rate limits, `SyncConfig` (`B09-15`); keys assigned at Step 4
 **Consumer tasks**: this batch: E-23/c15, c18a, c18b; other batches: E-24 (14 daemon: device login, uploads, downloads, feed loop, first-sync merge), E-27 (`mobile_backup`: sign-in, refresh, uploads, reinstall rebuild), E-28 through `mobile_backup`; pipelines AZ-3668, AZ-3669, AZ-3670, AZ-3672, AZ-3673, AZ-3674; resolved at Step 4
-**Version**: 1.11.0
+**Version**: 1.12.0
 **Status**: draft
 **Last Updated**: 2026-12-23
 
@@ -168,3 +168,4 @@ A session left open when `NothingToSend` answers a commit that never applied is 
 | 1.9.0 | 2026-12-11 | `server_certificates()`: what the server showed in the last full handshake | AZ-3996 |
 | 1.10.0 | 2026-12-19 | 503 `overloaded` maps to `RateLimited{retry_after}` and is retried after `Retry-After` like a 429; open point 5 answered for it | AZ-4716 |
 | 1.11.0 | 2026-12-23 | `HttpSyncClient::within_share`: the files of a shared folder (additive) | AZ-4783 |
+| 1.12.0 | 2026-12-24 | `download` asks for up to 4 blocks of a file at the same time; the sink still gets them in order, and a resume still continues at the first missing block | loop 39 |

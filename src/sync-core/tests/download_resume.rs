@@ -1,4 +1,4 @@
-//! `download` under broken streams (AZ-3964 AC-3, AC-4): a reset costs at most the block in flight, a kill is
+//! `download` under broken streams (AZ-3964 AC-3, AC-4): a reset costs that block only, a kill is
 //! continued from the last verified block, and an early end is never success. The 2,560-block file of the
 //! spec is scaled to 16 blocks: the property is per block, not per file size.
 
@@ -21,8 +21,8 @@ use tree_support::connected;
 const BLOCKS: usize = 16;
 const BROKEN: usize = BLOCKS / 2;
 const BROKEN_START: u64 = (BROKEN * BLOCK) as u64;
-/// Sends per request (`max_attempts_per_block` of the test config).
-const ATTEMPTS: usize = 3;
+/// Blocks of one file under way at the same time.
+const AT_ONCE: usize = 4;
 
 fn file() -> Bytes {
     seeded_bytes(60, BLOCKS * BLOCK)
@@ -71,14 +71,10 @@ async fn a_reset_in_the_middle_of_a_block_rereads_that_block_only() {
     );
     let sent = ranges(&fixture);
     assert_eq!(sent.len(), BLOCKS + 1, "one block asked for twice, no more");
-    let after_reset: Vec<u64> = sent[BROKEN + 1..]
+    let broken = sent
         .iter()
-        .map(|range| range_start(range))
-        .collect();
-    assert_eq!(
-        after_reset[0], BROKEN_START,
-        "the retry starts at the broken block"
-    );
+        .filter(|range| range_start(range) == BROKEN_START);
+    assert_eq!(broken.count(), 2, "the retry is of the broken block");
     assert_eq!(
         sink.offsets(),
         SpySink::block_offsets(0, BLOCKS),
@@ -103,6 +99,7 @@ async fn a_download_that_dies_in_block_8_continues_from_the_last_verified_block(
     let sink = SpySink::new();
     let killed = api.download(&reference(&view), sink.clone(), 0).await;
     let kept = sink.written_len();
+    let asked = ranges(&fixture);
     broken.store(false, Ordering::SeqCst);
 
     // Act
@@ -121,9 +118,17 @@ async fn a_download_that_dies_in_block_8_continues_from_the_last_verified_block(
             mtime_ns: None,
         })
     );
-    let sent = ranges(&fixture);
-    assert_eq!(range_start(&sent[BROKEN + ATTEMPTS]), BROKEN_START);
-    assert_eq!(sent.len(), BROKEN + ATTEMPTS + (BLOCKS - BROKEN));
+    let ahead = BROKEN_START + (AT_ONCE * BLOCK) as u64;
+    assert!(
+        asked.iter().all(|range| range_start(range) < ahead),
+        "nothing past the blocks under way was asked for"
+    );
+    let resumed: Vec<u64> = ranges(&fixture)[asked.len()..]
+        .iter()
+        .map(|range| range_start(range))
+        .collect();
+    assert_eq!(resumed.iter().min(), Some(&BROKEN_START));
+    assert_eq!(resumed.len(), BLOCKS - BROKEN);
     assert_eq!(sink.offsets(), SpySink::block_offsets(0, BLOCKS));
     assert_eq!(sink.content(), data.to_vec());
     assert_eq!(sink.finishes(), vec![false, true]);
@@ -154,9 +159,12 @@ async fn a_stream_that_ends_early_is_never_verified() {
             matches!(result, Err(SyncError::Transport(_))),
             "{fault:?}: {result:?}"
         );
+        // A lost connection takes the blocks next to the broken one with it.
+        let written = sink.offsets();
+        assert!(written.len() <= BROKEN, "{fault:?}");
         assert_eq!(
-            sink.offsets(),
-            SpySink::block_offsets(0, BROKEN),
+            written,
+            SpySink::block_offsets(0, written.len()),
             "{fault:?}"
         );
         assert!(!sink.finishes().contains(&true), "{fault:?}");

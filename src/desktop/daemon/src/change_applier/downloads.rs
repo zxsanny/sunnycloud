@@ -17,8 +17,8 @@ use crate::local_index::{Entry, KeptRow};
 use crate::pair_worker::{PairServer, Seen, Stop, split};
 use crate::platform_fs::{FileStat, FsError, PlatformFs, TempFile};
 
-/// Downloads at the same time. A small file is mostly waiting for answers, so many wait together. Each holds one block
-/// in memory.
+/// Downloads at the same time. A small file is mostly waiting for answers, so many wait together and
+/// hold one block each; sync-core bounds the large ones.
 const AT_ONCE: usize = 32;
 
 #[derive(Debug)]

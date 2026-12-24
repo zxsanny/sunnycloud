@@ -5,7 +5,7 @@ source: AZ-4785 measurement, _docs/03_implementation/batch_AZ-4785_loop33_report
 origin: agent
 severity: high
 depends_on: []
-status: ready
+status: done
 created: 2026-12-23
 scanned:
 ---

@@ -74,7 +74,11 @@ async fn resuming_at_block_7_requests_from_block_7_and_returns_the_content_hash(
             mtime_ns: None,
         })
     );
-    assert_eq!(range_start(&ranges(&fixture)[0]), (7 * BLOCK) as u64);
+    let first = ranges(&fixture)
+        .iter()
+        .map(|range| range_start(range))
+        .min();
+    assert_eq!(first, Some((7 * BLOCK) as u64));
     assert_eq!(sink.offsets(), SpySink::block_offsets(7, BLOCKS));
     assert_eq!(sink.finishes(), vec![true]);
 }
@@ -98,7 +102,11 @@ async fn a_resume_offset_inside_a_block_restarts_that_block() {
 
     // Assert
     assert!(result.is_ok(), "{result:?}");
-    assert_eq!(range_start(&ranges(&fixture)[0]), BLOCK as u64);
+    let first = ranges(&fixture)
+        .iter()
+        .map(|range| range_start(range))
+        .min();
+    assert_eq!(first, Some(BLOCK as u64));
     assert_eq!(sink.offsets(), SpySink::block_offsets(1, 3));
 }
 
@@ -440,10 +448,17 @@ async fn at_most_four_files_of_more_than_one_block_are_fetched_at_once() {
     // Arrange
     let data = seeded_bytes(50, 3 * BLOCK);
     let view = view_of(&data);
-    let (api, _fixture) = connected(content_script(&view, move |_| {
-        Answer::content(data.clone())
-    }))
-    .await;
+    // The last block of every file is late, so files that may be open together are.
+    let script = revision_script(&view).respond(Route::RevisionContent, move |request| {
+        let start = range_start(request.header("range").unwrap_or_default());
+        let answer = Answer::content(data.clone());
+        if start == (2 * BLOCK) as u64 {
+            answer.delay(Duration::from_millis(100))
+        } else {
+            answer
+        }
+    });
+    let (api, _fixture) = connected(script).await;
     let files = Arc::new(OpenFiles::default());
 
     // Act
@@ -459,4 +474,36 @@ async fn at_most_four_files_of_more_than_one_block_are_fetched_at_once() {
     // Assert
     assert!(results.iter().all(Result::is_ok), "{results:?}");
     assert_eq!(files.most.load(Ordering::SeqCst), 4);
+}
+
+#[tokio::test]
+async fn blocks_that_arrive_out_of_order_are_written_in_order() {
+    // Arrange
+    let data = seeded_bytes(51, 6 * BLOCK);
+    let view = view_of(&data);
+    let served = data.clone();
+    let (api, fixture) = connected(content_script(&view, move |attempt| {
+        let answer = Answer::content(served.clone());
+        if attempt == 0 {
+            answer.delay(Duration::from_millis(500))
+        } else {
+            answer
+        }
+    }))
+    .await;
+    let (sink, reference) = (SpySink::new(), reference(&view));
+    let mut download = api.download(&reference, sink.clone(), 0);
+
+    // Act
+    let waiting = tokio::time::timeout(Duration::from_millis(250), &mut download).await;
+    let asked = ranges(&fixture).len();
+    let written = sink.offsets();
+    let result = download.await;
+
+    // Assert
+    assert!(waiting.is_err(), "the first block is not there yet");
+    assert_eq!(asked, 4, "a file holds at most four blocks");
+    assert!(written.is_empty(), "{written:?}");
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(sink.content(), data);
 }
