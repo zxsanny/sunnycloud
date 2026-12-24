@@ -203,6 +203,13 @@ on zxstation". After the switch: 11 services healthy, the public pages answer, t
 session), the API reaches the Office process. Two database migrations, so `rollback` cannot go back to `6750cf14`: the way back is a
 restore of `/azaion/sunnycloud/backups/db-before-ef7cea45-20261223T130758Z.dump` (read back in full). Not tested: a signed-in walk.
 
+Redeployed 2026-12-24, 09:41 UTC, with `c3c7b101` (branch `hotfix/look-and-feel`: the live `ef7cea45` plus loop 37 only, icon buttons and
+folder tiles on the Files page). The rest of `dev` is not live: it holds an unfinished upload link, five migrations, and longer vault names
+that wait for the updated phone app (D73). Web checks green on that commit (types, lint, 1,545 unit tests, 24 browser specs); GitHub CI did
+not start (`startup_failure`). Api and worker built on zxstation; the decoder did not change, so its image of `ef7cea45` got the new tag.
+11 services healthy, the public page serves the new script. No database changes: `rollback` to `ef7cea45` works. Backup:
+`db-before-c3c7b101-20261224T094021Z.dump` (read back in full). Not tested: a signed-in walk.
+
 ## Build on zxstation (owner's go, 2026-12-23)
 
 While rig hangs on the 700 VA UPS, build the images on zxstation; `deploy` finds them on rig and skips its own build.
