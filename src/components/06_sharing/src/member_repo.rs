@@ -37,7 +37,8 @@ const HOLD: &str = "SELECT role FROM node_shares \
 
 const IS_SHARED: &str = "SELECT EXISTS (SELECT 1 FROM node_shares WHERE account_id = $1 AND node_id = $2) \
     OR EXISTS (SELECT 1 FROM share_links WHERE account_id = $1 AND node_id = $2 \
-    AND upload_limit_bytes IS NOT NULL AND revoked_at IS NULL AND expires_at > now())";
+    AND upload_limit_bytes IS NOT NULL AND revoked_at IS NULL \
+    AND expires_at > 'epoch'::timestamptz + $3::bigint * interval '1 microsecond')";
 
 const DELETE_BATCH: &str = "DELETE FROM node_shares WHERE id IN (SELECT id FROM node_shares \
     WHERE account_id = $1 OR member_id = $1 ORDER BY id LIMIT $2)";
@@ -173,10 +174,16 @@ pub(crate) async fn hold(
 }
 
 /// Whether the owner's node has a share or a live upload link.
-pub(crate) async fn is_shared(tx: &mut DbTx, owner: Uuid, node_id: Uuid) -> Result<bool, DbError> {
+pub(crate) async fn is_shared(
+    tx: &mut DbTx,
+    owner: Uuid,
+    node_id: Uuid,
+    now: Timestamp,
+) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar(IS_SHARED)
         .bind(owner)
         .bind(node_id)
+        .bind(now.as_unix_micros())
         .fetch_one(tx.conn())
         .await?)
 }

@@ -169,7 +169,13 @@ pub enum ShareGuardError {
 /// shared folder never becomes a vault root that its members would reach without the owner sharing the vault (ADR-021).
 #[async_trait]
 pub trait NodeShares: Send + Sync {
-    async fn is_shared(&self, tx: &mut DbTx, owner: Uuid, node: Uuid) -> Result<bool, Fault>;
+    async fn is_shared(
+        &self,
+        tx: &mut DbTx,
+        owner: Uuid,
+        node: Uuid,
+        now: Timestamp,
+    ) -> Result<bool, Fault>;
 }
 
 /// Holds a share for the length of a write. 02 calls it in the write's transaction, which runs in the owner's scope.

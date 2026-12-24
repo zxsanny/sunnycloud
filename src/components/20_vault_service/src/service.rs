@@ -149,7 +149,7 @@ impl VaultService for PgVaultService {
                     })?;
                 // After 02's lock on the folder: a shared folder would open the new vault to its members (ADR-021).
                 if shares
-                    .is_shared(tx, account, root_node_id)
+                    .is_shared(tx, account, root_node_id, vault.created_at)
                     .await
                     .map_err(VaultError::Unexpected)?
                 {

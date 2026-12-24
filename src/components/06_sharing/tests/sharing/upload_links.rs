@@ -215,14 +215,13 @@ async fn a_folder_counts_as_shared_while_an_upload_link_on_it_is_live() {
         .create(owner.account, folder, None, None, Some(LIMIT))
         .await
         .expect("create link");
-    // The guard compares with the database's own clock, which the test clock does not move.
     let expire = "UPDATE share_links SET expires_at = $2::timestamptz WHERE id = $1";
-    let account = owner.account;
+    let (account, now) = (owner.account, harness.clock.now_utc());
     let shared = async || {
         harness
             .api
             .run(Scope::Account(account), async |tx| {
-                PgShareGuard.is_shared(tx, account, folder).await
+                PgShareGuard.is_shared(tx, account, folder, now).await
             })
             .await
             .expect("ask")

@@ -12,7 +12,7 @@ use contracts::{
     UserShareService, async_trait,
 };
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter, SubjectRef};
-use sc_clock::Clock;
+use sc_clock::{Clock, Timestamp};
 use sc_db::{Db, DbError, DbTx, RunError, Scope};
 use sc_ids::new_id;
 use thiserror::Error;
@@ -436,8 +436,14 @@ impl ShareGuard for PgShareGuard {
 
 #[async_trait]
 impl NodeShares for PgShareGuard {
-    async fn is_shared(&self, tx: &mut DbTx, owner: Uuid, node: Uuid) -> Result<bool, Fault> {
-        member_repo::is_shared(tx, owner, node)
+    async fn is_shared(
+        &self,
+        tx: &mut DbTx,
+        owner: Uuid,
+        node: Uuid,
+        now: Timestamp,
+    ) -> Result<bool, Fault> {
+        member_repo::is_shared(tx, owner, node, now)
             .await
             .map_err(|error| Box::new(error) as Fault)
     }
