@@ -65,3 +65,4 @@
 - [A module Worker that awaits at its top level loses its first messages](a-worker-loses-messages-sent-before-it-listens.md) — when a page sometimes waits for ever for a Worker, or before writing one
 - [In the per-user Docker engine on zxstation only root can look up names: image builds fail in `apt-get update`](rootless-docker-under-develop-hides-resolv-conf.md) — before building images or a test stack on the per-user engine
 - [Load tests of the sync client run on a throwaway GitHub runner, not on zxstation or rig](load-tests-run-on-a-github-runner.md) — when measuring transfer speed, or before starting anything heavy with a network delay on zxstation
+- [The decoder container suite does not run on the rootless Docker of zxstation ("did not answer hello", Permission denied)](decoder-suite-needs-rootful-docker.md) — when running decoder-suite.sh or a case of it on zxstation

@@ -220,14 +220,15 @@ fn it_10_10_hlg_becomes_bt709_sdr_within_the_luma_tolerance_of_the_harness_chain
 #[ignore = "needs DECODER_IMAGE and docker"]
 fn it_10_11_a_remux_copies_the_packets_and_moves_the_index_first() {
     let clips = Clips::new();
-    let moov_last = clips.sdr("end.mp4", 1280, 720, 3, true);
+    // Long enough that the encode outweighs the start of the processes: the times are compared on it.
+    let moov_last = clips.sdr("end.mp4", 1920, 1080, 10, true);
     let variant = clips.tagged();
     let mut decoder = Decoder::start(&release_image(), Flavor::General, &[]);
     let mut peer = decoder.connect();
 
-    for (name, clip) in [
-        ("moov at end", &moov_last),
-        ("subtitle and chapters", &variant),
+    for (name, clip, timed) in [
+        ("moov at end", &moov_last, true),
+        ("subtitle and chapters", &variant, false),
     ] {
         let (job, result, remux_wall) = run(&mut decoder, &mut peer, clip, Plan::Remux);
         let (_, _, transcode_wall) =
@@ -237,10 +238,13 @@ fn it_10_11_a_remux_copies_the_packets_and_moves_the_index_first() {
         record(
             "IT-10-11",
             &format!(
-                "{name}: remux {remux_wall:.2?}, transcode of the same clip {transcode_wall:.2?} (AC-3 asks at most 20 %; asserted only as remux < transcode on a loaded host)"
+                "{name}: remux {remux_wall:.2?}, transcode of the same clip {transcode_wall:.2?} (AC-3 asks at most 20 %; asserted only as remux < transcode, on the long clip)"
             ),
         );
-        assert!(remux_wall < transcode_wall, "{name}");
+        assert!(
+            !timed || remux_wall < transcode_wall,
+            "{name}: remux {remux_wall:.2?}, transcode {transcode_wall:.2?}"
+        );
     }
     decoder.finish();
 }
