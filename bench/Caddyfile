@@ -1,0 +1,19 @@
+{
+	admin off
+	servers {
+		protocols h1 h2
+	}
+}
+sunny.bench.test {
+	bind 10.231.1.1
+	tls {
+		issuer internal
+	}
+	reverse_proxy 127.0.0.1:8080 {
+		flush_interval -1
+		transport http {
+			versions h2c
+		}
+		header_up X-Forwarded-For {remote_host}
+	}
+}

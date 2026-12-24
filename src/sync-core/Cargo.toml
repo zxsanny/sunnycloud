@@ -27,6 +27,7 @@ sc_error = { path = "../shared/error", default-features = false, features = ["cl
 sc_ids = { path = "../shared/ids_hashing" }
 sync-core-proto = { path = "../sync-core-proto" }
 bytes = { workspace = true }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 getrandom = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

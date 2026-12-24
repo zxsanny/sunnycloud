@@ -1,11 +1,13 @@
 //! `download` (`sync_api.md`): one ranged `GET` per 2 MiB block, each block hashed and compared to the revision's
 //! blocklist before the host sink sees it, the whole file checked against `content_hash` before `finish(true)`.
-//! A request holds one block, so a reset costs at most the block in flight and memory stays at one block.
+//! A few blocks are asked for ahead and handed to the sink in order, so a file holds at most a few blocks
+//! in memory, and a broken connection costs at most those.
 
 use std::io;
 use std::sync::Arc;
 
 use bytes::Bytes;
+use futures_util::{StreamExt, TryStreamExt, stream};
 use sync_core_proto::{BLOCK_SIZE, FileHash, Hash32, RevisionRef, RevisionView, rollup};
 use uuid::Uuid;
 
@@ -19,6 +21,10 @@ const BLOCK: u64 = BLOCK_SIZE as u64;
 /// Files of more than one block that are fetched at the same time. A few of them fill the link; more would only take the
 /// disk and the memory from each other. A small file mostly waits for answers and takes no place.
 pub(crate) const LARGE_AT_ONCE: usize = 4;
+/// Blocks of one file under way at the same time: with one, every block waits a round trip for the next.
+fn blocks_at_once() -> usize {
+    std::env::var("BENCH_BLOCKS").ok().and_then(|n| n.parse().ok()).unwrap_or(4)
+}
 const ACCEPT: &str = "application/octet-stream, application/problem+json";
 
 /// A download whose every block and whole file matched the revision.
@@ -99,12 +105,26 @@ async fn fetch_blocks(
     sink: &Arc<dyn DownloadSink>,
 ) -> Result<FileHash, SyncError> {
     let mut hashes: Vec<Hash32> = view.blocklist[..first].to_vec();
-    for (index, expected) in view.blocklist.iter().enumerate().skip(first) {
-        let start = u64::try_from(index).unwrap_or(u64::MAX) * BLOCK;
-        let len = (view.size - start).min(BLOCK);
-        let body = fetch_range(path, view, start, len).await?;
+    // The rate is waited for block by block, so the first block that is missing is the first to go.
+    let (revision, size) = (view.revision_id, view.size);
+    let bodies = stream::iter(first..view.blocklist.len())
+        .then(|index| {
+            let path = path.clone();
+            async move {
+                let start = u64::try_from(index).unwrap_or(u64::MAX) * BLOCK;
+                let len = (size - start).min(BLOCK);
+                path.wait_for_rate(len).await?;
+                Ok::<_, SyncError>(async move {
+                    let body = fetch_range(&path, revision, size, start, len).await?;
+                    Ok((index, start, body))
+                })
+            }
+        })
+        .try_buffered(blocks_at_once());
+    let mut bodies = std::pin::pin!(bodies);
+    while let Some((index, start, body)) = bodies.try_next().await? {
         let block = u32::try_from(index).unwrap_or(u32::MAX);
-        let (sink, expected) = (Arc::clone(sink), *expected);
+        let (sink, expected) = (Arc::clone(sink), view.blocklist[index]);
         let hash = blocking(move || verify_and_write(sink.as_ref(), block, start, expected, body))
             .await??;
         hashes.push(hash);
@@ -132,15 +152,15 @@ fn verify_and_write(
 /// would put bytes at the wrong offset, so both are refused; a body of another length is a short or long stream.
 async fn fetch_range(
     path: &RequestPath,
-    view: &RevisionView,
+    revision: Uuid,
+    size: u64,
     start: u64,
     len: u64,
 ) -> Result<Bytes, SyncError> {
-    path.wait_for_rate(len).await?;
     let last = start + len - 1;
     let request = Request {
         method: Method::Get,
-        target: content_target(view.revision_id),
+        target: content_target(revision),
         headers: vec![
             ("accept".to_owned(), ACCEPT.to_owned()),
             ("range".to_owned(), format!("bytes={start}-{last}")),
@@ -149,7 +169,7 @@ async fn fetch_range(
         max_attempts: path.default_attempts(),
     };
     let response = send(path, "download", request).await?;
-    let served = format!("bytes {start}-{last}/{}", view.size);
+    let served = format!("bytes {start}-{last}/{size}");
     if response.status != 206 || response.header("content-range").map(str::trim) != Some(&served) {
         return Err(violation("content answer is not the requested range"));
     }
