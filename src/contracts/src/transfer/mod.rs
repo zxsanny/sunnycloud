@@ -5,6 +5,7 @@ mod commit;
 mod download;
 mod google_drive;
 mod import;
+mod link;
 mod shared;
 mod upload;
 
@@ -24,6 +25,10 @@ pub use google_drive::{
 pub use import::{
     ExistingFile, FileOutcome, FolderImport, ImportError, ImportPlan, PlannedFile, ReadyFile,
     SkipReason, Skipped, SourceEntry, SourceKind, SourcePath,
+};
+pub use link::{
+    CommitLinkBatch, CommitLinkUpload, LinkBatchEntry, LinkUploadOutcome, LinkUploads,
+    StartLinkUpload,
 };
 pub use shared::SharedUploads;
 pub use upload::{

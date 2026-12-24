@@ -74,8 +74,16 @@ impl Ports {
             api.clone(),
             &TreeConfig::from_settings(&world.settings),
         ));
-        let shares = PgShareService::new(api, clock, tree, audit, limiter, &share_config)
-            .expect("share service");
+        let shares = PgShareService::new(
+            api,
+            clock,
+            tree,
+            audit,
+            limiter,
+            Arc::new(sunnycloud_transfer::PgUploadLinkSessions),
+            &share_config,
+        )
+        .expect("share service");
         Ports {
             admin,
             deletion,

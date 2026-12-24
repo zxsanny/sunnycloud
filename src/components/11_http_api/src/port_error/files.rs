@@ -85,6 +85,8 @@ impl PortError for UploadError {
             Self::SessionCapReached => business(ErrorCode::SessionCapExceeded),
             Self::StagedCapReached => business(ErrorCode::StagedCapReached),
             Self::FreeSpaceFloor | Self::StorageFull => business(ErrorCode::FreeSpaceFloor),
+            Self::LinkFull => business(ErrorCode::UploadLinkFull),
+            Self::CannotReceive => business(ErrorCode::CannotReceive),
             Self::ClientKeyMismatch => no_wire_code("UploadError::ClientKeyMismatch", request_id),
             Self::AccountNotActive => business(ErrorCode::AccountNotActive),
             Self::UploadNotFound => business(ErrorCode::UploadSessionGone),

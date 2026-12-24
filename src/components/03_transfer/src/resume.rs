@@ -176,6 +176,7 @@ impl PgUploadService {
         let info = SessionInfo {
             account,
             member: sender.member,
+            ends_at: sender.ends_at,
             declared_size: row.declared_size,
             handle,
         };

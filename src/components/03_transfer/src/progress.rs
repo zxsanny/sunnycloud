@@ -332,8 +332,10 @@ impl SessionProgress {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionInfo {
     pub account: Uuid,
-    /// The member of a share who sends; `None` for the account itself.
+    /// The member of a share or the upload link that sends; `None` for the account itself.
     pub member: Option<Uuid>,
+    /// When the upload link it comes through expires.
+    pub ends_at: Option<Timestamp>,
     pub declared_size: i64,
     pub handle: BlobHandle,
 }
@@ -343,6 +345,7 @@ impl SessionInfo {
         Sender {
             account: self.account,
             member: self.member,
+            ends_at: self.ends_at,
         }
     }
 }

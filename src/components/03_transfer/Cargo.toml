@@ -49,6 +49,8 @@ sunnycloud-sharing = { path = "../06_sharing" }
 sunnycloud-sync-feed = { path = "../05_sync_feed" }
 # The audit writer the real 04 keyring takes.
 sc_audit = { path = "../../shared/audit" }
+# The limiter that the real share service of the upload link tests takes.
+sc_ratelimit = { path = "../../shared/ratelimit" }
 # Per-test PostgreSQL databases.
 sc_testdb = { path = "../../shared/testdb" }
 # The boundary-backed `AccountGuard` double (AZ-4250).

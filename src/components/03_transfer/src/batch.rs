@@ -13,8 +13,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use contracts::{
-    BatchCommit, BatchEntry, BatchResult, BlobError, CommitActor, CommitEffect, CommitServiceError,
-    EntryError, EntryResult, NewRevision, PublishEntry, PublishOutcome, PublishResult, Target,
+    BatchCommit, BatchEntry, BatchResult, BlobError, CommitActor, CommitServiceError, EntryError,
+    EntryResult, NewRevision, PublishEntry, PublishOutcome, PublishResult, Target,
 };
 use sc_db::Scope;
 use sc_ids::{FileHash, Hash32, rollup};
@@ -24,6 +24,7 @@ use uuid::Uuid;
 use crate::access::Access;
 use crate::batch_effect::{ReceiptEffect, StagedCommitEffect, StagedPlan};
 use crate::batch_response::{assemble, decode, request_hash};
+use crate::commit::link_effect;
 use crate::commit::{session_error, unexpected};
 use crate::session_repo::{self, StagedRow};
 use crate::sniff::{HEAD_LEN, sniff};
@@ -102,7 +103,9 @@ impl PgUploadService {
             plans,
             self.config.max_vault_file_bytes,
         );
-        let mut effects: Vec<Arc<dyn CommitEffect>> = vec![Arc::new(receipt), Arc::new(staged)];
+        let mut effects = link_effect(access);
+        effects.push(Arc::new(receipt));
+        effects.push(Arc::new(staged));
         effects.extend(self.commit_effects.iter().cloned());
         let published = self.publish(access, label, entries, effects, now).await?;
         match published {

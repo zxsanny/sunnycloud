@@ -26,7 +26,8 @@ impl VersionCaller {
     }
 }
 
-/// One content the file has or had. `author` is the member of a share who saved it, `None` for the owner.
+/// One content the file has or had. `author` is the member of a share who saved it, `None` for the
+/// owner and for a file received through an upload link.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileVersion {
     pub revision_id: Uuid,
@@ -35,6 +36,8 @@ pub struct FileVersion {
     /// The instant it may be collected; `None` for the current version.
     pub kept_until: Option<Timestamp>,
     pub author: Option<Uuid>,
+    /// Received through an upload link, which may be gone (ADR-027).
+    pub upload_link: Option<Uuid>,
 }
 
 /// `earlier` is newest first by the time of saving. `next` is the opaque key of the following page.

@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::samples::{NODE, REVISION, WHEN, committed, download, node, revision};
 use crate::auth::support::MEMBER_ACCOUNT;
 use crate::harness::Script;
-use crate::sharing::support::{SHARE_ACCOUNT, derived};
+use crate::sharing::support::{SHARE_ACCOUNT, derived, upload_scope};
 
 const SHARE: Uuid = Uuid::from_u128(0xF8);
 
@@ -29,7 +29,53 @@ fn version() -> FileVersion {
         created_at: WHEN,
         kept_until: Some(WHEN),
         author: Some(MEMBER_ACCOUNT),
+        upload_link: None,
     }
+}
+
+/// The routes of an upload link: a live link, then the answer of 03.
+pub(super) fn prepare_link_upload(script: &Script, owner: &str) -> bool {
+    script.push(
+        "PublicShareService::authorize_upload",
+        Ok::<_, PublicShareError>(upload_scope()),
+    );
+    match owner {
+        "LinkUploads::start_upload" => script.push(
+            "LinkUploads::start_upload",
+            Ok::<_, UploadError>(LinkUploadOutcome::Received),
+        ),
+        "LinkUploads::get_upload" => script.push(
+            "LinkUploads::get_upload",
+            Ok::<_, UploadError>(UploadState {
+                need_blocks: Vec::new(),
+                received_count: 0,
+                expires_at: WHEN,
+            }),
+        ),
+        "LinkUploads::abort_upload" => {
+            script.push("LinkUploads::abort_upload", Ok::<(), UploadError>(()));
+        }
+        "LinkUploads::put_block" => {
+            script.push("LinkUploads::put_block", Ok::<_, UploadError>(BlockAck));
+        }
+        "LinkUploads::stage_small" => script.push(
+            "LinkUploads::stage_small",
+            Ok::<_, UploadError>(Staged {
+                staged_key: Uuid::from_u128(0xF5),
+                size: 0,
+            }),
+        ),
+        "LinkUploads::commit_upload" => script.push(
+            "LinkUploads::commit_upload",
+            Ok::<(), CommitServiceError>(()),
+        ),
+        "LinkUploads::commit_batch" => script.push(
+            "LinkUploads::commit_batch",
+            Ok::<Vec<Result<(), EntryError>>, CommitServiceError>(vec![Ok(())]),
+        ),
+        _ => return false,
+    }
+    true
 }
 
 pub(super) fn prepare_shared(script: &Script, owner: &str) -> bool {

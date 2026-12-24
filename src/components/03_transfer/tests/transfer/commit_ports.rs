@@ -133,6 +133,18 @@ impl PausingCommit {
         });
         (reached_rx, resume_tx)
     }
+
+    async fn wait(&self) {
+        let pause = self
+            .pause
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(Pause { reached, resume }) = pause {
+            reached.send(()).expect("the test waits for the pause");
+            resume.await.expect("the test resumes the publish");
+        }
+    }
 }
 
 #[async_trait]
@@ -144,15 +156,21 @@ impl TreeCommit for PausingCommit {
         effects: Vec<Arc<dyn CommitEffect>>,
         now: Timestamp,
     ) -> Result<PublishResult, TreeCommitError> {
-        let pause = self
-            .pause
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        if let Some(Pause { reached, resume }) = pause {
-            reached.send(()).expect("the test waits for the pause");
-            resume.await.expect("the test resumes the publish");
-        }
+        self.wait().await;
         self.inner.publish(actor, entries, effects, now).await
+    }
+
+    async fn publish_received(
+        &self,
+        owner: Uuid,
+        link_id: Uuid,
+        entries: Vec<PublishEntry>,
+        effects: Vec<Arc<dyn CommitEffect>>,
+        now: Timestamp,
+    ) -> Result<PublishResult, TreeCommitError> {
+        self.wait().await;
+        self.inner
+            .publish_received(owner, link_id, entries, effects, now)
+            .await
     }
 }

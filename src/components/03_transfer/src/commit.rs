@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 use crate::access::Access;
 use crate::commit_effect::{BlobCommitEffect, SESSION_GONE};
+use crate::link::{LINK_ENDED, LinkCommitEffect};
 use crate::progress::{SessionProgress, SharedProgress};
 use crate::sniff::{HEAD_LEN, sniff};
 use crate::upload::PgUploadService;
@@ -123,10 +124,11 @@ impl PgUploadService {
             reserved_bytes: info.declared_size,
             import_hint: request.import_hint,
         };
-        let mut effects: Vec<Arc<dyn CommitEffect>> = vec![Arc::new(effect)];
+        let mut effects = link_effect(access);
+        effects.push(Arc::new(effect));
         effects.extend(self.commit_effects.iter().cloned());
         let (parent, name, base) = (request.parent_id, &request.name, request.base_revision);
-        let mut looked_up_again = matches!(access, Access::Own(_));
+        let mut looked_up_again = !matches!(access, Access::Shared { .. });
         let result = loop {
             let entry = PublishEntry {
                 target: self.target(access, parent, name, base).await?,
@@ -199,6 +201,11 @@ impl PgUploadService {
             Access::Shared { scope, tree, .. } => {
                 tree.publish(scope, label, entries, effects, now).await
             }
+            Access::Link { scope, .. } => {
+                self.commit
+                    .publish_received(scope.owner, scope.link_id, entries, effects, now)
+                    .await
+            }
         };
         published.map_err(publish_error)
     }
@@ -229,6 +236,7 @@ impl PgUploadService {
             Access::Shared { scope, tree, .. } => {
                 tree.file_to_save(scope, base).await.map_err(unexpected)?
             }
+            Access::Link { .. } => None,
         };
         Ok(node.map_or_else(new, |node_id| Target::Existing {
             node_id,
@@ -311,6 +319,17 @@ pub(crate) fn check_blocklist(
     Ok(hashes)
 }
 
+/// The effects of a commit start with the one that holds the upload link.
+pub(crate) fn link_effect(access: Access<'_>) -> Vec<Arc<dyn CommitEffect>> {
+    match access {
+        Access::Link { scope, guard } => vec![Arc::new(LinkCommitEffect {
+            scope: scope.clone(),
+            guard: Arc::clone(guard),
+        })],
+        Access::Own(_) | Access::Shared { .. } => Vec::new(),
+    }
+}
+
 fn single(published: PublishResult) -> Result<EntryResult, CommitServiceError> {
     match published {
         PublishResult::Published(mut results) if results.len() == 1 => {
@@ -344,6 +363,7 @@ pub(crate) fn publish_error(error: TreeCommitError) -> CommitServiceError {
         TreeCommitError::CommitIdReused => CommitServiceError::CommitIdReused,
         TreeCommitError::NotFound => CommitServiceError::NotFound,
         TreeCommitError::Forbidden => CommitServiceError::Forbidden,
+        TreeCommitError::EffectFailed(LINK_ENDED) => CommitServiceError::NotFound,
         TreeCommitError::Unexpected(fault) => CommitServiceError::Unexpected(fault),
         other => unexpected(other),
     }

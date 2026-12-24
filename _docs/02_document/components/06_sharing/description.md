@@ -25,6 +25,8 @@
 | `create` | account, node id, `expires_in?` (default `share_default_ttl`), `password?`, `upload_limit?` (bytes; makes it an upload link) | `CreatedShare{id, token (plaintext, only here), url_path, expires_at, has_password}` | `TargetNotFound` (`Gone`: other accounts' ids, tombstoned, purged), `TargetNotShareable` (a folder for a download link; a file or the root folder for an upload link; anything in a vault), `ExpiryOutOfRange`, `UploadLimitOutOfRange` |
 | `list` | account, optional node id | `[ShareInfo]` (no token) | none |
 | `revoke` | account, share id | `()` idempotent | `NotFound` |
+The revoke of an upload link takes the owner's account lock and ends 03's unfinished uploads of the link in the same transaction (`UploadLinkSessions`); receiving is in `upload_link.rs` (`authorize_upload`, `PgUploadLinkGuard`), contract `../../contracts/06_sharing/upload_links.md`.
+
 Scope for all: `SessionOnly` (device tokens get 403, AC-57). A download link targets a file (decision 15), an upload link a folder (AZ-4787, ADR-027); `create` refuses the other kind with `TargetNotShareable` (a folder is told apart from a gone node by `kind`, not by the error of a lookup). Vault files cannot be link-shared in v1.2 either (`TargetNotShareable`): `create` reads `LiveFile.vault` from 02's `resolve_live_file` (the node's `vault_id`, E-30/c01, AZ-3927); 06 never calls 20. The vault root is refused as well. `PgShareGuard::is_shared` counts a live upload link, so its folder cannot become a vault; it has no clock and uses SQL `now()`, the one exception to the rule on `Clock` below. A folder that became a vault in the same moment opens nothing: every visit reads the membership again.
 
 ### PublicShareService (visitor side, no account)

@@ -11,7 +11,7 @@ use axum::extract::{FromRequestParts, RawPathParams, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use contracts::{AccessGrant, RevisionOrCurrent, ShareOpen};
+use contracts::{AccessGrant, RevisionOrCurrent, ShareOpen, UploadLinkScope};
 use sc_error::{CorrelationId, DomainError, ErrorCode};
 use sc_ids::{RawToken, TokenKind};
 use std::net::IpAddr;
@@ -35,7 +35,21 @@ pub(super) struct Visitor {
     token: RawToken,
     client_ip: IpAddr,
     grant: Option<AccessGrant>,
-    request_id: CorrelationId,
+    pub(super) request_id: CorrelationId,
+}
+
+impl Visitor {
+    /// The upload link of this request, as it is now.
+    pub(super) async fn upload_scope(
+        &self,
+        services: &Services,
+    ) -> Result<UploadLinkScope, ApiProblem> {
+        services
+            .public_shares
+            .authorize_upload(&self.token, self.grant.as_ref(), self.client_ip)
+            .await
+            .map_err(refused(self.request_id))
+    }
 }
 
 impl FromRequestParts<Services> for Visitor {

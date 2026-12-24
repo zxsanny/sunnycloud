@@ -2,7 +2,7 @@
 //! `abort_upload`, `stage_small`, the commit effects, the staged rows of `commit_batch`, the reaper, the account
 //! erase and `ReservationSource`. Every statement names the account, so a row of another account is never read or
 //! written even in system scope; those that find or count rows for a caller also name who sends
-//! (`created_by`: a member of a share, NULL for the account itself). Timestamps travel as Unix microseconds.
+//! (`created_by`: a member of a share or an upload link, NULL for the account itself). Timestamps travel as Unix microseconds.
 
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};

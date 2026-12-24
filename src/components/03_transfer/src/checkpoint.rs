@@ -22,9 +22,15 @@ pub(crate) struct CheckpointPolicy {
     pub interval: Duration,
 }
 
-/// The rolling expiry a checkpoint writes; `None` past the timestamp range.
-pub(crate) fn rolled_expiry(last_checkpoint_at: Timestamp, ttl: Duration) -> Option<Timestamp> {
-    last_checkpoint_at.checked_add(ttl)
+/// The rolling expiry a start or a checkpoint writes, never after `ends_at`, the end of the upload link; `None` past the
+/// timestamp range.
+pub(crate) fn rolled_expiry(
+    last_checkpoint_at: Timestamp,
+    ttl: Duration,
+    ends_at: Option<Timestamp>,
+) -> Option<Timestamp> {
+    let rolled = last_checkpoint_at.checked_add(ttl)?;
+    Some(ends_at.map_or(rolled, |end| end.min(rolled)))
 }
 
 /// The checkpoint bookkeeping of one session. `active` is the last acknowledged block (or the start or load).
@@ -196,12 +202,15 @@ mod tests {
         let ttl = Duration::from_millis(400);
 
         // Act
-        let expiry = rolled_expiry(last_checkpoint_at, ttl);
-        let overflow = rolled_expiry(Timestamp::from_unix_micros(i64::MAX), ttl);
+        let expiry = rolled_expiry(last_checkpoint_at, ttl, None);
+        let overflow = rolled_expiry(Timestamp::from_unix_micros(i64::MAX), ttl, None);
+        let link_ends = Timestamp::from_unix_micros(1_200_000);
+        let cut = rolled_expiry(last_checkpoint_at, ttl, Some(link_ends));
 
         // Assert
         assert_eq!(expiry, Some(Timestamp::from_unix_micros(1_400_000)));
         assert_eq!(overflow, None);
+        assert_eq!(cut, Some(link_ends));
     }
 
     #[test]

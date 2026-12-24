@@ -109,6 +109,12 @@ pub enum UploadError {
     /// v1.3, through a share only: the member may view, not edit.
     #[error("forbidden")]
     Forbidden,
+    /// Through an upload link only: the link takes no more bytes or files.
+    #[error("upload link full")]
+    LinkFull,
+    /// Through an upload link only: the owner's quota or the disk has no room; a visitor is not told which.
+    #[error("cannot receive")]
+    CannotReceive,
     #[error("storage full")]
     StorageFull,
     #[error("storage failure")]

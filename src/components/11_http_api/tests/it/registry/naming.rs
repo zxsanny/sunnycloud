@@ -76,6 +76,12 @@ const CONTRACT_PATHS: &[&str] = &[
     "/api/v1/public-shares/{token}/password-verifications",
     "/api/v1/public-shares/{token}/content",
     "/api/v1/public-shares/{token}/thumbnail",
+    "/api/v1/public-shares/{token}/uploads",
+    "/api/v1/public-shares/{token}/uploads/{upload_id}",
+    "/api/v1/public-shares/{token}/uploads/{upload_id}/blocks/{index}",
+    "/api/v1/public-shares/{token}/staged-uploads/{staged_key}",
+    "/api/v1/public-shares/{token}/commits",
+    "/api/v1/public-shares/{token}/commits:batch",
     "/api/v1/nodes/{node_id}/thumbnail",
     "/api/v1/nodes/{node_id}/transcode",
     "/api/v1/thumbnail-states",
@@ -182,6 +188,7 @@ fn only_two_colon_forms_exist_in_the_document() {
         colon,
         [
             "/api/v1/commits:batch",
+            "/api/v1/public-shares/{token}/commits:batch",
             "/api/v1/received-shares/{share_id}/commits:batch",
             "/api/v1/revisions:lookup",
         ]

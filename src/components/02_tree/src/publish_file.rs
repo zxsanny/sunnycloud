@@ -156,6 +156,7 @@ pub(crate) async fn insert_revision(
         node,
         revision: &at.entry.revision,
         author: at.access.member(),
+        upload_link: at.access.upload_link(),
         vault,
         now: at.now,
     };

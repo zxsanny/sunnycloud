@@ -18,8 +18,9 @@ use sc_ids::{RawToken, sha256_token};
 use uuid::Uuid;
 
 use crate::lookup_repo::{self, LinkRow};
-use crate::public::{DUMMY_TARGET, live_link, run_unexpected};
+use crate::public::run_unexpected;
 use crate::service::{PgShareService, SHARE_LINK};
+use crate::target::{DUMMY_TARGET, live_link};
 
 /// A live file with its current revision: what a live link may serve.
 #[derive(Debug, Clone, PartialEq, Eq)]

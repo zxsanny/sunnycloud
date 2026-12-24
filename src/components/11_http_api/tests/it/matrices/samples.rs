@@ -10,7 +10,7 @@ use sc_clock::Timestamp;
 use sc_ids::{RawToken, TokenKind};
 use uuid::Uuid;
 
-use super::samples_shared::prepare_shared;
+use super::samples_shared::{prepare_link_upload, prepare_shared};
 use crate::harness::Script;
 use crate::sharing::support::{allowed, derived, full, grant, shared_file};
 
@@ -93,6 +93,9 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
         || owner.starts_with("VaultService::") && owner.contains("shared")
     {
         return prepare_shared(script, owner);
+    }
+    if owner.starts_with("LinkUploads::") {
+        return prepare_link_upload(script, owner);
     }
     match owner {
         "AccountDeletionService::request" => script.push(

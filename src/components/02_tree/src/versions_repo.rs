@@ -13,7 +13,7 @@ macro_rules! versions {
         concat!(
             "SELECT r.id, r.size, (extract(epoch FROM r.created_at) * 1000000)::bigint, \
              CASE WHEN r.id = n.current_revision_id THEN NULL \
-             ELSE (extract(epoch FROM g.due_at) * 1000000)::bigint END, r.created_by \
+             ELSE (extract(epoch FROM g.due_at) * 1000000)::bigint END, r.created_by, r.upload_link_id \
              FROM revisions r JOIN nodes n ON n.id = r.node_id AND n.account_id = r.account_id \
              LEFT JOIN blob_gc g ON g.blob_id = r.blob_id AND g.account_id = r.account_id \
              WHERE r.account_id = $1 AND r.node_id = $2 ",
@@ -99,5 +99,6 @@ fn version(row: &PgRow) -> Result<FileVersion, DbError> {
             .try_get::<Option<i64>, _>(3)?
             .map(Timestamp::from_unix_micros),
         author: row.try_get(4)?,
+        upload_link: row.try_get(5)?,
     })
 }

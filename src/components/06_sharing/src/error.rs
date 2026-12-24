@@ -30,4 +30,6 @@ pub(crate) enum TxError {
     Db(#[from] DbError),
     #[error(transparent)]
     Audit(#[from] AuditError),
+    #[error("a port failed")]
+    Port(#[source] contracts::Fault),
 }

@@ -57,10 +57,10 @@ const INSERT_FILE: &str = "INSERT INTO nodes (id, account_id, parent_id, kind, n
     ON CONFLICT (parent_id, name_key) WHERE deleted_at IS NULL DO NOTHING";
 
 const INSERT_REVISION: &str = "INSERT INTO revisions (id, account_id, node_id, blob_id, size, content_hash, \
-    blocklist, media_type, client_mtime, client_meta, created_at, created_by) \
+    blocklist, media_type, client_mtime, client_meta, created_at, created_by, upload_link_id) \
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, \
     'epoch'::timestamptz + $9::bigint * interval '1 microsecond', $10::jsonb, \
-    'epoch'::timestamptz + $11::bigint * interval '1 microsecond', $12)";
+    'epoch'::timestamptz + $11::bigint * interval '1 microsecond', $12, $13)";
 
 const SET_CURRENT: &str = "UPDATE nodes SET current_revision_id = $3, \
     updated_at = 'epoch'::timestamptz + $4::bigint * interval '1 microsecond' \
@@ -120,6 +120,7 @@ pub(crate) struct NewRevisionRow<'a> {
     pub node: Uuid,
     pub revision: &'a NewRevision,
     pub author: Option<Uuid>,
+    pub upload_link: Option<Uuid>,
     pub vault: bool,
     pub now: Timestamp,
 }
@@ -153,6 +154,7 @@ pub(crate) async fn insert_revision(
         .bind(client_meta)
         .bind(row.now.as_unix_micros())
         .bind(row.author)
+        .bind(row.upload_link)
         .execute(tx.conn())
         .await?;
     Ok(())

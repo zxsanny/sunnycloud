@@ -29,6 +29,10 @@
 ### SharedTree (a member of a share, ADR-020)
 The reads and folder changes above for another user, kept inside the shared item: `PgSharedTree` (`shared.rs`, statements in `shared_repo`). Rules: `../../contracts/06_sharing/user_shares.md`. It runs the same mutations as `TreeService` and the same publish as `TreeCommit`, with the checks of `Access::Shared` in the same transaction. A revision a member saves carries `created_by`.
 
+### Files of an upload link (ADR-027)
+
+`TreeCommit::publish_received` is `publish` for a visitor (`Access::Link`): the caller's effects check the link, a taken name gets a free one, and the revision keeps the link's id (`upload_link_id`), which `FileVersions` shows.
+
 ### TreeReader (reads; also the former `NodeResolver`)
 | Method | Output | Notes |
 |---|---|---|

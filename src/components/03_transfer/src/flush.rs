@@ -68,8 +68,9 @@ impl PgUploadService {
             };
             let (run, unsaved) = CheckpointRun::take(&session, taken);
             if taken > 0 {
-                let expires_at = rolled_expiry(now, self.config.upload_session_ttl)
-                    .ok_or_else(|| Box::new(FlushFault::ExpiryOverflow) as Fault)?;
+                let expires_at =
+                    rolled_expiry(now, self.config.upload_session_ttl, session.info().ends_at)
+                        .ok_or_else(|| Box::new(FlushFault::ExpiryOverflow) as Fault)?;
                 let account = session.info().account;
                 let row = Progress {
                     id: upload_id,

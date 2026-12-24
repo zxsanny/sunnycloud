@@ -15,9 +15,10 @@ use sc_ids::{RawToken, sha256_token};
 
 use crate::error::SharingError;
 use crate::lookup_repo;
-use crate::public::{live_link, run_unexpected};
+use crate::public::run_unexpected;
 use crate::service::PgShareService;
 use crate::share_repo;
+use crate::target::live_link;
 
 /// A long upload must not stop for the password; a revoke still ends it, since every request reads the link again.
 const UPLOAD_GRANT_TTL: Duration = Duration::from_secs(24 * 3600);

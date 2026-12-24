@@ -73,6 +73,9 @@ pub(crate) struct Committing<'a> {
     pub now: Timestamp,
 }
 
+/// Stands for the device in the name a received file gets when its own is taken.
+const UPLOAD_LINK_LABEL: &str = "upload link";
+
 #[async_trait]
 impl TreeCommit for PgTreeService {
     async fn publish(
@@ -86,6 +89,23 @@ impl TreeCommit for PgTreeService {
             account: actor.account_id,
             label: &actor.device_label,
             access: Access::Own,
+            now,
+        };
+        self.publish_as(&commit, &entries, &effects).await
+    }
+
+    async fn publish_received(
+        &self,
+        owner: Uuid,
+        link_id: Uuid,
+        entries: Vec<PublishEntry>,
+        effects: Vec<Arc<dyn CommitEffect>>,
+        now: Timestamp,
+    ) -> Result<PublishResult, TreeCommitError> {
+        let commit = Commit {
+            account: owner,
+            label: UPLOAD_LINK_LABEL,
+            access: Access::Link(link_id),
             now,
         };
         self.publish_as(&commit, &entries, &effects).await

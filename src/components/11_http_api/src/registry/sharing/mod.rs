@@ -3,6 +3,8 @@
 
 mod grant;
 mod owner;
+mod upload_wire;
+mod uploads;
 mod visitor;
 mod wire;
 
@@ -147,7 +149,7 @@ const fn thumbnail(method: HttpMethod) -> RouteSpec {
 }
 
 pub(super) fn routes() -> Vec<RouteDef> {
-    vec![
+    let mut routes = vec![
         RouteDef::new(CREATE, |context, filter| {
             on(filter, owner::create).with_state(services(context))
         }),
@@ -175,5 +177,7 @@ pub(super) fn routes() -> Vec<RouteDef> {
         RouteDef::new(thumbnail(HttpMethod::Head), |context, filter| {
             on(filter, visitor::thumbnail).with_state(services(context))
         }),
-    ]
+    ];
+    routes.extend(uploads::routes());
+    routes
 }

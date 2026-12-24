@@ -19,7 +19,7 @@ One typed way to write the `audit_log` table (data model 10.1). It makes it impo
 AuditEvent:
   event: enum (sign_in, device_approved, device_revoked, session_revoked, refresh_reuse,
                share_created, share_revoked, share_accessed, admin_action, account_deleted,
-               abuse_trip, vault_failure, scrub_mismatch, scrub_summary, blob_repaired)
+               abuse_trip, vault_failure, scrub_mismatch, scrub_summary, blob_repaired, file_received)
   actor_account_id: Uuid (optional)
   actor_session_id: Uuid (optional)
   subject: SubjectRef { type: enum, id: Uuid } (optional)

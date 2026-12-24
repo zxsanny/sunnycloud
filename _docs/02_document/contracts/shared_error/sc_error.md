@@ -52,7 +52,7 @@ Sources: `common-helpers/02_helper_error.md` (status table authoritative), `epic
 | 429 | `rate_limited` (+ `retry_after`) |
 | 500 | `internal` (tier 3 only, no detail) |
 | 503 | `service_unavailable`, `overloaded` (+ `retry_after`) |
-| 507 | `quota_exceeded`, `free_space_floor` |
+| 507 | `quota_exceeded`, `free_space_floor`, `upload_link_full`, `cannot_receive` (the last two only to a visitor of an upload link) |
 
 Naming: the Rust type is `CorrelationId`; on the wire (body field, `X-Request-Id` header, logs) it is `request_id` (E-02 risk 3).
 

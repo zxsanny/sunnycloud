@@ -77,7 +77,7 @@ impl Script {
 
 /// The port methods of the recording stubs that write state, from the owners' port contracts (`contracts`).
 /// Reads, and the visitor checks of 06 whose only write is an access audit, are not listed.
-pub const STATE_CHANGING_PORT_METHODS: [&str; 89] = [
+pub const STATE_CHANGING_PORT_METHODS: [&str; 95] = [
     "FileVersions::restore_version",
     "TreeService::create_folder",
     "TreeService::update_node",
@@ -103,6 +103,12 @@ pub const STATE_CHANGING_PORT_METHODS: [&str; 89] = [
     "SharedUploads::stage_small",
     "SharedUploads::commit_upload",
     "SharedUploads::commit_batch",
+    "LinkUploads::start_upload",
+    "LinkUploads::put_block",
+    "LinkUploads::abort_upload",
+    "LinkUploads::stage_small",
+    "LinkUploads::commit_upload",
+    "LinkUploads::commit_batch",
     "SignInService::begin",
     "SignInService::complete",
     "SignInService::begin_link",

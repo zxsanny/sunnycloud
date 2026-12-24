@@ -22,7 +22,10 @@ pub(crate) async fn check_parent(
     base_revision: Option<Uuid>,
 ) -> Result<bool, UploadError> {
     let found = match access {
-        Access::Own(account) => tree.get_node(account, NodeSelector::Id(parent_id)).await,
+        Access::Own(_) | Access::Link { .. } => {
+            tree.get_node(access.account(), NodeSelector::Id(parent_id))
+                .await
+        }
         Access::Shared { scope, tree, .. } => {
             let file = match base_revision {
                 Some(base) => tree.file_to_save(scope, base).await.map_err(tree_fault)?,
@@ -61,6 +64,8 @@ pub(crate) async fn same_content(
 ) -> Result<Option<Uuid>, UploadError> {
     let account = match access {
         Access::Own(account) => account,
+        // Whatever the folder holds, a visitor sends the file and learns nothing (ADR-027).
+        Access::Link { .. } => return Ok(None),
         Access::Shared { scope, tree, .. } => {
             let Some(base) = base_revision else {
                 return Ok(None);

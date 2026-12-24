@@ -24,8 +24,12 @@ fn file_hash(value: &Value) -> Option<FileHash> {
     digest(value.as_str()?).map(FileHash::from_bytes)
 }
 
-fn size(value: &Value) -> Option<i64> {
+pub(in crate::registry) fn size(value: &Value) -> Option<i64> {
     value.as_i64().filter(|size| *size >= 0)
+}
+
+pub(in crate::registry) fn blocklist(list: &Value) -> Option<Vec<Hash32>> {
+    list.as_array()?.iter().map(hash32).collect()
 }
 
 fn import_hint(members: &Map<String, Value>) -> Option<bool> {
@@ -73,9 +77,7 @@ pub(in crate::registry) fn commit_upload(body: &Value) -> Option<CommitUpload> {
             "import_hint",
         ],
     )?;
-    let blocklist = required(members, "blocklist", |list| {
-        list.as_array()?.iter().map(hash32).collect()
-    })?;
+    let blocklist = required(members, "blocklist", blocklist)?;
     Some(CommitUpload {
         upload_id: required(members, "upload_id", uuid)?,
         parent_id: required(members, "parent_id", uuid)?,

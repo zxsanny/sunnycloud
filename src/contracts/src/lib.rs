@@ -99,10 +99,11 @@ pub use registries::{
     ReadinessStatus,
 };
 pub use sharing::{
-    AccessGrant, CreatedShare, Mail, Mailer, NodeShares, PublicShareError, PublicShareService,
-    ReceivedShare, ShareContent, ShareDerived, ShareEmail, ShareError, ShareGuard, ShareGuardError,
-    ShareInfo, ShareMember, ShareOpen, ShareRole, ShareService, SharedScope, UploadAllowance,
-    UserShareError, UserShareService,
+    AccessGrant, CreatedShare, Mail, Mailer, NodeShares, OpenUploads, PublicShareError,
+    PublicShareService, ReceivedFile, ReceivedShare, ShareContent, ShareDerived, ShareEmail,
+    ShareError, ShareGuard, ShareGuardError, ShareInfo, ShareMember, ShareOpen, ShareRole,
+    ShareService, SharedScope, UploadAllowance, UploadLinkError, UploadLinkGuard, UploadLinkScope,
+    UploadLinkSessions, UserShareError, UserShareService,
 };
 pub use storage_machine::{
     AddedStorageMachine, CopyAnswer, CopyQuestion, EraseStopError, ForeignFrame,
@@ -113,16 +114,17 @@ pub use storage_machine::{
     StorageMachineState, StorageMachineView,
 };
 pub use transfer::{
-    BatchCommit, BatchEntry, BatchEntryResult, BatchResult, BlockAck, CommitService,
-    CommitServiceError, CommitUpload, Committed, DRIVE_PROGRESS_SKIPPED_MAX, Disposition, Download,
-    DownloadError, DownloadOptions, DownloadService, DownloadStatus, DriveFolderEntry,
-    DriveImportChoices, DriveImportError, DriveImportNotifier, DriveImportProgress,
-    DriveImportService, DriveImportSubscription, DriveRun, DriveRunAction, DriveRunFailure,
-    DriveRunState, DriveSkippedFile, EntryError, ExistingFile, FileOutcome, FolderImport,
-    ImportError, ImportPlan, MAX_FINISH_BLOCKS, MAX_FINISH_BODY, PlannedFile, ReadyFile,
+    BatchCommit, BatchEntry, BatchEntryResult, BatchResult, BlockAck, CommitLinkBatch,
+    CommitLinkUpload, CommitService, CommitServiceError, CommitUpload, Committed,
+    DRIVE_PROGRESS_SKIPPED_MAX, Disposition, Download, DownloadError, DownloadOptions,
+    DownloadService, DownloadStatus, DriveFolderEntry, DriveImportChoices, DriveImportError,
+    DriveImportNotifier, DriveImportProgress, DriveImportService, DriveImportSubscription,
+    DriveRun, DriveRunAction, DriveRunFailure, DriveRunState, DriveSkippedFile, EntryError,
+    ExistingFile, FileOutcome, FolderImport, ImportError, ImportPlan, LinkBatchEntry,
+    LinkUploadOutcome, LinkUploads, MAX_FINISH_BLOCKS, MAX_FINISH_BODY, PlannedFile, ReadyFile,
     ReservationError, ReservationSource, RevisionOrCurrent, SharedUploads, SkipReason, Skipped,
-    SourceEntry, SourceKind, SourcePath, Staged, StartUpload, StartUploadOutcome, Started,
-    UploadError, UploadService, UploadState,
+    SourceEntry, SourceKind, SourcePath, Staged, StartLinkUpload, StartUpload, StartUploadOutcome,
+    Started, UploadError, UploadService, UploadState,
 };
 pub use tree::{
     Begin, BlobRevision, CommitActor, CommitEffect, EffectError, EntryFailure, EntryOutcome,

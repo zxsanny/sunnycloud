@@ -123,6 +123,7 @@ impl Harness {
             tree,
             audit,
             limiter,
+            Arc::new(NoUploads),
             config,
         )
     }
@@ -222,4 +223,20 @@ pub fn sqlstate(error: &sqlx::Error) -> String {
         .and_then(|database| database.code())
         .map(|code| code.into_owned())
         .unwrap_or_else(|| format!("not a database error: {error}"))
+}
+
+/// 03's unfinished uploads: none here. The real ones are ended in the tests of 03.
+struct NoUploads;
+
+#[contracts::async_trait]
+impl contracts::UploadLinkSessions for NoUploads {
+    async fn end(
+        &self,
+        _: &mut sc_db::DbTx,
+        _: Uuid,
+        _: Uuid,
+        _: sc_clock::Timestamp,
+    ) -> Result<(), contracts::Fault> {
+        Ok(())
+    }
 }

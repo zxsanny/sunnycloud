@@ -27,6 +27,8 @@ mod import;
 mod janitor_repo;
 mod janitors;
 mod lifecycle;
+mod link;
+mod link_repo;
 mod piece_repo;
 mod progress;
 mod put_block;
@@ -54,6 +56,7 @@ pub use import::{
 };
 pub use janitors::{IdleFlush, ReceiptJanitor, SessionReaper};
 pub use lifecycle::PgTransferLifecycle;
+pub use link::{PgLinkUploads, PgUploadLinkSessions};
 pub use progress::{
     BlockStart, Checkpoint, CheckpointError, Piece, ProgressError, ProgressTable, SessionInfo,
     SessionProgress, SharedProgress, Unsaved,

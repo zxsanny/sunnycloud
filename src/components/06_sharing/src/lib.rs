@@ -30,6 +30,8 @@ mod secret;
 mod service;
 mod share_repo;
 mod smtp;
+mod target;
+mod upload_link;
 mod vault_mail;
 
 pub use config::{
@@ -42,4 +44,5 @@ pub use members::{PgShareGuard, PgUserShareService};
 pub use secret::SHARE_TOKEN_PREFIX;
 pub use service::PgShareService;
 pub use smtp::{MailConfig, SmtpMailer};
+pub use upload_link::PgUploadLinkGuard;
 pub use vault_mail::ShareMail;

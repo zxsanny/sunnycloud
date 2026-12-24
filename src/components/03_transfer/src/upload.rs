@@ -26,8 +26,9 @@ use uuid::Uuid;
 use crate::access::{Access, Sender};
 use crate::blocks::{BLOCK_SIZE_U32, as_u32, block_count, need_blocks};
 use crate::caps::InflightCaps;
-use crate::checkpoint::CheckpointMark;
+use crate::checkpoint::{CheckpointMark, rolled_expiry};
 use crate::config::TransferConfig;
+use crate::link::link_error;
 use crate::progress::{ProgressTable, SessionInfo};
 use crate::session_repo::{self, CLIENT_KEY_INDEX, KeyRow, NewSession};
 use crate::shortcut;
@@ -220,6 +221,7 @@ impl PgUploadService {
         let info = SessionInfo {
             account,
             member: access.sender().member,
+            ends_at: access.sender().ends_at,
             declared_size: size,
             handle,
         };
@@ -288,8 +290,7 @@ impl PgUploadService {
     ) -> Result<Started, TxOutcome> {
         let (account, sender) = (access.account(), access.sender());
         let now = self.clock.now_utc();
-        let expires_at = now
-            .checked_add(self.config.upload_session_ttl)
+        let expires_at = rolled_expiry(now, self.config.upload_session_ttl, sender.ends_at)
             .ok_or_else(|| {
                 stop(UploadError::Unexpected(Box::new(
                     StartFault::ExpiryOverflow,
@@ -318,6 +319,9 @@ impl PgUploadService {
                         .await
                         .map_err(|fault| stop(UploadError::Unexpected(fault)))?;
                 }
+                self.link_room(tx, access, request.declared_size)
+                    .await
+                    .map_err(stop)?;
                 self.quota
                     .reserve(tx, account, request.declared_size)
                     .await
@@ -377,11 +381,11 @@ impl PgUploadService {
     }
 
     /// The first step of every transaction that writes for a caller. For a member it also holds the share until the
-    /// transaction ends.
+    /// transaction ends, and for a visitor the upload link.
     pub(crate) async fn admit(&self, tx: &mut DbTx, access: Access<'_>) -> Result<(), UploadError> {
         let inactive = match access {
             Access::Own(_) => UploadError::AccountNotActive,
-            Access::Shared { .. } => UploadError::NotFound,
+            Access::Shared { .. } | Access::Link { .. } => UploadError::NotFound,
         };
         self.guard
             .ensure_active(tx, access.account())
@@ -390,17 +394,20 @@ impl PgUploadService {
                 AccountGuardError::AccountNotActive => inactive,
                 AccountGuardError::Unexpected(fault) => UploadError::Unexpected(fault),
             })?;
-        let Access::Shared { scope, guard, .. } = access else {
-            return Ok(());
-        };
-        guard
-            .hold_for_write(tx, scope)
-            .await
-            .map_err(|error| match error {
-                ShareGuardError::Ended => UploadError::NotFound,
-                ShareGuardError::ReadOnly => UploadError::Forbidden,
-                ShareGuardError::Unexpected(fault) => UploadError::Unexpected(fault),
-            })
+        match access {
+            Access::Own(_) => Ok(()),
+            Access::Shared { scope, guard, .. } => {
+                guard
+                    .hold_for_write(tx, scope)
+                    .await
+                    .map_err(|error| match error {
+                        ShareGuardError::Ended => UploadError::NotFound,
+                        ShareGuardError::ReadOnly => UploadError::Forbidden,
+                        ShareGuardError::Unexpected(fault) => UploadError::Unexpected(fault),
+                    })
+            }
+            Access::Link { scope, guard } => guard.hold(tx, scope).await.map_err(link_error),
+        }
     }
 
     fn started(&self, upload_id: Uuid, need_blocks: Vec<u32>, expires_at: Timestamp) -> Started {

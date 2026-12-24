@@ -24,10 +24,11 @@ pub enum AuditEventKind {
     ScrubSummary,
     /// A damaged or missing file of the main server replaced by a data server's verified copy (AZ-4515).
     BlobRepaired,
+    FileReceived,
 }
 
 impl AuditEventKind {
-    pub const ALL: [AuditEventKind; 15] = [
+    pub const ALL: [AuditEventKind; 16] = [
         AuditEventKind::SignIn,
         AuditEventKind::DeviceApproved,
         AuditEventKind::DeviceRevoked,
@@ -43,6 +44,7 @@ impl AuditEventKind {
         AuditEventKind::ScrubMismatch,
         AuditEventKind::ScrubSummary,
         AuditEventKind::BlobRepaired,
+        AuditEventKind::FileReceived,
     ];
 
     /// The value stored in `audit_log.event`.
@@ -63,6 +65,7 @@ impl AuditEventKind {
             AuditEventKind::ScrubMismatch => "scrub_mismatch",
             AuditEventKind::ScrubSummary => "scrub_summary",
             AuditEventKind::BlobRepaired => "blob_repaired",
+            AuditEventKind::FileReceived => "file_received",
         }
     }
 
@@ -129,13 +132,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_codes_round_trip_and_are_the_fifteen_stored_values() {
+    fn the_codes_round_trip_and_are_the_sixteen_stored_values() {
         let codes: Vec<&str> = AuditEventKind::ALL
             .iter()
             .map(|kind| kind.as_str())
             .collect();
 
-        assert_eq!(codes.len(), 15);
+        assert_eq!(codes.len(), 16);
         for kind in AuditEventKind::ALL {
             assert_eq!(AuditEventKind::from_code(kind.as_str()), Some(kind));
         }

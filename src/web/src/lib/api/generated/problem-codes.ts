@@ -57,4 +57,6 @@ export const PROBLEM_CODES: ReadonlySet<string> = new Set([
   'overloaded',
   'quota_exceeded',
   'free_space_floor',
+  'upload_link_full',
+  'cannot_receive',
 ]);

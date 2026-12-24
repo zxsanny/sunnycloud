@@ -193,3 +193,58 @@ pub(crate) async fn delete_on_nodes(
         .await?;
     Ok(())
 }
+
+const TAKES_FILES: &str = "SELECT EXISTS (SELECT 1 FROM share_links \
+    WHERE id = $1 AND account_id = $2 AND upload_limit_bytes IS NOT NULL AND revoked_at IS NULL \
+    AND expires_at > 'epoch'::timestamptz + $3::bigint * interval '1 microsecond')";
+
+const RECEIVED: &str = "SELECT upload_limit_bytes, received_bytes, received_files FROM share_links \
+    WHERE id = $1 AND account_id = $2";
+
+const ADD_RECEIVED: &str = "UPDATE share_links \
+    SET received_bytes = received_bytes + $3, received_files = received_files + 1 \
+    WHERE id = $1 AND account_id = $2";
+
+/// Whether the account's link `link` is an upload link that is live at `now`.
+pub(crate) async fn takes_files(
+    tx: &mut DbTx,
+    account: Uuid,
+    link: Uuid,
+    now: Timestamp,
+) -> Result<bool, DbError> {
+    let live: bool = sqlx::query_scalar(TAKES_FILES)
+        .bind(link)
+        .bind(account)
+        .bind(now.as_unix_micros())
+        .fetch_one(tx.conn())
+        .await?;
+    Ok(live)
+}
+
+pub(crate) async fn received(
+    tx: &mut DbTx,
+    account: Uuid,
+    link: Uuid,
+) -> Result<Option<UploadAllowance>, DbError> {
+    let row: Option<(Option<i64>, i64, i32)> = sqlx::query_as(RECEIVED)
+        .bind(link)
+        .bind(account)
+        .fetch_optional(tx.conn())
+        .await?;
+    Ok(row.and_then(|(limit, bytes, files)| allowance(limit, bytes, files)))
+}
+
+pub(crate) async fn add_received(
+    tx: &mut DbTx,
+    account: Uuid,
+    link: Uuid,
+    size: i64,
+) -> Result<(), DbError> {
+    sqlx::query(ADD_RECEIVED)
+        .bind(link)
+        .bind(account)
+        .bind(size)
+        .execute(tx.conn())
+        .await?;
+    Ok(())
+}

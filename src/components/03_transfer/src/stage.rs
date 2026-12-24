@@ -31,6 +31,7 @@ use uuid::Uuid;
 
 use crate::access::{Access, Sender};
 use crate::blocks::{block_count, need_blocks};
+use crate::checkpoint::rolled_expiry;
 use crate::put_block::read_block;
 use crate::session_repo::{self, NewSession, StagedKeyRow};
 use crate::upload::{
@@ -146,6 +147,7 @@ impl PgUploadService {
                     .await
                     .map_err(unexpected)?;
                 self.below_staged_cap(staged)?;
+                self.link_room(tx, access, size).await?;
                 Ok((false, reaped))
             })
             .await
@@ -211,8 +213,7 @@ impl PgUploadService {
     ) -> Result<(), TxOutcome> {
         let (account, sender) = (access.account(), access.sender());
         let now = self.clock.now_utc();
-        let expires_at = now
-            .checked_add(self.config.upload_session_ttl)
+        let expires_at = rolled_expiry(now, self.config.upload_session_ttl, sender.ends_at)
             .ok_or_else(|| {
                 stop(UploadError::Unexpected(Box::new(
                     StageFault::ExpiryOverflow,
@@ -233,6 +234,9 @@ impl PgUploadService {
             .db
             .run(Scope::Account(account), async |tx| {
                 self.admit(tx, access).await.map_err(stop)?;
+                self.link_room(tx, access, written.size)
+                    .await
+                    .map_err(stop)?;
                 self.quota
                     .reserve(tx, account, written.size)
                     .await

@@ -60,6 +60,10 @@ Receipts exist for batch commits only. The large path (more than 2 MiB) is idemp
 
 The upload and commit operations above for a member of a share: `PgSharedUploads` (`shared.rs`) calls the same code of `PgUploadService` with `Access::Shared` (`access.rs`), which carries the scope, 02's `SharedTree` and 06's `ShareGuard`. Rules, limits and the two extra errors: `../../contracts/06_sharing/user_shares.md`, section Rules of 03.
 
+### Interface: LinkUploads
+
+The same operations for a visitor of an upload link (ADR-027): `PgLinkUploads` (`link.rs`) with `Access::Link`. `admit` holds the link through 06's `UploadLinkGuard`, `link_room` checks its limit where the quota is reserved, a session ends no later than the link, and `LinkCommitEffect` is the first effect of a commit: it holds the link again and counts the file. Contract: `../../contracts/06_sharing/upload_links.md`.
+
 ### Interface: FolderImport (AZ-4718)
 
 The operator's import of a folder already on the server into one person's files (`import/`): `plan` reads the target, the existing folders the source reaches and the quota view, and decides per entry (`plan.rs`, no I/O: already there by size and mtime to the second, new revision, or skipped with a reason; refuses a target in a vault or a file and a run over the free space); `prepare` creates the missing folders through 02's `TreeService`; `import_file` writes one file through `PgUploadService`'s own upload and commit with device label `import`, the source mtime and `import_hint` (`write.rs`). Contract: `../../contracts/03_transfer/folder_import.md`. Driven by 12's `admin import`.

@@ -113,6 +113,8 @@ error_codes! {
 
     QuotaExceeded => "quota_exceeded", 507, "Quota exceeded";
     FreeSpaceFloor => "free_space_floor", 507, "Free space floor reached";
+    UploadLinkFull => "upload_link_full", 507, "The upload link takes no more";
+    CannotReceive => "cannot_receive", 507, "Cannot receive files now";
 }
 
 impl ErrorCode {

@@ -218,6 +218,8 @@ stub_port!(PeopleStub: PeopleDirectory, PeopleError, {
 stub_port!(PublicShareStub: PublicShareService, PublicShareError, {
     async fn open(&self, token: &RawToken, grant: Option<&AccessGrant>, client_ip: IpAddr)
         -> Result<ShareOpen, PublicShareError>;
+    async fn authorize_upload(&self, token: &RawToken, grant: Option<&AccessGrant>,
+        client_ip: IpAddr) -> Result<UploadLinkScope, PublicShareError>;
     async fn verify_password(&self, token: &RawToken, password: &str, client_ip: IpAddr)
         -> Result<AccessGrant, PublicShareError>;
     async fn authorize_content(&self, token: &RawToken, grant: Option<&AccessGrant>,

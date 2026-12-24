@@ -11,6 +11,7 @@ function saved(minutesAgo: number, author: string | null = null): FileVersion {
     created_at: at,
     kept_until: at,
     author: author === null ? null : { account_id: author, name: author },
+    through_upload_link: false,
   };
 }
 const idsOf = (versions: FileVersion[]) =>

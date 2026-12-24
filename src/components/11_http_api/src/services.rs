@@ -4,9 +4,9 @@ use contracts::{
     AccountDeletionService, AccountService, AdminService, Authenticator, ChangeFeed, CommitService,
     CopySource, DataServerAuthenticator, DataServerEnrolment, DataServerStatusBoard, DerivedOpener,
     DeviceGrantService, DownloadService, DriveConnectionService, DriveImportService, FileVersions,
-    InviteService, KeyDelivery, LentChannels, LentCopies, LentEraseStop, PeopleDirectory,
-    PrincipalRevalidator, PublicShareService, ReadinessCheck, RepairIntake, SessionService,
-    ShareService, SharedTree, SharedUploads, SignInService, StorageLending,
+    InviteService, KeyDelivery, LentChannels, LentCopies, LentEraseStop, LinkUploads,
+    PeopleDirectory, PrincipalRevalidator, PublicShareService, ReadinessCheck, RepairIntake,
+    SessionService, ShareService, SharedTree, SharedUploads, SignInService, StorageLending,
     StorageMachineAuthenticator, TeamAdmin, ThumbnailStateSource, TreeReader, TreeService,
     TreeTrash, UploadService, UserShareService, VaultService, WorkerAuthenticator, WorkerJobs,
 };
@@ -77,6 +77,8 @@ pub struct ApiServices {
     pub shared_tree: Arc<dyn SharedTree>,
     /// The uploads of a member into it.
     pub shared_uploads: Arc<dyn SharedUploads>,
+    /// The uploads of a visitor through an upload link (ADR-027).
+    pub link_uploads: Arc<dyn LinkUploads>,
     pub people: Arc<dyn PeopleDirectory>,
     pub admin: Arc<dyn AdminService>,
     /// Teams on the admin page (ADR-022).

@@ -8,6 +8,7 @@ use sc_ids::{FileHash, RawToken};
 use thiserror::Error;
 use uuid::Uuid;
 
+use super::upload_link::UploadLinkScope;
 use crate::common::Fault;
 use crate::tree::LiveFile;
 
@@ -91,6 +92,15 @@ pub trait PublicShareService: Send + Sync {
         grant: Option<&AccessGrant>,
         client_ip: IpAddr,
     ) -> Result<ShareOpen, PublicShareError>;
+
+    /// The scope of an upload link, for one request that sends to it. Every other link is `NotFound`; the password rule
+    /// is that of `open`.
+    async fn authorize_upload(
+        &self,
+        token: &RawToken,
+        grant: Option<&AccessGrant>,
+        client_ip: IpAddr,
+    ) -> Result<UploadLinkScope, PublicShareError>;
 
     async fn verify_password(
         &self,

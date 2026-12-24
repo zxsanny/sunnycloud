@@ -23,7 +23,7 @@ type Row = (
     u16,
 );
 
-const ROWS: [Row; 20] = [
+const ROWS: [Row; 27] = [
     (
         HttpMethod::Get,
         "/api/v1/people",
@@ -157,6 +157,69 @@ const ROWS: [Row; 20] = [
         BodyClass::None,
         false,
         "PublicShareService::authorize_derived",
+        200,
+    ),
+    (
+        HttpMethod::Post,
+        "/api/v1/public-shares/{token}/uploads",
+        AuthClass::ShareGrant,
+        BodyClass::Small,
+        true,
+        "LinkUploads::start_upload",
+        200,
+    ),
+    (
+        HttpMethod::Get,
+        "/api/v1/public-shares/{token}/uploads/{upload_id}",
+        AuthClass::ShareGrant,
+        BodyClass::None,
+        false,
+        "LinkUploads::get_upload",
+        200,
+    ),
+    (
+        HttpMethod::Delete,
+        "/api/v1/public-shares/{token}/uploads/{upload_id}",
+        AuthClass::ShareGrant,
+        BodyClass::None,
+        true,
+        "LinkUploads::abort_upload",
+        204,
+    ),
+    (
+        HttpMethod::Put,
+        "/api/v1/public-shares/{token}/uploads/{upload_id}/blocks/{index}",
+        AuthClass::ShareGrant,
+        BodyClass::Block,
+        true,
+        "LinkUploads::put_block",
+        204,
+    ),
+    (
+        HttpMethod::Put,
+        "/api/v1/public-shares/{token}/staged-uploads/{staged_key}",
+        AuthClass::ShareGrant,
+        BodyClass::Staged,
+        true,
+        "LinkUploads::stage_small",
+        200,
+    ),
+    (
+        HttpMethod::Post,
+        "/api/v1/public-shares/{token}/commits",
+        AuthClass::ShareGrant,
+        BodyClass::Finish,
+        true,
+        "LinkUploads::commit_upload",
+        200,
+    ),
+    (
+        HttpMethod::Post,
+        "/api/v1/public-shares/{token}/commits:batch",
+        AuthClass::ShareGrant,
+        BodyClass::Batch,
+        true,
+        "LinkUploads::commit_batch",
         200,
     ),
     (

@@ -128,4 +128,17 @@ impl TreeCommit for ObservedCommit {
         }
         result
     }
+
+    async fn publish_received(
+        &self,
+        owner: Uuid,
+        link_id: Uuid,
+        entries: Vec<PublishEntry>,
+        effects: Vec<Arc<dyn CommitEffect>>,
+        now: Timestamp,
+    ) -> Result<PublishResult, TreeCommitError> {
+        self.inner
+            .publish_received(owner, link_id, entries, effects, now)
+            .await
+    }
 }

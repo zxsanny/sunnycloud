@@ -133,4 +133,15 @@ pub trait TreeCommit: Send + Sync {
         effects: Vec<Arc<dyn CommitEffect>>,
         now: Timestamp,
     ) -> Result<PublishResult, TreeCommitError>;
+
+    /// As `publish` for files that a visitor sent through the upload link `link_id` into the tree of `owner` (ADR-027):
+    /// the new revisions keep the id of the link. The link itself is checked by the caller's effects.
+    async fn publish_received(
+        &self,
+        owner: Uuid,
+        link_id: Uuid,
+        entries: Vec<PublishEntry>,
+        effects: Vec<Arc<dyn CommitEffect>>,
+        now: Timestamp,
+    ) -> Result<PublishResult, TreeCommitError>;
 }

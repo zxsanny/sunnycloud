@@ -29,16 +29,17 @@ use sunnycloud_identity::{
 };
 use sunnycloud_quota::{PgQuotaAdmin, PgQuotaLedger, QuotaConfig};
 use sunnycloud_sharing::{
-    MailConfig, PgShareGuard, PgShareLifecycle, PgShareService, PgUserShareService, ShareConfig,
-    ShareMail, SmtpMailer,
+    MailConfig, PgShareGuard, PgShareLifecycle, PgShareService, PgUploadLinkGuard,
+    PgUserShareService, ShareConfig, ShareMail, SmtpMailer,
 };
 use sunnycloud_sync_feed::{
     FeedConfig, InProcessDriveImportNotifier, InProcessNotifier, InProcessThumbNotifier,
     PgChangeFeed, PgEpochAdmin, PgFeedHorizon, PgFeedLifecycle, PgFeedReader, PgFeedStamp,
 };
 use sunnycloud_transfer::{
-    DriveImportJob, PgDriveImport, PgFolderImport, PgSharedUploads, PgTransferLifecycle,
-    PgUploadService, TransferConfig, UploadPorts, google_drive_import,
+    DriveImportJob, PgDriveImport, PgFolderImport, PgLinkUploads, PgSharedUploads,
+    PgTransferLifecycle, PgUploadLinkSessions, PgUploadService, TransferConfig, UploadPorts,
+    google_drive_import,
 };
 use sunnycloud_tree::{
     PgSharedTree, PgTreeLifecycle, PgTreeMaintenance, PgTreeReader, PgTreeRestore, PgTreeService,
@@ -105,6 +106,7 @@ pub struct Sharing {
     pub users: Arc<PgUserShareService>,
     pub shared_tree: Arc<PgSharedTree>,
     pub shared_uploads: Arc<PgSharedUploads>,
+    pub link_uploads: Arc<PgLinkUploads>,
     pub lifecycle: Arc<PgShareLifecycle>,
 }
 
@@ -287,12 +289,20 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
                 base.audit.clone(),
             )
             .with_mail(share_mail(&base.settings, &limiter)?);
+            let link_uploads = PgLinkUploads::new(
+                transfer.service.clone(),
+                Arc::new(PgUploadLinkGuard::new(
+                    Arc::clone(&base.clock),
+                    base.audit.clone(),
+                )),
+            );
             let service = PgShareService::new(
                 base.db.clone(),
                 base.clock,
                 tree.reader.clone(),
                 base.audit,
                 limiter,
+                Arc::new(PgUploadLinkSessions),
                 &config,
             )
             .map_err(|problem| CliError::Config(ConfigError::Invalid(vec![problem])))?;
@@ -301,6 +311,7 @@ pub(super) fn register(builder: ContextBuilder) -> ContextBuilder {
                 users: Arc::new(users),
                 shared_tree,
                 shared_uploads: Arc::new(shared_uploads),
+                link_uploads: Arc::new(link_uploads),
                 lifecycle: Arc::new(PgShareLifecycle::new(base.db)),
             }))
         })

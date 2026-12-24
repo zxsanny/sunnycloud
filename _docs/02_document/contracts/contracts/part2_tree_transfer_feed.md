@@ -3,7 +3,7 @@
 **Component**: `contracts` (server-only port crate, E-00)
 **Producer task**: E-00/c04 — `_docs/02_tasks/todo/B01-13_contracts_part2.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: E-00/c05 (part 3); other batches: E-11..E-14, E-16..E-18, E-21, E-22, E-30
-**Version**: 1.5.0
+**Version**: 1.6.0
 **Status**: draft (frozen when the producer task is accepted)
 **Last Updated**: 2026-12-16
 
@@ -96,6 +96,8 @@ All methods take the resolved account id first (from 11's authentication), never
 
 `SharedUploads` (ADR-020): the methods of `UploadService` and `CommitService` with a `SharedScope` in place of the account, the two commits with a `label` too, and the errors `NotFound` and `Forbidden`: `../06_sharing/user_shares.md`.
 
+`LinkUploads` and `TreeCommit::publish_received` (ADR-027): `../06_sharing/upload_links.md`.
+
 `Download` = `status: Full \| Partial \| NotModified, total_size, range?, etag, media_type?, disposition: Inline \| Attachment, suggested_name, body: PlaintextStream`.
 
 ### 05 sync_feed
@@ -163,3 +165,4 @@ All methods take the resolved account id first (from 11's authentication), never
 | 1.4.0 | 2026-11-14 | `PublishedEntry.account_id` (the committing account, filled by 02's `publish`; owner decision 2026-11-14). Additive field; every construction updated | AZ-4311 |
 | 1.3.0 | 2026-11-14 | Vault membership (v1.2, additive): `NodeView::vault`, `LiveFile::vault`, `TreeServiceError::VaultBoundary` (409 `vault_boundary`), port `VaultRoots::claim_root` (joins 20's transaction), `UploadError::VaultFileTooLarge` and `CommitServiceError::VaultFileTooLarge` (413 `vault_file_too_large`, owner decision 2026-11-14); `PublishEntry::vault` is OR-ed with the target's membership by 02 | AZ-3927 |
 | 1.5.0 | 2026-12-16 | `VaultEntryNotEncrypted` (v1.2, additive) on `create_folder`, `update_node`, `start_upload`, `commit_upload`, the batch entry and `EntryFailure` | AZ-4662 |
+| 1.6.0 | 2026-12-24 | `LinkUploads`, `TreeCommit::publish_received`, `FileVersion.upload_link`, `UploadError::LinkFull` and `CannotReceive` (ADR-027) | AZ-4788 |

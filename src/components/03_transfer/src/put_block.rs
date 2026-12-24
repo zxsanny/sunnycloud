@@ -146,7 +146,7 @@ impl PgUploadService {
         };
         let (run, unsaved) = CheckpointRun::take(session, taken);
         let now = self.clock.now_utc();
-        let expires_at = rolled_expiry(now, self.config.upload_session_ttl)
+        let expires_at = rolled_expiry(now, self.config.upload_session_ttl, session.info().ends_at)
             .ok_or_else(|| UploadError::Unexpected(Box::new(BlockFault::ExpiryOverflow)))?;
         let account = session.info().account;
         let row = Progress {

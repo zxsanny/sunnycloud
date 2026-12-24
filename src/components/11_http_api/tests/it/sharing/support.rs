@@ -4,6 +4,7 @@ use std::sync::Arc;
 use contracts::{
     AccessGrant, BlobRef, ByteRange, DerivedBlob, Disposition, Download, DownloadError,
     DownloadStatus, LiveFile, NodeKind, PublicShareError, ShareContent, ShareDerived,
+    UploadLinkScope,
 };
 use sc_clock::{Clock, SystemClock};
 use sc_observability::Metrics;
@@ -35,6 +36,7 @@ pub const OPEN: &str = "PublicShareService::open";
 pub const VERIFY: &str = "PublicShareService::verify_password";
 pub const AUTHORIZE_CONTENT: &str = "PublicShareService::authorize_content";
 pub const AUTHORIZE_DERIVED: &str = "PublicShareService::authorize_derived";
+pub const AUTHORIZE_UPLOAD: &str = "PublicShareService::authorize_upload";
 pub const OPEN_DERIVED_FOR: &str = "DerivedOpener::open_derived_for";
 pub const OPEN_REVISION: &str = "DownloadService::open_revision_content";
 pub const OPEN_BLOB: &str = "DownloadService::open_blob_content";
@@ -255,4 +257,15 @@ pub fn shape(reply: &Reply) -> (serde_json::Value, Vec<(String, String)>) {
         .collect();
     headers.sort();
     (reply.problem(), headers)
+}
+
+/// A live upload link on [`NODE`], as 06 opens it for a visitor.
+pub fn upload_scope() -> UploadLinkScope {
+    UploadLinkScope {
+        link_id: Uuid::from_u128(0xFA),
+        owner: SHARE_ACCOUNT,
+        folder: NODE,
+        expires_at: SystemClock::new().now_utc(),
+        client_ip: std::net::IpAddr::from([127, 0, 0, 1]),
+    }
 }

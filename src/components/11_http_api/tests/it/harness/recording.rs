@@ -169,6 +169,20 @@ impl PublicShareService for RecordingPublicShares {
         self.next("PublicShareService::open")
     }
 
+    async fn authorize_upload(
+        &self,
+        token: &RawToken,
+        grant: Option<&AccessGrant>,
+        client_ip: IpAddr,
+    ) -> Result<UploadLinkScope, PublicShareError> {
+        self.0.record(format!(
+            "PublicShareService::authorize_upload {} {} {client_ip}",
+            token.expose(),
+            grant_line(grant)
+        ));
+        self.next("PublicShareService::authorize_upload")
+    }
+
     async fn verify_password(
         &self,
         token: &RawToken,

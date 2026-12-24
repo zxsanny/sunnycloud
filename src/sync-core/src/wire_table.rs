@@ -121,6 +121,9 @@ pub fn map_problem(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Mapped
         | ErrorCode::VaultFileTooLarge
         | ErrorCode::VaultExists
         | ErrorCode::VaultHeaderTooLarge
+        // Answers to a visitor of an upload link (ADR-027), which no sync client is.
+        | ErrorCode::UploadLinkFull
+        | ErrorCode::CannotReceive
         | ErrorCode::PreconditionFailed
         | ErrorCode::PreconditionRequired => unexpected(code, &raw, &correlation),
     }

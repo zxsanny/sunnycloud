@@ -36,7 +36,10 @@ async fn another_accounts_id_answers_like_a_random_one_on_every_pair() {
     }
     outcome.report("two-account matrix");
     assert_eq!(outcome.cases, cases.len());
-    assert_eq!(failing_operations(&outcome), SCHEMA_GAPS);
+    // The block route of a visitor has the gap of the other two; no cookie authenticates it, so CSRF has no case.
+    let mut gaps = vec!["PUT /api/v1/public-shares/{token}/uploads/{upload_id}/blocks/{index}"];
+    gaps.extend(SCHEMA_GAPS);
+    assert_eq!(failing_operations(&outcome), gaps);
     target.stop().await;
 }
 

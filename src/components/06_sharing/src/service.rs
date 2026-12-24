@@ -10,7 +10,7 @@ use std::time::Duration;
 use argon2::Params;
 use contracts::{
     CreatedShare, LiveFileLookup, NodeKind, NodeSelector, ShareError, ShareInfo, ShareService,
-    TreeReader, TreeReaderError, async_trait,
+    TreeReader, TreeReaderError, UploadLinkSessions, async_trait,
 };
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter, SubjectRef};
 use sc_clock::{Clock, Timestamp};
@@ -41,6 +41,8 @@ pub struct PgShareService {
     pub(crate) grant_ttl: Duration,
     /// The server's one abuse limiter (built by 12): invalid tokens per address, wrong passwords per link.
     pub(crate) limiter: Arc<AbuseLimiter>,
+    /// 03's unfinished uploads through a link, ended with it.
+    link_sessions: Arc<dyn UploadLinkSessions>,
     default_ttl: Duration,
     max_ttl: Duration,
     password_params: Params,
@@ -63,6 +65,7 @@ impl PgShareService {
         tree: Arc<dyn TreeReader>,
         audit: AuditWriter,
         limiter: Arc<AbuseLimiter>,
+        link_sessions: Arc<dyn UploadLinkSessions>,
         config: &ShareConfig,
     ) -> Result<Self, KeyProblem> {
         if let Some(problem) = config.grant_key_problem() {
@@ -79,6 +82,7 @@ impl PgShareService {
             grants,
             grant_ttl: config.grant_ttl,
             limiter,
+            link_sessions,
             default_ttl: config.default_ttl,
             max_ttl: config.max_ttl,
             password_params: config.password_params()?,
@@ -292,11 +296,17 @@ impl ShareService for PgShareService {
         let found = self
             .db
             .run(Scope::Account(account), async |tx| {
+                // A write through the link that has read it ends first, and every later one finds it revoked.
+                tx.advisory_lock_account(account).await?;
                 let Some(node) = share_repo::revoke(tx, account, share_id, now).await? else {
                     return Ok(share_repo::exists(tx, account, share_id).await?);
                 };
                 let event = link_event(AuditEventKind::ShareRevoked, account, share_id, node);
                 self.audit.record_in(tx, event).await?;
+                self.link_sessions
+                    .end(tx, account, share_id, now)
+                    .await
+                    .map_err(TxError::Port)?;
                 Ok::<_, TxError>(true)
             })
             .await

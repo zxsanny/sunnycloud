@@ -75,7 +75,15 @@ const EXPECTED: &[(u16, &[&str])] = &[
     (429, &["rate_limited"]),
     (500, &["internal"]),
     (503, &["service_unavailable", "overloaded"]),
-    (507, &["quota_exceeded", "free_space_floor"]),
+    (
+        507,
+        &[
+            "quota_exceeded",
+            "free_space_floor",
+            "upload_link_full",
+            "cannot_receive",
+        ],
+    ),
 ];
 
 #[test]

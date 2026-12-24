@@ -20,7 +20,7 @@ use crate::reader::{PgTreeReader, live_file_in};
 use crate::service::{PgTreeService, unexpected};
 use crate::{maintenance_repo, node_repo, reader, revision_repo, shared_repo};
 
-/// Who changes the tree: the account itself, or a member through a share.
+/// Who changes the tree: the account itself, a member through a share, or a visitor through an upload link.
 #[derive(Clone, Copy)]
 pub(crate) enum Access<'a> {
     Own,
@@ -28,6 +28,8 @@ pub(crate) enum Access<'a> {
         scope: &'a SharedScope,
         guard: &'a dyn ShareGuard,
     },
+    /// A visitor of this upload link, who only adds files (ADR-027).
+    Link(Uuid),
 }
 
 /// Why a change does not start.
@@ -96,8 +98,15 @@ impl Access<'_> {
     /// The member who writes; `None` for the account itself.
     pub(crate) fn member(self) -> Option<Uuid> {
         match self {
-            Access::Own => None,
+            Access::Own | Access::Link(_) => None,
             Access::Shared { scope, .. } => Some(scope.member()),
+        }
+    }
+
+    pub(crate) fn upload_link(self) -> Option<Uuid> {
+        match self {
+            Access::Link(link) => Some(link),
+            Access::Own | Access::Shared { .. } => None,
         }
     }
 
@@ -107,6 +116,7 @@ impl Access<'_> {
     pub(crate) async fn may_save(self, tx: &mut DbTx, file: Uuid) -> Result<bool, DbError> {
         match self {
             Access::Own => Ok(true),
+            Access::Link(_) => Ok(false),
             Access::Shared { scope, .. } => {
                 shared_repo::saveable(tx, scope.owner(), scope.top(), file).await
             }
@@ -125,7 +135,7 @@ impl Access<'_> {
         parent: Uuid,
     ) -> Result<(), TreeServiceError> {
         match self {
-            Access::Own => Ok(()),
+            Access::Own | Access::Link(_) => Ok(()),
             Access::Shared { scope, .. } => require_reach(tx, scope, parent).await,
         }
     }

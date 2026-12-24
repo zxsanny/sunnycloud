@@ -245,6 +245,7 @@ impl SeedWorld {
                 tree_reader.clone(),
                 audit.clone(),
                 limiter,
+                Arc::new(sunnycloud_transfer::PgUploadLinkSessions),
                 &share_config,
             )
             .expect("share service"),

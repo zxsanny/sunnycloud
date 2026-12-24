@@ -22,6 +22,7 @@ fn version(version: &FileVersion, names: &HashMap<Uuid, String>) -> Value {
             "account_id": id,
             "name": names.get(&id).map_or("", String::as_str),
         })),
+        "through_upload_link": version.upload_link.is_some(),
     })
 }
 
@@ -41,7 +42,7 @@ pub(super) fn page(page: &VersionPage, names: &HashMap<Uuid, String>) -> Value {
 fn version_schema() -> Value {
     json!({
         "type": "object",
-        "required": ["revision_id", "size", "created_at", "kept_until", "author"],
+        "required": ["revision_id", "size", "created_at", "kept_until", "author", "through_upload_link"],
         "properties": {
             "revision_id": {"type": "string", "format": "uuid"},
             "size": {"type": "integer"},
@@ -49,13 +50,14 @@ fn version_schema() -> Value {
             "kept_until": {"type": ["string", "null"], "format": "date-time", "description": "When it may be removed; null for the current version."},
             "author": {
                 "type": ["object", "null"],
-                "description": "The person the file is shared with who saved it; null for the owner.",
+                "description": "The person the file is shared with who saved it; null for the owner and for a visitor.",
                 "required": ["account_id", "name"],
                 "properties": {
                     "account_id": {"type": "string", "format": "uuid"},
                     "name": {"type": "string"}
                 }
-            }
+            },
+            "through_upload_link": {"type": "boolean", "description": "Sent by a visitor through an upload link."}
         }
     })
 }

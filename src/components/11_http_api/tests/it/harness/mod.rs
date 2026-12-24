@@ -4,6 +4,7 @@
 pub mod checks;
 pub mod clients;
 pub mod data_servers;
+pub mod link_uploads;
 pub mod raw_h2;
 pub mod recording;
 pub mod recording_drive;
@@ -141,6 +142,7 @@ pub fn stub_services(script: &Script, metrics: Arc<Metrics>) -> ApiServices {
         user_shares: UserShareStub::new(script),
         shared_tree: shared_tree::RecordingSharedTree::new(script),
         shared_uploads: shared_uploads::RecordingSharedUploads::new(script),
+        link_uploads: link_uploads::RecordingLinkUploads::new(script),
         people: PeopleStub::new(script),
         admin: AdminStub::new(script),
         teams: TeamStub::new(script),
