@@ -24,7 +24,10 @@ drag and drop or by a file picker.
 picked again, it resumes.
 **AC-5**: The page shows nothing about the owner or other files, and takes the token out of the address bar as the download page does.
 **AC-6**: An expired or revoked link shows the "not available" page, also when it ends during an upload.
-**AC-7**: The page works in a phone browser and by keyboard only.
+**AC-7**: The dialog says that received files are not checked for viruses, that they sync to the owner's computers, and that the
+folder's name is shown. The version history says "Received through an upload link".
+**AC-8**: While all upload places of the link are taken, the page waits and tries again; it stops at the first "not available".
+**AC-9**: The page works in a phone browser and by keyboard only.
 
 ## Tests
 Component tests for the dialog and the page states (AC-1, AC-3, AC-5, AC-6). One browser test of the whole path: create a link, open

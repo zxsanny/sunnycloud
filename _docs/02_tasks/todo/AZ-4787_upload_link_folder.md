@@ -18,7 +18,7 @@ The owner creates, lists and revokes an upload link on one of their own folders.
 ## Acceptance Criteria
 **AC-1**: Given a live folder of the owner, when they create an upload link with an expiry, an optional password and a total size
 limit, then the token is shown once and only its hash is stored.
-**AC-2**: A file, a vault folder, a folder inside a vault, a deleted folder and another account's folder are refused.
+**AC-2**: A file, the account's root folder, a vault folder, a folder inside a vault, a deleted folder and another account's folder are refused. A folder with a live upload link cannot become a vault.
 **AC-3**: A visitor who opens the link sees the folder's name, the expiry and the space left on the link, and nothing about the
 folder's content or its owner.
 **AC-4**: An upload link never opens a download route (content, thumbnail), and a download link never opens an upload route.
@@ -36,10 +36,10 @@ Own logic: the target rules (AC-2), the separation of the two kinds (AC-4), the 
 - `src/components/11_http_api/src/registry/sharing/`; the OpenAPI file and its generated web types.
 
 ## Constraints
-- **First step: a decision record (ADR).** This is the first write access without an account. It is a sensitive topic, so it gets
-  its independent second opinion before code.
+- Follow ADR-027 (written before code, with an independent second opinion).
 - Extend the existing link service and table. No second token, password or limit mechanism.
-- The default of the total size limit is part of the ADR. A link always has one.
+- A link always has a total size limit, 10 GiB unless the owner sets another, and at most 10,000 files.
+- The password grant of an upload link lasts until the link expires, at most 24 hours.
 
 ## Out of scope
 Receiving files (AZ-4788), the screens (AZ-4789), download links to folders, links to vault folders.
