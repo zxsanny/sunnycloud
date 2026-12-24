@@ -55,6 +55,7 @@ pub async fn api_services(services: &ServiceContext) -> Result<ApiServices, CliE
         tree: tree.service.clone(),
         tree_reader: tree.reader.clone(),
         trash: tree.restore.clone(),
+        versions: tree.restore.clone(),
         uploads: transfer.service.clone(),
         commits: transfer.service.clone(),
         downloads: transfer.service.clone(),

@@ -440,6 +440,7 @@ async fn tree(services: &ServiceContext) -> Result<Tree, CliError> {
                 Arc::clone(&service),
                 blobs.registry.clone(),
                 blobs.config.retention,
+                Arc::new(PgShareGuard),
             )
             .with_erase_hooks(erase_hooks(&base.db)),
         ),

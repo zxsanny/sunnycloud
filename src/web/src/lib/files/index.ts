@@ -11,11 +11,13 @@ export {
   previewKind,
   revisionContentUrl,
   thumbnailUrl,
+  versionContentUrl,
 } from './preview';
 export { isOffline, noticeIfOffline, OFFLINE_TEXT } from './offline';
 export type { LightboxSource, PreviewKind, ThumbState } from './preview';
 export { viewPreference } from './prefs.svelte';
 export type { ViewMode } from './prefs.svelte';
 export { renderMode } from './renderMode';
+export { VersionHistory, foldVersions } from './versions.svelte';
 export { encodeText, editorOf, opensInEditor } from './textFile';
 export type { TextDocument } from './textFile';

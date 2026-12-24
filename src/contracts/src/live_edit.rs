@@ -120,4 +120,7 @@ pub trait LiveSeat: Send {
 pub trait LiveEditing: Send + Sync {
     /// The first thing told is `Hello`.
     async fn enter(&self, caller: LiveCaller, node_id: Uuid) -> Result<Box<dyn LiveSeat>, LiveEnd>;
+
+    /// Whether somebody has the file open here, or edits of it wait to be saved.
+    fn in_use(&self, node_id: Uuid) -> bool;
 }

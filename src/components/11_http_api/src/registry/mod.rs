@@ -27,6 +27,7 @@ mod tree;
 mod user_shares;
 mod validate;
 mod vault;
+mod versions;
 mod worker;
 
 use std::sync::Arc;
@@ -85,6 +86,7 @@ pub fn production_routes() -> Vec<RouteDef> {
     routes.extend(media::routes());
     routes.extend(tree::routes());
     routes.extend(trash::routes());
+    routes.extend(versions::routes());
     routes.extend(transfer::routes());
     routes.extend(imports::routes());
     routes.extend(feed::routes());

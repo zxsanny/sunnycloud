@@ -3,12 +3,12 @@ use std::sync::Arc;
 use contracts::{
     AccountDeletionService, AccountService, AdminService, Authenticator, ChangeFeed, CommitService,
     CopySource, DataServerAuthenticator, DataServerEnrolment, DataServerStatusBoard, DerivedOpener,
-    DeviceGrantService, DownloadService, DriveConnectionService, DriveImportService, InviteService,
-    KeyDelivery, LentChannels, LentCopies, LentEraseStop, PeopleDirectory, PrincipalRevalidator,
-    PublicShareService, ReadinessCheck, RepairIntake, SessionService, ShareService, SharedTree,
-    SharedUploads, SignInService, StorageLending, StorageMachineAuthenticator, TeamAdmin,
-    ThumbnailStateSource, TreeReader, TreeService, TreeTrash, UploadService, UserShareService,
-    VaultService, WorkerAuthenticator, WorkerJobs,
+    DeviceGrantService, DownloadService, DriveConnectionService, DriveImportService, FileVersions,
+    InviteService, KeyDelivery, LentChannels, LentCopies, LentEraseStop, PeopleDirectory,
+    PrincipalRevalidator, PublicShareService, ReadinessCheck, RepairIntake, SessionService,
+    ShareService, SharedTree, SharedUploads, SignInService, StorageLending,
+    StorageMachineAuthenticator, TeamAdmin, ThumbnailStateSource, TreeReader, TreeService,
+    TreeTrash, UploadService, UserShareService, VaultService, WorkerAuthenticator, WorkerJobs,
 };
 use sc_clock::Clock;
 use sc_observability::Metrics;
@@ -63,6 +63,8 @@ pub struct ApiServices {
     pub tree_reader: Arc<dyn TreeReader>,
     /// The user trash (ADR-008).
     pub trash: Arc<dyn TreeTrash>,
+    /// The version history of a file (ADR-026).
+    pub versions: Arc<dyn FileVersions>,
     pub uploads: Arc<dyn UploadService>,
     pub commits: Arc<dyn CommitService>,
     pub downloads: Arc<dyn DownloadService>,

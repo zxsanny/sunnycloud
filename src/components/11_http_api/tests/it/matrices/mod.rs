@@ -13,6 +13,7 @@ mod gates_storage_machines;
 mod gates_trash;
 mod gates_user_shares;
 mod gates_vault;
+mod gates_versions;
 mod idor;
 mod plans;
 mod run;

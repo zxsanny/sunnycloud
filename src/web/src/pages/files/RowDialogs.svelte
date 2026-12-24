@@ -5,6 +5,7 @@
   import RenameDialog from './RenameDialog.svelte';
   import { rowDialog } from './rowDialog.svelte';
   import ShareDialog from './ShareDialog.svelte';
+  import VersionsDialog from './VersionsDialog.svelte';
 
   const close = () => (rowDialog.current = null);
 
@@ -25,6 +26,8 @@
     <ShareDialog {nodes} onclose={close} />
   {:else if kind === 'move'}
     <MoveDialog {nodes} onclose={close} />
+  {:else if kind === 'versions' && nodes[0]}
+    <VersionsDialog node={nodes[0]} shareId={folderStore.shareId} onclose={close} />
   {:else if nodes[0]}
     <RenameDialog node={nodes[0]} onclose={close} />
   {/if}

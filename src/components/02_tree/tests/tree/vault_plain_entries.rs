@@ -202,7 +202,12 @@ async fn an_encrypted_file_is_copied_on_conflict_moved_renamed_and_restored() {
         sc_testdb::clock_at_start(),
     )
     .expect("registry");
-    let restore = PgTreeRestore::new(real.service.clone(), Arc::new(registry), RETENTION);
+    let restore = PgTreeRestore::new(
+        real.service.clone(),
+        Arc::new(registry),
+        RETENTION,
+        Arc::new(sunnycloud_sharing::PgShareGuard),
+    );
 
     // Act
     let conflicted = real

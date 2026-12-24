@@ -69,6 +69,7 @@ describe('the context menu of the Files page (AZ-4762)', () => {
         'Open',
         'Share…',
         'Download',
+        'Version history…',
       ]);
     },
   );
@@ -148,7 +149,7 @@ describe('the context menu of the Files page (AZ-4762)', () => {
     await user.keyboard('{Escape}');
 
     // Assert
-    expect([first, second, last]).toEqual(['Open', 'Share…', 'Download']);
+    expect([first, second, last]).toEqual(['Open', 'Share…', 'Version history…']);
     expect(screen.queryByRole('menu')).toBeNull();
     expect(document.activeElement).toBe(before);
     expect(selected()).toBe(1);

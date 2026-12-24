@@ -221,6 +221,15 @@ recording_port!(RecordingTrash: TreeTrash, TrashError, {
     async fn empty_trash(&self, account: Uuid) -> Result<u64, TrashError>;
 });
 
+recording_port!(RecordingVersions: FileVersions, VersionError, {
+    async fn list_versions(&self, caller: &VersionCaller, node_id: Uuid, after: Option<&str>,
+        limit: u32) -> Result<VersionPage, VersionError>;
+    async fn get_version(&self, caller: &VersionCaller, node_id: Uuid, revision_id: Uuid)
+        -> Result<FileVersion, VersionError>;
+    async fn restore_version(&self, caller: &VersionCaller, node_id: Uuid, revision_id: Uuid)
+        -> Result<(), VersionError>;
+});
+
 recording_port!(RecordingVault: VaultService, VaultError, {
     async fn create_vault(&self, account: Uuid, header: &[u8], root_node_id: Uuid)
         -> Result<CreatedVault, VaultError>;

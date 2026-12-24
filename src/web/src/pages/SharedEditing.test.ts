@@ -105,7 +105,7 @@ describe('editing below a shared folder (AC-1)', () => {
     // Assert
     expect(menus).toEqual([
       ['Open', 'Download', 'Rename…', 'Move to…', 'Delete'],
-      ['Open', 'Download', 'Rename…', 'Move to…', 'Delete'],
+      ['Open', 'Download', 'Version history…', 'Rename…', 'Move to…', 'Delete'],
     ]);
     expect(screen.getByRole('button', { name: 'Upload files' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Upload folder' })).toBeEnabled();

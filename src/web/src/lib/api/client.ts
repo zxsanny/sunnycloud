@@ -54,6 +54,8 @@ export type ShareMemberList = components['schemas']['ShareMemberList'];
 export type ReceivedShare = components['schemas']['ReceivedShareList']['items'][number];
 export type TrashPage = components['schemas']['TrashPage'];
 export type TrashItem = TrashPage['items'][number];
+export type VersionPage = components['schemas']['VersionPage'];
+export type FileVersion = VersionPage['current'];
 export type TrashRestored = components['schemas']['TrashRestored'];
 type ShareRole = components['schemas']['ShareMemberRequest']['role'];
 

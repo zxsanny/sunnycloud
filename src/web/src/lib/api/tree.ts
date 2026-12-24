@@ -46,6 +46,20 @@ export function treeCalls(client: Client<paths>, send: Send, shareId: string | n
           params: { path: { id }, query: { after: after ?? undefined, limit } },
         }),
       ),
+    /** The current version of a file and the earlier ones still kept, newest first (ADR-026). */
+    getVersions: (nodeId: string, after?: string | null) =>
+      send(() =>
+        client.GET(at('/api/v1/nodes/{node_id}/versions'), {
+          params: { path: { node_id: nodeId }, query: { after: after ?? undefined } },
+        }),
+      ),
+    postVersionRestoration: (nodeId: string, revisionId: string) =>
+      send(() =>
+        client.POST(at('/api/v1/nodes/{node_id}/versions/{revision_id}/restorations'), {
+          params: { path: { node_id: nodeId, revision_id: revisionId } },
+          body: undefined,
+        }),
+      ),
     postNode: (parentId: string, name: string) =>
       send(() => client.POST(at('/api/v1/nodes'), { body: { parent_id: parentId, name } })),
     deleteNode: (id: string, baseRevision?: string | null) =>

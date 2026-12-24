@@ -8,6 +8,7 @@ mod service;
 mod shared;
 mod trash;
 mod vault_root;
+mod versions;
 mod watch;
 
 pub use effect::{Begin, CommitEffect, EffectError, EntryOutcome, PublishedEntry};
@@ -27,4 +28,5 @@ pub use service::{NodeOrPath, TreeReader, TreeReaderError, TreeService, TreeServ
 pub use shared::SharedTree;
 pub use trash::{ErasedNodesHook, TrashError, TrashItem, TrashPage, TrashRestored, TreeTrash};
 pub use vault_root::{VaultRootError, VaultRoots};
+pub use versions::{FileVersion, FileVersions, VersionCaller, VersionError, VersionPage};
 pub use watch::{FolderChanges, FolderWatch, FolderWatchError};

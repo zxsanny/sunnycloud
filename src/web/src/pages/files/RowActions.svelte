@@ -4,6 +4,7 @@
   import Eye from '@lucide/svelte/icons/eye';
   import FolderInput from '@lucide/svelte/icons/folder-input';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
+  import History from '@lucide/svelte/icons/history';
   import Lock from '@lucide/svelte/icons/lock';
   import LogOut from '@lucide/svelte/icons/log-out';
   import Pencil from '@lucide/svelte/icons/pencil';
@@ -27,9 +28,11 @@
     onopen?: (node: NodeView) => void;
     /** Gives up the access to a shared item; true when it is gone. Only the shared item itself has it. */
     onleave?: () => Promise<boolean>;
+    /** Shows the versions of a file; the dialog of the open folder unless the row is on another page. */
+    onversions?: () => void;
   }
 
-  let { node, shareId = folderStore.shareId, onopen, onleave }: Props = $props();
+  let { node, shareId = folderStore.shareId, onopen, onleave, onversions }: Props = $props();
 
   const editable = $derived(canEdit(shareId) && onleave === undefined);
   // The vault opens on its own page; from here it can only be opened, shared or deleted (AZ-4700, ADR-021), or left
@@ -61,6 +64,12 @@
     hide();
     if (next === 'download') void transfer.downloadItems([node], shareId);
     else rowDialog.current = { kind: next, nodes: [node] };
+  }
+
+  function showVersions() {
+    hide();
+    if (onversions) onversions();
+    else rowDialog.current = { kind: 'versions', nodes: [node] };
   }
 
   function openItem() {
@@ -211,6 +220,11 @@
         <button type="button" class={MENU_ITEM} role="menuitem" onclick={() => choose('download')}>
           <Download class="size-4" aria-hidden="true" />Download
         </button>
+        {#if node.kind === 'file' && canEdit(shareId)}
+          <button type="button" class={MENU_ITEM} role="menuitem" onclick={showVersions}>
+            <History class="size-4" aria-hidden="true" />Version history…
+          </button>
+        {/if}
         {#if shareId === null}
           <button type="button" class={MENU_ITEM} role="menuitem" onclick={() => choose('share')}>
             <UserPlus class="size-4" aria-hidden="true" />Share…

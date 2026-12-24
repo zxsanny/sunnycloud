@@ -14,9 +14,11 @@
   import FileEditor from './files/FileEditor.svelte';
   import Thumb from './files/Thumb.svelte';
   import TransfersPanel from './files/TransfersPanel.svelte';
+  import VersionsDialog from './files/VersionsDialog.svelte';
 
   let opened = $state<ReceivedShare | null>(null);
   let editing = $state<ReceivedShare | null>(null);
+  let versionsOf = $state<ReceivedShare | null>(null);
 
   function open(share: ReceivedShare) {
     if (opensInEditor(share.item)) editing = share;
@@ -120,6 +122,7 @@
                   node={share.item}
                   shareId={share.share_id}
                   onopen={() => open(share)}
+                  onversions={() => (versionsOf = share)}
                   onleave={() => receivedShares.leave(share.share_id)}
                 />
               </td>
@@ -139,6 +142,14 @@
       shareId={editing.share_id}
       onsaved={load}
       onclose={() => (editing = null)}
+    />
+  {/if}
+  {#if versionsOf}
+    <VersionsDialog
+      node={versionsOf.item}
+      shareId={versionsOf.share_id}
+      onrestored={load}
+      onclose={() => (versionsOf = null)}
     />
   {/if}
   {#snippet panel()}

@@ -33,6 +33,7 @@ const EXPECTED: &[(u16, &[&str])] = &[
             "vault_boundary",
             "vault_exists",
             "import_state_conflict",
+            "file_in_use",
             "reconnect_needed",
         ],
     ),

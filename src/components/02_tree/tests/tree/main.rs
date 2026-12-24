@@ -72,3 +72,4 @@ mod vault_membership;
 mod vault_moves;
 mod vault_plain_entries;
 mod vault_support;
+mod versions;

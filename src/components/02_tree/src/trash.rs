@@ -65,7 +65,9 @@ impl PgTreeRestore {
             self.reinstate_for_trash(tx, account, *blob).await?;
             needed += size;
         }
-        self.book(tx, account, needed).await?;
+        self.book(tx, account, needed)
+            .await
+            .map_err(|error| quota_error(error, needed))?;
         let mut touched = Vec::with_capacity(with.len() + 2);
         let (parent, placement) = if item.parent_deleted {
             let (folder, created) = self
@@ -145,23 +147,19 @@ impl PgTreeRestore {
 
     /// The restored bytes must fit the quota like an upload (a reservation the ledger grants or refuses), then
     /// count as used.
-    async fn book(&self, tx: &mut DbTx, account: Uuid, bytes: i64) -> Result<(), TrashError> {
+    pub(crate) async fn book(
+        &self,
+        tx: &mut DbTx,
+        account: Uuid,
+        bytes: i64,
+    ) -> Result<(), QuotaLedgerError> {
         if bytes == 0 {
             return Ok(());
         }
         let quota = &self.tree.quota;
-        quota
-            .reserve(tx, account, bytes)
-            .await
-            .map_err(|error| quota_error(error, bytes))?;
-        quota
-            .release_reservation(tx, account, bytes)
-            .await
-            .map_err(|error| quota_error(error, bytes))?;
-        quota
-            .adjust_used(tx, account, bytes)
-            .await
-            .map_err(|error| quota_error(error, bytes))
+        quota.reserve(tx, account, bytes).await?;
+        quota.release_reservation(tx, account, bytes).await?;
+        quota.adjust_used(tx, account, bytes).await
     }
 }
 
@@ -252,12 +250,16 @@ fn micros(duration: Duration) -> i64 {
     i64::try_from(duration.as_micros()).unwrap_or(i64::MAX)
 }
 
-/// `<micros>_<node id>`, as `list_trash` issues it.
 fn parse_key(key: &str) -> Result<(Timestamp, Uuid), TrashError> {
-    let (micros, id) = key.split_once('_').ok_or(TrashError::InvalidCursor)?;
-    let micros: i64 = micros.parse().map_err(|_| TrashError::InvalidCursor)?;
-    let id = Uuid::parse_str(id).map_err(|_| TrashError::InvalidCursor)?;
-    Ok((Timestamp::from_unix_micros(micros), id))
+    split_key(key).ok_or(TrashError::InvalidCursor)
+}
+
+/// `<micros>_<id>`, the page key of the trash and of the version history.
+pub(crate) fn split_key(key: &str) -> Option<(Timestamp, Uuid)> {
+    let (micros, id) = key.split_once('_')?;
+    let micros: i64 = micros.parse().ok()?;
+    let id = Uuid::parse_str(id).ok()?;
+    Some((Timestamp::from_unix_micros(micros), id))
 }
 
 fn quota_error(error: QuotaLedgerError, needed: i64) -> TrashError {

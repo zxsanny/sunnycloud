@@ -13,7 +13,8 @@ use std::time::Duration;
 use contracts::{
     BlobRegistry, BlobRegistryError, Due, EntryFailure, ErasedNodesHook, FeedStampError,
     GcQueueError, GcReason, NodeKind, NodeOrPath, Placement, QuotaLedgerError, ReinstateOutcome,
-    RestoreError, RestoreOutcome, Seq, TouchedNodes, TreeCommitError, TreeRestore, async_trait,
+    RestoreError, RestoreOutcome, Seq, ShareGuard, TouchedNodes, TreeCommitError, TreeRestore,
+    async_trait,
 };
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
@@ -55,6 +56,8 @@ pub struct PgTreeRestore {
     pub(crate) tree: Arc<PgTreeService>,
     registry: Arc<dyn BlobRegistry>,
     retention: Duration,
+    /// Holds a member's share while a version is restored through it.
+    pub(crate) share_guard: Arc<dyn ShareGuard>,
     /// Called inside an erase from the trash (06's shares, 20's vault).
     pub(crate) erase_hooks: Vec<Arc<dyn ErasedNodesHook>>,
 }
@@ -66,11 +69,13 @@ impl PgTreeRestore {
         tree: Arc<PgTreeService>,
         registry: Arc<dyn BlobRegistry>,
         retention: Duration,
+        share_guard: Arc<dyn ShareGuard>,
     ) -> Self {
         PgTreeRestore {
             tree,
             registry,
             retention,
+            share_guard,
             erase_hooks: Vec::new(),
         }
     }

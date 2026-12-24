@@ -125,14 +125,14 @@ pub use transfer::{
 };
 pub use tree::{
     Begin, BlobRevision, CommitActor, CommitEffect, EffectError, EntryFailure, EntryOutcome,
-    EntryResult, ErasedNodesHook, FolderChanges, FolderWatch, FolderWatchError, ListingPage,
-    LiveFile, LiveFileLookup, LiveUsageError, LiveUsageSource, MaintenanceError, NewRevision,
-    NodeKind, NodeOrPath, NodeRef, NodeSelector, NodeState, NodeView, Placement, PublishEntry,
-    PublishOutcome, PublishResult, PublishedEntry, RestoreError, RestoreOutcome, RevisionMatch,
-    RevisionRef, RevisionView, SharedTree, StoredResponse, Target, TrashError, TrashItem,
-    TrashPage, TrashRestored, TreeCommit, TreeCommitError, TreeMaintenance, TreeReader,
-    TreeReaderError, TreeRestore, TreeService, TreeServiceError, TreeTrash, VaultRootError,
-    VaultRoots,
+    EntryResult, ErasedNodesHook, FileVersion, FileVersions, FolderChanges, FolderWatch,
+    FolderWatchError, ListingPage, LiveFile, LiveFileLookup, LiveUsageError, LiveUsageSource,
+    MaintenanceError, NewRevision, NodeKind, NodeOrPath, NodeRef, NodeSelector, NodeState,
+    NodeView, Placement, PublishEntry, PublishOutcome, PublishResult, PublishedEntry, RestoreError,
+    RestoreOutcome, RevisionMatch, RevisionRef, RevisionView, SharedTree, StoredResponse, Target,
+    TrashError, TrashItem, TrashPage, TrashRestored, TreeCommit, TreeCommitError, TreeMaintenance,
+    TreeReader, TreeReaderError, TreeRestore, TreeService, TreeServiceError, TreeTrash,
+    VaultRootError, VaultRoots, VersionCaller, VersionError, VersionPage,
 };
 pub use vault::{
     CreatedVault, ETag, SharedVaultHeader, VaultError, VaultHeader, VaultRef, VaultService,

@@ -110,6 +110,7 @@ pub fn map_problem(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Mapped
         | ErrorCode::FeatureOff
         | ErrorCode::ImportStateConflict
         | ErrorCode::ReconnectNeeded
+        | ErrorCode::FileInUse
         | ErrorCode::LengthRequired
         | ErrorCode::CsrfRejected
         | ErrorCode::OutputTooLarge

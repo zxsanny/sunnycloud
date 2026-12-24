@@ -207,6 +207,16 @@ impl LiveEditing for LiveRooms {
         room.send(enter).await.map_err(|_| LiveEnd::Failed)?;
         Ok(Box::new(Seat { seat, room, heard }))
     }
+
+    fn in_use(&self, node_id: Uuid) -> bool {
+        let doors = self.0.doors();
+        let open = doors.get(&node_id).filter(|door| !door.notes.is_closed());
+        // A room marks the time since it is empty and saved.
+        open.is_some_and(|door| {
+            let idle = door.idle.lock().unwrap_or_else(PoisonError::into_inner);
+            idle.is_none()
+        })
+    }
 }
 
 struct Seat {

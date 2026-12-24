@@ -3,7 +3,7 @@
 use contracts::*;
 use uuid::Uuid;
 
-use super::samples::{NODE, WHEN, committed, download, node, revision};
+use super::samples::{NODE, REVISION, WHEN, committed, download, node, revision};
 use crate::auth::support::MEMBER_ACCOUNT;
 use crate::harness::Script;
 use crate::sharing::support::{SHARE_ACCOUNT, derived};
@@ -22,6 +22,16 @@ fn open_share(script: &Script) {
     script.push("UserShareService::open", Ok::<_, UserShareError>(scope));
 }
 
+fn version() -> FileVersion {
+    FileVersion {
+        revision_id: REVISION,
+        size: 4,
+        created_at: WHEN,
+        kept_until: Some(WHEN),
+        author: Some(MEMBER_ACCOUNT),
+    }
+}
+
 pub(super) fn prepare_shared(script: &Script, owner: &str) -> bool {
     open_share(script);
     script.push(
@@ -34,6 +44,31 @@ pub(super) fn prepare_shared(script: &Script, owner: &str) -> bool {
         }]),
     );
     match owner {
+        // The same operations answer the owner, whose requests open no share.
+        "FileVersions::list_versions" => {
+            script.push(
+                "FileVersions::list_versions",
+                Ok::<_, VersionError>(VersionPage {
+                    current: version(),
+                    earlier: vec![version()],
+                    next: None,
+                }),
+            );
+        }
+        "FileVersions::get_version" => {
+            script.push(
+                "FileVersions::get_version",
+                Ok::<_, VersionError>(version()),
+            );
+            download(script, "DownloadService::open_revision_content");
+        }
+        "FileVersions::restore_version" => {
+            script.push(
+                "FileVersions::get_version",
+                Ok::<_, VersionError>(version()),
+            );
+            script.push("FileVersions::restore_version", Ok::<(), VersionError>(()));
+        }
         "SharedTree::get_node" => {
             script.push("SharedTree::get_node", Ok::<_, TreeReaderError>(node()));
         }

@@ -31,6 +31,9 @@ export const contentUrl = (nodeId: string, shareId: string | null = null) =>
 export const revisionContentUrl = (revisionId: string, shareId: string | null = null) =>
   `${treeUrl(shareId)}/revisions/${encodeURIComponent(revisionId)}/content`;
 
+export const versionContentUrl = (nodeId: string, revisionId: string, shareId: string | null) =>
+  `${nodeUrl(nodeId, shareId)}/versions/${encodeURIComponent(revisionId)}/content`;
+
 /** The page of a folder: one of the person's own, or one that is reached through a share. */
 export const folderHref = (nodeId: string, shareId: string | null = null) =>
   shareId === null ? `/folders/${nodeId}` : `/shared/${shareId}/${nodeId}`;

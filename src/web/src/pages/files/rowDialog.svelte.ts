@@ -1,6 +1,6 @@
 import type { NodeView } from '$lib/api';
 
-export type RowDialogKind = 'share' | 'rename' | 'move';
+export type RowDialogKind = 'share' | 'rename' | 'move' | 'versions';
 
 /**
  * The dialog a menu of the list opened, with the items it is about (only sharing and moving take several). It is held here and drawn by `RowDialogs` at page level, not inside the row: the

@@ -1,11 +1,13 @@
 <script lang="ts">
   import Download from '@lucide/svelte/icons/download';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
+  import History from '@lucide/svelte/icons/history';
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import type { NodeView } from '$lib/api';
   import { transfer } from '$lib/transfer';
   import { MENU_ITEM } from '$lib/ui';
   import type { MenuPlace } from './browse';
+  import { canEdit } from './access.svelte';
   import MenuPopup from './MenuPopup.svelte';
   import { rowDialog } from './rowDialog.svelte';
   import { hasVault } from './vaultRow';
@@ -66,6 +68,16 @@
     >
       <Download class="size-4" aria-hidden="true" />Download{what}
     </button>
+    {#if single?.kind === 'file' && canEdit(shareId)}
+      <button
+        type="button"
+        class={MENU_ITEM}
+        role="menuitem"
+        onclick={() => choose(() => (rowDialog.current = { kind: 'versions', nodes }))}
+      >
+        <History class="size-4" aria-hidden="true" />Version history…
+      </button>
+    {/if}
     {#if vault}
       <p class="px-3 py-2 text-small text-ink-2">
         {single

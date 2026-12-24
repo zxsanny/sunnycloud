@@ -131,6 +131,7 @@ pub fn stub_services(script: &Script, metrics: Arc<Metrics>) -> ApiServices {
         tree: TreeStub::new(script),
         tree_reader: TreeReaderStub::new(script),
         trash: TrashStub::new(script),
+        versions: recording::RecordingVersions::new(script),
         uploads: UploadStub::new(script),
         commits: CommitStub::new(script),
         downloads: DownloadStub::new(script),

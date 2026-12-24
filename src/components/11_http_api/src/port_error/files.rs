@@ -1,6 +1,6 @@
 use contracts::{
     ChangeFeedError, CommitServiceError, DownloadError, DriveImportError, EntryError, ResyncReason,
-    TrashError, TreeReaderError, TreeServiceError, UploadError,
+    TrashError, TreeReaderError, TreeServiceError, UploadError, VersionError,
 };
 use sc_error::{
     BusinessError, BusinessParams, CorrelationId, DomainError, ErrorCode,
@@ -41,6 +41,18 @@ impl PortError for TrashError {
     fn into_domain(self, request_id: CorrelationId) -> DomainError {
         match self {
             Self::NotFound | Self::ContentGone => not_found(),
+            Self::InvalidCursor => business(ErrorCode::InvalidCursor),
+            Self::QuotaExceeded { .. } => business(ErrorCode::QuotaExceeded),
+            Self::Unexpected(source) => fault(source, request_id),
+        }
+    }
+}
+
+impl PortError for VersionError {
+    fn into_domain(self, request_id: CorrelationId) -> DomainError {
+        match self {
+            Self::NotFound | Self::ContentGone => not_found(),
+            Self::Forbidden => business(ErrorCode::Forbidden),
             Self::InvalidCursor => business(ErrorCode::InvalidCursor),
             Self::QuotaExceeded { .. } => business(ErrorCode::QuotaExceeded),
             Self::Unexpected(source) => fault(source, request_id),

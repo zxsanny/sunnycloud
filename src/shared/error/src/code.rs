@@ -69,6 +69,7 @@ error_codes! {
     VaultBoundary => "vault_boundary", 409, "Move across a vault boundary";
     VaultExists => "vault_exists", 409, "Vault exists";
     ImportStateConflict => "import_state_conflict", 409, "Import state conflict";
+    FileInUse => "file_in_use", 409, "File open for editing";
     ReconnectNeeded => "reconnect_needed", 409, "Reconnect needed";
 
     UploadSessionGone => "upload_session_gone", 410, "Upload session gone";

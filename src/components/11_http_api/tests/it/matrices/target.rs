@@ -110,6 +110,7 @@ impl Target {
             thumbnail_states: RecordingThumbnailStates::new(&script),
             vault: Some(Gate::new(RecordingVault::new(&script), &world)),
             trash: Gate::new(RecordingTrash::new(&script), &world),
+            versions: Gate::new(RecordingVersions::new(&script), &world),
             storage_machines: StorageMachineServices {
                 lending: Gate::new(LentStub::new(&script), &world),
                 ..storage_machine_services(&script, Arc::default())

@@ -9,6 +9,7 @@ use std::time::Duration;
 use contracts::{NodeOrPath, RestoreError, RestoreOutcome, TreeCommit, TreeRestore};
 use sc_clock::Timestamp;
 use sunnycloud_blobstore::{BlobRegistry, blob_path};
+use sunnycloud_sharing::PgShareGuard;
 use sunnycloud_tree::PgTreeRestore;
 use uuid::Uuid;
 
@@ -57,7 +58,12 @@ impl Restore {
         let config = crate::lifecycle_support::config(&dir);
         let registry =
             BlobRegistry::new(&config, sc_testdb::clock_at_start()).expect("blob registry");
-        let restore = PgTreeRestore::new(tree.service.clone(), Arc::new(registry), RETENTION);
+        let restore = PgTreeRestore::new(
+            tree.service.clone(),
+            Arc::new(registry),
+            RETENTION,
+            Arc::new(PgShareGuard),
+        );
         Restore { tree, dir, restore }
     }
 

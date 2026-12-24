@@ -45,6 +45,8 @@ export type {
   TrashItem,
   TrashPage,
   TrashRestored,
+  FileVersion,
+  VersionPage,
   UpdateNodeRequest,
   UploadState,
 } from './client';

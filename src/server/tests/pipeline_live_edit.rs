@@ -172,3 +172,88 @@ async fn two_people_edit_one_file_and_a_killed_server_loses_nothing_it_confirmed
     assert_eq!(again.socket.close_code().await, Some(4404));
     pipeline.finish().await;
 }
+
+/// The version history (ADR-026): what the editors see and get, and no restore under the hands of somebody who edits.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_earlier_version_comes_back_once_nobody_has_the_file_open() {
+    // Arrange
+    let pipeline = Pipeline::start(&[]).await;
+    let owner = &pipeline.account;
+    let editor = pipeline.stack.account().await;
+    let viewer = pipeline.stack.account().await;
+    let file = |bytes: &[u8]| File {
+        key: Uuid::new_v4(),
+        name: "list.txt".to_owned(),
+        bytes: bytes.to_vec(),
+    };
+    let (node, first) = pipeline.publish_small(owner.root, &file(b"one\n"), None);
+    pipeline.publish_small(owner.root, &file(b"two\n"), Some(first));
+    let mut shares = Vec::new();
+    for (person, role) in [(&editor, "editor"), (&viewer, "viewer")] {
+        let membership = format!("nodes/{node}/members/{}", person.id);
+        let role = json!({ "role": role }).to_string();
+        let granted = browser(&pipeline, owner, "PUT", &membership, &role);
+        assert_eq!(granted.status, 200, "{granted:?}");
+        let received = browser(&pipeline, person, "GET", "received-shares", "").json();
+        shares.push(uuid_of(&received["items"][0], "share_id"));
+    }
+    let own = format!("nodes/{node}/versions");
+    let shared = |share: Uuid| format!("received-shares/{share}/{own}");
+    let (by_editor, by_viewer) = (shared(shares[0]), shared(shares[1]));
+    let restore = |person: &Account, versions: &str| {
+        let path = format!("{versions}/{first}/restorations");
+        browser(&pipeline, person, "POST", &path, "").status
+    };
+
+    // Act: the editor types, and meanwhile both try to go back.
+    let live = format!("received-shares/{}/nodes/{node}/live", shares[0]);
+    let mut open = Editor::open(&pipeline, &editor, &live).await;
+    open.types("three\n").await;
+    let while_open = [restore(owner, &own), restore(&editor, &by_editor)];
+    drop(open);
+    let deadline = Instant::now() + WITHIN;
+    while restore(&editor, &by_editor) != 204 {
+        assert!(Instant::now() < deadline, "still in use after the save");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    // Assert
+    assert_eq!(while_open, [409, 409]);
+    assert_eq!(pipeline.download(node), b"one\n");
+    let listed = browser(&pipeline, owner, "GET", &own, "").json();
+    assert_eq!(uuid_of(&listed["current"], "revision_id"), first);
+    let earlier = listed["earlier"].as_array().expect("a list");
+    let mut contents = Vec::new();
+    for version in earlier {
+        let id = uuid_of(version, "revision_id");
+        let got = browser(
+            &pipeline,
+            &editor,
+            "GET",
+            &format!("{by_editor}/{id}/content"),
+            "",
+        );
+        contents.push((got.body, version["author"]["account_id"].as_str().is_some()));
+    }
+    assert_eq!(
+        contents,
+        [(b"two\nthree\n".to_vec(), true), (b"two\n".to_vec(), false)],
+        "newest first, and what was typed names its author"
+    );
+    let refused = [
+        browser(&pipeline, &viewer, "GET", &by_viewer, "").status,
+        browser(
+            &pipeline,
+            &viewer,
+            "GET",
+            &format!("{by_viewer}/{first}/content"),
+            "",
+        )
+        .status,
+        restore(&viewer, &by_viewer),
+        browser(&pipeline, &viewer, "GET", &own, "").status,
+        browser(&pipeline, &viewer, "GET", &by_editor, "").status,
+    ];
+    assert_eq!(refused, [403, 403, 403, 404, 404]);
+    pipeline.finish().await;
+}

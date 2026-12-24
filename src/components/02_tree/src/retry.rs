@@ -1,6 +1,6 @@
 use contracts::{
     LifecycleError, MaintenanceError, RestoreError, TrashError, TreeCommitError, TreeReaderError,
-    TreeServiceError,
+    TreeServiceError, VersionError,
 };
 use sc_db::{Db, DbError, DbTx, RunError, Scope};
 
@@ -102,6 +102,19 @@ impl TxFailure for TrashError {
     fn db_error(&self) -> Option<&DbError> {
         match self {
             TrashError::Unexpected(fault) => fault.downcast_ref::<DbError>(),
+            _ => None,
+        }
+    }
+}
+
+impl TxFailure for VersionError {
+    fn from_db(error: DbError) -> Self {
+        VersionError::Unexpected(Box::new(error))
+    }
+
+    fn db_error(&self) -> Option<&DbError> {
+        match self {
+            VersionError::Unexpected(fault) => fault.downcast_ref::<DbError>(),
             _ => None,
         }
     }

@@ -199,6 +199,7 @@ async fn an_erased_vault_takes_its_earlier_deleted_members_and_frees_the_slot_fo
         real.service.clone(),
         Arc::new(registry),
         crate::restore_support::RETENTION,
+        Arc::new(sunnycloud_sharing::PgShareGuard),
     )
     .with_erase_hooks(vec![Arc::new(
         sunnycloud_vault_service::PgVaultLifecycle::new(real.fixture.api.clone()),

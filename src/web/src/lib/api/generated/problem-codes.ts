@@ -25,6 +25,7 @@ export const PROBLEM_CODES: ReadonlySet<string> = new Set([
   'vault_boundary',
   'vault_exists',
   'import_state_conflict',
+  'file_in_use',
   'reconnect_needed',
   'upload_session_gone',
   'parent_deleted',
