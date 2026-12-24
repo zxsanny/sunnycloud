@@ -21,6 +21,15 @@ class SessionState {
     return reading;
   }
 
+  /** Reads the profile once more when the last read failed; true when it did. The server can be reached again. */
+  async recover(): Promise<boolean> {
+    // A read that began before the server was back may still fail.
+    if (this.pending !== null) await this.pending;
+    if (this.status !== 'failed') return false;
+    await this.load();
+    return true;
+  }
+
   private async read() {
     const started = this.generation;
     this.status = 'loading';

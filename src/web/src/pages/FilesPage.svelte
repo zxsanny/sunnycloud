@@ -109,6 +109,13 @@
     realtime.start();
     return () => realtime.stop();
   });
+  // A page opened while the server was away gets its account when the live connection stands, as it gets its folder.
+  $effect(() => {
+    if (realtime.state !== 'live') return;
+    void untrack(() => session.recover()).then((read) =>
+      read ? transfer.loadStopped() : undefined,
+    );
+  });
 
   const editsHere = (node: NodeView) => opensInEditor(node) && editable;
   /** The files the viewer steps through: the loaded ones in listing order, but not those that open in the editor. */

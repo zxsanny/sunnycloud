@@ -5,8 +5,8 @@ source: AZ-4785 measurement, _docs/03_implementation/batch_AZ-4785_loop33_report
 origin: agent
 severity: high
 depends_on: []
-status: ready
-blocked_on:
+status: blocked
+blocked_on: N25 (2026-12-24: its measurement runs on GitHub machines, which do not start until the owner verifies the email address)
 created: 2026-12-23
 scanned:
 ---

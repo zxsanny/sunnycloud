@@ -5,7 +5,7 @@ source: loop 35 smoke, _docs/loops/loop35/smoke35.md
 origin: agent
 severity: low
 depends_on: []
-status: ready
+status: done
 blocked_on:
 created: 2026-12-24
 scanned:

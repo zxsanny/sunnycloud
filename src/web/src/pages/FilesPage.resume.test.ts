@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TreeServer } from '../../tests/support/treeServer';
 import { App } from '../app';
+import { realtime } from '../app/realtime';
 import { folderStore, viewPreference } from '$lib/files';
 import { notices } from '$lib/notices';
 import { navigate, startRouter } from '$lib/router';
@@ -79,6 +80,32 @@ describe('uploads stopped when the tab closed', () => {
 
     // Assert
     expect(await screen.findByText('1 upload stopped when the tab closed.')).toBeInTheDocument();
+  });
+
+  it('lists them without a reload when the page opened while the server was away', async () => {
+    // Arrange
+    let away = true;
+    let reads = 0;
+    vi.stubGlobal('fetch', (request: Request) => {
+      if (!request.url.endsWith('/accounts/me')) return server.fetch(request);
+      reads += 1;
+      return away ? Promise.reject(new TypeError('no connection')) : server.fetch(request);
+    });
+    const listed = vi.spyOn(transfer, 'loadStopped').mockImplementation(async () => {
+      if (session.account !== null) transfer.jobs.push(stopped('up-1', 'archive-2019.zip'));
+    });
+    await openWith();
+    await waitFor(() => expect(session.status).toBe('failed'));
+    away = false;
+    const before = reads;
+
+    // Act
+    realtime.state = 'live';
+
+    // Assert
+    expect(await screen.findByText('1 upload stopped when the tab closed.')).toBeInTheDocument();
+    expect(reads).toBe(before + 1);
+    expect(listed).toHaveBeenCalled();
   });
 
   it('continues only the uploads whose own files are chosen with the banner', async () => {
