@@ -11,7 +11,7 @@ Server behavior:
 - Photos get thumbnails; videos are transcoded and play in the web app (adaptive streaming is out of scope for now).
 - Files can be shared by link.
 - Folders marked as a vault are end-to-end encrypted; all other data is encrypted at rest on the server.
-- Sync model is simple: last write wins, no version history.
+- Sync model is simple: last write wins. What a change replaced can be restored for 30 days (ADR-026).
 - Users sign in with Google, Apple, Facebook or GitHub.
 
 Server components (API, workers, desktop agents) are written in Rust for maximum performance. How files are stored on the server and which database holds the metadata are decided by research.

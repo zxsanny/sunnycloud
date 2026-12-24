@@ -4,7 +4,7 @@
 - **Date**: 2026-11-04
 - **Deciders**: the project owner
 - **Supersedes**: —
-- **Superseded by**: ADR-008 for the user trash only (2026-12-18); ADR-025 for "real-time editing is out of scope" only (2026-12-23)
+- **Superseded by**: ADR-008 for the user trash only (2026-12-18); ADR-025 for "real-time editing is out of scope" only (2026-12-23); ADR-026 for "no version history" only (2026-12-24)
 
 ## Context
 

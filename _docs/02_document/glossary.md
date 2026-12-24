@@ -45,7 +45,7 @@ Project-specific terms. Source abbreviations: P = problem.md, R = restrictions.m
 - **REF-SRV** — the reference server: 8 physical cores, 32 GB RAM, NVMe, 1 GbE (source: A AC-2).
 - **Remux** — a lossless video rewrite that copies the streams and moves the index to the front, used instead of a re-encode when the codecs are already compliant (source: component-decisions.md, decision 2).
 - **Resync** — a device rebuilding its view from the server after `resync_required` (source: A AC-41).
-- **Retention period** — how long replaced or deleted blobs are kept (default 7 days, 0 to 90) for operator restore only (source: R, A AC-30).
+- **Retention period** — how long replaced or deleted blobs are kept (default 30 days, 0 to 90): the time to restore from the trash, or an earlier version of a file (source: R, A AC-30).
 - **Scrub** — the throttled background job that re-verifies stored blobs (source: A AC-24).
 - **Server-info** — the public route `GET /api/v1/server-info` (type `ServerInfo`, defined in 11) through which clients read versions, minimum client versions, limits, providers and the setup flag; clients send the header `X-Sunnycloud-Client` (source: canonical-names.md).
 - **Setup token** — a one-time secret printed on first start that allows creation of the first admin (source: R, A AC-23).

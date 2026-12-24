@@ -109,9 +109,9 @@ Row-level security: owner and member read and delete; only the owner inserts and
 
 Refusals: `TargetNotFound`, `MemberNotFound` and `NotFound` 404 `not_found`; `TargetNotShareable` 422 `target_not_shareable`; a malformed id, name or body 400 `invalid_request`.
 
-Opening and changing an item: bodies, headers and codes are those of the personal routes. 11 opens the share again on every request, and hands 03 and 08 only the file or revision that 02 has just answered, with the owner's account. An old revision is 404 for an administrator too. A download that has started runs to its end, also when the share ends meanwhile.
+Opening and changing an item: bodies, headers and codes are those of the personal routes. 11 opens the share again on every request, and hands 03 and 08 only the file or revision that 02 has just answered, with the owner's account. An old revision is 404 under `/revisions/{id}`, for an administrator too. A download that has started runs to its end, also when the share ends meanwhile.
 
-Not offered under the prefix: `/revisions:lookup`, `/thumbnail-states`, `/changes`, `/revisions?client_device=`, kept old revisions.
+Not offered under the prefix: `/revisions:lookup`, `/thumbnail-states`, `/changes`, `/revisions?client_device=`. Earlier versions are offered to people who may edit, and only below `/nodes/{id}/versions` (ADR-026).
 
 Live updates of an open folder: frames 0x10, 0x11 and 0x30 to 0x34 of `11_http_api/realtime.md`.
 

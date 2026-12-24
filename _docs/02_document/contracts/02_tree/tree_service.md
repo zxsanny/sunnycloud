@@ -3,7 +3,7 @@
 **Component**: 02_tree
 **Producer task**: E-13/c04 — `_docs/02_tasks/todo/B03-04_tree_folder_mutations.md` (contributor: E-13/c12 `B03-12_tree_revision_lookups.md` for `resolve_path` and `find_revisions`); keys assigned at Step 4
 **Consumer tasks**: E-13/c09, E-13/c11 (this batch); E-21/c13 (11 handlers), E-22/c10 (`admin restore`), resolved at Step 4
-**Version**: 1.7.0
+**Version**: 1.8.0
 **Status**: draft (frozen when the producer task passes review)
 **Last Updated**: 2026-12-16
 
@@ -58,6 +58,14 @@ The server has no key and checks the form only: a client that sends that many ch
 - The operator restore (`TreeRestore::restore_revision`) answers `NotFound` for an erased node (ADR-008 decision 7).
 - `empty_trash`: erases page after page of 100, one transaction per item; an item gone meanwhile is skipped; the number erased.
 
+## Earlier versions (`FileVersions`, ADR-026, AZ-4792)
+
+- `PgTreeRestore` implements `FileVersions`. The caller is `VersionCaller::Owner(account)` or `Member(SharedScope)`; a member needs the right to edit, checked again inside the transaction (`Forbidden`).
+- An earlier version is a superseded revision of a live file whose blob waits in `blob_gc` with `due_at` in the future. `kept_until` is that `due_at`.
+- `list_versions`: the current version, then the earlier ones newest first, by page. `author` is empty for the owner of the tree.
+- `get_version`: the current or an earlier version of this file; anything else is `NotFound`.
+- `restore_version`: one transaction under the account advisory lock. The blob leaves the queue, the revision becomes current, and the one it replaces is queued for the whole retention. Only growth is booked against the quota (`QuotaExceeded`). The node is stamped once. `ContentGone` when the content was collected meanwhile. Any refusal changes nothing. The current version restored is a success without a change.
+
 ## Versioning Rules
 
 - **Breaking changes** (an error removed or renamed, idempotency dropped, a lock added to delete) require a new major version and a `contracts` change task in E-13.
@@ -93,3 +101,4 @@ The server has no key and checks the form only: a client that sends that many ch
 | 1.5.0 | 2026-12-18 | `TreeTrash` (list, restore whole); the cascade copies the folder's `deleted_at` | AZ-4698 |
 | 1.6.0 | 2026-12-18 | `erase_from_trash`, `empty_trash`, `ErasedNodesHook`; `nodes.erased` | AZ-4699 |
 | 1.7.0 | 2026-12-23 | An entry of a vault may have a name of 1,444 characters (owner decision D73) | AZ-4779 |
+| 1.8.0 | 2026-12-24 | `FileVersions`: list, read and restore earlier versions (ADR-026) | AZ-4792 |

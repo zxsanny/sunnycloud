@@ -164,7 +164,7 @@ Shared crates: `contracts` (server-only: the port traits that server components 
 |--------|-------------|------------|
 | Database | Compose Postgres 18 | Compose Postgres 18 with the operator's volume and backups |
 | Secrets | `.env` and Docker secrets (test master key) | Docker secrets: master key, provider secrets, Apple `.p8` |
-| Durations (retention, TTLs, settle, leases) | Short test values | Production defaults (7 d retention, 10 min codes, 5 min leases) |
+| Durations (retention, TTLs, settle, leases) | Short test values | Production defaults (30 d retention, 10 min codes, 5 min leases) |
 | Logging | Console JSON | JSON to the operator's collector |
 
 > See ADR 002 (Single-host Compose), ADR 009 (Sandboxed media pipeline), ADR 017 (Release signing).
@@ -241,7 +241,7 @@ Shared crates: `contracts` (server-only: the port traits that server components 
 | Sync latency | ≤ 5 s p95, ≤ 10 MB | NFT-PERF-08/09 | High |
 | Listing | ≤ 300 ms p95, 10,000 entries | NFT-PERF-10 | Medium |
 | Scale | 500 users, 100 concurrent sessions | NFT-PERF-01 | High |
-| Data retention | 7 days blob retention (0-90), 90 days tombstones | FT/NFT scenarios | High |
+| Data retention | 30 days blob retention (0-90), 90 days tombstones | FT/NFT scenarios | High |
 | Recovery | Documented restore of DB + blobs + master key; devices resync; `serve` refuses to start and `doctor` reports Fail when the database epoch is below the `.epoch` marker on the blob volume (missing epoch bump) | NFT-RES (AC-41, AC-65) | High |
 | Durability | No zeroed blocks after `kill -9`; fdatasync before ack | NFT-RES-03 | High |
 | Scalability | Add workers to raise transcode throughput (≥ 1.7x for 2 workers) | NFT-PERF-17 | Medium |
@@ -278,7 +278,7 @@ Full records are captured in `adr/` (Step 4.5).
 - **ADR-002 Single-host Compose with one API process** — workers reach only the API; remote workers are out of v1.0. Amended by ADR-019.
 - **ADR-003 PostgreSQL metadata with plain-file content** — ID-named blobs, `jobs` queue in Postgres, no extra service.
 - **ADR-004 Blocklist sync over HTTP/2 with a server-ordered feed** — 2 MiB blocks, `epoch.seq` cursor, long-poll.
-- **ADR-005 Last-write-wins with conflict copies** — edit beats delete, 7-day operator-only retention, no user trash.
+- **ADR-005 Last-write-wins with conflict copies** — edit beats delete; amended by ADR-008 (user trash), ADR-025 (open files) and ADR-026 (earlier versions).
 - **ADR-006 Application-level envelope encryption of blobs** — owner decision; costs zero-copy sending.
 - **ADR-007 Opt-in client-side vault (v1.2)** — end-to-end encryption only where the owner asks for it.
 - **ADR-008 Built-in OIDC sign-in and device grant** — rejected Dex/Keycloak; Apple has no device flow.

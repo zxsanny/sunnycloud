@@ -3,7 +3,7 @@
 **Component**: 11_http_api
 **Producer task**: E-21/c09 — `_docs/02_tasks/todo/B07-09_error_mapper.md` (statuses for `need_blocks`/`edited_since`/`batch_too_large` decided 2026-11-07, spike E-21/c02); keys assigned at Step 4
 **Consumer tasks**: E-23/c06 (typed error model and wire-code mapping), E-23/c07 (426 handling), E-26/c06 (SPA error mapping), E-20/c03 (`WorkerApi` status mapping), E-24 and E-27 through `sync-core`/`mobile_backup`, E-31 consumer framework; every E-21 handler task (c04..c17) produces errors through it; resolved at Step 4
-**Version**: 1.0.8
+**Version**: 1.0.9
 **Status**: draft (G-11-1 and batch-too-large decided 2026-11-07)
 **Last Updated**: 2026-12-16
 
@@ -58,6 +58,7 @@ Sources: `components/11_http_api/description.md` §6; `common-helpers/02_helper_
 | block PUT without `Content-Length` | 411 | 11 |
 | declared body over the route class (including a `POST /commits:batch` body over the 4 MiB `Batch` class) | 413 `size_too_large` | 11 |
 | `need_blocks`, `edited_since` | 409 (412 is reserved for `If-Match` header preconditions); `edited_since` carries `current_revision` from the tree port's `EditedSince{current_revision}` (AZ-4400) | 03, 02 (G-11-1) |
+| restoring a version of a file that somebody has open for editing | 409 `file_in_use` | 11, 22 (AZ-4793) |
 | v1.2: an upload start, commit or batch entry of a file in a vault above `max_vault_file_bytes` | 413 `vault_file_too_large` (owner decision 2026-11-14) | 03, 20 (E-30/c01) |
 | v1.2: a readable name or a file without its envelope for an entry of a vault | 422 `vault_entry_not_encrypted` | 02, 03 (AZ-4662) |
 | v1.2: a move into, out of or between vaults | 409 `vault_boundary` | 02, 20 (E-30/c01) |
@@ -139,3 +140,4 @@ Sources: `components/11_http_api/description.md` §6; `common-helpers/02_helper_
 | 1.0.6 | 2026-11-14 | v1.2 vault answers: 413 `vault_file_too_large`, 409 `vault_boundary` (new `sc_error` codes), 422 `target_not_shareable` for vault files | AZ-3927 |
 | 1.0.7 | 2026-11-28 | Optional `current_revision` (UUID) on 409 `edited_since`: the server's current revision, a hint only (decision D12) | AZ-4400 |
 | 1.0.8 | 2026-12-16 | v1.2: 422 `vault_entry_not_encrypted` (new `sc_error` code) | AZ-4662 |
+| 1.0.9 | 2026-12-24 | 409 `file_in_use` (new `sc_error` code) | AZ-4793 |

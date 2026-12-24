@@ -108,6 +108,9 @@ An edit is JSON: `{"id": u64, "act": {"edit": …}}` or `{"id": u64, "act": {"un
 - As the person who edited last. When that person has lost the right meanwhile: as another person in the room who may edit, else as the owner.
 - The text gets back the line endings and the byte order mark it had when it was opened.
 
+## Restoring an earlier version
+While anybody is in the room, a viewer included, or an edit is not saved yet, `LiveEditing::in_use` is true and a restore is refused with 409 `file_in_use` (ADR-026).
+
 ## The room and its id
 - The room stays 10 minutes after the last person has left, so that a lost connection can come back with its edits. After a restart of the server it is rebuilt from the journal under the same id, and so it is 30 s after a room broke (a journal write failed), if nobody opened the file before.
 - Opening a file that changed outside starts a new room when the old one has nobody in it and nothing unsaved.

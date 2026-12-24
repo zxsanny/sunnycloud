@@ -19,7 +19,7 @@ Two stores. **PostgreSQL 18** is the server database, used only by the API proce
 
 | Config key | Default | Used by |
 |---|---|---|
-| `retention_days` | 7 (0 to 90) | `blob_gc.due_at` |
+| `retention` | 30 days (0 to 90) | `blob_gc.due_at`: the trash and the earlier versions of a file (ADR-026) |
 | `tombstone_days` | 90 | tombstone purge, `account_feeds.purge_horizon` |
 | `upload_session_ttl` | 24 h, rolling from the last checkpoint | `upload_sessions.expires_at` |
 | `max_open_sessions` / `max_staged_per_account` | 8 / 1000 | open-session cap; staged-file cap (section 6.3) |

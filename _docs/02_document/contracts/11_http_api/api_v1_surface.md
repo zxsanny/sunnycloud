@@ -3,7 +3,7 @@
 **Component**: 11_http_api
 **Producer task**: E-21/c11 — `_docs/02_tasks/todo/B07-11_route_registry_openapi.md` (contributors: E-21/c04 security headers, E-21/c05 body classes and timeouts, E-21/c07 auth classes and credential transport, E-21/c08 CSRF rule, E-21/c12, c13, c14 route rows; E-21/c15 worker and test-clock rows, `_docs/02_tasks/todo/AZ-3831_internal_router_test_clock.md`); keys assigned at Step 4
 **Consumer tasks**: E-21/c18 (CSRF and IDOR generators), E-15/c13 (scope declaration check), E-30/c06 (vault routes, v1.2), E-23 (`HttpSyncClient`, all operations it calls), E-26/c06 (generated `ApiClient`), E-24 and E-27/E-28 (through `sync-core` and `mobile_backup`), E-20/c03 (worker routes), E-31 (FT-P-70, NFT-SEC-09, NFT-SEC-13, NFT-SEC-50); resolved at Step 4
-**Version**: 1.29.0
+**Version**: 1.30.0
 **Status**: draft
 **Last Updated**: 2026-12-23
 
@@ -213,6 +213,9 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | Trash (AZ-4698) | POST | `/api/v1/trash-items/{id}/restorations` | Session | Small (body ignored) | yes | `TreeTrash::restore_from_trash` (404 for an item that is not in the trash or whose content is gone, 507 `quota_exceeded`) |
 | Trash (AZ-4699) | DELETE | `/api/v1/trash-items/{id}` | Session | None | yes | `TreeTrash::erase_from_trash` (204; 404 for an item that is not in the trash) |
 | Trash (AZ-4699) | DELETE | `/api/v1/trash-items` | Session | None | yes | `TreeTrash::empty_trash` (200 `{erased}`) |
+| Versions (AZ-4793) | GET | `/api/v1/nodes/{node_id}/versions?after=&limit=` | Session | None | no | `FileVersions::list_versions` (`current`, `earlier`, `next`) |
+| Versions (AZ-4793) | GET, HEAD | `/api/v1/nodes/{node_id}/versions/{revision_id}/content` | Session | None | no | `FileVersions::get_version`, then `DownloadService::open_revision_content` with `retained_ok` |
+| Versions (AZ-4793) | POST | `/api/v1/nodes/{node_id}/versions/{revision_id}/restorations` | Session | Small (body ignored) | yes | 409 `file_in_use` while `LiveEditing::in_use`, then `FileVersions::restore_version` (204; 404, 507 `quota_exceeded`) |
 | Transfer (c13) | POST | `/api/v1/uploads` | SoD | Small | yes | `UploadService::start_upload` |
 | Transfer (c13) | GET, DELETE | `/api/v1/uploads/{upload_id}` | SoD | None | no / yes | `UploadService::get_upload` / `abort_upload` |
 | Transfer (c13) | PUT | `/api/v1/uploads/{upload_id}/blocks/{index}` | SoD | Block | yes | `UploadService::put_block` (`X-Blake3`, 204) |
@@ -244,6 +247,9 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | Sharing with users (E-34) | PUT | `/api/v1/received-shares/{share_id}/staged-uploads/{staged_key}` | SO | Staged | yes | `open`, then `SharedUploads::stage_small` |
 | Sharing with users (E-34) | POST | `/api/v1/received-shares/{share_id}/commits` | SO | Commit | yes | `open`, `PeopleDirectory::describe`, then `SharedUploads::commit_upload` |
 | Sharing with users (E-34) | POST | `/api/v1/received-shares/{share_id}/commits:batch` | SO | Batch | yes | `open`, `PeopleDirectory::describe`, then `SharedUploads::commit_batch` |
+| Versions (AZ-4793) | GET | `/api/v1/received-shares/{share_id}/nodes/{node_id}/versions?after=&limit=` | SO | None | no | `open`, then `FileVersions::list_versions` (`current`, `earlier`, `next`; 403 for a viewer) |
+| Versions (AZ-4793) | GET, HEAD | `/api/v1/received-shares/{share_id}/nodes/{node_id}/versions/{revision_id}/content` | SO | None | no | `open`, then `FileVersions::get_version`, then `DownloadService::open_revision_content` with `retained_ok` |
+| Versions (AZ-4793) | POST | `/api/v1/received-shares/{share_id}/nodes/{node_id}/versions/{revision_id}/restorations` | SO | Small (body ignored) | yes | `open`, then 409 `file_in_use` while `LiveEditing::in_use`, then `FileVersions::restore_version` (204; 404, 507 `quota_exceeded`; 403 for a viewer) |
 | Sharing (c14) | GET | `/api/v1/public-shares/{token}` | Pub | None | no | `PublicShareService::open` (token, grant cookie, client address) |
 | Sharing (c14) | POST | `/api/v1/public-shares/{token}/password-verifications` | Pub | Auth | yes | `PublicShareService::verify_password` |
 | Sharing (c14) | GET, HEAD | `/api/v1/public-shares/{token}/content` | SG | None | no | `PublicShareService::authorize_content`, then `DownloadService` |
@@ -384,3 +390,4 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | 1.27.0 | 2026-12-20 | Additive: the Google Drive folder picker, `GET /imports/google-drive/folders` | AZ-4731 |
 | 1.28.0 | 2026-12-22 | Additive: a Google Drive run's `failure` `drive_too_large` | AZ-4756 |
 | 1.29.0 | 2026-12-23 | `PUT /nodes/{id}/members/{member_id}` answers 200 `{emailed}` instead of 204 | AZ-4758 |
+| 1.30.0 | 2026-12-24 | Additive: the versions of a file, own and through a share: list, content, `restorations`; 409 `file_in_use` (ADR-026) | AZ-4793 |

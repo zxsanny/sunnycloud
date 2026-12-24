@@ -35,7 +35,7 @@
 - Vault crypto is one shared Rust core compiled native, to WASM and through UniFFI: chunked XChaCha20-Poly1305 with a per-file key, Argon2id derivation (64 to 512 MiB, at least 3 passes, parallelism 1) with an authenticated header, associated data that binds the vault ID, file ID and format version (the parent is not bound, so moves and restores need no re-wrap; owner decision at plan Step 5), and a key-commitment value. A vault has a single owner; vault files cannot be shared by link in v1.2 (a revision gets a new file key on every edit, so a link would go stale). Vault files get no server thumbnails or transcoding.
 
 ## Sync model
-- Last commit wins; a stale edit is kept as a conflict copy; an edit beats a delete; no version history (a user Trash exists since ADR-008). The desktop client guards against mass deletes (missing or empty root, 200 or more deletes in a batch) and never hydrates or deletes cloud-evicted placeholder files.
+- Last commit wins; a stale edit is kept as a conflict copy; an edit beats a delete. A user Trash (ADR-008) and the earlier versions of a file (ADR-026) last for the retention period. The desktop client guards against mass deletes (missing or empty root, 200 or more deletes in a batch) and never hydrates or deletes cloud-evicted placeholder files.
 
 ## Platform
 - Desktop daemons run at login without UI: systemd user service (Linux), Windows logon task (a service cannot own a tray icon), LaunchAgent (macOS). GNOME shows no tray by default, so the daemon must work without one.

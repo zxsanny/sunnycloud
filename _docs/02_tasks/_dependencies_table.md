@@ -588,3 +588,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4788 | upload_link_receive | 5 | AZ-4787 | AZ-3619 |
 | AZ-4789 | upload_link_web | 5 | AZ-4787, AZ-4788 | AZ-3632 |
 | AZ-4791 | files_over_50_gib | 3 | AZ-3738, AZ-3905 | AZ-3643 |
+| AZ-4792 | version_history_tree | 5 | AZ-3715, AZ-4698 | AZ-4790 |
+| AZ-4793 | version_history_http | 5 | AZ-4792 | AZ-4790 |
+| AZ-4794 | version_history_web | 3 | AZ-4793 | AZ-4790 |
+| AZ-4795 | version_history_shared | 5 | AZ-4793, AZ-4794 | AZ-4790 |

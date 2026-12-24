@@ -82,4 +82,4 @@ Second opinion (independent agent, 2026-12-18) agreed on one clock, no quota, sa
 riskiest part: a large folder restore racing the sweeper and the cascade, and re-downloading on every desktop.
 
 Rough size before tasks are written: 13 to 21 points (server listing, folder restore, delete forever, web page, vault page
-link). Version history stays out of scope (`_docs/02_tasks/backlog/file-history-and-trash.md`).
+link). Version history came later (ADR-026).
