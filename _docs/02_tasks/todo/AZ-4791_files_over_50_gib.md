@@ -15,6 +15,9 @@ of every 2 MiB block, about 67 bytes each, and its body may be at most 4 MiB (`B
 `src/components/11_http_api/src/registry/classes.rs`). By calculation it stops fitting at about 120 GiB. A larger file would be
 refused only after all its bytes were sent.
 
+**Found before building (2026-12-24)**: each saved progress of an upload rewrites the hashes of all blocks, so one 500 GiB upload
+would write about 550 GB of database log. D77 (`_docs/02_task_plans/files-over-50-gib/decisions.md`) decides that first.
+
 ## Outcome
 Files up to 500 GiB upload and download by default. An operator cannot set a file size that the finishing request cannot carry.
 
