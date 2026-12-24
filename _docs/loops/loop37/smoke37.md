@@ -8,5 +8,5 @@ looked at. No local stack was deployed: the change is in the web app only, and n
 - [x] 375, 888 and 1280 px, grid: folders are 48 px tiles, icon left, name right, above the files; Down and Up go between folders and files
 - [x] The row menus, the right-click menu, the vault, the editors and transfers work as before (the other browser specs)
 
-Checks: lint, typecheck, 1616 unit tests, all 24 browser specs. NOT RUN: the rest of `web-ci.sh` (WASM build, licences, client
+Checks: lint, typecheck, 1616 unit tests, all 27 browser specs. NOT RUN: the rest of `web-ci.sh` (WASM build, licences, client
 drift, audit) and the end-to-end specs against a real server; the main session's merge gate covers `web-ci.sh`.
