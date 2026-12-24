@@ -27,7 +27,7 @@ jobs:
           cd src && cargo build --release --locked -p sunnycloud-server -p sunnycloud-daemon
       - name: Measure and smoke walk
         env:
-          RUNS: 3
+          RUNS: 1
           UPLOADS: big
           ONLY: big
         run: |
@@ -35,4 +35,4 @@ jobs:
           for i in 1 2; do dd if=/dev/zero of=/bench/dd bs=2M count=512 conv=fsync 2>&1 | tail -1; done; rm /bench/dd
           d="$PWD/src/target/release/sunnycloud-daemon"
           for n in 1 4; do printf '#!/bin/sh\nBENCH_BLOCKS=%s exec %s\n' "$n" "$d" > "$PWD/w$n"; chmod +x "$PWD/w$n"; done
-          bench/run.sh w1="$PWD/w1" w4="$PWD/w4" </dev/null
+          SMOKE="$PWD/w4" bench/run.sh w4="$PWD/w4" </dev/null

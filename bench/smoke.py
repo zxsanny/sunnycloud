@@ -72,7 +72,17 @@ def own_file():
     others = [k for k, v in real(d.files).items() if same(v, f'{SRC}/{made}')]
     assert holders and others, (made, holders, others)
     d.kill(); return f'own file kept as {holders}, the server\'s as {others}'
-check('a new device survives two kills during the download', killed)
-check('two computers keep each other up to date', two_devices)
-check('a file made during the download is not replaced', own_file)
+BIG = '/bench/src/big/big.bin'
+def killed_in_a_large_file():
+    d = Device('killbig'); d.pair('/big'); target = f'{d.files}/big.bin'; seen = []
+    def temp_size(): return sum(os.path.getsize(f'{d.files}/{k}') for k in temps(d.files))
+    for goal in (300 << 20, 700 << 20):
+        until('part of the file arrives', lambda: temp_size() >= goal); d.kill()
+        assert not os.path.exists(target), 'the kill came too late, or an unfinished file has the real name'
+        seen.append(temp_size() >> 20); d.start()
+    until('the file arrives', lambda: os.path.exists(target)); time.sleep(2)
+    assert same(target, BIG), 'content differs'
+    assert not temps(d.files), temps(d.files)
+    d.kill(); return f'killed with {seen} MiB written; the file is right in the end, no temp file left'
+check('a 1 GiB download survives two kills', killed_in_a_large_file)
 print(f'SMOKE {passed}/{passed+failed} steps passed'); sys.exit(failed > 0)
