@@ -584,3 +584,7 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4784 | android_list_of_vaults | 5 | AZ-4783, AZ-4027 | AZ-3637 |
 | AZ-4785 | small_file_download_profile | 2 | AZ-3905, AZ-3906, AZ-3964 | AZ-3625 |
 | AZ-4786 | small_file_download_speed | 3 | AZ-4785 | AZ-3625 |
+| AZ-4787 | upload_link_folder | 3 | AZ-3696, AZ-3697, AZ-3698, AZ-3699, AZ-3701 | AZ-3619 |
+| AZ-4788 | upload_link_receive | 5 | AZ-4787 | AZ-3619 |
+| AZ-4789 | upload_link_web | 5 | AZ-4787, AZ-4788 | AZ-3632 |
+| AZ-4791 | files_over_50_gib | 3 | AZ-3738, AZ-3905 | AZ-3643 |
