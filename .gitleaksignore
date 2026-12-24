@@ -9,3 +9,6 @@
 1eea79f5c17dea73ddebf74b7c02f12c3c092755:src/vault-core/vectors/vault-v1.json:generic-api-key:30
 46d2fc601725cf228d87ec8d22161e02f6af1f7d:src/mobile/test/vault_side.dart:generic-api-key:40
 2b6122176ac4adb9f176b443b3efc3abacaafb26:_docs/OPERATOR_TODO.md:generic-api-key:14
+# AZ-4789: the made-up upload link of the web page tests; no server ever issued it and it opens nothing (checked 2026-12-24).
+# Approved by the owner 2026-12-24.
+2b2c4901ac1987ed8f8cb2fca87efee3f3202f64:src/web/tests/support/linkServer.ts:generic-api-key:4
