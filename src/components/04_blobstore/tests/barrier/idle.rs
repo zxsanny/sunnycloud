@@ -5,25 +5,27 @@ use sunnycloud_blobstore::SyncBarrier;
 
 use super::support::{Rig, Scratch, write_at};
 
+/// A wait built into the barrier delays every write; a busy disk only some. So the fastest of a few must be in time.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_uncontended_write_is_acknowledged_within_twenty_milliseconds() {
     let scratch = Scratch::new();
     let barrier = SyncBarrier::new(Duration::ZERO);
-    let (id, file) = scratch.file();
+    let mut taken = Vec::new();
 
-    let started = Instant::now();
-    write_at(&file, 0);
-    let token = barrier.register(id, Arc::clone(&file));
-    barrier
-        .await_durable(token)
-        .await
-        .expect("the real sync succeeds");
+    for _ in 0..5 {
+        let (id, file) = scratch.file();
+        let started = Instant::now();
+        write_at(&file, 0);
+        let token = barrier.register(id, Arc::clone(&file));
+        barrier
+            .await_durable(token)
+            .await
+            .expect("the real sync succeeds");
+        taken.push(started.elapsed());
+    }
 
-    assert!(
-        started.elapsed() < Duration::from_millis(20),
-        "{:?}",
-        started.elapsed()
-    );
+    let fastest = taken.iter().min().expect("five writes");
+    assert!(*fastest < Duration::from_millis(20), "{taken:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
