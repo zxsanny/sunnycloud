@@ -38,7 +38,7 @@
   const handlers = browseHandlers({
     items: () => items,
     selection: () => selection,
-    perLine: () => 1,
+    lineStep: () => 1,
     onopen: (node) => onopen(node),
     onmenu: (place) => onmenu(place),
     more: () => more,

@@ -40,6 +40,7 @@
   import { Selection } from './files/selection.svelte';
   import SkeletonRow from './files/SkeletonRow.svelte';
   import TextEditor from './files/TextEditor.svelte';
+  import ToolbarButton from './files/ToolbarButton.svelte';
   import TransfersPanel from './files/TransfersPanel.svelte';
   import { droppedOf, readDropped, type DropRead, type Dropped } from './files/upload/dropTree';
   import type { NodeView } from '$lib/api';
@@ -255,7 +256,8 @@
     ondrop={dropped}
     oncontextmenu={onblank}
   >
-    <div class="flex flex-wrap items-center gap-3">
+    <!-- The container of ToolbarButton's width query; above the list, so that a caption is not covered. -->
+    <div class="@container relative z-20 flex flex-wrap items-center gap-3">
       {#if folderStore.trail.length > 0}
         <Breadcrumb trail={folderStore.trail} {shareId} />
       {:else}
@@ -288,30 +290,30 @@
         >
       </div>
       {#if editable}
-        <Button
+        <ToolbarButton
+          icon={FolderPlus}
+          label="New folder"
           variant="secondary"
           disabled={folderStore.folder === null}
           disabledReason="Open a folder first."
           onclick={() => (creating = 'folder')}
-        >
-          <FolderPlus class="size-4" aria-hidden="true" />New folder
-        </Button>
-        <Button
+        />
+        <ToolbarButton
+          icon={Upload}
+          label="Upload files"
           variant="primary"
           disabled={folderStore.folder === null}
           disabledReason="Open a folder first."
           onclick={() => openPicker()}
-        >
-          <Upload class="size-4" aria-hidden="true" />Upload files
-        </Button>
-        <Button
+        />
+        <ToolbarButton
+          icon={FolderUp}
+          label="Upload folder"
           variant="secondary"
           disabled={folderStore.folder === null}
           disabledReason="Open a folder first."
           onclick={() => folderPicker?.click()}
-        >
-          <FolderUp class="size-4" aria-hidden="true" />Upload folder
-        </Button>
+        />
       {/if}
       {#key pickKey}
         <input

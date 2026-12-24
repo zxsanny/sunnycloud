@@ -41,7 +41,7 @@
   const handlers = browseHandlers({
     items: () => nodes,
     selection: () => selection,
-    perLine: () => 1,
+    lineStep: () => 1,
     onopen: (node) => {
       const entry = entries.find((item) => item.node.node_id === node.node_id);
       if (entry && entry.label !== null) onopen(node);
