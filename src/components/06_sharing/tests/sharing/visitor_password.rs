@@ -40,7 +40,7 @@ async fn link(
     password: Option<&str>,
 ) -> CreatedShare {
     shares
-        .create(owner.account, node, None, password)
+        .create(owner.account, node, None, password, None)
         .await
         .expect("create link")
 }
@@ -119,7 +119,7 @@ async fn a_token_that_is_not_a_live_password_link_is_not_found_at_once_without_a
     let shares = Arc::new(harness.shares_with(&config));
     let create = async |ttl: Duration, password: Option<&str>| {
         shares
-            .create(owner.account, file.node, Some(ttl), password)
+            .create(owner.account, file.node, Some(ttl), password, None)
             .await
             .expect("create link")
     };

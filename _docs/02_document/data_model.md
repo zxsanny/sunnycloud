@@ -312,7 +312,7 @@ All four carry `account_id` with the tenant policy of section 12.3.
 ## 8. Sharing and quota
 
 ### 8.1 `share_links`
-`id` PK; `account_id`; `node_id` (composite FK, `ON DELETE CASCADE`: a purged target removes its links; a file in v1.0, folders are refused by 06); `token_hash` bytea(32) UNIQUE (token at least 128 bits, here 256); `password_hash` text NULL (Argon2id); `expires_at` timestamptz NOT NULL (capped by the maximum share lifetime setting); `revoked_at` NULL; `created_at`. Indexes: `(account_id)`, `(node_id)`. The short-lived password access grant is signed with the share grant key (a setting), not stored.
+`id` PK; `account_id`; `node_id` (composite FK, `ON DELETE CASCADE`: a purged target removes its links; a file for a download link, a folder for an upload link); `token_hash` bytea(32) UNIQUE (token at least 128 bits, here 256); `password_hash` text NULL (Argon2id); `expires_at` timestamptz NOT NULL (capped by the maximum share lifetime setting); `revoked_at` NULL; `created_at`; `upload_limit_bytes` bigint NULL (AZ-4787, ADR-027: set for an upload link, the bytes it takes in total; NULL for a download link), `received_bytes` and `received_files` (what came in, for good: 0 on a download link by `CHECK`). Indexes: `(account_id)`, `(node_id)`. The short-lived password access grant is signed with the share grant key (a setting), not stored.
 A link follows the node, so save-in-place does not break it (AC-34). Missing, expired and revoked links are all "row absent or not usable" decided in code after one lookup, answering identically (AC-12). A tombstoned target behaves as missing. Per-link and per-IP failure counters are in memory (12.4). Create, revoke and successful access write `audit_log` rows.
 
 ### 8.1a `node_shares`

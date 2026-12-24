@@ -102,7 +102,8 @@ impl PgShareService {
         let row = lookup_repo::by_token_hash(&self.db, &token_hash)
             .await
             .map_err(run_unexpected)?;
-        let link = live_link(row, now);
+        // An upload link opens no content: it answers as a link that does not exist.
+        let link = live_link(row, now).filter(|link| link.upload.is_none());
         let (account, node) = link.map_or(DUMMY_TARGET, |row| (row.account_id, row.node_id));
         let file = self.tree.resolve_live_file(account, node).await;
         let granted = grant.is_some_and(|grant| self.grants.accepts(&token_hash, grant, now));
@@ -185,6 +186,7 @@ mod tests {
             has_password,
             expires_at: NOW,
             revoked: false,
+            upload: None,
         }
     }
 

@@ -51,7 +51,7 @@ async fn at_06_1_a_shared_photo_opens_downloads_once_and_is_not_found_after_revo
 
     // Act
     let created = shares
-        .create(owner.account, photo.node, None, None)
+        .create(owner.account, photo.node, None, None, None)
         .await
         .expect("create with the default expiry");
     let stored = link_rows_as_text(owner.probe()).await;
@@ -119,7 +119,7 @@ async fn at_06_3_a_link_follows_edits_renames_and_moves_and_is_not_found_within_
     let notes = owner.new_file(&harness, owner.root, "notes.txt").await;
     let shares = harness.shares();
     let link = shares
-        .create(owner.account, notes.node, Some(DAY), None)
+        .create(owner.account, notes.node, Some(DAY), None, None)
         .await
         .expect("create a link on notes.txt");
     let rows_before = link_rows_as_text(owner.probe()).await;

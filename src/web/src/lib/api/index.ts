@@ -38,6 +38,7 @@ export type {
   SessionList,
   ShareList,
   ShareMemberList,
+  LinkOpen,
   ShareOpen,
   StartUploadOutcome,
   StorageMachine,

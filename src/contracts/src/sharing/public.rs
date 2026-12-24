@@ -23,6 +23,12 @@ pub enum ShareOpen {
         content_hash: FileHash,
         expires_at: Timestamp,
     },
+    /// An upload link: all a visitor learns of the folder.
+    Upload {
+        name: String,
+        expires_at: Timestamp,
+        bytes_left: i64,
+    },
     PasswordRequired,
     NotFound,
 }

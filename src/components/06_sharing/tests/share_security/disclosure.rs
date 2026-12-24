@@ -90,11 +90,11 @@ async fn visitor_outcomes_carry_the_five_file_fields_and_no_identifier() {
     conn.close().await.expect("close fixture connection");
     let shares = harness.shares();
     let plain = shares
-        .create(account, plain_file, Some(HOUR), None)
+        .create(account, plain_file, Some(HOUR), None, None)
         .await
         .expect("plain link");
     let locked = shares
-        .create(account, locked_file, Some(HOUR), Some(PASSWORD))
+        .create(account, locked_file, Some(HOUR), Some(PASSWORD), None)
         .await
         .expect("password link");
 

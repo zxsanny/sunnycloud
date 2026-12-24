@@ -26,11 +26,11 @@ async fn the_answer_follows_the_clock_across_the_expiry_and_a_revoke_on_the_next
     let file = owner.new_file(&harness, owner.root, "f.txt").await;
     let shares = harness.shares();
     let expiring = shares
-        .create(owner.account, file.node, Some(HOUR), None)
+        .create(owner.account, file.node, Some(HOUR), None, None)
         .await
         .expect("create");
     let revoked = shares
-        .create(owner.account, file.node, Some(24 * HOUR), None)
+        .create(owner.account, file.node, Some(24 * HOUR), None, None)
         .await
         .expect("create");
     let milli = Duration::from_millis(1);
@@ -83,7 +83,7 @@ async fn a_failed_access_event_is_counted_as_a_best_effort_failure_and_the_acces
     let audit = harness.audit_writer();
     let shares = harness.shares_on(&harness.config, audit.clone());
     let link = shares
-        .create(owner.account, file.node, None, None)
+        .create(owner.account, file.node, None, None, None)
         .await
         .expect("create");
     harness.db.admin_exec(BLOCK_AUDIT_INSERT).await;
@@ -115,13 +115,15 @@ async fn create_and_revoke_stay_fail_closed_when_their_audit_write_fails() {
     let file = owner.new_file(&harness, owner.root, "f.txt").await;
     let shares = harness.shares();
     let link = shares
-        .create(owner.account, file.node, None, None)
+        .create(owner.account, file.node, None, None, None)
         .await
         .expect("create");
     harness.db.admin_exec(BLOCK_AUDIT_INSERT).await;
 
     // Act
-    let created = shares.create(owner.account, file.node, None, None).await;
+    let created = shares
+        .create(owner.account, file.node, None, None, None)
+        .await;
     let revoked = shares.revoke(owner.account, link.id).await;
 
     // Assert

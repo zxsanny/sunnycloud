@@ -104,7 +104,7 @@ async fn at_07_1_a_deleted_account_leaves_nothing_behind_after_a_purger_restart_
     let file = first_file(&mut conn, account).await;
     let link = ports
         .shares
-        .create(account, file, None, None)
+        .create(account, file, None, None, None)
         .await
         .expect("share link created");
     // A running API process: its authenticator has the credentials cached.

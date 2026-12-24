@@ -33,6 +33,10 @@ pub(crate) enum Target {
         media_type: Option<String>,
         content_hash: FileHash,
     },
+    /// A folder outside every vault.
+    Folder {
+        name: String,
+    },
     Gone,
 }
 
@@ -118,8 +122,8 @@ pub(crate) fn live_link(row: Option<LinkRow>, now: Timestamp) -> Option<LinkRow>
     row.filter(|row| !row.revoked && row.expires_at > now)
 }
 
-/// A live file whose current revision is known and whose node is live in `get_node` too; every other answer,
-/// including the `NotFound` of the dummy read, is `Gone`. A failure of either read is `Unexpected`.
+/// A live file whose current revision is known, or a live folder outside every vault, live in `get_node` too; every
+/// other answer, including the `NotFound` of the dummy read, is `Gone`. A failure of either read is `Unexpected`.
 pub(crate) fn target_of(
     file: Result<LiveFileLookup, TreeReaderError>,
     view: Result<NodeView, TreeReaderError>,
@@ -134,33 +138,33 @@ pub(crate) fn target_of(
         Err(TreeReaderError::NotFound) => None,
         Err(other) => return Err(PublicShareError::Unexpected(Box::new(other))),
     };
-    let revision = match file {
-        Some(LiveFileLookup::Found(found)) if found.kind == NodeKind::File => found.revision,
-        _ => None,
+    let (Some(LiveFileLookup::Found(found)), Some(view)) = (file, view) else {
+        return Ok(Target::Gone);
     };
-    Ok(match (revision, view) {
-        (Some(revision), Some(view))
-            if view.kind == NodeKind::File && view.state == NodeState::Live =>
-        {
-            Target::Live {
-                name: view.name,
-                size: revision.size,
-                media_type: revision.media_type,
-                content_hash: revision.content_hash,
-            }
-        }
+    if view.kind != found.kind || view.state != NodeState::Live {
+        return Ok(Target::Gone);
+    }
+    Ok(match (found.kind, found.revision) {
+        (NodeKind::File, Some(revision)) => Target::Live {
+            name: view.name,
+            size: revision.size,
+            media_type: revision.media_type,
+            content_hash: revision.content_hash,
+        },
+        // A folder that became a vault in the moment its link was made takes nothing either.
+        (NodeKind::Folder, _) if !found.vault => Target::Folder { name: view.name },
         _ => Target::Gone,
     })
 }
 
 /// The answer from the live link (if any), its target and whether a valid grant of this link was presented.
 pub(crate) fn decide(link: Option<&LinkRow>, target: Target, granted: bool) -> ShareOpen {
-    match (link, target) {
-        (Some(link), Target::Live { .. }) if link.has_password && !granted => {
-            ShareOpen::PasswordRequired
-        }
+    let Some(link) = link else {
+        return ShareOpen::NotFound;
+    };
+    let open = match (link.upload, target) {
         (
-            Some(link),
+            None,
             Target::Live {
                 name,
                 size,
@@ -174,7 +178,17 @@ pub(crate) fn decide(link: Option<&LinkRow>, target: Target, granted: bool) -> S
             content_hash,
             expires_at: link.expires_at,
         },
-        _ => ShareOpen::NotFound,
+        (Some(upload), Target::Folder { name }) => ShareOpen::Upload {
+            name,
+            expires_at: link.expires_at,
+            bytes_left: upload.bytes_left(),
+        },
+        _ => return ShareOpen::NotFound,
+    };
+    if link.has_password && !granted {
+        ShareOpen::PasswordRequired
+    } else {
+        open
     }
 }
 
@@ -189,7 +203,7 @@ pub(crate) fn run_unexpected(error: RunError<DbError>) -> PublicShareError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use contracts::{LiveFile, RevisionView, ThumbState};
+    use contracts::{LiveFile, RevisionView, ThumbState, UploadAllowance};
 
     const NOW: Timestamp = Timestamp::from_unix_micros(1_794_052_800_000_000);
     const MICRO: std::time::Duration = std::time::Duration::from_micros(1);
@@ -202,6 +216,7 @@ mod tests {
             has_password,
             expires_at,
             revoked,
+            upload: None,
         }
     }
 
@@ -378,7 +393,7 @@ mod tests {
     }
 
     #[test]
-    fn the_target_is_live_only_for_a_live_file_in_both_reads_and_takes_the_current_revision() {
+    fn the_target_is_what_both_reads_find_live_and_a_file_takes_its_current_revision() {
         // Arrange
         let cases = [
             (
@@ -420,7 +435,54 @@ mod tests {
                 content_hash: FileHash::from_bytes([7; 32]),
             }
         );
-        assert!(targets[1..].iter().all(|target| *target == Target::Gone));
+        let folder = Target::Folder {
+            name: "f.png".to_owned(),
+        };
+        assert_eq!(targets[4], folder);
+        for gone in [1, 2, 3, 5] {
+            assert_eq!(targets[gone], Target::Gone);
+        }
+    }
+
+    #[test]
+    fn a_link_opens_only_the_kind_of_target_it_was_made_for() {
+        // Arrange
+        let download = row(later(), false, false);
+        let upload = LinkRow {
+            upload: Some(UploadAllowance {
+                limit_bytes: 10,
+                received_bytes: 4,
+                received_files: 1,
+            }),
+            ..download
+        };
+        let folder = || Target::Folder {
+            name: "inbox".to_owned(),
+        };
+        let locked = LinkRow {
+            has_password: true,
+            ..upload
+        };
+
+        // Act
+        let answer = decide(Some(&upload), folder(), false);
+        let crossed = [
+            decide(Some(&upload), live_target(), true),
+            decide(Some(&download), folder(), true),
+        ];
+        let locked = decide(Some(&locked), folder(), false);
+
+        // Assert
+        assert_eq!(
+            answer,
+            ShareOpen::Upload {
+                name: "inbox".to_owned(),
+                expires_at: later(),
+                bytes_left: 6,
+            }
+        );
+        assert_eq!(crossed, [ShareOpen::NotFound, ShareOpen::NotFound]);
+        assert_eq!(locked, ShareOpen::PasswordRequired);
     }
 
     #[test]

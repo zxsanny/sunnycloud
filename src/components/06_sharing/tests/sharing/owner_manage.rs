@@ -38,12 +38,15 @@ async fn two_owners() -> TwoOwners {
     conn.close().await.expect("close fixture connection");
     let shares = harness.shares();
     let link_f = shares
-        .create(a, f, None, Some(PASSWORD))
+        .create(a, f, None, Some(PASSWORD), None)
         .await
         .expect("link on f");
-    let link_g = shares.create(a, g, None, None).await.expect("link on g");
+    let link_g = shares
+        .create(a, g, None, None, None)
+        .await
+        .expect("link on g");
     let link_b = shares
-        .create(b, file_of_b, None, None)
+        .create(b, file_of_b, None, None, None)
         .await
         .expect("link of b");
     TwoOwners {

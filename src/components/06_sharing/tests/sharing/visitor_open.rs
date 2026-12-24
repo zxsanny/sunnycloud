@@ -24,7 +24,7 @@ async fn a_live_link_shows_the_current_revision_before_and_after_a_save_in_place
     let file = named_file(&mut conn, account, root, "photo.jpg", 1000, "image/jpeg").await;
     let shares = harness.shares();
     let link = shares
-        .create(account, file, Some(HOUR), None)
+        .create(account, file, Some(HOUR), None, None)
         .await
         .expect("create");
 
@@ -117,7 +117,7 @@ async fn a_link_is_live_one_microsecond_before_its_expiry_and_gone_at_it() {
     conn.close().await.expect("close fixture connection");
     let shares = harness.shares();
     let link = shares
-        .create(account, file, Some(HOUR), None)
+        .create(account, file, Some(HOUR), None, None)
         .await
         .expect("create");
     let micro = std::time::Duration::from_micros(1);
@@ -172,7 +172,7 @@ async fn a_revoked_link_stays_not_found_while_other_links_on_its_file_work() {
     let cases = cases(&harness).await;
     let fresh = cases
         .shares
-        .create(cases.account, cases.live_file, None, None)
+        .create(cases.account, cases.live_file, None, None, None)
         .await
         .expect("another link on the same file");
 

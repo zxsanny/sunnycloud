@@ -3,13 +3,17 @@
 //! [`by_token_hash`]. It is one read of the UNIQUE `token_hash` index by an exact 32-byte hash, so it returns at
 //! most one row and cannot be used as a scan. Every decision on the row is taken in code by the caller.
 
+use contracts::UploadAllowance;
 use sc_clock::Timestamp;
 use sc_db::{Db, DbError, RunError};
 use sc_ids::TokenHash;
 use uuid::Uuid;
 
+use crate::share_repo::allowance;
+
 const BY_TOKEN_HASH: &str = "SELECT id, account_id, node_id, password_hash IS NOT NULL, \
-    (extract(epoch FROM expires_at) * 1000000)::bigint, revoked_at IS NOT NULL \
+    (extract(epoch FROM expires_at) * 1000000)::bigint, revoked_at IS NOT NULL, \
+    upload_limit_bytes, received_bytes, received_files \
     FROM share_links WHERE token_hash = $1";
 
 /// The `pg_stat_activity` name of the system-scope read.
@@ -24,9 +28,11 @@ pub(crate) struct LinkRow {
     pub has_password: bool,
     pub expires_at: Timestamp,
     pub revoked: bool,
+    /// `None`: a download link.
+    pub upload: Option<UploadAllowance>,
 }
 
-type RowTuple = (Uuid, Uuid, Uuid, bool, i64, bool);
+type RowTuple = (Uuid, Uuid, Uuid, bool, i64, bool, Option<i64>, i64, i32);
 
 /// The link whose token hash is exactly `hash`, of any account, in any state.
 pub(crate) async fn by_token_hash(
@@ -43,13 +49,16 @@ pub(crate) async fn by_token_hash(
         })
         .await?;
     Ok(row.map(
-        |(id, account_id, node_id, has_password, expires_at, revoked)| LinkRow {
-            id,
-            account_id,
-            node_id,
-            has_password,
-            expires_at: Timestamp::from_unix_micros(expires_at),
-            revoked,
+        |(id, account_id, node_id, has_password, expires_at, revoked, limit, received, files)| {
+            LinkRow {
+                id,
+                account_id,
+                node_id,
+                has_password,
+                expires_at: Timestamp::from_unix_micros(expires_at),
+                revoked,
+                upload: allowance(limit, received, files),
+            }
         },
     ))
 }

@@ -37,15 +37,15 @@ async fn account_b_cannot_create_list_or_revoke_on_the_link_of_a() {
     let hash_of_f = current_hash(&mut conn, f).await;
     let shares = harness.shares();
     let link_of_a = shares
-        .create(a, f, Some(24 * HOUR), None)
+        .create(a, f, Some(24 * HOUR), None, None)
         .await
         .expect("A's link");
     let row_before = row_of(&mut conn, link_of_a.id).await;
     let (links_before, audit_before) = (link_count(&mut conn).await, audit_count(&mut conn).await);
 
     // Act
-    let created = shares.create(b, f, None, None).await;
-    let created_with_password = shares.create(b, f, None, Some("b's password")).await;
+    let created = shares.create(b, f, None, None, None).await;
+    let created_with_password = shares.create(b, f, None, Some("b's password"), None).await;
     let listed = shares.list(b, None).await;
     let listed_for_f = shares.list(b, Some(f)).await;
     let revoked = shares.revoke(b, link_of_a.id).await;

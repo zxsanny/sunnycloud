@@ -40,7 +40,7 @@ async fn create_without_expiry_or_password_gives_a_token_the_url_and_the_default
 
     // Act
     let created = shares
-        .create(account, file, None, None)
+        .create(account, file, None, None, None)
         .await
         .expect("create");
 
@@ -67,14 +67,14 @@ async fn expiry_of_one_hour_and_365_days_is_accepted_and_366_days_and_zero_are_r
     let mut accepted = Vec::new();
     for ttl in [HOUR, 365 * DAY] {
         let created = shares
-            .create(account, file, Some(ttl), None)
+            .create(account, file, Some(ttl), None, None)
             .await
             .expect("accepted expiry");
         accepted.push((ttl, created.expires_at));
     }
     let mut refused = Vec::new();
     for ttl in [366 * DAY, Duration::ZERO] {
-        refused.push(shares.create(account, file, Some(ttl), None).await);
+        refused.push(shares.create(account, file, Some(ttl), None, None).await);
     }
 
     // Assert
@@ -108,10 +108,10 @@ async fn a_folder_is_not_shareable_and_every_gone_target_is_the_same_not_found()
     let shares = harness.shares();
 
     // Act
-    let on_folder = shares.create(a, folder, None, None).await;
+    let on_folder = shares.create(a, folder, None, None, None).await;
     let mut gone = Vec::new();
     for target in [tombstoned, purged, file_of_b, Uuid::new_v4()] {
-        let outcome = shares.create(a, target, None, Some(PASSWORD)).await;
+        let outcome = shares.create(a, target, None, Some(PASSWORD), None).await;
         gone.push(format!("{outcome:?}"));
     }
     let links = link_count(&mut conn).await;
@@ -137,7 +137,7 @@ async fn only_the_token_hash_and_an_argon2id_phc_string_are_stored() {
 
     // Act
     let created = shares
-        .create(account, file, None, Some(PASSWORD))
+        .create(account, file, None, Some(PASSWORD), None)
         .await
         .expect("create");
     let mut conn = harness.fixture_conn().await;
@@ -178,11 +178,11 @@ async fn two_links_with_the_same_password_have_different_salts() {
 
     // Act
     let first = shares
-        .create(account, file, None, Some(PASSWORD))
+        .create(account, file, None, Some(PASSWORD), None)
         .await
         .expect("first");
     let second = shares
-        .create(account, file, None, Some(PASSWORD))
+        .create(account, file, None, Some(PASSWORD), None)
         .await
         .expect("second");
     let mut conn = harness.fixture_conn().await;

@@ -23,7 +23,9 @@ export type BatchCommitRequest = components['schemas']['BatchCommitRequest'];
 export type BatchCommitResult = components['schemas']['BatchCommitResult'];
 export type ThumbnailStates = components['schemas']['ThumbnailStates'];
 export type RevisionView = components['schemas']['RevisionView'];
-export type ShareOpen = components['schemas']['ShareOpen'];
+/** What a link answers: a file to download, or (an upload link) a folder that takes files. */
+export type LinkOpen = components['schemas']['ShareOpen'];
+export type ShareOpen = Extract<LinkOpen, { size: number }>;
 export type DeviceList = components['schemas']['DeviceList'];
 export type SessionList = components['schemas']['SessionList'];
 export type IdentityLinkAttemptRequest = components['schemas']['IdentityLinkAttemptRequest'];

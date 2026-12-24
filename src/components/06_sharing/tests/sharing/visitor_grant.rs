@@ -38,7 +38,7 @@ impl Links {
         let shares = harness.shares();
         let create = async |password: Option<&str>| {
             shares
-                .create(owner.account, file.node, None, password)
+                .create(owner.account, file.node, None, password, None)
                 .await
                 .expect("create link")
         };

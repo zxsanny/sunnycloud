@@ -52,11 +52,11 @@ async fn b_reads_only_its_rows_and_the_lookup_answers_only_an_exact_token() {
     let shares = harness.shares();
     let mut links_of_a = Vec::new();
     for _ in 0..3 {
-        let link = shares.create(a, file_of_a, Some(HOUR), None).await;
+        let link = shares.create(a, file_of_a, Some(HOUR), None, None).await;
         links_of_a.push(link.expect("A's link"));
     }
     let link_of_b = shares
-        .create(b, file_of_b, Some(HOUR), None)
+        .create(b, file_of_b, Some(HOUR), None, None)
         .await
         .expect("B's link");
 

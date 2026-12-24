@@ -35,9 +35,11 @@ export class PublicShareState {
     this.phase = 'loading';
     const result = await this.api.getPublicShare(this.token);
     if (result.ok) {
-      this.share = result.value;
+      const link = result.value;
       this.blockedUntil = null;
-      this.phase = 'available';
+      // An upload link has no page yet (AZ-4789).
+      this.share = 'bytes_left' in link ? null : link;
+      this.phase = this.share === null ? 'unavailable' : 'available';
     } else if (result.error.status === 401 && result.error.code === 'password_required') {
       this.phase = 'password';
     } else if (result.error.status === 429) {

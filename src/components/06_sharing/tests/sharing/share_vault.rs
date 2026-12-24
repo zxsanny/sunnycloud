@@ -34,10 +34,14 @@ async fn a_vault_file_and_the_vault_root_are_not_shareable_and_a_file_beside_the
 
     // Act
     let of_vault_file = shares
-        .create(owner.account, vault_file.node, None, None)
+        .create(owner.account, vault_file.node, None, None, None)
         .await;
-    let of_vault_root = shares.create(owner.account, vault_root, None, None).await;
-    let of_beside = shares.create(owner.account, beside.node, None, None).await;
+    let of_vault_root = shares
+        .create(owner.account, vault_root, None, None, None)
+        .await;
+    let of_beside = shares
+        .create(owner.account, beside.node, None, None, None)
+        .await;
 
     // Assert
     assert!(

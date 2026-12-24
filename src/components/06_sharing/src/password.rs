@@ -7,6 +7,7 @@
 //! answers a grant (clearing the link's counter) or `WrongPassword` (keeping the token taken).
 
 use std::net::IpAddr;
+use std::time::Duration;
 
 use contracts::{AccessGrant, PublicShareError};
 use sc_db::Scope;
@@ -18,9 +19,12 @@ use crate::public::{live_link, run_unexpected};
 use crate::service::PgShareService;
 use crate::share_repo;
 
+/// A long upload must not stop for the password; a revoke still ends it, since every request reads the link again.
+const UPLOAD_GRANT_TTL: Duration = Duration::from_secs(24 * 3600);
+
 impl PgShareService {
-    /// `PublicShareService::verify_password`: an `AccessGrant` for this link expiring `share_grant_ttl` from now for
-    /// the right password, `WrongPassword` for any other, `NotFound` for every dead link and for a live link without
+    /// `PublicShareService::verify_password`: an `AccessGrant` for this link expiring `share_grant_ttl` from now
+    /// (24 hours for an upload link), never later than the link, for the right password, `WrongPassword` for any other, `NotFound` for every dead link and for a live link without
     /// a password (owner decision 2026-11-14), `RateLimited` while `client_ip` has used up its invalid tokens or the
     /// link its wrong passwords (AC-20). Neither the password nor the grant is logged.
     pub(crate) async fn verify_link_password(
@@ -65,8 +69,12 @@ impl PgShareService {
         let expires_at = self
             .clock
             .now_utc()
-            .checked_add(self.grant_ttl)
-            .ok_or_else(|| unexpected(SharingError::TimeOutOfRange))?;
+            .checked_add(match link.upload {
+                Some(_) => UPLOAD_GRANT_TTL,
+                None => self.grant_ttl,
+            })
+            .ok_or_else(|| unexpected(SharingError::TimeOutOfRange))?
+            .min(link.expires_at);
         Ok(self.grants.issue(&token_hash, expires_at))
     }
 }

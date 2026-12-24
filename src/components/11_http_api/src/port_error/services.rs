@@ -12,6 +12,7 @@ impl PortError for ShareError {
             Self::TargetNotFound | Self::NotFound => not_found(),
             Self::TargetNotShareable => business(ErrorCode::TargetNotShareable),
             Self::ExpiryOutOfRange => invalid_field("expires_in", "out_of_range"),
+            Self::UploadLimitOutOfRange => invalid_field("upload_limit", "out_of_range"),
             Self::Unexpected(source) => fault(source, request_id),
         }
     }

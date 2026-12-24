@@ -1231,7 +1231,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Name, size and type of a link's file; 401 password_required before unlock */
+        /** Name, size and type of a link's file, or the name and space left of an upload link; 401 password_required before unlock */
         get: operations["get_public_shares__token_"];
         put?: never;
         post?: never;
@@ -1840,7 +1840,7 @@ export interface paths {
         /** The caller's own links, without tokens */
         get: operations["get_shares"];
         put?: never;
-        /** Create a share link for a file; the token is in this answer only */
+        /** Create a share link for a file, or with `upload_limit` a link that takes files into a folder; the token is in this answer only */
         post: operations["post_shares"];
         delete?: never;
         options?: never;
@@ -3252,6 +3252,8 @@ export interface components {
             /** Format: uuid */
             node_id: string;
             password?: string;
+            /** @description Makes an upload link of a folder: the bytes it takes in total. Without it the link downloads a file. */
+            upload_limit?: number;
         };
         ShareGranted: {
             /** @description Whether the person was told by email about a vault newly shared with them; null when no email was due. */
@@ -3268,6 +3270,12 @@ export interface components {
                 id: string;
                 /** Format: uuid */
                 node_id: string;
+                /** @description Null for a download link. */
+                upload: {
+                    limit: number;
+                    received_bytes: number;
+                    received_files: number;
+                } | null;
             }[];
         };
         ShareMemberList: {
@@ -3298,6 +3306,11 @@ export interface components {
             media_type: string | null;
             name: string;
             size: number;
+        } | {
+            bytes_left: number;
+            /** Format: date-time */
+            expires_at: string;
+            name: string;
         };
         SharePasswordRequest: {
             password: string;

@@ -5,7 +5,7 @@
 //! (AZ-3700), the visitor's password check and access grant (AZ-3699), the account erase hook (AZ-3702), and the
 //! owner-visible acceptance scenarios AT-06-1..3 (AZ-3704), and the visitor's `authorize_derived` with the four visitor
 //! operations through `PublicShareService` (AZ-4310), and the shares between users (AZ-4666) with the mail about a
-//! shared vault (AZ-4758).
+//! shared vault (AZ-4758), and upload links (AZ-4787).
 
 mod acceptance;
 mod cascade;
@@ -21,6 +21,7 @@ mod owner_support;
 mod rls;
 mod settings;
 mod share_vault;
+mod upload_links;
 mod user_share_rules;
 mod user_share_support;
 mod user_shares;

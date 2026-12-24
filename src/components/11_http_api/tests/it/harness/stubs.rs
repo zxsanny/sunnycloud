@@ -194,7 +194,7 @@ impl FeedWake for NoWake {
 
 stub_port!(ShareStub: ShareService, ShareError, {
     async fn create(&self, account: Uuid, node_id: Uuid, expires_in: Option<Duration>,
-        password: Option<&str>) -> Result<CreatedShare, ShareError>;
+        password: Option<&str>, upload_limit: Option<i64>) -> Result<CreatedShare, ShareError>;
     async fn list(&self, account: Uuid, node_id: Option<Uuid>) -> Result<Vec<ShareInfo>, ShareError>;
     async fn revoke(&self, account: Uuid, share_id: Uuid) -> Result<(), ShareError>;
 });

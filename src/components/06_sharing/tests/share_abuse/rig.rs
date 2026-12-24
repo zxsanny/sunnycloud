@@ -47,7 +47,7 @@ impl Rig {
     /// A live link to the file, with `password` when given.
     pub async fn link(&self, password: Option<&str>) -> CreatedShare {
         self.shares
-            .create(self.account, self.file, None, password)
+            .create(self.account, self.file, None, password, None)
             .await
             .expect("create link")
     }

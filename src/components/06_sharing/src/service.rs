@@ -1,4 +1,4 @@
-//! `ShareService`: the owner creates, lists and revokes links to his files. The target is resolved through 02's
+//! `ShareService`: the owner creates, lists and revokes links to files, and links that take files into a folder. The target is resolved through 02's
 //! `TreeReader`; every gone case (another account's node, a tombstone, a purged or never existing id) gives the one
 //! `TargetNotFound` value, so a create cannot probe node ids of other accounts. Create and the first revoke write
 //! their audit event in the link's transaction (fail closed).
@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use argon2::Params;
 use contracts::{
-    CreatedShare, LiveFileLookup, NodeKind, ShareError, ShareInfo, ShareService, TreeReader,
-    TreeReaderError, async_trait,
+    CreatedShare, LiveFileLookup, NodeKind, NodeSelector, ShareError, ShareInfo, ShareService,
+    TreeReader, TreeReaderError, async_trait,
 };
 use sc_audit::{AuditDetail, AuditEvent, AuditEventKind, AuditWriter, SubjectRef};
 use sc_clock::{Clock, Timestamp};
@@ -128,11 +128,24 @@ impl PgShareService {
             .map_err(SharingError::HashTask)?
     }
 
-    /// `TargetNotFound` for every gone case, `TargetNotShareable` for a folder (a vault root included) and for a
-    /// file in a vault (v1.2, owner decision: no link sharing of vault files), read from 02's membership answer.
-    async fn check_target(&self, account: Uuid, node_id: Uuid) -> Result<(), ShareError> {
+    /// `TargetNotFound` for every gone case, `TargetNotShareable` for a node of another `kind` than the link is for and
+    /// for anything in a vault, its root included (v1.2, owner decision), read from 02's membership answer. A link to
+    /// the account's root folder is refused too.
+    async fn check_target(
+        &self,
+        account: Uuid,
+        node_id: Uuid,
+        kind: NodeKind,
+    ) -> Result<(), ShareError> {
         match self.tree.resolve_live_file(account, node_id).await {
-            Ok(LiveFileLookup::Found(file)) if file.kind == NodeKind::File && !file.vault => Ok(()),
+            Ok(LiveFileLookup::Found(found)) if found.kind == kind && !found.vault => {
+                match self.tree.get_node(account, NodeSelector::Id(node_id)).await {
+                    Ok(node) if node.parent_id.is_none() => Err(ShareError::TargetNotShareable),
+                    Ok(_) => Ok(()),
+                    Err(TreeReaderError::NotFound) => Err(ShareError::TargetNotFound),
+                    Err(other) => Err(ShareError::Unexpected(Box::new(other))),
+                }
+            }
             Ok(LiveFileLookup::Found(_)) => Err(ShareError::TargetNotShareable),
             Ok(LiveFileLookup::Gone) | Err(TreeReaderError::NotFound) => {
                 Err(ShareError::TargetNotFound)
@@ -193,6 +206,7 @@ fn share_info(row: ListedLink) -> ShareInfo {
         expires_at: Timestamp::from_unix_micros(row.expires_at_micros),
         has_password: row.has_password,
         created_at: Timestamp::from_unix_micros(row.created_at_micros),
+        upload: row.upload,
     }
 }
 
@@ -204,10 +218,16 @@ impl ShareService for PgShareService {
         node_id: Uuid,
         expires_in: Option<Duration>,
         password: Option<&str>,
+        upload_limit: Option<i64>,
     ) -> Result<CreatedShare, ShareError> {
         let created_at = self.clock.now_utc();
         let expires_at = expiry(created_at, expires_in, self.default_ttl, self.max_ttl)?;
-        self.check_target(account, node_id).await?;
+        let kind = match upload_limit {
+            Some(limit) if limit <= 0 => return Err(ShareError::UploadLimitOutOfRange),
+            Some(_) => NodeKind::Folder,
+            None => NodeKind::File,
+        };
+        self.check_target(account, node_id, kind).await?;
         // Argon2 runs before the transaction opens, on the blocking pool: no transaction and no async worker
         // waits on the hash.
         let password_hash = match password {
@@ -224,6 +244,7 @@ impl ShareService for PgShareService {
             password_hash: password_hash.as_deref(),
             expires_at,
             created_at,
+            upload_limit,
         };
         let event = link_event(AuditEventKind::ShareCreated, account, link.id, node_id);
         let stored = self

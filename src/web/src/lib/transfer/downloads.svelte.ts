@@ -207,6 +207,8 @@ export class DownloadQueue extends SelectionQueue {
     if ('shareToken' in target) {
       const share = await api.getPublicShare(target.shareToken);
       if (!share.ok) return failureOfApi(share.error);
+      // Only the page of a download link starts a download.
+      if ('bytes_left' in share.value) return { kind: 'Failed', reason: 'NotFound' };
       return {
         name: share.value.name,
         size: share.value.size,

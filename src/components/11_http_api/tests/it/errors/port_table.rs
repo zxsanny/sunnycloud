@@ -183,6 +183,7 @@ fn service_rows(id: CorrelationId) -> Vec<Row> {
         Code(ErrorCode::NotFound) => ShareError::TargetNotFound,
         Code(ErrorCode::TargetNotShareable) => ShareError::TargetNotShareable,
         Field("expires_in") => ShareError::ExpiryOutOfRange,
+        Field("upload_limit") => ShareError::UploadLimitOutOfRange,
         Code(ErrorCode::NotFound) => ShareError::NotFound,
         Fault => ShareError::Unexpected(fault()),
         Code(ErrorCode::NotFound) => UserShareError::TargetNotFound,

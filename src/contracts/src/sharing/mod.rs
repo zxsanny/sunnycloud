@@ -7,7 +7,7 @@ mod public;
 mod users;
 
 pub use mail::{Mail, Mailer};
-pub use owner::{CreatedShare, ShareError, ShareInfo, ShareService};
+pub use owner::{CreatedShare, ShareError, ShareInfo, ShareService, UploadAllowance};
 pub use public::{
     AccessGrant, PublicShareError, PublicShareService, ShareContent, ShareDerived, ShareOpen,
 };

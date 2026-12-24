@@ -3,9 +3,9 @@
 **Component**: `contracts` (server-only port crate, E-00)
 **Producer task**: E-00/c05 — `_docs/02_tasks/todo/B01-14_contracts_part3.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: other batches: E-10, E-13, E-14, E-16, E-18, E-21, E-22, E-30
-**Version**: 1.9.0
+**Version**: 1.10.0
 **Status**: draft (frozen when the producer task is accepted; `VaultService` stays a v1.2 proposal, 20 §1)
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-24
 
 ## Purpose
 
@@ -53,10 +53,10 @@ Errors are the typed enum `BlobError` = `NoSpace`, `FreeSpaceFloor`, `Io`, `Blob
 
 | Port | Method | Input -> Output | Errors |
 |---|---|---|---|
-| `ShareService` | `create` | `account, node_id, expires_in?, password?` -> `CreatedShare{id, token (plaintext, only here), url_path, expires_at, has_password}` | `TargetNotFound`, `TargetNotShareable` (a folder, and in v1.2 a file in a vault, read from 02's `LiveFile::vault`), `ExpiryOutOfRange` |
-| | `list` | `account, node_id?` -> `Vec<ShareInfo>` (no token) | none |
+| `ShareService` | `create` | `account, node_id, expires_in?, password?, upload_limit?` -> `CreatedShare{id, token (plaintext, only here), url_path, expires_at, has_password}` | `TargetNotFound`, `UploadLimitOutOfRange`, `TargetNotShareable` (a folder without a limit, a file or the root folder with one, and in v1.2 a file in a vault, read from 02's `LiveFile::vault`), `ExpiryOutOfRange` |
+| | `list` | `account, node_id?` -> `Vec<ShareInfo>` (no token; `upload: Option<UploadAllowance>`) | none |
 | | `revoke` | `account, share_id` -> `()` (idempotent) | `NotFound` |
-| `PublicShareService` | `open` | `token, Option<AccessGrant>, client_ip` -> `ShareOpen{Available{name, size, media_type, content_hash, expires_at} \| PasswordRequired \| NotFound}` | `RateLimited{retry_after}` |
+| `PublicShareService` | `open` | `token, Option<AccessGrant>, client_ip` -> `ShareOpen{Available{name, size, media_type, content_hash, expires_at} \| Upload{name, expires_at, bytes_left} \| PasswordRequired \| NotFound}` | `RateLimited{retry_after}` |
 | | `verify_password` | `token, password, client_ip` -> `AccessGrant{value, expires_at}` | `NotFound`, `WrongPassword`, `RateLimited{retry_after}` |
 | | `authorize_content` | `token, Option<AccessGrant>, client_ip, starts_download: bool` -> `ShareContent{account_id, node_id, revision_id}` | `NotFound`, `PasswordRequired`, `RateLimited{retry_after}` |
 | | `authorize_derived` | `token, Option<AccessGrant>, client_ip` -> `ShareDerived{account_id, file: LiveFile}` (see Open points) | `NotFound`, `PasswordRequired`, `RateLimited{retry_after}` |
@@ -149,3 +149,4 @@ Errors are the typed enum `BlobError` = `NoSpace`, `FreeSpaceFloor`, `Io`, `Blob
 | 1.7.0 | 2026-11-23 | `ShareOpen::Available` gains `content_hash: FileHash` (the current revision's hash), so a recipient can check the bytes of a share download; breaking for code that builds `Available` or matches it without `..` (06, 11, test doubles) | AZ-4350 |
 | 1.8.0 | 2026-12-15 | `VaultService::find_vault` and `VaultRef` for `GET /api/v1/vaults`; additive for callers, required of an implementer | AZ-4661 |
 | 1.9.0 | 2026-12-22 | `VaultService::list_vaults` replaces `find_vault` (an account has several vaults, ADR-024); breaking for 11 and 20, the only two sides | AZ-4754 |
+| 1.10.0 | 2026-12-24 | Upload links (ADR-027): `ShareService::create` gains `upload_limit: Option<i64>`, `ShareError::UploadLimitOutOfRange`, `ShareInfo.upload`, `ShareOpen::Upload{name, expires_at, bytes_left}`; breaking for 06, 11 and test doubles | AZ-4787 |

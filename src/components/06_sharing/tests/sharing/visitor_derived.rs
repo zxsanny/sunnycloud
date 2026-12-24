@@ -34,7 +34,7 @@ async fn share(
     password: Option<&str>,
 ) -> CreatedShare {
     shares
-        .create(owner.account, file.node, Some(24 * HOUR), password)
+        .create(owner.account, file.node, Some(24 * HOUR), password, None)
         .await
         .expect("create link")
 }

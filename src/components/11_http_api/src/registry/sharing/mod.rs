@@ -51,7 +51,7 @@ const CREATE: RouteSpec = RouteSpec::new(
     AuthClass::SessionOnly,
     BodyClass::Small,
 )
-.summary("Create a share link for a file; the token is in this answer only")
+.summary("Create a share link for a file, or with `upload_limit` a link that takes files into a folder; the token is in this answer only")
 .params(CREATE_PARAMS)
 .errors(CREATE_ERRORS)
 .request(wire::CREATE_REQUEST)
@@ -89,7 +89,7 @@ const OPEN: RouteSpec = RouteSpec::new(
     AuthClass::Public,
     BodyClass::None,
 )
-.summary("Name, size and type of a link's file; 401 password_required before unlock")
+.summary("Name, size and type of a link's file, or the name and space left of an upload link; 401 password_required before unlock")
 .params(TOKEN)
 .errors(VISITOR_ERRORS)
 .response(wire::SHARE_OPEN);

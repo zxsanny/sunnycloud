@@ -16,16 +16,20 @@ pub(super) struct CreateShare {
     pub(super) node_id: Uuid,
     pub(super) expires_in: Option<Duration>,
     pub(super) password: Option<String>,
+    /// Bytes in total: present for an upload link.
+    pub(super) upload_limit: Option<i64>,
 }
 
-/// `{node_id, expires_in?, password?}` with `expires_in` in whole seconds; an unknown field, a wrong type or a
+/// `{node_id, expires_in?, password?, upload_limit?}` with `expires_in` in whole seconds; an unknown field, a wrong type or a
 /// node id that is not a UUID is `None`. A `null` is the same as an absent optional field.
 pub(super) fn create_request(body: &Value) -> Option<CreateShare> {
     let object = body.as_object()?;
-    if object
-        .keys()
-        .any(|key| !matches!(key.as_str(), "node_id" | "expires_in" | "password"))
-    {
+    if object.keys().any(|key| {
+        !matches!(
+            key.as_str(),
+            "node_id" | "expires_in" | "password" | "upload_limit"
+        )
+    }) {
         return None;
     }
     let optional = |name: &str| object.get(name).filter(|value| !value.is_null());
@@ -37,10 +41,15 @@ pub(super) fn create_request(body: &Value) -> Option<CreateShare> {
         Some(password) => Some(password.as_str()?.to_owned()),
         None => None,
     };
+    let upload_limit = match optional("upload_limit") {
+        Some(bytes) => Some(bytes.as_i64()?),
+        None => None,
+    };
     Some(CreateShare {
         node_id: Uuid::parse_str(object.get("node_id")?.as_str()?).ok()?,
         expires_in,
         password,
+        upload_limit,
     })
 }
 
@@ -66,6 +75,11 @@ pub(super) fn share_list(shares: &[ShareInfo]) -> Value {
                 "expires_at": rfc3339(share.expires_at),
                 "has_password": share.has_password,
                 "created_at": rfc3339(share.created_at),
+                "upload": share.upload.map(|upload| json!({
+                    "limit": upload.limit_bytes,
+                    "received_bytes": upload.received_bytes,
+                    "received_files": upload.received_files,
+                })),
             })
         })
         .collect();
@@ -90,6 +104,11 @@ pub(super) fn share_open(
     Value::Object(object)
 }
 
+/// All a visitor may learn of an upload link: the folder's name, when the link ends and the space left on it.
+pub(super) fn upload_open(name: &str, expires_at: Timestamp, bytes_left: i64) -> Value {
+    json!({"name": name, "expires_at": rfc3339(expires_at), "bytes_left": bytes_left})
+}
+
 /// `{password}`: the password to check.
 pub(super) fn password(body: &Value) -> Option<&str> {
     let [password] = crate::json_body::fields(body, ["password"])?;
@@ -110,7 +129,12 @@ pub(super) const CREATE_REQUEST: SchemaRef = SchemaRef {
                     "minimum": 0,
                     "description": "Seconds the link lives; the default and the longest are 06's."
                 },
-                "password": {"type": "string"}
+                "password": {"type": "string"},
+                "upload_limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Makes an upload link of a folder: the bytes it takes in total. Without it the link downloads a file."
+                }
             }
         })
     },
@@ -144,13 +168,23 @@ pub(super) const SHARE_LIST: SchemaRef = SchemaRef {
                     "type": "array",
                     "items": {
                         "type": "object",
-                        "required": ["id", "node_id", "expires_at", "has_password", "created_at"],
+                        "required": ["id", "node_id", "expires_at", "has_password", "created_at", "upload"],
                         "properties": {
                             "id": {"type": "string", "format": "uuid"},
                             "node_id": {"type": "string", "format": "uuid"},
                             "expires_at": {"type": "string", "format": "date-time"},
                             "has_password": {"type": "boolean"},
-                            "created_at": {"type": "string", "format": "date-time"}
+                            "created_at": {"type": "string", "format": "date-time"},
+                            "upload": {
+                                "type": ["object", "null"],
+                                "description": "Null for a download link.",
+                                "required": ["limit", "received_bytes", "received_files"],
+                                "properties": {
+                                    "limit": {"type": "integer", "minimum": 1},
+                                    "received_bytes": {"type": "integer", "minimum": 0},
+                                    "received_files": {"type": "integer", "minimum": 0}
+                                }
+                            }
                         }
                     }
                 }
@@ -162,17 +196,30 @@ pub(super) const SHARE_LIST: SchemaRef = SchemaRef {
 pub(super) const SHARE_OPEN: SchemaRef = SchemaRef {
     name: "ShareOpen",
     build: || {
-        json!({
-            "type": "object",
-            "required": ["name", "size", "media_type", "content_hash", "expires_at"],
-            "properties": {
-                "name": {"type": "string"},
-                "size": {"type": "integer", "minimum": 0},
-                "media_type": {"type": ["string", "null"]},
-                "content_hash": {"type": "string", "description": "64 hex digits: the hash of the current revision."},
-                "expires_at": {"type": "string", "format": "date-time"}
+        json!({"oneOf": [
+            {
+                "type": "object",
+                "description": "A download link.",
+                "required": ["name", "size", "media_type", "content_hash", "expires_at"],
+                "properties": {
+                    "name": {"type": "string"},
+                    "size": {"type": "integer", "minimum": 0},
+                    "media_type": {"type": ["string", "null"]},
+                    "content_hash": {"type": "string", "description": "64 hex digits: the hash of the current revision."},
+                    "expires_at": {"type": "string", "format": "date-time"}
+                }
+            },
+            {
+                "type": "object",
+                "description": "An upload link: the name of the folder that takes the files.",
+                "required": ["name", "expires_at", "bytes_left"],
+                "properties": {
+                    "name": {"type": "string"},
+                    "expires_at": {"type": "string", "format": "date-time"},
+                    "bytes_left": {"type": "integer", "minimum": 0}
+                }
             }
-        })
+        ]})
     },
 };
 
@@ -206,13 +253,15 @@ mod tests {
         assert_eq!(request.node_id, Uuid::from_u128(0xA1));
         assert_eq!(request.expires_in, None);
         assert_eq!(request.password, None);
+        assert_eq!(request.upload_limit, None);
     }
 
     #[test]
     fn a_create_body_carries_the_expiry_in_seconds_and_the_password() {
         // Arrange
         let body = json!({"node_id": NODE, "expires_in": 3600, "password": "pw", "extra": null});
-        let clean = json!({"node_id": NODE, "expires_in": 3600, "password": "pw"});
+        let clean =
+            json!({"node_id": NODE, "expires_in": 3600, "password": "pw", "upload_limit": 9});
 
         // Act
         let request = create_request(&clean).expect("a request");
@@ -221,6 +270,7 @@ mod tests {
         // Assert
         assert_eq!(request.expires_in, Some(Duration::from_secs(3600)));
         assert_eq!(request.password.as_deref(), Some("pw"));
+        assert_eq!(request.upload_limit, Some(9));
         assert!(with_unknown_field.is_none());
     }
 

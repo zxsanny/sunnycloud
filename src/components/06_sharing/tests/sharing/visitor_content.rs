@@ -29,7 +29,7 @@ async fn authorize(
 
 async fn share(shares: &PgShareService, owner: &Owner, file: Version) -> CreatedShare {
     shares
-        .create(owner.account, file.node, Some(24 * HOUR), None)
+        .create(owner.account, file.node, Some(24 * HOUR), None, None)
         .await
         .expect("create link")
 }
@@ -118,7 +118,7 @@ async fn a_password_link_needs_a_grant_and_a_plain_link_is_allowed_without_one()
     let shares = harness.shares();
     let plain = share(&shares, &owner, file).await;
     let protected = shares
-        .create(owner.account, file.node, None, Some(PASSWORD))
+        .create(owner.account, file.node, None, Some(PASSWORD), None)
         .await
         .expect("password link");
     // A value no grant key produced counts as absent (valid grants: `visitor_grant`).

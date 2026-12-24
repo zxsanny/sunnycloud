@@ -28,6 +28,7 @@ fn listed() -> Result<Vec<ShareInfo>, ShareError> {
         expires_at: EXPIRES,
         has_password: true,
         created_at: EXPIRES,
+        upload: None,
     }])
 }
 
@@ -67,7 +68,7 @@ async fn a_share_is_created_listed_and_revoked_for_the_account_of_the_session() 
     assert_eq!(
         stack.log("ShareService"),
         [
-            format!("{CREATE} ({MEMBER_ACCOUNT}, {NODE}, Some(3600s), Some(\"pw\"))"),
+            format!("{CREATE} ({MEMBER_ACCOUNT}, {NODE}, Some(3600s), Some(\"pw\"), None)"),
             format!("{LIST} ({MEMBER_ACCOUNT}, Some({NODE}))"),
             format!("{REVOKE} ({MEMBER_ACCOUNT}, {SHARE})"),
         ]

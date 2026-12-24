@@ -101,8 +101,8 @@ pub use registries::{
 pub use sharing::{
     AccessGrant, CreatedShare, Mail, Mailer, NodeShares, PublicShareError, PublicShareService,
     ReceivedShare, ShareContent, ShareDerived, ShareEmail, ShareError, ShareGuard, ShareGuardError,
-    ShareInfo, ShareMember, ShareOpen, ShareRole, ShareService, SharedScope, UserShareError,
-    UserShareService,
+    ShareInfo, ShareMember, ShareOpen, ShareRole, ShareService, SharedScope, UploadAllowance,
+    UserShareError, UserShareService,
 };
 pub use storage_machine::{
     AddedStorageMachine, CopyAnswer, CopyQuestion, EraseStopError, ForeignFrame,

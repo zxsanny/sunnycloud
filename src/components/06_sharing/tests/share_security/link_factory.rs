@@ -121,7 +121,7 @@ impl LinkFactory {
             let shares = Arc::clone(shares);
             running.spawn(async move {
                 let created = shares
-                    .create(file.account, file.node, Some(ttl), password)
+                    .create(file.account, file.node, Some(ttl), password, None)
                     .await
                     .expect("factory create");
                 (

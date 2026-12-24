@@ -87,7 +87,7 @@ async fn tombstoned_links_are_not_found_before_the_erase_and_every_erased_link_a
         let name = format!("file-{index}.txt");
         let file = named_file(&mut conn, account, root, &name, 10, "text/plain").await;
         let created = shares
-            .create(account, file, Some(24 * HOUR), None)
+            .create(account, file, Some(24 * HOUR), None, None)
             .await
             .expect("create link");
         if tombstoned {

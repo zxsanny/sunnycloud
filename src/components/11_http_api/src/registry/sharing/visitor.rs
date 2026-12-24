@@ -89,6 +89,11 @@ pub(super) async fn open(State(services): State<Services>, visitor: Visitor) -> 
             expires_at,
         ))
         .into_response()),
+        ShareOpen::Upload {
+            name,
+            expires_at,
+            bytes_left,
+        } => Ok(Json(wire::upload_open(&name, expires_at, bytes_left)).into_response()),
         ShareOpen::PasswordRequired => Err(ApiProblem::code(
             ErrorCode::PasswordRequired,
             visitor.request_id,

@@ -400,12 +400,13 @@ impl ShareService for Gate<RecordingShares> {
         node_id: Uuid,
         expires_in: Option<Duration>,
         password: Option<&str>,
+        upload_limit: Option<i64>,
     ) -> Result<CreatedShare, ShareError> {
         if !self.admit("ShareService::create", account, &[node_id]) {
             return Err(ShareError::TargetNotFound);
         }
         self.inner
-            .create(account, node_id, expires_in, password)
+            .create(account, node_id, expires_in, password, upload_limit)
             .await
     }
 

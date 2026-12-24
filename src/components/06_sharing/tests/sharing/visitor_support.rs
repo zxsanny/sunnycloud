@@ -140,7 +140,7 @@ pub async fn cases(harness: &Harness) -> Cases {
     let shares = harness.shares();
     let create = async |file: Uuid, ttl: Option<Duration>, password: Option<&str>| {
         shares
-            .create(account, file, ttl.or(Some(7 * 24 * HOUR)), password)
+            .create(account, file, ttl.or(Some(7 * 24 * HOUR)), password, None)
             .await
             .expect("create link")
     };

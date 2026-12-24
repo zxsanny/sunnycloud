@@ -2,6 +2,7 @@
 //! Each runs on the caller's transaction in the owner's account scope and names the account, so row-level security
 //! and the statement agree. Only the token's hash and the password's PHC string reach this module.
 
+use contracts::UploadAllowance;
 use sc_clock::Timestamp;
 use sc_db::{DbError, DbTx};
 use sc_ids::TokenHash;
@@ -9,14 +10,15 @@ use sqlx::Row;
 use uuid::Uuid;
 
 const INSERT: &str = "INSERT INTO share_links \
-    (id, account_id, node_id, token_hash, password_hash, expires_at, created_at) \
+    (id, account_id, node_id, token_hash, password_hash, expires_at, created_at, upload_limit_bytes) \
     VALUES ($1, $2, $3, $4, $5, \
     'epoch'::timestamptz + $6::bigint * interval '1 microsecond', \
-    'epoch'::timestamptz + $7::bigint * interval '1 microsecond')";
+    'epoch'::timestamptz + $7::bigint * interval '1 microsecond', $8)";
 
 // Revoked links are left out: `ShareInfo` cannot show a revocation, and a revoked link never works again.
 const LIST: &str = "SELECT id, node_id, (extract(epoch FROM expires_at) * 1000000)::bigint, \
-    password_hash IS NOT NULL, (extract(epoch FROM created_at) * 1000000)::bigint \
+    password_hash IS NOT NULL, (extract(epoch FROM created_at) * 1000000)::bigint, \
+    upload_limit_bytes, received_bytes, received_files \
     FROM share_links \
     WHERE account_id = $1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR node_id = $2) \
     ORDER BY created_at, id";
@@ -49,6 +51,7 @@ pub(crate) struct NewLink<'a> {
     pub password_hash: Option<&'a str>,
     pub expires_at: Timestamp,
     pub created_at: Timestamp,
+    pub upload_limit: Option<i64>,
 }
 
 /// A listed link, without its token hash or password hash.
@@ -58,6 +61,16 @@ pub(crate) struct ListedLink {
     pub expires_at_micros: i64,
     pub has_password: bool,
     pub created_at_micros: i64,
+    pub upload: Option<UploadAllowance>,
+}
+
+/// The upload columns of a row: a link without a limit is a download link.
+pub(crate) fn allowance(limit: Option<i64>, received: i64, files: i32) -> Option<UploadAllowance> {
+    limit.map(|limit_bytes| UploadAllowance {
+        limit_bytes,
+        received_bytes: received,
+        received_files: files,
+    })
 }
 
 pub(crate) async fn insert(tx: &mut DbTx, link: &NewLink<'_>) -> Result<(), DbError> {
@@ -69,6 +82,7 @@ pub(crate) async fn insert(tx: &mut DbTx, link: &NewLink<'_>) -> Result<(), DbEr
         .bind(link.password_hash)
         .bind(link.expires_at.as_unix_micros())
         .bind(link.created_at.as_unix_micros())
+        .bind(link.upload_limit)
         .execute(tx.conn())
         .await?;
     Ok(())
@@ -92,6 +106,7 @@ pub(crate) async fn list(
                 expires_at_micros: row.try_get(2)?,
                 has_password: row.try_get(3)?,
                 created_at_micros: row.try_get(4)?,
+                upload: allowance(row.try_get(5)?, row.try_get(6)?, row.try_get(7)?),
             })
         })
         .collect::<Result<_, sqlx::Error>>()

@@ -53,7 +53,7 @@ impl DevSeedImpl {
         let photo = self.commit_photo(user, folders[0], index).await?;
         self.ports
             .shares
-            .create(user, photo, None, None)
+            .create(user, photo, None, None, None)
             .await
             .map_err(unexpected)?;
         if index == 0 {

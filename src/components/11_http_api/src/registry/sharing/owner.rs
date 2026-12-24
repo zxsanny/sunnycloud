@@ -27,6 +27,7 @@ pub(super) async fn create(State(services): State<Services>, user: User, body: B
             request.node_id,
             request.expires_in,
             request.password.as_deref(),
+            request.upload_limit,
         )
         .await
         .map_err(refused(user.request_id))?;
