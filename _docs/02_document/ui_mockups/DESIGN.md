@@ -136,6 +136,7 @@ Touch targets at least 44px on sm; 36 to 40px controls on lg and up.
 - Primary: `--action` fill, `--on-action` text. One per visible area.
 - Secondary: `--bg-raised` fill, 1px `--border-strong`, `--text-primary` text.
 - Ghost: no fill; `--bg-hover` on hover. Used for row actions and toolbars.
+- Files toolbar ("New folder", "Upload files", "Upload folder"): icon and label; when the toolbar is narrower than 56rem, a 40px icon button whose label is a caption (`--text-primary` fill, `--bg-surface` text) below it on hover and keyboard focus.
 - Danger: `--danger` fill for confirmed destructive actions; danger-ghost (red text, no fill) for "Revoke" and "Remove" in lists.
 - Hover darkens one ramp step (light) or lightens one step (dark); active one more step; transition `background-color 150ms ease`.
 
@@ -144,6 +145,8 @@ Touch targets at least 44px on sm; 36 to 40px controls on lg and up.
 **Chips and badges** (24px, radius full, Label type): neutral (`--bg-sunken`), highlight (`--sun-fill` / `--on-sun`: "Admin", "This browser", "New"), status (success/warning/danger bg with matching text and an icon, never colour alone).
 
 **File list** (table on lg, list on sm): sticky header in Label type, row 52px, 40px rounded thumbnail at the start, name in Row type, meta in Small type, hover `--bg-hover`, selected `--action-subtle`, no checkbox (selection by click, Ctrl, Shift and the arrow keys; double click opens; AZ-4701). Folders first. Untrusted names are text only and truncate with an ellipsis plus the full name in `title`.
+
+**Photo grid**: folders first, as 48px tiles at least 14rem wide (`--bg-sunken`, radius md, 20px icon, the name to its right, the menu at the end); below them the files as square thumbnails at least 9.5rem wide with the name under each.
 
 **Thumbnails**: `ready` shows the image (radius md, `object-fit: cover`); `pending` shows a skeleton pulse; `failed` and `none` show the type icon on `--bg-sunken`. Video tiles add a duration chip; non-inline types never get an `<img>`.
 
