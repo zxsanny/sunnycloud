@@ -47,7 +47,7 @@ Final list, confirmed 2026-11-04 (`component-decisions.md`) and updated by the S
 |---|-----------|-----------------------|--------------|
 | 01 | identity | server library, `sunnycloud` binary | Sign-in (OIDC, GitHub), sessions, device grant, invites (including operator invites with a granted role or a target account), setup token, mobile login codes, account-state guard for commits (`AccountGuard`). Tables `accounts`, `identities`, `sessions`, `device_tokens`, `device_grants`, `invites`, `oauth_states`, `login_codes` |
 | 02 | tree | server library, `sunnycloud` binary | Files, folders, revisions, names, conflicts and the commit transaction; `TreeReader` (node lookup, listing, live-file resolution). Tables `nodes` (all columns except `seq`), `revisions` |
-| 03 | transfer | server library, `sunnycloud` binary | Upload sessions, blocklists, staged small uploads, batch receipts, quota reservation, download. Tables `upload_sessions`, `commit_receipts` |
+| 03 | transfer | server library, `sunnycloud` binary | Upload sessions, blocklists, staged small uploads, batch receipts, quota reservation, download. Tables `upload_sessions`, `upload_session_pieces`, `commit_receipts` |
 | 04 | blobstore | server library, `sunnycloud` binary | Blob layout, encryption, GC, scrub, blob restore, master-key check, `.epoch` marker. Tables `blobs`, `blob_gc`; the blob volume |
 | 05 | sync_feed | server library, `sunnycloud` binary | Change feed, long-poll, resync, epoch bump. `account_feeds`, `nodes.seq` |
 | 06 | sharing | server library, `sunnycloud` binary | Share links (files only in v1.0). `share_links` |

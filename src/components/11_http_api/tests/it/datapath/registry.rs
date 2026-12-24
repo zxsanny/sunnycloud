@@ -133,7 +133,7 @@ const ROWS: [Row; 22] = [
     (
         Post,
         "/api/v1/commits",
-        BodyClass::Commit,
+        BodyClass::Finish,
         true,
         "CommitService::commit_upload",
         200,
@@ -265,7 +265,12 @@ fn the_lookup_of_1000_hashes_fits_its_body_class_and_the_commit_classes_are_the_
     assert!(body.len() < 80_000, "{}", body.len());
     assert!(body.len() as u64 <= lookup.body.limit_bytes());
     assert!(!lookup.state_changing);
-    assert_eq!(spec(Post, "/api/v1/commits").body.limit_bytes(), 4 << 20);
+    for finish in [
+        "/api/v1/commits",
+        "/api/v1/received-shares/{share_id}/commits",
+    ] {
+        assert_eq!(spec(Post, finish).body.limit_bytes(), 20 << 20, "{finish}");
+    }
     assert_eq!(
         spec(Post, "/api/v1/commits:batch").body.limit_bytes(),
         4 << 20
@@ -323,4 +328,28 @@ fn the_document_lists_every_identifier_of_the_data_path() {
             json!([]),
         ]
     );
+}
+
+#[test]
+fn the_finishing_request_carries_the_block_list_of_the_largest_file() {
+    // Arrange
+    let finish = |blocks: u64| {
+        json!({
+            "upload_id": uuid::Uuid::nil(),
+            "parent_id": uuid::Uuid::nil(),
+            "name": "n".repeat(255),
+            "blocklist": vec!["0".repeat(64); blocks as usize],
+            "client_meta": {"note": "m".repeat(64 * 1024)},
+        })
+        .to_string()
+        .len() as u64
+    };
+
+    // Act
+    let (default_limit, highest_setting) = (finish(256_000), finish(contracts::MAX_FINISH_BLOCKS));
+
+    // Assert
+    let limit = spec(Post, "/api/v1/commits").body.limit_bytes();
+    assert!(default_limit <= limit, "{default_limit}");
+    assert!(highest_setting <= limit, "{highest_setting}");
 }

@@ -1,10 +1,12 @@
 use std::time::Duration;
 
+use contracts::MAX_FINISH_BLOCKS;
 use sc_config::{KeyProblem, Reason, Settings};
 use sc_ids::BLOCK_SIZE;
 
-/// `upload_sessions.block_count` is a PostgreSQL `integer`, so a declared size may span at most `i32::MAX` blocks.
-const MAX_DECLARED_SIZE_BOUND: u64 = i32::MAX as u64 * BLOCK_SIZE as u64;
+/// The request that finishes an upload lists every block hash and must fit its body limit, so a larger file could be
+/// sent but never finished.
+const MAX_DECLARED_SIZE_BOUND: u64 = MAX_FINISH_BLOCKS * BLOCK_SIZE as u64;
 
 /// The transfer section of the key table, typed. Defaults and ranges come from `sc_config`. The 2 MiB block size
 /// is a protocol constant ([`BLOCK_SIZE`]), not a key.
@@ -68,8 +70,8 @@ impl TransferConfig {
     }
 
     /// Start validation: every problem, each naming its key. A zero count or interval would refuse every
-    /// request or spin a loop, a buffer smaller than one block could never admit a block, and a declared size
-    /// beyond the `integer` block count of the session row could not be stored.
+    /// request or spin a loop, a buffer smaller than one block could never admit a block, and an upload of a larger
+    /// declared size could not be finished.
     pub fn validate(&self) -> Vec<KeyProblem> {
         let mut problems = Vec::new();
         for (key, value) in [

@@ -180,7 +180,7 @@ settings_table! {
 
     // Transfer (03)
     upload_session_ttl: Dur = dflt("24h", A).range("1m", "7d");
-    max_declared_size: Size = dflt("50GiB", A);
+    max_declared_size: Size = dflt("500GiB", A);
     max_open_sessions: Count = dflt("8", A);
     max_staged: Count = dflt("1000", A);
     checkpoint_bytes: Size = dflt("8MiB", A);

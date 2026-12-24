@@ -119,9 +119,10 @@ pub use transfer::{
     DriveImportChoices, DriveImportError, DriveImportNotifier, DriveImportProgress,
     DriveImportService, DriveImportSubscription, DriveRun, DriveRunAction, DriveRunFailure,
     DriveRunState, DriveSkippedFile, EntryError, ExistingFile, FileOutcome, FolderImport,
-    ImportError, ImportPlan, PlannedFile, ReadyFile, ReservationError, ReservationSource,
-    RevisionOrCurrent, SharedUploads, SkipReason, Skipped, SourceEntry, SourceKind, SourcePath,
-    Staged, StartUpload, StartUploadOutcome, Started, UploadError, UploadService, UploadState,
+    ImportError, ImportPlan, MAX_FINISH_BLOCKS, MAX_FINISH_BODY, PlannedFile, ReadyFile,
+    ReservationError, ReservationSource, RevisionOrCurrent, SharedUploads, SkipReason, Skipped,
+    SourceEntry, SourceKind, SourcePath, Staged, StartUpload, StartUploadOutcome, Started,
+    UploadError, UploadService, UploadState,
 };
 pub use tree::{
     Begin, BlobRevision, CommitActor, CommitEffect, EffectError, EntryFailure, EntryOutcome,

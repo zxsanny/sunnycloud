@@ -88,7 +88,7 @@ fn unset_keys_take_the_documented_defaults() {
     // Arrange
     let expected = TransferConfig {
         upload_session_ttl: Duration::from_secs(24 * 3600),
-        max_declared_size: 50 * GIB,
+        max_declared_size: 500 * GIB,
         max_open_sessions: 8,
         max_staged: 1000,
         checkpoint_bytes: 8 * MIB,
@@ -232,8 +232,9 @@ fn a_zero_count_or_byte_threshold_is_refused() {
 }
 
 #[test]
-fn a_declared_size_the_block_count_column_cannot_hold_is_refused() {
-    let limit = i32::MAX as u64 * BLOCK_SIZE as u64;
+fn a_declared_size_the_finishing_request_cannot_carry_is_refused() {
+    let limit = contracts::MAX_FINISH_BLOCKS * BLOCK_SIZE as u64;
+    assert!(limit > 500 * GIB);
 
     assert_refused_then_accepted(
         "max_declared_size",

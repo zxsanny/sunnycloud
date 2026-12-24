@@ -194,6 +194,8 @@ impl AuthClass {
 pub enum BodyClass {
     Small,
     Commit,
+    /// The request that finishes a large upload with its block list; the large ones run a few at a time.
+    Finish,
     Batch,
     Block,
     Staged,
@@ -218,9 +220,10 @@ const KIB: u64 = 1024;
 const MIB: u64 = 1024 * KIB;
 
 impl BodyClass {
-    pub const ALL: [BodyClass; 10] = [
+    pub const ALL: [BodyClass; 11] = [
         BodyClass::Small,
         BodyClass::Commit,
+        BodyClass::Finish,
         BodyClass::Batch,
         BodyClass::Block,
         BodyClass::Staged,
@@ -235,6 +238,7 @@ impl BodyClass {
         match self {
             BodyClass::Small => "Small",
             BodyClass::Commit => "Commit",
+            BodyClass::Finish => "Finish",
             BodyClass::Batch => "Batch",
             BodyClass::Block => "Block",
             BodyClass::Staged => "Staged",
@@ -262,6 +266,7 @@ impl BodyClass {
             BodyClass::Query => 128 * KIB,
             BodyClass::Block | BodyClass::Staged => 2 * MIB,
             BodyClass::Commit | BodyClass::Batch => 4 * MIB,
+            BodyClass::Finish => contracts::MAX_FINISH_BODY,
             BodyClass::WorkerOutput => u64::MAX,
             BodyClass::Piece => contracts::MAX_COPY_PIECE,
         }

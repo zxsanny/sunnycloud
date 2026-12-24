@@ -9,7 +9,7 @@ use sc_clock::{Clock, ManualClock, Timestamp};
 use sc_ids::{Hash32, hash_block};
 use sunnycloud_transfer::{
     BLOCK_SIZE, BlockStart, Checkpoint, CheckpointError, CheckpointMark, ProgressError,
-    ProgressTable, SessionInfo, SessionProgress,
+    ProgressTable, SessionInfo, SessionProgress, Unsaved,
 };
 use uuid::Uuid;
 
@@ -482,4 +482,72 @@ fn a_bitmap_filling_its_last_byte_exactly_is_accepted() {
     let progress = result.expect("a full bitmap");
     assert_eq!(progress.received_count(), 16);
     assert!(progress.missing_blocks().is_empty());
+}
+
+/// 700 blocks: pieces 0 and 1 of 256 blocks and piece 2 of 188.
+#[test]
+fn a_checkpoint_takes_only_the_pieces_that_changed_since_the_last_one() {
+    // Arrange
+    let mut progress = SessionProgress::new(700);
+    for index in [0, 255, 699] {
+        progress.mark_received(index, hash_of(index)).expect("mark");
+    }
+
+    // Act
+    let first = progress.take_unsaved();
+    let nothing = progress.take_unsaved();
+    progress.mark_received(256, hash_of(256)).expect("mark");
+    let second = progress.take_unsaved();
+
+    // Assert
+    let indexes = |unsaved: &Unsaved| -> Vec<i32> {
+        unsaved.pieces.iter().map(|piece| piece.index).collect()
+    };
+    assert_eq!(indexes(&first), [0, 2]);
+    assert!(first.received.is_empty() && first.block_hashes.is_empty());
+    assert_eq!(first.pieces[0].received[0], 0b0000_0001);
+    assert_eq!(first.pieces[0].received[31], 0b1000_0000);
+    assert_eq!(first.pieces[0].block_hashes.len(), 256 * 32);
+    assert_eq!(first.pieces[1].received.len(), 24);
+    assert_eq!(first.pieces[1].block_hashes.len(), 188 * 32);
+    assert_eq!(
+        first.pieces[1].block_hashes[187 * 32..],
+        hash_of(699).as_bytes()[..]
+    );
+    assert_eq!(nothing, Unsaved::default());
+    assert_eq!(indexes(&second), [1]);
+}
+
+#[test]
+fn the_pieces_of_a_checkpoint_that_failed_are_written_by_the_next_one() {
+    // Arrange
+    let mut progress = SessionProgress::new(700);
+    progress.mark_received(0, hash_of(0)).expect("mark");
+    let lost = progress.take_unsaved();
+    progress.mark_received(1, hash_of(1)).expect("mark");
+    progress.mark_received(600, hash_of(600)).expect("mark");
+
+    // Act
+    progress.not_saved(&[lost.pieces[0].index]);
+    let next = progress.take_unsaved();
+
+    // Assert
+    assert_eq!(next.pieces.len(), 2);
+    assert_eq!(next.pieces[0].received[0], 0b0000_0011);
+    assert_eq!(next.pieces[1].index, 2);
+}
+
+#[test]
+fn a_session_of_one_block_keeps_its_progress_in_its_row() {
+    // Arrange
+    let mut progress = SessionProgress::new(1);
+    progress.mark_received(0, hash_of(0)).expect("mark");
+
+    // Act
+    let unsaved = progress.take_unsaved();
+
+    // Assert
+    assert_eq!(unsaved.received, [1]);
+    assert_eq!(unsaved.block_hashes, hash_of(0).as_bytes());
+    assert!(unsaved.pieces.is_empty());
 }

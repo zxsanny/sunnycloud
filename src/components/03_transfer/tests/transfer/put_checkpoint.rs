@@ -5,10 +5,10 @@
 use std::time::Duration;
 
 use contracts::UploadError;
-use sc_ids::FileHash;
+use sc_ids::{FileHash, hash_block};
 
 use crate::put_support::{Upload, bit};
-use crate::start_support::{Rig, TTL, file, now};
+use crate::start_support::{Rig, TTL, file, now, request, started};
 
 const SIXTEEN_MIB: usize = 16 << 20;
 const QUICK: Duration = Duration::from_millis(100);
@@ -185,5 +185,45 @@ async fn put_block_never_writes_a_committed_row() {
         before,
         "the committed row is unchanged"
     );
+    rig.finish().await;
+}
+
+/// 1 GiB is 512 blocks, two pieces; only four blocks are sent.
+#[tokio::test]
+async fn blocks_on_both_sides_of_a_piece_boundary_survive_a_restart() {
+    // Arrange
+    let mut rig = Rig::new().await;
+    let size = 1i64 << 30;
+    let session = started(rig.start(request(rig.root, "big.bin", size, "k-big")).await);
+    let block = vec![9u8; 2 << 20];
+    let hash = hash_block(&block);
+    let length = block.len() as u64;
+    let sent = [0u32, 255, 256, 511];
+
+    // Act
+    for index in sent {
+        rig.clock.tick(Duration::from_secs(1));
+        let (answer, _) = rig
+            .put_raw(session.upload_id, index, hash, &block, length)
+            .await;
+        answer.expect("block");
+    }
+    rig.restart();
+    let state = rig
+        .service
+        .get_upload(rig.account, session.upload_id)
+        .await
+        .expect("loaded");
+    let again = started(rig.start(request(rig.root, "big.bin", size, "k-big")).await);
+    let (_, hashes, _) = rig.row(session.upload_id).await;
+
+    // Assert
+    let missing: Vec<u32> = (0..512).filter(|index| !sent.contains(index)).collect();
+    assert_eq!(state.need_blocks, missing);
+    assert_eq!(again.need_blocks, missing);
+    for index in sent {
+        let slot = index as usize * 32;
+        assert_eq!(&hashes[slot..slot + 32], hash.as_bytes());
+    }
     rig.finish().await;
 }

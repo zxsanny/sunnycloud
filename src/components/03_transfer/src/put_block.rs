@@ -11,8 +11,8 @@
 //! 4. `write_block` and the group `fdatasync` (`await_durable`); only then the received bit and hash are set.
 //!
 //! Every `checkpoint_bytes` or `checkpoint_interval` one short transaction checks the account (`AccountGuard`,
-//! owner decision 2026-11-13: a deleting account is refused within one checkpoint) and rewrites `received`,
-//! `block_hashes` and the rolling `expires_at`. No transaction is open while the body is read or the block
+//! owner decision 2026-11-13: a deleting account is refused within one checkpoint), writes the pieces of the progress
+//! that changed (D77) and rolls `expires_at`. No transaction is open while the body is read or the block
 //! synced.
 
 use contracts::{BlobError, BlobHandle, BlockAck, ByteStream, StreamError, UploadError};
@@ -25,7 +25,7 @@ use uuid::Uuid;
 use crate::access::Access;
 use crate::blocks::expected_len;
 use crate::checkpoint::{CheckpointMark, CheckpointPolicy, rolled_expiry};
-use crate::progress::{BlockStart, SharedProgress};
+use crate::progress::{BlockStart, SharedProgress, Unsaved};
 use crate::session_repo::{self, Progress};
 use crate::upload::{PgUploadService, run_error, unexpected};
 
@@ -144,14 +144,7 @@ impl PgUploadService {
         let Some(taken) = session.checkpoint().record(bytes, at, policy) else {
             return Ok(());
         };
-        let run = CheckpointRun::new(session, taken);
-        let (received, block_hashes) = {
-            let progress = session.lock();
-            (
-                progress.received_bytes().to_vec(),
-                progress.block_hash_bytes().to_vec(),
-            )
-        };
+        let (run, unsaved) = CheckpointRun::take(session, taken);
         let now = self.clock.now_utc();
         let expires_at = rolled_expiry(now, self.config.upload_session_ttl)
             .ok_or_else(|| UploadError::Unexpected(Box::new(BlockFault::ExpiryOverflow)))?;
@@ -159,8 +152,7 @@ impl PgUploadService {
         let row = Progress {
             id: upload_id,
             account,
-            received: &received,
-            block_hashes: &block_hashes,
+            unsaved: &unsaved,
             now,
             expires_at,
         };
@@ -251,21 +243,25 @@ impl Drop for Lane<'_> {
     }
 }
 
-/// A running checkpoint: when it does not succeed (failure or a dropped request) its bytes count again.
+/// A running checkpoint: when it does not succeed (failure or a dropped request) its bytes and pieces count again.
 pub(crate) struct CheckpointRun<'a> {
     session: &'a SharedProgress,
     taken: u64,
+    pieces: Vec<i32>,
     open: bool,
 }
 
 impl<'a> CheckpointRun<'a> {
-    /// A checkpoint marked running on `session`, covering `taken` unsaved bytes.
-    pub(crate) fn new(session: &'a SharedProgress, taken: u64) -> Self {
-        CheckpointRun {
+    /// A checkpoint marked running on `session`, covering `taken` unsaved bytes, and the progress it writes.
+    pub(crate) fn take(session: &'a SharedProgress, taken: u64) -> (Self, Unsaved) {
+        let unsaved = session.lock().take_unsaved();
+        let run = CheckpointRun {
             session,
             taken,
+            pieces: unsaved.pieces.iter().map(|piece| piece.index).collect(),
             open: true,
-        }
+        };
+        (run, unsaved)
     }
 
     pub(crate) fn succeeded(mut self, mark: CheckpointMark) {
@@ -277,6 +273,7 @@ impl<'a> CheckpointRun<'a> {
 impl Drop for CheckpointRun<'_> {
     fn drop(&mut self) {
         if self.open {
+            self.session.lock().not_saved(&self.pieces);
             self.session.checkpoint().failed(self.taken);
         }
     }

@@ -9,6 +9,13 @@ use uuid::Uuid;
 use crate::blob::ByteStream;
 use crate::common::Fault;
 
+/// The largest body of the request that finishes an upload (`POST /commits`): it lists the hash of every block.
+pub const MAX_FINISH_BODY: u64 = 20 << 20;
+
+/// The most blocks that request can list: 64 hex digits, two quotes and a comma each, with 1 MiB left for the other
+/// fields. About 580 GiB; a larger file needs a finishing request in parts.
+pub const MAX_FINISH_BLOCKS: u64 = (MAX_FINISH_BODY - (1 << 20)) / 67;
+
 /// `client_key` is opaque to the server (unique per account; its size cap is 03's). `client_meta` is JSON text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartUpload {

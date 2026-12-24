@@ -8,7 +8,7 @@
 //! `ReceiptJanitor` and `IdleFlush`, the account erase hook `PgTransferLifecycle`, and the vault file size limit
 //! at upload start and commit (v1.2, `vault_limit`). [`PgSharedUploads`] runs the same uploads and commits for a
 //! member of a share (v1.3, ADR-020). The schema is `src/migrations/*_create_transfer_tables.*.sql`,
-//! `*_add_upload_session_commit.*.sql` and `*_add_upload_sender.*.sql`.
+//! `*_add_upload_session_commit.*.sql`, `*_add_upload_sender.*.sql` and `*_create_upload_session_pieces.*.sql`.
 
 mod access;
 mod batch;
@@ -27,6 +27,7 @@ mod import;
 mod janitor_repo;
 mod janitors;
 mod lifecycle;
+mod piece_repo;
 mod progress;
 mod put_block;
 mod reaper;
@@ -54,8 +55,8 @@ pub use import::{
 pub use janitors::{IdleFlush, ReceiptJanitor, SessionReaper};
 pub use lifecycle::PgTransferLifecycle;
 pub use progress::{
-    BlockStart, Checkpoint, CheckpointError, ProgressError, ProgressTable, SessionInfo,
-    SessionProgress, SharedProgress,
+    BlockStart, Checkpoint, CheckpointError, Piece, ProgressError, ProgressTable, SessionInfo,
+    SessionProgress, SharedProgress, Unsaved,
 };
 pub use sc_ids::BLOCK_SIZE;
 pub use shared::PgSharedUploads;

@@ -93,8 +93,9 @@ async fn a_resumed_session_needs_only_the_blocks_not_received() {
     let rig = Rig::new().await;
     let first = started(rig.start(request(rig.root, "a.bin", 10 * MIB, "k1")).await);
     rig.exec(&format!(
-        "UPDATE upload_sessions SET received = '\\x05' WHERE id = '{}'",
-        first.upload_id
+        "INSERT INTO upload_session_pieces (session_id, piece, account_id, received, block_hashes) \
+         VALUES ('{}', 0, '{}', '\\x05', decode(repeat('07', 5 * 32), 'hex'))",
+        first.upload_id, rig.account
     ))
     .await;
 

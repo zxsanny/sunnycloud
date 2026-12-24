@@ -344,7 +344,7 @@ Black-box specifications (no test code). Attacks are mounted through public inte
 
 | Step | Consumer Action | Expected Response |
 |------|----------------|------------------|
-| 1 | Declare 50 GiB + 1 byte | Refused at session creation with a clear message |
+| 1 | Declare 500 GiB + 1 byte (`max_declared_size`) | Refused at session creation with a clear message |
 | 2 | Send a block larger than 2 MiB | 4xx |
 | 3 | Send a block whose `X-Blake3` does not match the body | Rejected; block not counted as received |
 | 4 | Out-of-range or duplicate block index; second write of an acknowledged block with different bytes | 4xx; stored block unchanged |

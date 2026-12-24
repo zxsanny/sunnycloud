@@ -41,6 +41,7 @@ pub fn path_of(class: BodyClass) -> &'static str {
     match class {
         BodyClass::Small => "/api/v1/limits/small",
         BodyClass::Commit => "/api/v1/limits/commit",
+        BodyClass::Finish => "/api/v1/limits/finish",
         BodyClass::Batch => "/api/v1/limits/batch",
         BodyClass::Block => "/api/v1/limits/block",
         BodyClass::Staged => "/api/v1/limits/staged",
@@ -191,6 +192,7 @@ pub fn specs() -> Vec<(RouteSpec, Mounter)> {
     let mut routes: Vec<(RouteSpec, Mounter)> = [
         BodyClass::Small,
         BodyClass::Commit,
+        BodyClass::Finish,
         BodyClass::Batch,
         BodyClass::Block,
         BodyClass::Staged,

@@ -59,3 +59,45 @@ async fn a_chunked_body_within_the_limit_reaches_the_port() {
     assert_eq!(server.port_calls(), 1);
     server.stop().await;
 }
+
+/// Four large finishing requests hold every place without sending their bodies.
+#[tokio::test]
+async fn a_fifth_large_finishing_request_waits_unread_while_a_small_one_passes() {
+    // Arrange
+    let server = Limited::start().await;
+    let finish = path_of(BodyClass::Finish);
+    let head =
+        |length: usize| Raw::head("POST", finish, &format!("content-length: {length}\r\n"), "");
+    let mut holders = Vec::new();
+    for _ in 0..4 {
+        let mut raw = Raw::connect(server.public.addr).await;
+        raw.send(&head(5 * MIB)).await;
+        holders.push(raw);
+    }
+    tokio::time::sleep(TIMER / 6).await;
+
+    // Act
+    let mut small = Raw::connect(server.public.addr).await;
+    small.send(&head(MIB)).await;
+    small.send(&vec![7u8; MIB]).await;
+    let small = status_of(&small.finish(ANSWER_BOUND).await);
+    let calls_after_small = server.port_calls();
+    let addr = server.public.addr;
+    let fifth_head = head(5 * MIB);
+    let fifth = tokio::spawn(async move {
+        let mut raw = Raw::connect(addr).await;
+        raw.send(&fifth_head).await;
+        raw.send(&vec![7u8; 5 * MIB]).await;
+        status_of(&raw.finish(ANSWER_BOUND).await)
+    });
+    tokio::time::sleep(TIMER / 6).await;
+    let calls_while_full = server.port_calls();
+    drop(holders);
+    let fifth = fifth.await.expect("fifth request");
+
+    // Assert
+    assert_eq!(small, Some(202));
+    assert_eq!((calls_after_small, calls_while_full), (1, 1));
+    assert_eq!(fifth, Some(202));
+    server.stop().await;
+}

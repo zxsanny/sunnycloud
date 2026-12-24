@@ -45,7 +45,7 @@ Two stores. **PostgreSQL 18** is the server database, used only by the API proce
 | Revision | `revisions` | 02 tree | 1.0 |
 | Blob | `blobs` | 04 blobstore | 1.0 |
 | BlobGc | `blob_gc` | 04 blobstore | 1.0 |
-| UploadSession | `upload_sessions` (open and staged rows) | 03 transfer | 1.0 |
+| UploadSession | `upload_sessions` (open and staged rows), `upload_session_pieces` (progress of a long one) | 03 transfer | 1.0 |
 | ChangeEvent | no table: `nodes.seq` plus index `nodes_feed_idx` (D1) | 05 sync_feed | 1.0 |
 | AccountFeed | `account_feeds` | 05 sync_feed | 1.0 |
 | ShareLink | `share_links` | 06 sharing | 1.0 |
@@ -100,6 +100,7 @@ erDiagram
   blobs |o--o| blob_gc : "scheduled for removal"
   blobs ||--o| upload_sessions : "staged by"
   accounts ||--o{ upload_sessions : opens
+  upload_sessions ||--o{ upload_session_pieces : "progress in"
   nodes ||--o{ share_links : "shared by"
   nodes ||--o{ node_shares : "shared with a user by"
   accounts ||--o{ commit_receipts : "idempotency for"
@@ -210,7 +211,7 @@ Indexes:
 | `blob_id` | uuid NOT NULL UNIQUE | composite FK to `blobs`, `ON DELETE RESTRICT` |
 | `size` | bigint NOT NULL | plaintext bytes, `CHECK (size >= 0)` |
 | `content_hash` | bytea(32) NOT NULL | whole-file hash from the ordered block hashes |
-| `blocklist` | bytea NOT NULL | 32 bytes per 2 MiB block, `CHECK (octet_length(blocklist) % 32 = 0)`; `STORAGE EXTERNAL` and `toast_tuple_target = 256` keep listing joins on narrow rows; a 50 GiB file is about 800 KiB |
+| `blocklist` | bytea NOT NULL | 32 bytes per 2 MiB block, `CHECK (octet_length(blocklist) % 32 = 0)`; `STORAGE EXTERNAL` and `toast_tuple_target = 256` keep listing joins on narrow rows; a 50 GiB file is about 800 KiB, one of 500 GiB 8 MB |
 | `media_type` | text NULL | sniffed by the server at commit; NULL is served as an attachment (AC-47) |
 | `client_mtime` | timestamptz NULL | as reported by the client; display and local file time (a synced file keeps its original date on every device), never ordering. Equal content makes no revision, so a changed time alone is not synced. A vault client (v1.2) must not send it: it would be plain text beside encrypted content |
 | `client_meta` | jsonb NULL | per-revision client metadata: camera backup (`device`, MediaStore asset id, link to the original revision) and, in v1.2, the envelope of a vault revision; `CHECK (octet_length(client_meta::text) <= 4096)`, measured on the stored jsonb text (largest known values: camera backup 188 bytes with a link and a time key, vault envelope 161 bytes, 182 with a `file_id`; margin over 3,900 bytes); the server reads only `device` (reinstall rebuild, `revisions_client_device_idx`). Key rule (AZ-4006, owner decision D9): a vault revision carries only `vault_envelope` (`contracts/19_vault_core/vault_format.md`), every key starting `vault_` is reserved for the vault, and a vault revision carries no camera-backup key, so it never has `device` |
@@ -249,17 +250,19 @@ Written in the same transaction as the change that unreferences the blob, togeth
 | `account_id` | uuid | |
 | `blob_id` | uuid NOT NULL UNIQUE | the staging blob, written at its final path |
 | `client_key` | text NOT NULL | client resume key (browser: name, size, lastModified; daemon: local file id); makes create idempotent and lets a re-selected file find its session (AC-50) |
-| `declared_size` | bigint NOT NULL | `CHECK (declared_size >= 0)` (a zero-byte file is a staged row, below); the 50 GiB ceiling is configuration |
+| `declared_size` | bigint NOT NULL | `CHECK (declared_size >= 0)` (a zero-byte file is a staged row, below); the 500 GiB ceiling is configuration |
 | `block_count` | integer NOT NULL | `ceil(declared_size / 2 MiB)`; 0 for a zero-byte file |
 | `reserved_bytes` | bigint NOT NULL | quota reserved at start (equals `declared_size`) |
-| `received` | bytea NOT NULL | received-bitmap, `ceil(block_count / 8)` bytes, advanced only after `fdatasync` |
-| `block_hashes` | bytea NOT NULL | 32 bytes per block, zero until received; compared with the client's blocklist at commit so the commit stays O(1) (AC-4) |
+| `received` | bytea NOT NULL | for at most one block; empty for a longer upload, whose progress is in its pieces (6.3a). Received-bitmap, `ceil(block_count / 8)` bytes, advanced only after `fdatasync` |
+| `block_hashes` | bytea NOT NULL | for at most one block, else empty as above. 32 bytes per block, zero until received; compared with the client's blocklist at commit so the commit stays O(1) (AC-4) |
 | `created_by` | uuid NULL | the member of a share who sends (ADR-020); NULL is the account itself. No foreign key: the row lives for one TTL, and neither `SET NULL` nor `CASCADE` is right for a member whose account goes first (migration `20261216120000`) |
 | `created_at`, `last_checkpoint_at` | timestamptz | |
 | `expires_at` | timestamptz | `last_checkpoint_at + upload_session_ttl`; for a committed row, commit time + `upload_session_ttl` |
 | `committed_revision_id` | uuid NULL | set by the commit of a large upload: the revision it created (composite FK to `revisions (id, account_id)`, `ON DELETE CASCADE`: a purged revision removes the committed record); NULL while the session is open. A committed row holds no reservation, does not count toward the open-session cap and answers a repeated `start_upload` with the same key with `NothingToSend` until it expires; the reaper deletes it without touching its blob (owner decision 2026-11-13, lost-commit recovery, migration `20261113100000`) |
 
-`UNIQUE NULLS NOT DISTINCT (account_id, client_key, created_by)`; `(expires_at)`. A row exists while the upload is open or staged; the commit of a staged row deletes it, the commit of a large upload keeps it as a committed record (`committed_revision_id`) until `expires_at`. A checkpoint (every about 8 MiB or 1 s) rewrites `received` and `block_hashes` in one `UPDATE`; a block acknowledged but not yet checkpointed is re-requested after a crash (at most 8 MiB acknowledged-but-uncheckpointed plus up to 8 MiB in flight, 16 MiB in all, inside AC-3 as changed on 2026-11-11). Cost note: rewriting the hash array is about 10% extra WAL for a 50 GiB file and negligible for typical files; measure in gate S1/S6 before changing the layout. The open-session cap of each person in a tree is `COUNT(*)` of that person's rows with `block_count > 1` on the unique index (staged rows have 0 or 1 block and have their own cap), taken after the quota row lock so concurrent starts serialise.
+`UNIQUE NULLS NOT DISTINCT (account_id, client_key, created_by)`; `(expires_at)`. A row exists while the upload is open or staged; the commit of a staged row deletes it, the commit of a large upload keeps it as a committed record (`committed_revision_id`) until `expires_at`. A checkpoint (every about 8 MiB or 1 s) rolls `expires_at` and writes the changed pieces in one transaction; a block acknowledged but not yet checkpointed is re-requested after a crash (at most 8 MiB acknowledged-but-uncheckpointed plus up to 8 MiB in flight, 16 MiB in all, inside AC-3 as changed on 2026-11-11). Cost: about 9 kB of WAL per checkpoint whatever the file size (measured 2026-12-24); before AZ-4791 the whole hash array was rewritten, 0.9 MB for 50 GiB and 8.8 MB for 500 GiB (D77). The open-session cap of each person in a tree is `COUNT(*)` of that person's rows with `block_count > 1` on the unique index (staged rows have 0 or 1 block and have their own cap), taken after the quota row lock so concurrent starts serialise.
+**6.3a `upload_session_pieces`** (migration `20261224100000`, AZ-4791). The progress of an upload of more than one block, 256 blocks a row: `session_id`, `piece` (from 0; the key with `session_id`), `account_id` (composite FK to the session, `ON DELETE CASCADE`; row-level security as for the session), `received` (up to 32 bytes) and `block_hashes` (up to 8 KiB) with the layouts above; the last piece is shorter. No row means nothing received there. Bits and hashes are in one row on purpose: when an evicted progress entry and its successor both write a piece, the later write may forget blocks, which the client sends again, but a set bit never lacks its hash.
+
 **Staged small uploads.** A file up to 2 MiB sent as one request is stored as a completed `upload_sessions` row: `client_key` = the client's staged key (idempotent by key), `block_count = 1` (0 for a zero-byte file, with empty `received` and `block_hashes`), `received` and `block_hashes` already filled, its blob row `uploading`, quota reserved. Staged rows count against `max_staged_per_account` (default 1,000), not the open-session cap, and expire like sessions. The single or batch commit (03 calls 02) turns the row into a revision and deletes it; the session reaper removes uncommitted ones.
 
 ### 6.4 Blob lifecycle and sweeps
@@ -395,7 +398,7 @@ Driven through the `AccountLifecycleHook` port (`initialize(tx, account)` at cre
 Foreign keys from tenant tables to `accounts` are `ON DELETE RESTRICT`; there is no cascading delete of a large tree. Backups taken earlier still contain the data (stated in the privacy text).
 
 ### 12.3 Tenant isolation: `account_id` and row-level security
-Carry `account_id` (and the composite FK to the parent): `identities`, `sessions`, `device_tokens`, `device_grants` (NULL until approved), `nodes`, `revisions`, `blobs`, `blob_gc`, `upload_sessions`, `account_feeds`, `commit_receipts`, `share_links`, `node_shares` (its policies also admit `member_id`, and it has no system branch), `quota`, `jobs`, `derived`, `vaults`. `accounts` is keyed by `id`. Installation-level tables without `account_id`: `invites`, `oauth_states`, `audit_log`, `worker_status`; `login_codes` carries it but is resolved by hash before the caller is known, so like the first two it is reachable only by sign-in code in system scope; the log only by admins.
+Carry `account_id` (and the composite FK to the parent): `identities`, `sessions`, `device_tokens`, `device_grants` (NULL until approved), `nodes`, `revisions`, `blobs`, `blob_gc`, `upload_sessions`, `upload_session_pieces`, `account_feeds`, `commit_receipts`, `share_links`, `node_shares` (its policies also admit `member_id`, and it has no system branch), `quota`, `jobs`, `derived`, `vaults`. `accounts` is keyed by `id`. Installation-level tables without `account_id`: `invites`, `oauth_states`, `audit_log`, `worker_status`; `login_codes` carries it but is resolved by hash before the caller is known, so like the first two it is reachable only by sign-in code in system scope; the log only by admins.
 - The IDOR matrix (AC-59) lists every operation and ID parameter; each query is scoped `WHERE account_id = $caller`, so a foreign id is a 404.
 - **Row-level security is defence in depth** (architecture section 7): `ENABLE ROW LEVEL SECURITY` (no `FORCE`) on the tables above with policy `account_id = (SELECT current_setting('sunnycloud.account_id', true)::uuid)`, a scalar subselect so it is evaluated once per statement. Each request transaction starts with `set_config('sunnycloud.account_id', $id, true)`; unset means no rows (fail closed). Cross-account code (admin endpoints, janitors, share-token resolution before the owner is known, `sunnycloud admin`) sets `sunnycloud.scope = 'system'`, which the policy also accepts; only a small system repository module may set it, and a grep test enforces that.
 - Roles (two): `sunnycloud_migrator` owns the schema and runs migrations; as table owner it bypasses row-level security. `sunnycloud` is the API runtime role: DML only, no DDL, owns nothing, no `BYPASSRLS`; the policies apply to it because it is not the owner, so `FORCE` is not needed. A compromised API process therefore cannot alter the schema, re-grant privileges or switch off row-level security. `audit_log` gives `sunnycloud` `INSERT` and `SELECT` only (10.1). `jobs` is a system-scope table, claimed across accounts and reachable only through the API. The supervisor and the decoder have no database access. Backups run `pg_dump` as the Postgres superuser inside the db container.
@@ -456,7 +459,7 @@ Migrations contain structure only; production has no seed rows. The first start 
 | `revisions` | AC-4, AC-7, AC-8, AC-30, AC-31, AC-34, AC-46, AC-47, AC-52 |
 | `blobs` | AC-24, AC-30, AC-38, AC-43, AC-7 |
 | `blob_gc` | AC-30, AC-27, AC-65 |
-| `upload_sessions` | AC-3, AC-4, AC-38, AC-39, AC-50, AC-52 |
+| `upload_sessions`, `upload_session_pieces` | AC-3, AC-4, AC-38, AC-39, AC-50, AC-52 |
 | `account_feeds` (feed via `nodes.seq`) | AC-5, AC-8, AC-21, AC-35, AC-41, AC-65 |
 | `commit_receipts` (P2) | AC-40, AC-8 |
 | `share_links` | AC-12, AC-20, AC-34, AC-47 |

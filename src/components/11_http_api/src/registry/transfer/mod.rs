@@ -191,7 +191,7 @@ const COMMIT: RouteSpec = RouteSpec::new(
     COMMITS,
     "CommitService::commit_upload",
     SESSION_OR_DEVICE,
-    BodyClass::Commit,
+    BodyClass::Finish,
 )
 .summary("Publish one finished upload as a revision")
 .params(COMMIT_PARAMS)

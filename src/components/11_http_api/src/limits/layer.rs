@@ -10,8 +10,8 @@ use axum::response::{IntoResponse, Response};
 use sc_error::{BusinessError, BusinessParams, CorrelationId, DomainError, ErrorCode};
 use sc_observability::NoLabels;
 
-use super::BodyLimits;
 use super::body::{AbortedBody, Cut, GuardedBody, Trip};
+use super::{BodyLimits, SMALL_FINISH};
 use crate::problem::ApiProblem;
 use crate::registry::{BodyClass, Timing};
 
@@ -63,7 +63,16 @@ pub(super) async fn enforce(
     let trip = Arc::new(Trip::default());
     let guarded = GuardedBody::new(body, plan.ceiling, plan.idle, Arc::clone(&trip));
     let request = Request::from_parts(parts, Body::new(guarded));
-    let handled = next.run(request);
+    let large_finish =
+        route.class == BodyClass::Finish && declared.is_none_or(|declared| declared > SMALL_FINISH);
+    let handled = async {
+        // The semaphore is never closed, so the only outcome is a place.
+        let _place = match large_finish {
+            true => limits.large_finishes.acquire().await.ok(),
+            false => None,
+        };
+        next.run(request).await
+    };
     tokio::pin!(handled);
     let cut = tokio::select! {
         response = &mut handled => match trip.cut() {

@@ -7,6 +7,17 @@ use sc_ids::BLOCK_SIZE;
 /// The 2 MiB protocol block size as the port's `block_size`.
 pub(crate) const BLOCK_SIZE_U32: u32 = BLOCK_SIZE as u32;
 
+/// Bytes of one block hash.
+pub(crate) const HASH_LEN: usize = 32;
+
+/// Blocks in one piece of saved progress (`upload_session_pieces`): 32 bytes of bitmap and 8 KiB of hashes.
+pub(crate) const PIECE_BLOCKS: usize = 256;
+
+/// Bytes of the `received` bitmap of `block_count` blocks.
+pub(crate) fn bitmap_len(block_count: u32) -> usize {
+    (block_count as usize).div_ceil(8)
+}
+
 /// `ceil(declared_size / 2 MiB)`; the configured size ceiling keeps it within the `integer` column.
 pub(crate) fn block_count(declared_size: i64) -> Result<i32, UploadError> {
     let block = i64::from(BLOCK_SIZE_U32);

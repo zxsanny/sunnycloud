@@ -27,6 +27,6 @@ pub use import::{
 };
 pub use shared::SharedUploads;
 pub use upload::{
-    BlockAck, Staged, StartUpload, StartUploadOutcome, Started, UploadError, UploadService,
-    UploadState,
+    BlockAck, MAX_FINISH_BLOCKS, MAX_FINISH_BODY, Staged, StartUpload, StartUploadOutcome, Started,
+    UploadError, UploadService, UploadState,
 };

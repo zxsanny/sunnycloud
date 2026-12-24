@@ -1,8 +1,8 @@
 //! The idle flush (`ProgressTable::flush_idle` of the component description; it lives on the service because the
 //! table holds no database handle). An entry with no block in flight and none acknowledged for
-//! `checkpoint_interval` gets its unsaved progress written to its row as a checkpoint (`received`,
-//! `block_hashes`, `last_checkpoint_at` and the rolled `expires_at`; a committed, expired or vanished row is not
-//! written) and is evicted. An entry with nothing unsaved is evicted without a write.
+//! `checkpoint_interval` gets its unsaved progress written as a checkpoint (the changed pieces or
+//! the row's own columns, `last_checkpoint_at` and the rolled `expires_at`; a committed, expired or vanished row is
+//! not written) and is evicted. An entry with nothing unsaved is evicted without a write.
 //!
 //! The shutdown flush ([`PgUploadService::flush_all`]) is the same work for every entry, idle or not and with a
 //! block in flight or not: `serve` runs it after the connections are drained, so no acknowledgement can follow.
@@ -66,23 +66,15 @@ impl PgUploadService {
             let Some(taken) = claimed else {
                 continue;
             };
-            let run = CheckpointRun::new(&session, taken);
+            let (run, unsaved) = CheckpointRun::take(&session, taken);
             if taken > 0 {
                 let expires_at = rolled_expiry(now, self.config.upload_session_ttl)
                     .ok_or_else(|| Box::new(FlushFault::ExpiryOverflow) as Fault)?;
-                let (received, block_hashes) = {
-                    let progress = session.lock();
-                    (
-                        progress.received_bytes().to_vec(),
-                        progress.block_hash_bytes().to_vec(),
-                    )
-                };
                 let account = session.info().account;
                 let row = Progress {
                     id: upload_id,
                     account,
-                    received: &received,
-                    block_hashes: &block_hashes,
+                    unsaved: &unsaved,
                     now,
                     expires_at,
                 };

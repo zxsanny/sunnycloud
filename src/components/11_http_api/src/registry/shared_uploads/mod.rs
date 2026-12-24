@@ -168,7 +168,7 @@ const COMMIT: RouteSpec = route(
     HttpMethod::Post,
     COMMITS,
     "SharedUploads::commit_upload",
-    BodyClass::Commit,
+    BodyClass::Finish,
 )
 .summary("Publish one finished upload in the shared item, in the caller's name")
 .params(COMMIT_PARAMS)

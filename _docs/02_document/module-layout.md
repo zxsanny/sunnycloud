@@ -317,7 +317,7 @@ The directory, the committed `src/.sqlx/` data and the `cargo sqlx prepare --che
 | `accounts_base` | shared/db (E-06) | AZ-3638 | minimal `accounts` (id, state, created_at), first migration (owner decision 2026-11-04) |
 | `identity` | 01 | AZ-3646 | identity columns of `accounts`; identities, sessions, device_tokens, device_grants, invites, oauth_states, login_codes |
 | `tree` | 02 | AZ-3640 | nodes (all columns except `seq`), revisions |
-| `transfer` | 03 | AZ-3643 | upload_sessions, commit_receipts |
+| `transfer` | 03 | AZ-3643 | upload_sessions, upload_session_pieces, commit_receipts |
 | `blob` | 04 | AZ-3627 | blobs, blob_gc |
 | `feed` | 05 | AZ-3635 | account_feeds; adds `nodes.seq` and `nodes_feed_idx` to 02's table (only these) |
 | `share` | 06 | AZ-3619, AZ-4664 | share_links, node_shares |

@@ -139,12 +139,19 @@ impl Rig {
         blob
     }
 
-    /// `received`, `block_hashes` and `expires_at` (Unix microseconds) of the session row.
+    /// The saved `received` bitmap and hashes of every block of a session of more than one block (its pieces, zeros
+    /// where none is saved) and its `expires_at` (Unix microseconds).
     pub async fn row(&self, upload_id: Uuid) -> (Vec<u8>, Vec<u8>, i64) {
         let mut conn = self.owner().await;
         let row = sqlx::query_as(
-            "SELECT received, block_hashes, (extract(epoch FROM expires_at) * 1000000)::bigint \
-             FROM upload_sessions WHERE id = $1 AND account_id = $2",
+            "SELECT string_agg(coalesce(p.received, decode(repeat('00', (n.blocks + 7) / 8), 'hex')), '' ORDER BY n.piece), \
+             string_agg(coalesce(p.block_hashes, decode(repeat('00', n.blocks * 32), 'hex')), '' ORDER BY n.piece), \
+             (extract(epoch FROM s.expires_at) * 1000000)::bigint \
+             FROM upload_sessions s \
+             CROSS JOIN LATERAL (SELECT g AS piece, least(256, s.block_count - g * 256) AS blocks \
+             FROM generate_series(0, (s.block_count - 1) / 256) g) n \
+             LEFT JOIN upload_session_pieces p ON p.session_id = s.id AND p.piece = n.piece \
+             WHERE s.id = $1 AND s.account_id = $2 GROUP BY s.id",
         )
         .bind(upload_id)
         .bind(self.account)

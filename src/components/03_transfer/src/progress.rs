@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 use contracts::BlobHandle;
@@ -8,9 +8,8 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::access::Sender;
+use crate::blocks::{HASH_LEN, PIECE_BLOCKS, bitmap_len};
 use crate::checkpoint::{CheckpointMark, CheckpointState};
-
-const HASH_LEN: usize = 32;
 
 /// A refused progress operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -33,12 +32,29 @@ pub enum CheckpointError {
     BitBeyondCount,
 }
 
-/// The columns of an `upload_sessions` row that carry progress.
+/// The saved progress of a session, put together from its row or its pieces.
 #[derive(Debug, Clone, Copy)]
 pub struct Checkpoint<'a> {
     pub block_count: u32,
     pub received: &'a [u8],
     pub block_hashes: &'a [u8],
+}
+
+/// One piece of the progress as `upload_session_pieces` stores it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Piece {
+    pub index: i32,
+    pub received: Vec<u8>,
+    pub block_hashes: Vec<u8>,
+}
+
+/// What a checkpoint writes: a session of at most one block keeps its progress in its row; a longer one has empty
+/// row columns and its changed pieces.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Unsaved {
+    pub received: Vec<u8>,
+    pub block_hashes: Vec<u8>,
+    pub pieces: Vec<Piece>,
 }
 
 /// How a block that arrives for `index` with an expected hash relates to what the session holds.
@@ -59,18 +75,16 @@ pub enum BlockStart {
 }
 
 /// Progress of one session. Bit `i` of the `received` bitset is bit `i % 8`, least significant first, of byte
-/// `i / 8`, and `received` and the hash bytes have the layout of the `upload_sessions` columns, so a checkpoint
-/// writes them as they are. The blocks in flight (at most one per lane) are kept with their expected hashes.
+/// `i / 8`, and `received` and the hash bytes have the layout of the stored columns, so a checkpoint writes slices of
+/// them as they are. `unsaved` names the pieces with a block no checkpoint has taken yet. The blocks in flight (at most
+/// one per lane) are kept with their expected hashes.
 #[derive(Debug)]
 pub struct SessionProgress {
     block_count: u32,
     received: Vec<u8>,
     in_flight: Vec<(u32, Hash32)>,
     block_hashes: Vec<u8>,
-}
-
-fn bitmap_len(block_count: u32) -> usize {
-    (block_count as usize).div_ceil(8)
+    unsaved: BTreeSet<usize>,
 }
 
 fn get_bit(bits: &[u8], index: u32) -> bool {
@@ -93,6 +107,7 @@ impl SessionProgress {
             received: vec![0; bitmap_len(block_count)],
             in_flight: Vec::new(),
             block_hashes: vec![0; block_count as usize * HASH_LEN],
+            unsaved: BTreeSet::new(),
         }
     }
 
@@ -127,6 +142,7 @@ impl SessionProgress {
             received: received.to_vec(),
             in_flight: Vec::new(),
             block_hashes: block_hashes.to_vec(),
+            unsaved: BTreeSet::new(),
         })
     }
 
@@ -234,6 +250,7 @@ impl SessionProgress {
         }
         self.block_hashes[slot].copy_from_slice(hash.as_bytes());
         set_bit(&mut self.received, index);
+        self.unsaved.insert(index as usize / PIECE_BLOCKS);
         self.in_flight.retain(|(flying, _)| *flying != index);
         Ok(true)
     }
@@ -253,22 +270,61 @@ impl SessionProgress {
             .collect()
     }
 
-    /// The `received` column as a checkpoint writes it.
+    /// Takes what the next checkpoint writes; the pieces count as saved until [`Self::not_saved`] gives them back.
+    pub fn take_unsaved(&mut self) -> Unsaved {
+        let changed = std::mem::take(&mut self.unsaved);
+        if self.block_count <= 1 {
+            return Unsaved {
+                received: self.received.clone(),
+                block_hashes: self.block_hashes.clone(),
+                pieces: Vec::new(),
+            };
+        }
+        let part = |whole: &[u8], piece: usize, len: usize| {
+            let start = piece * len;
+            whole[start..whole.len().min(start + len)].to_vec()
+        };
+        let pieces = changed
+            .into_iter()
+            .map(|piece| Piece {
+                // At most `i32::MAX` blocks (the `integer` column), so a piece index always fits.
+                index: i32::try_from(piece).unwrap_or(i32::MAX),
+                received: part(&self.received, piece, PIECE_BLOCKS / 8),
+                block_hashes: part(&self.block_hashes, piece, PIECE_BLOCKS * HASH_LEN),
+            })
+            .collect();
+        Unsaved {
+            pieces,
+            ..Unsaved::default()
+        }
+    }
+
+    /// The checkpoint that took these pieces did not happen: the next one writes them again.
+    pub fn not_saved(&mut self, pieces: &[i32]) {
+        self.unsaved.extend(
+            pieces
+                .iter()
+                .filter_map(|piece| usize::try_from(*piece).ok()),
+        );
+    }
+
+    /// The `received` bitmap of the whole session.
     pub fn received_bytes(&self) -> &[u8] {
         &self.received
     }
 
-    /// The `block_hashes` column as a checkpoint writes it.
+    /// The hashes of the whole session.
     pub fn block_hash_bytes(&self) -> &[u8] {
         &self.block_hashes
     }
 
-    /// Bytes this entry holds: the struct plus the capacity of its three buffers.
+    /// Bytes this entry holds: the struct plus its buffers.
     pub fn memory_bytes(&self) -> usize {
         size_of::<Self>()
             + self.received.capacity()
             + self.in_flight.capacity() * size_of::<(u32, Hash32)>()
             + self.block_hashes.capacity()
+            + self.unsaved.len() * size_of::<usize>()
     }
 }
 

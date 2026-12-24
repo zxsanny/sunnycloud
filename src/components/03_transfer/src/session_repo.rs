@@ -11,6 +11,8 @@ use sqlx::Row;
 use uuid::Uuid;
 
 use crate::access::Sender;
+use crate::piece_repo;
+use crate::progress::Unsaved;
 
 /// The unique key that makes a start idempotent by account, sender and `client_key`.
 pub(crate) const CLIENT_KEY_INDEX: &str = "upload_sessions_sender_client_key_key";
@@ -68,7 +70,8 @@ const INSERT: &str = "INSERT INTO upload_sessions (id, account_id, blob_id, clie
 const DELETE_OPEN: &str = "DELETE FROM upload_sessions \
      WHERE id = $1 AND account_id = $2 AND committed_revision_id IS NULL";
 
-// A checkpoint rewrites the progress columns and rolls the expiry; a committed or already expired row is never
+// A checkpoint rewrites the progress columns (empty for a session of more than one block, whose changed pieces
+// follow in `upload_session_pieces`) and rolls the expiry; a committed or already expired row is never
 // written (the reaper owns an expired one).
 const CHECKPOINT: &str = "UPDATE upload_sessions SET received = $3, block_hashes = $4, \
      last_checkpoint_at = 'epoch'::timestamptz + $5::bigint * interval '1 microsecond', \
@@ -113,6 +116,7 @@ pub(crate) struct KeyRow {
     pub id: Uuid,
     pub declared_size: i64,
     pub block_count: i32,
+    /// Every block's bit while the session is open; the row's own column once it is committed.
     pub received: Vec<u8>,
     pub expires_at: Timestamp,
     pub committed_revision_id: Option<Uuid>,
@@ -145,13 +149,20 @@ pub(crate) async fn by_key(
     let Some(row) = row else {
         return Ok(None);
     };
+    let (id, block_count) = (row.try_get(0)?, row.try_get(2)?);
+    let committed_revision_id: Option<Uuid> = row.try_get(5)?;
+    let received = if block_count > 1 && committed_revision_id.is_none() {
+        piece_repo::received(tx, sender.account, id, block_count).await?
+    } else {
+        row.try_get(3)?
+    };
     Ok(Some(KeyRow {
-        id: row.try_get(0)?,
+        id,
         declared_size: row.try_get(1)?,
-        block_count: row.try_get(2)?,
-        received: row.try_get(3)?,
+        block_count,
+        received,
         expires_at: Timestamp::from_unix_micros(row.try_get(4)?),
-        committed_revision_id: row.try_get(5)?,
+        committed_revision_id,
     }))
 }
 
@@ -303,14 +314,10 @@ pub(crate) async fn count_open_large(tx: &mut DbTx, sender: Sender) -> Result<i6
 }
 
 pub(crate) async fn insert(tx: &mut DbTx, session: &NewSession<'_>) -> Result<(), DbError> {
-    let blocks = usize::try_from(session.block_count).unwrap_or(0);
-    insert_row(
-        tx,
-        session,
-        &vec![0u8; blocks.div_ceil(8)],
-        &vec![0u8; blocks * 32],
-    )
-    .await
+    match session.block_count {
+        1 => insert_row(tx, session, &[0], &[0; 32]).await,
+        _ => insert_row(tx, session, &[], &[]).await,
+    }
 }
 
 /// A staged row: `hash` is the hash of its only block, `None` for a zero-byte file (no block).
@@ -358,12 +365,11 @@ pub(crate) async fn delete_open(tx: &mut DbTx, account: Uuid, id: Uuid) -> Resul
     Ok(done.rows_affected())
 }
 
-/// The progress columns of an open session as a checkpoint writes them.
+/// The progress of an open session as a checkpoint writes it.
 pub(crate) struct Progress<'a> {
     pub id: Uuid,
     pub account: Uuid,
-    pub received: &'a [u8],
-    pub block_hashes: &'a [u8],
+    pub unsaved: &'a Unsaved,
     pub now: Timestamp,
     pub expires_at: Timestamp,
 }
@@ -373,16 +379,22 @@ pub(crate) async fn checkpoint(tx: &mut DbTx, progress: &Progress<'_>) -> Result
     let done = sqlx::query(CHECKPOINT)
         .bind(progress.id)
         .bind(progress.account)
-        .bind(progress.received)
-        .bind(progress.block_hashes)
+        .bind(&progress.unsaved.received)
+        .bind(&progress.unsaved.block_hashes)
         .bind(progress.now.as_unix_micros())
         .bind(progress.expires_at.as_unix_micros())
         .execute(tx.conn())
         .await?;
+    // The update holds the row lock, so the pieces of one session are written by one checkpoint at a time.
+    if done.rows_affected() > 0 && !progress.unsaved.pieces.is_empty() {
+        let pieces = &progress.unsaved.pieces;
+        piece_repo::save(tx, progress.account, progress.id, pieces).await?;
+    }
     Ok(done.rows_affected())
 }
 
-/// An open session row as the lazy load reads it.
+/// An open session as the lazy load reads it: `received` and `block_hashes` cover every block, whether they came
+/// from the row or from its pieces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct OpenRow {
     pub blob_id: Uuid,
@@ -411,12 +423,18 @@ pub(crate) async fn open_session(
     let Some(row) = row else {
         return Ok(None);
     };
+    let block_count = row.try_get(2)?;
+    let (received, block_hashes) = if block_count > 1 {
+        piece_repo::whole(tx, sender.account, id, block_count).await?
+    } else {
+        (row.try_get(3)?, row.try_get(4)?)
+    };
     Ok(Some(OpenRow {
         blob_id: row.try_get(0)?,
         declared_size: row.try_get(1)?,
-        block_count: row.try_get(2)?,
-        received: row.try_get(3)?,
-        block_hashes: row.try_get(4)?,
+        block_count,
+        received,
+        block_hashes,
         expires_at: Timestamp::from_unix_micros(row.try_get(5)?),
     }))
 }

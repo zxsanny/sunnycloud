@@ -3,9 +3,9 @@
 **Component**: 03_transfer
 **Producer task**: E-14/c04 — `_docs/02_tasks/todo/B03-20_transfer_start_upload.md` (contributors: E-14/c05 `put_block`, E-14/c06 `get_upload`/`abort_upload`, E-14/c07 `stage_small`, E-14/c11 `ReservationSource`; rule from spike E-14/c02); keys assigned at Step 4
 **Consumer tasks**: E-14/c13, E-14/c16 (this batch); E-21/c13 (11 handlers), E-22 (doctor, `recompute` caller), E-17 (07 `recompute` caller), E-23/E-26/E-27 through the HTTP API, resolved at Step 4
-**Version**: 1.12.0
+**Version**: 1.13.0
 **Status**: draft (the `NothingToSend` rule is recorded; frozen when the producer task passes review)
-**Last Updated**: 2026-12-16
+**Last Updated**: 2026-12-24
 
 ## Purpose
 
@@ -30,7 +30,7 @@ Signatures: part 2 (`UploadService`, `ReservationSource`). Behaviour per method:
 - Lock order: every path that deletes a row and releases its reservation (`publish` in 02, the reaper, `abort_upload`, the key reap) takes the account advisory lock first, so a commit racing a reap or an abort waits instead of deadlocking (batch 61 warning).
 - `SessionReaper` (`Janitor`, `session_reaper`): lists the accounts with expired rows in system scope (`janitor_repo`, pages of 100), then per account, in batches of 100, one short account-scoped transaction: advisory lock, `DELETE … RETURNING` (row lock waits for a running checkpoint and re-checks the rolled expiry), `release_reservation` for exactly the returned sum, `remove_row_in_tx` for each open row. After COMMIT the progress entries are evicted (`upload_sessions_active` falls), the files of open rows discarded (best effort), and `upload_sessions_total{result=expired}` counts each large-path session (the session-cap predicate; a one-block session with its block counts as staged). Committed records are deleted without touching blob or quota. `processed` = rows deleted. No leader: a second reaper waits for the advisory lock and finds nothing.
 - `ReceiptJanitor` (`receipt_janitor`): deletes receipts with `created_at < now - commit_receipt_ttl` in system-scope batches of 1000 (`FOR UPDATE SKIP LOCKED`); a later batch with a deleted `commit_id` is a new batch.
-- `IdleFlush` (`progress_flush`; the description's `ProgressTable::flush_idle`, on the service because the table has no database handle): an entry with no block in flight and none acknowledged for `checkpoint_interval` writes its unsaved `received` and `block_hashes` as a checkpoint (no `AccountGuard`: no client request) and is evicted; an entry with nothing unsaved is evicted without a write. A block that starts between the idle check and the eviction lands in the evicted entry; at worst its bit misses the row and the client resends it, as after a restart.
+- `IdleFlush` (`progress_flush`; the description's `ProgressTable::flush_idle`, on the service because the table has no database handle): an entry with no block in flight and none acknowledged for `checkpoint_interval` writes its unsaved progress as a checkpoint (no `AccountGuard`: no client request) and is evicted; an entry with nothing unsaved is evicted without a write. A block that starts between the idle check and the eviction lands in the evicted entry; at worst its bit misses the row and the client resends it, as after a restart.
 - Scheduling and registration of the three janitors are E-22/c06.
 - Account erase (`PgTransferLifecycle::erase_batch`, AZ-3757): the reaper's delete statement with no expiry filter, one short account-scoped transaction per call and no advisory lock (no reservation is released, so the lock order above does not apply); each open row's blob is queued `AccountDeleted`, `Due::Now` in that transaction; receipts with the rest of the limit; progress entries evicted after COMMIT. The delete claims rows through a materialised CTE: as an `IN (… LIMIT)` subquery a rescan picked other rows of the same `expires_at` and deleted more than the limit (found by AZ-3757).
 
@@ -61,7 +61,7 @@ Committed key (owner decision 2026-11-13, AZ-3949, option a): before the cases a
 
 The rule matches only the node at the given parent and name (or the base node): there is no commit-by-hash across nodes. Reads: `find_live_node`, then `resolve_live_file` for the current revision id, then `get_revision` for its hash, all by indexed keys and before the session transaction; if E-13 later lets `NodeRef` or `LiveFile` carry the hash, the last read goes away. The staged path needs none of this: its receipts heal a lost response (E-14/c09).
 
-Constants and limits: block size 2 MiB (protocol constant); `lane_limit` = `max_lanes` (4); `max_open_sessions` 8; `max_staged` 1000; `max_inflight_blocks_per_account` 32; `max_buffered_block_bytes` 1 GiB; `max_declared_size` 50 GiB; `upload_session_ttl` 24 h rolling from the last checkpoint; checkpoint every 8 MiB or 1 s.
+Constants and limits: block size 2 MiB (protocol constant); `lane_limit` = `max_lanes` (4); `max_open_sessions` 8; `max_staged` 1000; `max_inflight_blocks_per_account` 32; `max_buffered_block_bytes` 1 GiB; `max_declared_size` 500 GiB, at most what the finishing request can list (`MAX_FINISH_BLOCKS`, about 580 GiB; a higher setting stops the start); `upload_session_ttl` 24 h rolling from the last checkpoint; checkpoint every 8 MiB or 1 s, of the changed pieces of 256 blocks only (`upload_session_pieces`, D77).
 
 ## Invariants
 
@@ -122,3 +122,4 @@ Constants and limits: block size 2 MiB (protocol constant); `lane_limit` = `max_
 | 1.10.0 | 2026-12-15 | The vault file limit is on the file itself: the server accepts what encryption adds (16 bytes per 64 KiB) on top of `max_vault_file_bytes` | AZ-4660 |
 | 1.11.0 | 2026-12-16 | Uploads of a member of a share: rows and limits per person (`created_by`), errors `NotFound` and `Forbidden` | AZ-4670 |
 | 1.12.0 | 2026-12-16 | v1.2: a readable name under a vault folder is refused at start, `VaultEntryNotEncrypted` | AZ-4662 |
+| 1.13.0 | 2026-12-24 | Files up to 500 GiB; a checkpoint writes the changed pieces only | AZ-4791 |

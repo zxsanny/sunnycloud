@@ -129,22 +129,22 @@ Errors: problem+json from 11 with the stable codes and statuses of helper 02: `q
 |---|---|---|---|
 | Insert blob+session; reserve quota | per upload | Yes | PK, `(account_id, client_key)` unique |
 | Lock session row at commit (`FOR UPDATE`) | per commit entry | Yes | PK / `(account_id, client_key)` |
-| Checkpoint `received`, `block_hashes` | every 8 MiB or 1 s per session | Yes | PK |
+| Checkpoint: the row's expiry and the changed pieces of 256 blocks (`upload_session_pieces`) | every 8 MiB or 1 s per session | Yes | PK |
 | Commit effects (inside 02's tx; no statement of 03 touches `nodes`, `revisions` or `quota`) | per commit | Yes | PK |
 | Receipt lookup (under the account lock, in the commit tx) / insert | per batch | Yes | `(account_id, commit_id)` PK |
 | Reaper scan | every few minutes | No | `(expires_at)` |
 
-**State**: `ProgressTable`, an in-memory map `upload_id -> {received bitset, in_flight bitset, block_hashes}` guarded per session. Justification against stateless: acks arrive at about 56 blocks/s for 100 sessions and rewriting an up to 800 KiB hash array per ack is the WAL cost the data model already rejected; the DB checkpoint is the durable state and the table is rebuilt lazily from it (loading, never rehydrating at start). Consequence (decision 12): all lanes of one session must reach the same API process, so v1.0 runs one API process; replicas are unsupported for uploads. Deployment docs state it and the compose file has no `replicas` setting.
-Memory bound: 100 sessions x 800 KiB hashes = 80 MB worst case; buffered block bytes are bounded by `max_buffered_block_bytes` and the in-flight caps.
+**State**: `ProgressTable`, an in-memory map `upload_id -> {received bitset, in_flight bitset, block_hashes}` guarded per session. Justification against stateless: acks arrive at about 56 blocks/s for 100 sessions and rewriting an up to 8 MB hash array per ack is the WAL cost the data model already rejected; the DB checkpoint is the durable state and the table is rebuilt lazily from it (loading, never rehydrating at start). Consequence (decision 12): all lanes of one session must reach the same API process, so v1.0 runs one API process; replicas are unsupported for uploads. Deployment docs state it and the compose file has no `replicas` setting.
+Memory bound: 32 bytes per block of each session with a recent block, 800 KiB for a file of 50 GiB and 8 MB for one of 500 GiB, so 100 active sessions hold 80 to 800 MB; an idle one is evicted after `checkpoint_interval`; buffered block bytes are bounded by `max_buffered_block_bytes` and the in-flight caps.
 
-Storage estimates: `upload_sessions` open rows under 1,000; `commit_receipts` about 10 k/day x 48 h x 2 KB = 40 MB; no caching of downloads.
+Storage estimates: `upload_sessions` open rows under 1,000, with up to 8 MB of pieces each until the row goes (24 h); `commit_receipts` about 10 k/day x 48 h x 2 KB = 40 MB; no caching of downloads.
 
 ## 6. Configuration
 
 | Key (env) | Default | Notes |
 |---|---|---|
 | `SUNNYCLOUD_UPLOAD_SESSION_TTL` | 24h rolling | test 60s |
-| `SUNNYCLOUD_MAX_DECLARED_SIZE` | 50GiB | above it `SizeTooLarge`; 0 bytes is allowed on the staged path |
+| `SUNNYCLOUD_MAX_DECLARED_SIZE` | 500GiB | above it `SizeTooLarge`; at most what the finishing request can list, about 580 GiB, else the server does not start; 0 bytes is allowed on the staged path |
 | `SUNNYCLOUD_MAX_OPEN_SESSIONS` / `SUNNYCLOUD_MAX_STAGED` | 8 / 1000 per account | AC-39 |
 | `SUNNYCLOUD_CHECKPOINT_BYTES` / `SUNNYCLOUD_CHECKPOINT_INTERVAL` | 8MiB / 1s | |
 | `SUNNYCLOUD_MAX_LANES` | 4 | returned as `lane_limit`; enforced per session on `put_block` |

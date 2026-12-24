@@ -18,6 +18,7 @@ async fn a_declared_length_one_byte_over_the_class_limit_is_413_before_any_body_
     let classes = [
         (BodyClass::Small, 64 * KIB),
         (BodyClass::Commit, 4 * MIB),
+        (BodyClass::Finish, contracts::MAX_FINISH_BODY as usize),
         (BodyClass::Batch, 4 * MIB),
         (BodyClass::Block, 2 * MIB),
         (BodyClass::Staged, 2 * MIB),

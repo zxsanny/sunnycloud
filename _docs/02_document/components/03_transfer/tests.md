@@ -33,7 +33,7 @@ Collaborators are real: 02 `TreeCommit`/`TreeReader`, 04 `BlobWriter`/`BlobReade
 ### IT-03-1: start_upload decisions
 **Summary**: every `start_upload` outcome and error, including resume and the name/parent checks.
 **Traces to**: AC-39, AC-42, AC-50
-**Description**: quota 10 GiB, `max_open_sessions = 8`, `max_declared_size = 50 GiB`, floor probe reading a configurable value.
+**Description**: quota 10 GiB, `max_open_sessions = 8`, `max_declared_size` at its default, floor probe reading a configurable value.
 **Input data**:
 ```
 valid: declared 10 MiB -> Started{need_blocks = 0..4, block_size = 2 MiB, lane_limit = 4, expires_at}

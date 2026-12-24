@@ -215,7 +215,7 @@ async fn an_oversized_or_unreadable_body_ends_in_a_typed_error() {
     let started = Instant::now();
     let huge = Script::new().always(
         Route::ServerInfo,
-        Answer::bytes(200, "application/json", Bytes::from(vec![b' '; 17 << 20])),
+        Answer::bytes(200, "application/json", Bytes::from(vec![b' '; 25 << 20])),
     );
     let not_json = Script::new().always(
         Route::ServerInfo,

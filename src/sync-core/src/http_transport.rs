@@ -19,8 +19,9 @@ use crate::tls::{self, Shown};
 pub(crate) const SERVER_INFO_PATH: &str = "/api/v1/server-info";
 const CLIENT_HEADER: HeaderName = HeaderName::from_static("x-sunnycloud-client");
 const DEFAULT_ACCEPT: &str = "application/json, application/problem+json";
-/// Largest response body held in memory: a block is 2 MiB, every JSON answer is far smaller (13 §7).
-pub(crate) const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+/// Largest response body held in memory: a block is 2 MiB, and the largest JSON answer is the block list of the largest
+/// file, about 20 MB at 67 bytes for each 2 MiB block (13 §7).
+pub(crate) const MAX_BODY_BYTES: usize = 24 * 1024 * 1024;
 /// HTTP/2 flow-control windows cannot exceed 2^31 - 1.
 const MAX_WINDOW: u64 = (1 << 31) - 1;
 

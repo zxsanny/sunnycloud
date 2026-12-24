@@ -109,6 +109,7 @@ mod tests {
         let expected = [
             (BodyClass::Small, 64 * KIB),
             (BodyClass::Commit, 4 * MIB),
+            (BodyClass::Finish, contracts::MAX_FINISH_BODY),
             (BodyClass::Batch, 4 * MIB),
             (BodyClass::Block, 2 * MIB),
             (BodyClass::Staged, 2 * MIB),
@@ -173,6 +174,7 @@ mod tests {
         let plans = [
             BodyClass::Small,
             BodyClass::Commit,
+            BodyClass::Finish,
             BodyClass::WorkerOutput,
             BodyClass::None,
         ]
