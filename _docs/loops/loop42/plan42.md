@@ -26,7 +26,7 @@ ship: false
 
 | batch | tasks | status |
 |-------|-------|--------|
-| 1 | AZ-4844, AZ-4845, AZ-4846, AZ-4847 | in progress |
+| 1 | AZ-4844, AZ-4845, AZ-4846, AZ-4847 | done (e77a0e8a) |
 
 ## Needs
 
