@@ -17,8 +17,8 @@ ship: false
 | update-docs | 13 | Update Docs | yes | contracts of 02, 06 and 11 |
 | security | 14 | Security Audit | yes | `lite`: a query parameter from outside |
 | performance | 15 | Performance Test | no | no latency target |
-| local-deploy | - | Local deploy | yes | always; waits for N29 |
-| smoke | - | Smoke | yes | always; waits for N29 |
+| local-deploy | - | Local deploy | yes | done, without the sandbox (N29) |
+| smoke | - | Smoke | yes | PASS, agent-verified |
 | deploy | 16 | Deploy | no | no ship intent |
 | retrospective | 17 | Retrospective | no | routine loop |
 
@@ -27,4 +27,4 @@ ship: false
 | need | for | verified by | status |
 |------|-----|-------------|--------|
 | The owner's word on where the full suite and the local stack run (rig's UPS, N28) | run-tests, local-deploy, smoke | `upsc eaton ups.status` | done 2026-12-25: rig, at most 24 threads |
-| How the acceptance stack runs on rig (N29) | local-deploy, smoke | the walk of `smoke40.md` has run | open |
+| How the acceptance stack runs on rig (N29) | local-deploy, smoke | the walk of `smoke40.md` has run | done 2026-12-25: without the sandbox, on 127.0.0.1 |

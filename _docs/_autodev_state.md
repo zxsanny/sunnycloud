@@ -3,19 +3,19 @@
 ## Current Step
 flow: existing-code
 kind: product
-step: 11
-name: Smoke
-status: in_progress
+step: 9
+name: New Task
+status: not_started
 sub_step:
-  phase: 1
-  name: local-deploy
-  detail: "0d85cc58 pushed, gates green; the acceptance stack does not start on rig, waits for N29"
+  phase: 0
+  name: awaiting-invocation
+  detail: ""
 retry_count: 0
 tracker: jira
 loop: 40
-waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20, N23, N28, N29
+waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20, N23, N28
 branch: dev
-plan_step_index: 7
+plan_step_index: 0
 assess_round: 0
 role: launcher
 

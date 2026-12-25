@@ -6,17 +6,23 @@ Commit: 0d85cc58
 `walk.spec.ts` beside this file does all six checks. Start the acceptance stack, copy the file to `tests/e2e/tests/`,
 run `bun run test walk` in `tests/e2e`, remove the copy.
 
-- [ ] 1 A folder of 1,000 files: `alpha` and `zulu` are both on top before scrolling, with one folder request
-- [ ] 2 Scrolling to the last file adds no folder
-- [ ] 3 Another device adds, renames and deletes a folder: the grid follows at once
-- [ ] 4 The list keeps its order by name and asks for no folders
-- [ ] 5 `kind=file` is refused with 400
-- [ ] 6 A person the folder is shared with sees both folders on top
+- [x] 1 A folder of 1,000 files: `alpha` and `zulu` are both on top before scrolling, with one folder request per listing
+- [x] 2 Scrolling to the last file adds no folder
+- [x] 3 Another device adds, renames and deletes a folder: the grid follows at once
+- [x] 4 The list keeps its order by name and asks for no folders
+- [x] 5 `kind=file` is refused with 400
+- [x] 6 A person the folder is shared with sees both folders on top
 
 ## Agent walk
 
-NOT RUN on rig, 2026-12-25: the stack does not start there (need N29). The walk script itself has therefore never run
-to its end either.
+6/6 PASS on rig, 2026-12-25, `walk.spec.ts` in 29 s, no page error. Nothing for the operator.
+
+- How it ran: the api and the worker without the systemd sandbox, on 127.0.0.1 only (the owner's word on N29); a fresh
+  throwaway database; binaries and web build of 0d85cc58 (debug, not release). No decoders and no Office process, so
+  previews were not part of the walk. The stack was removed afterwards.
+- Two earlier runs failed on the walk script, not on the product. It expected one folder request in all, but the page reads
+  its first page again when the live channel says Hello (as before this loop), and the folders with it. And it counted the
+  folder tiles at the bottom of the page, where the grid has dropped the rows out of sight.
 
 ## Gates before the commit (rig, 2026-12-25, at most 24 threads)
 

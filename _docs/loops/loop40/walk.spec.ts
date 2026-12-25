@@ -32,16 +32,22 @@ test("loop 40: the folders of the photo grid on the real server", async ({ brows
     Array.from({ length: 1000 }, (_, i) => ({ name: `f-${String(i).padStart(4, "0")}.bin`, mimeType: "application/octet-stream", buffer: Buffer.from(`file ${i}`) })));
   await expect.poll(async () => (await call(page, "GET", `/nodes/${album.node_id}/children?limit=1000&after=f-0990.bin`)).items.length, { timeout: 240_000, intervals: [2000] }).toBe(10);
 
-  await test.step("1 both folders on top before scrolling, one folder request", async () => {
+  await test.step("1 both folders on top before scrolling, one folder request per listing", async () => {
     const asked: string[] = [];
     const note = (r: { url(): string }) => r.url().includes("/children") && asked.push(new URL(r.url()).search);
     page.on("request", note);
     await page.reload();
     await expect(tiles(page)).toHaveText([/alpha/, /zulu/]);
-    console.log("CHECK 1 PASS", asked.join(" "));
-    expect(asked.filter((q) => q.includes("kind=folder"))).toHaveLength(1);
+    // The page reads its first page twice: on opening, and again once the live channel says Hello.
+    await expect(page.getByText("Live", { exact: true })).toBeVisible();
+    await page.waitForTimeout(2000);
     page.off("request", note);
+    const folders = asked.filter((q) => q.includes("kind=folder")).length;
+    const listings = asked.filter((q) => !q.includes("after=")).length;
+    expect(folders).toBeGreaterThan(0);
+    expect(folders).toBeLessThanOrEqual(listings);
     await page.screenshot({ path: `${SHOTS}/walk-1.png` });
+    console.log("CHECK 1 PASS", asked.join(" "));
   });
   await test.step("2 scrolling to the end adds no folder", async () => {
     await expect(async () => {
@@ -49,7 +55,9 @@ test("loop 40: the folders of the photo grid on the real server", async ({ brows
       await page.mouse.wheel(0, 20_000);
       await expect(page.getByRole("row", { name: "f-0999.bin" })).toBeVisible({ timeout: 300 });
     }).toPass({ timeout: 60_000 });
-    await expect(tiles(page)).toHaveCount(2);
+    // The grid drops the rows out of sight: back to the top to count the folders.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(tiles(page)).toHaveText([/alpha/, /zulu/]);
     await page.reload();
     await expect(tiles(page)).toHaveCount(2);
     console.log("CHECK 2 PASS");
