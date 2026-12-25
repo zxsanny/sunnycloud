@@ -103,7 +103,7 @@ impl IdentityInvites {
             },
             self.invite_ttl,
         )?;
-        auth_repo::insert_invite(&self.db, &issued.row)
+        auth_repo::insert_invite(&self.db, &issued.row, &self.audit)
             .await
             .map_err(Fault::from)?;
         Ok(CreatedInvite {
@@ -156,8 +156,8 @@ impl InviteService for IdentityInvites {
 
     /// Deletes the open invite. An unknown, already revoked or redeemed invite gives one and the same failure,
     /// `NotFound`, so the call reveals nothing about it.
-    async fn revoke(&self, _admin_account: Uuid, invite_id: Uuid) -> Result<(), InviteError> {
-        if auth_repo::revoke_invite(&self.db, invite_id)
+    async fn revoke(&self, admin_account: Uuid, invite_id: Uuid) -> Result<(), InviteError> {
+        if auth_repo::revoke_invite(&self.db, admin_account, invite_id, &self.audit)
             .await
             .map_err(invite_unexpected)?
         {

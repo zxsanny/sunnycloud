@@ -37,6 +37,14 @@ export type DeviceGrantApproval = components['schemas']['DeviceGrantApproval'];
 export type DeviceGrantDecision = components['schemas']['DeviceGrantDecision']['decision'];
 export type AdminUserList = components['schemas']['AdminUserList'];
 export type AdminUserUpdate = components['schemas']['AdminUserUpdate'];
+export type AdminActivity = components['schemas']['AdminActivity'];
+export interface AdminActivityQuery {
+  person?: string;
+  kind?: string;
+  from?: string;
+  to?: string;
+  before?: number;
+}
 export type AdminHealth = components['schemas']['AdminHealth'];
 export type InviteList = components['schemas']['InviteList'];
 export type AdminTeam = components['schemas']['AdminTeam'];
@@ -213,6 +221,11 @@ export function createApi(options: ApiOptions = {}) {
       send(() => client.GET('/api/v1/admin/users', { params: { query: { offset, limit } } })),
     patchAdminUser: (id: string, body: AdminUserUpdate) =>
       send(() => client.PATCH('/api/v1/admin/users/{id}', { params: { path: { id } }, body })),
+    /** Final: erases the person's files too (202 with the deadline). */
+    deleteAdminUser: (id: string) =>
+      send(() => client.DELETE('/api/v1/admin/users/{id}', { params: { path: { id } } })),
+    getAdminActivity: (query: AdminActivityQuery) =>
+      send(() => client.GET('/api/v1/admin/activity', { params: { query } })),
     /** `limit` in whole bytes; null restores the installation default. */
     putAdminUserQuota: (id: string, limit: number | null) =>
       send(() =>

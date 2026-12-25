@@ -50,10 +50,11 @@ pub(super) fn account(view: &AccountView) -> Value {
         "identities": identities,
         "quota": quota(&view.quota),
         "root_node_id": view.root_node_id,
+        "activity_kept_days": view.activity_kept_days,
     })
 }
 
-pub(super) fn deletion(accepted: &DeletionAccepted) -> Value {
+pub(in crate::registry) fn deletion(accepted: &DeletionAccepted) -> Value {
     json!({"deadline": rfc3339(accepted.deadline)})
 }
 
@@ -81,7 +82,7 @@ pub(super) const ACCOUNT: SchemaRef = SchemaRef {
     build: || {
         json!({
             "type": "object",
-            "required": ["id", "display_name", "role", "identities", "quota", "root_node_id"],
+            "required": ["id", "display_name", "role", "identities", "quota", "root_node_id", "activity_kept_days"],
             "properties": {
                 "id": {"type": "string", "format": "uuid"},
                 "display_name": {"type": "string"},
@@ -99,7 +100,8 @@ pub(super) const ACCOUNT: SchemaRef = SchemaRef {
                     }
                 },
                 "quota": quota_schema(),
-                "root_node_id": {"type": "string", "format": "uuid"}
+                "root_node_id": {"type": "string", "format": "uuid"},
+                "activity_kept_days": {"type": ["integer", "null"], "description": "For how many days administrators can see the activity log; null when it is kept for ever."}
             }
         })
     },
@@ -117,7 +119,7 @@ pub(super) const DELETION_REQUEST: SchemaRef = SchemaRef {
     },
 };
 
-pub(super) const DELETION: SchemaRef = SchemaRef {
+pub(in crate::registry) const DELETION: SchemaRef = SchemaRef {
     name: "AccountDeletionAccepted",
     build: || {
         json!({

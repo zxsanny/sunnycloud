@@ -27,6 +27,7 @@
 //!   for the log. Providers convert these to `sc_error::BusinessError`; only 11 chooses an HTTP status.
 //! - A DTO that carries a token prints a placeholder in `Debug` (NFT-SEC-16).
 
+mod activity;
 mod admin;
 mod blob;
 mod blobstore;
@@ -46,6 +47,9 @@ mod vault;
 
 pub use async_trait::async_trait;
 
+pub use activity::{
+    ActivityEntry, ActivityKind, ActivityLog, ActivityPage, ActivityParty, ActivityQuery,
+};
 pub use admin::{
     AccountDeletionService, AccountService, AccountServiceError, AccountView, Actor, AdminError,
     AdminService, AdminUserPage, AdminUserView, DeletionAccepted, DeletionError, DevSeed,

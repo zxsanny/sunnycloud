@@ -3,7 +3,7 @@
 **Component**: `contracts` (server-only port crate, E-00)
 **Producer task**: E-00/c03 — `_docs/02_tasks/todo/B01-12_contracts_part1.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: E-00/c04 (part 2), E-00/c05 (part 3); other batches: E-10..E-22, E-30 (implementers and callers)
-**Version**: 2.7.0
+**Version**: 2.8.0
 **Status**: draft (frozen when the producer task is accepted)
 **Last Updated**: 2026-11-22
 
@@ -114,6 +114,8 @@ Sources: `canonical-names.md` § Ports; `components/01_identity/description.md` 
 | | `quota_view` | `&Principal` -> `QuotaView` | `Unexpected` |
 | `AccountDeletionService` | `request` | `&Principal, confirmation` -> `DeletionAccepted{deadline: Timestamp}` (confirmation = the caller's own account id as lowercase hyphenated UUID text, exact equality) | `Forbidden` (device token), `LastAdmin`, `ConfirmationMismatch` |
 | | `request_as_operator` (CC-2, decided 2026-11-07, added AZ-3819) | `account` -> `DeletionAccepted{deadline: Timestamp}` (no confirmation; last-admin guard applies) | `LastAdmin` |
+| | `request_as_admin` (D88, AZ-4847) | `&Actor, account` -> `DeletionAccepted` (somebody else's account) | `Forbidden`, `NotFound`, `LastAdmin`, `ConfirmationMismatch` for the own account |
+| `ActivityLog` (AZ-4845) | `page` | `&Actor, ActivityQuery` -> `ActivityPage` | `Forbidden`, `Unexpected` |
 | `DevSeed` | `seed` | `()` -> `()` (an installation that already has an account is left unchanged) | `RefusedInProduction` when `environment = production`, before any write |
 
 `Actor` = `Admin(Principal)` or `Operator` (CLI). Every mutating call writes an `admin_action` audit row inside the provider. `AdminError::Forbidden` (CC-3, G-S6): an `Actor::Admin` principal that is not an admin session, answered by all four operations before anything is read or written.
@@ -195,3 +197,4 @@ Sources: `canonical-names.md` § Ports; `components/01_identity/description.md` 
 | 2.7.0 | 2026-12-22 | `SpaceLimits::main_disk_bytes`; `AdminService::space_limits` returns `ServerSpace{limits, main_disk_bytes}` | AZ-4738 |
 | 2.2.0 | 2026-11-22 | `AdminService::list_users` returns `AdminUserPage{items, default_quota_bytes}`; `QuotaAdmin::default_quota_bytes() -> i64` (sync). Return type and a trait method changed: the implementers (07, 07a) and every double updated in the same change; the callers (11, the operator CLI) read `items` | owner decision 2026-11-22 |
 | 2.3.0 | 2026-11-22 | `ProviderInfo` gains `kind` (`github`, `oidc`, `apple`) so a client can tell that Sign in with Apple is enabled. Additive for callers; every constructor of `ProviderInfo` (01, doubles of 11) sets it. `ProviderClient` of 01 is not a contract port and does not change | AZ-4024 |
+| 2.8.0 | 2026-12-25 | `ActivityLog`; `AccountDeletionService::request_as_admin`; `AccountView::activity_kept_days` | AZ-4845, AZ-4847 |

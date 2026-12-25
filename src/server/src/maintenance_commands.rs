@@ -15,6 +15,7 @@ use crate::context::ServiceContext;
 use crate::doctor_command::{CheckSelection, findings_value, run_checks};
 use crate::error::CliError;
 use crate::exit::Exit;
+use crate::operator_log;
 use crate::outcome::Outcome;
 use crate::root::DoctorChecks;
 use crate::utc_arg;
@@ -43,9 +44,11 @@ pub(crate) async fn epoch_bump(services: &ServiceContext) -> Result<Outcome, Cli
         &DoctorContext::default(),
     )
     .await;
+    let recorded = operator_log::record(services, "epoch_bumped", None, None).await;
     Ok(Outcome::success()
         .field("epoch", epoch)
-        .field("findings", findings_value(&findings)))
+        .field("findings", findings_value(&findings))
+        .recorded(recorded))
 }
 
 pub(crate) async fn restore(
@@ -64,6 +67,8 @@ pub(crate) async fn restore(
         restorer.restore_revision(account, target, at).await
     }
     .map_err(refusal)?;
+    let recorded =
+        args.dry_run || operator_log::record(services, "files_restored", Some(account), None).await;
     Ok(Outcome::success()
         .field("changed", !args.dry_run)
         .field("revision", outcome.restored_revision.to_string())
@@ -73,7 +78,8 @@ pub(crate) async fn restore(
                 Placement::Original => "original",
                 Placement::Restored => "restored",
             },
-        ))
+        )
+        .recorded(recorded))
 }
 
 pub(crate) async fn gc_run(services: &ServiceContext) -> Result<Outcome, CliError> {

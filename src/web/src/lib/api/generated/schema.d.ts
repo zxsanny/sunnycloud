@@ -35,6 +35,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What happened on the server, newest first; `kind` is security, sharing, admin or server, `from` and `to` are RFC 3339 times, `before` is the `next` of the page before */
+        get: operations["get_admin_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/data-server-statuses": {
         parameters: {
             query?: never;
@@ -373,7 +390,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete somebody else's account with its files; the last admin cannot be deleted, and one's own account goes through DELETE /accounts/me */
+        delete: operations["delete_admin_users__id_"];
         options?: never;
         head?: never;
         /** Change an account's role or state; the last admin cannot be demoted or disabled */
@@ -2505,6 +2523,8 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Account: {
+            /** @description For how many days administrators can see the activity log; null when it is kept for ever. */
+            activity_kept_days: number | null;
             display_name: string;
             /** Format: uuid */
             id: string;
@@ -2557,6 +2577,45 @@ export interface components {
             join_code: string;
             /** Format: date-time */
             join_code_expires_at: string;
+        };
+        AdminActivity: {
+            items: {
+                /** @description The person or team it is about, when that is somebody else; the same as `by` when a person leaves a share. */
+                about: {
+                    /** Format: uuid */
+                    id: string;
+                    /** @description null once the account is gone. */
+                    name: string | null;
+                } | null;
+                /** @description Only of a limit that was hit. */
+                address: string | null;
+                /** @description RFC 3339 UTC */
+                at: string;
+                /** @description Who did it; null for a visitor, the server and its operator. */
+                by: {
+                    /** Format: uuid */
+                    id: string;
+                    /** @description null once the account is gone. */
+                    name: string | null;
+                } | null;
+                /** @description Codes such as action, role, reason, origin, scope and limit; new ones may appear. */
+                codes: {
+                    [key: string]: string;
+                };
+                count: number | null;
+                /** @description The recorded kind, such as sign_in; new ones may appear. */
+                event: string;
+                id: number;
+                /** @description The person put into or taken out of the team it is about. */
+                member: {
+                    /** Format: uuid */
+                    id: string;
+                    /** @description null once the account is gone. */
+                    name: string | null;
+                } | null;
+            }[];
+            /** @description `before` of the next page; null on the last one. */
+            next: number | null;
         };
         AdminHealth: {
             items: {
@@ -3943,6 +4002,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Quota"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_admin_activity: {
+        parameters: {
+            query?: {
+                person?: string;
+                kind?: string;
+                from?: string;
+                to?: string;
+                before?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminActivity"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Authentication required */
@@ -5811,6 +5941,100 @@ export interface operations {
             };
             /** @description Internal error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_admin_users__id_: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeletionAccepted"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Last admin */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Upgrade required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Overloaded */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

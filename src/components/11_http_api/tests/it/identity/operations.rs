@@ -87,6 +87,7 @@ fn account_view() -> AccountView {
         }],
         quota: quota(),
         root_node_id: TARGET,
+        activity_kept_days: Some(365),
     }
 }
 

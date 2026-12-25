@@ -10,7 +10,8 @@
 //!   field takes a `String`, so a name, email, path or token cannot be passed.
 //! - [`AuditPurge::purge_older_than`] is the only delete, through the `SECURITY DEFINER` function
 //!   `audit_log_purge`; the API role has `INSERT` and `SELECT` on the table and nothing else.
-//! - [`AuditReader::export`] pages through the rows, ids only.
+//! - [`AuditReader::export`] pages through the rows, oldest first, and [`AuditReader::recent`] returns the newest;
+//!   ids only.
 //! - Every recorded event is also logged once with target `audit` (`"stream":"audit"`).
 //!
 //! The statements live in `repo.rs`; `scripts/ci/check-audit-sql.sh` fails on any other statement against
@@ -28,5 +29,7 @@ pub use detail::{AuditDetail, DetailValue, MAX_DETAIL_BYTES};
 pub use error::{AuditError, Rejection};
 pub use event::{AuditEvent, AuditEventKind, SubjectRef};
 pub use purge::AuditPurge;
-pub use reader::{AuditPage, AuditReader, AuditRow, EXPORT_PAGE_ROWS, PageCursor, StoredValue};
+pub use reader::{
+    AuditPage, AuditReader, AuditRow, EXPORT_PAGE_ROWS, PageCursor, Recent, StoredValue,
+};
 pub use writer::{AuditStats, AuditWriter};

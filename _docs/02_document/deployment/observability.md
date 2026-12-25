@@ -157,11 +157,11 @@ Run as `docker compose exec api sunnycloud doctor` (the CLI is the same `sunnycl
 
 | Aspect | Rule |
 |--------|------|
-| Events | Sign-ins and failures, device approvals and revocations, share create/revoke/access, vault failures (v1.2), admin actions (invites, quota changes, role changes, restore, `rewrap`, `keycheck-init`, `epoch-bump`, `media-requeue`, scrub trigger), scrub summaries and mismatches, account deletion, setup-token use, migrations applied |
-| Content | IDs and event type only: actor account ID, target ID, source IP, request ID, result, timestamp. No names, paths, emails or tokens |
+| Events | Sign-ins, device approvals, ended sessions, limits that were hit; shares between people and public links: created, ended, used; vault failures; admin actions (invites, limits, roles, deactivation, deletion, teams, data servers, lent computers) and those of the operator (`admin reset`, `restore`, `import`, `rewrap`, `keycheck-init`, `epoch-bump`, `media-requeue`); scrub summaries, damaged and repaired files; account deletion. Not recorded: a single failed sign-in, and what people do with their own files (D86) |
+| Content | The event, the actor's and the target's id, codes and counts, the time, and the address where the caller has no account or hit a limit. No names, paths, emails or tokens |
 | Storage | Append-only table in Postgres: only the audit writer inserts and only the retention purge deletes. `sunnycloud_migrator` owns the table; the API role `sunnycloud` has `INSERT` and `SELECT` only and cannot re-grant itself anything. The retention purge is a `SECURITY DEFINER` function owned by the migrator and run by a janitor; a CI test (role privilege test) fails on any other statement against the table (see `common-helpers/04_helper_audit.md`). Every entry is also written to the JSON log with `"stream":"audit"` so an external collector keeps a copy outside the database |
 | Retention | `SUNNYCLOUD_AUDIT_RETENTION`, operator-set (default 365 days, `0` keeps forever) |
-| Access | Admin web section (read-only list with filters) and `sunnycloud admin audit export --since <time>` |
+| Access | The Activity tab of the admin page (newest first, filters for person, kind and date; names are looked up when it is read) and `sunnycloud admin audit export --since <time>`. Each person's Account page says what administrators see and for how long (D87) |
 
 ## Alert suggestions for operators
 

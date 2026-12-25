@@ -14,7 +14,7 @@ use sqlx::Connection;
 use sunnycloud_identity::IdentityAuthenticator;
 use support::auth::{authenticator, device};
 use support::device::{geo, grants, member, mint, revoked_count};
-use support::{Harness, START, fixtures};
+use support::{Harness, START, audit, fixtures};
 use uuid::Uuid;
 
 const POLL: Duration = Duration::from_millis(20);
@@ -211,6 +211,10 @@ async fn devices_are_listed_and_revoked_per_account() {
         vec![b_devices[1]]
     );
     assert_eq!(a_alive, vec![true, true]);
+    let events = audit::of(&mut conn, "device_revoked").await;
+    assert_eq!(events.len(), 1, "the refused calls record nothing");
+    assert_eq!(events[0].actor_account_id, Some(b));
+    assert_eq!(events[0].subject_id, Some(b_devices[0]));
     assert_eq!(service.list_devices(a).await.expect("list").len(), 2);
     conn.close().await.expect("close fixture connection");
     drop((service, authenticator));

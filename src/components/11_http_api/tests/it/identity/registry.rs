@@ -22,7 +22,7 @@ type Row = (
 
 const NONE: BodyClass = BodyClass::None;
 
-const ROWS: [Row; 28] = [
+const ROWS: [Row; 30] = [
     (
         Get,
         "/api/v1/auth/providers",
@@ -211,6 +211,24 @@ const ROWS: [Row; 28] = [
         true,
         "AdminService::update_user",
         204,
+    ),
+    (
+        Delete,
+        "/api/v1/admin/users/{id}",
+        Admin,
+        NONE,
+        true,
+        "AccountDeletionService::request_as_admin",
+        202,
+    ),
+    (
+        Get,
+        "/api/v1/admin/activity",
+        Admin,
+        NONE,
+        false,
+        "ActivityLog::page",
+        200,
     ),
     (
         Put,

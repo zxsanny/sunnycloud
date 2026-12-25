@@ -54,6 +54,8 @@ pub struct AccountView {
     pub identities: Vec<IdentityView>,
     pub quota: QuotaView,
     pub root_node_id: Uuid,
+    /// For how many days administrators can see the activity log; `None` when it is kept for ever.
+    pub activity_kept_days: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,14 +133,14 @@ pub trait AccountService: Send + Sync {
 
 #[derive(Debug, Error)]
 pub enum DeletionError {
-    /// A device token cannot delete the account.
+    /// A device token cannot delete the account, and only an administrator can delete another one.
     #[error("forbidden")]
     Forbidden,
     #[error("last admin")]
     LastAdmin,
     #[error("confirmation mismatch")]
     ConfirmationMismatch,
-    /// `request_as_operator` only: no account with that id.
+    /// `request_as_operator` and `request_as_admin`: no account with that id.
     #[error("not found")]
     NotFound,
     #[error("unexpected failure")]
@@ -156,6 +158,14 @@ pub trait AccountDeletionService: Send + Sync {
 
     /// The operator path (`admin user delete --yes`): no principal and no confirmation.
     async fn request_as_operator(&self, account: Uuid) -> Result<DeletionAccepted, DeletionError>;
+
+    /// An administrator deletes somebody else's account (D88). `Forbidden` for a caller who may not administer, before
+    /// anything is read; their own account is a `ConfirmationMismatch`, because that goes through `request`.
+    async fn request_as_admin(
+        &self,
+        actor: &Actor,
+        account: Uuid,
+    ) -> Result<DeletionAccepted, DeletionError>;
 }
 
 #[derive(Debug, Error)]

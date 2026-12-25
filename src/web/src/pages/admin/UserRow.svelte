@@ -13,9 +13,10 @@
       user: AdminUser,
       change: { role?: 'user' | 'admin'; state?: 'active' | 'disabled' },
     ) => void;
+    ondelete: (user: AdminUser) => void;
   }
 
-  let { user, isSelf, busy, onchange }: Props = $props();
+  let { user, isSelf, busy, onchange, ondelete }: Props = $props();
 
   const deleting = $derived(user.state === 'deleting');
   const percent = $derived(
@@ -100,6 +101,15 @@
           onclick={() => onchange(user, { state: user.state === 'active' ? 'disabled' : 'active' })}
           >{user.state === 'active' ? 'Deactivate' : 'Reactivate'}</Button
         >
+        {#if !isSelf}
+          <Button
+            size="sm"
+            variant="danger-ghost"
+            disabled={busy}
+            aria-label="Delete {userName(user)}"
+            onclick={() => ondelete(user)}>Delete…</Button
+          >
+        {/if}
       </div>
     {/if}
   </td>

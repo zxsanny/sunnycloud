@@ -3,7 +3,7 @@
 **Component**: 07_admin
 **Producer task**: E-17/c05 (`view`, `quota_view`, `request`, `request_as_operator`), E-17/c04 (last-admin rule in `request` and `request_as_operator`) — `_docs/02_tasks/todo/AZ-3819_account_view_deletion_request.md`, `AZ-3818_last_admin_guard.md`
 **Consumer tasks**: E-21/c12 (account handlers), E-22/c09 (`admin user delete`); in batch E-17/c06, E-17/c09
-**Version**: 1.3.0
+**Version**: 1.5.0
 **Status**: draft (open points below)
 **Last Updated**: 2026-11-14
 
@@ -15,7 +15,7 @@ A user's own account view and the request that starts account deletion. The requ
 
 | Name | Signature (behavioural) | Errors | Blocking? |
 |------|-------------------------|--------|-----------|
-| `AccountService::view` | `(&Principal) -> AccountView{id, display_name, role, identities: Vec<IdentityView{provider, email?, last_login?}>, quota, root_node_id}` | `Unexpected` | async; caller's own account only; session or device principal |
+| `AccountService::view` | `(&Principal) -> AccountView{id, display_name, role, identities: Vec<IdentityView{provider, email?, last_login?}>, quota, root_node_id, activity_kept_days?}` (`activity_kept_days`: `audit_retention` in days, at least the 90 the purge always keeps, `None` for ever) | `Unexpected` | async; caller's own account only; session or device principal |
 | `AccountService::quota_view` | `(&Principal) -> QuotaView{limit_bytes?, effective_limit, used, reserved}` | `Unexpected` | async; equals `QuotaAdmin::view` of the caller |
 | `AccountDeletionService::request` | `(&Principal, confirmation) -> DeletionAccepted{deadline}` | `Forbidden` (device-token principal), `ConfirmationMismatch`, `LastAdmin` (from E-17/c04) | async; one short transaction |
 | `AccountDeletionService::request_as_operator` | `(account: Uuid) -> DeletionAccepted{deadline}` | `LastAdmin` (from E-17/c04); `NotFound` for an unknown account (nothing written) | async; one short transaction; no confirmation |
@@ -91,3 +91,4 @@ A user's own account view and the request that starts account deletion. The requ
 | 1.2.0 | 2026-11-14 | Implemented: `view` from `AccountAdmin::profile`, `QuotaAdmin::view`, `TreeReader::root_node`; `request_as_operator` in `contracts` (CC-2); audit row and wire-error table; open point 3 resolved, 4 carries a proposal, 5 added | AZ-3819 |
 | 1.3.0 | 2026-11-14 | Last-admin guard in the `request` and `request_as_operator` transaction (`lock_active_admins` first, then `begin_deletion`); IT-07-3, IT-07-5 | AZ-3818 |
 | 1.4.0 | 2026-11-18 | `DeletionError::NotFound` on `request_as_operator` (open point 5 resolved, owner decision 2026-11-18). Additive variant | cumulative review 79-85 |
+| 1.5.0 | 2026-12-25 | `AccountView::activity_kept_days`; `AccountDeletionService::request_as_admin(&Actor, account)`: `Forbidden` before any read, `ConfirmationMismatch` for the admin's own account, else as `request_as_operator` with the admin as the actor of the audit row (D88) | AZ-4845, AZ-4847 |

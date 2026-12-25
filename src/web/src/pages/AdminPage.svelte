@@ -5,6 +5,7 @@
   import { Skeleton } from '$lib/ui';
   import AppShell from './AppShell.svelte';
   import NotFoundPage from './NotFoundPage.svelte';
+  import ActivityTab from './admin/ActivityTab.svelte';
   import DataServersTab from './admin/DataServersTab.svelte';
   import HealthTab from './admin/HealthTab.svelte';
   import InvitesTab from './admin/InvitesTab.svelte';
@@ -58,6 +59,8 @@
         <InvitesTab />
       {:else if tab === 'quotas'}
         <QuotasTab />
+      {:else if tab === 'activity'}
+        <ActivityTab />
       {:else if tab === 'data-servers'}
         <DataServersTab />
       {:else if tab === 'lent-computers'}

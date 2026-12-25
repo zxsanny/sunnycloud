@@ -18,6 +18,7 @@ use contracts::{AccountLifecycleHook, Decision, PrincipalKind};
 use sc_audit::AuditWriter;
 
 use crate::account_repo::{self, ListedAccount};
+use crate::audit_events::{self, TxError};
 use crate::device_grant_repo::{
     self, Approver, DecideOutcome, NewDeviceToken, NewGrant, PendingGrant, PollStep,
 };
@@ -330,13 +331,16 @@ pub(crate) async fn sign_up(
     .await
 }
 
-/// Stores a new token row. `invites` belongs to no account: system scope.
+/// Stores a new invite and its mandatory event. `invites` belongs to no account: system scope.
 pub(crate) async fn insert_invite(
     db: &Db,
     invite: &NewInvite<'_>,
-) -> Result<(), RunError<DbError>> {
+    audit: &AuditWriter,
+) -> Result<(), RunError<TxError>> {
     db.run_system("invite_create", async |tx| {
-        invite_repo::insert(tx, invite).await
+        invite_repo::insert(tx, invite).await?;
+        let event = audit_events::invite(invite.created_by, invite.id, "invite_created");
+        Ok(audit.record_in(tx, event).await?)
     })
     .await
 }
@@ -347,10 +351,21 @@ pub(crate) async fn list_invites(db: &Db) -> Result<Vec<ListedInvite>, RunError<
         .await
 }
 
-/// Revokes an open member or admin invite; `false` when there is none. System scope, as `insert_invite`.
-pub(crate) async fn revoke_invite(db: &Db, id: Uuid) -> Result<bool, RunError<DbError>> {
+/// Revokes an open member or admin invite and records it; `false` (and nothing written) when there is none.
+/// System scope, as `insert_invite`.
+pub(crate) async fn revoke_invite(
+    db: &Db,
+    admin: Uuid,
+    id: Uuid,
+    audit: &AuditWriter,
+) -> Result<bool, RunError<TxError>> {
     db.run_system("invite_revoke", async |tx| {
-        invite_repo::revoke(tx, id).await
+        let revoked = invite_repo::revoke(tx, id).await?;
+        if revoked {
+            let event = audit_events::invite(Some(admin), id, "invite_revoked");
+            audit.record_in(tx, event).await?;
+        }
+        Ok(revoked)
     })
     .await
 }

@@ -92,6 +92,7 @@ async fn no_secret_of_a_sign_in_a_device_grant_or_an_invite_reaches_a_log_line_o
             }],
             quota: quota(),
             root_node_id: TARGET,
+            activity_kept_days: Some(365),
         }),
     );
     let callback = format!("/api/v1/auth/providers/github/callback?code={PROVIDER_CODE}&state=s");

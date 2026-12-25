@@ -65,6 +65,17 @@ pub(crate) fn account_created(
     }
 }
 
+/// An invite created or revoked (mandatory, in the same transaction). An admin invite of the operator has no actor;
+/// the note stays out, since it is free text.
+pub(crate) fn invite(admin: Option<Uuid>, invite: Uuid, action: &'static str) -> AuditEvent {
+    AuditEvent {
+        actor_account_id: admin,
+        subject: Some(subject("invite", invite)),
+        detail: AuditDetail::new().with_code("action", action),
+        ..AuditEvent::new(AuditEventKind::AdminAction)
+    }
+}
+
 /// The operator reset admin `account` and issued re-bind invite `invite` (mandatory, in the reset transaction).
 /// The operator has no account, so the event has no actor.
 pub(crate) fn admin_reset(account: Uuid, invite: Uuid) -> AuditEvent {
@@ -145,6 +156,15 @@ pub(crate) fn device_approved(approver: &Principal, grant: Uuid) -> AuditEvent {
         actor_session_id: Some(approver.session_or_device_id),
         subject: Some(subject(DEVICE_GRANT, grant)),
         ..AuditEvent::new(AuditEventKind::DeviceApproved)
+    }
+}
+
+/// A computer or phone disconnected by its owner (mandatory, in the revoking transaction).
+pub(crate) fn device_revoked(account: Uuid, device: Uuid) -> AuditEvent {
+    AuditEvent {
+        actor_account_id: Some(account),
+        subject: Some(subject("device", device)),
+        ..AuditEvent::new(AuditEventKind::DeviceRevoked)
     }
 }
 

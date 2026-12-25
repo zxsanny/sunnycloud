@@ -18,6 +18,7 @@ use super::failed;
 use crate::build_info;
 use crate::command_config::ServeSettings;
 use crate::context::ContextBuilder;
+use crate::operator_log::OperatorLog;
 
 const MINUTE: Duration = Duration::from_secs(60);
 /// `InvalidTokenIp` when `invalid_token_ip_limit` is unset: 100 per minute (owner, batch 53). AC-20 gives no number
@@ -57,6 +58,10 @@ pub(super) fn register(builder: ContextBuilder, clock: Arc<dyn Clock>) -> Contex
             let db = services.get::<Db>().await?;
             let clock = services.get::<dyn Clock>().await?;
             Ok(Arc::new(AuditWriter::new(Db::clone(&db), clock)))
+        })
+        .register::<dyn OperatorLog, _, _>(|services| async move {
+            let log: Arc<dyn OperatorLog> = services.get::<AuditWriter>().await?;
+            Ok(log)
         })
         .register::<Metrics, _, _>(|_| async {
             let metrics = Metrics::new(BuildInfo {

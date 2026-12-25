@@ -169,7 +169,9 @@ async fn the_only_active_admin_can_be_reset_and_stays_an_active_admin() {
         ("admin".to_owned(), "active".to_owned())
     );
     assert_eq!(live_credentials(&mut rig.world.conn, x.id).await, (0, 0));
-    let rows = audit::of(&mut rig.world.conn, "admin_action").await;
+    let mut rows = audit::of(&mut rig.world.conn, "admin_action").await;
+    // The invite X joined with has its own row.
+    rows.retain(|row| row.subject_id == Some(x.id));
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].actor_account_id, None);
     assert_eq!(rows[0].subject_id, Some(x.id));

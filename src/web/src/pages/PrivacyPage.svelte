@@ -103,7 +103,8 @@
       </li>
       <li>
         <strong class="font-bold">Security log:</strong> sign-ins, sharing, connecting Google Drive and
-        similar events, with IP addresses, normally for one year.
+        similar events, with IP addresses, normally for one year. The administrators of the server can
+        read it, without file names.
       </li>
       <li>
         <strong class="font-bold">Cookies and browser storage:</strong> only what keeps you signed in,

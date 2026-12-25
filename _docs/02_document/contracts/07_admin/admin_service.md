@@ -3,7 +3,7 @@
 **Component**: 07_admin
 **Producer task**: E-17/c02 (construction), E-17/c03 (`list_users`, `update_user`, `set_quota`), E-17/c04 (last-admin rule), E-17/c07 (`health`) — `_docs/02_tasks/todo/B05-02_admin_crate_skeleton.md`, `B05-03_admin_user_management.md`, `B05-04_last_admin_guard.md`, `B05-07_admin_health_aggregation.md` (renamed to their AZ keys at Step 4)
 **Consumer tasks**: E-21/c12 (admin handlers), E-22/c03 (composition root), E-22/c08 (`admin promote|demote`), E-22/c09 (`admin user list|set-quota`); in batch E-17/c08, E-17/c09, E-17/c10
-**Version**: 1.11.0
+**Version**: 1.12.0
 **Status**: draft (open points below)
 **Last Updated**: 2026-12-25
 
@@ -23,6 +23,8 @@ The admin operations behind the web admin page and the operator CLI: list users 
 | `update_user` | `(Actor, account, role?, state?) -> ()` | `Forbidden`, `NotFound`, `LastAdmin` | async; one short transaction: `lock_active_admins`, guard, `set_role` and/or `set_state` |
 | `set_quota` | `(Actor, account, limit: Option<i64>) -> ()` | `Forbidden`, `NotFound`, `InvalidLimit` (from 07a) | async; `QuotaAdmin::set_limit`; `None` = installation default |
 | `health` | `(Actor) -> Result<HealthReport{items: Vec<(name, HealthItem)>}, AdminError>` (a failing or timed-out contributor is an item, never an error) | `Forbidden` | async; each contributor check bounded by `health_check_timeout` |
+
+`ActivityLog::page` (AZ-4845; `ActivityLogImpl` over `AuditReader::recent` and `PeopleDirectory::describe`) takes `(Actor, ActivityQuery{person?, kind?, from?, to?, before?})` and returns `ActivityPage{items, next}`, newest first, 100 a page. `Forbidden` comes before any read. People and teams are named when the page is read; a missing account has no name. Never in the answer: a node, link, invite or session id, any detail code outside the list in `activity.rs`, an address other than of an `abuse_trip`, and the events `scrub_summary` and `vault_failure` (D86, D87).
 
 `Actor` = `Admin(Principal)` or `Operator`. `Admin(p)` passes only when `p` is a session principal with role admin (`Scope::Admin`); a device-token principal never passes. `Operator` is the trusted CLI.
 
@@ -46,6 +48,8 @@ The admin operations behind the web admin page and the operator CLI: list users 
 | POST | `/api/v1/admin/teams` | Admin | `{name}` | 201 the team; 400 `invalid_request` for a name that cannot name a folder |
 | PATCH, DELETE | `/api/v1/admin/teams/{id}` | Admin | `{name}` / — | 204; DELETE deletes the team and its files as an account |
 | PUT, DELETE | `/api/v1/admin/teams/{id}/members/{member_id}` | Admin | `{role}` / — | 204; 404 for an unknown team or person |
+| GET | `/api/v1/admin/activity?person=&kind=&from=&to=&before=` | Admin | — | 200 `{items: [{id, at, event, by, about, member, codes, count, address}], next}`; `kind` is `security`, `sharing`, `admin` or `server`; 400 for a wrong filter |
+| DELETE | `/api/v1/admin/users/{id}` | Admin | — | 202 `{deadline}` (`AccountDeletionService::request_as_admin`, D88); 409 `last_admin`; 404; 400 for the own account |
 | PATCH | `/api/v1/admin/users/{id}` | Admin | `{role?, state?}` | 200 |
 | PUT | `/api/v1/admin/users/{id}/quota` | Admin | `{limit_bytes}` or null | 200 |
 | GET | `/api/v1/admin/health` | Admin | — | 200 `HealthReport` |
@@ -72,7 +76,7 @@ The admin operations behind the web admin page and the operator CLI: list users 
 
 ## Non-Goals
 
-- Not covered: deleting another user's account (no such operation; G-AS-1 is an owner decision).
+- Deleting another person's account is `AccountDeletionService::request_as_admin` (`account_services.md`).
 - Not covered: invites (01, routed under `/api/v1/admin/invites`), `/healthz` and `/readyz` (11).
 
 ## Versioning Rules
@@ -100,7 +104,7 @@ The admin operations behind the web admin page and the operator CLI: list users 
 2. Resolved 2026-11-07 (G-S6): a non-admin caller gets 403 `forbidden`; another account's id gets 404 `not_found`. ST-07-1, NFT-SEC-13 and E-31/c03 use this record.
 3. `HealthReport` has items only; whether it carries an overall status is not stated.
 4. `InvalidLimit` has no code in the shared status table; `health_check_timeout` and `admin_list_page_size` have no defaults.
-5. G-AS-1: the web app lists "delete user", which 07 does not offer.
+5. Resolved 2026-12-25 (D88): G-AS-1, `DELETE /api/v1/admin/users/{id}`.
 
 ## Change Log
 
@@ -117,5 +121,6 @@ The admin operations behind the web admin page and the operator CLI: list users 
 | 1.8.0 | 2026-12-21 | `space_limits`, `set_space_limit` and their routes; `space_limit_bytes` is gone from the user list | AZ-4735 |
 | 1.9.0 | 2026-12-22 | Port `TeamAdmin` (teams, create, rename, delete, set and remove a person) and its routes; `AdminError::InvalidName` | AZ-4736 |
 | 1.10.0 | 2026-12-22 | `space_limits` also answers `main_disk_bytes`, the scale of the slider on the Quotas page | AZ-4738 |
+| 1.12.0 | 2026-12-25 | `ActivityLog` and its route; the route that deletes a person (additive) | AZ-4845, AZ-4847 |
 | 1.11.0 | 2026-12-25 | `AdminUserView` gains `sign_in_check` (additive) | AZ-4825 |
 | 1.5.0 | 2026-11-22 | `list_users` returns `AdminUserPage{items, default_quota_bytes}` instead of the bare list (the operator CLI reads `items`); the value comes from the new `QuotaAdmin::default_quota_bytes` | owner decision 2026-11-22 |

@@ -19,6 +19,7 @@ use crate::context::ServiceContext;
 use crate::error::CliError;
 use crate::exit::Exit;
 use crate::handler::Call;
+use crate::operator_log;
 use crate::outcome::{Class, Outcome};
 use crate::settings::CliSettings;
 
@@ -83,22 +84,37 @@ pub(crate) async fn rewrap(args: &RewrapArgs, call: &Call<'_>) -> Result<Outcome
     ticker.tick().await;
     loop {
         if call.cancel.is_cancelled() {
-            return Ok(outcome(Class::Interrupted, rewrapped, from, to));
+            let recorded = record_rewrap(call, rewrapped).await;
+            return Ok(outcome(Class::Interrupted, rewrapped, from, to).recorded(recorded));
         }
         let batch = keyring.rewrap_batch(from, to, REWRAP_BATCH);
         tokio::pin!(batch);
         let handled = loop {
             tokio::select! {
-                result = &mut batch => break result.map_err(refusal)?,
+                result = &mut batch => break result,
                 _ = ticker.tick() => report(call, rewrapped),
             }
         };
+        let handled = match handled {
+            Ok(handled) => handled,
+            Err(error) => {
+                // What failed matters more than a missing log entry, which is in the server log.
+                let _ = record_rewrap(call, rewrapped).await;
+                return Err(refusal(error));
+            }
+        };
         if handled == 0 {
-            return Ok(outcome(Class::Success, rewrapped, from, to));
+            let recorded = record_rewrap(call, rewrapped).await;
+            return Ok(outcome(Class::Success, rewrapped, from, to).recorded(recorded));
         }
         rewrapped = rewrapped.saturating_add(handled);
         report(call, rewrapped);
     }
+}
+
+async fn record_rewrap(call: &Call<'_>, rewrapped: u64) -> bool {
+    rewrapped == 0
+        || operator_log::record(call.services, "keys_rewrapped", None, Some(rewrapped)).await
 }
 
 fn outcome(class: Class, rewrapped: u64, from: i16, to: i16) -> Outcome {

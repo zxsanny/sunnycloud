@@ -21,6 +21,12 @@ recording_port!(RecordingDeletion: AccountDeletionService, DeletionError, {
     async fn request(&self, principal: &Principal, confirmation: &str)
         -> Result<DeletionAccepted, DeletionError>;
     async fn request_as_operator(&self, account: Uuid) -> Result<DeletionAccepted, DeletionError>;
+    async fn request_as_admin(&self, actor: &Actor, account: Uuid)
+        -> Result<DeletionAccepted, DeletionError>;
+});
+
+recording_port!(RecordingActivity: ActivityLog, AdminError, {
+    async fn page(&self, actor: &Actor, query: ActivityQuery) -> Result<ActivityPage, AdminError>;
 });
 
 recording_port!(RecordingInvites: InviteService, InviteError, {

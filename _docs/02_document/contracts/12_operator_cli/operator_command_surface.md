@@ -3,7 +3,7 @@
 **Component**: 12_operator_cli
 **Producer task**: B08-02_cli_skeleton (E-22/c02) for the streams, the `--json` envelope, the exit codes and the confirmation rule; each command row is implemented by the task named in its row
 **Consumer tasks**: this batch: E-22/c03, E-22/c04, E-22/c05, E-22/c07..c13, E-22/c14a, E-22/c15, E-22/c16, E-22/c17; other batches: the E-22 pipelines p01..p14 (they run the commands), E-31 system tests (FT-P-64, FT-P-65, FT-P-78, FT-N-25, FT-N-39, FT-N-46, FT-P-69, FT-P-71, FT-P-72, NFT-RES-13, NFT-RES-14, NFT-RES-37 and others), E-00/c08 (`e2e-ctl exec-operator`), E-00 Compose and deployment docs (`migrate` step, `healthcheck`)
-**Version**: 1.6.0
+**Version**: 1.7.0
 **Status**: draft (freezes when the open points below are answered)
 **Last Updated**: 2026-12-19
 
@@ -40,7 +40,7 @@ What an operator, a script, the Compose file and the test harness can rely on wh
 | Code | Meaning |
 |------|---------|
 | 0 | success |
-| 1 | `doctor`: warnings only. `admin epoch-bump`: the bump returned an error (gap-pass default G-12-5) |
+| 1 | `doctor`: warnings only. `restore`, `epoch-bump`, `rewrap`, `import`, `media-requeue`: the work is done and printed, but its entry in the activity log failed (`activity_log` in the output). `admin epoch-bump`: the bump returned an error (gap-pass default G-12-5) |
 | 2 | operation failed, refused by the owner, or findings: `scrub run` with a mismatch or a missing blob, `doctor` with any Fail, `migrate` failure, checksum mismatch or unknown-newer database |
 | 3 | usage or configuration error, including a destructive command without `--yes` on a non-TTY |
 | 130 | SIGINT during `serve`, after the graceful shutdown |
@@ -174,3 +174,4 @@ Open points added by AZ-3811: 10. The probe timeout of `healthcheck` is not stat
 | 1.4.0 | 2026-11-26 | Keyring and invite commands bind only their owners' keys; the provider rule binds `serve` alone | AZ-3813 |
 | 1.5.0 | 2026-12-02 | `healthcheck` probes the configured `ops_addr` (wildcard host on loopback); open point 12 resolved | AZ-4449 |
 | 1.6.0 | 2026-12-19 | Adds `admin import` (a server folder into a person's files); the header version caught up with the log | AZ-4718 |
+| 1.7.0 | 2026-12-25 | `epoch-bump`, `restore`, `rewrap`, `import` and `media-requeue` write an `admin_action` without an actor once they changed something; the result with exit 1 when that fails | AZ-4844 |

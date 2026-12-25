@@ -63,6 +63,20 @@ impl Outcome {
         self
     }
 
+    /// Exit 1 with a word about it when the work was done but the activity log has no entry of it.
+    pub(crate) fn recorded(mut self, recorded: bool) -> Self {
+        if recorded {
+            return self;
+        }
+        if self.class == Class::Success {
+            self.class = Class::Warnings;
+        }
+        self.field(
+            "activity_log",
+            "no entry: writing it failed, see the server log",
+        )
+    }
+
     /// A document that is the whole of stdout, byte for byte, in text and in `--json` mode (`openapi`): it is
     /// already one JSON object and must stay equal to what the server serves, so no envelope wraps it.
     pub fn document(mut self, document: &str) -> Self {

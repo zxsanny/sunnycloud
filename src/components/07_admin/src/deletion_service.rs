@@ -11,12 +11,13 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::AdminConfig;
+use crate::actor::authorize;
 use crate::last_admin::{GuardRefusal, guard_removal};
 use crate::user_admin::admin_action;
 
 const DELETION_REQUESTED: &str = "deletion_requested";
 
-/// `AccountDeletionService` of 07 (`request`, `request_as_operator`). The request only starts the deletion:
+/// `AccountDeletionService` of 07 (`request`, `request_as_operator`, `request_as_admin`). The request only starts the deletion:
 /// one short transaction with `AccountAdmin::begin_deletion` and its audit row; the purger erases later.
 pub struct AccountDeletionServiceImpl {
     accounts: Arc<dyn AccountAdmin>,
@@ -127,6 +128,18 @@ impl AccountDeletionService for AccountDeletionServiceImpl {
     /// `--yes` is the confirmation. An unknown account is `NotFound` and changes nothing.
     async fn request_as_operator(&self, account: Uuid) -> Result<DeletionAccepted, DeletionError> {
         self.begin(&Actor::Operator, account).await
+    }
+
+    async fn request_as_admin(
+        &self,
+        actor: &Actor,
+        account: Uuid,
+    ) -> Result<DeletionAccepted, DeletionError> {
+        authorize(actor).map_err(|_| DeletionError::Forbidden)?;
+        if matches!(actor, Actor::Admin(principal) if principal.account_id == account) {
+            return Err(DeletionError::ConfirmationMismatch);
+        }
+        self.begin(actor, account).await
     }
 }
 

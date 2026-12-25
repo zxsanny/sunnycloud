@@ -3,7 +3,7 @@
 **Component**: 11_http_api
 **Producer task**: E-21/c11 — `_docs/02_tasks/todo/B07-11_route_registry_openapi.md` (contributors: E-21/c04 security headers, E-21/c05 body classes and timeouts, E-21/c07 auth classes and credential transport, E-21/c08 CSRF rule, E-21/c12, c13, c14 route rows; E-21/c15 worker and test-clock rows, `_docs/02_tasks/todo/AZ-3831_internal_router_test_clock.md`); keys assigned at Step 4
 **Consumer tasks**: E-21/c18 (CSRF and IDOR generators), E-15/c13 (scope declaration check), E-30/c06 (vault routes, v1.2), E-23 (`HttpSyncClient`, all operations it calls), E-26/c06 (generated `ApiClient`), E-24 and E-27/E-28 (through `sync-core` and `mobile_backup`), E-20/c03 (worker routes), E-31 (FT-P-70, NFT-SEC-09, NFT-SEC-13, NFT-SEC-50); resolved at Step 4
-**Version**: 1.36.0
+**Version**: 1.37.0
 **Status**: draft
 **Last Updated**: 2026-12-25
 
@@ -199,6 +199,8 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | Account (c12) | GET | `/api/v1/accounts/me/quota` | SoD | None | no | `AccountService::quota_view` |
 | Admin (c12) | GET | `/api/v1/admin/users` | Adm | None | no | `AdminService::list_users` |
 | Admin (c12) | PATCH | `/api/v1/admin/users/{id}` | Adm | Small | yes | `AdminService::update_user` |
+| Admin (c12) | DELETE | `/api/v1/admin/users/{id}` | Adm | None | yes | `AccountDeletionService::request_as_admin` (202) |
+| Admin (c12) | GET | `/api/v1/admin/activity?person=&kind=&from=&to=&before=` | Adm | None | no | `ActivityLog::page` |
 | Admin (c12) | PUT | `/api/v1/admin/users/{id}/quota` | Adm | Small | yes | `AdminService::set_quota` |
 | Admin (c12) | GET | `/api/v1/admin/health` | Adm | None | no | `AdminService::health` |
 | Admin (c12) | POST, GET | `/api/v1/admin/invites` | Adm | Small / None | yes / no | `InviteService::create_invite` (token once) / `list` |
@@ -405,4 +407,5 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | 1.33.0 | 2026-12-24 | Additive: the upload routes of a visitor (`/public-shares/{token}/uploads`, `/staged-uploads`, `/commits`, `/commits:batch`), codes `upload_link_full` and `cannot_receive` (507), `through_upload_link` in a version | AZ-4788 |
 | 1.34.0 | 2026-12-24 | The writing routes of a visitor may answer 503 `overloaded`: 16 at a time for the links of one owner | AZ-4789 |
 | 1.35.0 | 2026-12-24 | Additive: `kind=folder` on the two children listings | grid-folders-first-across-pages |
+| 1.37.0 | 2026-12-25 | Additive: `GET /admin/activity`, `DELETE /admin/users/{id}`, `GET /accounts/me` gains `activity_kept_days` | AZ-4845, AZ-4847 |
 | 1.36.0 | 2026-12-25 | Additive: `GET /admin/users` items gain `sign_in_check`; the sign-in and link callbacks may redirect with `error=provider_refused` | AZ-4824, AZ-4825 |

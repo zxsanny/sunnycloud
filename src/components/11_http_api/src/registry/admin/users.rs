@@ -10,6 +10,7 @@ use contracts::{Actor, Page};
 
 use super::wire;
 use crate::json_body::{self, malformed};
+use crate::registry::account::deletion;
 use crate::registry::request::{
     Answer, BODY_LIMIT, Services, User, query_number, refused, uuid_param,
 };
@@ -47,6 +48,21 @@ pub(super) async fn update(
         .await
         .map_err(refused(user.request_id))?;
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// 202 with the deadline by which the account is erased. The page asks for the person's name first (D88).
+pub(super) async fn delete(
+    State(services): State<Services>,
+    user: User,
+    params: RawPathParams,
+) -> Answer {
+    let target = uuid_param(&params, "id", user.request_id)?;
+    let accepted = services
+        .account_deletion
+        .request_as_admin(&actor(&user), target)
+        .await
+        .map_err(refused(user.request_id))?;
+    Ok((StatusCode::ACCEPTED, Json(deletion(&accepted))).into_response())
 }
 
 pub(super) async fn set_quota(

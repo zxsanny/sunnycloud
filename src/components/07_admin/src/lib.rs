@@ -7,6 +7,7 @@
 //! list through their constructors and keep the list order they are given: there is no global registry.
 
 mod account_service;
+mod activity;
 mod actor;
 mod admin_service;
 mod config;
@@ -23,6 +24,7 @@ mod team_admin;
 mod user_admin;
 
 pub use account_service::AccountServiceImpl;
+pub use activity::ActivityLogImpl;
 pub use admin_service::AdminServiceImpl;
 pub use config::AdminConfig;
 pub use deletion_purger::DeletionPurger;

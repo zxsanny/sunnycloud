@@ -19,6 +19,7 @@ mod plans;
 mod run;
 mod run_idor;
 mod samples;
+mod samples_admin;
 mod samples_data_server;
 mod samples_shared;
 mod samples_storage_machine;

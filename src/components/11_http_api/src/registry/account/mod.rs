@@ -12,7 +12,7 @@ use super::classes::{AuthClass, BodyClass, HttpMethod};
 use super::request::services;
 use super::spec::{RouteDef, RouteSpec};
 
-pub(super) use wire::role;
+pub(super) use wire::{DELETION, deletion, role};
 
 const ME: &str = "/api/v1/accounts/me";
 const QUOTA: &str = "/api/v1/accounts/me/quota";

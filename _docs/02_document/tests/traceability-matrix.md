@@ -100,6 +100,7 @@ Generated from the coverage indexes of the five scenario files; `UNCOVERED` rows
 | AC-89 | sharing | A vault cannot be shared, is not shown in a shared folder, and an editor cannot delete or move it. | `shared_scope.rs` (02), `user_shares.rs`, `user_share_rules.rs` (06) | Covered (server ports) |
 | AC-94 | vaults | A person has any number of vaults, each at its own address and shared on its own. | `service_root.rs`, `service_shared.rs` (20), `shared_vault.rs`, `vault_moves.rs` (02), `vault.several.test.ts`, `vault.ui.spec.ts` (16) | Covered |
 | AC-102 | v1.0 | A person the sign-in provider no longer accepts is signed out within the check interval; an outage signs nobody out | `01_identity/tests/provider_check.rs`, `11_http_api/tests/it/identity/{signin,link,admin}.rs`, web `AdminPage`, `view`, `loginError` tests |
+| AC-103 | v1.0 | Administrators read the activity log, never a file name, and delete another person by name | `07_admin/tests/{activity,deletion_request}.rs`, `01_identity/tests/{invites,device_manage}.rs`, `11_http_api/tests/it/identity/admin.rs`, `server/tests/{media,key,maintenance}_commands.rs`, web `activity`, `AdminPage.activity` tests |
 
 ## Restrictions Coverage
 

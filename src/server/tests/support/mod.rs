@@ -11,15 +11,16 @@ use std::ffi::OsString;
 use std::future::Future;
 use std::io::{self, Cursor, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use sc_audit::{AuditError, AuditEvent};
 use sc_clock::SystemClock;
 use sc_config::{ConfigSources, load_keys};
 use sc_observability::LineSink;
 use sunnycloud_server::{
     BoxFuture, Call, CliEnv, CliError, CliSettings, Commands, ConfigCheck, ContextBuilder, Handler,
-    Outcome, ServeSettings, ServiceContext, Terminal, execute,
+    OperatorLog, Outcome, ServeSettings, ServiceContext, Terminal, execute,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -182,7 +183,27 @@ impl LineSink for CapturedLog {
     }
 }
 
+/// Keeps what the operator's commands record in the activity log.
+#[derive(Default)]
+struct RecordedActions {
+    events: Mutex<Vec<AuditEvent>>,
+    fails: AtomicBool,
+}
+
+#[async_trait::async_trait]
+impl OperatorLog for RecordedActions {
+    async fn write(&self, event: AuditEvent) -> Result<(), AuditError> {
+        if self.fails.load(Ordering::Relaxed) {
+            return Err(AuditError::Store(sqlx::Error::PoolClosed.into()));
+        }
+        locked(&self.events).push(event);
+        Ok(())
+    }
+}
+
 pub struct Captured {
+    /// The activity log entries the command wrote.
+    pub recorded: Vec<AuditEvent>,
     pub exit: u8,
     pub stdout: String,
     pub stderr: String,
@@ -196,6 +217,7 @@ pub struct Harness {
     /// The secrets folder of [`Harness::real_handler`], removed after the run.
     config_dir: Option<PathBuf>,
     port: Arc<RecordingPort>,
+    recorded: Arc<RecordedActions>,
     builder: ContextBuilder,
     handler: Arc<dyn Handler>,
     settings: CliSettings,
@@ -208,15 +230,27 @@ impl Harness {
     /// confirmation required).
     pub fn new() -> Self {
         let port = Arc::new(RecordingPort::new(answer(|| Ok(Outcome::success()))));
+        let recorded = Arc::new(RecordedActions::default());
+        let log: Arc<dyn OperatorLog> = recorded.clone();
         Self {
             config_dir: None,
             port,
-            builder: ServiceContext::builder(),
+            recorded,
+            builder: ServiceContext::builder().register::<dyn OperatorLog, _, _>(move |_| {
+                let log = Arc::clone(&log);
+                async move { Ok(log) }
+            }),
             handler: Arc::new(PortHandler),
             settings: CliSettings::default(),
             stdin: String::new(),
             tty: false,
         }
+    }
+
+    /// Writing to the activity log fails.
+    pub fn failing_activity_log(self) -> Self {
+        self.recorded.fails.store(true, Ordering::Relaxed);
+        self
     }
 
     pub fn responder(mut self, responder: Responder) -> Self {
@@ -353,6 +387,7 @@ impl Harness {
             std::fs::remove_dir_all(dir).expect("the harness secrets folder is removable");
         }
         Captured {
+            recorded: locked(&self.recorded.events).clone(),
             exit,
             stdout: stdout.text(),
             stderr: stderr.text(),

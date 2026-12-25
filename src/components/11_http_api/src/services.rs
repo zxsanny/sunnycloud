@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use contracts::{
-    AccountDeletionService, AccountService, AdminService, Authenticator, ChangeFeed, CommitService,
-    CopySource, DataServerAuthenticator, DataServerEnrolment, DataServerStatusBoard, DerivedOpener,
-    DeviceGrantService, DownloadService, DriveConnectionService, DriveImportService, FileVersions,
-    InviteService, KeyDelivery, LentChannels, LentCopies, LentEraseStop, LinkUploads,
+    AccountDeletionService, AccountService, ActivityLog, AdminService, Authenticator, ChangeFeed,
+    CommitService, CopySource, DataServerAuthenticator, DataServerEnrolment, DataServerStatusBoard,
+    DerivedOpener, DeviceGrantService, DownloadService, DriveConnectionService, DriveImportService,
+    FileVersions, InviteService, KeyDelivery, LentChannels, LentCopies, LentEraseStop, LinkUploads,
     PeopleDirectory, PrincipalRevalidator, PublicShareService, ReadinessCheck, RepairIntake,
     SessionService, ShareService, SharedTree, SharedUploads, SignInService, StorageLending,
     StorageMachineAuthenticator, TeamAdmin, ThumbnailStateSource, TreeReader, TreeService,
@@ -81,6 +81,8 @@ pub struct ApiServices {
     pub link_uploads: Arc<dyn LinkUploads>,
     pub people: Arc<dyn PeopleDirectory>,
     pub admin: Arc<dyn AdminService>,
+    /// The activity log on the admin page (AZ-4845).
+    pub activity: Arc<dyn ActivityLog>,
     /// Teams on the admin page (ADR-022).
     pub teams: Arc<dyn TeamAdmin>,
     pub accounts: Arc<dyn AccountService>,

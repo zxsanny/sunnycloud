@@ -4,10 +4,10 @@
 
 use std::sync::Arc;
 
-use sc_audit::AuditWriter;
+use sc_audit::{AuditReader, AuditWriter};
 use sc_clock::Clock;
 use sc_observability::Metrics;
-use sunnycloud_admin::{TeamAdminImpl, TeamAdminPorts};
+use sunnycloud_admin::{ActivityLogImpl, TeamAdminImpl, TeamAdminPorts};
 use sunnycloud_http_api::{ApiServices, StorageMachineServices};
 use sunnycloud_identity::IdentityDriveConnections;
 
@@ -68,6 +68,10 @@ pub async fn api_services(services: &ServiceContext) -> Result<ApiServices, CliE
         link_uploads: sharing.link_uploads.clone(),
         people: identity.accounts.clone(),
         admin: admin.admin.clone(),
+        activity: Arc::new(ActivityLogImpl::new(
+            AuditReader::clone(&*services.get::<AuditReader>().await?),
+            identity.accounts.clone(),
+        )),
         teams: Arc::new(TeamAdminImpl::new(TeamAdminPorts {
             teams: identity.accounts.clone(),
             tree: tree.reader.clone(),

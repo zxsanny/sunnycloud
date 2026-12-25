@@ -1,4 +1,4 @@
-//! The only statements against `audit_log`: the writer's insert, the export select and the purge call
+//! The only statements against `audit_log`: the writer's insert, the two selects and the purge call
 //! (`scripts/ci/check-audit-sql.sh` fails on any other). Timestamps are bound as microseconds since the epoch;
 //! SQL never reads the clock.
 
@@ -7,6 +7,7 @@ use sc_db::{Db, DbError, DbTx, RunError, Scope};
 use uuid::Uuid;
 
 use crate::event::{AuditEvent, AuditEventKind};
+use crate::reader::Recent;
 
 const INSERT: &str = "INSERT INTO audit_log \
     (at, actor_account_id, actor_session_id, event, subject_type, subject_id, ip, detail) \
@@ -21,6 +22,18 @@ const EXPORT: &str = "SELECT id, (EXTRACT(EPOCH FROM at) * 1000000)::bigint, eve
     AND id > $3 \
     ORDER BY id \
     LIMIT $4";
+
+const RECENT: &str = "SELECT id, (EXTRACT(EPOCH FROM at) * 1000000)::bigint, event, actor_account_id, \
+    actor_session_id, subject_type, subject_id, host(ip), detail::text \
+    FROM audit_log \
+    WHERE event = ANY($1) \
+    AND ($2::uuid IS NULL OR actor_account_id = $2 OR subject_id = $2 \
+        OR detail->>'member_id' = $2::text OR detail->>'account_id' = $2::text) \
+    AND ($3::bigint IS NULL OR at >= 'epoch'::timestamptz + $3 * interval '1 microsecond') \
+    AND ($4::bigint IS NULL OR at < 'epoch'::timestamptz + $4 * interval '1 microsecond') \
+    AND ($5::bigint IS NULL OR id < $5) \
+    ORDER BY id DESC \
+    LIMIT $6";
 
 const PURGE: &str =
     "SELECT audit_log_purge('epoch'::timestamptz + $1::bigint * interval '1 microsecond')";
@@ -91,6 +104,20 @@ pub(crate) async fn page(
         .bind(event.map(AuditEventKind::as_str))
         .bind(after)
         .bind(limit)
+        .fetch_all(tx.conn())
+        .await?)
+}
+
+/// The rows `wanted` selects, newest id first.
+pub(crate) async fn recent(tx: &mut DbTx, wanted: &Recent<'_>) -> Result<Vec<RawRow>, DbError> {
+    let events: Vec<&str> = wanted.events.iter().map(|event| event.as_str()).collect();
+    Ok(sqlx::query_as(RECENT)
+        .bind(events)
+        .bind(wanted.account)
+        .bind(wanted.from.map(Timestamp::as_unix_micros))
+        .bind(wanted.to.map(Timestamp::as_unix_micros))
+        .bind(wanted.before)
+        .bind(i64::from(wanted.limit))
         .fetch_all(tx.conn())
         .await?)
 }

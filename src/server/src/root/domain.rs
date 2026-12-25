@@ -520,6 +520,7 @@ async fn admin(services: &ServiceContext) -> Result<Admin, CliError> {
             accounts.clone(),
             quota.admin.clone(),
             tree.reader.clone(),
+            base.settings.audit_retention.get(),
         )),
         deletion: Arc::new(AccountDeletionServiceImpl::new(
             accounts.clone(),

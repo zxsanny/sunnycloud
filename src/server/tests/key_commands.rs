@@ -184,6 +184,11 @@ fn rewrap_loops_to_zero_with_progress_and_a_keep_the_old_key_message() {
     );
     let data = &json(&result)["data"];
     assert_eq!(data["rewrapped"], 500);
+    assert_eq!(
+        result.recorded.len(),
+        1,
+        "one activity entry, not one a batch"
+    );
     assert!(data["note"].as_str().expect("note").contains("keep key 1"));
 }
 

@@ -94,7 +94,12 @@ impl World {
             dyn_clock.clone(),
         );
         let account_admin = wrap(identity);
-        let accounts = AccountServiceImpl::new(account_admin.clone(), quota.clone(), tree.clone());
+        let accounts = AccountServiceImpl::new(
+            account_admin.clone(),
+            quota.clone(),
+            tree.clone(),
+            settings.audit_retention.get(),
+        );
         let deletion = AccountDeletionServiceImpl::new(
             account_admin.clone(),
             AdminConfig::from_settings(&settings),

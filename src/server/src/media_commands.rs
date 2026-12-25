@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::context::ServiceContext;
 use crate::error::CliError;
 use crate::exit::Exit;
+use crate::operator_log;
 use crate::outcome::Outcome;
 
 /// The text forms of 08's job kinds, as its `jobs` table and metrics label them.
@@ -32,7 +33,11 @@ pub(crate) async fn requeue(
     let filter = filter(account, kind)?;
     let admin = services.get::<dyn MediaAdmin>().await?;
     let requeued = admin.requeue_dead(filter).await.map_err(failure)?;
-    Ok(Outcome::success().field("requeued", requeued))
+    let recorded = requeued == 0
+        || operator_log::record(services, "media_requeued", filter.account, Some(requeued)).await;
+    Ok(Outcome::success()
+        .field("requeued", requeued)
+        .recorded(recorded))
 }
 
 pub(crate) async fn stats(services: &ServiceContext) -> Result<Outcome, CliError> {

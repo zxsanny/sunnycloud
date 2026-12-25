@@ -255,6 +255,12 @@ stub_port!(AccountDeletionStub: AccountDeletionService, DeletionError, {
     async fn request(&self, principal: &Principal, confirmation: &str)
         -> Result<DeletionAccepted, DeletionError>;
     async fn request_as_operator(&self, account: Uuid) -> Result<DeletionAccepted, DeletionError>;
+    async fn request_as_admin(&self, actor: &Actor, account: Uuid)
+        -> Result<DeletionAccepted, DeletionError>;
+});
+
+stub_port!(ActivityStub: ActivityLog, AdminError, {
+    async fn page(&self, actor: &Actor, query: ActivityQuery) -> Result<ActivityPage, AdminError>;
 });
 
 stub_port!(TrashStub: TreeTrash, TrashError, {

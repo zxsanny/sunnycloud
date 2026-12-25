@@ -46,7 +46,22 @@ pub struct AuditPage {
     pub next: Option<PageCursor>,
 }
 
-/// Read side for the admin export (`sunnycloud admin audit export`, the admin audit screen).
+/// What [`AuditReader::recent`] returns.
+#[derive(Debug, Clone, Copy)]
+pub struct Recent<'a> {
+    pub events: &'a [AuditEventKind],
+    /// Who did it, or whom it is about: the actor, the subject, or the `member_id` or `account_id` of the detail.
+    pub account: Option<Uuid>,
+    /// Inclusive.
+    pub from: Option<Timestamp>,
+    /// Exclusive.
+    pub to: Option<Timestamp>,
+    /// Only rows with a smaller id.
+    pub before: Option<i64>,
+    pub limit: u32,
+}
+
+/// Read side: the export (`sunnycloud admin audit export`) and the activity log of the admin page.
 #[derive(Clone)]
 pub struct AuditReader {
     db: Db,
@@ -83,6 +98,15 @@ impl AuditReader {
             None
         };
         Ok(AuditPage { rows, next })
+    }
+
+    /// The newest rows first, at most `limit`.
+    pub async fn recent(&self, wanted: &Recent<'_>) -> Result<Vec<AuditRow>, AuditError> {
+        repo::unscoped(&self.db, async |tx| repo::recent(tx, wanted).await)
+            .await?
+            .into_iter()
+            .map(row_from)
+            .collect()
     }
 }
 

@@ -223,6 +223,14 @@ impl AccountDeletionService for Deleter {
         locked(&self.calls).push(account);
         (self.answer)()
     }
+
+    async fn request_as_admin(
+        &self,
+        _: &Actor,
+        _: Uuid,
+    ) -> Result<DeletionAccepted, DeletionError> {
+        unreachable!("the operator is not an admin session")
+    }
 }
 
 const DEADLINE: Timestamp = Timestamp::from_unix_micros(1_794_052_800_000_000);

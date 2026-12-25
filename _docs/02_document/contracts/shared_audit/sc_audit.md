@@ -3,7 +3,7 @@
 **Component**: shared/audit (crate `sc_audit`, server only; migration pair `audit` under `src/migrations/`)
 **Producer task**: E-07/c01 — `_docs/02_tasks/todo/B01-18_sc_audit.md` (renamed to its AZ key at Step 4)
 **Consumer tasks**: E-09/c01 (stats snapshot, `audit` log stream); other batches: 01 (E-15), 04 (E-10), 06 (E-16), 07 and 07a (E-17, E-11), 11 (E-21), 12 (E-22), 20 (E-30)
-**Version**: 1.0.0
+**Version**: 1.1.0
 **Status**: draft
 **Last Updated**: 2026-11-04
 
@@ -22,6 +22,7 @@ Sources: `common-helpers/04_helper_audit.md`, `epics/E-07_cross-cutting-audit-lo
 | `AuditWriter::record_best_effort` | `async fn record_best_effort(&self, event: AuditEvent)` (never returns an error; a failure is logged at ERROR and counted) | none | async |
 | `AuditPurge::purge_older_than` | `async fn purge_older_than(&self, cutoff: Timestamp) -> Result<u64, AuditError>` (through the `SECURITY DEFINER` function) | `Store` | async |
 | `AuditReader::export` | `async fn export(&self, since: Timestamp, event: Option<AuditEventKind>, cursor: Option<PageCursor>) -> Result<AuditPage{rows: Vec<AuditRow>, next}, AuditError>` | `Store` | async |
+| `AuditReader::recent` | `async fn recent(&self, wanted: &Recent{events, account?, from?, to?, before?, limit}) -> Result<Vec<AuditRow>, AuditError>`: newest first; `account` matches the actor, the subject, `member_id` or `account_id` | `Store` | async |
 | `AuditWriter::stats` | `fn stats(&self) -> AuditStats{write_failures}` (source of `sc_audit_write_failures_total`) | none | sync |
 
 | Type | Shape |
@@ -75,3 +76,4 @@ Sources: `common-helpers/04_helper_audit.md`, `epics/E-07_cross-cutting-audit-lo
 | Version | Date | Change | Author |
 |---|---|---|---|
 | 1.0.0 | 2026-11-04 | Initial contract | decompose Step 2 (B01) |
+| 1.1.0 | 2026-12-25 | `AuditReader::recent` (additive) | AZ-4845 |

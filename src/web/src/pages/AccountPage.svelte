@@ -154,6 +154,18 @@
       <div class="flex flex-col gap-6">
         <StorageCard {quota} error={quotaError} onretry={loadQuota} />
         <LeaveSection accountId={account?.id ?? null} ondeleted={deleted} />
+        <section class="flex flex-col gap-2" aria-labelledby="admins-see-h">
+          <h2 id="admins-see-h" class="text-h3">What administrators can see</h2>
+          <p class="text-small text-ink-2">
+            When you sign in, the devices and the Google Drive you connect, whom you share with,
+            your public links, computers you lend and how much space you use. If you hit a security
+            limit, also your IP address. They do not see here which files you share, or what you do
+            with your own files.
+            {#if account?.activity_kept_days}
+              This record is kept for {account.activity_kept_days} days.
+            {/if}
+          </p>
+        </section>
         <p class="text-small text-ink-2">
           <a class="text-link underline" href="/privacy">Privacy</a> ·
           <a class="text-link underline" href="/terms">Terms</a> ·

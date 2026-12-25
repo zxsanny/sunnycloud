@@ -77,7 +77,7 @@ impl Script {
 
 /// The port methods of the recording stubs that write state, from the owners' port contracts (`contracts`).
 /// Reads, and the visitor checks of 06 whose only write is an access audit, are not listed.
-pub const STATE_CHANGING_PORT_METHODS: [&str; 95] = [
+pub const STATE_CHANGING_PORT_METHODS: [&str; 96] = [
     "FileVersions::restore_version",
     "TreeService::create_folder",
     "TreeService::update_node",
@@ -139,6 +139,7 @@ pub const STATE_CHANGING_PORT_METHODS: [&str; 95] = [
     "TeamAdmin::set_member",
     "TeamAdmin::remove_member",
     "AccountDeletionService::request",
+    "AccountDeletionService::request_as_admin",
     "VaultService::create_vault",
     "VaultService::replace_header",
     "VaultService::report_unlock_failure",

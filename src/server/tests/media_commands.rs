@@ -57,6 +57,31 @@ fn run(admin: Arc<dyn MediaAdmin>, args: &[&str]) -> Captured {
         .run(args)
 }
 
+#[test]
+fn a_command_whose_activity_entry_fails_still_prints_what_it_did_and_exits_1() {
+    // Arrange
+    let admin: Arc<dyn MediaAdmin> = recorder(7, MediaStats::default());
+
+    // Act
+    let out = Harness::new()
+        .real_handler()
+        .failing_activity_log()
+        .service::<dyn MediaAdmin, _, _>(move |_| {
+            let admin = Arc::clone(&admin);
+            async move { Ok(admin) }
+        })
+        .run(&["admin", "media-requeue"]);
+
+    // Assert
+    assert_eq!(out.exit, 1, "{}", out.stderr);
+    assert!(out.stdout.contains("requeued: 7"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("activity_log: no entry"),
+        "{}",
+        out.stdout
+    );
+}
+
 fn recorder(requeued: u64, stats: MediaStats) -> Arc<Recorder> {
     Arc::new(Recorder {
         requeued,
@@ -97,6 +122,11 @@ fn requeue_with_each_filter_makes_one_call_with_exactly_that_filter_and_prints_t
         assert_eq!(out.exit, 0, "{args:?}: {}", out.stderr);
         assert_eq!(*locked(&admin.filters), vec![expected], "{args:?}");
         assert_eq!(out.stdout, "requeued: 7\n", "{args:?}");
+        let [event] = out.recorded.as_slice() else {
+            panic!("one activity entry: {:?}", out.recorded);
+        };
+        assert_eq!(event.subject.map(|subject| subject.id), expected.account);
+        assert_eq!(event.actor_account_id, None);
     }
 }
 

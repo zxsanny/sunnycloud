@@ -28,6 +28,7 @@ use crate::error::CliError;
 use crate::exit::Exit;
 use crate::handler::Call;
 use crate::key_commands::refusal as key_refusal;
+use crate::operator_log;
 use crate::outcome::{Class, Outcome};
 use crate::settings::CliSettings;
 
@@ -154,12 +155,15 @@ pub(crate) async fn run(args: &ImportArgs, call: &Call<'_>) -> Result<Outcome, C
             }),
             Err(error) => {
                 summary(call, &totals, ready.len(), &read_bytes, plan.new_bytes);
+                // What failed matters more than a missing log entry, which is in the server log.
+                let _ = record(call, account, &totals).await;
                 return Err(failure(error));
             }
         }
         totals.done += 1;
     }
     summary(call, &totals, ready.len(), &read_bytes, plan.new_bytes);
+    let recorded = record(call, account, &totals).await;
     let class = if interrupted {
         Class::Interrupted
     } else {
@@ -181,7 +185,8 @@ pub(crate) async fn run(args: &ImportArgs, call: &Call<'_>) -> Result<Outcome, C
         .field("folders_created", plan.folders.len() as u64)
         .field("bytes_read", read_bytes.load(Ordering::Relaxed))
         .field("skipped", skipped)
-        .field("interrupted", interrupted))
+        .field("interrupted", interrupted)
+        .recorded(recorded))
 }
 
 /// Runs `work`, printing `line()` at every tick; `None` when a SIGINT comes first (the work is dropped: before the
@@ -200,6 +205,13 @@ async fn ticking<T>(
             () = call.cancel.cancelled() => return None,
         }
     }
+}
+
+/// A run that wrote files is in the activity log, also when it stopped half-way.
+async fn record(call: &Call<'_>, account: Uuid, totals: &Totals) -> bool {
+    let files = totals.imported + totals.conflict_copies;
+    files == 0
+        || operator_log::record(call.services, "files_imported", Some(account), Some(files)).await
 }
 
 fn stopped_early() -> Outcome {

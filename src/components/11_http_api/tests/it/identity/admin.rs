@@ -1,6 +1,7 @@
 use contracts::{
-    AccountStatus, AdminError, AdminUserPage, AdminUserView, CreatedInvite, HealthItem,
-    HealthReport, HealthStatus, InviteError, InviteInfo, InviteToken, Role, SignInCheck,
+    AccountStatus, ActivityEntry, ActivityPage, ActivityParty, AdminError, AdminUserPage,
+    AdminUserView, CreatedInvite, DeletionAccepted, DeletionError, HealthItem, HealthReport,
+    HealthStatus, InviteError, InviteInfo, InviteToken, Role, SignInCheck,
 };
 use sc_ids::TokenKind;
 use serde_json::json;
@@ -10,6 +11,8 @@ use crate::auth::support::{ADMIN_ACCOUNT, ADMIN_TOKEN};
 
 const LIST_USERS: &str = "AdminService::list_users";
 const DEFAULT_QUOTA_BYTES: i64 = 107_374_182_400;
+const ACTIVITY: &str = "ActivityLog::page";
+const DELETE: &str = "AccountDeletionService::request_as_admin";
 const UPDATE: &str = "AdminService::update_user";
 const QUOTA: &str = "AdminService::set_quota";
 const SECRET: &str = "inv-ShownOnce_plain";
@@ -424,5 +427,94 @@ async fn a_space_limit_is_set_for_the_main_server_or_a_data_server_and_listed_by
             format!("{SET} admin {ADMIN_ACCOUNT} Some({server}) None"),
         ]
     );
+    stack.stop().await;
+}
+
+#[tokio::test]
+async fn the_activity_log_takes_its_filters_from_the_query_and_a_wrong_one_is_a_400() {
+    // Arrange
+    let stack = Stack::start().await;
+    let path = "/api/v1/admin/activity";
+    let party = |name: Option<&str>| ActivityParty {
+        id: TARGET,
+        name: name.map(str::to_owned),
+    };
+    stack.script.push(
+        ACTIVITY,
+        Ok::<_, AdminError>(ActivityPage {
+            items: vec![ActivityEntry {
+                id: 7,
+                at: WHEN,
+                event: "share_created",
+                by: Some(party(Some("Ada"))),
+                about: Some(party(None)),
+                member: None,
+                codes: vec![("role".to_owned(), "editor".to_owned())],
+                count: None,
+                address: None,
+            }],
+            next: Some(7),
+        }),
+    );
+
+    // Act
+    let query = format!("person={TARGET}&kind=sharing&from=2026-11-07T12:00:00Z&before=9");
+    let listed = as_admin(&stack, "GET", &format!("{path}?{query}"), "").await;
+    let by_member = stack.as_member("GET", path, "").await;
+    let mut wrong = Vec::new();
+    for query in [
+        "person=ada",
+        "kind=files",
+        "from=yesterday",
+        "to=1",
+        "before=x",
+    ] {
+        let reply = as_admin(&stack, "GET", &format!("{path}?{query}"), "").await;
+        wrong.push(reply.status);
+    }
+
+    // Assert
+    assert_eq!(
+        listed.json(),
+        json!({"items": [{
+            "id": 7, "at": WHEN_TEXT, "event": "share_created",
+            "by": {"id": TARGET, "name": "Ada"}, "about": {"id": TARGET, "name": null}, "member": null,
+            "codes": {"role": "editor"}, "count": null, "address": null,
+        }], "next": 7})
+    );
+    assert_eq!(by_member.status, 403);
+    assert_eq!(wrong, [400; 5]);
+    let calls = stack.log("ActivityLog");
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    for part in ["Some(Sharing)", "before: Some(9)", "to: None"] {
+        assert!(calls[0].contains(part), "{part}: {}", calls[0]);
+    }
+    stack.stop().await;
+}
+
+#[tokio::test]
+async fn deleting_a_person_answers_the_deadline_and_the_refusals_of_its_owner() {
+    // Arrange
+    let stack = Stack::start().await;
+    let path = format!("/api/v1/admin/users/{TARGET}");
+    stack.script.push(
+        DELETE,
+        Ok::<_, DeletionError>(DeletionAccepted { deadline: WHEN }),
+    );
+    stack
+        .script
+        .push(DELETE, Err::<DeletionAccepted, _>(DeletionError::LastAdmin));
+
+    // Act
+    let accepted = as_admin(&stack, "DELETE", &path, "").await;
+    let last = as_admin(&stack, "DELETE", &path, "").await;
+    let by_member = stack.as_member("DELETE", &path, "").await;
+
+    // Assert
+    assert_eq!(accepted.status, 202);
+    assert_eq!(accepted.json(), json!({"deadline": WHEN_TEXT}));
+    assert_eq!(last.status, 409);
+    assert_eq!(by_member.status, 403);
+    assert_eq!(stack.log("AccountDeletionService").len(), 2);
     stack.stop().await;
 }

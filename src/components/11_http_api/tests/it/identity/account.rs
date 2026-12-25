@@ -30,6 +30,7 @@ fn account() -> AccountView {
         ],
         quota: quota(),
         root_node_id: ROOT,
+        activity_kept_days: Some(365),
     }
 }
 
@@ -70,6 +71,7 @@ async fn the_own_account_view_and_quota_are_answered_for_a_session_and_for_a_dev
             ],
             "quota": {"limit_bytes": null, "effective_limit": 1_000_000, "used": 400, "reserved": 25, "shared_free": 999_575},
             "root_node_id": ROOT,
+            "activity_kept_days": 365,
         })
     );
     let expected = json!({"limit_bytes": null, "effective_limit": 1_000_000, "used": 400, "reserved": 25, "shared_free": 999_575});

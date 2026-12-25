@@ -14,7 +14,7 @@ use sc_ratelimit::AbuseLimiter;
 use uuid::Uuid;
 
 use crate::abuse::{AbuseCounter, approval_dimensions};
-use crate::audit_events::{self, record_logged};
+use crate::audit_events::{self, TxError, record_logged};
 use crate::auth_repo;
 use crate::config::IdentityConfig;
 use crate::device_grant_repo::{
@@ -302,7 +302,12 @@ impl IdentityDeviceGrants {
         let at = self.clock.now_utc();
         self.db
             .run(DbScope::Account(account), async |tx| {
-                device_grant_repo::revoke_device(tx, account, device_id, at).await
+                let revoked = device_grant_repo::revoke_device(tx, account, device_id, at).await?;
+                if revoked {
+                    let event = audit_events::device_revoked(account, device_id);
+                    self.audit.record_in(tx, event).await?;
+                }
+                Ok::<_, TxError>(revoked)
             })
             .await
             .map_err(unexpected)

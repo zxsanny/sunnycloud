@@ -145,6 +145,7 @@ pub fn stub_services(script: &Script, metrics: Arc<Metrics>) -> ApiServices {
         link_uploads: link_uploads::RecordingLinkUploads::new(script),
         people: PeopleStub::new(script),
         admin: AdminStub::new(script),
+        activity: ActivityStub::new(script),
         teams: TeamStub::new(script),
         accounts: AccountStub::new(script),
         account_deletion: AccountDeletionStub::new(script),

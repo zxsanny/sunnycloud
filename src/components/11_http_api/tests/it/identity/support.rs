@@ -17,8 +17,8 @@ use uuid::Uuid;
 use crate::auth::support::{DEVICE_TOKEN, MEMBER_TOKEN, ScriptedAuthenticator, ScriptedWorkerAuth};
 use crate::harness::recording_drive::RecordingDrive;
 use crate::harness::recording_identity::{
-    RecordingAccounts, RecordingAdmin, RecordingDeletion, RecordingDeviceGrants, RecordingInvites,
-    RecordingSessions, RecordingSignIn,
+    RecordingAccounts, RecordingActivity, RecordingAdmin, RecordingDeletion, RecordingDeviceGrants,
+    RecordingInvites, RecordingSessions, RecordingSignIn,
 };
 use crate::harness::{
     BINDING_COOKIE, EVENT_BOUND, Script, default_config, new_metrics, stub_services,
@@ -66,6 +66,7 @@ impl Stack {
             device_grants: RecordingDeviceGrants::new(&script),
             invites: RecordingInvites::new(&script),
             admin: RecordingAdmin::new(&script),
+            activity: RecordingActivity::new(&script),
             accounts: RecordingAccounts::new(&script),
             account_deletion: RecordingDeletion::new(&script),
             google_drive: RecordingDrive::new(&script),

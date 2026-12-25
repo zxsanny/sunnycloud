@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use contracts::{InviteError, InviteService, OperatorIdentityOps, SignInError, SignInOutcome};
 use support::START;
+use support::audit;
 use support::invites::{invites, sha256_of, token_rows};
 use support::registration::{INVITE, Rig, sign_in};
 use support::sign_in::OIDC;
@@ -131,6 +132,19 @@ async fn a_revoked_invite_gives_invitation_required() {
         .expect("stored")
         .id;
     service.revoke(admin, id).await.expect("revoke");
+    let recorded: Vec<_> = audit::of(&mut rig.world.conn, "admin_action")
+        .await
+        .into_iter()
+        .filter(|row| row.subject_id == Some(id))
+        .map(|row| (row.actor_account_id, row.detail.unwrap_or_default()))
+        .collect();
+    assert_eq!(
+        recorded,
+        [
+            (Some(admin), r#"{"action": "invite_created"}"#.to_owned()),
+            (Some(admin), r#"{"action": "invite_revoked"}"#.to_owned()),
+        ]
+    );
 
     // Act
     let outcome = sign_in(&rig.world, OIDC, "carol", Some(token.0.expose()), |_| {}).await;
@@ -166,6 +180,7 @@ async fn revoke_answers_not_found_alike_for_an_unknown_a_revoked_and_a_redeemed_
         .await
         .expect("redeemed");
     let before = token_rows(&mut rig.world.conn).await;
+    let recorded = audit::rows(&mut rig.world.conn).await;
 
     // Act
     let outcomes = [
@@ -179,6 +194,7 @@ async fn revoke_answers_not_found_alike_for_an_unknown_a_revoked_and_a_redeemed_
         assert!(matches!(outcome, Err(InviteError::NotFound)), "{outcome:?}");
     }
     assert_eq!(token_rows(&mut rig.world.conn).await, before);
+    assert_eq!(audit::rows(&mut rig.world.conn).await, recorded);
     drop(service);
     rig.finish().await;
 }

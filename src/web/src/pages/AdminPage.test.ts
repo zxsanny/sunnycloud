@@ -27,6 +27,7 @@ const accountView = (role: 'admin' | 'user') => ({
     shared_free: null,
   },
   root_node_id: '0190aaaa-0000-7000-8000-0000000000bb',
+  activity_kept_days: 365,
 });
 
 const user = (id: string, over: Record<string, unknown> = {}) => ({
@@ -104,6 +105,7 @@ describe('visibility (AC-1)', () => {
       'Teams',
       'Invites',
       'Quotas',
+      'Activity',
       'Health',
       'Data servers',
       'Lent computers',

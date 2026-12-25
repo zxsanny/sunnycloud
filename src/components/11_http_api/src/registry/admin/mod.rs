@@ -2,6 +2,7 @@
 //! invites, all for a signed-in admin. A foreign or unknown target is the port's `NotFound`, the last admin its
 //! `LastAdmin` (409).
 
+mod activity;
 mod invites;
 mod teams;
 mod users;
@@ -11,6 +12,7 @@ use axum::Extension;
 use axum::routing::on;
 use sc_error::ErrorCode;
 
+use super::account::DELETION;
 use super::classes::{AuthClass, BodyClass, HttpMethod};
 use super::request::services;
 use super::spec::{Param, ParamLocation, ParamType, RouteDef, RouteSpec};
@@ -65,6 +67,19 @@ const UPDATE_USER: RouteSpec = RouteSpec::new(
 .errors(UPDATE_ERRORS)
 .request(wire::UPDATE_REQUEST)
 .success(204);
+
+const DELETE_USER: RouteSpec = RouteSpec::new(
+    HttpMethod::Delete,
+    USER,
+    "AccountDeletionService::request_as_admin",
+    AuthClass::Admin,
+    BodyClass::None,
+)
+.summary("Delete somebody else's account with its files; the last admin cannot be deleted, and one's own account goes through DELETE /accounts/me")
+.params(ID)
+.errors(UPDATE_ERRORS)
+.response(DELETION)
+.success(202);
 
 const SET_QUOTA: RouteSpec = RouteSpec::new(
     HttpMethod::Put,
@@ -154,6 +169,9 @@ pub(super) fn routes() -> Vec<RouteDef> {
         RouteDef::new(UPDATE_USER, |context, filter| {
             on(filter, users::update).with_state(services(context))
         }),
+        RouteDef::new(DELETE_USER, |context, filter| {
+            on(filter, users::delete).with_state(services(context))
+        }),
         RouteDef::new(SET_QUOTA, |context, filter| {
             on(filter, users::set_quota).with_state(services(context))
         }),
@@ -180,5 +198,6 @@ pub(super) fn routes() -> Vec<RouteDef> {
     ]
     .into_iter()
     .chain(teams::routes())
+    .chain(activity::routes())
     .collect()
 }

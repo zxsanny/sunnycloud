@@ -129,6 +129,7 @@ fn epoch_bump_calls_once_with_the_clock_then_runs_only_the_restore_checks_and_ex
 
     assert_eq!(result.exit, 0, "{}", result.stderr);
     assert_eq!(*locked(&epoch.bumps), vec![NOW]);
+    assert_eq!(result.recorded.len(), 1, "one activity entry");
     assert_eq!(
         *locked(&events),
         ["bump", "check missing_blobs", "check orphans"],
@@ -356,6 +357,15 @@ fn a_real_restore_says_it_changed_something_and_a_dry_run_refusal_is_the_real_on
 
     // Assert
     assert!(real.stdout.contains("changed: true"), "{}", real.stdout);
+    let about = |run: &Captured| -> Vec<_> {
+        let events = run.recorded.iter();
+        events.map(|event| event.subject.map(|s| s.id)).collect()
+    };
+    assert_eq!(about(&real), [Some(Uuid::from_u128(9))]);
+    assert!(
+        about(&refused).is_empty(),
+        "nothing changed, nothing recorded"
+    );
     assert_eq!(refused.exit, 2);
     assert!(locked(&restorer.calls).is_empty());
     assert_eq!(locked(&restorer.previews).len(), 1);

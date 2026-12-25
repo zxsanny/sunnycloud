@@ -10,6 +10,7 @@ use sc_clock::Timestamp;
 use sc_ids::{RawToken, TokenKind};
 use uuid::Uuid;
 
+use super::samples_admin::prepare_admin;
 use super::samples_shared::{prepare_link_upload, prepare_shared};
 use crate::harness::Script;
 use crate::sharing::support::{allowed, derived, full, grant, shared_file};
@@ -97,11 +98,18 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
     if owner.starts_with("LinkUploads::") {
         return prepare_link_upload(script, owner);
     }
+    if [
+        "AccountDeletionService::",
+        "ActivityLog::",
+        "AdminService::",
+        "TeamAdmin::",
+    ]
+    .iter()
+    .any(|port| owner.starts_with(port))
+    {
+        return prepare_admin(script, owner);
+    }
     match owner {
-        "AccountDeletionService::request" => script.push(
-            "AccountDeletionService::request",
-            Ok::<_, DeletionError>(DeletionAccepted { deadline: WHEN }),
-        ),
         "AccountService::view" => script.push(
             "AccountService::view",
             Ok::<_, AccountServiceError>(AccountView {
@@ -111,58 +119,13 @@ pub fn prepare(script: &Script, owner: &str) -> bool {
                 identities: Vec::new(),
                 quota: quota(),
                 root_node_id: NODE,
+                activity_kept_days: Some(365),
             }),
         ),
         "AccountService::quota_view" => script.push(
             "AccountService::quota_view",
             Ok::<_, AccountServiceError>(quota()),
         ),
-        "AdminService::health" => {
-            script.push(
-                "AdminService::health",
-                Ok::<HealthReport, AdminError>(HealthReport { items: Vec::new() }),
-            );
-        }
-        "AdminService::list_users" => script.push(
-            "AdminService::list_users",
-            Ok::<AdminUserPage, AdminError>(AdminUserPage {
-                items: Vec::new(),
-                default_quota_bytes: None,
-                shared_free_bytes: Some(1 << 30),
-            }),
-        ),
-        "AdminService::space_limits" => script.push(
-            "AdminService::space_limits",
-            Ok::<_, AdminError>(contracts::ServerSpace {
-                limits: Vec::new(),
-                main_disk_bytes: 9,
-            }),
-        ),
-        "AdminService::update_user"
-        | "AdminService::set_quota"
-        | "AdminService::set_space_limit" => {
-            script.push(static_key(owner), Ok::<(), AdminError>(()));
-        }
-        "TeamAdmin::teams" => script.push(
-            "TeamAdmin::teams",
-            Ok::<Vec<TeamView>, AdminError>(Vec::new()),
-        ),
-        "TeamAdmin::create_team" => script.push(
-            "TeamAdmin::create_team",
-            Ok::<_, AdminError>(TeamView {
-                id: Uuid::from_u128(0x7E),
-                name: "Family".to_owned(),
-                folder_id: Some(NODE),
-                created_at: WHEN,
-                members: Vec::new(),
-            }),
-        ),
-        "TeamAdmin::rename_team"
-        | "TeamAdmin::delete_team"
-        | "TeamAdmin::set_member"
-        | "TeamAdmin::remove_member" => {
-            script.push(static_key(owner), Ok::<(), AdminError>(()));
-        }
         "InviteService::create_invite" => script.push(
             "InviteService::create_invite",
             Ok::<_, InviteError>(CreatedInvite {
@@ -493,14 +456,7 @@ pub(super) fn committed() -> Committed {
 
 /// The `'static` key of an owner the match above names; the script keys calls by `&'static str`.
 fn static_key(owner: &str) -> &'static str {
-    const KEYS: [&str; 11] = [
-        "TeamAdmin::rename_team",
-        "TeamAdmin::delete_team",
-        "TeamAdmin::set_member",
-        "TeamAdmin::remove_member",
-        "AdminService::set_space_limit",
-        "AdminService::update_user",
-        "AdminService::set_quota",
+    const KEYS: [&str; 4] = [
         "DeviceGrantService::decide",
         "DeviceGrantService::revoke_device",
         "TreeService::create_folder",

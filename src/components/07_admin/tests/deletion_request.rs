@@ -7,8 +7,8 @@ mod support;
 use std::time::{Duration, Instant};
 
 use contracts::{
-    AccountDeletionService, Authenticator, AuthenticatorError, CommitActor, DeletionAccepted,
-    DeletionError, Principal, PrincipalKind, Role, TreeCommit, TreeCommitError,
+    AccountDeletionService, Actor, Authenticator, AuthenticatorError, CommitActor,
+    DeletionAccepted, DeletionError, Principal, PrincipalKind, Role, TreeCommit, TreeCommitError,
 };
 use sc_clock::Clock;
 use sqlx::PgConnection;
@@ -300,6 +300,56 @@ async fn the_operator_request_needs_no_confirmation_and_reaches_the_same_end_sta
             audit[0].action.as_deref(),
         ),
         (None, None, Some(v.id), Some("deletion_requested"))
+    );
+    drop(conn);
+    world.finish().await;
+}
+
+#[tokio::test]
+async fn an_admin_deletes_another_person_and_the_log_names_the_admin() {
+    // Arrange
+    let world = World::new().await;
+    let mut conn = world.fixture().await;
+    let v = user(&mut conn).await;
+    let admin = Uuid::new_v4();
+    support::seed::admin(&mut conn, admin).await;
+    let principal = Principal {
+        account_id: admin,
+        kind: PrincipalKind::Session,
+        session_or_device_id: Uuid::new_v4(),
+        role: Role::Admin,
+        label: String::new(),
+    };
+
+    // Act
+    let by_member = Actor::Admin(v.session_principal());
+    let refused = world.deletion.request_as_admin(&by_member, admin).await;
+    let by_admin = Actor::Admin(principal.clone());
+    let own = world.deletion.request_as_admin(&by_admin, admin).await;
+    let nobody = Uuid::from_u128(0xdead_beef);
+    let unknown = world.deletion.request_as_admin(&by_admin, nobody).await;
+    let last = world
+        .deletion
+        .request_as_admin(&Actor::Operator, admin)
+        .await;
+    let untouched = audit_rows(&mut conn).await.is_empty();
+    let accepted = world.deletion.request_as_admin(&by_admin, v.id).await;
+
+    // Assert
+    assert!(matches!(refused, Err(DeletionError::Forbidden)));
+    assert!(matches!(own, Err(DeletionError::ConfirmationMismatch)));
+    assert!(matches!(unknown, Err(DeletionError::NotFound)));
+    assert!(matches!(last, Err(DeletionError::LastAdmin)));
+    assert!(untouched, "a refusal records nothing");
+    assert_eq!(role_and_state(&mut conn, admin).await.1, "active");
+    assert_eq!(accepted.expect("accepted"), expected_deadline());
+    assert_eq!(role_and_state(&mut conn, v.id).await.1, "deleting");
+    assert_eq!(v.credentials_live(&world).await, [false; 3]);
+    let audit = audit_rows(&mut conn).await;
+    assert_eq!(audit.len(), 1);
+    assert_eq!(
+        (audit[0].actor_account_id, audit[0].subject_id),
+        (Some(admin), Some(v.id))
     );
     drop(conn);
     world.finish().await;

@@ -4,12 +4,14 @@
   import { session } from '$lib/session';
   import { Button, EmptyState, Skeleton } from '$lib/ui';
   import SectionError from '../account/SectionError.svelte';
+  import DeletePerson from './DeletePerson.svelte';
   import { UserList, type AdminUser } from './UserList.svelte';
   import UserRow from './UserRow.svelte';
 
   const users = new UserList();
   let refusal = $state<ApiError | null>(null);
   let busyId = $state<string | null>(null);
+  let doomed = $state<AdminUser | null>(null);
 
   const items = $derived(users.items ?? []);
   const admins = $derived(items.filter((user) => user.role === 'admin').length);
@@ -32,6 +34,18 @@
 
   onMount(() => void users.load());
 </script>
+
+{#if doomed}
+  {@const person = doomed}
+  <DeletePerson
+    user={person}
+    onclose={() => (doomed = null)}
+    ondeleted={() => {
+      users.patch(person.id, { state: 'deleting' });
+      doomed = null;
+    }}
+  />
+{/if}
 
 <div id="users-panel" role="tabpanel" aria-labelledby="users-tab" class="flex flex-col gap-4">
   {#if users.error}
@@ -83,6 +97,7 @@
                 isSelf={user.id === session.account?.id}
                 busy={busyId !== null}
                 onchange={change}
+                ondelete={(person) => (doomed = person)}
               />
             {/each}
           </tbody>

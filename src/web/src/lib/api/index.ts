@@ -3,6 +3,7 @@ export type {
   Account,
   AccountDeletionAccepted,
   AddedDataServer,
+  AdminActivity,
   AdminHealth,
   AdminTeam,
   AdminTeamList,
