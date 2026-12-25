@@ -6,7 +6,7 @@ Second opinion: an independent agent read the code and proposed its own design, 
 with ids only, for 365 days (`src/shared/config/src/table.rs:228`). Only `sunnycloud admin` on the command line reads it.
 What people do with their own files is not recorded: `02_tree` and `03_transfer` never write to the log.
 
-## To ask
+## Answered by the owner, 2026-12-25: D86 A, D87 A, D88 A
 
 ### D86: do administrators see what people do with files?
 
@@ -36,7 +36,7 @@ A: yes, after typing the person's name; it is final. B: no, only on the server's
 - Readers: active administrators only, as on the other admin pages. No separate auditor role.
 - The log keeps ids; names are looked up when the page is shown; a deleted person reads "Deleted person".
 - 365 days stay, with the operator's setting. No export in the web app; the command line has one.
-- Missing admin events are added: invites, restore, key changes, folder import, the role in a share.
+- Missing admin events are added: invites, restore, key changes, folder import, epoch bump (the role in a share is recorded already).
 - A new tab "Activity": newest first; filters by person, kind and date.
 
 **Size**: 14 points; with D88 A 17; team folders (D86 B) about 8 more.
