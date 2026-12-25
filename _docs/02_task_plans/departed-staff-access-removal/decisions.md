@@ -48,7 +48,7 @@ answer of Entra ID for a disabled user (code AADSTS50057 exists, its pairing wit
 
 **Recommendation**: A, decided by the least harm when the provider's answer means something else.
 **Second opinion**: hourly refresh check, end the credentials, account stays active: agrees.
-**Outcome**: asked 2026-12-25; the owner asked back: "is it possible to make it using websocket in order to not poll for that hourly?"; waiting: OPERATOR_TODO D81
+**Outcome**: asked 2026-12-25; the owner asked back: "is it possible to make it using websocket in order to not poll for that hourly?"; answer after the explanation: "let's be 1 in 6 hours": option A, checked every 6 hours, the interval a setting
 **Flagged**: `revisit-security`
 
 ### D82: which sign-in system comes first
