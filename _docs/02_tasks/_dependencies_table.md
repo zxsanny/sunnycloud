@@ -592,3 +592,5 @@ Recommended execution order (topological; ties by key). Test-epic refs (E-31) ar
 | AZ-4793 | version_history_http | 5 | AZ-4792 | AZ-4790 |
 | AZ-4794 | version_history_web | 3 | AZ-4793 | AZ-4790 |
 | AZ-4795 | version_history_shared | 5 | AZ-4793, AZ-4794 | AZ-4790 |
+| AZ-4824 | provider_sign_in_check | 5 | AZ-4722, AZ-3691 | AZ-3646 |
+| AZ-4825 | sign_in_check_visible | 3 | AZ-4824 | AZ-3646 |

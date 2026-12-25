@@ -66,3 +66,13 @@ so its links stay open until they expire (7 days by default) or are revoked.
 **Recommendation**: leave them as they are: other people may depend on them, and an admin can still disable the account.
 **Outcome**: asked 2026-12-25, answer: "Keep until they expire (Recommended)"
 **Flagged**: `revisit-security`
+
+## Applied without asking
+
+### D84: how an admin lets a refused person in again
+A person who moves from Google to another linked sign-in would stay refused for ever. Reactivating an account in the admin page already
+means "this person may come in", so it also clears the refusal. No new control. Undone by deactivating again.
+
+### D85: which OpenID providers are checked by default
+Google only (D82). Others often give a token that ends with the browser session, which would sign everybody out. The operator can turn it
+on with `oidc_sign_in_check`. The server then asks for `offline_access`.
