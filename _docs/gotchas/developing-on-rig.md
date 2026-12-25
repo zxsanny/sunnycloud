@@ -18,7 +18,7 @@ source: 2026-12-24, the owner moves development from zxstation to rig
 - **Browser tests.** Chromium for Playwright lies in `/azaion/caches/ms-playwright` (the system disk is nearly full): run
   `PLAYWRIGHT_BROWSERS_PATH=/azaion/caches/ms-playwright bun run test:ui`. Without the variable every browser test fails with
   "download new browsers".
-- **Full suite.** Ran on 2026-12-25 with the owner's word: `NEXTEST_TEST_THREADS=24`, pinned to 20 CPUs, in a
+- **Full suite.** The owner allows full test runs with up to 24 threads (2026-12-25, standing, also with the weak UPS battery). The run of that day: `NEXTEST_TEST_THREADS=24`, pinned to 20 CPUs, in a
   `systemd-run --user --scope` whose `CPUQuota` a small loop raised from 800 % while `ups.load` stayed under 66. 16 minutes with
   the instrumented build, load 71 % at most. The database tests refuse a server that holds other databases: drop your own first.
 - **Acceptance stack: only without its sandbox (N29, the owner's word of 2026-12-25).** AppArmor refuses the units' sandbox

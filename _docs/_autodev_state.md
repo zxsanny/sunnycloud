@@ -5,14 +5,14 @@ flow: existing-code
 kind: product
 step: 9
 name: New Task
-status: not_started
+status: in_progress
 sub_step:
   phase: 0
-  name: awaiting-invocation
+  name: problem-intake
   detail: ""
 retry_count: 0
 tracker: jira
-loop: 40
+loop: 41
 waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20, N23, N28
 branch: dev
 plan_step_index: 0
