@@ -12,7 +12,7 @@ use sc_db::DbTx;
 use sc_ids::FileHash;
 use uuid::Uuid;
 
-use crate::reader::{PgTreeReader, unexpected};
+use crate::reader::{Listing, PgTreeReader, unexpected};
 use crate::{maintenance_repo, revision_repo};
 
 /// The largest hash batch of `lookup_revisions` (AC-31: a first desktop sync checks 1,000 hashes at once).
@@ -36,6 +36,22 @@ impl TreeReader for PgTreeReader {
         limit: u32,
     ) -> Result<ListingPage, TreeReaderError> {
         PgTreeReader::list_children(self, account, folder_id, after_name_key, limit).await
+    }
+
+    async fn list_folders(
+        &self,
+        account: Uuid,
+        folder_id: Uuid,
+        after_name_key: Option<&str>,
+        limit: u32,
+    ) -> Result<ListingPage, TreeReaderError> {
+        let page = Listing {
+            folder_id,
+            after_name_key,
+            limit,
+            folders: true,
+        };
+        self.list(account, None, &page).await
     }
 
     async fn find_live_node(

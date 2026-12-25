@@ -46,7 +46,7 @@ Row-level security: owner and member read and delete; only the owner inserts and
 
 **`ShareGuard::hold_for_write(tx, scope)`** (06, called by 02 and 03): takes the owner's account lock, then reads the share row, both in the caller's transaction. `Ended` when it is gone, `ReadOnly` when its role is now `viewer`. The row itself is not locked, so `end` and `grant` change it and commit without waiting for anyone. After that they take the account lock once: the only write that can have read the old row is the one that holds the lock at that moment, and every write that waits reads the new state. A member can therefore not delay the end of a share, however many writes they queue (D5, 2026-12-17).
 
-**`SharedTree`** (02): `live_tops` (the live ones among many shared items), and `get_node`, `list_children`, `resolve_live_file`, `get_revision`, `file_to_save`, `create_folder`, `update_node`, `delete_node`, each with a `SharedScope` in place of the account id.
+**`SharedTree`** (02): `live_tops` (the live ones among many shared items), and `get_node`, `list_children`, `list_folders`, `resolve_live_file`, `get_revision`, `file_to_save`, `create_folder`, `update_node`, `delete_node`, each with a `SharedScope` in place of the account id.
 
 **`SharedTree::watch_folder(scope, folder)`, `folder_changes(scope, watch)`** (02): what the page of an open shared folder is told. `FolderWatch` is what the page holds: the folder, the owner's newest change it knows, and the live items with their content hashes; the caller keeps it. One call reads the owner's next 500 changes, and all that share the last number; `more` says that the caller asks again at once. `NotFound`: not a live folder in the reach. `TooLarge`: more than 50,000 items.
 

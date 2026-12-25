@@ -42,6 +42,21 @@ impl SharedTree for Gate<RecordingSharedTree> {
             .await
     }
 
+    async fn list_folders(
+        &self,
+        scope: &SharedScope,
+        folder_id: Uuid,
+        after_name_key: Option<&str>,
+        limit: u32,
+    ) -> Result<ListingPage, TreeReaderError> {
+        if !self.admit("SharedTree::list_folders", scope.member(), &[folder_id]) {
+            return Err(TreeReaderError::NotFound);
+        }
+        self.inner
+            .list_folders(scope, folder_id, after_name_key, limit)
+            .await
+    }
+
     async fn watch_folder(
         &self,
         scope: &SharedScope,

@@ -7,41 +7,16 @@ import {
   type TreeApi,
   type UpdateNodeRequest,
 } from '$lib/api';
-import { compareCodePoints, nameKey } from './names';
 import { previewKind, type ThumbState } from './preview';
+import { Removals } from './removals';
+import { compare, foldersAfter, insert } from './rows';
 
 const PAGE_SIZE = 200;
-/** A safety net on the removal memory: past it the oldest removal is forgotten first. */
-const REMOVED_CAP = 5_000;
-/** Where and for how long a row left the open folder; see `FolderStore.removedAt`. */
-interface Removal {
-  /** The feed position it left at. */
-  seq: number;
-  /** A row the store held (or this client deleted): kept until the folder is opened again, not only while a request is in flight. */
-  held: boolean;
-  /**
-   * This client deleted the node. The delete answer carries no feed position (204), so an answer to a PATCH sent before
-   * it cannot be ordered by `seq`: any PATCH answer for the node is stale. A pushed frame or a reload still is ordered
-   * by `seq`, so the same node id brought back by another device (revive, restore) is listed again.
-   */
-  deleted: boolean;
-}
 
 /** `ended`: the folder of a share that cannot be read any more; see `FolderStore.endedBy`. */
 export type FolderStatus = 'idle' | 'loading' | 'ready' | 'failed' | 'ended';
 /** What the server said: the share is over, or (also when it does not tell) the folder is not in the share. */
 export type EndedBy = 'share' | 'folder';
-
-/**
- * The order the server pages in: by name key alone, in code-point order (`ORDER BY n.name_key`), files and folders
- * mixed. Keys are unique per folder, so the node id only keeps the order stable for two names whose keys this browser
- * folds alike.
- */
-function compare(a: NodeView, b: NodeView): number {
-  const byKey = compareCodePoints(nameKey(a.name), nameKey(b.name));
-  if (byKey !== 0) return byKey;
-  return compareCodePoints(a.node_id, b.node_id);
-}
 
 /**
  * The open folder as the server lists it. Rows come from three places and merge by node id: the REST first
@@ -63,6 +38,12 @@ class FolderStore {
   trail = $state<NodeView[]>([]);
   items = $state<NodeView[]>([]);
   next = $state<string | null>(null);
+  /** The folders that sort after the loaded rows, for the photo grid (`loadFolders`); null until they are read. */
+  private ahead = $state<NodeView[] | null>(null);
+  /** False when `ahead` was never read, or belongs to a listing that a reload replaced. */
+  private foldersCurrent = $state(false);
+  /** The `generation` whose folders are being read. */
+  private foldersFor: number | null = null;
   loadingMore = $state(false);
   moreFailed = $state(false);
   /** How often a change was refused because the person may only view; the page then asks for its access again. */
@@ -80,14 +61,8 @@ class FolderStore {
   private openedId: string | null = null;
   /** The calls for the open folder: the person's own tree, or the share. */
   tree: TreeApi = api;
-  /**
-   * How a row left the open folder (moved away, deleted), by node id: an older answer or frame for that node is stale
-   * and does not bring the row back. A `held` removal (a row the store held, or a node this client deleted, marked
-   * `deleted`) lasts while the folder is open (a reload keeps it, an open drops it). Any other (the realtime feed
-   * is account-wide) lasts only while a request that can still answer with an older row is in flight (`inFlight`). One
-   * cap for all of it, `REMOVED_CAP`, oldest first.
-   */
-  private removedAt = new Map<string, Removal>();
+  /** The rows that left the open folder: an older answer or frame does not bring them back. */
+  private removedAt = new Removals();
   /** Page requests (`loadMore`, `reload`) and PATCHes this client sent whose answer has not landed yet. */
   private inFlight = 0;
   private opening: Promise<void> = Promise.resolve();
@@ -112,6 +87,8 @@ class FolderStore {
     this.meanwhile = [];
     this.items = [];
     this.next = null;
+    this.ahead = null;
+    this.foldersCurrent = false;
     this.loadingMore = false;
     this.moreFailed = false;
     this.folder = null;
@@ -154,6 +131,7 @@ class FolderStore {
     this.trail = [];
     this.items = [];
     this.next = null;
+    this.ahead = null;
     this.loadingMore = false;
     this.moreFailed = false;
   }
@@ -185,9 +163,11 @@ class FolderStore {
       }
       this.paging += 1;
       this.items = page.value.items.filter(
-        (item) => item.state === 'live' && !this.leftAfter(item),
+        (item) => item.state === 'live' && !this.removedAt.leftAfter(item),
       );
       this.next = page.value.next;
+      if (this.ahead !== null) this.keepAhead(this.ahead);
+      this.foldersCurrent = false;
       this.loadingMore = false;
       this.moreFailed = false;
       for (const node of this.meanwhile) this.place(node, false);
@@ -221,22 +201,113 @@ class FolderStore {
         return;
       }
       const known = new Set(this.items.map((item) => item.node_id));
+      const ahead = new Map((this.ahead ?? []).map((item) => [item.node_id, item]));
       const fresh = page.value.items.filter(
-        (item) => item.state === 'live' && !known.has(item.node_id) && !this.leftAfter(item),
+        (item) =>
+          item.state === 'live' &&
+          !known.has(item.node_id) &&
+          !this.removedAt.leftAfter(item) &&
+          (ahead.get(item.node_id)?.seq ?? item.seq) <= item.seq,
       );
       this.items = [...this.items, ...fresh];
       this.next = page.value.next;
+      // A folder that a frame renamed or changed after this page was read is newer than its row on the page.
+      if (this.ahead !== null)
+        for (const node of this.keepAhead(this.ahead)) insert(this.items, node);
       void this.loadThumbStates(fresh);
     } finally {
       this.settle();
     }
   }
 
+  /** What the photo grid shows: the loaded rows, and all folders that sort after them. */
+  get gridItems(): NodeView[] {
+    return this.ahead === null ? this.items : [...this.items, ...this.ahead];
+  }
+
+  /** True when the grid can stand: every folder is known, or reading them failed and they come with their pages. */
+  get foldersReady(): boolean {
+    return this.next === null || this.ahead !== null;
+  }
+
+  /** True when the photo grid has to ask for the folders (`loadFolders`). */
+  get foldersMissing(): boolean {
+    return this.status === 'ready' && this.next !== null && !this.foldersCurrent;
+  }
+
+  /** The row of a node of the open folder, if the store holds one. */
+  rowOf(nodeId: string): NodeView | undefined {
+    const same = (item: NodeView) => item.node_id === nodeId;
+    return this.items.find(same) ?? this.ahead?.find(same);
+  }
+
+  /**
+   * Reads the folders that sort after the loaded rows, which the photo grid shows above the files from the start.
+   * When that fails they arrive with their pages, until the next reload asks again.
+   */
+  async loadFolders() {
+    const generation = this.generation;
+    const folder = this.folder;
+    if (!folder || !this.foldersMissing || this.foldersFor === generation) return;
+    this.foldersFor = generation;
+    this.inFlight += 1;
+    this.reloading += 1;
+    try {
+      while (this.foldersMissing) {
+        const paging = this.paging;
+        const rows = await foldersAfter(
+          this.tree,
+          folder.node_id,
+          this.next,
+          () => paging === this.paging,
+        );
+        if (generation !== this.generation) return;
+        // A reload replaced the listing meanwhile: its folders are read instead.
+        if (paging !== this.paging) continue;
+        this.keepAhead(
+          rows.filter((item) => item.state === 'live' && !this.removedAt.leftAfter(item)),
+        );
+        this.foldersCurrent = true;
+        for (const node of this.meanwhile) this.place(node, false);
+      }
+    } finally {
+      if (this.foldersFor === generation) this.foldersFor = null;
+      this.reloading -= 1;
+      if (this.reloading === 0) this.meanwhile = [];
+      this.settle();
+    }
+  }
+
+  /**
+   * Makes `ahead` the rows that are not loaded and sort after the last loaded one. Returns the others that are not
+   * loaded either: they belong among the loaded rows.
+   */
+  private keepAhead(rows: NodeView[]): NodeView[] {
+    const known = new Set(this.items.map((item) => item.node_id));
+    const missing = rows.filter((item) => !known.has(item.node_id));
+    const last = this.items[this.items.length - 1];
+    const later = (item: NodeView) =>
+      this.next !== null && last !== undefined && compare(item, last) > 0;
+    this.ahead = missing.filter(later);
+    return missing.filter((item) => !later(item));
+  }
+
+  /** Takes the row of a node out of the lists; false when none holds it. */
+  private take(nodeId: string): boolean {
+    for (const rows of [this.items, this.ahead ?? []]) {
+      const at = rows.findIndex((item) => item.node_id === nodeId);
+      if (at === -1) continue;
+      rows.splice(at, 1);
+      return true;
+    }
+    return false;
+  }
+
   /**
    * Adds or replaces a row of the open folder. A row with a lower `seq` than the one held, or not newer than the
    * position at which the row left the folder, is stale and ignored; a tombstone, or a row whose parent is another
    * folder, removes the row; a new or renamed row goes to its sorted place, or, when it sorts after the last loaded one
-   * while more pages follow, is left for paging to deliver.
+   * while more pages follow, is left for paging to deliver (a folder also joins the folders of the grid).
    */
   upsert(node: NodeView) {
     if (this.reloading > 0) this.meanwhile.push(node);
@@ -252,21 +323,23 @@ class FolderStore {
       return;
     }
     const at = this.items.findIndex((item) => item.node_id === node.node_id);
-    const held = this.items[at];
+    const held = this.rowOf(node.node_id);
     if (held && node.seq < held.seq) return;
-    if (!held && this.leftAfter(node, answer)) return;
-    this.removedAt.delete(node.node_id);
-    if (held && compare(node, held) === 0) {
+    if (!held && this.removedAt.leftAfter(node, answer)) return;
+    this.removedAt.forget(node.node_id);
+    if (held && at !== -1 && compare(node, held) === 0) {
       this.items[at] = node;
       this.expectPreview(node);
       return;
     }
     // New, or renamed: the row goes to its sorted place, or to paging.
-    if (held) this.items.splice(at, 1);
+    if (held) this.take(node.node_id);
     const last = this.items[this.items.length - 1];
-    if (this.next !== null && last && compare(node, last) > 0) return;
-    const place = this.items.findIndex((item) => compare(node, item) < 0);
-    this.items.splice(place === -1 ? this.items.length : place, 0, node);
+    if (this.next !== null && last && compare(node, last) > 0) {
+      if (node.kind === 'folder' && this.ahead !== null) insert(this.ahead, node);
+      return;
+    }
+    insert(this.items, node);
     this.expectPreview(node);
   }
 
@@ -277,45 +350,21 @@ class FolderStore {
    * `removedAt`), or when it moves an earlier removal of that node forward.
    */
   remove(nodeId: string, seq?: number) {
-    const at = this.items.findIndex((item) => item.node_id === nodeId);
-    const held = this.items[at];
+    const held = this.rowOf(nodeId);
     if (held) {
       if (seq !== undefined && seq < held.seq) return;
-      this.remember(nodeId, seq ?? held.seq, true);
-      this.items.splice(at, 1);
+      this.removedAt.remember(nodeId, seq ?? held.seq, true);
+      this.take(nodeId);
       return;
     }
     if (seq !== undefined && (this.inFlight > 0 || this.removedAt.has(nodeId)))
-      this.remember(nodeId, seq, false);
-  }
-
-  /** Records the position `nodeId` left at (the newer of two), newest last; `held` for a row the store held. */
-  private remember(nodeId: string, seq: number, held: boolean, deleted = false) {
-    const before = this.removedAt.get(nodeId);
-    this.removedAt.delete(nodeId);
-    this.removedAt.set(nodeId, {
-      seq: Math.max(seq, before?.seq ?? seq),
-      held: held || (before?.held ?? false),
-      deleted: deleted || (before?.deleted ?? false),
-    });
-    for (const oldest of this.removedAt.keys()) {
-      if (this.removedAt.size <= REMOVED_CAP) break;
-      this.removedAt.delete(oldest);
-    }
+      this.removedAt.remember(nodeId, seq, false);
   }
 
   /** One request answered: once none is in flight, no older answer can arrive for a node the store did not hold. */
   private settle() {
     this.inFlight -= 1;
-    if (this.inFlight > 0) return;
-    for (const [nodeId, removal] of this.removedAt)
-      if (!removal.held) this.removedAt.delete(nodeId);
-  }
-
-  /** True when `node` is not newer than the position at which its row left the open folder (or `answer` follows a delete here). */
-  private leftAfter(node: NodeView, answer = false): boolean {
-    const removal = this.removedAt.get(node.node_id);
-    return removal !== undefined && ((answer && removal.deleted) || node.seq <= removal.seq);
+    if (this.inFlight === 0) this.removedAt.settle();
   }
 
   /** Seam for a pushed thumbnail-state frame (realtime, day 3); the REST first load uses it too. */
@@ -356,9 +405,8 @@ class FolderStore {
     const base = node.kind === 'file' ? node.current_revision : null;
     const result = await this.tree.deleteNode(node.node_id, base);
     if (result.ok) {
-      const at = this.items.findIndex((item) => item.node_id === node.node_id);
-      if (at !== -1) this.items.splice(at, 1);
-      this.remember(node.node_id, node.seq, true, true);
+      this.take(node.node_id);
+      this.removedAt.remember(node.node_id, node.seq, true, true);
     }
     return this.noted(result);
   }

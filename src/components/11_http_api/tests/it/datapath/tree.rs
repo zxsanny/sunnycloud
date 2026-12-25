@@ -325,6 +325,13 @@ async fn a_request_that_does_not_bind_never_reaches_a_port() {
         stack
             .as_member(
                 "GET",
+                &format!("/api/v1/nodes/{FOLDER}/children?kind=file"),
+                "",
+            )
+            .await,
+        stack
+            .as_member(
+                "GET",
                 &format!("/api/v1/nodes/{FOLDER}/children?after=%ZZ"),
                 "",
             )

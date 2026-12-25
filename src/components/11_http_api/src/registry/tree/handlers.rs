@@ -15,7 +15,8 @@ use crate::json_body::{self, malformed};
 use crate::problem::ApiProblem;
 use crate::registry::media::wire::{hash_texts, parse_hash};
 use crate::registry::request::{
-    Answer, BODY_LIMIT, Services, User, query_number, query_text, query_uuid, refused, uuid_param,
+    Answer, BODY_LIMIT, Services, User, only_folders, query_number, query_text, query_uuid,
+    refused, uuid_param,
 };
 
 const ID_PARAM: &str = "id";
@@ -101,11 +102,20 @@ pub(super) async fn list_children(
     let folder = uuid_param(&params, ID_PARAM, user.request_id)?;
     let after = query_text(&uri, "after", user.request_id)?;
     let limit = query_number(&uri, "limit", user.request_id)?.unwrap_or(DEFAULT_PAGE_LIMIT);
-    let page = services
-        .tree_reader
-        .list_children(user.account, folder, after.as_deref(), limit)
-        .await
-        .map_err(refused(user.request_id))?;
+    let page = if only_folders(&uri, user.request_id)? {
+        let folders =
+            services
+                .tree_reader
+                .list_folders(user.account, folder, after.as_deref(), limit);
+        folders.await
+    } else {
+        let children =
+            services
+                .tree_reader
+                .list_children(user.account, folder, after.as_deref(), limit);
+        children.await
+    }
+    .map_err(refused(user.request_id))?;
     Ok(Json(wire::listing(&page)).into_response())
 }
 

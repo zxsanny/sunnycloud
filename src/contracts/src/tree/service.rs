@@ -127,6 +127,15 @@ pub trait TreeReader: Send + Sync {
         limit: u32,
     ) -> Result<ListingPage, TreeReaderError>;
 
+    /// `list_children` with the folders alone, paged by the same cursor.
+    async fn list_folders(
+        &self,
+        account: Uuid,
+        folder_id: Uuid,
+        after_name_key: Option<&str>,
+        limit: u32,
+    ) -> Result<ListingPage, TreeReaderError>;
+
     /// By `name_key`, live nodes only.
     async fn find_live_node(
         &self,

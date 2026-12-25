@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use contracts::{ListingPage, TreeReaderError};
+use contracts::{ListingPage, NodeKind, TreeReader, TreeReaderError};
 use sc_names::{name_key, validate_name};
 use sunnycloud_tree::PgTreeReader;
 use uuid::Uuid;
@@ -57,6 +57,15 @@ async fn ds02_lists_in_ten_default_pages_in_name_key_order_clamps_the_limit_and_
     let missing = clamping
         .list_children(account, Uuid::new_v4(), None, 0)
         .await;
+    let folders = TreeReader::list_folders(&paging, account, folder, None, 0)
+        .await
+        .expect("the folders");
+    let some = TreeReader::list_folders(&paging, account, folder, None, 300)
+        .await
+        .expect("the first folders");
+    let rest = TreeReader::list_folders(&paging, account, folder, some.next.as_deref(), 300)
+        .await
+        .expect("the other folders");
 
     // Assert
     let keys: Vec<String> = pages
@@ -88,6 +97,18 @@ async fn ds02_lists_in_ten_default_pages_in_name_key_order_clamps_the_limit_and_
         matches!(missing, Err(TreeReaderError::NotFound)),
         "a missing id"
     );
+    let ids = |page: &ListingPage| page.items.iter().map(|item| item.id).collect::<Vec<_>>();
+    let listed: Vec<Uuid> = pages
+        .iter()
+        .flat_map(|page| &page.items)
+        .filter(|item| item.kind == NodeKind::Folder)
+        .map(|item| item.id)
+        .collect();
+    assert_eq!(listed.len(), 500, "the folders among the entries");
+    assert_eq!(ids(&folders), listed, "every folder in the same order");
+    assert_eq!(folders.next, None);
+    assert_eq!([ids(&some), ids(&rest)].concat(), listed, "two pages");
+    assert_eq!((some.items.len(), rest.next), (300, None));
     drop(paging);
     drop(clamping);
     tree.finish().await;

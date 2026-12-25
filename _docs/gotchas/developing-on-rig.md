@@ -15,6 +15,9 @@ source: 2026-12-24, the owner moves development from zxstation to rig
   `dockerd-rootless-setuptool.sh` with the normal `DOCKER_CONFIG`: it makes the per-user engine the default of plain `docker`,
   and `rig-deploy.sh` would then talk to the wrong one.
 - **PostgreSQL client.** `psql`, `pg_dump` and `pg_restore` 18 are on the PATH, no wrappers needed.
+- **Browser tests.** Chromium for Playwright lies in `/azaion/caches/ms-playwright` (the system disk is nearly full): run
+  `PLAYWRIGHT_BROWSERS_PATH=/azaion/caches/ms-playwright bun run test:ui`. Without the variable every browser test fails with
+  "download new browsers".
 - **Disk.** The system disk is nearly full (13 GB free). Everything large goes to `/azaion`: `~/.cargo` and `~/.rustup` are
   links to `/azaion/caches`, `/develop` is a link to `/azaion/dev`.
 - **Not on rig:** Flutter and the Android SDK, the ssh aliases of the Mac and the Windows laptop, `secrets-dev/` (on zxstation).

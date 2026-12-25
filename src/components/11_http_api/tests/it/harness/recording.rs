@@ -60,6 +60,8 @@ recording_port!(RecordingTreeReader: TreeReader, TreeReaderError, {
         -> Result<NodeView, TreeReaderError>;
     async fn list_children(&self, account: Uuid, folder_id: Uuid, after_name_key: Option<&str>,
         limit: u32) -> Result<ListingPage, TreeReaderError>;
+    async fn list_folders(&self, account: Uuid, folder_id: Uuid, after_name_key: Option<&str>,
+        limit: u32) -> Result<ListingPage, TreeReaderError>;
     async fn find_live_node(&self, account: Uuid, parent_id: Uuid, name: &str)
         -> Result<Option<NodeRef>, TreeReaderError>;
     async fn resolve_live_file(&self, account: Uuid, node_id: Uuid)

@@ -3,9 +3,9 @@
 **Component**: 02_tree
 **Producer task**: E-13/c03 — `_docs/02_tasks/todo/B03-03_tree_reader.md` (contributors: E-13/c12 `B03-12_tree_revision_lookups.md`, E-13/c14 `B03-14_tree_thumb_state_listing.md`); keys assigned at Step 4
 **Consumer tasks**: E-14/c02, E-14/c04, E-14/c08, E-14/c10 (this batch); E-16 (06 sharing), E-17 (07 admin), E-18 (08 media_jobs), E-21 (11 http_api), E-22 (12 operator_cli), E-30 (20 vault_service), resolved at Step 4
-**Version**: 1.5.0
+**Version**: 1.6.0
 **Status**: draft (frozen when the producer task passes review)
-**Last Updated**: 2026-11-04
+**Last Updated**: 2026-12-24
 
 ## Purpose
 
@@ -19,6 +19,7 @@ Signatures: part 2 § 02 tree (`TreeReader`, `LiveUsageSource`). Behaviour per m
 |---|---|---|
 | `get_node(account, Id \| Root)` | `NodeView` of a node of this account; a node under a tombstoned ancestor is reported as deleted (bounded parent-chain walk, independent of the cascade) | `NotFound` (also another account's id) |
 | `list_children(account, folder, after_name_key?, limit?)` | Live children ordered by `name_key`; keyset cursor; default `listing_default_limit` (1000), clamped to `listing_max_limit`; items carry size, client mtime, content hash, media type, `thumb_state` (`ready`, `pending`, `failed`, `none`; `none` when no `ThumbnailStateSource` is wired) | `NotFound`, `NotAFolder`, `InvalidCursor` |
+| `list_folders(account, folder, after_name_key?, limit?)` | `list_children` with the folders alone: the same order, cursor, limits and errors | `NotFound`, `NotAFolder`, `InvalidCursor` |
 | `find_live_node(account, parent, name)` | The live child whose `name_key` equals the folded `name`; tombstones never match | none (absent result) |
 | `resolve_live_file(account, node)` | `Found(LiveFile{kind = File, revision = current, blob_ref = blob id})`, `Found(LiveFile{kind = Folder})` with empty revision and blob ref, or `Gone` (tombstoned, purged, other account, or any ancestor tombstoned) | none |
 | `root_node(account)` | The account's single root | none |
@@ -77,4 +78,5 @@ Signatures: part 2 § 02 tree (`TreeReader`, `LiveUsageSource`). Behaviour per m
 | 1.2.0 | 2026-11-13 | Revision reads, `describe_blobs` default, `TreeReader` and `LiveUsageSource` implemented | AZ-3716 |
 | 1.3.0 | 2026-11-13 | `NodeView.thumb_state` filled by `list_children` from `ThumbnailStateSource` | AZ-3718 |
 | 1.5.0 | 2026-11-17 | `describe_blob_revisions` (additive): the missing-blob report of `doctor` needs the account and revision id as well as the path (AZ-3809); `describe_blobs` is unchanged | AZ-3809 |
+| 1.6.0 | 2026-12-24 | Additive: `list_folders`, for the photo grid, which shows every folder above the files (loop 40); `SharedTree` has it too | grid-folders-first-across-pages |
 | 1.4.0 | 2026-11-14 | v1.2 `NodeView.vault` and `LiveFile.vault` (the node's `vault_id` is set) on every read that returns them; 03 reads the parent's for the vault file limit, 06 the target's for the share refusal | AZ-3927 |

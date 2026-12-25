@@ -58,6 +58,18 @@ impl TreeReader for CollectingTree {
             .await
     }
 
+    async fn list_folders(
+        &self,
+        account: Uuid,
+        folder_id: Uuid,
+        after_name_key: Option<&str>,
+        limit: u32,
+    ) -> Result<ListingPage, TreeReaderError> {
+        self.inner
+            .list_folders(account, folder_id, after_name_key, limit)
+            .await
+    }
+
     async fn find_live_node(
         &self,
         account: Uuid,

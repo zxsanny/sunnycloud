@@ -59,9 +59,15 @@
   let uploadError = $state<string | null>(null);
   let dragging = $state(false);
   const selection = new Selection();
+  const grid = $derived(viewPreference.mode === 'grid');
+  /** The rows on the page: the grid has every folder of the open folder, the list only the loaded pages. */
+  const shown = $derived(grid ? folderStore.gridItems : folderStore.items);
+  $effect(() => {
+    if (grid && folderStore.foldersMissing) untrack(() => void folderStore.loadFolders());
+  });
   /** Where the menu of the selection is open; it is for the selected rows that are still in the folder. */
   let menu = $state<MenuPlace | null>(null);
-  const menuNodes = $derived(menu === null ? [] : selection.pick(folderStore.items));
+  const menuNodes = $derived(menu === null ? [] : selection.pick(shown));
   /** Where the menu of the empty space is open. */
   let blankMenu = $state<MenuPlace | null>(null);
   /** The server has another page of this folder and the last request for it did not fail. */
@@ -391,7 +397,7 @@
           <Button size="sm" onclick={() => folderStore.open(folderId, shareId)}>Retry</Button>
         {/snippet}
       </Banner>
-    {:else if folderStore.status !== 'ready'}
+    {:else if folderStore.status !== 'ready' || (grid && !folderStore.foldersReady)}
       <div aria-busy="true" aria-label="Loading the folder">
         <table class="w-full table-fixed border-collapse">
           <tbody>
@@ -420,10 +426,10 @@
         {/if}
       </div>
     {:else}
-      {#if viewPreference.mode === 'grid'}
-        {#if editable}<SelectionBar {selection} loaded={folderStore.items} />{/if}
+      {#if grid}
+        {#if editable}<SelectionBar {selection} loaded={shown} />{/if}
         <FileGrid
-          items={folderStore.items}
+          items={shown}
           {more}
           onmore={() => void folderStore.loadMore()}
           onopen={open}

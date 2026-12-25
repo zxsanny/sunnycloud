@@ -1022,7 +1022,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The live children of a folder by name key, `after` the key of the last one seen */
+        /** The live children of a folder by name key, `after` the key of the last one seen; `kind=folder` for the folders alone */
         get: operations["get_nodes__id__children"];
         put?: never;
         post?: never;
@@ -1525,7 +1525,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The live children of a shared folder by name key, vaults left out */
+        /** The live children of a shared folder by name key, vaults left out; `kind=folder` for the folders alone */
         get: operations["get_received_shares__share_id__nodes__id__children"];
         put?: never;
         post?: never;
@@ -9107,6 +9107,7 @@ export interface operations {
             query?: {
                 after?: string;
                 limit?: number;
+                kind?: string;
             };
             header?: never;
             path: {
@@ -12606,6 +12607,7 @@ export interface operations {
             query?: {
                 after?: string;
                 limit?: number;
+                kind?: string;
             };
             header?: never;
             path: {

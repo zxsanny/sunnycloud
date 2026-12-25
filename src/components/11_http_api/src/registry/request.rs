@@ -178,6 +178,15 @@ pub(super) fn query_text(
         .transpose()
 }
 
+/// Whether a listing is asked for its folders alone: `kind=folder`. Any other `kind` is a 400 for that field.
+pub(super) fn only_folders(uri: &Uri, request_id: CorrelationId) -> Result<bool, ApiProblem> {
+    match query_value(uri, "kind") {
+        None => Ok(false),
+        Some("folder") => Ok(true),
+        Some(_) => Err(ApiProblem::validation("kind", "malformed", request_id)),
+    }
+}
+
 /// Every `name=value` of the query in arrival order, form-decoded (`+` is a space, `%XX` a byte); a pair with
 /// no `=` has an empty value. `None` for a bad escape or bytes that are not UTF-8.
 pub(super) fn query_pairs(uri: &Uri) -> Option<Vec<(String, String)>> {

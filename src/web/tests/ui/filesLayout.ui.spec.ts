@@ -89,3 +89,32 @@ for (const width of [375, 888, 1280]) {
     await page.screenshot({ path: test.info().outputPath(`grid-${width}.png`) });
   });
 }
+
+test('the grid shows a folder that sorts after 1,000 files at once, and scrolling adds none', async ({
+  page,
+}) => {
+  // Arrange
+  const api = new FakeApi();
+  for (let i = 0; i < 1000; i += 1)
+    api.tree.add(api.tree.root, { name: `f-${String(i).padStart(4, '0')}`, kind: 'file' });
+  for (const name of ['alpha', 'zulu']) api.tree.add(api.tree.root, { name, kind: 'folder' });
+  await api.attach(page.context());
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.goto('/');
+
+  // Act
+  await page.getByRole('button', { name: 'Photo grid' }).click();
+
+  // Assert
+  const tiles = page.getByRole('rowgroup', { name: 'Folders' });
+  await expect(tiles.getByRole('row')).toHaveText([/alpha/, /zulu/]);
+  const top = await page.getByRole('row', { name: 'f-0000' }).boundingBox();
+  await page.screenshot({ path: test.info().outputPath('grid-1000.png') });
+  await expect(async () => {
+    await page.mouse.wheel(0, 20_000);
+    await expect(page.getByRole('row', { name: 'f-0999' })).toBeVisible({ timeout: 200 });
+  }).toPass();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(tiles.getByRole('row')).toHaveText([/alpha/, /zulu/]);
+  expect(await page.getByRole('row', { name: 'f-0000' }).boundingBox()).toEqual(top);
+});

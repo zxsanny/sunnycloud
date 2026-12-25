@@ -40,6 +40,7 @@ const CHILDREN_PARAMS: &[Param] = &[
     ID,
     Param::query("after", ParamType::String),
     Param::query("limit", ParamType::Integer),
+    Param::query("kind", ParamType::String),
 ];
 const FILE_PARAMS: &[Param] = &[SHARE, NODE_ID];
 const REVISION_PARAMS: &[Param] = &[
@@ -143,7 +144,7 @@ const DELETE_NODE: RouteSpec = RouteSpec::new(
 .success(204);
 
 const LIST_CHILDREN: RouteSpec = read(HttpMethod::Get, CHILDREN, "SharedTree::list_children")
-    .summary("The live children of a shared folder by name key, vaults left out")
+    .summary("The live children of a shared folder by name key, vaults left out; `kind=folder` for the folders alone")
     .params(CHILDREN_PARAMS)
     .errors(CHILDREN_ERRORS)
     .response(wire::NODE_LISTING);

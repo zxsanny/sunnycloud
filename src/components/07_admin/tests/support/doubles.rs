@@ -133,6 +133,16 @@ impl TreeReader for TreeReaderDouble {
         Err(TreeReaderError::Unexpected(NOT_CALLED.into()))
     }
 
+    async fn list_folders(
+        &self,
+        _account: Uuid,
+        _folder_id: Uuid,
+        _after_name_key: Option<&str>,
+        _limit: u32,
+    ) -> Result<ListingPage, TreeReaderError> {
+        Err(TreeReaderError::Unexpected(NOT_CALLED.into()))
+    }
+
     async fn find_live_node(
         &self,
         _account: Uuid,

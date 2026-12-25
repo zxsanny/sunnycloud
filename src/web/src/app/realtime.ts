@@ -18,7 +18,7 @@ type RowFrame = Omit<Extract<SharedUpdate, { type: 'sharedChange' }>, 'type' | '
 
 /** The row of the open folder `parentId` that a pushed frame describes. */
 function rowOf(frame: RowFrame, parentId: string): NodeView {
-  const held = folderStore.items.find((item) => item.node_id === frame.nodeId);
+  const held = folderStore.rowOf(frame.nodeId);
   return {
     node_id: frame.nodeId,
     parent_id: parentId,

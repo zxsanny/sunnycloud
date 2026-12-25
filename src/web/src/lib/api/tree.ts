@@ -40,10 +40,10 @@ export function treeCalls(client: Client<paths>, send: Send, shareId: string | n
       send(() => client.GET(at('/api/v1/nodes/{id}'), { params: { path: { id } } })),
     getRevision: (id: string) =>
       send(() => client.GET(at('/api/v1/revisions/{id}'), { params: { path: { id } } })),
-    getNodeChildren: (id: string, after?: string | null, limit?: number) =>
+    getNodeChildren: (id: string, after?: string | null, limit?: number, kind?: 'folder') =>
       send(() =>
         client.GET(at('/api/v1/nodes/{id}/children'), {
-          params: { path: { id }, query: { after: after ?? undefined, limit } },
+          params: { path: { id }, query: { after: after ?? undefined, limit, kind } },
         }),
       ),
     /** The current version of a file and the earlier ones still kept, newest first (ADR-026). */

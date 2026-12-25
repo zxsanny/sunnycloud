@@ -27,7 +27,7 @@ pub(crate) struct ListedNode {
 }
 
 macro_rules! listing_page_sql {
-    ($filter:literal) => {
+    ($($filter:literal)*) => {
         concat!(
             "SELECT n.parent_id, n.kind, n.name, n.deleted_at IS NOT NULL, \
              n.current_revision_id, r.size, r.content_hash, r.media_type, \
@@ -38,7 +38,7 @@ macro_rules! listing_page_sql {
              FROM nodes n LEFT JOIN revisions r ON r.id = n.current_revision_id AND r.account_id = n.account_id \
              WHERE n.parent_id = $1 AND n.account_id = $2 AND n.deleted_at IS NULL \
              AND n.name_key > COALESCE($3, '') ",
-            $filter,
+            $($filter,)*
             "ORDER BY n.name_key LIMIT $4"
         )
     };
@@ -65,12 +65,19 @@ const LIVE_FILE: &str = "SELECT n.parent_id, n.kind, n.deleted_at IS NOT NULL, r
 /// revision by primary key. `$4` is the page size plus one, the extra row telling whether a next page exists.
 /// Public for the plan test only.
 #[doc(hidden)]
-pub const LISTING_PAGE_SQL: &str = listing_page_sql!("");
+pub const LISTING_PAGE_SQL: &str = listing_page_sql!();
+
+const FOLDERS_PAGE: &str = listing_page_sql!("AND n.kind = 'folder' ");
 
 /// The same page for a member of a share: only the children in the folder's own vault, or in none, so a vault below
 /// an ordinary folder is left out and the contents of a shared vault root are listed (ADR-021).
 const SHARED_LISTING_PAGE: &str = listing_page_sql!(
     "AND n.vault_id IS NOT DISTINCT FROM (SELECT f.vault_id FROM nodes f WHERE f.id = $1 AND f.account_id = $2) "
+);
+
+const SHARED_FOLDERS_PAGE: &str = listing_page_sql!(
+    "AND n.vault_id IS NOT DISTINCT FROM (SELECT f.vault_id FROM nodes f WHERE f.id = $1 AND f.account_id = $2) "
+    "AND n.kind = 'folder' "
 );
 
 pub(crate) async fn root(tx: &mut DbTx, account: Uuid) -> Result<Option<Uuid>, DbError> {
@@ -163,6 +170,8 @@ pub(crate) struct Page<'a> {
     pub fetch: i64,
     /// Whether every child is listed (the owner), or only those in the folder's own vault or in none (a member).
     pub vaults: bool,
+    /// Only the folders.
+    pub folders: bool,
 }
 
 /// At most `fetch` live children of `folder` whose key sorts after `after`.
@@ -171,10 +180,11 @@ pub(crate) async fn page(
     account: Uuid,
     page: &Page<'_>,
 ) -> Result<Vec<ListedNode>, DbError> {
-    let statement = if page.vaults {
-        LISTING_PAGE_SQL
-    } else {
-        SHARED_LISTING_PAGE
+    let statement = match (page.vaults, page.folders) {
+        (true, false) => LISTING_PAGE_SQL,
+        (true, true) => FOLDERS_PAGE,
+        (false, false) => SHARED_LISTING_PAGE,
+        (false, true) => SHARED_FOLDERS_PAGE,
     };
     let rows = sqlx::query(statement)
         .bind(page.folder)

@@ -52,6 +52,10 @@ async fn a_member_reads_the_shared_folder_and_what_lies_below_it_without_the_vau
         .list_children(scope, world.top, first.next.as_deref(), 1)
         .await
         .expect("second page");
+    let folders = tree
+        .list_folders(scope, world.top, None, 0)
+        .await
+        .expect("the folders of the top");
     let file = tree
         .resolve_live_file(scope, world.a)
         .await
@@ -82,6 +86,8 @@ async fn a_member_reads_the_shared_folder_and_what_lies_below_it_without_the_vau
     assert_eq!(first.next.as_deref(), Some("a.txt"));
     assert_eq!(names(&second.items), ["sub"]);
     assert_eq!(second.next, None, "the vault is not counted as a next page");
+    assert_eq!(names(&folders.items), ["sub"], "no file and no vault");
+    assert_eq!(folders.next, None);
     let LiveFileLookup::Found(file) = file else {
         panic!("the file is in the share");
     };
@@ -112,6 +118,7 @@ async fn everything_outside_the_shared_folder_answers_as_a_random_id_and_nothing
                 "{:?}",
                 tree.update_node(scope, world.a, None, Some(node)).await
             ),
+            format!("{:?}", tree.list_folders(scope, node, None, 0).await),
         ];
         given.extend(changes(&world, scope, node).await);
         answers.push((what, given));

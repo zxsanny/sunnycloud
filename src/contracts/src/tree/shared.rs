@@ -36,6 +36,15 @@ pub trait SharedTree: Send + Sync {
         limit: u32,
     ) -> Result<ListingPage, TreeReaderError>;
 
+    /// `list_children` with the folders alone, paged by the same cursor.
+    async fn list_folders(
+        &self,
+        scope: &SharedScope,
+        folder_id: Uuid,
+        after_name_key: Option<&str>,
+        limit: u32,
+    ) -> Result<ListingPage, TreeReaderError>;
+
     /// The picture that a page of `folder_id` starts from. The page lists the folder after this call.
     async fn watch_folder(
         &self,

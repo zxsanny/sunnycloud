@@ -266,6 +266,21 @@ describe('the file browser: views and uploads', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
+  it('shows a folder that sorts after 200 files among the folder tiles before any scrolling', async () => {
+    // Arrange
+    for (let i = 0; i < 230; i += 1) server.add(server.root, { name: `f-${i}`, kind: 'file' });
+    server.add(server.root, { name: 'zebra', kind: 'folder' });
+    viewPreference.set('grid');
+
+    // Act
+    open();
+
+    // Assert
+    const tiles = await screen.findByRole('rowgroup', { name: 'Folders' });
+    expect(within(tiles).getByRole('row', { name: 'zebra' })).toBeInTheDocument();
+    expect(folderStore.items).toHaveLength(200);
+  });
+
   it('works with blocked storage and shows the list', async () => {
     // Arrange
     vi.spyOn(console, 'warn').mockImplementation(() => {});

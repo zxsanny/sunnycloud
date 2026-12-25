@@ -64,6 +64,18 @@ impl SharedTree for RecordingSharedTree {
         self.answer(key, scope, arguments, TreeReaderError::Unexpected)
     }
 
+    async fn list_folders(
+        &self,
+        scope: &SharedScope,
+        folder_id: Uuid,
+        after_name_key: Option<&str>,
+        limit: u32,
+    ) -> Result<ListingPage, TreeReaderError> {
+        let key = "SharedTree::list_folders";
+        let arguments = (folder_id, after_name_key, limit);
+        self.answer(key, scope, arguments, TreeReaderError::Unexpected)
+    }
+
     async fn watch_folder(
         &self,
         scope: &SharedScope,

@@ -37,6 +37,7 @@ const CHILDREN_PARAMS: &[Param] = &[
     ID,
     Param::query("after", ParamType::String),
     Param::query("limit", ParamType::Integer),
+    Param::query("kind", ParamType::String),
 ];
 const REVISIONS_PARAMS: &[Param] = &[
     Param::query("client_device", ParamType::String),
@@ -148,7 +149,7 @@ const LIST_CHILDREN: RouteSpec = RouteSpec::new(
     SESSION_OR_DEVICE,
     BodyClass::None,
 )
-.summary("The live children of a folder by name key, `after` the key of the last one seen")
+.summary("The live children of a folder by name key, `after` the key of the last one seen; `kind=folder` for the folders alone")
 .params(CHILDREN_PARAMS)
 .errors(CHILDREN_ERRORS)
 .response(wire::NODE_LISTING);

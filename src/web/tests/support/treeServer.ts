@@ -148,11 +148,22 @@ export class TreeServer {
   private listing(id: string, query: URLSearchParams): Response {
     if (!this.nodes.has(id)) return problem(404, 'not_found');
     const all = this.childrenOf(id);
+    if (query.get('kind') === 'folder') return this.foldersOf(all, query);
     const start = query.get('after') ? Number(query.get('after')?.slice(2)) : 0;
     const limit = Number(query.get('limit') ?? 1000);
     const items = all.slice(start, start + limit);
     const end = start + limit;
     return json({ items, next: end < all.length ? `c:${end}` : null });
+  }
+
+  /** The folders alone, by the same cursor: a position among all children. */
+  private foldersOf(all: Node[], query: URLSearchParams): Response {
+    const start = Number(query.get('after')?.slice(2) ?? 0);
+    const limit = Number(query.get('limit') ?? 1000);
+    const folders = all.slice(start).filter((node) => node.kind === 'folder');
+    const last = folders[limit - 1];
+    const next = folders.length > limit && last ? `c:${all.indexOf(last) + 1}` : null;
+    return json({ items: folders.slice(0, limit), next });
   }
 
   private membersOf(id: string): Response {

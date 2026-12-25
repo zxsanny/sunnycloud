@@ -15,6 +15,7 @@ use crate::auth::support::MEMBER_ACCOUNT;
 pub const OPEN_SHARE: &str = "UserShareService::open";
 pub const NODE_IN_SHARE: &str = "SharedTree::get_node";
 pub const CHILDREN: &str = "SharedTree::list_children";
+pub const FOLDERS: &str = "SharedTree::list_folders";
 pub const REVISION_IN_SHARE: &str = "SharedTree::get_revision";
 pub const FILE: &str = "SharedTree::resolve_live_file";
 pub const CREATE_FOLDER: &str = "SharedTree::create_folder";

@@ -17,8 +17,8 @@ use crate::json_body::{self, malformed};
 use crate::problem::ApiProblem;
 use crate::registry::media::wire::thumbnail_kind;
 use crate::registry::request::{
-    Answer, BODY_LIMIT, Services, User, query_number, query_text, query_uuid, query_value, refused,
-    uuid_param,
+    Answer, BODY_LIMIT, Services, User, only_folders, query_number, query_text, query_uuid,
+    query_value, refused, uuid_param,
 };
 use crate::registry::tree::{corrupt, wire};
 
@@ -101,11 +101,18 @@ pub(super) async fn list_children(
     let after = query_text(&uri, "after", user.request_id)?;
     let limit = query_number(&uri, "limit", user.request_id)?.unwrap_or(wire::DEFAULT_PAGE_LIMIT);
     let scope = open(&services, &user, &params).await?;
-    let page = services
-        .shared_tree
-        .list_children(&scope, folder, after.as_deref(), limit)
-        .await
-        .map_err(refused(user.request_id))?;
+    let page = if only_folders(&uri, user.request_id)? {
+        let folders = services
+            .shared_tree
+            .list_folders(&scope, folder, after.as_deref(), limit);
+        folders.await
+    } else {
+        let children = services
+            .shared_tree
+            .list_children(&scope, folder, after.as_deref(), limit);
+        children.await
+    }
+    .map_err(refused(user.request_id))?;
     Ok(Json(wire::listing(&page)).into_response())
 }
 

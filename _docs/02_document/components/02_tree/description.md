@@ -37,7 +37,7 @@ The reads and folder changes above for another user, kept inside the shared item
 | Method | Output | Notes |
 |---|---|---|
 | `get_node(account, id or Root)` | `NodeView` | `NotFound`; a node under a tombstoned ancestor is reported deleted at once (same parent-chain walk), as are the node lookups 03, 06, 08 and 11 rely on |
-| `list_children(account, folder, after_name_key?, limit)` | `ListingPage{items, next}` | default limit 1000; `NotFound`, `NotAFolder`, `InvalidCursor` |
+| `list_children(account, folder, after_name_key?, limit)` | `ListingPage{items, next}` | default limit 1000; `NotFound`, `NotAFolder`, `InvalidCursor`; `list_folders` is the same for the folders alone |
 | `find_live_node(account, parent, name)` | `Option<NodeRef>` | by `name_key`, live only |
 | `resolve_live_file(account, node_id)` | `LiveFile{kind, revision, blob_ref}` or `Gone` | `kind` is `File` or `Folder`; for a folder `revision` and `blob_ref` are empty, so callers tell "is a folder" from "gone" (tombstoned, purged, other account, or **any ancestor folder tombstoned**: the lookup walks the parent chain, bounded by depth, so it does not wait for the background cascade). `revision` is the current `RevisionView` (size, media type, content hash); `blob_ref` is the revision's `blob_id` (03 resolves key material through `BlobCatalog`) |
 | `root_node(account)` | `NodeRef` | e.g. `root_node_id` in 07's account view |
@@ -107,7 +107,7 @@ The account advisory lock is taken by `publish` (single and batch), by `update_n
 |---|---|---|---|
 | `/api/v1/nodes/root` | GET | SessionOrDevice | the account root |
 | `/api/v1/nodes/{id}` | GET, PATCH, DELETE | SessionOrDevice | metadata incl. current revision; PATCH `{name?, parent_id?}` (no `base_revision`); DELETE `?base_revision=` |
-| `/api/v1/nodes/{id}/children` | GET | SessionOrDevice | keyset `?after=<name_key>&limit=`; items carry size, mtime, hash, media type, `thumb_state` |
+| `/api/v1/nodes/{id}/children` | GET | SessionOrDevice | keyset `?after=<name_key>&limit=`, `kind=folder` for the folders alone; items carry size, mtime, hash, media type, `thumb_state` |
 | `/api/v1/nodes` | POST | SessionOrDevice | create folder `{parent_id, name}`; files are created by commits (03) |
 | `/api/v1/revisions/{id}` | GET | SessionOrDevice | metadata plus blocklist |
 | `/api/v1/revisions` | GET | SessionOrDevice | filter `client_device` (camera-backup reinstall, AC-46); keyset paging |

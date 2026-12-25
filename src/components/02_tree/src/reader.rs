@@ -30,6 +30,14 @@ pub struct PgTreeReader {
     pub(crate) thumbnails: Option<Arc<dyn ThumbnailStateSource>>,
 }
 
+/// What one listing page asks for: `folders` leaves the files out.
+pub(crate) struct Listing<'a> {
+    pub folder_id: Uuid,
+    pub after_name_key: Option<&'a str>,
+    pub limit: u32,
+    pub folders: bool,
+}
+
 impl PgTreeReader {
     pub fn new(db: Db, config: &TreeConfig) -> Self {
         PgTreeReader {
@@ -73,8 +81,13 @@ impl PgTreeReader {
         after_name_key: Option<&str>,
         limit: u32,
     ) -> Result<ListingPage, TreeReaderError> {
-        self.list(account, None, folder_id, after_name_key, limit)
-            .await
+        let page = Listing {
+            folder_id,
+            after_name_key,
+            limit,
+            folders: false,
+        };
+        self.list(account, None, &page).await
     }
 
     /// The listing of the account itself, or of a member through `share`: then the folder lies in the share's reach
@@ -83,10 +96,14 @@ impl PgTreeReader {
         &self,
         account: Uuid,
         share: Option<&SharedScope>,
-        folder_id: Uuid,
-        after_name_key: Option<&str>,
-        limit: u32,
+        listing: &Listing<'_>,
     ) -> Result<ListingPage, TreeReaderError> {
+        let Listing {
+            folder_id,
+            after_name_key,
+            limit,
+            folders,
+        } = *listing;
         if after_name_key.is_some_and(|cursor| !is_name_key(cursor)) {
             return Err(TreeReaderError::InvalidCursor);
         }
@@ -117,6 +134,7 @@ impl PgTreeReader {
                     after: after_name_key,
                     fetch,
                     vaults: share.is_none(),
+                    folders,
                 };
                 let mut rows = reader_repo::page(tx, account, &page)
                     .await

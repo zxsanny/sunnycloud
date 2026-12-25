@@ -3,7 +3,7 @@
 **Component**: 11_http_api
 **Producer task**: E-21/c11 — `_docs/02_tasks/todo/B07-11_route_registry_openapi.md` (contributors: E-21/c04 security headers, E-21/c05 body classes and timeouts, E-21/c07 auth classes and credential transport, E-21/c08 CSRF rule, E-21/c12, c13, c14 route rows; E-21/c15 worker and test-clock rows, `_docs/02_tasks/todo/AZ-3831_internal_router_test_clock.md`); keys assigned at Step 4
 **Consumer tasks**: E-21/c18 (CSRF and IDOR generators), E-15/c13 (scope declaration check), E-30/c06 (vault routes, v1.2), E-23 (`HttpSyncClient`, all operations it calls), E-26/c06 (generated `ApiClient`), E-24 and E-27/E-28 (through `sync-core` and `mobile_backup`), E-20/c03 (worker routes), E-31 (FT-P-70, NFT-SEC-09, NFT-SEC-13, NFT-SEC-50); resolved at Step 4
-**Version**: 1.34.0
+**Version**: 1.35.0
 **Status**: draft
 **Last Updated**: 2026-12-24
 
@@ -208,7 +208,7 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | Tree (c13) | GET | `/api/v1/nodes/{id}` | SoD | None | no | `TreeReader::get_node` |
 | Tree (c13) | PATCH | `/api/v1/nodes/{id}` | SoD | Small | yes | `TreeService::update_node` |
 | Tree (c13) | DELETE | `/api/v1/nodes/{id}?base_revision=` | SoD | None | yes | `TreeService::delete_node` |
-| Tree (c13) | GET | `/api/v1/nodes/{id}/children?after=&limit=` | SoD | None | no | `TreeReader::list_children` |
+| Tree (c13) | GET | `/api/v1/nodes/{id}/children?after=&limit=&kind=` (`kind=folder`: the folders alone; any other value 400) | SoD | None | no | `TreeReader::list_children`, `list_folders` |
 | Tree (c13) | GET | `/api/v1/revisions/{id}` | SoD | None | no | `TreeReader::get_revision` |
 | Tree (c13) | GET | `/api/v1/revisions?client_device=` | SoD | None | no | `TreeService::find_revisions` |
 | Tree (c13) | POST | `/api/v1/revisions:lookup` | SoD | Query (Open point 4) | no | `TreeReader::lookup_revisions` |
@@ -239,7 +239,7 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | Sharing with users (E-34) | GET | `/api/v1/received-shares/{share_id}/nodes/{id}` | SO | None | no | `UserShareService::open`, then `SharedTree::get_node` |
 | Sharing with users (E-34) | POST | `/api/v1/received-shares/{share_id}/nodes` | SO | Small | yes | `open`, then `SharedTree::create_folder` (201) |
 | Sharing with users (E-34) | PATCH, DELETE | `/api/v1/received-shares/{share_id}/nodes/{id}` | SO | Small / None | yes | `open`, then `SharedTree::update_node` / `delete_node` (204) |
-| Sharing with users (E-34) | GET | `/api/v1/received-shares/{share_id}/nodes/{id}/children?after=&limit=` | SO | None | no | `open`, then `SharedTree::list_children` |
+| Sharing with users (E-34) | GET | `/api/v1/received-shares/{share_id}/nodes/{id}/children?after=&limit=&kind=` (`kind` as above) | SO | None | no | `open`, then `SharedTree::list_children`, `list_folders` |
 | Sharing with users (E-34) | GET | `/api/v1/received-shares/{share_id}/revisions/{id}` | SO | None | no | `open`, then `SharedTree::get_revision` |
 | Sharing with users (E-34) | GET, HEAD | `/api/v1/received-shares/{share_id}/nodes/{node_id}/content` | SO | None | no | `open`, `SharedTree::resolve_live_file`, then `DownloadService::open_revision_content(Revision)` as the owner |
 | Sharing with users (E-34) | GET, HEAD | `/api/v1/received-shares/{share_id}/revisions/{revision_id}/content` | SO | None | no | `open`, `SharedTree::get_revision`, then the same download; `retained_ok` never |
@@ -404,3 +404,4 @@ Abbreviations: auth class `Pub`, `S`, `SoD` (SessionOrDevice), `SO` (SessionOnly
 | 1.32.0 | 2026-12-24 | Additive: upload links: `POST /shares` takes `upload_limit`, `GET /shares` items gain `upload`, `GET /public-shares/{token}` answers `{name, expires_at, bytes_left}` for one (ADR-027) | AZ-4787 |
 | 1.33.0 | 2026-12-24 | Additive: the upload routes of a visitor (`/public-shares/{token}/uploads`, `/staged-uploads`, `/commits`, `/commits:batch`), codes `upload_link_full` and `cannot_receive` (507), `through_upload_link` in a version | AZ-4788 |
 | 1.34.0 | 2026-12-24 | The writing routes of a visitor may answer 503 `overloaded`: 16 at a time for the links of one owner | AZ-4789 |
+| 1.35.0 | 2026-12-24 | Additive: `kind=folder` on the two children listings | grid-folders-first-across-pages |

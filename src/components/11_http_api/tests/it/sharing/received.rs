@@ -22,10 +22,13 @@ async fn a_shared_item_answers_as_the_owners_own_routes_do() {
         .push("TreeReader::get_revision", read(revision()));
     stack.script.push(NODE_IN_SHARE, read(node()));
     stack.script.push(CHILDREN, read(page()));
+    stack.script.push("TreeReader::list_folders", read(page()));
+    stack.script.push(FOLDERS, read(page()));
     stack.script.push(REVISION_IN_SHARE, read(revision()));
     let tails = [
         format!("/nodes/{NODE}"),
         format!("/nodes/{NODE}/children?after=a&limit=5"),
+        format!("/nodes/{NODE}/children?kind=folder&after=a&limit=5"),
         format!("/revisions/{REVISION}"),
     ];
 
@@ -46,10 +49,11 @@ async fn a_shared_item_answers_as_the_owners_own_routes_do() {
         [
             in_share(NODE_IN_SHARE, &format!("({NODE},)")),
             in_share(CHILDREN, &format!("({NODE}, Some(\"a\"), 5)")),
+            in_share(FOLDERS, &format!("({NODE}, Some(\"a\"), 5)")),
             in_share(REVISION_IN_SHARE, &format!("({REVISION},)")),
         ]
     );
-    assert_eq!(stack.log(OPEN_SHARE), vec![opened(); 3]);
+    assert_eq!(stack.log(OPEN_SHARE), vec![opened(); 4]);
     stack.stop().await;
 }
 

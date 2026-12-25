@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::folder_watch::{CHANGE_BATCH, WATCH_LIMIT};
 use crate::publish::Commit;
-use crate::reader::{PgTreeReader, live_file_in};
+use crate::reader::{Listing, PgTreeReader, live_file_in};
 use crate::service::{PgTreeService, unexpected};
 use crate::{maintenance_repo, node_repo, reader, revision_repo, shared_repo};
 
@@ -282,9 +282,29 @@ impl SharedTree for PgSharedTree {
         after_name_key: Option<&str>,
         limit: u32,
     ) -> Result<ListingPage, TreeReaderError> {
-        self.reader
-            .list(scope.owner(), Some(scope), folder_id, after_name_key, limit)
-            .await
+        let page = Listing {
+            folder_id,
+            after_name_key,
+            limit,
+            folders: false,
+        };
+        self.reader.list(scope.owner(), Some(scope), &page).await
+    }
+
+    async fn list_folders(
+        &self,
+        scope: &SharedScope,
+        folder_id: Uuid,
+        after_name_key: Option<&str>,
+        limit: u32,
+    ) -> Result<ListingPage, TreeReaderError> {
+        let page = Listing {
+            folder_id,
+            after_name_key,
+            limit,
+            folders: true,
+        };
+        self.reader.list(scope.owner(), Some(scope), &page).await
     }
 
     async fn watch_folder(
