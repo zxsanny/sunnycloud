@@ -13,6 +13,8 @@ source: 2026-12-23, the release of ef7cea45
 - An image finished in the last seconds before a power cut may be damaged: build it again.
 - **It happened again on 2026-12-25 at 20:09**, by a test run of an agent: 16 test threads and a compile at `CPUQuota=1400%`
   with no guard on the UPS load. The live site was down for about three minutes; the database recovered by itself.
-  Every heavy command on rig now goes through `scripts/dev/rig-run.sh COMMAND`: it starts at 200 %, rises to 800 % only
-  while the load is under 45 %, and kills the command at 70 %. Never a bare `systemd-run` with a fixed limit.
+  Every heavy command on rig now goes through `scripts/dev/rig-run.sh COMMAND`: it measures first, starts with 2
+  cores, gives more only while the whole server takes under 290 W, takes them back from 330 W and kills the command at 375 W.
+  The owner's limit is 400 W (2026-12-25: the UPS gives 410 W at most; `ups.load` is a percentage of that). Temporary: the
+  server moves to a better power supply around mid-January 2027. Never a bare `systemd-run` with a fixed limit.
 - `/tmp` (the scratchpad too) is in memory: a power cut empties it. Per-user containers stay stopped after a restart.
