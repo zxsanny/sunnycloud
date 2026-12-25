@@ -11,3 +11,8 @@ source: 2026-12-23, the release of ef7cea45
 - `docker kill` does not stop a build in a buildx container: the container starts again. End the `docker compose build` process
   first, then `docker buildx rm --force <builder>`.
 - An image finished in the last seconds before a power cut may be damaged: build it again.
+- **It happened again on 2026-12-25 at 20:09**, by a test run of an agent: 16 test threads and a compile at `CPUQuota=1400%`
+  with no guard on the UPS load. The live site was down for about three minutes; the database recovered by itself.
+  Every heavy command on rig now goes through `scripts/dev/rig-run.sh COMMAND`: it starts at 200 %, rises to 800 % only
+  while the load is under 45 %, and kills the command at 70 %. Never a bare `systemd-run` with a fixed limit.
+- `/tmp` (the scratchpad too) is in memory: a power cut empties it. Per-user containers stay stopped after a restart.
