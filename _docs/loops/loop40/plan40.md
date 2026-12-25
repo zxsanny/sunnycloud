@@ -12,13 +12,13 @@ ship: false
 | decompose-feature | 9.5 | Decompose Feature | no | 3 points |
 | implement | 10 | Implement | yes | grid-folders-first-across-pages |
 | feature-assess | 10.5 | Feature Assessment | yes | always |
-| run-tests | 11 | Run Tests | yes | focused on rig; the full suite waits for the owner (N28) |
+| run-tests | 11 | Run Tests | yes | the full suite on rig, 24 threads |
 | test-spec-sync | 12 | Test-Spec Sync | no | no project AC changed |
 | update-docs | 13 | Update Docs | yes | contracts of 02, 06 and 11 |
 | security | 14 | Security Audit | yes | `lite`: a query parameter from outside |
 | performance | 15 | Performance Test | no | no latency target |
-| local-deploy | - | Local deploy | yes | always; waits with the full suite |
-| smoke | - | Smoke | yes | always; waits with the full suite |
+| local-deploy | - | Local deploy | yes | always; waits for N29 |
+| smoke | - | Smoke | yes | always; waits for N29 |
 | deploy | 16 | Deploy | no | no ship intent |
 | retrospective | 17 | Retrospective | no | routine loop |
 
@@ -26,4 +26,5 @@ ship: false
 
 | need | for | verified by | status |
 |------|-----|-------------|--------|
-| The owner's word on where the full suite and the local stack run (rig's UPS, N28) | run-tests, local-deploy, smoke | `upsc eaton ups.status` | asked 2026-12-24, answer "not yet" |
+| The owner's word on where the full suite and the local stack run (rig's UPS, N28) | run-tests, local-deploy, smoke | `upsc eaton ups.status` | done 2026-12-25: rig, at most 24 threads |
+| How the acceptance stack runs on rig (N29) | local-deploy, smoke | the walk of `smoke40.md` has run | open |

@@ -4,18 +4,18 @@
 flow: existing-code
 kind: product
 step: 11
-name: Run Tests
+name: Smoke
 status: in_progress
 sub_step:
   phase: 1
-  name: full-gate
-  detail: "code and focused checks done, uncommitted; full CI gate, stack smoke and commit wait for the owner (N28)"
+  name: local-deploy
+  detail: "0d85cc58 pushed, gates green; the acceptance stack does not start on rig, waits for N29"
 retry_count: 0
 tracker: jira
 loop: 40
-waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20, N23, N28
+waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20, N23, N28, N29
 branch: dev
-plan_step_index: 3
+plan_step_index: 7
 assess_round: 0
 role: launcher
 

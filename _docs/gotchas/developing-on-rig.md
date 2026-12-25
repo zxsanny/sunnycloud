@@ -18,6 +18,12 @@ source: 2026-12-24, the owner moves development from zxstation to rig
 - **Browser tests.** Chromium for Playwright lies in `/azaion/caches/ms-playwright` (the system disk is nearly full): run
   `PLAYWRIGHT_BROWSERS_PATH=/azaion/caches/ms-playwright bun run test:ui`. Without the variable every browser test fails with
   "download new browsers".
+- **Full suite.** Ran on 2026-12-25 with the owner's word: `NEXTEST_TEST_THREADS=24`, pinned to 20 CPUs, in a
+  `systemd-run --user --scope` whose `CPUQuota` a small loop raised from 800 % while `ups.load` stayed under 66. 16 minutes with
+  the instrumented build, load 71 % at most. The database tests refuse a server that holds other databases: drop your own first.
+- **Acceptance stack does not start (N29).** AppArmor refuses the units' sandbox (`TemporaryFileSystem=`, `PrivatePIDs=`):
+  every unit restarts with `226/NAMESPACE` and the logs stay empty. It also needs `DECODER_INIT=/usr/libexec/docker/docker-init`,
+  and `DOCKER_HOST` as above, or its database lands on the live site's engine.
 - **Disk.** The system disk is nearly full (13 GB free). Everything large goes to `/azaion`: `~/.cargo` and `~/.rustup` are
   links to `/azaion/caches`, `/develop` is a link to `/azaion/dev`.
 - **Not on rig:** Flutter and the Android SDK, the ssh aliases of the Mac and the Windows laptop, `secrets-dev/` (on zxstation).
