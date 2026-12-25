@@ -35,8 +35,10 @@ test("loop 41: a person removed at the company is signed out", async ({ browser 
   const bob = await signInAlice(bobContext);
   bob.on("pageerror", (e) => problems.push(e.message));
   const root = await call(bob, "GET", "/nodes/root");
-  const folder = await call(bob, "POST", "/nodes", { parent_id: root.node_id, name: "handover" });
-  const link = await call(bob, "POST", "/shares", { node_id: folder.node_id });
+  await bob.locator('input[type="file"]').first().setInputFiles({ name: "handover.txt", mimeType: "text/plain", buffer: Buffer.from("all yours") });
+  const files = async () => (await call(bob, "GET", `/nodes/${root.node_id}/children`)).items;
+  await expect.poll(async () => (await files()).length, { timeout: 30_000 }).toBe(1);
+  const link = await call(bob, "POST", "/shares", { node_id: (await files())[0].node_id });
   const token = link.token ?? new URL(link.url).pathname.split("/").pop();
   const row = alice.getByRole("row").filter({ hasText: "Bob Builder" });
   const said = async () => {

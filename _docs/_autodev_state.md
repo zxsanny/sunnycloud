@@ -3,19 +3,19 @@
 ## Current Step
 flow: existing-code
 kind: product
-step: 10
-name: Implement
-status: in_progress
+step: 9
+name: New Task
+status: not_started
 sub_step:
   phase: 0
-  name: problem-intake
+  name: awaiting-invocation
   detail: ""
 retry_count: 0
 tracker: jira
 loop: 41
 waiting_on: decisions D61-D65 (2026-12-21); needs N6, N7, N9, N13, N19, N20, N23, N28, N30
 branch: dev
-plan_step_index: 1
+plan_step_index: 0
 assess_round: 0
 role: launcher
 

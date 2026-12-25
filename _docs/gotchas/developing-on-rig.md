@@ -34,3 +34,8 @@ source: 2026-12-24, the owner moves development from zxstation to rig
 - **Not on rig:** Flutter and the Android SDK, the ssh aliases of the Mac and the Windows laptop, `secrets-dev/` (on zxstation).
 - `rig-deploy.sh` calls `ssh rig`: deploys run from zxstation, where the images are built.
 - One `/autodev` main session on `dev` at a time: zxstation or rig (`sessions-on-two-hosts-do-not-see-each-other.md`).
+- The disk `/azaion` is shared by all projects. When another one builds images, tests fail with "database unavailable" or
+  "connect as the API role: Unavailable" after 5 s (13 of 4,982 in loop 41, and 9 more on timing; `/proc/pressure/io` showed 80 %). Do not chase
+  them one by one: repeat them against a database in memory: `docker run -d --name sunnycloud-pg18-gate -e POSTGRES_PASSWORD=dev
+  --shm-size 1g --tmpfs /var/lib/postgresql:rw,size=24g -p 127.0.0.1:57441:5432 postgres:18-trixie -c max_connections=500
+  -c fsync=off -c full_page_writes=off -c max_slot_wal_keep_size=1GB`, `DATABASE_URL` on port 57441, remove it afterwards.
