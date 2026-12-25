@@ -17,6 +17,13 @@ export function describeLoginError(reason: string | null): LoginErrorView | null
       text: 'No account was created: this server takes no new sign-ups right now. Ask your administrator for an invite link, then sign in again.',
     };
   }
+  if (reason === 'provider_refused') {
+    return {
+      variant: 'warning',
+      title: 'Another sign-in of this account was refused.',
+      text: 'Its provider no longer accepts it. Sign in the way you did before, or ask your administrator to let you back in.',
+    };
+  }
   if (reason === 'account_not_active') {
     return {
       variant: 'warning',

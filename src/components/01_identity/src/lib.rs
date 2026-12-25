@@ -6,7 +6,8 @@
 //! `register_hooks`, and the mobile code exchange), [`IdentitySessions`]
 //! (`SessionService`: refresh rotation, revocation, list, touch), [`IdentityDeviceGrants`]
 //! (`DeviceGrantService`: the RFC 8628 device grant, the device list and revocation, over a [`GeoLookup`],
-//! production: [`MaxmindGeoLookup`]), [`IdentityMaintenance`] (the `Janitor`), [`IdentityAccounts`]
+//! production: [`MaxmindGeoLookup`]), [`IdentityMaintenance`] (the `Janitor`),
+//! [`IdentitySignInChecks`] (the `Janitor` that asks the providers whether a sign-in is still valid, AZ-4824), [`IdentityAccounts`]
 //! (`AccountAdmin` and `AccountGuard`) and [`IdentityInvites`] (`InviteService` and `OperatorIdentityOps`: the
 //! setup token, invites and the admin reset, whose tokens sign-in redeems). Wrong
 //! device-approval codes count on the shared `sc_ratelimit::AbuseLimiter`, and the identity audit events go
@@ -42,6 +43,8 @@ mod session_cache;
 mod session_repo;
 mod session_service;
 mod sign_in;
+mod sign_in_check;
+mod sign_in_grant_repo;
 mod successor;
 mod team_repo;
 mod teams;
@@ -60,6 +63,8 @@ pub use invites::IdentityInvites;
 pub use maintenance::{IdentityMaintenance, Swept};
 pub use provider::{
     AuthorizationRequest, CodeExchange, ProviderClient, ProviderError, ProviderIdentity,
+    ProviderToken, RefreshError,
 };
 pub use session_service::IdentitySessions;
 pub use sign_in::IdentitySignIn;
+pub use sign_in_check::IdentitySignInChecks;

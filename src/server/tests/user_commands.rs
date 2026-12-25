@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use contracts::{
     AccountDeletionService, AccountState, AccountStatus, Actor, AdminError, AdminService,
     AdminUserPage, AdminUserView, DeletionAccepted, DeletionError, HealthReport, Page, Principal,
-    Role,
+    Role, SignInCheck,
 };
 use sc_clock::Timestamp;
 use serde_json::Value;
@@ -86,6 +86,7 @@ fn user(n: u128, role: Role, used: i64, limit: Option<i64>) -> AdminUserView {
         role,
         state: AccountStatus::Active,
         last_login: Some(Timestamp::from_unix_micros(1_794_052_800_000_000)),
+        sign_in_check: SignInCheck::NotChecked,
         used,
         limit,
     }

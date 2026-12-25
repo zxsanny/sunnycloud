@@ -180,6 +180,7 @@ impl ProviderClient for GithubClient {
             provider_user_id: user.id.to_string(),
             email,
             display_name: display_name(user.name.as_deref(), Some(&user.login)),
+            refresh_token: None,
         })
     }
 

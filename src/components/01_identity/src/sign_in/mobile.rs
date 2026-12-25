@@ -4,14 +4,15 @@
 use std::net::IpAddr;
 
 use contracts::{SessionTokens, SignInError};
-use sc_db::Scope;
+use sc_db::{DbError, Scope};
 use sc_ids::{RawToken, TokenKind, new_id, new_token, sha256_token};
 
 use super::rules::s256_challenge;
-use super::{IdentitySignIn, after, unexpected};
+use super::{IdentitySignIn, admitted, after, unexpected};
 use crate::account_repo;
 use crate::auth_repo::{self, KnownIdentity};
 use crate::login_code_repo::{self, Attempt, Exchange, NewLoginCode};
+use crate::sign_in_grant_repo::{Admission, SealedGrant, admit};
 
 impl IdentitySignIn {
     /// Stores the hash of a new 256-bit code for the identity's account, bound to the PKCE challenge the app
@@ -21,6 +22,7 @@ impl IdentitySignIn {
         identity: &KnownIdentity,
         client_kind: &str,
         code_challenge: &str,
+        grant: Option<&SealedGrant>,
     ) -> Result<RawToken, SignInError> {
         let code = new_token(TokenKind::MobileLoginCode).map_err(unexpected)?;
         let created_at = self.clock.now_utc();
@@ -33,13 +35,19 @@ impl IdentitySignIn {
             created_at,
             expires_at: after(created_at, self.login_code_ttl)?,
         };
-        self.db
+        let admission = self
+            .db
             .run(Scope::Account(identity.account_id), async |tx| {
+                if admit(tx, identity, grant, created_at).await? == Admission::OtherRefused {
+                    return Ok(Admission::OtherRefused);
+                }
                 login_code_repo::insert(tx, &row).await?;
-                account_repo::touch_identity(tx, identity.identity_id, created_at).await
+                account_repo::touch_identity(tx, identity.identity_id, created_at).await?;
+                Ok::<_, DbError>(Admission::Admitted)
             })
             .await
             .map_err(unexpected)?;
+        admitted(admission)?;
         Ok(code)
     }
 

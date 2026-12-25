@@ -1,6 +1,6 @@
 use contracts::{
     AccountStatus, AdminError, AdminUserPage, AdminUserView, CreatedInvite, HealthItem,
-    HealthReport, HealthStatus, InviteError, InviteInfo, InviteToken, Role,
+    HealthReport, HealthStatus, InviteError, InviteInfo, InviteToken, Role, SignInCheck,
 };
 use sc_ids::TokenKind;
 use serde_json::json;
@@ -46,6 +46,7 @@ async fn the_user_list_acts_as_the_admin_and_pages_by_offset_and_limit() {
                 role: Role::Admin,
                 state: AccountStatus::Disabled,
                 last_login: Some(WHEN),
+                sign_in_check: SignInCheck::Refused(WHEN),
                 used: 10,
                 limit: None,
             }],
@@ -72,7 +73,7 @@ async fn the_user_list_acts_as_the_admin_and_pages_by_offset_and_limit() {
         listed.json(),
         json!({"items": [{
             "id": TARGET, "display_name": "Ada Lovelace", "role": "admin", "state": "disabled",
-            "last_login": WHEN_TEXT,
+            "last_login": WHEN_TEXT, "sign_in_check": {"state": "refused", "at": WHEN_TEXT},
             "used": 10, "limit": null,
         }], "shared_free_bytes": null, "default_quota_bytes": DEFAULT_QUOTA_BYTES})
     );

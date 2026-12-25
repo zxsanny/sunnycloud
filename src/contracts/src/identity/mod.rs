@@ -28,7 +28,7 @@ pub use model::{
     AccountFilter, AccountInfo, AccountProfile, AccountState, AccountStatus, ClientKind,
     Credential, DeviceAuthorization, DeviceInfo, DeviceToken, IdentityView, InviteInfo,
     InviteToken, Principal, PrincipalKind, ProviderInfo, RevokeReason, Role, Scope, SessionInfo,
-    SessionTokens,
+    SessionTokens, SignInCheck,
 };
 pub use people::{PeopleDirectory, PeopleError, Person};
 pub use session::{SessionError, SessionService};

@@ -128,6 +128,10 @@ settings_table! {
     invite_ttl: Dur = dflt("7d", A);
     setup_token_ttl: Dur = dflt("7d", A);
     provider_timeout: Dur = dflt("10s", A).range("1s", "30s");
+    // How often a person's sign-in is checked with its provider (AZ-4824, D81), and whether the OpenID provider's are:
+    // unset, only when it is Google.
+    sign_in_check_interval: Dur = dflt("6h", A).range("1m", "7d");
+    oidc_sign_in_check: Opt<Flag> = unset(A);
     allowlist_emails: Opt<List> = unset(A);
     // Open sign-up (AZ-4709, owner 2026-12-19): an identity without an invite gets an account while fewer
     // accounts exist; 0 makes the server invite-only.

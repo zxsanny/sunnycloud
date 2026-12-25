@@ -393,7 +393,7 @@ Black-box specifications (no test code). Each scenario is a behavioral test: fau
 
 | Step | Action | Expected Behavior |
 |------|--------|------------------|
-| 1 | Existing web sessions and device tokens sync for 10 min, including refresh rotation | 0 failures; no provider call needed |
+| 1 | Existing web sessions and device tokens sync for 10 min, including refresh rotation | 0 failures; no provider call needed. A sign-in check that falls due meanwhile ends no session (AC-102, `provider_check.rs`) |
 | 2 | A new sign-in attempt | Error response, no hang beyond the timeout, 0 accounts created, no half-created session |
 | 3 | Revoke a device during the outage | Takes effect ≤ 5 s |
 | 4 | Provider restored | Sign-in works without restarting the server |

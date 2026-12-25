@@ -3,9 +3,9 @@
 **Component**: 07_admin
 **Producer task**: E-17/c02 (construction), E-17/c03 (`list_users`, `update_user`, `set_quota`), E-17/c04 (last-admin rule), E-17/c07 (`health`) — `_docs/02_tasks/todo/B05-02_admin_crate_skeleton.md`, `B05-03_admin_user_management.md`, `B05-04_last_admin_guard.md`, `B05-07_admin_health_aggregation.md` (renamed to their AZ keys at Step 4)
 **Consumer tasks**: E-21/c12 (admin handlers), E-22/c03 (composition root), E-22/c08 (`admin promote|demote`), E-22/c09 (`admin user list|set-quota`); in batch E-17/c08, E-17/c09, E-17/c10
-**Version**: 1.10.0
+**Version**: 1.11.0
 **Status**: draft (open points below)
-**Last Updated**: 2026-11-22
+**Last Updated**: 2026-12-25
 
 ## Purpose
 
@@ -17,7 +17,7 @@ The admin operations behind the web admin page and the operator CLI: list users 
 
 | Name | Signature (behavioural) | Errors | Blocking? |
 |------|-------------------------|--------|-----------|
-| `list_users` | `(Actor, page) -> AdminUserPage{items: Vec<AdminUserView{account, display_name, role, state, last_login, used, limit}>, default_quota_bytes: Option, shared_free_bytes: Option}` | `Forbidden` | async; one `AccountAdmin::list_accounts` and one `QuotaAdmin::views` call per page, and `QuotaAdmin::default_quota_bytes` (the installation default that a `limit` of `None` stands for; 07a holds it, 07 holds no copy); page size `admin_list_page_size` |
+| `list_users` | `(Actor, page) -> AdminUserPage{items: Vec<AdminUserView{account, display_name, role, state, last_login, sign_in_check, used, limit}>, default_quota_bytes: Option, shared_free_bytes: Option}` | `Forbidden` | async; one `AccountAdmin::list_accounts` and one `QuotaAdmin::views` call per page, and `QuotaAdmin::default_quota_bytes` (the installation default that a `limit` of `None` stands for; 07a holds it, 07 holds no copy); page size `admin_list_page_size` |
 | `space_limits` | `(Actor) -> ServerSpace{limits: Vec<SpaceLimit{data_server: Option, limit_bytes}>, main_disk_bytes}` | `Forbidden`, `Unexpected` |
 | `set_space_limit` | `(Actor, data_server: Option, limit: Option<i64>)`; `None` for the main server; no limit removes it; audited | `Forbidden`, `NotFound`, `InvalidLimit`, `Unexpected` |
 | `update_user` | `(Actor, account, role?, state?) -> ()` | `Forbidden`, `NotFound`, `LastAdmin` | async; one short transaction: `lock_active_admins`, guard, `set_role` and/or `set_state` |
@@ -117,4 +117,5 @@ The admin operations behind the web admin page and the operator CLI: list users 
 | 1.8.0 | 2026-12-21 | `space_limits`, `set_space_limit` and their routes; `space_limit_bytes` is gone from the user list | AZ-4735 |
 | 1.9.0 | 2026-12-22 | Port `TeamAdmin` (teams, create, rename, delete, set and remove a person) and its routes; `AdminError::InvalidName` | AZ-4736 |
 | 1.10.0 | 2026-12-22 | `space_limits` also answers `main_disk_bytes`, the scale of the slider on the Quotas page | AZ-4738 |
+| 1.11.0 | 2026-12-25 | `AdminUserView` gains `sign_in_check` (additive) | AZ-4825 |
 | 1.5.0 | 2026-11-22 | `list_users` returns `AdminUserPage{items, default_quota_bytes}` instead of the bare list (the operator CLI reads `items`); the value comes from the new `QuotaAdmin::default_quota_bytes` | owner decision 2026-11-22 |

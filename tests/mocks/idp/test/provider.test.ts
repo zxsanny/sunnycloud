@@ -333,3 +333,35 @@ describe("listener address", () => {
     rmSync(dir, { recursive: true });
   });
 });
+
+describe("a sign-in that is checked later", () => {
+  const refreshed = (token: string) => tokenRequest("", { grant_type: "refresh_token", refresh_token: token });
+  const removal = (removed: boolean) =>
+    fetch(`${idp.issuer}/__control/removed`, { method: "POST", body: JSON.stringify({ user: "bob", removed }) });
+
+  test("a removed person's refresh token and new sign-in are refused until they are taken back", async () => {
+    // Arrange
+    const extra = { login_hint: "bob", scope: "openid offline_access" };
+    const answer = (await (await tokenRequest(await authorizeCode(extra))).json()) as { refresh_token: string };
+    const before = await refreshed(answer.refresh_token);
+
+    // Act
+    await removal(true);
+    const refused = await refreshed(answer.refresh_token);
+    const signIn = await fetch(await authorizeUrl(extra), { redirect: "manual" });
+    await removal(false);
+    const after = await refreshed(answer.refresh_token);
+
+    // Assert
+    expect([before.status, refused.status, signIn.status, after.status]).toEqual([200, 400, 400, 200]);
+    expect(await refused.json()).toMatchObject({ error: "invalid_grant" });
+  });
+
+  test("a sign-in without offline_access brings no refresh token", async () => {
+    // Act
+    const answer = (await (await tokenRequest(await authorizeCode())).json()) as Record<string, unknown>;
+
+    // Assert
+    expect(answer.refresh_token).toBeUndefined();
+  });
+});

@@ -12,6 +12,7 @@ pub mod accounts;
 pub mod apple;
 pub mod audit;
 pub mod auth;
+pub mod checked;
 pub mod device;
 pub mod drive;
 pub mod fixtures;

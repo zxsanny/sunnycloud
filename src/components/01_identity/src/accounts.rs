@@ -3,7 +3,7 @@ use std::sync::{Arc, OnceLock};
 use contracts::{
     AccountAdmin, AccountAdminError, AccountFilter, AccountGuard, AccountGuardError, AccountInfo,
     AccountLifecycleHook, AccountProfile, AccountState, AccountStatus, IdentityView, Page,
-    RevokeReason, Role, async_trait,
+    RevokeReason, Role, SignInCheck, async_trait,
 };
 use sc_clock::{Clock, Timestamp};
 use sc_db::{Db, DbError, DbTx, Scope};
@@ -14,6 +14,7 @@ use crate::auth_repo;
 use crate::device_grant_repo;
 use crate::error::{HooksAlreadyRegistered, IdentityError};
 use crate::session_repo;
+use crate::sign_in_grant_repo;
 
 const ACTIVE: &str = "active";
 const DISABLED: &str = "disabled";
@@ -143,6 +144,11 @@ fn account_info(row: ListedAccount) -> Result<AccountInfo, IdentityError> {
         deletion_requested_at: row
             .deletion_requested_micros
             .map(Timestamp::from_unix_micros),
+        sign_in_check: match (row.refused_micros, row.confirmed_micros) {
+            (Some(at), _) => SignInCheck::Refused(Timestamp::from_unix_micros(at)),
+            (None, Some(at)) => SignInCheck::Confirmed(Timestamp::from_unix_micros(at)),
+            (None, None) => SignInCheck::NotChecked,
+        },
     })
 }
 
@@ -249,9 +255,15 @@ impl AccountAdmin for IdentityAccounts {
             }));
         }
         match state {
-            AccountState::Active => account_repo::set_state(tx, account, ACTIVE)
-                .await
-                .map_err(unexpected),
+            // An admin who turns an account on lets the person in, whatever a provider last said (AZ-4824).
+            AccountState::Active => {
+                account_repo::set_state(tx, account, ACTIVE)
+                    .await
+                    .map_err(unexpected)?;
+                sign_in_grant_repo::lift_refusals(tx, account)
+                    .await
+                    .map_err(unexpected)
+            }
             AccountState::Disabled => {
                 account_repo::set_state(tx, account, DISABLED)
                     .await

@@ -3,7 +3,7 @@
 
 use contracts::{
     AccountState, AccountStatus, AdminUserPage, CreatedInvite, HealthReport, HealthStatus,
-    InviteInfo, Role, ServerSpace,
+    InviteInfo, Role, ServerSpace, SignInCheck,
 };
 use serde_json::{Value, json};
 
@@ -60,6 +60,15 @@ fn status(status: AccountStatus) -> &'static str {
     }
 }
 
+fn sign_in_check(check: SignInCheck) -> Value {
+    let (state, at) = match check {
+        SignInCheck::NotChecked => ("not_checked", None),
+        SignInCheck::Confirmed(at) => ("confirmed", Some(at)),
+        SignInCheck::Refused(at) => ("refused", Some(at)),
+    };
+    json!({"state": state, "at": at.map(rfc3339)})
+}
+
 /// An item's `limit` of `null` stands for `default_quota_bytes`, or for the shared space when that is `null` too.
 pub(super) fn user_list(page: &AdminUserPage) -> Value {
     let items: Vec<Value> = page
@@ -72,6 +81,7 @@ pub(super) fn user_list(page: &AdminUserPage) -> Value {
                 "role": role(user.role),
                 "state": status(user.state),
                 "last_login": user.last_login.map(rfc3339),
+                "sign_in_check": sign_in_check(user.sign_in_check),
                 "used": user.used,
                 "limit": user.limit,
             })
@@ -155,13 +165,22 @@ pub(super) const USER_LIST: SchemaRef = SchemaRef {
                     "type": "array",
                     "items": {
                         "type": "object",
-                        "required": ["id", "display_name", "role", "state", "used"],
+                        "required": ["id", "display_name", "role", "state", "used", "sign_in_check"],
                         "properties": {
                             "id": {"type": "string", "format": "uuid"},
                             "display_name": {"type": "string"},
                             "role": {"type": "string", "enum": ["user", "admin"]},
                             "state": {"type": "string", "enum": ["active", "disabled", "deleting"]},
                             "last_login": {"type": ["string", "null"]},
+                            "sign_in_check": {
+                                "type": "object",
+                                "description": "Whether the sign-in provider still accepts the person: the last confirmation, or the refusal that signed them out.",
+                                "required": ["state", "at"],
+                                "properties": {
+                                    "state": {"type": "string", "enum": ["not_checked", "confirmed", "refused"]},
+                                    "at": {"type": ["string", "null"], "description": "Null when not checked."}
+                                }
+                            },
                             "used": {"type": "integer"},
                             "limit": {"type": ["integer", "null"], "description": "Null when the person has no limit of their own."}
                         }

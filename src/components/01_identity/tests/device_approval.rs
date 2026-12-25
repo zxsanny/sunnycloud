@@ -9,11 +9,11 @@ use contracts::{ApprovalView, Decision, DeviceGrantError, DeviceGrantService, Pr
 use sc_clock::Timestamp;
 use sc_ids::new_user_code;
 use sqlx::Connection;
-use support::Harness;
 use support::device::{
     approve, device_principal, geo, grant_approver, grant_expiry, grant_id, grant_status, grants,
     ip, member, token_count,
 };
+use support::{Harness, fixtures};
 use uuid::Uuid;
 
 const NEAR_EXPIRY: Duration = Duration::from_millis(100);
@@ -270,6 +270,42 @@ async fn the_view_carries_the_platform_the_device_asked_with() {
     assert_eq!(
         (view.device.as_str(), view.platform.as_str()),
         ("mac-1", "macos")
+    );
+    conn.close().await.expect("close fixture connection");
+    drop(service);
+    assert_eq!(harness.finish().await, 0, "leaked connections");
+}
+
+/// AZ-4824: whoever ends a person's credentials closes the approved grants too; an approval that was already past the
+/// authenticator must not open a new one.
+#[tokio::test]
+async fn a_session_that_ended_meanwhile_approves_nothing() {
+    // Arrange
+    let mut harness = Harness::new().await;
+    let mut conn = harness.fixture_conn().await;
+    let approver = member(&mut conn).await;
+    let service = grants(&mut harness, geo(&[]));
+    let request = service
+        .request("lab-1", "linux", ip("10.0.0.5"))
+        .await
+        .expect("request");
+    let view = service
+        .lookup_for_approval(&approver, &request.user_code, ip("10.0.0.6"))
+        .await
+        .expect("lookup");
+    let now = harness.now_micros();
+    fixtures::revoke_session(&mut conn, approver.session_or_device_id, now).await;
+
+    // Act
+    let decision = service
+        .decide(&approver, view.grant_id, Decision::Approve)
+        .await;
+
+    // Assert
+    assert!(matches!(decision, Err(DeviceGrantError::UnknownCode)));
+    assert_eq!(
+        grant_status(&mut conn, &request.device_code).await,
+        "pending"
     );
     conn.close().await.expect("close fixture connection");
     drop(service);

@@ -32,11 +32,7 @@ pub(super) fn add_offline_fields(
     }
 }
 
-pub(super) fn refresh(
-    inner: &mut Inner,
-    form: &HashMap<String, String>,
-    behaviour: &Behaviour,
-) -> Response {
+fn redeem(inner: &mut Inner, form: &HashMap<String, String>, behaviour: &Behaviour) -> Response {
     let presented = form.get("refresh_token").cloned().unwrap_or_default();
     let Some(subject) = inner.refresh_tokens.get(&presented).cloned() else {
         return Response::json(400, &json!({"error": "invalid_grant"}));
@@ -53,6 +49,20 @@ pub(super) fn refresh(
 }
 
 impl Shared {
+    pub(super) async fn refresh(
+        &self,
+        form: &HashMap<String, String>,
+        behaviour: &Behaviour,
+    ) -> Response {
+        if let Some(gate) = &behaviour.refresh_gate {
+            gate.acquire().await.expect("the gate stays open").forget();
+        }
+        if let Some((status, code)) = behaviour.refresh_error {
+            return Response::json(status, &json!({"error": code}));
+        }
+        redeem(&mut self.lock(), form, behaviour)
+    }
+
     pub(super) fn revoke(&self, request: &Request, behaviour: &Behaviour) -> Response {
         let form = url_form(&request.body);
         let token = form.get("token").cloned().unwrap_or_default();
@@ -80,5 +90,10 @@ impl FakeProvider {
     /// The person removes the app's access in their Google account: every refresh token stops working.
     pub fn forget_refresh_tokens(&self) {
         self.lock().refresh_tokens.clear();
+    }
+
+    /// The person is removed at the provider: only their refresh tokens stop working.
+    pub fn forget_refresh_tokens_of(&self, subject: &str) {
+        self.lock().refresh_tokens.retain(|_, of| of != subject);
     }
 }

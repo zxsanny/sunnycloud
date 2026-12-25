@@ -29,7 +29,7 @@ D83 (public links stay until they expire): `_docs/02_task_plans/departed-staff-a
   token, every approved device request not yet collected and every unused phone login code of the account has ended.
 - **AC-2**: The account stays active; its files, shares and public links are unchanged. This holds for the last admin too.
 - **AC-3**: Provider unreachable, timeout, 5xx, wrong client secret or any other answer than `invalid_grant`: nothing ends, and the
-  check is tried again after 15 minutes. One provider that does not answer is asked once per cycle, not once per person.
+  check is tried again after 15 minutes. A provider that does not answer, or answers with an error, is asked once per cycle.
 - **AC-4**: While a person's sign-in is refused, no session starts through another sign-in linked to the same account, also not one
   that was already under way. Signing in again through the refused one lifts it. So does an admin who reactivates the account.
 - **AC-5**: The provider's token is stored only sealed by the master key and is in no log, error or debug text. A token the provider
@@ -61,7 +61,7 @@ GitHub organisation membership; notices pushed by Google; SCIM; revoking the tok
 
 | concern | policy/owner | status | severity |
 |---------|--------------|--------|----------|
-| Authentication change | second opinion taken (D81); `revisit-security`; security check of this loop | open | High |
+| Authentication change | second opinion taken (D81); `revisit-security`; security_report_loop41_leavers.md | done | High |
 | Whether Google refuses the token of a *suspended* person is not stated publicly | needs a Workspace test user, OPERATOR_TODO N30 | open | High |
 | A Google app in "Testing" status gets tokens that expire after 7 days: everyone would sign in weekly | runbook: publish the app or make it internal | accepted-risk | Medium |
 | Disconnecting Google Drive import may end the grant of the same Cloud project: one extra sign-in | documented | accepted-risk | Low |

@@ -33,6 +33,7 @@ const user = (id: string, over: Record<string, unknown> = {}) => ({
   role: 'user',
   state: 'active',
   last_login: '2026-11-02T10:00:00Z',
+  sign_in_check: { state: 'not_checked', at: null },
   used: 71_400_000_000,
   limit: null,
   ...over,

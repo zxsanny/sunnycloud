@@ -27,6 +27,15 @@ pub struct ProviderConfig {
     pub key_id: Option<String>,
 }
 
+impl ProviderConfig {
+    /// Whether this is Google, by its issuer.
+    pub(crate) fn is_google(&self) -> bool {
+        self.issuer
+            .as_deref()
+            .is_some_and(|issuer| issuer.trim_end_matches('/') == GOOGLE_ISSUER)
+    }
+}
+
 /// Google's issuer and revocation endpoint, the defaults of [`GoogleDriveConfig`].
 pub const GOOGLE_ISSUER: &str = "https://accounts.google.com";
 pub const GOOGLE_REVOCATION_URL: &str = "https://oauth2.googleapis.com/revoke";
@@ -66,6 +75,10 @@ pub struct IdentityConfig {
     pub invite_ttl: Duration,
     pub setup_token_ttl: Duration,
     pub provider_timeout: Duration,
+    /// How often each person's sign-in is checked with its provider (AZ-4824).
+    pub sign_in_check_interval: Duration,
+    /// Whether sign-ins of the OpenID provider are checked; `None`: only when it is Google.
+    pub oidc_sign_in_check: Option<bool>,
     pub device_grant_ip_limit: Option<u64>,
     pub invalid_token_ip_limit: Option<u64>,
     pub geoip_db_path: Option<String>,
@@ -104,6 +117,8 @@ impl IdentityConfig {
             invite_ttl: settings.invite_ttl.get(),
             setup_token_ttl: settings.setup_token_ttl.get(),
             provider_timeout: settings.provider_timeout.get(),
+            sign_in_check_interval: settings.sign_in_check_interval.get(),
+            oidc_sign_in_check: settings.oidc_sign_in_check,
             device_grant_ip_limit: settings.device_grant_ip_limit,
             invalid_token_ip_limit: settings.invalid_token_ip_limit,
             geoip_db_path: settings.geoip_db_path.clone(),
@@ -440,6 +455,46 @@ mod tests {
         assert_eq!(
             built_with.first().and_then(|p| p.issuer.as_deref()),
             Some("https://idp.test")
+        );
+    }
+
+    #[test]
+    fn sign_ins_are_checked_for_google_alone_unless_the_operator_says_otherwise() {
+        // Arrange
+        let (_dir, settings) = settings(&[]);
+        let mut config = IdentityConfig::from_settings(&settings);
+        let google = "https://accounts.google.com";
+        let providers = [
+            ("oidc", google),
+            ("oidc", "https://login.example.org"),
+            ("github", google),
+        ]
+        .map(|(kind, issuer)| ProviderConfig {
+            kind: kind.to_owned(),
+            issuer: Some(issuer.to_owned()),
+            ..config.providers[0].clone()
+        });
+
+        // Act
+        let checked = [None, Some(true), Some(false)].map(|setting| {
+            config.oidc_sign_in_check = setting;
+            providers
+                .each_ref()
+                .map(|one| config.checks_sign_ins_of(one))
+        });
+
+        // Assert
+        assert_eq!(
+            config.sign_in_check_interval,
+            Duration::from_secs(6 * 60 * 60)
+        );
+        assert_eq!(
+            checked,
+            [
+                [true, false, false],
+                [true, true, false],
+                [false, false, false]
+            ]
         );
     }
 }

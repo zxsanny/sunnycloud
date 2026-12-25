@@ -43,6 +43,7 @@ impl PortError for SignInError {
             Self::RateLimited { retry_after: delay } => retry_after(ErrorCode::RateLimited, delay),
             Self::TrustedFailure { code } => business(code),
             Self::ProviderUnavailable => business(ErrorCode::ServiceUnavailable),
+            Self::ProviderRefused => no_wire_code("SignInError::ProviderRefused", request_id),
             Self::InvalidCode => no_wire_code("SignInError::InvalidCode", request_id),
             Self::IdentityTaken => no_wire_code("SignInError::IdentityTaken", request_id),
             Self::InvitationRequired => no_wire_code("SignInError::InvitationRequired", request_id),

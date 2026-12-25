@@ -67,3 +67,4 @@
 - [Load tests of the sync client run on a throwaway GitHub runner, not on zxstation or rig](load-tests-run-on-a-github-runner.md) — when measuring transfer speed, or before starting anything heavy with a network delay on zxstation
 - [The decoder container suite does not run on the rootless Docker of zxstation ("did not answer hello", Permission denied)](decoder-suite-needs-rootful-docker.md) — when running decoder-suite.sh or a case of it on zxstation
 - [Developing on rig, the live server: 8 threads, its own Docker, release images still built on zxstation](developing-on-rig.md) — when a session runs in the checkout on rig, before any build, test or Docker command there
+- [The API snapshot of the web app comes from `openapi_diff print`, not from `sunnycloud openapi`](api-snapshot-comes-from-openapi-diff.md) — when an API change needs a new `openapi.json`, or vault types are suddenly missing

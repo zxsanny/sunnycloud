@@ -1,3 +1,4 @@
+use contracts::BlobError;
 use sc_config::KeyProblem;
 use sc_db::{DbError, RunError};
 use thiserror::Error;
@@ -35,6 +36,12 @@ pub enum IdentityError {
     /// Account creation ran before the composition root registered the lifecycle hooks; it fails closed.
     #[error("account lifecycle hooks are not registered")]
     HooksNotRegistered,
+    /// The master key could not seal or open a provider's refresh token.
+    #[error("a sign-in token could not be sealed or opened")]
+    TokenNotSealed(#[source] BlobError),
+    /// A provider refused a sign-in, and ending the person's credentials failed; nothing was changed.
+    #[error("ending the credentials of a refused sign-in failed")]
+    RefusalNotApplied(#[source] Box<dyn std::error::Error + Send + Sync>),
     /// The device grant could not draw an unused user code; the random source or the table is damaged.
     #[error("no unused user code after repeated draws")]
     UserCodeExhausted,

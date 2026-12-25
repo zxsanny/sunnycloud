@@ -10,3 +10,6 @@
 | 6 | The operator changes the Google client | everyone is "not checked" until their next sign-in | confirmed | AC-7 |
 | 7 | People signed in before the upgrade | "not checked" until their next sign-in; nobody is signed out by the upgrade | confirmed | AC-7 |
 | 8 | An admin wonders who is covered | the user list says it | confirmed | AZ-4825 AC-1 |
+| 9 | An admin lets a refused person in again | a button on the user's row | confirmed (assess-round-1) | AZ-4825 AC-2, D84 |
+| 10 | The master key is changed | kept tokens move to the new key as they are used | confirmed (assess-round-1) | AZ-4824 AC-8 |
+| 11 | A desktop is approved with a session that has just ended | nothing is approved | confirmed (assess-round-1) | AZ-4824 AC-1 |

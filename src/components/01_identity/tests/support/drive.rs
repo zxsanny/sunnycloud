@@ -74,7 +74,7 @@ pub async fn drive_world_with(change: impl FnOnce(&mut IdentityConfig)) -> Drive
 }
 
 /// A verified keyring on a fresh volume, as the server's start leaves it.
-async fn master_keyring(harness: &Harness, folder: &Path) -> MasterKeyring {
+pub async fn master_keyring(harness: &Harness, folder: &Path) -> MasterKeyring {
     let key_file = folder.join("master.key");
     std::fs::write(&key_file, MASTER_KEY).expect("write the master key");
     let volume = folder.join("volume");

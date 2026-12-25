@@ -87,6 +87,10 @@ pub enum SignInError {
     InvitationRequired,
     #[error("provider unavailable")]
     ProviderUnavailable,
+    /// Another sign-in linked to the account was refused by its provider: the person signs in through that one, or an
+    /// admin turns the account on again.
+    #[error("another linked sign-in was refused by its provider")]
+    ProviderRefused,
     #[error("identity taken")]
     IdentityTaken,
     #[error("invalid code")]

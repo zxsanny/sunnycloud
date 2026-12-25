@@ -220,6 +220,7 @@ async fn an_untrusted_state_a_trusted_failure_and_a_missing_invite_redirect_to_t
             code: ErrorCode::AccountNotActive,
         },
         SignInError::InvitationRequired,
+        SignInError::ProviderRefused,
     ];
     for failure in failures {
         stack
@@ -229,7 +230,7 @@ async fn an_untrusted_state_a_trusted_failure_and_a_missing_invite_redirect_to_t
 
     // Act
     let mut answers = Vec::new();
-    for _ in 0..3 {
+    for _ in 0..4 {
         answers.push(stack.anonymous("GET", CALLBACK, "").await);
     }
 
@@ -244,6 +245,7 @@ async fn an_untrusted_state_a_trusted_failure_and_a_missing_invite_redirect_to_t
             (302, Some("/login?error=invalid_request".to_owned())),
             (302, Some("/login?error=account_not_active".to_owned())),
             (302, Some("/login?error=invitation_required".to_owned())),
+            (302, Some("/login?error=provider_refused".to_owned())),
         ]
     );
     assert!(

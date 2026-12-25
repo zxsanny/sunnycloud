@@ -3,9 +3,9 @@
 **Component**: 01_identity
 **Producer task**: B04-10_account_admin_and_guard (E-15/c10)
 **Consumer tasks**: E-17/c03, E-17/c04, E-17/c05, E-17/c06 (07 `AdminService`, last-admin guard, `AccountService` and `AccountDeletionService`, `DeletionPurger`, AZ-3820); E-13/c04, E-13/c05 (02 commit and node mutations call the guard)
-**Version**: 1.5.0
+**Version**: 1.6.0
 **Status**: draft (open points in Non-Goals)
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-25
 
 ## Purpose
 
@@ -15,7 +15,7 @@ The account operations 07 combines with its own policy checks in one transaction
 
 | Name | Signature (behavioural) | Throws / Errors | Blocking? |
 |------|-----------|-----------------|-----------|
-| `AccountAdmin::list_accounts` | `(filter, paging) -> [AccountInfo{id, display_name, role, state, last_login?, deletion_requested_at?}]` | none | async, own short transaction |
+| `AccountAdmin::list_accounts` | `(filter, paging) -> [AccountInfo{id, display_name, role, state, last_login?, deletion_requested_at?, sign_in_check}]` | none | async, own short transaction |
 | `AccountAdmin::profile` | `(AccountId) -> AccountProfile{display_name, identities: Vec<IdentityView{provider, email?, last_login?}>}` | `Unexpected` (also an unknown account) | async, own short read-only transaction in the account's scope |
 | `AccountAdmin::lock_active_admins` | `(&mut DbTx) -> Vec<AccountId>` | `Unexpected` (DB errors; a second lost lock race) | async, row locks for update on active admins, ordered by id |
 | `AccountAdmin::set_role` | `(&mut DbTx, AccountId, Role) -> ()` | typed: `NotFound` (no such account; also `set_state`), `Unexpected` | async, caller's transaction |
@@ -32,8 +32,9 @@ The account operations 07 combines with its own policy checks in one transaction
 - Methods that take `&mut DbTx` never open, commit or roll back a transaction; the caller's rollback undoes every change, including revocations.
 - `set_role` to a different role revokes the account's sessions (reason `admin`) in the same transaction, so no live session, cache or realtime socket keeps the old role; its device tokens stay, since they never pass an admin check. Setting the role the account already has revokes nothing (owner decision DS-1, 2026-12-19, AZ-4554; `revisit-security`).
 - `set_state(disabled)` revokes the account's sessions and device tokens in the same transaction; after commit `authenticate` fails within `session_cache_ttl` + 50 ms.
+- `set_state(active)` also forgets a refusal by the sign-in provider (`provider_sign_in_check.md`, D84).
 - `begin_deletion` takes the account row for update, sets `deleting` and `deletion_requested_at`, and revokes sessions, device tokens and grants. From commit on, `authenticate` fails and `ensure_active` returns `AccountNotActive`.
-- `finalize_deletion` deletes `identities`, `sessions`, `device_tokens`, `device_grants`, `login_codes` and the account row. Identity does not check that the erase hooks finished; 07 calls it only after every hook reports `remaining = 0`.
+- `finalize_deletion` deletes `provider_sign_in_grants`, `identities`, `sessions`, `device_tokens`, `device_grants`, `login_codes` and the account row. Identity does not check that the erase hooks finished; 07 calls it only after every hook reports `remaining = 0`.
 - `ensure_active` takes a shared lock on the account row, so a commit already holding it finishes before `begin_deletion` proceeds, and any later commit is refused.
 - `profile` reads only the named account: its display name and its identities, oldest first, in the account's scope (row-level security shows no other account's identities). It returns no token, no provider subject and no email that was not stored under the email rule. It changes nothing. 07 calls it with the principal's own account id for `AccountService::view`.
 - `lock_deleting` is the deletion purger's per-step claim (CC-1): `SELECT ... FOR NO KEY UPDATE SKIP LOCKED` on the account row with state `deleting`, held until the caller's transaction ends. It returns `false` without waiting when another transaction holds the row, and `false` for an account in another state or one that is gone. The lock mode conflicts with another claim, `begin_deletion`, `set_state` and `finalize_deletion` (row locks for update) and with the guard's shared lock, but not with `FOR KEY SHARE`: an erase hook on its own connection can insert a row referencing the account while the purger holds the claim (owner decision 2026-11-14; IT-07-9 proves no self-deadlock).
@@ -73,4 +74,5 @@ The account operations 07 combines with its own policy checks in one transaction
 | 1.2.0 | 2026-11-14 | `lock_active_admins`: one retry of a lost lock race inside a savepoint (owner decision 2026-11-14, AZ-3818); no signature change | AZ-3818 |
 | 1.3.0 | 2026-11-14 | `lock_deleting(tx, account) -> bool`, the purger's claim with `FOR NO KEY UPDATE SKIP LOCKED` (CC-1, owner decision 2026-11-14); `AccountInfo.deletion_requested_at` in the listing. Additive | AZ-3820 |
 | 1.5.0 | 2026-12-19 | `set_role` revokes the account's sessions when the role really changes (not its device tokens), in the caller's transaction; owner decision DS-1 | AZ-4554 |
+| 1.6.0 | 2026-12-25 | `AccountInfo.sign_in_check`; `set_state(active)` forgets a provider's refusal. Additive | AZ-4824, AZ-4825 |
 | 1.4.0 | 2026-11-18 | `AccountAdminError::NotFound` from `set_role`, `set_state` and `begin_deletion` for an unknown account (was `Unexpected`); owner decision 2026-11-18 for 07's operator deletion | cumulative review 79-85 |

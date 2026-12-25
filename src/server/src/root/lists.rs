@@ -410,6 +410,11 @@ async fn janitors(services: &ServiceContext) -> Result<Janitors, CliError> {
             identity.maintenance.clone(),
             settings.identity_janitor_interval.get(),
         ),
+        // Looks for who is due; how often a person is due is `sign_in_check_interval`.
+        every(
+            identity.sign_in_checks.clone(),
+            settings.identity_janitor_interval.get(),
+        ),
         every(
             Arc::new(JobReaper::new(
                 db.clone(),

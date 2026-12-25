@@ -17,8 +17,8 @@ const INSERT_IDENTITY: &str = "INSERT INTO identities \
 /// The unique key an identity insert hits when the same provider identity was registered concurrently.
 pub(crate) const IDENTITY_KEY: &str = "identities_provider_provider_user_id_key";
 
-const OWNS_IDENTITY: &str = "SELECT EXISTS (SELECT 1 FROM identities \
-    WHERE account_id = $1 AND provider = $2 AND provider_user_id = $3)";
+const OWNED_IDENTITY: &str = "SELECT id FROM identities \
+    WHERE account_id = $1 AND provider = $2 AND provider_user_id = $3";
 
 const ANY_ACCOUNT: &str = "SELECT EXISTS (SELECT 1 FROM accounts)";
 // People only: a team is no sign-up (ADR-022).
@@ -46,6 +46,9 @@ const LOCK_DELETING: &str = "SELECT id FROM accounts WHERE id = $1 AND state = '
 
 const LOCK_ROLE_STATE: &str = "SELECT role, state FROM accounts WHERE id = $1 FOR UPDATE";
 
+// Before the identities: the reference is ON DELETE RESTRICT.
+const DELETE_SIGN_IN_GRANTS: &str = "DELETE FROM provider_sign_in_grants WHERE account_id = $1";
+
 const DELETE_IDENTITIES: &str = "DELETE FROM identities WHERE account_id = $1";
 
 /// Sets the role and says whether it changed: `old` is the row as it was before this statement (its lock is the
@@ -69,17 +72,20 @@ const LOCK_CONFLICT: [&str; 3] = ["40P01", "55P03", "40001"];
 const LIST: &str = "SELECT a.id, a.display_name, a.role, a.state, \
     (SELECT (extract(epoch FROM max(i.last_login_at)) * 1000000)::bigint FROM identities i \
      WHERE i.account_id = a.id), \
-    (extract(epoch FROM a.deletion_requested_at) * 1000000)::bigint \
-    FROM accounts a WHERE ($1::text IS NULL OR a.role = $1) AND ($2::text IS NULL OR a.state = $2) \
+    (extract(epoch FROM a.deletion_requested_at) * 1000000)::bigint, \
+    (extract(epoch FROM g.confirmed_at) * 1000000)::bigint, (extract(epoch FROM g.refused_at) * 1000000)::bigint \
+    FROM accounts a CROSS JOIN LATERAL (SELECT min(confirmed_at) AS confirmed_at, max(refused_at) AS refused_at \
+    FROM provider_sign_in_grants WHERE account_id = a.id) g WHERE ($1::text IS NULL OR a.role = $1) AND ($2::text IS NULL OR a.state = $2) \
     AND (NOT $5 OR a.kind = 'person') ORDER BY a.created_at, a.id LIMIT $3 OFFSET $4";
 
 // Children before the account row: every reference to it is ON DELETE RESTRICT.
-const DELETE_OWNED: [&str; 6] = [
+const DELETE_OWNED: [&str; 7] = [
     "DELETE FROM google_drive_connections WHERE account_id = $1",
     "DELETE FROM login_codes WHERE account_id = $1",
     "DELETE FROM device_grants WHERE account_id = $1",
     "DELETE FROM device_tokens WHERE account_id = $1",
     "DELETE FROM sessions WHERE account_id = $1",
+    DELETE_SIGN_IN_GRANTS,
     DELETE_IDENTITIES,
 ];
 
@@ -121,9 +127,12 @@ pub(crate) struct ListedAccount {
     pub state: String,
     pub last_login_micros: Option<i64>,
     pub deletion_requested_micros: Option<i64>,
+    pub confirmed_micros: Option<i64>,
+    pub refused_micros: Option<i64>,
 }
 
-type ListedTuple = (Uuid, String, String, String, Option<i64>, Option<i64>);
+type Micros = Option<i64>;
+type ListedTuple = (Uuid, String, String, String, Micros, Micros, Micros, Micros);
 
 // The shared lock makes a concurrent `begin_deletion` (which takes the row for update) wait until this
 // transaction ends, and the state read under it cannot change before then.
@@ -177,18 +186,18 @@ pub(crate) async fn insert_identity(
     Ok(())
 }
 
-/// Whether `account` already has the identity `(provider, provider_user_id)`.
-pub(crate) async fn owns_identity(
+/// The id of the identity `(provider, provider_user_id)` when `account` already has it.
+pub(crate) async fn owned_identity(
     tx: &mut DbTx,
     account: Uuid,
     provider: &str,
     provider_user_id: &str,
-) -> Result<bool, DbError> {
-    Ok(sqlx::query_scalar(OWNS_IDENTITY)
+) -> Result<Option<Uuid>, DbError> {
+    Ok(sqlx::query_scalar(OWNED_IDENTITY)
         .bind(account)
         .bind(provider)
         .bind(provider_user_id)
-        .fetch_one(tx.conn())
+        .fetch_optional(tx.conn())
         .await?)
 }
 
@@ -259,6 +268,10 @@ pub(crate) async fn lock_role_state(
 
 /// Removes every identity of `account`; the account row stays.
 pub(crate) async fn delete_identities(tx: &mut DbTx, account: Uuid) -> Result<(), DbError> {
+    sqlx::query(DELETE_SIGN_IN_GRANTS)
+        .bind(account)
+        .execute(tx.conn())
+        .await?;
     sqlx::query(DELETE_IDENTITIES)
         .bind(account)
         .execute(tx.conn())
@@ -358,18 +371,16 @@ pub(crate) async fn list(
         .await?;
     Ok(rows
         .into_iter()
-        .map(
-            |(id, display_name, role, state, last_login_micros, deletion_requested_micros)| {
-                ListedAccount {
-                    id,
-                    display_name,
-                    role,
-                    state,
-                    last_login_micros,
-                    deletion_requested_micros,
-                }
-            },
-        )
+        .map(|row| ListedAccount {
+            id: row.0,
+            display_name: row.1,
+            role: row.2,
+            state: row.3,
+            last_login_micros: row.4,
+            deletion_requested_micros: row.5,
+            confirmed_micros: row.6,
+            refused_micros: row.7,
+        })
         .collect())
 }
 

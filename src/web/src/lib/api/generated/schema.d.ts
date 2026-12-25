@@ -2658,6 +2658,13 @@ export interface components {
                 limit?: number | null;
                 /** @enum {string} */
                 role: "user" | "admin";
+                /** @description Whether the sign-in provider still accepts the person: the last confirmation, or the refusal that signed them out. */
+                sign_in_check: {
+                    /** @description Null when not checked. */
+                    at: string | null;
+                    /** @enum {string} */
+                    state: "not_checked" | "confirmed" | "refused";
+                };
                 /** @enum {string} */
                 state: "active" | "disabled" | "deleting";
                 used: number;

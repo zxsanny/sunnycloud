@@ -74,6 +74,7 @@ async fn a_link_refusal_lands_on_the_account_page_with_the_reason_and_sets_no_co
             code: ErrorCode::AccountNotActive,
         },
         SignInError::InvitationRequired,
+        SignInError::ProviderRefused,
     ];
     for refusal in refusals {
         stack.script.push(COMPLETE_LINK, Err::<Linked, _>(refusal));
@@ -81,7 +82,7 @@ async fn a_link_refusal_lands_on_the_account_page_with_the_reason_and_sets_no_co
 
     // Act
     let mut answers = Vec::new();
-    for _ in 0..3 {
+    for _ in 0..4 {
         answers.push(link_callback(&stack, MEMBER_TOKEN).await);
     }
 
@@ -96,6 +97,7 @@ async fn a_link_refusal_lands_on_the_account_page_with_the_reason_and_sets_no_co
             (302, Some("/account?error=identity_taken".to_owned())),
             (302, Some("/account?error=account_not_active".to_owned())),
             (302, Some("/account?error=invitation_required".to_owned())),
+            (302, Some("/account?error=provider_refused".to_owned())),
         ]
     );
     assert!(

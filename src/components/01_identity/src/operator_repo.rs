@@ -72,8 +72,7 @@ pub(crate) async fn reset_admin(
         return Err(ResetError::Deleting);
     }
     let revoked = session_repo::revoke_all(tx, account, now, REVOKE_REASON).await?;
-    device_grant_repo::revoke_all_devices(tx, account, now, REVOKE_REASON).await?;
-    device_grant_repo::deny_open_grants(tx, account).await?;
+    device_grant_repo::end_devices(tx, account, now, REVOKE_REASON).await?;
     login_code_repo::delete_for_account(tx, account).await?;
     account_repo::delete_identities(tx, account).await?;
     invite_repo::delete_open_rebind(tx, account).await?;

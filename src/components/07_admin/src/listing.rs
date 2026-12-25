@@ -31,6 +31,7 @@ pub(crate) fn merge(
                 role: account.role,
                 state: account.state,
                 last_login: account.last_login,
+                sign_in_check: account.sign_in_check,
                 used: view.map_or(0, |view| view.used),
                 limit: view.and_then(|view| view.limit_bytes),
             }
@@ -40,7 +41,7 @@ pub(crate) fn merge(
 
 #[cfg(test)]
 mod tests {
-    use contracts::{AccountStatus, Role};
+    use contracts::{AccountStatus, Role, SignInCheck};
 
     use super::*;
 
@@ -52,6 +53,7 @@ mod tests {
             state: AccountStatus::Active,
             last_login: None,
             deletion_requested_at: None,
+            sign_in_check: SignInCheck::NotChecked,
         }
     }
 

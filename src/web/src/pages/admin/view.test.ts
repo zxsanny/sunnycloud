@@ -7,6 +7,7 @@ import {
   limitScale,
   positionOf,
   readiness,
+  signInCheckText,
   tabOf,
   userChoiceLabel,
   userName,
@@ -155,5 +156,24 @@ describe('user names', () => {
 
     // Assert
     expect(labels).toEqual(['Daria Koval · u1', 'Daria Koval (you) · u1', 'u2 (you)']);
+  });
+});
+
+describe('the sign-in check of a person (AZ-4825)', () => {
+  it('says when the provider confirmed or refused them, or that nobody asks', () => {
+    // Arrange
+    const at = '2026-11-02T10:00:00Z';
+
+    // Act
+    const texts = [
+      signInCheckText({ state: 'confirmed', at }),
+      signInCheckText({ state: 'refused', at }),
+      signInCheckText({ state: 'not_checked', at: null }),
+    ];
+
+    // Assert
+    expect(texts[0]).toMatch(/^Confirmed .*2026/);
+    expect(texts[1]).toMatch(/^Refused by the provider .*2026/);
+    expect(texts[2]).toBe('Not checked');
   });
 });

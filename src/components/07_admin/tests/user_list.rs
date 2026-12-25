@@ -2,7 +2,7 @@
 
 mod support;
 
-use contracts::{AccountStatus, AdminService, AdminUserView, Page, Role};
+use contracts::{AccountStatus, AdminService, AdminUserView, Page, Role, SignInCheck};
 use sc_clock::Timestamp;
 use sqlx::PgConnection;
 use support::harness::{Harness, START, admin_actor};
@@ -62,6 +62,7 @@ async fn seed_45(conn: &mut PgConnection) -> Vec<AdminUserView> {
                 AccountStatus::Active
             },
             last_login: last_login.map(Timestamp::from_unix_micros),
+            sign_in_check: SignInCheck::NotChecked,
             used,
             limit,
         });
@@ -190,6 +191,7 @@ fn a_listed_user_carries_no_token_or_password_field() {
         role: Role::User,
         state: AccountStatus::Active,
         last_login: None,
+        sign_in_check: SignInCheck::NotChecked,
         used: 0,
         limit: None,
     };
@@ -201,6 +203,7 @@ fn a_listed_user_carries_no_token_or_password_field() {
         role: _,
         state: _,
         last_login: _,
+        sign_in_check: _,
         used: _,
         limit: _,
     } = &view;

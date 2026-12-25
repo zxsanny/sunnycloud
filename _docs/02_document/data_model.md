@@ -130,6 +130,9 @@ Created in one transaction with its `identities` row, `account_feeds` row, `quot
 `id` uuid PK; `account_id` FK; `provider` text (config key of the provider: `github`, an OIDC provider key, `apple`); `provider_user_id` text (OIDC `sub`, GitHub numeric id); `email` text NULL and `email_verified` boolean (display and invite matching only, never a lookup key); `created_at`, `last_login_at`.
 `UNIQUE (provider, provider_user_id)`; index on `account_id`. Linking never copies an unverified email (AC-55).
 
+### 4.2a `provider_sign_in_grants` (AZ-4824)
+One row per identity of a checked provider: `identity_id` PK and FK, `account_id` FK, `issuer`, `client_id`; `state` (`active`, `refused`); `sealed_refresh_token` bytea and `master_key_id` (04 master key, bound to the identity, sealed anew at each confirmation; NULL when refused); `confirmed_at` NULL (never, or no longer checked), `refused_at`, `next_check_at`. Partial index on `next_check_at WHERE state = 'active'` serves the check job. Row-level security as `identities`. Deleted with the identity.
+
 ### 4.3 `sessions` (one row = one login = one refresh-token family)
 | Column | Type | Notes |
 |---|---|---|
@@ -145,7 +148,7 @@ Created in one transaction with its `identities` row, `account_feeds` row, `quot
 | `rotated_at` | timestamptz NULL | time of the last rotation |
 | `successor_enc` | bytea NULL | the successor access and refresh tokens of the last rotation, sealed with ChaCha20-Poly1305 under a key derived (SHA-256, domain-separated) from the previous refresh token, with the session id as associated data; the database cannot open it; replaced by the next rotation, cleared on revocation (migration `add_identity_session_successor`) |
 | `created_at`, `created_ip` (inet), `last_seen_at` | | `last_seen_at` written at most once a minute |
-| `revoked_at`, `revoke_reason` | | reason: `user`, `admin`, `refresh_reuse`, `account_deleted` |
+| `revoked_at`, `revoke_reason` | | reason: `user`, `admin`, `refresh_reuse`, `account_deleted`, `provider_refused` |
 
 Rotation updates the row under its row lock (`WHERE refresh_hash = $h AND revoked_at IS NULL`), moving the old hash to `prev_refresh_hash`. Presenting `prev_refresh_hash` within `refresh_reuse_grace` of `rotated_at` creates nothing and revokes nothing: it answers with the same successor pair, opened from `successor_enc` with the presented token (a lost response is retried; four concurrent refreshes yield one successor that all four receive, AC-58). A partial index on `prev_refresh_hash` serves this lookup. After the grace it sets `revoked_at` with reason `refresh_reuse`. Only one previous generation is kept, so an older token is simply unknown. Validation reads the row by `token_hash` and evaluates `revoked_at` and expiry in application code, not in the `WHERE`, so missing, expired and revoked take the same database path. An in-process session cache lives at most 2 s, which keeps revocation inside 5 s (AC-21).
 

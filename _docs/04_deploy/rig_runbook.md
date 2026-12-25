@@ -159,6 +159,20 @@ Sign in with Apple (added 2026-12-14, live the same day with `cb44d60`). The rel
 --apple-key-file <the .p8>`, set `SUNNYCLOUD_APPLE_CLIENT_ID`, `SUNNYCLOUD_APPLE_TEAM_ID` and `SUNNYCLOUD_APPLE_KEY_ID` in the shared
 `.env`, deploy. Set the three together with the key: with only some of them the server refuses to start.
 
+**People who leave (AZ-4824).** Every 6 hours the server asks Google whether each person's sign-in is still valid. When Google
+refuses, their sessions, phones and desktops end; the account, files and public links stay. Admin page → Users shows "Confirmed",
+"Refused by the provider" or "Not checked". What to know:
+
+- People who signed in before this version are "Not checked" until their next sign-in. Google then shows its consent page each time.
+- A person who removes sunnycloud from their own Google account, or disconnects a Drive import that uses the same Google client, may
+  have to sign in once more. Nothing is lost.
+- To let a refused person in: they sign in with Google again, or an admin presses "Let back in".
+- Another interval: `SUNNYCLOUD_SIGN_IN_CHECK_INTERVAL=1h` in the shared `.env`. Off: `SUNNYCLOUD_OIDC_SIGN_IN_CHECK=off`. Another
+  OpenID provider is checked only with `=on`; first make sure its `offline_access` tokens outlive the browser session, or the check
+  signs everybody out. A provider that replaces its token at each use may sign a person out when an answer is lost.
+- After a change of the master key, keep the old key at least one check interval: the kept tokens move to the new key as they are used.
+- The release adds a table, so `rollback` cannot go back past it: the way back is a restore.
+
 To replace the Google secret or the Apple key later: `rig-deploy.sh replace-secrets`, steps in `secrets.md`.
 
 The key and the three settings are in the store (`apple_p8`, `apple.env`; `scripts/dev/secrets-install.sh` writes them into

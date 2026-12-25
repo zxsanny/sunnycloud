@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::account_repo;
 use crate::session_repo::{self, NewSession};
+use crate::sign_in_grant_repo;
 
 const ACTIVE: &str = "active";
 
@@ -96,7 +97,9 @@ pub(crate) async fn exchange(
     {
         return Ok(Exchange::Invalid);
     }
-    if account_repo::state_shared(tx, account).await?.as_deref() != Some(ACTIVE) {
+    if account_repo::state_shared(tx, account).await?.as_deref() != Some(ACTIVE)
+        || sign_in_grant_repo::any_refused(tx, account).await?
+    {
         return Ok(Exchange::Invalid);
     }
     let session = NewSession {

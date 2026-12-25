@@ -13,12 +13,15 @@ use contracts::{
 };
 use sc_db::{DbError, RunError, Scope};
 use sc_ids::new_id;
+use thiserror::Error;
 
 use super::{IdentitySignIn, StateRequest, unexpected};
 use crate::account_repo::{self, IDENTITY_KEY, NewIdentity};
 use crate::audit_events::{self, TxError};
 use crate::auth_repo;
-use crate::config::{GOOGLE_ISSUER, ProviderConfig};
+use crate::config::ProviderConfig;
+use crate::error::IdentityError;
+use crate::sign_in_grant_repo;
 
 /// `begin_link` takes no return path (`contracts::SignInService`); the stored one is never used, since
 /// `complete_link` answers `Linked` and the route decides where the browser goes.
@@ -41,24 +44,31 @@ pub(super) fn provider_list(providers: &[ProviderConfig]) -> Vec<ProviderInfo> {
 fn display_name(provider: &ProviderConfig) -> &str {
     match provider.kind.as_str() {
         "github" => "GitHub",
-        "oidc" if is_google(provider) => "Google",
+        "oidc" if provider.is_google() => "Google",
         "oidc" => "OpenID Connect",
         "apple" => "Apple",
         _ => provider.key.as_str(),
     }
 }
 
-fn is_google(provider: &ProviderConfig) -> bool {
-    provider
-        .issuer
-        .as_deref()
-        .is_some_and(|issuer| issuer.trim_end_matches('/') == GOOGLE_ISSUER)
-}
-
 /// What the link transaction did.
 enum LinkStep {
     Added,
     AlreadyLinked,
+}
+
+#[derive(Debug, Error)]
+enum LinkError {
+    #[error(transparent)]
+    Tx(#[from] TxError),
+    #[error(transparent)]
+    Seal(#[from] IdentityError),
+}
+
+impl From<DbError> for LinkError {
+    fn from(error: DbError) -> Self {
+        LinkError::Tx(TxError::Db(error))
+    }
 }
 
 impl IdentitySignIn {
@@ -115,20 +125,32 @@ impl IdentitySignIn {
         let step = self
             .db
             .run(Scope::Account(account), async |tx| {
-                if account_repo::owns_identity(tx, account, provider, row.provider_user_id).await? {
+                let owned =
+                    account_repo::owned_identity(tx, account, provider, row.provider_user_id)
+                        .await?;
+                if owned.is_none() {
+                    account_repo::insert_identity(tx, &row).await?;
+                }
+                let id = owned.unwrap_or(row.id);
+                let grant = self.sealed_grant(provider, id, &identity)?;
+                sign_in_grant_repo::keep(tx, id, account, grant.as_ref(), row.created_at).await?;
+                if owned.is_some() {
                     return Ok(LinkStep::AlreadyLinked);
                 }
-                account_repo::insert_identity(tx, &row).await?;
                 let event = audit_events::provider_linked(principal, row.id);
-                audit.record_in(tx, event).await?;
-                Ok::<_, TxError>(LinkStep::Added)
+                audit.record_in(tx, event).await.map_err(TxError::from)?;
+                Ok::<_, LinkError>(LinkStep::Added)
             })
             .await;
         match step {
             Ok(LinkStep::Added | LinkStep::AlreadyLinked) => Ok(Linked),
-            Err(RunError::Closure(TxError::Db(DbError::UniqueViolation {
+            Err(RunError::Closure(LinkError::Tx(TxError::Db(DbError::UniqueViolation {
                 constraint: Some(constraint),
-            }))) if constraint == IDENTITY_KEY => Err(SignInError::IdentityTaken),
+            }))))
+                if constraint == IDENTITY_KEY =>
+            {
+                Err(SignInError::IdentityTaken)
+            }
             Err(other) => Err(unexpected(other)),
         }
     }

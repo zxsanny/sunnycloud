@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 use contracts::{
     AccountAdmin, AccountAdminError, AccountFilter, AccountInfo, AccountProfile, AccountState,
-    AccountStatus, Page, Role, async_trait,
+    AccountStatus, Page, Role, SignInCheck, async_trait,
 };
 use sc_clock::Timestamp;
 use sc_db::{Db, DbTx, Scope};
@@ -93,6 +93,7 @@ impl AccountAdmin for AccountsDouble {
                     },
                     last_login: last_login.map(Timestamp::from_unix_micros),
                     deletion_requested_at: requested.map(Timestamp::from_unix_micros),
+                    sign_in_check: SignInCheck::NotChecked,
                 })
             })
             .collect()

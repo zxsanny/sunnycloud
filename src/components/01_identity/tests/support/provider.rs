@@ -21,6 +21,7 @@ use ring::rand::SystemRandom;
 use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
 use serde_json::{Value, json};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Semaphore;
 use tokio::task::{JoinHandle, JoinSet};
 
 use mini_http::{Request, Response, read_request, url_form, write_response};
@@ -60,6 +61,12 @@ pub struct Behaviour {
     pub revoke_status: Option<u16>,
     /// A refresh grant also answers a new refresh token, and the old one stops working.
     pub rotate_refresh_tokens: bool,
+    /// How far the provider's clock is past the moment it was started at.
+    pub elapsed_secs: i64,
+    /// Every refresh grant answers this status and OAuth error code.
+    pub refresh_error: Option<(u16, &'static str)>,
+    /// A refresh grant waits for a permit before it is answered.
+    pub refresh_gate: Option<Arc<Semaphore>>,
     /// The `scope` of a code grant's token response; absent by default.
     pub granted_scope: Option<String>,
 }
@@ -77,7 +84,7 @@ pub struct Grant {
     pub preferred_username: Option<String>,
     /// `None` for an Apple grant: its authorization URL carries no PKCE challenge.
     code_challenge: Option<String>,
-    /// The authorization URL asked for `access_type=offline`: the code grant also answers a refresh token.
+    /// The authorization URL asked for `access_type=offline` or the `offline_access` scope: the code grant also answers a refresh token.
     offline: bool,
 }
 
@@ -230,7 +237,10 @@ impl FakeProvider {
             code_challenge,
             offline: query
                 .get("access_type")
-                .is_some_and(|value| value == "offline"),
+                .is_some_and(|value| value == "offline")
+                || query
+                    .get("scope")
+                    .is_some_and(|scope| scope.split(' ').any(|one| one == "offline_access")),
         };
         change(&mut grant);
         let mut inner = self.lock();
@@ -364,13 +374,13 @@ impl Shared {
         }
         let form: HashMap<String, String> = url_form(&request.body);
         let invalid_grant = || Response::json(400, &json!({"error": "invalid_grant"}));
-        let mut inner = self.lock();
         if form
             .get("grant_type")
             .is_some_and(|grant| grant == "refresh_token")
         {
-            return offline::refresh(&mut inner, &form, behaviour);
+            return self.refresh(&form, behaviour).await;
         }
+        let mut inner = self.lock();
         if kind == Kind::Apple {
             let secret = form.get("client_secret").map_or("", String::as_str);
             inner.client_secrets.push(secret.to_owned());
@@ -411,12 +421,13 @@ impl Shared {
 
     fn id_token(&self, grant: &Grant, apple: bool, behaviour: &Behaviour) -> String {
         let header = json!({"alg": "ES256", "typ": "JWT", "kid": KEY_ID});
+        let now_secs = self.now_secs + behaviour.elapsed_secs;
         let mut claims = json!({
             "iss": grant.issuer,
             "sub": grant.subject,
             "aud": grant.audience,
-            "iat": self.now_secs,
-            "exp": self.now_secs + ID_TOKEN_LIFETIME_SECS,
+            "iat": now_secs,
+            "exp": now_secs + ID_TOKEN_LIFETIME_SECS,
             "nonce": grant.nonce,
         });
         if let Some((address, verified)) = &grant.email {

@@ -35,4 +35,4 @@ a test identity provider able to remove a user (which one is part of the design)
 
 | concern | policy/owner | status | severity |
 |---------|--------------|--------|----------|
-| Access removal is an authentication change | the design gets an independent second opinion; revisit-security | open | high |
+| Access removal is an authentication change | the design gets an independent second opinion; revisit-security | done (security_report_loop41_leavers.md) | high |

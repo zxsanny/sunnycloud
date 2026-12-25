@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::common::{Fault, Page};
 pub use crate::identity::IdentityView;
-use crate::identity::{AccountState, AccountStatus, Principal, Role};
+use crate::identity::{AccountState, AccountStatus, Principal, Role, SignInCheck};
 use crate::quota::{QuotaView, ServerSpace};
 use crate::registries::HealthItem;
 use crate::sharing::{ShareMember, ShareRole};
@@ -27,6 +27,7 @@ pub struct AdminUserView {
     pub role: Role,
     pub state: AccountStatus,
     pub last_login: Option<Timestamp>,
+    pub sign_in_check: SignInCheck,
     pub used: i64,
     pub limit: Option<i64>,
 }

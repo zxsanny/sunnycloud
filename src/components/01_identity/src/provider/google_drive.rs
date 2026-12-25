@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use oauth2::basic::BasicErrorResponseType;
 use oauth2::http::{self, Method, header};
 use oauth2::url::form_urlencoded;
 use oauth2::{PkceCodeChallenge, RefreshToken};
@@ -19,7 +18,7 @@ use thiserror::Error;
 use zeroize::Zeroizing;
 
 use super::openid::{self, Discovered};
-use super::{AuthorizationRequest, CodeExchange, ProviderError};
+use super::{AuthorizationRequest, CodeExchange, ProviderError, RefreshError};
 use crate::config::GoogleDriveConfig;
 use crate::error::IdentityError;
 use crate::outbound::OutboundClient;
@@ -37,15 +36,6 @@ pub(crate) struct DriveGrant {
 pub(crate) struct DriveTokens {
     pub access_token: Zeroizing<String>,
     pub refresh_token: Option<Zeroizing<String>>,
-}
-
-#[derive(Debug, Error)]
-pub(crate) enum RefreshError {
-    /// Google answered `invalid_grant`: the refresh token is revoked or expired.
-    #[error("refresh token refused")]
-    InvalidGrant,
-    #[error(transparent)]
-    Provider(ProviderError),
 }
 
 #[derive(Debug, Error)]
@@ -177,22 +167,8 @@ impl GoogleDriveClient {
     /// A fresh access token from the refresh token.
     pub(crate) async fn refresh(&self, refresh_token: &str) -> Result<DriveTokens, RefreshError> {
         let client = self.discover(None).await.map_err(RefreshError::Provider)?;
-        let token = client
-            .exchange_refresh_token(&RefreshToken::new(refresh_token.to_owned()))
-            .map_err(|error| RefreshError::Provider(rejected(error)))?
-            .request_async(&*self.http)
-            .await
-            .map_err(|error| match error {
-                RequestTokenError::ServerResponse(response)
-                    if *response.error() == BasicErrorResponseType::InvalidGrant =>
-                {
-                    RefreshError::InvalidGrant
-                }
-                RequestTokenError::Request(transport) => {
-                    RefreshError::Provider(openid::transport_error(transport))
-                }
-                other => RefreshError::Provider(rejected(other)),
-            })?;
+        let refresh_token = RefreshToken::new(refresh_token.to_owned());
+        let token = openid::refresh(&client, &self.http, &refresh_token).await?;
         Ok(DriveTokens {
             access_token: Zeroizing::new(token.access_token().secret().clone()),
             refresh_token: token

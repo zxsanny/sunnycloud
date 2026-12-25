@@ -7,6 +7,8 @@ interface PendingCode {
   redirectUri: string;
   nonce: string | null;
   challenge: string;
+  /** The authorization asked for `offline_access`: the exchange also answers a refresh token. */
+  offline: boolean;
   expiresAt: number;
 }
 
@@ -14,6 +16,10 @@ const JSON_HEADERS = { "content-type": "application/json", "cache-control": "no-
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+}
+
+function randomToken(): string {
+  return Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
 }
 
 function tokenError(error: string, description: string, status = 400): Response {
@@ -43,6 +49,10 @@ const SLOW_MS = 12_000;
 export async function createProvider(config: MockConfig, issuer: string): Promise<(request: Request) => Promise<Response>> {
   const key: SigningKey = await generateSigningKey();
   const codes = new Map<string, PendingCode>();
+  /** Live refresh tokens and the `sub` they belong to. */
+  const refreshTokens = new Map<string, string>();
+  /** The people removed at the company, by `sub`: their refresh tokens answer `invalid_grant`. */
+  const removed = new Set<string>();
   let currentUser = config.defaultUser;
   /** The fault the next token exchange applies (and clears), set through `POST /__control/fault`. */
   let nextFault: Fault | null = null;
@@ -69,7 +79,8 @@ export async function createProvider(config: MockConfig, issuer: string): Promis
       id_token_signing_alg_values_supported: ["RS256"],
       token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post"],
       code_challenge_methods_supported: ["S256"],
-      scopes_supported: ["openid", "email", "profile"],
+      grant_types_supported: ["authorization_code", "refresh_token"],
+      scopes_supported: ["openid", "email", "profile", "offline_access"],
       claims_supported: ["sub", "iss", "aud", "exp", "iat", "nonce", "email", "email_verified", "name"],
     });
   }
@@ -90,13 +101,15 @@ export async function createProvider(config: MockConfig, issuer: string): Promis
     const user = hint === null ? userNamed(userName) : userForHint(hint);
     if (!user) return badRequest(`unknown user ${userName}`);
 
-    const code = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
+    if (removed.has(user.sub)) return badRequest("this person is removed at the company");
+    const code = randomToken();
     codes.set(code, {
       user,
       clientId: config.clientId,
       redirectUri,
       nonce: query.get("nonce"),
       challenge,
+      offline: (query.get("scope") ?? "").split(" ").includes("offline_access"),
       expiresAt: Date.now() + config.codeTtlMs,
     });
     const target = new URL(redirectUri);
@@ -113,8 +126,9 @@ export async function createProvider(config: MockConfig, issuer: string): Promis
     if (clientId !== config.clientId || clientSecret !== config.clientSecret) {
       return tokenError("invalid_client", "client authentication failed", 401);
     }
+    if (form.get("grant_type") === "refresh_token") return refresh(form.get("refresh_token") ?? "");
     if (form.get("grant_type") !== "authorization_code") {
-      return tokenError("unsupported_grant_type", "only authorization_code is supported");
+      return tokenError("unsupported_grant_type", "only authorization_code and refresh_token are supported");
     }
     const code = form.get("code") ?? "";
     const pending = codes.get(code);
@@ -142,12 +156,35 @@ export async function createProvider(config: MockConfig, issuer: string): Promis
       exp: now + config.tokenTtlSeconds,
     };
     if (pending.nonce !== null) claims.nonce = fault === "wrong-nonce" ? `${pending.nonce}-tampered` : pending.nonce;
-    return json({
-      access_token: Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url"),
+    const answer: Record<string, unknown> = {
+      access_token: randomToken(),
       token_type: "Bearer",
       expires_in: config.tokenTtlSeconds,
       id_token: await signJwt(key, claims),
-    });
+    };
+    if (pending.offline) {
+      const refreshToken = randomToken();
+      refreshTokens.set(refreshToken, pending.user.sub);
+      answer.refresh_token = refreshToken;
+    }
+    return json(answer);
+  }
+
+  function refresh(refreshToken: string): Response {
+    const sub = refreshTokens.get(refreshToken);
+    if (sub === undefined || removed.has(sub)) return tokenError("invalid_grant", "the refresh token is revoked");
+    return json({ access_token: randomToken(), token_type: "Bearer", expires_in: config.tokenTtlSeconds });
+  }
+
+  /** `POST /__control/removed` with `{user, removed}`: the company removes a person, or takes them back. */
+  async function removedControl(request: Request): Promise<Response> {
+    if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
+    const body = (await request.json()) as { user?: unknown; removed?: unknown };
+    const user = typeof body.user === "string" ? userForHint(body.user) : undefined;
+    if (!user || typeof body.removed !== "boolean") return json({ error: "user and removed are required" }, 400);
+    if (body.removed) removed.add(user.sub);
+    else removed.delete(user.sub);
+    return json({ user: body.user, removed: body.removed });
   }
 
   async function control(request: Request): Promise<Response> {
@@ -178,6 +215,7 @@ export async function createProvider(config: MockConfig, issuer: string): Promis
     if (request.method === "POST" && url.pathname === "/token") return token(request);
     if (url.pathname === "/__control/user") return control(request);
     if (url.pathname === "/__control/fault") return faultControl(request);
+    if (url.pathname === "/__control/removed") return removedControl(request);
     return new Response("not found\n", { status: 404 });
   };
 }

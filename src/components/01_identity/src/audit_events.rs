@@ -169,6 +169,19 @@ pub(crate) fn session_revoked(
     }
 }
 
+/// A provider refused the sign-in of `identity`: every session and device of `account` ended (mandatory, in the same
+/// transaction; AZ-4824). Nobody acted, so the event has no actor.
+pub(crate) fn sign_in_refused(account: Uuid, identity: Uuid, reason: &'static str) -> AuditEvent {
+    AuditEvent {
+        subject: Some(subject(ACCOUNT, account)),
+        detail: AuditDetail::new()
+            .with_code("reason", reason)
+            .with_code("scope", "all")
+            .with_id("identity_id", identity),
+        ..AuditEvent::new(AuditEventKind::SessionRevoked)
+    }
+}
+
 /// A previous refresh token presented after the grace: the session was revoked.
 pub(crate) fn refresh_reuse(account: Uuid, session: Uuid) -> AuditEvent {
     AuditEvent {
@@ -232,6 +245,7 @@ mod tests {
             account_created(a, b, Some(c), "admin"),
             account_created(a, b, None, "user"),
             admin_reset(a, c),
+            sign_in_refused(a, b, "provider_refused"),
             identity_rebound(a, b, c),
             provider_linked(&approver, b),
             google_drive_connected(&approver),

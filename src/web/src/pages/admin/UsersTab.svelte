@@ -23,7 +23,10 @@
     refusal = null;
     const result = await api.patchAdminUser(user.id, body);
     busyId = null;
-    if (result.ok) users.patch(user.id, body);
+    // Turning an account on also forgets a refusal by the sign-in provider.
+    const lifted = body.state === 'active' && user.sign_in_check.state === 'refused';
+    const check = lifted ? { sign_in_check: { state: 'not_checked' as const, at: null } } : {};
+    if (result.ok) users.patch(user.id, { ...body, ...check });
     else refusal = result.error;
   }
 

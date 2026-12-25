@@ -10,6 +10,8 @@ use sc_db::{DbError, DbTx};
 use sc_ids::TokenHash;
 use uuid::Uuid;
 
+use crate::account_repo;
+
 pub(crate) struct NewGrant<'a> {
     pub id: Uuid,
     pub device_code_hash: &'a TokenHash,
@@ -151,6 +153,9 @@ const REVOKE_ALL_DEVICES: &str = "UPDATE device_tokens \
 const DENY_OPEN_GRANTS: &str =
     "UPDATE device_grants SET status = 'denied' WHERE account_id = $1 AND status = 'approved'";
 
+const SESSION_IS_LIVE: &str =
+    "SELECT EXISTS (SELECT 1 FROM sessions WHERE id = $1 AND revoked_at IS NULL)";
+
 pub(crate) async fn insert(tx: &mut DbTx, grant: &NewGrant<'_>) -> Result<(), DbError> {
     sqlx::query(INSERT_GRANT)
         .bind(grant.id)
@@ -254,6 +259,18 @@ pub(crate) async fn decide(
     approver: &Approver,
     now: Timestamp,
 ) -> Result<DecideOutcome, DbError> {
+    // The approver was authenticated before this transaction. Under the account's shared lock no refusal or reset can
+    // end their session unseen, so an ended session approves nothing.
+    if decision == Decision::Approve {
+        account_repo::state_shared(tx, approver.account_id).await?;
+        let live: bool = sqlx::query_scalar(SESSION_IS_LIVE)
+            .bind(approver.session_id)
+            .fetch_one(tx.conn())
+            .await?;
+        if !live {
+            return Ok(DecideOutcome::Unknown);
+        }
+    }
     let (status, account, session) = match decision {
         Decision::Approve => (
             "approved",
@@ -348,6 +365,18 @@ pub(crate) async fn revoke_all_devices(
         .await
         .map(drop)?;
     Ok(())
+}
+
+/// Ends every way of a desktop into `account`: the approved grants first, so a token minted meanwhile from one of them
+/// is committed, and seen, when the tokens are revoked.
+pub(crate) async fn end_devices(
+    tx: &mut DbTx,
+    account: Uuid,
+    at: Timestamp,
+    reason: &str,
+) -> Result<(), DbError> {
+    deny_open_grants(tx, account).await?;
+    revoke_all_devices(tx, account, at, reason).await
 }
 
 /// Closes the approved grants of `account` that no device has collected, so a later poll mints nothing.

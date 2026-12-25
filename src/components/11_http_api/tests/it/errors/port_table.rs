@@ -65,6 +65,7 @@ fn identity_rows(id: CorrelationId) -> Vec<Row> {
         Code(ErrorCode::NotFound) => SignInError::TrustedFailure { code: ErrorCode::NotFound },
         AwaitingCode => SignInError::InvitationRequired,
         Code(ErrorCode::ServiceUnavailable) => SignInError::ProviderUnavailable,
+        AwaitingCode => SignInError::ProviderRefused,
         AwaitingCode => SignInError::IdentityTaken,
         AwaitingCode => SignInError::InvalidCode,
         Fault => SignInError::Unexpected(fault()),
@@ -291,6 +292,7 @@ fn variants_without_an_sc_error_code_are_exactly_the_known_gaps() {
         gaps,
         [
             "SignInError::InvitationRequired",
+            "SignInError::ProviderRefused",
             "SignInError::IdentityTaken",
             "SignInError::InvalidCode",
             "DeviceGrantError::AuthorizationPending",

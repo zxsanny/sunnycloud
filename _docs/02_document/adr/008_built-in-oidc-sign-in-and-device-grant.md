@@ -59,6 +59,15 @@ We will make the sunnycloud API itself the OAuth/OIDC relying party (`openidconn
 - Setup-token printing to the log is a documented exception to the no-secrets-in-logs rule.
 - An enterprise-SSO demand beyond generic OIDC (LDAP) would be met by documenting a broker upstream, not by changing this design.
 
+## Amendment 2026-12-25: the provider is asked again (AZ-4824, owner decisions D81 to D85)
+
+The server's own sessions made a sign-in independent of the provider, so a person removed at the company kept access until an admin
+acted. Now the server keeps the provider's refresh token, sealed by the master key, and redeems it every 6 hours. A definite refusal
+(`invalid_grant`) ends the person's sign-ins and leaves the account; an outage ends nothing, so AC-21 holds. Google is checked by
+default. Another OpenID provider is checked only when the operator turns it on, since many give a token that ends with the browser
+session. GitHub and Apple are not checked. Rejected: a push from the provider (Google offers none that covers Workspace people), and
+SCIM (a second account channel to set up per company). Behaviour: `contracts/01_identity/provider_sign_in_check.md`.
+
 ## Evidence
 
 - `_docs/02_document/components/01_identity/description.md` § 1. High-Level Overview; § 5. Implementation Details; § 6. Configuration keys; § 7. Security notes

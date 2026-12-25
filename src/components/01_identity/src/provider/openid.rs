@@ -4,12 +4,16 @@
 
 use chrono::{DateTime, Utc};
 use oauth2::{EndpointMaybeSet, EndpointNotSet, EndpointSet};
-use openidconnect::core::{CoreClient, CoreProviderMetadata, CoreTokenResponse};
-use openidconnect::{DiscoveryError, IssuerUrl, Nonce, TokenResponse};
+use openidconnect::core::{
+    CoreClient, CoreErrorResponseType, CoreProviderMetadata, CoreTokenResponse,
+};
+use openidconnect::{
+    DiscoveryError, IssuerUrl, Nonce, RefreshToken, RequestTokenError, TokenResponse,
+};
 use sc_clock::Clock;
 use thiserror::Error;
 
-use super::{ProviderError, ProviderIdentity, display_name, is_relay};
+use super::{ProviderError, ProviderIdentity, RefreshError, display_name, is_relay};
 use crate::outbound::{OutboundClient, OutboundError};
 
 pub(super) type Discovered = CoreClient<
@@ -71,7 +75,35 @@ pub(super) fn validated_identity(
                 .map(|name| name.as_str()),
             claims.preferred_username().map(|name| name.as_str()),
         ),
+        refresh_token: None,
     })
+}
+
+/// The refresh grant. Only `invalid_grant` means the token is refused; every other failure is the provider's.
+pub(super) async fn refresh<'a>(
+    client: &'a Discovered,
+    http: &'a OutboundClient,
+    refresh_token: &'a RefreshToken,
+) -> Result<CoreTokenResponse, RefreshError> {
+    let rejected = |error: Box<dyn std::error::Error + Send + Sync>| {
+        RefreshError::Provider(ProviderError::Rejected(error))
+    };
+    client
+        .exchange_refresh_token(refresh_token)
+        .map_err(|error| rejected(Box::new(error)))?
+        .request_async(http)
+        .await
+        .map_err(|error| match error {
+            RequestTokenError::ServerResponse(response)
+                if *response.error() == CoreErrorResponseType::InvalidGrant =>
+            {
+                RefreshError::InvalidGrant
+            }
+            RequestTokenError::Request(transport) => {
+                RefreshError::Provider(transport_error(transport))
+            }
+            other => rejected(Box::new(other)),
+        })
 }
 
 fn utc_now(clock: &dyn Clock) -> DateTime<Utc> {

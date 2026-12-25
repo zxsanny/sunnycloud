@@ -1,4 +1,6 @@
 import type { Account, AdminHealth } from '$lib/api';
+import { formatDate } from '$lib/format';
+import type { AdminUser } from './UserList.svelte';
 
 export const TABS = [
   'users',
@@ -124,6 +126,13 @@ export function inviteStatus(
 /** The name an admin knows a person by; an account with no name is shown by its id alone. */
 export function userName(user: { id: string; display_name: string }): string {
   return user.display_name.trim() === '' ? user.id : user.display_name;
+}
+
+/** What the sign-in provider last said about a person: it is asked regularly, and a refusal signs them out. */
+export function signInCheckText({ state, at }: AdminUser['sign_in_check']): string {
+  if (state === 'refused') return `Refused by the provider ${formatDate(at ?? '')}`;
+  if (state === 'confirmed') return `Confirmed ${formatDate(at ?? '')}`;
+  return 'Not checked';
 }
 
 /** One line for a picker option: the name, the "(you)" marker and the id as the secondary detail. */

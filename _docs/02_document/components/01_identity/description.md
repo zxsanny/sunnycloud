@@ -85,6 +85,8 @@ Methods that change account rows take the caller's `&mut DbTx`, so 07 can combin
 | Provides (inherent method of the service, not in `contracts`) | `register_hooks` | 12 (only caller) | late, set-once list of `AccountLifecycleHook`s |
 | Provides | `AccountAdmin` (`list_accounts`, `lock_active_admins`, `set_role`, `set_state`, `begin_deletion`, `finalize_deletion`) | 07 | admin screens, role and state changes, account deletion |
 | Provides | `Janitor` (`IdentityMaintenance`) | 12 scheduler | expired states, grants, codes, sessions |
+| Provides | `Janitor` (`IdentitySignInChecks`) | 12 scheduler | asks the providers whether a sign-in is still valid (AZ-4824) |
+| Requires | `SecretSealer` | 04 (master key) | seals the providers' refresh tokens |
 | Requires | `AccountLifecycleHook` (`initialize` only) | 02, 05, 07a (list registered late by 12) | account creation |
 | Helpers | `AbuseLimiter` (08_ratelimit), `AuditWriter` (04_audit), `Clock` (03_clock), `Db` (07_db) | | |
 
@@ -112,6 +114,7 @@ Mobile sign-in result is a normal `sessions` row (`client_kind` android/ios) wit
 **Owned tables**: `accounts`, `identities`, `sessions`, `device_tokens`, `device_grants`, `invites` (incl. setup; with `grants_role`, `target_account_id`), `oauth_states` (with `code_challenge`), `login_codes`. Hot path: `authenticate` = one probe on a unique `*_hash` index per request, wrapped by an in-process cache of at most `session_cache_ttl` (2 s, keeps revocation inside 5 s). Evaluation of revoked/expired is in code, not in `WHERE`.
 **`login_codes`** (decision 11): `code_hash` PK, `account_id`, `code_challenge`, `client_kind`, `expires_at`; created at the callback, consumed by `DELETE … RETURNING` at the exchange, which mints the session.
 **Janitor** `IdentityMaintenance::run_cycle(now)`: expired `oauth_states`, `device_grants` 1 h after expiry/consumption, expired `login_codes`, sessions 30 d after revoke/expiry. Registered with the scheduler in the `sunnycloud` binary.
+**Sign-in check** `IdentitySignInChecks` (AZ-4824, `contracts/01_identity/provider_sign_in_check.md`): claims one due row of `provider_sign_in_grants` at a time (`FOR UPDATE SKIP LOCKED`), redeems its token at the provider outside any transaction, then confirms or refuses, guarded by the token it read. Lock order of everything that starts or ends sign-ins of an account: account row, grant rows, device grants, sessions and device tokens.
 **Rollback**: identity migrations are part of `create_identity_tables`; account rows are never hard-deleted except by `AccountAdmin::finalize_deletion`. Changes made by the CLI process (disable, delete, reset) reach the API process's session cache and held polls through the 2 s cache TTL and the 10 s feed recheck; there is no cross-process push.
 
 ## 5. Implementation Details

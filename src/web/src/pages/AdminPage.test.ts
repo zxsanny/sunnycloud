@@ -35,6 +35,7 @@ const user = (id: string, over: Record<string, unknown> = {}) => ({
   role: 'user',
   state: 'active',
   last_login: '2026-11-02T10:00:00Z',
+  sign_in_check: { state: 'not_checked', at: null },
   used: 71_400_000_000,
   limit: null,
   ...over,
@@ -193,6 +194,29 @@ describe('role and state changes (AC-2, AC-3, AC-7)', () => {
     await within(off).findByRole('button', { name: 'Deactivate' });
     expect(calls.filter((call) => call.method === 'PATCH').map((call) => call.body)).toEqual([
       { state: 'disabled' },
+      { state: 'active' },
+    ]);
+  });
+
+  it('shows a refusal by the sign-in provider and lets the person back in', async () => {
+    // Arrange
+    const refused = { state: 'refused', at: '2026-11-02T10:00:00Z' };
+    const { calls } = serve({
+      [USERS_URL]: json({ ...USERS, items: [user(OTHER, { sign_in_check: refused })] }),
+      [`PATCH /api/v1/admin/users/${OTHER}`]: new Response(null, { status: 204 }),
+    });
+    render(AdminPage);
+    const row = (await screen.findByText(OTHER)).closest('tr')!;
+    const before = within(row).getByTestId('sign-in-check').textContent;
+
+    // Act
+    await userEvent.click(within(row).getByRole('button', { name: 'Let back in' }));
+
+    // Assert
+    expect(before).toBe('Refused by the provider 2 Nov 2026');
+    expect(await within(row).findByText('Not checked')).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: 'Let back in' })).not.toBeInTheDocument();
+    expect(calls.filter((call) => call.method === 'PATCH').map((call) => call.body)).toEqual([
       { state: 'active' },
     ]);
   });

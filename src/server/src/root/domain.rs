@@ -25,7 +25,7 @@ use sunnycloud_data_server::LentSharedSpace;
 use sunnycloud_identity::{
     IdentityAccounts, IdentityAuthenticator, IdentityConfig, IdentityDeviceGrants,
     IdentityDriveConnections, IdentityInvites, IdentityMaintenance, IdentitySessions,
-    IdentitySignIn, MaxmindGeoLookup,
+    IdentitySignIn, IdentitySignInChecks, MaxmindGeoLookup,
 };
 use sunnycloud_quota::{PgQuotaAdmin, PgQuotaLedger, QuotaConfig};
 use sunnycloud_sharing::{
@@ -64,6 +64,7 @@ pub struct Identity {
     pub device_grants: Arc<IdentityDeviceGrants>,
     pub invites: Arc<IdentityInvites>,
     pub maintenance: Arc<IdentityMaintenance>,
+    pub sign_in_checks: Arc<IdentitySignInChecks>,
 }
 
 pub struct Quota {
@@ -346,6 +347,15 @@ async fn identity(services: &ServiceContext) -> Result<Identity, CliError> {
     let limiter = services.get::<AbuseLimiter>().await?;
     let config = IdentityConfig::from_settings(&settings);
     let geo = Arc::new(MaxmindGeoLookup::open(config.geoip_db_path.as_deref()));
+    let sealer: Arc<dyn SecretSealer> = services.get::<MasterKeyring>().await?;
+    let sign_in_checks = IdentitySignInChecks::new(
+        db.clone(),
+        Arc::clone(&clock),
+        &config,
+        Arc::clone(&sealer),
+        audit.clone(),
+    )
+    .map_err(|error| failed("the sign-in checks", error))?;
     let sign_in = IdentitySignIn::new(
         db.clone(),
         Arc::clone(&clock),
@@ -353,7 +363,8 @@ async fn identity(services: &ServiceContext) -> Result<Identity, CliError> {
         audit.clone(),
         Arc::clone(&limiter),
     )
-    .map_err(|error| failed("the identity sign-in service", error))?;
+    .map_err(|error| failed("the identity sign-in service", error))?
+    .with_sign_in_checks(&config, sealer);
     Ok(Identity {
         accounts: services.get::<IdentityAccounts>().await?,
         authenticator: Arc::new(IdentityAuthenticator::new(
@@ -378,6 +389,7 @@ async fn identity(services: &ServiceContext) -> Result<Identity, CliError> {
         )),
         invites: services.get::<IdentityInvites>().await?,
         maintenance: Arc::new(IdentityMaintenance::new(db)),
+        sign_in_checks: Arc::new(sign_in_checks),
         config,
     })
 }

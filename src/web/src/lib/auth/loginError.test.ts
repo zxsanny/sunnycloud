@@ -26,6 +26,17 @@ describe('describeLoginError', () => {
     expect(view).toMatchObject({ variant: 'warning', title: 'This account is deactivated.' });
   });
 
+  it('names the refusal and what to do for provider_refused', () => {
+    // Act
+    const view = describeLoginError('provider_refused');
+
+    // Assert
+    expect(view).toMatchObject({
+      variant: 'warning',
+      title: 'Another sign-in of this account was refused.',
+    });
+  });
+
   it('shows a neutral text for any other reason', () => {
     // Act
     const view = describeLoginError('some_future_reason');

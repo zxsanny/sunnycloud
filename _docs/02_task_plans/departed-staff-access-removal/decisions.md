@@ -49,7 +49,7 @@ answer of Entra ID for a disabled user (code AADSTS50057 exists, its pairing wit
 **Recommendation**: A, decided by the least harm when the provider's answer means something else.
 **Second opinion**: hourly refresh check, end the credentials, account stays active: agrees.
 **Outcome**: asked 2026-12-25; the owner asked back: "is it possible to make it using websocket in order to not poll for that hourly?"; answer after the explanation: "let's be 1 in 6 hours": option A, checked every 6 hours, the interval a setting
-**Flagged**: `revisit-security`
+**Flagged**: `revisit-security`, answered in `_docs/05_security/security_report_loop41_leavers.md`
 
 ### D82: which sign-in system comes first
 
@@ -65,7 +65,7 @@ so its links stay open until they expire (7 days by default) or are revoked.
 **Second opinion**: named the question, gave no option ("decide on links explicitly").
 **Recommendation**: leave them as they are: other people may depend on them, and an admin can still disable the account.
 **Outcome**: asked 2026-12-25, answer: "Keep until they expire (Recommended)"
-**Flagged**: `revisit-security`
+**Flagged**: `revisit-security`, answered in `_docs/05_security/security_report_loop41_leavers.md`
 
 ## Applied without asking
 

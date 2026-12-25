@@ -27,7 +27,7 @@
 - The first admin is created with a one-time setup token and the `sunnycloud admin` command. Later registration uses single-use invite tokens or an operator allowlist; an email address is only matched at invite redemption, and only if the provider verifies it. When the operator sets up a mail account, the verified address is also kept to write to the person (AZ-4758); it never identifies them.
 - The Android device token is excluded from backups. The vault passphrase must have at least 12 characters and a zxcvbn score of at least 4 (or a generated passphrase).
 - The server issues its own opaque sessions with refresh rotation and a reuse grace window, plus its own RFC 8628 device grant for desktop daemons (Apple has no device flow). Device tokens are limited to syncing and are stored in the OS keychain, falling back on Linux to a user-only file with a logged warning.
-- New sign-ins need the identity provider; with no internet access existing sessions and device tokens keep working. Operators register their own provider apps.
+- New sign-ins need the identity provider; with no internet access existing sessions and device tokens keep working; only a definite refusal by the provider ends them (AC-102). Operators register their own provider apps.
 - The iOS app shows Google or GitHub sign-in only when the server also has Sign in with Apple enabled (App Store guideline 4.8).
 
 ## Encryption and vault [v1.2]

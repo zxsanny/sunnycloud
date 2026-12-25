@@ -34,6 +34,8 @@ const ERROR_ROUTE: &str = "/login";
 const ACCOUNT_ROUTE: &str = "/account";
 const NOT_INVITED: &str = "invitation_required";
 const IDENTITY_TAKEN: &str = "identity_taken";
+/// Another sign-in linked to the account was refused by its provider (AZ-4824).
+const PROVIDER_REFUSED: &str = "provider_refused";
 
 pub(super) async fn providers(State(services): State<Services>, caller: Anonymous) -> Answer {
     let list = services
@@ -234,6 +236,7 @@ fn redirect_reason(error: &SignInError) -> Option<&str> {
         SignInError::UntrustedState => Some(ErrorCode::InvalidRequest.as_str()),
         SignInError::TrustedFailure { code } => Some(code.as_str()),
         SignInError::InvitationRequired => Some(NOT_INVITED),
+        SignInError::ProviderRefused => Some(PROVIDER_REFUSED),
         _ => None,
     }
 }

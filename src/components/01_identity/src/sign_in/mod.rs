@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use contracts::{
     AccountLifecycleHook, AuthorizationRedirect, BeginSignIn, BrowserBinding, CallbackParams,
-    ClientKind, ProviderInfo, SessionTokens, SignInError, SignInOutcome,
+    ClientKind, ProviderInfo, SecretSealer, SessionTokens, SignInError, SignInOutcome,
 };
 pub(crate) use rules::PublicUrl;
 use rules::{is_relative_return_path, link_state_hash, state_hash};
@@ -44,6 +44,8 @@ use crate::provider::{
     self, AuthorizationRequest, CodeExchange, ProviderClient, ProviderError, ProviderIdentity,
 };
 use crate::session_repo::NewSession;
+use crate::sign_in_check::GrantKeeper;
+use crate::sign_in_grant_repo::{Admission, SealedGrant};
 
 const ACTIVE: &str = "active";
 
@@ -83,6 +85,8 @@ pub struct IdentitySignIn {
     reads_email: bool,
     /// How many accounts open sign-up fills the server up to; 0 means invite-only (AZ-4709).
     sign_up_account_limit: u64,
+    /// Seals the tokens of the checked providers; `None` keeps none (AZ-4824).
+    grants: Option<GrantKeeper>,
     /// Set once by the composition root; account creation fails closed while it is unset.
     hooks: OnceLock<Vec<Arc<dyn AccountLifecycleHook>>>,
 }
@@ -119,8 +123,32 @@ impl IdentitySignIn {
             email_allowlist: config.email_allowlist.clone(),
             reads_email: config.reads_email(),
             sign_up_account_limit: config.sign_up_account_limit,
+            grants: None,
             hooks: OnceLock::new(),
         })
+    }
+
+    /// Keeps the providers' refresh tokens, sealed by `sealer`, for [`crate::IdentitySignInChecks`].
+    pub fn with_sign_in_checks(
+        mut self,
+        config: &IdentityConfig,
+        sealer: Arc<dyn SecretSealer>,
+    ) -> Self {
+        self.grants = Some(GrantKeeper::new(config, sealer));
+        self
+    }
+
+    /// The row to keep for a sign-in of `identity` that the provider has just confirmed.
+    fn sealed_grant(
+        &self,
+        provider: &str,
+        id: Uuid,
+        identity: &ProviderIdentity,
+    ) -> Result<Option<SealedGrant>, IdentityError> {
+        match (&self.grants, &identity.refresh_token) {
+            (Some(keeper), Some(token)) => keeper.seal(provider, id, token, self.clock.now_utc()),
+            _ => Ok(None),
+        }
     }
 
     async fn begin_step(&self, request: BeginSignIn) -> Result<AuthorizationRedirect, SignInError> {
@@ -237,10 +265,13 @@ impl IdentitySignIn {
                 .await
                 .map_err(unexpected)?;
         }
+        let grant = self
+            .sealed_grant(provider, known.identity_id, &identity)
+            .map_err(unexpected)?;
         if client_kind.is_mobile() {
             let challenge = stored.code_challenge.ok_or_else(invalid_request)?;
             let code = self
-                .store_login_code(&known, &stored.client_kind, &challenge)
+                .store_login_code(&known, &stored.client_kind, &challenge, grant.as_ref())
                 .await?;
             self.audit_sign_in(&known, None).await;
             return Ok(SignInOutcome::MobileCode {
@@ -249,7 +280,7 @@ impl IdentitySignIn {
             });
         }
         let (tokens, session) = self
-            .start_session(&known, &stored.client_kind, client_ip)
+            .start_session(&known, &stored.client_kind, client_ip, grant.as_ref())
             .await?;
         self.audit_sign_in(&known, Some(session)).await;
         Ok(SignInOutcome::Session {
@@ -358,12 +389,13 @@ impl IdentitySignIn {
         identity: &KnownIdentity,
         client_kind: &str,
         client_ip: IpAddr,
+        grant: Option<&SealedGrant>,
     ) -> Result<(SessionTokens, Uuid), SignInError> {
         let access = new_token(TokenKind::Session).map_err(unexpected)?;
         let refresh = new_token(TokenKind::Refresh).map_err(unexpected)?;
         let now = self.clock.now_utc();
         let id = new_id(self.clock.as_ref());
-        auth_repo::start_session(
+        let admission = auth_repo::start_session(
             &self.db,
             identity,
             NewSession {
@@ -377,9 +409,11 @@ impl IdentitySignIn {
                 created_at: now,
                 created_ip: client_ip.to_string(),
             },
+            grant,
         )
         .await
         .map_err(unexpected)?;
+        admitted(admission)?;
         Ok((
             SessionTokens {
                 access,
@@ -397,6 +431,13 @@ fn bound_state_hash(state: &str, browser_binding: &str, link_account: Option<Uui
     match link_account {
         Some(account) => link_state_hash(state, browser_binding, account),
         None => state_hash(state, browser_binding),
+    }
+}
+
+fn admitted(admission: Admission) -> Result<(), SignInError> {
+    match admission {
+        Admission::Admitted => Ok(()),
+        Admission::OtherRefused => Err(SignInError::ProviderRefused),
     }
 }
 

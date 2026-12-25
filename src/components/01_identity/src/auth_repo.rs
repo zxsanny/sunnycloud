@@ -27,6 +27,7 @@ use crate::login_code_repo;
 use crate::operator_repo::{self, ResetError};
 use crate::registration_repo::{self, CreateError, NewRegistration, Redeemed};
 use crate::session_repo::{self, NewSession};
+use crate::sign_in_grant_repo::{Admission, SealedGrant, admit};
 
 /// Columns of a probe, undecided.
 pub(crate) struct CredentialRow {
@@ -393,10 +394,15 @@ pub(crate) async fn start_session(
     db: &Db,
     identity: &KnownIdentity,
     session: NewSession<'_>,
-) -> Result<(), RunError<DbError>> {
+    grant: Option<&SealedGrant>,
+) -> Result<Admission, RunError<DbError>> {
     db.run(Scope::Account(identity.account_id), async |tx| {
+        if admit(tx, identity, grant, session.created_at).await? == Admission::OtherRefused {
+            return Ok(Admission::OtherRefused);
+        }
         session_repo::insert(tx, identity.account_id, &session).await?;
-        account_repo::touch_identity(tx, identity.identity_id, session.created_at).await
+        account_repo::touch_identity(tx, identity.identity_id, session.created_at).await?;
+        Ok(Admission::Admitted)
     })
     .await
 }

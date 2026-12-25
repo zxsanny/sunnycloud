@@ -104,7 +104,8 @@ pub(crate) async fn rewrap(args: &RewrapArgs, call: &Call<'_>) -> Result<Outcome
 fn outcome(class: Class, rewrapped: u64, from: i16, to: i16) -> Outcome {
     let note = match class {
         Class::Success => format!(
-            "keep key {from} until every backup that needs it is gone; it is no longer used by any blob"
+            "keep key {from} until every backup that needs it is gone; it is no longer used by any blob, \
+             and the kept sign-in tokens leave it within one sign_in_check_interval"
         ),
         _ => format!("interrupted: run the command again to continue; keep key {from}"),
     };

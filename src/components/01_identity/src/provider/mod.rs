@@ -9,18 +9,20 @@ mod oidc;
 mod openid;
 
 use std::error::Error;
+use std::fmt;
 use std::sync::Arc;
 
 use contracts::async_trait;
 use sc_clock::Clock;
 use sc_config::{KeyProblem, Reason};
 use thiserror::Error;
+use zeroize::Zeroizing;
 
 use crate::config::{IdentityConfig, ProviderConfig};
 use crate::error::IdentityError;
 use crate::outbound::OutboundClient;
 
-pub(crate) use google_drive::{GoogleDriveClient, RefreshError};
+pub(crate) use google_drive::GoogleDriveClient;
 
 /// What the browser is sent to the provider with. The state, nonce and PKCE verifier are random values the
 /// caller stores hashed or sealed; the client derives the PKCE challenge from the verifier.
@@ -47,6 +49,28 @@ pub struct ProviderIdentity {
     pub provider_user_id: String,
     pub email: Option<String>,
     pub display_name: Option<String>,
+    /// What asks the provider later whether the sign-in is still valid; only from a client built to be checked.
+    pub refresh_token: Option<ProviderToken>,
+}
+
+/// A provider's refresh token: cleared from memory when dropped, never in a debug text.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ProviderToken(Zeroizing<String>);
+
+impl ProviderToken {
+    pub fn new(text: Zeroizing<String>) -> Self {
+        ProviderToken(text)
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for ProviderToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("***")
+    }
 }
 
 #[derive(Debug, Error)]
@@ -59,6 +83,20 @@ pub enum ProviderError {
     #[error("provider answer rejected")]
     Rejected(#[source] Box<dyn Error + Send + Sync>),
 }
+
+/// Why a refresh token gave nothing.
+#[derive(Debug, Error)]
+pub enum RefreshError {
+    /// The provider answered `invalid_grant`: the refresh token is revoked or expired.
+    #[error("refresh token refused")]
+    InvalidGrant,
+    #[error(transparent)]
+    Provider(ProviderError),
+}
+
+#[derive(Debug, Error)]
+#[error("sign-ins of this provider are not checked")]
+struct NotChecked;
 
 #[async_trait]
 pub trait ProviderClient: Send + Sync {
@@ -74,6 +112,14 @@ pub trait ProviderClient: Send + Sync {
         exchange: &CodeExchange<'_>,
     ) -> Result<ProviderIdentity, ProviderError>;
 
+    /// Asks whether the sign-in behind `token` is still valid; answers the token that replaces it, if any. Only a
+    /// client built to be checked can.
+    async fn refresh(&self, _token: &ProviderToken) -> Result<Option<ProviderToken>, RefreshError> {
+        Err(RefreshError::Provider(ProviderError::Rejected(Box::new(
+            NotChecked,
+        ))))
+    }
+
     /// Reaches the provider's discovery endpoint (OIDC) or token endpoint (GitHub) through the same outbound
     /// rules as sign-in; used by `doctor`. Any answer short of a server error counts as reachable.
     async fn probe(&self) -> Result<(), ProviderError>;
@@ -86,20 +132,22 @@ fn invalid(index: usize, field: &str, reason: Reason) -> IdentityError {
     )])
 }
 
-/// `read_email` is `IdentityConfig::reads_email`: when it is false the client reads no email at all.
+/// `read_email` is `IdentityConfig::reads_email`: when it is false the client reads no email at all. `check` is set
+/// for a provider whose sign-ins are checked later.
 pub(crate) fn build(
     index: usize,
     config: &ProviderConfig,
     http: Arc<OutboundClient>,
     clock: Arc<dyn Clock>,
     read_email: bool,
+    check: Option<oidc::CheckKind>,
 ) -> Result<Arc<dyn ProviderClient>, IdentityError> {
     match config.kind.as_str() {
         "github" => Ok(Arc::new(github::GithubClient::new(
             index, config, http, read_email,
         )?)),
         "oidc" => Ok(Arc::new(oidc::OidcClient::new(
-            index, config, http, clock, read_email,
+            index, config, http, clock, read_email, check,
         )?)),
         "apple" => Ok(Arc::new(apple::AppleClient::new(
             index, config, http, clock, read_email,
@@ -126,12 +174,16 @@ pub(crate) fn build_all(
         .iter()
         .enumerate()
         .map(|(index, provider)| {
+            let check = config
+                .checks_sign_ins_of(provider)
+                .then(|| oidc::CheckKind::of(provider));
             let client = build(
                 index,
                 provider,
                 Arc::clone(&http),
                 Arc::clone(clock),
                 read_email,
+                check,
             )?;
             Ok((provider.key.clone(), client))
         })

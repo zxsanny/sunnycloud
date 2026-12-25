@@ -147,6 +147,15 @@ pub struct InviteInfo {
     pub redeemed_at: Option<Timestamp>,
 }
 
+/// What the sign-in providers last said about a person (AZ-4824). A refusal wins; of several confirmed sign-ins the
+/// oldest confirmation counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignInCheck {
+    NotChecked,
+    Confirmed(Timestamp),
+    Refused(Timestamp),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountInfo {
     pub id: Uuid,
@@ -156,6 +165,7 @@ pub struct AccountInfo {
     pub last_login: Option<Timestamp>,
     /// When the deletion was first requested; `None` unless the account is `deleting`.
     pub deletion_requested_at: Option<Timestamp>,
+    pub sign_in_check: SignInCheck,
 }
 
 /// A linked sign-in identity; `email` is present only when it was stored under the email rule.

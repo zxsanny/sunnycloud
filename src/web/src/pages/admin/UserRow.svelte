@@ -3,7 +3,7 @@
   import { formatBytes, formatDate } from '$lib/format';
   import { Button, ProgressBar } from '$lib/ui';
   import type { AdminUser } from './UserList.svelte';
-  import { userName } from './view';
+  import { signInCheckText, userName } from './view';
 
   interface Props {
     user: AdminUser;
@@ -37,6 +37,11 @@
     {#if deleting}
       <span class="block text-small text-ink-2">Removing data…</span>
     {/if}
+    {#if user.sign_in_check.state === 'refused'}
+      <span class="block text-small text-ink-2 lg:hidden"
+        >{signInCheckText(user.sign_in_check)}</span
+      >
+    {/if}
   </td>
   <td class="px-4 py-3">
     {#if user.role === 'admin'}
@@ -66,10 +71,21 @@
   </td>
   <td class="hidden px-4 py-3 text-small tabular-nums lg:table-cell">
     {user.last_login ? formatDate(user.last_login) : 'Never'}
+    <span class="block text-ink-2" data-testid="sign-in-check"
+      >{signInCheckText(user.sign_in_check)}</span
+    >
   </td>
   <td class="px-4 py-3">
     {#if !deleting}
       <div class="flex flex-wrap justify-end gap-1">
+        {#if user.state === 'active' && user.sign_in_check.state === 'refused'}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onclick={() => onchange(user, { state: 'active' })}>Let back in</Button
+          >
+        {/if}
         <Button
           size="sm"
           variant="ghost"
