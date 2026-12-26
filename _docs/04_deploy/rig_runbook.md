@@ -224,6 +224,29 @@ not start (`startup_failure`). Api and worker built on zxstation; the decoder di
 11 services healthy, the public page serves the new script. No database changes: `rollback` to `ef7cea45` works. Backup:
 `db-before-c3c7b101-20261224T094021Z.dump` (read back in full). Not tested: a signed-in walk.
 
+Redeployed 2026-12-26, 15:31 UTC, with `2882713e` (branch `hotfix/office-editors`: the live `c3c7b101` plus loops 28 and 29 only, Excel and
+Word files edited together in the browser, AZ-4771 to AZ-4777), at the owner's word ("Release the editors now"). The rest of `dev` still
+waits for the updated phone app (D73). Tests of that commit green before (server, web, browser, Word engine). Only the api image was built,
+on rig under a CPU limit (next section); no crate of the worker or the decoder changed, so their images of `c3c7b101` got the new tag. The
+site answered 502 for about 14 seconds. 11 services healthy, `doctor` all ok (the usual `media_worker` failure in the first seconds), the
+Office process healthy, the public page and the 9 editor files it loads are the ones of the new image, no error in the logs of the first
+two minutes. No database changes: `rollback` to `c3c7b101` works. Backup: `db-before-2882713e-20261226T153057Z.dump` (read back in full).
+Not tested: a signed-in walk that opens a Word and an Excel file.
+
+## Build on rig under a CPU limit (owner's yes, 2026-12-26)
+
+Building on zxstation is a precaution, not a need. The api image took 9 minutes on rig, at most 246 W for the whole server and 93 C on the
+warmer processor. `scripts/dev/rig-run.sh` does not cover it: Docker builds outside the command's own process group.
+
+1. A builder of its own on the per-user engine: `docker buildx create --name <n> --driver docker-container --driver-opt
+   cpu-period=100000 --driver-opt cpu-quota=200000`. Check `/sys/fs/cgroup/cpu.max` in its container before building.
+2. Every 3 seconds read `upsc eaton ups.load` and the heat, and set `docker update --cpu-quota` on that container by the marks of
+   `rig-run.sh`: more below 290 W, half from 330 W or 88 C, stop at 375 W or 98 C (`docker pause` first, then end the build). At most 8
+   cores (owner, 2026-12-26: less heat).
+3. `docker save | docker load` from the per-user engine into the live one, compare the layers, tag unchanged images, then deploy. On rig itself
+   `rig-deploy.sh` needs `RIG_SSH` set to a small script that drops ssh's options and host and runs the command locally.
+4. Remove the builder and the image on the per-user engine.
+
 ## Build on zxstation (owner's go, 2026-12-23)
 
 While rig hangs on the 700 VA UPS, build the images on zxstation; `deploy` finds them on rig and skips its own build.
