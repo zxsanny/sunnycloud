@@ -482,15 +482,16 @@ async fn blocks_that_arrive_out_of_order_are_written_in_order() {
     let data = seeded_bytes(51, 6 * BLOCK);
     let view = view_of(&data);
     let served = data.clone();
-    let (api, fixture) = connected(content_script(&view, move |attempt| {
+    // The first block is late, whichever request reaches the server first.
+    let script = revision_script(&view).respond(Route::RevisionContent, move |request| {
         let answer = Answer::content(served.clone());
-        if attempt == 0 {
+        if range_start(request.header("range").unwrap_or_default()) == 0 {
             answer.delay(Duration::from_millis(500))
         } else {
             answer
         }
-    }))
-    .await;
+    });
+    let (api, fixture) = connected(script).await;
     let (sink, reference) = (SpySink::new(), reference(&view));
     let mut download = api.download(&reference, sink.clone(), 0);
 

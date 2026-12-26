@@ -24,3 +24,5 @@ AZ-4554 (live data server status): `pipeline_realtime_data_servers` passes with 
 - `rust-lint.sh`: passed
 - Server package: 293 of 293 (3 skipped by configuration)
 - Full suite and coverage: not run on rig for this change to one command; CI runs them on the push
+- CI of `28e33491` had one failure, `blocks_that_arrive_out_of_order_are_written_in_order`: the test delayed the first request to arrive,
+  not the first block. It now delays the first block: 60 of 60 on rig
