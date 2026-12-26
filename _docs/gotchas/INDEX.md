@@ -61,6 +61,7 @@
 - [With TMPDIR below /develop 13 tests of sunnycloud-settings fail, and with a full /tmp pipeline_data_servers does](tmpdir-below-develop-breaks-settings-tests.md) — when the server suite runs on zxstation and `/tmp` has less than 10 GiB free
 - [Under Bun, vitest runs only with the threads pool and few threads per process; Bun's Request forgets `credentials`](vitest-under-bun-threads-only.md) — when vitest hangs with "Timeout terminating threads worker", "Failed to start forks worker", or a web unit test sees `credentials: "include"`
 - [A release build on rig can overload its UPS and cut the power of the whole server](rig-ups-overload-during-build.md) — before a deploy to rig, or any long CPU or GPU job there
+- [Processor 0 of rig overheats; tests with a time limit then fail](rig-processor-0-overheats.md) — before a heavy command on rig, or when a timing test fails there although its code did not change
 - [Two sessions cannot run the web UI specs at the same time (port 4173 and one results folder in /tmp)](two-sessions-share-the-web-ui-test-port.md) — when `bun run test:ui` says port 4173 is used, or a trace file is missing
 - [A module Worker that awaits at its top level loses its first messages](a-worker-loses-messages-sent-before-it-listens.md) — when a page sometimes waits for ever for a Worker, or before writing one
 - [In the per-user Docker engine on zxstation only root can look up names: image builds fail in `apt-get update`](rootless-docker-under-develop-hides-resolv-conf.md) — before building images or a test stack on the per-user engine
